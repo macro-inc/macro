@@ -89,3 +89,9 @@ fn tasks_are_stated_as_a_mention_chip() {
 fn pull_requests_are_registered_with_the_session() {
     assert!(OPEN_PULL_REQUESTS_INSTRUCTIONS.contains("macro_internal.set_pull_request"));
 }
+
+#[test]
+fn pull_requests_carry_no_macro_links() {
+    assert!(!OPEN_PULL_REQUESTS_INSTRUCTIONS.contains("link the session_url"));
+    assert!(OPEN_PULL_REQUESTS_INSTRUCTIONS.contains("Never put Macro links"));
+}

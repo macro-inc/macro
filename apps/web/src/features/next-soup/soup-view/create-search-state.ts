@@ -37,8 +37,8 @@ interface CreateSearchStateArgs {
   /** Words a minus leaves out: no name match may hold one. */
   leftOutWords?: Accessor<readonly string[]>;
   /**
-   * The types a query's operators leave to search, which name matches are
-   * narrowed to, or undefined for every type.
+   * The filters a query's operators leave name matches to, any one of them:
+   * types, or file types for documents. Undefined for every type.
    */
   operatorIndexes?: Accessor<readonly string[] | undefined>;
 }
@@ -140,6 +140,9 @@ export const createSearchState = ({
     disableLocalSearch,
     hideLocalResults,
     searchPaused,
+    // The Search view shows its last results, under a loading row, until the
+    // next search's arrive.
+    keepRowsWhileSearching: () => surface() === 'search',
   });
 
   return {
@@ -154,5 +157,6 @@ export const createSearchState = ({
     searchQuery: search.searchQuery,
     isSearchServiceLoading: search.isSearchServiceLoading,
     isLocalSearchSettling: search.isLocalSearchSettling,
+    isServiceDebounceSettled: search.isServiceDebounceSettled,
   };
 };

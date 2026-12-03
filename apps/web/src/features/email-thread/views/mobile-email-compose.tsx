@@ -14,14 +14,15 @@ export function MobileEmailCompose(props: {
     const messageId = context.mobileReplyComposer.messageId();
     if (!messageId || !context.permissions().canReply) return;
 
+    const id = context.messages.shownAs(messageId) ?? messageId;
     const replyingTo = context.messages
       .unfiltered()
-      .find((message) => message.db_id === messageId);
-    if (!replyingTo) return;
+      .find((message) => message.db_id === id && !message.is_draft);
+    if (!replyingTo?.db_id) return;
 
     return {
       replyingTo,
-      draft: context.drafts.getDraftForMessage(messageId),
+      draft: context.drafts.getDraftForMessage(replyingTo.db_id),
     };
   });
 

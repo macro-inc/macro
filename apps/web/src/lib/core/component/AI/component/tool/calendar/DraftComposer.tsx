@@ -16,7 +16,9 @@ import {
 import { eventGuestOptions } from '@app/features/calendar/components/composer/guest-options';
 import { ComposerRoot } from '@app/features/calendar/components/composer/parts/ComposerRoot';
 import type { ComposerMetadataChanges } from '@app/features/calendar/core/composer-metadata';
+import { useCalendarSources } from '@app/features/calendar/hooks/use-calendar-sources';
 import { useCalendarGuestInvitesFlag } from '@app/features/calendar/hooks/use-calendar-ui-flag';
+import { useConnectCalendar } from '@app/features/calendar/hooks/use-connect-calendar';
 import { createAgentComposer } from '@app/features/calendar/primitives/create-agent-composer';
 import { DEFAULT_CALENDAR_SOURCE } from '@app/features/calendar/types';
 import {
@@ -112,9 +114,11 @@ function CalendarDraftComposerContent(props: CalendarDraftComposerProps) {
   const [preferences] = useCalendarPreferences();
   const resolveAppLink = useMacroMentionLinkResolver();
   const calendarsQuery = useVisibleCalendarsQuery();
+  const { sourceById } = useCalendarSources();
   const linksQuery = useEmailLinksQuery();
   const userId = useUserId();
   const startAddInbox = useAddInboxFlow();
+  const connectCalendar = useConnectCalendar();
   const calendars = () => (calendarsQuery.isSuccess ? calendarsQuery.data : []);
   const links = () => (linksQuery.isSuccess ? linksQuery.data.links : []);
   const loadingCalendars = () =>
@@ -169,7 +173,8 @@ function CalendarDraftComposerContent(props: CalendarDraftComposerProps) {
       provider: calendar.provider,
       capabilities: calendar.capabilities,
       label: calendarDisplayLabel(calendar, calendarsSpanInboxes()),
-      color: calendar.color ?? DEFAULT_CALENDAR_SOURCE.color,
+      color:
+        sourceById().get(calendar.id)?.color ?? DEFAULT_CALENDAR_SOURCE.color,
       defaultReminders: calendar.defaultReminders,
       isPrimary: calendar.isPrimary,
     }))
@@ -324,7 +329,10 @@ function CalendarDraftComposerContent(props: CalendarDraftComposerProps) {
                       fireAndForget(
                         startAddInbox({
                           scopes: calendarConsentScopes(link()),
+                          provider: link().provider,
+                          reconnectLinkId: link().id,
                           emailAddress: link().email_address,
+                          purpose: 'calendar',
                         }),
                         'add-inbox'
                       )
@@ -338,12 +346,7 @@ function CalendarDraftComposerContent(props: CalendarDraftComposerProps) {
                 <Button
                   variant="secondary"
                   size="sm"
-                  onClick={() =>
-                    fireAndForget(
-                      startAddInbox({ scopes: 'gmail_and_calendar' }),
-                      'add-inbox'
-                    )
-                  }
+                  onClick={() => fireAndForget(connectCalendar(), 'add-inbox')}
                 >
                   Connect calendar
                 </Button>

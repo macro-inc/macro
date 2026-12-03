@@ -1,21 +1,23 @@
 import { useViewShell, ViewSidebar } from '@app/components/view-shell';
 import { ListSkeleton } from '@app/components/view-shell/ListSkeleton';
 import { CopyAvailabilityButton } from '@app/features/calendar/availability/CopyAvailabilityButton';
+import { CalendarSwatch } from '@app/features/calendar/components/CalendarSwatch';
 import { useCalendarView } from '@app/features/calendar/components/CalendarViewContext';
 import { CalendarColorPicker } from '@app/features/calendar/components/calendar-color-picker';
 import { CalendarSourceLabel } from '@app/features/calendar/components/SourceControls';
 import { useCalendarNavigation } from '@app/features/calendar/context/calendar-navigation-context';
+import { useSetCalendarColor } from '@app/features/calendar/hooks/use-calendar-color';
+import { useConnectCalendar } from '@app/features/calendar/hooks/use-connect-calendar';
 import { useHasTeammates } from '@app/features/calendar/hooks/use-team-ooo';
 import { TEAM_OOO_SOURCE_ID } from '@app/features/calendar/types';
 import { calendarPeriodLabel } from '@app/features/calendar/utils/calendar-label';
 import { groupCalendarSourcesByAccount } from '@app/features/calendar/utils/calendar-source-groups';
-import { useCalendarPreferences } from '@app/features/calendar/utils/preferences';
 import { copyBookingLink } from '@app/features/scheduling/booking-link';
 import {
   bookingLinksSearch,
   bookingLinksSearchCodec,
 } from '@app/features/scheduling/booking-links-search';
-import { useSchedulingProfileWithAutoSetupQuery } from '@app/features/scheduling/queries/source';
+import { usePersonalBookingProfile } from '@app/features/scheduling/queries/source';
 import { ShowFeatureFlag } from '@app/lib/analytics/posthog';
 import { t } from '@app/lib/i18n';
 import { useNavigate } from '@app/lib/split-router';
@@ -31,7 +33,8 @@ import BackIcon from '@icon/system/regular/caret-left.svg';
 import CopyIcon from '@icon/system/regular/copy.svg';
 import GearIcon from '@icon/system/regular/gear.svg';
 import PlusIcon from '@icon/system/regular/plus.svg';
-import { Button, Checkbox } from '@ui';
+import { Button, Checkbox, CopyFeedback } from '@ui';
+import { createCopyState } from '@ui/utils/create-copy-state';
 import { batch, createSignal, For, Show } from 'solid-js';
 
 const VIEWS = [
@@ -45,20 +48,14 @@ const VIEWS = [
 function MobileBookingLinks() {
   const user = useUserId();
   const navigate = useNavigate();
-  const source = useSchedulingProfileWithAutoSetupQuery(
-    () => ({
-      id: user() ?? 'me',
-      name: t('viewMenus.personal'),
-      canEdit: true,
-      canManageBookings: true,
-    }),
-    () => user() ?? ''
-  );
+  const connectCalendar = useConnectCalendar();
+  const personal = usePersonalBookingProfile(() => user() ?? '');
+  const source = personal.profile;
   const profile = () => (source.isSuccess ? source.data : undefined);
   const copy = async (slug: string) => {
     const owner = profile();
-    if (!owner?.revision) return;
-    await copyBookingLink(owner, slug);
+    if (!owner?.revision) return false;
+    return copyBookingLink(owner, slug, { silent: true });
   };
   return (
     <section
@@ -115,19 +112,33 @@ function MobileBookingLinks() {
           {t('calendar.retryBookingLinks')}
         </Button>
       </Show>
-      <For each={profile()?.eventTypes.filter((event) => event.enabled) ?? []}>
-        {(event) => (
+      <Show
+        when={personal.canTakeBookings() !== false}
+        fallback={
           <ViewSidebar.Item
             onClick={(e) => {
               e.preventDefault();
-              fireAndForget(copy(event.slug), 'calendar-booking-copy');
+              fireAndForget(connectCalendar(), 'calendar-connect');
             }}
           >
-            <span class="min-w-0 flex-1 truncate">{event.title}</span>
-            <CopyIcon class="size-5" />
+            <span class="min-w-0 flex-1 truncate">
+              {t('calendar.connectCalendar')}
+            </span>
+            <PlusIcon class="size-5" />
           </ViewSidebar.Item>
-        )}
-      </For>
+        }
+      >
+        <For
+          each={profile()?.eventTypes.filter((event) => event.enabled) ?? []}
+        >
+          {(event) => (
+            <BookingLinkCopyItem
+              title={event.title}
+              onCopy={() => copy(event.slug)}
+            />
+          )}
+        </For>
+      </Show>
       <CopyAvailabilityButton
         class="w-full justify-start"
         size="lg"
@@ -147,6 +158,27 @@ function MobileBookingLinks() {
   );
 }
 
+/** A booking link row that copies it and turns its icon into a check. */
+function BookingLinkCopyItem(props: {
+  title: string;
+  onCopy: () => Promise<boolean>;
+}) {
+  const { copy, copied } = createCopyState();
+  return (
+    <ViewSidebar.Item
+      onClick={(e) => {
+        e.preventDefault();
+        fireAndForget(copy(props.onCopy), 'calendar-booking-copy');
+      }}
+    >
+      <span class="min-w-0 flex-1 truncate">{props.title}</span>
+      <CopyFeedback copied={copied()}>
+        <CopyIcon class="size-5" />
+      </CopyFeedback>
+    </ViewSidebar.Item>
+  );
+}
+
 /** Calendar navigation is hosted by the shell's NavigationSheet, never its own drawer. */
 export function MobileCalendarSidebar() {
   const view = useCalendarView();
@@ -159,7 +191,7 @@ export function MobileCalendarSidebar() {
   const shell = useViewShell();
   const navigate = useNavigate();
   const connect = useAddInboxFlow();
-  const [preferences, setPreferences] = useCalendarPreferences();
+  const setCalendarColor = useSetCalendarColor();
   const [scroll, setScroll] = createSignal<HTMLDivElement>();
   const [selectedId, setSelectedId] = createSignal<string>();
   const selected = () =>
@@ -208,7 +240,10 @@ export function MobileCalendarSidebar() {
                       aria-label={t('calendar.connectAccount')}
                       onClick={() =>
                         fireAndForget(
-                          connect({ scopes: 'gmail_and_calendar' }),
+                          connect({
+                            scopes: 'gmail_and_calendar',
+                            purpose: 'calendar',
+                          }),
                           'calendar-connect'
                         )
                       }
@@ -245,6 +280,7 @@ export function MobileCalendarSidebar() {
                               >
                                 <Checkbox.Control />
                                 <Checkbox.Label class="flex min-w-0 flex-1 items-center gap-3">
+                                  <CalendarSwatch color={source.color} />
                                   <CalendarSourceLabel source={source} />
                                 </Checkbox.Label>
                               </Checkbox>
@@ -300,12 +336,8 @@ export function MobileCalendarSidebar() {
                   <CalendarColorPicker
                     label={t('calendar.namedColor', { name: source().name })}
                     color={source().color}
-                    overridden={
-                      preferences.sourceColors[source().id] !== undefined
-                    }
-                    onChange={(color) =>
-                      setPreferences('sourceColors', source().id, color)
-                    }
+                    overridden={source().hasCustomColor === true}
+                    onChange={(color) => setCalendarColor(source().id, color)}
                   />
                 </div>
                 <ViewSidebar.Item

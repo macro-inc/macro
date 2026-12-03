@@ -20,12 +20,14 @@ use channels::domain::{
 };
 use cowlike::CowLike;
 use crm::domain::{
-    auth::CrmTeamReceipt, companies_repo::CrmCompanyListSort, contact_listing::CrmContactListQuery,
-    service::CrmService,
+    auth::CrmTeamReceipt,
+    companies_repo::CrmCompanyListSort,
+    contact_listing::CrmContactListQuery,
+    service::{CrmService, MAX_CONTACT_SEARCH_LIMIT},
 };
 use either::Either;
 use email::domain::{
-    models::{EmailErr, GetEmailsRequest, PreviewView, PreviewViewStandardLabel},
+    models::{EmailErr, GetEmailsRequest, MAX_PREVIEW_PAGE, PreviewView, PreviewViewStandardLabel},
     ports::EmailPreviewServiceReadOnly,
 };
 use entity_access::domain::models::{EntityAccessReceipt, MemberTeamRole};
@@ -1236,6 +1238,7 @@ where
                     limit: crm_company_ids.len() as i64,
                     company_ids: crm_company_ids,
                     hidden: None,
+                    search: None,
                     sort: CrmCompanyListSort::UpdatedAt,
                     cursor: None,
                 });
@@ -1480,6 +1483,7 @@ where
             user_id,
             company_ids,
             hidden,
+            search,
             sort,
             cursor,
             limit,
@@ -1492,6 +1496,7 @@ where
                 user_id.as_ref(),
                 &company_ids,
                 hidden,
+                search.as_deref(),
                 sort,
                 cursor,
                 limit,
@@ -1905,7 +1910,9 @@ where
         } else {
             None
         };
-        let limit = req.limit.clamp(1, 500);
+        // Inbound adapters bound the page size (500 for client requests); the
+        // sync stream's id lists fetch larger internal pages.
+        let limit = req.limit.max(1);
 
         // CRM-scoped visibility (team-wide email scope or hidden CRM
         // companies) requires a team receipt. Without this check the CRM
@@ -1920,14 +1927,33 @@ where
             return Err(SoupErr::CrmTeamRequired);
         }
 
+        // The capped legs first: the page is folded to their caps before the
+        // other legs are built, so no leg is asked for more than the page.
         let crm_contact_request = req.build_crm_contact_request(team_receipt.as_ref())?;
+        let email_request = req.build_email_request(team_receipt.clone());
+        // A merged page larger than a leg's own cap would skip that leg's rows
+        // past its cap, so an active capped leg bounds the page. The email and
+        // CRM-contact services clamp their pages; the repository legs,
+        // channels, channel threads, calls, CRM companies and foreign entities
+        // take any page size.
+        let limit = [
+            email_request
+                .is_some()
+                .then(|| u16::try_from(MAX_PREVIEW_PAGE).unwrap_or(u16::MAX)),
+            crm_contact_request
+                .is_some()
+                .then_some(MAX_CONTACT_SEARCH_LIMIT),
+        ]
+        .into_iter()
+        .flatten()
+        .fold(limit, u16::min);
+        req.limit = limit;
         let mut crm_company_request = req.build_crm_company_request(&team_receipt);
         let foreign_entity_source_ids = req.build_foreign_entity_source_ids(team_receipt.as_ref());
         let metadata_source_ids = foreign_entity_source_ids.clone();
         let metadata_user = req.user.to_string();
         let foreign_entity_query = req.build_foreign_entity_query();
         let github_pull_request_filter = req.build_github_pull_request_filter();
-        let email_request = req.build_email_request(team_receipt);
         let comms_request = req.build_comms_request();
         let comms_thread_request = req.build_comms_thread_request();
         let call_request = req.build_call_request();
@@ -1950,24 +1976,44 @@ where
             });
         }
         let sort_direction = req.sort_direction;
+        let name_sort_reads_crm = req.name_sort_reads_crm();
 
         let output: Result<SoupOutput<R, SoupCandidate>, SoupErr> = match req.cursor {
             SoupQuery::Property(cursor) => {
                 let sort = *cursor.sort_method();
-                let items = self
-                    .soup_storage
-                    .expanded_generic_cursor_soup_with_projection(SimpleSortRequest {
-                        user_id: req.user,
-                        limit: limit.saturating_add(1),
-                        cursor: SimpleSortQuery::Property(
-                            cursor.map_filter(Option::unwrap_or_default),
-                        ),
-                    })
-                    .await
-                    .map_err(anyhow::Error::from)?;
+                // A CRM tab's name sort reads its one CRM listing, which pages in
+                // the same name order the dynamic query keeps. Any other
+                // property or name sort leaves CRM records out.
+                let items: Vec<SoupCandidate> = match (
+                    name_sort_reads_crm,
+                    crm_company_request,
+                    crm_contact_request,
+                ) {
+                    (true, Some(companies), None) => self
+                        .handle_crm_company_request(Some(companies))
+                        .await?
+                        .collect(),
+                    (true, None, Some(contacts)) => self
+                        .handle_crm_contact_request(Some(contacts))
+                        .await?
+                        .collect(),
+                    _ => self
+                        .soup_storage
+                        .expanded_generic_cursor_soup_with_projection(SimpleSortRequest {
+                            user_id: req.user,
+                            limit: limit.saturating_add(1),
+                            cursor: SimpleSortQuery::Property(
+                                cursor.map_filter(Option::unwrap_or_default),
+                            ),
+                        })
+                        .await
+                        .map_err(anyhow::Error::from)?
+                        .into_iter()
+                        .map(SoupCandidate::from_projection_hydration)
+                        .collect(),
+                };
                 let page = items
                     .into_iter()
-                    .map(SoupCandidate::from_projection_hydration)
                     .paginate(limit.into(), |item: &SoupCandidate| CursorVal {
                         sort_type: sort,
                         last_val: sort.position(
@@ -2250,6 +2296,20 @@ where
     {
         let output = self.get_user_soup_internal(req, team_receipt, true).await?;
         Ok(Self::into_projection_output(output))
+    }
+
+    #[tracing::instrument(err, skip(self, req, team_receipt))]
+    async fn get_user_soup_with_stamps_and_projection<R>(
+        &self,
+        req: SoupRequest<R>,
+        team_receipt: Option<EntityAccessReceipt<MemberTeamRole>>,
+    ) -> Result<SoupOutput<R, SoupProjectionHydration<EnrichedSoupItem>>, SoupErr>
+    where
+        SoupRequest<R>: IntoSoupReqAst,
+        R: Clone + Serialize + Send,
+    {
+        let output = self.get_user_soup_internal(req, team_receipt, true).await?;
+        Ok(Self::into_enriched_projection_output(output))
     }
 
     #[tracing::instrument(err, skip(self, req, team_receipt))]

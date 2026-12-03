@@ -1,6 +1,8 @@
 import { afterEach, expect, test } from 'bun:test';
 import { type DocumentNode, type ExecutionResult, print, visit } from 'graphql';
 import {
+  CalendarChangesDocument,
+  type CalendarChangesQuery,
   ChannelDirectoryPageDocument,
   ChannelUnreadPresenceDocument,
   type ChannelUnreadPresenceQuery,
@@ -563,7 +565,11 @@ test('one-shot preview lists read no items and never serve Mail views', async ()
   ] satisfies SoupInput[]) {
     const result = await request(input);
     expect(result.errors).toBeUndefined();
-    expect(result.data?.user.soup).toEqual({ items: [], nextCursor: null });
+    expect(result.data?.user.soup).toEqual({
+      items: [],
+      nextCursor: null,
+      stamps: [],
+    });
   }
   expect(server.requests.filter((request) => request.error)).toEqual([]);
   const mail = await request({ initial: { emailView: 'INBOX' } });
@@ -587,6 +593,30 @@ test('the startup running-timer read finds no timer', async () => {
   expect(timeTracking?.id).toBe(USER_ID);
   expect(timeTracking?.runningTimer).toBeNull();
   expect(Number.isNaN(Date.parse(timeTracking?.serverNow ?? ''))).toBe(false);
+  expect(server.requests.filter((request) => request.error)).toEqual([]);
+});
+
+test('the calendar delta read reports no changes and no linked calendar', async () => {
+  server = startFixtureServer();
+  const response = await fetch(`${server.origin}/dss/items/soup/graphql`, {
+    method: 'POST',
+    body: JSON.stringify({
+      query: transportQuery(CalendarChangesDocument),
+      operationName: 'CalendarChanges',
+      variables: { input: { since: [] } },
+    }),
+  });
+  const result: ExecutionResult<CalendarChangesQuery> = await response.json();
+  expect(result.errors).toBeUndefined();
+  expect(result.data?.user.calendarChanges).toEqual({
+    events: [],
+    deletedEventIds: [],
+    calendars: [],
+    deletedCalendarIds: [],
+    newWatermark: [],
+    hasMore: false,
+    resetRequired: false,
+  });
   expect(server.requests.filter((request) => request.error)).toEqual([]);
 });
 
@@ -624,6 +654,31 @@ test('the calendar occurrence REST read finds no events', async () => {
     items: [],
     syncStatus: 'ready',
   });
+  expect(server.requests.filter((request) => request.error)).toEqual([]);
+});
+
+test('the time zone read finds none saved and keeps the quiet prefill', async () => {
+  server = startFixtureServer();
+  const url = `${server.origin}/calendar/time-zone`;
+  const initial = await fetch(url);
+  expect(initial.status).toBe(200);
+  expect(await initial.json()).toEqual({ timeZone: null, askToUpdate: true });
+
+  const preflight = await fetch(url, { method: 'OPTIONS' });
+  expect(preflight.headers.get('Access-Control-Allow-Methods')).toContain(
+    'PUT'
+  );
+  const saved = await fetch(url, {
+    method: 'PUT',
+    body: JSON.stringify({ timeZone: 'Europe/Paris' }),
+  });
+  const expected = {
+    timeZone: { timeZone: 'Europe/Paris', source: 'setting' },
+    askToUpdate: true,
+  };
+  expect(saved.status).toBe(200);
+  expect(await saved.json()).toEqual(expected);
+  expect(await (await fetch(url)).json()).toEqual(expected);
   expect(server.requests.filter((request) => request.error)).toEqual([]);
 });
 

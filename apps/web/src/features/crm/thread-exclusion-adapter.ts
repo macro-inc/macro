@@ -13,8 +13,6 @@ import {
   createThreadExclusionQuery,
 } from './queries/email-privacy';
 
-export { ThreadExclusionButton } from './components/thread-exclusion-button';
-
 /** Thread-menu wiring shares privacy mutations and CRM refresh with settings. */
 export function useThreadExclusionAction(
   threadId: Accessor<string>,

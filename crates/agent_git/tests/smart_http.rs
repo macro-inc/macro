@@ -6,11 +6,13 @@ use std::process::Output;
 use std::sync::Arc;
 
 use agent_git::client::AgentGitClient;
+use agent_git::domain::migrations::service::BrainMigrationService;
 use agent_git::domain::models::{GitProcessLimits, RepoLimits};
 use agent_git::domain::ports::{PushRateLimiter, RepoRepository};
 use agent_git::domain::service::{AgentGitAdapters, AgentGitServiceImpl};
 use agent_git::domain::template::WORKSPACE_TEMPLATE;
-use agent_git::inbound::http::{AgentGitRouterState, agent_git_router};
+use agent_git::inbound::http::migrations::IndexAfterPush;
+use agent_git::inbound::http::{AgentGitRouterState, agent_git_router, clone_token_router};
 use agent_git::outbound::bare_repo_store::BareRepoStore;
 use agent_git::outbound::git_http_backend::{GIT_REQUEST_DEADLINE, GitHttpBackend};
 use agent_git::outbound::pg_repo_repository::PgRepoRepository;
@@ -102,7 +104,7 @@ async fn start_server(pool: PgPool, storage_root: &Path, max_repo_size_bytes: u6
             )),
             limiter: PgPushRateLimiter::new(pool.clone(), 30),
             backend: GitHttpBackend::new(
-                directories,
+                directories.clone(),
                 tokio_util::task::TaskTracker::new(),
                 GIT_REQUEST_DEADLINE,
             ),
@@ -122,16 +124,22 @@ async fn start_server(pool: PgPool, storage_root: &Path, max_repo_size_bytes: u6
             default_user_id: None,
         },
         NoBotAuthorizer,
-        PgUserApiKeyAuthorizer::new(PgUserApiKeyAuthorizationRepo::new(pool)),
+        PgUserApiKeyAuthorizer::new(PgUserApiKeyAuthorizationRepo::new(pool.clone())),
     )));
 
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let base_url = format!("http://{}", listener.local_addr().unwrap());
-    let app: axum::Router = agent_git_router(AgentGitRouterState::new(
+    let migrations = Arc::new(BrainMigrationService::new(
+        PgRepoRepository::new(pool.clone()),
+        BareRepoStore::new(directories),
+    ));
+    let state = AgentGitRouterState::new(
         Arc::new(service),
         authorization,
         base_url.clone(),
-    ));
+        Arc::new(IndexAfterPush(migrations)),
+    );
+    let app: axum::Router = agent_git_router(state.clone()).merge(clone_token_router(state));
     tokio::spawn(async move { axum::serve(listener, app).await });
 
     base_url
@@ -713,4 +721,266 @@ async fn a_repo_lock_excludes_other_replicas_until_it_drops(pool: PgPool) {
     // Dropping it ends its session; the other replica's wait then returns.
     drop(held);
     drop(second.lock_repo(&agent).await.unwrap());
+}
+
+/// The index row for a job, polled: indexing runs after the push's answer.
+async fn indexed_status(pool: &PgPool, job_id: &str) -> Option<String> {
+    for _ in 0..100 {
+        let status = sqlx::query_scalar!(
+            "SELECT status FROM agent_job_index WHERE agent_user_id = $1 AND job_id = $2",
+            "macro|agent-a@example.com",
+            job_id,
+        )
+        .fetch_optional(pool)
+        .await
+        .unwrap();
+        if status.is_some() {
+            return status;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    None
+}
+
+fn job_file(id: &str, status: &str) -> String {
+    format!(
+        "---\nversion: 2\nid: {id}\nlabel: sign up for Slack\nstatus: {status}\n\
+         queued_at: 2026-12-01T12:00:00Z\nupdated_at: 2026-12-01T12:01:00Z\nattempts: 1\n\
+         blocker:\n  text: What email?\n  at: 2026-12-01T12:01:00Z\nanswers: []\nreports:\n\
+         \x20 - kind: blocker\n    at: 2026-12-01T12:01:00Z\n    delivery:\n      status: posted\n\
+         \x20     message_id: m1\n---\ndo it\n\n## Blocker · 2026-12-01T12:01:00Z\n\nWhat email?\n"
+    )
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_pushed_job_file_is_indexed_for_the_dashboard(pool: PgPool) {
+    insert_fixtures(&pool).await;
+    let storage = tempfile::tempdir().unwrap();
+    let work = tempfile::tempdir().unwrap();
+    let base = start_server(pool.clone(), storage.path(), 1024 * 1024).await;
+    let client = AgentGitClient::new(base, INTERNAL_API_KEY.to_owned()).unwrap();
+    let agent = MacroUserIdStr::try_from("macro|agent-a@example.com".to_owned()).unwrap();
+    let repo = client.create_repo(agent, TEAM_ID, seed()).await.unwrap();
+    let clone_url = with_password(&repo.clone_url, repo.token.expose());
+    let cloned = git(work.path(), &["clone", &clone_url, "agent"]).await;
+    assert!(cloned.status.success(), "{cloned:?}");
+    let checkout = work.path().join("agent");
+    let jobs = checkout.join(".jobs");
+    std::fs::create_dir_all(&jobs).unwrap();
+
+    std::fs::write(jobs.join("job-1.md"), job_file("job-1", "blocked")).unwrap();
+    assert!(git(&checkout, &["add", "-A"]).await.status.success());
+    assert!(
+        git(&checkout, &["commit", "-m", "job"])
+            .await
+            .status
+            .success()
+    );
+    let pushed = git(&checkout, &["push", "origin", "main"]).await;
+    assert!(pushed.status.success(), "{pushed:?}");
+    assert_eq!(
+        indexed_status(&pool, "job-1").await.as_deref(),
+        Some("blocked")
+    );
+    let blocker =
+        sqlx::query_scalar!("SELECT blocker_text FROM agent_job_index WHERE job_id = 'job-1'")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(blocker.as_deref(), Some("What email?"));
+
+    // The job ends and its file goes: the row follows on the next push.
+    std::fs::remove_file(jobs.join("job-1.md")).unwrap();
+    std::fs::write(jobs.join("job-2.md"), job_file("job-2", "queued")).unwrap();
+    assert!(git(&checkout, &["add", "-A"]).await.status.success());
+    assert!(
+        git(&checkout, &["commit", "-m", "jobs"])
+            .await
+            .status
+            .success()
+    );
+    assert!(
+        git(&checkout, &["push", "origin", "main"])
+            .await
+            .status
+            .success()
+    );
+    assert_eq!(
+        indexed_status(&pool, "job-2").await.as_deref(),
+        Some("queued")
+    );
+    let left = sqlx::query_scalar!(
+        r#"SELECT count(*) AS "count!" FROM agent_job_index WHERE job_id = 'job-1'"#
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(left, 0);
+}
+
+/// Mint a clone token as the user whose API key is `api_key`.
+async fn mint_clone_token(base_url: &str, api_key: &str, agent: &str) -> reqwest::Response {
+    reqwest::Client::new()
+        .post(format!("{base_url}/clone-tokens"))
+        .header("x-macro-user-api-key", api_key)
+        .json(&serde_json::json!({ "agentUserId": agent }))
+        .send()
+        .await
+        .unwrap()
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_clone_token_clones_its_repo_once_read_only_and_is_audited(pool: PgPool) {
+    insert_fixtures(&pool).await;
+    let member_key = "mak_member-test-key";
+    sqlx::query!(
+        r#"INSERT INTO "UserApiKey" (id, user_id, name, hash) VALUES ($1, $2, 'git', $3)"#,
+        Uuid::now_v7(),
+        "macro|member@example.com",
+        Sha256::digest(member_key.as_bytes()).to_vec(),
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let storage = tempfile::tempdir().unwrap();
+    let work = tempfile::tempdir().unwrap();
+    let base_url = start_server(pool.clone(), storage.path(), 500 * 1024 * 1024).await;
+    let client = AgentGitClient::new(base_url.clone(), INTERNAL_API_KEY.to_owned()).unwrap();
+    let agent_a = MacroUserIdStr::try_from("macro|agent-a@example.com".to_owned()).unwrap();
+    let agent_b = MacroUserIdStr::try_from("macro|agent-b@example.com".to_owned()).unwrap();
+    client
+        .create_repo(agent_a.clone(), TEAM_ID, seed())
+        .await
+        .unwrap();
+    client
+        .create_repo(agent_b.clone(), TEAM_ID, seed())
+        .await
+        .unwrap();
+
+    // A plain member, and an anonymous caller, get nothing.
+    let refused = mint_clone_token(&base_url, member_key, agent_a.as_ref()).await;
+    assert_eq!(refused.status(), reqwest::StatusCode::NOT_FOUND);
+    let anonymous = reqwest::Client::new()
+        .post(format!("{base_url}/clone-tokens"))
+        .json(&serde_json::json!({ "agentUserId": agent_a.as_ref() }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(anonymous.status(), reqwest::StatusCode::UNAUTHORIZED);
+
+    let minted = mint_clone_token(&base_url, ADMIN_API_KEY, agent_a.as_ref()).await;
+    assert_eq!(minted.status(), reqwest::StatusCode::OK);
+    let minted: serde_json::Value = minted.json().await.unwrap();
+    let clone_url = minted["cloneUrl"].as_str().unwrap().to_owned();
+    let expires_at: chrono::DateTime<chrono::Utc> =
+        minted["expiresAt"].as_str().unwrap().parse().unwrap();
+    assert!(clone_url.starts_with("http://x:mct_"), "{clone_url}");
+    assert!(clone_url.ends_with("/macro%7Cagent-a%40example.com.git"));
+    let ttl = expires_at - chrono::Utc::now();
+    assert!(ttl > chrono::Duration::minutes(9) && ttl <= chrono::Duration::minutes(10));
+    let expires_in = minted["expiresInSeconds"].as_i64().unwrap();
+    assert!((540..=600).contains(&expires_in), "{expires_in}");
+    let token = clone_url
+        .trim_start_matches("http://x:")
+        .split_once('@')
+        .unwrap()
+        .0
+        .to_owned();
+
+    // Not another agent's repo, even before it is spent.
+    let other_repo = clone_url.replace("agent-a", "agent-b");
+    let wrong = git(work.path(), &["clone", &other_repo, "wrong"]).await;
+    assert!(!wrong.status.success());
+
+    // git speaks protocol v2 by default; the server answers v0, so the
+    // clone is the advertisement and one upload-pack, and it works.
+    let cloned = git(
+        work.path(),
+        &["-c", "protocol.version=2", "clone", &clone_url, "brain"],
+    )
+    .await;
+    assert!(cloned.status.success(), "{cloned:?}");
+    assert!(work.path().join("brain/agent.json").is_file());
+
+    // Read only: a push is refused, and it does not need the token unspent.
+    std::fs::write(work.path().join("brain/memory.md"), "edited\n").unwrap();
+    assert!(
+        git(&work.path().join("brain"), &["add", "memory.md"])
+            .await
+            .status
+            .success()
+    );
+    assert!(
+        git(&work.path().join("brain"), &["commit", "-m", "edit"])
+            .await
+            .status
+            .success()
+    );
+    let pushed = git(&work.path().join("brain"), &["push", "origin", "main"]).await;
+    assert!(!pushed.status.success(), "{pushed:?}");
+
+    // Spent: the same command clones nothing more, and says why.
+    let again = git(work.path(), &["clone", &clone_url, "again"]).await;
+    assert!(!again.status.success(), "{again:?}");
+    assert!(
+        String::from_utf8_lossy(&again.stderr).contains("already used or has expired"),
+        "{again:?}"
+    );
+    let reused = reqwest::Client::new()
+        .get(format!(
+            "{base_url}/macro%7Cagent-a%40example.com.git/info/refs?service=git-upload-pack"
+        ))
+        .basic_auth("x", Some(&token))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(reused.status(), reqwest::StatusCode::UNAUTHORIZED);
+
+    // The audit trail: who minted it, for which repo, and when it was used.
+    let row =
+        sqlx::query!("SELECT agent_user_id, minted_by, spent_at FROM agent_repo_clone_tokens")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(row.agent_user_id, "macro|agent-a@example.com");
+    assert_eq!(row.minted_by, "macro|admin@example.com");
+    assert!(row.spent_at.is_some());
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn an_expired_clone_token_clones_nothing(pool: PgPool) {
+    insert_fixtures(&pool).await;
+    let storage = tempfile::tempdir().unwrap();
+    let work = tempfile::tempdir().unwrap();
+    let base_url = start_server(pool.clone(), storage.path(), 500 * 1024 * 1024).await;
+    let client = AgentGitClient::new(base_url.clone(), INTERNAL_API_KEY.to_owned()).unwrap();
+    let agent_a = MacroUserIdStr::try_from("macro|agent-a@example.com".to_owned()).unwrap();
+    client
+        .create_repo(agent_a.clone(), TEAM_ID, seed())
+        .await
+        .unwrap();
+
+    let minted: serde_json::Value = mint_clone_token(&base_url, ADMIN_API_KEY, agent_a.as_ref())
+        .await
+        .json()
+        .await
+        .unwrap();
+    sqlx::query!(
+        "UPDATE agent_repo_clone_tokens SET minted_at = now() - interval '11 minutes', expires_at = now() - interval '1 minute'"
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let cloned = git(
+        work.path(),
+        &["clone", minted["cloneUrl"].as_str().unwrap(), "late"],
+    )
+    .await;
+    assert!(!cloned.status.success(), "{cloned:?}");
+    let row = sqlx::query!("SELECT spent_at FROM agent_repo_clone_tokens")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert!(row.spent_at.is_none());
 }

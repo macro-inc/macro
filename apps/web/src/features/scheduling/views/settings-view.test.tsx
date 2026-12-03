@@ -150,10 +150,17 @@ const teammateBooking: Booking = {
   answers: {},
 };
 
-function fixture(team = { canEdit: true, canManageBookings: true }) {
+function fixture(
+  team = { canEdit: true, canManageBookings: true },
+  personal: { canTakeBookings: boolean; saved: boolean } = {
+    canTakeBookings: true,
+    saved: true,
+  }
+) {
   const sources = new Map<string, SchedulingSource>();
   const saves = vi.fn();
   const createBookingLinkWithAgent = vi.fn(async () => {});
+  const connectCalendar = vi.fn();
   let leave!: (signal: AbortSignal) => boolean | Promise<boolean>;
   const createSource: SchedulingCapabilities['createSource'] = (scope) => {
     const schedule = { ...newSchedule('UTC'), id: 'same-schedule-id' };
@@ -165,14 +172,15 @@ function fixture(team = { canEdit: true, canManageBookings: true }) {
       title: scope().teamId ? 'Team planning' : 'Personal catch-up',
       slug: 'meeting',
     };
+    const unsaved = !scope().teamId && !personal.saved;
     const [profile, setProfile] = createSignal<SchedulingProfile>({
       id: scope().id,
       name: scope().name,
       description: '',
-      schedules: [schedule],
-      defaultScheduleId: schedule.id,
-      eventTypes: [event],
-      revision: 1,
+      schedules: unsaved ? [] : [schedule],
+      defaultScheduleId: unsaved ? undefined : schedule.id,
+      eventTypes: unsaved ? [] : [event],
+      revision: unsaved ? 0 : 1,
     });
     const [saving, setSaving] = createSignal(false);
     const source: SchedulingSource = {
@@ -231,6 +239,8 @@ function fixture(team = { canEdit: true, canManageBookings: true }) {
         ],
         members: () => [],
         bookingAccounts: () => [],
+        canTakeBookings: () => personal.canTakeBookings,
+        connectCalendar,
         userId: () => 'user',
         createSource,
         copyLink: async () => {},
@@ -253,6 +263,7 @@ function fixture(team = { canEdit: true, canManageBookings: true }) {
     sources,
     saves,
     createBookingLinkWithAgent,
+    connectCalendar,
     search,
     setSearch,
     onSearchChange,
@@ -791,6 +802,82 @@ it('consumes Calendar booking-link creation once and keeps it unsaved until Save
   fireEvent.click(screen.getByRole('button', { name: 'Cancel test event' }));
   expect(screen.queryByRole('button', { name: 'Save test event' })).toBeNull();
   expect(saves).not.toHaveBeenCalled();
+});
+
+it('points a person without a calendar at connecting one instead of a booking link', async () => {
+  const { connectCalendar, setSearch, search, saves } = fixture(undefined, {
+    canTakeBookings: false,
+    saved: false,
+  });
+  expect(
+    screen.getByRole('heading', { name: 'Connect your calendar' })
+  ).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'New booking link' })).toBeNull();
+  expect(
+    screen.queryByRole('button', { name: 'Create with agent' })
+  ).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Connect calendar' }));
+  expect(connectCalendar).toHaveBeenCalledOnce();
+
+  // Calendar's New booking link lands on the same prompt, not an editor.
+  setSearch({ createBookingLink: true, tab: 'availability' });
+  expect(search.createBookingLink).toBe(false);
+  expect(search.tab).toBe('links');
+  expect(screen.queryByRole('button', { name: 'Save test event' })).toBeNull();
+  expect(saves).not.toHaveBeenCalled();
+});
+
+it('points Availability and Booking page at connecting a calendar too', () => {
+  const { connectCalendar, setSearch, saves } = fixture(undefined, {
+    canTakeBookings: false,
+    saved: false,
+  });
+  setSearch({ tab: 'availability' });
+  expect(
+    screen.getByRole('heading', { name: 'Connect your calendar' })
+  ).toBeTruthy();
+  expect(screen.queryByText('Set your working hours')).toBeNull();
+  expect(
+    screen.queryByText('Create a schedule to start accepting bookings.')
+  ).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Connect calendar' }));
+  expect(connectCalendar).toHaveBeenCalledOnce();
+
+  setSearch({ tab: 'page' });
+  expect(
+    screen.getByRole('heading', { name: 'Connect your calendar' })
+  ).toBeTruthy();
+  expect(screen.queryByRole('textbox', { name: 'Display name' })).toBeNull();
+  expect(
+    screen.queryByRole('button', { name: 'Save booking page' })
+  ).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Copy link' })).toBeNull();
+  expect(saves).not.toHaveBeenCalled();
+});
+
+it('keeps a saved booking page’s tabs after its calendars are gone', () => {
+  const { setSearch } = fixture(undefined, {
+    canTakeBookings: false,
+    saved: true,
+  });
+  setSearch({ tab: 'availability' });
+  expect(
+    screen.queryByRole('heading', { name: 'Connect your calendar' })
+  ).toBeNull();
+  expect(screen.getByRole('button', { name: 'Search schedules' })).toBeTruthy();
+  setSearch({ tab: 'page' });
+  expect(
+    screen.queryByRole('heading', { name: 'Connect your calendar' })
+  ).toBeNull();
+  expect(screen.getByRole('textbox', { name: 'Display name' })).toBeTruthy();
+});
+
+it('keeps a saved booking page’s links after its calendars are gone', () => {
+  fixture(undefined, { canTakeBookings: false, saved: true });
+  expect(
+    screen.queryByRole('heading', { name: 'Connect your calendar' })
+  ).toBeNull();
+  expect(screen.getByText('Personal catch-up')).toBeTruthy();
 });
 
 it('shows availability hours on the calendar’s 24-hour clock', async () => {

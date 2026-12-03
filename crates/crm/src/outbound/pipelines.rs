@@ -1,10 +1,12 @@
 //! Pipeline metadata and grants, composed with the database domain's writer.
 
+use crate::domain::import_requests::{ImportMark, ImportReceipt, ImportRecordKind, ImportRequest};
 use crate::domain::pipeline_commercial::CommercialFields;
 use crate::domain::pipelines::requirements::StageRequirement;
 use crate::domain::pipelines::{
-    Pipeline, PipelineBlueprint, PipelineRecordType, PipelineReference, PipelineRepo,
-    PipelineSharing,
+    ImportReadLock, ImportRefusal, ImportWriteLock, LockedImportRequest, LockedMember, Pipeline,
+    PipelineBlueprint, PipelineCreated, PipelineRecordType, PipelineReference, PipelineRepo,
+    PipelineRowMatch, PipelineSharing, Reservation, records::PipelineRecord,
 };
 use chrono::{DateTime, Utc};
 use databases::domain::provisioning::DatabaseStorageProvisioner;
@@ -99,7 +101,21 @@ where
         &self,
         transaction: &mut Transaction<'static, Postgres>,
         blueprint: &PipelineBlueprint,
-    ) -> Result<(), PipelineRepoError> {
+    ) -> Result<PipelineCreated, PipelineRepoError> {
+        // The caller holds the team-share guard, which team deletion also
+        // takes: a team deleted since the import's preflight is gone now, not
+        // a foreign-key failure later.
+        if blueprint.import.is_some()
+            && sqlx::query_scalar!(
+                "SELECT id FROM team WHERE id = $1 FOR KEY SHARE",
+                blueprint.team_id
+            )
+            .fetch_optional(&mut **transaction)
+            .await?
+            .is_none()
+        {
+            return Ok(PipelineCreated::Refused(ImportRefusal::TeamChanged));
+        }
         self.database
             .create_storage_in(transaction, &blueprint.database)
             .await
@@ -129,7 +145,47 @@ where
             )
             .await?;
         }
-        Ok(())
+        let Some(import) = &blueprint.import else {
+            return Ok(PipelineCreated::Created);
+        };
+        // After the provisioning's writes, just before it commits: the member
+        // must still be in the request's team with CRM access, and stays so
+        // until the commit. Only this lock and the stamp after it are bounded
+        // by the five-second lock_timeout set here; the provisioning's own
+        // waits before it are not.
+        if let Some(member) = &import.member {
+            sqlx::query!("SET LOCAL lock_timeout = '5s'")
+                .execute(&mut **transaction)
+                .await?;
+            let teams = match super::import_requests::lock_member(&mut **transaction, member).await
+            {
+                Ok(teams) => teams,
+                Err(error) if is_lock_contention(&error) => {
+                    return Ok(PipelineCreated::Refused(ImportRefusal::Contended));
+                }
+                Err(error) => return Err(error.into()),
+            };
+            match teams
+                .iter()
+                .find(|(team_id, _)| *team_id == import.request.team_id)
+            {
+                Some((_, true)) => {}
+                Some((_, false)) => {
+                    return Ok(PipelineCreated::Refused(ImportRefusal::AccessDenied));
+                }
+                None => return Ok(PipelineCreated::Refused(ImportRefusal::TeamChanged)),
+            }
+        }
+        match super::import_requests::mark(&mut **transaction, import).await {
+            Ok(true) => {}
+            Ok(false) => return Ok(PipelineCreated::Refused(ImportRefusal::AlreadyMade)),
+            // Another write of the request held its receipt past the timeout.
+            Err(error) if is_lock_contention(&error) => {
+                return Ok(PipelineCreated::Refused(ImportRefusal::Contended));
+            }
+            Err(error) => return Err(error.into()),
+        }
+        Ok(PipelineCreated::Created)
     }
 }
 
@@ -228,6 +284,195 @@ where
             .collect())
     }
 
+    #[tracing::instrument(skip(self, entity_ids), err, fields(kind = kind.name(), entities = span_count(entity_ids.len())))]
+    async fn rows_referencing(
+        &self,
+        kind: models_databases::EntityKind,
+        entity_ids: &[String],
+        limit: u16,
+    ) -> Result<Vec<PipelineRowMatch>, Self::Error> {
+        if entity_ids.is_empty() || limit == 0 {
+            return Ok(Vec::new());
+        }
+        // Starts from each id's references in the partial
+        // `idx_ep_database_row_references_gin`, as `referencing_rows` does:
+        // the literal predicates on `ep` let the index apply, the probe is
+        // fenced so each id probes it, and the row is joined by the guarded
+        // cast, never by `r.id::text`. Any column of a pipeline counts, not
+        // only its primary one, and every other database's rows are left
+        // out. The CTE stays materialized so ranking and the primary cells
+        // are read for the matches only.
+        let mut tx = self.pool.begin().await?;
+        sqlx::query!("SET LOCAL statement_timeout = '10s'")
+            .execute(&mut *tx)
+            .await?;
+        let rows = sqlx::query!(
+            r#"WITH reference AS MATERIALIZED (
+                   SELECT DISTINCT referenced.id AS referenced_id, r.id AS row_id, r.table_id,
+                          r.position
+                   FROM UNNEST($2::text[]) AS referenced(id)
+                   CROSS JOIN LATERAL (
+                       SELECT ep.entity_id, ep.property_definition_id
+                       FROM entity_properties ep
+                       WHERE ep.entity_type = 'DATABASE_ROW'
+                         AND ep.values ->> 'type' = 'EntityReference'
+                         AND ep.values -> 'value' @> jsonb_build_array(
+                             jsonb_build_object('entity_type', $1::text, 'entity_id', referenced.id)
+                         )
+                       OFFSET 0
+                   ) AS cell
+                   -- A row cell's entity id is its row id's canonical text;
+                   -- anything else names no row, and must not abort the statement.
+                   JOIN database_rows r
+                     ON r.id = (CASE
+                         WHEN cell.entity_id ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+                         THEN cell.entity_id
+                     END)::uuid
+                   JOIN database_columns c
+                     ON c.table_id = r.table_id AND c.property_definition_id = cell.property_definition_id
+               ),
+               ranked AS (
+                   SELECT reference.referenced_id, reference.row_id, p.id AS pipeline_id,
+                          p.primary_column_id,
+                          row_number() OVER (
+                              PARTITION BY reference.referenced_id
+                              ORDER BY p.name, p.id, reference.position, reference.row_id
+                          ) AS rank
+                   FROM reference
+                   -- Fenced so each match finds its pipeline by its table,
+                   -- rather than a stale plan hashing every pipeline.
+                   CROSS JOIN LATERAL (
+                       SELECT p.id, p.name, p.primary_column_id
+                       FROM crm_pipeline_entities p
+                       WHERE p.table_id = reference.table_id AND p.trashed_at IS NULL
+                       OFFSET 0
+                   ) AS p
+               )
+               SELECT ranked.referenced_id AS "referenced_id!", ranked.pipeline_id AS "pipeline_id!",
+                      ranked.row_id AS "row_id!",
+                      CASE WHEN primary_cell.values ->> 'type' = 'EntityReference'
+                           THEN primary_cell.values -> 'value' -> 0 ->> 'entity_id'
+                      END AS record_id,
+                      CASE WHEN primary_cell.values ->> 'type' = 'String'
+                           THEN primary_cell.values ->> 'value'
+                      END AS title
+               FROM ranked
+               -- A generic pipeline's primary column can be deleted.
+               LEFT JOIN database_columns pc ON pc.id = ranked.primary_column_id
+               LEFT JOIN entity_properties primary_cell
+                 ON primary_cell.entity_id = ranked.row_id::text
+                AND primary_cell.entity_type = 'DATABASE_ROW'
+                AND primary_cell.property_definition_id = pc.property_definition_id
+               WHERE ranked.rank <= $3
+               ORDER BY ranked.referenced_id, ranked.rank"#,
+            kind.name(),
+            entity_ids,
+            i64::from(limit),
+        )
+        .fetch_all(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        Ok(rows
+            .into_iter()
+            .map(|row| PipelineRowMatch {
+                referenced_id: row.referenced_id,
+                pipeline_id: row.pipeline_id,
+                row_id: RowId::from_uuid(row.row_id),
+                record_id: row.record_id.and_then(|id| id.parse().ok()),
+                title: row.title.filter(|title| !title.trim().is_empty()),
+            })
+            .collect())
+    }
+
+    #[tracing::instrument(skip_all, err, fields(record_type = record_type.as_str(), records = span_count(records.len())))]
+    async fn record_names(
+        &self,
+        record_type: PipelineRecordType,
+        viewer: &str,
+        records: &[Uuid],
+    ) -> Result<Vec<PipelineRecord>, Self::Error> {
+        if records.is_empty() {
+            return Ok(Vec::new());
+        }
+        // The visibility of `companies_repo/previews.rs` without its CRM
+        // access flag: membership of the record's team, and no hidden record
+        // for a member. Each id is read by primary key behind an `OFFSET 0`
+        // fence before the team is checked, as the previews read does.
+        match record_type {
+            PipelineRecordType::Company => Ok(sqlx::query!(
+                r#"
+                SELECT
+                    c.id AS "id!",
+                    COALESCE(c.custom_name, dd.name) AS "name?",
+                    primary_domain.domain AS "domain?"
+                FROM (SELECT DISTINCT id FROM unnest($2::uuid[]) AS ids (id) OFFSET 0) requested
+                CROSS JOIN LATERAL (
+                    SELECT id, team_id, custom_name, hidden
+                    FROM crm_companies
+                    WHERE id = requested.id
+                    OFFSET 0
+                ) c
+                JOIN team_user tu
+                    ON tu.team_id = c.team_id
+                   AND tu.user_id = $1
+                LEFT JOIN LATERAL (
+                    SELECT d.domain
+                    FROM crm_domains d
+                    WHERE d.company_id = c.id
+                    ORDER BY d.created_at, d.id
+                    LIMIT 1
+                ) primary_domain ON TRUE
+                LEFT JOIN crm_domain_directory dd
+                    ON LOWER(dd.domain) = LOWER(primary_domain.domain)
+                WHERE NOT c.hidden OR tu.team_role <> 'member'
+                "#,
+                viewer,
+                records,
+            )
+            .fetch_all(&self.pool)
+            .await?
+            .into_iter()
+            .map(|row| PipelineRecord {
+                id: row.id,
+                name: row.name.or_else(|| row.domain.clone()),
+                detail: row.domain,
+            })
+            .collect()),
+            PipelineRecordType::Contact => Ok(sqlx::query!(
+                r#"
+                SELECT ct.id AS "id!", ct.name, ct.email
+                FROM (SELECT DISTINCT id FROM unnest($2::uuid[]) AS ids (id) OFFSET 0) requested
+                CROSS JOIN LATERAL (
+                    SELECT id, team_id, company_id, name, email, hidden
+                    FROM crm_contacts
+                    WHERE id = requested.id
+                    OFFSET 0
+                ) ct
+                JOIN team_user tu
+                    ON tu.team_id = ct.team_id
+                   AND tu.user_id = $1
+                LEFT JOIN crm_companies co
+                    ON co.id = ct.company_id
+                WHERE NOT (ct.hidden OR co.hidden IS TRUE) OR tu.team_role <> 'member'
+                "#,
+                viewer,
+                records,
+            )
+            .fetch_all(&self.pool)
+            .await?
+            .into_iter()
+            .map(|row| PipelineRecord {
+                id: row.id,
+                name: row
+                    .name
+                    .filter(|name| !name.trim().is_empty())
+                    .or_else(|| row.email.clone()),
+                detail: row.email,
+            })
+            .collect()),
+        }
+    }
+
     type Guard = Transaction<'static, Postgres>;
 
     #[tracing::instrument(skip_all, err, fields(pipelines = span_count(ids.len())))]
@@ -276,6 +521,62 @@ where
         .fetch_optional(&mut *tx)
         .await?;
         Ok(row.map(|_| tx))
+    }
+
+    async fn lock_live_for_import(
+        &self,
+        id: Uuid,
+    ) -> Result<ImportReadLock<Self::Guard>, Self::Error> {
+        let mut tx = self.pool.begin().await?;
+        sqlx::query!("SET LOCAL lock_timeout = '5s'")
+            .execute(&mut *tx)
+            .await?;
+        let row = sqlx::query!(
+            "SELECT id FROM crm_pipeline_entities WHERE id = $1 AND trashed_at IS NULL FOR SHARE",
+            id
+        )
+        .fetch_optional(&mut *tx)
+        .await;
+        Ok(match row {
+            Ok(Some(_)) => ImportReadLock::Locked(tx),
+            Ok(None) => ImportReadLock::Gone,
+            Err(error) if is_lock_contention(&error) => ImportReadLock::Contended,
+            Err(error) => return Err(error.into()),
+        })
+    }
+
+    async fn lock_import_write(
+        &self,
+        id: Uuid,
+        team: Uuid,
+    ) -> Result<ImportWriteLock<Self::Guard>, Self::Error> {
+        let mut tx = self.pool.begin().await?;
+        sqlx::query!("SET LOCAL lock_timeout = '5s'")
+            .execute(&mut *tx)
+            .await?;
+        // The team row before the pipeline row: a team deletion locks it
+        // first too, then cascades.
+        let team =
+            match sqlx::query_scalar!(r#"SELECT id FROM team WHERE id = $1 FOR KEY SHARE"#, team,)
+                .fetch_optional(&mut *tx)
+                .await
+            {
+                Ok(team) => team,
+                Err(error) if is_lock_contention(&error) => return Ok(ImportWriteLock::Contended),
+                Err(error) => return Err(error.into()),
+            };
+        if team.is_none() {
+            return Ok(ImportWriteLock::TeamGone);
+        }
+        let row = match sqlx::query!("SELECT id FROM crm_pipeline_entities WHERE id = $1 AND trashed_at IS NULL FOR NO KEY UPDATE", id).fetch_optional(&mut *tx).await {
+            Ok(row) => row,
+            Err(error) if is_lock_contention(&error) => return Ok(ImportWriteLock::Contended),
+            Err(error) => return Err(error.into()),
+        };
+        Ok(match row {
+            Some(_) => ImportWriteLock::Locked(tx),
+            None => ImportWriteLock::PipelineGone,
+        })
     }
 
     async fn lock_write(&self, id: Uuid) -> Result<Option<Self::Guard>, Self::Error> {
@@ -338,12 +639,87 @@ where
     }
 
     #[tracing::instrument(skip_all, err)]
-    async fn create(&self, blueprint: &PipelineBlueprint) -> Result<(), Self::Error> {
+    async fn reserve_import_request(
+        &self,
+        request: &ImportRequest,
+        kind: ImportRecordKind,
+    ) -> Result<Reservation, Self::Error> {
+        Ok(
+            match super::import_requests::reserve(&self.pool, request, kind).await? {
+                None => Reservation::TeamGone,
+                Some(receipt) if receipt.kind != kind => Reservation::OtherKind,
+                Some(receipt) => Reservation::Reserved(receipt),
+            },
+        )
+    }
+
+    #[tracing::instrument(skip_all, err)]
+    async fn read_import_request(
+        &self,
+        request: &ImportRequest,
+    ) -> Result<Option<ImportReceipt>, Self::Error> {
+        Ok(super::import_requests::read(&self.pool, request).await?)
+    }
+
+    async fn current_member_access(
+        &self,
+        user_id: &str,
+    ) -> Result<Option<(Uuid, bool)>, crate::domain::model::CrmError> {
+        super::member_access::current_member_access(&self.pool, user_id).await
+    }
+
+    #[tracing::instrument(skip_all, err)]
+    async fn lock_import_request_in(
+        &self,
+        guard: &mut Self::Guard,
+        request: &ImportRequest,
+    ) -> Result<LockedImportRequest, Self::Error> {
+        match super::import_requests::read_for_update(&mut **guard, request).await {
+            Ok(receipt) => Ok(LockedImportRequest::Locked(receipt)),
+            // The guard's lock_timeout: another write holds the receipt.
+            Err(error) if is_lock_contention(&error) => Ok(LockedImportRequest::Contended),
+            Err(error) => Err(error.into()),
+        }
+    }
+
+    #[tracing::instrument(skip_all, err)]
+    async fn lock_member_in(
+        &self,
+        guard: &mut Self::Guard,
+        user: &str,
+    ) -> Result<LockedMember, Self::Error> {
+        // The guard's transaction already bounds lock waits at five seconds.
+        match super::import_requests::lock_member(&mut **guard, user).await {
+            Ok(teams) => Ok(LockedMember::Current(teams.first().copied())),
+            Err(error) if is_lock_contention(&error) => Ok(LockedMember::Contended),
+            Err(error) => Err(error.into()),
+        }
+    }
+
+    #[tracing::instrument(skip_all, err)]
+    async fn mark_import_in(
+        &self,
+        guard: &mut Self::Guard,
+        mark: &ImportMark,
+    ) -> Result<bool, Self::Error> {
+        Ok(super::import_requests::mark(&mut **guard, mark).await?)
+    }
+
+    #[tracing::instrument(skip_all, err)]
+    async fn commit_write(&self, guard: Self::Guard) -> Result<(), Self::Error> {
+        Ok(guard.commit().await?)
+    }
+
+    #[tracing::instrument(skip_all, err)]
+    async fn create(&self, blueprint: &PipelineBlueprint) -> Result<PipelineCreated, Self::Error> {
         let mut transaction = self.pool.begin().await?;
         entity_access_db_utils::team_share::acquire_guard(&mut transaction).await?;
-        self.create_in(&mut transaction, blueprint).await?;
-        transaction.commit().await?;
-        Ok(())
+        let created = self.create_in(&mut transaction, blueprint).await?;
+        // A refused import rolls back with the dropped transaction.
+        if created == PipelineCreated::Created {
+            transaction.commit().await?;
+        }
+        Ok(created)
     }
 
     #[tracing::instrument(skip_all, err)]
@@ -426,3 +802,19 @@ impl<Database: Send + Sync> crate::domain::auth::CrmMemberAccess for PgPipelineR
         super::member_access::member_has_crm_access(&self.pool, team_id, user_id).await
     }
 }
+
+/// Whether `error` is a lock wait that ran past the transaction's
+/// `lock_timeout` (SQLSTATE 55P03).
+fn is_lock_timeout(error: &sqlx::Error) -> bool {
+    error.as_database_error().and_then(|e| e.code()).as_deref() == Some("55P03")
+}
+
+/// [`is_lock_timeout`], or a deadlock victim (40P01): a safety net behind
+/// the import write's lock order, so the import retries instead of failing.
+fn is_lock_contention(error: &sqlx::Error) -> bool {
+    is_lock_timeout(error)
+        || error.as_database_error().and_then(|e| e.code()).as_deref() == Some("40P01")
+}
+
+#[cfg(test)]
+mod test;

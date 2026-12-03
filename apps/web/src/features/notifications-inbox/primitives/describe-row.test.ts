@@ -200,6 +200,63 @@ const itemsOf = (row: NotificationInboxRow) =>
   );
 
 describe('describeInboxCard', () => {
+  it('says CRM email sharing changed and why, naming no team, company or person', () => {
+    const sharing = (id: string) =>
+      ({
+        id,
+        entity_type: 'team',
+        entity_id: 'team-1',
+        sender_id: null,
+        notification_metadata: {
+          tag: 'crm_email_sharing_changed',
+          content: { teamId: 'team-1', reason: 'companies_merged' },
+        },
+      }) as unknown as UnifiedNotification;
+    const row = {
+      ...stack('email_sharing_changed', [sharing('n-1'), sharing('n-2')]),
+      content: {
+        entity: { type: 'team', id: 'team-1', name: 'Team' } as never,
+        notifications: [sharing('n-1'), sharing('n-2')],
+      },
+    };
+    expect(describeInboxCard(row, people)).toEqual({
+      who: 'Your CRM email sharing changed',
+      what: undefined,
+      body: 'Companies your sharing rules named were merged, so your rules were updated.',
+    });
+    expect(inboxCardKind(row)).toBe('email');
+
+    const mergedPeople = {
+      ...row,
+      content: {
+        ...row.content,
+        notifications: [
+          {
+            ...sharing('n-3'),
+            notification_metadata: {
+              tag: 'crm_email_sharing_changed',
+              content: { teamId: 'team-1', reason: 'contacts_merged' },
+            },
+          } as unknown as UnifiedNotification,
+        ],
+      },
+    };
+    // Each notice in the stack says what changed, not a bare verb.
+    expect(
+      row.content.notifications.map(
+        (notification) => describeStackItem(row, notification, people).by
+      )
+    ).toEqual([
+      'Your CRM email sharing changed',
+      'Your CRM email sharing changed',
+    ]);
+    expect(describeInboxCard(mergedPeople, people)).toEqual({
+      who: 'Your CRM email sharing changed',
+      what: undefined,
+      body: 'People your sharing rules named were merged, so your rules were updated.',
+    });
+  });
+
   it('gives an email row its sender, subject and snippet', () => {
     const card = describeInboxCard(
       {

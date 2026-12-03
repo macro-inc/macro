@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n                    DELETE FROM in_progress_user_link WHERE id IN (\n                        SELECT a.id FROM microsoft_link_attempts a\n                        JOIN in_progress_user_link p ON p.id = a.id\n                        WHERE p.macro_user_id = $1\n                            AND p.email_provider = 'OUTLOOK'\n                            AND a.claimed_at IS NULL\n                        FOR UPDATE OF a, p SKIP LOCKED\n                    )\n                ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "47b7ebfc5594d1df4dff319a489c763b68e72d15acd05e093851789897569f9b"
+}

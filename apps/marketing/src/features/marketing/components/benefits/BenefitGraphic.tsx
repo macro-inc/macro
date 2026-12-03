@@ -1,13 +1,13 @@
+import Chat from '@icon/system/regular/chats-circle.svg';
 import Check from '@icon/system/regular/check.svg';
 import Email from '@icon/system/regular/envelope.svg';
 import File from '@icon/system/regular/file.svg';
+import PullRequest from '@icon/system/regular/git-pull-request.svg';
+import Graph from '@icon/system/regular/graph.svg';
 import Task from '@icon/system/regular/list-checks.svg';
 import Search from '@icon/system/regular/magnifying-glass.svg';
 import Phone from '@icon/system/regular/phone-call.svg';
 import Sparkle from '@icon/system/regular/sparkle.svg';
-import Chat from '@phosphor/chats-circle.svg';
-import PullRequest from '@phosphor/git-pull-request.svg';
-import Graph from '@phosphor/graph.svg';
 import { For, Match, type ParentProps, Show, Switch } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
 import type { BenefitScene } from '../../core/benefit-pages';

@@ -22,6 +22,7 @@ import {
   eventEmailRecipients,
   guestEmails,
 } from '@app/features/calendar/utils/guest-emails';
+import { closeMenuWithoutCreatingEvent } from '@app/features/calendar/utils/open-event-outside-press';
 import { useOpenEventEmail } from '@app/features/calendar-view/components/use-open-event-email';
 import { copyGuestEmails } from '@app/features/calendar-view/copy-guest-emails';
 import { isMobile } from '@core/mobile/isMobile';
@@ -31,7 +32,7 @@ import PaperPlaneTiltIcon from '@icon/system/regular/paper-plane-tilt.svg';
 import UserPlusIcon from '@icon/system/regular/user-plus.svg';
 import { Popover } from '@kobalte/core/popover';
 import type { CalendarInviteScope } from '@service-email/client';
-import { Button, Checkbox, Dialog, Layer, Tabs } from '@ui';
+import { Button, Checkbox, CopyButton, Dialog, Layer, Tabs } from '@ui';
 import { createMemo, createSignal, type JSX, Show } from 'solid-js';
 
 /** Same wording as the RSVP and delete scope choices. */
@@ -277,7 +278,10 @@ function GuestEditorAction(props: {
           </Popover.Trigger>
           <EventComposerPopoverPortal>
             <Layer depth={3}>
-              <Popover.Content class="menu-surface z-action-menu flex max-h-[min(30rem,var(--kb-popper-content-available-height,30rem))] w-80 max-w-[calc(100vw-1rem)] flex-col overflow-hidden text-sm menu-open-animation">
+              <Popover.Content
+                class="menu-surface z-action-menu flex max-h-[min(30rem,var(--kb-popper-content-available-height,30rem))] w-80 max-w-[calc(100vw-1rem)] flex-col overflow-hidden text-sm menu-open-animation"
+                onPointerDownOutside={closeMenuWithoutCreatingEvent}
+              >
                 <Popover.Title class="sr-only">{props.label}</Popover.Title>
                 {props.children}
               </Popover.Content>
@@ -377,16 +381,15 @@ function EventGuestActions(props: {
     <Show when={!props.event.teamProjection}>
       <Show when={eventEmailRecipients(props.event).length > 0}>
         <Show when={!guestListHidden(props.event)}>
-          <Button
+          <CopyButton
             aria-label="Copy guest emails"
             tooltip="Copy guest emails"
             variant="ghost"
             size="icon-sm"
             class="text-ink-muted"
             onClick={() => copyGuestEmails(guestEmails(props.event.attendees))}
-          >
-            <CopyIcon class="size-4 shrink-0" />
-          </Button>
+            icon={<CopyIcon class="size-4 shrink-0" />}
+          />
         </Show>
         <Button
           aria-label="Email guests"

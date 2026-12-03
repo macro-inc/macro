@@ -18,6 +18,7 @@ import {
   useMuteItemMutation,
   useUnmuteItemMutation,
 } from '@queries/notification/unsubscribes';
+import type { DialogHandle } from '@ui';
 import { match } from 'ts-pattern';
 import type { EntityActionListState } from './entity-action-context';
 
@@ -58,12 +59,13 @@ export const makeMuteAction = (options: MakeMuteActionOptions) => {
     ).values(),
   ];
 
-  const snooze = (entities: EntityData[], until?: Date) => {
+  /** Without `until`, asks for a time in a dialog, which it returns. */
+  const snooze = (
+    entities: EntityData[],
+    until?: Date
+  ): DialogHandle | undefined => {
     const items = itemsFor(entities);
-    if (!until) {
-      openSnoozeNotifications(items);
-      return;
-    }
+    if (!until) return openSnoozeNotifications(items);
     const actorId = userId();
     if (!actorId || bulkMutation.isPending) return;
     const save = async () => {

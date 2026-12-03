@@ -87,6 +87,7 @@ impl<Crm: CrmService, Access: EntityAccessService> TransferRecords
                     viewer.user_id.as_ref(),
                     &[],
                     Some(false),
+                    None,
                     CrmCompanyListSort::UpdatedAt,
                     cursor,
                     PAGE,
@@ -102,6 +103,7 @@ impl<Crm: CrmService, Access: EntityAccessService> TransferRecords
                     cursor = Some(CrmCompanySoupCursor {
                         last_sort_ts: last.company.updated_at,
                         last_id: last.company.id,
+                        last_name: None,
                     });
                 }
                 _ => return Ok(domains),

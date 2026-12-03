@@ -194,7 +194,7 @@ async fn a_429_without_retry_after_waits_the_default() {
 impl ActorMcpTransport for Upstream {
     async fn exchange(
         &self,
-        _: AgentSessionId,
+        _: McpCaller,
         _: MacroUserIdStr<'static>,
         _: UpstreamCall,
         _: Value,
@@ -216,7 +216,7 @@ async fn the_transport_retries_an_exchange_the_upstream_refused() {
 
     let result = transport
         .exchange(
-            AgentSessionId::new(),
+            McpCaller::Account,
             MacroUserIdStr::try_from_email("owner@example.com").unwrap(),
             UpstreamCall::bearer(
                 url::Url::parse("https://api.githubcopilot.com/mcp/").unwrap(),
@@ -243,7 +243,7 @@ async fn a_listing_is_not_budgeted() {
 
     let result = transport
         .exchange(
-            AgentSessionId::new(),
+            McpCaller::Account,
             MacroUserIdStr::try_from_email("owner@example.com").unwrap(),
             UpstreamCall::bearer(
                 url::Url::parse("https://api.githubcopilot.com/mcp/").unwrap(),

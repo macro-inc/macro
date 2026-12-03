@@ -59,6 +59,8 @@ export function createTagOptions() {
 
   return {
     settled,
+    /** No answer yet, only the empty stand-in: a tag may yet be named. */
+    loading: () => tagsQuery.isPlaceholderData,
     listedAt: () => tagsQuery.dataUpdatedAt,
     definitionIds,
     hasTags: () => options().length > 0,

@@ -1,3 +1,4 @@
+mod lifecycle;
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 
@@ -1283,6 +1284,24 @@ struct NoPullRequestRows;
 impl GithubPullRequestRepository for NoPullRequestRows {
     type Err = std::convert::Infallible;
 
+    async fn stack_pr_ids(
+        &self,
+        _keys: &[String],
+        _source: &foreign_entity::domain::models::SourceId,
+        _viewer: &macro_user_id::user_id::MacroUserIdStr<'static>,
+    ) -> Result<std::collections::BTreeMap<String, uuid::Uuid>, Self::Err> {
+        Ok(Default::default())
+    }
+
+    async fn linked_macro_users(
+        &self,
+        _github_user_ids: &[String],
+        _source: &foreign_entity::domain::models::SourceId,
+        _viewer: &macro_user_id::user_id::MacroUserIdStr<'static>,
+    ) -> Result<std::collections::BTreeMap<String, String>, Self::Err> {
+        Ok(std::collections::BTreeMap::new())
+    }
+
     async fn github_key_for(
         &self,
         _repository_id: i64,
@@ -1430,6 +1449,9 @@ fn expected_pull_request_metadata(
         draft: None,
         requested_reviewer_github_user_ids: None,
         github_updated_at: None,
+        github_created_at: None,
+        requested_reviewers: None,
+        default_branch: None,
         assignees: None,
         labels: None,
         reviews: None,
@@ -1438,6 +1460,10 @@ fn expected_pull_request_metadata(
             name: Some("feature/some-branch".to_string()),
             sha: None,
         }),
+        merged_by: None,
+        closed_by: None,
+        closed_at: None,
+        merged_at: None,
     })
     .unwrap()
 }
@@ -1619,11 +1645,18 @@ fn backfilled_pull_request(title: &str) -> EnrichedGithubPullRequest {
         draft: None,
         requested_reviewer_github_user_ids: None,
         github_updated_at: None,
+        github_created_at: None,
+        requested_reviewers: None,
+        default_branch: None,
         assignees: None,
         labels: None,
         reviews: None,
         base: None,
         head: None,
+        merged_by: None,
+        closed_by: None,
+        closed_at: None,
+        merged_at: None,
     }
 }
 
@@ -1651,6 +1684,9 @@ fn expected_pull_request_metadata_from_details(
         draft: None,
         requested_reviewer_github_user_ids: None,
         github_updated_at: None,
+        github_created_at: None,
+        requested_reviewers: None,
+        default_branch: None,
         assignees: None,
         labels: None,
         reviews: None,
@@ -1660,6 +1696,10 @@ fn expected_pull_request_metadata_from_details(
             name: Some("feature/some-branch".to_string()),
             sha: None,
         }),
+        merged_by: details.merged_by.clone(),
+        closed_by: None,
+        closed_at: details.closed_at,
+        merged_at: details.merged_at,
     })
     .unwrap()
 }
@@ -1677,6 +1717,7 @@ fn pull_request_comment(id: u64, body: &str, source: &str) -> GithubPullRequestC
         created_at: None,
         updated_at: None,
         source: source.to_string(),
+        review_state: None,
         in_reply_to_id: None,
         pull_request_review_id: None,
         path: None,
@@ -1709,6 +1750,8 @@ fn pull_request_details(
         state: "open".to_string(),
         repository_id: None,
         merged_at: None,
+        merged_by: None,
+        closed_at: None,
         additions,
         deletions,
         author_login: Some("octocat".to_string()),
@@ -1720,6 +1763,9 @@ fn pull_request_details(
         draft: None,
         requested_reviewer_github_user_ids: None,
         github_updated_at: None,
+        github_created_at: None,
+        requested_reviewers: None,
+        default_branch: None,
         assignees: None,
         labels: None,
         reviews: None,
@@ -2016,6 +2062,7 @@ async fn issue_comment_with_task_id() {
                 "number": 99,
                 "title": "some issue",
                 "body": null,
+                "pull_request": { "url": "https://api.github.com/repos/my-org/my-repo/pulls/99" },
                 "head": { "ref": "main" }
             },
             "comment": {
@@ -2035,6 +2082,75 @@ async fn issue_comment_with_task_id() {
     let comments = service.client.pr_comments();
     assert_eq!(comments.len(), 1);
     assert_eq!(comments[0].pull_number, 99);
+}
+
+fn task_mention_issue_comment(on_pull_request: bool) -> ValidatedGithubWebhookEvent {
+    let mut issue = serde_json::json!({
+        "number": 99,
+        "title": "some issue",
+        "body": null,
+        "state": "open"
+    });
+    if on_pull_request {
+        issue["pull_request"] =
+            serde_json::json!({ "url": "https://api.github.com/repos/my-org/my-repo/pulls/99" });
+    }
+    ValidatedGithubWebhookEvent::new(
+        "issue_comment".to_string(),
+        serde_json::json!({
+            "action": "created",
+            "issue": issue,
+            "comment": { "body": "relates to MACRO-2BuyvtY3aeEvHx4uG8iD51" },
+            "repository": {
+                "name": "my-repo",
+                "owner": { "login": "my-org" }
+            },
+            "installation": { "id": 12345 }
+        }),
+    )
+}
+
+#[tokio::test]
+async fn issue_comment_on_plain_issue_links_no_task() {
+    let (service, doc_service) = make_sync_service_with_doc_service();
+
+    service
+        .process_webhook_event(&task_mention_issue_comment(false))
+        .await
+        .unwrap();
+
+    let tracked = service
+        .repo
+        .get_task_ids(GithubKey::new("my-org", "my-repo", 99))
+        .await
+        .unwrap();
+    assert!(tracked.is_empty());
+    assert!(service.client.pr_comments().is_empty());
+    assert!(doc_service.task_status_calls().is_empty());
+}
+
+#[tokio::test]
+async fn issue_comment_on_pull_request_links_task() {
+    let (service, doc_service) = make_sync_service_with_doc_service();
+
+    service
+        .process_webhook_event(&task_mention_issue_comment(true))
+        .await
+        .unwrap();
+
+    let tracked = service
+        .repo
+        .get_task_ids(GithubKey::new("my-org", "my-repo", 99))
+        .await
+        .unwrap();
+    assert_eq!(
+        tracked,
+        vec![MacroTaskId::from_uuid(
+            &uuid::Uuid::parse_str(KNOWN_TASK_UUID).unwrap()
+        )]
+    );
+    assert_eq!(service.client.pr_comments().len(), 1);
+    assert_eq!(doc_service.task_status_calls().len(), 1);
 }
 
 #[tokio::test]
@@ -2126,6 +2242,11 @@ async fn pull_request_review_comment_with_task_id() {
         "pull_request_review_comment".to_string(),
         serde_json::json!({
             "action": "created",
+            "pull_request": {
+                "title": "some PR",
+                "body": null,
+                "head": { "ref": "main" }
+            },
             "comment": {
                 "body": "This line is related to MACRO-abc123"
             }
@@ -2212,6 +2333,7 @@ async fn issue_comment_duplicate_task_id_skipped() {
                 "number": 99,
                 "title": "fixes MACRO-abc123",
                 "body": null,
+                "pull_request": { "url": "https://api.github.com/repos/my-org/my-repo/pulls/99" },
                 "head": { "ref": "main" }
             },
             "comment": {
@@ -2242,6 +2364,7 @@ async fn issue_comment_new_task_id_not_skipped() {
             "issue": {
                 "title": "fixes MACRO-abc123",
                 "body": null,
+                "pull_request": { "url": "https://api.github.com/repos/my-org/my-repo/pulls/99" },
                 "head": { "ref": "main" }
             },
             "comment": {
@@ -2574,6 +2697,7 @@ async fn issue_comment_on_open_pr_sets_task_status_in_review() {
                 "title": "some issue",
                 "body": null,
                 "state": "open",
+                "pull_request": { "url": "https://api.github.com/repos/my-org/my-repo/pulls/99" },
                 "head": { "ref": "main" }
             },
             "comment": {
@@ -2607,6 +2731,7 @@ async fn issue_comment_on_closed_pr_does_not_update_task_status() {
                 "title": "some issue",
                 "body": null,
                 "state": "closed",
+                "pull_request": { "url": "https://api.github.com/repos/my-org/my-repo/pulls/99" },
                 "head": { "ref": "main" }
             },
             "comment": {
@@ -3663,15 +3788,14 @@ async fn pr_closed_upserts_merged_pull_request_metadata() {
 
     let foreign_entities = foreign_entity_service.foreign_entities();
     assert_eq!(foreign_entities.len(), 1);
-    assert_eq!(
-        foreign_entities[0].metadata,
-        expected_pull_request_metadata(
-            "fixes MACRO-2BuyvtY3aeEvHx4uG8iD51",
-            GithubPullRequestStatus::Merged,
-            Some(10),
-            Some(2),
-        )
+    let mut expected = expected_pull_request_metadata(
+        "fixes MACRO-2BuyvtY3aeEvHx4uG8iD51",
+        GithubPullRequestStatus::Merged,
+        Some(10),
+        Some(2),
     );
+    expected["mergedAt"] = serde_json::json!("2026-05-27T19:00:00Z");
+    assert_eq!(foreign_entities[0].metadata, expected);
 }
 
 #[tokio::test]
@@ -3839,6 +3963,52 @@ async fn unhandled_pr_action_still_upserts_foreign_entity() {
     );
     assert_eq!(foreign_entity_service.create_calls().len(), 1);
     assert!(foreign_entity_service.patch_calls().is_empty());
+}
+
+#[tokio::test]
+async fn auto_merge_webhooks_upsert_and_publish_pull_request_updates() {
+    let team = "dddddddd-dddd-dddd-dddd-dddddddddddd".parse().unwrap();
+    let repo = StubSyncRepo::new()
+        .with_installation_sources("12345", vec![GithubAppInstallationSource::Team(team)])
+        .with_team_members(team, vec!["macro|reader@example.com"]);
+    let service = make_sync_service_with_repo(repo);
+    let foreign_entities = service.foreign_entity_service.clone();
+    service.client.set_pull_request_details(
+        "my-org",
+        "my-repo",
+        42,
+        pull_request_details("Review a change", 10, 2, None, None),
+    );
+    // GitHub-only auto-merge state must refresh even when stored metadata is unchanged.
+    for (index, action) in [
+        "auto_merge_enabled",
+        "auto_merge_disabled",
+        "stacked",
+        "edited",
+        "opened",
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let event = notification_pull_request_event(
+            action,
+            "Review a change",
+            "open",
+            false,
+            None,
+            99999,
+            "actor",
+        );
+        service.process_webhook_event(&event).await.unwrap();
+        let stored = foreign_entities.foreign_entities();
+        assert_eq!(stored.len(), 1);
+        assert_eq!(stored[0].metadata["name"], "Review a change");
+        let events = service.realtime.events.lock().unwrap();
+        assert_eq!(events.len(), index + 1);
+        assert_eq!(events[index].1.id, stored[0].id);
+        assert_eq!(events[index].1.metadata["name"], "Review a change");
+    }
+    assert_eq!(foreign_entities.create_calls().len(), 1);
 }
 
 #[tokio::test]
@@ -4326,6 +4496,7 @@ async fn comment_deduplicates_against_repo() {
                 "title": "fixes MACRO-2BuyvtY3aeEvHx4uG8iD51",
                 "body": null,
                 "state": "open",
+                "pull_request": { "url": "https://api.github.com/repos/my-org/my-repo/pulls/99" },
                 "head": { "ref": "main" }
             },
             "comment": {
@@ -6216,6 +6387,48 @@ async fn realtime_delivery_failure_keeps_the_saved_mapping() {
         .await;
     assert_eq!(upserts.len(), 1);
     assert_eq!(service.foreign_entity_service.foreign_entities().len(), 1);
+}
+
+#[test]
+fn webhook_detail_metadata_uses_base_repository_default_before_payload_fallback() {
+    for (base_default, expected) in [(Some("main"), "main"), (None, "trunk")] {
+        let event = ValidatedGithubWebhookEvent::new(
+            "pull_request".to_string(),
+            serde_json::json!({
+                "pull_request": {
+                    "number":7, "created_at":"2026-11-01T10:00:00Z",
+                    "requested_reviewers":[{"id":42,"login":"reviewer"}],
+                    "base":{"ref":"release", "repo":{"default_branch":base_default}}
+                },
+                "repository":{"name":"repo", "owner":{"login":"example"}, "default_branch":"trunk"}
+            }),
+        );
+        let enriched = TestSyncServiceImpl::enriched_pull_request_from_event(&event).unwrap();
+        assert_eq!(enriched.default_branch.as_deref(), Some(expected));
+        assert_eq!(
+            enriched.github_created_at,
+            Some("2026-11-01T10:00:00Z".parse().unwrap())
+        );
+        assert_eq!(
+            enriched
+                .requested_reviewer_github_user_ids
+                .as_ref()
+                .unwrap(),
+            &vec!["42"]
+        );
+        assert_eq!(
+            enriched.requested_reviewers.as_ref().unwrap()[0]
+                .login
+                .as_deref(),
+            Some("reviewer")
+        );
+        let details = pull_request_details("Title", 1, 0, None, None);
+        let merged =
+            TestSyncServiceImpl::enriched_pull_request_from_details(enriched.clone(), details);
+        assert_eq!(merged.default_branch, enriched.default_branch);
+        assert_eq!(merged.github_created_at, enriched.github_created_at);
+        assert_eq!(merged.requested_reviewers, enriched.requested_reviewers);
+    }
 }
 
 mod webhooks;

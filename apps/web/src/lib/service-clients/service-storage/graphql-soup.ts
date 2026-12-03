@@ -1,4 +1,3 @@
-import { readEntityAppearance } from '@app/features/entity-appearance/core/appearance';
 import {
   captureTraceParentExchange,
   traceParentExchange,
@@ -7,15 +6,13 @@ import { toast } from '@core/component/Toast/Toast';
 import { ENABLE_BEARER_TOKEN_AUTH } from '@core/constant/featureFlags';
 import { SERVER_HOSTS } from '@core/constant/servers';
 import { requireNativeUpdate } from '@core/mobile/nativeUpdateRequired';
-import { firstOrAborted } from '@core/util/abort-signal';
 import { hasLoginCookie } from '@core/util/cookies';
 import { fetchToken } from '@core/util/fetchWithToken';
 import { fireAndForget } from '@core/util/fireAndForget';
+import { contentHash } from '@core/util/hash';
 import { isTauri } from '@core/util/platform';
-import { platformFetch } from '@core/util/platformFetch';
 import { reloadForSupersededCache } from '@core/util/reloadForNewerBuild';
 import { timeResponseBody } from '@core/util/responseBodyTiming';
-import { ThrownResultError } from '@core/util/result';
 import {
   createMutationQueueTelemetry,
   type MutationQueueClearCause,
@@ -23,17 +20,15 @@ import {
   reportMutationQueueCleared,
 } from '@graphql-cache/exchange/mutation-queue-telemetry';
 import { networkRevalidationExchange } from '@graphql-cache/exchange/network-revalidation-exchange';
-import {
-  HYDRATE_ONLY_CONTEXT_KEY,
-  normalizedCacheExchange,
-} from '@graphql-cache/exchange/normalized-cache-exchange';
+import { normalizedCacheExchange } from '@graphql-cache/exchange/normalized-cache-exchange';
 import { optimisticResolversExchange } from '@graphql-cache/exchange/optimistic-resolvers';
 import {
   cacheSessionExchange,
   createCacheSessionExchange,
   sessionSubscriptionExchange,
 } from '@graphql-cache/exchange/session-exchange';
-import { CacheNavigationError } from '@graphql-cache/host/navigation-error';
+import { CacheHostDisposedError } from '@graphql-cache/host/errors';
+import { isCacheNavigationCancellation } from '@graphql-cache/host/navigation-error';
 import { createRetirableCacheHost } from '@graphql-cache/host/retirable-host';
 import { NativeCacheUpgradeRequiredError } from '@graphql-cache/host/tauri-host';
 import type { CacheHost } from '@graphql-cache/host/types';
@@ -51,7 +46,6 @@ import {
   registerCacheHost,
 } from '@graphql-cache/lifecycle';
 import {
-  isAdmittedEnqueueUncertainError,
   isCacheOutageError,
   isCacheSupersededError,
   isOwnerLockUnavailableError,
@@ -61,47 +55,24 @@ import { getOrCreateCacheScope } from '@graphql-cache/scope';
 import { classifyCacheError } from '@graphql-cache/telemetry';
 import { TauriWebSocketWrapper } from '@macro-inc/collaboration/websocket/platform/tauri-websocket';
 import { type Span, Telemetry } from '@macro-inc/observability';
-import { notificationStateFromGraphql } from '@notifications/notification-state';
 import { localDraftQueueLifecycle } from '@queries/email/local-drafts';
 import { getMacroApiToken } from '@service-auth/fetch';
-import type { ApiUserNotification } from '@service-notification/generated/schemas/apiUserNotification';
-import type { ChannelType } from '@service-notification/generated/schemas/channelType';
-import type { ExternalChatProvider } from '@service-notification/generated/schemas/externalChatProvider';
-import type { GithubPrCheckRunState } from '@service-notification/generated/schemas/githubPrCheckRunState';
-import type { GithubPrCommentKind } from '@service-notification/generated/schemas/githubPrCommentKind';
-import type { GithubPrEventAction } from '@service-notification/generated/schemas/githubPrEventAction';
-import type { GithubPrEventStatus } from '@service-notification/generated/schemas/githubPrEventStatus';
-import type { GithubPrMentionLocation } from '@service-notification/generated/schemas/githubPrMentionLocation';
-import type { GithubPrReviewState } from '@service-notification/generated/schemas/githubPrReviewState';
-import type { NotifEvent } from '@service-notification/generated/schemas/notifEvent';
-import type { NotificationDocumentSubType } from '@service-notification/generated/schemas/notificationDocumentSubType';
 import { raceTimeout } from '@solid-primitives/promise';
 import {
-  type AnyVariables,
   type Client,
   createClient,
-  type DocumentInput,
   fetchExchange,
   type Operation,
-  type RequestPolicy,
 } from '@urql/core';
-import {
-  type DocumentNode,
-  getOperationAST,
-  parse,
-  print,
-  visit,
-} from 'graphql';
+import { getOperationAST, parse, print } from 'graphql';
 import {
   createClient as createGraphqlWsClient,
   type Client as GraphqlWsClient,
 } from 'graphql-ws';
 import { batch, createSignal, untrack } from 'solid-js';
-import { match } from 'ts-pattern';
-import { filter, pipe } from 'wonka';
 import { delegateChannelNotificationRefresh } from '../../queries/channel/notification-refresh';
 import { soupOptimisticResolvers } from '../../queries/optimistic-resolvers';
-import { resolveCrmExternalWriteTypes } from '../../queries/soup/graphql/external-write-scope';
+import { resolveSoupExternalWriteTypes } from '../../queries/soup/graphql/external-write-scope';
 import { forgetSoupNetworkAnswers } from '../../queries/soup/graphql/network-freshness';
 import {
   cacheResponseErrorCode,
@@ -114,229 +85,63 @@ import {
   canReopenCache,
   createCacheRecovery,
 } from './cache-recovery';
+import { channelListWitnessExchange } from './channel-list-witnesses';
 import { channelMembershipReceiptExchange } from './channel-membership';
 import {
   initializeCrmCacheOwner,
   installCrmCacheHost,
 } from './crm-access-cache';
+import { driveFoldersNetworkExchange } from './drive-folders-network';
 import { emailCacheDeletionKeys } from './email-cache-deletions';
-import { emailThreadSortTs } from './email-thread-sort';
-import type { SoupApiItem } from './generated/schemas/soupApiItem';
-import type { SoupCalendarEventSoupPropertiesField } from './generated/schemas/soupCalendarEventSoupPropertiesField';
-import type { SoupCalendarEventTime } from './generated/schemas/soupCalendarEventTime';
-import type { SoupPage } from './generated/schemas/soupPage';
-import type { SoupProperty } from './generated/schemas/soupProperty';
 import {
-  type ChannelListItemFieldsFragment,
-  type ChannelListNotificationFieldsFragment,
-  type GraphqlEmailView,
-  type GraphqlNotificationChannelType,
-  type GroupedSoupInput,
-  type GroupSoupQuery,
-  GroupSoupDocument as GroupSoupQueryDocument,
-  type GroupSoupQueryVariables,
-  type SoupAgentSessionFieldsFragment,
-  type SoupBackfillResult,
-  type SoupInitialInput,
-  type SoupInput,
-  type SoupItemPreviewFieldsFragment,
-  type SoupNotificationFieldsFragment,
-  type SoupNotificationNavigationMetadataFieldsFragment,
-  type SoupPropertyFieldsFragment,
-  type SoupQuery,
+  createEmailMailboxEffectsExchange,
+  emailMailboxEffectsExchange,
+} from './email-mailbox-effects-exchange';
+import {
+  createEmailRestoreDeletionExchange,
+  emailTrashRereadLeftToRestore,
+} from './email-restore-deletions';
+import type {
+  ChannelListItemFieldsFragment,
+  GroupSoupQuery,
+  MailFolderSoupQuery,
+  SoupInitialInput,
+  SoupInput,
+  SoupItemPreviewFieldsFragment,
+  SoupQuery,
+} from './graphql/generated/graphql';
+import {
+  SocketViewerDocument,
+  type SocketViewerQuery,
 } from './graphql/generated/graphql';
 import { isActivityUpdatesSubscription } from './graphql-activity-updates';
 import { shouldRetryGraphqlMutation } from './graphql-mutation-retry';
 import { notificationReceiptExchange } from './graphql-notification-receipt';
 import {
+  createGraphqlSoupSocketIdentityGate,
+  type SocketIdentityGate,
+} from './graphql-soup-socket-identity';
+import {
+  type GraphqlTransportResponse,
+  sendGraphqlTransportRequest,
+  stripGraphqlSoupClientDirectives,
+} from './graphql-soup-transport';
+import {
   createGraphqlSoupSubscriptionsLifecycle,
   createGraphqlSoupWebSocketLiveness,
   createGraphqlSoupWebSocketUrlResolver,
+  type GraphqlNotificationPatch,
   publishNotificationPatch,
   SOUP_GRAPHQL_WEBSOCKET_RETRY_ATTEMPTS,
   shouldRetryGraphqlSoupWebSocket,
   waitToRetryGraphqlSoupWebSocket,
+  wakeGraphqlSoupWebSocketRetries,
 } from './graphql-soup-websocket';
 import { mailCacheProfile } from './mail-cache-profile';
 import { createPresenceRequestCoalescer } from './presence-request-coalescer';
 
-export { emailThreadSortTs } from './email-thread-sort';
-
 const dssHost = SERVER_HOSTS['document-storage-service'];
 const QUEUE_CLEAR_INSPECTION_TIMEOUT_MS = 1000;
-
-function mergeHeaders(...headers: Array<HeadersInit | undefined>): Headers {
-  const result = new Headers();
-  for (const source of headers) {
-    if (!source) continue;
-    new Headers(source).forEach((value, key) => result.set(key, value));
-  }
-  return result;
-}
-
-async function authorizedDssGraphqlFetch(
-  input: RequestInfo | URL,
-  init?: RequestInit
-): Promise<Response> {
-  const parent = Telemetry.captureContext();
-  if (ENABLE_BEARER_TOKEN_AUTH) {
-    const apiToken = await getMacroApiToken();
-    return await platformFetch(input, {
-      ...init,
-      headers: mergeHeaders(init?.headers, {
-        Authorization: `Bearer ${apiToken}`,
-      }),
-    });
-  }
-
-  const fetchWithCredentials = () =>
-    platformFetch(input, { ...init, credentials: 'include' });
-
-  let response = await fetchWithCredentials();
-  if (response.status !== 401) return response;
-
-  const tokenResult = await parent.run(() => fetchToken(init?.signal));
-  if (tokenResult.isErr()) {
-    if (init?.signal?.aborted)
-      throw (
-        init.signal.reason ?? new DOMException('Request aborted', 'AbortError')
-      );
-    if (tokenResult.error.some((error) => error.code === 'UNAUTHORIZED'))
-      return response;
-    // A stalled refresh is a retryable transport failure, not proof that the
-    // session expired. Do not turn it back into the original HTTP 401.
-    throw new ThrownResultError(tokenResult.error);
-  }
-
-  response = await fetchWithCredentials();
-  return response;
-}
-
-let soupProjectionServerSupported = true;
-
-/** Whether this session has confirmed that the server accepts projection fields. */
-export function graphqlSoupProjectionSupported(): boolean {
-  return soupProjectionServerSupported;
-}
-
-function stripGraphqlSoupClientDirectives(
-  document: DocumentNode
-): DocumentNode {
-  return visit(document, {
-    Directive(node) {
-      return node.name.value === 'cacheOnly' ? null : undefined;
-    },
-  });
-}
-
-/** Removes client-only directives from a document before network transport. */
-export function graphqlSoupTransportDocument(query: string): string {
-  return print(stripGraphqlSoupClientDirectives(parse(query)));
-}
-
-function graphqlSoupTransportRequest(
-  init: RequestInit | undefined
-): RequestInit | undefined {
-  if (typeof init?.body !== 'string') return init;
-  try {
-    const payload: unknown = JSON.parse(init.body);
-    if (
-      payload === null ||
-      typeof payload !== 'object' ||
-      !('query' in payload) ||
-      typeof payload.query !== 'string' ||
-      !payload.query.includes('@cacheOnly')
-    ) {
-      return init;
-    }
-    return {
-      ...init,
-      body: JSON.stringify({
-        ...payload,
-        query: graphqlSoupTransportDocument(payload.query),
-      }),
-    };
-  } catch {
-    return init;
-  }
-}
-
-/** Removes only the additive cache metadata field for a legacy-server retry. */
-export function legacySoupProjectionDocument(query: string): string {
-  return print(
-    visit(parse(query), {
-      Field(node) {
-        return node.name.value === 'cacheProjection' ? null : undefined;
-      },
-    })
-  );
-}
-
-function legacyProjectionRequest(
-  init: RequestInit | undefined
-): RequestInit | undefined {
-  if (typeof init?.body !== 'string') return;
-  try {
-    const payload: unknown = JSON.parse(init.body);
-    if (
-      payload === null ||
-      typeof payload !== 'object' ||
-      !('query' in payload) ||
-      typeof payload.query !== 'string' ||
-      !payload.query.includes('cacheProjection')
-    ) {
-      return;
-    }
-    return {
-      ...init,
-      body: JSON.stringify({
-        ...payload,
-        query: legacySoupProjectionDocument(payload.query),
-      }),
-    };
-  } catch {
-    return;
-  }
-}
-
-// Matches the JSON-encoded body, where the field's quotes are escaped.
-const LEGACY_PROJECTION_ERROR_TEXT =
-  /(?:Cannot query|Unknown) field \\?["']cacheProjection/;
-
-async function isLegacyProjectionValidationError(
-  response: Response
-): Promise<boolean> {
-  try {
-    // Every projection response passes through here and urql parses the body
-    // again, so only parse one whose text names the rejected field.
-    const text = await response.clone().text();
-    if (!LEGACY_PROJECTION_ERROR_TEXT.test(text)) return false;
-    const payload: unknown = JSON.parse(text);
-    if (
-      payload === null ||
-      typeof payload !== 'object' ||
-      !('errors' in payload)
-    ) {
-      return false;
-    }
-    const errors = payload.errors;
-    return (
-      Array.isArray(errors) &&
-      errors.some(
-        (error) =>
-          error !== null &&
-          typeof error === 'object' &&
-          'message' in error &&
-          typeof error.message === 'string' &&
-          /(?:Cannot query|Unknown) field ["']cacheProjection["']/.test(
-            error.message
-          )
-      )
-    );
-  } catch {
-    return false;
-  }
-}
 
 const presenceRequests = createPresenceRequestCoalescer();
 
@@ -419,84 +224,15 @@ async function sendDssGraphqlRequest(
   });
 }
 
-type GraphqlTransportResponse = {
-  response: Response;
-  /** `performance.now()` when the returned response's headers arrived. */
-  headersAt: number;
-};
-
-async function sendGraphqlTransportRequest(
-  span: Span,
-  input: RequestInfo | URL,
-  init: RequestInit | undefined
-): Promise<GraphqlTransportResponse> {
-  const started = performance.now();
-  try {
-    const traceHeaders: Record<string, string> = {};
-    span.injectTraceHeaders(traceHeaders);
-    const requestInit = graphqlSoupTransportRequest(init);
-    const mail = await mailCacheProfile();
-    span.setAttr('mail.cache_profile', mail.profile);
-    span.setAttr('mail.cache_profile_outcome', mail.outcome);
-    // Links this request, and a queued mutation attempt above it, to the
-    // server's request and `graphql.execute` spans.
-    const transportInit: RequestInit = {
-      ...requestInit,
-      headers: mergeHeaders(requestInit?.headers, traceHeaders, {
-        'x-macro-mail-cache-profile': mail.profile,
-      }),
-    };
-    span.event('request_dispatch');
-    const response = await span.run(() =>
-      authorizedDssGraphqlFetch(input, transportInit)
-    );
-    const headersAt = performance.now();
-    span.setAttr('graphql.response_headers_ms', headersAt - started);
-    span.setAttr('http.response.status_code', response.status);
-    span.event('response_headers');
-    if (
-      typeof transportInit?.body !== 'string' ||
-      !transportInit.body.includes('cacheProjection')
-    ) {
-      return { response, headersAt };
-    }
-
-    // This includes body delivery and the text scan, not just validation CPU.
-    const inspectStarted = performance.now();
-    const legacy = await isLegacyProjectionValidationError(response);
-    span.setAttr(
-      'graphql.response_inspection_ms',
-      performance.now() - inspectStarted
-    );
-    span.event('response_inspected');
-    const legacyInit = legacy
-      ? legacyProjectionRequest(transportInit)
-      : undefined;
-    span.setAttr('graphql.legacy_retry', legacyInit !== undefined);
-    if (legacyInit === undefined) return { response, headersAt };
-
-    // A mixed deployment remains network-correct: retry without the additive
-    // metadata field and suppress v2 local authority for this session. Backfill
-    // still refuses to checkpoint missing required Document supplements.
-    soupProjectionServerSupported = false;
-    const retried = await span.run(() =>
-      authorizedDssGraphqlFetch(input, legacyInit)
-    );
-    return { response: retried, headersAt: performance.now() };
-  } catch (error) {
-    // Transport errors may contain query URLs; record a category only.
-    span.setAttr('graphql.transport_failed', true);
-    throw error;
-  }
-}
-
 const graphqlSoupClient = createClient({
   url: `${dssHost}/items/soup/graphql`,
   exchanges: [
     cacheSessionExchange,
     captureTraceParentExchange,
     networkRevalidationExchange(),
+    emailMailboxEffectsExchange,
     traceParentExchange,
+    driveFoldersNetworkExchange,
     fetchExchange,
   ],
   fetch: dssGraphqlFetch,
@@ -530,6 +266,17 @@ export function graphqlSoupCacheUpdatesLiveSince(): number | undefined {
 }
 
 const reconnectListeners = new Set<() => void>();
+type SoupUpdateConnection = () => boolean;
+let captureCachedSoupConnection:
+  | (() => SoupUpdateConnection | undefined)
+  | undefined;
+
+/** Test whether the same cache-backed Soup subscription stayed connected through a write. */
+export function captureGraphqlSoupUpdateConnection():
+  | SoupUpdateConnection
+  | undefined {
+  return captureCachedSoupConnection?.();
+}
 
 /**
  * Hear every reconnect of the Soup GraphQL websocket after its first
@@ -556,6 +303,63 @@ function notifyReconnected(): void {
   }
 }
 
+const SOCKET_VIEWER_QUERY = print(SocketViewerDocument);
+
+/** The account `client`'s socket is authenticated as, read over that socket. */
+function querySocketViewer(
+  client: GraphqlWsClient,
+  signal: AbortSignal
+): Promise<string | undefined> {
+  if (signal.aborted) return Promise.reject(signal.reason);
+  return new Promise((resolve, reject) => {
+    const unsubscribe = client.subscribe<SocketViewerQuery>(
+      { query: SOCKET_VIEWER_QUERY },
+      {
+        // Answered from the result frame, not the `complete` after it: the
+        // check's timeout could otherwise land between the two and release
+        // notifications from a socket that had just named another account.
+        // `user` is non-null in the schema, but a throw here reaches
+        // graphql-ws's message handler, which closes the socket for good
+        // (4400). An unexpected shape reads as no viewer instead.
+        next: (result) => resolve(result.data?.user?.id),
+        error: reject,
+        complete: () => resolve(undefined),
+      }
+    );
+    signal.addEventListener(
+      'abort',
+      () => {
+        unsubscribe();
+        reject(signal.reason);
+      },
+      { once: true }
+    );
+  });
+}
+
+/** Hands live notifications to their listeners once the gate lets them through. */
+function gatedNotificationPatches(
+  gate: SocketIdentityGate
+): (
+  patch: GraphqlNotificationPatch,
+  span: Pick<Span, 'error' | 'setAttr'>
+) => void {
+  return (patch, span) => {
+    span.setAttr(
+      'notification.identity_gate',
+      gate.deliver((release) =>
+        publishNotificationPatch(patch, release ?? span)
+      )
+    );
+  };
+}
+
+type GraphqlSoupWebSocket = {
+  client: GraphqlWsClient;
+  /** Holds live notifications until the socket's account is checked. */
+  notificationGate: SocketIdentityGate;
+};
+
 function createGraphqlSoupWebSocketClient(
   subscriptions: Pick<
     ReturnType<typeof createGraphqlSoupSubscriptionsLifecycle>,
@@ -563,7 +367,7 @@ function createGraphqlSoupWebSocketClient(
   >,
   onState: (state: MutationQueueEnvironment['websocket']) => void = () =>
     undefined
-): GraphqlWsClient {
+): GraphqlSoupWebSocket {
   let connections = 0;
   const resolveWebSocketUrl = createGraphqlSoupWebSocketUrlResolver({
     dssHost,
@@ -572,8 +376,26 @@ function createGraphqlSoupWebSocketClient(
     refreshCookieAuth: fetchToken,
   });
   const liveness = createGraphqlSoupWebSocketLiveness(() => client.terminate());
+  const notificationGate = createGraphqlSoupSocketIdentityGate({
+    signedInUserId: sessionAccountId,
+    queryViewer: (signal) => querySocketViewer(client, signal),
+    terminate: () => client.terminate(),
+    reportedAccount: sessionAccount,
+    replacing: sessionAccountReplacing,
+    hashAccount: (account) => contentHash(new TextEncoder().encode(account)),
+  });
   const client = createGraphqlWsClient({
-    url: resolveWebSocketUrl,
+    url: async () => {
+      // terminate() cannot stop an attempt still resolving its URL, and one
+      // resolved across a login as another account would authenticate as the
+      // previous one: resolve again with the new account's credentials. Not
+      // by failing the attempt, which would add to graphql-ws's backoff.
+      for (;;) {
+        const switches = sessionAccountSwitches;
+        const url = await resolveWebSocketUrl();
+        if (switches === sessionAccountSwitches) return url;
+      }
+    },
     connectionParams: () =>
       Telemetry.span('graphql.websocket.connection_params', async (span) => {
         const mail = await mailCacheProfile();
@@ -593,12 +415,14 @@ function createGraphqlSoupWebSocketClient(
       connecting: () => onState('connecting'),
       closed: () => {
         liveness.closed();
+        notificationGate.closed();
         onState('disconnected');
         subscriptions.socketClosed();
       },
       pong: liveness.pong,
       connected: (socket) => {
         liveness.connected(socket);
+        notificationGate.connected();
         onState('connected');
         subscriptions.socketConnected();
         connections += 1;
@@ -608,7 +432,26 @@ function createGraphqlSoupWebSocketClient(
     },
     shouldRetry: shouldRetryGraphqlSoupWebSocket,
   });
-  return client;
+  const websocket = { client, notificationGate };
+  liveWebsockets.add(websocket);
+  return websocket;
+}
+
+function disposeGraphqlSoupWebSocket(websocket: GraphqlSoupWebSocket): void {
+  if (!liveWebsockets.delete(websocket)) return;
+  websocket.notificationGate.dispose();
+  fireAndForget(websocket.client.dispose(), 'graphql-soup-client');
+}
+
+/**
+ * Closes this tab's Soup websockets and stops them reconnecting, leaving the
+ * clients and their cache in place. Signing out calls it before telling the
+ * server: a reconnect refreshes the session's cookies, and one landing after
+ * the sign-out would write the signed-out account's back.
+ */
+export function closeGraphqlSoupWebSockets(): void {
+  for (const websocket of [...liveWebsockets])
+    disposeGraphqlSoupWebSocket(websocket);
 }
 
 let uncachedRealtimeClient: Client | undefined;
@@ -627,9 +470,7 @@ function getUncachedRealtimeClient(): Client {
   const subscriptionsLifecycle = createGraphqlSoupSubscriptionsLifecycle({
     suspendOnPagehide: !isTauri(),
   });
-  const websocketClient = createGraphqlSoupWebSocketClient(
-    subscriptionsLifecycle
-  );
+  const websocket = createGraphqlSoupWebSocketClient(subscriptionsLifecycle);
   const client = createClient({
     url: `${dssHost}/items/soup/graphql`,
     preferGetMethod: false,
@@ -637,13 +478,17 @@ function getUncachedRealtimeClient(): Client {
       createCacheSessionExchange(lifetime.signal),
       captureTraceParentExchange,
       networkRevalidationExchange(),
-      notificationReceiptExchange(publishNotificationPatch),
+      notificationReceiptExchange(
+        gatedNotificationPatches(websocket.notificationGate)
+      ),
       channelMembershipReceiptExchange(),
       sessionSubscriptionExchange(
-        websocketClient,
+        websocket.client,
         stripGraphqlSoupClientDirectives
       ),
+      emailMailboxEffectsExchange,
       traceParentExchange,
+      driveFoldersNetworkExchange,
       fetchExchange,
     ],
     fetch: dssGraphqlFetch,
@@ -659,7 +504,7 @@ function getUncachedRealtimeClient(): Client {
   uncachedRealtimeCleanup = () => {
     subscriptionsLifecycle.dispose();
     lifetime.abort();
-    fireAndForget(websocketClient.dispose(), 'graphql-soup-client');
+    disposeGraphqlSoupWebSocket(websocket);
   };
   return client;
 }
@@ -786,6 +631,79 @@ export function graphqlSoupSessionActive(): boolean {
   return sessionActive() && hasLoginCookie();
 }
 
+// The signed-in account, which the websocket's identity check compares with
+// the account the socket is authenticated as. A plain value, not a signal: the
+// checks that wait for it can start inside an effect, and a reactive wait
+// would be disposed when that effect runs again.
+let sessionAccount: string | undefined;
+// Identity checks waiting for the app to read who signed in.
+const sessionAccountWaiters = new Set<(accountId: string) => void>();
+// A login is replacing the session: the account was taken away, not unread.
+let sessionAccountReplacing = false;
+// The last account the session reported, kept through a login's pending
+// window, so a login as another account is told apart from a cold start.
+let lastSessionAccount: string | undefined;
+// Counts logins as another account. A websocket URL resolved across one may
+// carry the previous account's token.
+let sessionAccountSwitches = 0;
+// This tab's live websockets, whose identity gates hear account changes.
+const liveWebsockets = new Set<GraphqlSoupWebSocket>();
+
+/**
+ * Records the signed-in account's Macro user id, once the app has read it.
+ * The websockets are keyed on it, like the connection gateway's: a login as
+ * another account, which can replace a session without a sign-out, closes
+ * them so they reopen with the new account's cookies. A new account under an
+ * open websocket also has that socket checked again, as does a socket
+ * checked before the account was known.
+ */
+export function setGraphqlSoupSessionAccount(
+  accountId: string | undefined
+): void {
+  // Set first: a check started here reads the new account at once.
+  if (accountId === undefined && sessionAccount !== undefined)
+    sessionAccountReplacing = true;
+  if (accountId !== undefined) sessionAccountReplacing = false;
+  sessionAccount = accountId;
+  if (accountId) {
+    for (const wake of [...sessionAccountWaiters]) wake(accountId);
+  }
+  const switched =
+    accountId !== undefined &&
+    lastSessionAccount !== undefined &&
+    accountId !== lastSessionAccount;
+  if (accountId !== undefined) lastSessionAccount = accountId;
+  if (switched) {
+    sessionAccountSwitches += 1;
+    wakeGraphqlSoupWebSocketRetries();
+  }
+  for (const websocket of liveWebsockets) {
+    // Before the gate hears of it, so it checks the reopened socket rather
+    // than the one being closed.
+    if (switched) websocket.client.terminate();
+    websocket.notificationGate.accountChanged(accountId);
+  }
+}
+
+/** The signed-in account, waiting for the app to read it if it hasn't yet. */
+function sessionAccountId(signal: AbortSignal): Promise<string> {
+  if (signal.aborted) return Promise.reject(signal.reason);
+  if (sessionAccount) return Promise.resolve(sessionAccount);
+  return new Promise((resolve, reject) => {
+    const stop = () => {
+      sessionAccountWaiters.delete(wake);
+      reject(signal.reason);
+    };
+    const wake = (accountId: string) => {
+      sessionAccountWaiters.delete(wake);
+      signal.removeEventListener('abort', stop);
+      resolve(accountId);
+    };
+    sessionAccountWaiters.add(wake);
+    signal.addEventListener('abort', stop, { once: true });
+  });
+}
+
 /**
  * Records whether this tab has a signed-in session. Ending one disposes the
  * cached and realtime clients, so their websocket and queue runner stop.
@@ -795,6 +713,9 @@ export function setGraphqlSoupSessionActive(active: boolean): void {
   if (!active) {
     // Flip first, or a reactive reader woken by the teardown rebuilds the client.
     setSessionActive(false);
+    sessionAccount = undefined;
+    lastSessionAccount = undefined;
+    sessionAccountReplacing = false;
     disposeSessionClients();
     return;
   }
@@ -841,6 +762,7 @@ export function graphqlCacheEnabled(): boolean {
 }
 
 let cachedClient: Client | undefined;
+const channelPushReceivers = new WeakMap<Client, () => boolean>();
 let cachedCacheHost: CacheHost | undefined;
 let cachedCacheCleanup: (() => void) | undefined;
 let browserCacheClientActivated = false;
@@ -984,6 +906,11 @@ export async function initializeGraphqlSoupCache(): Promise<void> {
 export const hasGraphqlCacheHost = (): boolean =>
   graphqlCacheEnabled() && getGraphqlCacheHost() !== undefined;
 
+/** Whether this client's channel list can consume changes through the browser cache. */
+export function channelListPushesAvailable(client: Client): boolean {
+  return channelPushReceivers.get(client)?.() ?? false;
+}
+
 /**
  * Resolves the urql client, lazily assembling the cached client on first
  * use. The cache scope is an anonymous client uuid — no identity lookup is
@@ -1014,14 +941,11 @@ export function getGraphqlSoupClient(): Client {
       operationKind?: Operation['kind']
     ) => {
       try {
-        // Navigation cancels outstanding work. Admitted enqueues retain their
-        // uncertainty code to prevent unsafe retries, but preserve navigation
-        // as their cause. Only that expected cancellation is quiet; uncertain
-        // transport failures and unexpected disposal must still report.
+        // Navigation cancels outstanding work. Only that expected
+        // cancellation is quiet; uncertain transport failures and unexpected
+        // disposal must still report.
         if (
-          error instanceof CacheNavigationError ||
-          (isAdmittedEnqueueUncertainError(error) &&
-            error.cause instanceof CacheNavigationError) ||
+          isCacheNavigationCancellation(error) ||
           isOwnerLockUnavailableError(error)
         )
           return;
@@ -1051,7 +975,7 @@ export function getGraphqlSoupClient(): Client {
       }
     };
     let host: CacheHost | undefined;
-    let websocketClient: GraphqlWsClient | undefined;
+    let websocket: GraphqlSoupWebSocket | undefined;
     let unregisterHost: () => void = () => undefined;
     const subscriptionsLifecycle = createGraphqlSoupSubscriptionsLifecycle({
       suspendOnPagehide: !native,
@@ -1060,13 +984,23 @@ export function getGraphqlSoupClient(): Client {
     const lifetime = new AbortController();
     /** Whether the host still served this page's client once they could start. */
     const startSubscriptions = async (target: CacheHost): Promise<boolean> => {
-      await initializeCrmCacheOwner();
-      if (
-        !cachedClient ||
-        cachedCacheHost !== target ||
-        isCacheHostGone(target)
-      )
-        return false;
+      const retired = () =>
+        !cachedClient || cachedCacheHost !== target || isCacheHostGone(target);
+      try {
+        await initializeCrmCacheOwner();
+      } catch (error) {
+        // Signing out, or a page leaving, retires the host while its owner
+        // read is pending, and that read rejects: nothing is left to start.
+        // The same rejection from a host that still serves is a failure.
+        if (
+          retired() &&
+          (error instanceof CacheHostDisposedError ||
+            isCacheNavigationCancellation(error))
+        )
+          return false;
+        throw error;
+      }
+      if (retired()) return false;
       subscriptionsLifecycle.replace(cachedClient, target);
       return !target.disabled;
     };
@@ -1104,8 +1038,7 @@ export function getGraphqlSoupClient(): Client {
       // Retires the host: operations still running on this client, and any
       // caller that captured the host, fall back to the network from here.
       host?.dispose();
-      if (websocketClient)
-        fireAndForget(websocketClient.dispose(), 'graphql-soup-client');
+      if (websocket) disposeGraphqlSoupWebSocket(websocket);
     };
     /** The client, its socket and its queue stay: the host serves again. */
     const onUnavailable = (error: Error) => {
@@ -1188,13 +1121,38 @@ export function getGraphqlSoupClient(): Client {
         );
       host = createHost(true);
       let websocketState: MutationQueueEnvironment['websocket'] = 'none';
-      const graphqlWsClient = createGraphqlSoupWebSocketClient(
+      let socketConnection: object | undefined;
+      const cachedWebsocket = createGraphqlSoupWebSocketClient(
         subscriptionsLifecycle,
         (state) => {
           websocketState = state;
+          socketConnection = state === 'connected' ? {} : undefined;
         }
       );
-      websocketClient = graphqlWsClient;
+      // Assigned at once so cleanup reaches its gate whatever throws below.
+      websocket = cachedWebsocket;
+      captureCachedSoupConnection = () => {
+        const connection = socketConnection;
+        const subscription = subscriptionsLifecycle.soupSubscription();
+        // Updates must already reach the cache when the write starts and
+        // keep reaching it: a subscription the server may not have
+        // registered yet, or one whose update the cache failed to take,
+        // can miss the write's push.
+        const liveSince = subscriptionsLifecycle.updatesLiveSince();
+        if (
+          !connection ||
+          !subscription ||
+          liveSince === undefined ||
+          liveSince > Date.now() ||
+          lifetime.signal.aborted
+        )
+          return undefined;
+        return () =>
+          !lifetime.signal.aborted &&
+          socketConnection === connection &&
+          subscriptionsLifecycle.soupSubscription() === subscription &&
+          subscriptionsLifecycle.updatesLiveSince() === liveSince;
+      };
       const mutationQueueTelemetry = createMutationQueueTelemetry({
         environment: () => ({
           authenticated: untrack(sessionActive),
@@ -1244,8 +1202,10 @@ export function getGraphqlSoupClient(): Client {
             mutationQueueTelemetry,
             // Undefined where the browser has no Web Locks.
             mutationQueueLocks: navigator.locks,
-            delegateRevalidation: delegateChannelNotificationRefresh,
-            externalWriteTypes: resolveCrmExternalWriteTypes,
+            delegateRevalidation: (client, query, trace, mutation) =>
+              emailTrashRereadLeftToRestore(mutation) ||
+              delegateChannelNotificationRefresh(client, query, trace),
+            externalWriteTypes: resolveSoupExternalWriteTypes,
             isUncachedSubscription: isActivityUpdatesSubscription,
             onUpdatesMissed: (refetch) => {
               refetchQueries = refetch;
@@ -1254,18 +1214,31 @@ export function getGraphqlSoupClient(): Client {
               };
             },
           }),
-          notificationReceiptExchange(publishNotificationPatch),
+          createEmailRestoreDeletionExchange(),
+          ...(native ? [] : [channelListWitnessExchange]),
+          notificationReceiptExchange(
+            gatedNotificationPatches(cachedWebsocket.notificationGate)
+          ),
           channelMembershipReceiptExchange(),
           sessionSubscriptionExchange(
-            graphqlWsClient,
+            cachedWebsocket.client,
             stripGraphqlSoupClientDirectives
           ),
+          createEmailMailboxEffectsExchange(host, refetchMissed),
           traceParentExchange,
+          driveFoldersNetworkExchange,
           fetchExchange,
         ],
         fetch: (input, init) => dssGraphqlFetch(input, init, host),
       });
       // Publish both resources before observing the owner's baseline.
+      if (!native)
+        channelPushReceivers.set(
+          client,
+          () =>
+            websocketState === 'connected' &&
+            subscriptionsLifecycle.receivesSoupUpdates()
+        );
       cachedClient = client;
       cachedCacheHost = host;
       // A replacement stays blocked until its persisted queue is readable.
@@ -1310,1733 +1283,11 @@ export const getEntityGraphqlClient = getGraphqlSoupClient;
 
 export type GraphqlSoupInput = SoupInput;
 export type GraphqlSoupInitialInput = SoupInitialInput;
-export type GraphqlGroupedSoupInput = GroupedSoupInput;
-
-export type GraphqlGroupedSoupPage = {
-  items: Record<string, SoupApiItem>;
-  groups: Array<{
-    key: string;
-    totalCount: number;
-    nextCursor: string | null;
-    itemIds: string[];
-  }>;
-};
 
 export type GraphqlSoupItem =
   | SoupQuery['user']['soup']['items'][number]
+  | (MailFolderSoupQuery['user']['soup']['items'][number] & {
+      notifications?: never;
+    })
   | (ChannelListItemFieldsFragment & { notifications?: never })
   | (SoupItemPreviewFieldsFragment & { notifications?: never });
-type GraphqlSoupEntity = GraphqlSoupItem;
-type GraphqlProperty = Extract<
-  GraphqlSoupEntity,
-  { __typename: 'GraphqlSoupDocument' }
->['properties'][number];
-type GraphqlPropertyValue = NonNullable<GraphqlProperty['value']>;
-type GraphqlSoupDocument = Extract<
-  GraphqlSoupEntity,
-  { __typename: 'GraphqlSoupDocument' }
->;
-type GraphqlSoupChannelMessage = NonNullable<
-  Extract<
-    GraphqlSoupEntity,
-    { __typename: 'GraphqlSoupChannel' }
-  >['latestMessage']
->;
-
-function mapGraphqlPropertyValue(
-  value: GraphqlPropertyValue | null | undefined
-) {
-  if (!value) return value;
-
-  return match(value)
-    .with({ __typename: 'GraphqlBooleanPropertyValue' }, ({ boolValue }) => ({
-      type: 'Boolean' as const,
-      value: boolValue,
-    }))
-    .with({ __typename: 'GraphqlNumberPropertyValue' }, ({ numberValue }) => ({
-      type: 'Number' as const,
-      value: numberValue,
-    }))
-    .with({ __typename: 'GraphqlStringPropertyValue' }, ({ stringValue }) => ({
-      type: 'String' as const,
-      value: stringValue,
-    }))
-    .with(
-      { __typename: 'GraphqlDatePropertyValue' },
-      ({ dateValue, dateHasTime }) => ({
-        type: 'Date' as const,
-        value: dateValue,
-        ...(dateHasTime ? { has_time: true } : {}),
-      })
-    )
-    .with(
-      { __typename: 'GraphqlDateRangePropertyValue' },
-      ({ rangeStart, rangeEnd }) => ({
-        type: 'DateRange' as const,
-        value: { start: rangeStart, end: rangeEnd },
-      })
-    )
-    .with(
-      { __typename: 'GraphqlSelectOptionPropertyValue' },
-      ({ optionIds }) => ({
-        type: 'SelectOption' as const,
-        value: optionIds,
-      })
-    )
-    .with(
-      { __typename: 'GraphqlEntityReferencePropertyValue' },
-      ({ references }) => ({
-        type: 'EntityReference' as const,
-        value: references.map((reference) => ({
-          entity_id: reference.entityId,
-          entity_type: reference.entityType,
-          specific_message_id: reference.specificMessageId ?? undefined,
-        })),
-      })
-    )
-    .with({ __typename: 'GraphqlLinkPropertyValue' }, ({ urls }) => ({
-      type: 'Link' as const,
-      value: urls,
-    }))
-    .exhaustive(() => null);
-}
-
-/** Maps GraphQL property fragments to the shared Soup property shape. */
-export function mapGraphqlProperties(
-  properties: SoupPropertyFieldsFragment[]
-): SoupProperty[] {
-  return properties.map((property) => ({
-    id: property.id,
-    definition: {
-      id: property.propertyDefinitionId,
-      display_name: property.displayName,
-      data_type: property.dataType,
-      is_multi_select: property.isMultiSelect,
-      specific_entity_type: property.specificEntityType ?? null,
-      is_system: property.isSystem,
-      is_metadata: property.isMetadata,
-      owner: { scope: 'system' as const },
-      created_at: '',
-      updated_at: '',
-    },
-    value: mapGraphqlPropertyValue(property.value),
-  }));
-}
-
-function mapDocumentSubType(subType: GraphqlSoupDocument['subType']) {
-  if (!subType) return undefined;
-  return match(subType)
-    .with({ __typename: 'GraphqlTaskSubType' }, ({ isCompleted }) => ({
-      type: 'task' as const,
-      is_completed: isCompleted,
-    }))
-    .with({ __typename: 'GraphqlSnippetSubType' }, () => ({
-      type: 'snippet' as const,
-    }))
-    .with({ __typename: 'GraphqlSkillSubType' }, () => ({
-      type: 'skill' as const,
-    }))
-    .with({ __typename: 'GraphqlInitiativeDescriptionSubType' }, () => ({
-      type: 'initiative_description' as const,
-    }))
-    .exhaustive(() => undefined);
-}
-
-function mapChannelMessage(
-  message: GraphqlSoupChannelMessage | null | undefined
-) {
-  if (!message) return message;
-  return {
-    message_id: message.messageId,
-    thread_id: message.threadId ?? undefined,
-    sender_id: message.senderId,
-    content: message.content,
-    created_at: message.createdAt,
-    updated_at: message.updatedAt,
-    deleted_at: message.deletedAt ?? undefined,
-    mentions: message.mentions ?? [],
-  };
-}
-
-function normalizeChannelType(channelType: string) {
-  return channelType.toLowerCase();
-}
-
-/**
- * A notification's channel type as the notification service spells it.
- * Lowercasing `DIRECT_MESSAGE` gives `direct_message`, which no notification
- * check recognizes, so a direct message read as a named channel.
- */
-function notificationChannelType(
-  channelType: GraphqlNotificationChannelType
-): ChannelType {
-  return (
-    match(channelType)
-      .with('PUBLIC', () => 'public' as const)
-      .with('PRIVATE', () => 'private' as const)
-      .with('DIRECT_MESSAGE', () => 'directMessage' as const)
-      .with('TEAM', () => 'team' as const)
-      // A kind this client doesn't know reads as a named channel, as pushes
-      // name every channel but a direct message: never as a group chat, which
-      // would take a channel message's sender away from its row.
-      .exhaustive(() => 'public' as const)
-  );
-}
-
-function toNotificationDocumentSubType(
-  subType: string | null
-): NotificationDocumentSubType | null {
-  return subType
-    ? ({ type: subType.toLowerCase() } as NotificationDocumentSubType)
-    : null;
-}
-
-/** The flattened session block every agent-session kind carries. */
-function agentSessionContent(session: {
-  sessionId: string;
-  sessionName: string;
-  botId: string;
-  botName: string;
-  channelId?: string | null;
-  threadId?: string | null;
-  announcementMessageId?: string | null;
-}) {
-  return {
-    sessionId: session.sessionId,
-    sessionName: session.sessionName,
-    botId: session.botId,
-    botName: session.botName,
-    channelId: session.channelId ?? undefined,
-    threadId: session.threadId ?? undefined,
-    announcementMessageId: session.announcementMessageId ?? undefined,
-  };
-}
-
-type NotifEventMember<Tag extends NotifEvent['tag']> = Extract<
-  NotifEvent,
-  { tag: Tag }
-> & {
-  content: { hasAttachments?: boolean };
-};
-
-// Accept legacy notification projections that omitted optional presentation
-// fields alongside full notification reads. Keep required event data typed.
-type GraphqlNotificationMetadata = {
-  [Name in SoupNotificationNavigationMetadataFieldsFragment['__typename']]: Extract<
-    SoupNotificationNavigationMetadataFieldsFragment,
-    { __typename: Name }
-  > &
-    Partial<
-      Extract<SoupNotificationFieldsFragment['metadata'], { __typename: Name }>
-    >;
-}[SoupNotificationNavigationMetadataFieldsFragment['__typename']];
-
-type GraphqlNotification =
-  | SoupNotificationFieldsFragment
-  | ChannelListNotificationFieldsFragment;
-
-// Convert the GraphQL union and aliased fields into the shared tag/content
-// payload used to render, stack, and navigate REST, realtime, and GraphQL notifications.
-function mapGraphqlNotificationMetadata(
-  metadata: GraphqlNotificationMetadata
-): NotifEvent {
-  return match(metadata)
-    .with(
-      { __typename: 'GraphqlExternalChatMessageMetadata' },
-      (metadata) =>
-        ({
-          tag: 'external_chat_message',
-          content: {
-            // GraphQL types the provider as a string; DSS only writes known ones.
-            provider: metadata.externalChatProvider as ExternalChatProvider,
-            chatName: metadata.externalChatName,
-            messageId: metadata.externalChatMessageId,
-          },
-        }) satisfies NotifEventMember<'external_chat_message'>
-    )
-    .with(
-      { __typename: 'GraphqlChannelMentionMetadata' },
-      (metadata) =>
-        ({
-          tag: 'channel_mention',
-          content: {
-            messageId: metadata.channelMentionMessageId,
-            messageContent: metadata.channelMentionMessageContent,
-            hasAttachments: metadata.channelMentionHasAttachments,
-            threadId: metadata.channelMentionThreadId,
-            senderDisplayName: metadata.channelMentionSenderDisplayName,
-            channelType: notificationChannelType(
-              metadata.channelMentionChannelType
-            ),
-            channelName: metadata.channelMentionChannelName,
-            senderProfilePictureUrl:
-              metadata.channelMentionSenderProfilePictureUrl,
-          },
-        }) satisfies NotifEventMember<'channel_mention'>
-    )
-    .with(
-      { __typename: 'GraphqlDocumentMentionMetadata' },
-      (metadata) =>
-        ({
-          tag: 'document_mention',
-          content: {
-            documentName: metadata.documentMentionDocumentName,
-            owner: metadata.documentMentionOwner,
-            fileType: metadata.documentMentionFileType,
-            subType: toNotificationDocumentSubType(
-              metadata.documentMentionSubType
-            ),
-            messageId: metadata.documentMentionMessageId,
-            messageContent: metadata.documentMentionMessageContent,
-            hasAttachments: metadata.documentMentionHasAttachments,
-            threadId: metadata.documentMentionThreadId,
-            senderDisplayName: metadata.documentMentionSenderDisplayName,
-            channelType: notificationChannelType(
-              metadata.documentMentionChannelType
-            ),
-            channelName: metadata.documentMentionChannelName,
-            senderProfilePictureUrl:
-              metadata.documentMentionSenderProfilePictureUrl,
-          },
-        }) satisfies NotifEventMember<'document_mention'>
-    )
-    .with(
-      { __typename: 'GraphqlMentionedInDocumentCommentMetadata' },
-      (metadata) =>
-        ({
-          tag: 'mentioned_in_document_comment',
-          content: {
-            documentName: metadata.mentionedInDocumentCommentDocumentName,
-            owner: metadata.mentionedInDocumentCommentOwner,
-            fileType: metadata.mentionedInDocumentCommentFileType,
-            subType: toNotificationDocumentSubType(
-              metadata.mentionedInDocumentCommentSubType
-            ),
-            mentionId: metadata.mentionedInDocumentCommentMentionId,
-            commentId: metadata.mentionedInDocumentCommentCommentId,
-            threadId: metadata.mentionedInDocumentCommentThreadId,
-            text: metadata.mentionedInDocumentCommentText,
-            senderProfilePictureUrl:
-              metadata.mentionedInDocumentCommentSenderProfilePictureUrl,
-            senderDisplayName:
-              metadata.mentionedInDocumentCommentSenderDisplayName,
-          },
-        }) satisfies NotifEventMember<'mentioned_in_document_comment'>
-    )
-    .with(
-      { __typename: 'GraphqlRepliedToDocumentCommentThreadMetadata' },
-      (metadata) =>
-        ({
-          tag: 'replied_to_document_comment_thread',
-          content: {
-            documentName: metadata.repliedToDocumentCommentThreadDocumentName,
-            owner: metadata.repliedToDocumentCommentThreadOwner,
-            fileType: metadata.repliedToDocumentCommentThreadFileType,
-            subType: toNotificationDocumentSubType(
-              metadata.repliedToDocumentCommentThreadSubType
-            ),
-            commentId: metadata.repliedToDocumentCommentThreadCommentId,
-            threadId: metadata.repliedToDocumentCommentThreadThreadId,
-            text: metadata.repliedToDocumentCommentThreadText,
-            senderProfilePictureUrl:
-              metadata.repliedToDocumentCommentThreadSenderProfilePictureUrl,
-            senderDisplayName:
-              metadata.repliedToDocumentCommentThreadSenderDisplayName,
-          },
-        }) satisfies NotifEventMember<'replied_to_document_comment_thread'>
-    )
-    .with(
-      { __typename: 'GraphqlEntityAccessRequestedMetadata' },
-      (metadata) =>
-        ({
-          tag: 'entity_access_requested',
-          content: {
-            requestId: metadata.entityAccessRequestedRequestId,
-            revision: metadata.entityAccessRequestedRevision,
-            entityName: metadata.entityAccessRequestedEntityName,
-            fileType: metadata.entityAccessRequestedFileType,
-            accessLevel: match(metadata.entityAccessRequestedAccessLevel)
-              .with('view', 'comment', 'edit', (level) => level)
-              .otherwise(() => 'comment' as const),
-          },
-        }) satisfies NotifEventMember<'entity_access_requested'>
-    )
-    .with(
-      { __typename: 'GraphqlEntityAccessGrantedMetadata' },
-      (metadata) =>
-        ({
-          tag: 'entity_access_granted',
-          content: {
-            requestId: metadata.entityAccessGrantedRequestId,
-            revision: metadata.entityAccessGrantedRevision,
-            entityName: metadata.entityAccessGrantedEntityName,
-            fileType: metadata.entityAccessGrantedFileType,
-            accessLevel: match(metadata.entityAccessGrantedAccessLevel)
-              .with('view', 'comment', 'edit', (level) => level)
-              .otherwise(() => 'comment' as const),
-          },
-        }) satisfies NotifEventMember<'entity_access_granted'>
-    )
-    .with(
-      { __typename: 'GraphqlRuntimeAccessRemovedMetadata' },
-      (metadata) =>
-        ({
-          tag: 'runtime_access_removed',
-          content: {
-            runtimeName: metadata.runtimeAccessRemovedRuntimeName,
-            agents: metadata.runtimeAccessRemovedAgents.map((agent) => ({
-              botId: agent.botId,
-              name: agent.name,
-            })),
-          },
-        }) satisfies NotifEventMember<'runtime_access_removed'>
-    )
-    .with(
-      { __typename: 'GraphqlCommentedOnDocumentMetadata' },
-      (metadata) =>
-        ({
-          tag: 'commented_on_document',
-          content: {
-            documentName: metadata.commentedOnDocumentDocumentName,
-            owner: metadata.commentedOnDocumentOwner,
-            fileType: metadata.commentedOnDocumentFileType,
-            subType: toNotificationDocumentSubType(
-              metadata.commentedOnDocumentSubType
-            ),
-            commentId: metadata.commentedOnDocumentCommentId,
-            threadId: metadata.commentedOnDocumentThreadId,
-            text: metadata.commentedOnDocumentText,
-            senderProfilePictureUrl:
-              metadata.commentedOnDocumentSenderProfilePictureUrl,
-            senderDisplayName: metadata.commentedOnDocumentSenderDisplayName,
-          },
-        }) satisfies NotifEventMember<'commented_on_document'>
-    )
-    .with(
-      { __typename: 'GraphqlInitiativeDiscussionMetadata' },
-      (metadata) =>
-        ({
-          tag: 'initiative_discussion',
-          content: {
-            projectName: metadata.initiativeDiscussionProjectName,
-            owner: metadata.initiativeDiscussionOwner,
-            reason: match(metadata.initiativeDiscussionReason)
-              .with('MENTION', () => 'mention' as const)
-              .with('REPLY', () => 'reply' as const)
-              .with('ASSIGNEE', () => 'assignee' as const)
-              .with('OWNER', () => 'owner' as const)
-              .exhaustive(() => 'mention' as const),
-            messageId: metadata.initiativeDiscussionMessageId,
-            threadId: metadata.initiativeDiscussionThreadId,
-            text: metadata.initiativeDiscussionText,
-            senderDisplayName: metadata.initiativeDiscussionSenderDisplayName,
-            senderProfilePictureUrl:
-              metadata.initiativeDiscussionSenderProfilePictureUrl,
-          },
-        }) satisfies NotifEventMember<'initiative_discussion'>
-    )
-    .with(
-      { __typename: 'GraphqlCrmDiscussionMetadata' },
-      (metadata) =>
-        ({
-          tag: 'crm_discussion',
-          content: {
-            recordName: metadata.crmDiscussionRecordName,
-            reason: match(metadata.crmDiscussionReason)
-              .with('MENTION', () => 'mention' as const)
-              .with('REPLY', () => 'reply' as const)
-              .with('OWNER', () => 'owner' as const)
-              .exhaustive(() => 'mention' as const),
-            messageId: metadata.crmDiscussionMessageId,
-            threadId: metadata.crmDiscussionThreadId,
-            text: metadata.crmDiscussionText,
-            senderDisplayName: metadata.crmDiscussionSenderDisplayName,
-            senderProfilePictureUrl:
-              metadata.crmDiscussionSenderProfilePictureUrl,
-          },
-        }) satisfies NotifEventMember<'crm_discussion'>
-    )
-    .with(
-      { __typename: 'GraphqlChannelInviteMetadata' },
-      (metadata) =>
-        ({
-          tag: 'channel_invite',
-          content: {
-            invitedBy: metadata.channelInviteInvitedBy,
-            channelName: metadata.channelInviteChannelName,
-            messageContent: metadata.channelInviteMessageContent,
-            senderProfilePictureUrl:
-              metadata.channelInviteSenderProfilePictureUrl,
-          },
-        }) satisfies NotifEventMember<'channel_invite'>
-    )
-    .with(
-      { __typename: 'GraphqlChannelMessageSendMetadata' },
-      (metadata) =>
-        ({
-          tag: 'channel_message_send',
-          content: {
-            sender: metadata.channelMessageSendSender,
-            senderDisplayName: metadata.channelMessageSendSenderDisplayName,
-            messageContent: metadata.channelMessageSendMessageContent,
-            messageId: metadata.channelMessageSendMessageId,
-            hasAttachments: metadata.channelMessageSendHasAttachments,
-            channelType: notificationChannelType(
-              metadata.channelMessageSendChannelType
-            ),
-            channelName: metadata.channelMessageSendChannelName,
-            senderProfilePictureUrl:
-              metadata.channelMessageSendSenderProfilePictureUrl,
-          },
-        }) satisfies NotifEventMember<'channel_message_send'>
-    )
-    .with(
-      { __typename: 'GraphqlChannelMessageReactionMetadata' },
-      (metadata) =>
-        ({
-          tag: 'channel_message_reaction',
-          content: {
-            messageId: metadata.channelMessageReactionMessageId,
-            threadId: metadata.channelMessageReactionThreadId,
-            messageContent: metadata.channelMessageReactionMessageContent,
-            emoji: metadata.channelMessageReactionEmoji,
-            channelType: notificationChannelType(
-              metadata.channelMessageReactionChannelType
-            ),
-            channelName: metadata.channelMessageReactionChannelName,
-            senderProfilePictureUrl:
-              metadata.channelMessageReactionSenderProfilePictureUrl,
-          },
-        }) satisfies NotifEventMember<'channel_message_reaction'>
-    )
-    .with(
-      { __typename: 'GraphqlChannelAccessRequestedMetadata' },
-      (metadata) =>
-        ({
-          tag: 'channel_access_requested',
-          content: {
-            requestId: metadata.channelAccessRequestedRequestId,
-            channelType: notificationChannelType(
-              metadata.channelAccessRequestedChannelType
-            ),
-            channelName: metadata.channelAccessRequestedChannelName,
-            senderProfilePictureUrl:
-              metadata.channelAccessRequestedSenderProfilePictureUrl,
-          },
-        }) satisfies NotifEventMember<'channel_access_requested'>
-    )
-    .with(
-      { __typename: 'GraphqlChannelReplyMetadata' },
-      (metadata) =>
-        ({
-          tag: 'channel_message_reply',
-          content: {
-            threadId: metadata.channelReplyThreadId,
-            messageId: metadata.channelReplyMessageId,
-            userId: metadata.channelReplyUserId,
-            senderDisplayName: metadata.channelReplySenderDisplayName,
-            messageContent: metadata.channelReplyMessageContent,
-            hasAttachments: metadata.channelReplyHasAttachments,
-            threadParentSenderId: metadata.channelReplyThreadParentSenderId,
-            channelType: notificationChannelType(
-              metadata.channelReplyChannelType
-            ),
-            channelName: metadata.channelReplyChannelName,
-            senderProfilePictureUrl:
-              metadata.channelReplySenderProfilePictureUrl,
-          },
-        }) satisfies NotifEventMember<'channel_message_reply'>
-    )
-    .with(
-      { __typename: 'GraphqlCallStartedMetadata' },
-      (metadata) =>
-        ({
-          tag: 'call_started',
-          content: {
-            channel_name: metadata.callStartedChannelName,
-            sender_profile_picture_url:
-              metadata.callStartedSenderProfilePictureUrl,
-          },
-        }) satisfies NotifEventMember<'call_started'>
-    )
-    .with(
-      { __typename: 'GraphqlNewEmailMetadata' },
-      (metadata) =>
-        ({
-          tag: 'new_email',
-          content: {
-            sender: metadata.newEmailSender,
-            toEmail: metadata.newEmailToEmail,
-            threadId: metadata.newEmailThreadId,
-            subject: metadata.newEmailSubject,
-            snippet: metadata.newEmailSnippet,
-          },
-        }) satisfies NotifEventMember<'new_email'>
-    )
-    .with(
-      { __typename: 'GraphqlInboxReauthRequiredMetadata' },
-      (metadata) =>
-        ({
-          tag: 'inbox_reauth_required',
-          content: {
-            emailAddress: metadata.inboxReauthRequiredEmailAddress,
-          },
-        }) satisfies NotifEventMember<'inbox_reauth_required'>
-    )
-    .with(
-      { __typename: 'GraphqlCrmEmailSharingChangedMetadata' },
-      (metadata) =>
-        ({
-          tag: 'crm_email_sharing_changed',
-          content: {
-            teamId: metadata.crmEmailSharingChangedTeamId,
-            // A reason this build doesn't know still reads as a sharing change.
-            reason: match(metadata.crmEmailSharingChangedReason)
-              .with('COMPANIES_MERGED', () => 'companies_merged' as const)
-              .exhaustive(() => 'companies_merged' as const),
-          },
-        }) satisfies NotifEventMember<'crm_email_sharing_changed'>
-    )
-    .with(
-      { __typename: 'GraphqlRoutineRunFinishedMetadata' },
-      (metadata) =>
-        ({
-          tag: 'routine_run_finished',
-          content: {
-            routineId: metadata.routineRunFinishedRoutineId,
-            routineName: metadata.routineRunFinishedRoutineName,
-            outcome: metadata.routineRunFinishedSucceeded
-              ? 'succeeded'
-              : 'failed',
-          },
-        }) satisfies NotifEventMember<'routine_run_finished'>
-    )
-    .with(
-      { __typename: 'GraphqlAgentSignInExpiryMetadata' },
-      (metadata) =>
-        ({
-          tag: 'agent_sign_in_expiry',
-          content: {
-            agent: match(metadata.agentSignInExpiryAgent)
-              .with('CLAUDE', () => 'claude' as const)
-              // Claude is the only agent this build signs in.
-              .exhaustive(() => 'claude' as const),
-            harnessId: metadata.agentSignInExpiryHarnessId,
-            computerName: metadata.agentSignInExpiryComputerName,
-            stage: match(metadata.agentSignInExpiryStage)
-              .with('EXPIRES_SOON', () => 'expires_soon' as const)
-              .with('EXPIRES_TODAY', () => 'expires_today' as const)
-              .with('EXPIRED', () => 'expired' as const)
-              // A stage this build doesn't know still asks for a new sign-in.
-              .exhaustive(() => 'expires_soon' as const),
-            expiresAt: metadata.agentSignInExpiryExpiresAt,
-          },
-        }) satisfies NotifEventMember<'agent_sign_in_expiry'>
-    )
-    .with(
-      { __typename: 'GraphqlComputerSetupMetadata' },
-      (metadata) =>
-        ({
-          tag: 'computer_setup',
-          content: {
-            computerId: metadata.computerSetupComputerId,
-            harnessId: metadata.computerSetupHarnessId ?? null,
-            computerName: metadata.computerSetupComputerName,
-            agent:
-              metadata.computerSetupAgentUserId &&
-              metadata.computerSetupAgentName
-                ? {
-                    userId: metadata.computerSetupAgentUserId,
-                    name: metadata.computerSetupAgentName,
-                  }
-                : null,
-            outcome: match(metadata.computerSetupOutcome)
-              .with('READY', () => ({ kind: 'ready' as const }))
-              .with('FAILED', () => ({
-                kind: 'failed' as const,
-                failureReason: metadata.computerSetupFailureReason ?? '',
-              }))
-              // An outcome this build doesn't know reads as finished setup.
-              .exhaustive(() => ({ kind: 'ready' as const })),
-          },
-        }) satisfies NotifEventMember<'computer_setup'>
-    )
-    .with(
-      { __typename: 'GraphqlPingMetadata' },
-      (metadata) =>
-        ({
-          tag: 'ping',
-          content: {
-            body: metadata.pingBody,
-            entityName: metadata.pingEntityName,
-            agent: metadata.pingAgentId
-              ? {
-                  id: metadata.pingAgentId,
-                  name: metadata.pingAgentName ?? '',
-                  avatarUrl: metadata.pingAgentAvatarUrl,
-                }
-              : undefined,
-            message: metadata.pingMessageId
-              ? {
-                  messageId: metadata.pingMessageId,
-                  threadId: metadata.pingThreadId,
-                }
-              : undefined,
-          },
-        }) satisfies NotifEventMember<'ping'>
-    )
-    .with(
-      { __typename: 'GraphqlInviteToTeamMetadata' },
-      (metadata) =>
-        ({
-          tag: 'invite_to_team',
-          content: {
-            teamName: metadata.inviteToTeamTeamName,
-            teamId: metadata.inviteToTeamTeamId,
-            teamInviteId: metadata.inviteToTeamTeamInviteId,
-            invitedBy: metadata.inviteToTeamInvitedBy,
-            role: metadata.inviteToTeamRole,
-            senderProfilePictureUrl:
-              metadata.inviteToTeamSenderProfilePictureUrl,
-          },
-        }) satisfies NotifEventMember<'invite_to_team'>
-    )
-    .with(
-      { __typename: 'GraphqlTaskAssignedMetadata' },
-      (metadata) =>
-        ({
-          tag: 'task_assigned',
-          content: {
-            taskId: metadata.taskAssignedTaskId,
-            taskName: metadata.taskAssignedTaskName,
-            subType: toNotificationDocumentSubType(
-              metadata.taskAssignedSubType
-            ),
-            assignedBy: metadata.taskAssignedAssignedBy,
-            senderProfilePictureUrl:
-              metadata.taskAssignedSenderProfilePictureUrl,
-          },
-        }) satisfies NotifEventMember<'task_assigned'>
-    )
-    .with(
-      { __typename: 'GraphqlReminderMetadata' },
-      (metadata) =>
-        ({
-          tag: 'reminder',
-          content: {
-            reminderId: metadata.reminderReminderId,
-            description: metadata.reminderDescription,
-            scheduledFor: metadata.reminderScheduledFor,
-          },
-        }) satisfies NotifEventMember<'reminder'>
-    )
-    .with(
-      { __typename: 'GraphqlCalendarEventReminderMetadata' },
-      (metadata) =>
-        ({
-          tag: 'calendar_event_reminder',
-          content: {
-            eventId: metadata.calendarEventReminderEventId,
-            occurrenceKey: metadata.calendarEventReminderOccurrenceKey,
-            title: metadata.calendarEventReminderTitle,
-            startsAt: metadata.calendarEventReminderStartsAt,
-            endsAt: metadata.calendarEventReminderEndsAt,
-            startDate: metadata.calendarEventReminderStartDate,
-            timeZone: metadata.calendarEventReminderTimeZone,
-            minutesBefore: metadata.calendarEventReminderMinutesBefore,
-          },
-        }) satisfies NotifEventMember<'calendar_event_reminder'>
-    )
-    .with(
-      { __typename: 'GraphqlCalendarEventJoinRequestMetadata' },
-      (metadata) =>
-        ({
-          tag: 'calendar_event_join_request',
-          content: {
-            requestId: metadata.calendarEventJoinRequestRequestId,
-            eventId: metadata.calendarEventJoinRequestEventId,
-            title: metadata.calendarEventJoinRequestTitle,
-          },
-        }) satisfies NotifEventMember<'calendar_event_join_request'>
-    )
-    .with(
-      { __typename: 'GraphqlPasswordAccessRequestedMetadata' },
-      (metadata) =>
-        ({
-          tag: 'password_access_requested',
-          content: {
-            requestId: metadata.passwordAccessRequestedRequestId,
-            teamId: metadata.passwordAccessRequestedTeamId,
-            itemId: metadata.passwordAccessRequestedItemId,
-            itemName: metadata.passwordAccessRequestedItemName,
-          },
-        }) satisfies NotifEventMember<'password_access_requested'>
-    )
-    .with(
-      { __typename: 'GraphqlAiResponseMetadata' },
-      (metadata) =>
-        ({
-          tag: 'ai_response',
-          content: {
-            summary: metadata.aiResponseSummary,
-            messageId: metadata.aiResponseMessageId,
-          },
-        }) satisfies NotifEventMember<'ai_response'>
-    )
-    .with(
-      { __typename: 'GraphqlGithubPrStatusChangedMetadata' },
-      (metadata) =>
-        ({
-          tag: 'github_pr_status_changed',
-          content: {
-            foreignEntityId: metadata.githubPrStatusChangedForeignEntityId,
-            githubKey: metadata.githubPrStatusChangedGithubKey,
-            owner: metadata.githubPrStatusChangedOwner,
-            repo: metadata.githubPrStatusChangedRepo,
-            number: Number(metadata.githubPrStatusChangedNumber),
-            url: metadata.githubPrStatusChangedUrl,
-            displayName: metadata.githubPrStatusChangedDisplayName,
-            title: metadata.githubPrStatusChangedTitle,
-            senderGithubLogin: metadata.githubPrStatusChangedSenderGithubLogin,
-            senderGithubUserId:
-              metadata.githubPrStatusChangedSenderGithubUserId,
-            senderGithubAvatarUrl:
-              metadata.githubPrStatusChangedSenderGithubAvatarUrl,
-            status:
-              metadata.githubPrStatusChangedStatus.toLowerCase() as GithubPrEventStatus,
-            action:
-              metadata.githubPrStatusChangedAction.toLowerCase() as GithubPrEventAction,
-            previousStatus:
-              metadata.githubPrStatusChangedPreviousStatus?.toLowerCase() as
-                | GithubPrEventStatus
-                | undefined,
-            headBranch: metadata.githubPrStatusChangedHeadBranch,
-            baseBranch: metadata.githubPrStatusChangedBaseBranch,
-            mergedAt: metadata.githubPrStatusChangedMergedAt,
-          },
-        }) satisfies NotifEventMember<'github_pr_status_changed'>
-    )
-    .with(
-      { __typename: 'GraphqlGithubPrCheckRunMetadata' },
-      (metadata) =>
-        ({
-          tag: 'github_pr_check_run',
-          content: {
-            foreignEntityId: metadata.githubPrCheckRunForeignEntityId,
-            githubKey: metadata.githubPrCheckRunGithubKey,
-            owner: metadata.githubPrCheckRunOwner,
-            repo: metadata.githubPrCheckRunRepo,
-            number: Number(metadata.githubPrCheckRunNumber),
-            url: metadata.githubPrCheckRunUrl,
-            displayName: metadata.githubPrCheckRunDisplayName,
-            title: metadata.githubPrCheckRunTitle,
-            senderGithubLogin: metadata.githubPrCheckRunSenderGithubLogin,
-            senderGithubUserId: metadata.githubPrCheckRunSenderGithubUserId,
-            senderGithubAvatarUrl:
-              metadata.githubPrCheckRunSenderGithubAvatarUrl,
-            checkRunGithubId: Number(metadata.githubPrCheckRunCheckRunGithubId),
-            checkName: metadata.githubPrCheckRunCheckName,
-            checkStatus: metadata.githubPrCheckRunCheckStatus,
-            conclusion: metadata.githubPrCheckRunConclusion,
-            state:
-              metadata.githubPrCheckRunState.toLowerCase() as GithubPrCheckRunState,
-            checkUrl: metadata.githubPrCheckRunCheckUrl,
-            completedAt: metadata.githubPrCheckRunCompletedAt,
-          },
-        }) satisfies NotifEventMember<'github_pr_check_run'>
-    )
-    .with(
-      { __typename: 'GraphqlGithubReviewRequestedMetadata' },
-      (metadata) =>
-        ({
-          tag: 'github_review_requested',
-          content: {
-            foreignEntityId: metadata.githubReviewRequestedForeignEntityId,
-            githubKey: metadata.githubReviewRequestedGithubKey,
-            owner: metadata.githubReviewRequestedOwner,
-            repo: metadata.githubReviewRequestedRepo,
-            number: Number(metadata.githubReviewRequestedNumber),
-            url: metadata.githubReviewRequestedUrl,
-            displayName: metadata.githubReviewRequestedDisplayName,
-            title: metadata.githubReviewRequestedTitle,
-            senderGithubLogin: metadata.githubReviewRequestedSenderGithubLogin,
-            senderGithubUserId:
-              metadata.githubReviewRequestedSenderGithubUserId,
-            senderGithubAvatarUrl:
-              metadata.githubReviewRequestedSenderGithubAvatarUrl,
-            requestedReviewerGithubLogin:
-              metadata.githubReviewRequestedRequestedReviewerGithubLogin,
-            requestedReviewerGithubUserId:
-              metadata.githubReviewRequestedRequestedReviewerGithubUserId,
-          },
-        }) satisfies NotifEventMember<'github_review_requested'>
-    )
-    .with(
-      { __typename: 'GraphqlGithubPrCommentMetadata' },
-      (metadata) =>
-        ({
-          tag: 'github_pr_comment',
-          content: {
-            foreignEntityId: metadata.githubPrCommentForeignEntityId,
-            githubKey: metadata.githubPrCommentGithubKey,
-            owner: metadata.githubPrCommentOwner,
-            repo: metadata.githubPrCommentRepo,
-            number: Number(metadata.githubPrCommentNumber),
-            url: metadata.githubPrCommentUrl,
-            displayName: metadata.githubPrCommentDisplayName,
-            title: metadata.githubPrCommentTitle,
-            senderGithubLogin: metadata.githubPrCommentSenderGithubLogin,
-            senderGithubUserId: metadata.githubPrCommentSenderGithubUserId,
-            senderGithubAvatarUrl:
-              metadata.githubPrCommentSenderGithubAvatarUrl,
-            commentKind:
-              metadata.githubPrCommentCommentKind.toLowerCase() as GithubPrCommentKind,
-            commentGithubId:
-              metadata.githubPrCommentCommentGithubId == null
-                ? null
-                : Number(metadata.githubPrCommentCommentGithubId),
-            commentUrl: metadata.githubPrCommentCommentUrl,
-            commentSnippet: metadata.githubPrCommentCommentSnippet,
-          },
-        }) satisfies NotifEventMember<'github_pr_comment'>
-    )
-    .with(
-      { __typename: 'GraphqlGithubPrMentionMetadata' },
-      (metadata) =>
-        ({
-          tag: 'github_pr_mention',
-          content: {
-            foreignEntityId: metadata.githubPrMentionForeignEntityId,
-            githubKey: metadata.githubPrMentionGithubKey,
-            owner: metadata.githubPrMentionOwner,
-            repo: metadata.githubPrMentionRepo,
-            number: Number(metadata.githubPrMentionNumber),
-            url: metadata.githubPrMentionUrl,
-            displayName: metadata.githubPrMentionDisplayName,
-            title: metadata.githubPrMentionTitle,
-            senderGithubLogin: metadata.githubPrMentionSenderGithubLogin,
-            senderGithubUserId: metadata.githubPrMentionSenderGithubUserId,
-            senderGithubAvatarUrl:
-              metadata.githubPrMentionSenderGithubAvatarUrl,
-            location:
-              metadata.githubPrMentionLocation.toLowerCase() as GithubPrMentionLocation,
-            commentGithubId:
-              metadata.githubPrMentionCommentGithubId == null
-                ? null
-                : Number(metadata.githubPrMentionCommentGithubId),
-            commentUrl: metadata.githubPrMentionCommentUrl,
-            textSnippet: metadata.githubPrMentionTextSnippet,
-          },
-        }) satisfies NotifEventMember<'github_pr_mention'>
-    )
-    .with(
-      { __typename: 'GraphqlGithubPrReviewMetadata' },
-      (metadata) =>
-        ({
-          tag: 'github_pr_review',
-          content: {
-            foreignEntityId: metadata.githubPrReviewForeignEntityId,
-            githubKey: metadata.githubPrReviewGithubKey,
-            owner: metadata.githubPrReviewOwner,
-            repo: metadata.githubPrReviewRepo,
-            number: Number(metadata.githubPrReviewNumber),
-            url: metadata.githubPrReviewUrl,
-            displayName: metadata.githubPrReviewDisplayName,
-            title: metadata.githubPrReviewTitle,
-            senderGithubLogin: metadata.githubPrReviewSenderGithubLogin,
-            senderGithubUserId: metadata.githubPrReviewSenderGithubUserId,
-            senderGithubAvatarUrl: metadata.githubPrReviewSenderGithubAvatarUrl,
-            reviewGithubId:
-              metadata.githubPrReviewReviewGithubId == null
-                ? null
-                : Number(metadata.githubPrReviewReviewGithubId),
-            reviewUrl: metadata.githubPrReviewReviewUrl,
-            state:
-              metadata.githubPrReviewState.toLowerCase() as GithubPrReviewState,
-            reviewSnippet: metadata.githubPrReviewReviewSnippet,
-          },
-        }) satisfies NotifEventMember<'github_pr_review'>
-    )
-    .with(
-      { __typename: 'GraphqlAgentSessionSettledMetadata' },
-      (metadata) =>
-        ({
-          tag: 'agent_session_settled',
-          content: {
-            ...agentSessionContent(metadata.agentSessionSettledSession),
-            turn: metadata.agentSessionSettledTurn,
-            actor: metadata.agentSessionSettledActor ?? undefined,
-            stopReason: metadata.agentSessionSettledStopReason,
-            excerpt: metadata.agentSessionSettledExcerpt ?? undefined,
-          },
-        }) satisfies NotifEventMember<'agent_session_settled'>
-    )
-    .with(
-      { __typename: 'GraphqlAgentSessionWaitingForInputMetadata' },
-      (metadata) =>
-        ({
-          tag: 'agent_session_waiting_for_input',
-          content: {
-            ...agentSessionContent(metadata.agentSessionWaitingForInputSession),
-            turn: metadata.agentSessionWaitingForInputTurn,
-            question: metadata.agentSessionWaitingForInputQuestion,
-          },
-        }) satisfies NotifEventMember<'agent_session_waiting_for_input'>
-    )
-    .with(
-      { __typename: 'GraphqlAgentSessionMentionedMetadata' },
-      (metadata) =>
-        ({
-          tag: 'agent_session_mentioned',
-          content: {
-            ...agentSessionContent(metadata.agentSessionMentionedSession),
-            mentionedBy: metadata.agentSessionMentionedMentionedBy ?? undefined,
-            actionId: metadata.agentSessionMentionedActionId,
-          },
-        }) satisfies NotifEventMember<'agent_session_mentioned'>
-    )
-    .with(
-      { __typename: 'GraphqlWhatsappGroupMessageMetadata' },
-      unexpectedNotificationMetadata
-    )
-    .exhaustive(unexpectedNotificationMetadata);
-}
-
-/** Placeholder for metadata the server never returns: unknown members and the
- * schema-only `GraphqlWhatsappGroupMessageMetadata` stub kept for released
- * clients (remove that case with the stub after 2026-11-30). */
-function unexpectedNotificationMetadata(): NotifEventMember<'reminder'> {
-  return {
-    tag: 'reminder',
-    content: { description: '', reminderId: '' },
-  };
-}
-
-/**
- * Rebuilds the REST notification shape from the flat GraphQL fields. The
- * server stores the event tag apart from the metadata and only REST re-joins
- * them (`UserNotificationRow::into_tagged`); GraphQL exposes a typed union, so
- * its variants are mapped to the REST adjacently-tagged metadata union here.
- * Consumers pattern-match on `notification_metadata.tag`; every GraphQL
- * notification must go through this mapper.
- */
-export function mapGraphqlNotification(
-  record: GraphqlNotification
-): Omit<ApiUserNotification, 'owner_id'> {
-  return {
-    id: record.id,
-    notification_event_type: record.eventType,
-    notification_metadata: mapGraphqlNotificationMetadata(record.metadata),
-    entity_id: record.entityId,
-    entity_type:
-      record.targetEntityType.toLowerCase() as ApiUserNotification['entity_type'],
-    sent: record.sent,
-    state: notificationStateFromGraphql(record.state),
-    created_at: record.createdAt,
-    viewed_at: record.viewedAt ?? undefined,
-    updated_at: record.updatedAt,
-    sender_id: record.senderId ?? undefined,
-  };
-}
-
-function mapGraphqlNotifications(
-  notifications: GraphqlNotification[] | undefined
-) {
-  return notifications?.map(mapGraphqlNotification);
-}
-
-/** An agent session's own row fields in the REST shape, without the
- * notifications a list selects alongside them. */
-export function mapGraphqlAgentSessionRow(
-  entity: SoupAgentSessionFieldsFragment & { id: string }
-) {
-  return {
-    id: entity.id,
-    name: entity.sessionName,
-    archivedBy: match(entity.archivedBy)
-      .with('USER', () => 'user' as const)
-      .with('PULL_REQUEST_MERGED', () => 'pull_request_merged' as const)
-      .with('RUNTIME_CLOSED', () => 'runtime_closed' as const)
-      .with(null, () => null)
-      // A cause this build does not know still archived the session.
-      .exhaustive(() => 'user' as const),
-    archivedAt: entity.archivedAt,
-    ownerId: entity.ownerId,
-    botId: entity.botId,
-    harness: entity.harness,
-    repoUrl: entity.repoUrl,
-    repoBranch: entity.repoBranch,
-    pullRequestUrl: entity.pullRequestUrl,
-    workingBranch: entity.workingBranch,
-    pullRequestState: match(entity.pullRequestState)
-      .with('OPEN', () => 'open' as const)
-      .with('DRAFT', () => 'draft' as const)
-      .with('CLOSED', () => 'closed' as const)
-      .with('MERGED', () => 'merged' as const)
-      .with(null, () => null)
-      .exhaustive(() => null),
-    pullRequestId: entity.pullRequestId,
-    turnState: entity.turnState,
-    bot: entity.bot,
-    threadId: entity.threadId,
-    source: match(entity.source)
-      .with('USER', () => 'user' as const)
-      .with('AGENT', () => 'agent' as const)
-      .with('ROUTINE', () => 'routine' as const)
-      .exhaustive(() => 'user' as const),
-    visibility: match(entity.visibility)
-      .with('LISTED', () => 'listed' as const)
-      .with('UNLISTED', () => 'unlisted' as const)
-      .with('HIDDEN', () => 'hidden' as const)
-      .exhaustive(() => 'listed' as const),
-    status: entity.status,
-    createdAt: entity.createdAt,
-    updatedAt: entity.updatedAt,
-    viewedAt: entity.viewedAt,
-    properties: mapGraphqlProperties(entity.properties),
-  };
-}
-
-/** GraphQL rows carry Mail facts alongside the legacy Soup row shape. */
-export type SoupItemWithCalendarInvite = SoupApiItem & {
-  hasCalendarInvite?: boolean;
-};
-
-export function mapGraphqlSoupItem(
-  item: GraphqlSoupItem,
-  options?: { emailView?: GraphqlEmailView | null }
-): SoupItemWithCalendarInvite | null {
-  // Rows are read by the database SQL engine, never listed as Soup items.
-  if (item.__typename === 'GraphqlSoupDatabaseRow') return null;
-  // Kept in the schema for older clients; the server never returns one.
-  if (item.__typename === 'GraphqlSoupReminder') return null;
-
-  const frecency = item.frecencyScore ?? 0;
-
-  return match(item)
-    .with(
-      { __typename: 'GraphqlSoupInitiative' },
-      (entity) =>
-        ({
-          tag: 'initiative',
-          frecency_score: frecency,
-          is_favorited: entity.isFavorited,
-          data: {
-            id: entity.id,
-            appearance: readEntityAppearance(entity.appearance),
-            name: entity.displayName ?? 'Untitled project',
-            ownerId: entity.metadata.ownerId ?? '',
-            createdAt: entity.metadata.createdAt ?? '',
-            updatedAt: entity.metadata.updatedAt ?? '',
-            viewedAt: entity.metadata.viewedAt,
-            properties: mapGraphqlProperties(entity.properties),
-            notifications: mapGraphqlNotifications(entity.notifications),
-          },
-        }) as SoupApiItem
-    )
-    .with(
-      { __typename: 'GraphqlSoupDocument' },
-      (entity) =>
-        ({
-          tag: 'document',
-          frecency_score: frecency,
-          is_favorited: entity.isFavorited,
-          data: {
-            id: entity.id,
-            appearance: readEntityAppearance(entity.appearance),
-            name: entity.documentName,
-            ownerId: entity.ownerId,
-            fileType: entity.fileType ?? undefined,
-            projectId: entity.projectId ?? undefined,
-            createdAt: entity.createdAt,
-            updatedAt: entity.updatedAt,
-            viewedAt: entity.viewedAt ?? undefined,
-            deletedAt: entity.deletedAt ?? undefined,
-            documentVersionId: 0,
-            properties: mapGraphqlProperties(entity.properties),
-            subType: mapDocumentSubType(entity.subType),
-            notifications: mapGraphqlNotifications(entity.notifications),
-          },
-        }) as SoupApiItem
-    )
-    .with(
-      { __typename: 'GraphqlSoupAgentSession' },
-      (entity) =>
-        ({
-          tag: 'agentSession',
-          frecency_score: frecency,
-          is_favorited: entity.isFavorited,
-          data: {
-            ...mapGraphqlAgentSessionRow(entity),
-            notifications: mapGraphqlNotifications(entity.notifications),
-          },
-        }) as SoupApiItem
-    )
-    .with(
-      { __typename: 'GraphqlSoupChat' },
-      (entity) =>
-        ({
-          tag: 'chat',
-          frecency_score: frecency,
-          is_favorited: entity.isFavorited,
-          data: {
-            id: entity.id,
-            name: entity.chatName,
-            model: entity.model,
-            ownerId: entity.ownerId,
-            projectId: entity.projectId ?? undefined,
-            isPersistent: entity.isPersistent,
-            createdAt: entity.createdAt,
-            updatedAt: entity.updatedAt,
-            viewedAt: entity.viewedAt ?? undefined,
-            deletedAt: entity.deletedAt ?? undefined,
-            properties: mapGraphqlProperties(entity.properties),
-            notifications: mapGraphqlNotifications(entity.notifications),
-          },
-        }) as SoupApiItem
-    )
-    .with(
-      { __typename: 'GraphqlSoupProject' },
-      (entity) =>
-        ({
-          tag: 'project',
-          frecency_score: frecency,
-          is_favorited: entity.isFavorited,
-          data: {
-            id: entity.id,
-            name: entity.projectName,
-            ownerId: entity.ownerId,
-            parentId: entity.parentId ?? undefined,
-            createdAt: entity.createdAt,
-            updatedAt: entity.updatedAt,
-            viewedAt: entity.viewedAt ?? undefined,
-            deletedAt: entity.deletedAt ?? undefined,
-            properties: mapGraphqlProperties(entity.properties),
-            notifications: mapGraphqlNotifications(entity.notifications),
-          },
-        }) as SoupApiItem
-    )
-    .with(
-      { __typename: 'GraphqlSoupEmailThread' },
-      (entity) =>
-        ({
-          tag: 'emailThread',
-          frecency_score: frecency,
-          is_favorited: entity.isFavorited,
-          // Native invitations can arrive as calendar parts without attachments.
-          hasCalendarInvite:
-            'mailDraftState' in entity &&
-            (entity.mailDraftState?.baseline.hasCalendarAttachment === true ||
-              entity.mailDraftState?.drafts.some(
-                (draft) => draft.facts.hasCalendarAttachment
-              ) === true),
-          data: {
-            id: entity.id,
-            providerId: entity.providerId ?? undefined,
-            ownerId: entity.ownerId,
-            inboxVisible: entity.inboxVisible,
-            hasReceivedMail: entity.hasReceivedMail,
-            name: entity.emailName ?? undefined,
-            snippet: entity.snippet ?? undefined,
-            senderEmail: entity.senderEmail ?? undefined,
-            senderName: entity.senderName ?? undefined,
-            senderPhotoUrl: entity.senderPhotoUrl ?? undefined,
-            isRead: entity.isRead,
-            isDraft: entity.isDraft,
-            isImportant: entity.isImportant,
-            isSignal: entity.isSignal,
-            projectId: entity.projectId ?? undefined,
-            sortTs: emailThreadSortTs(entity, options?.emailView),
-            createdAt: entity.createdAt,
-            updatedAt: entity.updatedAt,
-            viewedAt: entity.viewedAt ?? undefined,
-            participants: entity.participants.map((participant) => ({
-              id: participant.contactId,
-              linkId: participant.linkId,
-              name: participant.name ?? undefined,
-              emailAddress: participant.email ?? undefined,
-              sfsPhotoUrl: participant.sfsPhotoUrl ?? undefined,
-            })),
-            attachments: entity.attachments.map((attachment) => ({
-              id: attachment.id,
-              messageId: attachment.messageId,
-              providerAttachmentId:
-                attachment.providerAttachmentId ?? undefined,
-              filename: attachment.filename ?? undefined,
-              mimeType: attachment.mimeType ?? undefined,
-              sizeBytes: attachment.sizeBytes ?? undefined,
-              contentId: attachment.contentId ?? undefined,
-              createdAt: attachment.createdAt,
-            })),
-            labels: entity.labels.map((label) => ({
-              id: label.id,
-              linkId: label.linkId,
-              providerLabelId: label.providerLabelId,
-              name: label.name,
-              createdAt: label.createdAt,
-              messageListVisibility: label.messageListVisibility,
-              labelListVisibility: label.labelListVisibility,
-              type: label.type,
-            })),
-            properties: mapGraphqlProperties(entity.properties),
-            notifications: mapGraphqlNotifications(entity.notifications),
-          },
-        }) as SoupItemWithCalendarInvite
-    )
-    .with(
-      { __typename: 'GraphqlSoupChannel' },
-      (entity) =>
-        ({
-          tag: 'channel',
-          frecency_score: frecency,
-          is_favorited: entity.isFavorited,
-          data: {
-            channel: {
-              id: entity.id,
-              name: entity.channelName ?? undefined,
-              channel_type: normalizeChannelType(entity.channelType),
-              owner_id: entity.ownerId,
-              org_id: entity.organizationId ?? undefined,
-              team_id: entity.channelTeamId ?? undefined,
-              created_at: entity.createdAt,
-              updated_at: entity.updatedAt,
-            },
-            participants: entity.participants.map((participant) => ({
-              channel_id: participant.channelId,
-              user_id: participant.userId,
-              role: participant.role,
-              joined_at: participant.joinedAt,
-              left_at: participant.leftAt ?? undefined,
-            })),
-            is_participant: entity.isParticipant,
-            viewed_at: entity.viewedAt ?? undefined,
-            interacted_at: entity.interactedAt ?? undefined,
-            latest_message: mapChannelMessage(entity.latestMessage),
-            latest_non_thread_message: mapChannelMessage(
-              entity.latestNonThreadMessage
-            ),
-            notifications: mapGraphqlNotifications(entity.notifications),
-            unreadNotifications:
-              'unreadNotifications' in entity
-                ? entity.unreadNotifications.map((notification) => ({
-                    id: notification.id,
-                    state: notificationStateFromGraphql(notification.state),
-                    createdAt: notification.createdAt,
-                  }))
-                : undefined,
-            unreadMentions:
-              'unreadMentions' in entity
-                ? entity.unreadMentions.map((notification) => ({
-                    id: notification.id,
-                    state: notificationStateFromGraphql(notification.state),
-                  }))
-                : undefined,
-          },
-        }) as SoupApiItem
-    )
-    .with(
-      { __typename: 'GraphqlSoupChannelMessage' },
-      (entity) =>
-        ({
-          tag: 'channelThread',
-          frecency_score: frecency,
-          is_favorited: entity.isFavorited,
-          data: {
-            id: entity.id,
-            attachments: [],
-            channel_id: entity.channelId,
-            content: entity.content ?? '',
-            created_at: entity.createdAt,
-            reactions: [],
-            sender: {
-              id: entity.senderId,
-              type: 'user',
-            },
-            sender_id: entity.senderId,
-            thread: {
-              latest_reply_at: entity.effectiveUpdatedAt ?? undefined,
-              preview: [],
-              reply_count: entity.replyCount ?? 0,
-            },
-            updated_at: entity.updatedAt,
-            notifications: mapGraphqlNotifications(entity.notifications),
-          },
-        }) as SoupApiItem
-    )
-    .with(
-      { __typename: 'GraphqlSoupCall' },
-      (entity) =>
-        ({
-          tag: 'call',
-          frecency_score: frecency,
-          is_favorited: entity.isFavorited,
-          data: {
-            callId: entity.id,
-            channelId: entity.callChannelId ?? null,
-            channelName: entity.channelName ?? undefined,
-            createdBy: entity.createdBy,
-            customName: entity.customName ?? undefined,
-            summary: entity.summary ?? undefined,
-            startedAt: entity.startedAt,
-            endedAt: entity.endedAt ?? undefined,
-            durationMs: entity.durationMs ?? undefined,
-            isActive: entity.isActive,
-            status: entity.status,
-            attended: entity.attended,
-            participants: entity.participants.map((participant) => ({
-              userId: participant.userId,
-              joinedAt: participant.joinedAt,
-              leftAt: participant.leftAt ?? undefined,
-            })),
-            guests: entity.guests.map((guest) => ({
-              id: guest.id,
-              displayName: guest.displayName,
-              joinedAt: guest.joinedAt,
-              leftAt: guest.leftAt ?? undefined,
-            })),
-            properties: mapGraphqlProperties(entity.properties),
-            notifications: mapGraphqlNotifications(entity.notifications),
-          },
-        }) as SoupApiItem
-    )
-    .with(
-      { __typename: 'GraphqlSoupCrmContact' },
-      (entity) =>
-        ({
-          tag: 'crmContact',
-          frecency_score: frecency,
-          is_favorited: entity.isFavorited,
-          data: {
-            id: entity.id,
-            teamId: entity.contactTeamId,
-            companyId: entity.contactCompanyId,
-            companyName: entity.contactCompanyName,
-            email: entity.contactEmail,
-            name: entity.crmContactName,
-            hidden: entity.hidden,
-            firstInteraction: entity.firstInteraction,
-            lastInteraction: entity.lastInteraction,
-            createdAt: entity.createdAt,
-            updatedAt: entity.updatedAt,
-            viewedAt: entity.viewedAt,
-            properties: mapGraphqlProperties(entity.properties),
-            notifications: mapGraphqlNotifications(entity.notifications),
-          },
-        }) as SoupApiItem
-    )
-    .with(
-      { __typename: 'GraphqlSoupCrmCompany' },
-      (entity) =>
-        ({
-          tag: 'crmCompany',
-          frecency_score: frecency,
-          is_favorited: entity.isFavorited,
-          data: {
-            id: entity.id,
-            teamId: entity.crmTeamId,
-            name: entity.crmCompanyName ?? undefined,
-            description: entity.description ?? undefined,
-            emailSync: entity.emailSync,
-            hidden: entity.hidden,
-            createdAt: entity.createdAt,
-            updatedAt: entity.updatedAt,
-            viewedAt: entity.viewedAt ?? undefined,
-            domains: entity.domains.map((domain) => ({
-              id: `${entity.id}:${domain}`,
-              companyId: entity.id,
-              domain,
-              createdAt: entity.createdAt,
-            })),
-            properties: mapGraphqlProperties(entity.properties),
-            notifications: mapGraphqlNotifications(entity.notifications),
-          },
-        }) as SoupApiItem
-    )
-    .with(
-      { __typename: 'GraphqlSoupHarness' },
-      (entity) =>
-        ({
-          tag: 'harness',
-          frecency_score: frecency,
-          is_favorited: entity.isFavorited,
-          data: {
-            id: entity.id,
-            name: entity.harnessName,
-            ownerId: entity.ownerId,
-            createdAt: entity.createdAt,
-            updatedAt: entity.updatedAt,
-            notifications: mapGraphqlNotifications(entity.notifications),
-          },
-        }) as SoupApiItem
-    )
-    .with(
-      { __typename: 'GraphqlSoupTeam' },
-      (entity) =>
-        ({
-          tag: 'team',
-          frecency_score: frecency,
-          is_favorited: entity.isFavorited,
-          data: {
-            id: entity.id,
-            name: entity.teamName,
-            ownerId: entity.ownerId,
-            notifications: mapGraphqlNotifications(entity.notifications),
-          },
-        }) as SoupApiItem
-    )
-    .with(
-      { __typename: 'GraphqlSoupForeignEntity' },
-      (entity) =>
-        ({
-          tag: 'foreignEntity',
-          frecency_score: frecency,
-          is_favorited: entity.isFavorited,
-          data: {
-            id: entity.id,
-            foreignEntityId: entity.foreignEntityId,
-            foreignEntitySource: entity.foreignEntitySource,
-            storedForId: entity.storedForId,
-            storedForAuthEntity: entity.storedForAuthEntity,
-            metadata: entity.sourceMetadata,
-            createdAt: entity.createdAt,
-            updatedAt: entity.updatedAt,
-            notifications: mapGraphqlNotifications(entity.notifications),
-          },
-        }) as SoupApiItem
-    )
-    .with(
-      { __typename: 'GraphqlSoupCalendarEvent' },
-      (entity) =>
-        ({
-          tag: 'calendarEvent',
-          frecency_score: frecency,
-          is_favorited: entity.isFavorited,
-          // GraphQL omits the server-only icalUid/transparency/visibility
-          // fields, so the payload cannot satisfy the full REST data type;
-          // `satisfies` keeps every carried field checked against it.
-          data: {
-            id: entity.id,
-            title: entity.calendarEventTitle,
-            status: entity.calendarEventStatus,
-            // The GraphQL schema types `time` as a JSON scalar of exactly
-            // the REST wire shape.
-            time: entity.time as SoupCalendarEventTime,
-            conferenceUrl: entity.conferenceUrl ?? undefined,
-            isReadOnly: entity.isReadOnly,
-            ownerId: entity.ownerId,
-            createdAt: entity.createdAt,
-            updatedAt: entity.updatedAt,
-            extra: { properties: mapGraphqlProperties(entity.properties) },
-            notifications: mapGraphqlNotifications(entity.notifications),
-          } satisfies Omit<
-            SoupCalendarEventSoupPropertiesField,
-            'icalUid' | 'transparency' | 'visibility'
-          > & { notifications: ReturnType<typeof mapGraphqlNotifications> },
-        }) as unknown as SoupApiItem
-    )
-    .exhaustive(() => null);
-}
-
-export type FetchGraphqlSoupOptions = {
-  signal?: AbortSignal;
-  /** Defaults to true for normal foreground Soup reads. */
-  allowOfflineFallback?: boolean;
-  /** Overrides cache selection for callers such as durable backfills. */
-  requestPolicy?: RequestPolicy;
-};
-
-type GraphqlSoupPageData = {
-  user: {
-    soup: {
-      items: GraphqlSoupItem[];
-      nextCursor: string | null;
-    };
-  };
-};
-
-/**
- * Maps a GraphQL soup response to the REST `SoupPage` shape consumed by
- * the existing soup pipeline (both the imperative fetch below and the
- * reactive urql subscriptions).
- */
-export function mapGraphqlSoupPage(data: GraphqlSoupPageData): SoupPage {
-  return {
-    items: data.user.soup.items
-      .map((item) => mapGraphqlSoupItem(item))
-      .filter((item): item is SoupApiItem => item !== null),
-    next_cursor: data.user.soup.nextCursor ?? undefined,
-  };
-}
-
-/** Maps grouped GraphQL bins to the normalized item pool used by Soup views. */
-export function mapGraphqlGroupedSoupPage(
-  data: GroupSoupQuery
-): GraphqlGroupedSoupPage {
-  const items: Record<string, SoupApiItem> = {};
-  const groups = data.user.groupSoup.bins.map((bin) => {
-    const itemIds = bin.items.flatMap((item) => {
-      const mapped = mapGraphqlSoupItem(item);
-      if (!mapped) {
-        return [];
-      }
-      items[item.id] = mapped;
-      return [item.id];
-    });
-
-    return {
-      key: bin.key,
-      totalCount: bin.totalCount,
-      nextCursor: bin.nextCursor ?? null,
-      itemIds,
-    };
-  });
-
-  return { items, groups };
-}
-
-export type GraphqlSoupHydrationPage = {
-  nextCursor: string | null;
-  /** Explicit membership evidence returned by a complete-scope backfill query. */
-  entityIds?: string[];
-};
-
-/**
- * Fetches and persists a Soup page while returning only fields not marked
- * `@cacheOnly`. The generated GraphQL response type is deliberately narrowed
- * to the directive-projected cursor shape at this boundary.
- */
-export async function hydrateGraphqlSoup<
-  Data extends GraphqlSoupPageData,
-  Variables extends AnyVariables,
->(
-  document: DocumentInput<Data, Variables>,
-  variables: Variables,
-  options: Pick<FetchGraphqlSoupOptions, 'signal'> = {}
-): Promise<GraphqlSoupHydrationPage> {
-  const client = getGraphqlSoupClient();
-  if (!getGraphqlCacheHost()) {
-    throw new Error('GraphQL cache hydration requires an active cache');
-  }
-  // An abort leaves the query's result source, which is what ends urql's
-  // request: urql replaces a `fetchOptions.signal` with its own.
-  const settled = await firstOrAborted(
-    pipe(
-      client.query<SoupBackfillResult, Variables>(
-        document as DocumentInput<SoupBackfillResult, Variables>,
-        variables,
-        { requestPolicy: 'network-only', [HYDRATE_ONLY_CONTEXT_KEY]: true }
-      ),
-      // The answer, as urql's own toPromise takes it.
-      filter((result) => !result.stale && !result.hasNext)
-    ),
-    options.signal
-  );
-  if (settled.kind === 'aborted') {
-    options.signal?.throwIfAborted();
-    throw new Error('GraphQL Soup hydration was cancelled');
-  }
-  if (settled.kind === 'ended')
-    throw new Error('GraphQL Soup hydration ended without an answer');
-  const result = settled.value;
-  if (result.error) throw result.error;
-  if (!result.data) {
-    throw new Error('GraphQL Soup hydration returned no cursor projection');
-  }
-  const soup = result.data.user.soup as typeof result.data.user.soup & {
-    scopeIds?: Array<{ id: string }>;
-  };
-  return {
-    nextCursor: soup.nextCursor,
-    ...(soup.scopeIds
-      ? { entityIds: soup.scopeIds.map((item) => item.id) }
-      : {}),
-  };
-}
-
-/** Executes any Soup-shaped query and maps its result to the shared page type. */
-export async function fetchGraphqlSoup<
-  Data extends GraphqlSoupPageData,
-  Variables extends AnyVariables,
->(
-  document: DocumentInput<Data, Variables>,
-  variables: Variables,
-  options: FetchGraphqlSoupOptions = {}
-): Promise<SoupPage> {
-  const client = getGraphqlSoupClient();
-  const useCache = graphqlCacheEnabled();
-  const requestPolicy =
-    options.requestPolicy ?? (useCache ? 'cache-and-network' : undefined);
-  const result = await client
-    .query<Data, Variables>(document, variables, {
-      ...(requestPolicy ? { requestPolicy } : {}),
-      ...(options.signal ? { fetchOptions: { signal: options.signal } } : {}),
-    })
-    .toPromise();
-
-  if (result.error) {
-    // Offline replay: a network failure falls back to the last cached page.
-    if (
-      options.allowOfflineFallback !== false &&
-      useCache &&
-      result.error.networkError
-    ) {
-      const cached = await client
-        .query<Data, Variables>(document, variables, {
-          requestPolicy: 'cache-only',
-        })
-        .toPromise();
-      if (cached.data) return mapGraphqlSoupPage(cached.data);
-    }
-    throw result.error;
-  }
-
-  if (!result.data) {
-    throw new Error('GraphQL Soup query returned no data');
-  }
-
-  return mapGraphqlSoupPage(result.data);
-}
-
-/** Fetch grouped Soup bins through the GraphQL endpoint. */
-export async function fetchGraphqlGroupedSoup(
-  input: GraphqlGroupedSoupInput,
-  options: FetchGraphqlSoupOptions = {}
-): Promise<GraphqlGroupedSoupPage> {
-  const client = getGraphqlSoupClient();
-  const useCache = graphqlCacheEnabled();
-  const variables = { input };
-  const result = await client
-    .query<GroupSoupQuery, GroupSoupQueryVariables>(
-      GroupSoupQueryDocument,
-      variables,
-      {
-        ...(useCache ? { requestPolicy: 'cache-and-network' as const } : {}),
-        ...(options.signal ? { fetchOptions: { signal: options.signal } } : {}),
-      }
-    )
-    .toPromise();
-
-  if (result.error) {
-    if (
-      options.allowOfflineFallback !== false &&
-      useCache &&
-      result.error.networkError
-    ) {
-      const cached = await client
-        .query<GroupSoupQuery, GroupSoupQueryVariables>(
-          GroupSoupQueryDocument,
-          variables,
-          { requestPolicy: 'cache-only' }
-        )
-        .toPromise();
-      if (cached.data) return mapGraphqlGroupedSoupPage(cached.data);
-    }
-    throw result.error;
-  }
-
-  if (!result.data) {
-    throw new Error('GraphQL grouped Soup query returned no data');
-  }
-
-  return mapGraphqlGroupedSoupPage(result.data);
-}

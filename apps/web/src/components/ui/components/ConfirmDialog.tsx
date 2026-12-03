@@ -29,6 +29,8 @@ export type ConfirmDialogDisplayProps = {
   position?: DialogProps['position'];
   /** Dialog presentation only; the mobile drawer ignores it. */
   class?: string;
+  /** Dialog presentation only; the mobile drawer already focuses itself. */
+  onOpenAutoFocus?: DialogProps['onOpenAutoFocus'];
   /** Lets the owning surface restore focus after a programmatic confirmation. */
   onCloseAutoFocus?: DialogProps['onCloseAutoFocus'];
 };
@@ -53,6 +55,7 @@ export function ConfirmDialog(props: ConfirmDialogProps) {
         <Dialog
           open={props.open}
           onOpenChange={(open) => !props.pending && props.onOpenChange(open)}
+          onOpenAutoFocus={props.onOpenAutoFocus}
           onCloseAutoFocus={props.onCloseAutoFocus}
           position={props.position ?? 'center'}
           class={cn('w-110', props.class)}

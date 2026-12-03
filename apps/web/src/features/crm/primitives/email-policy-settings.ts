@@ -102,10 +102,19 @@ export function createEmailPolicySettings(
     setState(target, errors.map((e) => e.message).join('\n'));
   }
 
+  // The policy the last save replaced, which the view shows until it reads
+  // the saved one again.
+  let replaced: EmailPolicyToken | undefined;
+
   function beginEdit() {
-    if (!current() || state.busy || state.editing) return;
+    if (!current() || state.busy) return;
     const view = policy();
     if (!view) return;
+    // A draft survives moving between the editor and its preview. A saved one
+    // is finished once the view has read past what it replaced: editing again
+    // starts from the current rules and token.
+    if (state.editing && (!state.saved || deepEqual(view.token, replaced)))
+      return;
     setState({
       draft: JSON.stringify(view.rules ?? EMPTY_RULES, null, 2),
       token: view.token ?? undefined,
@@ -201,6 +210,7 @@ export function createEmailPolicySettings(
         setState('conflict', true);
       return false;
     }
+    replaced = token;
     setState({
       saved: true,
       token: result.value.token,

@@ -6,10 +6,10 @@
 # rules and contact points. Login is the host's Google OAuth with its admin
 # mapping (nixos/grafana.nix).
 #
-# Notifications: until the switch only the host's Grafana notifies. With
+# Notifications: until the switch only the host's Grafana notified. With
 # `macro.grafana.notify = false` every route but the watchdog's is muted, so
 # rules evaluate and show state here, but nothing reaches GoAlert, SNS or
-# anyone. The switch sets it to true.
+# anyone. The switch set it to true, as prod has it now.
 #
 # Watchdog: an always-firing rule whose only receiver is a GoAlert heartbeat
 # monitor, pinged every two minutes (a repeat waits for the next 1m group
@@ -112,6 +112,118 @@ let
       ];
     };
   };
+  # A cluster rule that fires for each series of `expr` (an instant query)
+  # above `threshold`, for `for`. Most count data the cluster lost or refused
+  # in the last ten minutes; those counters appear only at the first loss, so
+  # no data is normal. Critical without `pages`: GoAlert notify.
+  lossRule =
+    {
+      uid,
+      title,
+      expr,
+      summary,
+      description,
+      threshold ? 0,
+      for ? "5m",
+    }:
+    {
+      inherit uid title;
+      condition = "C";
+      data = [
+        {
+          refId = "A";
+          datasourceUid = "prometheus";
+          relativeTimeRange = {
+            from = 600;
+            to = 0;
+          };
+          model = {
+            refId = "A";
+            inherit expr;
+            instant = true;
+          };
+        }
+        {
+          refId = "B";
+          datasourceUid = "__expr__";
+          relativeTimeRange = {
+            from = 0;
+            to = 0;
+          };
+          model = {
+            refId = "B";
+            type = "reduce";
+            expression = "A";
+            reducer = "last";
+          };
+        }
+        {
+          refId = "C";
+          datasourceUid = "__expr__";
+          relativeTimeRange = {
+            from = 0;
+            to = 0;
+          };
+          model = {
+            refId = "C";
+            type = "math";
+            expression = "$B > ${toString threshold}";
+          };
+        }
+      ];
+      inherit for;
+      noDataState = "OK";
+      execErrState = "Error";
+      isPaused = false;
+      labels = {
+        severity = "critical";
+        pages = "false";
+      };
+      annotations = { inherit summary description; };
+    };
+  # A rule with no series yet (noDataState OK) still expands its
+  # annotations, without $values.B: guard what can't take nil.
+  lost = "{{ with $values.B }}{{ printf \"%.0f\" .Value }}{{ end }} in the last 10 minutes";
+  share = "{{ with $values.B }}{{ humanizePercentage .Value }}{{ end }}";
+  # What the counters `sels` (one metric name each) gained in ten minutes,
+  # per `by`: the sum of what each series gained in each 15 s step, half
+  # the 30 s scrape interval, so each step sees at most one new scrape and a
+  # series scraped once is still seen. increase() misses a counter's first
+  # value, which is usually the whole of a first loss, and a reset to a
+  # value at or above the old one. Each step, from the series' value now and
+  # its last value before the step (`prev`, up to a day back, at `prevAt`),
+  # in order:
+  #   now in full, when now is from its pod's current process and `prev`
+  #     from an earlier one (a restart under the same name, as StatefulSet
+  #     pods keep theirs);
+  #   now - prev, when that isn't negative: zero after a scrape gap with
+  #     nothing lost;
+  #   now in full otherwise: no `prev` (created at its first loss) or lower
+  #     than it (a reset without a process start time).
+  # Losses before and after a restart in the same ten minutes both count, and
+  # a loss keeps counting for ten minutes after its pod is gone. Each
+  # selector's series get their own `metric` label, so two metrics with the
+  # same labels don't collide. ts_of_last_over_time is experimental in
+  # Prometheus; Mimir runs it.
+  lossesBy =
+    by: sels:
+    let
+      started = ''max by (job, pod) (process_start_time_seconds{job=~"observability/(alloy|mimir|loki|tempo)"})'';
+      sinceStart = "on (job, pod) group_left ${started}";
+      gained =
+        i: sel:
+        let
+          prev = "last_over_time(${sel}[1d] offset 15s)";
+          prevAt = "ts_of_last_over_time(${sel}[1d] offset 15s)";
+          restarted = "(${sel} and (timestamp(${sel}) >= ${sinceStart}) and (${prevAt} < ${sinceStart}))";
+          step = "(${restarted} or ((${sel} - ${prev}) >= 0) or ${sel}) * 1";
+        in
+        ''label_replace(sum_over_time((${step})[10m:15s]), "metric", "${toString i}", "", "")'';
+    in
+    "sum by (${by}) (${lib.concatStringsSep " or " (lib.imap0 gained sels)})";
+  # `name{labels}` for each name.
+  selectors = labels: map (name: "${name}{${labels}}");
+
   # The cluster's own health. Critical without `pages`: GoAlert notify.
   clusterGroup = {
     orgId = 1;
@@ -182,6 +294,147 @@ let
           description = "Unmerged blocks pile up, retention stops deleting, and trace queries slow down and fail. Check the tempo-compactor pods (kubectl -n observability get pods -l app.kubernetes.io/component=compactor): restarts with OOMKilled mean they need more memory (modules/backends/tempo.nix).";
         };
       }
+      (lossRule {
+        uid = "cluster-mimir-discarding";
+        title = "Mimir discarding samples (observability cluster)";
+        expr = lossesBy "reason" [ ''cortex_discarded_samples_total{job="observability/mimir"}'' ];
+        summary = "Mimir discarded samples ({{ $labels.reason }}): ${lost}.";
+        description = "per_user_series_limit and per_metric_series_limit: the tenant or one metric reached max_global_series_per_user or max_global_series_per_metric, and new series are refused (a label with free text, or rollout churn on top of prod). rate_limited: ingestion_rate or its burst. Limits are in modules/backends/mimir.nix; cortex_ingester_memory_series shows series per ingester. Other reasons are a sender's samples (out of order, too old, invalid labels).";
+      })
+      (lossRule {
+        uid = "cluster-loki-discarding";
+        title = "Loki discarding logs (observability cluster)";
+        # Above 100: a sender's few lines older than its stream's newest
+        # (too_far_behind) come every day or two, at most 7 in ten minutes
+        # in the four days to 2026-11-30. Each of the three replicas that
+        # refuses a line counts it, so this is up to three times the lines.
+        expr = lossesBy "reason" [ ''loki_discarded_samples_total{job="observability/loki"}'' ];
+        threshold = 100;
+        summary = "Loki refused log lines ({{ $labels.reason }}): ${lost}, counting each replica that refused a line.";
+        description = "rate_limited, per_stream_rate_limit and stream_limit are Loki's limits (modules/backends/loki.nix and the host's backend-config); other reasons are a sender's lines (too old, too long, out of order).";
+      })
+      (lossRule {
+        uid = "cluster-tempo-discarding";
+        title = "Tempo discarding spans (observability cluster)";
+        # The size limits are the next rule's: dev senders reach them daily.
+        expr = lossesBy "reason" [
+          ''tempo_discarded_spans_total{job="observability/tempo",reason!~"trace_too_large.*"}''
+        ];
+        summary = "Tempo discarded spans ({{ $labels.reason }}): ${lost}.";
+        description = "rate_limited: the distributors' ingestion rate; live_traces_exceeded: an ingester's live-trace limit (modules/backends/tempo.nix). Spans that reach Tempo were already sampled, so each lost span is part of a trace that was kept.";
+      })
+      (lossRule {
+        uid = "cluster-tempo-oversized-traces";
+        title = "Tempo discarding many spans of oversized traces (observability cluster)";
+        # Dev senders' traces reach max_bytes_per_trace daily: in the four
+        # days to 2026-11-30, at most about 168,000 spans in ten minutes at
+        # ingest (trace_too_large) and compaction (trace_too_large_to_compact)
+        # together. Above 200,000 is more than that.
+        expr = lossesBy "job" [
+          ''tempo_discarded_spans_total{job="observability/tempo",reason=~"trace_too_large.*"}''
+        ];
+        threshold = 200000;
+        summary = "Tempo discarded spans of traces above max_bytes_per_trace: ${lost}.";
+        description = "trace_too_large: the ingesters refused spans of a trace already past the per-trace limit (modules/backends/tempo.nix); the distributors count them. trace_too_large_to_compact: the compactor left a trace's spans past the limit out of the merged block, so they are gone. Find the service with TraceQL on large traces; raise the limit only if prod's traces are really that big.";
+      })
+      (lossRule {
+        uid = "cluster-sampler-dropped-too-early";
+        title = "Tail sampler dropping traces too early (observability cluster)";
+        expr = lossesBy "pod" [
+          ''otelcol_processor_tail_sampling_sampling_trace_dropped_too_early_total{job="observability/alloy"}''
+        ];
+        summary = "{{ $labels.pod }} dropped traces before deciding on them: ${lost}.";
+        description = "The sampler held more traces than NUM_TRACES within DECISION_WAIT, so it evicted traces undecided (modules/sampler/default.nix). Raise NUM_TRACES with its memory, or add a replica.";
+      })
+      (lossRule {
+        uid = "cluster-alloy-refusing";
+        title = "Alloy refusing telemetry (observability cluster)";
+        expr = lossesBy "pod" (
+          selectors ''job="observability/alloy"'' [
+            "otelcol_receiver_refused_spans_total"
+            "otelcol_receiver_refused_log_records_total"
+            "otelcol_receiver_refused_metric_points_total"
+          ]
+        );
+        summary = "{{ $labels.pod }} refused spans, logs or metric points: ${lost}.";
+        description = "Ingest or a sampler returned errors to its senders: its memory limiter is at its soft limit, or what it sends to stays down. Senders retry, then drop. Check the pod's memory and the alert on failed exports.";
+      })
+      (lossRule {
+        uid = "cluster-alloy-export-failing";
+        title = "Alloy failing to deliver telemetry (observability cluster)";
+        # Two kinds of batch are left out, because a 400 for one bad item
+        # fails the whole batch in Alloy's counts though the rest lands: the
+        # samplers' remote write of span metrics (prometheus.remote_write
+        # .mimir; Mimir refuses out-of-order exemplars) and ingest's sends to
+        # Loki (Loki refuses a line too old). The next two rules watch them
+        # by the share of batches failed.
+        expr = lossesBy "pod, component_id" (
+          selectors ''job="observability/alloy"'' [
+            "otelcol_exporter_send_failed_spans_total"
+            "otelcol_exporter_send_failed_metric_points_total"
+          ]
+          ++ selectors ''job="observability/alloy",component_id!="otelcol.exporter.otlphttp.loki"'' [
+            "otelcol_exporter_send_failed_log_records_total"
+          ]
+          ++ selectors ''job="observability/alloy"'' [
+            "otelcol_exporter_enqueue_failed_spans_total"
+            "otelcol_exporter_enqueue_failed_log_records_total"
+            "otelcol_exporter_enqueue_failed_metric_points_total"
+          ]
+          ++ selectors ''job="observability/alloy",component_id="prometheus.remote_write.local"'' [
+            "prometheus_remote_storage_samples_failed_total"
+            "prometheus_remote_storage_histograms_failed_total"
+          ]
+        );
+        summary = "{{ $labels.pod }} failed to deliver through {{ $labels.component_id }}: ${lost}.";
+        description = "Ingest to the samplers, Loki or Mimir, or a sampler to Tempo, gave up after its retries or found its queue full. A backend is down, refusing (see the discarding alerts) or out of reach from that pod's zone.";
+      })
+      (
+        let
+          rw = ''job="observability/alloy",component_id="prometheus.remote_write.mimir"'';
+          sum = kind: "sum by (pod) (increase(prometheus_remote_storage_${kind}_total{${rw}}[10m]))";
+        in
+        lossRule {
+          uid = "cluster-sampler-remote-write-rejected";
+          title = "Sampler span-metric writes failing (observability cluster)";
+          # The share of the samplers' span-metric samples and histograms in
+          # batches Mimir failed. A batch with one out-of-order exemplar fails
+          # whole though its samples land: up to 15% of them in the four days
+          # to 2026-11-30. A write Mimir refuses outright fails them all.
+          expr = "(${sum "samples_failed"} + ${sum "histograms_failed"}) / (${sum "samples"} + ${sum "histograms"})";
+          threshold = 0.3;
+          for = "15m";
+          summary = "${share} of {{ $labels.pod }}'s span metrics were in failed writes to Mimir in the last 10 minutes.";
+          description = "Mimir answered the sampler's remote write (prometheus.remote_write.mimir) with errors it won't retry, for more of it than out-of-order exemplars explain: a limit (see the Mimir discarding alert), labels it refuses, or a broken write path. The sampler drops those batches, so span-metric dashboards and SLOs have gaps.";
+        }
+      )
+      (
+        let
+          loki = ''job="observability/alloy",component_id="otelcol.exporter.otlphttp.loki"'';
+          sum = kind: lossesBy "pod" [ "otelcol_exporter_${kind}_log_records_total{${loki}}" ];
+        in
+        lossRule {
+          uid = "cluster-ingest-loki-sends-failing";
+          title = "Ingest's log sends to Loki failing (observability cluster)";
+          # The share of ingest's log records in batches that failed: Loki
+          # unreachable past the retries, or refusing. A batch with one line
+          # too old fails whole though the rest lands, which was under 0.01%
+          # in the four days to 2026-11-30.
+          expr = "${sum "send_failed"} / (${sum "sent"} + ${sum "send_failed"})";
+          threshold = 0.1;
+          summary = "${share} of {{ $labels.pod }}'s log records were in failed sends to Loki in the last 10 minutes.";
+          description = "Ingest gave up sending those batches to Loki (otelcol.exporter.otlphttp.loki): Loki down or out of reach past the retries (those logs are lost), or answering 400 (Loki stored the rest of each batch, and its discarding alert counts what it refused).";
+        }
+      )
+      (lossRule {
+        uid = "cluster-alloy-remote-write-behind";
+        title = "Alloy remote write falling behind (observability cluster)";
+        # Normally under 40 s.
+        expr = ''max by (pod, component_id) (prometheus_remote_storage_highest_timestamp_in_seconds{job="observability/alloy"}) - max by (pod, component_id) (prometheus_remote_storage_queue_highest_sent_timestamp_seconds{job="observability/alloy"})'';
+        threshold = 300;
+        summary = "{{ $labels.pod }}'s {{ $labels.component_id }} is {{ with $values.B }}{{ printf \"%.0f\" .Value }}{{ end }} s behind.";
+        description = "The newest sample it sent to Mimir is more than five minutes older than the newest it has: it is retrying or its queue is backed up, and what it can't send in time is lost. For the samplers this is the span metrics.";
+      })
     ];
   };
   inherit (provisioning.alerting) muteAlways;
@@ -237,7 +490,9 @@ let
     }) provisioning.dashboards;
   };
 
-  # ConfigMaps the pods mount: name -> { mountPath, data }.
+  # ConfigMaps the pods mount: name -> { mountPath, data }. One with `alsoFrom`
+  # is mounted as a projected volume with those ConfigMaps' files beside its
+  # own; theirs have no `mountPath`. A ConfigMap holds at most 1 MiB.
   toYaml = builtins.mapAttrs (_: builtins.toJSON);
   configMaps = {
     grafana-datasources = {
@@ -247,7 +502,9 @@ let
     grafana-alerting = {
       mountPath = "/etc/grafana/provisioning/alerting";
       data = toYaml alerting;
+      alsoFrom = [ "grafana-alerting-slo" ];
     };
+    grafana-alerting-slo.data."slo-rules.yaml" = builtins.toJSON provisioning.alerting.sloRules;
     grafana-dashboard-providers = {
       mountPath = "/etc/grafana/provisioning/dashboards";
       data."providers.yaml" = builtins.toJSON dashboardProviders;
@@ -277,6 +534,8 @@ let
       }
     ) provisioning.dashboards
   );
+
+  projectedConfigMaps = lib.filterAttrs (_: map: map ? alsoFrom) configMaps;
 
   # Secrets: name -> mount path (null: environment only).
   secrets = {
@@ -315,8 +574,17 @@ let
   ini = lib.recursiveUpdate (import "${host}/grafana.nix") {
     server = server // {
       http_addr = "0.0.0.0";
+      # A "Request Completed" line for every request, not only failures: its
+      # time_ms and referer (the page that asked) are how the Grafana
+      # performance dashboard breaks panel-query latency down by dashboard.
+      # The node Alloy strips the user's email and the referer's query string
+      # from these lines (platform/alloy-node.alloy).
+      router_logging = true;
     };
     security.secret_key = secretFile "grafana" "grafana_secret_key";
+    # The on-call page (grafana-provisioning/slo/dashboards.nix) for everyone
+    # who hasn't picked a home of their own.
+    dashboards.default_home_dashboard_path = "${dashboardDir "macro-home"}/home.json";
     "auth.google" = {
       client_id = secretFile "grafana" "google_client_id";
       client_secret = secretFile "grafana" "google_client_secret";
@@ -483,7 +751,16 @@ in
           inherit (map) mountPath;
           configMap = name;
           readOnly = true;
-        }) configMaps;
+        }) (lib.filterAttrs (_: map: map ? mountPath && !(map ? alsoFrom)) configMaps);
+        extraContainerVolumes = lib.mapAttrsToList (name: configMap: {
+          inherit name;
+          projected.sources = map (from: { configMap.name = from; }) ([ name ] ++ configMap.alsoFrom);
+        }) projectedConfigMaps;
+        extraVolumeMounts = lib.mapAttrsToList (name: map: {
+          inherit name;
+          inherit (map) mountPath;
+          readOnly = true;
+        }) projectedConfigMaps;
 
         # Restart on changes the chart's own checksums don't cover:
         # provisioning (read at startup) and rotated secrets (Reloader).
@@ -541,6 +818,11 @@ in
         ingress = [
           {
             from = [ (workload.pods { "app.kubernetes.io/name" = "edge"; }) ];
+            ports = workload.tcpPorts [ 3000 ];
+          }
+          # The node Alloy scrapes /metrics (backends/default.nix).
+          {
+            from = [ { namespaceSelector.matchLabels."kubernetes.io/metadata.name" = "alloy"; } ];
             ports = workload.tcpPorts [ 3000 ];
           }
           {

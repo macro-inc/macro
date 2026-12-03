@@ -4,22 +4,32 @@
 //! records and queued mutations stay.
 
 use super::*;
+use crate::sql::Sql;
 use item_filter_index::SORT_FACT_DERIVATIONS;
 use predicate_index::SortFactDerivation;
 
 const VERSION_KEY: &str = "sort_fact_derivations";
+/// The Mail attachment facts (`mail_attachments`), listed beside the rules
+/// though they are not a sort: this entry once every document has them, the
+/// same followed by `@` and the next batch while their backfill runs, and
+/// none before it starts. Every storage-13 build rewrites this key with its
+/// own list when it opens a cache that lists anything else, so a build
+/// without the facts, which may then write Mail documents without them,
+/// drops the entry, and this build backfills from the start again.
+const MAIL_ATTACHMENT_FACTS: &str = "mail-attachment-facts:1";
 const META_SELECT: &str = "SELECT value FROM meta WHERE key = ?1";
 const META_UPSERT: &str = "INSERT INTO meta (key, value) VALUES (?1, ?2) ON CONFLICT (key) DO UPDATE SET value = excluded.value";
 
-struct Tables {
-    documents: &'static str,
-    exact: &'static str,
-    integers: &'static str,
-    sorts: &'static str,
-    optimistic: bool,
+/// The tables of one layer of index documents.
+pub(super) struct Tables {
+    pub(super) documents: &'static str,
+    pub(super) exact: &'static str,
+    pub(super) integers: &'static str,
+    pub(super) sorts: &'static str,
+    pub(super) optimistic: bool,
 }
 
-const AUTHORITATIVE: Tables = Tables {
+pub(super) const AUTHORITATIVE: Tables = Tables {
     documents: "index_documents",
     exact: "exact_facts",
     integers: "integer_facts",
@@ -27,7 +37,7 @@ const AUTHORITATIVE: Tables = Tables {
     optimistic: false,
 };
 
-const OPTIMISTIC: Tables = Tables {
+pub(super) const OPTIMISTIC: Tables = Tables {
     documents: "optimistic_index_documents",
     exact: "optimistic_exact_facts",
     integers: "optimistic_integer_facts",
@@ -35,52 +45,97 @@ const OPTIMISTIC: Tables = Tables {
     optimistic: true,
 };
 
-fn fingerprint(derivations: &[SortFactDerivation]) -> String {
+/// The list this build writes: its rules, then where the attachment facts
+/// stand, `None` once every document has them.
+fn fingerprint(
+    derivations: &[SortFactDerivation],
+    attachments: Option<mail_attachments::Position>,
+) -> String {
+    let attachments = match attachments {
+        None => Some(MAIL_ATTACHMENT_FACTS.to_owned()),
+        Some(mail_attachments::Position::Queue) => None,
+        Some(position) => Some(format!("{MAIL_ATTACHMENT_FACTS}@{}", position.encode())),
+    };
     derivations
         .iter()
         .map(SortFactDerivation::fingerprint)
+        .chain(attachments)
         .collect::<Vec<_>>()
         .join(";")
 }
 
+/// Records a new cache: it holds no document, so none lacks a fact.
 pub(super) fn save_version(connection: &Db) -> Result<(), TursoStorageError> {
+    save_attachment_position(connection, None)
+}
+
+/// Records where the attachment facts stand, `None` once they are written.
+pub(super) fn save_attachment_position(
+    connection: &Db,
+    position: Option<mail_attachments::Position>,
+) -> Result<(), TursoStorageError> {
     driver::execute(
         connection,
         META_UPSERT,
-        vec![text(VERSION_KEY), text(&fingerprint(SORT_FACT_DERIVATIONS))],
+        vec![
+            text(VERSION_KEY),
+            text(&fingerprint(SORT_FACT_DERIVATIONS, position)),
+        ],
     )?;
     Ok(())
 }
 
 /// Applies each current rule the cache was not last written with to every
-/// stored document once. A rule already applied is left alone, so adding one
-/// does not rewrite what the others derived.
-pub(super) fn ensure_version(connection: &Db) -> Result<(), TursoStorageError> {
+/// stored document once, and returns where the Mail attachment facts stand:
+/// `None` once every document has them, else the batch their backfill
+/// writes next ([`mail_attachments::step`], run after the open). A rule
+/// already applied is left alone, so adding one does not rewrite what the
+/// others derived. A list this build did not write keeps the attachment
+/// entry only when it says they are written; their backfill then starts over.
+pub(super) fn ensure_version(
+    connection: &Db,
+) -> Result<Option<mail_attachments::Position>, TursoStorageError> {
     let versions = driver::query(connection, META_SELECT, vec![text(VERSION_KEY)])?;
     let applied = match versions.as_slice() {
         [row] => required_text(row, 0)?,
         _ => String::new(),
     };
-    if applied == fingerprint(SORT_FACT_DERIVATIONS) {
-        return Ok(());
+    if applied == fingerprint(SORT_FACT_DERIVATIONS, None) {
+        return Ok(None);
+    }
+    let started = fingerprint(
+        SORT_FACT_DERIVATIONS,
+        Some(mail_attachments::Position::Queue),
+    );
+    if applied == started {
+        return Ok(Some(mail_attachments::Position::Queue));
+    }
+    let resumed = applied
+        .strip_prefix(&started)
+        .and_then(|rest| rest.strip_prefix(if started.is_empty() { "" } else { ";" }))
+        .and_then(|entry| entry.strip_prefix(MAIL_ATTACHMENT_FACTS))
+        .and_then(|entry| entry.strip_prefix('@'))
+        .and_then(mail_attachments::Position::decode);
+    if let Some(position) = resumed {
+        return Ok(Some(position));
     }
     let applied = applied.split(';').collect::<BTreeSet<_>>();
-    driver::write_transaction(connection, || {
+    let position =
+        (!applied.contains(MAIL_ATTACHMENT_FACTS)).then_some(mail_attachments::Position::Queue);
+    driver::write_transaction(connection, driver::Durability::Cache, || {
         for derivation in SORT_FACT_DERIVATIONS {
             if !applied.contains(derivation.fingerprint().as_str()) {
                 derive(connection, derivation)?;
             }
         }
-        save_version(connection)
-    })
+        save_attachment_position(connection, position)
+    })?;
+    Ok(position)
 }
 
 /// `?start, ?start+1, ...` for `count` parameters.
-fn placeholders(start: usize, count: usize) -> String {
-    (start..start + count)
-        .map(|index| format!("?{index}"))
-        .collect::<Vec<_>>()
-        .join(", ")
+pub(super) fn placeholders(start: usize, count: usize) -> Sql {
+    Sql::numbered_placeholders(start, count)
 }
 
 /// `first` followed by every profile the derivation applies to.
@@ -106,8 +161,11 @@ fn derive(connection: &Db, derivation: &SortFactDerivation) -> Result<(), TursoS
         } = tables;
         driver::execute(
             connection,
-            &format!(
-                "DELETE FROM {sorts} WHERE attribute = ?1 AND document_id IN (SELECT id FROM {documents} WHERE profile IN ({after_target}))"
+            &crate::sql!(
+                "DELETE FROM {sorts} WHERE attribute = ?1 AND document_id IN (SELECT id FROM {documents} WHERE profile IN ({after_target}))",
+                sorts,
+                documents,
+                after_target
             ),
             with_profiles(vec![text(derivation.target)], derivation),
         )?;
@@ -115,27 +173,31 @@ fn derive(connection: &Db, derivation: &SortFactDerivation) -> Result<(), TursoS
             vec![text(derivation.target), text(derivation.source)],
             derivation,
         );
-        let mut required = String::new();
+        let mut required = Sql::new();
         for (attribute, value) in derivation.required {
             let attribute_parameter = parameters.len() + 1;
             parameters.push(text(attribute));
             parameters.push(Value::from_blob(value.to_vec()));
             let value_parameter = attribute_parameter + 1;
-            required.push_str(&format!(
-                " AND EXISTS (SELECT 1 FROM {exact} AS e WHERE e.document_id = s.document_id AND e.attribute = ?{attribute_parameter} AND e.value = ?{value_parameter})"
-            ));
+            required.push(crate::sql!(" AND EXISTS (SELECT 1 FROM {exact} AS e WHERE e.document_id = s.document_id AND e.attribute = {attribute_parameter} AND e.value = {value_parameter})", exact, attribute_parameter = Sql::placeholder(attribute_parameter), value_parameter = Sql::placeholder(value_parameter)));
         }
-        let eligible = format!(
-            "FROM {sorts} AS s JOIN {documents} AS d ON d.id = s.document_id WHERE s.attribute = ?2 AND d.profile IN ({after_source}){required}"
+        let eligible = crate::sql!(
+            "FROM {sorts} AS s JOIN {documents} AS d ON d.id = s.document_id WHERE s.attribute = ?2 AND d.profile IN ({after_source}){required}",
+            sorts,
+            documents,
+            after_source,
+            required
         );
         driver::execute(
             connection,
-            &format!(
-                "INSERT INTO {sorts} (document_id, attribute, value) SELECT s.document_id, ?1, s.value {eligible}"
+            &crate::sql!(
+                "INSERT INTO {sorts} (document_id, attribute, value) SELECT s.document_id, ?1, s.value {eligible}",
+                sorts,
+                eligible
             ),
             parameters,
         )?;
-        mark_over_limit_incomplete(connection, &tables, derivation)?;
+        mark_over_limit_incomplete(connection, &tables, sorts, derivation.target, None)?;
     }
     derive_uncertainty(connection, derivation)
 }
@@ -150,9 +212,9 @@ fn derive_uncertainty(
 ) -> Result<(), TursoStorageError> {
     let rows = driver::query(
         connection,
-        &format!(
-            "SELECT u.document_id, d.profile, u.attribute FROM optimistic_uncertain_attributes AS u JOIN optimistic_index_documents AS d ON d.id = u.document_id WHERE d.profile IN ({}) ORDER BY u.document_id",
-            placeholders(1, derivation.profiles.len())
+        &crate::sql!(
+            "SELECT u.document_id, d.profile, u.attribute FROM optimistic_uncertain_attributes AS u JOIN optimistic_index_documents AS d ON d.id = u.document_id WHERE d.profile IN ({profiles}) ORDER BY u.document_id",
+            profiles = placeholders(1, derivation.profiles.len())
         ),
         with_profiles(Vec::new(), derivation),
     )?;
@@ -183,16 +245,21 @@ fn derive_uncertainty(
     Ok(())
 }
 
-/// A document the derived fact took past `MAX_ATTRIBUTES_PER_DOCUMENT`
-/// distinct attributes becomes incomplete, as composition makes it, so its
-/// queries fall back and loads do not refuse it: an authority `Missing`, which
-/// keeps retained server rows, a shadow `Dirty`. Row counts bound
-/// distinct attributes from above, so SQL selects the few documents holding
-/// the fact with that many rows and Rust counts their distinct attributes.
-fn mark_over_limit_incomplete(
+/// A document an added `attribute` of the `facts` table took past
+/// `MAX_ATTRIBUTES_PER_DOCUMENT` distinct attributes becomes incomplete, as
+/// composition makes it, so its queries fall back and loads do not refuse it:
+/// an authority `Missing`, which keeps retained server rows, a shadow `Dirty`.
+/// Each table's distinct attributes, summed, bound the document's from above,
+/// so SQL selects the few documents holding the fact with that many and Rust
+/// counts the attributes the three tables share once. With `among`, only
+/// those documents are checked, each by its key: the attribute's rows, which
+/// the other form reads, grow with every batch that writes them.
+pub(super) fn mark_over_limit_incomplete(
     connection: &Db,
     tables: &Tables,
-    derivation: &SortFactDerivation,
+    facts: &'static str,
+    attribute: &str,
+    among: Option<&[i64]>,
 ) -> Result<(), TursoStorageError> {
     let Tables {
         documents,
@@ -202,20 +269,54 @@ fn mark_over_limit_incomplete(
         optimistic,
     } = tables;
     let limit = predicate_index::MAX_ATTRIBUTES_PER_DOCUMENT;
-    let candidates = driver::query(
-        connection,
-        &format!(
-            "SELECT s.document_id FROM {sorts} AS s WHERE s.attribute = ?1 AND (SELECT COUNT(*) FROM {exact} AS c WHERE c.document_id = s.document_id) + (SELECT COUNT(*) FROM {integers} AS c WHERE c.document_id = s.document_id) + (SELECT COUNT(*) FROM {sorts} AS c WHERE c.document_id = s.document_id) > {limit}"
+    let over_limit = |id: &'static str| {
+        crate::sql!(
+            "(SELECT COUNT(DISTINCT c.attribute) FROM {exact} AS c WHERE c.document_id = {id}) + (SELECT COUNT(DISTINCT c.attribute) FROM {integers} AS c WHERE c.document_id = {id}) + (SELECT COUNT(DISTINCT c.attribute) FROM {sorts} AS c WHERE c.document_id = {id}) > {limit}",
+            exact = *exact,
+            integers = *integers,
+            sorts = *sorts,
+            id,
+            limit = Sql::constant::<{ predicate_index::MAX_ATTRIBUTES_PER_DOCUMENT as i64 }>()
+        )
+    };
+    let (sql, parameters) = match among {
+        Some([]) => return Ok(()),
+        Some(among) => (
+            crate::sql!(
+                "SELECT d.id FROM {documents} AS d WHERE d.id IN ({ids}) AND EXISTS (SELECT 1 FROM {facts} AS s WHERE s.document_id = d.id AND s.attribute = {attribute_parameter}) AND {over_limit}",
+                documents = *documents,
+                ids = placeholders(1, among.len()),
+                facts,
+                attribute_parameter = Sql::placeholder(among.len() + 1),
+                over_limit = over_limit("d.id")
+            ),
+            among
+                .iter()
+                .copied()
+                .map(Value::from_i64)
+                .chain([text(attribute)])
+                .collect(),
         ),
-        vec![text(derivation.target)],
-    )?;
+        None => (
+            crate::sql!(
+                "SELECT DISTINCT s.document_id FROM {facts} AS s WHERE s.attribute = ?1 AND {over_limit}",
+                facts,
+                over_limit = over_limit("s.document_id")
+            ),
+            vec![text(attribute)],
+        ),
+    };
+    let candidates = driver::query(connection, &sql, parameters)?;
     for row in candidates {
         let document_id = required_i64(&row, 0)?;
         let mut attributes = BTreeSet::new();
         for table in [exact, integers, sorts] {
             for row in driver::query(
                 connection,
-                &format!("SELECT DISTINCT attribute FROM {table} WHERE document_id = ?1"),
+                &crate::sql!(
+                    "SELECT DISTINCT attribute FROM {table} WHERE document_id = ?1",
+                    table = *table
+                ),
                 vec![Value::from_i64(document_id)],
             )? {
                 attributes.insert(required_text(&row, 0)?);
@@ -229,7 +330,10 @@ fn mark_over_limit_incomplete(
         if *optimistic {
             driver::execute(
                 connection,
-                &format!("UPDATE {documents} SET state = ?2, incomplete_kind = ?3 WHERE id = ?1"),
+                &crate::sql!(
+                    "UPDATE {documents} SET state = ?2, incomplete_kind = ?3 WHERE id = ?1",
+                    documents = *documents
+                ),
                 vec![
                     Value::from_i64(document_id),
                     Value::from_i64(OptimisticIndexDocumentState::Incomplete as i64),
@@ -239,14 +343,17 @@ fn mark_over_limit_incomplete(
         } else {
             driver::execute(
                 connection,
-                &format!("UPDATE {documents} SET state = ?2 WHERE id = ?1"),
+                &crate::sql!(
+                    "UPDATE {documents} SET state = ?2 WHERE id = ?1",
+                    documents = *documents
+                ),
                 vec![Value::from_i64(document_id), Value::from_i64(missing)],
             )?;
         }
         for table in [exact, integers, sorts] {
             driver::execute(
                 connection,
-                &format!("DELETE FROM {table} WHERE document_id = ?1"),
+                &crate::sql!("DELETE FROM {table} WHERE document_id = ?1", table = *table),
                 vec![Value::from_i64(document_id)],
             )?;
         }

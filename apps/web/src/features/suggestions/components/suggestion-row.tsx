@@ -733,15 +733,27 @@ export function SuggestionRow(props: SuggestionRowProps) {
     run?.();
   };
   const actions = () => rowActions(props, () => handoff.pressed());
+  // A done or finished row opens its dialog too, with Open as its one action.
+  const settledDialog = () =>
+    props.entry.state === 'done' || props.entry.state === 'finished';
+  const opensDialog = () => waiting(props.entry) || settledDialog();
   const dialogActions = () =>
-    closingFirst(actions(), (action) => closeThen(() => action.run()));
+    closingFirst(
+      settledDialog()
+        ? {
+            primary: { label: t('suggestions.openItem'), run: props.onOpen },
+            more: [],
+          }
+        : actions(),
+      (action) => closeThen(() => action.run())
+    );
   const titleId = () => `suggestion-title-${props.entry.suggestion.id}`;
   const settled = () =>
     props.entry.state === 'markedDone' ||
     props.entry.state === 'done' ||
     props.entry.state === 'dismissed';
   const press = (): (() => void) | undefined =>
-    waiting(props.entry) ? () => setDialogOpen(true) : settledPress(props);
+    opensDialog() ? () => setDialogOpen(true) : settledPress(props);
   // The whole row presses as its title does; its own controls, and anything
   // portaled from it (its menu, its dialog), keep their clicks.
   const pressRow = (event: MouseEvent) => {
@@ -799,7 +811,7 @@ export function SuggestionRow(props: SuggestionRowProps) {
               <button
                 type="button"
                 class="flex min-w-0 flex-col gap-0.5 rounded-sm text-left outline-none focus-visible:ring-2 focus-visible:ring-edge-focus"
-                aria-haspopup={waiting(props.entry) ? 'dialog' : undefined}
+                aria-haspopup={opensDialog() ? 'dialog' : undefined}
                 onClick={() => pressed()()}
                 data-suggestion-press
               >
@@ -811,7 +823,7 @@ export function SuggestionRow(props: SuggestionRowProps) {
         </Item.Content>
         <StateEnd {...props} actions={actions} />
       </Item>
-      <Show when={waiting(props.entry)}>
+      <Show when={opensDialog()}>
         <SuggestionDialog
           open={dialogOpen()}
           onOpenChange={setDialogOpen}

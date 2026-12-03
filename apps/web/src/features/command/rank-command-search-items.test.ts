@@ -273,13 +273,76 @@ describe('command menu search ranking', () => {
     expect(ids(items, 'email')).toEqual(['open', 'go', 'create']);
   });
 
-  it('ranks a command whose word starts with a partial query among names starting with it', () => {
+  it.each([
+    {
+      query: 'setting',
+      label: 'Go to Settings',
+      names: ['Setting up CI', 'Settings page crashes'],
+    },
+    {
+      query: 'sett',
+      label: 'Go to Settings',
+      names: ['Setting up CI', 'Settings page crashes'],
+    },
+    { query: 'to sett', label: 'Go to Settings', names: ['To settle'] },
+    {
+      query: 'emai',
+      label: 'Go to Email',
+      names: ['Email digest', 'Email campaigns'],
+    },
+  ])(
+    'ranks an unused command whose last word starts with $query above recent names that start with it',
+    ({ query, label, names }) => {
+      const notes = names.map((name, index) =>
+        note(`note-${index}`, name, NOW - index * DAY)
+      );
+      const items = [...notes, command('command', label, 0)];
+      const expected = ['command', ...notes.map((item) => item.id)];
+      expect(ids(items, query)).toEqual(expected);
+      expect(ids([...items].reverse(), query)).toEqual(expected);
+    }
+  );
+
+  it.each([
+    { query: 'set', label: 'Go to Settings', name: 'Settings page crashes' },
+    { query: 'se', label: 'Go to Settings', name: 'Settings page crashes' },
+    { query: 'ema', label: 'Go to Email', name: 'Email digest' },
+  ])(
+    'ranks a command whose last word starts with the short query $query among names starting with it',
+    ({ query, label, name }) => {
+      const items = [
+        note('contains', 'Make Settings into Modal'),
+        command('command', label, 0),
+        note('starts', name, NOW - DAY),
+      ];
+      expect(ids(items, query).slice(0, 2)).toEqual(['starts', 'command']);
+    }
+  );
+
+  it('ranks a command whose earlier word starts with a partial query among names starting with it', () => {
     const items = [
       note('contains', 'Make Settings into Modal'),
-      command('go', 'Go to Settings', 0),
+      command('tab', 'Go to settings tab 1', 0),
       note('starts', 'Settings page crashes', NOW - DAY),
     ];
-    expect(ids(items, 'sett')).toEqual(['starts', 'go', 'contains']);
+    expect(ids(items, 'sett')).toEqual(['starts', 'tab', 'contains']);
+  });
+
+  it('lifts a command whose last word starts with a partial query that an earlier word starts too', () => {
+    const items = [
+      command('command', 'Open note in notebook', 0),
+      note('starts', 'Notes review', NOW - DAY),
+    ];
+    expect(ids(items, 'note')).toEqual(['command', 'starts']);
+  });
+
+  it('keeps an old exact entity name ahead of a command a partial query names', () => {
+    const items = [
+      note('starts', 'Settings page crashes'),
+      command('go', 'Go to Settings', NOW),
+      note('exact', 'Setting', NOW - 60 * DAY),
+    ];
+    expect(ids(items, 'setting')).toEqual(['exact', 'go', 'starts']);
   });
 
   it('ranks an exact project name above a recently viewed channel that starts with it', () => {

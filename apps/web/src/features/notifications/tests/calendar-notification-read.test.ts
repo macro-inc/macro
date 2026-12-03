@@ -48,8 +48,11 @@ vi.mock('@queries/auth/account-scope', () => ({
   isCurrentQueryAccount: () => false,
   queryAccountSessionPending: () => false,
 }));
-vi.mock('@service-storage/graphql-soup', () => ({
+vi.mock('@queries/notification/graphql/map-notification', () => ({
   mapGraphqlNotification: (value: unknown) => value,
+}));
+vi.mock('@service-storage/graphql-soup', () => ({
+  subscribeGraphqlSoupReconnected: () => () => {},
 }));
 vi.mock('@service-storage/graphql-soup-websocket', () => ({
   subscribeToGraphqlNotificationPatches: () => () => {},

@@ -1,5 +1,6 @@
 import { calendarSelectionToEditorInitialValues } from '@app/features/calendar/components/composer/event-form-model';
 import { useCalendarNavigation } from '@app/features/calendar/context/calendar-navigation-context';
+import type { CalendarPageDateInfo } from '@app/features/calendar/core/page-range';
 import { createLocalToday } from '@app/features/calendar/primitives/create-local-today';
 import type {
   CalendarEvent,
@@ -7,7 +8,6 @@ import type {
 } from '@app/features/calendar/types';
 import { getCalendarSupportedRange } from '@app/features/calendar/utils/calendar-supported-range';
 import { beginInteraction } from '@app/observability/flow';
-import type { DatesSetArg } from '@fullcalendar/core';
 import { createElementSize } from '@solid-primitives/resize-observer';
 import { addDays } from 'date-fns';
 import { batch, createEffect, createMemo, createSignal } from 'solid-js';
@@ -28,10 +28,11 @@ import {
 import { createPhoneMonth } from '../../primitives/create-phone-month';
 
 export function PhoneMonthBars(props: {
-  range: DatesSetArg | undefined;
+  range: CalendarPageDateInfo | undefined;
   initialDate: Date;
   events: CalendarEvent[];
   showWeekends: boolean;
+  weekStartsOn: 0 | 1;
   timeFormat: CalendarTimeFormat;
   loading: boolean;
   focusTarget?: CalendarFocusTarget;
@@ -52,7 +53,9 @@ export function PhoneMonthBars(props: {
   const today = createLocalToday();
   const currentMonth = () =>
     props.range?.view.currentStart ?? props.initialDate;
-  const range = createMemo(() => phoneMonthRange(currentMonth()));
+  const range = createMemo(() =>
+    phoneMonthRange(currentMonth(), props.weekStartsOn)
+  );
   const month = createPhoneMonth({
     start: () => range().start,
     month: currentMonth,

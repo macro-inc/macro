@@ -17,18 +17,37 @@ import {
   waitFor,
 } from '@solidjs/testing-library';
 import type { JSX } from 'solid-js';
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { EventComposerSplit } from './EventComposerSplit';
 
 const mocks = vi.hoisted(() => ({
   canForward: false,
   controllerEnabled: undefined as (() => boolean) | undefined,
   close: vi.fn(),
+  personalZone: undefined as
+    | {
+        setZone: (zone: string | undefined) => void;
+        setKnown: (known: boolean) => void;
+      }
+    | undefined,
 }));
 vi.mock('@app/features/calendar/hooks/use-calendar-ui-flag', () => ({
   useCalendarGuestInvitesFlag: () => () => false,
   useCalendarInvitationForwardFlag: () => () => true,
+  useCalendarTimeZoneSettingFlag: () => () => false,
 }));
+vi.mock('@app/features/calendar-time-zone/calendar-time-zone', async () => {
+  const { createSignal } = await import('solid-js');
+  const [zone, setZone] = createSignal<string>();
+  const [known, setKnown] = createSignal(true);
+  mocks.personalZone = { setZone, setKnown };
+  const timeZone = () =>
+    zone() ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
+  return {
+    useDefaultTimeZone: () => timeZone,
+    useDefaultTimeZoneState: () => ({ timeZone, known }),
+  };
+});
 vi.mock('@app/features/calendar/hooks/create-guest-invite-controller', () => ({
   createGuestInviteController: (
     _event: unknown,
@@ -50,6 +69,9 @@ vi.mock('@components/app/split-layout/layoutUtils', () => ({
   }),
 }));
 vi.mock('@core/mobile/isTouchDevice', () => ({ isTouchDevice: () => false }));
+vi.mock('@queries/calendar/first-sync', () => ({
+  useCalendarFirstSync: () => () => false,
+}));
 vi.mock('@app/features/calendar/hooks/use-synced-calendar-event', () => ({
   useSyncedCalendarEvent: () => () => undefined,
 }));
@@ -86,10 +108,31 @@ vi.mock(
         footerLeading?: JSX.Element;
         onClose: () => void;
       }) => {
-        const { controller } = useCalendarComposer();
+        const composer = useCalendarComposer();
+        const controller = composer.controller;
         return (
           <>
             {props.children}
+            <output aria-label="Time zone">{composer.timeZone()}</output>
+            <output aria-label="Changed">{String(composer.isDirty())}</output>
+            <button
+              type="button"
+              onClick={() => controller.setField('start', '2030-01-07T10:30')}
+            >
+              Move start
+            </button>
+            <button
+              type="button"
+              onClick={() => composer.setTimeZone('Europe/Paris')}
+            >
+              Use Paris time
+            </button>
+            <button type="button" onClick={() => composer.when.open('when')}>
+              Open the date picker
+            </button>
+            <button type="button" onClick={() => composer.when.close()}>
+              Close the date picker
+            </button>
             <footer>{props.footerLeading}</footer>
             <button type="button" onClick={props.onClose}>
               Cancel
@@ -223,6 +266,155 @@ it('keeps what the user changed before suggestions arrived', async () => {
     'My title'
   );
   expect(screen.getByLabelText('Location').textContent).toBe('');
+});
+
+describe("a new event's zone, known only after it opened", () => {
+  const systemTimeZone = process.env.TZ;
+  const zoneArrives = (zone: string | undefined) => {
+    mocks.personalZone?.setZone(zone);
+    mocks.personalZone?.setKnown(true);
+  };
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+  beforeEach(() => {
+    process.env.TZ = 'Europe/London';
+    mocks.personalZone?.setKnown(false);
+  });
+
+  afterEach(() => {
+    process.env.TZ = systemTimeZone;
+    mocks.personalZone?.setZone(undefined);
+    mocks.personalZone?.setKnown(true);
+  });
+
+  it("moves an untouched draft to the person's zone, at the same moments", async () => {
+    render(() => <EventComposerSplit initialValues={OPENED} />);
+    expect(screen.getByLabelText('Time zone').textContent).toBe(
+      'Europe/London'
+    );
+
+    zoneArrives('Asia/Tokyo');
+
+    await waitFor(() =>
+      expect(screen.getByLabelText('Time zone').textContent).toBe('Asia/Tokyo')
+    );
+    expect(screen.getByLabelText('Start').textContent).toBe('2030-01-07T19:00');
+    // Closing it still asks nothing: the person changed nothing.
+    expect(screen.getByLabelText('Changed').textContent).toBe('false');
+  });
+
+  it('keeps times the person changed before the zone arrived', async () => {
+    render(() => <EventComposerSplit initialValues={OPENED} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Move start' }));
+
+    zoneArrives('Asia/Tokyo');
+    await settle();
+
+    expect(screen.getByLabelText('Time zone').textContent).toBe(
+      'Europe/London'
+    );
+    expect(screen.getByLabelText('Start').textContent).toBe('2030-01-07T10:30');
+  });
+
+  it('keeps a zone the person picked before the zone arrived', async () => {
+    render(() => <EventComposerSplit initialValues={OPENED} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Use Paris time' }));
+
+    zoneArrives('Asia/Tokyo');
+    await settle();
+
+    expect(screen.getByLabelText('Time zone').textContent).toBe('Europe/Paris');
+    expect(screen.getByLabelText('Start').textContent).toBe('2030-01-07T10:00');
+  });
+
+  it('waits for an open picker to close before moving the draft', async () => {
+    render(() => <EventComposerSplit initialValues={OPENED} />);
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Open the date picker' })
+    );
+
+    zoneArrives('Asia/Tokyo');
+    await settle();
+    expect(screen.getByLabelText('Time zone').textContent).toBe(
+      'Europe/London'
+    );
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Close the date picker' })
+    );
+    await waitFor(() =>
+      expect(screen.getByLabelText('Time zone').textContent).toBe('Asia/Tokyo')
+    );
+    expect(screen.getByLabelText('Start').textContent).toBe('2030-01-07T19:00');
+  });
+
+  it('moves a suggestion that came first to the zone that came after', async () => {
+    const { pending, resolve } = suggestion();
+    render(() => (
+      <EventComposerSplit initialValues={OPENED} suggestedValues={pending} />
+    ));
+    resolve({ start: '2030-01-08T14:00', end: '2030-01-08T15:00' });
+    await waitFor(() =>
+      expect(screen.getByLabelText('Start').textContent).toBe(
+        '2030-01-08T14:00'
+      )
+    );
+
+    zoneArrives('Asia/Tokyo');
+
+    await waitFor(() =>
+      expect(screen.getByLabelText('Start').textContent).toBe(
+        '2030-01-08T23:00'
+      )
+    );
+    expect(screen.getByLabelText('Time zone').textContent).toBe('Asia/Tokyo');
+  });
+
+  it('puts a suggestion that comes after the zone in that zone', async () => {
+    const { pending, resolve } = suggestion();
+    render(() => (
+      <EventComposerSplit initialValues={OPENED} suggestedValues={pending} />
+    ));
+    zoneArrives('Asia/Tokyo');
+    await waitFor(() =>
+      expect(screen.getByLabelText('Time zone').textContent).toBe('Asia/Tokyo')
+    );
+
+    resolve({ start: '2030-01-08T14:00', end: '2030-01-08T15:00' });
+
+    await waitFor(() =>
+      expect(screen.getByLabelText('Start').textContent).toBe(
+        '2030-01-08T23:00'
+      )
+    );
+    expect(screen.getByLabelText('Time zone').textContent).toBe('Asia/Tokyo');
+  });
+
+  it("stays in the device's zone when the person's zone could not be read", async () => {
+    render(() => <EventComposerSplit initialValues={OPENED} />);
+
+    zoneArrives(undefined);
+    await settle();
+
+    expect(screen.getByLabelText('Time zone').textContent).toBe(
+      'Europe/London'
+    );
+    expect(screen.getByLabelText('Start').textContent).toBe('2030-01-07T10:00');
+  });
+
+  it('never moves an existing event being edited', async () => {
+    render(() => (
+      <EventComposerSplit event={GUEST_COPY} initialValues={OPENED} />
+    ));
+
+    zoneArrives('Asia/Tokyo');
+    await settle();
+
+    expect(screen.getByLabelText('Time zone').textContent).toBe(
+      'Europe/London'
+    );
+    expect(screen.getByLabelText('Start').textContent).toBe('2030-01-07T10:00');
+  });
 });
 
 it('closes on cancel without calling the save callback', () => {

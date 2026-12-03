@@ -157,10 +157,16 @@ const Block: Component = () => {
     {
       tableId: () => routeSearch.tableId,
       viewId: () => routeSearch.viewId,
+      rowId: () => routeSearch.rowId,
     },
     userId,
     setSelection,
-    () => setRouteSearch({}, { mode: 'replace', history: 'replace' })
+    () => setRouteSearch({}, { mode: 'replace', history: 'replace' }),
+    (tableId, rowId) =>
+      fireAndForget(
+        openRelated({ databaseId, tableId, rowId }),
+        'database-view'
+      )
   );
   createMethodRegistration(blockHandleSignal.get, {
     goToLocationFromParams: (params: Record<string, string>) => {

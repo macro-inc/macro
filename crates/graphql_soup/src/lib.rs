@@ -10,6 +10,8 @@
 mod folders;
 /// GraphQL inputs and conversion into Soup domain requests.
 mod inputs;
+/// Stream-scoped ordered lists for the Soup lanes of a sync stream.
+mod lane_list;
 /// DataLoader-backed hydration for realtime Soup patches.
 mod loaders;
 /// Primary-backed email snapshots used only for mutation replies.
@@ -19,11 +21,16 @@ mod objects;
 /// Top-level Soup query resolver.
 mod resolvers;
 
+/// Viewer-relative share provenance, batched per request.
+mod share_provenance;
+
 pub use folders::{
     FoldersQuery, FoldersQueryError, FoldersQueryReader, NoOpFoldersQueryReader, resolve_folders,
 };
 pub use graphql_common::{GraphqlRequestParts, GraphqlSoupEntityType};
-pub use inputs::{GraphqlSimpleSortMethod, GroupedSoupInput, SoupChannelReads, SoupInput};
+pub use graphql_soup_filter_input::GraphqlSimpleSortMethod;
+pub use inputs::{GroupedSoupInput, SoupChannelReads, SoupInput};
+pub use lane_list::{LaneRoom, SoupLaneLists};
 pub use loaders::{
     AgentSessionEntityLoader, EntityAccessEmailThreadReader, PrimarySoupItemLoader,
     SoupEmailThreadReader, SoupItemDataLoader, SoupItemLoader, SoupItemLoaderError,
@@ -33,17 +40,23 @@ pub use mutation_thread::{
     EmailMutationThreadLoader, EmailMutationThreadReader, email_mutation_thread_loader,
 };
 pub use objects::{
-    GraphqlReminderScheduleType, GraphqlSoupAgentSession, GraphqlSoupBin, GraphqlSoupCall,
-    GraphqlSoupChannel, GraphqlSoupChannelMessage, GraphqlSoupChannelMessagePreview,
-    GraphqlSoupChat, GraphqlSoupCrmCompany, GraphqlSoupCrmContact, GraphqlSoupDatabaseRow,
-    GraphqlSoupDocument, GraphqlSoupDocumentSubType, GraphqlSoupEmailThread, GraphqlSoupEntity,
-    GraphqlSoupForeignEntity, GraphqlSoupInitiative, GraphqlSoupProject, GraphqlSoupReminder,
-    GraphqlSoupReminderReference, GroupedSoup, SoupCacheProjection, SoupEntityEdges, SoupPage,
-    SoupPatch, SoupUpdated,
+    GraphqlFormAudience, GraphqlFormStatus, GraphqlReminderScheduleType, GraphqlSoupAgentSession,
+    GraphqlSoupBin, GraphqlSoupCall, GraphqlSoupChannel, GraphqlSoupChannelMessage,
+    GraphqlSoupChannelMessagePreview, GraphqlSoupChat, GraphqlSoupCrmCompany,
+    GraphqlSoupCrmContact, GraphqlSoupDatabase, GraphqlSoupDatabaseRow, GraphqlSoupDocument,
+    GraphqlSoupDocumentSubType, GraphqlSoupEmailThread, GraphqlSoupEntity,
+    GraphqlSoupForeignEntity, GraphqlSoupForm, GraphqlSoupInitiative, GraphqlSoupProject,
+    GraphqlSoupReminder, GraphqlSoupReminderReference, GroupedSoup, SoupCacheProjection,
+    SoupEntityEdges, SoupPage, SoupPagePrefetch, SoupPatch, SoupUpdated,
 };
 pub use resolvers::{
     PRIMARY_CHANNEL_READS_REFUSED, PRIMARY_CHANNEL_SOUP_MISSING, PrimaryChannelSoup,
-    SoupEmailThreadMutationOutput, load_soup_agent_session, resolve_grouped_soup, resolve_soup,
-    resolve_soup_agent_session, resolve_soup_email_thread, resolve_soup_email_threads,
-    resolve_soup_entity, resolve_soup_updates,
+    SoupEmailThreadMutationOutput, SyncStreamSoup, load_soup_agent_session, resolve_grouped_soup,
+    resolve_soup, resolve_soup_agent_session, resolve_soup_email_thread,
+    resolve_soup_email_threads, resolve_soup_entity, resolve_soup_updates,
+};
+pub use share_provenance::{
+    GraphqlShareProvenance, GraphqlShareProvenanceKind, NoOpShareProvenanceReader,
+    ShareProvenanceDataLoader, ShareProvenancePerOperation, ShareProvenanceReader,
+    ShareProvenanceSource, load_share_provenance, share_provenance_loader,
 };

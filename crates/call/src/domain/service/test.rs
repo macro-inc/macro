@@ -38,9 +38,9 @@ mod recording;
 use crate::domain::meetings::GuestId;
 use crate::domain::models::{
     ActiveCallSummary, AddParticipantError, ArchivedCall, Call, CallError, CallParticipant,
-    CallRecord, CallRecordTranscriptSegment, CallWebhookEvent, DeletedCallRecordStorageKeys,
-    EditCallRecordRequest, EgressS3Config, RingStatus, RtcRoom, VerifiedRingToken,
-    VoipPushPayloadRequest,
+    CallRecord, CallRecordTranscriptSegment, CallRecordingSettings, CallRecordingState,
+    CallWebhookEvent, DeletedCallRecordStorageKeys, EditCallRecordRequest, EgressS3Config,
+    RingStatus, RtcRoom, VerifiedRingToken, VoipPushPayloadRequest,
 };
 use crate::domain::ports::{
     CallRtcClient, CallService, CallSummarizer, MockCallRepository, MockCallRtcClient,
@@ -67,6 +67,8 @@ struct MockRtcClient {
     removed: Arc<Mutex<Vec<(String, String)>>>,
     /// Identities connected per room; a room missing here does not exist.
     rooms: Mutex<HashMap<String, Vec<String>>>,
+    /// Rooms the transcription agent was dispatched to.
+    dispatched: Arc<Mutex<Vec<String>>>,
 }
 
 impl MockRtcClient {
@@ -76,6 +78,7 @@ impl MockRtcClient {
             generate_calls: Mutex::new(Vec::new()),
             removed: Arc::default(),
             rooms: Mutex::default(),
+            dispatched: Arc::default(),
         }
     }
 
@@ -266,8 +269,25 @@ impl CallRtcClient for MockRtcClient {
         unreachable!("verify_access_token not exercised by these tests")
     }
 
-    async fn dispatch_transcription_agent(&self, _room_name: &str) -> anyhow::Result<()> {
+    async fn dispatch_transcription_agent(&self, room_name: &str) -> anyhow::Result<()> {
+        self.dispatched.lock().unwrap().push(room_name.to_string());
         Ok(())
+    }
+
+    async fn stop_transcription(&self, _room_name: &str) -> anyhow::Result<()> {
+        unreachable!("stop_transcription not exercised by these tests")
+    }
+
+    async fn announce_recording_stopped(&self, _room_name: &str) -> anyhow::Result<()> {
+        unreachable!("announce_recording_stopped not exercised by these tests")
+    }
+
+    async fn announce_recording_resumed(
+        &self,
+        _room_name: &str,
+        _consent_required: bool,
+    ) -> anyhow::Result<()> {
+        unreachable!("announce_recording_resumed not exercised by these tests")
     }
 }
 
@@ -302,6 +322,9 @@ impl Clone for MockCallRepository {
         let mut repo = Self::new();
         repo.expect_get_stable_speaker_voices_for_call_record()
             .returning(|_| Box::pin(async { Ok(Vec::new()) }));
+        // Media started for a new call checks it wasn't stopped meanwhile.
+        repo.expect_get_call_recording()
+            .returning(|_| Box::pin(async { Ok(Some(CallRecordingSettings::default().into())) }));
         repo
     }
 }
@@ -512,6 +535,25 @@ fn started_event_call(created_by: &str) -> Call {
     }
 }
 
+/// Let a started call hold its recording while its first agent is
+/// dispatched, and answer that the owner never stopped it.
+pub(super) fn allow_live_recording(repo: &mut MockCallRepository) {
+    repo.expect_claim_recording_change()
+        .returning(|_| Box::pin(async { Ok(Some(started_event_timestamp())) }));
+    repo.expect_release_recording_change()
+        .returning(|_, _| Box::pin(async { Ok(()) }));
+    repo.expect_get_call_recording()
+        .returning(|_| Box::pin(async { Ok(Some(CallRecordingSettings::default().into())) }));
+}
+
+/// Answer recording reads as an owner who never changed their settings.
+pub(super) fn allow_default_recording(repo: &mut MockCallRepository) {
+    repo.expect_get_recording_settings()
+        .returning(|_| Box::pin(async { Ok(CallRecordingSettings::default()) }));
+    repo.expect_get_call_recording()
+        .returning(|_| Box::pin(async { Ok(Some(CallRecordingSettings::default().into())) }));
+}
+
 fn mock_get_or_create_repo(scenario: GetOrCreateScenario, call: Call) -> MockCallRepository {
     mock_get_or_create_repo_storing(scenario, call, Arc::default())
 }
@@ -522,7 +564,47 @@ fn mock_get_or_create_repo_storing(
     call: Call,
     channel_thread_stored: Arc<Mutex<Option<bool>>>,
 ) -> MockCallRepository {
+    mock_get_or_create_repo_for_owner(
+        scenario,
+        call,
+        channel_thread_stored,
+        CallRecordingSettings::default(),
+    )
+}
+
+/// The same scenarios for an owner with these recording settings. A created
+/// call must be stored with them.
+fn mock_get_or_create_repo_for_owner(
+    scenario: GetOrCreateScenario,
+    call: Call,
+    channel_thread_stored: Arc<Mutex<Option<bool>>>,
+    owner_recording: CallRecordingSettings,
+) -> MockCallRepository {
+    mock_get_or_create_repo_with_recording(
+        scenario,
+        call,
+        channel_thread_stored,
+        owner_recording,
+        owner_recording.into(),
+    )
+}
+
+/// The same scenarios for a call whose recording is in `call_recording`, e.g.
+/// one its owner stopped.
+fn mock_get_or_create_repo_with_recording(
+    scenario: GetOrCreateScenario,
+    call: Call,
+    channel_thread_stored: Arc<Mutex<Option<bool>>>,
+    owner_recording: CallRecordingSettings,
+    call_recording: CallRecordingState,
+) -> MockCallRepository {
     let mut repo = MockCallRepository::new();
+    repo.expect_get_recording_settings()
+        .returning(move |_| Box::pin(async move { Ok(owner_recording) }));
+    repo.expect_get_call_recording().returning(move |_| {
+        let call_recording = call_recording.clone();
+        Box::pin(async move { Ok(Some(call_recording)) })
+    });
 
     match scenario {
         GetOrCreateScenario::CreatorWins => {
@@ -531,7 +613,8 @@ fn mock_get_or_create_repo_storing(
                 .returning(|_| Box::pin(async { Ok(None) }));
 
             repo.expect_create_call().times(1).return_once(
-                move |call_id, channel_id, room_name, _, channel_thread| {
+                move |call_id, channel_id, room_name, _, channel_thread, recording| {
+                    assert_eq!(recording, owner_recording);
                     *channel_thread_stored.lock().unwrap() = Some(channel_thread);
                     assert_eq!(room_name, call_id.to_string());
                     assert_ne!(room_name, channel_id.to_string());
@@ -551,7 +634,7 @@ fn mock_get_or_create_repo_storing(
                 .return_once(move |_| Box::pin(async move { Ok(Some(call)) }));
             repo.expect_create_call()
                 .times(1)
-                .returning(|_, _, _, _, _| Box::pin(async { Ok(None) }));
+                .returning(|_, _, _, _, _, _| Box::pin(async { Ok(None) }));
         }
         GetOrCreateScenario::ExistingCall => {
             repo.expect_get_call_by_channel_id()
@@ -595,7 +678,23 @@ type BaseGetOrCreateCallService<Cn, B = macro_event_broker::NoopMacroEventBroker
 >;
 
 fn build_get_or_create_service<B: MacroEventBroker + Clone, Cn: ConnectionService>(
+    repo: MockCallRepository,
+    connection_service: Cn,
+    event_broker: B,
+    recording_enabled: bool,
+) -> BaseGetOrCreateCallService<Cn, B> {
+    build_get_or_create_service_with_rtc(
+        repo,
+        MockRtcClient::new(),
+        connection_service,
+        event_broker,
+        recording_enabled,
+    )
+}
+
+fn build_get_or_create_service_with_rtc<B: MacroEventBroker + Clone, Cn: ConnectionService>(
     mut repo: MockCallRepository,
+    rtc_client: MockRtcClient,
     connection_service: Cn,
     event_broker: B,
     recording_enabled: bool,
@@ -604,7 +703,7 @@ fn build_get_or_create_service<B: MacroEventBroker + Clone, Cn: ConnectionServic
         .returning(|_| Box::pin(async { Ok(None) }));
     let service: BaseGetOrCreateCallService<Cn> = CallServiceImpl::new(
         repo,
-        MockRtcClient::new(),
+        rtc_client,
         connection_service,
         NoOpEntityAccessService,
         StubNotificationIngress,
@@ -653,6 +752,7 @@ async fn get_or_create_call(
                     Ok(Some(started_event_call(STARTED_EVENT_CREATOR)))
                 })
             });
+        allow_live_recording(&mut background_repo);
         configure_repository_clone(&service.repo, background_repo);
         completed = Some(received);
     }
@@ -760,9 +860,22 @@ async fn get_or_create_call_publishes_started_event() {
 
     assert_eq!(response.call_id, STARTED_EVENT_CALL_ID);
     let events = broker.events();
-    let [published] = events.as_slice() else {
-        panic!("expected exactly one call event")
+    let [published, attendance] = events.as_slice() else {
+        panic!("expected a start and an attendance event")
     };
+    assert_eq!(attendance.key, STARTED_EVENT_CALL_ID.to_string());
+    assert_eq!(
+        attendance.envelope["event_type"],
+        "call.list_viewers_updated"
+    );
+    assert_eq!(
+        attendance.envelope["metadata"],
+        json!({
+            "call_id": STARTED_EVENT_CALL_ID,
+            "change": "updated",
+            "viewers": ["macro|requester@example.com"],
+        })
+    );
     assert_eq!(published.topic, "macro.calls");
     assert_eq!(published.key, STARTED_EVENT_CALL_ID.to_string());
     assert!(!published.key.starts_with("call|"));
@@ -791,7 +904,7 @@ async fn get_or_create_call_publishes_started_event() {
             },
         })
     );
-    // The joining creator also produces call.answered for their own devices.
+    // The requester also produces call.answered for their own devices.
     let notifications = broker.notifications();
     let started: Vec<_> = notifications
         .iter()
@@ -818,7 +931,14 @@ async fn get_or_create_call_race_loser_does_not_publish_started_event() {
     .expect("race loser joins the winning call");
 
     assert!(!response.started);
-    assert!(broker.events().is_empty());
+    let events = broker.events();
+    let [attendance] = events.as_slice() else {
+        panic!("expected only an attendance event")
+    };
+    assert_eq!(
+        attendance.envelope["event_type"],
+        "call.list_viewers_updated"
+    );
 }
 
 #[tokio::test]
@@ -835,7 +955,14 @@ async fn get_or_create_call_existing_call_does_not_publish_started_event() {
     .expect("existing call can be joined");
 
     assert!(!response.started);
-    assert!(broker.events().is_empty());
+    let events = broker.events();
+    let [attendance] = events.as_slice() else {
+        panic!("expected only an attendance event")
+    };
+    assert_eq!(
+        attendance.envelope["event_type"],
+        "call.list_viewers_updated"
+    );
 }
 
 #[tokio::test]
@@ -869,7 +996,14 @@ async fn malformed_stored_creator_skips_only_started_event() {
     .expect("malformed stored creator does not fail call creation");
 
     assert_eq!(response.call_id, STARTED_EVENT_CALL_ID);
-    assert!(broker.events().is_empty());
+    let events = broker.events();
+    let [attendance] = events.as_slice() else {
+        panic!("expected only an attendance event")
+    };
+    assert_eq!(
+        attendance.envelope["event_type"],
+        "call.list_viewers_updated"
+    );
 }
 
 #[tokio::test]
@@ -916,6 +1050,7 @@ const SWITCHED_FROM_ROOM: &str = "switched-from-room";
 fn switching_repo(remaining: i64) -> MockCallRepository {
     let call = started_event_call(STARTED_EVENT_CREATOR);
     let mut repo = MockCallRepository::new();
+    allow_default_recording(&mut repo);
     repo.expect_get_call_by_channel_id()
         .times(1)
         .return_once(move |_| Box::pin(async move { Ok(Some(call)) }));
@@ -1183,6 +1318,7 @@ fn archived_call_for_event(
         ended_at: archived_event_ended_at(),
         duration_ms: 183_000,
         has_recording,
+        recording_ready: false,
         participants: participants.iter().map(ToString::to_string).collect(),
     }
 }
@@ -1617,6 +1753,7 @@ fn assert_recording_ready_event(event_broker: &RecordingEventBroker) {
 #[tokio::test]
 async fn archived_egress_ended_publishes_recording_ready_event() {
     let mut repo = MockCallRepository::new();
+    allow_no_recording_part(&mut repo);
     repo.expect_get_call_record_by_egress_id()
         .times(1)
         .returning(|egress_id| {
@@ -1653,6 +1790,7 @@ async fn archived_egress_ended_publishes_recording_ready_event() {
 #[tokio::test]
 async fn active_egress_ended_does_not_publish_recording_ready_event() {
     let mut repo = MockCallRepository::new();
+    allow_no_recording_part(&mut repo);
     repo.expect_get_call_record_by_egress_id()
         .times(1)
         .returning(|egress_id| {
@@ -1704,6 +1842,7 @@ async fn egress_ended_with_missing_fields_does_not_publish_recording_ready_event
 #[tokio::test]
 async fn unknown_egress_ended_does_not_publish_recording_ready_event() {
     let mut repo = MockCallRepository::new();
+    allow_no_recording_part(&mut repo);
     repo.expect_get_call_record_by_egress_id()
         .times(1)
         .returning(|_| Box::pin(async { Ok(None) }));
@@ -1728,6 +1867,7 @@ async fn unknown_egress_ended_does_not_publish_recording_ready_event() {
 #[tokio::test]
 async fn failed_recording_key_persistence_does_not_publish_recording_ready_event() {
     let mut repo = MockCallRepository::new();
+    allow_no_recording_part(&mut repo);
     repo.expect_get_call_record_by_egress_id()
         .times(1)
         .returning(|_| {
@@ -1788,6 +1928,9 @@ fn call_record_for_mutation() -> CallRecord {
         status: None,
         user_access_level: None,
         viewer_has_declined: false,
+        recording_enabled: true,
+        recording_stopped_at: None,
+        recording_parts: Vec::new(),
         participants: Vec::new(),
         guests: Vec::new(),
         transcript: Vec::new(),
@@ -2935,6 +3078,9 @@ fn summarized_call_record(custom_name: Option<&str>) -> CallRecord {
         status: None,
         user_access_level: None,
         viewer_has_declined: false,
+        recording_enabled: true,
+        recording_stopped_at: None,
+        recording_parts: Vec::new(),
         participants: Vec::new(),
         guests: Vec::new(),
         transcript: vec![CallRecordTranscriptSegment {
@@ -4116,6 +4262,7 @@ async fn guest_join_persists_the_guest_before_minting_a_room_scoped_token() {
 
     let mut seq = mockall::Sequence::new();
     let mut repo = MockCallRepository::new();
+    allow_default_recording(&mut repo);
     repo.expect_get_meeting()
         .times(1)
         .return_once(move |_| Box::pin(async move { Ok(Some(meeting)) }));
@@ -4223,6 +4370,7 @@ async fn token_mint_failure_releases_the_pending_guest_row() {
     active.channel_id = None;
     meeting.call_id = Some(active.id);
     let mut repo = MockCallRepository::new();
+    allow_default_recording(&mut repo);
     repo.expect_get_meeting()
         .times(1)
         .return_once(move |_| Box::pin(async move { Ok(Some(meeting)) }));
@@ -4660,4 +4808,11 @@ fn native_call_fallback_persists_only_users_with_unhandled_platforms() {
         &result.fully_delivered,
     );
     assert_eq!(fallback, HashSet::from([ios_fallback, android_fallback]));
+}
+
+/// Answer a finished recorder's lookup among the parts of stopped and resumed
+/// recordings: it is none of them.
+pub(super) fn allow_no_recording_part(repo: &mut MockCallRepository) {
+    repo.expect_set_recording_part_key()
+        .returning(|_, _| Box::pin(async { Ok(None) }));
 }

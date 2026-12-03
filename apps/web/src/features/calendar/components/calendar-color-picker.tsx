@@ -3,13 +3,15 @@ import CheckIcon from '@icon/system/regular/check.svg';
 import CloseIcon from '@icon/system/regular/x.svg';
 import { Popover } from '@kobalte/core/popover';
 import { Slider } from '@kobalte/core/slider';
-import { createSignal, For } from 'solid-js';
+import { cn } from '@ui/utils/classname';
+import { createSignal, For, Show } from 'solid-js';
 import {
   type CalendarColor,
   calendarColorHex,
   normalizeCalendarHex,
   parseCalendarColor,
 } from '../core/calendar-color';
+import { closeMenuWithoutCreatingEvent } from '../utils/open-event-outside-press';
 
 const SWATCHES = [
   { name: 'Rose', color: '#ed6a86' },
@@ -26,11 +28,29 @@ const SWATCHES = [
   { name: 'Slate', color: '#8d9aa9' },
 ];
 
+/** Keys that move a slider; the color saves once the key is released. */
+const SLIDER_KEYS = [
+  'ArrowLeft',
+  'ArrowRight',
+  'ArrowUp',
+  'ArrowDown',
+  'Home',
+  'End',
+  'PageUp',
+  'PageDown',
+];
+
+/**
+ * Picks a calendar's color. Dragging previews in the picker and saves once on
+ * release, so a drag is one save. `compact` draws the trigger as the small
+ * square calendar rows show beside a calendar's name.
+ */
 export function CalendarColorPicker(props: {
   label: string;
   color: string;
   overridden: boolean;
   onChange: (color: string | undefined) => void;
+  compact?: boolean;
 }) {
   const [open, setOpen] = createSignal(false);
   const [color, setColor] = createSignal<CalendarColor>({
@@ -44,11 +64,15 @@ export function CalendarColorPicker(props: {
   let dragging: number | undefined;
   const hex = () => calendarColorHex(color());
   const hueColor = () => `hsl(${color().hue} 100% 50%)`;
-  const change = (next: CalendarColor) => {
+  const preview = (next: CalendarColor) => {
     setColor(next);
     setDraft(undefined);
     setInvalid(false);
-    props.onChange(calendarColorHex(next));
+  };
+  const commit = () => props.onChange(hex());
+  const change = (next: CalendarColor) => {
+    preview(next);
+    commit();
   };
   const changeHex = (value: string) => {
     const next = parseCalendarColor(value);
@@ -66,12 +90,12 @@ export function CalendarColorPicker(props: {
     }
     changeHex(normalized);
   };
-  const atPointer = (
+  const colorAtPointer = (
     event: PointerEvent & { currentTarget: HTMLDivElement }
-  ) => {
+  ): CalendarColor | undefined => {
     const rect = event.currentTarget.getBoundingClientRect();
     if (!rect.width || !rect.height) return;
-    change({
+    return {
       ...color(),
       saturation: Math.max(
         0,
@@ -79,12 +103,23 @@ export function CalendarColorPicker(props: {
       ),
       brightness:
         1 - Math.max(0, Math.min(1, (event.clientY - rect.top) / rect.height)),
-    });
+    };
+  };
+  const previewAtPointer = (
+    event: PointerEvent & { currentTarget: HTMLDivElement }
+  ) => {
+    const next = colorAtPointer(event);
+    if (next) preview(next);
   };
   return (
     <Popover
-      placement="bottom-end"
-      gutter={10}
+      placement={props.compact ? 'bottom-start' : 'bottom-end'}
+      gutter={props.compact ? 6 : 10}
+      // Flip only to the other side, and let overlap slide the picker over
+      // its square when neither side has room for all of it, so its heading
+      // and Reset stay in the window.
+      flip={props.compact ? 'top-start' : 'top-end'}
+      overlap
       open={open()}
       onOpenChange={(value) => {
         if (value) {
@@ -103,16 +138,36 @@ export function CalendarColorPicker(props: {
       <Popover.Trigger
         aria-label={props.label}
         title={props.label}
-        class="flex size-8 shrink-0 items-center justify-center rounded-full outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-accent data-expanded:bg-active"
+        class={cn(
+          'flex shrink-0 items-center justify-center outline-none focus-visible:ring-2 focus-visible:ring-accent',
+          props.compact
+            ? 'size-5 rounded-md not-touch:hover:bg-hover data-expanded:bg-active touch:size-11 touch:rounded-full'
+            : 'size-8 rounded-full hover:bg-hover data-expanded:bg-active'
+        )}
       >
-        <span
-          ref={swatch}
-          class="size-5 rounded-full border border-border-secondary transition-transform hover:scale-110"
-          style={{ 'background-color': props.color }}
-        />
+        <Show
+          when={props.compact}
+          fallback={
+            <span
+              ref={swatch}
+              class="size-5 rounded-full border border-border-secondary transition-transform hover:scale-110"
+              style={{ 'background-color': props.color }}
+            />
+          }
+        >
+          {/* The same square as `CalendarSwatch`, which takes no ref. */}
+          <span
+            ref={swatch}
+            class="inline-block size-3 shrink-0 rounded-[4px]"
+            style={{ 'background-color': props.color }}
+          />
+        </Show>
       </Popover.Trigger>
       <Popover.Portal>
-        <Popover.Content class="menu-surface z-action-menu w-72 max-h-[calc(100dvh-2rem)] max-w-[calc(100vw-1.5rem)] overflow-y-auto p-3 outline-none menu-open-animation">
+        <Popover.Content
+          class="menu-surface z-action-menu w-72 max-h-[calc(100dvh-2rem)] max-w-[calc(100vw-1.5rem)] overflow-y-auto p-3 outline-none menu-open-animation"
+          onPointerDownOutside={closeMenuWithoutCreatingEvent}
+        >
           <div class="mb-3 flex items-start justify-between gap-2 px-1">
             <div class="min-w-0">
               <Popover.Title class="text-sm font-medium">
@@ -150,14 +205,15 @@ export function CalendarColorPicker(props: {
               event.currentTarget.focus({ preventScroll: true });
               event.currentTarget.setPointerCapture(event.pointerId);
               dragging = event.pointerId;
-              atPointer(event);
+              previewAtPointer(event);
             }}
             onPointerMove={(event) => {
-              if (dragging === event.pointerId) atPointer(event);
+              if (dragging === event.pointerId) previewAtPointer(event);
             }}
             onPointerUp={(event) => {
               if (dragging !== event.pointerId) return;
-              atPointer(event);
+              previewAtPointer(event);
+              commit();
               dragging = undefined;
               event.currentTarget.releasePointerCapture(event.pointerId);
             }}
@@ -187,7 +243,10 @@ export function CalendarColorPicker(props: {
                   return;
               }
               event.preventDefault();
-              change(next);
+              preview(next);
+            }}
+            onKeyUp={(event) => {
+              if (SLIDER_KEYS.includes(event.key)) commit();
             }}
           >
             <span
@@ -205,7 +264,11 @@ export function CalendarColorPicker(props: {
             step={1}
             value={[color().hue]}
             aria-label="Hue"
-            onChange={([hue]) => change({ ...color(), hue: hue ?? 0 })}
+            onChange={([hue]) => preview({ ...color(), hue: hue ?? 0 })}
+            onChangeEnd={commit}
+            onKeyUp={(event) => {
+              if (SLIDER_KEYS.includes(event.key)) commit();
+            }}
             class="my-4 flex h-5 touch-none items-center px-1.5"
           >
             <Slider.Track
@@ -226,7 +289,7 @@ export function CalendarColorPicker(props: {
               </Slider.Thumb>
             </Slider.Track>
           </Slider>
-          <div class="flex items-center gap-3 rounded-lg border border-edge-muted px-3 py-2 focus-within:border-accent">
+          <div class="flex items-center gap-3 rounded-lg border border-edge-muted px-3 py-2 keyboard:has-focus-visible:border-input-focus">
             <span
               class="size-5 shrink-0 rounded-md border border-border-secondary"
               style={{ 'background-color': hex() }}

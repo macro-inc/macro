@@ -15,6 +15,12 @@ import { crmKeys } from './keys';
 vi.mock('@service-storage/crm-contacts', () => ({
   invalidateCachedCrmContacts: async () => undefined,
 }));
+const refreshGraphqlLists = vi.hoisted(() =>
+  vi.fn(async (_options: { where: (body: unknown) => boolean }) => undefined)
+);
+vi.mock('@queries/soup/graphql/active-queries', () => ({
+  refreshActiveGraphqlSoupQueries: refreshGraphqlLists,
+}));
 
 const storage = { getContact: vi.fn(), getContactByEmail: vi.fn() };
 let client: QueryClient;
@@ -145,5 +151,14 @@ it('refetches a searched Team list when a rename stops matching it', async () =>
   });
   expect(listCompanyContactsPage).toHaveBeenCalledTimes(2);
   expect(source.contacts).toEqual([]);
+  // The cache dropped the renamed contact: GraphQL contact lists read again.
+  const [{ where }] = refreshGraphqlLists.mock.calls[0]!;
+  const visible = { literal: { hidden: false } };
+  expect(where({ initial: { filters: { crmContactFilter: visible } } })).toBe(
+    true
+  );
+  expect(where({ initial: { filters: { crmCompanyFilter: visible } } })).toBe(
+    false
+  );
   dispose();
 });

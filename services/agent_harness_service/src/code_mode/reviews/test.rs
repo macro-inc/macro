@@ -91,6 +91,23 @@ fn only_a_start_that_changed_nothing_is_approvable_again() {
     assert!(!message.contains("Approve it again"), "{message}");
 }
 
+/// An approval refused because the import is not rolled out to the user
+/// changed nothing, so its item goes back to pending.
+#[test]
+fn an_approval_refused_by_the_rollout_is_approvable_again() {
+    let refused = start_error(
+        ImportSource::Clickup,
+        ImportError::NotRolledOut(ImportSource::Clickup),
+    );
+    let CodeModeError::NotApprovable(message) = refused else {
+        panic!("expected the item back to pending, got {refused:?}");
+    };
+    assert_eq!(
+        message,
+        "The import was not started: the ClickUp import is in early access and not turned on for this account yet. Nothing was imported; tell the user plainly and do not retry."
+    );
+}
+
 #[test]
 fn only_a_ready_plan_the_review_holds_can_be_approved() {
     use import::domain::models::{NotionImportReport, RunStatus};

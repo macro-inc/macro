@@ -9,7 +9,7 @@ use tokio_util::task::TaskTracker;
 #[cfg(test)]
 mod test;
 
-use crate::domain::models::{DispatchEvent, InProgressExecution};
+use crate::domain::models::{DispatchEvent, InProgressExecution, RoutineAppsError};
 use crate::domain::ports::{
     ScheduledActionDispatcher, ScheduledActionExecutor, ScheduledActionRepo,
 };
@@ -199,16 +199,24 @@ where
                                 Ok(execution) => {
                                     let _ = extx.send(execution).await;
                                 }
-                                Err(e) => {
+                                Err(e) => match e.downcast_ref::<RoutineAppsError>() {
+                                    // The run's history names the apps;
+                                    // they stay out of logs.
+                                    Some(refusal) => tracing::warn!(
+                                        action_id=?id,
+                                        refusal = refusal.kind(),
+                                        apps = refusal.apps().len(),
+                                        "scheduled run refused over its routine's apps",
+                                    ),
                                     // Could be a benign race (peer claimed
                                     // first) or a real execute failure. Both
                                     // are non-fatal to the polling loop.
-                                    tracing::warn!(
+                                    None => tracing::warn!(
                                         error=?e,
                                         action_id=?id,
                                         "failed to execute scheduled action (may be claimed by peer)",
-                                    );
-                                }
+                                    ),
+                                },
                             }
                         }
                     }

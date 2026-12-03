@@ -14,6 +14,7 @@ import {
 } from '@app/features/next-soup/sidebar/soup-filter-presets';
 import { useSoup } from '@app/features/next-soup/soup-context';
 import { MobileFilterDrawer } from '@app/features/next-soup/soup-view/filters-bar/mobile-filter-drawer';
+import { MobileSearchFilterDrawer } from '@app/features/next-soup/soup-view/filters-bar/search/mobile-search-filter-drawer';
 import { useSoupView } from '@app/features/next-soup/soup-view/soup-view-context';
 import {
   type TabbedListView,
@@ -344,9 +345,18 @@ export const CollapsedSoupViewTabs = () => {
  */
 export const MobileSoupViewTabs = () => {
   const listView = useCurrentListView();
+  const { typedSearch } = useSoupView();
 
   return (
     <Switch>
+      <Match when={listView() === 'search' && !typedSearch()}>
+        {/* Without typed search, the search view has no tab pills: its
+            header hosts only the facet-filter drawer button (the desktop
+            SearchFiltersRow's touch counterpart). */}
+        <div class="flex w-full justify-end px-(--mobile-chrome-gutter)">
+          <MobileSearchFilterDrawer />
+        </div>
+      </Match>
       <For
         each={Object.keys(VIEW_TAB_LISTS) as (keyof typeof VIEW_TAB_LISTS)[]}
       >

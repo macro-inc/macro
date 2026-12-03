@@ -7,6 +7,8 @@
 
 mod per_call;
 
+pub use per_call::{PricedCall, price_call};
+
 use super::ModelSpeed;
 use per_call::PerCallUsage;
 use std::future::Future;

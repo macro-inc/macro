@@ -1,12 +1,10 @@
 import { createUrqlQuery } from '@app/lib/urql-solid';
+import { mapGraphqlNotification } from '@queries/notification/graphql/map-notification';
 import {
   ChannelDetailSoupDocument,
   type ChannelDetailSoupQuery,
 } from '@service-storage/graphql/generated/graphql';
-import {
-  getGraphqlSoupClient,
-  mapGraphqlNotification,
-} from '@service-storage/graphql-soup';
+import { getGraphqlSoupClient } from '@service-storage/graphql-soup';
 import { type Accessor, onCleanup } from 'solid-js';
 import {
   registerActiveGraphqlSoupQuery,

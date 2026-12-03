@@ -1,4 +1,5 @@
 //! PostgreSQL implementation of the calendar repository port.
+mod calendar_color;
 mod change_log;
 mod changes;
 mod details;
@@ -51,6 +52,7 @@ use crate::domain::{
         CalendarEventWriteOutcome, CalendarReminderDispatchRepo, CalendarRepository,
         GoogleCalendarSyncRepository, RetiredCalendarEvent,
     },
+    time_zone::{TimeZoneFacts, TimeZoneSettingsChange, TimeZoneUpdate},
 };
 
 /// PostgreSQL calendar repository.
@@ -314,6 +316,7 @@ struct VisibleCalendarRow {
     email_address: String,
     name: String,
     color: Option<String>,
+    custom_color: Option<String>,
     is_primary: bool,
     access_role: Option<String>,
     provider_calendar_id: String,
@@ -349,6 +352,7 @@ fn visible_calendar(row: VisibleCalendarRow) -> VisibleCalendar {
         email_address: row.email_address,
         name: row.name,
         color: row.color,
+        custom_color: row.custom_color,
         is_primary: row.is_primary,
         is_writable: matches!(row.access_role.as_deref(), Some("owner" | "writer")),
         is_subscription: if outlook {
@@ -2145,7 +2149,9 @@ impl CalendarRepository for PgCalendarRepository {
             ),
             republished AS (
                 UPDATE calendar_sync_outbox outbox
-                SET published_at = NULL
+                SET published_at = NULL,
+                    armed_at = now(),
+                    routine = true
                 FROM due
                 WHERE outbox.backfill_job_id = due.id
             )
@@ -2647,37 +2653,87 @@ impl CalendarRepository for PgCalendarRepository {
     }
 
     #[tracing::instrument(skip(self, requester_id), err)]
-    async fn primary_time_zone(&self, requester_id: &str) -> Result<Option<String>, Report> {
-        let time_zone = sqlx::query_scalar!(
+    async fn time_zone_facts(&self, requester_id: &str) -> Result<TimeZoneFacts, Report> {
+        // The requester's inboxes are found from both ends (owned by
+        // `macro_id`, delegated through `macro_user_links`) so each side
+        // probes its index; one `OR EXISTS` over `email_links` scanned every
+        // inbox and every calendar. The calendar's zone is read even when a
+        // zone is stored, so `TimeZoneFacts::resolve` alone decides which
+        // answers.
+        let row = sqlx::query!(
             r#"
-            SELECT calendar.time_zone
-            FROM email_links link
-            JOIN calendar_accounts account ON account.email_link_id = link.id
-            JOIN calendars calendar ON calendar.account_id = account.id
-            WHERE NOT calendar.is_deleted
-              AND account.sync_status <> 'disabled'
-              AND calendar.is_primary
-              AND (
-                    link.macro_id = $1
-                    OR EXISTS (
-                        SELECT 1
+            SELECT
+                preference.time_zone AS setting,
+                COALESCE(preference.ask_to_update, true) AS "ask_to_update!",
+                (
+                    SELECT calendar.time_zone
+                    FROM (
+                        SELECT link.id, link.is_primary, link.created_at, true AS owned
+                        FROM email_links link
+                        WHERE link.macro_id = requester.id
+                        UNION ALL
+                        SELECT link.id, link.is_primary, link.created_at, false AS owned
                         FROM macro_user_links delegation
-                        WHERE delegation.link_id = link.id
-                          AND delegation.primary_macro_id = $1
-                    )
-              )
-            ORDER BY
-                (link.macro_id = $1) DESC,
-                link.is_primary DESC,
-                link.created_at ASC
-            LIMIT 1
+                        JOIN email_links link ON link.id = delegation.link_id
+                        WHERE delegation.primary_macro_id = requester.id
+                          AND link.macro_id <> requester.id
+                    ) link
+                    JOIN calendar_accounts account ON account.email_link_id = link.id
+                    JOIN calendars calendar ON calendar.account_id = account.id
+                    WHERE NOT calendar.is_deleted
+                      AND account.sync_status <> 'disabled'
+                      AND calendar.is_primary
+                    ORDER BY link.owned DESC, link.is_primary DESC, link.created_at ASC
+                    LIMIT 1
+                ) AS primary_calendar
+            FROM (SELECT $1::text AS id) requester
+            LEFT JOIN calendar_time_zone_preferences preference
+                ON preference.user_id = requester.id
             "#,
             requester_id,
         )
-        .fetch_optional(&self.pool)
+        .fetch_one(&self.pool)
         .await
         .map_err(report)?;
-        Ok(time_zone.flatten())
+        Ok(TimeZoneFacts {
+            setting: row.setting,
+            primary_calendar: row.primary_calendar,
+            ask_to_update: row.ask_to_update,
+        })
+    }
+
+    #[tracing::instrument(skip(self, requester_id), err)]
+    async fn set_time_zone_settings(
+        &self,
+        requester_id: &str,
+        change: TimeZoneSettingsChange,
+    ) -> Result<(), Report> {
+        let (stored_zone, zone_changes) = match change.time_zone {
+            TimeZoneUpdate::Keep => (None, false),
+            TimeZoneUpdate::Set(zone) => (Some(zone.name()), true),
+            TimeZoneUpdate::Clear => (None, true),
+        };
+        sqlx::query!(
+            r#"
+            INSERT INTO calendar_time_zone_preferences (user_id, time_zone, ask_to_update)
+            VALUES ($1, $2, COALESCE($3, true))
+            ON CONFLICT (user_id) DO UPDATE SET
+                time_zone = CASE
+                    WHEN $4 THEN EXCLUDED.time_zone
+                    ELSE calendar_time_zone_preferences.time_zone
+                END,
+                ask_to_update = COALESCE($3, calendar_time_zone_preferences.ask_to_update),
+                updated_at = now()
+            "#,
+            requester_id,
+            stored_zone,
+            change.ask_to_update,
+            zone_changes,
+        )
+        .execute(&self.pool)
+        .await
+        .map_err(report)?;
+        Ok(())
     }
 
     #[tracing::instrument(skip(self, requester_id), err)]
@@ -2694,6 +2750,7 @@ impl CalendarRepository for PgCalendarRepository {
                 link.email_address,
                 calendar.name,
                 calendar.color,
+                color_preference.color AS "custom_color?",
                 calendar.is_primary,
                 calendar.access_role,
                 calendar.provider_calendar_id,
@@ -2709,6 +2766,8 @@ impl CalendarRepository for PgCalendarRepository {
             JOIN calendars calendar ON calendar.account_id = account.id
             LEFT JOIN calendar_availability_preferences preference
                 ON preference.calendar_id = calendar.id AND preference.user_id = $1
+            LEFT JOIN calendar_color_preferences color_preference
+                ON color_preference.calendar_id = calendar.id AND color_preference.user_id = $1
             WHERE NOT calendar.is_deleted
               AND account.sync_status <> 'disabled'
               AND (
@@ -2734,6 +2793,17 @@ impl CalendarRepository for PgCalendarRepository {
         .await
         .map_err(report)?;
         Ok(rows.into_iter().map(visible_calendar).collect())
+    }
+
+    #[tracing::instrument(skip(self, requester_id, color), err)]
+    async fn set_calendar_color(
+        &self,
+        requester_id: &str,
+        calendar_id: Uuid,
+        color: Option<&crate::domain::calendar_color::CalendarColor>,
+    ) -> Result<crate::domain::calendar_color::CalendarColorWrite, Report> {
+        self.write_calendar_color(requester_id, calendar_id, color)
+            .await
     }
 
     #[tracing::instrument(skip(self, event_ids), fields(event_count = event_ids.len()), err)]
@@ -2940,7 +3010,9 @@ impl GoogleCalendarSyncRepository for PgCalendarRepository {
             ),
             republished AS (
                 UPDATE calendar_sync_outbox outbox
-                SET published_at = NULL
+                SET published_at = NULL,
+                    armed_at = now(),
+                    routine = true
                 FROM due
                 WHERE outbox.backfill_job_id = due.id
             )
@@ -3005,7 +3077,8 @@ impl GoogleCalendarSyncRepository for PgCalendarRepository {
             ),
             republished AS (
                 UPDATE calendar_sync_outbox outbox
-                SET published_at = NULL
+                SET published_at = NULL,
+                    armed_at = now()
                 FROM wedged
                 WHERE outbox.backfill_job_id = wedged.id
             )
@@ -3887,7 +3960,9 @@ async fn retry_failed_backfills_tx(
         sqlx::query!(
             r#"
             UPDATE calendar_sync_outbox
-            SET published_at = NULL
+            SET published_at = NULL,
+                armed_at = now(),
+                routine = false
             WHERE backfill_job_id = $1
             "#,
             row.id,
