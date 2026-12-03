@@ -418,6 +418,14 @@ Keep `KnobEntityValue` an inline grid whose name column can shrink to 0: an
 inline flex row is as wide as its whole name, which pushed the card's edge aside:
 `bunx playwright test --config src/features/routines/browser-test/playwright.config.ts knob-overflow.browser.e2e.ts`.
 
+The desktop Artifacts page (the real `ArtifactGalleryView` over artifacts held
+in memory, card pictures drawn by `preview-stub.ts`) has a backend-free
+regression in dark and light: its lists are sidebar rows with counts, picking
+one names it in the header, the grid starts just under the header, and the
+loading skeleton lays out as the grid does; `ARTIFACTS_GALLERY_SCREENSHOT_DIR`
+saves screenshots:
+`bunx playwright test --config src/features/block-artifact/browser-test/playwright.config.ts`.
+
 The video review player (the real `VideoReview` over a bundled clip and
 comments kept in memory) has a backend-free desktop and phone regression:
 timeline marks, comments at the playhead and on the whole video, regions

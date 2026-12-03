@@ -880,7 +880,8 @@ The gallery is where a team finds artifacts to open and remix
   `GET /artifacts/gallery`, merged by document (`core/gallery.ts`). A person on
   no team has the page without the gallery tab. It is reached from the rail's
   Artifacts button above pinned artifacts and, on a phone, from the dock's
-  More drawer. Desktop shows cards, touch a list; each opens or remixes its
+  More drawer. Desktop shows the lists in a sidebar beside cards, touch tabs
+  over a list; each opens or remixes its
   artifact. The owner on a team lists one from the Team gallery card of its
   share dialog, which says what the team will see; every viewer finds Remix
   in its title menu.
