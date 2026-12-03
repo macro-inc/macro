@@ -1,7 +1,7 @@
 ## Development Commands
 
 - Use `bun` as the package manager and script runner (`bun run build`, `bunx tsc`).
-- `bun run test`: run tests 
+- `bun run test`: run tests. It gives every project a 15 s test timeout (`--testTimeout`, since projects don't inherit the root config's): a test that imports a module graph in its body loads it two to three times slower when the module cache is cold, which it is on CI after each lockfile change. Don't add per-test timeouts for slow imports; a `beforeAll` that imports a large graph sets its own hook timeout (the CLI can't), sized for a cold cache.
 - `bun run test` keeps a module cache in `.cache/vitest-modules` that keeps resolved import paths across a rename: delete that directory when tests fail with `Cannot find module` naming a file's old path.
 - `bun run check`: check generated entity catalogs, cache contracts, TypeScript, and Biome; `bun run check-entity-icons` runs the catalog guard and generator regression tests.
 - Forward `CacheHost.people` through the app's retiring host, resolving the current host on each call even for captured methods; retired reads return unsupported and context writes reject rather than acknowledge discarded publication.
@@ -278,17 +278,34 @@ and distinct icons, keyboard focus staying on a status as the tabs switch, and
 list/board switches:
 `bunx playwright test --config src/features/reviews-view/browser-test/playwright.config.ts`.
 
-The universal input's search (operators written into **Search for**, a person's
-name searched by name while an address still being typed holds the search,
+The universal input's search (operators written into **Search for**, an
+extracted person the directory can't match holding the search, through edits
+that leave it as written, while a typed name searches by name and an address
+still being typed holds it,
 typing in place, an edited **Search for** submitting
-at once with **Search Macro** or Cmd/Ctrl+Enter while extraction is slow) has a
+at once with **Search Macro** or Cmd/Ctrl+Enter while extraction is slow, and
+a result whose matches come back on two pages keeping one row with all of
+them, a short Command K keeping each highlighted **Search for** suggestion
+in view, and Cmd+K listing the search service's names while the cache doesn't
+answer, with the fixture's `stalled-cache`; `GLOBAL_SEARCH_SCREENSHOT_DIR`
+saves those cases' screenshots) has a
 backend-free regression:
 `bunx playwright test --config src/features/universal-input/browser-test/playwright.config.ts global-search.browser.e2e.ts --project chromium`.
+Phone Search's starter pills (the Type and From pills naming every value
+the search keeps, and their tap keeping them) and its full text keeping
+one row for a result whose matches come back on two pages are in the same
+suite's `mobile-input.browser.e2e.ts`, on phone and tablet;
+`MOBILE_SEARCH_SCREENSHOT_DIR` saves their screenshots.
 Command K's drafts (a search written in operators staying a search however
 long, a draft title without the editor's Markdown escapes, and a failed
 extraction leaving **Search for** with the typed words and searching them; the
 fixture's `extract-fail` stands in for the failure) are in the same suite's
 `command-drafts.browser.e2e.ts`.
+Command K's list (the top hit selected only when its name holds the typed
+words, `#name` finding channels, reopening on All, typing going on in the
+field after a category is clicked, the selected one too, arrow keys on a
+focused category keeping focus there, and Enter never adding a line) is in
+`command-list.browser.e2e.ts`.
 CI doesn't run that suite, so run all of it before merging a change to the
 universal input, Command K or the composers it hosts:
 `bunx playwright test --config src/features/universal-input/browser-test/playwright.config.ts --project chromium`
@@ -320,7 +337,10 @@ Directional split focus (`Shift+H/J/K/L`, `Shift+Arrow`) has a backend-free
 browser regression over the real split manager, `SplitLayout`, and hotkey
 engine, with stand-in panes: moving through two stacked splits beside three,
 returning to the split you came from, a list keeping `Shift+Up/Down` for its
-selection, and a grid marked `data-owns-arrow-keys` keeping `Shift+Arrow`:
+selection, a grid marked `data-owns-arrow-keys` keeping `Shift+Arrow`, and a
+click in another split on a row that opens in place, replacing the row,
+making that split active (the fixture mounts the app's focus listener, which
+the split focus tracker follows):
 `bunx playwright test --config src/components/app/split-layout/focus-browser-test/playwright.config.ts`.
 
 A control marked `data-owns-keyboard` takes every key: the hotkey engine runs
@@ -498,7 +518,11 @@ mount account profile-picture queries for them.
 A channel's request-to-join row keeps the height it mounted at through loading
 and every answer, on desktop and phone, and wraps from the requester name stored on
 the event (backend-free):
-`bunx playwright test --config src/features/channel/browser-test/playwright.config.ts`.
+`bunx playwright test --config src/features/channel/browser-test/playwright.config.ts access-request`.
+The same config's `document-images.browser.e2e.ts` holds a message's image
+documents (files agents attach as documents, which carry no size) in one gallery
+of fixed square tiles and checks the message keeps its height while each image
+loads, on desktop and phone.
 
 The desktop channel gutter's notification list (what was unread when the
 channel opened, each entry held until its check marks the stack done; docked
@@ -526,19 +550,20 @@ Discussion link scrolling has a backend-free browser regression:
 `bunx playwright test --config src/lib/core/messages/browser-test/playwright.config.ts`.
 
 Adding an agent teammate from Team → Members (its Invite Agent button,
-behind `enable-agent-teammates`; members see only Invite Human): the dialog waiting until the agent is
-online, the fixed Add agent label and live price beside Cancel with a long
-name, falling back to the row after five seconds, a declined card and a size
-with no room in place, its row's Setting up step and failed Retry, the ready and failed notifications (Message, Connect Claude plan for
-admins only, Retry), Connect Claude plan's one-screen sign-in with its
+behind `enable-agent-teammates`; members see only Invite Human): the agent
+creator (`features/agent-creator`) in place of Members, Name with its
+required name and initial, Confirm with one computer and model-usage
+pricing (no computer price, no card), Back keeping the name, a declined card
+and no room in place, then the new agent's DM with its setup panel and chip
+until it runs, and a failed setup with Retry; its row's ⋯ and removal, no toast for its setup notifications, Connect Claude plan's one-screen sign-in with its
 expired, rejected and unreachable states, its row's Claude sign-in and switch
-back to credits, the DM status banner, and its removal have a backend-free
+back to credits, and the DM status banner have a backend-free
 browser regression at desktop 1440 and phone 390 over a scripted auth
 service. `TEAM_AGENTS_SCREENSHOT_DIR` also copies its screenshots there. It launches Chromium with
 `--disable-web-security` because the scripted services answer for other origins:
 `bunx playwright test --config src/features/settings/browser-test/team-agents/playwright.config.ts`.
 
-Members rows (owners, admins, members and agents) share one shape at every width, like a Machines row: picture, name, email, one summary line (role · plan, plus **Pro at renewal** or **No CRM access** when they apply; an agent's status), and a ⋯ that holds everything the viewer can change in the order plan, role, CRM access (named `CRM access for <name>`), Remove. The ⋯ is a `Dropdown` on desktop and a `MobileDrawer` sheet on touch, switched in `TeamMembers.tsx`. A setting the viewer can't change stays in place, disabled, with its reason written under it; don't use `disabledReason` there, whose tooltip takes the Escape that should close the menu. Names and emails wrap on rows under 480px, as Machines' names do, breaking an address before its `@`. Person rows are keyed by `user_id` (`Key`), so a refetch keeps each row and an open ⋯; don't give `useTeamQuery` `reconcile`, which writes into TanStack's cached object and so into the remove mutation's rollback snapshot. The same suite checks the rows at 1440, 820 (touch), 390, 360 and 320px, and each ⋯ item for owner, admin, member and agent rows. CRM settings' **Who can use CRM** (`views/crm-member-access.tsx`, which CRM receives as `CrmContext.MemberAccess`) lists the same person rows with `TeamMemberRow` and a CRM access switch, sharing Members' roster helpers in `primitives/team-roster.ts`; keep the two lists on those helpers. The suite's `?crm` page checks a change there seen in the ⋯ and back, a failed save and its retry, admins, and that members and flag-off owners see no list.
+Members rows (owners, admins, members and agents) share one shape at every width, like a Machines row: picture, name, email, one summary line (role · plan, plus **Pro at renewal** or **No CRM access** when they apply; an agent's status), and a ⋯ that holds everything the viewer can change in the order plan, role, CRM access (named `CRM access for <name>`), Remove. The ⋯ is a `Dropdown` on desktop and a `MobileDrawer` sheet on touch, switched in `TeamMembers.tsx`. The person rows, their ⋯ and the Remove confirmation are `TeamMemberRoster` there, driven by props; Billing Lab's Team settings renders it over fixtures, so keep the page's queries and mutations out of it. A setting the viewer can't change stays in place, disabled, with its reason written under it; don't use `disabledReason` there, whose tooltip takes the Escape that should close the menu. Names and emails wrap on rows under 480px, as Machines' names do, breaking an address before its `@`. Person rows are keyed by `user_id` (`Key`), so a refetch keeps each row and an open ⋯; don't give `useTeamQuery` `reconcile`, which writes into TanStack's cached object and so into the remove mutation's rollback snapshot. The same suite checks the rows at 1440, 820 (touch), 390, 360 and 320px, and each ⋯ item for owner, admin, member and agent rows. CRM settings' **Who can use CRM** (`views/crm-member-access.tsx`, which CRM receives as `CrmContext.MemberAccess`) lists the same person rows with `TeamMemberRow` and a CRM access switch, sharing Members' roster helpers in `primitives/team-roster.ts`; keep the two lists on those helpers. The suite's `?crm` page checks a change there seen in the ⋯ and back, a failed save and its retry, admins, and that members and flag-off owners see no list.
 
 A task's phone Time sheet (the real `TaskTimeSheet` over entries held in
 memory) has a backend-free light/dark regression: every entry, one's own
@@ -574,6 +599,14 @@ tap highlight. `long-press-tap.browser.e2e.ts` long-presses a row of Mail's
 phone list (the real context menu and action drawer), dismisses the drawer and
 taps other rows, recording every press marker change: only the tapped row is
 ever pressed.
+`side-safe-area.browser.e2e.ts` frames a channel pane like the app with and
+without a right safe area (the folded iPhone Duo's clock column): the top fade
+continues across the column in the same colour, the jump-to-latest button sits
+one gutter in from the pane, and the channel scroll bar runs between the
+floating header and the bottom chrome. It also parks a hidden pane under the
+channel, as a stacked collection does, turns the phone over, and measures the
+pane while a swipe's transform still moves it: only the visible pane's fade
+continues, on the side the column moved to, where the pane rests.
 
 CRM creation has backend-free desktop/phone coverage for name-only companies,
 personal-email contacts, contacts added by name alone, explicit company selection,
@@ -648,14 +681,25 @@ container scan per node.
 Collaborative Markdown editing across several peers has a fast-check fuzzer and
 the fixed scenarios it found; see
 `src/lib/core/component/LexicalMarkdown/fuzz/README.md` before changing
-`CollabProvider`, caret mapping, or Loro undo.
+`CollabProvider`, caret mapping, or Loro undo. Its `focus.browser.e2e.ts`
+checks that focus never leaves another pane's field while collaborators edit a
+document holding every decorator type. Lexical is patched so an editor never
+writes its selection while focus is in another text field unless
+`editor.focus()` asks; the Markdown core suite's `focus-guard.browser.e2e.ts`
+covers that, and that toolbar buttons, menus, closing prompts and moving
+between the title and the body still move the caret.
 
 Event details placement has a backend-free browser regression: the desktop
 popover stays beside its event when join requests arrive after it opens, and
 slides into a short window; the phone drawer shows late requests. The same
 suite covers the Add guests and Forward invitation editors (the real
-`EventGuests` over a stand-in contact picker) on desktop and phone, and long
-guest addresses wrapping in both: `just test-calendar-details-browser`. CI runs
+`EventGuests` over a stand-in contact picker) on desktop and phone, long
+guest addresses wrapping in both, over a selectable week (`?grid`) a click on
+empty time closing an open editor, then the details, before the next click
+creates an event, and the phone hour gutter (`axis.html`, the real
+`MobileCalendarGridAxis` beside a Day, 3-day or Week grid at a fixed clock)
+hiding an hour label the current time would overlap:
+`just test-calendar-details-browser`. CI runs
 it when calendar details or `src/lib/queries/calendar` change. Its fixture
 aliases those query modules to `preview-adapters.tsx`, so a module export or
 callback argument the adapters lack leaves every page blank; mirror it there.
@@ -679,6 +723,17 @@ change, and a remounted row closes its open picker. Keep the picker's `overlap`:
 without it a picker with no room for all of it above or below its square runs
 off the window.
 
+A click on empty grid time that closes an open calendar menu only closes it,
+and the next click creates: a backend-free regression over a selectable week,
+with the real New menu (its trigger stubbed) and color picker, which are
+non-modal and fail without their guard, plus the month picker and a modal
+menu like Booking links:
+`bunx playwright test --config src/features/calendar/browser-test/playwright.config.ts menus.browser.e2e.ts`.
+The composer suite (`composer.browser.e2e.ts`, `?grid` puts the week beside
+the composer) checks the same for its date picker, start time list, time zone
+list and guest picker: the click closes the picker and leaves the draft's
+title, dates and times alone.
+
 A booking link's details step has a backend-free browser regression over the
 scheduling fixture (`/src/features/scheduling/browser-test/index.html`): a
 booking whose answer is lost shows Finishing your booking and resends the same
@@ -699,12 +754,6 @@ lining up with its icon, and `+N more` keeping a 44px tap target on touch:
 `bunx playwright test --config src/features/email-message/browser-test/playwright.config.ts`.
 Use `wrap-anywhere` alone on wrapping text: `break-words` is emitted later and
 overrides `[overflow-wrap:anywhere]`, which then no longer shrinks min-content.
-
-The desktop app's local runtime setup (find an agent, connect, create the
-agent, retry, open a session, and a computer whose daemon is paired to another
-Macro account, which setup refuses at once instead of retrying) has a
-backend-free browser regression over a scripted runtime:
-`bunx playwright test --config src/features/local-runtime/browser-test/playwright.config.ts`.
 
 Connect Cursor's API-key field (`SecretInput` from `@ui`, which every secret
 field uses) has a backend-free desktop/phone regression over a scripted auth
@@ -998,6 +1047,15 @@ Its `keyboard-done.browser.e2e.ts` presses `e` again and again on rows and on
 an unfolded notification, with and without a preview, and checks each press
 completes the next one and the arrows go on from it, not from the top.
 
+Its `clear-undo.browser.e2e.ts` (the harness's `?notices` mode) clears by kind
+from the list's header and checks that Undo on the notice, by mouse or from
+the keyboard, and Ctrl+Z give the list the keyboard back, while an undo from a
+control outside the list leaves the keyboard there.
+
+Its `notice-text.browser.e2e.ts` clicks, right-clicks and drags off the text
+of the mark-done notice (the harness's `?notices` mode) and checks the list
+keeps the keyboard and the notice still closes on time.
+
 Its `display-options.browser.e2e.ts` checks that desktop Notifications has
 All and Unread and Display options in place of a settings gear, that
 Condensed turns rows into Home's one-line rows and back, and that phones have
@@ -1007,6 +1065,14 @@ Its `stacks.browser.e2e.ts` runs the same view with a pointer: an open stack's
 row keeps its toggle in place as Hide (beside the Hide under its last
 notification), hovering a row swaps its time for Mark done without moving
 anything, and an open stack leaves the other rows undimmed, on phones too.
+
+Its `reaction-avatar.browser.e2e.ts` (the view's `?reaction` page) adds a
+reaction from someone new to a row already on screen, on desktop and phone:
+the row's avatar follows its newest reactor along with its name
+(`REACTION_AVATAR_SCREENSHOT_DIR` saves the screenshots). A sender's avatar
+stays mounted while its sender changes, so draw it from a keyed `<Match>` (or
+from props a component reads), never a non-keyed `<Match>` child, which runs
+once.
 
 Notification preview text is a picture of the message: every `StaticMarkdown`
 that renders it (inbox rows and stack items, `NotificationContent` under list
@@ -1079,8 +1145,26 @@ and labels use the identity read, and embedded lists take the view's source.
 Keep editable breadcrumb icons on that identity read, including owner metadata;
 never load project counts or task membership just to open the appearance editor.
 Project reads refresh only through the activity registry (pushes, websocket
-connects, the app's own project writes; `registerProjectRevalidation`); never
-add a timer or focus refetch to them.
+connects, the app's own project writes; `registerProjectRevalidation`), and only
+for activity naming a project they show; never add a timer or focus refetch to
+them. Identity chips read again only without a live cache, whose Soup patches
+keep them, or when a patch or the viewer's own access grant
+(`refreshInitiativeReaders`) names a project they show as missing or are still
+reading. Project lists
+(`ProjectSoup`) also read again for initiative Soup patches and for task
+patches in a loaded project (`initiative-list-revalidation.ts`), and without a
+live cache for every push. A project write names the projects it changed
+(`refreshProjectQueries(ids)`), `null` only when it cannot.
+The Activity feed puts the viewer's own pushed events (`ActivityUpdates`) on top
+without a read, until a page's worth waits there; the team feed reads again only for someone else's events, and
+the overview once per run of the viewer's own (`OVERVIEW_PUSH_THROTTLE_MS`).
+Only a reconnect or an invalidation that names no events reads all of them.
+A gateway reconnect (native mobile) cancels reads in flight, then invalidates
+only the TanStack roots in
+`GATEWAY_FED_QUERY_ROOTS` (`invalidate-on-reconnect.ts`); add the root of a
+query a new gateway frame feeds there, unless an Open handler reads it again.
+Web and desktop read only the active calls again then
+(`useRefreshActiveCallsOnReconnect`); calendar resyncs on its own.
 
 Resolve server date-group keys through the shared `DATE_GROUP_BUCKETS` metadata
 in `lib/queries/soup/grouped/api.ts` for labels and display order; cached Mail
@@ -1126,10 +1210,6 @@ Connect can close without reporting success (an OAuth provider severs its
 consent popup's opener) even though Pipedream created the account. Every close
 without success, on web and native, asks `POST /connectors/{key}/complete`
 once, which records the account if the flow made one.
-Desktop Home and Agents new-conversation and active-session composers show the shared **Run agents
-on this computer** invitation until this installation is paired or the current
-user dismisses it locally. Keep the invitation tied to bundled macrod support,
-not to account-wide paired machine count; a user can pair several computers.
 
 ### General
 
@@ -1164,9 +1244,21 @@ not to account-wide paired machine count; a user can pair several computers.
   write is pending and for 30 seconds after it commits: an inbox page read
   issued before the commit, or answered by a replica behind it, lands
   afterwards and would flash the rows back. A failed write, a thread the
-  server refused, Undo and Restore show the rows again at once. A replayed
+  server refused, Undo and Restore show the rows again at once. Undo also
+  predicts each thread back as it was: the Trash reads the fields its answer
+  replaces (`EmailTrashRestoreFields`) from the cache before it is sent,
+  and predicts them less what the Mail projection reads as a sort cleared (an
+  empty inbox time, a capsule without an outbound time), which would leave the
+  thread's Mail facts unknown so it lists only while a server page does
+  (giving up after 250 ms), and the restore sends them as its optimistic
+  answer. The restore waits only until the Trash is in the cache's queue
+  (`onEnqueued`), never for its answer; without the queue it waits for the
+  answer. A restore queued behind the Trash is reported done when admitted,
+  and one the server refuses later still raises "Failed to restore from
+  Trash" (`onRestoreRefused`). A thread the cache did not hold yet comes
+  back when the restore is answered. A replayed
   Trash's settlement says only that it committed, so the mailbox effects
-  exchange publishes which threads each Trash's answer accepted
+  exchange publishes which threads each Trash's or restore's answer accepted
   (`onEmailTrashAcknowledged`), live or replayed.
 
 Agent split headers show live viewers through `BlockLiveIndicators` with the
@@ -1304,7 +1396,7 @@ resolved session ID; keep the existing `AgentSessionProvider` subscription to
   platform, and keep the desktop and Android Enable actions on the native
   notification provider.
 - Share one notification mute menu across entity rows, detail headers, conversations, and sections; offer permanent mute, timed presets, and the existing custom-time picker, with icon-free mute and unmute actions, matching mobile drill-in choices, and no separate Snooze notifications row. Channels other than one-to-one DMs also get **Only @mentions** at the top of that menu (`mentionsOnly` on the menu props, from `makeMuteAction`); a mentions-only item is not muted (`isMutedItem` is false, `isMentionsOnlyItem` true), so give it the `@` indicator, never the muted bell. With `enable-channel-notification-settings`, Mute drops Only @mentions and covers section mute, and channels and sections get a **Notification settings** choice (`NotificationSettingsMenu`, `notificationSettingsMenuFor`, `sectionNotificationMenus`); resolve both through `createChannelNotificationSettings`, which mirrors ingress's `channel_delivery`, and show no row indicator for settings.
-- Keep toast behavior in `@core/component/Toast/Toast`: desktop notices stack, mobile transients replace, and persistent notices use their own regions. A process that moves through states (an email send) shows one toast and passes its id as `replace` to change it in place, never dismissing and reopening it. A toast changed in place keeps its place in the region, so a notice that other toasts may open in front of checks `toast.isNewest` first and otherwise opens fresh, as the shared mark-done notice does (`next-soup/actions/marked-done-notice.ts`: one notice for a run of dones, its Undo always the latest done's). Mobile notices omit the close icon and support swiping left or right. Follow the [toast presentation contract](../../.agents/rules/web/design-system.md) for shared surfaces, compact mobile notices, aligned content, and optional close controls.
+- Keep toast behavior in `@core/component/Toast/Toast`: desktop notices stack, mobile transients replace, and persistent notices use their own regions. A process that moves through states (an email send) shows one toast and passes its id as `replace` to change it in place, never dismissing and reopening it. A toast changed in place keeps its place in the region, so a notice that other toasts may open in front of checks `toast.isNewest` first and otherwise opens fresh, as the shared mark-done notice does (`next-soup/actions/marked-done-notice.ts`: one notice for a run of dones, its Undo always the latest done's). An action that hands the keyboard on itself sets `keepFocus`, so a click leaves the keyboard where it was instead of on a button that closes with its notice (the mark-done notice's Undo, which returns it as Cmd+Z does); a click on the × or Dismiss never takes it, and neither does a press on a notice's text, of any button, unless its content opts into text selection (`notice-press-focus.ts`), so the region's timers, which hold while a notice has the keyboard, run on. Mobile notices omit the close icon and support swiping left or right. Follow the [toast presentation contract](../../.agents/rules/web/design-system.md) for shared surfaces, compact mobile notices, aligned content, and optional close controls.
   Review current toast specimens under **Current app toasts** at `/app/component/ui?ui=toast`; keep the gallery's actions inert, regions isolated, and account details synthetic.
 - Keep signed-out Drive document routes on the shared detail viewer without
   mounting private list/sidebar sources; let document access checks decide visibility.
@@ -1456,8 +1548,8 @@ resolved session ID; keep the existing `AgentSessionProvider` subscription to
 - Use bounded contact windows and separate exact selection lookup; copy primitive inputs/cursors out of reactive query data and keep history at `gcTime: 0`. Pass resolved `UserIcon.name` to avoid redundant shared-name lookups. `/app/debug/data`, Calendar search, Drive creators and CRM Notes creators exercise this on desktop/phone: `bunx playwright test --config src/lib/core/internal/browser-test/playwright.config.ts`. DM-ranked pickers still need before-limit ranking/exclusions.
 - Recipient sources (`queries/contacts/recipient-window.ts`) keep their still-matching rows while the next read is pending, only rows read in the current cache generation (`readNow`). `RecipientSelector` reads each option's text, address and key when its sources change (`core/component/recipient-search.ts`), not on every ranking pass: groups can number in the thousands. The filter that hides automated addresses outside the contact window reads the typed text, so while the options include one it reads them again on each key.
 - A tab without a usable local cache lists server contact pages, which the server does not rank. On the first page of a typed search `readServerWindow` (`queries/contacts/directory.ts`) also reads who the text names: the server's named people (`readServerNames`: with `enable-named-contact-search` the whole directory's exact and word-start matches, ranked by list group then exact names, from `GraphqlUser.contactsNamedBy`; without it the exact matches of a scan that stops after 2,000 contacts, which a server older than the field still answers), plus the team roster or a whole typed address looked up by ID, and it classifies them and the page's own rows with the local ranking's exact and word-prefix rules (`namedBy`). One of those extra reads failing never fails the page, and one still unanswered two seconds in never holds it once its own rows have landed (`NAMED_READ_BUDGET_MS`): it lists without the people that read would have added, and still ranks everyone it has. `createContactDirectoryList` orders that page: direct-message partners, then teammates, then everyone else, exact before word-start matches, with the looser matches after them in the same groups; later pages are never reordered. Give every people list `teammates` (`useTeammateIds` in `queries/team/roster`, which observes the roster the app shell keeps loaded and never fetches it), and `directMessages` where the surface has them.
-- Cmd+K and mobile name search show **Searching…** under the listed rows (`isSearchingEntities`, through `createSteadyFlag`) while the cache has not answered the typed query, since contacts, sessions and commands list first; only a slow search says so. A replay of an answered window is not a pending search, and `isLoadingEntities` still means an empty list is loading. A search refused while the cache changes owner (`owner-handoff-blocked`) stays pending and `createProjectedList` replays it when `onCacheGenerationChanged` reports the replacement engine; nothing else would until the next cache write.
-- Cmd+K and mobile name search take task projects from the Quick Access `initiative` bucket (typed All queries and the Projects category), searched from the GraphQL cache like other entities. Don't give them a per-query server search: its rows drop out while each new query loads, so projects flash as you type.
+- Cmd+K and mobile name search show **Searching…** under the listed rows (`isSearchingEntities`, through `createSteadyFlag`) while the cache has not answered the typed query, since contacts, sessions and commands list first; only a slow search says so. Once the cache is late (`CACHE_SEARCH_BUDGET_MS`) or has failed, the notice ends when the search service has answered (`useCommandServiceSearch`). A replay of an answered window is not a pending search, and `isLoadingEntities` still means an empty list is loading. A search refused while the cache changes owner (`owner-handoff-blocked`) stays pending and `createProjectedList` replays it when `onCacheGenerationChanged` reports the replacement engine; nothing else would until the next cache write.
+- Cmd+K and mobile name search take task projects from the Quick Access `initiative` bucket (typed All queries and the Projects category), searched from the GraphQL cache like other entities. Don't give them their own per-query server search: its rows drop out while each new query loads, so projects flash as you type. Only a cache that is late or failing brings in `useCommandServiceSearch` (projects among its names), which keeps the previous answer's rows that still match the text while the next one loads.
 - Merge the channel directory's joined channels (`useChannelDirectory`) into Quick Access even with the GraphQL cache enabled; preserve newer viewed timestamps and apply the channel boost before the extra DM boost in shared command/mobile name ranking.
 - Compare every channel field when deciding whether a Quick Access channel item changed (`showsQuickAccessChannel`; its test fails on a field it does not compare); record complete, cached-recent, and merged channel counts plus the last index-build duration on cache-search traces.
 - Virtualize mobile name results like desktop Command Menu; local Quick Access sources are unbounded, and mounting them all stalls iOS keyboard focus during layout. Load additional search pages near the scroll end instead of reserving a paging bar.
@@ -1562,7 +1654,7 @@ resolved session ID; keep the existing `AgentSessionProvider` subscription to
 - Compose multiselect filters with `Dropdown.MultiSelectItem` and the shared
   searchable filters; follow [multiselect dropdowns](../../docs/agent-guide/ui-conventions.md#multiselect-dropdowns)
   for checkbox, row, Only, keyboard, and touch behavior.
-- Suggestions (the For you page and Home's Today strip and top priorities) live in `src/features/suggestions`; read its `AGENTS.md`. Gate every entry point with `useSuggestionsFlag` (`enable-suggestions`, desktop only).
+- Suggestions (the For you page) live in `src/features/suggestions`; read its `AGENTS.md`. Gate every entry point with `useSuggestionsFlag` (`enable-suggestions`, desktop only).
 - Keep added external chats (WhatsApp today) in External at `/external/chat/:chatId` with their own queries (`features/external-chat`); sharing controls viewing and the viewer's own provider membership controls sending. Never route them through channel context or services.
 - All API/network calls live in service-clients.
 - Preview Home project rows with the shared `ProjectDetail`; preserve its project
@@ -2198,7 +2290,10 @@ approximated views use a short **≈** suffix; never parse user-visible view nam
 to infer typed view state.
 Desktop shows every import run in the corner's import tray
 (`features/import-jobs`, in `ToastRegion`), independent of the import dialog
-and never on phones. Its backend-free check is
+and never on phones. A row's Dismiss and the system status banner's close
+button cancel only the focus move of their mouse press, as a notice's × does:
+the click still closes them, and the keyboard stays where it was instead of
+falling to the page as they unmount. The tray's backend-free check is
 `bunx playwright test --config src/features/import-jobs/browser-test/playwright.config.ts`.
 
 ### Agent backend hosting
@@ -2219,9 +2314,15 @@ instance proxy retains `/cognition`, `/scheduled-action`, and `/preview`.
 
 Channel videos, linked video previews, and Drive video/image/code/canvas/unknown previews share
 `createFileDownload` and `FileDownloadButton`. Keep menu and visible controls
-bound to the same controller. Call recording menus and the list-row Download
-(`makeDownloadAction`) use the same controller; the list action runs it under
-its own root, because choosing a context-menu item disposes the menu's owner.
+bound to the same controller. Call recording menus use the same controller. The list-row Download
+(`makeDownloadAction`) and email attachment chips run a one-off download
+through `startFileDownload`, under a root of its own, because choosing a
+context-menu item disposes the menu's owner; they show no progress, Cancel or
+Retry. When their Web Share file is ready only after the tap's activation
+expired, the ready notice carries Save file (or Share) itself and the root
+stays alive until that notice closes. Email attachments are signed on
+`email-attachments[-dev].macro.com`, so `emailAttachmentDownloadSource` reads
+them through `platformFetch` like other first-party presigned downloads.
 Download hands off directly to browser downloads
 or the native save picker. Show channel Download on hover or keyboard focus,
 always on touch, without a footer. Keep system Share inside the touch Download
@@ -2238,7 +2339,7 @@ Keep the expanded video first in the dialog's tab order so initial Space presses
 control native playback; restore focus to its opener on close.
 
 The backend-free browser regression downloads real fixture bytes from channel
-cards, the expanded viewer, and the shared Drive/standalone header on desktop,
+cards, the expanded viewer, an email attachment chip, and the shared Drive/standalone header on desktop,
 phone, and tablet, and checks Space playback on opening and reopening the viewer:
 `bunx playwright test --config src/lib/core/component/FileDownload/browser-test/playwright.config.ts`.
 See the [download walkthrough](../../docs/agent-guide/files.md#downloading-files).
@@ -2266,11 +2367,11 @@ Focused tests: `bun run test src/features/settings/computers`.
 
 Buy (one dialog with no steps: waiting until the computer is up, then its
 agent's Ready and Chat with it;
-a declined card and a size with no room in place) and the guided variant (the
+a declined card and no room in place) and the guided variant (the
 Buy computer → Configure agent → Bring your AI → Create agent dialog, opened
 with `?after=guided` in the fixture) have a backend-free browser regression that mounts the real section
 over the real computers client and answers `/auth/team/computers/*` from
-Playwright, covering the size skeleton, every step, each offers failure (422,
+Playwright, covering the offer skeleton, every step, each offer failure (422,
 403, 502, 503, dropped connection, timeout), and the two endings (Chat with <agent> into
 the agent's DM, Add another agent into the real create form with the computer
 chosen), and the setup notices (close
@@ -2309,7 +2410,7 @@ on mobile; retain power controls and polling while waiting.
 
 ### Creation choices and notifications
 
-- Reuse `CreateMenuItem` for explanatory New menu entries (`CreateMenuRadioItem` when a create dialog picks a type in a `Dropdown.RadioGroup`): original icons, a title, and muted wrapping descriptions, preserving the existing `ViewCreateButton` trigger and each action's feature gates.
+- Reuse `CreateMenuItem` for explanatory New menu entries (`CreateMenuRadioItem` when a create dialog picks a type in a `Dropdown.RadioGroup`): original icons, a title, and muted wrapping descriptions, preserving the existing `ViewCreateButton` trigger and each action's feature gates. Drive's New menu passes `singleLine` in a wider menu so each choice stays on one line.
 - Keep transient toasts in their bounded stack and persistent prompts/reminders in separate regions; preserve keyboard dismissal, full mobile descriptions, and remaining-time pause on hover/focus. Mobile toasts dismiss by swiping left or right and have no corner close button. Phone prompts stay in their own stack under the modal layer, never on `z-toast-region`, and never hide with a document-wide `:has()` (#8840).
 - Notification sounds are off by default and saved per user per device; map each new notification event in `features/notification-sounds/core/categories.ts` and keep system alerts silent when Macro plays its own sound. Unlock audio only while sounds are wanted (notification sounds on, or a browser call running with Call sounds on) and let it suspend while the page is hidden (`createSoundUnlock`); never resume an `AudioContext` on every tap. Quiet hours on the same page silence those sounds and skip desktop alerts on a per-device weekly schedule; incoming calls still ring. See the [notification sounds walkthrough](../../docs/agent-guide/notifications.md#notification-sounds).
 - Keep browser-call join/leave cues on explicit visit announcements, never RTC roster diffs; recovery must stay silent. Deduplicate visits and coalesce cue bursts within 1.5 seconds without queueing suppressed cues. Their fixed two-note chimes use a default-on Call sounds toggle and share notification volume and quiet hours, not the default-off notification switch. Preserve incoming ring deadlines on duplicate starts, latch cross-tab silence on expiry or terminal resolutions, and reject late resolved-call alerts and ended-call cache writes. See [call sounds](../../docs/agent-guide/calls.md#join-and-leave-sounds).

@@ -972,6 +972,11 @@ impl BootStubEnv {
             super::agent_mailbox_fake_vendor::API_KEY_VAR.into(),
             super::agent_mailbox_fake_vendor::FAKE_API_KEY.into(),
         );
+        // ...and the secret its webhook deliveries are signed with, the fake's.
+        env.insert(
+            super::agent_mailbox_fake_vendor::WEBHOOK_SECRET_VAR.into(),
+            super::agent_mailbox_fake_vendor::FAKE_WEBHOOK_SECRET.into(),
+        );
         env.insert("MACROD_TELEMETRY_SIGNING_KEY".into(), String::new());
         env.insert("MACROD_TELEMETRY_SIGNING_KEY_ID".into(), String::new());
         env.insert("CEREBRAS_API_KEY".into(), "local-cerebras-key".into());

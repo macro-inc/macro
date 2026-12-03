@@ -26,6 +26,18 @@ export type AgentMailSendOptions = {
 /** The UUID namespace agent mailbox send keys are derived in. */
 const SEND_KEY_NAMESPACE = '5b0f2d6e-8c1a-5e4f-9a7b-3d2c1e0f4a6b';
 
+/** Mail that woke, or will wake, the agent. */
+export type AgentMailArrival = {
+  /** The arrival's id: pass it as `after` to read the ones after it. */
+  eventId: string;
+  /** The message; its content is untrusted mail. */
+  message: AgentMailMessage;
+  /** When the mailbox received it. */
+  receivedAt: Date;
+  /** The provider's prompt-injection verdict. */
+  injectionRisk: 'none' | 'low' | 'medium' | 'high';
+};
+
 /** One page of the agent's messages, newest first. */
 export type AgentMailPage = {
   /** The messages on this page. */
@@ -57,6 +69,29 @@ export class AgentMailboxNamespace {
    */
   async get(): Promise<AgentMailboxResponse> {
     return unwrap(await this.client.email.getAgentMailbox());
+  }
+
+  /**
+   * Mail that woke the agent, or will, recorded after the arrival whose
+   * `eventId` is `after` (from the start of what Macro keeps when absent),
+   * oldest first, at most 50. An agent catches up on these after its event
+   * stream was down; each is the same arrival a `mail.received` event names.
+   * Automated and high-risk mail that never wakes the agent is left out.
+   *
+   * @readonly
+   */
+  async arrivals(options?: { after?: string }): Promise<AgentMailArrival[]> {
+    const page = unwrap(
+      await this.client.email.listAgentMailboxArrivals({
+        query: { after: options?.after },
+      }),
+    );
+    return page.arrivals.map((arrival) => ({
+      eventId: arrival.eventId,
+      message: AgentMailMessage.byId(this.client, arrival.messageId),
+      receivedAt: new Date(arrival.receivedAt),
+      injectionRisk: arrival.injectionRisk,
+    }));
   }
 
   /**

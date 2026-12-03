@@ -16,7 +16,7 @@ describe('readPurchaseRefusal', () => {
     ).toEqual({ code: 'PAYMENT_DECLINED', message: 'Declined' });
     expect(
       await readPurchaseRefusal(
-        respond(409, { message: 'No room', code: 'no_room', size: 'xl' })
+        respond(409, { message: 'No room', code: 'no_room' })
       )
     ).toEqual({ code: 'NO_ROOM', message: 'No room' });
     expect(

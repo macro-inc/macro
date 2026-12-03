@@ -2,6 +2,7 @@
 
 mod git_slots;
 pub mod jobs;
+pub mod migrations;
 pub mod models;
 pub mod ports;
 pub mod service;

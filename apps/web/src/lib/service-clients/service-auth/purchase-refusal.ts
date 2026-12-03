@@ -5,7 +5,7 @@ import { PurchaseRefusalCode } from './generated/schemas/purchaseRefusalCode';
 /**
  * The purchase refusals `/team/computers` and `/team_agents` share, as the
  * client's error codes: a trialing team, a declined card (nothing was
- * bought), no room for the size (checked before any charge), and the same
+ * bought), no room for the computer (checked before any charge), and the same
  * purchase key still in flight.
  */
 export type PurchaseRefusalErrorCode =

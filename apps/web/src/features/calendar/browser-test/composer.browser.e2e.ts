@@ -3,6 +3,7 @@ import {
   answerCalendar,
   designReview,
   outlookCalendar,
+  planning,
   weeklyReview,
 } from './calendar-routes';
 import { openFixture } from './serve-from-node';
@@ -318,4 +319,103 @@ test.describe('a calendar set to the 24-hour clock', () => {
       await capture(page, 'phone-24-hour');
     });
   });
+});
+
+/** A point on empty Saturday time that no popover covers. */
+async function emptyTime(page: Page) {
+  const point = await page.evaluate(() => {
+    const column = document
+      .querySelector('.fc-timegrid-col[data-date="2030-01-05"]')
+      ?.getBoundingClientRect();
+    if (!column) return null;
+    const x = column.x + column.width / 2;
+    for (const lane of document.querySelectorAll('.fc-timegrid-slot-lane')) {
+      const rect = lane.getBoundingClientRect();
+      const y = rect.y + rect.height / 2;
+      if (y < innerHeight * 0.4 || y > innerHeight * 0.9) continue;
+      const hit = document.elementFromPoint(x, y);
+      if (hit?.closest('.fc') && !hit.closest('[role="dialog"]'))
+        return { x, y };
+    }
+    return null;
+  });
+  if (!point) throw new Error('Expected empty grid time beside the composer');
+  return point;
+}
+
+/** The draft's dates and times as the composer's open date fields show them. */
+const whenOf = (composer: Locator) =>
+  composer.evaluate((root) =>
+    [
+      ...root.querySelectorAll<HTMLElement>(
+        '[data-composer-date], [aria-label="event start time"], [aria-label="event end time"]'
+      ),
+    ].map((field) =>
+      field instanceof HTMLInputElement ? field.value : field.textContent
+    )
+  );
+
+test.describe('a click on empty grid time with a composer menu open', () => {
+  const MENUS = [
+    {
+      name: 'the date picker',
+      popup: (page: Page) =>
+        page.getByRole('dialog', { name: 'Choose date range' }),
+      open: (composer: Locator) =>
+        composer.getByRole('button', { name: 'Edit Event start date' }).click(),
+    },
+    {
+      name: 'the start time list',
+      popup: (page: Page) => page.getByRole('listbox'),
+      open: (composer: Locator) =>
+        composer.getByRole('combobox', { name: 'event start time' }).click(),
+    },
+    {
+      name: 'the time zone list',
+      popup: (page: Page) => page.getByRole('listbox'),
+      open: (composer: Locator) =>
+        composer.getByRole('button', { name: 'Time zone' }).click(),
+    },
+    {
+      name: 'the guest picker',
+      popup: (page: Page) => page.getByRole('dialog', { name: 'Guests' }),
+      open: async (composer: Locator) => {
+        await composer.getByRole('button', { name: /Add guests/ }).click();
+        await composer
+          .getByRole('button', { name: 'Guests', exact: true })
+          .click();
+      },
+    },
+  ];
+
+  for (const menu of MENUS) {
+    test(`closes ${menu.name} and leaves the draft's dates alone`, async ({
+      page,
+    }) => {
+      await answerCalendar(page, { events: [planning()] });
+      await openFixture(page, '/composer.html?grid');
+      await page.getByRole('button', { name: 'Planning' }).click();
+      const composer = page.getByRole('region', { name: 'Event composer' });
+      await expect(composer.getByLabel('Title')).toHaveValue('Planning');
+      await composer.getByRole('button', { name: /^Thu, Jan 3, / }).click();
+      const when = await whenOf(composer);
+      expect(when.length).toBeGreaterThan(0);
+      await menu.open(composer);
+      const popup = menu.popup(page);
+      await expect(popup).toBeVisible();
+      const created = page
+        .getByRole('list', { name: 'New events' })
+        .getByRole('listitem');
+      const slot = await emptyTime(page);
+
+      await page.mouse.click(slot.x, slot.y);
+      await expect(popup).toBeHidden();
+      await expect(composer.getByLabel('Title')).toHaveValue('Planning');
+      expect(await whenOf(composer)).toEqual(when);
+      await expect(created).toHaveCount(0);
+
+      await page.mouse.click(slot.x, slot.y);
+      await expect(created).toHaveCount(1);
+    });
+  }
 });

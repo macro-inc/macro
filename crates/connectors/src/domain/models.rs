@@ -152,12 +152,24 @@ pub enum Status {
 pub struct Surfaces {
     mcp: bool,
     api: bool,
+    api_names_account: bool,
 }
 
 impl Surfaces {
-    /// Surfaces with MCP and API access as given.
+    /// Surfaces with MCP and API access as given, the API naming no account.
     pub(crate) const fn new(mcp: bool, api: bool) -> Self {
-        Self { mcp, api }
+        Self {
+            mcp,
+            api,
+            api_names_account: false,
+        }
+    }
+
+    /// The same surfaces, their API connection naming the vendor account it
+    /// reads when `names` (Pipedream's does; Macro Connect's does not).
+    pub(crate) const fn naming_account(mut self, names: bool) -> Self {
+        self.api_names_account = self.api && names;
+        self
     }
 
     /// Whether it provides MCP tools.
@@ -168,6 +180,13 @@ impl Surfaces {
     /// Whether it provides the app's REST API.
     pub fn api(&self) -> bool {
         self.api
+    }
+
+    /// Whether its REST API names the vendor account it reads, so a caller
+    /// can tell later that the user switched accounts
+    /// ([`ApiHandle::uses_same_credential`]).
+    pub fn api_names_account(&self) -> bool {
+        self.api_names_account
     }
 }
 
@@ -368,6 +387,13 @@ impl ApiHandle {
     /// The app whose API it calls.
     pub fn app(&self) -> &ConnectorId {
         &self.app
+    }
+
+    /// Whether the source names the vendor credential, so a later resolution
+    /// can be compared with [`Self::uses_same_credential`]. Macro Connect does
+    /// not: two resolutions of one Connect grant never compare equal.
+    pub fn has_credential_identity(&self) -> bool {
+        self.connection.credential_identity().is_some()
     }
 
     /// Whether both resolutions identify the same vendor credential.
@@ -674,17 +700,62 @@ pub struct ApiResponse {
 
 impl ApiResponse {
     /// How long the app asked callers to wait, from a `Retry-After` header
-    /// in seconds.
+    /// in seconds or as an HTTP date (RFC 9110 §10.2.3); a date already past
+    /// is no wait.
     pub fn retry_after(&self) -> Option<std::time::Duration> {
-        self.headers
+        self.retry_after_from(std::time::SystemTime::now())
+    }
+
+    fn retry_after_from(&self, now: std::time::SystemTime) -> Option<std::time::Duration> {
+        let value = self
+            .headers
             .get(http::header::RETRY_AFTER)?
             .to_str()
             .ok()?
-            .trim()
-            .parse()
-            .ok()
-            .map(std::time::Duration::from_secs)
+            .trim();
+        if let Ok(seconds) = value.parse() {
+            return Some(std::time::Duration::from_secs(seconds));
+        }
+        // Any HTTP-date form RFC 9110 has recipients accept.
+        let at = httpdate::parse_http_date(value).ok()?;
+        Some(at.duration_since(now).unwrap_or_default())
     }
+}
+
+/// The email domain of an agent teammate's account
+/// (`team_agents::domain::models::AGENT_EMAIL_DOMAIN`).
+const AGENT_EMAIL_DOMAIN: &str = "agents.macro.invalid";
+
+/// An agent teammate's account: the only kind whose connections are all
+/// removed at once, when the teammate is removed. A person's account is never
+/// one, so a person's connections are only removed one at a time.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AgentAccount(MacroUserIdStr<'static>);
+
+impl AgentAccount {
+    /// `user`, when it is an agent teammate's account.
+    pub fn new(user: MacroUserIdStr<'static>) -> Option<Self> {
+        let (_, domain) = user.as_ref().rsplit_once('@')?;
+        domain
+            .eq_ignore_ascii_case(AGENT_EMAIL_DOMAIN)
+            .then_some(Self(user))
+    }
+
+    /// The account's user id.
+    pub fn user(&self) -> &MacroUserIdStr<'static> {
+        &self.0
+    }
+}
+
+/// What removing every connection of an agent account did. Both halves can
+/// be set: the connections that went are reported even when another stayed.
+#[derive(Debug)]
+pub struct ClosedConnections {
+    /// The connections removed.
+    pub removed: Vec<ConnectorKey>,
+    /// The first failure that left a connection in place; calling again
+    /// removes what is left.
+    pub failure: Option<ConnectorsError>,
 }
 
 /// Why a connectors service call failed.

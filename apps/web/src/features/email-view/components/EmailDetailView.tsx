@@ -38,7 +38,12 @@ export function EmailDetailView(props: {
   targetMessageId?: string;
   targetRequest?: string;
 }) {
-  const { closeThread, selectedThread } = useEmailView();
+  const {
+    closeThread,
+    selectedThread,
+    threadFocusRequest,
+    requestThreadFocus,
+  } = useEmailView();
   const panel = useSplitPanelOrThrow();
   // In the reading pane the thread keeps its keys in the reader's scope, and
   // Escape hands the keyboard back to the list instead of closing it.
@@ -112,8 +117,8 @@ export function EmailDetailView(props: {
     enabled: () => canAutofocus && panel.isPanelActive() && !isTouchDevice(),
   });
   createEffect(() => {
-    if (!pane || pane.focusRequest() !== props.thread.id) return;
-    pane.clearFocusRequest();
+    if (threadFocusRequest() !== props.thread.id) return;
+    requestThreadFocus(undefined);
     focusContainer();
   });
   const listNavigation = useEmailDetailListNavigation(threadId);

@@ -71,6 +71,9 @@ pub(super) struct Writer {
     pub(super) notify_on_document: Option<(Uuid, Arc<Notify>)>,
     pub(super) folder_pool: Option<PgPool>,
     pub(super) tracker_task_sharing: Mutex<Vec<bool>>,
+    /// Runs on every lifecycle read of an imported target, as a change
+    /// landing while planning awaits that read.
+    pub(super) on_target_read: Option<Arc<dyn Fn() + Send + Sync>>,
 }
 
 impl crate::domain::ports::ImportedTargetReader for Writer {
@@ -78,6 +81,9 @@ impl crate::domain::ports::ImportedTargetReader for Writer {
         &self,
         target: crate::domain::ports::ImportedTarget,
     ) -> anyhow::Result<bool> {
+        if let Some(on_read) = &self.on_target_read {
+            on_read();
+        }
         if let crate::domain::ports::ImportedTarget::Document(id) = target
             && self
                 .documents

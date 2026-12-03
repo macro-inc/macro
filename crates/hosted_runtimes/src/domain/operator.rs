@@ -32,7 +32,7 @@ mod runtime_update;
 #[cfg(test)]
 mod test;
 
-pub use relief::{DispatchWake, Wake};
+pub use relief::{AgentWake, DispatchWake, Wake};
 
 /// A fleet effect is retried this many times before the computer fails.
 pub const MAX_EFFECT_ATTEMPTS: u32 = 5;

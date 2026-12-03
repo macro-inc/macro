@@ -89,7 +89,7 @@ export async function draftStorage(page: Page): Promise<DraftStorage> {
       if (
         mode === 'hold-reads' &&
         !writing &&
-        document.body.innerText.includes('Loading draft…')
+        document.querySelector('[role="status"][aria-label="Loading draft"]')
       ) {
         // A transaction stays open, its result unsettled, while it has
         // requests to answer.

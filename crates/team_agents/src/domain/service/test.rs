@@ -9,8 +9,8 @@ use rootcause::Report;
 
 use super::*;
 use crate::domain::models::{
-    AgentApiKey, AgentReady, AgentRepo, ComputerDetails, ComputerSize, ComputerState,
-    MAX_NAME_CHARS, RepoToken, VoiceModel,
+    AgentApiKey, AgentReady, AgentRepo, ComputerDetails, ComputerState, MAX_NAME_CHARS, RepoToken,
+    VoiceModel,
 };
 
 mod finish_removal;
@@ -34,7 +34,6 @@ fn request() -> CreateTeamAgent {
         name: "  Sam Rivera ".to_owned(),
         job_description: "Runs vendor relations.".to_owned(),
         personality: "Dry, direct, kind.".to_owned(),
-        size: ComputerSize::Standard,
         avatar_url: None,
         voice: None,
     }
@@ -98,6 +97,7 @@ impl TeamAgentRepository for FakeRepository {
                 persona_seed: account.persona_seed.clone(),
                 created_at: chrono::DateTime::UNIX_EPOCH,
                 first_online_at: None,
+                activity: None,
             },
             account.purchase_key.clone(),
         ));
@@ -251,6 +251,21 @@ impl AgentRepos for FakeRepos {
         })
     }
 
+    async fn seed(
+        &self,
+        _: &MacroUserIdStr<'_>,
+        _: Uuid,
+        seed: &PersonaSeed,
+    ) -> Result<(), TeamAgentError> {
+        self.0.record(format!("repo.seed {}", seed.name));
+        if seed.name == LOST_REPO_ANSWER {
+            return Err(TeamAgentError::RepoUnavailable(
+                rootcause::Report::new(std::io::Error::other("answer lost")).into_dynamic(),
+            ));
+        }
+        Ok(())
+    }
+
     async fn delete(&self, _: &MacroUserIdStr<'_>) -> Result<(), TeamAgentError> {
         self.0.record("repo.delete");
         Ok(())
@@ -291,6 +306,10 @@ struct FakeComputers {
     bought_before_online_reports: bool,
     /// The computers rollout doesn't include the buyer.
     rollout_off: bool,
+    /// Reads of the computer's state after which it reads as released (a
+    /// declined charge); `None` never.
+    released_after_reads: Option<usize>,
+    state_reads: Arc<std::sync::atomic::AtomicUsize>,
     /// (purchase key, computer, agent) links made by purchases.
     links: Arc<Mutex<Vec<(PurchaseKey, ComputerId, MacroUserIdStr<'static>)>>>,
     /// Released: its state answers released from then on.
@@ -306,7 +325,7 @@ impl Computers for FakeComputers {
         ));
         if self.refuse_purchase {
             return Err(TeamAgentError::ComputerUnavailable(
-                "this computer size is sold out".to_owned(),
+                "computers are sold out".to_owned(),
             ));
         }
         let mut links = self.links.lock().unwrap();
@@ -361,7 +380,12 @@ impl Computers for FakeComputers {
     }
 
     async fn state(&self, _: Uuid, _: ComputerId) -> Result<ComputerState, TeamAgentError> {
-        if self.released.load(Ordering::SeqCst) {
+        let reads = self.state_reads.fetch_add(1, Ordering::SeqCst);
+        if self.released.load(Ordering::SeqCst)
+            || self
+                .released_after_reads
+                .is_some_and(|after| reads >= after)
+        {
             return Ok(ComputerState::Released);
         }
         Ok(if self.bought_before_online_reports {
@@ -527,7 +551,7 @@ fn service_with_flags(flag: bool, computers: FakeComputers) -> (Service, Journal
 }
 
 #[tokio::test]
-async fn inviting_an_agent_creates_its_account_seat_repo_and_computer_in_order() {
+async fn inviting_an_agent_creates_its_account_then_its_repo_beside_its_seat_and_computer() {
     let (service, journal) = service(true, FakeComputers::default());
 
     let agent = service
@@ -543,12 +567,15 @@ async fn inviting_an_agent_creates_its_account_seat_repo_and_computer_in_order()
     let entries = journal.entries();
     assert_eq!(entries.len(), 4);
     assert!(entries[0].starts_with("account.create sam-rivera-"));
-    assert_eq!(entries[1], "team.add");
-    assert_eq!(entries[2], "repo.create Sam Rivera");
-    assert_eq!(
-        entries[3],
-        "computer.purchase Sam Rivera by macro|admin@example.com"
+    // The repo is seeded beside the join and the purchase, which stay in
+    // that order.
+    let position = |entry: &str| entries.iter().position(|made| made == entry);
+    assert!(position("repo.seed Sam Rivera").is_some(), "{entries:?}");
+    assert!(
+        position("team.add") < position("computer.purchase Sam Rivera by macro|admin@example.com"),
+        "{entries:?}"
     );
+    assert!(position("team.add").is_some(), "{entries:?}");
 }
 
 #[tokio::test]
@@ -575,7 +602,7 @@ async fn a_retried_invite_returns_the_first_agent_without_a_second_account() {
     };
     assert_eq!(made("account.create"), 1);
     assert_eq!(made("team.add"), 1);
-    assert_eq!(made("repo.create"), 1);
+    assert_eq!(made("repo.seed"), 1);
     assert_eq!(made("computer.purchase"), 1);
 }
 
@@ -598,6 +625,7 @@ async fn a_repeated_invite_before_the_first_bought_its_computer_is_refused_and_c
             },
             created_at: chrono::DateTime::UNIX_EPOCH,
             first_online_at: None,
+            activity: None,
         },
         PurchaseKey::try_new("invite-1".to_owned()).unwrap(),
     ));
@@ -640,6 +668,10 @@ async fn a_refused_purchase_takes_back_the_repo_seat_and_account() {
         entries[3..],
         [
             "computer.purchase Sam Rivera by macro|admin@example.com".to_owned(),
+            // Its computer may have been handed the agent before the charge
+            // failed: its key and mailbox go first.
+            "api_key.revoke_all".to_owned(),
+            "mailbox.release".to_owned(),
             "repo.delete".to_owned(),
             "team.undo".to_owned(),
             "account.delete".to_owned(),
@@ -648,11 +680,13 @@ async fn a_refused_purchase_takes_back_the_repo_seat_and_account() {
     assert!(service.repository.agents.lock().unwrap().is_empty());
 }
 
+/// The repo made beside the invite is only a head start: enrollment
+/// creates it when it is missing, so a failed create doesn't fail the invite.
 #[tokio::test]
-async fn a_repo_create_whose_answer_is_lost_is_still_undone() {
+async fn an_invite_whose_repo_create_fails_still_buys_the_computer() {
     let (service, journal) = service(true, FakeComputers::default());
 
-    let result = service
+    let agent = service
         .create(
             receipt(),
             CreateTeamAgent {
@@ -660,17 +694,17 @@ async fn a_repo_create_whose_answer_is_lost_is_still_undone() {
                 ..request()
             },
         )
-        .await;
+        .await
+        .expect("the invite succeeds");
 
-    assert!(matches!(result, Err(TeamAgentError::RepoUnavailable(_))));
+    assert_eq!(agent.computer_id, Some(ComputerId::new_from_uuid(COMPUTER)));
     let entries = journal.entries();
     assert_eq!(
-        entries[entries.len() - 4..],
+        entries[1..],
         [
-            format!("repo.create {LOST_REPO_ANSWER}"),
-            "repo.delete".to_owned(),
-            "team.undo".to_owned(),
-            "account.delete".to_owned(),
+            format!("repo.seed {LOST_REPO_ANSWER}"),
+            "team.add".to_owned(),
+            format!("computer.purchase {LOST_REPO_ANSWER} by macro|admin@example.com"),
         ]
     );
 }
@@ -862,6 +896,21 @@ async fn an_agent_whose_computer_waits_on_nothing_runs_once_the_computer_is_up()
     let listed = service.list(receipt()).await.unwrap();
 
     assert_eq!(listed.agents[0].status, TeamAgentStatus::Running);
+}
+
+#[tokio::test]
+async fn an_agent_whose_creator_lost_the_rollout_is_not_reported_online() {
+    let (service, journal, flags) = service_with_flags(true, FakeComputers::default());
+    let created = service.create(receipt(), request()).await.unwrap();
+    flags.set(false);
+
+    let reported = service.agent_online(agent_receipt(&created.user_id)).await;
+
+    assert!(matches!(reported, Err(TeamAgentError::NotEnabled)));
+    assert!(service.notices.0.lock().unwrap().is_empty());
+    let entries = journal.entries();
+    assert!(!entries.contains(&"computer.agent_online".to_owned()));
+    assert!(!entries.contains(&"agent.mark_online".to_owned()));
 }
 
 #[tokio::test]
@@ -1197,6 +1246,65 @@ async fn an_agents_computer_enrolls_with_fresh_credentials_and_its_addresses() {
 }
 
 #[tokio::test]
+async fn a_computer_released_by_a_declined_charge_enrolls_without_the_agent() {
+    let (service, journal) = service(
+        true,
+        FakeComputers {
+            released_after_reads: Some(0),
+            ..FakeComputers::default()
+        },
+    );
+    service.create(receipt(), request()).await.unwrap();
+    let before = journal.entries().len();
+
+    let enrollment = service
+        .issue_enrollment(
+            ComputerId::new_from_uuid(COMPUTER),
+            EnrollmentGeneration::new(1),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(enrollment, None);
+    assert_eq!(journal.entries().len(), before, "nothing minted");
+}
+
+#[tokio::test]
+async fn credentials_issued_as_a_declined_charge_releases_the_computer_are_revoked() {
+    let (service, journal) = service(
+        true,
+        FakeComputers {
+            // Live when issuance starts, released once the key exists.
+            released_after_reads: Some(1),
+            ..FakeComputers::default()
+        },
+    );
+    service.create(receipt(), request()).await.unwrap();
+    let before = journal.entries().len();
+
+    let enrollment = service
+        .issue_enrollment(
+            ComputerId::new_from_uuid(COMPUTER),
+            EnrollmentGeneration::new(1),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(enrollment, None);
+    assert_eq!(
+        journal.entries()[before..],
+        [
+            "api_key.mint".to_owned(),
+            "repo.create Sam Rivera".to_owned(),
+            "api_key.revoke_all".to_owned(),
+            // A fresh token nobody gets voids the one just issued; the
+            // repository itself stays.
+            "repo.create Sam Rivera".to_owned(),
+        ]
+    );
+}
+
+#[tokio::test]
 async fn with_the_rollout_off_for_its_creator_an_agents_computer_enrolls_without_its_credentials() {
     let (service, journal, flags) = service_with_flags(true, FakeComputers::default());
     service.create(receipt(), request()).await.unwrap();
@@ -1296,6 +1404,7 @@ fn agent_without_a_computer(created_at: chrono::DateTime<chrono::Utc>) -> TeamAg
         },
         created_at,
         first_online_at: None,
+        activity: None,
     }
 }
 

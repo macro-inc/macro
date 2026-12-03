@@ -333,6 +333,7 @@ const paths = callsPaths({
     run: (owner) => `/s/run/${owner}`,
     log: (owner) => `/s/log/${owner}`,
     jobs: '/s/jobs',
+    jobFiles: '/.jobs',
   },
   join: (...parts) => parts.join('/'),
 });

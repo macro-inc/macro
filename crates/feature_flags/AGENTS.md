@@ -31,7 +31,8 @@ for authenticated Macro users or explicit global service contexts; one load retu
   `disable-soup-sync-stream`; a failed read keeps streams on),
   `hosted_runtimes` (`ComputerRollout`, `enable-macro-computers`; failures and
   missing flags disable new surfaces), `team_agents`, `agent_credentials` (agent
-  accounts follow their creator's `enable-agent-teammates`), `email_focus_worker` (`enable-email-focus`, evaluated locally), and the `ai_tools`, `agent_harness`,
+  accounts follow their creator's `enable-agent-teammates`, read by the agent
+  mailbox in `email_service` and the agent vault in `passwords` too), `email_focus_worker` (`enable-email-focus`, evaluated locally), and the `ai_tools`, `agent_harness`,
   `agent_inmem`, `call`, `memory` (`disable-memory-refresh`; a failed read keeps
   refresh running), and `scheduled_action` crates. Each composition root
   wires the PostHog adapter with its config's `environment`.

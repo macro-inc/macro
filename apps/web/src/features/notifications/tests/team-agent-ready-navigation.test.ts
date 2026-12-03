@@ -20,6 +20,12 @@ import type { UnifiedNotification } from '../types';
 
 const mocks = vi.hoisted(() => ({
   getOrCreate: vi.fn(),
+  requestComputerSetup: vi.fn(),
+  agentTeammates: true,
+}));
+
+vi.mock('@app/features/settings/computers/primitives/setup-request', () => ({
+  requestComputerSetup: mocks.requestComputerSetup,
 }));
 
 vi.mock('@app/features/calendar-view/calendar-range', () => ({
@@ -41,7 +47,8 @@ vi.mock('@core/constant/allBlocks', () => ({
 }));
 vi.mock('@core/constant/featureFlags', async (importOriginal) => ({
   ...(await importOriginal<object>()),
-  isFeatureEnabled: () => true,
+  isFeatureEnabled: (flag: { key?: string }) =>
+    flag.key !== 'enable-agent-teammates' || mocks.agentTeammates,
   USE_MACRO_PR_SUMMARY_BLOCK: true,
 }));
 vi.mock('@core/mobile/isTouchDevice', () => ({ isTouchDevice: () => false }));
@@ -88,6 +95,8 @@ const notification = {
 
 beforeEach(() => {
   mocks.getOrCreate.mockReset();
+  mocks.requestComputerSetup.mockReset();
+  mocks.agentTeammates = true;
 });
 
 it("opens a ready agent teammate's real DM, where its greeting lands", async () => {
@@ -104,4 +113,19 @@ it("opens a ready agent teammate's real DM, where its greeting lands", async () 
   expect(mocks.getOrCreate).toHaveBeenCalledWith({
     recipient_id: 'macro|ada@agents.macro.invalid',
   });
+});
+
+it('opens the computer like any other with agent teammates off', async () => {
+  mocks.agentTeammates = false;
+  const openWithSplit = vi.fn(() => ({ status: 'opened' }));
+  const layout = { openWithSplit } as unknown as SplitManager;
+
+  expect((await openNotification(notification, layout)).isOk()).toBe(true);
+
+  expect(mocks.getOrCreate).not.toHaveBeenCalled();
+  expect(mocks.requestComputerSetup).toHaveBeenCalledWith('computer-ada');
+  expect(openWithSplit).toHaveBeenCalledWith(
+    expect.objectContaining({ type: 'component', id: 'settings' }),
+    expect.anything()
+  );
 });

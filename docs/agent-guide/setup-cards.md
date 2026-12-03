@@ -12,15 +12,15 @@ tasks**, or **Import customers**. Customers shows it only to team members.
 
 The button opens a dialog listing that category's apps (Files: Notion, Google
 Drive, Dropbox, OneDrive, Box, Confluence; Tasks: Linear, Jira, Asana, ClickUp,
-GitHub, Trello, monday.com; Customers: HubSpot, Salesforce, Close, Airtable). A
-disconnected row offers **Connect** (`Connect <App>`). Connecting follows the
+GitHub, Trello, monday.com; Customers: HubSpot, Attio, Salesforce, Close,
+Airtable). A disconnected row offers **Connect** (`Connect <App>`). Connecting follows the
 server's answer: a consent page in a new tab (the row flips to connected when
 the app regains focus) or the embedded connect dialog inside the import dialog.
 GitHub links the Macro GitHub account. A connected row shows a check and, when
 the server says its connection can be imported from (`importAvailable`),
 **Import** (`Import from <App>`). The ClickUp row shows only while the
-`enable-clickup-import` flag is on for the user (off by default, dev
-included).
+`enable-clickup-import` flag is on for the user, and the Attio row only while
+`enable-attio-import` is (both off by default, dev included).
 
 - Every **Import** closes the dialog and opens an agent chat beside the current
   view with an unsent prompt. Notion, Linear, Jira and ClickUp open workspace
@@ -32,7 +32,16 @@ included).
   Macro.”: its review lists deal pipelines, companies, contacts and deals, with
   owners matched to teammates and counted losses (deals without a company,
   unsupported currencies, personal-provider domains) in the totals, and no
-  sharing choice, since CRM records belong to the team. Asana opens the
+  sharing choice, since CRM records belong to the team. Attio opens the same
+  importer (`ImportFromAttio`) with “Import my Attio CRM into Macro.”, read
+  through Attio's REST API on the user's Attio connection: companies, people, and deals in one
+  "Attio deals" pipeline (deals only when the workspace turned them on).
+  Connecting Attio goes through Pipedream (or Macro Connect where that rollout
+  is on for the user), but only a Pipedream connection offers Import: the
+  import checks it still reads the same Attio account before staging, and a
+  Macro Connect grant names no account. An Attio connection made through
+  Attio's own MCP server before that shows as a custom server and does not
+  count for Attio. Asana opens the
   workspace importer (`ImportFromAsana`) the same way only for users with
   `enable-asana-import` on (off everywhere, dev included); for everyone else
   its row stays an agent-led import through Asana's connector tools. Other

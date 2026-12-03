@@ -4,8 +4,6 @@
  * authentication_service
  * OpenAPI spec version: 0.1.0
  */
-
-import type { ComputerSize } from './computerSize';
 import type { PurchaseBodyName } from './purchaseBodyName';
 
 /**
@@ -17,6 +15,4 @@ export interface PurchaseBody {
   /** The client's key for this purchase: one per Buy dialog, sent again
 when the purchase is retried, so a retry never charges twice. */
   purchaseKey: string;
-  /** Purchased catalog size. */
-  size: ComputerSize;
 }

@@ -194,6 +194,60 @@ describe('detect', () => {
     ).toEqual({ kind: 'none' });
   });
 
+  test("a site's own picture grid is an unsupported puzzle", () => {
+    expect(
+      detect({
+        url: 'https://shop.example/signup',
+        title: 'Sign up',
+        widgets: [],
+        frames: ['https://shop.example/signup'],
+        scripts: [],
+        markers: [],
+        puzzle: 'imageTiles',
+      })
+    ).toEqual({
+      kind: 'unsupported',
+      provider: 'siteOwn',
+      puzzle: 'imageTiles',
+    });
+  });
+
+  test("a known provider's slider keeps its provider, and says it is a slider", () => {
+    expect(
+      detect({
+        url: 'https://shop.example/signup',
+        title: 'Sign up',
+        widgets: [],
+        frames: [],
+        scripts: ['https://static.geetest.com/v4/gt4.js'],
+        markers: [],
+        puzzle: 'slider',
+      })
+    ).toEqual({ kind: 'unsupported', provider: 'geetest', puzzle: 'slider' });
+  });
+
+  test('a token widget beside a puzzle is still the token widget', () => {
+    expect(
+      detect({
+        url: 'https://shop.example/signup',
+        title: 'Sign up',
+        widgets: [{ className: 'g-recaptcha', siteKey: '6LcExampleSiteKey' }],
+        frames: [],
+        scripts: [],
+        markers: [],
+        puzzle: 'imageTiles',
+      })
+    ).toEqual({
+      kind: 'supported',
+      challenge: {
+        kind: 'recaptchaV2',
+        siteKey: '6LcExampleSiteKey',
+        invisible: false,
+        enterprise: false,
+      },
+    });
+  });
+
   test('a look-alike host is not reCAPTCHA', () => {
     expect(
       detect({

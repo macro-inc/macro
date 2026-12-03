@@ -26,6 +26,7 @@ import {
   TEAM_OOO_SOURCE_ID,
 } from '@app/features/calendar/types';
 import { calendarMonthLabel } from '@app/features/calendar/utils/calendar-label';
+import { closeMenuWithoutCreatingEvent } from '@app/features/calendar/utils/open-event-outside-press';
 import { SidebarRoutineSuggestions } from '@app/features/routine-suggestions/routine-suggestions';
 import { TutorialSidebarItem } from '@app/features/video-tutorials';
 import { t } from '@app/lib/i18n';
@@ -56,6 +57,7 @@ import { createStore } from 'solid-js/store';
 import { CalendarCallSidebar } from '../calendar-call-sidebar';
 import { useCalendarFocus } from '../calendar-focus-target';
 import { CALENDAR_TOUR } from '../tour';
+import { CalendarBookingLinksSection } from '../views/booking-links-section';
 import { MobileCalendarSidebar } from '../views/mobile/calendar-sidebar';
 import {
   CalendarCreateBookingLinkItem,
@@ -526,7 +528,10 @@ function CalendarTeamOooSources(props: {
               </Popover.Trigger>
               <Show when={configureOpen()}>
                 <Popover.Portal>
-                  <Popover.Content class="menu-surface z-action-menu w-80 max-w-[calc(100vw-2rem)]">
+                  <Popover.Content
+                    class="menu-surface z-action-menu w-80 max-w-[calc(100vw-2rem)]"
+                    onPointerDownOutside={closeMenuWithoutCreatingEvent}
+                  >
                     <Popover.Title class="sr-only">
                       Configure team calendars
                     </Popover.Title>
@@ -612,6 +617,7 @@ function DesktopCalendarSidebar() {
         >
           <CalendarMiniCalendar />
         </ViewSidebar.Section>
+        <CalendarBookingLinksSection />
         <UpcomingEventsSection />
         <CalendarSourcesSection />
       </ViewSidebar.Content>

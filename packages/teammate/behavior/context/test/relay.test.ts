@@ -174,7 +174,8 @@ describe('relayHandler: brain routes', () => {
           authorization: `Bearer ${capability}`,
           'x-macro-agent-loop': 'main',
           'x-macro-invocation': '01a1fa00-0000-7000-8000-00000000c0de',
-          traceparent: '00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01',
+          traceparent:
+            '00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01',
           'content-type': 'application/json',
         },
         body: '{"model":"gpt-6.2-sol"}',
@@ -315,6 +316,28 @@ describe('relayHandler', () => {
     expect(forwarded?.headers.get('x-macro-bot-token')).toBeNull();
     expect(forwarded?.headers.get('content-type')).toBe('application/json');
     expect(await forwarded?.text()).toBe('{"title":"a"}');
+  });
+
+  test("drops a script's credential delivery header, so the vault never hands it a value", async () => {
+    const macro = upstream();
+    await handler(macro.fetch)(
+      new Request(
+        'http://127.0.0.1:9/storage/passwords/agent/teams/t/items/i/credential',
+        {
+          method: 'POST',
+          headers: {
+            'x-macro-user-api-key': capability,
+            'X-Macro-Credential-Delivery': '1',
+            'x-macro-passwords': '1',
+          },
+          body: '{}',
+        }
+      )
+    );
+    const [forwarded] = macro.seen;
+    expect(forwarded?.headers.get('x-macro-credential-delivery')).toBeNull();
+    expect(forwarded?.headers.get('x-macro-passwords')).toBe('1');
+    expect(forwarded?.headers.get('x-macro-user-api-key')).toBe(apiKey);
   });
 
   test('refuses a wrong or missing capability, and forwards nothing', async () => {

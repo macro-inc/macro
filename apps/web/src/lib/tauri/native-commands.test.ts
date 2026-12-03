@@ -1,7 +1,38 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import ts from 'typescript';
+import type {
+  CallExpression,
+  Expression,
+  Identifier,
+  Node,
+  SignatureDeclaration,
+  SourceFile,
+  TypeNode,
+  VariableDeclaration,
+} from 'typescript/ast';
+import { NodeFlags } from 'typescript/ast';
+import {
+  isBlock,
+  isCallExpression,
+  isConditionalExpression,
+  isFunctionDeclaration,
+  isIdentifier,
+  isImportDeclaration,
+  isLiteralTypeNode,
+  isNamedImports,
+  isParenthesizedExpression,
+  isSignatureDeclaration,
+  isSourceFile,
+  isStringLiteral,
+  isStringLiteralLikeNode,
+  isTemplateExpression,
+  isUnionTypeNode,
+  isVariableDeclaration,
+  isVariableDeclarationList,
+  isVariableStatement,
+} from 'typescript/ast/is';
+import { API } from 'typescript/sync';
 import { describe, expect, it } from 'vitest';
 import nativeCommands from '../../../native-commands.json';
 
@@ -29,28 +60,28 @@ function sourceFiles(dir: string): string[] {
   });
 }
 
-function walk(node: ts.Node, visit: (node: ts.Node) => void): void {
+function walk(node: Node, visit: (node: Node) => void): void {
   visit(node);
   node.forEachChild((child) => walk(child, visit));
 }
 
 /** The named functions around `node`, innermost first. */
 function enclosingFunctions(
-  node: ts.Node
-): Array<{ name: string; declaration: ts.SignatureDeclaration }> {
+  node: Node
+): Array<{ name: string; declaration: SignatureDeclaration }> {
   const functions: Array<{
     name: string;
-    declaration: ts.SignatureDeclaration;
+    declaration: SignatureDeclaration;
   }> = [];
   for (let at = node.parent; at; at = at.parent) {
-    if (!ts.isFunctionLike(at)) continue;
+    if (!isSignatureDeclaration(at)) continue;
     const declared =
-      ts.isFunctionDeclaration(at) && at.name
+      isFunctionDeclaration(at) && at.name
         ? at.name
-        : ts.isVariableDeclaration(at.parent)
+        : isVariableDeclaration(at.parent)
           ? at.parent.name
           : undefined;
-    if (declared && ts.isIdentifier(declared)) {
+    if (declared && isIdentifier(declared)) {
       functions.push({ name: declared.text, declaration: at });
     }
   }
@@ -58,12 +89,10 @@ function enclosingFunctions(
 }
 
 /** String values of a parameter type that is a union of string literals. */
-function literalUnionValues(
-  type: ts.TypeNode | undefined
-): string[] | undefined {
-  const members = type && ts.isUnionTypeNode(type) ? type.types : [type];
+function literalUnionValues(type: TypeNode | undefined): string[] | undefined {
+  const members = type && isUnionTypeNode(type) ? type.types : [type];
   const values = members.map((member) =>
-    member && ts.isLiteralTypeNode(member) && ts.isStringLiteral(member.literal)
+    member && isLiteralTypeNode(member) && isStringLiteral(member.literal)
       ? member.literal.text
       : undefined
   );
@@ -72,14 +101,14 @@ function literalUnionValues(
 
 /** The variable named `name` declared directly in a block or file. */
 function localDeclaration(
-  container: ts.Node,
+  container: Node,
   name: string
-): ts.VariableDeclaration | undefined {
-  if (!ts.isSourceFile(container) && !ts.isBlock(container)) return undefined;
+): VariableDeclaration | undefined {
+  if (!isSourceFile(container) && !isBlock(container)) return undefined;
   for (const statement of container.statements) {
-    if (!ts.isVariableStatement(statement)) continue;
+    if (!isVariableStatement(statement)) continue;
     const declaration = statement.declarationList.declarations.find(
-      (d) => ts.isIdentifier(d.name) && d.name.text === name
+      (d) => isIdentifier(d.name) && d.name.text === name
     );
     if (declaration) return declaration;
   }
@@ -92,13 +121,13 @@ function localDeclaration(
  * the wrapper being read. Anything else, a `let` included, is unreadable.
  */
 function bindingValues(
-  name: ts.Identifier,
-  wrapper?: ts.SignatureDeclaration
+  name: Identifier,
+  wrapper?: SignatureDeclaration
 ): string[] | undefined {
   for (let at = name.parent; at; at = at.parent) {
-    if (ts.isFunctionLike(at)) {
+    if (isSignatureDeclaration(at)) {
       const parameter = at.parameters.find(
-        (p) => ts.isIdentifier(p.name) && p.name.text === name.text
+        (p) => isIdentifier(p.name) && p.name.text === name.text
       );
       if (parameter) {
         return at === wrapper && parameter === at.parameters[0]
@@ -109,11 +138,11 @@ function bindingValues(
     const declaration = localDeclaration(at, name.text);
     if (declaration) {
       const constant =
-        ts.isVariableDeclarationList(declaration.parent) &&
-        (declaration.parent.flags & ts.NodeFlags.Const) !== 0;
+        isVariableDeclarationList(declaration.parent) &&
+        (declaration.parent.flags & NodeFlags.Const) !== 0;
       return constant &&
         declaration.initializer &&
-        ts.isStringLiteralLike(declaration.initializer)
+        isStringLiteralLikeNode(declaration.initializer)
         ? [declaration.initializer.text]
         : undefined;
     }
@@ -127,20 +156,20 @@ function bindingValues(
  * templates, and the bindings `bindingValues` reads.
  */
 function commandValues(
-  node: ts.Expression,
-  wrapper?: ts.SignatureDeclaration
+  node: Expression,
+  wrapper?: SignatureDeclaration
 ): string[] | undefined {
-  if (ts.isStringLiteralLike(node)) return [node.text];
-  if (ts.isParenthesizedExpression(node)) {
+  if (isStringLiteralLikeNode(node)) return [node.text];
+  if (isParenthesizedExpression(node)) {
     return commandValues(node.expression, wrapper);
   }
-  if (ts.isConditionalExpression(node)) {
+  if (isConditionalExpression(node)) {
     const whenTrue = commandValues(node.whenTrue, wrapper);
     const whenFalse = commandValues(node.whenFalse, wrapper);
     return whenTrue && whenFalse ? [...whenTrue, ...whenFalse] : undefined;
   }
-  if (ts.isIdentifier(node)) return bindingValues(node, wrapper);
-  if (ts.isTemplateExpression(node)) {
+  if (isIdentifier(node)) return bindingValues(node, wrapper);
+  if (isTemplateExpression(node)) {
     let values = [node.head.text];
     for (const span of node.templateSpans) {
       const parts = commandValues(span.expression, wrapper);
@@ -155,28 +184,28 @@ function commandValues(
 }
 
 type NamedCall = {
-  call: ts.CallExpression;
+  call: CallExpression;
   callee: string;
-  command: ts.Expression;
+  command: Expression;
 };
 type TauriImports = { invokes: Set<string>; pluginListeners: Set<string> };
 
 /** Local names a file gives `invoke` and `addPluginListener`. */
-function tauriImports(source: ts.SourceFile): TauriImports {
+function tauriImports(source: SourceFile): TauriImports {
   const imports: TauriImports = {
     invokes: new Set(),
     pluginListeners: new Set(),
   };
   for (const statement of source.statements) {
     if (
-      !ts.isImportDeclaration(statement) ||
-      !ts.isStringLiteral(statement.moduleSpecifier) ||
+      !isImportDeclaration(statement) ||
+      !isStringLiteral(statement.moduleSpecifier) ||
       statement.moduleSpecifier.text !== TAURI_CORE
     ) {
       continue;
     }
     const bindings = statement.importClause?.namedBindings;
-    if (!bindings || !ts.isNamedImports(bindings)) continue;
+    if (!bindings || !isNamedImports(bindings)) continue;
     for (const element of bindings.elements) {
       const imported = (element.propertyName ?? element.name).text;
       if (imported === 'invoke') imports.invokes.add(element.name.text);
@@ -189,15 +218,11 @@ function tauriImports(source: ts.SourceFile): TauriImports {
 }
 
 /** Calls of a plain name with at least one argument. */
-function namedCalls(source: ts.SourceFile): NamedCall[] {
+function namedCalls(source: SourceFile): NamedCall[] {
   const calls: NamedCall[] = [];
   walk(source, (node) => {
-    const [command] = ts.isCallExpression(node) ? node.arguments : [];
-    if (
-      ts.isCallExpression(node) &&
-      ts.isIdentifier(node.expression) &&
-      command
-    ) {
+    const [command] = isCallExpression(node) ? node.arguments : [];
+    if (isCallExpression(node) && isIdentifier(node.expression) && command) {
       calls.push({ call: node, callee: node.expression.text, command });
     }
   });
@@ -210,7 +235,7 @@ function namedCalls(source: ts.SourceFile): NamedCall[] {
  */
 function findWrappers(calls: NamedCall[], invokes: Set<string>) {
   const wrappers = new Map<string, string[]>();
-  const wrapped = new Set<ts.CallExpression>();
+  const wrapped = new Set<CallExpression>();
   for (const { call, callee, command } of calls) {
     if (!invokes.has(callee) || commandValues(command)) continue;
     for (const wrapper of enclosingFunctions(call)) {
@@ -260,36 +285,41 @@ function scanInvokedCommands(): {
 } {
   const commands = new Map<string, string>();
   const unreadable: string[] = [];
-  for (const root of SOURCE_ROOTS) {
-    for (const file of sourceFiles(resolve(repositoryRoot, root))) {
-      const text = readFileSync(file, 'utf8');
-      if (!text.includes(TAURI_CORE)) continue;
-      const source = ts.createSourceFile(
-        file,
-        text,
-        ts.ScriptTarget.Latest,
-        true
-      );
-      const path = relative(repositoryRoot, file);
-      const imports = tauriImports(source);
-      const calls = namedCalls(source);
-      const { wrappers, wrapped } = findWrappers(calls, imports.invokes);
-      for (const named of calls) {
-        if (wrapped.has(named.call)) continue;
-        const names = callCommands(named, imports, wrappers);
-        if (!names) {
-          const { line } = source.getLineAndCharacterOfPosition(
-            named.call.getStart()
-          );
-          unreadable.push(
-            `${path}:${line + 1} ${named.call.getText().split('\n')[0]}`
-          );
-          continue;
+  const api = new API();
+  try {
+    for (const root of SOURCE_ROOTS) {
+      for (const file of sourceFiles(resolve(repositoryRoot, root))) {
+        const text = readFileSync(file, 'utf8');
+        if (!text.includes(TAURI_CORE)) continue;
+        const retained = api.createSourceFile(file, text);
+        try {
+          const source = retained.sourceFile;
+          const path = relative(repositoryRoot, file);
+          const imports = tauriImports(source);
+          const calls = namedCalls(source);
+          const { wrappers, wrapped } = findWrappers(calls, imports.invokes);
+          for (const named of calls) {
+            if (wrapped.has(named.call)) continue;
+            const names = callCommands(named, imports, wrappers);
+            if (!names) {
+              const { line } = source.getLineAndCharacterOfPosition(
+                named.call.getStart()
+              );
+              unreadable.push(
+                `${path}:${line + 1} ${named.call.getText().split('\n')[0]}`
+              );
+              continue;
+            }
+            for (const name of names)
+              if (!commands.has(name)) commands.set(name, path);
+          }
+        } finally {
+          retained.dispose();
         }
-        for (const name of names)
-          if (!commands.has(name)) commands.set(name, path);
       }
     }
+  } finally {
+    api.close();
   }
   return { commands, unreadable };
 }

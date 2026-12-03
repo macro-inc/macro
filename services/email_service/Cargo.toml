@@ -97,8 +97,10 @@ sfs_delete = []
 
 [dependencies]
 agent_correlation = { path = "../../crates/agent_correlation", features = ["http", "postgres"] }
+agent_credentials = { path = "../../crates/agent_credentials", features = ["postgres"] }
 agent_mailbox = { path = "../../crates/agent_mailbox", features = ["inbound", "outbound"] }
 calendar_events = { path = "../../crates/calendar_events", features = ["gateway-refresh", "google", "inbound", "postgres", "schema"] }
+computer_wake_client = { path = "../../crates/computer_wake_client" }
 anyhow = { workspace = true }
 authentication_service_client = { path = "../../crates/authentication_service_client" }
 macro_aws_config = { path = "../../crates/macro_aws_config", features = ["s3", "sqs"] }
@@ -186,6 +188,7 @@ sqs_client = { path = "../../crates/sqs_client", default-features = false, featu
 ] }
 sqs_worker = { path = "../../crates/sqs_worker" }
 static_file_service_client = { path = "../../crates/static_file_service_client" }
+strum = { workspace = true }
 strum_macros = { workspace = true }
 system_properties = { path = "../../crates/system_properties" }
 thiserror = { workspace = true }

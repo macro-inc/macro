@@ -122,7 +122,6 @@ describe('team agent mutations', () => {
         name: 'Ada',
         jobDescription: 'Triage support email.',
         personality: 'Warm.',
-        size: 'standard',
         avatarUrl: null,
         purchaseKey: 'purchase-1',
       },

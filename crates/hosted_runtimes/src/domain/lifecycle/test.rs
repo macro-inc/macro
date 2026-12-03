@@ -49,6 +49,7 @@ fn billed(phase: Phase) -> ComputerState {
         failure: None,
         awaiting_agent: false,
         first_start_failures: 0,
+        agent_handed_over: false,
         refund: None,
     }
 }
@@ -83,6 +84,7 @@ fn stopped_computer_starts_on_power_on() {
         failure: None,
         awaiting_agent: false,
         first_start_failures: 0,
+        agent_handed_over: false,
         refund: None,
     };
 
@@ -108,6 +110,7 @@ fn stopped_computer_starts_on_power_on() {
             failure: None,
             awaiting_agent: false,
             first_start_failures: 0,
+            agent_handed_over: false,
             refund: None,
         }
     );
@@ -862,6 +865,7 @@ fn check(cases: Vec<Case>) {
             failure: None,
             awaiting_agent: false,
             first_start_failures: 0,
+            agent_handed_over: false,
             refund: None,
         };
 

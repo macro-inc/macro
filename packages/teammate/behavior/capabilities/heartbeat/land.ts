@@ -337,9 +337,10 @@ const landHeld = async (
   if (held === undefined) return refuse('the git lock stayed busy; rerun.');
   try {
     for (let attempt = 1; attempt <= attempts; attempt += 1) {
-      // Anything uncommitted goes on main first, and main takes in the
-      // remote's, so the branch lands on top of both. A pull that conflicts
-      // leaves main local: a branch that settles the conflict lands all the same.
+      // What the library wrote goes on main first (never the agent's own
+      // uncommitted work), and main takes in the remote's, so the branch
+      // lands on top of both. A pull that conflicts leaves main local: a
+      // branch that settles the conflict lands all the same.
       await commitLocked(repository, `land: state before ${branch}`);
 
       const onMain = await git([
@@ -443,7 +444,7 @@ const landHeld = async (
       return { status: 'landed', sha, pr: pr.number, merged, restarting };
     }
     return refuse(
-      `the live checkout kept refusing the fast-forward; ${branch} and ${main} are unchanged. Look at its uncommitted changes.`
+      `the live checkout kept refusing the fast-forward; ${branch} and ${main} are unchanged. It has uncommitted changes in files ${branch} changes: commit them with git's commit (or undo them), then land again.`
     );
   } finally {
     held.release();

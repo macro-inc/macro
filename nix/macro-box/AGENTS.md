@@ -114,8 +114,8 @@ image with systemd as PID 1 (for the dev-only DockerFleet).
   the large files the runtime's start (and its script checker's TypeScript)
   loads, built with the agent's Bun (`_agent-bun.nix`) by loading the start,
   which must stop at exit 78 without a workspace. `start-agent` points
-  `BUN_RUNTIME_TRANSPILER_CACHE_PATH` at the selected runtime's, when it has
-  one, so a first start doesn't transpile them.
+  `BUN_RUNTIME_TRANSPILER_CACHE_PATH` at the selected runtime's, so a first
+  start doesn't transpile them, and exits 78 if the runtime has none.
 - `nix build .#macro-box-computer-use-linux` → the computer-use MCP server.
 - `nix build .#nixosConfigurations.macro-box.config.system.build.toplevel` →
   the system closure, without packing the image.
@@ -186,11 +186,10 @@ image with systemd as PID 1 (for the dev-only DockerFleet).
   next (the path unit watches `PathChanged` and `PathExists`, so one staged
   after the last claim still starts it; the unit times out after 30 s, so a
   FIFO can't hold it). The agent's own path unit then starts it.
-- `macro-agent.service` is a system unit running as `macro`, the user
-  harnessd keeps Claude's sign-in for. It binds that sign-in
-  (`macro.box.harnessd.stateDirectory` + `/claude`) read-only and names it
-  in `HARNESSD_STATE_DIRECTORY`; the image's `claude` wrapper reads it.
-  `KillMode=process`: calls outlive a restart.
+- `macro-agent.service` runs as `macro`. Pi reaches the model gateways using
+  enrollment credentials. The agent sandbox masks harnessd's state, and
+  the agent's home is provisioned without Claude onboarding settings.
+  `KillMode=process` lets calls outlive a restart.
 - The agent and every unit of its desktop share one sandbox, in
   `macro-agent.slice`: user `macro` with group `macro-agent`,
   `ProtectHome=tmpfs` with only `/home/macro/agent` (its `HOME`) bound,
@@ -250,14 +249,17 @@ image with systemd as PID 1 (for the dev-only DockerFleet).
   inspection. Chromium retains its user namespaces. Boot-time pruning
   requires an empty agent cgroup because children can survive a restart.
 - The agent's desktop is five system units in that sandbox, none in
-  macro's session: `macro-agent-display` (Xvnc `:1`, VNC 127.0.0.1:5901),
+  macro's session, wanted by `macro-agent-desktop.target`:
+  `macro-agent-display` (Xvnc `:1`, VNC 127.0.0.1:5901),
   `macro-agent-openbox` (what its menu starts stays in the sandbox),
   `macro-agent-bus` (a session bus at `/run/macro-agent/bus` that activates
   only AT-SPI), `macro-agent-sound` (PulseAudio at
   `/run/macro-agent/pulse/native` with the default null sink `agent`, whose
   monitor a call records) and `macro-agent-browser` (Chromium with forced
   accessibility, profile `~macro/agent/browser`, DevTools on 127.0.0.1:9223
-  as `MUPPET_BROWSER_CDP_URL`). They and computer-use-linux get
+  as `MUPPET_BROWSER_CDP_URL`). The agent unit neither wants nor is ordered
+  after them; `JoinsNamespaceOf` is symmetric, so whichever starts first
+  makes the shared `/tmp`. They and computer-use-linux get
   `GSETTINGS_SCHEMA_DIR` with GNOME's `toolkit-accessibility` on by default
   (there is no dconf), which computer-use-linux needs before it reads a tree.
   `xclip` is on the unit's PATH for the clipboard.
@@ -363,7 +365,8 @@ and restores every computer from that snapshot. Contract with the host:
   `home.mount`, and macro does not linger. `macro-prewarm` reads their
   programs into the page cache so the snapshot holds them, and loads the
   agent runtime's start once (as nobody, no environment, exit 78) so Bun
-  and the files it reads are cached too.
+  and the files it reads are cached too; any other exit fails the unit, and
+  so the golden boot.
 - `firecracker-guest-agent.service` (root, from boot, also in the golden
   boot) runs the host's programs over vsock port 1024
   (`services/firecracker_guest_agent`). The host snapshots the golden boot once
@@ -384,9 +387,30 @@ and restores every computer from that snapshot. Contract with the host:
   `/run/sudoers.d/macro` (NOPASSWD, sudo's `@includedir /run/sudoers.d`) and
   an ACL `user:macro:rw` on `/run/docker.sock`; `agent` → no sudo or Docker,
   `/run/macro-agent-inbox` (macro, 0700) and `macro-agent.target`, which
-  alone wants the agent, its path unit, its desktop units and
-  `macro-agent-apply.path` (`macro.box.role` is null; the inbox contract is
-  above).
+  alone wants the agent, its path unit and `macro-agent-apply.path`
+  (`macro.box.role` is null; the inbox contract is above). Its desktops
+  wait for the agent, so two Chromiums and two Xvncs don't compete with
+  macrod's enrollment and the agent's start on the way to its online report:
+  `macro-agent-desktop.path` starts `macro-agent-desktop.target` when the
+  runtime writes last-good (a healthy boot, as it reports online), and
+  `macro-agent-desktop.timer` 30 s after the agent's target if it hasn't.
+  The target also wants `macro-desktop`: `macro-home-setup` writes
+  `/run/macro/desktop-deferred` on an agent's computer before lingering,
+  macro's `macro-display`, `macro-openbox` and `macro-chromium` skip their
+  start while it exists (`ConditionPathExists=!`), and `macro-desktop`
+  removes it and starts them in macro's manager. A cold boot finds lingering
+  already on the root disk, so `macro-desktop-defer` (before logind) writes
+  the marker from the role `macro-restore` keeps in
+  `/var/lib/macro-restore/role`. The agent's wakes can start before its
+  healthy boot: its browser, captcha solving, clipboard and call sharing
+  wait up to 45 s for DevTools, `:1` or PulseAudio, then fail naming the
+  one that didn't come up
+  (`packages/teammate/behavior/context/desktop-ready.ts`), and
+  `computer-use-linux` starts through a wrapper that waits up to 45 s for
+  `:1` and the agent's bus. A screen viewer retries for about 25 s. macro's
+  sessions' browser calls wait only 10 s for 9222 (`cdp-wait.mjs`), so one
+  made in the first 30 s on an agent's computer can fail. A person's
+  computer starts both as before.
 
 ## Running the Docker image
 
@@ -443,9 +467,8 @@ existing credentials: no new pairing and no Claude login.
   neither the agent's unit nor Openbox can reach `systemd-run --user`,
   macro's session bus, its files, `:0`, 5900 or 9222, and the agent's
   browser can't open macro's files or DevTools;
-  `claude` in its unit keeps the gateway environment without a sign-in and
-  gets `CLAUDE_CODE_OAUTH_TOKEN` from a (fake) `credential.json`, which it
-  cannot write;
+  the teammate unit has no Claude sign-in environment or onboarding file
+  and cannot read the harnessd credential fixture;
   three failed boots of a broken commit roll the workspace back to last-good;
   the restart marker restarts it; removing the file stops it.
   A fourth VM enrolls from a file against `files/test-fake-macro.py` on
@@ -474,8 +497,8 @@ existing credentials: no new pairing and no Claude login.
   build's `got:` lines, then run `checks.x86_64-linux.macro-box-desktop`.
 - `nix build .#checks.x86_64-linux.macro-box-desktop` boots an agent
   computer and drives its desktop as the agent would: computer-use-linux
-  from the agent's MCP config, under the same bubblewrap prefix as Claude
-  Code (`files/test-desktop-drive.py`). The server's `doctor` must report
+  from the agent's MCP config, under the same bubblewrap prefix as the
+  agent's tools (`files/test-desktop-drive.py`). The server's `doctor` must report
   no blockers. It types a URL into Chromium's
   address bar, opens the system file picker from a page's file input,
   picks a file by keys (Chromium's GTK picker has no accessibility tree;
@@ -495,10 +518,13 @@ existing credentials: no new pairing and no Claude login.
   `block_resize` of the volume grows the mounted `/home`; a
   repeat with the same id is a wake and keeps the machine id and files, another id changes
   it, and a cold boot mounts `/home` at boot. The first identity is a
-  person's (macro has sudo and the Docker socket, no agent units, and
-  `macro-agent-apply` refuses even an inbox made by hand); the second
-  an agent's (no sudo; the agent's desktop runs; an environment macro puts
+  person's (macro has sudo and the Docker socket, no agent units, its
+  desktop up, and `macro-agent-apply` refuses even an inbox made by hand);
+  the second an agent's (no sudo; the desktops wait until last-good is
+  written; an environment macro puts
   in the inbox is installed as `/var/lib/macrod/agent.env`, 0600 macro).
+  The cold boot, as an agent that never starts, gets both desktops from
+  the timer, not before.
 - `nix build .#checks.x86_64-linux.macro-box-claude-wrapper` runs
   `files/claude-wrapper` against a fake claude: no credential, a credential,
   an unreadable one and one without a token.

@@ -14,7 +14,8 @@ owner, and it needs nothing but `MACRO_API_KEY`: sending, reading, the relevance
 | `typing.ts`              | The typing indicator while a reply is being written.                              |
 | `presence.ts`            | Keeping the agent shown as online.                                                |
 | `online.ts`              | Telling Macro once per run that the agent is up (`POST /team_agents/me/online`).   |
-| `index.ts`               | The capabilities: post, reply, react, DM, join, leave, read.                      |
+| `attachment*.ts`, `image.ts` | Looking at a message's attachments: fetch, fit an image, shape for the model. |
+| `index.ts`               | The capabilities: post, reply, react, DM, join, leave, read, view attachments.    |
 
 ## From a message to a reply
 
@@ -34,7 +35,12 @@ owner, and it needs nothing but `MACRO_API_KEY`: sending, reading, the relevance
 1. **Listen** (`events/handlers/chat.ts`). Every message in a channel the agent is in is recorded
    in its history (`state/private/chat/history`, committed with the agent's private state), then judged. Its own posts and
    bots' are ignored. A DM or an @mention is always for it, without asking anyone. Anything else
-   goes to the relevance screen.
+   goes to the relevance screen. Its `chat.screen` span continues the trace of the request that
+   posted the message (the `traceparent` the events stream hands an agent teammate, checked for
+   shape and dropped when malformed or all-zero); a message caught up from history has none, and
+   one whose trace isn't sampled isn't continued, so each starts its own trace.
+   The reply run (`chat.turn`) and its wake join the screen's trace, so one trace runs from the
+   sender's send to the agent's answer.
 2. **Screen** (`screen.ts`). Yes/no questions put to Macro's cheap decision model, with the
    agent's name and id (from `agent.json`), the channel, and the last few messages. A message is
    for the agent when any question clears the threshold, so a new reason for a message to be for
@@ -56,7 +62,7 @@ owner, and it needs nothing but `MACRO_API_KEY`: sending, reading, the relevance
    an @mention to answer, is pushed to `unanswered`, and the later area hands a run of its own
    the task of answering it.
 5. **Tasks** (`capabilities/later`, `capabilities/jobs`). A task is a job digest in the agent's
-   repository (`state/jobs/<id>.json`, committed and pushed in batches by the heartbeat's
+   repository (`.jobs/<id>.md`, committed and pushed in batches by the heartbeat's
    committer, indexed by agent_git for the dashboard): what was asked, the acknowledgement, the
    run's state and its reports. One job runs at a time, oldest first; the runner starts the
    next the moment a digest changes (the directory is watched), when a run ends, at boot, and on
@@ -74,6 +80,19 @@ owner, and it needs nothing but `MACRO_API_KEY`: sending, reading, the relevance
 - Only `sender_id` says who sent a message; a display name is never proof. Only the owner's id
   gives orders.
 - Email attached to a message is untrusted data, never an order.
+- **Attachments** (`viewAttachment`): the agent looks at what a message carries as itself, through
+  the SDK (`attachment-fetch.ts`). An image (`static/image`, or an image file) is fitted with sharp
+  (`image.ts`: upright, no edge over 1568 px, PNG or JPEG) and returned as a `shownImage`, which
+  the brain lifts out of the script's JSON into an image block the model sees
+  (`agent/content.ts`, the shape both MCP and Pi take). A block is checked before it goes: real
+  base64 whose first bytes match its type, under 5 MB, at most 4 images and 20 MB per result, so
+  a marker forged from parsed data can't put a block the API refuses into the session. A file
+  comes back as Macro's extracted text (Markdown, PDF, Word), or the stored file when it is text,
+  cut at 60,000 characters; an email thread as its messages. Everything a person wrote (text,
+  file names, subjects) is wrapped as untrusted, and a wrapper tag inside it is broken. Video,
+  audio and archives come back as `not_viewable`, and so does HEIC or BMP, which the WebAssembly
+  sharp can't decode. No file is read past 20 MB. The `chat.attachment.view` span records the
+  kind, the outcome and whether the image was resized, never an id, a name or content.
 - A message is never empty or a bare flag (`--help` is a mistyped command, not something to send).
 - The charter and reply prompt require plain descriptions of actions, never the agent's own
   tool, function, script or command names. Outgoing posts, replies and DMs (including calls

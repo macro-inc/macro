@@ -27,7 +27,6 @@ patterns in older code.
 | `crates/` | Reusable backend libraries, domain services, and adapters. |
 | `crates/macro_db_client/migrations/` | MacroDB PostgreSQL migrations. |
 | `infra/` | Deployment definitions and local infrastructure. |
-| `agent-teammates/` | Agents that work in Macro as their own users: the `muppet` library and a `starter-agent` template. Outside the root workspace and its checks. |
 | `packages/muppet/`, `packages/teammate/`, `packages/starter-agent/` | The hosted agent teammate runtime, in the root workspace: the muppet library, the teammate package (capabilities, prompts, charter), and the thin template each agent's repository starts from (`docs/design/agent-teammates.md`). |
 | `tooling/` | Development tools, scripts, and imported `just` recipes. |
 | `docs/` | Development guides, architecture, designs, runbooks, and the browser agent guide; see [the index](docs/README.md). |
@@ -102,6 +101,7 @@ Real files live in `.agents/`; tool-specific directories only symlink to it.
 - Never deploy (`pulumi up`, `wrangler deploy`, workflow dispatch) without
   explicit permission for that deploy.
 - Never reset databases or wipe stack volumes without approval.
+- Use the repository's normal build setup and shared kache/sccache caches; avoid private Cargo target directories or other task-specific large caches under `~/.cache`, and remove large temporary artifacts you create when finished.
 - Never paste or commit secrets, or put customer PII (emails, phones,
   addresses) in commits, PR titles, or PR descriptions.
 - PR titles and bodies, commits, review replies, comments, and docs describe
@@ -136,7 +136,9 @@ Real files live in `.agents/`; tool-specific directories only symlink to it.
   and never instead of local checks. A PR is done only when `CI gate` passes on
   its latest commit.
 - Test the affected packages/services individually before committing. Use the
-  relevant guide for setup; there is no root `just test` recipe.
+  relevant guide for setup; there is no root `just test` recipe. PR CI runs
+  none of the web app, workspace Rust, functional or browser suites; they run
+  on `main` after the merge ([Main tests](docs/development/ci.md#main-tests)).
 - For code changes, run `just check` (format/lint/code rules scoped to changes).
   `just check full` adds TypeScript checking and Rust clippy; `just rust-check` is
   the workspace Rust type check. These checks do not replace tests.

@@ -5,7 +5,7 @@ import {
   computerPresenceKey,
   computerStatusKey,
   computersPollInterval,
-  retryComputerOffers,
+  retryComputerOffer,
 } from './computers';
 
 function computer(id: string, harnessId?: string): ComputerStatus {
@@ -18,7 +18,6 @@ function computer(id: string, harnessId?: string): ComputerStatus {
     memoryGib: 8,
     name: id,
     poweredOn: true,
-    size: 'standard',
     status: 'ready',
     vcpus: 4,
   } as ComputerStatus;
@@ -63,7 +62,7 @@ describe('computersPollInterval', () => {
   });
 });
 
-describe('retryComputerOffers', () => {
+describe('retryComputerOffer', () => {
   const failure = (code: string) =>
     new ThrownResultError([{ code, message: 'server wording' }]);
 
@@ -77,7 +76,7 @@ describe('retryComputerOffers', () => {
       'HTTP_ERROR',
       'UNAUTHORIZED',
     ]) {
-      expect(retryComputerOffers(0, failure(code))).toBe(false);
+      expect(retryComputerOffer(0, failure(code))).toBe(false);
     }
   });
 
@@ -88,10 +87,10 @@ describe('retryComputerOffers', () => {
       'BILLING_PROVIDER_FAILED',
       'NETWORK_ERROR',
     ]) {
-      expect(retryComputerOffers(0, failure(code))).toBe(true);
-      expect(retryComputerOffers(1, failure(code))).toBe(false);
+      expect(retryComputerOffer(0, failure(code))).toBe(true);
+      expect(retryComputerOffer(1, failure(code))).toBe(false);
     }
-    expect(retryComputerOffers(0, failure('TIMED_OUT'))).toBe(false);
-    expect(retryComputerOffers(0, new Error('boom'))).toBe(false);
+    expect(retryComputerOffer(0, failure('TIMED_OUT'))).toBe(false);
+    expect(retryComputerOffer(0, new Error('boom'))).toBe(false);
   });
 });

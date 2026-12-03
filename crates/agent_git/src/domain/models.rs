@@ -8,7 +8,12 @@ use futures::Stream;
 use macro_user_id::user_id::MacroUserIdStr;
 use uuid::Uuid;
 
-pub use agent_credentials::{RepoToken, RepoTokenHash};
+pub use agent_credentials::{CloneToken, RepoToken, RepoTokenHash};
+
+/// How long a minted clone token stays usable: long enough to paste the
+/// command and clone, short enough that a copied command left in a terminal
+/// history is soon worthless.
+pub const CLONE_TOKEN_TTL: std::time::Duration = std::time::Duration::from_secs(10 * 60);
 
 /// A stored agent repo.
 #[derive(Debug, Clone)]
@@ -43,6 +48,39 @@ pub enum GitCredential {
     RepoToken(RepoToken),
     /// A Macro user authenticated by session, JWT, or API key.
     User(MacroUserIdStr<'static>),
+    /// A clone token (HTTP Basic password): reads one repo, once.
+    CloneToken(CloneToken),
+}
+
+/// A clone token just minted for a team admin; the only time it is readable.
+#[derive(Debug, Clone)]
+pub struct MintedCloneToken {
+    /// The token.
+    pub token: CloneToken,
+    /// When it stops working, used or not.
+    pub expires_at: DateTime<Utc>,
+}
+
+/// A stored clone token, found by its digest.
+#[derive(Debug, Clone)]
+pub struct StoredCloneToken {
+    /// The repo it reads.
+    pub agent_user_id: MacroUserIdStr<'static>,
+    /// The admin who minted it; it works only while they still are one.
+    pub minted_by: MacroUserIdStr<'static>,
+    /// When it stops working.
+    pub expires_at: DateTime<Utc>,
+    /// When a clone spent it.
+    pub spent_at: Option<DateTime<Utc>>,
+}
+
+impl StoredCloneToken {
+    /// Whether it may still start a request against `agent_user_id` at `now`.
+    pub fn usable_for(&self, agent_user_id: &MacroUserIdStr<'_>, now: DateTime<Utc>) -> bool {
+        self.agent_user_id.as_ref() == agent_user_id.as_ref()
+            && self.spent_at.is_none()
+            && now < self.expires_at
+    }
 }
 
 /// What a request does to the repo.
@@ -234,6 +272,11 @@ pub enum AgentGitError {
     /// The repo token did not match.
     #[error("invalid repo token")]
     InvalidToken,
+    /// A clone token its holder presented that was spent or has expired.
+    /// Said apart from [`AgentGitError::InvalidToken`] only to a caller
+    /// who has the token, so it tells nobody else anything.
+    #[error("this clone command was already used or has expired; copy a new one with Clone brain")]
+    CloneTokenUsed,
     /// Authenticated, but not allowed this access.
     #[error("not allowed to {0:?} this repo")]
     Forbidden(GitAccess),

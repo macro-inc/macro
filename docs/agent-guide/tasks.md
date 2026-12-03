@@ -360,8 +360,11 @@ keyboard shortcut sheet and command menu drop **Sort tasks** (S does nothing), a
 the mobile drawer omits its Sort section. The list's column headers stop sorting:
 Due date shows a plain label, and Updated keeps a static descending arrow whatever
 the stored sort is. Clearing search brings back the stored sort and every control
-unchanged. CRM task lists search by rerunning their own query, so their column
-headers keep sorting during a search.
+unchanged. CRM task lists search by rerunning their own query, so their Task and
+Updated headers keep sorting during a search. That query swaps a due or start
+date sort for Updated, newest first, so the Due date header shows a plain label
+while searching and Updated shows the descending arrow in place of a selected date
+sort.
 Boards group the loaded search results as before, without complete counts or grouped-search requests.
 
 **Filter → Due date** offers Overdue, Today, Tomorrow, Next 7 days, Later,
@@ -1838,6 +1841,14 @@ description before starting work. The assignment instructions and task details
 are private startup context; no message is posted as you. People and agents
 can remain assigned together. Removing an agent and saving, then assigning it
 again starts a new session; saving an unchanged assignment does not restart it.
+Work an agent teammate starts is held to fan-out limits. A chain of agent runs
+that a teammate's assignment started may be two runs deep: when an agent in the
+second run assigns a task to another agent, that agent posts "I didn't start on
+this task…" in the task's Discussion and no session starts; mentioning it there,
+or removing it from Assignees and adding it again, starts it. At most three
+sessions caused in one teammate's chain run at once; the rest stay queued in
+their sessions and start in order as earlier ones finish. Assignments people
+make, and chains they started, are not limited.
 
 Selecting Status or Priority dismisses the picker immediately, without waiting
 for the save request. With the GraphQL cache active, the pill updates

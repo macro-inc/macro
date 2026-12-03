@@ -38,6 +38,7 @@ import './monitors/routine-suggestions';
 import './monitors/soup-sync-stream';
 import './monitors/storage-pool';
 import './monitors/stripe-inbox';
+import { teammateSkillsDashboard } from './monitors/teammate-skills';
 import './monitors/whatsapp-session';
 import { notificationRetentionDashboard } from './monitors/notification-retention';
 import { searchFreshnessDashboard } from './monitors/search-freshness';
@@ -48,3 +49,4 @@ export const notificationRetentionDashboardUrl =
 export const webPerformanceDashboardUrl = webPerformanceDashboard.url;
 export const searchFreshnessDashboardUrl = searchFreshnessDashboard.url;
 export const agentSessionsDashboardUrl = agentSessionsDashboard.url;
+export const teammateSkillsDashboardUrl = teammateSkillsDashboard.url;

@@ -204,7 +204,7 @@ it('requests only current mode fields and preserves structured search term bound
     () => undefined,
     []
   );
-  // A person's name stays a name, which the search resolves.
-  expect(search.unresolved).toEqual([]);
+  // A person the model extracted whom no one was matched to holds the search.
+  expect(search.unresolved).toEqual(['Person, One', 'Other Person']);
   expect(search.state.task.assignees).toEqual(['Person, One']);
 });

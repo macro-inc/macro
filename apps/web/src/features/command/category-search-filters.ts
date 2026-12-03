@@ -2,6 +2,7 @@ import type { SearchIndexId } from '@app/features/next-soup/core/search-filters'
 import { SEARCH_INDEX_SEEDS } from '@app/features/next-soup/core/search-query';
 import type { SetPredicatesInput } from '@app/features/next-soup/filters/filter-store/predicates-store';
 import type { Query } from '@app/features/next-soup/filters/filter-store/types';
+import type { Bucket } from '@core/context/quickAccess';
 import type { EntitySearchCategory } from './queries/entity-search';
 
 type CategorySearchFilters = {
@@ -60,3 +61,13 @@ const INDEX_TO_CATEGORY: Partial<Record<SearchIndexId, EntitySearchCategory>> =
 /** The name-search category that lists exactly a Search view type, if any. */
 export const searchIndexCategory = (index: SearchIndexId) =>
   INDEX_TO_CATEGORY[index];
+
+/** What a category lists beyond its Search view type: Documents lists folders,
+ * databases and forms, which `type:doc` leaves out. */
+const INDEX_LEAVES_OUT: Partial<Record<SearchIndexId, readonly Bucket[]>> = {
+  'document-or-file': ['project', 'database', 'form'],
+};
+
+/** The buckets to leave out of a name search narrowed to `index`. */
+export const searchIndexLeavesOut = (index: SearchIndexId) =>
+  INDEX_LEAVES_OUT[index];

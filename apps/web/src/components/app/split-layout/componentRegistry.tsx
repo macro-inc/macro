@@ -1,3 +1,4 @@
+import { AGENT_CREATOR_ID } from '@app/features/agent-creator/agent-creator-content';
 import { AGENT_SCREEN_ROUTE_ID } from '@app/features/agent-screen/core/route';
 import { parseAgentsRoute } from '@app/features/agents-view/core/route';
 import type { EventEditorInitialValues } from '@app/features/calendar/components/composer/event-form-model';
@@ -28,6 +29,10 @@ import {
 } from './split-router/app-route-shell';
 
 // Views load as their own chunks the first time a split opens them.
+const AgentCreatorView = lazyNamed(
+  () => import('@app/features/agent-creator/agent-creator-view'),
+  'AgentCreatorView'
+);
 const AgentScreenView = lazyNamed(
   () => import('@app/features/agent-screen/route-views'),
   'AgentScreenView'
@@ -301,6 +306,7 @@ registerComponent(
   () => <HomeRouteView />,
   () => composableLayout(true)
 );
+registerComponent(AGENT_CREATOR_ID, withAuth(AgentCreatorView));
 registerComponent(NOT_FOUND_ROUTE_ID, () => <NotFound />);
 // Opened as split content by `agentScreenContent` (member card, DM header,
 // Settings → Machines); the route renders the same view from the URL.

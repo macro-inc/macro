@@ -4,6 +4,7 @@
  * authentication_service
  * OpenAPI spec version: 0.1.0
  */
+import type { TeamAgentActivityProperty } from './teamAgentActivityProperty';
 import type { TeamAgentComputerId } from './teamAgentComputerId';
 import type { TeamAgentCreatedBy } from './teamAgentCreatedBy';
 import type { TeamAgentStatus } from './teamAgentStatus';
@@ -13,6 +14,7 @@ import type { TeamAgentStatus } from './teamAgentStatus';
 its own Macro computer.
  */
 export interface TeamAgent {
+  activity?: TeamAgentActivityProperty;
   /** The agent's Macro computer, once bought. */
   computerId?: TeamAgentComputerId;
   /** When the agent was invited. */

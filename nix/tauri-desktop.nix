@@ -338,7 +338,7 @@
         );
 
       # The macrod agent daemon, bundled with the desktop app as a Tauri
-      # sidecar so "run agents on this computer" needs no separate download.
+      # sidecar, supervised by the app (src-tauri desktop/macrod.rs).
       # The standalone release tarballs keep their own musl/darwin pipeline in
       # build_agent_daemon_on_tag.yml.
       macrodBinary = workspaceBinary {
@@ -511,6 +511,8 @@
           ../static_assets/schema.graphql
           # cache-turso embeds its SQL with `include_str!`.
           (lib.fileset.fileFilter (file: file.hasExt "sql") ../crates/client/cache-turso/src)
+          # cache-core embeds its unrecorded-schema marker with `include_bytes!`.
+          ../crates/client/cache-core/src/schema_change/unrecorded.schema
           ../apps/web/tauri/src-tauri/tauri.macos.conf.json
         ];
         inherit frontend;

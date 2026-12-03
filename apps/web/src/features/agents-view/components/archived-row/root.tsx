@@ -3,6 +3,7 @@ import type { JSX } from 'solid-js';
 import './archived-row.css';
 
 export function ArchivedRowRoot(props: {
+  id: string;
   title: string;
   onOpen: (event: MouseEvent) => void;
   children: JSX.Element;
@@ -10,6 +11,7 @@ export function ArchivedRowRoot(props: {
   return (
     <div
       data-press-surface
+      data-agent-session-row={props.id}
       class="archived-conversation group/archive relative flex h-11 shrink-0 items-center gap-4 rounded-xl px-3 hover:bg-hover focus-within:bg-hover"
     >
       <button
