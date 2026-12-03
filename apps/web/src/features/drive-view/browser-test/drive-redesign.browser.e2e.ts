@@ -202,6 +202,30 @@ test('desktop inline rename and new folder fields stay usable after a commit fai
   await expect(
     page.getByRole('row', { name: /Team Handbook\.pdf/ })
   ).toBeVisible();
+
+  // A rename that fails after Drive moved away and back closes: its field is
+  // gone, and Drive's shortcuts work again.
+  const teamRow = page.getByRole('row', { name: /Team Handbook\.pdf/ });
+  await teamRow.hover();
+  await teamRow.getByRole('button', { name: 'More actions' }).click();
+  await page.getByRole('menuitem', { name: 'Rename' }).click();
+  await expect(page.getByRole('menu')).toHaveCount(0);
+  const awayInput = page.getByLabel('Rename Team Handbook.pdf');
+  await expect(awayInput).toBeFocused();
+  await awayInput.fill('Handbook 2027.pdf');
+  await page.evaluate(() => {
+    window.failNextDriveInlineCommit = 'held';
+  });
+  await awayInput.press('Enter');
+  const views = page.getByRole('navigation', { name: 'Drive views' });
+  await views.getByRole('button', { name: 'Trash' }).click();
+  await views.getByRole('button', { name: 'My Drive' }).click();
+  await expect(grid).toBeVisible();
+  await page.evaluate(() => window.releaseDriveInlineCommit?.());
+  await expect(page.getByRole('textbox', { name: /^Rename / })).toHaveCount(0);
+  await grid.focus();
+  await page.keyboard.press('Control+Shift+N');
+  await expect(page.getByLabel('New folder name')).toBeFocused();
 });
 
 test('desktop large folder, empty folder, folder-scoped search with Search all of Drive, and dark mode', async ({
