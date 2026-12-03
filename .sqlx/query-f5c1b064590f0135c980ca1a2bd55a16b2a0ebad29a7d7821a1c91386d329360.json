@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "INSERT INTO calls (id, channel_id, room_name, created_by, share_permission_id, share_with_team, meeting_id)\n               VALUES ($1, NULL, $2, $3, $4, FALSE, $5)\n               RETURNING id, channel_id, room_name, created_by, created_at, egress_id",
+  "query": "INSERT INTO calls (id, channel_id, room_name, created_by, share_permission_id, share_with_team, meeting_id, recording_enabled, require_consent)\n               VALUES ($1, NULL, $2, $3, $4, FALSE, $5, $6, $7)\n               RETURNING id, channel_id, room_name, created_by, created_at, egress_id",
   "describe": {
     "columns": [
       {
@@ -40,7 +40,9 @@
         "Text",
         "Text",
         "Text",
-        "Uuid"
+        "Uuid",
+        "Bool",
+        "Bool"
       ]
     },
     "nullable": [
@@ -52,5 +54,5 @@
       true
     ]
   },
-  "hash": "ae797e47fb18348ac4fa5a204740147e4c2d6f3dbb94b4d12e4f45223ad86898"
+  "hash": "f5c1b064590f0135c980ca1a2bd55a16b2a0ebad29a7d7821a1c91386d329360"
 }

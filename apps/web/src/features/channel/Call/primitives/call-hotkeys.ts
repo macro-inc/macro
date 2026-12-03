@@ -23,6 +23,7 @@ export function createCallHotkeys(
     | 'activeCallId'
     | 'room'
     | 'isAudioMuted'
+    | 'hasRecordingConsent'
     | 'toggleAudio'
     | 'toggleVideo'
     | 'cancelMediaPermissionRecovery'
@@ -34,7 +35,17 @@ export function createCallHotkeys(
     | { id: string; room: ReturnType<CallState['room']>; ready: Promise<void> }
     | undefined;
   let restoring = false;
+  // Space held before recording consent: the notice opens on release, so the
+  // held key can't press a button in the notice it opened.
+  let consentHold: string | undefined;
+  const askOnRelease = () => {
+    const id = consentHold;
+    consentHold = undefined;
+    if (!id || call.activeCallId() !== id || call.hasRecordingConsent()) return;
+    fireAndForget(call.toggleAudio(), 'call.push-to-talk.consent');
+  };
   const release = () => {
+    consentHold = undefined;
     const current = hold;
     hold = undefined;
     if (!current) return;
@@ -111,18 +122,25 @@ export function createCallHotkeys(
           hotkey: 'space',
           description: 'Hold to talk while muted',
           keyDownHandler: (event) => {
-            if (event?.repeat) return !!hold;
+            if (event?.repeat) return !!hold || !!consentHold;
             if (!canHoldToTalk(event)) return false;
-            if (hold || restoring) return true;
+            if (hold || consentHold || restoring) return true;
             const id = call.activeCallId();
             if (!id || !call.isAudioMuted()) return false;
+            if (!call.hasRecordingConsent()) {
+              consentHold = id;
+              return true;
+            }
             const room = call.room();
             const ready = call.toggleAudio();
             hold = { id, room, ready };
             fireAndForget(ready, 'call.push-to-talk.press');
             return true;
           },
-          keyUpHandler: release,
+          keyUpHandler: () => {
+            if (consentHold) askOnRelease();
+            else release();
+          },
         });
         window.addEventListener('blur', release);
         const onVisibility = () => {

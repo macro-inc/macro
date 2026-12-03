@@ -206,6 +206,22 @@ Design references: [Slack notification pause/resume](https://slack.com/help/arti
 and [Superhuman's keyboard-driven Remind Me picker](https://new.superhuman.com/remind-me-29124).
 Macro applies the temporary pause per entity and keeps the entity visible.
 
+### Calls
+
+`/app/settings/calls`, in the Blocks group after Calendar. **Record calls** (on by
+default) and **Ask people to agree before they’re recorded** (off by default)
+apply to calls the person owns: channel calls they start and meetings they
+organize. The consent switch is disabled, and reads off, while recording is
+off; its own choice is kept for when recording comes back on. A failed save
+puts the switch back and shows a toast. See
+[call recording settings](calls.md#call-recording-settings) and
+[recording consent](calls.md#recording-consent) for what each choice does to
+a call. The backend-free desktop/phone regression, light and dark, also covers
+a participant joining (the consent notice, Stay muted, the Recording pill, and
+no notice or pill when the call doesn't ask or isn't recorded):
+`bunx playwright test --config src/features/call-settings/browser-test/playwright.config.ts`
+(`CALL_SETTINGS_SCREENSHOT_DIR` saves its screenshots).
+
 ### Team membership
 
 Team membership has no size cap, including free teams. Invitations and domain
