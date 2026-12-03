@@ -17,7 +17,8 @@ legacy workspace intact when the flag is off.
   `views/mobile/drive-redesign-mobile.tsx` (touch).
 - `core/`: pure models for folder/file ordering, Browse vs All files filtering,
   time buckets, extension-preserving rename ranges, Miller column paths, undo
-  entries, Trash hierarchy summaries, filter presets (`drive-filters.ts`),
+  entries, Trash hierarchy summaries, filter presets and the folder
+  eligibility rule the list and provenance reads share (`drive-filters.ts`),
   optimistic folder state (`drive-optimistic-folders.ts`), and Shared with me
   provenance partitioning (`drive-share-provenance.ts`).
 - `primitives/`: reactive view preferences, inline edit coordination, undo
@@ -25,8 +26,10 @@ legacy workspace intact when the flag is off.
   pending state (`drive-ask-ai.ts`), and agent teammate lookup
   (`use-drive-agents.ts`).
 - `drive-redesign-host.ts`: the redesign's writes. Move, Trash, Duplicate,
-  Undo, and Ask AI each run as one `drive.*` interaction trace
-  (`driveOperation`) that also times the refresh after the write.
+  Undo (keyboard and toast), and Ask AI each run as one `drive.*`
+  interaction trace (`driveOperation`) that also times the reads after the
+  write. Trash reads only the folder tree and Trash again: `trashEntity`
+  already updated the Soup lists from the write's cache effects (FE-58).
 - `views/redesign/drive-filter-bar.tsx`,
   `components/redesign/share-provenance-badge.tsx`, and
   `views/mobile/drive-redesign-mobile-filter-strip.tsx`: second-row Ask AI +

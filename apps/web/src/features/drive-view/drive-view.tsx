@@ -28,6 +28,7 @@ import { markRowNotificationsSeenOnOpen } from '@notifications/mark-row-seen';
 import { useDropDeletedTags } from '@property/tags/drop-deleted-tags';
 import { useTagSets, useTagSetsReady } from '@property/tags/tag-sets-context';
 import { getGraphqlSoupNetworkClient } from '@service-storage/graphql-soup';
+import { startOfDay } from 'date-fns';
 import {
   type Accessor,
   createEffect,
@@ -41,7 +42,7 @@ import {
 } from 'solid-js';
 import { DriveProvider } from './context/drive-context';
 import { DriveRedesignProvider } from './context/drive-redesign-context';
-import { isDriveCreatorPreset } from './core/drive-filters';
+import { driveFolderFilter, isDriveCreatorPreset } from './core/drive-filters';
 import {
   splitOwnedAndSharedFolders,
   topLevelFolders,
@@ -216,19 +217,26 @@ function DriveComposition(props: { route: DriveRouteState }) {
         sidebar.folders(),
         userId()
       ).shared;
-      // Shared with me lists only top-level shared folders until a search or
-      // filter flattens the hierarchy, so only read what it can show.
-      const current = selection();
-      const flattened =
-        current.search.trim().length > 0 ||
-        current.scope !== 'default' ||
-        Object.entries(current.facets).some(
-          ([facetId, ids]) =>
-            facetId !== DRIVE_SHARE_SOURCE_FACET_ID && ids.length > 0
-        );
-      const folders = (flattened ? shared : topLevelFolders(shared)).map(
-        (folder) => ({ type: 'project' as const, id: folder.id })
+      // Read provenance only for the shared folders the list can show: the
+      // display model applies the same rule before the share-source filter.
+      const folderFilter = driveFolderFilter(
+        selection(),
+        {
+          userId: userId(),
+          myAgentIds: agents.myAgentIds(),
+          teamAgentIds: agents.teamAgentIds(),
+        },
+        startOfDay(new Date())
       );
+      const listed = folderFilter.excludesFolders
+        ? []
+        : (folderFilter.flattens ? shared : topLevelFolders(shared)).filter(
+            folderFilter.matches
+          );
+      const folders = listed.map((folder) => ({
+        type: 'project' as const,
+        id: folder.id,
+      }));
       return [...folders, ...rows];
     },
     folders: isRedesignEnabled,

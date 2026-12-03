@@ -179,6 +179,11 @@ test('desktop large folder, empty folder, folder-scoped search with Search all o
   await expect(page.getByTestId('drive-filter-source')).toContainText(
     'All files'
   );
+  await searchInput.fill('Board Review');
+  await expect(
+    page.getByRole('row', { name: /Board Review Memo\.md/ })
+  ).toBeVisible();
+  await searchInput.fill('');
 
   // Open empty folder and verify tailored empty state.
   await page

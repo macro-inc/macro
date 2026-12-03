@@ -521,9 +521,11 @@ existing workspace intact when the flag is off.
   (opens an agent chat about the open folder, the Drive tab, or the selected
   items), then the **Type**, **People**, **Modified**, **Source** and, when
   tags exist, **Tags** filters. On **Shared with me** it adds an **All** /
-  **Shared directly** / **Team & Channels** switcher, which filters on the
-  server; the list groups rows under **Shared directly** and **Team &
-  Channels** with a badge naming how each item reached the viewer.
+  **Shared directly** / **Team & Channels** switcher. Soup filters the listed
+  documents, databases and forms on the server; folders and text-search
+  results are sorted into a source once their provenance arrives. The list
+  groups rows under **Shared directly** and **Team & Channels** with a badge
+  naming how each item reached the viewer.
 - **Inline editing, Trash, & Undo**: There is no Quick Look or inspector
   pane; open an item to preview it. `Cmd/Ctrl+Shift+N` creates folders
   inline, `F2` renames inline (selecting only the filename stem before the

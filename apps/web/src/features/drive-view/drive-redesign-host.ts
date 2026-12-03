@@ -325,10 +325,11 @@ export function createDriveRedesignHost(options: {
     }
   };
 
-  const runUndoById = async (id: string) => {
-    const result = await undo.undoById(id);
-    reportUndoOutcome(result);
-  };
+  const runUndoById = (id: string) =>
+    driveOperation('drive.undo', {}, async () => {
+      const result = await undo.undoById(id);
+      reportUndoOutcome(result);
+    });
 
   const canMutateEntity = (entity: EntityData): boolean => {
     const viewer = options.userId();
@@ -485,12 +486,18 @@ export function createDriveRedesignHost(options: {
         failedCount = 1;
         if (mutable[0].type === 'project') failedFolderIds.push(mutable[0].id);
       } else {
-        const outcomes = await Promise.allSettled(
-          mutable.map(async (entity) => {
-            await executeBatch([entity]);
-            return entity;
-          })
-        );
+        const moveEach = () =>
+          Promise.allSettled(
+            mutable.map(async (entity) => {
+              await executeBatch([entity]);
+              return entity;
+            })
+          );
+        // The batch failed after an await: re-enter the operation's span so
+        // the per-item retries stay in its trace.
+        const outcomes = await (span
+          ? span.span('drive.move_fallback', moveEach)
+          : moveEach());
         outcomes.forEach((outcome, index) => {
           const entity = mutable[index];
           if (outcome.status === 'fulfilled') {
@@ -665,12 +672,18 @@ export function createDriveRedesignHost(options: {
 
       span?.setAttr('drive.trashed_count', trashedCount);
       if (trashedCount > 0) {
+        // `trashEntity` already revalidated the Soup lists from the write's
+        // cache effects (FE-58); only the folder tree and Trash read again.
+        const refreshTrashedFolders = async () => {
+          if (!trashedRefs.some((item) => item.type === 'project')) return;
+          const refresh = () => refreshActiveGraphqlFoldersQueries();
+          await (span
+            ? span.span('drive.refresh_folders', refresh)
+            : refresh());
+        };
         await Promise.allSettled([
           invalidateDeletedItems(),
-          refreshDriveQueries(
-            trashedRefs.some((item) => item.type === 'project'),
-            span
-          ),
+          refreshTrashedFolders(),
         ]);
         options.onTrashCompleted?.(trashedRefs.map((item) => item.id));
         const undoId = undo.recordTrash(trashedRefs);

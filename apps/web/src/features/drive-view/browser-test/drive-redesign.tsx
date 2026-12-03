@@ -417,7 +417,8 @@ function DriveRedesignFixture() {
   const candidatesForLocation = (
     location: DriveState['location'],
     hasTypeFilter: boolean,
-    hasCreatorFilter: boolean
+    hasCreatorFilter: boolean,
+    scope: DriveState['scope']
   ): EntityData[] => {
     if (location.kind === 'folder' && location.id) {
       const childFolders = hasTypeFilter
@@ -437,7 +438,8 @@ function DriveRedesignFixture() {
       );
     }
     if (location.tab === 'owned') {
-      return hasCreatorFilter
+      // `all` lists every owner's files, as Soup's My Drive does.
+      return hasCreatorFilter || scope === 'all'
         ? docs()
         : docs().filter((doc) => 'ownerId' in doc && doc.ownerId === ALICE_ID);
     }
@@ -448,7 +450,8 @@ function DriveRedesignFixture() {
   const buildItemsFor = (
     location: DriveState['location'],
     search: string,
-    facets: DriveState['facets']
+    facets: DriveState['facets'],
+    scope: DriveState['scope']
   ): DriveListItem[] => {
     const term = search.trim().toLocaleLowerCase();
     const typeFilter = facets.type ?? [];
@@ -456,14 +459,20 @@ function DriveRedesignFixture() {
     return candidatesForLocation(
       location,
       typeFilter.length > 0,
-      creatorFilter.length > 0
+      creatorFilter.length > 0,
+      scope
     )
       .filter((entity) => matchesFilters(entity, term, facets))
       .map((entity) => ({ kind: 'entity' as const, id: entity.id, entity }));
   };
 
   const mainItems = createMemo(() =>
-    buildItemsFor(rawState().location, rawState().search, rawState().facets)
+    buildItemsFor(
+      rawState().location,
+      rawState().search,
+      rawState().facets,
+      rawState().scope
+    )
   );
 
   const source: DriveListSource = {
@@ -488,7 +497,8 @@ function DriveRedesignFixture() {
       return buildItemsFor(
         id === null ? { kind: 'tab', tab: 'owned' } : { kind: 'folder', id },
         '',
-        {}
+        {},
+        'default'
       );
     });
     return {

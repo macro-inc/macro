@@ -6,12 +6,7 @@ import type { ActiveFilterChip } from '../../components/redesign/active-filter-c
 import { useDriveView } from '../../context/drive-context';
 import { useDriveRedesign } from '../../context/drive-redesign-context';
 import type { DriveFolderMetadata } from '../../context/drive-source';
-import {
-  isDriveModifiedPreset,
-  matchesDateRange,
-  modifiedPresetRange,
-  resolveCreatorOptionIds,
-} from '../../core/drive-filters';
+import { driveFolderFilter } from '../../core/drive-filters';
 import {
   countDirectSubfolders,
   filterRootBrowseItems,
@@ -106,60 +101,29 @@ export function useDriveDisplayItems() {
     const loc = state.value().location;
     const searching = isSearching();
     const filtered = hasFilters();
-    const searchTerm = state.value().search.trim().toLocaleLowerCase();
     const counts = subfolderCounts();
 
     const rawEntities: EntityData[] = source.items().map((row) => row.entity);
     const seen = new Set(rawEntities.map((entity) => entity.id));
 
-    const facets = state.value().facets;
-    const excludesFoldersByFilter =
-      (facets.type?.length ?? 0) > 0 ||
-      (facets.tags?.length ?? 0) > 0 ||
-      state.value().scope === 'attachments';
-
-    const creatorFilters = facets['created-by'] ?? [];
-    const allowedCreatorIds =
-      creatorFilters.length > 0
-        ? new Set(
-            creatorFilters.flatMap((id) =>
-              resolveCreatorOptionIds(id, {
-                userId: actions.userId(),
-                myAgentIds: agents?.myAgentIds(),
-                teamAgentIds: agents?.teamAgentIds(),
-              })
-            )
-          )
-        : undefined;
-    const modifiedFilters = (facets.modified ?? []).filter(
-      isDriveModifiedPreset
+    const folderFilter = driveFolderFilter(
+      state.value(),
+      {
+        userId: actions.userId(),
+        myAgentIds: agents?.myAgentIds(),
+        teamAgentIds: agents?.teamAgentIds(),
+      },
+      todayAnchor
     );
-    const modifiedRanges = modifiedFilters.map((preset) =>
-      modifiedPresetRange(preset, todayAnchor)
-    );
+    const excludesFoldersByFilter = folderFilter.excludesFolders;
+    const creatorFilters = state.value().facets['created-by'] ?? [];
 
     // Synthesize top-level folders where Soup's legacy tab query omits them.
     const extraFolders: ProjectEntity[] = [];
     const addFolders = (folders: readonly DriveFolderMetadata[]) => {
       for (const folder of folders) {
         if (seen.has(folder.id)) continue;
-        if (
-          searchTerm &&
-          !folder.name.toLocaleLowerCase().includes(searchTerm)
-        ) {
-          continue;
-        }
-        if (allowedCreatorIds && !allowedCreatorIds.has(folder.userId)) {
-          continue;
-        }
-        if (
-          modifiedRanges.length > 0 &&
-          !modifiedRanges.some((range) =>
-            matchesDateRange(folder.updatedAt ?? folder.createdAt, range)
-          )
-        ) {
-          continue;
-        }
+        if (!folderFilter.matches(folder)) continue;
         seen.add(folder.id);
         extraFolders.push(folderToProjectEntity(folder));
       }
@@ -180,10 +144,9 @@ export function useDriveDisplayItems() {
     } else if (loc.kind === 'tab' && loc.tab === 'shared') {
       if (!excludesFoldersByFilter) {
         const currentShareScope = shareScope();
-        const candidates =
-          searching || filtered
-            ? partitionedFolders().shared
-            : topLevelFolders(partitionedFolders().shared);
+        const candidates = folderFilter.flattens
+          ? partitionedFolders().shared
+          : topLevelFolders(partitionedFolders().shared);
         addFolders(
           currentShareScope === 'all'
             ? candidates

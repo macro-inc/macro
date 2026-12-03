@@ -1046,7 +1046,7 @@ export function DriveRedesignMobileWorkspace(props: { tour?: JSX.Element }) {
                           onClick={() => setCreateSheetOpen(true)}
                         >
                           <PlusIcon class="size-4" aria-hidden="true" />
-                          <span>New</span>
+                          <span>{t('drive.createSheetLabel')}</span>
                         </Button>
                       </div>
                     </Show>

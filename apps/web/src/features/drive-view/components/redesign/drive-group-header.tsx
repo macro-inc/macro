@@ -32,7 +32,7 @@ export function DriveGroupHeader(props: {
           aria-expanded={props.expanded}
           onClick={() => props.onToggle()}
           class={cn(
-            'group/header relative flex items-center gap-1.5 rounded-lg border border-edge-muted bg-surface py-1.5 text-left text-xs font-semibold tracking-tight text-ink-muted transition-colors hover:bg-active focus-visible:outline-2 focus-visible:outline-accent',
+            'group/header relative flex items-center gap-1.5 rounded-lg touch:min-h-11 border border-edge-muted bg-surface py-1.5 text-left text-xs font-semibold tracking-tight text-ink-muted transition-colors hover:bg-active focus-visible:outline-2 focus-visible:outline-accent',
             props.flush
               ? 'w-full px-2'
               : 'mx-1.5 w-[calc(100%-0.75rem)] px-[5px]'
