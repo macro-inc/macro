@@ -1,11 +1,15 @@
 import { expect, test } from 'bun:test';
 import type { Woke } from '@macro-inc/muppet/core/agent';
+import { filePausedReplies, pausedLine } from '../../../agent/paused.ts';
 import { passthrough } from '../../../agent/trace.ts';
 import { wakes } from '../../../agent/wakes.ts';
 import { fixedClock, join, memoryDisk } from '../../../context/test/fakes.ts';
 import { replyTurn } from '../../../events/handlers/chat.ts';
 import type { Conversation, Queued } from '../entry.ts';
 import { receipts } from '../receipts.ts';
+
+/** The teammate's owner, as a message's sender id names them. */
+const owner = 'macro|owner@example.com';
 
 const message: Queued = {
   id: 'm1',
@@ -31,6 +35,10 @@ const turn = async ({
   woke,
   send,
   messages = [message],
+  disk = memoryDisk(),
+  at = '2026-11-30T20:59:30Z',
+  posted = [],
+  postFails = false,
 }: {
   readonly woke: Woke;
   readonly send: (
@@ -38,9 +46,14 @@ const turn = async ({
     other: ReturnType<typeof receipts>
   ) => Promise<void>;
   readonly messages?: readonly Queued[];
+  readonly disk?: ReturnType<typeof memoryDisk>;
+  /** When the run ends: the owner's day the paused line is kept by. */
+  readonly at?: string;
+  /** What the paused line posted: channel, thread, text. */
+  readonly posted?: unknown[];
+  readonly postFails?: boolean;
 }) => {
-  const disk = memoryDisk();
-  const clock = fixedClock('2026-11-30T20:59:30Z');
+  const clock = fixedClock(at);
   const store = (wakeId: string | undefined) =>
     receipts({
       disk,
@@ -51,9 +64,10 @@ const turn = async ({
       id: () => crypto.randomUUID(),
     });
   const registry = wakes();
+  const last = messages.at(-1) ?? message;
   const conversation: Conversation = {
-    channelId: 'dm1',
-    channel: 'Ada',
+    channelId: last.channel_id,
+    channel: last.channel,
     messages: [...messages],
   };
   const rescued: Conversation[] = [];
@@ -83,6 +97,25 @@ const turn = async ({
       clock.advance(4_000);
       await send(store('w1'), store('w2'));
       return woke;
+    },
+    paused: {
+      ...filePausedReplies({ disk, join, directory: 'run/budget' }),
+      chat: {
+        send: async (channelId, text) => {
+          if (postFails) throw new TypeError('chat is down');
+          posted.push({ channelId, text });
+          return { channelId, messageId: 'p' };
+        },
+        reply: async (channelId, root, text) => {
+          if (postFails) throw new TypeError('chat is down');
+          posted.push({ channelId, root, text });
+          return { channelId, messageId: 'p' };
+        },
+      },
+      log: { event: async () => undefined },
+      clock,
+      timeZone: 'UTC',
+      owner,
     },
   });
   return { rescued, answered, attributes, disk };
@@ -200,4 +233,138 @@ test('a wake folder with no receipt yet, perhaps one being written, is never swe
   });
   await store.sweep(clock.now().subtract({ hours: 24 }));
   expect([...disk.files.keys()]).toEqual(['run/chat/receipts/writing/.tmp-1']);
+});
+
+/** A reply run whose wake ended out of AI credits, as `budgeted` ends it. */
+const outOfCredits: Woke = {
+  kind: 'failed',
+  error:
+    'out of AI credits: provider_error: 403 {"error":{"message":"out_of_ai_credits: Add credits to keep going."}}',
+};
+const nothingSent = async () => undefined;
+
+test('a DM while out of AI credits hears the paused line once a day, and stays waiting', async () => {
+  const disk = memoryDisk();
+  const posted: unknown[] = [];
+  const first = await turn({
+    woke: outOfCredits,
+    send: nothingSent,
+    disk,
+    posted,
+  });
+  expect(posted).toEqual([{ channelId: 'dm1', text: pausedLine }]);
+  expect(pausedLine).toBe("I'm paused: my owner is out of AI credits.");
+  expect(first.attributes['chat.turn.paused']).toBe('sent');
+  // Still waiting: a rescue answers it.
+  expect(first.rescued.map(({ channelId }) => channelId)).toEqual(['dm1']);
+  const second = await turn({
+    woke: outOfCredits,
+    send: nothingSent,
+    disk,
+    posted,
+  });
+  expect(posted).toHaveLength(1);
+  expect(second.attributes['chat.turn.paused']).toBe('already');
+  // The owner's next day is news again.
+  await turn({
+    woke: outOfCredits,
+    send: nothingSent,
+    disk,
+    at: '2026-12-01T09:00:00Z',
+    posted,
+  });
+  expect(posted).toHaveLength(2);
+});
+
+test('a mention while out of AI credits hears it in its own channel and thread, once', async () => {
+  const disk = memoryDisk();
+  const posted: unknown[] = [];
+  const mention: Queued = {
+    ...message,
+    id: 'm2',
+    root: 'm2',
+    dm: false,
+    mentioned: true,
+    channel_id: 'team',
+    channel: 'Team',
+  };
+  const again = () =>
+    turn({
+      woke: outOfCredits,
+      send: nothingSent,
+      messages: [mention],
+      disk,
+      posted,
+    });
+  await again();
+  await again();
+  expect(posted).toEqual([{ channelId: 'team', root: 'm2', text: pausedLine }]);
+});
+
+test("the owner's own DM gets no paused line: the owner's line already says so", async () => {
+  const posted: unknown[] = [];
+  const fromOwner = await turn({
+    woke: outOfCredits,
+    send: nothingSent,
+    messages: [{ ...message, sender_id: owner }],
+    posted,
+  });
+  expect(fromOwner.attributes['chat.turn.paused']).toBe('owner');
+  expect(posted).toEqual([]);
+});
+
+test('a run that replied before its credits ran out gets no paused line', async () => {
+  const posted: unknown[] = [];
+  const replied = await turn({
+    woke: outOfCredits,
+    send: (mine) =>
+      mine.record({ kind: 'post', channelId: 'dm1', messageId: 'p1' }),
+    posted,
+  });
+  expect(replied.attributes['chat.turn.paused']).toBe('answered');
+  expect(posted).toEqual([]);
+});
+
+test('a wake the daily cap refused gets no paused line', async () => {
+  const posted: unknown[] = [];
+  const capped = await turn({
+    woke: {
+      kind: 'failed',
+      error:
+        "budget (already told): I've spent $50.00 today, which reaches my daily cap of $50.00 (budgetUsdPerDay in agent.json), so I won't wake again until midnight (UTC).",
+    },
+    send: nothingSent,
+    posted,
+  });
+  expect(capped.attributes['chat.turn.paused']).toBe('not_paused');
+  expect(posted).toEqual([]);
+});
+
+test('no paused line for a message nobody asked the agent directly, for another failure, or when the send fails', async () => {
+  const posted: unknown[] = [];
+  const overheard = await turn({
+    woke: outOfCredits,
+    send: nothingSent,
+    messages: [{ ...message, dm: false, mentioned: false }],
+    posted,
+  });
+  expect(overheard.attributes['chat.turn.paused']).toBe('no_person');
+  const failed = await turn({
+    woke: { kind: 'failed', error: 'timed out after 5ms' },
+    send: nothingSent,
+    posted,
+  });
+  expect(failed.attributes['chat.turn.paused']).toBe('not_paused');
+  expect(posted).toEqual([]);
+  // A send that fails isn't recorded: the next such run tries again.
+  const disk = memoryDisk();
+  const down = await turn({
+    woke: outOfCredits,
+    send: nothingSent,
+    disk,
+    postFails: true,
+  });
+  expect(down.attributes['chat.turn.paused']).toBe('failed');
+  await turn({ woke: outOfCredits, send: nothingSent, disk, posted });
+  expect(posted).toHaveLength(1);
 });

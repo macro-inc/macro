@@ -10,6 +10,8 @@ import type { Script as ScriptOf } from '@macro-inc/muppet/core/code';
 import { boot } from '@macro-inc/muppet/utilities/boot';
 import { fileStore, scheduling } from '@macro-inc/muppet/utilities/schedules';
 import packageJson from '../package.json' with { type: 'json' };
+import { budgetOwner } from './agent/budget.ts';
+import { filePausedReplies } from './agent/paused.ts';
 import { type Wakes, wakes as wakeRegistry } from './agent/wakes.ts';
 import { browserContext } from './capabilities/browser/context.ts';
 import { browserCapabilities } from './capabilities/browser/index.ts';
@@ -311,7 +313,22 @@ export const assistant = (
   const mailboxEvents = mailboxSources(mailbox.decorations);
   const built = behavior()
     .decorate(base)
-    .decorate({ agent, wakes })
+    .decorate({
+      agent,
+      wakes,
+      paused: {
+        ...filePausedReplies({
+          disk: base.disk,
+          join: base.join,
+          directory: base.state.run(budgetOwner),
+        }),
+        chat: chat.decorations.chat,
+        log: base.log,
+        clock: base.clock,
+        timeZone: base.config.timeZone,
+        owner: base.config.owner,
+      },
+    })
     .use(failureHandlers({ version: packageJson.version }))
     .use(booted)
     .use(lifecycleHandlers(booted))

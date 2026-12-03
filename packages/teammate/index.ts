@@ -28,9 +28,12 @@ import { finishWake } from './behavior/agent/billing.ts';
 import {
   agentLedger,
   budgeted,
+  budgetOwner,
   capped,
   dailyRoom,
+  fileCreditsTold,
   recordSpend,
+  type Sending,
 } from './behavior/agent/budget.ts';
 import { processStops } from './behavior/agent/computer.ts';
 import { guards } from './behavior/agent/guards/index.ts';
@@ -647,7 +650,8 @@ const piAgent = agentPi({
 });
 
 // Every wake first decides who its owner is, then is held to the owner's daily
-// cap, on a ledger that outlives restarts.
+// cap, on a ledger that outlives restarts. A wake that ends with its payer
+// out of AI credits is a pause: the owner hears it once a day.
 export const agent = authorized({
   agent: budgeted({
     agent: piAgent,
@@ -655,9 +659,48 @@ export const agent = authorized({
     caps: base.config.budget,
     clock: base.clock,
     timeZone: base.config.timeZone,
+    credits: fileCreditsTold({
+      disk: base.disk,
+      join: base.join,
+      directory: base.state.run(budgetOwner),
+    }),
+    owner: {
+      tell: (text) =>
+        sendWithin(ownerLineTimeoutMs, async () => {
+          const client = await base.macro();
+          const channel = await client.channels.dm(
+            client.users.byId(base.config.owner)
+          );
+          await channel.send(text);
+        }),
+      log: (entry) => base.log.event(wakesLog, entry),
+      trace,
+    },
   }),
   authority: base.authority,
 });
+
+/** How long a wake waits for its line to the owner to send before going on. */
+const ownerLineTimeoutMs = 10_000;
+
+/** `send`, waited on for at most `ms`: sent, failed, or out of time. */
+const sendWithin = (ms: number, send: () => Promise<void>): Promise<Sending> =>
+  new Promise((resolve) => {
+    const timer = setTimeout(() => resolve({ outcome: 'timed_out' }), ms);
+    send().then(
+      () => {
+        clearTimeout(timer);
+        resolve({ outcome: 'sent' });
+      },
+      (error: unknown) => {
+        clearTimeout(timer);
+        resolve({
+          outcome: 'failed',
+          error: error instanceof Error ? error.name : 'unknown',
+        });
+      }
+    );
+  });
 
 let assembled: Promise<Assistant> | undefined;
 
