@@ -2,8 +2,8 @@ import { teamAgentRunState } from '@app/features/settings/core/team-agent-setup'
 import { t } from '@app/lib/i18n';
 import { UserIcon } from '@core/component/UserIcon';
 import { isMobile } from '@core/mobile/isMobile';
-import { lazyNamed } from '@core/util/lazyNamed';
 import { agentInitial } from '@core/user/agent-initial';
+import { lazyNamed } from '@core/util/lazyNamed';
 import type { TeamAgent } from '@service-auth/team-agents';
 import { Tabs } from '@ui';
 import { Match, Show, Suspense, Switch } from 'solid-js';

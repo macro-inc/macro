@@ -43,12 +43,12 @@ import { MemoryRouter, Route } from '@solidjs/router';
 import { QueryClientProvider } from '@tanstack/solid-query';
 import { type JSX, Show } from 'solid-js';
 import { render } from 'solid-js/web';
+import { agentDraftChatHost } from '../../channels-view/components/agent-draft-chat-host';
 import { macroDarkTheme } from '../../theme/themes/macro-dark';
 import { macroLightTheme } from '../../theme/themes/macro-light';
 import { themeCssVars } from '../../theme/utils/themeCssVars';
 import { currentCostMonth } from '../core/costs';
 import { parseTeammatePane } from '../core/panes';
-import { agentDraftChatHost } from '../../channels-view/components/agent-draft-chat-host';
 import {
   TeammateSidebarFrame,
   TeammateSidebarProvider,
