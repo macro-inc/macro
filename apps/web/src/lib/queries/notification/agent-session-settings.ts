@@ -32,6 +32,13 @@ async function fetchAgentSessionSettings() {
   const response = await throwOnErr(() =>
     notificationServiceClient.listAgentSessionNotificationSettings()
   );
+  // A read that lands while a write is on its way, from a focus or a newly
+  // opened menu, can predate the write and would undo the choice on screen.
+  // Keep the choice; the last write to settle reads the settings again.
+  const cached = queryClient.getQueryData<
+    AgentSessionNotificationSettingsResponse[]
+  >(notificationKeys.agentSessionSettings.queryKey);
+  if (cached !== undefined && writesPending()) return cached;
   return response.sessions;
 }
 
@@ -101,6 +108,10 @@ async function saveAgentSessionSettings({
   );
 }
 
+function writesPending() {
+  return queryClient.isMutating({ mutationKey: MUTATION_KEY }) > 0;
+}
+
 function isWriteFor(variables: unknown, sessionId: string) {
   return (
     typeof variables === 'object' &&
@@ -123,6 +134,16 @@ function laterWriteFor(sessionId: string) {
   );
 }
 
+/**
+ * Each session's settings as the server last confirmed them, kept while its
+ * writes are on their way, so a failure restores what the server holds and
+ * not another write's optimistic choice.
+ */
+const confirmedSettings = new Map<
+  string,
+  AgentSessionNotificationSettingsResponse | undefined
+>();
+
 /** How many settings writes are on their way, from any menu. */
 export function useAgentSessionNotificationSettingsWrites() {
   return useIsMutating(() => ({ mutationKey: MUTATION_KEY }));
@@ -139,17 +160,25 @@ export function useAgentSessionNotificationSettingsMutation() {
       await queryClient.cancelQueries({
         queryKey: notificationKeys.agentSessionSettings.queryKey,
       });
-      const previous = cachedSessionSettings(sessionId);
+      // The first of a run of writes records what the server holds; the
+      // run's last write to settle clears it.
+      if (!confirmedSettings.has(sessionId)) {
+        confirmedSettings.set(sessionId, cachedSessionSettings(sessionId));
+      }
       writeSessionSettings(sessionId, { sessionId, enabled });
-      return { previous };
     },
-    onError: (_error, { sessionId }, context) => {
+    onError: (_error, { sessionId }) => {
       if (laterWriteFor(sessionId)) return;
-      writeSessionSettings(sessionId, context?.previous);
+      writeSessionSettings(sessionId, confirmedSettings.get(sessionId));
+      confirmedSettings.delete(sessionId);
     },
     onSuccess: (settings, { sessionId }) => {
-      if (laterWriteFor(sessionId)) return;
+      if (laterWriteFor(sessionId)) {
+        confirmedSettings.set(sessionId, settings);
+        return;
+      }
       writeSessionSettings(sessionId, settings);
+      confirmedSettings.delete(sessionId);
     },
     onSettled: () => {
       if (queryClient.isMutating({ mutationKey: MUTATION_KEY }) > 1) return;

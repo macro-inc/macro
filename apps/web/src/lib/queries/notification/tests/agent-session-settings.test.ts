@@ -1,15 +1,17 @@
 import { err, ok, type Result } from 'neverthrow';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { queryClient } from '../../client';
 // The email queries' harness mounts any query hooks under a real provider.
 import { mountEmailMutation as mountQueryHooks } from '../../email/tests/mutation';
 import {
   useAgentSessionNotificationSettingsMutation,
+  useAgentSessionNotificationSettingsQuery,
   useAgentSessionNotificationSettingsWrites,
 } from '../agent-session-settings';
 import { notificationKeys } from '../keys';
 
 const client = vi.hoisted(() => ({
+  listAgentSessionNotificationSettings: vi.fn(),
   updateAgentSessionNotificationSettings: vi.fn(),
 }));
 vi.mock('@service-notification/client', () => ({
@@ -19,7 +21,10 @@ vi.mock('../../client', async () => {
   const { QueryClient } = await import('@tanstack/solid-query');
   return {
     queryClient: new QueryClient({
-      defaultOptions: { mutations: { retry: false } },
+      defaultOptions: {
+        queries: { retry: false },
+        mutations: { retry: false },
+      },
     }),
   };
 });
@@ -61,6 +66,16 @@ function setup() {
 }
 
 const cached = () => queryClient.getQueryData(key);
+
+/** What the server lists, until a test says otherwise. */
+let stored: unknown[] = [];
+
+beforeEach(() => {
+  stored = [];
+  client.listAgentSessionNotificationSettings.mockImplementation(async () =>
+    ok({ sessions: stored })
+  );
+});
 
 afterEach(() => {
   vi.clearAllMocks();
@@ -145,5 +160,75 @@ describe('agent session settings writes', () => {
     server.answer(ok(everything));
     await write;
     expect(cached()).toEqual([]);
+  });
+  it('restores the server’s settings when overlapping writes all fail', async () => {
+    const server = heldServer();
+    const { first, second } = setup();
+    queryClient.setQueryData(key, [WHEN_NEEDED]);
+    const failed = err([{ code: 'HTTP_ERROR', message: 'failed' }]);
+
+    const nothing = first.mutateAsync(NOTHING);
+    const everything = second.mutateAsync({
+      sessionId: 's1',
+      enabled: ['agent_session_settled'],
+    });
+    await vi.waitFor(() => expect(server.sent()).toBe(1));
+    server.answer(failed);
+    await expect(nothing).rejects.toBeDefined();
+    await vi.waitFor(() => expect(server.sent()).toBe(2));
+    server.answer(failed);
+    await expect(everything).rejects.toBeDefined();
+
+    expect(cached()).toEqual([WHEN_NEEDED]);
+  });
+
+  it('keeps an earlier saved choice when a later write fails', async () => {
+    const server = heldServer();
+    const { first, second } = setup();
+    queryClient.setQueryData(key, [WHEN_NEEDED]);
+
+    const nothing = first.mutateAsync(NOTHING);
+    const settled = second.mutateAsync({
+      sessionId: 's1',
+      enabled: ['agent_session_settled'],
+    });
+    await vi.waitFor(() => expect(server.sent()).toBe(1));
+    server.answer(ok(NOTHING));
+    await nothing;
+    await vi.waitFor(() => expect(server.sent()).toBe(2));
+    server.answer(err([{ code: 'HTTP_ERROR', message: 'failed' }]));
+    await expect(settled).rejects.toBeDefined();
+
+    expect(cached()).toEqual([NOTHING]);
+  });
+
+  it('keeps a pending choice when a read lands during the write', async () => {
+    const server = heldServer();
+    stored = [WHEN_NEEDED];
+    const { write, query } = mountQueryHooks(
+      () => ({
+        write: useAgentSessionNotificationSettingsMutation(),
+        query: useAgentSessionNotificationSettingsQuery(() => true),
+      }),
+      queryClient
+    );
+    await vi.waitFor(() => expect(query.data).toEqual([WHEN_NEEDED]));
+
+    const nothing = write.mutateAsync(NOTHING);
+    await vi.waitFor(() => expect(server.sent()).toBe(1));
+    // A focus or a newly opened menu reads while the server still holds
+    // the old settings.
+    await queryClient.refetchQueries({ queryKey: key });
+    expect(cached()).toEqual([NOTHING]);
+
+    stored = [NOTHING];
+    server.answer(ok(NOTHING));
+    await nothing;
+    await vi.waitFor(() =>
+      expect(client.listAgentSessionNotificationSettings).toHaveBeenCalledTimes(
+        3
+      )
+    );
+    expect(cached()).toEqual([NOTHING]);
   });
 });
