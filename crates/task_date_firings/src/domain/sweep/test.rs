@@ -382,3 +382,60 @@ async fn a_start_date_fires_with_its_kind() {
 
     assert_eq!(fixture.handler.fired()[0].kind, TaskDateKind::Start);
 }
+
+#[tokio::test]
+async fn with_whole_day_dates_a_due_day_set_that_morning_fires_at_nine_on_that_day() {
+    use crate::domain::models::ScheduledDate;
+    use crate::domain::schedule::Scheduled;
+    use properties::domain::ports::{WholeDayDatesOff, WholeDayDatesOn};
+    use std::sync::Arc;
+
+    // 24 November, held at 00:00 UTC, set at 7:00 that morning in Los
+    // Angeles: 9:00 there is still ahead.
+    let due = TaskDate::new(at("2026-11-24T00:00:00Z"), false);
+    let set_at = at("2026-11-24T15:00:00Z");
+    for (whole_days, fired_at) in [
+        (
+            Arc::new(WholeDayDatesOn) as Arc<dyn properties::domain::ports::WholeDayDates>,
+            Some(at("2026-11-24T17:00:00Z")),
+        ),
+        // Without the rollout it is still 23 November there, already past.
+        (Arc::new(WholeDayDatesOff), None),
+    ] {
+        let mut fixture = fixture(Some("America/Los_Angeles"));
+        fixture.sweep = fixture.sweep.with_whole_day_dates(whole_days);
+        fixture.tasks.set(
+            TASK,
+            CurrentTask {
+                owner: owner(),
+                trashed: false,
+                status: Some(StatusOption::IN_PROGRESS_UUID),
+                date: Some(due),
+            },
+        );
+        let schedule = DateSchedule::new(fixture.repo.clone(), Default::default());
+        let scheduled = schedule
+            .apply(
+                DateChange::Set(ScheduledDate {
+                    task_id: TASK,
+                    kind: TaskDateKind::Due,
+                    date: due,
+                    set_at,
+                }),
+                set_at,
+            )
+            .await
+            .unwrap();
+        assert!(matches!(scheduled, Scheduled::Scheduled));
+
+        fixture.sweep.round(due.wake_at()).await.unwrap();
+        fixture
+            .sweep
+            .round(at("2026-11-24T17:00:00Z"))
+            .await
+            .unwrap();
+        let fired = fixture.handler.fired();
+        assert_eq!(fired.first().map(|firing| firing.fire_at), fired_at);
+        assert!(fired.len() <= 1);
+    }
+}

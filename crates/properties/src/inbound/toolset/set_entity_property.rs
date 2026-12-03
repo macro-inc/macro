@@ -4,7 +4,7 @@ use crate::domain::service::PropertiesService;
 use ai_toolset::{AsyncTool, RequestContext, ServiceContext, ToolCallError, ToolResult};
 use ai_toolset::{ToolAnnotated, ToolAnnotations};
 use async_trait::async_trait;
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, FixedOffset, NaiveTime, Utc};
 use entity_access::domain::models::{BotAccessScope, EditAccessLevel};
 use entity_access::domain::ports::EntityAccessService;
 use models_properties::EntityType;
@@ -97,9 +97,11 @@ pub struct SetEntityProperty {
     #[serde(default)]
     pub boolean_value: Option<bool>,
 
-    #[schemars(description = "For date properties (ISO 8601 date-time).")]
+    #[schemars(
+        description = "For date properties (ISO 8601 date-time). A whole day is that date at midnight UTC, such as 2026-12-05T00:00:00Z for December 5."
+    )]
     #[serde(default)]
-    pub date_value: Option<DateTime<Utc>>,
+    pub date_value: Option<DateTime<FixedOffset>>,
 
     #[schemars(
         description = "For date properties: true when date_value is a time of day the user asked for (an exact moment, such as 3 PM). Leave it out for a whole day. A time of day is in the user's time zone, the zone current_time names, unless the user names another: write date_value with that zone's UTC offset on that date, which daylight saving time can make different from today's (\"3 PM\" on a winter day in New York is 15:00:00-05:00). When current_time says the user's time zone is unknown, it is in UTC: say in your reply which time zone you used."
@@ -163,17 +165,31 @@ pub struct SetEntityProperty {
 }
 
 impl SetEntityProperty {
+    /// Whether this call sets a date without a time.
+    pub(super) fn sets_whole_day(&self) -> bool {
+        self.date_value.is_some() && !self.date_has_time.unwrap_or(false)
+    }
+
     /// The value to set, `None` to clear it, or why the value is invalid.
+    /// With `whole_days`, a date without a time is stored at 00:00 UTC of the
+    /// date as written, whatever offset it was written with.
     pub(super) fn to_set_property_value(
         &self,
+        whole_days: bool,
     ) -> Result<Option<SetPropertyValue>, EndsBeforeStart> {
         if let Some(v) = self.boolean_value {
             return Ok(Some(SetPropertyValue::Boolean { value: v }));
         }
         if let Some(v) = self.date_value {
+            let has_time = self.date_has_time.unwrap_or(false);
+            let value = if whole_days && !has_time {
+                v.date_naive().and_time(NaiveTime::MIN).and_utc()
+            } else {
+                v.with_timezone(&Utc)
+            };
             return Ok(Some(SetPropertyValue::Date {
-                value: v,
-                has_time: self.date_has_time.unwrap_or(false),
+                value,
+                has_time,
                 time_zone: None,
             }));
         }
@@ -264,7 +280,12 @@ where
         tracing::info!("Set entity property");
 
         let entity_type = model_entity::EntityType::from(self.entity_type);
-        let set_value = self.to_set_property_value().map_err(|e| ToolCallError {
+        let whole_days = self.sets_whole_day()
+            && service_context
+                .whole_days
+                .enabled_for(&request_context.user_id)
+                .await;
+        let set_value = self.to_set_property_value(whole_days).map_err(|e| ToolCallError {
             description: e.to_string(),
             internal_error: e.into(),
         })?;

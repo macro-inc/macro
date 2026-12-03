@@ -383,6 +383,10 @@ pub async fn build(
             std::time::Duration::from_secs(10),
         ),
     };
+    let whole_days = properties::outbound::whole_day_dates::whole_day_dates(
+        matches!(config.environment, macro_env::Environment::Local),
+        side_effect_clients.feature_flags.clone(),
+    );
     let lexical_client_for_tools = (*lexical_client).clone();
     let document_tool_context = DocumentToolContext::new(
         document_service,
@@ -452,7 +456,8 @@ pub async fn build(
     let properties_tool_context = ai_tools::build_properties_tool_context(
         properties_service.clone(),
         entity_access_service.clone(),
-    );
+    )
+    .with_whole_day_dates(whole_days.clone());
 
     tracing::info!("initialized properties tool context");
 
@@ -723,7 +728,7 @@ pub async fn build(
         entity_access_service: entity_access_service.clone(),
         channel_service: channel_tool_context.service.clone(),
         task_properties: task_properties_for_import,
-        document_properties: document_properties_for_import,
+        document_properties: document_properties_for_import.with_whole_day_dates(whole_days),
         team_repository: ai_tools::build_team_repository(db.clone()),
         initiative_service: initiative_tool_context.service.clone(),
         project_service: project_tool_context.service.clone(),

@@ -7,8 +7,11 @@
 //! value, a whole-day date first woken at its earliest possible 9:00 moves
 //! to its owner's, and only a date whose moment has come fires.
 
+use std::sync::Arc;
+
 use chrono::{DateTime, Duration, Utc};
 use model_owner::Owner;
+use properties::domain::ports::{WholeDayDates, WholeDayDatesOff};
 use rootcause::Report;
 use tracing::Instrument as _;
 
@@ -103,6 +106,7 @@ pub struct FiringSweep<R, T, Z, H> {
     tasks: T,
     zones: Z,
     handler: H,
+    whole_days: Arc<dyn WholeDayDates>,
 }
 
 impl<R, T, Z, H> FiringSweep<R, T, Z, H>
@@ -120,7 +124,15 @@ where
             tasks,
             zones,
             handler,
+            whole_days: Arc::new(WholeDayDatesOff),
         }
+    }
+
+    /// Fire a whole day held at 00:00 UTC on the date it names for owners
+    /// `whole_days` names (see [`TaskDate::fires_at`]).
+    pub fn with_whole_day_dates(mut self, whole_days: Arc<dyn WholeDayDates>) -> Self {
+        self.whole_days = whole_days;
+        self
     }
 
     /// One round at `now`.
@@ -218,11 +230,15 @@ where
             return Ok(FiringOutcome::Corrected);
         }
 
-        let zone = match &task.owner {
-            Owner::User(owner) if !date.has_time() => self.zones.zone(owner).await,
-            _ => None,
+        let (zone, calendar_days) = match &task.owner {
+            Owner::User(owner) if !date.has_time() => (
+                self.zones.zone(owner).await,
+                date.is_stored_day() && self.whole_days.enabled_for(owner).await,
+            ),
+            _ => (None, false),
         };
-        let fire_at = date.fires_at(zone) - Duration::minutes(i64::from(firing.minutes_before));
+        let fire_at = date.fires_at(zone, calendar_days)
+            - Duration::minutes(i64::from(firing.minutes_before));
         let span = tracing::Span::current();
         span.record("task_date.fire_at", tracing::field::display(fire_at));
         if fire_at > now {

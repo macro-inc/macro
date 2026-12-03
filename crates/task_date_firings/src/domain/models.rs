@@ -34,6 +34,9 @@ const SECONDS_PER_DAY: i64 = 24 * 60 * 60;
 /// (New Zealand in summer, Tonga) rather than -11:00 (American Samoa).
 const FIRST_WESTERN_OFFSET: i64 = 14 * 60 * 60;
 
+/// The westernmost UTC offset in use is -12:00.
+const WESTMOST_OFFSET_HOURS: i64 = 12;
+
 /// Every UTC offset in use is a whole number of quarter hours.
 const OFFSET_STEP_SECONDS: i64 = 15 * 60;
 
@@ -118,12 +121,22 @@ impl TaskDate {
         }
     }
 
+    /// Whether this is a whole day held at 00:00 UTC of the day it names
+    /// ([`DateValue::is_stored_day`]).
+    pub fn is_stored_day(&self) -> bool {
+        !self.has_time && DateValue::new(self.at).is_stored_day()
+    }
+
     /// The latest this date can fire, in any time zone: for a whole-day
     /// date, 9:00 is at most 9 hours after its stored instant, and an hour
-    /// more on a day the end of daylight saving time lengthens.
+    /// more on a day the end of daylight saving time lengthens. A whole day
+    /// held at 00:00 UTC can fire at 9:00 on that date as far west as
+    /// UTC-12, 21 hours after it (see [`Self::fires_at`]).
     pub fn latest_fire(&self) -> DateTime<Utc> {
         if self.has_time {
             self.at
+        } else if self.is_stored_day() {
+            self.at + Duration::hours(i64::from(WHOLE_DAY_FIRE_HOUR) + WESTMOST_OFFSET_HOURS + 1)
         } else {
             self.at + Duration::hours(i64::from(WHOLE_DAY_FIRE_HOUR + 1))
         }
@@ -132,13 +145,20 @@ impl TaskDate {
     /// The moment this date arrives. A date with a time arrives then. A
     /// whole-day date arrives at 9:00 on the day it shows as in `zone`, its
     /// owner's time zone; without one, at 9:00 on the day it was picked, in
-    /// the zone it was picked in (see [`picked_day_fire`]).
-    pub fn fires_at(&self, zone: Option<Tz>) -> DateTime<Utc> {
+    /// the zone it was picked in (see [`picked_day_fire`]). With
+    /// `calendar_days` (the owner's whole-day dates rollout), a whole day
+    /// held at 00:00 UTC shows as the date it names in every zone.
+    pub fn fires_at(&self, zone: Option<Tz>, calendar_days: bool) -> DateTime<Utc> {
         if self.has_time {
             return self.at;
         }
+        let as_named = calendar_days && self.is_stored_day();
         let in_zone = zone.and_then(|zone| {
-            let day = self.at.with_timezone(&zone).date_naive();
+            let day = if as_named {
+                self.at.date_naive()
+            } else {
+                self.at.with_timezone(&zone).date_naive()
+            };
             zone.from_local_datetime(&day.and_time(FIRE_TIME))
                 .earliest()
                 .map(|fire| fire.with_timezone(&Utc))

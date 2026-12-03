@@ -258,9 +258,9 @@ pub fn is_valid_hex_color(color: &str) -> bool {
 pub enum SetPropertyValue {
     /// Boolean true/false value
     Boolean { value: bool },
-    /// Date value. `has_time: true` makes it an exact instant; `false` or no
-    /// flag makes it a whole day, shown as the day its instant falls on in the
-    /// viewer's time zone.
+    /// Date value. `has_time: true` makes it an exact instant. Without it the
+    /// value is a whole day: send that date at 00:00 UTC, such as
+    /// `2026-12-05T00:00:00Z` for December 5.
     Date {
         value: DateTime<Utc>,
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]

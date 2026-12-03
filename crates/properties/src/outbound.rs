@@ -27,6 +27,7 @@ pub mod tag_promotion_queries;
 #[cfg(test)]
 mod tag_promotion_test;
 pub mod task_property_queries;
+pub mod whole_day_dates;
 #[cfg(test)]
 pub mod test;
 

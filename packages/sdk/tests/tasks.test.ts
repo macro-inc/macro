@@ -302,6 +302,67 @@ describe('Task.create', () => {
     ]);
   });
 
+  test('sends a YYYY-MM-DD day as that date at midnight UTC', async () => {
+    const requests: Request[] = [];
+    globalThis.fetch = (async (input, init) => {
+      const request =
+        input instanceof Request ? input : new Request(input, init);
+      requests.push(request.clone());
+      return Response.json({
+        documentId: '0198a4cc-e138-7670-a308-a6b766602723',
+      });
+    }) as typeof fetch;
+    const macro = new Macro({
+      token: 'user-token',
+      hosts: { storage: 'https://storage.example.test' },
+    });
+
+    await macro.tasks.create({
+      name: 'Plan the launch',
+      assignees: [],
+      dueDate: '2026-12-05',
+      startDate: '2026-12-01',
+    });
+
+    expect((await requests[0].json()).propertyValues.slice(1)).toEqual([
+      {
+        propertyId: '00000001-0000-0000-0000-000000000004',
+        value: { type: 'date', value: '2026-12-05T00:00:00.000Z' },
+      },
+      {
+        propertyId: '00000001-0000-0000-0000-000000000015',
+        value: { type: 'date', value: '2026-12-01T00:00:00.000Z' },
+      },
+    ]);
+  });
+
+  test('refuses a day that is not a YYYY-MM-DD date, or one given a time', async () => {
+    const requests: Request[] = [];
+    globalThis.fetch = (async (input, init) => {
+      requests.push(input instanceof Request ? input : new Request(input, init));
+      return Response.json({ documentId: 'unused' });
+    }) as typeof fetch;
+    const macro = new Macro({
+      token: 'user-token',
+      hosts: { storage: 'https://storage.example.test' },
+    });
+
+    for (const dueDate of ['2026-02-30', '12/05/2026', '2026-12-05T00:00:00Z']) {
+      await expect(
+        macro.tasks.create({ name: 'Plan', assignees: [], dueDate }),
+      ).rejects.toThrow(/'YYYY-MM-DD' day/);
+    }
+    await expect(
+      macro.tasks.create({
+        name: 'Plan',
+        assignees: [],
+        dueDate: '2026-12-05',
+        withTimes: true,
+      }),
+    ).rejects.toThrow(/withTimes/);
+    expect(requests).toHaveLength(0);
+  });
+
   test('assigns the creator when an initiative is given without assignees', async () => {
     const requests: Request[] = [];
     globalThis.fetch = (async (input, init) => {

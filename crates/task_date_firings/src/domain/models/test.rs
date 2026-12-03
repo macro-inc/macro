@@ -19,10 +19,10 @@ fn a_date_with_a_time_fires_at_that_moment_in_any_zone() {
     let date = TaskDate::new(at("2026-12-05T15:30:00Z"), true);
 
     assert_eq!(
-        date.fires_at(zone("America/New_York")),
+        date.fires_at(zone("America/New_York"), false),
         at("2026-12-05T15:30:00Z")
     );
-    assert_eq!(date.fires_at(None), at("2026-12-05T15:30:00Z"));
+    assert_eq!(date.fires_at(None, false), at("2026-12-05T15:30:00Z"));
 }
 
 #[test]
@@ -33,16 +33,16 @@ fn a_whole_day_date_fires_at_nine_on_the_day_its_owner_sees() {
     let start_of_day = TaskDate::new(at("2026-12-05T05:00:00Z"), false);
 
     assert_eq!(
-        end_of_day.fires_at(zone("America/New_York")),
+        end_of_day.fires_at(zone("America/New_York"), false),
         at("2026-12-05T14:00:00Z")
     );
     assert_eq!(
-        start_of_day.fires_at(zone("America/New_York")),
+        start_of_day.fires_at(zone("America/New_York"), false),
         at("2026-12-05T14:00:00Z")
     );
     // An owner in Tokyo sees New York's late 5 December as 6 December.
     assert_eq!(
-        end_of_day.fires_at(zone("Asia/Tokyo")),
+        end_of_day.fires_at(zone("Asia/Tokyo"), false),
         at("2026-12-06T00:00:00Z")
     );
 }
@@ -53,7 +53,7 @@ fn a_whole_day_date_follows_daylight_saving_on_its_day() {
     let date = TaskDate::new(at("2026-03-09T03:59:59.999Z"), false);
 
     assert_eq!(
-        date.fires_at(zone("America/New_York")),
+        date.fires_at(zone("America/New_York"), false),
         at("2026-03-08T13:00:00Z")
     );
 }
@@ -62,23 +62,23 @@ fn a_whole_day_date_follows_daylight_saving_on_its_day() {
 fn without_a_zone_a_whole_day_date_fires_at_nine_where_it_was_picked() {
     // End of 5 December in New York (UTC-5).
     assert_eq!(
-        TaskDate::new(at("2026-12-06T04:59:59.999Z"), false).fires_at(None),
+        TaskDate::new(at("2026-12-06T04:59:59.999Z"), false).fires_at(None, false),
         at("2026-12-05T14:00:00Z")
     );
     // Start of 5 December in India (UTC+5:30).
     assert_eq!(
-        TaskDate::new(at("2026-12-04T18:30:00Z"), false).fires_at(None),
+        TaskDate::new(at("2026-12-04T18:30:00Z"), false).fires_at(None, false),
         at("2026-12-05T03:30:00Z")
     );
     // End of 5 December in Hawaii (UTC-10), read as the day before rather
     // than as Kiribati's (UTC+14) next day.
     assert_eq!(
-        TaskDate::new(at("2026-12-06T09:59:59.999Z"), false).fires_at(None),
+        TaskDate::new(at("2026-12-06T09:59:59.999Z"), false).fires_at(None, false),
         at("2026-12-05T19:00:00Z")
     );
     // Neither a start nor an end of day anywhere: its day in UTC.
     assert_eq!(
-        TaskDate::new(at("2026-12-05T13:07:42Z"), false).fires_at(None),
+        TaskDate::new(at("2026-12-05T13:07:42Z"), false).fires_at(None, false),
         at("2026-12-05T09:00:00Z")
     );
 }
@@ -105,15 +105,88 @@ fn a_whole_day_date_wakes_no_later_than_it_fires_and_fires_by_its_latest() {
     for instant in instants {
         let date = TaskDate::new(at(instant), false);
         for name in zones {
-            let fire = date.fires_at(zone(name));
+            let fire = date.fires_at(zone(name), false);
             assert!(date.wake_at() <= fire, "{instant} in {name}");
             assert!(fire <= date.latest_fire(), "{instant} in {name}");
         }
-        let fallback = date.fires_at(None);
+        let fallback = date.fires_at(None, false);
         assert!(
             date.wake_at() <= fallback && fallback <= date.latest_fire(),
             "{instant}"
         );
+    }
+}
+
+#[test]
+fn with_calendar_days_a_whole_day_at_midnight_utc_fires_at_nine_on_its_date_in_every_zone() {
+    for (name, date, nine) in [
+        ("America/Los_Angeles", "2026-11-24", "2026-11-24T17:00:00Z"),
+        ("Europe/Berlin", "2026-11-24", "2026-11-24T08:00:00Z"),
+        ("Pacific/Auckland", "2026-11-24", "2026-11-23T20:00:00Z"),
+        ("UTC", "2026-11-24", "2026-11-24T09:00:00Z"),
+        // Days daylight saving time starts or ends.
+        ("America/Los_Angeles", "2026-11-01", "2026-11-01T17:00:00Z"),
+        ("Europe/Berlin", "2026-10-25", "2026-10-25T08:00:00Z"),
+        ("Pacific/Auckland", "2026-09-27", "2026-09-26T20:00:00Z"),
+    ] {
+        let stored = TaskDate::new(at(&format!("{date}T00:00:00Z")), false);
+        assert!(stored.is_stored_day());
+        assert_eq!(stored.fires_at(zone(name), true), at(nine), "{name} {date}");
+    }
+    // Without a zone, its date in UTC, as before.
+    assert_eq!(
+        TaskDate::new(at("2026-11-24T00:00:00Z"), false).fires_at(None, true),
+        at("2026-11-24T09:00:00Z")
+    );
+}
+
+#[test]
+fn calendar_days_leave_every_other_date_as_it_was() {
+    // Without the rollout a whole day at midnight UTC is still the day its
+    // instant falls on: the day before, west of UTC.
+    assert_eq!(
+        TaskDate::new(at("2026-11-24T00:00:00Z"), false)
+            .fires_at(zone("America/Los_Angeles"), false),
+        at("2026-11-23T17:00:00Z")
+    );
+    // The end of a day in New York, and a time of day, fire as before.
+    let end_of_day = TaskDate::new(at("2026-12-06T04:59:59.999Z"), false);
+    assert!(!end_of_day.is_stored_day());
+    assert_eq!(
+        end_of_day.fires_at(zone("America/New_York"), true),
+        end_of_day.fires_at(zone("America/New_York"), false)
+    );
+    let timed = TaskDate::new(at("2026-11-24T00:00:00Z"), true);
+    assert!(!timed.is_stored_day());
+    assert_eq!(
+        timed.fires_at(zone("America/Los_Angeles"), true),
+        at("2026-11-24T00:00:00Z")
+    );
+}
+
+#[test]
+fn a_whole_day_at_midnight_utc_fires_between_its_wake_and_latest_in_every_zone() {
+    let zones = [
+        "Pacific/Kiritimati",
+        "Pacific/Auckland",
+        "Asia/Tokyo",
+        "Europe/Berlin",
+        "UTC",
+        "America/New_York",
+        "America/Los_Angeles",
+        "Pacific/Honolulu",
+        "Pacific/Pago_Pago",
+        "Etc/GMT+12",
+    ];
+    for date in ["2026-11-24", "2026-11-01", "2026-10-25", "2026-09-27", "2026-03-08"] {
+        let stored = TaskDate::new(at(&format!("{date}T00:00:00Z")), false);
+        for name in zones {
+            for calendar_days in [true, false] {
+                let fire = stored.fires_at(zone(name), calendar_days);
+                assert!(stored.wake_at() <= fire, "{date} in {name}");
+                assert!(fire <= stored.latest_fire(), "{date} in {name}");
+            }
+        }
     }
 }
 
