@@ -21,12 +21,17 @@ legacy workspace intact when the flag is off.
   optimistic folder state (`drive-optimistic-folders.ts`), and Shared with me
   provenance partitioning (`drive-share-provenance.ts`).
 - `primitives/`: reactive view preferences, inline edit coordination, undo
-  manager, optimistic folder controller (`drive-optimistic-folders.ts`), and
-  agent teammate lookup (`use-drive-agents.ts`).
+  manager, optimistic folder controller (`drive-optimistic-folders.ts`), Ask AI
+  pending state (`drive-ask-ai.ts`), and agent teammate lookup
+  (`use-drive-agents.ts`).
+- `drive-redesign-host.ts`: the redesign's writes. Move, Trash, Duplicate,
+  Undo, and Ask AI each run as one `drive.*` interaction trace
+  (`driveOperation`) that also times the refresh after the write.
 - `views/redesign/drive-filter-bar.tsx`,
   `components/redesign/share-provenance-badge.tsx`, and
   `views/mobile/drive-redesign-mobile-filter-strip.tsx`: second-row Ask AI +
-  Type / People / Modified / Source filter bars, Shared with me scope switcher
+  Type / People / Modified / Source (and, when tags exist, Tags on desktop)
+  filter bars, Shared with me scope switcher
   (`All` / `Shared directly` / `Team & Channels`), and provenance badges for
   desktop and touch.
 - `queries/`: Drive data sources, per-folder live contents adapter

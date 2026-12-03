@@ -1,7 +1,6 @@
 import { t } from '@app/lib/i18n';
 import { EntityIcon } from '@core/component/EntityIcon';
 import { useContactFilterOptions } from '@core/user/use-contact-filter-options';
-import { fireAndForget } from '@core/util/fireAndForget';
 import CaretDownIcon from '@icon/system/regular/caret-down.svg';
 import CheckIcon from '@icon/system/regular/check.svg';
 import RobotIcon from '@icon/system/regular/robot.svg';
@@ -24,6 +23,7 @@ import {
   driveTypeFilterOptions,
   useDriveFilters,
 } from '../../filters/use-drive-filters';
+import { createDriveAskAi } from '../../primitives/drive-ask-ai';
 import { folderToProjectEntity } from '../shared/use-drive-display-items';
 
 type FilterPillProps = {
@@ -248,7 +248,7 @@ export function DriveDesktopFilterBar(props: {
   const { state, sidebar } = useDriveView();
   const { host, selectedEntities } = useDriveRedesign();
   const filters = useDriveFilters();
-  const [askingAi, setAskingAi] = createSignal(false);
+  const askAi = createDriveAskAi(host.askAi, 'drive-ask-ai');
 
   const activeFolder = createMemo(() => {
     const id = state.projectId();
@@ -257,26 +257,14 @@ export function DriveDesktopFilterBar(props: {
     return found ? folderToProjectEntity(found) : undefined;
   });
 
-  const handleAskAi = () => {
-    if (askingAi()) return;
-    setAskingAi(true);
-    fireAndForget(
-      (async () => {
-        try {
-          await host.askAi({
-            selected: selectedEntities(),
-            folder: activeFolder(),
-            location: state.value().location,
-            shareScope: filters.shareScope(),
-            searchQuery: state.value().search,
-          });
-        } finally {
-          setAskingAi(false);
-        }
-      })(),
-      'drive-ask-ai'
-    );
-  };
+  const handleAskAi = () =>
+    askAi.ask({
+      selected: selectedEntities(),
+      folder: activeFolder(),
+      location: state.value().location,
+      shareScope: filters.shareScope(),
+      searchQuery: state.value().search,
+    });
 
   const selectOnlyInGroup = (
     group: 'type' | 'created-by' | 'tags',
@@ -342,7 +330,7 @@ export function DriveDesktopFilterBar(props: {
         size="sm"
         data-testid="drive-ask-ai"
         tooltip={t('drive.askAiTooltip')}
-        disabled={askingAi()}
+        disabled={askAi.pending()}
         class="text-xs font-medium text-ink"
         onClick={handleAskAi}
       >

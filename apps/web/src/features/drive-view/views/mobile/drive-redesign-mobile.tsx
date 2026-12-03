@@ -56,6 +56,7 @@ import {
   DriveContentSkeleton,
   DriveRedesignEmptyState,
 } from '../../components/redesign/drive-empty-state';
+import { DriveGroupHeader } from '../../components/redesign/drive-group-header';
 import { InlineNameInput } from '../../components/redesign/inline-name-input';
 import {
   driveKindExtensionBadge,
@@ -79,6 +80,7 @@ import {
 import type { DriveRootBrowseMode } from '../../core/drive-view-mode';
 import { folderAncestors } from '../../core/folder-tree';
 import { useOptionalDriveDetailNavigation } from '../../drive-detail-navigation';
+import { driveTabTitle } from '../shared/drive-tab-title';
 import {
   type DriveDisplayRow,
   useDriveDisplayItems,
@@ -685,6 +687,14 @@ export function DriveRedesignMobileWorkspace(props: { tour?: JSX.Element }) {
   const [searchOpen, setSearchOpen] = createSignal(false);
   const [sheetEntity, setSheetEntity] = createSignal<EntityData | undefined>();
   const [createSheetOpen, setCreateSheetOpen] = createSignal(false);
+  const [collapsedGroups, setCollapsedGroups] = createSignal<string[]>([]);
+  const isGroupExpanded = (key: string) => !collapsedGroups().includes(key);
+  const toggleGroup = (key: string) =>
+    setCollapsedGroups((current) =>
+      current.includes(key)
+        ? current.filter((value) => value !== key)
+        : [...current, key]
+    );
 
   const location = () => state.value().location;
   const isTrash = () => {
@@ -719,18 +729,7 @@ export function DriveRedesignMobileWorkspace(props: { tour?: JSX.Element }) {
     if (folder) return folder.name;
     const loc = location();
     if (loc.kind === 'folder') return t('drive.myDrive');
-    switch (loc.tab) {
-      case 'recent':
-        return t('drive.recent');
-      case 'shared':
-        return t('drive.sharedWithMe');
-      case 'starred':
-        return t('drive.starred');
-      case 'trash':
-        return t('drive.trash');
-      default:
-        return t('drive.myDrive');
-    }
+    return driveTabTitle(loc.tab);
   };
 
   const isGridMode = () => preferences.viewMode() === 'grid';
@@ -1067,11 +1066,7 @@ export function DriveRedesignMobileWorkspace(props: { tour?: JSX.Element }) {
                             variant="ghost"
                             size="xs"
                             class="shrink-0 font-medium text-accent"
-                            onClick={() => {
-                              const query = state.value().search;
-                              state.selectTab('owned');
-                              state.setSearch(query);
-                            }}
+                            onClick={() => state.searchAllDrive()}
                           >
                             {t('drive.searchAllDrive')}
                           </Button>
@@ -1118,11 +1113,7 @@ export function DriveRedesignMobileWorkspace(props: { tour?: JSX.Element }) {
                             onCreateFolder={startInlineFolder}
                             onClearFilters={state.clearFilters}
                             onClearSearch={() => state.setSearch('')}
-                            onSearchAllDrive={() => {
-                              const query = state.value().search;
-                              state.selectTab('owned');
-                              state.setSearch(query);
-                            }}
+                            onSearchAllDrive={() => state.searchAllDrive()}
                             onBackToDrive={() => state.selectTab('owned')}
                             onRetry={() => {
                               display.refreshShareProvenance();
@@ -1300,27 +1291,43 @@ export function DriveRedesignMobileWorkspace(props: { tour?: JSX.Element }) {
                             <Match when={display.isRecentTab()}>
                               <For each={recentGroups()}>
                                 {(group) => (
-                                  <section>
-                                    <div class="border-b border-edge-muted bg-panel/90 px-4 py-1.5 text-xs font-semibold text-ink-muted">
-                                      {group.bucket === 'today'
-                                        ? t('drive.bucketToday')
-                                        : group.bucket === 'yesterday'
-                                          ? t('drive.bucketYesterday')
-                                          : group.bucket === 'this_week'
-                                            ? t('drive.bucketThisWeek')
-                                            : t('drive.bucketEarlier')}
-                                    </div>
-                                    <Key each={group.items} by="id">
-                                      {(row) => (
-                                        <MobileDriveListRow
-                                          row={row()}
-                                          onActivate={(entity, event) =>
-                                            actions.openEntity(entity, event)
-                                          }
-                                          onOpenSheet={setSheetEntity}
-                                        />
+                                  <section class="pt-1">
+                                    <DriveGroupHeader
+                                      title={
+                                        group.bucket === 'today'
+                                          ? t('drive.bucketToday')
+                                          : group.bucket === 'yesterday'
+                                            ? t('drive.bucketYesterday')
+                                            : group.bucket === 'this_week'
+                                              ? t('drive.bucketThisWeek')
+                                              : t('drive.bucketEarlier')
+                                      }
+                                      count={group.items.length}
+                                      expanded={isGroupExpanded(
+                                        `recent:${group.bucket}`
                                       )}
-                                    </Key>
+                                      onToggle={() =>
+                                        toggleGroup(`recent:${group.bucket}`)
+                                      }
+                                      sticky
+                                    />
+                                    <Show
+                                      when={isGroupExpanded(
+                                        `recent:${group.bucket}`
+                                      )}
+                                    >
+                                      <Key each={group.items} by="id">
+                                        {(row) => (
+                                          <MobileDriveListRow
+                                            row={row()}
+                                            onActivate={(entity, event) =>
+                                              actions.openEntity(entity, event)
+                                            }
+                                            onOpenSheet={setSheetEntity}
+                                          />
+                                        )}
+                                      </Key>
+                                    </Show>
                                   </section>
                                 )}
                               </For>
@@ -1338,10 +1345,11 @@ export function DriveRedesignMobileWorkspace(props: { tour?: JSX.Element }) {
                                     data-drive-mobile-shared-section={
                                       group.bucket
                                     }
+                                    class="pt-1"
                                   >
-                                    <div class="flex items-center gap-2 border-b border-edge-muted bg-panel/90 px-4 py-1.5 text-xs">
-                                      <span class="font-semibold text-ink">
-                                        {group.bucket === 'direct'
+                                    <DriveGroupHeader
+                                      title={
+                                        group.bucket === 'direct'
                                           ? t('drive.sharedSectionDirectTitle')
                                           : group.bucket === 'team_or_channel'
                                             ? t(
@@ -1349,23 +1357,34 @@ export function DriveRedesignMobileWorkspace(props: { tour?: JSX.Element }) {
                                               )
                                             : t(
                                                 'drive.sharedSectionPendingTitle'
-                                              )}
-                                      </span>
-                                      <span class="rounded-full bg-inset px-1.5 py-0.5 text-[11px] font-medium tabular-nums text-ink-muted">
-                                        {group.items.length}
-                                      </span>
-                                    </div>
-                                    <Key each={group.items} by="id">
-                                      {(row) => (
-                                        <MobileDriveListRow
-                                          row={row()}
-                                          onActivate={(entity, event) =>
-                                            actions.openEntity(entity, event)
-                                          }
-                                          onOpenSheet={setSheetEntity}
-                                        />
+                                              )
+                                      }
+                                      count={group.items.length}
+                                      expanded={isGroupExpanded(
+                                        `shared:${group.bucket}`
                                       )}
-                                    </Key>
+                                      onToggle={() =>
+                                        toggleGroup(`shared:${group.bucket}`)
+                                      }
+                                      sticky
+                                    />
+                                    <Show
+                                      when={isGroupExpanded(
+                                        `shared:${group.bucket}`
+                                      )}
+                                    >
+                                      <Key each={group.items} by="id">
+                                        {(row) => (
+                                          <MobileDriveListRow
+                                            row={row()}
+                                            onActivate={(entity, event) =>
+                                              actions.openEntity(entity, event)
+                                            }
+                                            onOpenSheet={setSheetEntity}
+                                          />
+                                        )}
+                                      </Key>
+                                    </Show>
                                   </section>
                                 )}
                               </For>
@@ -1407,10 +1426,14 @@ export function DriveRedesignMobileWorkspace(props: { tour?: JSX.Element }) {
                 >
                   <MobileDrawer.Portal>
                     <MobileDrawer.Overlay />
-                    <MobileDrawer.Content aria-label="New">
+                    <MobileDrawer.Content
+                      aria-label={t('drive.createSheetLabel')}
+                    >
                       <MobileDrawer.Handle />
                       <MobileDrawer.ScrollBody class="gap-2 px-1">
-                        <MobileDrawer.Label>Create</MobileDrawer.Label>
+                        <MobileDrawer.Label>
+                          {t('drive.createSheetTitle')}
+                        </MobileDrawer.Label>
                         <MobileDrawer.Section>
                           <MobileDrawer.Item
                             onClick={() => {

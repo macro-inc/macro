@@ -175,6 +175,10 @@ test('desktop large folder, empty folder, folder-scoped search with Search all o
   await expect(
     page.getByRole('row', { name: /Employee Handbook\.pdf/ })
   ).toBeVisible();
+  // Widening the search lists every owner's files, not only the viewer's.
+  await expect(page.getByTestId('drive-filter-source')).toContainText(
+    'All files'
+  );
 
   // Open empty folder and verify tailored empty state.
   await page

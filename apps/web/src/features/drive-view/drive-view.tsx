@@ -42,7 +42,10 @@ import {
 import { DriveProvider } from './context/drive-context';
 import { DriveRedesignProvider } from './context/drive-redesign-context';
 import { isDriveCreatorPreset } from './core/drive-filters';
-import { splitOwnedAndSharedFolders } from './core/drive-items';
+import {
+  splitOwnedAndSharedFolders,
+  topLevelFolders,
+} from './core/drive-items';
 import { DRIVE_SHARE_SOURCE_FACET_ID } from './core/drive-share-provenance';
 import { driveLocationLabel } from './core/location-label';
 import {
@@ -209,10 +212,23 @@ function DriveComposition(props: { route: DriveRouteState }) {
     entities: () => {
       const rows = source.items().map((row) => row.entity);
       if (!isRedesignEnabled()) return rows;
-      const folders = splitOwnedAndSharedFolders(
+      const shared = splitOwnedAndSharedFolders(
         sidebar.folders(),
         userId()
-      ).shared.map((folder) => ({ type: 'project' as const, id: folder.id }));
+      ).shared;
+      // Shared with me lists only top-level shared folders until a search or
+      // filter flattens the hierarchy, so only read what it can show.
+      const current = selection();
+      const flattened =
+        current.search.trim().length > 0 ||
+        current.scope !== 'default' ||
+        Object.entries(current.facets).some(
+          ([facetId, ids]) =>
+            facetId !== DRIVE_SHARE_SOURCE_FACET_ID && ids.length > 0
+        );
+      const folders = (flattened ? shared : topLevelFolders(shared)).map(
+        (folder) => ({ type: 'project' as const, id: folder.id })
+      );
       return [...folders, ...rows];
     },
     folders: isRedesignEnabled,

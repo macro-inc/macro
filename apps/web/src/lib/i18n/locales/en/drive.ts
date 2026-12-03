@@ -105,6 +105,8 @@ export default {
 
   // Creation & inline editing
   newFolderInline: 'New folder',
+  createSheetLabel: 'New',
+  createSheetTitle: 'Create',
   newSubfolder: 'New subfolder',
   newSubfolderIn: 'New subfolder in {{name}}',
   newFolderWithFiles: 'New folder with files…',

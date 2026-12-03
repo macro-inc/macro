@@ -514,16 +514,26 @@ existing workspace intact when the flag is off.
   **Grid** (**Folders** + **Files** cards), and Finder-style **Miller Columns**
   with a right-hand file preview column. Drop-target breadcrumbs collapse deep
   trails with an overflow menu and keep **Search** and **Filters** available
-  inside folders, with a **Search all of Drive** escape hatch and dismissible
-  active filter chips.
+  inside folders, with a **Search all of Drive** escape hatch (it widens the
+  search to **All files**, every owner's files) and dismissible active filter
+  chips.
+- **Filter & Ask AI row**: a second row under the header holds **Ask AI**
+  (opens an agent chat about the open folder, the Drive tab, or the selected
+  items), then the **Type**, **People**, **Modified**, **Source** and, when
+  tags exist, **Tags** filters. On **Shared with me** it adds an **All** /
+  **Shared directly** / **Team & Channels** switcher, which filters on the
+  server; the list groups rows under **Shared directly** and **Team &
+  Channels** with a badge naming how each item reached the viewer.
 - **Inline editing, Trash, & Undo**: There is no Quick Look or inspector
   pane; open an item to preview it. `Cmd/Ctrl+Shift+N` creates folders
   inline, `F2` renames inline (selecting only the filename stem before the
   extension), and **Move**, **Rename**, and
   **Move to Trash** record entries in an undo stack (`Cmd/Ctrl+Z` or toast
-  **Undo**). Dedicated **Starred** (`/app/drive/starred`) and **Trash**
-  (`/app/drive/trash`) views support one-click **Restore**, **Delete forever**,
-  and **Empty Trash**, plus a sidebar Trash drop target.
+  **Undo**). **Starred** (`/app/drive/starred`) lists favorited items. **Trash**
+  (`/app/drive/trash`) supports one-click **Restore**, **Delete forever**, and
+  **Empty Trash**, plus a sidebar Trash drop target. It lists trashed documents,
+  folders and chats; a trashed database or form comes back only through the
+  move's **Undo** for now.
 - **Touch / mobile**: Phone and tablet devices get a dedicated floating header
   with location title, expandable folder-scoped search, List/Grid toggle,
   universal Sort & Filter drawer (available inside folders), scrollable touch

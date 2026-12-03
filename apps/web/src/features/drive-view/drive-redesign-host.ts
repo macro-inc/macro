@@ -13,6 +13,7 @@ import {
   makeShareAction,
 } from '@app/features/next-soup/actions';
 import { t } from '@app/lib/i18n';
+import { beginInteraction } from '@app/observability/flow';
 import { chatAttachmentMentionToMarkdown } from '@core/component/AI/util/chatAttachmentMention';
 import { toast } from '@core/component/Toast/Toast';
 import { fileTypeToBlockName } from '@core/constant/allBlocks';
@@ -24,6 +25,7 @@ import {
   getEntityProjectId,
 } from '@entity';
 import ArrowCounterClockwiseIcon from '@icon/system/regular/arrow-counter-clockwise.svg';
+import type { Span } from '@macro-inc/observability';
 import { useRemoveFavoriteMutation } from '@queries/favorites/favorites';
 import { refreshActiveGraphqlSoupQueries } from '@queries/soup/graphql/active-queries';
 import { invalidateDeletedItems } from '@queries/storage/deleted';
@@ -93,6 +95,26 @@ function toGraphqlMoveRef(
   return undefined;
 }
 
+/**
+ * Runs one Drive operation as an interaction trace: the click, its writes,
+ * and the refresh that follows, findable by name with its counts.
+ */
+async function driveOperation<T>(
+  name: string,
+  attributes: Record<string, string | number>,
+  operation: (span: Span) => Promise<T>
+): Promise<T> {
+  const interaction = beginInteraction(name, { attributes });
+  try {
+    return await interaction.span.run(() => operation(interaction.span));
+  } catch (error) {
+    interaction.span.error(error);
+    throw error;
+  } finally {
+    interaction.end();
+  }
+}
+
 export function createDriveRedesignHost(options: {
   userId: Accessor<string | undefined>;
   projectId: Accessor<string | undefined>;
@@ -118,11 +140,15 @@ export function createDriveRedesignHost(options: {
     },
   });
 
-  const refreshDriveQueries = async (includeFolders: boolean) => {
-    await Promise.allSettled([
-      refreshActiveGraphqlSoupQueries(),
-      includeFolders ? refreshActiveGraphqlFoldersQueries() : Promise.resolve(),
-    ]);
+  const refreshDriveQueries = async (includeFolders: boolean, span?: Span) => {
+    const refresh = () =>
+      Promise.allSettled([
+        refreshActiveGraphqlSoupQueries({ trace: span }),
+        includeFolders
+          ? refreshActiveGraphqlFoldersQueries()
+          : Promise.resolve(),
+      ]);
+    await (span ? span.span('drive.refresh', refresh) : refresh());
   };
 
   const showUndoToast = (
@@ -409,7 +435,8 @@ export function createDriveRedesignHost(options: {
   const moveEntitiesWithUndo = async (
     entities: readonly EntityData[],
     destinationFolderId: string | null,
-    destinationName: string
+    destinationName: string,
+    span?: Span
   ): Promise<boolean> => {
     if (entities.length === 0 || isOptimisticFolderId(destinationFolderId)) {
       return false;
@@ -490,6 +517,8 @@ export function createDriveRedesignHost(options: {
       }
     }
     const movedCount = succeededEntities.length;
+    span?.setAttr('drive.moved_count', movedCount);
+    span?.setAttr('drive.failed_count', failedCount);
 
     if (failedFolderIds.length > 0) {
       options.optimisticFolders?.rollbackMove(failedFolderIds);
@@ -500,7 +529,11 @@ export function createDriveRedesignHost(options: {
       // mutation's own `onSettled` handler; only refresh GraphQL folders when
       // a folder reparented so we avoid a duplicate reflow flash.
       if (movedAnyFolder) {
-        await refreshActiveGraphqlFoldersQueries();
+        await (span
+          ? span.span('drive.refresh_folders', () =>
+              refreshActiveGraphqlFoldersQueries()
+            )
+          : refreshActiveGraphqlFoldersQueries());
       }
       const message =
         destinationFolderId === null
@@ -576,7 +609,8 @@ export function createDriveRedesignHost(options: {
   };
 
   const trashEntitiesWithUndo = async (
-    entities: readonly EntityData[]
+    entities: readonly EntityData[],
+    span?: Span
   ): Promise<boolean> => {
     if (entities.length === 0) return false;
     const softTrashable: { entity: EntityData; ref: EntityRefInput }[] = [];
@@ -629,11 +663,13 @@ export function createDriveRedesignHost(options: {
         options.optimisticFolders?.rollbackTrash(failedFolders);
       }
 
+      span?.setAttr('drive.trashed_count', trashedCount);
       if (trashedCount > 0) {
         await Promise.allSettled([
           invalidateDeletedItems(),
           refreshDriveQueries(
-            trashedRefs.some((item) => item.type === 'project')
+            trashedRefs.some((item) => item.type === 'project'),
+            span
           ),
         ]);
         options.onTrashCompleted?.(trashedRefs.map((item) => item.id));
@@ -713,9 +749,25 @@ export function createDriveRedesignHost(options: {
       createFolderInline,
       openCreateFolderWithFiles,
       renameEntityInline,
-      moveEntitiesWithUndo,
+      moveEntitiesWithUndo: (entities, destinationFolderId, destinationName) =>
+        driveOperation(
+          'drive.move',
+          { 'drive.item_count': entities.length },
+          (span) =>
+            moveEntitiesWithUndo(
+              entities,
+              destinationFolderId,
+              destinationName,
+              span
+            )
+        ),
       openMoveDialog,
-      trashEntitiesWithUndo,
+      trashEntitiesWithUndo: (entities) =>
+        driveOperation(
+          'drive.trash',
+          { 'drive.item_count': entities.length },
+          (span) => trashEntitiesWithUndo(entities, span)
+        ),
       toggleStarEntities: async (entities) => {
         await favoriteAction.execute([...entities]);
       },
@@ -731,12 +783,18 @@ export function createDriveRedesignHost(options: {
           toast.failure(t('entityActions.toastFavoritesUpdateFailed'));
         }
       },
-      duplicateEntities: async (entities) => {
-        await duplicateAction.execute([...entities]);
-        await refreshDriveQueries(
-          entities.some((entity) => entity.type === 'project')
-        );
-      },
+      duplicateEntities: (entities) =>
+        driveOperation(
+          'drive.duplicate',
+          { 'drive.item_count': entities.length },
+          async (span) => {
+            await duplicateAction.execute([...entities]);
+            await refreshDriveQueries(
+              entities.some((entity) => entity.type === 'project'),
+              span
+            );
+          }
+        ),
       shareEntities: (entities) => {
         fireAndForget(shareAction.execute([...entities]), 'drive-redesign');
       },
@@ -744,91 +802,101 @@ export function createDriveRedesignHost(options: {
         await copyLinkAction.execute([entity]);
       },
       createNewItem,
-      undoLatestWithToast: async () => {
-        const result = await undo.undoLatest();
-        reportUndoOutcome(result);
-      },
+      undoLatestWithToast: () =>
+        driveOperation('drive.undo', {}, async () => {
+          const result = await undo.undoLatest();
+          reportUndoOutcome(result);
+        }),
       canMutateEntity,
       openFolderInNewSplit: options.baseActions.openFolderInNewSplit,
-      askAi: async (context) => {
-        const mentionForEntity = (entity: EntityData): string | undefined => {
-          if (entity.type === 'document') {
-            return chatAttachmentMentionToMarkdown({
-              documentId: entity.id,
-              documentName: entity.name,
-              blockName: fileTypeToBlockName(entity.fileType, true),
+      askAi: (context) =>
+        driveOperation(
+          'drive.ask_ai',
+          { 'drive.selected_count': context?.selected?.length ?? 0 },
+          async () => {
+            const mentionForEntity = (
+              entity: EntityData
+            ): string | undefined => {
+              if (entity.type === 'document') {
+                return chatAttachmentMentionToMarkdown({
+                  documentId: entity.id,
+                  documentName: entity.name,
+                  blockName: fileTypeToBlockName(entity.fileType, true),
+                });
+              }
+              if (entity.type === 'project') {
+                return chatAttachmentMentionToMarkdown({
+                  documentId: entity.id,
+                  documentName: entity.name,
+                  blockName: 'project',
+                });
+              }
+              if (entity.type === 'chat' || entity.type === 'email') {
+                return chatAttachmentMentionToMarkdown({
+                  documentId: entity.id,
+                  documentName: entity.name,
+                  blockName: entity.type,
+                });
+              }
+              return undefined;
+            };
+
+            const selected = context?.selected ?? [];
+            const folder = context?.folder;
+            const query = context?.searchQuery?.trim();
+
+            // The session's instructions carry only fixed text and opaque ids.
+            // Item names and the search text, which people who share with the
+            // viewer can write, reach the agent in the user's own message below.
+            const location = context?.location;
+            const shareScope =
+              location?.kind === 'tab' &&
+              location.tab === 'shared' &&
+              context?.shareScope &&
+              context.shareScope !== 'all'
+                ? context.shareScope
+                : undefined;
+            const driveContext = {
+              tab: location?.kind === 'tab' ? location.tab : undefined,
+              shareScope,
+              folderId: folder?.id,
+              selected: selected
+                .slice(0, 10)
+                .map((item) => ({ id: item.id, type: item.type })),
+              moreSelected: Math.max(0, selected.length - 10),
+            };
+            const instructionParts = [
+              folder
+                ? 'The user opened this agent session from a folder in Macro Drive. Focus on finding, summarizing, answering questions about, or organizing items inside this folder.'
+                : 'The user opened this agent session from Macro Drive. Help them discuss, search, summarize, or organize the files and folders in the area they were viewing.',
+              `Drive context: ${JSON.stringify(driveContext)}`,
+            ];
+
+            // Seed the composer input with structured @mentions for the active
+            // selection or open folder so the user can immediately type a question.
+            const mentionTokens: string[] = [];
+            if (selected.length > 0) {
+              for (const item of selected.slice(0, 5)) {
+                const mention = mentionForEntity(item);
+                if (mention) mentionTokens.push(mention);
+              }
+            } else if (folder) {
+              const mention = mentionForEntity(folder);
+              if (mention) mentionTokens.push(mention);
+            }
+
+            const initialInputParts = [...mentionTokens];
+            if (query) initialInputParts.push(query);
+            const initialInput =
+              initialInputParts.length > 0
+                ? `${initialInputParts.join(' ')} `
+                : '';
+
+            await openChatWithInput(initialInput, {
+              instructions: instructionParts.join('\n\n'),
             });
           }
-          if (entity.type === 'project') {
-            return chatAttachmentMentionToMarkdown({
-              documentId: entity.id,
-              documentName: entity.name,
-              blockName: 'project',
-            });
-          }
-          if (entity.type === 'chat' || entity.type === 'email') {
-            return chatAttachmentMentionToMarkdown({
-              documentId: entity.id,
-              documentName: entity.name,
-              blockName: entity.type,
-            });
-          }
-          return undefined;
-        };
-
-        const selected = context?.selected ?? [];
-        const folder = context?.folder;
-        const query = context?.searchQuery?.trim();
-
-        // The session's instructions carry only fixed text and opaque ids.
-        // Item names and the search text, which people who share with the
-        // viewer can write, reach the agent in the user's own message below.
-        const location = context?.location;
-        const shareScope =
-          location?.kind === 'tab' &&
-          location.tab === 'shared' &&
-          context?.shareScope &&
-          context.shareScope !== 'all'
-            ? context.shareScope
-            : undefined;
-        const driveContext = {
-          tab: location?.kind === 'tab' ? location.tab : undefined,
-          shareScope,
-          folderId: folder?.id,
-          selected: selected
-            .slice(0, 10)
-            .map((item) => ({ id: item.id, type: item.type })),
-          moreSelected: Math.max(0, selected.length - 10),
-        };
-        const instructionParts = [
-          folder
-            ? 'The user opened this agent session from a folder in Macro Drive. Focus on finding, summarizing, answering questions about, or organizing items inside this folder.'
-            : 'The user opened this agent session from Macro Drive. Help them discuss, search, summarize, or organize the files and folders in the area they were viewing.',
-          `Drive context: ${JSON.stringify(driveContext)}`,
-        ];
-
-        // Seed the composer input with structured @mentions for the active
-        // selection or open folder so the user can immediately type a question.
-        const mentionTokens: string[] = [];
-        if (selected.length > 0) {
-          for (const item of selected.slice(0, 5)) {
-            const mention = mentionForEntity(item);
-            if (mention) mentionTokens.push(mention);
-          }
-        } else if (folder) {
-          const mention = mentionForEntity(folder);
-          if (mention) mentionTokens.push(mention);
-        }
-
-        const initialInputParts = [...mentionTokens];
-        if (query) initialInputParts.push(query);
-        const initialInput =
-          initialInputParts.length > 0 ? `${initialInputParts.join(' ')} ` : '';
-
-        await openChatWithInput(initialInput, {
-          instructions: instructionParts.join('\n\n'),
-        });
-      },
+        ),
     },
   };
 }

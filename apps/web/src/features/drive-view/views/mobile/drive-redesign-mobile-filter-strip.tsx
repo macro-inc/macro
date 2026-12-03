@@ -3,7 +3,6 @@ import { t } from '@app/lib/i18n';
 import { MobileDrawer } from '@components/app/mobile/MobileDrawer';
 import { EntityIcon } from '@core/component/EntityIcon';
 import { useContactFilterOptions } from '@core/user/use-contact-filter-options';
-import { fireAndForget } from '@core/util/fireAndForget';
 import CaretDownIcon from '@icon/system/regular/caret-down.svg';
 import RobotIcon from '@icon/system/regular/robot.svg';
 import SparkleIcon from '@icon/system/regular/sparkle.svg';
@@ -24,6 +23,7 @@ import {
   driveTypeFilterOptions,
   useDriveFilters,
 } from '../../filters/use-drive-filters';
+import { createDriveAskAi } from '../../primitives/drive-ask-ai';
 import { folderToProjectEntity } from '../shared/use-drive-display-items';
 
 type ActiveMobileFilterSheet = 'type' | 'created-by' | 'modified' | 'scope';
@@ -38,7 +38,7 @@ export function DriveMobileFilterStrip() {
   const { host, agents } = useDriveRedesign();
   const filters = useDriveFilters();
   const [sheet, setSheet] = createSignal<ActiveMobileFilterSheet | undefined>();
-  const [askingAi, setAskingAi] = createSignal(false);
+  const askAi = createDriveAskAi(host.askAi, 'drive-mobile-ask-ai');
 
   const activeFolder = createMemo(() => {
     const id = state.projectId();
@@ -86,25 +86,13 @@ export function DriveMobileFilterStrip() {
     return t('drive.filterSourceLabel');
   };
 
-  const handleAskAi = () => {
-    if (askingAi()) return;
-    setAskingAi(true);
-    fireAndForget(
-      (async () => {
-        try {
-          await host.askAi({
-            folder: activeFolder(),
-            location: state.value().location,
-            shareScope: filters.shareScope(),
-            searchQuery: state.value().search,
-          });
-        } finally {
-          setAskingAi(false);
-        }
-      })(),
-      'drive-mobile-ask-ai'
-    );
-  };
+  const handleAskAi = () =>
+    askAi.ask({
+      folder: activeFolder(),
+      location: state.value().location,
+      shareScope: filters.shareScope(),
+      searchQuery: state.value().search,
+    });
 
   const myAgentCount = () => agents?.myAgents().length ?? 0;
   const teamAgentCount = () => agents?.teamAgents().length ?? 0;
@@ -120,7 +108,7 @@ export function DriveMobileFilterStrip() {
         <button
           type="button"
           data-testid="drive-mobile-ask-ai"
-          disabled={askingAi()}
+          disabled={askAi.pending()}
           class="island inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border border-accent/35 bg-accent/14 px-3 text-xs font-semibold text-accent disabled:opacity-50"
           onClick={handleAskAi}
         >

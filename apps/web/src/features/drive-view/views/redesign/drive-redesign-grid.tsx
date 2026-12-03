@@ -873,11 +873,7 @@ export function DriveRedesignGrid(props: { onStartInlineFolder: () => void }) {
                 onCreateFolder={props.onStartInlineFolder}
                 onClearFilters={state.clearFilters}
                 onClearSearch={() => state.setSearch('')}
-                onSearchAllDrive={() => {
-                  const query = state.value().search;
-                  state.selectTab('owned');
-                  state.setSearch(query);
-                }}
+                onSearchAllDrive={() => state.searchAllDrive()}
                 onBackToDrive={() => state.selectTab('owned')}
                 onRetry={() =>
                   fireAndForget(

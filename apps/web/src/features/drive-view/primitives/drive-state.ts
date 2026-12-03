@@ -85,6 +85,20 @@ export function createDriveState(options: {
 
     selectFolder: (id: string | null) => navigate({ kind: 'folder', id }),
 
+    /**
+     * Repeats the current search across every owner's files. My Drive's
+     * default scope lists only the viewer's own documents, so a folder search
+     * that widens to it would miss the shared files it just matched.
+     */
+    searchAllDrive: () => {
+      const search = state().search;
+
+      batch(() => {
+        navigate({ kind: 'tab', tab: 'owned' });
+        setState((current) => ({ ...current, scope: 'all', search }));
+      });
+    },
+
     setScope: (scope: DriveScope) =>
       updateFilter(() => {
         setState((current) => ({ ...current, scope, facets: {} }));

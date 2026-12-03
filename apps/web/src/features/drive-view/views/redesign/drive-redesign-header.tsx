@@ -38,6 +38,7 @@ import {
 import { folderAncestors } from '../../core/folder-tree';
 import { DRIVE_SORT_OPTIONS, type DriveSort } from '../../core/types';
 import { DriveRedesignCreateMenu } from '../../drive-redesign-create-menu';
+import { driveTabTitle } from '../shared/drive-tab-title';
 import {
   folderToProjectEntity,
   useDriveDisplayItems,
@@ -144,18 +145,7 @@ export function DriveRedesignHeader(props: {
   const viewTitle = () => {
     const loc = location();
     if (loc.kind === 'folder') return t('drive.myDrive');
-    switch (loc.tab) {
-      case 'recent':
-        return t('drive.recent');
-      case 'shared':
-        return t('drive.sharedWithMe');
-      case 'starred':
-        return t('drive.starred');
-      case 'trash':
-        return t('drive.trash');
-      default:
-        return t('drive.myDrive');
-    }
+    return driveTabTitle(loc.tab);
   };
 
   const searchPlaceholder = () => {
@@ -472,11 +462,7 @@ export function DriveRedesignHeader(props: {
               variant="ghost"
               size="xs"
               class="shrink-0 text-xs font-medium text-accent hover:text-accent"
-              onClick={() => {
-                const query = state.value().search;
-                state.selectTab('owned');
-                state.setSearch(query);
-              }}
+              onClick={() => state.searchAllDrive()}
             >
               {t('drive.searchAllDrive')}
             </Button>
