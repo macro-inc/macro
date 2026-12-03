@@ -260,3 +260,147 @@ test('members see no shared mailboxes', async ({ page }) => {
     page.getByRole('heading', { name: 'Shared mailboxes', exact: true })
   ).toHaveCount(0);
 });
+
+test('a mailbox that added nothing only it holds asks nothing', async ({
+  page,
+}) => {
+  await openSettings(page, 'contributing&removal-nothing');
+  await stopSharing(page);
+  await expect
+    .poll(() => calls(page))
+    .toEqual(['preview 00000000-0000-4000-8000-000000000045']);
+  await expect(
+    page.getByRole('dialog', { name: /only your mailbox added/ })
+  ).toHaveCount(0);
+});
+
+test('an admin is told when a mailbox added nothing only it holds', async ({
+  page,
+}) => {
+  await openSettings(page, 'admin&removal-nothing');
+  await page
+    .getByRole('button', { name: 'Options for riley@example.com', exact: true })
+    .click();
+  await page
+    .getByText('Remove what this mailbox added…', { exact: true })
+    .click();
+  await expect(page.getByTestId('toast')).toHaveText(
+    'Nothing only this mailbox added is left to remove.'
+  );
+  await expect(
+    page.getByRole('dialog', { name: /only riley@example\.com added/ })
+  ).toHaveCount(0);
+  expect(await calls(page)).toEqual([
+    'preview 00000000-0000-4000-8000-000000000049',
+  ]);
+});
+
+async function removeOwn(page: Page) {
+  await stopSharing(page);
+  await page
+    .getByRole('dialog', { name: OWN_TITLE })
+    .getByRole('button', { name: 'Remove', exact: true })
+    .click();
+  await page.getByRole('button', { name: 'Back to CRM', exact: true }).click();
+}
+
+const leaveRemoval = (page: Page) =>
+  page.getByRole('button', { name: 'CRM', exact: true }).last().click();
+
+const viewRemoval = (page: Page, mailbox: string) =>
+  page
+    .getByRole('button', {
+      name: `View what was removed from ${mailbox}`,
+      exact: true,
+    })
+    .click();
+
+test('the Trash stays on screen when reading it again fails', async ({
+  page,
+}) => {
+  await openSettings(page, 'contributing&trash-read-fails');
+  await removeOwn(page);
+  await page.getByRole('button', { name: 'Fail CRM reads' }).click();
+  await expect(
+    page.getByText('Couldn’t load the Trash.', { exact: true })
+  ).toBeVisible();
+  await expect(
+    page.getByText('From member@example.com', { exact: true })
+  ).toBeVisible();
+
+  await viewRemoval(page, 'member@example.com');
+  await expect(
+    page.getByText('Couldn’t load the Trash.', { exact: true })
+  ).toBeVisible();
+  await expect(
+    page.getByText('Northwind Traders', { exact: true })
+  ).toBeVisible();
+  await page.getByRole('button', { name: 'Try again', exact: true }).click();
+  await expect(
+    page.getByText('Couldn’t load the Trash.', { exact: true })
+  ).toHaveCount(0);
+  await expect(
+    page.getByText('Northwind Traders', { exact: true })
+  ).toBeVisible();
+});
+
+test('Restore all says which records stayed out', async ({ page }) => {
+  await openSettings(page, 'contributing&restore-skips');
+  await removeOwn(page);
+  await viewRemoval(page, 'member@example.com');
+  await page.getByRole('button', { name: 'Restore all', exact: true }).click();
+  await expect(page.getByTestId('toast')).toHaveText(
+    'Restored 2 companies and 2 people. 1 company and 2 people stayed out because CRM has their domain or address again.'
+  );
+  await expect(
+    page.getByText('From member@example.com', { exact: true })
+  ).toHaveCount(0);
+});
+
+test('a restore that ends after its page closed leaves the next removal open', async ({
+  page,
+}) => {
+  await openSettings(page, 'admin&restore-held');
+  for (const [mailbox, title] of [
+    [
+      'riley@example.com',
+      'Remove the 2 companies and 5 people only riley@example.com added?',
+    ],
+    [
+      'member@example.com',
+      'Remove the 3 companies and 4 people only member@example.com added?',
+    ],
+  ]) {
+    await page
+      .getByRole('button', { name: `Options for ${mailbox}`, exact: true })
+      .click();
+    await page
+      .getByText('Remove what this mailbox added…', { exact: true })
+      .click();
+    await page
+      .getByRole('dialog', { name: title })
+      .getByRole('button', { name: 'Remove', exact: true })
+      .click();
+    await expect(
+      page.getByText(`From ${mailbox}`, { exact: true })
+    ).toBeVisible();
+  }
+
+  await viewRemoval(page, 'riley@example.com');
+  await page.getByRole('button', { name: 'Restore all', exact: true }).click();
+  await leaveRemoval(page);
+  await viewRemoval(page, 'member@example.com');
+  await expect(
+    page.getByText('Northwind Traders', { exact: true })
+  ).toBeVisible();
+  await page.getByRole('button', { name: 'Finish restore' }).click();
+  await expect(page.getByTestId('toast')).toHaveText(
+    'Restored 2 companies and 5 people.'
+  );
+  await expect(
+    page.getByText('Northwind Traders', { exact: true })
+  ).toBeVisible();
+  await expect(
+    page.getByRole('button', { name: 'Restore all', exact: true })
+  ).toBeVisible();
+});

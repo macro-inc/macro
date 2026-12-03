@@ -20,7 +20,7 @@ import {
 import { CrmEmailPrivacySettings } from '../../views/email-privacy';
 import { finishPolicyRead, policyCalls } from './policy-adapter';
 import { finishPrivacyRead, lastChange, lastToast } from './preview-adapters';
-import { removalCalls } from './removal-adapter';
+import { failReads, releaseRestore, removalCalls } from './removal-adapter';
 
 applyTheme('macro-light');
 for (const [id, type, name] of [
@@ -59,6 +59,12 @@ export function SelectiveSettingsFixture() {
         >
           Retire CRM cache
         </Button>
+      </Show>
+      <Show when={params.has('trash-read-fails')}>
+        <Button onClick={failReads}>Fail CRM reads</Button>
+      </Show>
+      <Show when={params.has('restore-held')}>
+        <Button onClick={releaseRestore}>Finish restore</Button>
       </Show>
       <Show
         when={trashRemoval()}

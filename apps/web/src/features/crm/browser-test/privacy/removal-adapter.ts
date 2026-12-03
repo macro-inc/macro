@@ -108,6 +108,25 @@ const [mailboxes, setMailboxes] = createSignal<SharedMailbox[]>(
 const [removals, setRemovals] = createSignal<TrashRemovalDetail[]>([]);
 export const [removalCalls, setRemovalCalls] = createSignal<string[]>([]);
 let staleOnce = params.has('removal-stale');
+const [readsFail, setReadsFail] = createSignal(false);
+let finishRestore: () => void = () => {};
+
+/** Every later read of shared mailboxes and the Trash fails until Try again. */
+export function failReads() {
+  setReadsFail(true);
+}
+
+/** Lets the restore that `restore-held` keeps waiting answer. */
+export function releaseRestore() {
+  finishRestore();
+}
+
+const held = () =>
+  params.has('restore-held')
+    ? new Promise<void>((resolve) => {
+        finishRestore = resolve;
+      })
+    : Promise.resolve();
 
 function record(call: string) {
   setRemovalCalls((calls) => [...calls, call]);
@@ -126,9 +145,11 @@ function query<T>(data: Accessor<T | undefined>): CrmQuery<T> {
     },
     isLoading: false,
     get isError() {
-      return false;
+      return readsFail();
     },
-    refetch: async () => {},
+    refetch: async () => {
+      setReadsFail(false);
+    },
   } as CrmQuery<T>;
 }
 
@@ -204,12 +225,17 @@ export const removalSource: MailboxRemovalSource = {
     record(
       `restore ${removalId} ${records?.map((entry) => entry.id).join(',') ?? 'all'}`
     );
+    await held();
     const detail = removals().find((entry) => entry.removal.id === removalId);
     if (!detail) return { ok: false, refusal: 'unavailable' };
     const named = (id: string) =>
       !records || records.some((entry) => entry.id === id);
+    const back =
+      params.has('restore-skips') && !records ? detail.companies[0] : undefined;
     const restored: Added = {
-      companies: detail.companies.filter((company) => named(company.id)),
+      companies: detail.companies.filter(
+        (company) => named(company.id) && company !== back
+      ),
       contacts: detail.contacts.filter((contact) => named(contact.id)),
     };
     const left: TrashRemovalDetail = {
@@ -232,8 +258,8 @@ export const removalSource: MailboxRemovalSource = {
         counted: true,
         restoredCompanies: counts.companies,
         restoredContacts: counts.contacts,
-        skippedCompanies: 0,
-        skippedContacts: 0,
+        skippedCompanies: back ? 1 : 0,
+        skippedContacts: back?.contacts ?? 0,
         remaining: remaining.companies + remaining.contacts,
       },
     };

@@ -1,11 +1,4 @@
-import {
-  cleanup,
-  fireEvent,
-  render,
-  screen,
-  within,
-} from '@solidjs/testing-library';
-import userEvent from '@testing-library/user-event';
+import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
 import { createSignal, type JSX, onCleanup } from 'solid-js';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { CrmTeamRole } from '../core/team-config';
@@ -36,37 +29,16 @@ const state = vi.hoisted(() => ({
   updateConfig: vi.fn(),
   setBlocked: vi.fn(),
   blocked: [] as string[],
-  mailboxes: [] as {
-    linkId: string;
-    email: string;
-    userId: string;
-    sharing: boolean;
-  }[],
-  trash: [] as Record<string, unknown>[],
-  removal: undefined as Record<string, unknown> | undefined,
-  preview: vi.fn(),
-  remove: vi.fn(),
-  restore: vi.fn(),
-  success: vi.fn(),
-  failure: vi.fn(),
 }));
 
-function fakeQuery<T>(data: () => T | undefined) {
-  return {
-    get data() {
-      return data();
-    },
-    get isSuccess() {
-      return data() !== undefined;
-    },
-    get isPending() {
-      return data() === undefined;
-    },
-    isLoading: false,
-    isError: false,
-    refetch: vi.fn(),
-  };
-}
+const emptyQuery = () => ({
+  data: [],
+  isPending: false,
+  isSuccess: true,
+  isLoading: false,
+  isError: false,
+  refetch: vi.fn(),
+});
 
 vi.mock('./email-privacy', () => ({
   CrmEmailPrivacySettings: (props: {
@@ -78,25 +50,23 @@ vi.mock('./email-privacy', () => ({
   },
 }));
 vi.mock('../components/stage-icon', () => ({ CrmStageIcon: () => null }));
-vi.mock('@core/component/UserIcon', () => ({ UserIcon: () => null }));
 vi.mock('../context/crm-context', () => ({
   useCrmContext: () => ({
     canAccess: () => state.canAccess(),
     accessState: () =>
       state.accessState?.() ?? (state.canAccess() ? 'allowed' : 'denied'),
     retryAccess: state.retryAccess,
-    feedback: { success: state.success, failure: state.failure },
+    feedback: { success: vi.fn() },
     MemberAccess: () => <p>Who can use CRM</p>,
     isTeamAdmin: () => () => state.role !== 'member',
     userId: () => 'me',
     createMailboxRemoval: () => ({
-      createSharedMailboxes: (enabled: () => boolean) =>
-        fakeQuery(() => (enabled() ? state.mailboxes : undefined)),
-      createTrash: () => fakeQuery(() => state.trash),
-      createTrashRemoval: () => fakeQuery(() => state.removal),
-      preview: state.preview,
-      remove: state.remove,
-      restore: state.restore,
+      createSharedMailboxes: () => emptyQuery(),
+      createTrash: () => emptyQuery(),
+      createTrashRemoval: () => emptyQuery(),
+      preview: vi.fn(),
+      remove: vi.fn(),
+      restore: vi.fn(),
     }),
   }),
 }));
@@ -186,14 +156,6 @@ beforeEach(() => {
   state.updateConfig.mockReset();
   state.setBlocked.mockReset();
   state.blocked = [];
-  state.mailboxes = [];
-  state.trash = [];
-  state.removal = undefined;
-  state.preview.mockReset();
-  state.remove.mockReset();
-  state.restore.mockReset();
-  state.success.mockReset();
-  state.failure.mockReset();
 });
 
 afterEach(cleanup);
@@ -390,206 +352,4 @@ it('shows members the email sync settings without letting them change them', () 
   screen.getByText('spam.com');
   expect(screen.queryByRole('textbox', { name: 'Domain to block' })).toBeNull();
   expect(screen.queryByRole('button', { name: 'Unblock spam.com' })).toBeNull();
-});
-
-const SAM = {
-  linkId: 'link-sam',
-  email: 'sam@acme.example',
-  userId: 'macro|sam@acme.example',
-  sharing: true,
-};
-
-const REMOVAL = {
-  id: 'removal-1',
-  linkId: 'link-sam',
-  mailbox: 'sam@acme.example',
-  mailboxUserId: 'macro|sam@acme.example',
-  removedBy: 'macro|me@acme.example',
-  removedAt: '2026-12-01T12:00:00Z',
-  purgeAfter: '2026-12-31T12:00:00Z',
-  companies: 2,
-  contacts: 3,
-};
-
-it('lets an admin remove what only one shared mailbox added, saying it also stops sharing', async () => {
-  const user = userEvent.setup();
-  state.mailboxes = [
-    SAM,
-    {
-      ...SAM,
-      linkId: 'link-kim',
-      email: 'kim@acme.example',
-      userId: 'macro|kim@acme.example',
-      sharing: false,
-    },
-  ];
-  state.preview.mockResolvedValue({
-    ok: true,
-    value: { mailbox: SAM, companies: 2, contacts: 5, revision: 'r1' },
-  });
-  state.remove.mockResolvedValue({
-    ok: true,
-    value: { removalId: 'removal-1', companies: 2, contacts: 5 },
-  });
-  render(() => <Crm />);
-
-  const section = screen
-    .getByRole('heading', { name: 'Shared mailboxes' })
-    .closest('section') as HTMLElement;
-  within(section).getByText('Shares with CRM');
-  within(section).getByText('Stopped sharing');
-  await user.click(
-    within(section).getByRole('button', {
-      name: 'Options for sam@acme.example',
-    })
-  );
-  await user.click(
-    await screen.findByRole('menuitem', {
-      name: 'Remove what this mailbox added…',
-    })
-  );
-  expect(state.preview).toHaveBeenCalledWith('link-sam');
-  const dialog = await screen.findByRole('dialog', {
-    name: 'Remove the 2 companies and 5 people only sam@acme.example added?',
-  });
-  expect(dialog.textContent).toContain(
-    'This also stops sharing from this mailbox.'
-  );
-  await user.click(within(dialog).getByRole('button', { name: 'Remove' }));
-  expect(state.remove).toHaveBeenCalledWith({
-    preview: expect.objectContaining({ revision: 'r1' }),
-    requestKey: expect.any(String),
-  });
-  expect(state.success).toHaveBeenCalledWith(
-    'Moved 2 companies and 5 people to Trash.'
-  );
-});
-
-it('tells an admin when a mailbox added nothing only it holds', async () => {
-  const user = userEvent.setup();
-  state.mailboxes = [{ ...SAM, sharing: false }];
-  state.preview.mockResolvedValue({
-    ok: true,
-    value: { mailbox: SAM, companies: 0, contacts: 0, revision: 'r1' },
-  });
-  render(() => <Crm />);
-
-  await user.click(
-    screen.getByRole('button', { name: 'Options for sam@acme.example' })
-  );
-  await user.click(
-    await screen.findByRole('menuitem', {
-      name: 'Remove what this mailbox added…',
-    })
-  );
-  expect(state.success).toHaveBeenCalledWith(
-    'Nothing only this mailbox added is left to remove.'
-  );
-  expect(screen.queryByRole('dialog')).toBeNull();
-});
-
-it('shows members no shared mailboxes', () => {
-  state.role = 'member';
-  state.mailboxes = [SAM];
-  render(() => <Crm />);
-
-  expect(
-    screen.queryByRole('heading', { name: 'Shared mailboxes' })
-  ).toBeNull();
-});
-
-it('lists removals in the Trash and restores one record from a removal', async () => {
-  const user = userEvent.setup();
-  state.trash = [REMOVAL];
-  state.removal = {
-    removal: REMOVAL,
-    companies: [
-      {
-        id: 'company-1',
-        name: 'Northwind',
-        domain: 'northwind.example',
-        contacts: 2,
-        hidden: false,
-      },
-      {
-        id: 'company-2',
-        name: null,
-        domain: 'archived.example',
-        contacts: 0,
-        hidden: true,
-      },
-    ],
-    contacts: [
-      {
-        id: 'contact-1',
-        name: 'Lee Park',
-        email: 'lee@solo.example',
-        hidden: false,
-      },
-    ],
-  };
-  state.restore.mockResolvedValue({
-    ok: true,
-    value: {
-      counted: true,
-      restoredCompanies: 1,
-      restoredContacts: 2,
-      skippedCompanies: 0,
-      skippedContacts: 0,
-      remaining: 2,
-    },
-  });
-  render(() => <Crm />);
-
-  const trash = screen
-    .getByRole('heading', { name: 'Trash' })
-    .closest('section') as HTMLElement;
-  within(trash).getByText('From sam@acme.example');
-  await user.click(
-    within(trash).getByRole('button', {
-      name: 'View what was removed from sam@acme.example',
-    })
-  );
-
-  screen.getByRole('heading', { name: 'From sam@acme.example' });
-  screen.getByText('northwind.example · 2 people');
-  screen.getByText('Archived');
-  screen.getByText('lee@solo.example');
-  await user.click(screen.getByRole('button', { name: 'Restore Northwind' }));
-  expect(state.restore).toHaveBeenCalledWith({
-    removalId: 'removal-1',
-    records: [{ type: 'company', id: 'company-1' }],
-  });
-  expect(state.success).toHaveBeenCalledWith(
-    'Restored 1 company and 2 people.'
-  );
-  // Records are left in the removal, so the page stays.
-  screen.getByRole('heading', { name: 'From sam@acme.example' });
-});
-
-it('restores a whole removal from the Trash and says what stayed out', async () => {
-  const user = userEvent.setup();
-  state.trash = [REMOVAL];
-  state.restore.mockResolvedValue({
-    ok: true,
-    value: {
-      counted: true,
-      restoredCompanies: 1,
-      restoredContacts: 3,
-      skippedCompanies: 1,
-      skippedContacts: 0,
-      remaining: 0,
-    },
-  });
-  render(() => <Crm />);
-
-  await user.click(
-    screen.getByRole('button', {
-      name: 'Restore everything removed from sam@acme.example',
-    })
-  );
-  expect(state.restore).toHaveBeenCalledWith({ removalId: 'removal-1' });
-  expect(state.success).toHaveBeenCalledWith(
-    'Restored 1 company and 3 people. 1 company stayed out because CRM has their domain or address again.'
-  );
 });
