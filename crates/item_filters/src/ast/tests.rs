@@ -2109,22 +2109,24 @@ fn date_property_expansion_preserves_utc_boundaries_and_negates_missing() {
         Some(DateRange {
             start: Some(start),
             end: Some(end),
+            whole_days_in: None,
         }),
         None,
     );
     assert_matches!(range.properties_filter.as_deref().unwrap(), Expr::Literal(properties::PropertiesLiteral {
-        value: PropertyMatchValue::DateRange(DateRange { start: lower, end: upper }), ..
+        value: PropertyMatchValue::DateRange(DateRange { start: lower, end: upper, whole_days_in: None }), ..
     }) if *lower == Some(start) && *upper == Some(end));
     let missing = make(None, Some(false));
     assert_matches!(missing.properties_filter.as_deref().unwrap(), Expr::Not(inner)
-        if matches!(inner.as_ref(), Expr::Literal(properties::PropertiesLiteral { value: PropertyMatchValue::DateRange(DateRange { start: None, end: None }), .. })));
+        if matches!(inner.as_ref(), Expr::Literal(properties::PropertiesLiteral { value: PropertyMatchValue::DateRange(DateRange { start: None, end: None, whole_days_in: None }), .. })));
     let present = make(None, Some(true));
     assert_matches!(
         present.properties_filter.as_deref().unwrap(),
         Expr::Literal(properties::PropertiesLiteral {
             value: PropertyMatchValue::DateRange(DateRange {
                 start: None,
-                end: None
+                end: None,
+                whole_days_in: None,
             }),
             ..
         })
@@ -2134,18 +2136,20 @@ fn date_property_expansion_preserves_utc_boundaries_and_negates_missing() {
         Some(DateRange {
             start: Some(start),
             end: None,
+            whole_days_in: None,
         }),
         None,
     );
-    assert_matches!(open_end.properties_filter.as_deref().unwrap(), Expr::Literal(properties::PropertiesLiteral { value: PropertyMatchValue::DateRange(DateRange { start: lower, end: None }), .. }) if *lower == Some(start));
+    assert_matches!(open_end.properties_filter.as_deref().unwrap(), Expr::Literal(properties::PropertiesLiteral { value: PropertyMatchValue::DateRange(DateRange { start: lower, end: None, whole_days_in: None }), .. }) if *lower == Some(start));
     let open_start = make(
         Some(DateRange {
             start: None,
             end: Some(end),
+            whole_days_in: None,
         }),
         None,
     );
-    assert_matches!(open_start.properties_filter.as_deref().unwrap(), Expr::Literal(properties::PropertiesLiteral { value: PropertyMatchValue::DateRange(DateRange { start: None, end: upper }), .. }) if *upper == Some(end));
+    assert_matches!(open_start.properties_filter.as_deref().unwrap(), Expr::Literal(properties::PropertiesLiteral { value: PropertyMatchValue::DateRange(DateRange { start: None, end: upper, whole_days_in: None }), .. }) if *upper == Some(end));
 }
 
 #[test]
@@ -2226,4 +2230,94 @@ fn email_attachment_literal_names_kinds_in_snake_case() {
         serde_json::from_value::<Expr<EmailLiteral>>(json!({ "l": { "Attachment": "zip" } }))
             .is_err()
     );
+}
+
+#[test]
+fn whole_day_zones_take_only_zone_shaped_names() {
+    use properties::WholeDayZone;
+    for name in [
+        "UTC",
+        "America/Los_Angeles",
+        "America/Argentina/ComodRivadavia",
+        "America/Port-au-Prince",
+        "Etc/GMT+5",
+        "Etc/GMT-14",
+    ] {
+        assert_eq!(WholeDayZone::new(name).unwrap().as_str(), name);
+    }
+    for name in ["", "UTC'; --", "Europe/Berlin ", "A".repeat(65).as_str()] {
+        assert!(WholeDayZone::new(name).is_err(), "{name:?}");
+    }
+    let literal =
+        json!({"pd": Uuid::nil(), "et": null, "v": {"dr": {"whole_days_in": "UTC' OR TRUE"}}});
+    assert!(serde_json::from_value::<properties::PropertiesLiteral>(literal).is_err());
+}
+
+#[test]
+fn whole_day_zones_reach_every_date_literal_soup_reads_and_replace_old_ones() {
+    use properties::{DateRange, PropertiesLiteral, PropertyMatchValue, WholeDayZone};
+    let date = |zone: Option<&str>| PropertiesLiteral {
+        property_definition_id: Uuid::nil(),
+        entity_type: None,
+        value: PropertyMatchValue::DateRange(DateRange {
+            start: None,
+            end: None,
+            whole_days_in: zone.map(|zone| WholeDayZone::new(zone).unwrap()),
+        }),
+    };
+    let option = PropertiesLiteral {
+        property_definition_id: Uuid::nil(),
+        entity_type: None,
+        value: PropertyMatchValue::SelectOption(Uuid::nil()),
+    };
+    let filter = EntityFilterAst {
+        properties_filter: Some(Arc::new(Expr::and(
+            Expr::val(date(Some("Europe/Berlin"))),
+            Expr::is_not(Expr::or(Expr::val(date(None)), Expr::val(option.clone()))),
+        ))),
+        document_filter: Some(Arc::new(Expr::val(DocumentLiteral::Property(date(None))))),
+        ..EntityFilterAst::default()
+    };
+    let zones = |filter: &EntityFilterAst| {
+        let mut zones = Vec::new();
+        let mut visit = |literal: &PropertiesLiteral| {
+            if let PropertyMatchValue::DateRange(range) = &literal.value {
+                zones.push(
+                    range
+                        .whole_days_in
+                        .as_ref()
+                        .map(|zone| zone.as_str().to_owned()),
+                );
+            }
+        };
+        fn walk<T>(expr: &Expr<T>, visit: &mut impl FnMut(&T)) {
+            match expr {
+                Expr::And(a, b) | Expr::Or(a, b) => {
+                    walk(a, visit);
+                    walk(b, visit);
+                }
+                Expr::Not(a) => walk(a, visit),
+                Expr::Literal(literal) => visit(literal),
+            }
+        }
+        walk(filter.properties_filter.as_deref().unwrap(), &mut visit);
+        walk(filter.document_filter.as_deref().unwrap(), &mut |literal| {
+            if let DocumentLiteral::Property(literal) = literal {
+                visit(literal);
+            }
+        });
+        zones
+    };
+
+    let los_angeles = WholeDayZone::new("America/Los_Angeles").unwrap();
+    let stamped = filter.clone().with_whole_days_in(Some(&los_angeles));
+    assert_eq!(
+        zones(&stamped),
+        vec![Some("America/Los_Angeles".to_owned()); 3]
+    );
+    assert_matches!(
+        stamped.properties_filter.as_deref(),
+        Some(Expr::And(_, not)) if matches!(not.as_ref(), Expr::Not(or) if matches!(or.as_ref(), Expr::Or(_, kept) if matches!(kept.as_ref(), Expr::Literal(PropertiesLiteral { value: PropertyMatchValue::SelectOption(_), .. }))))
+    );
+    assert_eq!(zones(&stamped.with_whole_days_in(None)), vec![None; 3]);
 }

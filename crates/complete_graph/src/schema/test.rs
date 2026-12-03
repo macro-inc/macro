@@ -2603,6 +2603,7 @@ fn property_cursor(filter: item_filters::ast::EntityFilterAst) -> String {
             sort_type: DynamicSort::Property {
                 property_definition_id: Uuid::from_u128(7),
                 direction: SoupSortDirection::Desc,
+                whole_days_in: None,
             },
             last_val: DynamicSortValue::Property {
                 key: None,

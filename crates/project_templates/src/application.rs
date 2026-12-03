@@ -550,6 +550,7 @@ fn project_dates(
                     value: SetPropertyValue::Date {
                         value,
                         has_time: false,
+                        time_zone: None,
                     },
                 });
         }

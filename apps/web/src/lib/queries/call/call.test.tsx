@@ -129,6 +129,7 @@ const record = (over: Partial<CallRecord>): CallRecord => ({
   teamShareAccessLevel: null,
   shareWithTeam: false,
   recordingEnabled: true,
+  recordingParts: [],
   ...over,
 });
 

@@ -9771,6 +9771,7 @@ dependencies = [
  "macro_event_broker",
  "macro_event_topics",
  "macro_service_urls",
+ "macro_tower_layers",
  "macro_user_id",
  "macro_uuid",
  "mockall",
@@ -10123,6 +10124,7 @@ dependencies = [
 name = "graphql_email"
 version = "0.1.0"
 dependencies = [
+ "agent_correlation",
  "async-graphql",
  "chrono",
  "email",
@@ -10276,6 +10278,7 @@ version = "0.1.0"
 dependencies = [
  "async-graphql",
  "chrono",
+ "chrono-tz",
  "entity_access",
  "futures",
  "graphql_common",
@@ -10332,6 +10335,7 @@ dependencies = [
  "axum",
  "axum-extra",
  "chrono",
+ "chrono-tz",
  "email",
  "entity_access",
  "filter_ast",
@@ -14540,6 +14544,7 @@ name = "models_grouping"
 version = "0.1.0"
 dependencies = [
  "chrono",
+ "chrono-tz",
  "serde",
  "utoipa",
  "uuid",
@@ -14598,6 +14603,7 @@ name = "models_properties"
 version = "0.1.0"
 dependencies = [
  "chrono",
+ "chrono-tz",
  "document_sub_type",
  "schemars 1.2.1",
  "serde",
@@ -17206,6 +17212,7 @@ dependencies = [
  "axum",
  "bot_id",
  "chrono",
+ "chrono-tz",
  "document_sub_type",
  "entity_access",
  "entity_access_db_utils",
@@ -20321,6 +20328,7 @@ dependencies = [
  "call",
  "channels",
  "chrono",
+ "chrono-tz",
  "cool_asserts",
  "cowlike",
  "crm",

@@ -61,7 +61,7 @@ function slotsQueryOptions(
     queryKey: schedulingKeys.slots(profile, event, `${date}:${timeZone}`)
       .queryKey,
     staleTime: 0,
-    retry: false,
+    retry: retryTimesRead,
     queryFn: async () =>
       (
         await throwOnErr(() =>
@@ -132,6 +132,23 @@ function retryLinkRead(failureCount: number, error: unknown): boolean {
   return failureCount < LINK_READ_RETRIES && isTransientFailure(error);
 }
 
+/**
+ * A day's times answer 503 when a host's calendar cannot vouch for its free
+ * time: it needs reconnecting, or its sync has fallen behind. Seconds rarely
+ * change that, so only the other transient failures are read again.
+ */
+function retryTimesRead(failureCount: number, error: unknown): boolean {
+  return (
+    retryLinkRead(failureCount, error) &&
+    !(
+      error instanceof ThrownResultError &&
+      error.errors.some(
+        (e) => e.code === 'HTTP_ERROR' && /status: 503$/.test(e.message ?? '')
+      )
+    )
+  );
+}
+
 /** Why a link's read failed, once its retries have given up. */
 function linkFailure(query: {
   isError: boolean;
@@ -200,6 +217,7 @@ function replacementSlotsQueryOptions(
 }
 
 export function createPublicBookingSource() {
+  const client = useQueryClient();
   const book = useMutation(() => ({
     retry: false,
     mutationFn: async (args: {
@@ -236,7 +254,7 @@ export function createPublicBookingSource() {
   }));
   return {
     slots: (profile: string, event: string, date: string, timeZone: string) =>
-      queryClient.fetchQuery(slotsQueryOptions(profile, event, date, timeZone)),
+      client.fetchQuery(slotsQueryOptions(profile, event, date, timeZone)),
     book: (profile: string, event: string, request: BookingRequest) =>
       book.mutateAsync({ profile, event, request }),
   };

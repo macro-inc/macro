@@ -2146,6 +2146,35 @@ fn me_or_an_address_asks_for_mail_from_either_in_a_search_of_email_and_documents
 }
 
 #[test]
+fn a_minus_from_joined_by_or_beside_a_type_leaves_no_or_for_the_email_search() {
+    let mut filters = every_kind_and_sessions();
+    let query = read(
+        &mut filters,
+        "type:email -from:ana@example.com OR -from:me launch",
+    )
+    .unwrap();
+    assert!(filters.should_include_emails);
+    assert_eq!(query.terms, ["launch"]);
+    assert_eq!(query.from_me, Some(false));
+
+    let mut filters = every_kind_and_sessions();
+    let query = read(&mut filters, "type:email -from:ana@example.com OR -from:me").unwrap();
+    assert!(filters.should_include_emails, "operators alone search mail");
+    assert!(query.terms.is_empty());
+
+    let mut filters = every_kind_and_sessions();
+    read(
+        &mut filters,
+        "type:email from:me -from:ana@example.com OR -from:me launch",
+    )
+    .unwrap();
+    assert!(
+        !filters.should_include_emails,
+        "no mail is from me and not from me"
+    );
+}
+
+#[test]
 fn mails_own_from_me_beside_senders_joined_by_or_reaches_the_email_search() {
     for (text, from_me) in [
         (

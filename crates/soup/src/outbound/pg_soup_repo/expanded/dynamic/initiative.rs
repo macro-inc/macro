@@ -110,7 +110,7 @@ pub(in crate::outbound::pg_soup_repo) fn build_initiative_filter(
         }
     }
     fn due_date_filter(operator: &str, date: &DateTime<Utc>) -> String {
-        let value = super::property_date_expression("ep_due");
+        let value = super::property_date_expression("ep_due", None);
         format!(
             "EXISTS (SELECT 1 FROM entity_properties ep_due WHERE ep_due.entity_id = i.id::text AND ep_due.entity_type = 'INITIATIVE' AND ep_due.property_definition_id = '{}' AND {value} {operator} '{}'::timestamptz)",
             SystemPropertyKey::DUE_DATE_UUID,

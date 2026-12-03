@@ -233,7 +233,15 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   that hangs up neither cancels it nor skips its usage. `capsolver.rs`
   is the only adapter (`CapsolverApiUrl`, `OVERRIDE_CAPSOLVER_API_URL` for
   `crates/capsolver_emulator`); a `keyBlocked` answer stops tasks from this
-  process for five minutes. `CAPSOLVER_API_KEY` and `FIREWORK_API_KEY` are
+  process for five minutes. An Enterprise reCAPTCHA (v2 or v3) goes through the
+  agent's own residential exit when its browser leases a proxy from the pool
+  (`BrowserProxyService::exit_of`, read-only, behind the `AgentExits` port,
+  `agent_exits.rs`): the `ReCaptchaV[23]EnterpriseTask` type with CapSolver's
+  `proxy*` fields from that lease's sign-in and the `userAgent` the teammate
+  sends. An agent browsing directly solves proxyless, and the span says
+  `captcha.proxy=none`, `captcha.score_risk=proxyless`. The pool's
+  credentials are never answered, logged or recorded; an unreadable pool is
+  a 503. `CAPSOLVER_API_KEY` and `FIREWORK_API_KEY` are
   required and non-blank (`Config::validate_captcha_keys`, run at startup and
   by `doppler_config`): solving is never off, and there is no
   `notConfigured` answer. The no-Doppler local stack runs

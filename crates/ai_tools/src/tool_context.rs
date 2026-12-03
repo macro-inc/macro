@@ -1179,6 +1179,14 @@ impl CallRtcClient for NoOpCallRtcClient {
     async fn announce_recording_stopped(&self, _room_name: &str) -> anyhow::Result<()> {
         Ok(())
     }
+
+    async fn announce_recording_resumed(
+        &self,
+        _room_name: &str,
+        _consent_required: bool,
+    ) -> anyhow::Result<()> {
+        Ok(())
+    }
 }
 
 /// No-op notification ingress used by the call tool context — reads never
@@ -2068,6 +2076,7 @@ impl ToolEntityCreator {
                             Some(SetPropertyValue::Date {
                                 value,
                                 has_time: false,
+                                time_zone: None,
                             }),
                         )
                         .await

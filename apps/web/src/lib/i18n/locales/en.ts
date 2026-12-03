@@ -3,9 +3,11 @@ import agentAutoArchive from './en/agent-auto-archive';
 import agentControls from './en/agent-controls';
 import agentCreator from './en/agent-creator';
 import agentNavigation from './en/agent-navigation';
+import agentNotificationSettings from './en/agent-notification-settings';
 import agentScreen from './en/agent-screen';
 import agentSetup from './en/agent-setup';
 import agentWork from './en/agent-work';
+import aiUsage from './en/ai-usage';
 import appearance from './en/appearance';
 import calendar from './en/calendar';
 import calendarPrompt from './en/calendar-prompt';
@@ -20,6 +22,7 @@ import common from './en/common';
 import computers from './en/computers';
 import create from './en/create';
 import crm from './en/crm';
+import crmRecord from './en/crm-record';
 import databaseAnswers from './en/database-answers';
 import dictation from './en/dictation';
 import drive from './en/drive';
@@ -73,8 +76,10 @@ import viewMenus from './en/view-menus';
 export default {
   agentCreator,
   agentAutoArchive,
+  agentNotificationSettings,
   appearance,
   agentControls,
+  aiUsage,
   agentNavigation,
   agentScreen,
   accountManager,
@@ -89,6 +94,7 @@ export default {
   channelNotificationStacks,
   channelSections,
   commandMenu,
+  crmRecord,
   commands,
   common,
   computers,

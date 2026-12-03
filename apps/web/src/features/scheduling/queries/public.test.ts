@@ -10,7 +10,7 @@ import { createBookingFlow } from '../primitives/booking-flow';
 import { createPublicBookingSource, createPublicProfileSource } from './public';
 
 vi.mock('@service-email/scheduling', () => ({
-  schedulingClient: { book: vi.fn(), profile: vi.fn() },
+  schedulingClient: { book: vi.fn(), profile: vi.fn(), slots: vi.fn() },
 }));
 vi.mock('@queries/client', () => ({ queryClient: {} }));
 
@@ -239,5 +239,107 @@ it('keeps a booking page it has read on screen when a later read fails', async (
     });
   } finally {
     page.done();
+  }
+});
+
+/**
+ * Picks a day on a booking page whose first reads of its times fail as given,
+ * then answer, and reports what the page shows once the reads settle.
+ */
+function pickADay(failures: ResultError<BaseFetchErrorCode>[]) {
+  vi.useFakeTimers();
+  const read = vi.mocked(schedulingClient.slots);
+  read.mockReset();
+  for (const failure of failures) read.mockResolvedValueOnce(err([failure]));
+  read.mockResolvedValue(
+    ok({
+      slots: [
+        { startsAt: '2026-10-20T09:00:00Z', endsAt: '2026-10-20T09:30:00Z' },
+      ],
+    })
+  );
+  const client = new QueryClient();
+  let flow!: ReturnType<typeof createBookingFlow>;
+  const dispose = createRoot((dispose) => {
+    createComponent(QueryClientProvider, {
+      client,
+      get children() {
+        flow = createBookingFlow(createPublicBookingSource(), 'profile');
+        return null;
+      },
+    });
+    return dispose;
+  });
+  const choose = async () => {
+    const chosen = flow.chooseDate('event', '2026-10-20', 'UTC');
+    await vi.advanceTimersByTimeAsync(10_000);
+    await chosen;
+    return {
+      reads: read.mock.calls.length,
+      times: flow.slots().length,
+      failed: flow.timesFailed(),
+    };
+  };
+  return {
+    choose,
+    done: () => {
+      dispose();
+      client.clear();
+      vi.useRealTimers();
+    },
+  };
+}
+
+it.each([
+  ['a dropped connection', { code: 'NETWORK_ERROR', message: 'Network error' }],
+  ['a server fault', { code: 'SERVER_ERROR', message: 'Internal error' }],
+  [
+    'a gateway timeout',
+    { code: 'HTTP_ERROR', message: 'HTTP error! status: 504' },
+  ],
+] as [string, ResultError<BaseFetchErrorCode>][])(
+  'reads a day’s times again after %s',
+  async (_, failure) => {
+    const day = pickADay([failure]);
+    try {
+      expect(await day.choose()).toEqual({ reads: 2, times: 1, failed: false });
+    } finally {
+      day.done();
+    }
+  }
+);
+
+it.each([
+  [
+    'a host’s calendar is unavailable',
+    { code: 'HTTP_ERROR', message: 'HTTP error! status: 503' },
+  ],
+  [
+    'the read is refused',
+    { code: 'HTTP_ERROR', message: 'HTTP error! status: 400' },
+  ],
+] as [string, ResultError<BaseFetchErrorCode>][])(
+  'says at once that a day’s times could not be loaded when %s',
+  async (_, failure) => {
+    const day = pickADay([failure]);
+    try {
+      expect(await day.choose()).toEqual({ reads: 1, times: 0, failed: true });
+    } finally {
+      day.done();
+    }
+  }
+);
+
+it('offers Try again once three retries have not reached a day’s times', async () => {
+  const outage: ResultError<BaseFetchErrorCode> = {
+    code: 'HTTP_ERROR',
+    message: 'HTTP error! status: 504',
+  };
+  const day = pickADay([outage, outage, outage, outage]);
+  try {
+    expect(await day.choose()).toEqual({ reads: 4, times: 0, failed: true });
+    expect(await day.choose()).toEqual({ reads: 5, times: 1, failed: false });
+  } finally {
+    day.done();
   }
 });
