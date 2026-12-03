@@ -1013,8 +1013,9 @@ function CommandSearchMenu(
         />
       </CommandMenuShell.Body>
 
+      {/* Narrow windows leave out secondary hints so the rest stay on one line. */}
       <CommandMenuShell.Footer class="bg-transparent">
-        <span class="flex items-center gap-1">
+        <span class="flex items-center gap-1 shrink-0 whitespace-nowrap">
           <div class="flex gap-1">
             <div class="flex border border-edge-muted text-xxs rounded-md items-center px-1.5 py-px font-normal">
               <Hotkey shortcut={navUpHotkey.hotkey()} class="space-x-1" />
@@ -1052,6 +1053,7 @@ function CommandSearchMenu(
               <HotkeyHint
                 command={confirmSplitHotkey}
                 label={t('commandMenu.hintSearchInNewSplit')}
+                class="hidden md:flex"
               />
             </Show>
           </Match>
@@ -1070,12 +1072,14 @@ function CommandSearchMenu(
               <HotkeyHint
                 command={confirmSplitHotkey}
                 label={t('commandMenu.openInNewSplit')}
+                class="hidden md:flex"
               />
             </Show>
             <Show when={canOpenInNewTab() && selectedOpensInSplit()}>
               <HotkeyHint
                 command={confirmTabHotkey}
                 label={t('commandMenu.openInNewTab')}
+                class="hidden md:flex"
               />
             </Show>
           </Match>
@@ -1085,6 +1089,7 @@ function CommandSearchMenu(
           <HotkeyHint
             command={tabHotkey}
             label={t('commandMenu.hintCategory')}
+            class="hidden sm:flex"
           />
         </Show>
         <Show
@@ -1125,11 +1130,16 @@ function EntityActionPreview(props: { entities: EntityData[] }) {
   );
 }
 
-function HotkeyHint(props: { command: RegisterHotkeyReturn; label: string }) {
+function HotkeyHint(props: {
+  command: RegisterHotkeyReturn;
+  label: string;
+  class?: string;
+}) {
   return (
     <CommandMenuHotkeyHint
       hotkey={<Hotkey shortcut={props.command.hotkey()} class="space-x-1" />}
       label={props.label}
+      class={props.class}
     />
   );
 }

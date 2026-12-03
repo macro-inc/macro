@@ -353,7 +353,12 @@ export function CommandMenuHotkeyHint(
   }>
 ) {
   return (
-    <span class={cn('flex items-center gap-1', props.class)}>
+    <span
+      class={cn(
+        'flex items-center gap-1 shrink-0 whitespace-nowrap',
+        props.class
+      )}
+    >
       <div class="flex border border-edge-muted text-xxs rounded-md items-center px-1.5 py-px font-normal">
         {props.hotkey}
       </div>
