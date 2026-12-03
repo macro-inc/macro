@@ -810,10 +810,11 @@ function AgentEditorPage(props: {
     }
     return data.models[0]?.id ?? '';
   };
-  // A machine that could not report its models (an agent slow to start
-  // times out) still runs the agent on its own default model, as one with
-  // no model picker does. Kept out of `preferredModelId`, so a later
-  // successful load replaces it with the machine's current model.
+  // A paired machine whose models failed to load, for any reason (a probe
+  // that timed out, a machine offline or unreachable), still runs the agent
+  // on its own default model, as one with no model picker does. Kept out of
+  // `preferredModelId`, so a later successful load replaces it with the
+  // machine's current model.
   const modelsFailedOnMachine = (id: string) => {
     const harness = props.connectedHarnesses.find(
       (candidate) => candidate.id === id

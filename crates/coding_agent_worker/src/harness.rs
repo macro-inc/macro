@@ -287,8 +287,10 @@ async fn relay(
                                     Ok(config_options) => ModelProbeResult::Available { config_options },
                                     Err(message) => ModelProbeResult::Error { message },
                                 };
-                                // Cleared before answering: a request after the
-                                // answer starts a fresh probe.
+                                // Cleared just before the answer is sent, so a
+                                // request handled from here on starts a fresh
+                                // probe; one handled before it is answered by
+                                // this answer.
                                 probing.store(false, Ordering::SeqCst);
                                 let _ = to_service.send(ToServerMessage::ModelProbeResponse { result });
                             });

@@ -1115,7 +1115,8 @@ a retryable error without hiding the other harnesses. Editing preserves a saved 
 is no longer offered and labels it `saved, unavailable`. A macrod with no responding runtime
 can remain loading until the 50-second discovery timeout (the machine itself gives a fresh
 agent 45 seconds to start and report its models); use Retry after reconnecting it. When a
-paired machine's models fail to load, Create stays enabled: the error and Retry remain, and the
+paired machine's models fail to load, for any reason (a probe that timed out, a machine that is
+offline or unreachable), Create stays enabled: the error and Retry remain, and the
 agent is saved with the machine's `default` model (as for a machine without a model picker)
 until a successful Retry shows the machine's current model.
 New macrod sessions use the agent's saved model before sending the first prompt.
