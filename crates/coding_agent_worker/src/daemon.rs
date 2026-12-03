@@ -212,11 +212,12 @@ impl Daemon {
         self.trigger_stream.clone()
     }
 
-    /// When the service started refusing this harness's credentials, `None`
-    /// while it accepts them: set by the first of a run of refused event
-    /// stream reads, cleared when the stream opens again (or no agent is
-    /// bound, so there is none to open). The daemon keeps retrying either
-    /// way; a removed harness is refused for good.
+    /// When the service started refusing this harness's credentials as
+    /// unknown (401, how it answers a removed or revoked harness), `None`
+    /// while it accepts them: set by the first of a run of event stream reads
+    /// refused that way, cleared by any read the service accepts (the bound
+    /// agents, or the stream opening). A 403 never sets it. The daemon keeps
+    /// retrying either way; a removed harness is refused for good.
     pub fn credentials_refused(&self) -> watch::Receiver<Option<Instant>> {
         self.credentials_refused.clone()
     }
@@ -281,14 +282,14 @@ impl Daemon {
 /// What the event stream publishes about itself while it serves.
 struct StreamReports {
     health: watch::Sender<TriggerStreamHealth>,
-    /// When the service started refusing the credentials, `None` while it
-    /// accepts them ([`Daemon::credentials_refused`]).
+    /// When the service started refusing the credentials as unknown, `None`
+    /// while it accepts them ([`Daemon::credentials_refused`]).
     refused_since: watch::Sender<Option<Instant>>,
 }
 
 impl StreamReports {
-    /// The service refused the credentials; the first refusal of a run starts
-    /// the clock.
+    /// The service refused the credentials as unknown; the first refusal of a
+    /// run starts the clock.
     fn credentials_refused(&self) {
         self.refused_since.send_if_modified(|since| {
             if since.is_some() {
@@ -343,9 +344,11 @@ async fn serve_until_stopped<Executor: crate::trigger::WorkExecutor>(
             }
             ServeOutcome::Ended { error, lasted } => {
                 tracing::warn!(error = ?error, "event stream ended; reconnecting");
+                // Only a 401 says the harness may be gone; a 403 refuses a
+                // harness the service knows.
                 if error
                     .downcast_current_context::<CredentialsRefused>()
-                    .is_some()
+                    .is_some_and(CredentialsRefused::harness_unknown)
                 {
                     reports.credentials_refused();
                 }
@@ -549,6 +552,7 @@ async fn serve_once<Executor: crate::trigger::WorkExecutor>(
     let read_at = std::time::SystemTime::now();
     let bots = match client.bound_agents().await {
         Ok(agents) => {
+            reports.credentials_accepted();
             position.agents_read(&agents.bot_ids, agents.read_by.unwrap_or(read_at));
             agents.bot_ids
         }
@@ -560,8 +564,6 @@ async fn serve_once<Executor: crate::trigger::WorkExecutor>(
         }
     };
     if bots.is_empty() {
-        // The read was accepted, and there is no stream to open.
-        reports.credentials_accepted();
         health.send_replace(TriggerStreamHealth::NoAgentsBound);
         tracing::info!("no agents are bound; waiting for one before opening the event stream");
         tokio::select! {
@@ -592,7 +594,6 @@ async fn serve_once<Executor: crate::trigger::WorkExecutor>(
         lasted: Some(opened.elapsed()),
     };
     position.opened();
-    reports.credentials_accepted();
     let verified = stream.heartbeat_interval().is_some();
     health.send_replace(TriggerStreamHealth::Live {
         verified,
@@ -608,14 +609,14 @@ async fn serve_once<Executor: crate::trigger::WorkExecutor>(
         tokio::select! {
             () = cancel.cancelled() => return ServeOutcome::Stopped,
             () = agents_changed.notified() => {
-                match bound_agents_changed(client, &bots, position).await {
+                match bound_agents_changed(client, &bots, position, reports).await {
                     Ok(false) => {}
                     Ok(true) => return ServeOutcome::Idle,
                     Err(error) => return ended(error),
                 }
             }
             () = tokio::time::sleep(BOUND_AGENT_REFRESH) => {
-                match bound_agents_changed(client, &bots, position).await {
+                match bound_agents_changed(client, &bots, position, reports).await {
                     Ok(false) => {}
                     Ok(true) => return ServeOutcome::Idle,
                     Err(error) => return ended(error),
@@ -653,14 +654,17 @@ async fn bound_agents_changed(
     client: &EventStreamClient,
     bots: &[String],
     position: &mut StreamPosition,
+    reports: &StreamReports,
 ) -> Result<bool, rootcause::Report> {
     let read_at = std::time::SystemTime::now();
     match client.bound_agents().await {
         Ok(latest) if latest.bot_ids == bots => {
+            reports.credentials_accepted();
             position.agents_read(&latest.bot_ids, latest.read_by.unwrap_or(read_at));
             Ok(false)
         }
         Ok(_) => {
+            reports.credentials_accepted();
             tracing::info!("bound-agent set changed; reconnecting the event stream");
             Ok(true)
         }

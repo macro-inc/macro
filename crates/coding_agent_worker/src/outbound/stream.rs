@@ -60,6 +60,16 @@ pub struct CredentialsRefused {
     what: &'static str,
 }
 
+impl CredentialsRefused {
+    /// Whether the service did not recognize the credential (401), which is
+    /// how it answers a removed or revoked harness. A 403 refuses a harness
+    /// it knows (an acting user or bot scope it may not use), or comes from
+    /// something in front of the service, and says nothing about removal.
+    pub fn harness_unknown(&self) -> bool {
+        self.status == reqwest::StatusCode::UNAUTHORIZED
+    }
+}
+
 #[derive(Debug, thiserror::Error)]
 #[error("the service did not start answering the event stream in time")]
 pub(crate) struct StreamStartTimeout;

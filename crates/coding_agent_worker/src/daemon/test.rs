@@ -612,10 +612,14 @@ const THIS_HARNESS: &str = r#"{"allow_permission_bypass":false,"id":"00000000-00
     "updated_at":"2026-11-01T00:00:00Z","connected":true,"last_connected_at":null}"#;
 
 /// Serve the event stream against `storage` until the returned token is
-/// cancelled, publishing when its credentials were refused.
+/// cancelled, publishing when its credentials were refused, and its health.
 fn serve_against(
     storage: &wiremock::MockServer,
-) -> (CancellationToken, watch::Receiver<Option<Instant>>) {
+) -> (
+    CancellationToken,
+    watch::Receiver<Option<Instant>>,
+    watch::Receiver<TriggerStreamHealth>,
+) {
     let api = crate::config::MacroApi {
         storage_url: storage.uri(),
         ..Default::default()
@@ -629,8 +633,9 @@ fn serve_against(
         },
     );
     let (refused_since, refused) = watch::channel(None);
+    let (health, health_changes) = watch::channel(TriggerStreamHealth::Connecting);
     let reports = StreamReports {
-        health: watch::channel(TriggerStreamHealth::Connecting).0,
+        health,
         refused_since,
     };
     let shutdown = CancellationToken::new();
@@ -643,40 +648,62 @@ fn serve_against(
         reports,
         OperationalLogs::default(),
     ));
-    (shutdown, refused)
+    (shutdown, refused, health_changes)
 }
 
 #[tokio::test]
-async fn a_refusal_lasts_until_the_stream_opens_again() {
+async fn an_accepted_bound_agents_read_clears_a_refusal() {
     use wiremock::matchers::path;
     use wiremock::{Mock, MockServer, ResponseTemplate};
 
     let storage = MockServer::start().await;
     Mock::given(path("/harnesses/me/agents"))
-        .respond_with(ResponseTemplate::new(200).set_body_raw(ONE_AGENT, "application/json"))
+        .respond_with(ResponseTemplate::new(401))
+        .up_to_n_times(1)
+        .with_priority(1)
         .mount(&storage)
         .await;
-    // Two opens are refused (the owner lookup each open starts with), then
-    // the service takes the credential again.
-    Mock::given(path("/harnesses/me"))
-        .respond_with(ResponseTemplate::new(401))
-        .up_to_n_times(2)
-        .with_priority(1)
+    Mock::given(path("/harnesses/me/agents"))
+        .respond_with(ResponseTemplate::new(200).set_body_raw(ONE_AGENT, "application/json"))
         .mount(&storage)
         .await;
     Mock::given(path("/harnesses/me"))
         .respond_with(ResponseTemplate::new(200).set_body_raw(THIS_HARNESS, "application/json"))
         .mount(&storage)
         .await;
+    // The stream never opens: the accepted bound-agents read is enough.
     Mock::given(path("/webhook/events/stream"))
-        .respond_with(ResponseTemplate::new(200).set_body_raw("", "text/event-stream"))
+        .respond_with(ResponseTemplate::new(500))
         .mount(&storage)
         .await;
 
-    let (shutdown, mut refused) = serve_against(&storage);
+    let (shutdown, mut refused, _) = serve_against(&storage);
 
     refused.wait_for(Option::is_some).await.unwrap();
     refused.wait_for(Option::is_none).await.unwrap();
+    shutdown.cancel();
+}
+
+#[tokio::test]
+async fn a_forbidden_credential_does_not_start_the_removal_clock() {
+    use wiremock::matchers::path;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    let storage = MockServer::start().await;
+    Mock::given(path("/harnesses/me/agents"))
+        .respond_with(ResponseTemplate::new(403))
+        .mount(&storage)
+        .await;
+
+    let (shutdown, refused, mut health) = serve_against(&storage);
+
+    health
+        .wait_for(|health| {
+            matches!(health, TriggerStreamHealth::Reconnecting { attempt, .. } if *attempt >= 2)
+        })
+        .await
+        .unwrap();
+    assert_eq!(*refused.borrow(), None);
     shutdown.cancel();
 }
 
@@ -707,7 +734,7 @@ async fn an_accepted_read_with_no_agent_bound_clears_a_refusal() {
 
     let storage = MockServer::start().await;
     Mock::given(path("/harnesses/me/agents"))
-        .respond_with(ResponseTemplate::new(403))
+        .respond_with(ResponseTemplate::new(401))
         .up_to_n_times(1)
         .with_priority(1)
         .mount(&storage)
@@ -717,7 +744,7 @@ async fn an_accepted_read_with_no_agent_bound_clears_a_refusal() {
         .mount(&storage)
         .await;
 
-    let (shutdown, mut refused) = serve_against(&storage);
+    let (shutdown, mut refused, _) = serve_against(&storage);
 
     refused.wait_for(Option::is_some).await.unwrap();
     // No stream opens with no agent bound; the accepted read is enough.
