@@ -244,9 +244,7 @@ export function createPublicBookingSource() {
                 /status: (400|413|422|429)$/.test(e.message ?? ''))
           )
         ) {
-          throw new BookingRejectedError(
-            'The request was not accepted. Check your details and refresh availability before trying again.'
-          );
+          throw new BookingRejectedError();
         }
         throw error;
       }
