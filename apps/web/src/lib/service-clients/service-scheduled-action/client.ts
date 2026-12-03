@@ -68,6 +68,7 @@ import {
 } from './generated/client';
 import type {
   AcceptSuggestionRequest,
+  AcceptTemplateUpdate,
   ActionConfiguration,
   ActionConfigurationUpdate,
   CatalogEntry,
@@ -77,10 +78,12 @@ import type {
   DraftRoutineRequest,
   ExecutionRecordResponse,
   GenerationOverview,
+  IgnoreTemplateUpdate,
   InProgressExecution,
   RegenerationCooldown,
   RoutineSuggestions,
   RoutineTemplate,
+  RoutineTemplateUpdateResponse,
   ScheduledAction,
   ScheduledActionResponse,
   SetScheduledActionEnabled,
@@ -95,11 +98,6 @@ import {
   type ROUTINE_LIMIT_ERROR,
   routineLimitErrorResponseHandler,
 } from './routine-limit';
-import type {
-  AcceptTemplateUpdate,
-  IgnoreTemplateUpdate,
-  TemplateUpdateResponse,
-} from './template-update';
 
 /** How `POST /suggestions/regenerate` answered. */
 export type RegenerateAnswer =
@@ -351,7 +349,7 @@ export const scheduledActionClient = {
    * owner; `update` is null when there is none to offer.
    */
   getTemplateUpdate: (scheduleId: string) =>
-    scheduledActionFetch<TemplateUpdateResponse>(
+    scheduledActionFetch<RoutineTemplateUpdateResponse>(
       `/scheduled-actions/${scheduleId}/template-update`,
       { method: 'GET' }
     ),

@@ -1,8 +1,10 @@
 import { t } from '@app/lib/i18n';
 import { TraceFlow, usePending } from '@app/observability/flow';
 import { toast } from '@core/component/Toast/Toast';
-import type { ScheduledAction } from '@service-scheduled-action/generated/schemas';
-import type { RoutineTemplateUpdate } from '@service-scheduled-action/template-update';
+import type {
+  RoutineTemplateUpdate,
+  ScheduledAction,
+} from '@service-scheduled-action/generated/schemas';
 import { createMemo, Match, Switch, untrack } from 'solid-js';
 import type { ScheduleDraft } from './core/draft';
 import { templateDraftFor } from './core/template-draft';
@@ -78,7 +80,7 @@ function Review(props: {
           now: new Date(),
         }),
         template,
-        previous,
+        previous: previous ?? null,
         version: template.version,
       });
       return merged && { routine: current, draft: merged };

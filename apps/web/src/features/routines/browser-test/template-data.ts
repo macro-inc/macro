@@ -1,8 +1,7 @@
-import type { RoutineTemplate } from '@service-scheduled-action/generated/schemas';
 import type {
+  RoutineTemplate,
   RoutineTemplateUpdate,
-  VersionedRoutineTemplate,
-} from '@service-scheduled-action/template-update';
+} from '@service-scheduled-action/generated/schemas';
 
 /** The author: whoever shared the template. */
 export const AUTHOR = 'macro|ana@example.com';
@@ -72,6 +71,7 @@ export const TEMPLATE: RoutineTemplate = {
   active_count: 4,
   created_at: '2026-11-20T10:00:00Z',
   updated_at: '2026-11-28T16:30:00Z',
+  version: 1,
   appearance: { icon: { kind: 'macro', name: 'rocket' }, color: 'blue' },
   trigger: {
     type: 'multiple',
@@ -194,7 +194,7 @@ export const TEMPLATE: RoutineTemplate = {
  * viewer can't open) and no longer has a shortest update, and the Ask AI
  * step's instructions now also ask for risks.
  */
-const SECOND_VERSION: VersionedRoutineTemplate = {
+const SECOND_VERSION: RoutineTemplate = {
   ...TEMPLATE,
   version: 2,
   updated_at: '2026-12-02T09:00:00Z',
@@ -238,7 +238,7 @@ const SECOND_VERSION: VersionedRoutineTemplate = {
 /** The update the viewer's routine is offered: version 2, after version 1. */
 export const TEMPLATE_UPDATE: RoutineTemplateUpdate = {
   template: SECOND_VERSION,
-  previous: { ...TEMPLATE, version: 1 },
+  previous: TEMPLATE,
   accepted_version: 1,
   ignored_version: null,
 };

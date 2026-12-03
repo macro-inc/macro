@@ -1395,6 +1395,7 @@ describe('templateItems', () => {
         active_count: 0,
         created_at: '2026-10-20T00:00:00Z',
         updated_at: '2026-10-20T00:00:00Z',
+        version: 1,
         appearance: {},
         trigger: {
           type: 'multiple',
@@ -1478,6 +1479,7 @@ describe('a routine brought up to its template’s new version', () => {
     active_count: 3,
     created_at: '2026-11-01T00:00:00Z',
     updated_at: '2026-11-01T00:00:00Z',
+    version: 1,
     appearance: {},
     variables: [],
     trigger: {
@@ -1526,6 +1528,7 @@ describe('a routine brought up to its template’s new version', () => {
     ...PREVIOUS,
     description: 'Gathers launch updates and the plan.',
     updated_at: '2026-12-01T00:00:00Z',
+    version: 2,
     trigger: {
       type: 'multiple',
       triggers: [

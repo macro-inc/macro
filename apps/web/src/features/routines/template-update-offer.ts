@@ -2,7 +2,7 @@ import { useFeatureFlag } from '@app/lib/analytics/posthog';
 import { t } from '@app/lib/i18n';
 import { toast } from '@core/component/Toast/Toast';
 import { enableRoutineSharing } from '@core/constant/featureFlags';
-import type { RoutineTemplateUpdate } from '@service-scheduled-action/template-update';
+import type { RoutineTemplateUpdate } from '@service-scheduled-action/generated/schemas';
 import type { Accessor } from 'solid-js';
 import {
   useIgnoreTemplateUpdateMutation,

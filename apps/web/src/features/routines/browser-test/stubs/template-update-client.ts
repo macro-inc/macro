@@ -1,9 +1,9 @@
 import type { ResultError } from '@core/util/result';
 import type {
   ActionConfigurationUpdate,
+  RoutineTemplateUpdate,
   ScheduledAction,
 } from '@service-scheduled-action/generated/schemas';
-import type { RoutineTemplateUpdate } from '@service-scheduled-action/template-update';
 import { err, ok, type Result } from 'neverthrow';
 import { TEMPLATE_UPDATE, VIEWER } from '../template-data';
 

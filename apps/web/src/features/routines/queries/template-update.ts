@@ -8,9 +8,9 @@ import { queryClient } from '@queries/client';
 import { scheduledActionClient } from '@service-scheduled-action/client';
 import type {
   ActionConfigurationUpdate,
+  RoutineTemplateUpdate,
   ScheduledAction,
 } from '@service-scheduled-action/generated/schemas';
-import type { RoutineTemplateUpdate } from '@service-scheduled-action/template-update';
 import { queryOptions, useMutation, useQuery } from '@tanstack/solid-query';
 import type { Accessor } from 'solid-js';
 import type { RoutineCreatorSource } from '../context/routine-sources';
@@ -33,7 +33,7 @@ async function fetchTemplateUpdate(
   )
     return null;
   const response = await throwOnErr(async () => result);
-  return response.update;
+  return response.update ?? null;
 }
 
 function templateUpdateKey(scheduleId: string) {

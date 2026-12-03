@@ -20,7 +20,7 @@ import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { writeClipboardData } from '@core/util/dataTransfer';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { useSystemSkillsQuery } from '@queries/storage/system-skills';
-import type { RoutineTemplateUpdate } from '@service-scheduled-action/template-update';
+import type { RoutineTemplateUpdate } from '@service-scheduled-action/generated/schemas';
 import {
   createSignal,
   getOwner,

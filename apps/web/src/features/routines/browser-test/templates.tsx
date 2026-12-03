@@ -5,8 +5,10 @@ import { AnalyticsContextProvider } from '@app/lib/analytics/analytics-context';
 import { PosthogProvider } from '@app/lib/analytics/posthog';
 import { DocumentMention } from '@core/component/LexicalMarkdown/component/decorator/DocumentMention';
 import { ToastRegion } from '@core/component/Toast/ToastRegion';
-import type { ScheduledAction } from '@service-scheduled-action/generated/schemas';
-import type { RoutineTemplateUpdate } from '@service-scheduled-action/template-update';
+import type {
+  RoutineTemplateUpdate,
+  ScheduledAction,
+} from '@service-scheduled-action/generated/schemas';
 import { QueryClientProvider } from '@tanstack/solid-query';
 import { createSignal, For, type JSX, Match, Show, Switch } from 'solid-js';
 import { render } from 'solid-js/web';
@@ -405,7 +407,7 @@ function UpdateReview(props: {
       now: NOW,
     }),
     template,
-    previous,
+    previous: previous ?? null,
     version: template.version,
   });
   if (!draft) throw new Error('The fixture update has no draft');
