@@ -60,9 +60,8 @@ export function Homepage(props: { embedded?: boolean } = {}) {
               <br /> at the lowest possible price.
             </h1>
             <h2 class="macro-home-tagline">
-              Macro replaces 27+ apps with one open-source workspace.
-              <br />
-              Every module for $40 a seat, with $20 of AI included.
+              Macro replaces 27+ apps with one open-source workspace. Every
+              module for $40 a seat, with $20 of AI included.
             </h2>
             <div class="macro-home-actions">
               <a
