@@ -1347,6 +1347,22 @@ pub trait NotionPlanRepo: Send + Sync + 'static {
         team_id: Option<Uuid>,
     ) -> impl Future<Output = Result<Vec<ImportEntity>>> + Send;
 
+    /// [`Self::claim_importing`] for an approved write of `review_id`, in
+    /// one transaction that first share-locks the user's `source` run and
+    /// finds it still writing that review. A run a cancel (or anything else)
+    /// moved meanwhile claims nothing and returns `None`, and the cancel,
+    /// which locks the run before the rows, sees either no claim or every
+    /// claimed row.
+    fn claim_reviewed(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        source: ImportSource,
+        review_id: Uuid,
+        ids: &[Uuid],
+        shared: &[Uuid],
+        team_id: Option<Uuid>,
+    ) -> impl Future<Output = Result<Option<Vec<ImportEntity>>>> + Send;
+
     /// Who writes the object of the user's `importing` row `import_id` for
     /// `team_id`. With `claim` set the row takes the claim when nobody holds
     /// it, or when its holder's import stopped (no live lease on a writing

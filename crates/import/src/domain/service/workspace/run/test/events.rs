@@ -759,3 +759,123 @@ async fn a_failed_write_tells_its_session_why_without_the_providers_text(pool: P
     assert_eq!(import.error_kind, Some(RunErrorKind::Unreachable));
     assert_eq!(import.error.as_deref(), Some("Notion couldn't be reached"));
 }
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_cancel_while_approval_claims_its_rows_settles_them(pool: PgPool) {
+    let owner = user("cancelled-while-claiming");
+    let (review, _, rows) = presented_while_planning(&pool, &owner).await;
+    let repo = PgImportRepo::new(pool.clone());
+    repo.transition_run(
+        &owner,
+        ImportSource::Notion,
+        &[RunStatus::Running],
+        RunStatus::Ready,
+        None,
+    )
+    .await
+    .unwrap();
+    let sessions = Arc::new(Sessions::default());
+    let tracker = TaskTracker::new();
+    let shutdown = tokio_util::sync::CancellationToken::new();
+    // A write that does start waits in its first document until the end.
+    let writer = Writer {
+        hold: Some((Arc::new(Notify::new()), shutdown.clone())),
+        ..Writer::default()
+    };
+    let service = ImportServiceImpl::new(
+        notifying_repo(&pool, &sessions),
+        no_connections(),
+        Arc::new(writer),
+        Arc::new(ai_usage::NoOpUsageRecorder),
+    )
+    .with_notion_connections(Arc::new(Connected))
+    .with_job_shutdown(shutdown.clone(), tracker.clone());
+    // Another statement holds a row, so the approval, past its fence and
+    // holding the run, waits in its claim of the rows.
+    let mut blocker = pool.begin().await.unwrap();
+    let blocker_pid = sqlx::query_scalar!(r#"SELECT pg_backend_pid() AS "pid!""#)
+        .fetch_one(&mut *blocker)
+        .await
+        .unwrap();
+    sqlx::query!(
+        "SELECT id FROM import_entity WHERE id = $1 FOR UPDATE",
+        rows[0]
+    )
+    .fetch_one(&mut *blocker)
+    .await
+    .unwrap();
+    let waiting = async |query: &str| loop {
+        let found = sqlx::query_scalar!(
+            r#"SELECT EXISTS (
+                   SELECT 1 FROM pg_stat_activity
+                   WHERE wait_event_type = 'Lock' AND $1 = ANY (pg_blocking_pids(pid))
+                     AND query LIKE $2
+               ) AS "found!""#,
+            blocker_pid,
+            format!("%{query}%"),
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        if found {
+            return;
+        }
+    };
+    let cancelled = std::sync::atomic::AtomicBool::new(false);
+    let approve = service.start_notion_write(&owner, review, NotionWriteChoices::default());
+    let cancel = async {
+        waiting("SET status = 'importing', last_error = NULL").await;
+        let result = service.cancel_notion_import(&owner).await;
+        cancelled.store(true, std::sync::atomic::Ordering::SeqCst);
+        result
+    };
+    // The cancel lands there; the blocker lets go once the cancel is done or
+    // itself waits on the approval.
+    let release = async {
+        waiting("SET status = 'importing', last_error = NULL").await;
+        loop {
+            if cancelled.load(std::sync::atomic::Ordering::SeqCst) {
+                break;
+            }
+            let cancel_waits = sqlx::query_scalar!(
+                r#"SELECT EXISTS (
+                       SELECT 1 FROM pg_stat_activity
+                       WHERE wait_event_type = 'Lock' AND query LIKE '%status = ''dismissed''%'
+                   ) AS "waits!""#,
+            )
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+            if cancel_waits {
+                break;
+            }
+        }
+        blocker.rollback().await.unwrap();
+    };
+    let (approved, cancel, ()) = tokio::join!(approve, cancel, release);
+    approved.unwrap();
+    assert!(cancel.unwrap());
+    shutdown.cancel();
+    tracker.close();
+    tracker.wait().await;
+
+    let importing = sqlx::query_scalar!(
+        r#"SELECT count(*) AS "n!" FROM import_entity
+           WHERE user_id = $1 AND status = 'importing'"#,
+        owner.as_ref()
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(importing, 0, "nothing is left importing outside the cancel");
+    // The cancel settled them itself, not a later report's cleanup.
+    for row in &rows {
+        let row = repo.get(&owner, *row).await.unwrap().unwrap();
+        assert_eq!(row.status, ImportStatus::Staged, "{row:?}");
+        assert_eq!(row.last_error.as_deref(), Some("Cancelled"), "{row:?}");
+    }
+    let produced = sessions.0.lock().unwrap();
+    let settled: Vec<_> = produced.iter().map(settled_import).collect();
+    assert_eq!(settled.len(), 1, "{produced:?}");
+    assert_eq!(settled[0].outcome, ImportOutcome::Cancelled);
+}

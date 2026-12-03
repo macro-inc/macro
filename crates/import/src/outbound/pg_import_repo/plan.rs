@@ -724,52 +724,24 @@ impl NotionPlanRepo for PgImportRepo {
         shared: &[Uuid],
         team_id: Option<Uuid>,
     ) -> Result<Vec<ImportEntity>> {
-        if ids.is_empty() {
-            return Ok(Vec::new());
-        }
-        let mut attempt = 1;
-        let rows = loop {
-            let claimed = sqlx::query_as!(
-                ImportEntityDbRow,
-                r#"
-                UPDATE import_entity AS mine
-                SET status = 'importing', last_error = NULL, waiting_on = NULL, updated_at = NOW(),
-                    team_id = CASE
-                        WHEN $4::uuid IS NOT NULL AND mine.id = ANY($3::uuid[]) AND NOT EXISTS (
-                            SELECT 1 FROM import_entity AS other
-                            WHERE other.source = mine.source AND other.team_id = $4
-                              AND other.foreign_id = mine.foreign_id
-                              AND other.status IN ('importing', 'imported')
-                              AND other.id <> mine.id
-                        ) THEN $4
-                        ELSE NULL
-                    END
-                WHERE mine.user_id = $1 AND mine.id = ANY($2::uuid[]) AND mine.status = 'staged'
-                RETURNING mine.id, mine.user_id, mine.team_id, mine.source, mine.kind,
-                          mine.foreign_id, mine.parent_id, mine.review_id, mine.status,
-                          mine.initiator, mine.metadata, mine.entity_id, mine.entity_type,
-                          mine.last_error, mine.waiting_on, mine.created_at, mine.updated_at
-                "#,
-                user.as_ref(),
-                ids,
-                shared,
-                team_id,
-            )
-            .fetch_all(&self.pool)
-            .await;
-            match claimed {
-                Ok(rows) => break rows,
-                Err(error) if is_unique_violation(&error) && attempt < CLAIM_ATTEMPTS => {
-                    tracing::info!(
-                        attempt,
-                        "a teammate claimed the same notion object; claiming again"
-                    );
-                    attempt += 1;
-                }
-                Err(error) => return Err(error.into()),
-            }
-        };
-        rows.into_iter().map(ImportEntity::try_from).collect()
+        Ok(self
+            .claim_rows(user, None, ids, shared, team_id)
+            .await?
+            .unwrap_or_default())
+    }
+
+    #[tracing::instrument(skip(self, user, ids, shared), fields(rows = ids.len()), err)]
+    async fn claim_reviewed(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        source: ImportSource,
+        review_id: Uuid,
+        ids: &[Uuid],
+        shared: &[Uuid],
+        team_id: Option<Uuid>,
+    ) -> Result<Option<Vec<ImportEntity>>> {
+        self.claim_rows(user, Some((source, review_id)), ids, shared, team_id)
+            .await
     }
 
     #[tracing::instrument(skip(self, user), err)]
@@ -902,6 +874,90 @@ impl NotionPlanRepo for PgImportRepo {
 }
 
 impl PgImportRepo {
+    /// [`NotionPlanRepo::claim_importing`], and with `reviewed` (the run's
+    /// source and review) [`NotionPlanRepo::claim_reviewed`]: the run first,
+    /// then the rows, the order a cancel takes them in.
+    async fn claim_rows(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        reviewed: Option<(ImportSource, Uuid)>,
+        ids: &[Uuid],
+        shared: &[Uuid],
+        team_id: Option<Uuid>,
+    ) -> Result<Option<Vec<ImportEntity>>> {
+        let mut attempt = 1;
+        let rows = loop {
+            let mut transaction = self.pool.begin().await?;
+            if let Some((source, review_id)) = reviewed {
+                let writing = sqlx::query_scalar!(
+                    r#"
+                    SELECT 1 AS "writing!" FROM import_run
+                    WHERE user_id = $1 AND source = $2 AND status = 'importing'
+                      AND review_id = $3
+                    FOR SHARE
+                    "#,
+                    user.as_ref(),
+                    source.as_ref(),
+                    review_id,
+                )
+                .fetch_optional(&mut *transaction)
+                .await?;
+                if writing.is_none() {
+                    return Ok(None);
+                }
+            }
+            if ids.is_empty() {
+                return Ok(Some(Vec::new()));
+            }
+            let claimed = sqlx::query_as!(
+                ImportEntityDbRow,
+                r#"
+                UPDATE import_entity AS mine
+                SET status = 'importing', last_error = NULL, waiting_on = NULL, updated_at = NOW(),
+                    team_id = CASE
+                        WHEN $4::uuid IS NOT NULL AND mine.id = ANY($3::uuid[]) AND NOT EXISTS (
+                            SELECT 1 FROM import_entity AS other
+                            WHERE other.source = mine.source AND other.team_id = $4
+                              AND other.foreign_id = mine.foreign_id
+                              AND other.status IN ('importing', 'imported')
+                              AND other.id <> mine.id
+                        ) THEN $4
+                        ELSE NULL
+                    END
+                WHERE mine.user_id = $1 AND mine.id = ANY($2::uuid[]) AND mine.status = 'staged'
+                RETURNING mine.id, mine.user_id, mine.team_id, mine.source, mine.kind,
+                          mine.foreign_id, mine.parent_id, mine.review_id, mine.status,
+                          mine.initiator, mine.metadata, mine.entity_id, mine.entity_type,
+                          mine.last_error, mine.waiting_on, mine.created_at, mine.updated_at
+                "#,
+                user.as_ref(),
+                ids,
+                shared,
+                team_id,
+            )
+            .fetch_all(&mut *transaction)
+            .await;
+            match claimed {
+                Ok(rows) => {
+                    transaction.commit().await?;
+                    break rows;
+                }
+                Err(error) if is_unique_violation(&error) && attempt < CLAIM_ATTEMPTS => {
+                    tracing::info!(
+                        attempt,
+                        "a teammate claimed the same notion object; claiming again"
+                    );
+                    attempt += 1;
+                }
+                Err(error) => return Err(error.into()),
+            }
+        };
+        rows.into_iter()
+            .map(ImportEntity::try_from)
+            .collect::<Result<Vec<_>>>()
+            .map(Some)
+    }
+
     /// One attempt at [`NotionPlanRepo::claim_team_object`], in one
     /// transaction holding the row and the team's current holder. Bounded
     /// like a fenced write, so a holder row another statement keeps locked

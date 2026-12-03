@@ -142,6 +142,18 @@ impl NotionPlanRepo for Recorder {
         unreachable!("recording a scan never claims rows")
     }
 
+    async fn claim_reviewed(
+        &self,
+        _: &MacroUserIdStr<'static>,
+        _: ImportSource,
+        _: Uuid,
+        _: &[Uuid],
+        _: &[Uuid],
+        _: Option<Uuid>,
+    ) -> Result<Option<Vec<ImportEntity>>> {
+        unreachable!("recording a scan never claims rows")
+    }
+
     async fn claim_team_object(
         &self,
         _: &MacroUserIdStr<'static>,

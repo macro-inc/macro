@@ -179,13 +179,25 @@ where
             .filter(|item| item.shared && item.writes())
             .map(|item| item.import_id)
             .collect();
-        let claimed: std::collections::HashSet<Uuid> = self
+        // Claimed only while the run still writes this review: a cancel that
+        // landed since the fence settled the review, and this approval stops.
+        let Some(claimed) = self
             .repo
-            .claim_importing(user, &ids, &shared, team_id)
+            .claim_reviewed(
+                user,
+                self.workspace_source,
+                review_id,
+                &ids,
+                &shared,
+                team_id,
+            )
             .await?
-            .into_iter()
-            .map(|row| row.id)
-            .collect();
+        else {
+            self.notify(user).await;
+            return Ok(self.report_after_start(user).await);
+        };
+        let claimed: std::collections::HashSet<Uuid> =
+            claimed.into_iter().map(|row| row.id).collect();
         to_write.retain(|item| claimed.contains(&item.import_id));
         self.notify(user).await;
 
