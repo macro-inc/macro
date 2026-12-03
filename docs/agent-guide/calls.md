@@ -2,7 +2,7 @@
 
 ## Calls — `/app/calls`
 
-The Calls list starts with the Calls `TutorialRow` (from `features/video-tutorials`) once that video is in its catalog; it sits outside the virtualized rows. Its buttons carry `data-owns-enter`, as every tutorial entry's do, so Enter on one plays or dismisses the tutorial instead of opening the selected call. Enter on a button beside the list, such as Filter, Search calls or the selection toolbar's Actions and Clear, presses it too; after a click on one, an arrow, j, k, Home or End brings the keyboard back to the list, so Enter opens the highlighted call.
+The Calls list starts with the Calls `TutorialRow` (from `features/video-tutorials`) once that video is in its catalog; it sits outside the virtualized rows. Its buttons carry `data-owns-enter`, as every tutorial entry's do, so Enter on one plays or dismisses the tutorial instead of opening the selected call. Enter on a button beside the list, such as Filter, Search calls or the selection toolbar's Actions and Clear, presses it too; after a click on one, while the list shows calls, an arrow, j, k, Home or End brings the keyboard back to the list, so Enter opens the highlighted call (a button in a pane with keys of its own keeps focus).
 
 Above 720px on desktop, a collapsible sidebar starts with the shared outlined `New` button;
 `Search calls` is in the list header. The sidebar also holds

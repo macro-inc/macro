@@ -133,7 +133,8 @@ the header search, Filter, Sort, Group, the Views, Display and Visibility
 menus, the connector import card, Close settings, and the selection toolbar's
 Actions, Clear and Merge. Enter presses them as Space does, and a sidebar view
 picked with the mouse focuses the list again. After a click on any other of
-them, an arrow, j, k, Home or End brings the keyboard back to the list. A
+them, while the list shows rows, an arrow, j, k, Home or End brings the
+keyboard back to the list. A
 row's checkbox that a click left focused still leaves Enter to the list. Companies, People and lists share one sort, kept when one
 of them is picked in the sidebar (even the open one); applying a saved or
 default view sets its own. Names
