@@ -1114,13 +1114,13 @@ html[data-touch-device="true"] .calendar-view-content {
 }
 
 /* A task's time on the grid. Planned time is set aside, not taken: the
-   surface with a hairline, as a due flag. Logged time is the same shape in a
-   quiet tint, and a planned block that passed unlogged fades to a dashed
-   outline. The timer's red edges a block while it times it. */
+   surface with a thin outline. Logged time is the same shape in a quiet
+   tint, and a planned block that passed unlogged fades to a dashed outline
+   with no fill. The timer's red edges a block while it times it. */
 .calendar-view .fc .fc-event.calendar-task-session,
 .calendar-agenda-session {
 	--fc-event-bg-color: var(--color-surface);
-	--fc-event-border-color: var(--color-edge-button);
+	--fc-event-border-color: var(--color-ink-extra-muted);
 	--fc-event-text-color: var(--color-ink);
 	font-size: var(--text-xs);
 	line-height: var(--text-xs--line-height);
@@ -1140,6 +1140,7 @@ html[data-touch-device="true"] .calendar-view-content {
 
 .calendar-view .fc .fc-event.calendar-task-session-missed,
 .calendar-agenda-session[data-session-kind="missed"] {
+	--fc-event-bg-color: transparent;
 	--fc-event-text-color: var(--color-ink-muted);
 	border-style: dashed;
 }
