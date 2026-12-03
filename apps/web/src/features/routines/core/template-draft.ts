@@ -30,11 +30,7 @@ import {
  * author's and they can use it (`suggested`), they can't use it and must pick
  * their own (`needs_pick`), or it was removed (`left_out`).
  */
-type TemplateReferenceState =
-  | 'yours'
-  | 'suggested'
-  | 'needs_pick'
-  | 'left_out';
+type TemplateReferenceState = 'yours' | 'suggested' | 'needs_pick' | 'left_out';
 
 /**
  * Where a reference sits: a code step's knob (by the step's id), a mention in

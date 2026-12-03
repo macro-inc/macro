@@ -1,3 +1,4 @@
+import { t } from '@app/lib/i18n';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { Button, ConfirmDialog, ToggleSwitch } from '@ui';
@@ -197,9 +198,7 @@ export function RoutineNewView(props: {
             <Show when={remaining()}>
               {(count) => (
                 <span class="mr-auto text-sm text-ink-muted">
-                  {count() === 1
-                    ? 'Pick 1 thing of yours first'
-                    : `Pick ${count()} things of yours first`}
+                  {t('routineTemplates.pickFirst', { count: count() })}
                 </span>
               )}
             </Show>

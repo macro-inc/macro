@@ -1,6 +1,7 @@
 import { openAgentsPage } from '@app/features/agents-view/primitives/open-page';
 import { useDefaultTimeZone } from '@app/features/calendar-time-zone/calendar-time-zone';
 import { useFeatureFlag } from '@app/lib/analytics/posthog';
+import { t } from '@app/lib/i18n';
 import { TraceFlow, usePending } from '@app/observability/flow';
 import { useSplitLayout } from '@components/app/split-layout/layout';
 import { ForwardToChannel } from '@core/component/ForwardToChannel';
@@ -156,7 +157,7 @@ function EnabledRoutineFromTemplate(props: {
       </Match>
       <Match when={template() && draft() === undefined && access() && viewer()}>
         <div class="flex size-full items-center justify-center p-3 text-center text-sm text-ink-muted">
-          This template can't be opened in this version of Macro.
+          {t('routineTemplates.cannotOpen')}
         </div>
       </Match>
       <Match when={draft()} keyed>

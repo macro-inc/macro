@@ -1,3 +1,4 @@
+import { t } from '@app/lib/i18n';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { deepEqual } from '@core/util/compareUtils';
 import PlusIcon from '@icon/system/regular/plus.svg';
@@ -223,7 +224,10 @@ function knobControlLabel(
   if (state.empty) return `${knob.label}: not set. Set it`;
   if (state.needsPick) return `${knob.label}: needs a new pick. Set it`;
   if (state.suggested)
-    return `${knob.label}: ${knobText(knob)}, suggested by the template. Keep or change it`;
+    return t('routineTemplates.suggestedKnobLabel', {
+      label: knob.label,
+      value: knobText(knob),
+    });
   return `${knob.label}: ${knobText(knob)}. Change it`;
 }
 
@@ -391,7 +395,7 @@ function KnobPopover(props: {
           <div ref={editor} class="flex min-h-0 flex-col gap-3">
             <Show when={suggested()}>
               <p class="shrink-0 text-xs text-ink-muted">
-                Suggested by the template. Keep it, or change it to yours.
+                {t('routineTemplates.suggestedNote')}
               </p>
             </Show>
             {/* Only the field scrolls, so Save stays in reach; its padding
@@ -432,7 +436,7 @@ function KnobPopover(props: {
                 onClick={save}
               >
                 {suggested() && deepEqual(draft(), props.knob.value)
-                  ? 'Keep'
+                  ? t('routineTemplates.keep')
                   : 'Save'}
               </Button>
             </div>

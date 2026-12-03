@@ -1,3 +1,4 @@
+import { t } from '@app/lib/i18n';
 import ClockCounterIcon from '@icon/system/regular/clock-counter-clockwise.svg';
 import LightningIcon from '@icon/system/regular/lightning.svg';
 import { Button, Card } from '@ui';
@@ -54,7 +55,9 @@ export function TemplateCard(props: {
         </Card.Metadata>
         <Card.Actions>
           <Button variant="secondary" size="sm" onClick={() => props.onView()}>
-            {props.own ? 'Open routine' : 'View template'}
+            {props.own
+              ? t('routineTemplates.openRoutine')
+              : t('routineTemplates.viewTemplate')}
           </Button>
         </Card.Actions>
       </Card.Footer>

@@ -1,3 +1,4 @@
+import { t } from '@app/lib/i18n';
 import CheckCircleIcon from '@icon/system/regular/check-circle.svg';
 import CircleDashedIcon from '@icon/system/regular/circle-dashed.svg';
 import ClockIcon from '@icon/system/regular/clock.svg';
@@ -7,6 +8,7 @@ import UserIcon from '@icon/system/regular/user.svg';
 import { RoutineKnobEntityType } from '@service-scheduled-action/generated/schemas/routineKnobEntityType';
 import { Button, cn } from '@ui';
 import { For, type JSX, Match, Show, Switch } from 'solid-js';
+import { match } from 'ts-pattern';
 import { entityNoun, type Knob } from '../core/knobs';
 import type {
   TemplateReference,
@@ -75,22 +77,51 @@ function ReviewGroup(props: { label: string; children: JSX.Element }) {
   );
 }
 
+/** What the items an event trigger watches are called, by their kind. */
+function watchedLabel(kind: string) {
+  return match(kind)
+    .with('channel', () => t('routineTemplates.watchedChannels'))
+    .with('document', () => t('routineTemplates.watchedDocuments'))
+    .with('task', () => t('routineTemplates.watchedTasks'))
+    .with('email', () => t('routineTemplates.watchedEmail'))
+    .with('call', () => t('routineTemplates.watchedCalls'))
+    .otherwise(() => t('routineTemplates.watchedItems'));
+}
+
+/**
+ * What a reference is called: a knob's or mention's own name, or the trigger
+ * field it sits in.
+ */
+function referenceLabel(reference: TemplateReference) {
+  return match(reference.at)
+    .with({ part: 'trigger_scope' }, () => watchedLabel(reference.kind))
+    .with({ part: 'once' }, () => t('routineTemplates.whenItRuns'))
+    .otherwise(() => reference.label);
+}
+
 /** What a reference filled in or left out for the viewer, in one line. */
 function noteText(reference: TemplateReference, authorName: string) {
   if (reference.at.part === 'time_zone')
-    return `Runs in your time zone (${reference.label.replaceAll('_', ' ')})`;
+    return t('routineTemplates.timeZoneNote', {
+      zone: reference.label.replaceAll('_', ' '),
+    });
   if (reference.state === 'left_out')
-    return `Left out ${reference.label}, ${aKind(reference.kind)} you can’t open; its name stays as text`;
+    return t('routineTemplates.leftOutNote', {
+      name: reference.label,
+      item: aKind(reference.kind),
+    });
   if (reference.at.part === 'knob')
-    return `${reference.label}: you instead of ${authorName}`;
-  return `Mentions you instead of ${authorName}`;
+    return t('routineTemplates.knobYoursNote', {
+      label: reference.label,
+      name: authorName,
+    });
+  return t('routineTemplates.mentionYoursNote', { name: authorName });
 }
 
 function pickDetail(reference: TemplateReference) {
-  if (reference.at.part === 'trigger_scope')
-    return 'Choose yours in the trigger below';
-  if (reference.at.part === 'once') return 'Pick a time in the trigger below';
-  return `${aKind(reference.kind)} of yours`;
+  if (reference.at.part === 'once')
+    return t('routineTemplates.pickTimeInTrigger');
+  return t('routineTemplates.chooseInTrigger');
 }
 
 /**
@@ -117,22 +148,20 @@ export function TemplateReview(props: {
     );
   const otherPicks = () =>
     props.review.picks.filter((pick) => pick.reference.at.part !== 'knob');
-  const status = () => {
-    const remaining = props.review.remaining;
-    if (remaining === 1) return 'Pick 1 thing of yours to create it';
-    if (remaining > 1) return `Pick ${remaining} things of yours to create it`;
-    return 'Ready to create';
-  };
+  const status = () =>
+    props.review.remaining
+      ? t('routineTemplates.pickRemaining', { count: props.review.remaining })
+      : t('routineTemplates.readyToCreate');
+  const heading = () =>
+    t('routineTemplates.fromTemplateHeading', { name: props.authorName });
   return (
-    <section aria-label={`From ${props.authorName}’s template`}>
+    <section aria-label={heading()}>
       <RoutineSurface class="flex-col">
         <div class="flex min-w-0 items-start gap-3 px-6 py-4 @max-[600px]/routine:flex-wrap @max-[600px]/routine:px-4">
           <ClockCounterIcon class="mt-0.5 size-4 shrink-0 text-ink-muted" />
           {/* On a narrow page the text takes the row and the button wraps under it. */}
           <div class="grid min-w-0 flex-1 gap-0.5 @max-[600px]/routine:basis-[calc(100%-1.75rem)]">
-            <span class="text-sm text-ink-muted">
-              From {props.authorName}’s template
-            </span>
+            <span class="text-sm text-ink-muted">{heading()}</span>
             <span
               class={cn(
                 'text-base font-medium',
@@ -145,10 +174,10 @@ export function TemplateReview(props: {
             <Show when={props.review.suggestions.length}>
               {(count) => (
                 <span class="text-sm text-ink-muted">
-                  {count() === 1
-                    ? `1 value is ${props.authorName}’s suggestion.`
-                    : `${count()} values are ${props.authorName}’s suggestions.`}{' '}
-                  Keep them or change them to yours.
+                  {t('routineTemplates.suggestionsSummary', {
+                    count: count(),
+                    name: props.authorName,
+                  })}
                 </span>
               )}
             </Show>
@@ -163,12 +192,12 @@ export function TemplateReview(props: {
                 props.onAccept(props.review.suggestions.map((item) => item.key))
               }
             >
-              Keep all suggestions
+              {t('routineTemplates.keepAll')}
             </Button>
           </Show>
         </div>
         <Show when={props.review.picks.length}>
-          <ReviewGroup label="To pick">
+          <ReviewGroup label={t('routineTemplates.toPick')}>
             <For each={knobPicks()}>
               {(pick) => {
                 const at = pick.at;
@@ -185,14 +214,19 @@ export function TemplateReview(props: {
                     detail={
                       pick.done
                         ? undefined
-                        : `${props.authorName}’s pick is private to them. Pick ${aKind(pick.reference.kind)} of yours.`
+                        : t('routineTemplates.privatePick', {
+                            name: props.authorName,
+                            item: aKind(pick.reference.kind),
+                          })
                     }
                   >
                     <Show when={props.knob(at.step, at.knob)}>
                       {(knob) => (
                         <KnobControl
                           knob={knob()}
-                          emptyText={`Pick ${aKind(pick.reference.kind)}`}
+                          emptyText={t('routineTemplates.pickItem', {
+                            item: aKind(pick.reference.kind),
+                          })}
                           onChange={(value) =>
                             props.onKnob(at.step, at.knob, value)
                           }
@@ -213,7 +247,7 @@ export function TemplateReview(props: {
                       <CircleDashedIcon class="size-4 text-accent" />
                     )
                   }
-                  label={pick.reference.label}
+                  label={referenceLabel(pick.reference)}
                   detail={pick.done ? undefined : pickDetail(pick.reference)}
                 />
               )}
@@ -221,7 +255,11 @@ export function TemplateReview(props: {
           </ReviewGroup>
         </Show>
         <Show when={props.review.suggestions.length}>
-          <ReviewGroup label={`Suggested by ${props.authorName}`}>
+          <ReviewGroup
+            label={t('routineTemplates.suggestedBy', {
+              name: props.authorName,
+            })}
+          >
             <For each={props.review.suggestions}>
               {(suggestion) => (
                 <Switch>
@@ -231,7 +269,7 @@ export function TemplateReview(props: {
                         icon={<span class="size-2 rounded-full bg-accent" />}
                         label={
                           item().knob.type === 'question'
-                            ? 'AI decides whether'
+                            ? t('routineTemplates.aiDecidesWhether')
                             : item().knob.label
                         }
                       >
@@ -250,7 +288,7 @@ export function TemplateReview(props: {
                           disabled={props.disabled}
                           onClick={() => props.onAccept([item().key])}
                         >
-                          Keep
+                          {t('routineTemplates.keep')}
                         </Button>
                       </ReviewRow>
                     )}
@@ -261,13 +299,15 @@ export function TemplateReview(props: {
                         icon={<span class="size-2 rounded-full bg-accent" />}
                         label={
                           item().reference.at.part === 'trigger_scope'
-                            ? item().reference.label
-                            : `Mentions ${item().reference.label}`
+                            ? referenceLabel(item().reference)
+                            : t('routineTemplates.mentions', {
+                                name: item().reference.label,
+                              })
                         }
                         detail={
                           item().reference.at.part === 'trigger_scope'
-                            ? 'The ones you can open; change them in the trigger below'
-                            : 'In the instructions; edit them to mention yours'
+                            ? t('routineTemplates.scopeDetail')
+                            : t('routineTemplates.mentionDetail')
                         }
                       >
                         <Button
@@ -277,7 +317,7 @@ export function TemplateReview(props: {
                           disabled={props.disabled}
                           onClick={() => props.onAccept([item().key])}
                         >
-                          Keep
+                          {t('routineTemplates.keep')}
                         </Button>
                       </ReviewRow>
                     )}
@@ -288,7 +328,7 @@ export function TemplateReview(props: {
           </ReviewGroup>
         </Show>
         <Show when={props.review.notes.length}>
-          <ReviewGroup label="Filled in for you">
+          <ReviewGroup label={t('routineTemplates.filledIn')}>
             <For each={props.review.notes}>
               {(note) => (
                 <ReviewRow

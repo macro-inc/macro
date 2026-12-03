@@ -46,6 +46,7 @@ import routineDrafts from './en/routine-drafts';
 import routineFilters from './en/routine-filters';
 import routineMenu from './en/routine-menu';
 import routineSuggestions from './en/routine-suggestions';
+import routineTemplates from './en/routine-templates';
 import routinesList from './en/routines-list';
 import runtimeSharing from './en/runtime-sharing';
 import searchOperators from './en/search-operators';
@@ -122,6 +123,7 @@ export default {
   routineDrafts,
   routineFilters,
   routineMenu,
+  routineTemplates,
   routineSuggestions,
   planRaise,
   routinesList,
