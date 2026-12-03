@@ -1,5 +1,4 @@
 import { goToFirstRow } from '@app/components/view-shell/list-search-keys';
-import { t } from '@app/lib/i18n';
 import {
   type SearchOperatorCompletion,
   type SearchOperatorPerson,
@@ -19,6 +18,7 @@ import type {
 import { useSoup } from '@app/features/next-soup/soup-context';
 import { registerSearchSplit } from '@app/features/next-soup/soup-view/search-controllers';
 import { useSoupView } from '@app/features/next-soup/soup-view/soup-view-context';
+import { t } from '@app/lib/i18n';
 import { useEntryState } from '@components/app/split-layout/entry-state';
 import { useSplitPanelOrThrow } from '@components/app/split-layout/layoutUtils';
 import { buildConfig } from '@core/component/LexicalMarkdown/builder/MarkdownConfigBuilder';
@@ -809,9 +809,6 @@ export function SearchbarInput(
       }
     )
   );
-  // Open rows (taken on the window) and the people menu keep their Escape;
-  // as a hotkey of the editor's own scope, this one runs only while the
-  // cursor is in the field.
   const escapeClears = untrack(() => props.escapeClears);
   let attachEscapeScope: ((element: Element) => void) | undefined;
   if (escapeClears) {
@@ -823,13 +820,19 @@ export function SearchbarInput(
       hotkeyToken: TOKENS.soup.clearSearch,
       description: () => t('searchResults.clearSearch'),
       runWithInputFocused: true,
-      condition: () =>
-        hasContent() && !rowsOpen() && !editor.controls.isInlineMenuOpen(),
+      condition: hasContent,
       keyDownHandler: (event) => {
-        if (event?.isComposing || event?.keyCode === 229) return false;
+        // Command K runs it without a key. A key clears only from the field:
+        // its scope stays active after focus leaves for the page (Enter blurs
+        // the field) or for a region that keeps the scope (the sidebar rail).
+        // Open rows (taken on the window) and the people menu keep their
+        // Escape.
+        if (event) {
+          if (event.isComposing || event.keyCode === 229) return false;
+          if (!wrapper?.contains(document.activeElement)) return false;
+          if (rowsOpen() || editor.controls.isInlineMenuOpen()) return false;
+        }
         clearField();
-        // Rows an empty field offers wait for the next edit or focus.
-        dismissRows(true);
         editor.controls.getLexical().getRootElement()?.focus();
         return true;
       },
@@ -837,7 +840,10 @@ export function SearchbarInput(
   }
   return (
     <div
-      ref={wrapper}
+      ref={(element) => {
+        wrapper = element;
+        attachEscapeScope?.(element);
+      }}
       class={cn(
         'min-w-0',
         inline()
@@ -874,7 +880,6 @@ export function SearchbarInput(
           <SearchIcon class="size-4 shrink-0" />
         </Show>
         <div
-          ref={(element) => attachEscapeScope?.(element)}
           data-soup-search
           class="flex-1 min-w-0 whitespace-pre overflow-hidden **:[[contenteditable]]:outline-none **:[[contenteditable]]:p-0 **:[[contenteditable]]:whitespace-pre **:[[contenteditable]]:min-h-lh [&_p]:my-0 [&_p]:whitespace-pre"
         >

@@ -1,5 +1,9 @@
+import { HOTKEY_SCOPE_NEUTRAL_DATA_ATTRIBUTE } from '@core/dom-selectors';
+import { getActiveCommandsFromScope } from '@core/hotkey/getCommands';
 import { attachGlobalDOMScope, useHotKeyRoot } from '@core/hotkey/hotkeys';
-import { setActiveScope } from '@core/hotkey/state';
+import { activeScope, setActiveScope } from '@core/hotkey/state';
+import { TOKENS } from '@core/hotkey/tokens';
+import { runCommand } from '@core/hotkey/utils';
 import { render, screen, waitFor } from '@solidjs/testing-library';
 import {
   $createParagraphNode,
@@ -90,11 +94,19 @@ type FieldProps = Omit<
   'value' | 'onChange'
 >;
 
-/** The app's hotkey root around the field, as every split has it. */
+/**
+ * The app's hotkey root around the field, as every split has it, beside a
+ * button of the sidebar rail, which keeps the scope focus had.
+ */
 function HotkeyRoot(props: { children: JSX.Element }) {
   useHotKeyRoot();
   return (
-    <div ref={(element) => attachGlobalDOMScope(element)}>{props.children}</div>
+    <div ref={(element) => attachGlobalDOMScope(element)}>
+      {props.children}
+      <div {...{ [HOTKEY_SCOPE_NEUTRAL_DATA_ATTRIBUTE]: '' }}>
+        <button type="button">Create</button>
+      </div>
+    </div>
   );
 }
 
@@ -564,6 +576,78 @@ it('clears a typed search on Escape, keeping the cursor in Search', async () => 
 
   await waitFor(() => expect(textOf(editor)).toBe(''));
   expect(document.activeElement).toBe(field);
+});
+
+// Enter lets go of the field, and Escape in the results keeps the search.
+it('keeps a typed search on Escape once the cursor has left Search', async () => {
+  const editor = await mountField(
+    { label: 'Search', escapeClears: true },
+    'budget',
+    true
+  );
+  const field = screen.getByRole('textbox', { name: 'Search' });
+  field.blur();
+
+  pressAndRelease('Escape');
+
+  expect(textOf(editor)).toBe('budget');
+  expect(document.activeElement).not.toBe(field);
+});
+
+// The rail keeps the field's scope, but Escape there is not the field's.
+it('keeps a typed search on Escape from the sidebar rail', async () => {
+  const editor = await mountField(
+    { label: 'Search', escapeClears: true },
+    'budget',
+    true
+  );
+  screen.getByRole('button', { name: 'Create' }).focus();
+
+  pressAndRelease('Escape');
+
+  expect(textOf(editor)).toBe('budget');
+});
+
+// The clear button's tooltip names Escape, which clears from it too.
+it('clears a typed search on Escape from the clear button', async () => {
+  const editor = await mountField(
+    { label: 'Search', escapeClears: true },
+    'budget',
+    true
+  );
+  const field = screen.getByRole('textbox', { name: 'Search' });
+  screen.getByRole('button', { name: 'Clear search' }).focus();
+
+  pressAndRelease('Escape');
+
+  await waitFor(() => expect(textOf(editor)).toBe(''));
+  expect(document.activeElement).toBe(field);
+});
+
+// Command K lists the commands of where the keyboard is as it opens, and runs
+// Clear search with the cursor in its own field.
+it('clears a typed search from Command K, opened with suggestions showing', async () => {
+  const editor = await mountField(
+    { operators: true, label: 'Search', escapeClears: true },
+    'from:',
+    true
+  );
+  await waitFor(() => expect(screen.getAllByRole('option').length).toBe(3));
+  const listed = getActiveCommandsFromScope(activeScope(), {
+    sortByScopeLevel: false,
+    hideShadowedCommands: false,
+    hideCommandsWithoutHotkeys: false,
+    ignoreInputFocused: true,
+  }).find((command) => command.hotkeyToken === TOKENS.soup.clearSearch);
+  expect(listed).toBeDefined();
+  const commandField = document.createElement('input');
+  document.body.append(commandField);
+  onTestFinished(() => commandField.remove());
+  commandField.focus();
+
+  if (listed) runCommand(listed);
+
+  expect(textOf(editor)).toBe('');
 });
 
 // Command K's Search for closes the menu on Escape; it keeps what is typed.
