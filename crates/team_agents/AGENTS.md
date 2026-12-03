@@ -138,7 +138,7 @@ again or moved keeps it. It ends when renewals stop (`LEASE_STALE_AFTER`,
 past the grace window never keeps it: the lease ends and the agent gets in
 line, even before the sweep), when the
 agent moves to a free proxy in its preferred country, or when its proxy goes
-bad (three failed checks in a row, or one failed check after the computer
+bad (two failed checks in a row, or one failed check after the computer
 reports it failing for its current generation while it still holds it,
 `POST /me/browser_network/failed` with `probeFailed` or `forwarderExited`)
 or passes its provider's expiry. A check whose tunnel fails while Macro's
