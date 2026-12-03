@@ -64,7 +64,6 @@ vi.mock('@app/features/crm/crm-contact', () => ({
     </button>
   ),
   ContactRecordActions: () => null,
-  ContactVisibilityButton: () => null,
 }));
 vi.mock('@app/features/crm/crm-merged-record', () => ({
   useOpenMergedRecord: (

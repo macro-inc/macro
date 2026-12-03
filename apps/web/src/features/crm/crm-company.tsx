@@ -4,7 +4,6 @@ import { CrmProvider } from './context/crm-context';
 import { COMPANY_SECTIONS, type CompanySection } from './core/record';
 import { createAppCrmContext } from './crm-adapter';
 import { Company as View } from './views/company-detail';
-import { CompanyVisibilityButton as VisibilityButton } from './views/company-visibility-button';
 import { CompanyRecordActions as RecordActions } from './views/record-actions';
 import { useRecordTabKeys } from './views/record-tab-keys';
 
@@ -31,17 +30,6 @@ export function CompanyTabs(props: {
   });
   return (
     <RecordTabs sections={COMPANY_SECTIONS} tabsRef={tabsRef} {...props} />
-  );
-}
-
-/** Company archive action for a host's top bar. */
-export function CompanyVisibilityButton(
-  props: ComponentProps<typeof VisibilityButton>
-) {
-  return (
-    <CrmProvider value={createAppCrmContext()}>
-      <VisibilityButton {...props} />
-    </CrmProvider>
   );
 }
 
