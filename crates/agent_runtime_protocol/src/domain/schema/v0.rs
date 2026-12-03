@@ -137,6 +137,18 @@ pub const ACCEPTS_AGENTS_CHANGED: &str = "agents-changed";
 /// a runtime that doesn't list it can't run an agent teammate.
 pub const ACCEPTS_APPLY_AGENT: &str = "apply-agent";
 
+/// The [`RUNTIME_ACCEPTS_HEADER`] entry of a computer whose image keeps the
+/// browser network's key from its agent (`nix/macro-box/_agent-inbox.nix`
+/// installs [`BROWSER_NETWORK_KEY_VARIABLE`] apart from the agent's
+/// environment). Only such a runtime's [`ToRuntimeMessage::ApplyAgent`]
+/// carries the variable: an older image would hand it to the agent.
+pub const ACCEPTS_BROWSER_NETWORK_KEY: &str = "browser-network-key";
+
+/// The variable of an agent's environment sent only to a runtime that
+/// lists [`ACCEPTS_BROWSER_NETWORK_KEY`] (`env_keys::BROWSER_NETWORK_KEY` in
+/// `crates/team_agents`).
+pub const BROWSER_NETWORK_KEY_VARIABLE: &str = "MACRO_BROWSER_NETWORK_KEY";
+
 /// Agent Service to Agent Runtime traffic on the logical protocol stream.
 #[derive(Debug, Clone, Serialize, Deserialize, Type)]
 #[serde(tag = "type", rename_all = "camelCase")]
@@ -179,6 +191,19 @@ pub struct AgentEnvironment(
     #[specta(type = std::collections::HashMap<String, String>)]
     pub  std::collections::BTreeMap<String, String>,
 );
+
+impl AgentEnvironment {
+    /// Take the variable `name` out, wiping its value. Whether it was there.
+    pub fn withhold(&mut self, name: &str) -> bool {
+        match self.0.remove(name) {
+            Some(mut value) => {
+                zeroize::Zeroize::zeroize(&mut value);
+                true
+            }
+            None => false,
+        }
+    }
+}
 
 /// The values are credentials: wiped from memory when dropped.
 impl Drop for AgentEnvironment {

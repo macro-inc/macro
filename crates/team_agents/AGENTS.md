@@ -103,7 +103,8 @@ The browser network routes (`/team_agents/me/browser_network`, `.../renew`,
 agent's own Macro key (403), so the agent can't read a proxy's sign-in.
 Each enrollment mints one beside the agent's key (`MACRO_BROWSER_NETWORK_KEY`
 in its environment, which the guest's `macro-agent-apply` moves into the
-browser network's own root-only credential), Macro stores only its SHA-256
+browser network's own root-only credential; agent_harness sends it only to a
+runtime whose image says it does, `browser-network-key`), Macro stores only its SHA-256
 (`team_agents.browser_network_key_hash`, unique), and a new enrollment
 replaces it; releasing the computer, an undone invite and removing the agent
 clear it. The computer reads `GET /team_agents/me/browser_network` (`no-store`) before starting its browser: its lease (the proxy, its

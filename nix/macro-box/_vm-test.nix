@@ -271,6 +271,9 @@ pkgs.testers.runNixOSTest {
 
       with subtest("a person's image has no agent inbox"):
           machine.fail("test -e /run/macro-agent-inbox")
+          # Nor says it keeps the browser network's key: macrod doesn't
+          # list it, so Macro never sends it one.
+          machine.fail("test -e /etc/macro-box/keeps-browser-network-key")
           machine.fail("systemctl cat macro-agent-apply.service")
 
       with subtest("macrod runs as macro after enrollment"):
@@ -393,6 +396,9 @@ pkgs.testers.runNixOSTest {
           agent.fail("su - macro -c 'docker info'")
 
       with subtest("an agent image has the agent's inbox from boot"):
+          # It says it keeps the browser network's key from the agent, which
+          # macrod tells Macro when it dials.
+          agent.succeed("test -f /etc/macro-box/keeps-browser-network-key")
           # Its role is the image's, as on a Docker computer: no restore
           # decides it.
           agent.succeed("stat -c '%U %G %a' /run/macro-agent-inbox | grep -x 'macro macro 700'")

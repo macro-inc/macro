@@ -190,7 +190,10 @@ image with systemd as PID 1 (for the dev-only DockerFleet).
   never goes into agent.env: with `OVERRIDE_AGENT_HARNESS_SERVICE_URL` and
   `MACRO_GATEWAY` it goes first to `/var/lib/macrod/browser-network.env`
   (root's, 0600), which only `macro-agent-browser-net` loads; an
-  environment without one removes that file. The agent's sandbox masks the
+  environment without one removes that file. The agent image ships
+  `/etc/macro-box/keeps-browser-network-key`, so macrod lists
+  `browser-network-key` when it dials and only then does Macro send the key;
+  an older image is sent none. The agent's sandbox masks the
   inbox, where the staged environment holds the key until it is installed; one staged meanwhile keeps the inbox's name and is installed
   next (the path unit watches `PathChanged` and `PathExists`, so one staged
   after the last claim still starts it; the unit times out after 30 s, so a
@@ -320,10 +323,15 @@ image with systemd as PID 1 (for the dev-only DockerFleet).
       a candidate that can't be used (or whose `validForSeconds` is 0),
       changes nothing but `changed` (below) and is fetched again with a
       backoff (from `DIRECT_SECONDS`, doubling to `FETCH_BACKOFF_SECONDS`,
-      600), however often renewals answer. A residential candidate is used
-      once gost, chained to it, passes a probe through 127.0.0.1:18118 to
-      `MACRO_GATEWAY`; a lease moved within the same country only moves
-      gost, not the browser.
+      600), however often renewals answer. A residential candidate's gost listens
+      on staging sockets in its private directory (HTTP for the browser,
+      SOCKS for the probe), guarded by the deadline watchdog from its start,
+      and is used only once a probe through it reaches `MACRO_GATEWAY` with
+      its deadline not passed: then its socket moves to
+      `/run/macro-browser-net/forwarder.sock`, where Chromium's relay on
+      127.0.0.1:18118 connects, so the browser never uses an unchecked or
+      expired candidate (until then its connections fail). A lease moved
+      within the same country only moves gost, not the browser.
     - `POST .../renew` sends `{proxyId, generation, fallback}`: the lease
       held (null while none; kept while falling back from it, so Macro
       keeps it) and, while the browser runs a fallback (its own, or the

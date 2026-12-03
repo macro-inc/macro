@@ -28,8 +28,8 @@
 #   (but see `changed`) and is fetched again with a backoff (from
 #   $DIRECT_SECONDS, doubling to $FETCH_BACKOFF_SECONDS), however often
 #   Macro answers meanwhile. A residential candidate is used once gost,
-#   chained to it, passes a probe through 127.0.0.1:<port> to Macro's
-#   gateway.
+#   chained to it on a staging socket the browser can't reach, passes a
+#   probe there to Macro's gateway (`try_residential`).
 # - POST .../renew every $RESIDENTIAL_SECONDS while the browser runs
 #   residential, else every $DIRECT_SECONDS, and at once when what it runs
 #   changes: `{proxyId, generation, fallback}`, the lease held (null while
@@ -87,6 +87,11 @@ setting=$private/setting.json
 candidate=$private/candidate.json
 config=$private/forwarder.json
 expired_mark=$private/expired
+# Where a candidate's gost listens for the browser until it passes its
+# probe, and where the probe reaches the same chain (SOCKS, which curl can
+# take over a unix socket), out of anyone else's reach.
+staging=$private/candidate.sock
+probe_socket=$private/probe.sock
 
 for name in OVERRIDE_AGENT_HARNESS_SERVICE_URL MACRO_BROWSER_NETWORK_KEY MACRO_GATEWAY; do
   if [[ -z "$(setting "$credentials" "$name")" ]]; then
@@ -160,7 +165,7 @@ stop_forwarder() {
     wait "$forwarder" 2>/dev/null || true
     forwarder=
   fi
-  rm -f "$config" "$socket" "$expired_mark"
+  rm -f "$config" "$socket" "$staging" "$probe_socket" "$expired_mark"
 }
 
 stop_sender() {
@@ -261,12 +266,13 @@ deadline() {
   fi
 }
 
-# `guard`: on a residential IP, a watchdog that stops gost (marking why) the
-# moment the deadline passes, whatever the loop is waiting on; armed again
-# when gost or the deadline changes.
+# `guard`: while gost runs (a candidate being probed, or the residential
+# IP), a watchdog that stops it (marking why) the moment the deadline
+# passes, whatever the loop is waiting on; armed again when gost or the
+# deadline changes.
 guard() {
   local limit target
-  [[ $state == residential && -n $forwarder ]] || return 0
+  [[ -n $forwarder ]] || return 0
   limit=$(deadline)
   [[ $guarded != "$forwarder:$limit" ]] || return 0
   disarm
@@ -340,20 +346,28 @@ go_direct() {
   publish '{"mode":"direct","reason":"noResidentialIp","failure":null,"fallback":null}'
 }
 
-# `try_residential`: gost chained to the held lease's proxy, probed through
-# 127.0.0.1:<port> to Macro's gateway; residential if it answers, else a
-# fallback, then its report.
+# `try_residential`: gost chained to the held lease's proxy on a staging
+# socket nothing else reaches, guarded by the watchdog from its start, and
+# probed there to Macro's gateway; only once it passes (and its deadline
+# hasn't) is the socket moved to where Chromium's relay connects, so the
+# browser never uses a candidate before it is checked, nor past its
+# deadline. Residential if it answers, else a fallback, then its report.
 try_residential() {
   local waited=0
   stop_forwarder
   (
     umask 077
-    jq --arg listen "$socket" '{
+    jq --arg listen "$staging" --arg probe "$probe_socket" '{
       log: {level: "fatal"},
       services: [{
         name: "browser",
         addr: $listen,
         handler: {type: "http", chain: "pool"},
+        listener: {type: "unix"}
+      }, {
+        name: "probe",
+        addr: $probe,
+        handler: {type: "socks5", chain: "pool"},
         listener: {type: "unix"}
       }],
       chains: [{
@@ -376,16 +390,23 @@ try_residential() {
   # Its output could name the pool; only its exit matters.
   gost -C "$config" >/dev/null 2>&1 &
   forwarder=$!
-  while [[ ! -S $socket ]] && forwarder_running && ((waited < 100)); do
+  guard
+  while [[ ! -S $staging || ! -S $probe_socket ]] && forwarder_running && ((waited < 100)); do
     sleep 0.1
     waited=$((waited + 1))
   done
-  if [[ ! -S $socket ]] || ! forwarder_running; then
+  if [[ -e $expired_mark ]]; then
+    fall_back unreachable expired
+    return
+  fi
+  if [[ ! -S $staging || ! -S $probe_socket ]] || ! forwarder_running; then
     fall_back forwarderExited forwarder
     return
   fi
-  if ! probe "$port" "$gateway" 10 --retry 3 --retry-delay 1 --retry-all-errors; then
-    if forwarder_running; then
+  if ! probe "$probe_socket" "$gateway" 10 --retry 3 --retry-delay 1 --retry-all-errors; then
+    if [[ -e $expired_mark ]]; then
+      fall_back unreachable expired
+    elif forwarder_running; then
       fall_back probeFailed "$probe_failure"
       report probeFailed
     else
@@ -395,13 +416,14 @@ try_residential() {
     return
   fi
   # Its validity may have run out while it was probed: never published then.
-  if (($(now) >= $(deadline))); then
+  if (($(now) >= $(deadline))) || [[ -e $expired_mark ]]; then
     fall_back unreachable expired
     return
   fi
+  # Live: Chromium's relay connects to this path from now on.
+  mv -fT "$staging" "$socket"
   state=residential
   leave_fallback
-  guard
   echo "browser network: residential ($(jq -r '.country' "$setting")), pool reachable"
   publish "$(jq -c "$browser_jq"' browser_part' "$setting")"
 }
