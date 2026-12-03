@@ -103,7 +103,7 @@ fn typed_queries_read_exactly_the_operators_listed() {
     let wrong: Vec<String> = cases
         .iter()
         .filter_map(|case| {
-            let read = read_search_operators(terms(&case.typed), true);
+            let read = read_search_operators(terms(&case.typed), Kinds::ALL);
             let kinds = kind_names(read.kinds());
             let wrong_kinds = case.kinds.as_ref().is_some_and(|want| *want != kinds);
             let wrong_terms = case.terms.as_ref().is_some_and(|want| *want != read.terms);
@@ -121,14 +121,14 @@ fn typed_queries_read_exactly_the_operators_listed() {
 
 #[test]
 fn a_plain_or_between_words_stays_a_word() {
-    let read = read_search_operators(terms("tea OR coffee"), true);
+    let read = read_search_operators(terms("tea OR coffee"), Kinds::ALL);
 
     assert_eq!(read.terms, ["tea", "OR", "coffee"]);
 }
 
 #[test]
 fn the_words_around_operators_are_left_in_order() {
-    let read = read_search_operators(terms("launch type:task OR notes tag:a OR"), true);
+    let read = read_search_operators(terms("launch type:task OR notes tag:a OR"), Kinds::ALL);
 
     assert_eq!(
         read.terms,
@@ -176,7 +176,10 @@ fn types_repeated_without_or_are_alternatives() {
 /// joined an earlier group: between two names it joins nothing.
 #[test]
 fn or_reads_its_neighbours_as_typed() {
-    let read = read_search_operators(terms("type:task tag:a type:doc OR tag:b budget"), true);
+    let read = read_search_operators(
+        terms("type:task tag:a type:doc OR tag:b budget"),
+        Kinds::ALL,
+    );
     let tags: Vec<usize> = read
         .groups
         .iter()
@@ -186,7 +189,10 @@ fn or_reads_its_neighbours_as_typed() {
     assert_eq!(tags, [1, 1]);
     assert_eq!(read.terms, ["budget"]);
 
-    let read = read_search_operators(terms("type:task tag:a type:doc OR type:email budget"), true);
+    let read = read_search_operators(
+        terms("type:task tag:a type:doc OR type:email budget"),
+        Kinds::ALL,
+    );
     let types: Vec<usize> = read
         .groups
         .iter()
@@ -406,12 +412,17 @@ fn from_names_senders_and_speakers_beside_a_type() {
 #[test]
 fn from_names_who_sent_it_on_every_kind_with_a_sender() {
     let (filters, read, conditions) = apply("from:Ana@Example.com launch");
-    assert_eq!(kinds(&filters), ["emails", "channels", "calls"]);
+    assert_eq!(kinds(&filters), ["emails", "channels", "calls", "calendar"]);
     assert_eq!(
         filters.channel_filters.sender_ids,
         ["macro|ana@example.com"]
     );
     assert_eq!(filters.call_filters.speaker_ids, ["macro|ana@example.com"]);
+    assert_eq!(
+        filters.calendar_event_filters.organizers,
+        ["ana@example.com"],
+        "events that address organized"
+    );
     assert_eq!(
         filters.email_filters.text_matches,
         [item_filters::EmailTextMatch {
@@ -426,7 +437,7 @@ fn from_names_who_sent_it_on_every_kind_with_a_sender() {
     assert_eq!(conditions.from_me, None);
 
     let (filters, _, conditions) = apply("from:me launch");
-    assert_eq!(kinds(&filters), ["emails", "channels", "calls"]);
+    assert_eq!(kinds(&filters), ["emails", "channels", "calls", "calendar"]);
     assert_eq!(filters.channel_filters.sender_ids, [VIEWER]);
     assert!(filters.email_filters.text_matches.is_empty());
     assert_eq!(
@@ -486,10 +497,15 @@ fn from_a_name_is_read_here_where_it_reaches_channels_or_calls() {
 #[test]
 fn one_of_two_senders_leaves_email_out_which_cannot_match_either() {
     let (filters, _, conditions) = apply("from:ana@example.com OR from:bo@example.com launch");
-    assert_eq!(kinds(&filters), ["channels", "calls"]);
+    assert_eq!(kinds(&filters), ["channels", "calls", "calendar"]);
     assert_eq!(
         filters.channel_filters.sender_ids,
         ["macro|ana@example.com", "macro|bo@example.com"]
+    );
+    assert_eq!(
+        filters.calendar_event_filters.organizers,
+        ["ana@example.com", "bo@example.com"],
+        "an event organized by either"
     );
     assert!(filters.email_filters.text_matches.is_empty());
     assert_eq!(conditions.from_me, None);
@@ -682,12 +698,12 @@ fn a_channel_name_that_reaches_nothing_leaves_the_label_to_search() {
 fn operators_alone_search_email_alone() {
     let (filters, read, _) = apply("inbox:ana@example.com");
     assert!(read.terms.is_empty());
-    assert!(!reaches_beyond_email(&filters, false, false));
+    assert!(!reaches_beyond_email(&filters, false, false, false));
 
     let (filters, read, _) = apply("type:task status:in_progress");
     assert!(read.terms.is_empty());
     assert!(
-        reaches_beyond_email(&filters, false, false),
+        reaches_beyond_email(&filters, false, false, false),
         "tasks match words"
     );
 }
@@ -941,10 +957,14 @@ fn from_a_name_names_its_people_as_senders_and_keeps_mails_own_match() {
     );
 
     apply_names(&read, &names, &mut filters, TagFilter::default(), VIEWER);
-    assert_eq!(kinds(&filters), ["emails", "channels", "calls"]);
+    assert_eq!(kinds(&filters), ["emails", "channels", "calls", "calendar"]);
     assert_eq!(
         filters.channel_filters.sender_ids,
         ["macro|ana@example.com", "macro|anabel@example.com"]
+    );
+    assert_eq!(
+        filters.calendar_event_filters.organizers,
+        ["ana@example.com", "anabel@example.com"]
     );
     assert_eq!(
         filters.call_filters.speaker_ids,
@@ -993,9 +1013,15 @@ fn only_names_whose_operator_still_reaches_a_kind_are_looked_up() {
     assert_eq!(read.names_reaching(&filters).people, ["ana"]);
     filters.should_include_channels = false;
     filters.should_include_call_records = false;
+    assert_eq!(
+        read.names_reaching(&filters).people,
+        ["ana"],
+        "an organizer's name reaches calendar events"
+    );
+    filters.should_include_calendar_events = false;
     assert!(
         read.names_reaching(&filters).people.is_empty(),
-        "a sender's name reaches no channel or call left"
+        "a sender's name reaches no channel, call or event left"
     );
 
     let (mut filters, read, _) = apply("assignee:pine launch");
@@ -1039,4 +1065,191 @@ fn a_sender_alone_by_a_name_naming_nobody_leaves_channels_and_calls_out() {
     apply_names(&read, &names, &mut filters, TagFilter::default(), VIEWER);
     assert!(!filters.should_include_channels);
     assert!(!filters.should_include_call_records);
+}
+
+/// Each name `type:` gives calendar events.
+const CALENDAR_TYPES: [&str; 6] = [
+    "calendar",
+    "calendars",
+    "event",
+    "events",
+    "meeting",
+    "meetings",
+];
+
+#[test]
+fn from_and_author_beside_a_calendar_type_name_its_organizer() {
+    for calendar in CALENDAR_TYPES {
+        for operator in ["from", "author"] {
+            let query = format!("type:{calendar} {operator}:Ana@Example.com");
+            let (filters, read, _) = apply(&query);
+            assert_eq!(read.operators, 2, "{query}");
+            assert!(read.terms.is_empty(), "{query}: {:?}", read.terms);
+            assert_eq!(kinds(&filters), ["calendar"], "{query}");
+            assert_eq!(
+                filters.calendar_event_filters.organizers,
+                ["ana@example.com"],
+                "{query}"
+            );
+            assert!(read.names_organizer(), "{query}");
+        }
+    }
+}
+
+#[test]
+fn me_as_an_organizer_is_every_address_of_the_callers_own_inboxes() {
+    for query in [
+        "type:meeting from:me",
+        "author:me type:event",
+        "type:calendar author:me",
+    ] {
+        let (mut filters, read, _) = apply(query);
+        assert!(
+            filters.calendar_event_filters.organizers.is_empty(),
+            "{query}: known once the caller's inboxes are read"
+        );
+        assert!(read.names_reaching(&filters).own_addresses, "{query}");
+
+        let own = NamedIds::default().with_own_addresses(vec![
+            "viewer@example.com".to_string(),
+            "viewer@outlook.example".to_string(),
+        ]);
+        apply_names(&read, &own, &mut filters, TagFilter::default(), VIEWER);
+        assert_eq!(kinds(&filters), ["calendar"], "{query}");
+        assert_eq!(
+            filters.calendar_event_filters.organizers,
+            ["viewer@example.com", "viewer@outlook.example"],
+            "{query}"
+        );
+    }
+}
+
+#[test]
+fn me_with_no_inbox_of_their_own_organized_no_event() {
+    let (mut filters, read, _) = apply("type:calendar from:me");
+    apply_names(
+        &read,
+        &NamedIds::default(),
+        &mut filters,
+        TagFilter::default(),
+        VIEWER,
+    );
+    assert!(kinds(&filters).is_empty());
+}
+
+#[test]
+fn own_addresses_are_read_only_for_an_organizer_me_on_events_still_searched() {
+    let (_, read, _) = apply("type:calendar from:ana@example.com");
+    assert!(!read.names().own_addresses);
+    let (filters, read, _) = apply("type:calendar from:ana@example.com");
+    assert!(!read.names_reaching(&filters).own_addresses);
+
+    let (mut filters, read, _) = apply("from:me launch");
+    assert!(read.names_reaching(&filters).own_addresses);
+    filters.should_include_calendar_events = false;
+    assert!(!read.names_reaching(&filters).own_addresses);
+
+    let (filters, read, _) = apply("assignee:me type:task launch");
+    assert!(!read.names_reaching(&filters).own_addresses);
+}
+
+#[test]
+fn an_organizer_by_name_is_the_people_it_names() {
+    let names = people(&[(
+        "ana",
+        &["macro|ana@example.com", "macro|anabel@example.com"],
+    )]);
+    let (mut filters, read, _) = apply("type:events author:ana");
+    assert_eq!(read.names_reaching(&filters).people, ["ana"]);
+    apply_names(&read, &names, &mut filters, TagFilter::default(), VIEWER);
+    assert_eq!(kinds(&filters), ["calendar"]);
+    assert_eq!(
+        filters.calendar_event_filters.organizers,
+        ["ana@example.com", "anabel@example.com"]
+    );
+
+    let (mut filters, read, _) = apply("type:events from:zed");
+    apply_names(
+        &read,
+        &people(&[]),
+        &mut filters,
+        TagFilter::default(),
+        VIEWER,
+    );
+    assert!(kinds(&filters).is_empty(), "a name naming nobody");
+}
+
+#[test]
+fn organizers_joined_by_or_are_any_of_them_and_repeated_must_each_hold() {
+    let own = NamedIds::default().with_own_addresses(vec!["viewer@example.com".to_string()]);
+
+    let (mut filters, read, _) = apply("type:calendar from:me OR from:ana@example.com");
+    apply_names(&read, &own, &mut filters, TagFilter::default(), VIEWER);
+    assert_eq!(
+        filters.calendar_event_filters.organizers,
+        ["ana@example.com", "viewer@example.com"]
+    );
+
+    let (filters, _, _) = apply("type:calendar from:ana@example.com author:bo@example.com");
+    assert!(kinds(&filters).is_empty(), "an event has one organizer");
+
+    let (mut filters, read, _) = apply("type:calendar from:me author:Viewer@Example.com");
+    apply_names(&read, &own, &mut filters, TagFilter::default(), VIEWER);
+    assert_eq!(kinds(&filters), ["calendar"]);
+    assert_eq!(
+        filters.calendar_event_filters.organizers,
+        ["viewer@example.com"]
+    );
+}
+
+#[test]
+fn an_organizer_the_request_leaves_out_matches_no_event() {
+    let mut filters = every_kind();
+    filters.calendar_event_filters.organizers = vec!["bo@example.com".to_string()];
+    apply_to(&mut filters, "type:calendar from:ana@example.com");
+    assert!(kinds(&filters).is_empty());
+}
+
+#[test]
+fn author_beside_tasks_and_events_names_the_creator_and_the_organizer() {
+    let (filters, read, _) = apply("type:meeting OR type:task author:me launch");
+    assert_eq!(kinds(&filters), ["documents", "calendar"]);
+    assert_eq!(filters.document_filters.sub_types, ["task"]);
+    assert_eq!(filters.document_filters.owners, [VIEWER]);
+    assert!(read.names_reaching(&filters).own_addresses);
+}
+
+#[test]
+fn a_minus_from_stays_mails_beside_a_calendar_type() {
+    let (filters, read, _) = apply("-from:me type:calendar");
+    assert_eq!(read.operators, 1);
+    assert_eq!(read.terms, ["-from:me"]);
+    assert_eq!(kinds(&filters), ["calendar"]);
+    assert!(filters.calendar_event_filters.organizers.is_empty());
+    assert!(!read.names_organizer());
+}
+
+#[test]
+fn from_stays_a_word_where_the_request_reaches_no_event_channel_or_call() {
+    let mut filters = every_kind();
+    filters.should_include_calendar_events = false;
+    let (read, _) = apply_to(&mut filters, "type:calendar from:me");
+    assert_eq!(read.terms, ["from:me"]);
+}
+
+#[test]
+fn an_organizer_alone_lists_their_events_with_no_word() {
+    let (filters, read, _) = apply("type:calendar from:me");
+    assert!(read.terms.is_empty());
+    assert!(reaches_beyond_email(&filters, false, false, false));
+    assert!(
+        !reaches_beyond_email(&filters, false, false, true),
+        "events list their organizer's"
+    );
+
+    let (filters, _, _) = apply("type:task OR type:calendar author:me");
+    assert!(
+        reaches_beyond_email(&filters, false, false, true),
+        "tasks still need a word"
+    );
 }

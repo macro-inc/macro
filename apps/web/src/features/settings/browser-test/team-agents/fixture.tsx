@@ -2,6 +2,7 @@ import '@fontsource-variable/inter';
 import '../../../../index.css';
 import { AgentCreatorView } from '@app/features/agent-creator/agent-creator-view';
 import { isAgentDraftId } from '@app/features/agent-creator/primitives/agent-drafts';
+import { parseAgentDmRoute } from '@app/features/agents-view/core/route';
 import { analytics } from '@app/lib/analytics/analytics';
 import { AnalyticsContextProvider } from '@app/lib/analytics/analytics-context';
 import { PosthogProvider } from '@app/lib/analytics/posthog';
@@ -185,9 +186,14 @@ setGlobalSplitManager({
   activeSplitId: () => undefined,
   openWithSplit(content: SplitContent) {
     window.teamAgentsFixture.opened.push(content);
-    if (content.type === 'channel' && isAgentDraftId(content.id)) {
+    // Invite Agent opens the creator in the Agents view.
+    const draftId =
+      content.type === 'component'
+        ? parseAgentDmRoute(content.id)?.channelId
+        : undefined;
+    if (draftId && isAgentDraftId(draftId)) {
       setDmWith(undefined);
-      setCreatorOpen(content.id);
+      setCreatorOpen(draftId);
     }
     if (content.type === 'channel' && content.id.startsWith('dm-'))
       window.teamAgentsFixture.openDm(content.id.slice('dm-'.length), true);

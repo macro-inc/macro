@@ -99,5 +99,38 @@ in `packages/sdk`:
   log (`capabilities/work-log`) is for people; a failed write is logged in
   the `work-log` stream, a failed finish in `wakes`. The local budget
   ledger (`budget.ts`) stays a safety cap on model spend.
+- Out of AI credits: the brain gateway refuses a model call with a 403 whose
+  message starts with the code `out_of_ai_credits:`. `budget.ts`
+  `budgeted` matches the code in the wake's error (`billing.ts`
+  `outOfCredits`), never the prose, and ends the wake with its own prefix
+  (`creditsRefused`, outcome category `credits`), keeping the provider's
+  error for logs and spans. The owner hears "I'm out of AI credits …" in
+  their DM once a day (`state/run/budget/told-credits`, the instant they
+  were told); a line that timed out counts as told, so a late send is never
+  said twice.
+- Paused (`agent/paused.ts`): a reply run that ended out of credits with
+  nothing posted, whose conversation has a DM or mention from someone
+  other than the owner, posts one fixed line ("I'm paused: my owner is out
+  of AI credits. I'll pick this up once they add credits."), no model call
+  (`events/handlers/paused.ts`), once per conversation each owner's day
+  (`state/run/budget/paused-replies`, kept with its thread until credits
+  are back). A job whose run ends out of credits pauses (digest status
+  `paused`, `capabilities/jobs/digest.ts`, `later.ts` `hold`): it keeps its
+  place, the run isn't one of its attempts, and nothing is said for it; if
+  credits came back while it was being refused, it goes straight back in
+  line.
+- Credits back (`agent/restored.ts`, `events/handlers/restored.ts`): the
+  harness closes the pause when the payer can spend again and wakes the
+  computer; the agent reads `usage.restored {reason, remaining}` from
+  `POST /brain/teammate/usage-restored` after its cursor
+  (`state/run/budget/restored-cursor`), at boot, at once after a full page
+  (100), and each minute while the owner's told marker, a paused job, a
+  told conversation or an unfinished event is held (a replayable source).
+  Its handler requeues every paused job, says "I'm back …" once per
+  conversation per pause (in its thread), tells the owner why if they were
+  told credits ran out before it came back, and only then moves the
+  cursor. Delivery is at least once: whatever failed is tried at the next
+  read, and a retry may repeat a line that already went out. A reason it
+  doesn't know is malformed and logged, never guessed.
 - Its third-party packages are locked by `bun.lock` here
   (`tooling/scripts/starter-agent-lock.sh`), which the image installs from.

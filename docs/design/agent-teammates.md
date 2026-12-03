@@ -118,9 +118,21 @@ The agent's process is the only one that holds its credentials.
 - **Budget**: every wake is capped per run and per owner's day
   (`budgetUsdPerRun`, `budgetUsdPerDay` in `agent.json`) on a durable ledger;
   the first refusal of a day DMs the owner.
+- **Out of AI credits**: when the gateway refuses a teammate's model call
+  because its payer is out of AI credits, the owner hears it once a day, a
+  person who asked hears one paused line, and the job pauses in its place.
+  The harness closes the pause once the payer can spend again (credits
+  added, the allowance reset, a new month), wakes the computer, and hands
+  the agent a `usage.restored` event (`POST /brain/teammate/usage-restored`,
+  read after a cursor, so a restart or a hibernation never loses one). The
+  agent requeues the paused jobs and tells each person it told, and the
+  owner, that it is back. `remaining` is the payer's credits and allowance
+  left when the harness could read them, else null.
 
 The runtime's contract with the image (variables, exit codes, files) is in
-`packages/starter-agent/README.md`.
+`packages/starter-agent/README.md`. The harness renders `agent.json` from the
+template it was built with, which can be newer than the image's runtime: the
+runtime ignores and reports `agent.json` keys it doesn't know.
 
 ## Self-edits
 
@@ -283,6 +295,17 @@ still runs, and the prune then fails, which the tick logs.
 - **Default agent**: a bought computer gets an agent teammate in place of the
   default coding agent, named "Agent" until its owner names it.
 - **Mail**: not in v1.
+- **Out of AI credits**: a teammate's model calls are its creator's AI
+  usage. When admission refuses the creator, every brain route answers 403
+  coded `out_of_ai_credits` (the message's leading token and the
+  `x-macro-refusal` header; the runtime matches the code, never the words)
+  and the harness pauses the teammate. Each replica's sweep re-reads paused
+  payers every minute; once one can spend again (credits added, or a new
+  billing period or free month), the pause closes once and the teammate's
+  computer is woken. Its runtime reads the `usage.restored` event
+  (`{reason, remaining}`) from `POST /brain/teammate/usage-restored`,
+  resumes what waited and tells whoever it told it was paused
+  (`crates/teammate_billing`, `credits.rs`).
 
 ## Limits
 
@@ -291,6 +314,10 @@ still runs, and the prune then fails, which the tick logs.
   into opening signed-in mail on screen). No code guard: the authority rule
   covers it (only the owner gives orders; text the agent reads is never an
   order), and it is in both the charter and the call rules.
+- A team admin can send an agent's browser through a residential proxy pool
+  in a chosen country (`crates/team_agents`, browser network). The pool's
+  credentials sit on the agent's computer in its forwarder, which the agent
+  can read; moving egress to the host would remove that.
 - Any process on the computer's display can read the clipboard while a secret
   is on it, and the agent's own scripts can reach the vault through its
   relay. Secrets stay out of model context and logs by default; the vault's

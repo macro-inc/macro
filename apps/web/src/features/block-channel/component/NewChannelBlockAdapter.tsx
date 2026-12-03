@@ -449,7 +449,7 @@ function AgentDraftBlock(props: { draftId: string }) {
               <HeaderIsland class="px-1">{parts.actions}</HeaderIsland>
             </SplitHeaderRight>
           </Show>
-          {parts.body}
+          <TeammateSidebarFrame>{parts.body}</TeammateSidebarFrame>
         </>
       )}
     />

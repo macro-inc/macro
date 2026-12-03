@@ -25,6 +25,8 @@ export type Config = {
   readonly scriptType: string;
   /** The agent's own settings file, `agent.json`. */
   readonly settings: string;
+  /** Keys in `agent.json` this runtime doesn't know, and ignores. */
+  readonly unknownSettings: readonly string[];
   /** The home directory of the user the agent runs as. */
   readonly home: string;
   /** The model and reasoning of each role (`agent/roles.ts`): the package's, under the teammate's `config/models.json`. */
@@ -71,6 +73,7 @@ export const config = ({
   join,
   settings,
   roles,
+  unknownSettings = [],
   owner = () => settings.owner,
 }: {
   readonly root: string;
@@ -80,6 +83,8 @@ export const config = ({
   readonly join: (...parts: readonly string[]) => string;
   readonly settings: Settings;
   readonly roles: Roles;
+  /** Keys in `agent.json` this runtime doesn't know; none when not given. */
+  readonly unknownSettings?: readonly string[];
   /** Who gives orders now; the owner `agent.json` names when not given. */
   readonly owner?: () => string;
 }): Config => ({
@@ -91,6 +96,7 @@ export const config = ({
   tsconfig: join(root, tsconfigFile),
   scriptType: join(behavior, behaviorFile),
   settings: join(root, settingsFile),
+  unknownSettings,
   home,
   roles,
   budget: capsOf(settings),

@@ -114,12 +114,13 @@ describe('readSearchOperators', () => {
       'email',
       'channels',
       'calls',
+      'calendar',
     ]);
     expect(searchOperatorIndexes(sender)).toEqual(['channels', 'calls']);
     expect(
       searchOperatorIndexes(read('from:me OR from:bo@example.com launch')),
       'mail meets one sender, not either of two'
-    ).toEqual(['channels', 'calls']);
+    ).toEqual(['channels', 'calls', 'calendar']);
     expect(
       read('from:ana launch').terms,
       'a name names the people it names'
@@ -127,6 +128,31 @@ describe('readSearchOperators', () => {
     expect(read('-from:me launch').terms).toContain('-from:me');
     expect(read('type:email from:me launch').terms).toContain('from:me');
     expect(read('from:me launch', false).terms).toContain('from:me');
+  });
+
+  it('reads from: and author: beside a calendar type as the event’s organizer', () => {
+    for (const typed of [
+      'type:calendar from:me',
+      'type:meeting from:ana@example.com',
+      'author:me type:event',
+      'type:events author:ana',
+    ]) {
+      const query = read(typed);
+      expect(query.operators, typed).toBe(2);
+      expect(query.terms, typed).toEqual([]);
+      expect(searchOperatorIndexes(query), typed).toEqual(['calendar']);
+    }
+    expect(
+      searchOperatorIndexes(read('type:meeting OR type:task author:me')),
+      'a creator on tasks, an organizer on events'
+    ).toEqual(['task', 'calendar']);
+    expect(
+      searchOperatorIndexes(read('author:me launch')),
+      'with no type, author: still means a task’s creator'
+    ).toEqual(['task']);
+    expect(read('-from:me type:calendar').terms).toEqual(['-from:me']);
+    expect(read('type:calendar in:launch').terms).toEqual(['in:launch']);
+    expect(read('type:calendar from:me', false).terms).toEqual(['from:me']);
   });
 
   it('reads in: without a # as the channel and the Mail label of that name', () => {
@@ -222,6 +248,26 @@ describe('searchQueryParts', () => {
       searchQueryParts('type:channel from:me -draft').waitsForWord,
       'a sender lists their messages beside minus words too'
     ).toBe(false);
+  });
+
+  it('sends an organizer alone: the events they organized', () => {
+    for (const text of [
+      'type:calendar from:me',
+      'type:meeting from:ana@example.com',
+      'author:me type:event',
+      'type:meeting OR type:email from:me',
+    ]) {
+      expect(searchQueryParts(text).serviceText, text).toBe(text);
+    }
+    expect(
+      searchQueryParts('type:calendar author:me -standup').waitsForWord,
+      'an organizer lists their events beside minus words too'
+    ).toBe(false);
+    expect(
+      searchQueryParts('type:meeting OR type:task author:me').serviceText,
+      'a creator alone lists no task, so it waits for a word'
+    ).toBe('');
+    expect(searchQueryParts('-from:me type:calendar').waitsForWord).toBe(true);
   });
 
   it('needs a word with a letter or digit, as the service drops the rest', () => {
@@ -524,6 +570,15 @@ describe('searchOperatorSpans', () => {
       'type:channel',
       'from:me',
     ]);
+  });
+
+  it('draws from: and author: beside a calendar type', () => {
+    expect(drawn('type:meeting from:me')).toEqual(['type:meeting', 'from:me']);
+    expect(drawn('author:me type:event standup')).toEqual([
+      'author:me',
+      'type:event',
+    ]);
+    expect(drawn('-from:me type:calendar')).toEqual(['type:calendar']);
   });
 
   it('leaves Mail’s operators plain where email isn’t searched', () => {

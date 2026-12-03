@@ -18,7 +18,8 @@ Costs). Walkthrough: `docs/agent-guide/channels.md` (agent teammates).
   `Resize.Panel` in the frame's `Resize.Zone` (1px dragging divider,
   `collapsed` when hidden, width saved in `macro:pref:teammate-sidebar:width`,
   bounds in `core/layout.ts`), `ViewSidebar.Root`/`Header`/`Control`, and in
-  a narrow pane `ViewShell`'s overlay (backdrop, `CollapseTransition`).
+  a narrow pane an overlay with `CollapseTransition` and no scrim. A narrow
+  pane starts with it hidden (the frame reports it through `setNarrow`).
   Don't give it a one-off container or handle.
 - `views/shared/teammate-sidebar-body.tsx`: header, pane switcher, panes.
 - `primitives/teammate-edits.ts`: what owners and admins change from the
@@ -42,8 +43,15 @@ Costs). Walkthrough: `docs/agent-guide/channels.md` (agent teammates).
 
 ## Gotchas
 
-- Hosts (`ChannelDetail`, the channel block) mount the provider and frame
-  around the whole conversation so opening the sidebar never remounts it.
+- Hosts (`ChannelDetail`, the channel block, the agent creator's hosts)
+  mount the provider and frame around the whole conversation, header
+  included where the host draws one, so the sidebar runs the full height
+  and opening it never remounts the conversation.
+- The frame, panel and head render in the conversation's own pass (no
+  lazy import above them); only each pane's code loads lazily, behind
+  `PaneLoading`.
+- Empty and error states go through `PaneMessage`/`PaneError`, which fill
+  the pane and sit a fixed distance below its top in every pane.
 - The agent creator's draft DM mounts `TeammateSidebarProvider` with a
   `draft` (no `teammate`): `teammateSubject` is then the draft, and
   `TeammateSidebarBody` shows its face, role and "Not added yet", with no

@@ -5509,6 +5509,11 @@ export type CreateDatabaseRequest = {
      */
     firstTable?: string | null;
     /**
+     * An id the client mints (UUIDv7) so a retry is safe: a create repeated
+     * with it by the same owner answers the database the first one made.
+     */
+    id?: string | null;
+    /**
      * Display name.
      */
     name: string;
@@ -31916,6 +31921,10 @@ export type CreateDatabaseErrors = {
      * Missing or invalid credentials
      */
     401: ErrorResponse;
+    /**
+     * The id names a database the caller does not own, or one in the trash
+     */
+    403: ErrorResponse;
     500: ErrorResponse;
 };
 

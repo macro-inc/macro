@@ -280,6 +280,9 @@ impl hosted_runtimes::domain::agent::AgentEnrollmentSource for AdaAgent {
                 )
                 .unwrap(),
                 env: hosted_runtimes::domain::agent::AgentEnv::new(values).unwrap(),
+                browser_network_key: Some(hosted_runtimes::domain::agent::AgentSecret::new(
+                    "mbn_ada".to_owned(),
+                )),
             }))
         })
     }
@@ -332,11 +335,16 @@ async fn the_replica_holding_the_socket_issues_the_agent_and_sends_it_down() {
     );
     assert_eq!(
         *sent.lock().unwrap(),
+        // The enrollment's browser network key joins the environment for the
+        // registry, which withholds it from a runtime that didn't ask.
         vec![(
             AGENT_HARNESS,
-            [("MACRO_API_KEY".to_owned(), "mak_ada".to_owned())]
-                .into_iter()
-                .collect()
+            [
+                ("MACRO_API_KEY".to_owned(), "mak_ada".to_owned()),
+                ("MACRO_BROWSER_NETWORK_KEY".to_owned(), "mbn_ada".to_owned()),
+            ]
+            .into_iter()
+            .collect()
         )]
     );
 }
