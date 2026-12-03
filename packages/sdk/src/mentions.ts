@@ -46,14 +46,20 @@ export function documentCard(
 
 /**
  * An item as a card in a {@link msg} template, instead of an inline chip: an
- * email thread, a calendar event, a task, an agent session or a pull request
- * (and an agent's mail, through its snapshot).
+ * email thread, a calendar event, a task, an agent session or a pull request.
+ * A card is a block of its own, so it is written on its own lines: text
+ * around it stays a paragraph before or after it.
  *
  * @example
- * chat.send(msg`Found it: ${card(thread)}`);
+ * chat.send(msg`Found it:${card(thread)}Want a reply drafted?`);
  */
 export function card(item: Cardable): Mentionable {
-  return { toMention: () => item.toCard() };
+  return {
+    toMention: () => {
+      const part = item.toCard();
+      return { ...part, tag: `\n\n${part.tag}\n\n` };
+    },
+  };
 }
 
 /** What may be interpolated into a {@link msg} template: a mention, or plain text. */

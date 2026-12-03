@@ -526,6 +526,24 @@ await channel.send(msg`Hey ${user}, take a look at ${doc}. cc ${here}`);
 
 These will render as @mentions in the Macro UI.
 
+Wrap an item in `card()` to show it as a card instead of a chip: an email
+thread, a calendar event, a task, an agent session or a pull request
+(`pullRequestCard(url)` when you have only its URL). A card is a block of its
+own, between paragraphs. `dateChip(date, label)` is a day or time.
+
+```ts
+import { card, dateChip, msg } from '@macro-inc/sdk';
+
+const thread = macro.email.byId('thread_1');
+await channel.send(
+  msg`Found it:${card(thread)}Reply by ${dateChip('2025-12-01', 'Mon, Dec 1')}?`,
+);
+```
+
+An email thread or a pull request adds no entry to the message's mentions, so
+posting one never shares the thread with the channel: people without access see
+only that it is an email.
+
 ### Generating images
 
 `macro.images.generate()` makes an image with Google's Nano Banana model, charged

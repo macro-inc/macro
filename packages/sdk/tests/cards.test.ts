@@ -27,7 +27,12 @@ const payload = (content: string, tag: string): unknown => {
 describe('cards and chips in a message', () => {
   test('an email thread is a card and a chip, and never a mention the channel would be shared', () => {
     const thread = EmailThread.byId(client, 'thread-1');
-    const body = msg`Found it: ${card(thread)} and ${thread}`;
+    const body = msg`Found it:${card(thread)}Same as ${thread}`;
+    // A card is a block of its own: the text around it stays its own paragraphs.
+    expect(body.content.startsWith('Found it:\n\n<m-document-card>')).toBe(
+      true,
+    );
+    expect(body.content).toContain('</m-document-card>\n\nSame as ');
     expect(payload(body.content, 'm-document-card')).toEqual({
       documentId: 'thread-1',
       documentName: '',
@@ -47,13 +52,20 @@ describe('cards and chips in a message', () => {
     const task = Task.byId(client, 'task-1');
     const session = AgentSession.byId(client, 'session-1');
     const body = msg`${card(event)} ${event} ${card(task)} ${task} ${card(session)} ${session}`;
+    const block = (tag: string) => `\n\n${tag}\n\n`;
     expect(body.content).toBe(
       [
-        '<m-document-card>{"documentId":"event-1","documentName":"","blockName":"calendar"}</m-document-card>',
+        block(
+          '<m-document-card>{"documentId":"event-1","documentName":"","blockName":"calendar"}</m-document-card>',
+        ),
         '<m-document-mention>{"documentId":"event-1","documentName":"","blockName":"calendar","blockParams":{}}</m-document-mention>',
-        '<m-document-card>{"documentId":"task-1","documentName":"","blockName":"task"}</m-document-card>',
+        block(
+          '<m-document-card>{"documentId":"task-1","documentName":"","blockName":"task"}</m-document-card>',
+        ),
         '<m-document-mention>{"documentId":"task-1","documentName":"","blockName":"task","blockParams":{}}</m-document-mention>',
-        '<m-document-card>{"documentId":"session-1","documentName":"","blockName":"agent"}</m-document-card>',
+        block(
+          '<m-document-card>{"documentId":"session-1","documentName":"","blockName":"agent"}</m-document-card>',
+        ),
         '<m-agent-session-mention>{"id":"session-1","label":""}</m-agent-session-mention>',
       ].join(' '),
     );

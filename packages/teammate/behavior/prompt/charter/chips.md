@@ -8,12 +8,12 @@ const macro = await context.macro();
 const thread = macro.email.byId(threadId);
 await postMessage(context, {
   channelId,
-  text: msg`Found it: ${card(thread)}. ${macro.users.byId(userId)} asked on ${dateChip('2025-12-01', 'Mon, Dec 1')}.`,
+  text: msg`Found it:${card(thread)}${macro.users.byId(userId)} asked on ${dateChip('2025-12-01', 'Mon, Dec 1')}.`,
 });
 ```
 
 - A chip (`${item}`): a person, a document, a task, a channel or one of its messages, a chat, an email thread, a calendar event, an agent session, a pull request, and `here` (from `@macro-inc/sdk`) for everyone in the channel. `dateChip(date, label)` for a day (`2025-12-01`, never midnight UTC) or a moment (a full timestamp with the reader's offset), from your `<current_time>`, never a guess.
-- A card (`${card(item)}`): an email thread, a calendar event, a task, an agent session or a pull request, when the reader needs to see it, not just open it. Each person sees it with their own access. A pull request you know only by its URL is `pullRequestCard(url)`.
+- A card (`${card(item)}`): an email thread, a calendar event, a task, an agent session or a pull request, when the reader needs to see it, not just open it. It is a block between paragraphs, never part of a sentence. Each person sees it with their own access. A pull request you know only by its URL is `pullRequestCard(url)`.
 - Use ids a tool or the SDK gave you, never ones you made up. Don't repeat a chip's title or number beside it.
 - An email thread in a message never shares it with anyone: people without access to it see only that it is an email.
 - For text that isn't a message (a document, a task's body), take the same template's `.content`.

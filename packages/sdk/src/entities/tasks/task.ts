@@ -459,7 +459,10 @@ export class Task extends Document {
     return {
       tag: wrapXml('m-document-mention', {
         documentId: this.id,
-        documentName: '',
+        documentName:
+          this.detail.peek()?.documentName ??
+          this.detail.listedField('documentName') ??
+          '',
         blockName: 'task',
         blockParams: {},
       }),

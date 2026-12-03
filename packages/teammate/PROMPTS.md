@@ -222,8 +222,8 @@ Paths under `behavior/capabilities/`.
   enforces it.
 - "Never skip a DM or mention" and "one message per reply": checkable after
   the run (the chat handler already knows what was posted).
-- Mention markup recipe (`AGENT.md:84–89`): a `mention()` helper would remove
-  the JSON-in-prose.
+- Mention markup: done. Chips and cards come from the SDK's `msg`, `card`
+  and each item's `toMention()` (`charter/chips.md`), never JSON in prose.
 - Secret hygiene: partly enforced by guards, restated in prose.
 
 **Prompt text from outside the starter agent** (violates the part 2
@@ -407,7 +407,7 @@ the screen judged; the heartbeat doesn't, so tuning stays there).
 ### Prose that becomes code (follow-ups, not this PR)
 
 Owner-only orders checked on `sender_id` in code; unanswered DM/mention
-detected after a reply run; a `mention()` helper instead of the JSON recipe.
+detected after a reply run; chips and cards from the SDK's `msg` and `card` (done).
 
 ### Tests
 
