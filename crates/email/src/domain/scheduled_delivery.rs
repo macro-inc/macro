@@ -46,6 +46,10 @@ where
 pub const DELIVERY_LEASE_SECONDS: i32 = 300;
 /// Failed lookups and negative searches may be retried without resending mail.
 pub const RECONCILIATION_DELAY_SECONDS: i32 = 300;
+/// How long after its submission a send is looked up at the provider. Past it,
+/// a send whose provider answer was never recorded stays unconfirmed and is not
+/// looked up again.
+pub const RECONCILIATION_WINDOW_SECONDS: i32 = 24 * 60 * 60;
 /// Back off failures that occurred before any provider submission.
 pub const PREPARATION_RETRY_SECONDS: i32 = 60;
 
@@ -56,6 +60,9 @@ pub enum DeliveryMode {
     Send,
     /// Submission may have succeeded; only provider lookup is safe.
     Reconcile,
+    /// Submission may have succeeded, its provider answer was never recorded,
+    /// and the lookup window has passed: the send stays unconfirmed.
+    Unresolved,
 }
 
 /// Opaque repository ownership plus the domain action it permits.
@@ -123,6 +130,14 @@ pub trait ScheduledDeliveryRepo: Sync {
     ) -> impl Future<Output = anyhow::Result<Option<ClaimedDelivery<Self::Claim>>>> + Send;
     /// Persist the submission boundary only while this claim is live.
     fn begin_send(&self, claim: &Self::Claim) -> impl Future<Output = anyhow::Result<bool>> + Send;
+    /// Persist the provider's ids for this submission ahead of completion, so a
+    /// later reconciliation can adopt them without a provider lookup. False
+    /// when the schedule no longer holds this submission.
+    fn record_acceptance(
+        &self,
+        claim: &Self::Claim,
+        sent: &Self::Sent,
+    ) -> impl Future<Output = anyhow::Result<bool>> + Send;
     /// Persist successful delivery only while this receipt still owns the claim.
     fn complete(
         &self,
@@ -157,7 +172,8 @@ pub trait ScheduledMessageSender<Claim, Sent>: Sync {
         claim: &Claim,
         prepared: Self::Prepared,
     ) -> impl Future<Output = Result<Sent, SubmissionError>> + Send;
-    /// Find a previously submitted message by its persisted Message-ID.
+    /// Adopt the provider ids recorded at acceptance, or else find a previously
+    /// submitted message by its persisted Message-ID.
     fn reconcile(&self, claim: &Claim)
     -> impl Future<Output = anyhow::Result<Option<Sent>>> + Send;
 }
@@ -182,6 +198,16 @@ where
         return Ok(());
     };
     tracing::Span::current().record("mode", tracing::field::debug(mode));
+    if mode == DeliveryMode::Unresolved {
+        tracing::info!(
+            event = "email_send.reconciliation",
+            outcome = "window_closed",
+            window_secs = RECONCILIATION_WINDOW_SECONDS,
+            "delivery remains unconfirmed; lookup window has passed"
+        );
+        tracing::Span::current().record("phase", "pause");
+        return repo.pause(&claim, DeliveryPause::Unconfirmed).await;
+    }
     if mode == DeliveryMode::Reconcile {
         tracing::Span::current().record("phase", "reconcile");
         let started = Instant::now();
@@ -280,6 +306,21 @@ where
                 duration_ms = started.elapsed().as_millis() as u64,
                 "provider accepted email; database completion pending"
             );
+            tracing::Span::current().record("phase", "record_acceptance");
+            match repo.record_acceptance(&claim, &sent).await {
+                Ok(true) => {}
+                Ok(false) => tracing::info!(
+                    event = "email_send.acceptance_record",
+                    outcome = "fenced",
+                    "schedule no longer holds this submission; provider ids not recorded"
+                ),
+                Err(error) => tracing::warn!(
+                    event = "email_send.acceptance_record",
+                    outcome = "error",
+                    error = ?error,
+                    "provider ids not recorded; completion continues"
+                ),
+            }
             tracing::Span::current().record("phase", "complete");
             repo.complete(&claim, sent).await
         }

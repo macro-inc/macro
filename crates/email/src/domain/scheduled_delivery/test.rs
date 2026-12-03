@@ -8,6 +8,7 @@ enum Call {
     Prepare,
     Begin,
     Submit,
+    RecordAcceptance,
     Reconcile,
     Complete,
     Release,
@@ -33,6 +34,14 @@ enum SubmitResult {
 }
 
 #[derive(Default, Clone, Copy)]
+enum RecordResult {
+    #[default]
+    Recorded,
+    Fenced,
+    Error,
+}
+
+#[derive(Default, Clone, Copy)]
 enum ReconcileResult {
     #[default]
     Found,
@@ -46,6 +55,7 @@ struct Fake {
     prepare_result: PrepareResult,
     submit_result: SubmitResult,
     reconcile_result: ReconcileResult,
+    record_result: RecordResult,
     begin_result: bool,
     complete_error: bool,
 }
@@ -58,6 +68,7 @@ impl Default for Fake {
             prepare_result: PrepareResult::Ready,
             submit_result: SubmitResult::Sent,
             reconcile_result: ReconcileResult::Found,
+            record_result: RecordResult::Recorded,
             begin_result: true,
             complete_error: false,
         }
@@ -86,6 +97,14 @@ impl ScheduledDeliveryRepo for Fake {
     async fn begin_send(&self, _: &()) -> anyhow::Result<bool> {
         self.record(Call::Begin);
         Ok(self.begin_result)
+    }
+    async fn record_acceptance(&self, _: &(), _: &()) -> anyhow::Result<bool> {
+        self.record(Call::RecordAcceptance);
+        match self.record_result {
+            RecordResult::Recorded => Ok(true),
+            RecordResult::Fenced => Ok(false),
+            RecordResult::Error => anyhow::bail!("database unavailable"),
+        }
     }
     async fn complete(&self, _: &(), _: ()) -> anyhow::Result<()> {
         self.record(Call::Complete);
@@ -155,7 +174,7 @@ async fn claim_loser_cannot_prepare_submit_or_release_another_worker() {
 }
 
 #[tokio::test]
-async fn successful_send_records_submission_after_preparation_before_provider() {
+async fn successful_send_records_submission_before_provider_and_its_answer_before_completion() {
     let fake = Fake::default();
     deliver_scheduled(&fake, &fake, Uuid::nil(), Uuid::nil())
         .await
@@ -168,6 +187,7 @@ async fn successful_send_records_submission_after_preparation_before_provider() 
             Call::Prepare,
             Call::Begin,
             Call::Submit,
+            Call::RecordAcceptance,
             Call::Complete
         ]
     );
@@ -291,6 +311,7 @@ async fn failed_completion_does_not_release_a_successful_provider_submission() {
             Call::Prepare,
             Call::Begin,
             Call::Submit,
+            Call::RecordAcceptance,
             Call::Complete
         ]
     );
@@ -323,4 +344,40 @@ async fn reconciliation_only_records_delivery_or_keeps_outcome_unconfirmed() {
             [Call::Deletion, Call::Claim, Call::Reconcile, last_call]
         );
     }
+}
+
+#[tokio::test]
+async fn an_unrecorded_provider_answer_never_stops_completion() {
+    for record_result in [RecordResult::Fenced, RecordResult::Error] {
+        let fake = Fake {
+            record_result,
+            ..Default::default()
+        };
+        deliver_scheduled(&fake, &fake, Uuid::nil(), Uuid::nil())
+            .await
+            .unwrap();
+        assert_eq!(
+            fake.calls.lock().unwrap()[4..],
+            [Call::Submit, Call::RecordAcceptance, Call::Complete]
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_send_past_its_lookup_window_stays_unconfirmed_without_a_provider_lookup() {
+    let fake = Fake {
+        mode: Some(DeliveryMode::Unresolved),
+        ..Default::default()
+    };
+    deliver_scheduled(&fake, &fake, Uuid::nil(), Uuid::nil())
+        .await
+        .unwrap();
+    assert_eq!(
+        *fake.calls.lock().unwrap(),
+        [
+            Call::Deletion,
+            Call::Claim,
+            Call::Pause(DeliveryPause::Unconfirmed)
+        ]
+    );
 }

@@ -95,6 +95,8 @@ pub(crate) struct State {
     codes: HashMap<String, AuthorizationCode>,
     pub(crate) faults: Vec<(u64, Fault)>,
     next_fault: u64,
+    /// How many times held answers were released.
+    pub(crate) answers_released: u64,
     pub(crate) requests: Vec<RequestRecord>,
     pub(crate) push: Option<PushConfig>,
     pub(crate) deliveries: Vec<PushDelivery>,

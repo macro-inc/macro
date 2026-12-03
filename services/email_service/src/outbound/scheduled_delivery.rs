@@ -13,11 +13,13 @@ use email::domain::ports::EmailMessageEnqueuer as _;
 use email::domain::scheduled_delivery::parent::{
     PARENT_RETRY_SECONDS, ParentSchedule, waits_for_parent,
 };
-use email::domain::scheduled_delivery::state::{self as delivery, DeliveryClaim};
+use email::domain::scheduled_delivery::state::{
+    self as delivery, DeliveryClaim, ProviderAcceptance,
+};
 use email::domain::scheduled_delivery::{
-    ClaimedDelivery, DELIVERY_LEASE_SECONDS, DeliveryMode, DeliveryPause,
-    PREPARATION_RETRY_SECONDS, PreparationError, RECONCILIATION_DELAY_SECONDS,
-    ScheduledDeliveryRepo, ScheduledMessageSender, SubmissionError,
+    ClaimedDelivery, DELIVERY_LEASE_SECONDS, DeliveryPause, PREPARATION_RETRY_SECONDS,
+    PreparationError, RECONCILIATION_DELAY_SECONDS, ScheduledDeliveryRepo, ScheduledMessageSender,
+    SubmissionError,
     attachments::{ApprovedAttachments, AttachmentSnapshotMismatch},
 };
 use email::domain::send_attempt::{PreparedSendContentUnavailable, SendSnapshot};
@@ -113,17 +115,17 @@ impl ScheduledDeliveryRepo for ScheduledDeliveryAdapter {
             delivery::claim_delivery(&self.db, link_id, message_id, DELIVERY_LEASE_SECONDS)
                 .await?
                 .map(|delivery| {
+                    let now = Utc::now();
+                    let mode = delivery.mode(now);
                     tracing::info!(event = "email_send.claim_acquired", %link_id, %message_id,
                         claim_id = %delivery.token.0,
                         reconcile = delivery.requires_reconciliation,
-                        send_lateness_ms = (Utc::now() - delivery.schedule.send_time).num_milliseconds().max(0),
+                        answer_recorded = delivery.accepted.is_some(),
+                        mode = ?mode,
+                        send_lateness_ms = (now - delivery.schedule.send_time).num_milliseconds().max(0),
                         "email delivery claim acquired");
                     ClaimedDelivery {
-                        mode: if delivery.requires_reconciliation {
-                            DeliveryMode::Reconcile
-                        } else {
-                            DeliveryMode::Send
-                        },
+                        mode,
                         claim: ScheduledClaim { link, delivery },
                     }
                 }),
@@ -132,6 +134,21 @@ impl ScheduledDeliveryRepo for ScheduledDeliveryAdapter {
 
     async fn begin_send(&self, claim: &ScheduledClaim) -> anyhow::Result<bool> {
         delivery::begin_submission(&self.db, &claim.delivery, DELIVERY_LEASE_SECONDS).await
+    }
+
+    async fn record_acceptance(
+        &self,
+        claim: &ScheduledClaim,
+        sent: &SentDelivery,
+    ) -> anyhow::Result<bool> {
+        let Some(provider_id) = sent.message.provider_id.clone() else {
+            return Ok(false);
+        };
+        let acceptance = ProviderAcceptance {
+            provider_id,
+            provider_thread_id: sent.message.provider_thread_id.clone(),
+        };
+        delivery::record_acceptance(&self.db, &claim.delivery, &acceptance).await
     }
 
     async fn release(&self, claim: &ScheduledClaim) -> anyhow::Result<()> {
@@ -344,15 +361,34 @@ impl ScheduledMessageSender<ScheduledClaim, SentDelivery> for ScheduledDeliveryA
     }
 
     async fn reconcile(&self, claim: &ScheduledClaim) -> anyhow::Result<Option<SentDelivery>> {
-        let Some(header) = claim.delivery.message_id_header.as_deref() else {
-            return Ok(None);
-        };
-        let Some(ids) = self
-            .email_api
-            .find_sent_message(claim.link.id, header)
-            .await?
-        else {
-            return Ok(None);
+        let recorded = claim.delivery.accepted.as_ref().and_then(|accepted| {
+            Some(SentIds {
+                provider_message_id: accepted.provider_id.clone(),
+                provider_thread_id: accepted.provider_thread_id.clone()?,
+            })
+        });
+        let ids = match recorded {
+            Some(ids) => {
+                tracing::info!(
+                    event = "email_send.reconciliation_source",
+                    source = "recorded",
+                    "provider answer recorded at acceptance adopted without a lookup"
+                );
+                ids
+            }
+            None => {
+                let Some(header) = claim.delivery.message_id_header.as_deref() else {
+                    return Ok(None);
+                };
+                let Some(ids) = self
+                    .email_api
+                    .find_sent_message(claim.link.id, header)
+                    .await?
+                else {
+                    return Ok(None);
+                };
+                ids
+            }
         };
         let (mut message, _) = email_db_client::messages::get::get_message_to_send(
             &self.db,
