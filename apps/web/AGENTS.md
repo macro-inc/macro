@@ -1307,6 +1307,24 @@ stays cut off.
   Trash's settlement says only that it committed, so the mailbox effects
   exchange publishes which threads each Trash's or restore's answer accepted
   (`onEmailTrashAcknowledged`), live or replayed.
+- A restore (Undo or Restore) holds its threads too (`holdEmailRestore`,
+  `restoredEmailKeys`) while it is pending and for a Trash hold's 30 seconds
+  after it is answered; a failed or refused restore, a queue reset before the
+  answer and a newer Trash end it at once. It shows no row by itself. While it
+  holds a thread, a server page that omits it never takes a cached Mail list
+  away from a local evaluation that shows it (`displayLocalProjection` and
+  `networkIsAuthoritative` in `create-soup-live-query.ts`); a server page that
+  lists it never wins over an evaluation that does not, since that page can
+  predate the Trash. With no restore hold both behave as before. The Trash's
+  realtime `GraphqlCacheDeletion` of a held thread, which can reach the cache
+  after the restore's commit, is taken off the socket
+  (`createEmailRestoreDeletionExchange`,
+  `service-storage/email-restore-deletions.ts`, after the normalized cache
+  exchange); once the restore is answered the thread is read again from the
+  primary, and the deletion goes on to the cache and the subscription's
+  readers only if the thread is gone or out of Mail then. Holds live in the
+  tab that sent the write, like Trash holds: another open tab's socket still
+  applies the deletion.
 
 Agent split headers show live viewers through `BlockLiveIndicators` with the
 resolved session ID; keep the existing `AgentSessionProvider` subscription to
