@@ -21,6 +21,14 @@ fn profile_links_are_stored_in_one_form() {
             "https://www.linkedin.com/in/ada",
         ),
         (
+            "linkedin.com/in/ada?next=https://example.net",
+            "https://www.linkedin.com/in/ada",
+        ),
+        (
+            "https://www.linkedin.com/in/ada?next=https://example.net",
+            "https://www.linkedin.com/in/ada",
+        ),
+        (
             "https://www.linkedin.com/IN/ada/details/experience",
             "https://www.linkedin.com/in/ada",
         ),
@@ -48,6 +56,7 @@ fn links_that_are_not_profiles_are_refused() {
         "linkedin.com/company/acme",
         "linkedin.com/pub/ada",
         "example.net/in/ada",
+        "example.net/in/ada?next=https://www.linkedin.com/in/ada",
         "notlinkedin.com/in/ada",
         "linkedin.com.example.net/in/ada",
         "ftp://linkedin.com/in/ada",

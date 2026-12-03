@@ -22,7 +22,13 @@ pub(crate) fn linkedin_profile_url(raw: &str) -> Result<String, CrmError> {
         return Err(invalid());
     }
 
-    let url = if text.contains("://") {
+    let has_scheme = text.split_once("://").is_some_and(|(scheme, _)| {
+        scheme.starts_with(|c: char| c.is_ascii_alphabetic())
+            && scheme
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.'))
+    });
+    let url = if has_scheme {
         Url::parse(text)
     } else {
         Url::parse(&format!("https://{text}"))
