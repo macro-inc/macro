@@ -1585,15 +1585,18 @@ pub trait NotionRunRepo: Send + Sync + 'static {
     /// go back to staged as cancelled, teammates' rows waiting on them are
     /// released, and the event `event` makes of the cancelled run is
     /// produced. Bounded like a fenced write: [`ImportError::LedgerBusy`]
-    /// when the rows stay locked, and then nothing changed. Returns the
-    /// cancelled run, or `None` when nothing was planning or writing.
+    /// when the rows stay locked, and then nothing changed; a lost deadlock
+    /// is tried again, a few times, as a fresh transaction (so `event` may
+    /// run more than once, its event produced only by the attempt that
+    /// commits). Returns the cancelled run, or `None` when nothing was
+    /// planning or writing.
     fn cancel_reviewed_run<Event>(
         &self,
         user: &MacroUserIdStr<'static>,
         event: Event,
     ) -> impl Future<Output = Result<Option<CancelledRun>>> + Send
     where
-        Event: FnOnce(&ReviewedRun) -> Option<PendingNotification> + Send;
+        Event: Fn(&ReviewedRun) -> Option<PendingNotification> + Send + Sync;
 
     /// The user's "Notion" folder, once an import has made one.
     fn root_folder(

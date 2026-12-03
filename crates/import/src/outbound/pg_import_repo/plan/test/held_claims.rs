@@ -5,6 +5,7 @@
 use super::*;
 use crate::domain::models::{WrittenKind, WrittenObject};
 use crate::domain::ports::{HeldClaim, HeldWrite, RunLease, WrittenObjects};
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 /// `user`'s run, writing, held by `worker` for `lease`.
 async fn writing_as(
@@ -908,4 +909,155 @@ async fn a_write_job_is_fenced_out_of_the_review_that_replaced_its_own(pool: PgP
             .await
             .unwrap()
     );
+}
+
+/// `user`'s write of a review of two shared pages: both rows importing, the
+/// first (lower id) holding the team's claim. Returns that row and the
+/// other, which the caller parks on a teammate's.
+async fn writing_two(
+    pool: &PgPool,
+    repo: &PgImportRepo,
+    user: &MacroUserIdStr<'static>,
+    team: Uuid,
+) -> (Uuid, Uuid) {
+    repo.start_run(user, ImportSource::Notion, &[])
+        .await
+        .unwrap();
+    let page = |foreign_id: &str| PlanRow {
+        kind: ImportKind::Page,
+        foreign_id: foreign_id.to_string(),
+        parent_foreign_id: None,
+        metadata: serde_json::json!({
+            "title": foreign_id, "url": null, "summary": null,
+            "plan": { "decision": "copy", "path": [], "shared": true, "shareable": true }
+        }),
+    };
+    let mut ids: Vec<Uuid> = repo
+        .replace_plan(
+            user,
+            ImportSource::Notion,
+            &[
+                page(&format!("{user}-holder")),
+                page(&format!("{user}-waiter")),
+            ],
+        )
+        .await
+        .unwrap()
+        .iter()
+        .map(|row| row.id)
+        .collect();
+    ids.sort();
+    repo.transition_run(
+        user,
+        ImportSource::Notion,
+        &[RunStatus::Running],
+        RunStatus::Importing,
+        None,
+    )
+    .await
+    .unwrap();
+    let review = review(pool, user).await;
+    sqlx::query!(
+        r#"UPDATE import_run SET review_id = $2,
+               review_session_id = (SELECT agent_session_id FROM agent_session_review WHERE id = $2)
+           WHERE user_id = $1"#,
+        user.as_ref(),
+        review
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+    repo.claim_importing(user, &ids, &ids, None).await.unwrap();
+    sqlx::query!(
+        "UPDATE import_entity SET review_id = $2, team_id = CASE WHEN id = $3 THEN $4::uuid END WHERE id = ANY($1)",
+        &ids,
+        review,
+        ids[0],
+        team,
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+    (ids[0], ids[1])
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn two_cancels_whose_rows_wait_on_each_other_both_settle(pool: PgPool) {
+    let repo = PgImportRepo::new(pool.clone());
+    let team = Uuid::now_v7();
+    let ana = member(&pool, "crossed-cancel-ana", team).await;
+    let bo = member(&pool, "crossed-cancel-bo", team).await;
+    let (anas_holder, anas_waiter) = writing_two(&pool, &repo, &ana, team).await;
+    let (bos_holder, bos_waiter) = writing_two(&pool, &repo, &bo, team).await;
+    // Each write has a row parked on the other's.
+    for (waiter, holder) in [(anas_waiter, bos_holder), (bos_waiter, anas_holder)] {
+        sqlx::query!(
+            "UPDATE import_entity SET waiting_on = $2 WHERE id = $1",
+            waiter,
+            holder
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+    }
+    // Another statement holds both holders, so each cancel locks the other's
+    // waiting row and then waits on its own holder; letting both go makes
+    // each want the row the other locked.
+    let mut blocker = pool.begin().await.unwrap();
+    let blocker_pid = sqlx::query_scalar!(r#"SELECT pg_backend_pid() AS "pid!""#)
+        .fetch_one(&mut *blocker)
+        .await
+        .unwrap();
+    sqlx::query!(
+        "SELECT id FROM import_entity WHERE id = ANY($1) FOR UPDATE",
+        &[anas_holder, bos_holder][..]
+    )
+    .fetch_all(&mut *blocker)
+    .await
+    .unwrap();
+    let settled = [AtomicUsize::new(0), AtomicUsize::new(0)];
+    let cancel = |user: &'static MacroUserIdStr<'static>, which: usize| {
+        let settled = &settled;
+        let repo = repo.clone();
+        async move {
+            repo.cancel_reviewed_run(user, |_| {
+                settled[which].fetch_add(1, Ordering::SeqCst);
+                None
+            })
+            .await
+        }
+    };
+    let ana: &'static MacroUserIdStr<'static> = Box::leak(Box::new(ana));
+    let bo: &'static MacroUserIdStr<'static> = Box::leak(Box::new(bo));
+    let release = async {
+        loop {
+            let waiting = sqlx::query_scalar!(
+                r#"SELECT count(*) AS "n!" FROM pg_stat_activity
+                   WHERE wait_event_type = 'Lock' AND $1 = ANY (pg_blocking_pids(pid))"#,
+                blocker_pid
+            )
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+            if waiting >= 2 {
+                break;
+            }
+        }
+        blocker.rollback().await.unwrap();
+    };
+
+    let (anas, bos, ()) = tokio::join!(cancel(ana, 0), cancel(bo, 1), release);
+
+    assert!(matches!(anas, Ok(Some(_))), "{anas:?}");
+    assert!(matches!(bos, Ok(Some(_))), "{bos:?}");
+    assert_eq!(settled[0].load(Ordering::SeqCst), 1);
+    assert_eq!(settled[1].load(Ordering::SeqCst), 1);
+    let importing = sqlx::query_scalar!(
+        r#"SELECT count(*) AS "n!" FROM import_entity WHERE id = ANY($1) AND status = 'importing'"#,
+        &[anas_holder, anas_waiter, bos_holder, bos_waiter][..]
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(importing, 0);
 }
