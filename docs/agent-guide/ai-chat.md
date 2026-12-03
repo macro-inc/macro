@@ -643,6 +643,20 @@ the shimmer.
   **Clear filters**; runs of routines with it on are always listed. Every
   routine run keeps its clock icon in the desktop row. The list starts without
   hidden runs each time the Agents view opens.
+- Every agent composer (a session, its split block, Home and new
+  conversations, on desktop and phone) shows AI usage beside the model
+  control: a ring that fills with the month's usage (Settings → Usage's
+  **Monthly limit**), turning warning-colored when a fifth of the allowance
+  or less is left to use (the credit balance counts as left, and with
+  automatic reload on, below its monthly limit, usage never reads low) and
+  failure-colored when usage is out. Its tooltip gives the percentage and the
+  reset date; pressing it opens Settings → Usage. While usage is low or out,
+  a plain line above the composer (no pill or background, on the phone's
+  floating Agents composer too) says "You've used 85% of your monthly limit"
+  or "Out of AI credits", with **View usage**. It never wraps: where that
+  doesn't fit on one line it says **Low usage** or **Out of usage**, and drops
+  **View usage** only when even that doesn't fit beside it. Unlimited
+  plans show neither. A session reads usage again when each reply ends.
 - The agent composer's **+ (Add)** menu offers **Add photos**, **Add files**,
   **Add from library** (`@` references), and **Use a skill** (`/`; sessions show
   **Skills & commands**). Desktop uses a scrollable menu; phones use a bottom

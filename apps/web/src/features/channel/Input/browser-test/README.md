@@ -78,3 +78,12 @@ Each scenario uses its own draft persistence key. The real configured editor,
 MarkdownShell, mention hook and menu run together; this catches dropped window
 transforms that isolated source tests cannot. Channel/CRM scope and agent rollout
 behavior also have unit coverage.
+
+The software-keyboard mention regression (`people-ranking.browser.e2e.ts`)
+types `Hi @al` the way Android keyboards commit keys, as text with no keydown
+naming the symbol, picks a person and types on. The `@` search used to open
+with the caret left before it: the browser fixes `beforeinput`'s target range
+before the search opens, and Lexical put the `@` and the caret at that range,
+so the name went into the text and stayed beside the chosen mention.
+`registerInlineMenuTrigger` now takes that `beforeinput` itself, for every
+inline menu symbol.

@@ -21,6 +21,7 @@ type Layout = {
   height: number;
   gridTop: number;
   outside: string[];
+  collapsed: string[];
 };
 type Measured = Setup & { header: Layout; skeleton: Layout };
 
@@ -55,6 +56,24 @@ function measure(setups: Setup[]): Promise<Measured[]> {
       new Promise<void>((resolve) =>
         requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
       );
+    const collapsedLabels = (bar: HTMLElement) => {
+      const shown = [...bar.querySelectorAll<HTMLElement>('button')].filter(
+        (button) => button.getClientRects().length > 0
+      );
+      const named = (prefix: string) =>
+        shown.find((button) =>
+          (button.getAttribute('aria-label') ?? '').startsWith(prefix)
+        );
+      const searchWidth = bar
+        .querySelector('[data-calendar-header-search]')
+        ?.getBoundingClientRect().width;
+      return [
+        searchWidth !== undefined && searchWidth <= 40 && 'search',
+        !bar.querySelector('input[type="radio"]') && 'views',
+        !named('New event')?.textContent?.includes('New') && 'new',
+        named('Go to today')?.textContent?.trim() !== 'Today' && 'today',
+      ].filter((name) => typeof name === 'string');
+    };
     const layout = (pane: 'header' | 'skeleton') => {
       const root = document.querySelector(`[data-fixture-pane="${pane}"]`);
       const bar = root?.querySelector<HTMLElement>('[data-view-shell-top-bar]');
@@ -99,6 +118,7 @@ function measure(setups: Setup[]): Promise<Measured[]> {
         height: Math.round(box.height),
         gridTop: Math.round(grid?.getBoundingClientRect().top ?? 0),
         outside,
+        collapsed: pane === 'header' ? collapsedLabels(bar) : [],
       };
     };
     const measured = [];
@@ -190,24 +210,33 @@ test('pages from January into the next year without moving the grid', async () =
   }
 });
 
-// The skeleton drops its labels where the header does, so it shows the
-// header's title, "September 2026", "Sep 2026" or "Sep", and takes its rows.
-// Within 8px of where the header changes either, subpixel rounding decides,
-// so that check is skipped there. Once the view tabs collapse, the view menu
-// shows the current view's name, so each view is checked there.
-const SKELETON_PANES = CALENDAR_PERIODS.flatMap((view) =>
+// Every view from a 260px pane up, measured once per sidebar and Search setup
+// for the checks below. Once the view tabs collapse, the view menu shows the
+// current view's name, so each view is measured there.
+const SWEEP_PANES = CALENDAR_PERIODS.flatMap((view) =>
   (view === 'dayGridMonth'
     ? [...widths(260, 1300, 4), 1599, 1855]
     : widths(260, 900, 4)
   ).map((width) => ({ width, view }))
 );
+const sweeps = new Map<string, Promise<Measured[]>>();
+function sweep(sidebar: Sidebar, search: boolean) {
+  const key = `${sidebar} ${search}`;
+  const measured =
+    sweeps.get(key) ??
+    measure(SWEEP_PANES.map((pane) => ({ ...pane, sidebar, search })));
+  sweeps.set(key, measured);
+  return measured;
+}
 
+// The skeleton drops its labels where the header does, so it shows the
+// header's title, "September 2026", "Sep 2026" or "Sep", and takes its rows.
+// Within 8px of where the header changes either, subpixel rounding decides,
+// so that check is skipped there.
 for (const search of [true, false]) {
   for (const sidebar of ['open', 'closed'] as const) {
     test(`the loading skeleton takes the header's title and rows, sidebar ${sidebar}, search ${search ? 'on' : 'off'}`, async () => {
-      const measured = await measure(
-        SKELETON_PANES.map((pane) => ({ ...pane, sidebar, search }))
-      );
+      const measured = await sweep(sidebar, search);
       measured.forEach(({ width, view, header, skeleton }, index) => {
         const near = measured
           .slice(Math.max(0, index - 2), index + 3)
@@ -221,3 +250,74 @@ for (const search of [true, false]) {
     });
   }
 }
+
+// Each label drops at one pane width and stays dropped in every narrower pane:
+// a narrower pane never shows Today, New, the view tabs, inline Search or a
+// longer title that a wider pane has dropped.
+for (const search of [true, false]) {
+  for (const sidebar of ['open', 'closed'] as const) {
+    test(`a narrower pane keeps every label a wider one dropped, sidebar ${sidebar}, search ${search ? 'on' : 'off'}`, async () => {
+      const measured = await sweep(sidebar, search);
+      for (const view of CALENDAR_PERIODS) {
+        const panes = measured
+          .filter((pane) => pane.view === view)
+          .sort((a, b) => a.width - b.width);
+        panes.slice(1).forEach((wider, index) => {
+          const narrower = panes[index];
+          if (!narrower) return;
+          const label = `${view} at ${narrower.width}px against ${wider.width}px`;
+          expect(narrower.header.collapsed, label).toEqual(
+            expect.arrayContaining(wider.header.collapsed)
+          );
+          expect(narrower.header.title.length, label).toBeLessThanOrEqual(
+            wider.header.title.length
+          );
+        });
+      }
+    });
+  }
+}
+
+// An open Search covers the controls of a one-row header, and opening it
+// re-measures the header: the controls under it stay hidden and out of reach
+// through every collapse step, tight gaps included.
+test('an open Search hides the controls it covers in a one-row pane', async () => {
+  const pane = page.locator('[data-fixture-pane="header"]');
+  const [before] = await measure([
+    { width: 420, sidebar: 'open', search: true, month: '2026-09' },
+  ]);
+  expect(before?.header).toMatchObject({ rows: 1 });
+  expect(before?.header.collapsed).toContain('search');
+  await pane.getByRole('button', { name: 'Search events' }).click();
+  await expect(
+    pane.getByRole('searchbox', { name: 'Search events' })
+  ).toBeVisible();
+  const reachable = await page.evaluate(async () => {
+    for (let frame = 0; frame < 4; frame++)
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+    const bar = document.querySelector<HTMLElement>(
+      '[data-fixture-pane="header"] [data-view-shell-top-bar]'
+    );
+    const row = bar?.querySelector<HTMLElement>('.flex-wrap');
+    if (!bar || !row) throw new Error('No header bar');
+    return {
+      gap: getComputedStyle(row).columnGap,
+      shown: [...bar.querySelectorAll<HTMLElement>('button')]
+        .filter((button) => button.getClientRects().length > 0)
+        .filter((button) => !button.closest('[data-calendar-header-search]'))
+        .filter((button) => !button.closest('[data-month-title-width]'))
+        .filter((button) => {
+          const style = getComputedStyle(button);
+          return (
+            style.visibility !== 'hidden' || style.pointerEvents !== 'none'
+          );
+        })
+        .map(
+          (button) => button.getAttribute('aria-label') ?? button.textContent
+        ),
+    };
+  });
+  expect(reachable).toEqual({ gap: '4px', shown: [] });
+  await page.reload();
+  await expect(pane.getByRole('heading')).toBeVisible();
+});

@@ -794,8 +794,9 @@ hiding an hour label the current time would overlap:
 it when calendar details or `src/lib/queries/calendar` change. The same command
 runs the desktop header's case (`calendar-view/browser-test/header`, its own Vite
 server): the whole month and year on one row in 1100–1920px windows, a header
-that never moves while paging months, and a loading skeleton that collapses and wraps
-where the header does in every view. The details fixture
+that never moves while paging months, a loading skeleton that collapses and wraps
+where the header does in every view, labels that, once dropped, stay dropped
+in every narrower pane, and an open Search that hides the controls it covers. The details fixture
 aliases the `src/lib/queries/calendar` modules to `preview-adapters.tsx`, so a module export or
 callback argument the adapters lack leaves every page blank; mirror it there.
 Keep the popover's `flip` limited to `left-start`: an end fallback re-places it
@@ -850,7 +851,9 @@ Its receipt cases: one that can't be
 read offers Try again, one whose link names no booking says it isn't valid
 without Try again, and a cancellation whose answer was lost reads
 Cancelling your booking until the booking reads cancelled, then drops the
-private-link line. `SCHEDULING_SCREENSHOT_DIR` saves
+private-link line. A German browser books in German, dates and times
+included, and reads a day whose times failed in German, and a browser in a language Macro doesn't offer books in English.
+`SCHEDULING_SCREENSHOT_DIR` saves
 its screenshots. On gab-dev run it under `tests/view-parity/isolated-network.sh ""`:
 `bunx playwright test --config src/features/scheduling/browser-test/playwright.config.ts`.
 
@@ -1458,8 +1461,8 @@ resolved session ID; keep the existing `AgentSessionProvider` subscription to
   `browser-test/archive/contact-edit.browser.e2e.ts` covers desktop and touch flows.
   `browser-test/archive/selector-pagination.browser.e2e.ts` covers shared
   task/contact/mixed/thread/generic source pagination on desktop and touch.
-- Keep **Exclude thread from CRM** beside sharing in both thread menus and
-  immediately before the reminder bell in desktop thread headers. Disable it
+- Keep **Exclude thread from CRM** beside sharing in both thread menus, not in
+  the thread header. Disable it
   with the same reason unless the member contributes that exact mailbox; show
   excluded state and allow removal even after consent is withdrawn.
   Render **Excluded threads** with the existing email mention component,

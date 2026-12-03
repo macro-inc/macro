@@ -1096,9 +1096,8 @@ thread exceptions; older inlined readers ignore them.
 
 Open a thread from your contributed mailbox and choose **Exclude thread from CRM**
 beside sharing in its menu (the title menu on desktop, the thread menu on phone).
-The desktop header also has an exclusion icon immediately before the reminder
-bell; an excluded thread offers **Remove from excluded threads**, even after
-mailbox sharing is turned off. Both surfaces disable exclusion with a reason for another member’s thread, an unshared
+An excluded thread offers **Remove from excluded threads** there, even after
+mailbox sharing is turned off. The menu disables exclusion with a reason for another member’s thread, an unshared
 mailbox, or unavailable privacy state. The phone header keeps its existing
 title and Info controls. This stops
 sharing your copy through CRM, including mail already contributed, on the next
@@ -1121,7 +1120,7 @@ existing interaction dates remain; later population recomputes dates from
 eligible history. Labels and folders are not supported yet.
 
 Members denied CRM viewing can still manage their own mailbox consent and
-exclude or restore their own threads from the email header and the excluded-thread
+exclude or restore their own threads from the email thread menu and the excluded-thread
 list in CRM settings. The list uses owner-scoped email references, so a member can
 open and remove an exclusion without fetching CRM record, company, or contact data.
 Viewing access does not authorize changes to another member's contribution.

@@ -22,10 +22,20 @@ import { Dynamic } from 'solid-js/web';
 import './product-mention.css';
 
 const products = [
-  { name: 'Macro Mail', href: '/email', icon: MailIcon },
+  { name: 'Macro Mail', aliases: ['@emails'], href: '/email', icon: MailIcon },
   { name: 'Macro CRM', href: '/crm', icon: CrmIcon },
-  { name: 'Macro Chat', href: '/channels', icon: ChatIcon },
-  { name: 'Macro Tasks', href: '/tasks', icon: TasksIcon },
+  {
+    name: 'Macro Chat',
+    aliases: ['@messages'],
+    href: '/channels',
+    icon: ChatIcon,
+  },
+  {
+    name: 'Macro Tasks',
+    aliases: ['@tasks', '@Task'],
+    href: '/tasks',
+    icon: TasksIcon,
+  },
   { name: 'Macro Docs', href: '/documents', icon: DocsIcon },
   { name: 'Macro Calls', href: '/calls', icon: CallsIcon },
   { name: 'Macro Agents', href: '/agents', icon: AgentsIcon },
@@ -42,8 +52,15 @@ const products = [
   { name: 'Macro GitHub', href: '/github', icon: GitHubIcon },
   { name: 'Macro Tags', href: '/docs/product/tagging', icon: TagsIcon },
 ];
+const mentionTokens = new Map(
+  products.flatMap((product) =>
+    [product.name, ...(product.aliases ?? [])].map(
+      (token) => [token, product] as const
+    )
+  )
+);
 const productNames = new RegExp(
-  `(${products.map((product) => product.name).join('|')})`,
+  `(${[...mentionTokens.keys()].join('|')})`,
   'g'
 );
 
@@ -55,14 +72,13 @@ export function ProductCopy(props: { text: string }) {
   const parts = () => {
     const pieces = props.text.split(productNames);
     return pieces.map((text, index) => {
-      const product = products.find((item) => item.name === text);
+      const product = mentionTokens.get(text);
       if (product) {
         const after = pieces[index + 1]?.match(/^[.,;:!?)’]+/)?.[0] ?? '';
-        return { product, text: after };
+        return { product, label: text.replace(/^(Macro |@)/, ''), text: after };
       }
       // The punctuation was drawn with the mention before it.
-      const led =
-        index > 0 && products.some((item) => item.name === pieces[index - 1]);
+      const led = index > 0 && mentionTokens.has(pieces[index - 1]);
       return { text: led ? text.replace(/^[.,;:!?)’]+/, '') : text };
     });
   };
@@ -74,7 +90,7 @@ export function ProductCopy(props: { text: string }) {
             <span class="product-mention-line">
               <a class="product-mention" href={product().href}>
                 <Dynamic component={product().icon} aria-hidden="true" />
-                <span>{product().name.replace('Macro ', '')}</span>
+                <span>{part.label}</span>
               </a>
               {part.text}
             </span>
