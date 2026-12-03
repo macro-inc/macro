@@ -1,8 +1,8 @@
+import { ListHeader } from '@app/components/view-shell/ListHeader';
 import { TutorialRow } from '@app/features/video-tutorials';
 import { fireAndForget } from '@core/util/fireAndForget';
-import CalendarIcon from '@icon/system/regular/calendar-blank.svg';
 import Copy from '@icon/system/regular/copy.svg';
-import { Button, CopyButton, copyFromMenu } from '@ui';
+import { CopyButton, copyFromMenu } from '@ui';
 import {
   createSignal,
   type JSX,
@@ -14,6 +14,7 @@ import {
 import { useCalendarPreferences } from '../../calendar/utils/preferences';
 import { AvailabilityPanel } from '../components/availability-panel';
 import { BookingPageEditor } from '../components/booking-page-editor';
+import { ConnectCalendarPrompt } from '../components/connect-calendar-prompt';
 import { EventTypesPanel } from '../components/event-types-panel';
 import { useScheduling } from '../context/scheduling-context';
 import { availabilityTimeFormat } from '../core/availability-month';
@@ -174,21 +175,9 @@ export function OwnerSettingsSection(props: {
               <EventTypesPanel
                 empty={
                   owner.awaitingCalendar() ? (
-                    <div class="flex flex-col items-center gap-3 px-6 py-8 text-center">
-                      <CalendarIcon class="size-7 text-ink-muted" />
-                      <h2 class="font-semibold">Connect your calendar</h2>
-                      <p class="max-w-sm text-sm text-ink-muted">
-                        Connect a Google or Microsoft account to get your
-                        booking link.
-                      </p>
-                      <Button
-                        variant="primary"
-                        size="md"
-                        onClick={capabilities.connectCalendar}
-                      >
-                        Connect calendar
-                      </Button>
-                    </div>
+                    <ConnectCalendarPrompt
+                      onConnect={capabilities.connectCalendar}
+                    />
                   ) : undefined
                 }
                 listStart={
@@ -245,6 +234,23 @@ export function OwnerSettingsSection(props: {
                   )
                 }
               />
+            </div>
+          </Match>
+          <Match
+            when={
+              owner.awaitingCalendar() &&
+              (props.kind === 'availability' || props.kind === 'page')
+            }
+          >
+            <div
+              class="flex min-h-0 min-w-0 flex-1 flex-col"
+              role="group"
+              aria-label={`${scope().name} ${props.kind === 'page' ? 'booking page' : props.kind}`}
+            >
+              <Show when={props.kind === 'page' && props.pageTitle}>
+                {(title) => <ListHeader title={title()} />}
+              </Show>
+              <ConnectCalendarPrompt onConnect={capabilities.connectCalendar} />
             </div>
           </Match>
           <Match when={props.kind === 'availability'}>
