@@ -1,16 +1,23 @@
 //! The adapters the search routes read through, over Postgres and OpenSearch.
 
-use std::sync::Arc;
+use std::{collections::HashMap, marker::PhantomData, sync::Arc};
 
 use agent_session_core::search::AgentSessionSearchMetadataService;
 use calendar_events_core::ports::CalendarEventLabelReader;
+use crm_core::search_service::CrmSearchService;
 use entity_access_core::service::EntityAccessServiceImpl;
 use entity_access_outbound::PgAccessRepository;
 use favorites_outbound::pg_favorites_repo::PgFavoritesRepo;
+use macro_authorization_core::ports::MacroAuthorizationService;
+use macro_user_id::user_id::MacroUserIdStr;
 use opensearch_client::OpensearchClient;
+use properties_outbound::entity_properties_get_query::get_bulk_entity_properties_values_filtered;
+use properties_types::EntityReference;
+use properties_types::service::entity_property_with_definition::EntityPropertyWithDefinition;
 use readonly_pool::ReadOnlyPool;
 use search_service_core::adapters::SearchAdapters;
 use search_service_core::operator_names::SearchPeopleNames;
+use uuid::Uuid;
 
 use crate::agent_session::AgentSessionSearchMetadataSource;
 use crate::content_index::OpensearchContentIndex;
@@ -19,7 +26,11 @@ use crate::operator_names::OperatorNamesPgSource;
 
 /// The production search adapters: read-only Postgres and OpenSearch.
 #[derive(Clone)]
-pub struct PgSearchAdapters {
+pub struct PgSearchAdapters<Authorization, Crm> {
+    /// Marker for the authorization service used by the HTTP router.
+    pub authorization: PhantomData<fn() -> Authorization>,
+    /// CRM service composed with the host's primary and replica pools.
+    pub crm: Crm,
     /// Read-only database connection for search queries.
     pub db: ReadOnlyPool,
     /// OpenSearch client for full-text search.
@@ -34,13 +45,38 @@ pub struct PgSearchAdapters {
     pub calendar_event_labels: Arc<dyn CalendarEventLabelReader>,
 }
 
-impl SearchAdapters for PgSearchAdapters {
+impl<Authorization, Crm> SearchAdapters for PgSearchAdapters<Authorization, Crm>
+where
+    Authorization: MacroAuthorizationService,
+    Crm: CrmSearchService,
+{
+    type Authorization = Authorization;
+    type Crm = Crm;
     type TeamAccess = EntityAccessServiceImpl<PgAccessRepository>;
     type Emails = EmailSearchPgSource;
     type OperatorNames = OperatorNamesPgSource;
     type AgentSessions = AgentSessionSearchMetadataSource;
     type IndexError = opensearch_client::error::OpensearchClientError;
     type Content<'a> = OpensearchContentIndex<'a>;
+
+    fn crm_search(&self) -> &Crm {
+        &self.crm
+    }
+
+    async fn entity_properties(
+        &self,
+        entity_refs: &[EntityReference],
+        property_ids: &[Uuid],
+        viewer: &MacroUserIdStr<'_>,
+    ) -> anyhow::Result<HashMap<String, Vec<EntityPropertyWithDefinition>>> {
+        get_bulk_entity_properties_values_filtered(
+            &self.db,
+            entity_refs,
+            property_ids,
+            Some(viewer),
+        )
+        .await
+    }
 
     fn emails(&self) -> EmailSearchPgSource {
         EmailSearchPgSource {

@@ -6,14 +6,17 @@ version = "0.1.0"
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
+anyhow = { workspace = true }
 async-trait = { workspace = true }
 calendar_events_core = { workspace = true, default-features = false }
 contacts_core = { workspace = true }
+crm_core = { workspace = true, default-features = false, features = ["search"] }
 email_db_client = { workspace = true }
 entity_access_core = { workspace = true, default-features = false  }
 entity_access_outbound = { workspace = true, default-features = true }
 entity_kind = { workspace = true }
 item_filters = { workspace = true, default-features = true }
+macro_authorization_core = { workspace = true, default-features = false }
 macro_user_id = { workspace = true }
 name_search = { workspace = true }
 properties_types = { workspace = true }

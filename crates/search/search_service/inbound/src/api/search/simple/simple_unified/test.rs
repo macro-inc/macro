@@ -2,13 +2,21 @@ use super::*;
 use crate::api::search::simple::test_support::UnreachableChannelNames;
 use chrono::{TimeZone, Utc};
 use entity_access_core::ports::NoOpEntityAccessService;
+use macro_user_id::user_id::MacroUserIdStr;
+use properties_types::EntityReference;
+use properties_types::service::entity_property_with_definition::EntityPropertyWithDefinition;
 use search_cursor_types::{SearchCursorOption, SearchMethodCursor};
+use search_service_core::adapters::test_support::{
+    InternalSearchAuthorization, UnusedCrmSearch, internal_search_authorization,
+};
 use search_service_core::admission::{AdmissionRefusal, draw_search_allowance, take_search_turn};
 use search_service_core::search_lanes::SearchLanes;
 use search_service_core::unified_page::MAX_TERM_CHARS;
 use search_service_core::unified_search::searched_entity_types;
 use search_service_outbound::adapters::PgSearchAdapters;
 use sqlx::types::Uuid;
+
+type TestPgSearchAdapters = PgSearchAdapters<InternalSearchAuthorization, UnusedCrmSearch>;
 
 /// Helper to create a timestamp for testing
 fn ts(secs: i64) -> chrono::DateTime<Utc> {
@@ -428,15 +436,32 @@ impl calendar_events_core::ports::CalendarEventLabelReader for NoLabels {
 /// Retains search's unreachable I/O adapters for the timing assertions,
 /// with a no-op team-access service for requests that never search CRM.
 #[derive(Clone)]
-struct TestSearchAdapters(PgSearchAdapters);
+struct TestSearchAdapters(TestPgSearchAdapters);
 
 impl SearchAdapters for TestSearchAdapters {
+    type Authorization = InternalSearchAuthorization;
+    type Crm = UnusedCrmSearch;
     type TeamAccess = NoOpEntityAccessService;
-    type Emails = <PgSearchAdapters as SearchAdapters>::Emails;
-    type OperatorNames = <PgSearchAdapters as SearchAdapters>::OperatorNames;
-    type AgentSessions = <PgSearchAdapters as SearchAdapters>::AgentSessions;
-    type IndexError = <PgSearchAdapters as SearchAdapters>::IndexError;
-    type Content<'a> = <PgSearchAdapters as SearchAdapters>::Content<'a>;
+    type Emails = <TestPgSearchAdapters as SearchAdapters>::Emails;
+    type OperatorNames = <TestPgSearchAdapters as SearchAdapters>::OperatorNames;
+    type AgentSessions = <TestPgSearchAdapters as SearchAdapters>::AgentSessions;
+    type IndexError = <TestPgSearchAdapters as SearchAdapters>::IndexError;
+    type Content<'a> = <TestPgSearchAdapters as SearchAdapters>::Content<'a>;
+
+    fn crm_search(&self) -> &Self::Crm {
+        self.0.crm_search()
+    }
+
+    async fn entity_properties(
+        &self,
+        entity_refs: &[EntityReference],
+        property_ids: &[Uuid],
+        viewer: &MacroUserIdStr<'_>,
+    ) -> anyhow::Result<std::collections::HashMap<String, Vec<EntityPropertyWithDefinition>>> {
+        self.0
+            .entity_properties(entity_refs, property_ids, viewer)
+            .await
+    }
 
     fn emails(&self) -> Self::Emails {
         self.0.emails()
@@ -474,22 +499,11 @@ fn unreachable_state(lanes: SearchLanes) -> SearchHandlerState<TestSearchAdapter
     );
     SearchHandlerState {
         db: readonly_pool::ReadOnlyPool(pool.clone()),
-        crm_db: pool.clone(),
         channel_names: std::sync::Arc::new(UnreachableChannelNames(Some(acquire_timeout))),
         opensearch_client: index.clone(),
         entity_access_service: std::sync::Arc::new(NoOpEntityAccessService),
         authorization_state: macro_authorization_inbound::MacroAuthorizationState::new(
-            std::sync::Arc::new(macro_authorization_core::service::MacroAuthorizationServiceImpl::new(
-                macro_authorization_outbound::MacroAuthJwtValidator::new(
-                    macro_auth::middleware::decode_jwt::JwtValidationArgs::new_testing(),
-                ),
-                macro_authorization_core::models::InternalAuthConfig {
-                    api_key: "test-internal-key".to_string(),
-                    default_user_id: None,
-                },
-                macro_authorization_core::ports::NoBotAuthorizer,
-                macro_authorization_core::ports::NoUserApiKeyAuthorizer,
-            )),
+            std::sync::Arc::new(internal_search_authorization("test-internal-key")),
         ),
         calendar_search_enabled: false,
         calendar_event_labels: std::sync::Arc::new(NoLabels),
@@ -501,6 +515,8 @@ fn unreachable_state(lanes: SearchLanes) -> SearchHandlerState<TestSearchAdapter
             rate_limit_core::TokenBucketResult::Taken { remaining: 200 },
         ))),
         adapters: TestSearchAdapters(PgSearchAdapters {
+            authorization: std::marker::PhantomData,
+            crm: UnusedCrmSearch,
             db: readonly_pool::ReadOnlyPool(pool.clone()),
             opensearch_client: index,
             agent_session_search_metadata: std::sync::Arc::new(NoSessions),

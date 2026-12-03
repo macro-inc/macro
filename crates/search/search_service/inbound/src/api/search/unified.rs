@@ -1,6 +1,6 @@
 use super::SearchPaginationParams;
 use crate::api::{
-    context::{SearchAuthorizationService, SearchHandlerState},
+    context::SearchHandlerState,
     search::{
         crm_company::enrich_crm_companies,
         enrich::enrich_search_response,
@@ -46,7 +46,7 @@ pub async fn handler<
     Adapters: SearchAdapters<IndexError = opensearch_client::error::OpensearchClientError>,
 >(
     State(ctx): State<SearchHandlerState<Adapters>>,
-    authorization: MacroAuthorizationExtractor<SearchAuthorizationService, UserOrInternal>,
+    authorization: MacroAuthorizationExtractor<Adapters::Authorization, UserOrInternal>,
     extract::Query(query_params): extract::Query<SearchPaginationParams>,
     extract::Json(req): extract::Json<UnifiedSearchRequest>,
 ) -> Result<Json<UnifiedSearchResponse>, SearchError> {

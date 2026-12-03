@@ -1,13 +1,30 @@
 //! The adapters the search routes read through, as one type the host picks.
 
+use std::{collections::HashMap, future::Future};
+
+use crm_core::search_service::CrmSearchService;
+use macro_authorization_core::ports::MacroAuthorizationService;
+use macro_user_id::user_id::MacroUserIdStr;
+use properties_types::EntityReference;
+use properties_types::service::entity_property_with_definition::EntityPropertyWithDefinition;
+use uuid::Uuid;
+
 use crate::agent_session::AgentSessionSearchSource;
 use crate::content::ContentIndex;
 use crate::email_search::EmailSearchSource;
 use crate::operator_names::OperatorNameSource;
 
-/// The outbound adapters behind the search routes. The host builds one value
-/// holding the handles they read through and puts it in the route state.
+/// Adapter doubles for search tests that use internal authentication and skip CRM.
+#[cfg(feature = "test-utils")]
+pub mod test_support;
+
+/// The host's authentication and data access choices for the search routes.
+/// The host builds the adapters and puts them in the route state.
 pub trait SearchAdapters: Clone + Send + Sync + 'static {
+    /// Authenticates search requests using the host's authorization service.
+    type Authorization: MacroAuthorizationService;
+    /// Searches and enriches CRM companies with the caller's CRM capability.
+    type Crm: CrmSearchService;
     /// Resolves the caller's team membership to mint CRM capability receipts.
     type TeamAccess: entity_access_core::ports::EntityAccessService;
     /// Reads the email threads a search's filters reach.
@@ -22,6 +39,17 @@ pub trait SearchAdapters: Clone + Send + Sync + 'static {
     type Content<'a>: ContentIndex<Error = Self::IndexError>
     where
         Self: 'a;
+
+    /// The CRM service used for name search and enrichment.
+    fn crm_search(&self) -> &Self::Crm;
+
+    /// Read enrichment properties keyed by entity ID, including tags visible to the viewer.
+    fn entity_properties(
+        &self,
+        entity_refs: &[EntityReference],
+        property_ids: &[Uuid],
+        viewer: &MacroUserIdStr<'_>,
+    ) -> impl Future<Output = anyhow::Result<HashMap<String, Vec<EntityPropertyWithDefinition>>>> + Send;
 
     /// The email thread reads for one request.
     fn emails(&self) -> Self::Emails;

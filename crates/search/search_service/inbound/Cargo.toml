@@ -39,12 +39,9 @@ uuid = { workspace = true }
 calendar_events_core = {workspace = true, default-features = false}
 channels_core = {workspace = true, default-features = false}
 crm_core = {workspace = true, features = ["search"], default-features = false}
-crm_outbound = {workspace = true, features = ["search"], default-features = false}
 entity_access_core = {workspace = true, default-features = false}
 macro_authorization_core = {workspace = true, default-features = false}
 macro_authorization_inbound = {workspace = true, default-features = false}
-macro_authorization_outbound = {workspace = true,  default-features = true}
-properties_outbound = {workspace = true, default-features = false}
 system_properties_core = {workspace = true, default-features = false}
 agent_session_core = {workspace = true, default-features = false}
 
@@ -53,7 +50,6 @@ search_service_core = { workspace = true, default-features = false, features = [
 search_service_outbound = {workspace = true, default-features = false}
 async-trait = {workspace = true}
 bot_id = { workspace = true }
-macro_auth = {workspace = true, features = ["testing"]}
 rootcause = {workspace = true, features = ["compat-anyhow1"]}
 serde_json = {workspace = true}
 tracing-subscriber = { workspace = true }

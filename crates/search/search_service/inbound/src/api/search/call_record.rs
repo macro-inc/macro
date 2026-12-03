@@ -121,13 +121,9 @@ pub(in crate::api::search) async fn enrich_call_records<Adapters: SearchAdapters
         .iter()
         .map(|id| EntityReference::new(id.to_string(), EntityType::CallRecord))
         .collect();
-    let properties_map: HashMap<String, Vec<SoupProperty>> =
-        properties_outbound::entity_properties_get_query::get_bulk_entity_properties_values_filtered(
-            &ctx.db,
-            &call_entity_refs,
-            &[],
-            Some(&viewer_user_id),
-        )
+    let properties_map: HashMap<String, Vec<SoupProperty>> = ctx
+        .adapters
+        .entity_properties(&call_entity_refs, &[], &viewer_user_id)
         .await
         .inspect_err(|e| tracing::error!(error=?e, "failed to fetch call record properties"))
         .unwrap_or_default()

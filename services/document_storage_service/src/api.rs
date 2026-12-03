@@ -1,4 +1,4 @@
-use crate::api::context::{ApiContext, PropertiesHandlerState};
+use crate::api::context::{ApiContext, DssSearchAdapters, PropertiesHandlerState};
 use anyhow::Context;
 use axum::Router;
 use axum::extract::FromRef;
@@ -10,7 +10,6 @@ use github_inbound::github_sync_router::GithubSyncRouterState;
 use macro_axum_utils::compose_layers;
 use macro_tower_layers::MacroRequestIdAndTracingLayer;
 use search_service_inbound::api::context::SearchHandlerState;
-use search_service_outbound::adapters::PgSearchAdapters;
 use shared_types::version::{ServiceNameState, VersionedApiServiceName, validate_api_version};
 use std::time::Duration;
 use tower::ServiceBuilder;
@@ -298,8 +297,11 @@ fn api_router(state: ApiContext) -> Router {
         .nest(
             "/search",
             hide_sign_in_emails_from_programs(
-                search_service_inbound::api::router()
-                    .with_state(SearchHandlerState::<PgSearchAdapters>::from_ref(&state)),
+                search_service_inbound::api::router().with_state(SearchHandlerState::<
+                    DssSearchAdapters,
+                >::from_ref(
+                    &state
+                )),
                 &state,
             ),
         )
@@ -518,7 +520,7 @@ fn api_router(state: ApiContext) -> Router {
                     "/search",
                     hide_sign_in_emails_from_programs(
                         search_service_inbound::api::router().with_state(SearchHandlerState::<
-                            PgSearchAdapters,
+                            DssSearchAdapters,
                         >::from_ref(
                             &state
                         )),

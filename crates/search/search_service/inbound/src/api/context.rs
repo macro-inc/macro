@@ -1,14 +1,11 @@
 use axum::extract::FromRef;
 use calendar_events_core::ports::CalendarEventLabelReader;
 use channels_core::channel_names::ChannelNames;
-use {macro_authorization_outbound::MacroAuthJwtValidator, macro_authorization_core::service::MacroAuthorizationServiceImpl, macro_authorization_inbound::MacroAuthorizationState};
+use macro_authorization_inbound::MacroAuthorizationState;
 use opensearch_client::OpensearchClient;
 use readonly_pool::ReadOnlyPool;
 use search_service_core::adapters::SearchAdapters;
 use std::sync::Arc;
-
-/// Concrete authorization service backing search request authentication.
-pub type SearchAuthorizationService = MacroAuthorizationServiceImpl<MacroAuthJwtValidator>;
 
 /// Minimal state required by search handlers, over the host's choice of
 /// [`SearchAdapters`].
@@ -16,8 +13,6 @@ pub type SearchAuthorizationService = MacroAuthorizationServiceImpl<MacroAuthJwt
 pub struct SearchHandlerState<Adapters: SearchAdapters> {
     /// Read-only database connection for search queries
     pub db: ReadOnlyPool,
-    /// Primary database for fresh CRM authorization.
-    pub crm_db: sqlx::PgPool,
     /// Viewer-aware channel names for channel and call results.
     pub channel_names: Arc<dyn ChannelNames<Err = sqlx::Error>>,
     /// OpenSearch client for full-text search
@@ -25,7 +20,7 @@ pub struct SearchHandlerState<Adapters: SearchAdapters> {
     /// Resolves the caller's team membership to mint CRM capability receipts.
     pub entity_access_service: Arc<Adapters::TeamAccess>,
     /// Authorization state used to authenticate search requests.
-    pub authorization_state: MacroAuthorizationState<SearchAuthorizationService>,
+    pub authorization_state: MacroAuthorizationState<Adapters::Authorization>,
     /// Whether calendar events participate in search. Off in deployed
     /// environments until the calendar index has been created and backfilled;
     /// gating here covers every caller of the search API at once, the AI
@@ -47,7 +42,7 @@ pub struct SearchHandlerState<Adapters: SearchAdapters> {
 }
 
 impl<Adapters: SearchAdapters> FromRef<SearchHandlerState<Adapters>>
-    for MacroAuthorizationState<SearchAuthorizationService>
+    for MacroAuthorizationState<Adapters::Authorization>
 {
     fn from_ref(state: &SearchHandlerState<Adapters>) -> Self {
         state.authorization_state.clone()

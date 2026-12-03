@@ -23,8 +23,9 @@ per-entity-type search plus a unified search across them — mounted into
   `core/src/{access,names,content}.rs`; `simple_unified.rs` checks the
   request and wires the state's adapters to it.
 - `inbound/src/api/context.rs`: `SearchHandlerState`, the shared handler state,
-  over the host's `SearchAdapters` (`core/src/adapters.rs`); the outbound
-  `PgSearchAdapters` (`outbound/src/adapters.rs`) is the production set.
+  over the host's `SearchAdapters` (`core/src/adapters.rs`); `document_storage_service`
+  composes `PgSearchAdapters` (`outbound/src/adapters.rs`) with its authorization
+  service and CRM search service.
 - `outbound/src/lib.rs` + `outbound/src/agent_session.rs`: the OpenSearch query
   builders.
 
@@ -457,4 +458,4 @@ per-entity-type search plus a unified search across them — mounted into
 
 - Rules: `.agents/rules/rust/architecture.md`
 
-- CRM search authorization uses the primary pool (`crm_db`) so member revocation cannot be reversed by replica lag; denied viewers receive no CRM matches or enrichment.
+- CRM search authorization uses the host's primary pool so member revocation cannot be reversed by replica lag; denied viewers receive no CRM matches or enrichment.

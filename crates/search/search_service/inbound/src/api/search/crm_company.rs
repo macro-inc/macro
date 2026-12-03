@@ -12,9 +12,7 @@ use std::collections::HashMap;
 use crm_core::auth::CrmTeamReceipt;
 use crm_core::model::CrmCompanyForSoup;
 use crm_core::search_repo::CrmCompanySearchCursor;
-use {crm_core::search_service::CrmSearchService, crm_core::search_service::CrmSearchServiceImpl};
-use crm_outbound::search_repo::CrmSearchRepositoryImpl;
-use {entity_access_core::models::Entity, entity_access_core::models::EntityAccessReceipt, entity_access_core::models::EntityPermission, entity_access_core::models::EntityType, entity_access_core::models::MemberTeamRole};
+use crm_core::search_service::CrmSearchService;
 use entity_access_core::ports::EntityAccessService;
 use item_filters::CrmCompanyFilters;
 use macro_user_id::user_id::MacroUserIdStr;
@@ -73,15 +71,6 @@ pub(in crate::api::search) async fn resolve_crm_team_receipt<Adapters: SearchAda
         .map_err(|e| SearchError::InternalError(e.into()))
 }
 
-/// Recheck access on primary; existing search and enrichment reads stay on the replica.
-fn search_service<Adapters: SearchAdapters>(
-    ctx: &SearchHandlerState<Adapters>,
-) -> CrmSearchServiceImpl<CrmSearchRepositoryImpl> {
-    CrmSearchServiceImpl::new(
-        CrmSearchRepositoryImpl::new(ctx.db.0.clone()).with_access_pool(ctx.crm_db.clone()),
-    )
-}
-
 /// Name/domain search over the caller's team CRM companies, returning
 /// `SearchHit`s tagged [`SearchEntityType::CrmCompanies`] plus the next
 /// CRM cursor. The hidden gate is enforced inside the CRM service from
@@ -133,7 +122,9 @@ pub(in crate::api::search) async fn search_company_names<Adapters: SearchAdapter
 
     // Fetch one extra row to detect whether a next page exists.
     let fetch_limit = limit as i64 + 1;
-    let mut matches = search_service(ctx)
+    let mut matches = ctx
+        .adapters
+        .crm_search()
         .search_company_names(
             access,
             term,
@@ -205,7 +196,9 @@ pub(in crate::api::search) async fn enrich_crm_companies<Adapters: SearchAdapter
 
     let ids: Vec<Uuid> = results.iter().map(|r| r.entity_id).collect();
 
-    let companies = search_service(ctx)
+    let companies = ctx
+        .adapters
+        .crm_search()
         .enrich_companies(access, &ids)
         .await
         .map_err(|e| SearchError::InternalError(e.into()))?;
