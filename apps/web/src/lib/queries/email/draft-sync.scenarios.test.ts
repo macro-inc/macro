@@ -415,6 +415,26 @@ describe('discarding a draft', () => {
     expectQuiet();
   });
 
+  it('keeps a discard the next tab could not queue for the start after it', async () => {
+    const composer = world.page.compose();
+    composer.type('Not needed');
+    await world.advance(2_000);
+    const draftId = composer.draftId()!;
+    world.queue.state.readStallMs = 2_000;
+    world.abandon(composer.discard());
+    await world.advance(500);
+    world.queue.state.readStallMs = 0;
+
+    world.queue.state.refusedEnqueues = 1;
+    await world.reload();
+    await world.advance(5_000);
+    expect(world.queue.state.refusedEnqueues).toBe(0);
+    await world.reload();
+    await world.advance(60_000);
+
+    await expectDiscarded(draftId);
+  });
+
   it('offers Retry discard when the server refuses, and the retry deletes it', async () => {
     const composer = world.page.compose();
     composer.type('Not needed');

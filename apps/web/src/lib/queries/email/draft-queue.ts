@@ -493,6 +493,9 @@ export async function deleteEmailDraftQueued(input: {
     throw error;
   }
   if (outcome.kind === 'failed') {
+    // The cache did not take it this time; the next start tries again.
+    if (input.resuming && outcome.code === 'NETWORK')
+      throw new Error('Interrupted draft discard was not queued');
     await abandon();
     return {
       kind: 'rejected',

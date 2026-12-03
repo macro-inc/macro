@@ -8,6 +8,7 @@ import {
   type MutationClaim,
   type MutationInspection,
   type MutationSettlement,
+  WRITE_NOT_ADMITTED_ERROR_CODE,
 } from '@graphql-cache/protocol';
 import { wait } from './draft-sync-server';
 import { never } from './draft-sync-shared';
@@ -48,8 +49,11 @@ const WRITTEN = {
 export function createQueue(activity: () => void) {
   const entries: QueueEntry[] = [];
   const listeners = new Set<(settlement: MutationSettlement) => void>();
-  /** A busy engine answers record reads this much later. */
-  const state = { readStallMs: 0 };
+  /**
+   * A busy engine answers record reads `readStallMs` later; a coordinator
+   * between engines drops the next `refusedEnqueues` writes unadmitted.
+   */
+  const state = { readStallMs: 0, refusedEnqueues: 0 };
   let next = 0;
 
   const confirms = (entry: QueueEntry) =>
@@ -173,6 +177,12 @@ export function createQueue(activity: () => void) {
       args: EnqueueOptimisticMutationArgs,
       claim: { owner: string; nowMs: number; leaseExpiresAtMs: number }
     ) {
+      if (state.refusedEnqueues > 0) {
+        state.refusedEnqueues -= 1;
+        throw Object.assign(new Error('write not admitted'), {
+          errorCode: WRITE_NOT_ADMITTED_ERROR_CODE,
+        });
+      }
       const transactionId = String(++next);
       const existing = entries.find(
         (row) => row.args.uuid === args.uuid && !row.superseded
