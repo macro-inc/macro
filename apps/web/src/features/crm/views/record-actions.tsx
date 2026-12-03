@@ -8,7 +8,7 @@ import SparkleIcon from '@icon/system/regular/sparkle.svg';
 import { Show } from 'solid-js';
 import { RecordHeadingButton } from '../components/record-heading-button';
 import { useCrmContext } from '../context/crm-context';
-import type { CrmContact } from '../core/contact';
+import { type CrmContact, teamEmailRecipients } from '../core/contact';
 import type { CrmTaskRecord } from '../core/record';
 import { crmTaskComposerContext } from '../task-composer';
 import { CrmCopyLinkButton } from './copy-link-button';
@@ -81,13 +81,7 @@ export function CompanyHeadingActions(props: { company: CrmCompanyEntity }) {
     archived: false,
     search: '',
   }));
-  const recipients = () => [
-    ...new Set(
-      contacts.contacts
-        .map((contact) => contact.email?.trim() ?? '')
-        .filter((email) => email.length > 0)
-    ),
-  ];
+  const recipients = () => teamEmailRecipients(contacts.contacts);
   return (
     <>
       <EmailAction
