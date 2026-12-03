@@ -9,14 +9,20 @@ export function HomepageFounderLetter() {
     >
       <div class="homepage-founder-letter-body">
         <p>
-          At our last company, engineering, sales, and marketing each picked
-          their own tools, so our context ended up scattered across Slack,
-          email, docs, meetings, and a dozen SaaS apps held together with glue
-          and MCP.
+          At our last company, context was scattered across Slack, email, docs,
+          and a dozen SaaS apps held together with MCP. It was a mess.
         </p>
         <p>
-          We built Macro to be one open source system for the whole company, to
-          save money and keep everything in one place for teams and agents.
+          We built Macro to be one{' '}
+          <a
+            href="https://github.com/macro-inc/macro"
+            target="_blank"
+            rel="noreferrer"
+          >
+            open source
+          </a>{' '}
+          system for the whole company, to save money and keep everything in one
+          place.
         </p>
       </div>
       <footer class="homepage-founder-letter-signature">

@@ -1,14 +1,4 @@
-use std::time::Duration;
-
 use crate::{AuthedClient, Result, error::FusionAuthClientError};
-
-/// How long a revocation may take. Signing out awaits it before its response
-/// clears the device's cookies, and the shared client sets no deadline.
-pub(crate) const REVOKE_TIMEOUT: Duration = if cfg!(test) {
-    Duration::from_millis(200)
-} else {
-    Duration::from_secs(5)
-};
 
 /// Revokes a single refresh token. A token FusionAuth does not know (already
 /// revoked or expired) counts as revoked, so callers can retry.
@@ -26,7 +16,6 @@ pub(crate) async fn revoke_refresh_token(
         .client()
         .delete(format!("{base_url}/api/jwt/refresh"))
         .json(&serde_json::json!({ "token": refresh_token }))
-        .timeout(REVOKE_TIMEOUT)
         .send()
         .await
         .map_err(FusionAuthClientError::transport)?;

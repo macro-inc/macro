@@ -5,6 +5,7 @@
  */
 import type { Woke } from '@macro-inc/muppet/core/agent';
 import type { Schedules } from '@macro-inc/muppet/utilities/schedules';
+import { isoText } from '@macro-inc/muppet/utilities/time';
 import { z } from 'zod';
 import { readJson, writeJson } from '../../context/disk.ts';
 import { githubToken } from '../../context/identity.ts';
@@ -12,6 +13,9 @@ import { output } from '../../context/shell.ts';
 import type { People } from '../../contracts.ts';
 import type { Chat } from '../chat/macro.ts';
 import type { JobStore } from '../jobs/store.ts';
+import { recordTests, testsFile, workLogRow } from '../jobs/tests.ts';
+import { workLogPorts } from '../work-log/context.ts';
+import { writeWorkLog } from '../work-log/wire.ts';
 import {
   type RepositoryState,
   repositoryHeading,
@@ -228,7 +232,7 @@ export const landDepsOf = async (
   context: Needs,
   repository: Repository
 ): Promise<LandDeps> => {
-  const { heartbeat, disk, log, shell } = context;
+  const { heartbeat, disk, log, shell, clock } = context;
   const run = asAgent(context);
   const tokened = await hasGithub(context);
   const url =
@@ -256,6 +260,17 @@ export const landDepsOf = async (
         line: `land: the check failed on ${sha.slice(0, 12)}`,
         output: text.trim().slice(-2000),
       }),
+    now: () => isoText(clock.now()),
+    tested: async (line) => {
+      await recordTests(
+        disk,
+        testsFile(context.state.jobs, context.join, line.at),
+        line
+      );
+      await log.event('tests', line);
+      // A failed write is logged in the work-log stream; the land goes on.
+      await writeWorkLog(workLogPorts(context), workLogRow(line), undefined);
+    },
   });
   return {
     github:

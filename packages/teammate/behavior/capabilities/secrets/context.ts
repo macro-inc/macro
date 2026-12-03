@@ -6,6 +6,7 @@ import { behavior, type ContextOf } from '@macro-inc/muppet/core/behavior';
 import type { Schedules } from '@macro-inc/muppet/utilities/schedules';
 import { waitForDisplay } from '../../context/desktop-ready.ts';
 import type { Base } from '../../context/index.ts';
+import { workLogPorts } from '../work-log/context.ts';
 import { attributionProblem, mintWakeId } from './attribution.ts';
 import { xClipboard } from './clipboard.ts';
 import { wakeVariable } from './config.ts';
@@ -33,34 +34,56 @@ const wakeIds = (
   return () => given;
 };
 
-export const secretsContext = (
-  { macro, shell, clock }: Pick<Base, 'macro' | 'shell' | 'clock'>,
-  schedules: Pick<Schedules, 'set' | 'list' | 'remove'>
+/**
+ * The vault client as the agent: the storage service's address and its
+ * key (in a script's process, the relay's), its team, and ids per call.
+ */
+export const agentVault = (
+  { macro, clock }: Pick<Base, 'macro' | 'clock'>,
+  wakeId: () => string
 ) => {
   let team: Promise<string> | undefined;
+  return vault({
+    fetch: (request) => fetch(request),
+    // In a script's process this is the relay, which swaps its capability for the agent's key.
+    endpoint: async () => {
+      const client = (await macro())._client;
+      const auth = client.authConfig;
+      if (auth.type !== 'user' || typeof auth.apiKey !== 'string')
+        throw new Error("the vault takes the agent's user API key");
+      return { origin: client.hosts.storage, key: auth.apiKey };
+    },
+    team: () => {
+      team ??= macro()
+        .then((client) => client.teams.current())
+        .then(({ id }) => id);
+      return team;
+    },
+    wakeId,
+    operationId: () => mintWakeId(clock.now(), randomBytes()),
+    clock,
+    jitter: () =>
+      (crypto.getRandomValues(new Uint32Array(1))[0] ?? 0) / 2 ** 32,
+  });
+};
+
+export const secretsContext = (
+  {
+    macro,
+    shell,
+    clock,
+    relay,
+    trace,
+    log,
+  }: Pick<Base, 'macro' | 'shell' | 'clock' | 'relay' | 'trace' | 'log'>,
+  schedules: Pick<Schedules, 'set' | 'list' | 'remove' | 'pause'>
+) => {
   const secrets: SecretsPorts = {
-    vault: vault({
-      fetch: (request) => fetch(request),
-      // In a script's process this is the relay, which swaps its capability for the agent's key.
-      endpoint: async () => {
-        const client = (await macro())._client;
-        const auth = client.authConfig;
-        if (auth.type !== 'user' || typeof auth.apiKey !== 'string')
-          throw new Error("the vault takes the agent's user API key");
-        return { origin: client.hosts.storage, key: auth.apiKey };
-      },
-      team: () => {
-        team ??= macro()
-          .then((client) => client.teams.current())
-          .then(({ id }) => id);
-        return team;
-      },
-      wakeId: wakeIds(process.env[wakeVariable], clock),
-      operationId: () => mintWakeId(clock.now(), randomBytes()),
-      clock,
-      jitter: () =>
-        (crypto.getRandomValues(new Uint32Array(1))[0] ?? 0) / 2 ** 32,
-    }),
+    workLog: workLogPorts({ relay, trace, log }),
+    vault: agentVault(
+      { macro, clock },
+      wakeIds(process.env[wakeVariable], clock)
+    ),
     clipboard: xClipboard({
       shell,
       clock,

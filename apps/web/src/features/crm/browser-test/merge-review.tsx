@@ -10,6 +10,8 @@ import type {
   MergeAnswer,
   MergeCandidate,
   MergeCommands,
+  MergeGroupedPerson,
+  MergePeopleGroup,
   MergeRecordType,
   MergeReview,
 } from '../core/merge';
@@ -22,7 +24,11 @@ import { MergeDialog } from '../views/merge-dialog';
 // connection, as the app's mutation queue holds it, then answers, refused
 // with `commitRefuse=<code>` when given. `holdOnline=1` holds a commit made
 // online too, as the queue does during a cache owner handoff, until the page
-// gets a `release-held` event.
+// gets a `release-held` event. `people=1` gives the companies two groups of
+// people who share an address, merged in the same merge; `people=archived`
+// archives one of them, which keeps the block until she is restored;
+// `people=grows` files a third Imani with the address before the second
+// review, so her group grows.
 const params = new URLSearchParams(location.search);
 applyTheme(params.get('theme') === 'dark' ? 'Macro Dark' : 'Macro Light');
 document.documentElement.dataset.touchDevice = String(isTouchDevice());
@@ -32,6 +38,8 @@ const drops = (params.get('drop') ?? '').split(',');
 const refuse = params.get('refuse');
 const commitRefuse = params.get('commitRefuse');
 const holdOnline = params.get('holdOnline') === '1';
+const sharedPeople = params.get('people');
+const restoreFails = params.get('restoreFails') === '1';
 
 const online = () =>
   new Promise<void>((resolve) => {
@@ -83,11 +91,143 @@ const RECORDS: Record<MergeRecordType, MergeCandidate[]> = {
   ],
 };
 
-function reviewOf(survivorId: string, sourceIds: string[]): MergeReview {
+/** People under both companies, two to an address. */
+const SHARED: MergeGroupedPerson[][] = [
+  [
+    {
+      contactId: 'imani-ceramics',
+      name: 'Imani Oduya',
+      companyId: 'northwind',
+      addresses: ['imani@northwind.example'],
+      archived: false,
+    },
+    {
+      contactId: 'imani-ltd',
+      name: 'Imani Oduya',
+      companyId: 'northwind-ltd',
+      addresses: ['imani@northwind.example', 'imani@northwind-ltd.example'],
+      archived: sharedPeople === 'archived',
+    },
+  ],
+  [
+    {
+      contactId: 'sam-ceramics',
+      name: 'Sam Reyes',
+      companyId: 'northwind',
+      addresses: ['sam@northwind.example'],
+      archived: false,
+    },
+    {
+      contactId: 'sam-ltd',
+      name: 'Samuel Reyes',
+      companyId: 'northwind-ltd',
+      addresses: ['sam@northwind.example'],
+      archived: false,
+    },
+  ],
+];
+
+const LATE_IMANI: MergeGroupedPerson = {
+  contactId: 'imani-new',
+  name: 'Imani O.',
+  companyId: 'northwind-ltd',
+  addresses: ['imani@northwind.example'],
+  archived: false,
+};
+
+/** The groups as a company merge keeping `survivorId` reviews them. */
+function peopleMergesOf(survivorId: string, keepPeople: string[]) {
+  const shared =
+    sharedPeople === 'grows' && keepPeople.length > 0
+      ? [[...SHARED[0]!, LATE_IMANI], SHARED[1]!]
+      : SHARED;
+  const groups: MergePeopleGroup[] = shared.map((people, index) => {
+    const keep =
+      people.find((person) => keepPeople.includes(person.contactId)) ??
+      people.find((person) => person.companyId === survivorId)!;
+    const others = people.filter((person) => person !== keep);
+    const archived = people.filter((person) => person.archived);
+    return {
+      addresses: [people[0]!.addresses[0]!],
+      people,
+      keep: keep.contactId,
+      blocked:
+        archived.length > 0
+          ? {
+              kind: 'archived_people',
+              contactIds: archived.map((person) => person.contactId),
+            }
+          : null,
+      review:
+        archived.length > 0
+          ? null
+          : {
+              survivor: { id: keep.contactId, name: keep.name ?? '' },
+              sources: others.map((person) => ({
+                id: person.contactId,
+                name: person.name ?? '',
+              })),
+              identifiers: [
+                ...new Set(
+                  [keep, ...others].flatMap((person) => person.addresses)
+                ),
+              ],
+              moves: {
+                contacts: 0,
+                pipelineEntries: index === 0 ? 1 : 0,
+                references: 1,
+                discussionMessages: 0,
+              },
+              sharedPipelines: [],
+              conflicts:
+                index === 1
+                  ? [
+                      {
+                        propertyId: 'title',
+                        propertyName: 'Title',
+                        kept:
+                          keep.name === 'Sam Reyes'
+                            ? 'Head of Ops'
+                            : 'Ops lead',
+                        dropped: others.map((person) => ({
+                          recordId: person.contactId,
+                          value:
+                            keep.name === 'Sam Reyes'
+                              ? 'Ops lead'
+                              : 'Head of Ops',
+                        })),
+                      },
+                    ]
+                  : [],
+              sharingRules:
+                index === 0 ? { teammates: 1, keepFits: true } : null,
+            },
+    };
+  });
+  return {
+    blocked: {
+      kind: 'same_address_people' as const,
+      people: shared.flat().map((person) => ({
+        contactId: person.contactId,
+        name: person.name,
+        address: person.addresses[0]!,
+        recordId: person.companyId,
+        archived: person.archived,
+      })),
+    },
+    peopleMerges: { groups, maxGroups: 50 },
+  };
+}
+
+function reviewOf(
+  survivorId: string,
+  sourceIds: string[],
+  keepPeople: string[] = []
+): MergeReview {
   const named = (id: string) =>
     RECORDS[recordType].find((record) => record.id === id)!;
   return {
-    revision: 'r1',
+    revision: keepPeople.length > 0 ? `r1:${keepPeople.join(',')}` : 'r1',
     survivor: { id: survivorId, name: named(survivorId).name },
     sources: sourceIds.map((id) => ({ id, name: named(id).name })),
     identifiers: [survivorId, ...sourceIds].flatMap(
@@ -102,8 +242,11 @@ function reviewOf(survivorId: string, sourceIds: string[]): MergeReview {
     sharedPipelines: [],
     conflicts: [],
     emailSync: { survivorSyncs: true, keptOut: [] },
-    sharingRules: { teammates: 1, keepFits: true },
+    sharingRules: sharedPeople ? null : { teammates: 1, keepFits: true },
     blocked: null,
+    ...(sharedPeople && recordType === 'company'
+      ? peopleMergesOf(survivorId, keepPeople)
+      : {}),
   };
 }
 
@@ -118,7 +261,7 @@ function Fixture() {
     drops.includes(kind) && ++seen[kind] === 1;
 
   const commands: MergeCommands = {
-    async review({ survivorId, sourceIds }) {
+    async review({ survivorId, sourceIds, keepPeople = [] }) {
       if (refuse) {
         log(`review:${refuse}`);
         return { ok: false, refusal: { code: refuse } };
@@ -127,13 +270,17 @@ function Fixture() {
         log('review:dropped');
         return { ok: false, refusal: { code: 'merge_unconfirmed' } };
       }
-      log('review:ok');
-      return { ok: true, value: reviewOf(survivorId, sourceIds) };
+      log(keepPeople.length > 0 ? `review:ok:keep=${keepPeople}` : 'review:ok');
+      return { ok: true, value: reviewOf(survivorId, sourceIds, keepPeople) };
     },
     async commit(
-      { survivorId, sourceIds, requestKey },
+      { survivorId, sourceIds, requestKey, people = [] },
       onHeld
     ): Promise<MergeAnswer<{ survivorId: string; mergedIds: string[] }>> {
+      for (const merge of people)
+        log(
+          `commit:people:${merge.survivorId}<-${merge.sourceIds.join(',')}:${merge.sharingRules}`
+        );
       if (!navigator.onLine) {
         log('commit:held');
         onHeld?.();
@@ -156,12 +303,37 @@ function Fixture() {
     },
   };
 
+  // Restoring an archived person files them back with their company, so the
+  // next review merges them; `restoreFails=1` refuses it.
+  const restore = {
+    isPending: false,
+    mutate: () => {},
+    async mutateAsync({
+      contactId,
+      hidden,
+    }: {
+      contactId: string;
+      hidden: boolean;
+    }) {
+      if (restoreFails) {
+        log(`restore:failed:${contactId}`);
+        throw new Error('restore refused');
+      }
+      log(`restore:${contactId}:${hidden ? 'hide' : 'show'}`);
+      for (const person of SHARED.flat())
+        if (person.contactId === contactId) person.archived = hidden;
+    },
+  };
+
   const unused = (): never => {
     throw new Error('not used by the merge review fixture');
   };
   const base: Partial<CrmContext> = {
     createMergeCommands: () => commands,
-    createPropertyValueLabel: () => () => undefined,
+    hideContact: () => restore,
+    // Values here are plain text.
+    createPropertyValueLabel: () => (_property, value) =>
+      typeof value === 'string' ? value : undefined,
   };
   const context = new Proxy(base, {
     get: (target, key) =>

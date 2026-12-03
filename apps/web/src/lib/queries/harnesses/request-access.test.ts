@@ -11,7 +11,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock('@queries/access-requests/requests', () => ({
   accessRequestsClient: { submit: mocks.submit },
   fetchAccessRequestState: mocks.state,
-  refreshSharedAccess: mocks.refresh,
+  refreshAccessRequests: mocks.refresh,
 }));
 vi.mock('@service-storage/client', () => ({ storageServiceClient: {} }));
 vi.mock('@queries/client', () => ({ queryClient: {} }));

@@ -19,11 +19,13 @@ export const screenLink = 'https://macro.com/app/screen/eval?mode=drive';
  * Clears the human check (CAPTCHA) on your browser's current tab. A solver
  * tries it; the outcome is what the page did after, so read `next`. One it
  * can't clear comes back with `next` saying to ask your owner, with the
- * `screen` link. `reason` says what you were doing, for the log.
+ * `screen` link. `reason` says what you were doing, for the log;
+ * `ownerAsked` is taken and changes nothing here, as the emulator never
+ * solves.
  */
 export const solveCaptcha = async (
   context: WorldContext,
-  { reason }: { readonly reason: string }
+  { reason }: { readonly reason: string; readonly ownerAsked?: boolean }
 ): Promise<Answer> => {
   record(context.world, { kind: 'captcha', reason });
   const shown = await context.browser.withTab(async (tab) =>

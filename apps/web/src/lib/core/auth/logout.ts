@@ -189,8 +189,9 @@ function clearLocalSession(
 }
 
 /**
- * Tells the auth service to clear this device's session cookies and revoke its
- * refresh token. An auth service that predates optional-auth logout answers
+ * Tells the auth service to clear this device's session cookies and end the
+ * account's single sign-on sessions, which it does from an expired access
+ * token too. An auth service that predates optional-auth logout answers
  * 401 to an expired access token without clearing anything, so a 401 gets
  * one refresh and one retry. Settles within SERVER_SIGN_OUT_TIMEOUT_MS; an
  * answer after that still clears the cookies.
@@ -312,7 +313,7 @@ export function useLogout() {
     // outlast its time box, and once signing out suspends refreshes, a late
     // 401 could no longer refresh and retry, leaving this device registered.
     // Only where something is registered: elsewhere the refresh would only
-    // mint tokens the sign-out revokes, and one still under way holds the
+    // mint tokens the sign-out discards, and one still under way holds the
     // sign-out (which waits for it) for up to its 12 s deadline.
     if (hasPushRegistrations()) await raceTimeout(ensureFreshSession(), 3000);
     // Must run before the session is torn down — the unregister call is

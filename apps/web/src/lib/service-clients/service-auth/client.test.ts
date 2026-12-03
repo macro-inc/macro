@@ -141,6 +141,22 @@ describe('subscription checkout conflicts', () => {
   });
 });
 
+describe('sign-out', () => {
+  test('sends a plain request, which refreshes nothing while signing out', async () => {
+    const fetch = vi
+      .spyOn(window, 'fetch')
+      .mockResolvedValueOnce(Response.json({}));
+    const result = await authServiceClient.logout();
+    expect(result.isOk()).toBe(true);
+    expect(fetchCheckout).not.toHaveBeenCalled();
+    expect(fetch).toHaveBeenCalledWith(
+      expect.stringMatching(/\/logout$/),
+      expect.objectContaining({ method: 'POST', credentials: 'include' })
+    );
+    fetch.mockRestore();
+  });
+});
+
 describe('GitHub reconnect', () => {
   test('starts OAuth without deleting the current link', async () => {
     fetchCheckout.mockResolvedValueOnce(

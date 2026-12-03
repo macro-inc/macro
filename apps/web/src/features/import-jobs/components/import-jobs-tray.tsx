@@ -135,6 +135,12 @@ function failedAction(job: ImportJob): 'reconnect' | 'details' | null {
   return job.sessionId ? 'details' : null;
 }
 
+/**
+ * Keeps a mouse press on a row's Dismiss from taking the keyboard: the row
+ * goes away under it, and focus would fall to the page.
+ */
+const keepKeyboard = (event: MouseEvent) => event.preventDefault();
+
 function ImportJobRow(props: {
   job: ImportJob;
   onOpen: (job: ImportJob) => void;
@@ -211,6 +217,7 @@ function ImportJobRow(props: {
             })}
             tooltip={t('importJobs.dismissImport', { source: source().name })}
             onClick={() => props.onDismiss(props.job)}
+            onMouseDown={keepKeyboard}
           >
             <X class="size-4 shrink-0" />
           </Button>

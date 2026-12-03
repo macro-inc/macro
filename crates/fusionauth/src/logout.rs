@@ -1,16 +1,5 @@
-#[cfg(test)]
-mod test;
-
 use crate::{FusionAuthClient, Result, UnauthedClient, error::FusionAuthClientError};
-use std::{borrow::Cow, time::Duration};
-
-/// How long ending the FusionAuth session may take: signing out awaits it
-/// before its response clears the device's cookies.
-const LOGOUT_TIMEOUT: Duration = if cfg!(test) {
-    Duration::from_millis(200)
-} else {
-    Duration::from_secs(5)
-};
+use std::borrow::Cow;
 
 #[derive(serde::Serialize, serde::Deserialize, Debug)]
 #[serde(rename_all = "camelCase")]
@@ -26,7 +15,6 @@ async fn logout(client: &UnauthedClient, base_url: &str, request: LogoutRequest<
         .client()
         .post(format!("{base_url}/oauth2/logout"))
         .json(&request)
-        .timeout(LOGOUT_TIMEOUT)
         .send()
         .await
         .map_err(FusionAuthClientError::transport)?;

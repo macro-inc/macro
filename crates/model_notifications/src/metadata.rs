@@ -759,10 +759,12 @@ pub enum CrmEmailSharingChangeReason {
     CompaniesMerged,
     /// People (contacts) their rules named were merged into another.
     ContactsMerged,
+    /// A team admin stopped their mailbox sharing, to remove what it added.
+    StoppedByAdmin,
 }
 
-/// Metadata for a notice that the recipient's CRM email sharing rules
-/// changed because of a teammate's action. It names no company, count or
+/// Metadata for a notice that the recipient's CRM email sharing changed
+/// because of a teammate's action. It names no company, count or
 /// person: the recipient may not be able to see them, and their rules show
 /// what changed.
 #[derive(Serialize, Deserialize, Debug, Clone, ToSchema)]
@@ -796,6 +798,9 @@ impl NotificationTitle for CrmEmailSharingChangedMetadata {
             }
             CrmEmailSharingChangeReason::ContactsMerged => {
                 "People your sharing rules named were merged, so your rules were updated. Review them in CRM settings."
+            }
+            CrmEmailSharingChangeReason::StoppedByAdmin => {
+                "A team admin stopped sharing your email with CRM. You can share it again in CRM settings."
             }
         }
         .to_string())

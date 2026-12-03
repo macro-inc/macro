@@ -160,7 +160,54 @@ that leaving without sending creates nothing, that the other person's list gains
 the DM only after the send, and that reloading a `pending-dm-` URL opens the
 Chat list on desktop and closes the pane on touch. Agent teammates are the
 exception: they write first, so their DM is created when it opens (see Agent
-teammates in [settings.md](settings.md#agent-teammates)).
+teammates in [settings.md](settings.md#agent-teammates)). Their DMs live in
+the Agents view (see [ai-chat.md](ai-chat.md)), not in Chat's lists: with
+`enable-agent-teammates` on, **Direct messages** and the recent feed leave out
+a DM with one of the team's agent teammates, on desktop and phone, and a DM
+with a removed teammate (its account deactivated) is listed nowhere. Chat
+search still finds them. A removed teammate's DM is read only: a note
+("<name> was removed from the team. You can still read this conversation.")
+takes the composer's place.
+
+A 1:1 DM with an agent teammate (behind `enable-agent-teammates`) has the
+teammate's sidebar, toggled from the header's sidebar button (an island on
+touch): its face, role and status, then one pane at a time picked from
+**Tasks**, **Computer**, **Mail**, **Access** and **Costs**. For the team's
+owners and admins the head edits in place: the face (and the DM header's
+avatar) opens the creator's portrait editor, whose Save stores it as the
+teammate's picture; the name renames it (Enter or leaving the field saves,
+Escape puts it back); the role line turns into a field the same way. A ⋯ in
+the head's top corner holds **Remove agent**, with the Members confirmation;
+the sidebar goes and the DM stays, read only. Everyone else sees them read
+only, with no ⋯. On a wide desktop
+pane it docks at the right like the left sidebar, resized by dragging the
+divider; in a narrow pane it starts hidden, and the header's button opens it
+over the conversation without a scrim, a click beside it closing it; on touch
+it is a bottom sheet. Desktop remembers whether it is open in a wide pane,
+its width and which pane was last picked. Tasks lists the tasks assigned to the teammate and opens one
+in a split; Computer shows its screen live with Take over and Hand back (the
+screen split's own controls) and says so when the computer was deleted; Mail
+lists its mailbox read-only; Access lists the passwords it holds or asks for,
+with Approve, Deny and Revoke, and the channels it is in; Costs shows this
+month's actual model usage at API prices, per day, with the part counted
+against the AI allowance on a line under the total. The sidebar replaces the floating Work panel in these DMs.
+
+A 1:1 DM with an agent teammate (behind `enable-agent-teammates`) has the
+teammate's sidebar, toggled from the header's sidebar button (an island on
+touch): its face, role and status, then one pane at a time picked from
+**Tasks**, **Computer**, **Mail**, **Access** and **Costs**. On a wide desktop
+pane it docks at the right like the left sidebar, resized by dragging the
+divider; in a narrow pane it starts hidden, and the header's button opens it
+over the conversation without a scrim, a click beside it closing it; on touch
+it is a bottom sheet. Desktop remembers whether it is open in a wide pane,
+its width and which pane was last picked. Tasks lists the tasks assigned to the teammate and opens one
+in a split; Computer shows its screen live with Take over and Hand back (the
+screen split's own controls) and says so when the computer was deleted; Mail
+shows its address on top (while its mailbox, made when it is added, is still
+being set up: "Setting up <name>'s mailbox…", or when a setup attempt failed "Couldn't set up <name>'s mailbox" with the reason and when it is tried again) and lists its mail read-only; Access lists the passwords it holds or asks for,
+with Approve, Deny and Revoke, its account manager row (see Account manager
+requests), and the channels it is in; Costs shows this
+month's actual model usage at API prices, in total and per day. The sidebar replaces the floating Work panel in these DMs.
 
 A person's first top-level message in a new DM, group chat or named channel
 notifies its registered members as every later message does (an unread dot on
@@ -477,7 +524,16 @@ show whatever has arrived so far.
 An image attached to a channel message renders inline. So does a document
 attachment whose file is an image (PNG, JPG, GIF, WebP, SVG), the way agents
 post the images they make; its file chip stays below it for opening, renaming
-and sharing the document. Hovering an inline image, or focusing
+and sharing the document. A message's image documents share one gallery, like
+uploaded images; they carry no size, so each tile is a square (400px alone,
+200px among others), the image contained in it. The tile appears with the
+document's chip, before its file's URL arrives, and the message does not grow
+as the images load. An image document mentioned in a message's text gets a
+card below it with a fixed 448×256 preview (narrower in a narrow pane), the
+image contained in it; when the mention names an image file type, as agents'
+mentions do, a placeholder of the card (`Preparing preview`, not clickable)
+is there from the first frame until the preview confirms an image, and only a
+mention that doesn't say what it points at waits for the document's preview. Hovering an inline image, or focusing
 it with the keyboard, reveals a small toolbar at its top right with
 `Copy image` and `Download image`, the same two actions the lightbox offers;
 it fades out when the pointer leaves and stays up while an action runs. Copy writes the full-resolution image to the
@@ -533,6 +589,13 @@ in the DM (`<m-account-manager-request>{"id":"<grant>"}</...>`).
   Settings → Account Managers.
 - Messages the manager sends with the token show the managed account as sender,
   with a `from <agent>` line (`triggered_by`).
+- In a DM with an agent teammate there is no button and no card: the teammate
+  sidebar's Access pane has one **Account manager** row instead, read from
+  `GET /account-managers/with/{agent}` (the newest grant between the two):
+  "Doesn't manage your account" with **Ask** (confirming the access it
+  gives), **Withdraw** on the person's own request, **Approve** (confirmed)
+  and **Decline** on the agent's, and **Revoke** (confirmed) once approved or
+  active.
 
 ## Message composer
 
@@ -984,7 +1047,8 @@ above the picture,
 inside the message's `[data-message-mentioned-images]` element. The chip stays;
 clicking the card opens the image document in a split. The same image mentioned
 twice unfurls once, mentions of other document types, channels, and chats never
-unfurl, and inaccessible images show nothing. This applies to every channel
+unfurl, and an inaccessible image shows no card (a mention that names an
+image file type holds its card until the preview says so, then drops it). This applies to every channel
 message, not only bot replies, so a person sharing an image document by `@`
 mention sees the same card. The preview shows `Preparing preview` until storage
 has the bytes. Document mentions and preview cards load
@@ -1293,7 +1357,7 @@ in place until the result arrives.
 
 ## Chat navigation rail
 
-With no conversation open, the desktop **Select a conversation** pane shows the Chat `TutorialPill` (from `features/video-tutorials`) once that video is in its catalog; touch devices show no tutorials.
+With no conversation open, the desktop **Select a conversation** pane shows the Chat `TutorialPill` (from `features/video-tutorials`) once that video is in its catalog; touch devices show no tutorials. Enter on it plays or dismisses the tutorial instead of acting on the sidebar's highlighted row (a section heading toggles on Enter); any other button or link outside the sidebar's rows (the conversation header's **Call**, **Search conversations**, the create menu) also does what a click does, and the arrow keys bring the keyboard back into the sidebar (the list controller's `element` option).
 
 Following a channel mention or browser notification for the conversation already
 shown in Chat activates that workspace and jumps to the targeted message or reply.
@@ -1343,7 +1407,8 @@ independently of other workspaces. The rail starts at 256px on desktop and 403px
 on wide touch,
 docks above 720px, including in a new split. Narrow desktop panes show the
 rail at full width until a conversation opens, which then fills the pane with
-**Back** returning to the rail; Threads open the same way. Arrow keys and
+**Back** returning to the rail, as does pressing Chat on the app rail again;
+Threads open the same way. Arrow keys and
 `j`/`k` there only move along the rail; Enter opens the conversation. At 720px
 or narrower, touch shows the full-frame conversation list and
 full-screen navigation, with no sidebar, expand button, or reserved navigation
@@ -2246,6 +2311,12 @@ an agent picker and **Run**. See [Prompt blocks](documents.md#prompt-blocks).
 When Databases is enabled, type `/query` in a channel message or thread reply and choose **Query** to insert a live question. Ask with Enter or the Ask button, then accept the answer before sending the message. Enter in the question box belongs to the question and must not send the channel draft. Recipients can read the live answer subject to their database access. Database @ mentions in message composers remain compact; **Expand** turns one into an editable database card.
 
 ## Downloading channel videos
+
+A message video holds one box from its first frame: its stored shape, at most
+480px on its longer side but never under 160×80 (room for its controls), or
+480×270 (16:9) when the attachment carries no size, the video contained in it.
+The message does not change size as the video's metadata loads or when it
+plays inline.
 
 Video messages show **Download** over the player on hover or keyboard focus;
 the control stays visible on touch devices. There is no footer below the video.

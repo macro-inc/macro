@@ -17,7 +17,11 @@ import captchaGuidance from '../capabilities/captcha/guidance.md' with {
 import mailboxGuidance from '../capabilities/mailbox/guidance.md' with {
   type: 'text',
 };
+import mcpGuidance from '../capabilities/mcp/guidance.md' with { type: 'text' };
 import secretsGuidance from '../capabilities/secrets/guidance.md' with {
+  type: 'text',
+};
+import workLogGuidance from '../capabilities/work-log/guidance.md' with {
   type: 'text',
 };
 import baseWins from './charter/base-wins.md' with { type: 'text' };
@@ -48,6 +52,8 @@ const before = [
   captchaGuidance,
   secretsGuidance,
   mailboxGuidance,
+  mcpGuidance,
+  workLogGuidance,
   self,
   source,
   owner,

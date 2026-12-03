@@ -9,6 +9,8 @@ pub mod callbacks;
 /// Shapes the HTTP API sends and receives, and the connector key's string
 /// form.
 pub mod dto;
+/// The `/connectors` routes for an account the caller manages.
+pub mod managed;
 /// The agent tools that discover connectors and add servers.
 pub mod toolset;
 

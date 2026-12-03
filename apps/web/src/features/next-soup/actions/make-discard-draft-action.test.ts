@@ -88,6 +88,15 @@ describe('makeDiscardDraftAction', () => {
     dispose();
   });
 
+  it('leaves out a scheduled draft, which has to be unscheduled first', () => {
+    const { action, dispose } = createAction();
+
+    expect(
+      action.canExecute(email({ scheduledSendTime: '2026-12-04T14:00:00Z' }))
+    ).toBe(false);
+    dispose();
+  });
+
   it('holds the row in place before deleting the draft through the queue', async () => {
     const { action, dispose } = createAction();
     const order: string[] = [];

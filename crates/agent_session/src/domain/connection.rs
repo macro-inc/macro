@@ -26,6 +26,10 @@ use agent_client_protocol::schema::v1::{
     SessionId,
 };
 use agent_client_protocol::{JsonRpcMessage, RawJsonRpcMessage};
+use agent_runtime_protocol::domain::credential::{
+    PresentedCredential, SESSION_CREDENTIAL_CAPABILITY, SESSION_CREDENTIAL_METHOD,
+    SessionCredentialRequest, SessionCredentialResponse,
+};
 use agent_runtime_protocol::domain::ports::{
     Transport, TransportError, TransportReceiver, TransportSender,
 };
@@ -506,6 +510,82 @@ where
         Err(ListSessionsError::Runtime(
             "session/list did not end its pages".to_owned(),
         ))
+    }
+
+    /// The credential the agent this runtime runs for the ACP session
+    /// `session` was launched with, while that agent still runs.
+    ///
+    /// Asked only of a runtime whose `initialize` on this connection
+    /// advertised [`SESSION_CREDENTIAL_CAPABILITY`]. A connection that just
+    /// dialed is initialized by its own `session/list` once the runtime
+    /// reports ready, so this waits for that handshake; a connection whose
+    /// handshake nobody is running answers `Ok(None)` at once, as does any
+    /// other runtime, without a request. The caller owns the deadline. The
+    /// token is a live credential: it is never logged here, and the caller
+    /// must not record it either.
+    pub async fn session_credential(
+        &self,
+        session: &SessionId,
+    ) -> Result<Option<PresentedCredential>, ListSessionsError> {
+        self.initialized().await?;
+        if !self.advertises_session_credential() {
+            return Ok(None);
+        }
+        let params = serde_json::to_value(SessionCredentialRequest {
+            session_id: session.clone(),
+        })
+        .map_err(|error| ListSessionsError::Runtime(error.to_string()))?;
+        let (_, result) = self
+            .request(SESSION_CREDENTIAL_METHOD.to_owned(), params)
+            .await?;
+        let response = serde_json::from_value::<SessionCredentialResponse>(result)
+            .map_err(|_| ListSessionsError::Runtime("unreadable credential answer".to_owned()))?;
+        Ok(response.token)
+    }
+
+    /// Wait until this connection's handshake is no longer coming: finished,
+    /// or left for a session to run. It is coming while the runtime has not
+    /// reported ready (the connection's own `session/list` runs it then) and
+    /// while someone runs it.
+    async fn initialized(&self) -> Result<(), ListSessionsError> {
+        let mut handshake = self.handshake.subscribe();
+        let mut ready = self.runtime_ready.subscribe();
+        loop {
+            let coming = match &*handshake.borrow_and_update() {
+                HandshakeStatus::InFlight => true,
+                HandshakeStatus::Pending => !*ready.borrow_and_update(),
+                HandshakeStatus::ReadyWithContext { .. } => false,
+            };
+            if !coming {
+                return Ok(());
+            }
+            tokio::select! {
+                changed = handshake.changed() => changed.map_err(|_| ListSessionsError::Closed)?,
+                changed = ready.changed() => changed.map_err(|_| ListSessionsError::Closed)?,
+                () = self.closed.cancelled() => return Err(ListSessionsError::Closed),
+            }
+        }
+    }
+
+    /// Whether this connection's finished `initialize` advertised
+    /// [`SESSION_CREDENTIAL_CAPABILITY`].
+    fn advertises_session_credential(&self) -> bool {
+        let handshake = self.handshake.borrow();
+        let HandshakeStatus::ReadyWithContext { context, .. } = &*handshake else {
+            return false;
+        };
+        let ToServerMessage::Acp(AcpMessage(RawJsonRpcMessage::Response(Response::Result {
+            result,
+            ..
+        }))) = &context.response
+        else {
+            return false;
+        };
+        result
+            .pointer("/agentCapabilities/_meta")
+            .and_then(|meta| meta.get(SESSION_CREDENTIAL_CAPABILITY))
+            .and_then(serde_json::Value::as_bool)
+            .unwrap_or(false)
     }
 
     /// Send this connection's `initialize` and publish its answer to every

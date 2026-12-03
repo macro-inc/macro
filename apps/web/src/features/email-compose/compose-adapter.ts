@@ -8,6 +8,7 @@ import { toast } from '@core/component/Toast/Toast';
 import { ENABLE_EMAIL_SCHEDULED_SEND } from '@core/constant/featureFlags';
 import { PaywallKey, usePaywallState } from '@core/constant/PaywallState';
 import { useEmail, useUserContext, useUserId } from '@core/context/user';
+import { noteAppReviewMoment } from '@core/mobile/appReview';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { trackMention } from '@core/signal/mention';
 import { getDisplayName, tryMacroId } from '@core/user';
@@ -473,6 +474,7 @@ export function createEmailComposeContext(): EmailComposeContext {
               ]),
               inboxId: draft.senderLinkId,
               delivered: attempt?.status === 'SENT',
+              sendTime: attempt?.sendTime ?? undefined,
               message: {
                 to: contacts(draft.to),
                 cc: contacts(draft.cc),
@@ -503,7 +505,12 @@ export function createEmailComposeContext(): EmailComposeContext {
                 emailSendMatchesDraft(intent, draftId) &&
                 emailSendLocked(intent)
             )),
-      watchSend: watchEmailSendProgress,
+      watchSend: (sendAttemptId, changed) =>
+        watchEmailSendProgress(sendAttemptId, (progress) => {
+          changed(progress);
+          // Delivered, past its undo window: the user now sees "Email sent".
+          if (progress.state === 'sent') noteAppReviewMoment('email_sent');
+        }),
       watchSentThread,
       async sendMessage({ inboxId, ...input }) {
         if (

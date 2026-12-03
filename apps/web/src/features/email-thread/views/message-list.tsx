@@ -1,5 +1,13 @@
+import { useOptionalGlobalNotificationSource } from '@components/app/GlobalAppState';
+import { FloatRegions } from '@components/app/mobile/float-regions/float-region-state';
+import { useSplitPanel } from '@components/app/split-layout/layoutUtils';
 import { StaticMarkdownContext } from '@core/component/LexicalMarkdown/component/core/StaticMarkdown';
 import { fireAndForget } from '@core/util/fireAndForget';
+import { MessageReadVisibilityProvider } from '@notifications/components/MessageReadVisibility';
+import {
+  markNotificationsForEntityAsReadInBackground,
+  shownUnseenNotificationIds,
+} from '@notifications/notification-helpers';
 import { Key } from '@solid-primitives/keyed';
 import { cn, Layer } from '@ui';
 import { CollapseTransition } from '@ui/components/CollapseTransition';
@@ -7,16 +15,22 @@ import {
   createEffect,
   createMemo,
   createSelector,
+  createSignal,
   onCleanup,
   Show,
+  untrack,
 } from 'solid-js';
 import { EmailThreadTitle } from '../components/email-thread-title';
 import { useEmailThreadState } from '../context/email-thread-state-context';
 import { useEmailThreadViewContext } from '../context/email-thread-view-context';
+import { isUnreadMessage } from '../core/thread-window';
+import {
+  createArrivalReads,
+  useArrivalSeen,
+} from '../primitives/arrival-reads';
 import {
   fetchOlderMessages,
   isTruncatedMiddleMessage,
-  isUnreadMessage,
   listNeedsOlderPage,
   threadMessageIsExpanded,
   truncatedMiddleCount,
@@ -51,8 +65,44 @@ export function MessageList(props: MessageListProps) {
     (a, b) => !!a && !!b && a === b
   );
   const hiddenCount = createMemo(() =>
-    truncatedMiddleCount(context.messages.list().length)
+    truncatedMiddleCount(context.messages.openedLength())
   );
+  const splitPanel = useSplitPanel();
+  // On touch the split header floats over the top of the list, and the reply
+  // buttons over its bottom when nothing is in flow below it, as in a channel:
+  // mail under them is not on screen yet.
+  const readInsets = () =>
+    viewContext.thread.isTouch()
+      ? {
+          start: splitPanel?.contentOffsetTop() ?? 0,
+          end: props.underScrollsBottom ? FloatRegions.hostHeight() : 0,
+        }
+      : { start: 0, end: 0 };
+  const notificationSource = useOptionalGlobalNotificationSource();
+  const threadId = () => context.thread()?.db_id;
+  const arrivalReads = createArrivalReads({
+    threadId,
+    arrivals: () =>
+      context.messages.list().slice(context.messages.openedLength()),
+    unseenNotificationIds: () => {
+      const id = threadId();
+      return notificationSource && id
+        ? shownUnseenNotificationIds(notificationSource, {
+            type: 'email_thread',
+            id,
+          })
+        : [];
+    },
+    markThreadSeen: () => context.markArrivalSeen(),
+    markNotificationsRead: async () => {
+      const id = threadId();
+      if (!notificationSource || !id) return;
+      await markNotificationsForEntityAsReadInBackground(notificationSource, {
+        type: 'email_thread',
+        id,
+      });
+    },
+  });
   createEffect(() => {
     const list = context.messagesListRef();
     if (!list) return;
@@ -141,142 +191,159 @@ export function MessageList(props: MessageListProps) {
           </div>
         )}
       </Show>
-      <Layer depth={1}>
-        <StaticMarkdownContext>
-          {/* Key by db_id so prepends and refetches keep per-row state. */}
-          <Key each={context.messages.list()} by="db_id">
-            {(message) => {
-              const chronologicalIndex = createMemo(() =>
-                context.messages
-                  .list()
-                  .findIndex((item) => item.db_id === message().db_id)
-              );
-              const normalizedIndex = createMemo(() => {
-                // The element at the 0th index isn't actually the first message
-                // if there is more data to load so we return -1 so that `isFirstMessage`
-                // evaluates to false. This fixes an issue with the "first" message' full
-                // html to show in `EmailMessageBody`
-                if (chronologicalIndex() === 0 && context.query.hasMore()) {
-                  return -1;
-                }
-
-                return chronologicalIndex();
-              });
-
-              const isLastMessage = createMemo(() => {
-                return (
-                  chronologicalIndex() ===
-                  (context.messages.list().length ?? 0) - 1
+      <MessageReadVisibilityProvider
+        root={context.messagesListRef}
+        insets={readInsets}
+      >
+        <Layer depth={1}>
+          <StaticMarkdownContext>
+            {/* Key by the card's identity so prepends, refetches and the
+              server's copy of a sent reply keep per-row state. */}
+            <Key
+              each={context.messages.list()}
+              by={(message) => context.messages.cardKey(message)}
+            >
+              {(message) => {
+                const chronologicalIndex = createMemo(() =>
+                  context.messages
+                    .list()
+                    .findIndex((item) => item.db_id === message().db_id)
                 );
-              });
-              const hideMiddle = createMemo(() => {
-                return (
-                  !props.showMiddleMessages &&
-                  isTruncatedMiddleMessage(
-                    chronologicalIndex(),
-                    context.messages.list().length
-                  )
-                );
-              });
+                const normalizedIndex = createMemo(() => {
+                  // The element at the 0th index isn't actually the first message
+                  // if there is more data to load so we return -1 so that `isFirstMessage`
+                  // evaluates to false. This fixes an issue with the "first" message' full
+                  // html to show in `EmailMessageBody`
+                  if (chronologicalIndex() === 0 && context.query.hasMore()) {
+                    return -1;
+                  }
 
-              // A message with an in-progress draft reply stays expanded so the
-              // draft (inline on desktop, a preview on touch) remains visible
-              // even after newer messages arrive.
-              const hasDraft = createMemo(() => {
-                const messageId = message().db_id;
-                if (!messageId) return false;
-                return !!context.drafts.getDraftForMessage(messageId);
-              });
-
-              const isExpanded = createMemo(() => {
-                const messageId = message().db_id;
-                if (!messageId) return false;
-                return threadMessageIsExpanded({
-                  chronologicalIndex: chronologicalIndex(),
-                  listLength: context.messages.list().length,
-                  expansionOverride:
-                    context.messages.expandedBodyIds[messageId],
-                  isUnread: isUnreadMessage(message()),
-                  hasDraft: hasDraft(),
+                  return chronologicalIndex();
                 });
-              });
 
-              return (
-                <>
-                  <CollapseTransition open={!hideMiddle()}>
-                    <div class="w-full shrink-0">
-                      <MessageContainer
-                        isFirstMessage={normalizedIndex() === 0}
-                        isLastMessage={isLastMessage()}
-                        isSelected={isSelectedSelector(
-                          message().db_id ?? undefined
-                        )}
-                        allowHover={props.allowRowHover}
-                        message={message()}
-                        isExpanded={isExpanded()}
-                        markdownDomRef={
-                          isLastMessage() ? props.markdownDomRef : undefined
-                        }
-                      />
-                    </div>
-                  </CollapseTransition>
-                  <Show
-                    when={
-                      chronologicalIndex() === 0 &&
-                      !props.showMiddleMessages &&
-                      hiddenCount() > 0
-                    }
-                  >
-                    <div class="shrink-0 w-full flex justify-center">
-                      <div class="macro-message-width macro-message-padding w-full">
-                        <div class="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2">
-                          <span
-                            aria-hidden="true"
-                            class="border-t border-edge-muted"
-                          />
-                          {/* Plain text, no chip: the same color as the
+                const isLastMessage = createMemo(() => {
+                  return (
+                    chronologicalIndex() ===
+                    (context.messages.list().length ?? 0) - 1
+                  );
+                });
+                const hideMiddle = createMemo(() => {
+                  return (
+                    !props.showMiddleMessages &&
+                    isTruncatedMiddleMessage(
+                      chronologicalIndex(),
+                      context.messages.openedLength()
+                    )
+                  );
+                });
+
+                // A message with an in-progress draft reply stays expanded so the
+                // draft (inline on desktop, a preview on touch) remains visible
+                // even after newer messages arrive.
+                const hasDraft = createMemo(() => {
+                  const messageId = message().db_id;
+                  if (!messageId) return false;
+                  return !!context.drafts.getDraftForMessage(messageId);
+                });
+
+                const isExpanded = createMemo(() => {
+                  const messageId = message().db_id;
+                  if (!messageId) return false;
+                  return threadMessageIsExpanded({
+                    shownExpanded: context.messages.shownExpanded(message()),
+                    expansionOverride:
+                      context.messages.expandedBodyIds[messageId],
+                    isUnread: isUnreadMessage(message()),
+                    hasDraft: hasDraft(),
+                  });
+                });
+
+                const [card, setCard] = createSignal<HTMLDivElement>();
+                useArrivalSeen(arrivalReads, {
+                  id: () => message().db_id,
+                  element: card,
+                  arrived: () =>
+                    chronologicalIndex() >= context.messages.openedLength(),
+                  cameUnread: untrack(() => message().is_read === false),
+                });
+
+                return (
+                  <>
+                    <CollapseTransition open={!hideMiddle()}>
+                      <div ref={setCard} class="w-full shrink-0">
+                        <MessageContainer
+                          isFirstMessage={normalizedIndex() === 0}
+                          isLastMessage={isLastMessage()}
+                          isSelected={isSelectedSelector(
+                            message().db_id ?? undefined
+                          )}
+                          allowHover={props.allowRowHover}
+                          message={message()}
+                          isExpanded={isExpanded()}
+                          markdownDomRef={
+                            isLastMessage() ? props.markdownDomRef : undefined
+                          }
+                        />
+                      </div>
+                    </CollapseTransition>
+                    <Show
+                      when={
+                        chronologicalIndex() === 0 &&
+                        !props.showMiddleMessages &&
+                        hiddenCount() > 0
+                      }
+                    >
+                      <div class="shrink-0 w-full flex justify-center">
+                        <div class="macro-message-width macro-message-padding w-full">
+                          <div class="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2">
+                            <span
+                              aria-hidden="true"
+                              class="border-t border-edge-muted"
+                            />
+                            {/* Plain text, no chip: the same color as the
                               collapsed previews around it, faded until
                               hovered or focused. */}
-                          <button
-                            type="button"
-                            class={cn(
-                              'shrink-0 px-2 py-1 text-sm text-ink-extra-muted/60 outline-none transition-colors not-touch:hover:text-ink-extra-muted focus-visible:text-ink-muted',
-                              props.hiddenChipFocused && 'text-ink-muted'
-                            )}
-                            data-hidden-messages
-                            onPointerEnter={() =>
-                              context.messages.setHovered({
-                                kind: 'hidden-chip',
-                              })
-                            }
-                            onPointerLeave={() => {
-                              if (
-                                context.messages.hovered()?.kind ===
-                                'hidden-chip'
-                              ) {
-                                context.messages.setHovered(undefined);
+                            <button
+                              type="button"
+                              class={cn(
+                                'shrink-0 px-2 py-1 text-sm text-ink-extra-muted/60 outline-none transition-colors not-touch:hover:text-ink-extra-muted focus-visible:text-ink-muted',
+                                props.hiddenChipFocused && 'text-ink-muted'
+                              )}
+                              data-hidden-messages
+                              onPointerEnter={() =>
+                                context.messages.setHovered({
+                                  kind: 'hidden-chip',
+                                })
                               }
-                            }}
-                            onFocus={() => props.onHiddenChipFocus()}
-                            onClick={() => props.onOpenMiddle()}
-                          >
-                            Show {hiddenCount()} hidden{' '}
-                            {hiddenCount() === 1 ? 'message' : 'messages'}
-                          </button>
-                          <span
-                            aria-hidden="true"
-                            class="border-t border-edge-muted"
-                          />
+                              onPointerLeave={() => {
+                                if (
+                                  context.messages.hovered()?.kind ===
+                                  'hidden-chip'
+                                ) {
+                                  context.messages.setHovered(undefined);
+                                }
+                              }}
+                              onFocus={() => props.onHiddenChipFocus()}
+                              onClick={() => props.onOpenMiddle()}
+                            >
+                              Show {hiddenCount()} hidden{' '}
+                              {hiddenCount() === 1 ? 'message' : 'messages'}
+                            </button>
+                            <span
+                              aria-hidden="true"
+                              class="border-t border-edge-muted"
+                            />
+                          </div>
                         </div>
                       </div>
-                    </div>
-                  </Show>
-                </>
-              );
-            }}
-          </Key>
-        </StaticMarkdownContext>
-      </Layer>
+                    </Show>
+                  </>
+                );
+              }}
+            </Key>
+          </StaticMarkdownContext>
+        </Layer>
+      </MessageReadVisibilityProvider>
     </div>
   );
 }

@@ -30,6 +30,7 @@ interface ImportMetaEnv {
   readonly VITE_ENABLE_AGENT_NOTIFICATIONS?: string;
   readonly VITE_ENABLE_ROUTINE_SHARING?: string;
   readonly VITE_ENABLE_EVENT_ROUTINES?: string;
+  readonly VITE_ENABLE_DRIVE_REDESIGN?: string;
   readonly VITE_ENABLE_ROUTINE_STARTER_TEMPLATES?: string;
   readonly VITE_ENABLE_ROUTINE_CODE_STEPS?: string;
   readonly VITE_ENABLE_ROUTINE_BACKGROUND_DRAFTS?: string;
@@ -45,6 +46,7 @@ interface ImportMetaEnv {
   readonly VITE_ENABLE_WHATSAPP_LINKED?: string;
   readonly VITE_ENABLE_CLICKUP_IMPORT?: string;
   readonly VITE_ENABLE_ASANA_IMPORT?: string;
+  readonly VITE_ENABLE_IOS_APP_REVIEW_PROMPT?: string;
 }
 
 interface ImportMeta {

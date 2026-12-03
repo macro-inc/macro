@@ -27,7 +27,8 @@ import {
   createCacheSessionExchange,
   sessionSubscriptionExchange,
 } from '@graphql-cache/exchange/session-exchange';
-import { CacheNavigationError } from '@graphql-cache/host/navigation-error';
+import { CacheHostDisposedError } from '@graphql-cache/host/errors';
+import { isCacheNavigationCancellation } from '@graphql-cache/host/navigation-error';
 import { createRetirableCacheHost } from '@graphql-cache/host/retirable-host';
 import { NativeCacheUpgradeRequiredError } from '@graphql-cache/host/tauri-host';
 import type { CacheHost } from '@graphql-cache/host/types';
@@ -45,7 +46,6 @@ import {
   registerCacheHost,
 } from '@graphql-cache/lifecycle';
 import {
-  isAdmittedEnqueueUncertainError,
   isCacheOutageError,
   isCacheSupersededError,
   isOwnerLockUnavailableError,
@@ -72,7 +72,7 @@ import {
 import { batch, createSignal, untrack } from 'solid-js';
 import { delegateChannelNotificationRefresh } from '../../queries/channel/notification-refresh';
 import { soupOptimisticResolvers } from '../../queries/optimistic-resolvers';
-import { resolveCrmExternalWriteTypes } from '../../queries/soup/graphql/external-write-scope';
+import { resolveSoupExternalWriteTypes } from '../../queries/soup/graphql/external-write-scope';
 import { forgetSoupNetworkAnswers } from '../../queries/soup/graphql/network-freshness';
 import {
   cacheResponseErrorCode,
@@ -97,6 +97,10 @@ import {
   createEmailMailboxEffectsExchange,
   emailMailboxEffectsExchange,
 } from './email-mailbox-effects-exchange';
+import {
+  createEmailRestoreDeletionExchange,
+  emailTrashRereadLeftToRestore,
+} from './email-restore-deletions';
 import type {
   ChannelListItemFieldsFragment,
   GroupSoupQuery,
@@ -937,14 +941,11 @@ export function getGraphqlSoupClient(): Client {
       operationKind?: Operation['kind']
     ) => {
       try {
-        // Navigation cancels outstanding work. Admitted enqueues retain their
-        // uncertainty code to prevent unsafe retries, but preserve navigation
-        // as their cause. Only that expected cancellation is quiet; uncertain
-        // transport failures and unexpected disposal must still report.
+        // Navigation cancels outstanding work. Only that expected
+        // cancellation is quiet; uncertain transport failures and unexpected
+        // disposal must still report.
         if (
-          error instanceof CacheNavigationError ||
-          (isAdmittedEnqueueUncertainError(error) &&
-            error.cause instanceof CacheNavigationError) ||
+          isCacheNavigationCancellation(error) ||
           isOwnerLockUnavailableError(error)
         )
           return;
@@ -983,13 +984,23 @@ export function getGraphqlSoupClient(): Client {
     const lifetime = new AbortController();
     /** Whether the host still served this page's client once they could start. */
     const startSubscriptions = async (target: CacheHost): Promise<boolean> => {
-      await initializeCrmCacheOwner();
-      if (
-        !cachedClient ||
-        cachedCacheHost !== target ||
-        isCacheHostGone(target)
-      )
-        return false;
+      const retired = () =>
+        !cachedClient || cachedCacheHost !== target || isCacheHostGone(target);
+      try {
+        await initializeCrmCacheOwner();
+      } catch (error) {
+        // Signing out, or a page leaving, retires the host while its owner
+        // read is pending, and that read rejects: nothing is left to start.
+        // The same rejection from a host that still serves is a failure.
+        if (
+          retired() &&
+          (error instanceof CacheHostDisposedError ||
+            isCacheNavigationCancellation(error))
+        )
+          return false;
+        throw error;
+      }
+      if (retired()) return false;
       subscriptionsLifecycle.replace(cachedClient, target);
       return !target.disabled;
     };
@@ -1191,8 +1202,10 @@ export function getGraphqlSoupClient(): Client {
             mutationQueueTelemetry,
             // Undefined where the browser has no Web Locks.
             mutationQueueLocks: navigator.locks,
-            delegateRevalidation: delegateChannelNotificationRefresh,
-            externalWriteTypes: resolveCrmExternalWriteTypes,
+            delegateRevalidation: (client, query, trace, mutation) =>
+              emailTrashRereadLeftToRestore(mutation) ||
+              delegateChannelNotificationRefresh(client, query, trace),
+            externalWriteTypes: resolveSoupExternalWriteTypes,
             isUncachedSubscription: isActivityUpdatesSubscription,
             onUpdatesMissed: (refetch) => {
               refetchQueries = refetch;
@@ -1201,6 +1214,7 @@ export function getGraphqlSoupClient(): Client {
               };
             },
           }),
+          createEmailRestoreDeletionExchange(),
           ...(native ? [] : [channelListWitnessExchange]),
           notificationReceiptExchange(
             gatedNotificationPatches(cachedWebsocket.notificationGate)

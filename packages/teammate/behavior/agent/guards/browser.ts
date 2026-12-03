@@ -36,8 +36,8 @@ const inScripts: readonly RegExp[] = [
   /\bbrowser\s*\.\s*(attach|withTab|config\s*\.\s*endpoint)\b/,
   // A destructuring of them: `{ attach } = context.browser`, over lines too.
   /\{[^{};]*\b(attach|withTab)\b[^{};]*\}\s*=\s*\w+\s*\.\s*browser\b/,
-  // The CAPTCHA solver's page, which is its own while it holds the browser.
-  /\bcaptcha\s*\.\s*withPage\b/,
+  // The CAPTCHA solver's tabs, which are its own while it holds the browser.
+  /\bcaptcha\s*\.\s*(withTab|currentTab)\b/,
   /\bbrowserEndpoint\b/,
   /@macro-inc\/muppet\/utilities\/browser\b/,
 ];

@@ -1,6 +1,6 @@
 import './recording-layout.css';
 import { AskMacroButton } from '@app/features/chat/ChatWithAgentButton';
-import { t } from '@app/lib/i18n';
+import { formatLocale, t } from '@app/lib/i18n';
 import { usePending } from '@app/observability/flow';
 import { useCallContextOptional } from '@channel/Call/CallContext';
 import { CallDiscussionHistory } from '@channel/Call/chat/CallChatHistory';
@@ -370,6 +370,14 @@ export function CallRecordingBody(props: {
                                 transcriptPanel() ? undefined : scrollRef()
                               }
                               follow={transcriptFollow}
+                              emptyText={
+                                record().recordingEnabled
+                                  ? undefined
+                                  : t('calls.detailNotRecorded')
+                              }
+                              endText={recordingStoppedText(
+                                record().recordingStoppedAt
+                              )}
                             >
                               <CallTranscript.ScrollArea>
                                 <Show when={transcriptPanel()}>
@@ -419,4 +427,13 @@ export function CallRecordingBody(props: {
       }}
     />
   );
+}
+
+/** Where a recording its owner stopped partway ends, in the reader's time. */
+function recordingStoppedText(stoppedAt: string | null | undefined) {
+  if (!stoppedAt) return undefined;
+  const time = new Intl.DateTimeFormat(formatLocale(), {
+    timeStyle: 'short',
+  }).format(new Date(stoppedAt));
+  return t('calls.detailRecordingStopped', { time });
 }

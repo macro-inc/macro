@@ -11,10 +11,9 @@ use macro_authorization::{INTERNAL_API_KEY_HEADER, LEGACY_DSS_INTERNAL_API_KEY_H
 
 /// The FusionAuth session associated with an authorized request, when present.
 ///
-/// A token that doesn't verify (expired, malformed) reads as no FusionAuth
-/// session. Handlers that need a valid credential take the primary
-/// authorization extractor before this one, so it rejects them first;
-/// logout takes none.
+/// This extractor must follow the primary authorization extractor in handler
+/// arguments. Authorization rejects invalid credentials before session decoding
+/// errors are treated as an absent FusionAuth session here.
 pub(crate) struct JwtSessionContext(pub(crate) Option<JwtContext>);
 
 impl<S> FromRequestParts<S> for JwtSessionContext
