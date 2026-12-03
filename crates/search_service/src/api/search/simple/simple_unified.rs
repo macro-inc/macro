@@ -884,6 +884,7 @@ async fn search_unified_sources(
                 names_senders,
                 from_me: _,
                 mut left_out,
+                mail_from,
             },
         include_crm,
         from_me,
@@ -1048,7 +1049,8 @@ async fn search_unified_sources(
                     &user_id,
                     &email_filters,
                     should_include_emails,
-                    from_me
+                    from_me,
+                    &mail_from,
                 ),
                 project_filters.filter_to_search_args(
                     ctx,

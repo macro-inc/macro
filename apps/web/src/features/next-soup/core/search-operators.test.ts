@@ -119,8 +119,23 @@ describe('readSearchOperators', () => {
     expect(searchOperatorIndexes(sender)).toEqual(['channels', 'calls']);
     expect(
       searchOperatorIndexes(read('from:me OR from:bo@example.com launch')),
-      'mail meets one sender, not either of two'
+      'mail from either of two senders by address'
+    ).toEqual(['email', 'channels', 'calls', 'calendar']);
+    expect(
+      searchOperatorIndexes(read('from:ana OR from:me launch')),
+      'mail meets a name by its text, one sender each'
     ).toEqual(['channels', 'calls', 'calendar']);
+    const eitherMail = read('type:email from:bo@example.com OR from:me launch');
+    expect(eitherMail.groups.map((group) => group.name)).toEqual([
+      'type',
+      'from',
+    ]);
+    expect(eitherMail.terms).toEqual(['launch']);
+    expect(searchOperatorIndexes(eitherMail)).toEqual(['email']);
+    expect(
+      read('type:email from:ana OR from:me launch').terms,
+      'Mail’s operators read each sender'
+    ).toEqual(['from:ana', 'OR', 'from:me', 'launch']);
     expect(
       read('from:ana launch').terms,
       'a name names the people it names'
