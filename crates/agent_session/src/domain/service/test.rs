@@ -896,6 +896,14 @@ impl AgentSessionRepo for BlockingPromptLogs {
         self.repo.set_egress_token_hash(id, hash).await
     }
 
+    async fn egress_token_hash(&self, id: AgentSessionId) -> Result<Option<String>> {
+        self.repo.egress_token_hash(id).await
+    }
+
+    async fn set_runtime_credential_stale(&self, id: AgentSessionId, stale: bool) -> Result<bool> {
+        self.repo.set_runtime_credential_stale(id, stale).await
+    }
+
     async fn set_turn_prompter(
         &self,
         id: AgentSessionId,

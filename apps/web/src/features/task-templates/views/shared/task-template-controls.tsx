@@ -144,9 +144,11 @@ export function useTaskTemplateControls(props: {
         props.composer.templateSelection().kind !== 'none'),
   });
   const templates = createMemo(() =>
-    (query.isSuccess ? query.data : []).map((template) =>
-      taskTemplateForComposer(template, props.composer.templateProperties())
-    )
+    props.composer.definitionsReady()
+      ? (query.isSuccess ? query.data : []).map((template) =>
+          taskTemplateForComposer(template, props.composer.templateProperties())
+        )
+      : []
   );
   const items = createMemo(controls.items);
   const pickerProps = () => ({

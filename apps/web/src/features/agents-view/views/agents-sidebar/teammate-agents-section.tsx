@@ -47,9 +47,9 @@ import {
   type TeammateDm,
   type TeammatePresence,
   type TeammateRow,
+  teammateFaceDimmed,
   teammateListState,
   teammateRows,
-  teammateUnavailable,
 } from '../../core/teammate-agents';
 
 function presenceLabel(presence: TeammatePresence): string {
@@ -132,7 +132,7 @@ function TeammateAgentRow(props: {
   /** Owners and admins: asks before removing the teammate. */
   onRemove?: () => void;
 }) {
-  const unavailable = () => teammateUnavailable(props.row.presence);
+  const dimmed = () => teammateFaceDimmed(props.row.presence);
   return (
     <ViewSidebar.Item
       as="div"
@@ -156,7 +156,7 @@ function TeammateAgentRow(props: {
         <span
           class={cn(
             'block size-full overflow-hidden rounded-full',
-            unavailable() && 'opacity-40 grayscale'
+            dimmed() && 'opacity-40 grayscale'
           )}
         >
           <UserIcon

@@ -22,6 +22,7 @@ import { ProjectTemplateControls } from '../../project-templates/views/project-t
 import { TemplateDatePair } from '../../templates/components/template-date-pair';
 import { TemplateDatePill } from '../../templates/components/template-date-pill';
 import { TemplateNameStrip } from '../../templates/components/template-name-strip';
+import { TemplateOwnershipToggle } from '../../templates/components/template-ownership-toggle';
 import { TemplateDeleteAction } from '../../templates/template-delete-action';
 import { ProjectDescriptionComposer } from '../components/project-description-composer';
 import { useProjectsContext } from '../context/projects-context';
@@ -230,11 +231,8 @@ export function CreateProject(props: {
                 <TemplateNameStrip
                   mode={() => editor().mode}
                   name={editor().name}
-                  teamId={editor().teamId}
-                  team={editor().team}
                   saving={editor().saving}
                   onNameChange={editor().setName}
-                  onTeamIdChange={editor().setTeamId}
                   labels={{
                     name: t('create.projectTemplateName'),
                     placeholder: t('create.projectTemplateName'),
@@ -399,7 +397,17 @@ export function CreateProject(props: {
           </p>
         </Show>
         <EntityComposer.Footer class="items-center flex-wrap">
-          <SharingToggle />
+          <Show when={props.templateEditor} fallback={<SharingToggle />}>
+            {(editor) => (
+              <TemplateOwnershipToggle
+                mode={editor().mode}
+                team={editor().team}
+                teamId={editor().teamId}
+                saving={pending}
+                onChange={editor().setTeamId}
+              />
+            )}
+          </Show>
           <div class="ml-auto flex shrink-0 items-center gap-2">
             <Show when={props.templateEditor}>
               <Button

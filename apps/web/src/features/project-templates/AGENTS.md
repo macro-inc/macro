@@ -20,8 +20,9 @@ Initiative template selection, isolated authoring sessions, and ordered starter-
 - Keep service calls in query adapters and permission policy in the backend.
 - Gate every entry point and query with `enable-project-templates`.
 - Load the complete writable property catalog only from a template picker, editor, or capture action; project collection and identity mounts must not trigger it.
-- Keep template visibility separate from the created project's sharing choice.
+- Set new-template visibility with the footer ownership switch, lock existing ownership, and preserve the created project's sharing choice.
 - Open the picker before fetching its first page; fetch subsequent 100-item pages near the scroll end or through Show more, retaining the backend `after` cursor. Search covers loaded pages only.
+- Gate pending template page reads before projecting data; disable loaded choices until definitions are ready while the trigger and parent composer remain mounted.
 - Preserve the parent project draft when entering or cancelling template editing.
 - Use the shared dirty-dismissal guard and shared header Delete action; keep Cancel/Save together in the footer without wrapping.
 - Check a selected template missing from loaded pages by ID before detaching it; never treat an incomplete page set as proof of deletion.

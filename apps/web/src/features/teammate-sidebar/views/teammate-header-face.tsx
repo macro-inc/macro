@@ -42,6 +42,7 @@ function EditableFace(props: { agent: TeamAgent; children: JSX.Element }) {
           <TeammateFaceDialog
             open={editing.faceOpen()}
             pictureUrl={editing.pictureUrl()}
+            portrait={editing.portrait()}
             initial={agentInitial(props.agent.name)}
             onClose={editing.closeFace}
             onSave={editing.saveFace}

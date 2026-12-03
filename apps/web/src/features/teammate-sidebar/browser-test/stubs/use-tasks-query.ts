@@ -94,9 +94,16 @@ const ROWS: TasksDataSourceItem[] = EMPTY
       })),
     ]);
 
+/** How often the pane read its list again, for the tests. */
+let refreshes = 0;
+Object.assign(window, { taskRefreshes: () => refreshes });
+
 export function useTasksDataSource(): TasksDataSource {
   return {
     ...createStaticListDataSource(() => ROWS),
+    refresh: async () => {
+      refreshes += 1;
+    },
     loadMoreGroup: async () => {},
     sortsSearchResults: true,
   };
