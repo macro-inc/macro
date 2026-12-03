@@ -847,7 +847,7 @@ read offers Try again, one whose link names no booking says it isn't valid
 without Try again, and a cancellation whose answer was lost reads
 Cancelling your booking until the booking reads cancelled, then drops the
 private-link line. A German browser books in German, dates and times
-included, and a browser in a language Macro doesn't offer books in English.
+included, and reads a day whose times failed in German, and a browser in a language Macro doesn't offer books in English.
 `SCHEDULING_SCREENSHOT_DIR` saves
 its screenshots. On gab-dev run it under `tests/view-parity/isolated-network.sh ""`:
 `bunx playwright test --config src/features/scheduling/browser-test/playwright.config.ts`.

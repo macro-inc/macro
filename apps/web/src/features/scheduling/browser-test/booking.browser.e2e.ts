@@ -413,6 +413,25 @@ test.describe('a German browser', () => {
     ).toBeVisible();
     await capture(page, 'receipt-german');
   });
+
+  test('a day whose times could not be loaded says so in German', async ({
+    page,
+  }) => {
+    await page.goto(fixture);
+    await page.getByRole('button', { name: 'Fail loading times' }).click();
+    await page.getByRole('button', { name: 'Public booking page' }).click();
+    await page
+      .getByRole('button', { name: /30 minute meeting/ })
+      .first()
+      .click();
+    await page.getByRole('button', { name: 'Nächster Monat' }).click();
+    await page.getByRole('button', { name: /, 15\. \S+ \d{4}$/ }).click();
+    await expect(page.getByRole('alert')).toHaveText(
+      'Verfügbarkeit konnte nicht geladen werden. Versuchen Sie es erneut oder kontaktieren Sie den Gastgeber.'
+    );
+    await page.getByRole('button', { name: 'Erneut versuchen' }).click();
+    await expect(page.getByRole('button', { name: /^14:00$/ })).toBeVisible();
+  });
 });
 
 test.describe('a browser in a language Macro does not offer', () => {
