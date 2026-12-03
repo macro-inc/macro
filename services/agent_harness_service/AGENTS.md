@@ -383,7 +383,9 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   the status pass skips it. The
   `ClaudeStatus` pass (every 60 s) refreshes every awake computer under the
   same lock (a sign-in nobody finished ends there once it is ten minutes old), and `sign_in_ahead.rs` refreshes on connect and then starts a
-  sign-in when setup is unfinished or the credential expired. Spans:
+  sign-in when setup is unfinished or the credential expired, never on an
+  agent teammate's computer (which runs on Macro's model access; `claude.rs`
+  refuses it too). Spans:
   `computer.harnessd.command`/`.refresh`/`.refresh_all`.
 - `src/computers/screen.rs` + `src/computers/screen/`: agent screens over
   VNC (domain in `crates/computer_screen`). `POST

@@ -78,6 +78,7 @@ Per-function docs reach the model only on demand, through
 | Brain migrations available | `migrationsAvailable` (raised at boot and by the daily `migrations-check` schedule, only when one is due) | `availablePrompt` (`available.md`, one `item.md` per pending migration marked `ask-now.md`, `asked.md` or `decide-yourself.md`): ask the owner with its owner message (once a week at most), don't re-ask, or decide yourself; stage and adapt `main.ts`, apply or decline, never edit the manifest | `capabilities/migrations/prompt.ts`, `capabilities/migrations/pending.ts`, `events/handlers/migrations.ts` | 300 + 80 per migration |
 | Diagnosis of a failure | `capabilityFailures` | `diagnosis.md`: what failed (our words for its class), its trace, and what to do (fix and land your own code; otherwise a note; never patch the package). $0.50, 8 turns | `capabilities/telemetry/diagnosis.ts:103`, called `events/handlers/diagnose.ts:162` | 90 |
 | Listener message, stop or daily limit | `listeners` | `listener-wake.md` (masked summary in `<untrusted_message>`), `listener-stopped.md`, `listener-capped.md` | `capabilities/credentials/listeners.ts`, `events/handlers/credentials.ts` | 50 + summary (≤1,000 chars) |
+| Mail arrived in its own mailbox | `mail` | `arrivedWake` (message id and risk only, never content) | `capabilities/mailbox/arrived.md`, `events/handlers/mailbox.ts` | 120 |
 
 Note: a chat wake's event payload is the conversation itself, so the
 messages appear twice in the user message: once in "Messages to consider"

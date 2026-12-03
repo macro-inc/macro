@@ -97,7 +97,6 @@ import {
   type TeamAgentMenuProps,
   type TeamMemberMenuProps,
 } from './views/shared/team-member-menu';
-import { TeamAgentClaude } from './views/team-agent-claude';
 import { TeamAgentMenu, TeamMemberMenu } from './views/team-member-menu';
 
 /**
@@ -715,11 +714,6 @@ export function TeamMembers(props: { team: TeamSummary }) {
                           : undefined
                       }
                       retrying={retryAgent.pending()}
-                      claude={
-                        isAdminOrOwner() ? (
-                          <TeamAgentClaude agent={agent} />
-                        ) : undefined
-                      }
                     />
                   )}
                 </For>
