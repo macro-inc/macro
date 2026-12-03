@@ -53,7 +53,6 @@ import { isMobile } from '@core/mobile/isMobile';
 import { fireAndForget } from '@core/util/fireAndForget';
 import type { DateSelectArg } from '@fullcalendar/core';
 import type { DateClickArg } from '@fullcalendar/interaction';
-import { parseISO } from 'date-fns';
 import { useVisibleCalendarsQuery } from '@queries/calendar/calendars';
 import {
   onCalendarEventCreated,
@@ -65,6 +64,7 @@ import {
 } from '@queries/calendar/mutations';
 import { createCalendarOccurrenceQueryRange } from '@queries/calendar/occurrences';
 import { Button } from '@ui';
+import { parseISO } from 'date-fns';
 import {
   type Accessor,
   createDeferred,

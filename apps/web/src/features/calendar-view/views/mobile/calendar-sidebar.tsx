@@ -7,9 +7,9 @@ import { CalendarColorPicker } from '@app/features/calendar/components/calendar-
 import { CalendarSourceLabel } from '@app/features/calendar/components/SourceControls';
 import { useCalendarNavigation } from '@app/features/calendar/context/calendar-navigation-context';
 import { useSetCalendarColor } from '@app/features/calendar/hooks/use-calendar-color';
+import { useCalendarTasksFlag } from '@app/features/calendar/hooks/use-calendar-ui-flag';
 import { useConnectCalendar } from '@app/features/calendar/hooks/use-connect-calendar';
 import { useHasTeammates } from '@app/features/calendar/hooks/use-team-ooo';
-import { useCalendarTasksFlag } from '@app/features/calendar/hooks/use-calendar-ui-flag';
 import { TEAM_OOO_SOURCE_ID } from '@app/features/calendar/types';
 import { calendarPeriodLabel } from '@app/features/calendar/utils/calendar-label';
 import { groupCalendarSourcesByAccount } from '@app/features/calendar/utils/calendar-source-groups';
