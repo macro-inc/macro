@@ -270,6 +270,27 @@ fn decode(
 // `list` and `matching` spell their row cap (500) as a literal, which sqlx
 // needs; keep it the vault's list and match limits.
 const _: () = assert!(password_import::vault::MAX_LIST_ITEMS == 500);
+
+/// How much a search must resemble an item's name and URL to find it without
+/// being part of them: pg_trgm's `word_similarity` (the `<%` operator, which
+/// the team's trigram index serves), so a typo ("gogle") or a longer search
+/// around a name ("google acct") finds "Google". Searches read names and URLs
+/// only, never values.
+const RESEMBLANCE: &str = "0.5";
+
+/// Set `<%`'s threshold for this transaction's searches.
+pub(crate) async fn resemblance_threshold(
+    transaction: &mut Transaction<'static, Postgres>,
+) -> Result<(), Error> {
+    sqlx::query_scalar!(
+        "SELECT set_config('pg_trgm.word_similarity_threshold', $1, true)",
+        RESEMBLANCE
+    )
+    .fetch_one(&mut **transaction)
+    .await
+    .map_err(database_error)?;
+    Ok(())
+}
 const _: () = assert!(password_import::vault::MAX_IMPORT_MATCH_NAMES == 500);
 
 #[async_trait]
@@ -705,20 +726,44 @@ impl Repository for PgRepository {
                 .replace('%', "\\%")
                 .replace('_', "\\_")
         );
-        let rows=sqlx::query!(r#"SELECT metadata,user_id,grants,deleting,revision,totp_key_id,credential_use FROM password_item_entities WHERE team_id=$1 AND deleted_at IS NULL AND NOT deleting AND EXISTS(SELECT 1 FROM team_user membership JOIN "User" profile ON profile.id=membership.user_id WHERE membership.team_id=$1 AND membership.user_id=$3 AND NOT profile."isAgent") AND (user_id=$3 OR grants @> $4 OR grants @> $5 OR EXISTS(SELECT 1 FROM team_user WHERE team_id=$1 AND user_id=$3 AND team_role IN ('owner','admin'))) AND (lower(metadata->>'name') || ' ' || lower(COALESCE(metadata->>'url',''))) LIKE lower($2) ESCAPE '\' ORDER BY id DESC LIMIT 500"#,team.0,pattern,actor.user_id.as_ref(),user_grant,team_grant).fetch_all(&mut *transaction).await.map_err(database_error)?;
+        let search = search.trim().to_lowercase();
+        let rows = if search.is_empty() {
+            // Everything visible, newest first: the primary key's order.
+            sqlx::query!(r#"SELECT metadata,user_id,grants,deleting,revision,totp_key_id,credential_use FROM password_item_entities WHERE team_id=$1 AND deleted_at IS NULL AND NOT deleting AND EXISTS(SELECT 1 FROM team_user membership JOIN "User" profile ON profile.id=membership.user_id WHERE membership.team_id=$1 AND membership.user_id=$2 AND NOT profile."isAgent") AND (user_id=$2 OR grants @> $3 OR grants @> $4 OR EXISTS(SELECT 1 FROM team_user WHERE team_id=$1 AND user_id=$2 AND team_role IN ('owner','admin'))) ORDER BY id DESC LIMIT 500"#,team.0,actor.user_id.as_ref(),user_grant,team_grant)
+                .fetch_all(&mut *transaction)
+                .await
+                .map_err(database_error)?
+                .into_iter()
+                .map(|row| (row.metadata, row.user_id, row.grants, row.deleting, row.revision, row.totp_key_id, row.credential_use))
+                .collect::<Vec<_>>()
+        } else {
+            resemblance_threshold(&mut transaction).await?;
+            // Through the team's trigram index on name and URL: those that
+            // contain the search first, then those it resembles (a typo, or
+            // a longer search around a name), then newest. Never values.
+            sqlx::query!(r#"SELECT metadata,user_id,grants,deleting,revision,totp_key_id,credential_use FROM password_item_entities WHERE team_id=$1 AND deleted_at IS NULL AND NOT deleting AND EXISTS(SELECT 1 FROM team_user membership JOIN "User" profile ON profile.id=membership.user_id WHERE membership.team_id=$1 AND membership.user_id=$3 AND NOT profile."isAgent") AND (user_id=$3 OR grants @> $4 OR grants @> $5 OR EXISTS(SELECT 1 FROM team_user WHERE team_id=$1 AND user_id=$3 AND team_role IN ('owner','admin'))) AND ((lower(metadata->>'name') || ' ' || lower(COALESCE(metadata->>'url',''))) LIKE lower($2) ESCAPE '\' OR $6 <% (lower(metadata->>'name') || ' ' || lower(COALESCE(metadata->>'url','')))) ORDER BY (lower(metadata->>'name') || ' ' || lower(COALESCE(metadata->>'url',''))) LIKE lower($2) ESCAPE '\' DESC, word_similarity($6, lower(metadata->>'name') || ' ' || lower(COALESCE(metadata->>'url',''))) DESC, similarity($6, lower(metadata->>'name') || ' ' || lower(COALESCE(metadata->>'url',''))) DESC, id DESC LIMIT 500"#,team.0,pattern,actor.user_id.as_ref(),user_grant,team_grant,search)
+                .fetch_all(&mut *transaction)
+                .await
+                .map_err(database_error)?
+                .into_iter()
+                .map(|row| (row.metadata, row.user_id, row.grants, row.deleting, row.revision, row.totp_key_id, row.credential_use))
+                .collect::<Vec<_>>()
+        };
         transaction.commit().await.map_err(database_error)?;
         rows.into_iter()
-            .map(|row| {
-                decode(
-                    row.metadata,
-                    row.user_id,
-                    row.grants,
-                    row.deleting,
-                    row.revision,
-                    row.totp_key_id,
-                    row.credential_use,
-                )
-            })
+            .map(
+                |(metadata, user_id, grants, deleting, revision, totp_key_id, credential_use)| {
+                    decode(
+                        metadata,
+                        user_id,
+                        grants,
+                        deleting,
+                        revision,
+                        totp_key_id,
+                        credential_use,
+                    )
+                },
+            )
             .collect()
     }
     async fn matching(

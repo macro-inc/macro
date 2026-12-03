@@ -82,10 +82,25 @@ export function isTaskDayItem<T extends CalendarTask>(
   return 'task' in item;
 }
 
+/** The earliest moment first (whole days at their midnight), then by title. */
+const compareByDue = (left: CalendarTask, right: CalendarTask) =>
+  (left.due?.getTime() ?? 0) - (right.due?.getTime() ?? 0) ||
+  left.title.localeCompare(right.title) ||
+  left.id.localeCompare(right.id);
+
 /**
- * Tasks due on a day in `range`, ordered as one day's flags read: the
- * earliest moment first (whole days at their midnight), then by title.
+ * Where a day's due flags go among its other items, as the grid's all-day
+ * row orders them: after every event, and among themselves by due. Zero for
+ * two events, so the caller's own order decides those.
  */
+export function compareDueFlags(left: object, right: object): number {
+  const leftFlag = isTaskDayItem(left);
+  const rightFlag = isTaskDayItem(right);
+  if (leftFlag && rightFlag) return compareByDue(left.task, right.task);
+  return Number(leftFlag) - Number(rightFlag);
+}
+
+/** Tasks due on a day in `range`, ordered as one day's flags read. */
 export function tasksDueIn<T extends CalendarTask>(
   tasks: readonly T[],
   range: CalendarTaskRange
@@ -95,12 +110,36 @@ export function tasksDueIn<T extends CalendarTask>(
       const day = taskDueDay(task);
       return day !== undefined && day >= range.start && day < range.end;
     })
-    .sort(
-      (left, right) =>
-        (left.due?.getTime() ?? 0) - (right.due?.getTime() ?? 0) ||
-        left.title.localeCompare(right.title) ||
-        left.id.localeCompare(right.id)
-    );
+    .sort(compareByDue);
+}
+
+/** Where one due window's read stands, as its paged query reports it. */
+export interface DueWindowRead {
+  isPending: boolean;
+  isPlaceholderData: boolean;
+  hasNextPage: boolean;
+  hasPageData: boolean;
+  isFetchNextPageError: boolean;
+  error: unknown;
+}
+
+/**
+ * What a due window can show. A window reads page after page until it has
+ * every row (`more` asks for the next), and shows its flags only then: a
+ * window cut short, by its first read failing or a later page failing, shows
+ * none rather than some.
+ */
+export function dueWindowState(
+  read: DueWindowRead
+): 'loading' | 'more' | 'failed' | 'ready' {
+  if (
+    read.isFetchNextPageError ||
+    (read.error !== null && read.error !== undefined && !read.hasPageData)
+  )
+    return 'failed';
+  if (read.isPending || read.isPlaceholderData) return 'loading';
+  if (read.hasNextPage) return 'more';
+  return 'ready';
 }
 
 /** Days in one shared due-date request window. */

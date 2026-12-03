@@ -639,10 +639,11 @@ returns to the captured section and entry state. The item URL is nested under
 `/<record-type>/<record-id>/<tasks-emails-or-calls>/<item-id>`, without
 repeating the item type or a task's `md/task` suffix. Redundant typed URLs for
 these sections do not resolve. Workspace activity retains
-`/<item-type>/<item-id>` and document metadata. Record Files and Overview items
-(notes, and threads opened from Recent emails) keep `/<item-type>/<item-id>`,
-with document metadata for documents, on routes restricted to those sections, so
-closing a thread opened from Recent emails returns to the Overview.
+`/<item-type>/<item-id>` and document metadata. Any other item opened from a
+record (Overview notes and Recent emails, Files, or a reference in the details
+panel on a tab that doesn't list its type, such as a task on Team or Emails)
+keeps `/<item-type>/<item-id>`, with document metadata for documents, after the
+tab it was opened from, so closing it returns to that tab.
 Back and Forward restore the item and source; selecting the source breadcrumb or
 closing the item returns to the source list or record with its entry state.
 Reload keeps the selected item's URL. Shift-click uses the existing separate
