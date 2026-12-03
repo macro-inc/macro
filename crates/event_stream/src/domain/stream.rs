@@ -625,7 +625,7 @@ where
 
     /// A replayed entry, if this stream may receive it now.
     async fn replayable(&self, entry: LogEntry) -> Result<Option<Delivery>, Stop> {
-        let trace = self.traced.then(|| entry.span.context());
+        let trace = self.traced.then(|| entry.span.context()).filter(has_span);
         let Some(public) = entry.record.event else {
             return Ok(None);
         };
@@ -864,6 +864,13 @@ where
         );
         span.in_scope(|| tracing::info!("event stream closed"));
     }
+}
+
+/// Whether a context carries a span to continue: an entry appended without
+/// a trace has none, and its delivery gets no `traceparent`.
+pub(crate) fn has_span(context: &opentelemetry::Context) -> bool {
+    use opentelemetry::trace::TraceContextExt as _;
+    context.span().span_context().is_valid()
 }
 
 /// Whether a replayed entry was minted at or after `since_ms` and is not the

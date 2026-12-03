@@ -198,7 +198,7 @@ where
 
             let event = Arc::new(public.event);
             // Only an agent teammate's delivery opens a span under it.
-            let trace = Some(span.context());
+            let trace = Some(span.context()).filter(crate::domain::stream::has_span);
             let mut delivered = 0_usize;
             for (matched, admitted) in matches.iter().zip(admitted) {
                 if !admitted {
