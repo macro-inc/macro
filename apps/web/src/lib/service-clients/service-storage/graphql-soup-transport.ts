@@ -5,6 +5,7 @@ import { ThrownResultError } from '@core/util/result';
 import { type Span, Telemetry } from '@macro-inc/observability';
 import { getMacroApiToken } from '@service-auth/fetch';
 import { type DocumentNode, parse, print, visit } from 'graphql';
+import { fetchKeepaliveOrPlain } from './keepalive-fetch';
 import { mailCacheProfile } from './mail-cache-profile';
 
 function mergeHeaders(...headers: Array<HeadersInit | undefined>): Headers {
@@ -21,9 +22,11 @@ async function authorizedDssGraphqlFetch(
   init?: RequestInit
 ): Promise<Response> {
   const parent = Telemetry.captureContext();
+  const send = (request: RequestInit) =>
+    fetchKeepaliveOrPlain((attempt) => platformFetch(input, attempt), request);
   if (ENABLE_BEARER_TOKEN_AUTH) {
     const apiToken = await getMacroApiToken();
-    return await platformFetch(input, {
+    return await send({
       ...init,
       headers: mergeHeaders(init?.headers, {
         Authorization: `Bearer ${apiToken}`,
@@ -31,8 +34,7 @@ async function authorizedDssGraphqlFetch(
     });
   }
 
-  const fetchWithCredentials = () =>
-    platformFetch(input, { ...init, credentials: 'include' });
+  const fetchWithCredentials = () => send({ ...init, credentials: 'include' });
 
   let response = await fetchWithCredentials();
   if (response.status !== 401) return response;
