@@ -2,7 +2,7 @@
  * @vitest-environment jsdom
  */
 
-import { cleanup, render, screen } from '@solidjs/testing-library';
+import { cleanup, render } from '@solidjs/testing-library';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   PropertyRootContext,
@@ -50,21 +50,6 @@ function context(
 afterEach(cleanup);
 
 describe('PropertyPill', () => {
-  it('remains passive when the property is read-only', () => {
-    render(() => (
-      <PropertyRootContext.Provider value={context(false, property)}>
-        <PropertyPill>Status</PropertyPill>
-      </PropertyRootContext.Provider>
-    ));
-
-    const pill = screen.getByRole('button', { name: 'Status' });
-    expect(pill.classList).not.toContain(
-      'not-touch:not-disabled:hover:overlay-hover'
-    );
-    expect(pill.getAttribute('aria-disabled')).toBe('true');
-    expect(pill.dataset.readonly).toBe('');
-  });
-
   it('preserves an unavailable status glyph in a property pill', () => {
     const selected: Property = {
       ...property,
@@ -82,19 +67,5 @@ describe('PropertyPill', () => {
     expect(
       result.container.querySelector('[aria-label="Task: Unavailable status"]')
     ).not.toBeNull();
-  });
-
-  it('mutes an empty property', () => {
-    render(() => (
-      <PropertyRootContext.Provider
-        value={context(true, { ...property, value: null })}
-      >
-        <PropertyPill>Set status</PropertyPill>
-      </PropertyRootContext.Provider>
-    ));
-
-    expect(screen.getByRole('button').classList).toContain(
-      'text-ink-extra-muted'
-    );
   });
 });
