@@ -20,7 +20,7 @@ test('the traces URL comes from the standard OTel variables, and is absent when 
   ).toBe('http://traces:4318/v1/traces');
 });
 
-test("a child gets only where to export, the computer's header and image, never anything else of this process", () => {
+test("a child gets only where to export, the computer's header and what the agent runs on, never anything else of this process", () => {
   expect(
     telemetryEnvironment({
       OTEL_EXPORTER_OTLP_ENDPOINT: 'http://otel:4318',
@@ -29,12 +29,17 @@ test("a child gets only where to export, the computer's header and image, never 
       MACRO_API_KEY: 'mak_secret',
       OTEL_DEPLOYMENT_ENVIRONMENT: 'local',
       MACRO_COMPUTER_IMAGE: 'macro-box-agent/2026-12-03f',
+      MACRO_AGENT_RUNTIME_ID: 'image',
+      MACRO_AGENT_RUNTIME_REVISION: 'c'.repeat(40),
+      MACRO_AGENT_RUNTIME_CONTROL: '/run/macro-agent-runtime',
     })
   ).toEqual({
     OTEL_EXPORTER_OTLP_ENDPOINT: 'http://otel:4318',
     OTEL_EXPORTER_OTLP_HEADERS: 'x-macro-computer-id=c1',
     OTEL_DEPLOYMENT_ENVIRONMENT: 'local',
     MACRO_COMPUTER_IMAGE: 'macro-box-agent/2026-12-03f',
+    MACRO_AGENT_RUNTIME_ID: 'image',
+    MACRO_AGENT_RUNTIME_REVISION: 'c'.repeat(40),
   });
 });
 

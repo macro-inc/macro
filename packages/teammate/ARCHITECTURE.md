@@ -101,9 +101,13 @@ account's email) and, on a Firecracker computer, `computer.image`: the image
 its system disk runs, e.g. `macro-box-agent/2026-12-03f`, which the host
 names in MMDS each boot, `macro-restore` writes to `/run/macro/image` and
 `start-agent` passes as `MACRO_COMPUTER_IMAGE` (an image's files can't know
-the name they're published under). All three are resource attributes, so
-they are on every span (`agent.start` and `captcha.solve_captcha`
-included) and a script's process gets them too. A wake is one trace, joined across processes by
+the name they're published under). Beside it, `agent.runtime.id` (the
+runtime: `image` for the image's own, else a runtime update's
+`<version>:<digest>`) and `agent.runtime.revision` (the agent repository's
+commit it runs), from `start-agent`'s `MACRO_AGENT_RUNTIME_ID` and
+`MACRO_AGENT_RUNTIME_REVISION`. All are resource attributes, left out when
+unset, so they are on every span (`agent.start` and
+`captcha.solve_captcha` included) and a script's process gets them too. A wake is one trace, joined across processes by
 traceparent: `agent.wake` (`agent.wake_id`) → `execute_tool
 RunCapabilityScript` → `agent.capability_script` (the agent's process:
 `agent.wake_id`, `agent.script_outcome`) → `agent.capability_script.exec`
@@ -126,7 +130,7 @@ open the trace. Or by computer: `service:macro-agent
 resource_name:browser.step @computer_id:<computer uuid>`, and by CAPTCHA
 run: `resource_name:captcha.solve_captcha @captcha.run_id:<run id>`, and
 by image: `resource_name:captcha.solve_captcha
-@computer.image:macro-box-agent/2026-12-03f`.
+@computer.image:macro-box-agent/2026-12-03f` (or `@agent.runtime.id:<id>`).
 On dev every teammate span is kept by a retention filter
 (`infra/stacks/monitoring/monitors/teammate-traces.ts`); elsewhere one
 older than Datadog's 15-minute live window is there only if sampling kept

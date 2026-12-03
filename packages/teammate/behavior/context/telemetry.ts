@@ -78,18 +78,27 @@ export const tracesHeaders = (
       })
   );
 
-/** Where the image's launcher (`start-agent`) names the image this boot runs, e.g. `macro-box-agent/2026-12-03f`. */
-export const computerImageVariable = 'MACRO_COMPUTER_IMAGE';
-/** The resource attribute every span of the agent's carries that image in. */
-const computerImageAttribute = 'computer.image';
+/**
+ * What the agent runs on, as the image's launcher (`start-agent`) names it,
+ * and the resource attribute every span of the agent's carries each in: the
+ * image this boot runs (e.g. `macro-box-agent/2026-12-03f`), the runtime
+ * (`image` for the image's own, else an update's `<version>:<digest>`), and
+ * the agent repository's commit it runs. A span is tied to the code it ran
+ * on by them; each is left out when unset (a Docker guest, an older image).
+ */
+const runsOn = [
+  ['MACRO_COMPUTER_IMAGE', 'computer.image'],
+  ['MACRO_AGENT_RUNTIME_ID', 'agent.runtime.id'],
+  ['MACRO_AGENT_RUNTIME_REVISION', 'agent.runtime.revision'],
+] as const;
 
 /** The OTel settings a script's process exports with: where, what it runs on, and nothing secret. */
 const telemetryVariables = [
   'OTEL_EXPORTER_OTLP_ENDPOINT',
   'OTEL_EXPORTER_OTLP_TRACES_ENDPOINT',
   'OTEL_DEPLOYMENT_ENVIRONMENT',
-  computerImageVariable,
-] as const;
+  ...runsOn.map(([variable]) => variable),
+];
 
 /** The one export header a script gets: the computer's name, never a credential. */
 const computerHeader = 'x-macro-computer-id';
@@ -351,9 +360,6 @@ export const startTelemetryAs = async ({
   // The computer's id (a uuid, the one the harness knows it by), so a
   // computer's spans are found by it, in every process of the agent's.
   const computer = tracesHeaders(environment)[computerHeader];
-  // The image the computer runs, so a span is tied to the code it ran on (an
-  // image upgrade changes it); absent on a Docker guest or an older image.
-  const image = environment[computerImageVariable];
   // No sampling: no class is configured, so every span this process makes
   // (the agent's: a wake, a reply run, a task, a script's run; a script's
   // own: its calls) is exported.
@@ -364,9 +370,14 @@ export const startTelemetryAs = async ({
     resourceAttributes: {
       'macro.agent.id': agentId,
       ...(computer === undefined ? {} : { [computerIdAttribute]: computer }),
-      ...(image === undefined || image === ''
-        ? {}
-        : { [computerImageAttribute]: image }),
+      ...Object.fromEntries(
+        runsOn.flatMap(([variable, attribute]) => {
+          const value = environment[variable];
+          return value === undefined || value === ''
+            ? []
+            : [[attribute, value]];
+        })
+      ),
     },
     // Spans are made either way: the ring keeps them when nothing exports.
     enabled: async () => url !== undefined || ring !== undefined,
