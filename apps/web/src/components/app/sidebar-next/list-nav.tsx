@@ -1,4 +1,4 @@
-import { parseAgentsRoute } from '@app/features/agents-view/core/route';
+import { isAgentsWorkspaceRoute } from '@app/features/agents-view/core/route';
 import { NextMeetingBadgePill } from '@app/features/meetings/components/next-meeting-badge-pill';
 import { unreadLabel } from '@app/features/notifications-inbox/core/inbox-unread';
 import { useAnalytics } from '@app/lib/analytics/analytics-context';
@@ -66,7 +66,7 @@ export const ListNav = (props: ListNavProps) => {
     if (
       props.item.id === 'agents' &&
       activeContent.type === 'component' &&
-      parseAgentsRoute(activeContent.id)
+      isAgentsWorkspaceRoute(activeContent.id)
     )
       return true;
     return (

@@ -22,6 +22,7 @@ import {
   TeamAgentDmStatusChip,
 } from '@app/features/settings/views/team-agent-dm-status';
 import { useTeammateSidebar } from '@app/features/teammate-sidebar/context/teammate-sidebar';
+import { TeammateHeaderFace } from '@app/features/teammate-sidebar/views/teammate-header-face';
 import {
   TeammateSidebarFrame,
   TeammateSidebarProvider,
@@ -166,7 +167,9 @@ export function ChannelDetailTitle(props: ChannelDetailHeaderProps) {
 
   return (
     <div class="ph-no-capture flex min-w-0 shrink items-center gap-2">
-      <ChannelTitleIcon channelId={props.channelId} />
+      <TeammateHeaderFace>
+        <ChannelTitleIcon channelId={props.channelId} />
+      </TeammateHeaderFace>
       <span class="truncate text-sm font-semibold">
         {channelName() ?? 'New Channel'}
       </span>

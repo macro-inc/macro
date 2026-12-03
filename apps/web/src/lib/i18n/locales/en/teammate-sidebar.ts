@@ -79,4 +79,18 @@ export default {
   costsFailed: 'Costs couldn’t be loaded.',
   costsNote: 'Actual AI model usage at API prices.',
   accountManager: 'Account manager',
+
+  changePicture: 'Change {{name}}’s picture',
+  editPictureTitle: 'Picture',
+  savePicture: 'Save',
+  cancelPicture: 'Cancel',
+  savingPicture: 'Saving…',
+  pictureFailed: 'Couldn’t save the picture. Try again.',
+  rename: 'Name',
+  namePlaceholder: 'Name',
+  renameFailed: 'Couldn’t rename {{name}}.',
+  role: 'Role',
+  editRole: 'Edit role',
+  rolePlaceholder: 'Add what it’s responsible for',
+  roleFailed: 'Couldn’t save the role.',
 };

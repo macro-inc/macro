@@ -14,6 +14,7 @@ use crate::domain::models::{
 };
 
 mod finish_removal;
+mod profile;
 
 const ADMIN: &str = "macro|admin@example.com";
 
@@ -138,6 +139,33 @@ impl TeamAgentRepository for FakeRepository {
             .into_iter()
             .filter(|agent| agent.team_id == team_id)
             .collect())
+    }
+
+    async fn update_profile(
+        &self,
+        user_id: &MacroUserIdStr<'_>,
+        team_id: Uuid,
+        change: &crate::domain::models::TeamAgentProfileChange,
+    ) -> Result<bool, FakeError> {
+        let mut agents = self.agents.lock().unwrap();
+        let Some((record, _)) = agents.iter_mut().find(|(agent, _)| {
+            agent.user_id.as_ref() == user_id.as_ref() && agent.team_id == team_id
+        }) else {
+            return Ok(false);
+        };
+        if let Some(name) = &change.name {
+            name.as_str().clone_into(&mut record.persona_seed.name);
+        }
+        if let Some(job_description) = &change.job_description {
+            job_description.clone_into(&mut record.persona_seed.job_description);
+        }
+        self.journal.record(format!(
+            "account.update name={:?} picture={:?} job={:?}",
+            change.name.as_ref().map(AgentName::as_str),
+            change.avatar_url,
+            change.job_description
+        ));
+        Ok(true)
     }
 
     async fn mark_online(&self, user_id: &MacroUserIdStr<'_>) -> Result<(), FakeError> {
@@ -294,6 +322,34 @@ impl AgentRepos for FakeRepos {
         assert_eq!(team_id.to_string(), TEAM);
         self.0.record(format!("repo.set_voice {voice}"));
         Ok(())
+    }
+
+    async fn set_profile(
+        &self,
+        _: &MacroUserIdStr<'_>,
+        team_id: Uuid,
+        name: Option<&str>,
+        job_description: Option<&str>,
+    ) -> Result<(), TeamAgentError> {
+        assert_eq!(team_id.to_string(), TEAM);
+        self.0.record(format!(
+            "repo.set_profile name={name:?} job={job_description:?}"
+        ));
+        if name == Some(LOST_REPO_ANSWER) {
+            return Err(TeamAgentError::RepoUnavailable(
+                rootcause::Report::new(std::io::Error::other("answer lost")).into_dynamic(),
+            ));
+        }
+        Ok(())
+    }
+}
+
+/// Records each picture change it is told about.
+struct FakePictureEvents(Journal);
+
+impl AgentPictureEvents for FakePictureEvents {
+    fn picture_changed(&self, _: &MacroUserIdStr<'_>, url: Option<&str>) {
+        self.0.record(format!("picture.changed {url:?}"));
     }
 }
 
@@ -556,6 +612,7 @@ fn service_with_flags(flag: bool, computers: FakeComputers) -> (Service, Journal
             fail: Arc::default(),
         },
         Addresses,
+        FakePictureEvents(journal.clone()),
     );
     (service, journal, flags)
 }

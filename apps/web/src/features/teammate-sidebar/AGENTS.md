@@ -21,6 +21,13 @@ Costs). Walkthrough: `docs/agent-guide/channels.md` (agent teammates).
   a narrow pane `ViewShell`'s overlay (backdrop, `CollapseTransition`).
   Don't give it a one-off container or handle.
 - `views/shared/teammate-sidebar-body.tsx`: header, pane switcher, panes.
+- `primitives/teammate-edits.ts`: what owners and admins change from the
+  head (`components/teammate-identity.tsx`) and the DM header's avatar
+  (`views/teammate-header-face.tsx`, in Chat's `ChannelDetailTitle` and the channel split's `ChannelTopLeft`): the face through the creator's
+  `PortraitPicker` (`views/shared/teammate-face-dialog.tsx`, stored with
+  `storeFace` as its picture), the name and the role, all through
+  `PATCH /team_agents/{agent}` (`useUpdateTeamAgentMutation`). Everyone else
+  sees them read only.
 - `views/panes/`: one file per pane.
 
 ## Scope

@@ -170,7 +170,12 @@ reload of the draft returns to the list.
 A 1:1 DM with an agent teammate (behind `enable-agent-teammates`) has the
 teammate's sidebar, toggled from the header's sidebar button (an island on
 touch): its face, role and status, then one pane at a time picked from
-**Tasks**, **Computer**, **Mail**, **Access** and **Costs**. On a wide desktop
+**Tasks**, **Computer**, **Mail**, **Access** and **Costs**. For the team's
+owners and admins the head edits in place: the face (and the DM header's
+avatar) opens the creator's portrait editor, whose Save stores it as the
+teammate's picture; the name renames it (Enter or leaving the field saves,
+Escape puts it back); the role line turns into a field the same way. Everyone
+else sees them read only. On a wide desktop
 pane it docks at the right like the left sidebar, resized by dragging the
 divider; in a narrow pane it covers the conversation, and a click beside it
 closes it; on touch it is a bottom sheet. Desktop remembers whether it is open,
