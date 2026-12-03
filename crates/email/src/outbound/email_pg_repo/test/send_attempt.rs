@@ -11,6 +11,7 @@ mod preparation_cancel;
 mod provider_deletion;
 mod provider_draft_trash;
 mod reply_draft_identity;
+mod reply_target_handle;
 mod retention;
 mod stopped_draft;
 mod trash;
