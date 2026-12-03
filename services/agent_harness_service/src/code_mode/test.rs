@@ -347,6 +347,8 @@ fn a_run_that_sends_nothing_is_refused_every_send_in_the_sdk() {
         "email.blockSender",
         "email.unblockSender",
         "email.cancelBackfillGmail",
+        // Cancelling queued mail prevents a send and starts no new work.
+        "email.cancelAgentMailboxQueuedSend",
         "email.copyThreadCalendarInvitation",
         "email.createLabel",
         "email.deleteLabel",
