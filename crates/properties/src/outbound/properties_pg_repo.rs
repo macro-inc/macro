@@ -236,7 +236,7 @@ impl PropertiesRepo for PropertiesPgRepo {
         let mut options =
             property_option_queries::get_property_options(&self.pool, property_definition_id)
                 .await?;
-        property_option_queries::attach_status_metadata(&self.pool, &mut options)
+        property_option_queries::attach_status_metadata(&self.pool, options.iter_mut().collect())
             .boxed()
             .await?;
         Ok(options)

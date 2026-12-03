@@ -1,9 +1,12 @@
 # Captcha: clearing a human check on the agent's own tab
 
 `solveCaptcha` clears a reCAPTCHA (v2, v3) or Cloudflare Turnstile check on the browser's current
-tab, and says what the page did after. Anything else and any failure go to a person: the agent stops
-without retrying and asks its owner, in one message (its blocker in a task, its reply in a reply),
-to Take over the screen, complete the check, Hand back and reply (`handOff` in `index.ts`, words in
+tab, and says what the page did after. A failure that a fresh challenge may clear is tried again by
+the agent itself, after reloading the page, up to 3 tries for one page in 30 minutes (`tries.ts`,
+counted per origin and path on disk; a solved page starts over). Anything else, and a failure once
+the tries are spent (`tooManyTries`), go to a person: the agent stops and asks its owner, in one
+message (its blocker in a task, its reply in a reply), to Take over the screen, complete the check,
+Hand back and reply (`handOff` in `index.ts`, words in
 `hand-off.md`). Why it goes to a person is a `HandOffWhy` key, one of our own sentences in
 `why-*.md`: a solver (a model-driven fallback, say) names one, never its own words, so page text
 never reaches the agent this way.
@@ -35,7 +38,7 @@ solveCaptcha ─ driver lease (browser/driver.ts) ─ harness run (relay /brain/
   or `unsupported` for a picture or slider puzzle (`detect.ts`
   reads a 9- or 16-image grid or a slider inside a captcha-named element) does the fallback run:
   one Pi side run (`context/side.ts` `sideRuns`) in the same harness run, under the same lease,
-  on the `vision` role's model (`agent/roles.ts`, thinking off), capped at 60 s and 6 turns,
+  on the `vision` role's model (`agent/roles.ts`, thinking off), capped at 60 s and 10 turns,
   its cost on the daily ledger. Its session is in memory only, and its only tools are the
   fallback's own (`snapshot`, `screenshot`, `click`, `drag`, `recognize` through the harness's
   `/brain/captcha/recognize`, `solveToken` once and `inject` when the page has a token widget, an
@@ -68,8 +71,8 @@ solveCaptcha ─ driver lease (browser/driver.ts) ─ harness run (relay /brain/
   puzzle's, tile's, widget's or slider's picture.
 - **Budget first.** Thinking is off for side runs; every request asks for at most 1,024 tokens out
   (in its API's own field; a model whose API isn't known here never runs) and none estimated over
-  60,000 in is sent (images by their size at the costliest provider's rate, ASCII text at three characters a token, other characters one each, plus 1,000 for the request itself); a model that can't run with thinking off never starts; with 6
-  turns and the model's catalog price that is the run's worst case (about $0.75 at the default
+  60,000 in is sent (images by their size at the costliest provider's rate, ASCII text at three characters a token, other characters one each, plus 1,000 for the request itself); a model that can't run with thinking off never starts; with 10
+  turns and the model's catalog price that is the run's worst case (about $1.25 at the default
   model's price, input at its dearest: twice the input rate), which the day must have room for before it
   starts; otherwise the answer is `budgetExceeded` (`daily`), handed off as usual. Like a wake's
   check, it reads what has finished, so runs in flight can still take the day over. What a run
@@ -95,7 +98,10 @@ solveCaptcha ─ driver lease (browser/driver.ts) ─ harness run (relay /brain/
   Ending the run tells the harness that outcome's kind (and a `solved`
   one's evidence, nothing else of it), which it keeps on the run; a failed end doesn't fail the call.
 - **Bounded.** One harness run per call and at most 2 attempts; a second only after `unsolvable`,
-  `timeout` or `stillChallenged`. The whole solve has a 5-minute deadline (`config.ts`): past it,
+  `timeout` or `stillChallenged`. Across calls, 3 tries per page in 30 minutes, each on a fresh
+  challenge after a reload, then a person. `unsupported`, `budgetExceeded` and `refused` go to a
+  person at once. An owner's explicit "try again" is always honoured: the agent calls with
+  `ownerAsked: true`, which starts the page's tries over (`captcha.owner_asked` on the span). The whole solve has a 5-minute deadline (`config.ts`): past it,
   the harness calls abort and `solveCaptcha` answers `timeout`, inside the driver lease's 7-minute
   staleness. The harness enforces each agent's solve budgets.
 - **On the work log.** Each check the agent meets is a `captcha` row on its work log

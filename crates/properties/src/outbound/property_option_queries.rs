@@ -18,53 +18,63 @@ use crate::domain::model::{
     UpdatePropertyOptionOutcome,
 };
 
-/// Attach immutable status categories with one bounded primary-key read.
-/// Generic catalogs keep their existing membership, order, and SQL queries.
-#[tracing::instrument(name = "task_status.catalog.read", skip_all, err)]
+/// Attach generic status metadata through primary-key batches, never through a definition scan.
+#[tracing::instrument(name = "status.metadata.read", skip_all, err)]
 pub(super) async fn attach_status_metadata(
     pool: &Pool<Postgres>,
-    options: &mut [PropertyOption],
+    options: Vec<&mut PropertyOption>,
 ) -> anyhow::Result<()> {
-    use models_properties::shared::task_status::{BuiltinTaskStatus, EffectiveTaskStatus};
-
-    const MAX_STATUS_OPTIONS: usize = 100;
-    let mut ids = std::collections::BTreeSet::new();
-    for option in options
+    use models_properties::shared::status::{StatusLifecycle, StatusOptionMetadata};
+    let definition_ids: Vec<_> = options
         .iter()
-        .filter(|option| option.property_definition_id == BuiltinTaskStatus::DEFINITION_UUID)
-    {
-        ids.insert(option.id);
-        anyhow::ensure!(
-            ids.len() <= MAX_STATUS_OPTIONS,
-            "task status catalog exceeds safe option limit"
+        .map(|option| option.property_definition_id)
+        .collect::<std::collections::BTreeSet<_>>()
+        .into_iter()
+        .collect();
+    let mut status_definitions = std::collections::HashSet::new();
+    for batch in definition_ids.chunks(100) {
+        status_definitions.extend(
+            sqlx::query_scalar!(
+                "SELECT id FROM property_definitions WHERE id = ANY($1) AND is_status",
+                batch,
+            )
+            .fetch_all(pool)
+            .await?,
         );
     }
-    if ids.is_empty() {
-        return Ok(());
-    }
-    let ids: Vec<_> = ids.into_iter().collect();
-    let rows = sqlx::query!(
-        "SELECT id, property_definition_id, task_status_category FROM property_options WHERE id = ANY($1) AND property_definition_id = $2",
-        &ids,
-        BuiltinTaskStatus::DEFINITION_UUID,
-    )
-    .fetch_all(pool)
-    .await?;
-    let metadata: HashMap<_, _> = rows
+
+    let ids: Vec<_> = options
+        .iter()
+        .filter(|option| status_definitions.contains(&option.property_definition_id))
+        .map(|option| option.id)
+        .collect::<std::collections::BTreeSet<_>>()
         .into_iter()
-        .map(|row| {
-            (
-                row.id,
-                EffectiveTaskStatus::from_stored_category(
-                    row.id,
-                    row.property_definition_id,
-                    row.task_status_category.as_deref(),
-                ),
-            )
-        })
         .collect();
+    let mut metadata = HashMap::new();
+    for batch in ids.chunks(100) {
+        let rows = sqlx::query!(
+            "SELECT id, status_category, status_lifecycle FROM property_options WHERE id = ANY($1)",
+            batch,
+        )
+        .fetch_all(pool)
+        .await?;
+        for row in rows {
+            let Some(mut status) =
+                StatusOptionMetadata::from_stored_category(row.status_category.as_deref())
+            else {
+                continue;
+            };
+            status.lifecycle = match row.status_lifecycle.as_deref() {
+                Some("active") => StatusLifecycle::Active,
+                Some("retiring") => StatusLifecycle::Retiring,
+                Some("retired") => StatusLifecycle::Retired,
+                _ => continue,
+            };
+            metadata.insert(row.id, status);
+        }
+    }
     for option in options {
-        option.status_metadata = metadata.get(&option.id).cloned().flatten();
+        option.status_metadata = metadata.get(&option.id).copied();
     }
     Ok(())
 }
@@ -129,9 +139,7 @@ pub async fn get_property_option(
 
     let mut option: Option<PropertyOption> = row.map(TryInto::try_into).transpose()?;
     if let Some(option) = option.as_mut() {
-        attach_status_metadata(pool, std::slice::from_mut(option))
-            .boxed()
-            .await?;
+        attach_status_metadata(pool, vec![option]).boxed().await?;
     }
     Ok(option)
 }
@@ -210,12 +218,10 @@ pub async fn get_property_options_batch(
             .push(option);
     }
 
-    if let Some(options) =
-        result.get_mut(&models_properties::shared::task_status::BuiltinTaskStatus::DEFINITION_UUID)
-    {
-        // Erase the enrichment future so deep consumers do not inherit its layout.
-        attach_status_metadata(pool, options).boxed().await?;
-    }
+    // Erase the enrichment future so deep consumers do not inherit its layout.
+    attach_status_metadata(pool, result.values_mut().flatten().collect())
+        .boxed()
+        .await?;
     Ok(result)
 }
 

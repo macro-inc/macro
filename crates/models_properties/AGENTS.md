@@ -9,7 +9,7 @@ split into three layers plus a `shared` layer used by all of them.
 ## Start here
 
 - `src/shared/`: `EntityType`, `DataType`, `EntityReference`, `PropertyOwner`,
-  and `task_status.rs` (six categories, five builtin IDs, effective read metadata)
+  and `status.rs` (generic categories, lifecycle, option metadata) plus `task_status.rs` (builtin IDs and task-specific effective metadata)
   — used by every layer below.
 - `src/db/`: database-row types (`entity_property.rs`,
   `property_definition.rs`, `property_option.rs`) — used only by the
@@ -51,7 +51,7 @@ split into three layers plus a `shared` layer used by all of them.
 
 - Respect the layering: `api` types convert from `service` types, which
   convert from `db` types — don't reach from `api` straight into `db`.
-- Option responses expose `statusMetadata` from `property_options.task_status_category` under the Status definition; preserve IDs with absent or unknown metadata instead of classifying them by label or builtin identity.
+- Share the fixed category vocabulary through `shared::status`; option `status` contains only category/lifecycle, while task builtin identities remain in `shared::task_status`.
 
 ## Related
 

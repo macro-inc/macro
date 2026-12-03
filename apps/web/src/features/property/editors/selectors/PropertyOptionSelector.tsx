@@ -9,8 +9,6 @@ import LoadingSpinner from '@icon/system/regular/spinner.svg';
 import { PropertyValueIcon } from '@property/component/propertyValue';
 import { useSearchInputFocus } from '@property/utils';
 import { ERROR_MESSAGES } from '@property/utils/errorHandling';
-import { isTaskStatusSelectable } from '@property/utils/select-options';
-import { builtinTaskStatusCategory } from '@property/utils/task-status';
 import { Hotkey } from '@ui';
 import { cn } from '@ui/utils/classname';
 import type { JSX, ParentComponent } from 'solid-js';
@@ -177,14 +175,6 @@ type SelectableItem =
 
 export const PropertyOptionSelector = (props: SelectOptionsProps) => {
   const [isAddingOption, setIsAddingOption] = createSignal(false);
-  const supportedOptions = createMemo(() =>
-    props.options.filter((option) =>
-      option.statusMetadata ||
-      builtinTaskStatusCategory(option.id) !== undefined
-        ? isTaskStatusSelectable(option.id, option.statusMetadata)
-        : true
-    )
-  );
 
   let searchInputRef!: HTMLInputElement;
 
@@ -264,8 +254,8 @@ export const PropertyOptionSelector = (props: SelectOptionsProps) => {
     const selectedIds = props.selectedOptions();
 
     const availableOptions = !query
-      ? supportedOptions()
-      : supportedOptions().filter((option) => {
+      ? props.options
+      : props.options.filter((option) => {
           return option.label.toLowerCase().includes(query);
         });
 
@@ -277,7 +267,7 @@ export const PropertyOptionSelector = (props: SelectOptionsProps) => {
 
       for (const selectedId of selectedIds) {
         if (!availableOptionIds.has(selectedId)) {
-          const actualOption = supportedOptions().find(
+          const actualOption = props.options.find(
             (opt) => opt.id === selectedId
           );
           if (actualOption) {
@@ -398,7 +388,7 @@ export const PropertyOptionSelector = (props: SelectOptionsProps) => {
           </Show>
 
           <Show
-            when={supportedOptions().length > 0}
+            when={props.options.length > 0}
             fallback={
               <div class="space-y-3">
                 <Show

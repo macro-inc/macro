@@ -251,24 +251,22 @@ async fn project_values_must_name_one_project() {
 
 #[test]
 fn hidden_review_falls_back_before_the_current_status_noop() {
-    use models_properties::shared::task_status::{
-        EffectiveTaskStatus, TaskStatusCategory, TaskStatusLifecycle,
-    };
+    use models_properties::shared::status::{EffectiveStatus, StatusCategory, StatusLifecycle};
     let review = Uuid::from_u128(3);
     let started = Uuid::from_u128(2);
     let statuses = [
-        EffectiveTaskStatus::new(
+        EffectiveStatus::new(
             review,
-            TaskStatusCategory::InReview,
-            TaskStatusLifecycle::Active,
+            StatusCategory::InReview,
+            StatusLifecycle::Active,
             true,
             false,
             true,
         ),
-        EffectiveTaskStatus::new(
+        EffectiveStatus::new(
             started,
-            TaskStatusCategory::Started,
-            TaskStatusLifecycle::Active,
+            StatusCategory::Started,
+            StatusLifecycle::Active,
             true,
             true,
             true,
@@ -277,9 +275,9 @@ fn hidden_review_falls_back_before_the_current_status_noop() {
     assert_eq!(
         resolve_status_transition(
             Some(review),
-            TaskStatusCategory::InReview,
+            StatusCategory::InReview,
             &statuses,
-            &[(TaskStatusCategory::Started, started)],
+            &[(StatusCategory::Started, started)],
         )
         .unwrap(),
         Some(started)
@@ -288,24 +286,22 @@ fn hidden_review_falls_back_before_the_current_status_noop() {
 
 #[test]
 fn category_noop_retains_the_precise_custom_option() {
-    use models_properties::shared::task_status::{
-        EffectiveTaskStatus, TaskStatusCategory, TaskStatusLifecycle,
-    };
+    use models_properties::shared::status::{EffectiveStatus, StatusCategory, StatusLifecycle};
     let selected = Uuid::from_u128(99);
     let default = Uuid::from_u128(4);
     let statuses = [
-        EffectiveTaskStatus::new(
+        EffectiveStatus::new(
             selected,
-            TaskStatusCategory::Completed,
-            TaskStatusLifecycle::Active,
+            StatusCategory::Completed,
+            StatusLifecycle::Active,
             true,
             true,
             false,
         ),
-        EffectiveTaskStatus::new(
+        EffectiveStatus::new(
             default,
-            TaskStatusCategory::Completed,
-            TaskStatusLifecycle::Active,
+            StatusCategory::Completed,
+            StatusLifecycle::Active,
             true,
             true,
             true,
@@ -314,9 +310,9 @@ fn category_noop_retains_the_precise_custom_option() {
     assert_eq!(
         resolve_status_transition(
             Some(selected),
-            TaskStatusCategory::Completed,
+            StatusCategory::Completed,
             &statuses,
-            &[(TaskStatusCategory::Completed, default)],
+            &[(StatusCategory::Completed, default)],
         )
         .unwrap(),
         None
@@ -324,9 +320,9 @@ fn category_noop_retains_the_precise_custom_option() {
     assert_eq!(
         resolve_status_transition(
             None,
-            TaskStatusCategory::Completed,
+            StatusCategory::Completed,
             &statuses,
-            &[(TaskStatusCategory::Completed, selected)],
+            &[(StatusCategory::Completed, selected)],
         )
         .unwrap(),
         Some(selected)
@@ -335,14 +331,12 @@ fn category_noop_retains_the_precise_custom_option() {
 
 #[test]
 fn disabled_cancel_refuses_even_an_existing_canceled_status() {
-    use models_properties::shared::task_status::{
-        EffectiveTaskStatus, TaskStatusCategory, TaskStatusLifecycle,
-    };
+    use models_properties::shared::status::{EffectiveStatus, StatusCategory, StatusLifecycle};
     let canceled = Uuid::from_u128(5);
-    let statuses = [EffectiveTaskStatus::new(
+    let statuses = [EffectiveStatus::new(
         canceled,
-        TaskStatusCategory::Canceled,
-        TaskStatusLifecycle::Active,
+        StatusCategory::Canceled,
+        StatusLifecycle::Active,
         true,
         false,
         true,
@@ -350,11 +344,11 @@ fn disabled_cancel_refuses_even_an_existing_canceled_status() {
     assert!(matches!(
         resolve_status_transition(
             Some(canceled),
-            TaskStatusCategory::Canceled,
+            StatusCategory::Canceled,
             &statuses,
-            &[(TaskStatusCategory::Canceled, canceled)],
+            &[(StatusCategory::Canceled, canceled)],
         ),
-        Err(PropertiesErr::TaskStatusActionUnavailable)
+        Err(PropertiesErr::StatusActionUnavailable)
     ));
 }
 
@@ -442,7 +436,7 @@ async fn generic_status_write_rejects_backlog_without_a_rollout() {
         .await;
     assert!(matches!(
         result,
-        Err(PropertiesErr::TaskStatusActionUnavailable)
+        Err(PropertiesErr::StatusActionUnavailable)
     ));
 }
 
@@ -495,10 +489,7 @@ async fn a_backlog_transition_noop_still_requires_the_rollout() {
                     display_order: -1,
                     value: PropertyOptionValue::String("Backlog".into()),
                     color: None,
-                    status_metadata: EffectiveTaskStatus::builtin(
-                        StatusOption::BACKLOG_UUID,
-                        SystemPropertyKey::STATUS_UUID,
-                    ),
+                    status_metadata: models_properties::shared::status::StatusOptionMetadata::from_stored_category(Some("backlog")),
                     created_at: chrono::Utc::now(),
                     updated_at: chrono::Utc::now(),
                 }])
@@ -512,14 +503,14 @@ async fn a_backlog_transition_noop_still_requires_the_rollout() {
         .with_task_status_rollout(std::sync::Arc::new(FixedBacklogRollout(enabled)));
         let user = MacroUserIdStr::parse_from_str("macro|writer@example.com").unwrap();
         let result = service
-            .perform_task_status_transition(&task_edit(&user), TaskStatusCategory::Backlog, None)
+            .perform_task_status_transition(&task_edit(&user), StatusCategory::Backlog, None)
             .await;
         if enabled {
             assert!(matches!(result, Ok(false)));
         } else {
             assert!(matches!(
                 result,
-                Err(PropertiesErr::TaskStatusActionUnavailable)
+                Err(PropertiesErr::StatusActionUnavailable)
             ));
         }
     }
@@ -545,7 +536,7 @@ async fn task_status_writes_reject_unsupported_catalog_options_before_persistenc
                     Some(SetPropertyValue::SelectOption { option_id }),
                 )
                 .await,
-            Err(PropertiesErr::TaskStatusActionUnavailable)
+            Err(PropertiesErr::StatusActionUnavailable)
         ));
     }
 }

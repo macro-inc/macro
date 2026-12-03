@@ -4,7 +4,8 @@
 //!
 //! - `POST /createTask` and `POST /getTaskResult` in CapSolver's shapes, for
 //!   the token and recognition task types the agent harness's CAPTCHA
-//!   gateway sends;
+//!   gateway sends, the token ones proxyless and (for Enterprise reCAPTCHA)
+//!   through a proxy;
 //! - a control API under `/_emulator/`, mirrored by the methods of
 //!   [`CapsolverEmulator`]: script a site key's [`Outcome`], a recognition
 //!   type's [`RecognitionScript`], and read back the tasks that were created.
@@ -134,7 +135,11 @@ pub struct CreatedTask {
     /// Whether it carried a non-empty `clientKey`. The key itself is never
     /// kept: it may be a real CapSolver key.
     pub client_key_sent: bool,
-    /// Its `task` object, as sent, but for an image (`image`,
+    /// Whether its task carried a non-empty `proxyPassword`. The password
+    /// itself is never kept: it may be a real proxy's.
+    pub proxy_password_sent: bool,
+    /// Its `task` object, as sent, but without `proxyPassword` (any
+    /// one-string `proxy` replaced), and for an image (`image`,
     /// `imageBackground`, `body`) longer than 4096 characters, kept as
     /// `"<N base64 chars>"`.
     pub task: Value,

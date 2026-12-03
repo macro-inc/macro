@@ -1,5 +1,5 @@
 import {
-  builtinTaskStatusCategory,
+  builtinStatusCategory,
   isClosedCategory,
   isCompletedCategory,
 } from '@property/utils/task-status';
@@ -148,7 +148,7 @@ export function createTaskBoard(options: {
         return false;
       const category =
         options.statusCategory?.(resolved.toLane) ??
-        builtinTaskStatusCategory(resolved.toLane);
+        builtinStatusCategory(resolved.toLane);
       placement = {
         task: movedTask(task, grouping, resolved, {
           closed: isClosedCategory(category),

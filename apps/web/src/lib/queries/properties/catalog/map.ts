@@ -7,7 +7,6 @@
 
 import type { AddPropertyOptionRequest } from '@service-properties/generated/schemas/addPropertyOptionRequest';
 import type { CreatePropertyDefinitionRequest } from '@service-properties/generated/schemas/createPropertyDefinitionRequest';
-import type { EffectiveTaskStatus } from '@service-properties/generated/schemas/effectiveTaskStatus';
 import type { PropertyDefinition } from '@service-properties/generated/schemas/propertyDefinition';
 import type { PropertyDefinitionDetailResponse } from '@service-properties/generated/schemas/propertyDefinitionDetailResponse';
 import type { PropertyDefinitionResponse } from '@service-properties/generated/schemas/propertyDefinitionResponse';
@@ -16,6 +15,7 @@ import type { PropertyOptionResponse } from '@service-properties/generated/schem
 import type { PropertyOptionValue } from '@service-properties/generated/schemas/propertyOptionValue';
 import type { PropertyOwner } from '@service-properties/generated/schemas/propertyOwner';
 import type { PropertyScope } from '@service-properties/generated/schemas/propertyScope';
+import type { StatusOptionMetadata } from '@service-properties/generated/schemas/statusOptionMetadata';
 import type { TagScope } from '@service-properties/generated/schemas/tagScope';
 import type { TagSetResponse } from '@service-properties/generated/schemas/tagSetResponse';
 import type {
@@ -91,6 +91,13 @@ function toOptionValue(
       })
     )
     .with(
+      { __typename: 'GraphqlStatusPropertyOptionValue' },
+      ({ stringValue }): PropertyOptionValue => ({
+        type: 'string',
+        value: stringValue,
+      })
+    )
+    .with(
       { __typename: 'GraphqlNumberPropertyOptionValue' },
       ({ numberValue }): PropertyOptionValue => ({
         type: 'number',
@@ -132,9 +139,10 @@ export function toPropertyDefinition(
 
 function taskStatusMetadata(
   option: PropertyCatalogOptionFieldsFragment
-): EffectiveTaskStatus | undefined {
-  const status = option.statusMetadata;
-  if (!status) return undefined;
+): StatusOptionMetadata | undefined {
+  if (option.value.__typename !== 'GraphqlStatusPropertyOptionValue')
+    return undefined;
+  const status = option.value.status;
   const category = match(status.category)
     .with('BACKLOG', () => 'backlog' as const)
     .with('UNSTARTED', () => 'unstarted' as const)
@@ -145,17 +153,13 @@ function taskStatusMetadata(
     .exhaustive(() => undefined);
   const lifecycle = match(status.lifecycle)
     .with('ACTIVE', () => 'active' as const)
+    .with('RETIRING', () => 'retiring' as const)
     .with('RETIRED', () => 'retired' as const)
     .exhaustive(() => undefined);
   if (!category || !lifecycle) return undefined;
   return {
-    id: option.id,
     category,
     lifecycle,
-    statusVisible: status.statusVisible,
-    categoryVisible: status.categoryVisible,
-    isSelectable: status.isSelectable,
-    isBuiltin: status.isBuiltin,
   };
 }
 
@@ -170,7 +174,7 @@ export function toPropertyOption(
     display_order: option.displayOrder,
     value,
     color: option.color ?? null,
-    status_metadata: taskStatusMetadata(option),
+    status: taskStatusMetadata(option),
     created_at: option.createdAt,
     updated_at: option.updatedAt,
   };

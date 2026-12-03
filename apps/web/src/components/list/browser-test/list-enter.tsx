@@ -6,8 +6,12 @@ import {
 } from '@app/components/list';
 import { ListColumnHeader } from '@app/components/list/ListColumnHeader';
 import { MultiSelectCheckbox } from '@app/features/entity/components/MultiSelectCheckbox';
+import { EntitySelectionToolbarModal } from '@app/features/entity/EntitySelectionToolbarModal';
 import { registerHomeComposerEnter } from '@app/features/home/home-composer-enter';
-import { useSoupViewHotkeys } from '@app/features/next-soup/soup-view/use-soup-view-hotkeys';
+import {
+  createKeyboardReturn,
+  useSoupViewHotkeys,
+} from '@app/features/next-soup/soup-view/use-soup-view-hotkeys';
 import { TaskListContinuationRow } from '@app/features/tasks-view/components/task-list/TaskListContinuationRow';
 import {
   TutorialPillView,
@@ -49,6 +53,19 @@ const tutorialProps = {
   onOpen: () => setTutorial('playing'),
   onDismiss: () => setTutorial('dismissed'),
 };
+
+/** The app's selection toolbar over the checked rows, while any are checked. */
+function SelectionToolbar(props: { list: () => HTMLElement | undefined }) {
+  return (
+    <Show when={checked().length > 0}>
+      <EntitySelectionToolbarModal
+        selectedCount={checked().length}
+        onClose={() => setChecked([])}
+        list={props.list}
+      />
+    </Show>
+  );
+}
 
 /** A pane control that records its own click, as a tab or Filter would. */
 function PaneButton(props: { name: string }) {
@@ -164,6 +181,7 @@ function TasksPane(props: { scopeId: string }) {
           onLoad={() => setPressed('Retry')}
         />
       </div>
+      <SelectionToolbar list={grid} />
     </>
   );
 }
@@ -378,20 +396,32 @@ function PlainPane(props: { scopeId: string }) {
 type SoupHotkeys = Parameters<typeof useSoupViewHotkeys>[0];
 
 /**
- * The tutorial row, pill and sidebar item beside a list that takes Enter from
- * the Soup list keys (CRM Companies, Calls), with a document highlighted.
+ * A list on the Soup list keys (CRM Companies, Calls), with a document
+ * highlighted: its filter bar and selection toolbar beside the rows, a row
+ * with its checkbox and a reminder button, the tutorial row that leads the
+ * rows, and the tutorial pill and sidebar item beside them.
  */
 function SoupPane(props: { scopeId: string }) {
+  const [view, setView] = createSignal<HTMLElement>();
+  const [rows, setRows] = createSignal<HTMLElement>();
   useSoupViewHotkeys({
     scopeId: props.scopeId,
     soup: {
-      navigate: { toFirst: () => undefined },
+      navigate: { toFirst: () => ({ index: 0 }), toLast: () => ({ index: 0 }) },
       focus: {
+        id: () => ITEMS[0],
         row: () => ({ getIsGrouped: () => false, getIsLoadMore: () => false }),
         item: () => ({ type: 'document', id: ITEMS[0] }),
       },
+      selection: {
+        count: () => checked().length,
+        clear: () => setChecked([]),
+      },
     } as unknown as SoupHotkeys['soup'],
-    splitHandle: {} as SoupHotkeys['splitHandle'],
+    splitHandle: {
+      content: () => ({ id: 'companies' }),
+      isSpotLight: () => false,
+    } as unknown as SoupHotkeys['splitHandle'],
     virtualizerHandle: () => undefined,
     currentView: () => 'companies',
     fetchNextGroupPage: async () => {},
@@ -399,16 +429,47 @@ function SoupPane(props: { scopeId: string }) {
       setOpened(entity.id);
       return true;
     },
+    rows,
+    bringKeyboardIn: createKeyboardReturn(view, rows),
   });
   return (
     <>
-      <TutorialRowView {...tutorialProps} title="Learn how to use Macro Docs" />
+      <div class="flex gap-2">
+        <PaneButton name="Filter" />
+        <PaneButton name="Sort" />
+      </div>
+      <div role="toolbar" aria-label="Selection" class="flex gap-2">
+        <PaneButton name="Actions" />
+        <PaneButton name="Clear" />
+      </div>
       <TutorialPillView {...tutorialProps} title="Learn how to use Macro CRM" />
       <TutorialSidebarItemView
         {...tutorialProps}
         title="Learn how to use Macro Calls"
       />
-      <div role="grid" aria-label="Companies" tabIndex={0} />
+      <div ref={setView} tabIndex={-1} data-testid="soup-view">
+        <div ref={setRows} role="grid" aria-label="Companies" tabIndex={0}>
+          <TutorialRowView
+            {...tutorialProps}
+            title="Learn how to use Macro Docs"
+          />
+          <div class="flex items-center gap-2 rounded-md px-2 py-1.5 text-sm">
+            <MultiSelectCheckbox
+              checked={checked().includes(ITEMS[0])}
+              onChecked={(on) => toggleChecked(ITEMS[0], on)}
+            />
+            {ITEMS[0]}
+            <button
+              type="button"
+              data-reminder-action
+              onClick={() => setPressed('Remind me')}
+            >
+              Remind me
+            </button>
+          </div>
+        </div>
+      </div>
+      <SelectionToolbar list={view} />
     </>
   );
 }
@@ -436,17 +497,35 @@ function Providers(props: ParentProps) {
   );
 }
 
-/** The pane named by `?list=`, over the app's hotkey engine. */
+/**
+ * The pane named by `?list=`, over the app's hotkey engine, in a split panel
+ * that holds the selection toolbar as the app's does. Escape clears the
+ * checked rows, as the lists' own Escape clears a selection.
+ */
 function Fixture() {
   useHotKeyRoot();
   const [attachPane, scopeId] = useHotkeyDOMScope('pane');
+  registerHotkey({
+    hotkey: 'escape',
+    scopeId,
+    description: 'Clear selection',
+    condition: () => checked().length > 0,
+    keyDownHandler: () => {
+      setChecked([]);
+      return true;
+    },
+  });
   const Pane = PANES[PARAMS.get('list') ?? ''];
   return (
     <div
       ref={(element) => attachGlobalDOMScope(element)}
       class="min-h-screen bg-page p-8 text-ink"
     >
-      <div ref={attachPane} class="flex flex-col gap-3 rounded-xl bg-panel p-4">
+      <div
+        ref={attachPane}
+        data-split-panel
+        class="relative flex flex-col gap-3 rounded-xl bg-panel p-4 pb-32"
+      >
         {Pane ? <Pane scopeId={scopeId} /> : null}
         <dl class="text-xs text-ink-muted">
           <dt>Opened</dt>

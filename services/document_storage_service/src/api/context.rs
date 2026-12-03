@@ -446,7 +446,7 @@ impl TaskPropertiesPort for TaskPropertiesAdapter {
                     && matches!(
                         &error,
                         properties::PropertiesErr::Validation(_)
-                            | properties::PropertiesErr::TaskStatusActionUnavailable
+                            | properties::PropertiesErr::StatusActionUnavailable
                     )
                 {
                     documents_hex::domain::models::DocumentError::BadRequest(error.to_string())

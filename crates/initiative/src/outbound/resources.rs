@@ -414,8 +414,8 @@ fn initial_property_error(error: PropertiesErr) -> InitiativeError {
 mod test {
     use super::*;
     use models_properties::service::property_option::{PropertyOption, PropertyOptionValue};
-    use models_properties::shared::task_status::{
-        EffectiveTaskStatus, TaskStatusCategory, TaskStatusLifecycle,
+    use models_properties::shared::status::{
+        StatusCategory, StatusLifecycle, StatusOptionMetadata,
     };
 
     #[test]
@@ -427,14 +427,10 @@ mod test {
             display_order: 0,
             value: PropertyOptionValue::String("Resolved".into()),
             color: None,
-            status_metadata: Some(EffectiveTaskStatus::new(
-                id,
-                TaskStatusCategory::Completed,
-                TaskStatusLifecycle::Active,
-                false,
-                false,
-                false,
-            )),
+            status_metadata: Some(StatusOptionMetadata {
+                category: StatusCategory::Completed,
+                lifecycle: StatusLifecycle::Active,
+            }),
             created_at: chrono::Utc::now(),
             updated_at: chrono::Utc::now(),
         };

@@ -43,7 +43,7 @@ function ScopedTaskTemplateControls(props: {
         {...pickerProps()}
         open={dropdownOpen()}
         onOpenChange={changeDropdownOpen}
-        disabled={!controls.canUse() || !props.composer.definitionsReady()}
+        disabled={!controls.canUse()}
       />
     </div>
   );

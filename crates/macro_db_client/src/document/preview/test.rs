@@ -100,7 +100,7 @@ async fn custom_completed_status_reaches_document_projections(
     let viewer = MacroUserIdStr::try_from(owner.clone())?;
     let option_id = Uuid::from_u128(0x99);
     sqlx::query!(
-        "INSERT INTO property_options (id, property_definition_id, string_value, task_status_category) VALUES ($1, $2, 'Finished', 'completed')",
+        "INSERT INTO property_options (id, property_definition_id, string_value, status_category) VALUES ($1, $2, 'Finished', 'completed')",
         option_id,
         SystemPropertyKey::STATUS_UUID,
     )
@@ -146,6 +146,46 @@ async fn custom_completed_status_reaches_document_projections(
     assert!(pins.iter().any(|pin| matches!(&pin.item, Item::Document(doc) if matches!(doc.sub_type, Some(BasicDocumentSubType::Task { is_completed: true })))));
     let trash = crate::recents::deleted::get_recently_deleted(&pool, &owner, None, 10).await?;
     assert!(trash.items.iter().any(|item| matches!(item, Item::Document(doc) if matches!(doc.sub_type, Some(BasicDocumentSubType::Task { is_completed: true })))));
+
+    sqlx::query!(
+        "UPDATE property_definitions SET is_status = true WHERE id = $1",
+        SystemPropertyKey::PRIORITY_UUID,
+    )
+    .execute(&pool)
+    .await?;
+    let foreign_option_id = Uuid::from_u128(0x100);
+    sqlx::query!(
+        "INSERT INTO property_options (id, property_definition_id, string_value, status_category) VALUES ($1, $2, 'Finished elsewhere', 'completed')",
+        foreign_option_id,
+        SystemPropertyKey::PRIORITY_UUID,
+    )
+    .execute(&pool)
+    .await?;
+    sqlx::query!(
+        "UPDATE entity_properties SET values = jsonb_build_object('type', 'SelectOption', 'value', jsonb_build_array($1::text)) WHERE entity_id = ANY($2) AND property_definition_id = $3",
+        foreign_option_id.to_string(),
+        &["document-one".to_string(), "document-trashed".to_string()],
+        SystemPropertyKey::STATUS_UUID,
+    )
+    .execute(&pool)
+    .await?;
+    let preview = batch_get_document_preview_v2(
+        &pool,
+        &["document-one".into(), "document-trashed".into()],
+        Some(&viewer),
+    )
+    .await?;
+    for result in preview {
+        assert!(
+            matches!(result, DocumentPreviewV2::Found(data) if matches!(data.sub_type, Some(DocumentPreviewDataSubType::Task { is_completed: false })))
+        );
+    }
+    let history = crate::history::get_user_history(&pool, &owner).await?;
+    assert!(history.iter().any(|item| matches!(item, Item::Document(doc) if matches!(doc.sub_type, Some(BasicDocumentSubType::Task { is_completed: false })))));
+    let pins = crate::pins::get_pins(pool.clone(), &owner).await?;
+    assert!(pins.iter().any(|pin| matches!(&pin.item, Item::Document(doc) if matches!(doc.sub_type, Some(BasicDocumentSubType::Task { is_completed: false })))));
+    let trash = crate::recents::deleted::get_recently_deleted(&pool, &owner, None, 10).await?;
+    assert!(trash.items.iter().any(|item| matches!(item, Item::Document(doc) if matches!(doc.sub_type, Some(BasicDocumentSubType::Task { is_completed: false })))));
     Ok(())
 }
 
@@ -163,14 +203,14 @@ async fn status_option_decoder_rejects_unknown_values(pool: Pool<Postgres>) -> a
         serde_json::json!({"type": "SelectOption", "value": []}),
     ] {
         let decoded: Option<uuid::Uuid> =
-            sqlx::query_scalar!("SELECT task_status_option_id($1::jsonb)", value)
+            sqlx::query_scalar!("SELECT status_option_id($1::jsonb)", value)
                 .fetch_one(&pool)
                 .await?;
         assert_eq!(decoded, None);
     }
     let decoded: Option<uuid::Uuid> =
         sqlx::query_scalar!(
-            "SELECT task_status_option_id($1::jsonb)",
+            "SELECT status_option_id($1::jsonb)",
             serde_json::json!({"type": "SelectOption", "value": ["00000001-0000-0000-0002-000000000004"]})
         )
             .fetch_one(&pool)

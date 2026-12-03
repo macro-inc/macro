@@ -77,6 +77,28 @@ describe('CRM email sharing notice', () => {
     );
   });
 
+  it('says what an admin moved to the Trash when they stopped the sharing', () => {
+    const body = (trashedCompanies: number, trashedContacts: number) =>
+      getNotificationContent({
+        ...notice,
+        notification_metadata: {
+          tag: 'crm_email_sharing_changed',
+          content: {
+            teamId: TEAM,
+            reason: 'stopped_by_admin',
+            trashedCompanies,
+            trashedContacts,
+          },
+        },
+      });
+    expect(body(2, 5)).toBe(
+      'A team admin stopped sharing your email with CRM and moved the 2 companies and 5 people only your mailbox added to the Trash, where admins can restore them. You can share it again in CRM settings.'
+    );
+    expect(body(1, 0)).toContain(' moved the 1 company only your mailbox ');
+    expect(body(0, 1)).toContain(' moved the 1 person only your mailbox ');
+    expect(body(0, 0)).toBe(getNotificationContent(mapped('STOPPED_BY_ADMIN')));
+  });
+
   it('says the rules changed for a reason a later service sends over REST', () => {
     const later: UnifiedNotification = {
       ...notice,

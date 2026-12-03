@@ -1452,6 +1452,15 @@ pub async fn run() -> anyhow::Result<()> {
             messages::outbound::entity_access_audience::EntityAccessMessageReferences(
                 (*entity_access).clone(),
             ),
+        )
+        .with_media_sizes(
+            messages::outbound::static_media_sizes::StaticFileMediaSizes::new(
+                static_file_service_client::StaticFileServiceClient::with_timeout(
+                    config.internal_api_key.clone(),
+                    macro_service_urls::StaticFileServiceUrl::new()?.to_string(),
+                    std::time::Duration::from_secs(10),
+                ),
+            ),
         ),
     );
     let announcer = MessageAnnouncer::new(
@@ -1656,9 +1665,18 @@ pub async fn run() -> anyhow::Result<()> {
     let brain_tasks = tokio_util::task::TaskTracker::new();
     let run_limits = solver_runs::RunLimits::default();
     let solver_runs = Arc::new(solver_runs::pg::PgSolverRuns::new(pool.clone(), run_limits));
+    // The residential proxy pool agent teammates' browsers lease from, and
+    // its round on every replica, drained at shutdown.
+    let browser_proxies = Arc::new(browser_proxies::service(
+        &pool,
+        aws_sdk_kms::Client::new(&aws_config),
+        &config,
+    )?);
     let captcha = captcha_gateway::CaptchaGateway::new(
         brain_access.clone(),
         capsolver,
+        // An Enterprise solve goes through the agent's own residential exit.
+        Arc::new(captcha_gateway::PoolExits(Arc::clone(&browser_proxies))),
         recorder.clone(),
         captcha_gateway::Ledgers {
             runs: solver_runs.clone(),
@@ -1731,13 +1749,7 @@ pub async fn run() -> anyhow::Result<()> {
         &computer_tasks,
         service_shutdown.clone(),
     );
-    // The residential proxy pool agent teammates' browsers lease from, and
-    // its round on every replica, drained at shutdown.
-    let browser_proxies = Arc::new(browser_proxies::service(
-        &pool,
-        aws_sdk_kms::Client::new(&aws_config),
-        &config,
-    )?);
+    // The pool's round on every replica, drained at shutdown.
     let browser_proxy_tasks = tokio_util::task::TaskTracker::new();
     browser_proxies::spawn_rounds(
         Arc::clone(&browser_proxies),
@@ -3050,6 +3062,7 @@ pub async fn run() -> anyhow::Result<()> {
                                 | HarnessCommand::ToolApproval(_)
                                 | HarnessCommand::PresentTool { .. }
                                 | HarnessCommand::SessionStopped { .. }
+                                | HarnessCommand::RuntimeCredential { .. }
                                 | HarnessCommand::Reattach
                                 | HarnessCommand::DrainNotifications
                                 | HarnessCommand::DispatchWaiting => "agent_trigger.unexpected",

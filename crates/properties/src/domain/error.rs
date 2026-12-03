@@ -74,7 +74,7 @@ pub enum PropertiesErr {
 
     /// A semantic task action has no selectable target in its catalog.
     #[error("Task status action is unavailable")]
-    TaskStatusActionUnavailable,
+    StatusActionUnavailable,
 
     /// Repository/database errors - maps to 500
     #[error(transparent)]

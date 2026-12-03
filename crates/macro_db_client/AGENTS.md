@@ -23,7 +23,7 @@ queries used across Rust services.
 
 `activity_events.agent_verb` is nullable so older writers and historical rows remain valid during a rolling deploy.
 
-`property_options.task_status_category` is nullable metadata owned by `properties`; five builtin rows initialize it without changing task selections. `task_status_option_id` immutably decodes only one valid string UUID in a SelectOption JSONB value; `task_status_category` resolves that ID through the primary key. `task_status_category_from_value` retains unknown/null semantics for existing readers. Category constraint validation runs separately from column addition.
+`property_definitions.is_status` marks immutable single-select string status definitions without adding an incompatible wire data type. `property_options.status_category` and `status_lifecycle` hold generic option semantics; a trigger rejects metadata on ordinary definitions. Task builtins seed one definition's options only. `status_option_id`, `status_category`, and `status_category_from_value` use bounded primary-key lookup and preserve unknown/null selections. Pass the expected definition to category lookups; a foreign option never supplies another property's completion state. Validate constraints separately from column addition.
 
 Read history/pin task facts once in their membership CTE; keep subtype/property lookups behind lateral `OFFSET 0` fences and resolve categories only for distinct status values and IDs.
 
@@ -71,6 +71,11 @@ Firecracker teammate. Unfinished rows hold the computer and keep the
 presigned download URL, which is cleared when an outcome is written.
 `from_version`, `fenced_at`, `restarted_at` and `back_online_at` time how
 long an update keeps the teammate unavailable (`crates/hosted_runtimes`).
+
+`github_pull_request` stores nullable `github_created_at` and `default_branch`,
+plus `requested_reviewers` JSONB defaulting to an empty array. These additive
+columns fill on sync, without a backfill; indexed reviewer ids remain separate.
+The partial `idx_foreign_entity_github_source_key_record` uses one source/key array expression, so stale statistics cannot select a source-only index for stack-member ID lookups. It is built concurrently and leaves older readers and writers unchanged.
 
 `release_channel` (one row per teammate runtime release channel) and
 `hosted_runtime.runtime_channel` / `runtime_version` belong to

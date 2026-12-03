@@ -30,6 +30,7 @@ interface ImportMetaEnv {
   readonly VITE_ENABLE_AGENT_NOTIFICATIONS?: string;
   readonly VITE_ENABLE_ROUTINE_SHARING?: string;
   readonly VITE_ENABLE_EVENT_ROUTINES?: string;
+  readonly VITE_ENABLE_DRIVE_REDESIGN?: string;
   readonly VITE_ENABLE_ROUTINE_STARTER_TEMPLATES?: string;
   readonly VITE_ENABLE_ROUTINE_CODE_STEPS?: string;
   readonly VITE_ENABLE_ROUTINE_BACKGROUND_DRAFTS?: string;
@@ -37,6 +38,7 @@ interface ImportMetaEnv {
   readonly VITE_ENABLE_SUGGESTIONS?: string;
   readonly VITE_ENABLE_CHAT_SIDEBAR_SECTIONS?: string;
   readonly VITE_ENABLE_CHANNEL_NOTIFICATION_SETTINGS?: string;
+  readonly VITE_ENABLE_AGENT_SESSION_NOTIFICATION_SETTINGS?: string;
   readonly VITE_ENABLE_CHAT_SIDEBAR_SECTION_RESIZE?: string;
   readonly VITE_ENABLE_CHANNEL_NOTIFICATION_GUTTER?: string;
   readonly VITE_DISABLE_BROWSER_TURSO_CACHE?: string;

@@ -2,8 +2,11 @@
 SET LOCAL lock_timeout = '5s';
 SET LOCAL statement_timeout = '15s';
 
+UPDATE property_definitions SET is_status = true
+WHERE id = '00000001-0000-0000-0000-000000000002'::uuid;
+
 UPDATE property_options AS options
-SET task_status_category = statuses.category
+SET status_category = statuses.category
 FROM (VALUES
     ('00000001-0000-0000-0002-000000000001'::uuid, 'unstarted'),
     ('00000001-0000-0000-0002-000000000002'::uuid, 'started'),
@@ -13,4 +16,4 @@ FROM (VALUES
 ) AS statuses(id, category)
 WHERE options.id = statuses.id
   AND options.property_definition_id = '00000001-0000-0000-0000-000000000002'::uuid
-  AND options.task_status_category IS DISTINCT FROM statuses.category;
+  AND options.status_category IS DISTINCT FROM statuses.category;

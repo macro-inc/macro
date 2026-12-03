@@ -157,7 +157,7 @@ describe('soupPropertyToProperty dates', () => {
 });
 
 describe('status selection metadata', () => {
-  it('keeps a hidden selection readable without offering it for new selection', () => {
+  it('keeps a retired selection readable without offering it for new selection', () => {
     const property = soupPropertyToProperty({
       ...stageSoupProperty('hidden-status'),
       definition: {
@@ -177,14 +177,9 @@ describe('status selection metadata', () => {
       {
         ...base,
         id: 'hidden-status',
-        status_metadata: {
-          id: 'hidden-status',
+        status: {
           category: 'completed' as const,
-          lifecycle: 'active' as const,
-          statusVisible: true,
-          categoryVisible: false,
-          isSelectable: false,
-          isBuiltin: false,
+          lifecycle: 'retired' as const,
         },
       },
       { ...base, id: PROPERTY_OPTION_IDS.STATUS.IN_PROGRESS },
@@ -195,7 +190,7 @@ describe('status selection metadata', () => {
       selectablePropertyOptions(property, options).map((option) => option.id)
     ).toEqual([PROPERTY_OPTION_IDS.STATUS.IN_PROGRESS]);
     expect(formatPropertyValue({ ...property, options }, 'hidden-status')).toBe(
-      'Status (Hidden)'
+      'Status (Retired)'
     );
     expect(
       formatPropertyValue({ ...property, options }, 'unresolved-status')
@@ -218,14 +213,9 @@ describe('status selection metadata', () => {
       created_at: EPOCH_ZERO,
       updated_at: EPOCH_ZERO,
       value: { type: 'string' as const, value: 'Status' },
-      status_metadata: {
-        id,
+      status: {
         category: 'backlog' as const,
         lifecycle: 'active' as const,
-        statusVisible: true,
-        categoryVisible: true,
-        isSelectable: true,
-        isBuiltin: true,
       },
     }));
     expect(
@@ -262,5 +252,24 @@ describe('status selection metadata', () => {
     ]);
     expect(property.value).toEqual([PROPERTY_OPTION_IDS.STATUS.BACKLOG]);
     expect(options).toHaveLength(2);
+  });
+
+  it('keeps independent status definitions outside the task Backlog rollout', () => {
+    const property = { propertyDefinitionId: 'independent-status-definition' };
+    const options = [
+      {
+        id: 'independent-backlog',
+        property_definition_id: property.propertyDefinitionId,
+        display_order: 0,
+        color: null,
+        created_at: EPOCH_ZERO,
+        updated_at: EPOCH_ZERO,
+        value: { type: 'string' as const, value: 'Later' },
+        status: { category: 'backlog' as const, lifecycle: 'active' as const },
+      },
+    ];
+    expect(selectablePropertyOptions(property, options, false)).toEqual(
+      options
+    );
   });
 });

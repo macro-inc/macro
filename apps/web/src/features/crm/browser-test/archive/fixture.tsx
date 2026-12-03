@@ -8,12 +8,13 @@ import { staticChannelDirectory } from '@queries/channel/directory';
 import type { EntityType } from '@service-properties/generated/schemas/entityType';
 import type { storageServiceClient as Storage } from '@service-storage/client';
 import { QueryClientProvider } from '@tanstack/solid-query';
-import { createSignal, Show, Suspense } from 'solid-js';
+import { createSignal, type ParentProps, Show, Suspense } from 'solid-js';
 import { render } from 'solid-js/web';
 import { match } from 'ts-pattern';
 // The fixture aliases `@core/context/user` to its picker stub; the company
 // picker's entity display reads the real context.
 import { UserContextProvider } from '../../../../lib/core/context/user';
+import { RecordLayout } from '../../components/record-layout';
 import { RecordOverview } from '../../components/record-overview';
 import { RecordTabs } from '../../components/record-tabs';
 import {
@@ -52,6 +53,15 @@ const selectorType: EntityType | EntityType[] | null | undefined = match(
   .with('GENERIC', () => null)
   .otherwise(() => undefined);
 const record = { type: kind, id: `${kind}-1`, name: '' } as const;
+// `beside` lays the record out as its page does, with the details beside it
+// in a wide pane; otherwise they start closed at every width.
+const Layout = params.has('beside')
+  ? RecordLayout
+  : (props: ParentProps<{ headerToggle?: boolean }>) => (
+      <SidePanel.Layout floating headerToggle={props.headerToggle}>
+        {props.children}
+      </SidePanel.Layout>
+    );
 function Fixture() {
   const [section, setSection] = createSignal<CrmRecordSection>(
     params.has('team') ? 'team' : 'overview'
@@ -93,7 +103,7 @@ function Fixture() {
           <RecordHeaderActions record={record} />
         </header>
         <div class="min-h-0 flex-1">
-          <SidePanel.Layout floating headerToggle={false}>
+          <Layout headerToggle={false}>
             <Suspense fallback={<p>Loading record</p>}>
               <Show
                 when={section() === 'team'}
@@ -147,7 +157,7 @@ function Fixture() {
                 </SidePanel.Section>
               </Show>
             </Suspense>
-          </SidePanel.Layout>
+          </Layout>
         </div>
       </SidePanel.Root>
       <output class="sr-only" aria-live="polite">

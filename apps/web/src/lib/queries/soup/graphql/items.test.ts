@@ -119,10 +119,10 @@ import {
 import { registerChannelNotificationRefresh } from '../../channel/register-notification-refresh';
 import {
   EMAIL_TRASH_HOLD_MS,
+  emailTrashHoldsOf,
   holdEmailRestore,
   holdEmailTrash,
   pendingEmailTrashKeys,
-  releaseEmailTrashHolds,
 } from '../../email/trash-visibility';
 import {
   getActiveGraphqlSoupRevalidations,
@@ -437,7 +437,7 @@ describe('createGraphqlSoupItemsQuery', () => {
     }
   });
 
-  it('retains CRM dependency scope on opaque continuation pages', async () => {
+  it('retains CRM and PR dependencies on opaque continuation pages', async () => {
     const fake = makeFakeClient();
     getGraphqlSoupClientMock.mockReturnValue(fake.client);
     const { query, dispose } = createRoot((dispose) => ({
@@ -456,6 +456,7 @@ describe('createGraphqlSoupItemsQuery', () => {
       await vi.waitFor(() => expect(fake.executions).toHaveLength(1));
       expect(fake.executions[0].context.externalCacheWriteTypes).toEqual([
         'GraphqlSoupCrmContact',
+        'GraphqlSoupForeignEntity',
       ]);
       fake.executions[0].next(
         graphqlSoupPage({ items: [], next_cursor: 'page-2' })
@@ -467,6 +468,7 @@ describe('createGraphqlSoupItemsQuery', () => {
       });
       expect(fake.executions[1].context.externalCacheWriteTypes).toEqual([
         'GraphqlSoupCrmContact',
+        'GraphqlSoupForeignEntity',
       ]);
       fake.executions[1].next(
         graphqlSoupPage({ items: [], next_cursor: null })
@@ -480,6 +482,7 @@ describe('createGraphqlSoupItemsQuery', () => {
   it.each([
     { entityType: 'CHANNEL', typename: 'GraphqlSoupChannel' },
     { entityType: 'DOCUMENT', typename: 'GraphqlSoupDocument' },
+    { entityType: 'FOREIGN_ENTITY', typename: 'GraphqlSoupForeignEntity' },
   ] as const)(
     'resolves an all-cached $entityType lookup without a network request',
     async ({ entityType, typename }) => {
@@ -591,6 +594,116 @@ describe('createGraphqlSoupItemsQuery', () => {
         });
         for (const changed of changes) changed(REVISION_2);
         await vi.waitFor(() => expect(query.data()?.entities).toEqual([]));
+      } finally {
+        dispose();
+      }
+    }
+  );
+
+  it.each([100, 200])(
+    'shares PR records between a list and detail at %s cached records',
+    async (size) => {
+      const fake = makeFakeClient();
+      getGraphqlSoupClientMock.mockReturnValue(fake.client);
+      const callbacks = new Set<(revision: string) => void>();
+      let revision = REVISION_0;
+      const records = new Map(
+        Array.from({ length: size }, (_, index) => [
+          `pr-${index}`,
+          {
+            __typename: 'GraphqlSoupForeignEntity' as const,
+            id: `pr-${index}`,
+            createdAt: '2026-01-01T00:00:00Z',
+            updatedAt: '2026-01-01T00:00:00Z',
+            sourceMetadata: { status: 'open' },
+          },
+        ])
+      );
+      const requested: string[][] = [];
+      entityFilterMock.mockImplementation(async (args) => {
+        if (args.liveQuery?.release) return { kind: 'unsupported' };
+        const id = args.filters.foreignEntityFilter?.literal?.id;
+        const ids = id ? [id] : ['pr-0', 'pr-1'];
+        requested.push(ids);
+        const selected = ids.flatMap((key) => {
+          const record = records.get(key);
+          return record
+            ? [{ recordKey: `GraphqlSoupForeignEntity:${key}`, record }]
+            : [];
+        });
+        return {
+          kind: 'live-query',
+          revision: parseCacheRevision(revision),
+          reset: true,
+          keys: selected.map(({ recordKey }) => recordKey),
+          upserts: selected,
+          patches: [],
+          removed: [],
+          retainedKeys: [],
+          optimistic: false,
+        };
+      });
+      getGraphqlSoupCacheHostMock.mockReturnValue({
+        liveQueries: true,
+        currentRevision: async () => revision,
+        entityFilter: entityFilterMock,
+        onCacheChanged: (callback: (value: string) => void) => {
+          callbacks.add(callback);
+          return () => callbacks.delete(callback);
+        },
+        onCacheGenerationChanged: () => () => {},
+      });
+      const { list, detail, dispose } = createRoot((dispose) => ({
+        list: createSoupLiveQuery(
+          () => ({ sortMethod: 'UPDATED_AT', limit: 2 }),
+          () => ({
+            cacheFirstEntities: [
+              { entityType: 'FOREIGN_ENTITY', entityId: 'pr-0' },
+              { entityType: 'FOREIGN_ENTITY', entityId: 'pr-1' },
+            ],
+            showSupportedForeignEntities: true,
+          })
+        ),
+        detail: createSoupLiveQuery(
+          () => ({
+            sortMethod: 'UPDATED_AT',
+            limit: 1,
+            filters: { foreignEntityFilter: { literal: { id: 'pr-0' } } },
+          }),
+          () => ({
+            cacheFirstEntities: [
+              { entityType: 'FOREIGN_ENTITY', entityId: 'pr-0' },
+            ],
+            showSupportedForeignEntities: true,
+          })
+        ),
+        dispose,
+      }));
+      try {
+        await vi.waitFor(() => expect(detail.data()).toHaveLength(1));
+        await vi.waitFor(() => expect(list.data()).toHaveLength(2));
+        expect(fake.executions).toHaveLength(0);
+        const unrelated = list.data()?.[1];
+        records.set('pr-0', {
+          ...records.get('pr-0')!,
+          sourceMetadata: { status: 'closed' },
+        });
+        revision = REVISION_1;
+        for (const callback of callbacks) callback(revision);
+        await vi.waitFor(() =>
+          expect(detail.data()?.[0]).toMatchObject({
+            sourceMetadata: { status: 'closed' },
+          })
+        );
+        await vi.waitFor(() =>
+          expect(list.data()?.[0]).toMatchObject({
+            sourceMetadata: { status: 'closed' },
+          })
+        );
+        expect(list.data()?.[1]).toEqual(unrelated);
+        expect(fake.executions).toHaveLength(0);
+        expect(Math.max(...requested.map((ids) => ids.length))).toBe(2);
+        expect(requested.flat()).not.toContain(`pr-${size - 1}`);
       } finally {
         dispose();
       }
@@ -7771,7 +7884,7 @@ describe('email trash holds', () => {
       hold.settle(['one']);
       expect(f.ids()).toEqual(['two']);
 
-      releaseEmailTrashHolds(['one']);
+      emailTrashHoldsOf(['one'])(['one']);
       expect(f.ids()).toEqual(['one', 'two']);
       expect(pendingEmailTrashKeys().size).toBe(0);
     } finally {
@@ -7795,7 +7908,7 @@ describe('email trash holds', () => {
       expect(f.ids()).toEqual(['two']);
       expect(pendingEmailTrashKeys()).toEqual(new Set([THREAD_ONE]));
     } finally {
-      releaseEmailTrashHolds(['one']);
+      emailTrashHoldsOf(['one'])(['one']);
       f.dispose();
     }
   });

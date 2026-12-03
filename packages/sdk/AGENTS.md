@@ -135,9 +135,6 @@ enforced by the ordinary backend APIs.
   flag, so stored lists can be incomplete until the list backfill has run.
 - `src/entities/sharing/`, `messages/`: scoped access requests and message threads.
 - `src/entities/databases/query.ts`: SQL statements, typed table/row references and version guards.
-- `src/entities/databases/sync.ts`: synced tables (`DatabaseSync`) over cognition
-  `/databases/syncs` (served by the agent harness); sources come from
-  `databases.syncSources()` as `NotionDataSource` handles, never raw ids.
 - `Contact.addEmail` / `removeEmail` / `setEmail` (choose the primary) edit a
   contact's addresses; `setCompany(company)` links or switches a contact with a
   personal-provider primary and `unlinkCompany()` removes the link. The server
@@ -225,6 +222,7 @@ enforced by the ordinary backend APIs.
   `@macro-inc/sdk/calls/node` and `@macro-inc/sdk/calls/browser`. Keep them out of
   `src/macro.ts` and its dependency graph; LiveKit runtimes stay optional peers.
 - `src/entities/calls/`: live and recorded call handles; token-bearing `CallConnection` never serializes its token.
+- `githubPullRequests.byId()` exposes draft, checks, review requests, latest reviews, review decision, and known merge/close actors and times through lazy accessors; unknown closing details stay absent.
 
 ## Boundaries
 

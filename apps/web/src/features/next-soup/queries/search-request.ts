@@ -5,7 +5,7 @@ import {
 import type { SoupSearchRequest } from '@app/features/soup/search';
 import { SYSTEM_PROPERTY_IDS } from '@property/identifiers';
 import {
-  builtinTaskStatusCategory,
+  builtinStatusCategory,
   type TaskStatusCategories,
   taskStatusIdsForCategory,
 } from '@property/utils/task-status';
@@ -183,7 +183,7 @@ function filterDataToQueryFilters(
         .flatMap((category) =>
           taskStatusIdsForCategory(category, statusCategories)
         )
-        .filter((id) => builtinTaskStatusCategory(id) !== undefined)
+        .filter((id) => builtinStatusCategory(id) !== undefined)
     );
     const existing = propertyFilters.find(
       (filter) => filter.property_definition_id === SYSTEM_PROPERTY_IDS.STATUS
@@ -191,7 +191,7 @@ function filterDataToQueryFilters(
     const selected = existing
       ? (existing.option_ids ?? []).filter((id) => {
           const category =
-            statusCategories?.get(id) ?? builtinTaskStatusCategory(id);
+            statusCategories?.get(id) ?? builtinStatusCategory(id);
           // Preserve unresolved exact choices; client predicates stay fail-closed.
           return category === undefined || categories.includes(category);
         })

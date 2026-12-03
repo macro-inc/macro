@@ -136,7 +136,7 @@ export function searchOperatorKnownNames(
 export type SearchOperatorFilters = {
   state: SearchFiltersState;
   /** Pure category operators refine, rather than replace, exact status choices. */
-  taskStatusCategoryIntent?: Query['taskStatusCategories'];
+  statusCategoryIntent?: Query['taskStatusCategories'];
   /**
    * The types left to list, or undefined when the operators keep all. A name
    * the lookup can't resolve narrows them, so they fit what the client lists
@@ -171,6 +171,12 @@ export type SearchOperatorFilters = {
    * which a document listed must meet; none when `doc` keeps them all.
    */
   documentTypes: DocumentTypeFilterId[];
+  /**
+   * The people a minus before `author:`, `assignee:` or `from:` leaves out,
+   * by user id: an item any of them made, is assigned to or sent is left
+   * out, whichever operator names them.
+   */
+  leftOut: { createdBy: string[]; assignees: string[]; from: string[] };
 };
 
 /** Drive's file type filter for each file type `type:` names. */
@@ -372,15 +378,27 @@ export function searchOperatorFilters(
     )
   );
   // A group whose people a name hasn't answered for yet waits for them.
-  const people = (name: SearchOperatorName) =>
+  const people = (name: SearchOperatorName, exclude: boolean) =>
     groupsOf(name).flatMap((group) => {
+      if (!!group.exclude !== exclude) return [];
       const ids = userIds(group, lookup);
       if (ids === undefined) namesPending = true;
       return ids === undefined ? [] : [ids];
     });
-  const assignees = narrowed(people('assignee'));
-  const createdBy = narrowed(people('author'));
-  const from = narrowed(people('from'));
+  // A minus leaves out each person it names, and the people required that
+  // it leaves out no item can be from: none left matches nothing.
+  const leftOut = (name: SearchOperatorName) =>
+    unique(people(name, true).flat());
+  const kept = (name: SearchOperatorName) => {
+    const required = narrowed(people(name, false));
+    const out = leftOut(name);
+    const left = required.filter((id) => !out.includes(id));
+    if (required.length > 0 && left.length === 0) matchesNothing = true;
+    return left;
+  };
+  const assignees = kept('assignee');
+  const createdBy = kept('author');
+  const from = kept('from');
   const inGroups = groupsOf('in').flatMap((group) =>
     waits(group, 'channel', lookup.channels)
       ? []
@@ -452,7 +470,7 @@ export function searchOperatorFilters(
   };
   return {
     state,
-    taskStatusCategoryIntent: semanticCategories?.length
+    statusCategoryIntent: semanticCategories?.length
       ? { include: semanticCategories }
       : undefined,
     indexes: allIndexes ? undefined : indexes,
@@ -463,6 +481,11 @@ export function searchOperatorFilters(
     labelsMail,
     moreTagGroups: oneList ? [] : otherGroups.map(tagFilters),
     documentTypes: documentTypes(groupsOf('type')),
+    leftOut: {
+      createdBy: leftOut('author'),
+      assignees: leftOut('assignee'),
+      from: leftOut('from'),
+    },
   };
 }
 
@@ -515,6 +538,36 @@ export function searchOperatorTagFilterTrees({
 }
 
 /**
+ * `exclude` leaving out what the people a minus names made, are assigned or
+ * sent too.
+ */
+function withPeopleLeftOut(
+  exclude: NonNullable<Query['exclude']>,
+  leftOut: SearchOperatorFilters['leftOut']
+): NonNullable<Query['exclude']> {
+  const joined = { ...exclude };
+  const add = (
+    field: 'documentOwnerId' | 'channelSenderId' | 'callSpeakerId',
+    ids: string[]
+  ) => {
+    if (ids.length) joined[field] = unique([...(joined[field] ?? []), ...ids]);
+  };
+  add('documentOwnerId', leftOut.createdBy);
+  add('channelSenderId', leftOut.from);
+  add('callSpeakerId', leftOut.from);
+  if (leftOut.assignees.length)
+    joined.properties = [
+      ...(joined.properties ?? []),
+      ...leftOut.assignees.map((value) => ({
+        propertyId: SYSTEM_PROPERTY_IDS.ASSIGNEES,
+        type: 'entity' as const,
+        value,
+      })),
+    ];
+  return joined;
+}
+
+/**
  * The query the Search view lists with for `filters`: the one type's
  * narrowing when a single type is left, and every condition the operators
  * set, whichever types are left, since a type's facets are otherwise only
@@ -528,7 +581,8 @@ export function searchOperatorQuery({
   namesPending,
   labelsMail,
   documentTypes,
-  taskStatusCategoryIntent,
+  statusCategoryIntent,
+  leftOut,
 }: SearchOperatorFilters): Query {
   // The feed can't check a Mail label, so an `in:` name lists no mail here.
   const indexes = labelsMail
@@ -539,7 +593,7 @@ export function searchOperatorQuery({
   if (matchesNothing || namesPending || indexes?.length === 0)
     return defineQueryFilters({});
   const query = compileSearchQuery(
-    taskStatusCategoryIntent
+    statusCategoryIntent
       ? { ...state, task: { ...state.task, status: [] } }
       : state
   );
@@ -555,9 +609,12 @@ export function searchOperatorQuery({
   // (all of them leaves no indexes): a tag alone keeps them out of the feed.
   const typesCalendar =
     typeChosen && (indexes === undefined || indexes.includes('calendar'));
-  const exclude = typesCalendar
-    ? { ...query.exclude, ...SEARCH_INDEX_SEEDS.calendar.exclude }
-    : query.exclude;
+  const exclude = withPeopleLeftOut(
+    typesCalendar
+      ? { ...query.exclude, ...SEARCH_INDEX_SEEDS.calendar.exclude }
+      : { ...query.exclude },
+    leftOut
+  );
   // A tag narrows every kind that carries tags, as on the service, while a
   // type's own compile keeps tags to the types whose facets offer them.
   if (state.tags.length) {
@@ -576,7 +633,7 @@ export function searchOperatorQuery({
   if (state.task.createdBy.length)
     include.documentOwnerId = state.task.createdBy;
   const properties = [
-    ...(taskStatusCategoryIntent ? [] : state.task.status).map((value) => ({
+    ...(statusCategoryIntent ? [] : state.task.status).map((value) => ({
       propertyId: SYSTEM_PROPERTY_IDS.STATUS,
       type: 'select' as const,
       value,
@@ -607,8 +664,8 @@ export function searchOperatorQuery({
     include,
     exclude,
     ...(documentWhere ? { documentWhere } : {}),
-    ...(taskStatusCategoryIntent
-      ? { taskStatusCategories: taskStatusCategoryIntent }
+    ...(statusCategoryIntent
+      ? { taskStatusCategories: statusCategoryIntent }
       : {}),
   };
 }

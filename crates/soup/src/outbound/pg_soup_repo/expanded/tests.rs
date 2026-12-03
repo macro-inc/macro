@@ -4323,7 +4323,7 @@ async fn test_dyn_task_include_cbm_atm_nc_bypasses_document_filters(
     // A custom completed option must not be returned as an unfinished assigned task.
     let completed_status = Uuid::from_u128(0x99);
     sqlx::query!(
-        "INSERT INTO property_options (id, property_definition_id, string_value, task_status_category) VALUES ($1, $2, 'Finished', 'completed')",
+        "INSERT INTO property_options (id, property_definition_id, string_value, status_category) VALUES ($1, $2, 'Finished', 'completed')",
         completed_status,
         SystemPropertyKey::STATUS_UUID
     )
@@ -4416,7 +4416,7 @@ async fn test_dyn_task_completion_status(db: PgPool) -> anyhow::Result<()> {
 
     let completed_status = Uuid::from_u128(0x00000000_0000_0000_0000_000000000099);
     sqlx::query!(
-        "INSERT INTO property_options (id, property_definition_id, string_value, task_status_category) VALUES ($1, $2, $3, $4)",
+        "INSERT INTO property_options (id, property_definition_id, string_value, status_category) VALUES ($1, $2, $3, $4)",
         completed_status,
         SystemPropertyKey::STATUS_UUID,
         "Resolved work",
@@ -4435,7 +4435,7 @@ async fn test_dyn_task_completion_status(db: PgPool) -> anyhow::Result<()> {
 
     // Completion means the category, not the category of a familiar builtin ID.
     sqlx::query!(
-        "UPDATE property_options SET task_status_category = 'started' WHERE id = $1",
+        "UPDATE property_options SET status_category = 'started' WHERE id = $1",
         system_properties::StatusOption::COMPLETED_UUID,
     )
     .execute(&db)

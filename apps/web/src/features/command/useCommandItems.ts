@@ -25,7 +25,7 @@ import {
   type CommandServiceSearch,
   useEntitySearch,
 } from './queries/entity-search';
-import { sameRankInput } from './rank-command-search-items';
+import { SHORT_QUERY_LENGTH, sameRankInput } from './rank-command-search-items';
 import { getCommandLastUsedAt } from './recency';
 import { CommandState } from './state';
 import type { CategoryFilter, DisplayHotkeyStep } from './types';
@@ -432,7 +432,7 @@ export function useCommandItems(
     const ranked = rankItems(rankInput(), nameQuery());
 
     if (
-      q.trim().length <= 3 &&
+      q.trim().length <= SHORT_QUERY_LENGTH &&
       listCategory() === 'all' &&
       commandScopeCommands().length === 0 &&
       !CommandState.isEntityActionMode()

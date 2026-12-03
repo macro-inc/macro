@@ -867,7 +867,7 @@ pub async fn get_entity_properties_for_index(
             values as "values: serde_json::Value",
             CASE WHEN entity_type = 'TASK'
                 AND property_definition_id = '00000001-0000-0000-0000-000000000002'::uuid
-                THEN task_status_category_from_value(values)
+                THEN status_category_from_value(values, property_definition_id)
             END AS status_category
         FROM entity_properties
         WHERE entity_id = $1
@@ -986,7 +986,7 @@ pub async fn get_entity_properties_for_index_batch(
             values as "values: serde_json::Value",
             CASE WHEN entity_type = 'TASK'
                 AND property_definition_id = '00000001-0000-0000-0000-000000000002'::uuid
-                THEN task_status_category_from_value(values)
+                THEN status_category_from_value(values, property_definition_id)
             END AS status_category
         FROM entity_properties
         WHERE entity_id = ANY($1)

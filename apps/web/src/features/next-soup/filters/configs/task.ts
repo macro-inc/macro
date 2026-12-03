@@ -7,7 +7,7 @@ import {
   PROPERTY_OPTION_IDS,
   SYSTEM_PROPERTY_IDS,
 } from '@property/identifiers';
-import type { TaskStatusCategory } from '@service-properties/generated/schemas/taskStatusCategory';
+import type { StatusCategory } from '@service-properties/generated/schemas/statusCategory';
 import { taskStatusMatchesQuery } from '../filter-store/task-status-query';
 import {
   hasNoPriority,
@@ -35,7 +35,7 @@ import { getMyTasksQuery, isMyTask } from './my-tasks';
 
 const statusFilter = <TId extends string>(
   id: TId,
-  category: TaskStatusCategory,
+  category: StatusCategory,
   predicate: typeof isCompleted
 ) =>
   config({

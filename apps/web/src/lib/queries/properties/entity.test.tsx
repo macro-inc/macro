@@ -865,14 +865,9 @@ describe('useBulkSaveEntityPropertiesMutation dispositions', () => {
                 created_at: '2025-01-01T00:00:00Z',
                 updated_at: '2025-01-01T00:00:00Z',
                 display_order: 0,
-                status_metadata: {
-                  id: 'custom-completed',
+                status: {
                   category: 'completed',
                   lifecycle: 'active',
-                  categoryVisible: true,
-                  statusVisible: true,
-                  isSelectable: true,
-                  isBuiltin: false,
                 },
               },
             ],

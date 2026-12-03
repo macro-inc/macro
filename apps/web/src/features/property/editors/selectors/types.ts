@@ -1,12 +1,12 @@
 import type { IUser } from '@core/user';
-import type { EffectiveTaskStatus } from '@service-properties/generated/schemas/effectiveTaskStatus';
 import type { EntityType } from '@service-properties/generated/schemas/entityType';
+import type { StatusOptionMetadata } from '@service-properties/generated/schemas/statusOptionMetadata';
 import type { Accessor } from 'solid-js';
 
 export type SelectableOption = {
   id: string;
   label: string;
-  statusMetadata?: EffectiveTaskStatus;
+  statusMetadata?: StatusOptionMetadata;
   color?: string | null;
 };
 
@@ -60,6 +60,10 @@ export type EntitySelectorConfig = {
   /** When the query is a valid email that is not already in the pool,
    * offer it as an "Add {email}" row (calendar guests, share sheets). */
   allowCustomEmail?: boolean;
+  /** A complete typed address names that exact person, also outside
+   * `users`: one with a Macro account is offered to pick, and one without is
+   * offered to `invite` when given (Share's invite) and never picked. */
+  addressLookup?: { invite?: (email: string) => void };
   /** Show every row's checkbox, not only the checked one's. */
   visibleCheckboxes?: boolean;
   /** Let the list fill a sized container, such as a sheet, instead of

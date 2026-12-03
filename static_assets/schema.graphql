@@ -5237,13 +5237,23 @@ enum GraphqlCrmEmailSharingChangeReason {
 
 """
 A teammate's action changed the viewer's CRM email sharing rules. It names
-no company, count or person.
+no company or person.
 """
 type GraphqlCrmEmailSharingChangedMetadata {
 	"""
 	The team whose CRM the rules share mail with.
 	"""
 	teamId: ID!
+	"""
+	Companies an admin's removal moved to the Trash after stopping the
+	sharing, 0 when it failed; null on notices without counts, which are
+	other reasons and stops sent before counts existed.
+	"""
+	trashedCompanies: Int
+	"""
+	People an admin's removal moved to the Trash, as `trashedCompanies`.
+	"""
+	trashedContacts: Int
 	"""
 	Why they changed.
 	"""
@@ -5517,6 +5527,12 @@ input GraphqlDatabaseLiteral @oneOf {
 	(`false`).
 	"""
 	hiddenInDrive: Boolean
+	"""
+	Match databases by how the viewer holds a grant on them: by name or
+	in a direct message, or only through a team or channel. A database
+	reached only through a form over it matches neither.
+	"""
+	shareSource: GraphqlShareSource
 }
 
 """
@@ -5791,6 +5807,10 @@ input GraphqlDocumentLiteral @oneOf {
 	Case-insensitive substring of the document name.
 	"""
 	nameContains: String
+	"""
+	Viewer-relative share provenance (direct user/mention/DM vs team/channel).
+	"""
+	shareSource: GraphqlShareSource
 }
 
 """
@@ -6991,6 +7011,11 @@ input GraphqlFormLiteral @oneOf {
 	Match forms kept out of Drive (`true`) or not (`false`).
 	"""
 	hiddenInDrive: Boolean
+	"""
+	Match forms by how the viewer holds a grant on them: by name or in a
+	direct message, or only through a team or channel.
+	"""
+	shareSource: GraphqlShareSource
 }
 
 """
@@ -8411,6 +8436,10 @@ input GraphqlProjectLiteral @oneOf {
 	The updated at option.
 	"""
 	updatedAt: GraphqlDateLiteral
+	"""
+	Viewer-relative share provenance (direct user/mention/DM vs team/channel).
+	"""
+	shareSource: GraphqlShareSource
 }
 
 """
@@ -8741,10 +8770,6 @@ type GraphqlPropertyOption {
 	"""
 	color: String
 	"""
-	Known task status metadata, absent when the option has no known category.
-	"""
-	statusMetadata: GraphqlTaskStatusMetadata
-	"""
 	Creation time as RFC 3339.
 	"""
 	createdAt: String!
@@ -8771,7 +8796,7 @@ input GraphqlPropertyOptionSeedInput {
 """
 Exactly one of the supported option value types.
 """
-union GraphqlPropertyOptionValue = GraphqlStringPropertyOptionValue | GraphqlNumberPropertyOptionValue
+union GraphqlPropertyOptionValue = GraphqlStringPropertyOptionValue | GraphqlNumberPropertyOptionValue | GraphqlStatusPropertyOptionValue
 
 """
 A selectable option's value: text for string selects and tags, a number for
@@ -9639,6 +9664,20 @@ enum GraphqlShareProvenanceKind {
 }
 
 """
+GraphQL input representing viewer-relative share provenance filtering.
+"""
+enum GraphqlShareSource {
+	"""
+	Shared directly with the viewer (direct person share, `@mention`, or DM).
+	"""
+	DIRECT
+	"""
+	Shared through a team or non-DM channel, and not also shared directly.
+	"""
+	TEAM_OR_CHANNEL
+}
+
+"""
 GraphQL input representing the shared email filter.
 """
 enum GraphqlSharedEmailFilter {
@@ -9847,6 +9886,11 @@ type GraphqlSoupAgentSession implements GraphqlSoupEntity {
 	Where the session is shown.
 	"""
 	visibility: GraphqlAgentSessionVisibility!
+	"""
+	Whether the session's owner follows it: they prompted it from the
+	session itself, which lists a hidden session for them.
+	"""
+	ownerFollows: Boolean!
 	"""
 	The session's last known status: `no_messages`, `disconnected`, or the
 	wire name of the most recent system event (for example `session/end`).
@@ -12661,6 +12705,82 @@ type GraphqlSoupTeam implements GraphqlSoupEntity {
 }
 
 """
+The stable semantic category of a status.
+"""
+enum GraphqlStatusCategory {
+	"""
+	Work not yet scheduled.
+	"""
+	BACKLOG
+	"""
+	Work not yet begun.
+	"""
+	UNSTARTED
+	"""
+	Work in progress.
+	"""
+	STARTED
+	"""
+	Work awaiting review.
+	"""
+	IN_REVIEW
+	"""
+	Successfully finished work.
+	"""
+	COMPLETED
+	"""
+	Canceled work.
+	"""
+	CANCELED
+}
+
+"""
+Lifecycle of a status.
+"""
+enum GraphqlStatusLifecycle {
+	"""
+	Available for new selections when visible.
+	"""
+	ACTIVE
+	"""
+	Unavailable for new selections while replacement progresses.
+	"""
+	RETIRING
+	"""
+	Retained only for existing selections.
+	"""
+	RETIRED
+}
+
+"""
+Effective status metadata for a known option.
+"""
+type GraphqlStatusMetadata {
+	"""
+	Semantic category, not derived from the label.
+	"""
+	category: GraphqlStatusCategory!
+	"""
+	Active or retired lifecycle.
+	"""
+	lifecycle: GraphqlStatusLifecycle!
+}
+
+"""
+Text and generic semantics stored by a status option.
+"""
+type GraphqlStatusPropertyOptionValue {
+	"""
+	Stored display label.
+	"""
+	value: String!
+	"""
+	Category and lifecycle, independent of catalog presentation.
+	"""
+	status: GraphqlStatusMetadata!
+}
+
+"""
 An agent that stopped with its owner's runtime access.
 """
 type GraphqlStoppedAgent {
@@ -12785,80 +12905,6 @@ type GraphqlTaskAssignedMetadata {
 	Sender profile-picture URL.
 	"""
 	senderProfilePictureUrl: String
-}
-
-"""
-The stable semantic category of a task status.
-"""
-enum GraphqlTaskStatusCategory {
-	"""
-	Work not yet scheduled.
-	"""
-	BACKLOG
-	"""
-	Work not yet begun.
-	"""
-	UNSTARTED
-	"""
-	Work in progress.
-	"""
-	STARTED
-	"""
-	Work awaiting review.
-	"""
-	IN_REVIEW
-	"""
-	Successfully finished work.
-	"""
-	COMPLETED
-	"""
-	Canceled work.
-	"""
-	CANCELED
-}
-
-"""
-Lifecycle of a task status.
-"""
-enum GraphqlTaskStatusLifecycle {
-	"""
-	Available for new selections when visible.
-	"""
-	ACTIVE
-	"""
-	Retained only for existing selections.
-	"""
-	RETIRED
-}
-
-"""
-Effective task status metadata for a known option.
-"""
-type GraphqlTaskStatusMetadata {
-	"""
-	Semantic category, not derived from the label.
-	"""
-	category: GraphqlTaskStatusCategory!
-	"""
-	Active or retired lifecycle.
-	"""
-	lifecycle: GraphqlTaskStatusLifecycle!
-	"""
-	Whether this status is visible for new selections.
-	"""
-	statusVisible: Boolean!
-	"""
-	Whether the category is enabled for new selections.
-	"""
-	categoryVisible: Boolean!
-	"""
-	Whether new selections accept this status.
-	"""
-	isSelectable: Boolean!
-	"""
-	Whether this is a system status.
-	"""
-	isBuiltin: Boolean!
 }
 
 """
@@ -14660,7 +14706,9 @@ input SaveEmailDraftInput {
 	"""
 	linkId: ID
 	"""
-	Message this draft replies to, when it is a reply.
+	Message this draft replies to, when it is a reply: a server ID, or
+	the draft handle of a message sent from this client, resolved like
+	`draftId`.
 	"""
 	replyingToId: ID
 	"""

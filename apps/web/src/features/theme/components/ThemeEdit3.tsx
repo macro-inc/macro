@@ -6,7 +6,7 @@ import CheckIcon from '@icon/system/regular/check.svg';
 import ClipboardIcon from '@icon/system/regular/clipboard.svg';
 import type { CollectionNode } from '@kobalte/core';
 import { Select } from '@kobalte/core/select';
-import { Button, Layer } from '@ui';
+import { CopyButton, Layer } from '@ui';
 import { createEffect, createSignal, onMount } from 'solid-js';
 import { DEFAULT_THEMES } from '../constants';
 import {
@@ -140,8 +140,13 @@ export default function ThemeEdit3() {
       mode: liveThemeMode(),
       colorTokens: { ...themeColorTokens() },
     };
-    await navigator.clipboard.writeText(JSON.stringify(theme, null, 2));
-    toast.success('Full theme JSON copied to clipboard');
+    try {
+      await navigator.clipboard.writeText(JSON.stringify(theme, null, 2));
+      return true;
+    } catch {
+      toast.failure('Failed to copy theme JSON');
+      return false;
+    }
   };
 
   return (
@@ -218,10 +223,14 @@ export default function ThemeEdit3() {
             class="h-9 min-w-48 flex-1 rounded-md border border-edge-muted bg-surface px-3 text-sm text-ink outline-none placeholder:text-ink-placeholder focus:border-accent"
           />
 
-          <Button variant="secondary" size="md" onClick={copyTheme}>
-            <ClipboardIcon class="size-4" />
+          <CopyButton
+            variant="secondary"
+            size="md"
+            onClick={copyTheme}
+            icon={<ClipboardIcon class="size-4" />}
+          >
             Copy full theme JSON
-          </Button>
+          </CopyButton>
         </div>
       </div>
 

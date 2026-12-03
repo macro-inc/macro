@@ -145,18 +145,8 @@ fn ready_content_for_file_type(file_type: Option<FileType>) -> DocumentContent {
     }
 }
 
-fn content_at_location(
-    state: DocumentContentState,
-    location: DocumentContentLocation,
-) -> DocumentContent {
-    DocumentContent {
-        state,
-        location: Some(location),
-    }
-}
-
 fn presigned_location_content(
-    state: DocumentContentState,
+    content: DocumentContent,
     file_type: Option<FileType>,
     get_converted_docx: bool,
 ) -> DocumentContent {
@@ -166,7 +156,7 @@ fn presigned_location_content(
         _ => DocumentContentLocation::ObjectStorage,
     };
 
-    content_at_location(state, location)
+    content.at_location(location)
 }
 
 fn pending_content_for_file_type(file_type: Option<FileType>) -> DocumentContent {
@@ -1532,11 +1522,8 @@ impl<
             .await
             .map(|response| match response {
                 LocationResponseData::PresignedUrl(url) => {
-                    let content = presigned_location_content(
-                        content.state,
-                        file_type,
-                        get_converted_docx_url,
-                    );
+                    let content =
+                        presigned_location_content(content, file_type, get_converted_docx_url);
                     LocationResponseV3::PresignedUrl {
                         presigned_url: url,
                         metadata: document_context.clone(),
@@ -1544,8 +1531,7 @@ impl<
                     }
                 }
                 LocationResponseData::PresignedUrls(urls) => {
-                    let content =
-                        content_at_location(content.state, DocumentContentLocation::DocxBomParts);
+                    let content = content.at_location(DocumentContentLocation::DocxBomParts);
                     LocationResponseV3::PresignedUrls {
                         presigned_urls: urls,
                         metadata: document_context.clone(),

@@ -1,62 +1,75 @@
 use uuid::Uuid;
 
 use super::*;
+use crate::shared::status::{EffectiveStatus, StatusLifecycle};
 use crate::{
     api::PropertyOptionResponse,
     service::property_option::{PropertyOption, PropertyOptionValue},
 };
 
 #[test]
+fn status_option_metadata_has_only_category_and_lifecycle_on_the_wire() {
+    let metadata = crate::shared::status::StatusOptionMetadata {
+        category: crate::shared::status::StatusCategory::Completed,
+        lifecycle: crate::shared::status::StatusLifecycle::Retired,
+    };
+    assert_eq!(
+        serde_json::to_value(metadata).unwrap(),
+        serde_json::json!({"category": "completed", "lifecycle": "retired"})
+    );
+}
+
+#[test]
 fn categories_keep_completion_distinct_from_closed_and_active_work() {
-    assert!(TaskStatusCategory::Completed.is_completed());
-    assert!(TaskStatusCategory::Completed.is_closed());
-    assert!(!TaskStatusCategory::Canceled.is_completed());
-    assert!(TaskStatusCategory::Canceled.is_closed());
-    assert!(TaskStatusCategory::Started.is_active_work());
-    assert!(TaskStatusCategory::InReview.is_active_work());
-    assert!(!TaskStatusCategory::Backlog.is_active_work());
-    assert!(TaskStatusCategory::Backlog.is_unresolved());
-    assert!(TaskStatusCategory::Unstarted.is_unresolved());
-    assert!(!TaskStatusCategory::Canceled.is_unresolved());
+    assert!(StatusCategory::Completed.is_completed());
+    assert!(StatusCategory::Completed.is_closed());
+    assert!(!StatusCategory::Canceled.is_completed());
+    assert!(StatusCategory::Canceled.is_closed());
+    assert!(StatusCategory::Started.is_active_work());
+    assert!(StatusCategory::InReview.is_active_work());
+    assert!(!StatusCategory::Backlog.is_active_work());
+    assert!(StatusCategory::Backlog.is_unresolved());
+    assert!(StatusCategory::Unstarted.is_unresolved());
+    assert!(!StatusCategory::Canceled.is_unresolved());
 }
 
 #[test]
 fn hidden_and_retired_options_keep_identity_and_category_without_becoming_selectable() {
     let id = BuiltinTaskStatus::Completed.uuid();
-    let hidden = EffectiveTaskStatus::new(
+    let hidden = EffectiveStatus::new(
         id,
-        TaskStatusCategory::Completed,
-        TaskStatusLifecycle::Active,
+        StatusCategory::Completed,
+        StatusLifecycle::Active,
         false,
         true,
         true,
     );
     assert_eq!(hidden.id, id);
-    assert_eq!(hidden.category, TaskStatusCategory::Completed);
+    assert_eq!(hidden.category, StatusCategory::Completed);
     assert!(hidden.is_builtin);
     assert!(!hidden.is_selectable);
-    let hidden_category = EffectiveTaskStatus::new(
+    let hidden_category = EffectiveStatus::new(
         id,
-        TaskStatusCategory::Completed,
-        TaskStatusLifecycle::Active,
+        StatusCategory::Completed,
+        StatusLifecycle::Active,
         true,
         false,
         true,
     );
     assert!(!hidden_category.is_selectable);
-    let retired = EffectiveTaskStatus::new(
+    let retired = EffectiveStatus::new(
         id,
-        TaskStatusCategory::Completed,
-        TaskStatusLifecycle::Retired,
+        StatusCategory::Completed,
+        StatusLifecycle::Retired,
         true,
         true,
         true,
     );
     assert!(!retired.is_selectable);
-    let active = EffectiveTaskStatus::new(
+    let active = EffectiveStatus::new(
         id,
-        TaskStatusCategory::Completed,
-        TaskStatusLifecycle::Active,
+        StatusCategory::Completed,
+        StatusLifecycle::Active,
         true,
         true,
         true,
@@ -69,10 +82,9 @@ fn only_known_builtin_options_get_metadata_and_unknown_ids_remain_unchanged() {
     let now = chrono::Utc::now();
     let status_definition_id = Uuid::from_u128(0x00000001_0000_0000_0000_000000000002);
     let known: PropertyOptionResponse = PropertyOption {
-        status_metadata: EffectiveTaskStatus::builtin(
-            BuiltinTaskStatus::IN_PROGRESS_UUID,
-            status_definition_id,
-        ),
+        status_metadata: crate::shared::status::StatusOptionMetadata::from_stored_category(Some(
+            "started",
+        )),
         id: BuiltinTaskStatus::InProgress.uuid(),
         property_definition_id: status_definition_id,
         display_order: 1,
@@ -84,9 +96,12 @@ fn only_known_builtin_options_get_metadata_and_unknown_ids_remain_unchanged() {
     .into();
     assert_eq!(
         known.status_metadata.as_ref().unwrap().category,
-        TaskStatusCategory::Started
+        StatusCategory::Started
     );
-    assert!(known.status_metadata.as_ref().unwrap().is_selectable);
+    assert_eq!(
+        known.status_metadata.as_ref().unwrap().lifecycle,
+        StatusLifecycle::Active
+    );
     let unknown_id = Uuid::from_u128(99);
     let unknown: PropertyOptionResponse = PropertyOption {
         status_metadata: None,
@@ -101,7 +116,7 @@ fn only_known_builtin_options_get_metadata_and_unknown_ids_remain_unchanged() {
     .into();
     let json = serde_json::to_value(&unknown).unwrap();
     assert_eq!(json["id"], unknown_id.to_string());
-    assert!(json.get("statusMetadata").is_none());
+    assert!(json.get("status").is_none());
     let unrelated: PropertyOptionResponse = PropertyOption {
         status_metadata: None,
         id: BuiltinTaskStatus::Completed.uuid(),
@@ -119,24 +134,12 @@ fn only_known_builtin_options_get_metadata_and_unknown_ids_remain_unchanged() {
 #[test]
 fn builtin_ids_and_categories_remain_stable_with_backlog() {
     let expected = [
-        (BuiltinTaskStatus::Backlog, 6, TaskStatusCategory::Backlog),
-        (
-            BuiltinTaskStatus::NotStarted,
-            1,
-            TaskStatusCategory::Unstarted,
-        ),
-        (
-            BuiltinTaskStatus::InProgress,
-            2,
-            TaskStatusCategory::Started,
-        ),
-        (BuiltinTaskStatus::InReview, 3, TaskStatusCategory::InReview),
-        (
-            BuiltinTaskStatus::Completed,
-            4,
-            TaskStatusCategory::Completed,
-        ),
-        (BuiltinTaskStatus::Canceled, 5, TaskStatusCategory::Canceled),
+        (BuiltinTaskStatus::Backlog, 6, StatusCategory::Backlog),
+        (BuiltinTaskStatus::NotStarted, 1, StatusCategory::Unstarted),
+        (BuiltinTaskStatus::InProgress, 2, StatusCategory::Started),
+        (BuiltinTaskStatus::InReview, 3, StatusCategory::InReview),
+        (BuiltinTaskStatus::Completed, 4, StatusCategory::Completed),
+        (BuiltinTaskStatus::Canceled, 5, StatusCategory::Canceled),
     ];
     for (builtin, suffix, category) in expected {
         assert_eq!(
@@ -155,12 +158,12 @@ fn stored_category_metadata_survives_option_response_conversion() {
         (
             Uuid::from_u128(99),
             "completed",
-            Some(TaskStatusCategory::Completed),
+            Some(StatusCategory::Completed),
         ),
         (
             BuiltinTaskStatus::COMPLETED_UUID,
             "started",
-            Some(TaskStatusCategory::Started),
+            Some(StatusCategory::Started),
         ),
         (Uuid::from_u128(100), "future_category", None),
     ] {
@@ -171,9 +174,7 @@ fn stored_category_metadata_survives_option_response_conversion() {
             display_order: 0,
             value: PropertyOptionValue::String("Display name does not classify work".into()),
             color: None,
-            status_metadata: EffectiveTaskStatus::from_stored_category(
-                id,
-                BuiltinTaskStatus::DEFINITION_UUID,
+            status_metadata: crate::shared::status::StatusOptionMetadata::from_stored_category(
                 Some(category),
             ),
             created_at: now,

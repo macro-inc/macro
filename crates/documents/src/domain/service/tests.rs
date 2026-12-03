@@ -8,6 +8,7 @@ use macro_user_id::cowlike::CowLike;
 use model::document::{DocumentMetadata, FileType};
 use std::sync::{Arc, Mutex};
 
+use crate::domain::content::DocumentContentFailure;
 use crate::domain::models::{
     EmailImportRepoOutcome, GithubPullRequest, ImportEmailAttachmentRepoArgs, OwnerTeam,
     TeamTaskNumber,
@@ -3827,6 +3828,21 @@ async fn native_spreadsheet_location_uses_sync_without_an_object_url() {
         result,
         LocationResponseV3::SyncServiceContent { .. }
     ));
+}
+
+#[test]
+fn failed_word_document_location_keeps_its_reason() {
+    let failed = DocumentContent::failed(DocumentContentFailure::PasswordProtected);
+    assert_eq!(
+        presigned_location_content(failed.clone(), Some(FileType::Docx), true),
+        failed
+            .clone()
+            .at_location(DocumentContentLocation::ConvertedPdf)
+    );
+    assert_eq!(
+        presigned_location_content(failed.clone(), Some(FileType::Docx), false),
+        failed.at_location(DocumentContentLocation::DocxBomParts)
+    );
 }
 
 #[test]

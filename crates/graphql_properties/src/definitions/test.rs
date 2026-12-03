@@ -34,10 +34,12 @@ fn in_progress(property_definition_id: Uuid) -> PropertyOption {
 fn completed(property_definition_id: Uuid) -> PropertyOption {
     let now = chrono::Utc::now();
     PropertyOption {
-        status_metadata: models_properties::shared::task_status::EffectiveTaskStatus::builtin(
-            models_properties::shared::task_status::BuiltinTaskStatus::COMPLETED_UUID,
-            property_definition_id,
-        ),
+        status_metadata: (property_definition_id
+            == models_properties::shared::task_status::BuiltinTaskStatus::DEFINITION_UUID)
+            .then_some(models_properties::shared::status::StatusOptionMetadata {
+                category: models_properties::shared::status::StatusCategory::Completed,
+                lifecycle: models_properties::shared::status::StatusLifecycle::Active,
+            }),
         id: models_properties::shared::task_status::BuiltinTaskStatus::Completed.uuid(),
         property_definition_id,
         display_order: 4,
@@ -207,33 +209,20 @@ async fn selected_options_have_distinct_global_identity_and_typed_values() {
 }
 
 #[tokio::test]
-async fn builtin_status_metadata_is_additive_and_unknown_options_remain_unknown() {
+async fn status_metadata_is_confined_to_the_status_option_value() {
     let response = schema(Arc::default())
-        .execute("{ definitions { options { id statusMetadata { category lifecycle statusVisible categoryVisible isSelectable isBuiltin } } } options(definitionId: \"00000001-0000-0000-0000-000000000002\") { id statusMetadata { category lifecycle statusVisible categoryVisible isSelectable isBuiltin } } }")
+        .execute("{ options(definitionId: \"00000001-0000-0000-0000-000000000002\") { id value { __typename ... on GraphqlStatusPropertyOptionValue { status { category lifecycle } } } } }")
         .await;
     assert!(response.errors.is_empty(), "{:?}", response.errors);
     let data = response.data.into_json().expect("JSON result");
-    let option = &data["definitions"][0]["options"][0];
-    assert_eq!(option["id"], Uuid::from_u128(2).to_string());
-    assert!(option["statusMetadata"].is_null());
-
-    // The fake definition is not Status, so even a builtin ID is not classified there.
-    assert!(data["definitions"][0]["options"][1]["statusMetadata"].is_null());
-    assert_eq!(data["options"][0]["id"], Uuid::from_u128(2).to_string());
-    assert!(data["options"][0]["statusMetadata"].is_null());
-    let builtin = &data["options"][1];
-    assert_eq!(
-        builtin["id"],
-        models_properties::shared::task_status::BuiltinTaskStatus::Completed
-            .uuid()
-            .to_string()
-    );
-    assert_eq!(builtin["statusMetadata"]["category"], "COMPLETED");
-    assert_eq!(builtin["statusMetadata"]["lifecycle"], "ACTIVE");
-    assert_eq!(builtin["statusMetadata"]["statusVisible"], true);
-    assert_eq!(builtin["statusMetadata"]["categoryVisible"], true);
-    assert_eq!(builtin["statusMetadata"]["isSelectable"], true);
-    assert_eq!(builtin["statusMetadata"]["isBuiltin"], true);
+    let ordinary = &data["options"][0]["value"];
+    assert_eq!(ordinary["__typename"], "GraphqlStringPropertyOptionValue");
+    assert!(ordinary.get("status").is_none());
+    let status = &data["options"][1]["value"];
+    assert_eq!(status["__typename"], "GraphqlStatusPropertyOptionValue");
+    assert_eq!(status["status"]["category"], "COMPLETED");
+    assert_eq!(status["status"]["lifecycle"], "ACTIVE");
+    assert_eq!(status["status"].as_object().unwrap().len(), 2);
 }
 
 #[tokio::test]

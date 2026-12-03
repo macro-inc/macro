@@ -108,7 +108,7 @@ pub fn properties_err_status(e: &PropertiesErr) -> StatusCode {
         PropertiesErr::DuplicateOptionValue
         | PropertiesErr::DuplicateDefinitionName
         | PropertiesErr::ConflictingTeamLabel(_)
-        | PropertiesErr::TaskStatusActionUnavailable
+        | PropertiesErr::StatusActionUnavailable
         | PropertiesErr::ReservedName(_) => StatusCode::CONFLICT,
         PropertiesErr::PermissionDenied
         | PropertiesErr::SystemPropertyNotModifiable

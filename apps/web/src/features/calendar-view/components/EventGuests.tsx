@@ -32,7 +32,7 @@ import PaperPlaneTiltIcon from '@icon/system/regular/paper-plane-tilt.svg';
 import UserPlusIcon from '@icon/system/regular/user-plus.svg';
 import { Popover } from '@kobalte/core/popover';
 import type { CalendarInviteScope } from '@service-email/client';
-import { Button, Checkbox, Dialog, Layer, Tabs } from '@ui';
+import { Button, Checkbox, CopyButton, Dialog, Layer, Tabs } from '@ui';
 import { createMemo, createSignal, type JSX, Show } from 'solid-js';
 
 /** Same wording as the RSVP and delete scope choices. */
@@ -381,16 +381,15 @@ function EventGuestActions(props: {
     <Show when={!props.event.teamProjection}>
       <Show when={eventEmailRecipients(props.event).length > 0}>
         <Show when={!guestListHidden(props.event)}>
-          <Button
+          <CopyButton
             aria-label="Copy guest emails"
             tooltip="Copy guest emails"
             variant="ghost"
             size="icon-sm"
             class="text-ink-muted"
             onClick={() => copyGuestEmails(guestEmails(props.event.attendees))}
-          >
-            <CopyIcon class="size-4 shrink-0" />
-          </Button>
+            icon={<CopyIcon class="size-4 shrink-0" />}
+          />
         </Show>
         <Button
           aria-label="Email guests"

@@ -11,7 +11,7 @@ template fills a fresh draft while retaining its launch context. Replacing edite
 fields requires confirmation. New template and Edit open an independent authoring
 session; cancelling leaves the project draft unchanged. Template ownership is
 personal or team-owned and does not determine sharing of created projects.
-Both template editors use a neutral layout-icon tile and a wide name input with matched placeholder sizing, a 120-character limit, and a persistent underline. Team sharing remains separate from created-project sharing. Dirty Close, Cancel, Escape, and outside interaction ask before discarding; pristine editors close directly. Delete template sits with the header actions, as text on desktop and a trash button on phones. Cancel/Save remain together in the footer. Cached choices disappear immediately on deletion and are restored on failure.
+Both template editors use a bare neutral layout icon and a wide name input with matched placeholder sizing, a 120-character limit, and a persistent neutral underline that accents on focus. The footer Share with team switch selects personal or team ownership for new templates and is disabled for existing templates; the created-project sharing default remains unchanged. Dirty Close, Cancel, Escape, and outside interaction ask before discarding; pristine editors close directly. Delete template sits with the header actions, as text on desktop and a trash button on phones. Cancel/Save remain together in the footer. Cached choices disappear immediately on deletion and are restored on failure.
 
 Templates hold a default name, Markdown description, selected properties and
 optional values, sharing, and up to 100 ordered starter tasks. Each starter holds
@@ -37,7 +37,7 @@ Both task and project templates share the additive `dates` object:
 
 Each member is a fixed `YYYY-MM-DD` calendar label, a relative whole-day offset,
 or `null` for no date. The editor uses one searchable flat list of relative rules and fixed dates, with the calculated calendar date beside each relative rule. Typing a number offers days, weeks, and a fixed day of the month; Custom date opens the calendar, and Clear date removes the value. Nonzero multiples of seven display as weeks; negative offsets read before the anchor. The phone sheet fills its available height and applies changes only on Done. New templates start at apply day (`0`) unless changed or cleared.
-Start and due triggers stay together without duplicates and show only their values once set. Start rules use Same day, Day after, or a short days/weeks-after phrase; due rules use Start + 2 weeks or Start + 3 days. Full rules remain in tooltips. The due trigger uses a flag icon distinct from the calendar start icon. Relative and fixed choices have explicit group headers, and Custom date/Clear date stay pinned below the scrolling list. Current values keep their checkmark; there is no separate Current row.
+Start and due triggers stay together without duplicates and show only their values once set. Start rules use Immediately, Day after, or a short days/weeks-after phrase; due rules use Start + 2 weeks or Start + 3 days. Full rules remain in tooltips. The due trigger uses a flag icon distinct from the calendar start icon. Relative and fixed choices have explicit group headers, and Custom date/Clear date stay pinned below the scrolling list. Current values keep their checkmark; there is no separate Current row.
 
 For project and ordinary task templates, relative start uses apply day, and
 relative due uses draft start or apply day when start is unset. Starter-task
@@ -95,7 +95,7 @@ service calls stay in query adapters rather than views.
 The project picker fetches the first 100-template page when opened and requests
 later pages with the backend `after` cursor as the list scrolls near its end.
 Show more remains available when filtered rows do not fill the list. Failed next
-pages keep loaded choices visible and retry the same cursor.
+pages keep loaded choices visible and retry the same cursor. Loaded choices stay disabled until property definitions are ready; the picker trigger remains usable.
 Search filters only pages already loaded; it does not search all server templates.
 A selected template absent from loaded pages is checked by ID before detaching
 it, so a selection from a later page survives reopening the picker.

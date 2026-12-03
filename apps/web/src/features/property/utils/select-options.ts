@@ -4,7 +4,7 @@ import {
 } from '@core/constant/featureFlags';
 import { PROPERTY_OPTION_IDS, SYSTEM_PROPERTY_IDS } from '../identifiers';
 import type { Property, PropertyOption } from '../types';
-import { builtinTaskStatusCategory } from './task-status';
+import { builtinStatusCategory } from './task-status';
 
 const PROJECT_STATUS_OPTION_IDS = [
   PROPERTY_OPTION_IDS.STATUS.NOT_STARTED,
@@ -52,13 +52,13 @@ export function withDefinitionOptions(
 
 export function isTaskStatusSelectable(
   id: string,
-  metadata: PropertyOption['status_metadata'],
+  metadata: PropertyOption['status'],
   backlogEnabled = isFeatureEnabled(enableTaskBacklog)
 ): boolean {
-  if (builtinTaskStatusCategory(id) === undefined) return false;
+  if (builtinStatusCategory(id) === undefined) return false;
   if (id === PROPERTY_OPTION_IDS.STATUS.BACKLOG && !backlogEnabled)
     return false;
-  return !metadata || (metadata.id === id && metadata.isSelectable);
+  return !metadata || metadata.lifecycle === 'active';
 }
 
 export function selectablePropertyOptions(
@@ -76,10 +76,6 @@ export function selectablePropertyOptions(
     if (allowed && !allowed.includes(option.id)) return false;
     if (property.propertyDefinitionId !== SYSTEM_PROPERTY_IDS.STATUS)
       return true;
-    return isTaskStatusSelectable(
-      option.id,
-      option.status_metadata,
-      backlogEnabled
-    );
+    return isTaskStatusSelectable(option.id, option.status, backlogEnabled);
   });
 }

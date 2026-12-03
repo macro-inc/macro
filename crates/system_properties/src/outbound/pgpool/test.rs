@@ -14,7 +14,7 @@ async fn backlog_seed_precedes_existing_statuses_without_reassigning_their_ids(
     pool: Pool<Postgres>,
 ) -> anyhow::Result<()> {
     let rows = sqlx::query!(
-        "SELECT id, string_value, task_status_category, display_order FROM property_options WHERE property_definition_id = $1 ORDER BY display_order",
+        "SELECT id, string_value, status_category, display_order FROM property_options WHERE property_definition_id = $1 ORDER BY display_order",
         SystemPropertyKey::STATUS_UUID,
     ).fetch_all(&pool).await?;
     assert_eq!(rows.len(), 6);
@@ -22,7 +22,7 @@ async fn backlog_seed_precedes_existing_statuses_without_reassigning_their_ids(
         assert_eq!(row.id, status.uuid());
         assert_eq!(row.string_value.as_deref(), Some(status.display_value()));
         assert_eq!(
-            row.task_status_category.as_deref(),
+            row.status_category.as_deref(),
             Some(status.category().as_ref())
         );
     }

@@ -3,7 +3,10 @@ use model_owner::Owner;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use super::presence::{literal_anywhere, literal_outside_not};
+use super::{
+    presence::{literal_anywhere, literal_outside_not},
+    share_source::ShareSource,
+};
 
 /// A Macro database filter literal. Databases are off by default: only a
 /// positive literal outside a `NOT` opts a query into them.
@@ -32,6 +35,10 @@ pub enum DatabaseLiteral {
     /// Databases behind a form kept out of Drive (`true`) or not (`false`).
     #[serde(rename = "hid")]
     HiddenInDrive(bool),
+    /// Databases the viewer holds a grant on through this kind of source.
+    /// A database reached only through a form over it matches neither.
+    #[serde(rename = "ss")]
+    ShareSource(ShareSource),
 }
 
 /// Whether the expression asks for databases at all: a positive literal

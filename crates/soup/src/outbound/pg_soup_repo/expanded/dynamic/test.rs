@@ -14,12 +14,12 @@ async fn closed_status_lookup_is_bounded_and_uses_stored_categories(
     };
     let custom = Uuid::from_u128(0x99);
     sqlx::query!(
-        "INSERT INTO property_options (id, property_definition_id, string_value, task_status_category) VALUES ($1, $2, 'Finished', 'completed')",
+        "INSERT INTO property_options (id, property_definition_id, string_value, status_category) VALUES ($1, $2, 'Finished', 'completed')",
         custom,
         SystemPropertyKey::STATUS_UUID,
     ).execute(&mut *connection).await?;
     sqlx::query!(
-        "UPDATE property_options SET task_status_category = 'started' WHERE id = $1",
+        "UPDATE property_options SET status_category = 'started' WHERE id = $1",
         StatusOption::COMPLETED_UUID,
     )
     .execute(&mut *connection)
@@ -203,7 +203,8 @@ fn grouped_access_shape() {
         assert!(candidates.contains(&bound_access_semi_join(
             id,
             entity_type,
-            source_ids_slot(sort, true)
+            source_ids_slot(sort, true),
+            None,
         )));
     }
     assert!(candidates.contains("cp.left_at IS NULL"));

@@ -11,7 +11,7 @@ use models_properties::{
         property_definition_with_options::PropertyDefinitionWithOptions,
         property_option::{PropertyOption, PropertyOptionValue},
     },
-    shared::task_status::{EffectiveTaskStatus, TaskStatusCategory, TaskStatusLifecycle},
+    shared::status::{StatusCategory, StatusLifecycle, StatusOptionMetadata},
 };
 
 use crate::{EntityPropertiesDataLoader, EntityPropertyReader, GraphqlPropertyDataType};
@@ -185,8 +185,6 @@ pub struct GraphqlPropertyOption {
     value: GraphqlPropertyOptionValue,
     /// Optional display color.
     color: Option<String>,
-    /// Known task status metadata, absent when the option has no known category.
-    status_metadata: Option<GraphqlTaskStatusMetadata>,
     /// Creation time as RFC 3339.
     created_at: String,
     /// Last update time as RFC 3339.
@@ -195,30 +193,35 @@ pub struct GraphqlPropertyOption {
 
 impl From<PropertyOption> for GraphqlPropertyOption {
     fn from(option: PropertyOption) -> Self {
-        let status_metadata = option.status_metadata.map(Into::into);
+        let status = option.status_metadata.map(Into::into);
         Self {
             id: ID(option.id.to_string()),
             property_definition_id: ID(option.property_definition_id.to_string()),
             display_order: option.display_order,
-            value: match option.value {
-                PropertyOptionValue::String(value) => {
+            value: match (option.value, status) {
+                (PropertyOptionValue::String(value), Some(status)) => {
+                    GraphqlPropertyOptionValue::Status(GraphqlStatusPropertyOptionValue {
+                        value,
+                        status,
+                    })
+                }
+                (PropertyOptionValue::String(value), None) => {
                     GraphqlPropertyOptionValue::String(GraphqlStringPropertyOptionValue { value })
                 }
-                PropertyOptionValue::Number(value) => {
+                (PropertyOptionValue::Number(value), _) => {
                     GraphqlPropertyOptionValue::Number(GraphqlNumberPropertyOptionValue { value })
                 }
             },
             color: option.color,
-            status_metadata,
             created_at: option.created_at.to_rfc3339(),
             updated_at: option.updated_at.to_rfc3339(),
         }
     }
 }
 
-/// The stable semantic category of a task status.
+/// The stable semantic category of a status.
 #[derive(Enum, Debug, Clone, Copy, PartialEq, Eq)]
-pub enum GraphqlTaskStatusCategory {
+pub enum GraphqlStatusCategory {
     /// Work not yet scheduled.
     Backlog,
     /// Work not yet begun.
@@ -233,63 +236,54 @@ pub enum GraphqlTaskStatusCategory {
     Canceled,
 }
 
-impl From<TaskStatusCategory> for GraphqlTaskStatusCategory {
-    fn from(category: TaskStatusCategory) -> Self {
+impl From<StatusCategory> for GraphqlStatusCategory {
+    fn from(category: StatusCategory) -> Self {
         match category {
-            TaskStatusCategory::Backlog => Self::Backlog,
-            TaskStatusCategory::Unstarted => Self::Unstarted,
-            TaskStatusCategory::Started => Self::Started,
-            TaskStatusCategory::InReview => Self::InReview,
-            TaskStatusCategory::Completed => Self::Completed,
-            TaskStatusCategory::Canceled => Self::Canceled,
+            StatusCategory::Backlog => Self::Backlog,
+            StatusCategory::Unstarted => Self::Unstarted,
+            StatusCategory::Started => Self::Started,
+            StatusCategory::InReview => Self::InReview,
+            StatusCategory::Completed => Self::Completed,
+            StatusCategory::Canceled => Self::Canceled,
         }
     }
 }
 
-/// Lifecycle of a task status.
+/// Lifecycle of a status.
 #[derive(Enum, Debug, Clone, Copy, PartialEq, Eq)]
-pub enum GraphqlTaskStatusLifecycle {
+pub enum GraphqlStatusLifecycle {
     /// Available for new selections when visible.
     Active,
+    /// Unavailable for new selections while replacement progresses.
+    Retiring,
     /// Retained only for existing selections.
     Retired,
 }
 
-impl From<TaskStatusLifecycle> for GraphqlTaskStatusLifecycle {
-    fn from(lifecycle: TaskStatusLifecycle) -> Self {
+impl From<StatusLifecycle> for GraphqlStatusLifecycle {
+    fn from(lifecycle: StatusLifecycle) -> Self {
         match lifecycle {
-            TaskStatusLifecycle::Active => Self::Active,
-            TaskStatusLifecycle::Retired => Self::Retired,
+            StatusLifecycle::Active => Self::Active,
+            StatusLifecycle::Retiring => Self::Retiring,
+            StatusLifecycle::Retired => Self::Retired,
         }
     }
 }
 
-/// Effective task status metadata for a known option.
+/// Effective status metadata for a known option.
 #[derive(SimpleObject)]
-pub struct GraphqlTaskStatusMetadata {
+pub struct GraphqlStatusMetadata {
     /// Semantic category, not derived from the label.
-    category: GraphqlTaskStatusCategory,
+    category: GraphqlStatusCategory,
     /// Active or retired lifecycle.
-    lifecycle: GraphqlTaskStatusLifecycle,
-    /// Whether this status is visible for new selections.
-    status_visible: bool,
-    /// Whether the category is enabled for new selections.
-    category_visible: bool,
-    /// Whether new selections accept this status.
-    is_selectable: bool,
-    /// Whether this is a system status.
-    is_builtin: bool,
+    lifecycle: GraphqlStatusLifecycle,
 }
 
-impl From<EffectiveTaskStatus> for GraphqlTaskStatusMetadata {
-    fn from(status: EffectiveTaskStatus) -> Self {
+impl From<StatusOptionMetadata> for GraphqlStatusMetadata {
+    fn from(status: StatusOptionMetadata) -> Self {
         Self {
             category: status.category.into(),
             lifecycle: status.lifecycle.into(),
-            status_visible: status.status_visible,
-            category_visible: status.category_visible,
-            is_selectable: status.is_selectable,
-            is_builtin: status.is_builtin,
         }
     }
 }
@@ -301,6 +295,8 @@ pub enum GraphqlPropertyOptionValue {
     String(GraphqlStringPropertyOptionValue),
     /// Numeric select option.
     Number(GraphqlNumberPropertyOptionValue),
+    /// A status option carries only category and lifecycle metadata.
+    Status(GraphqlStatusPropertyOptionValue),
 }
 
 /// Text stored by a string select option.
@@ -315,6 +311,15 @@ pub struct GraphqlStringPropertyOptionValue {
 pub struct GraphqlNumberPropertyOptionValue {
     /// Stored number.
     value: f64,
+}
+
+/// Text and generic semantics stored by a status option.
+#[derive(SimpleObject)]
+pub struct GraphqlStatusPropertyOptionValue {
+    /// Stored display label.
+    value: String,
+    /// Category and lifecycle, independent of catalog presentation.
+    status: GraphqlStatusMetadata,
 }
 
 /// Resolve a viewer's definitions through the request-scoped authenticated reader.

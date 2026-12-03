@@ -1,11 +1,11 @@
 import { type EntityData, isTaskEntity } from '@entity/types/entity';
 import {
-  getTaskStatusCategory,
+  getStatusCategory,
   getTaskStatusOptionId,
 } from '@entity/utils/task-properties';
 import { SYSTEM_PROPERTY_IDS } from '@property/identifiers';
 import type { TaskStatusCategories } from '@property/utils/task-status';
-import { TaskStatusCategory } from '@service-properties/generated/schemas/taskStatusCategory';
+import { StatusCategory } from '@service-properties/generated/schemas/statusCategory';
 import type { Query } from './types';
 
 /** Evaluate stored status conditions without converting legacy exact IDs into category intent. */
@@ -38,7 +38,7 @@ export function taskStatusMatchesQuery(
   if (!isTaskEntity(entity)) return hasIntent ? false : undefined;
   if (
     [...includedCategories, ...excludedCategories].some(
-      (category) => !Object.hasOwn(TaskStatusCategory, category)
+      (category) => !Object.hasOwn(StatusCategory, category)
     )
   )
     return false;
@@ -48,7 +48,7 @@ export function taskStatusMatchesQuery(
   if (include.length && !explicitlyIncluded) return false;
   if (id !== undefined && exclude.includes(id) && !explicitlyIncluded)
     return false;
-  const category = getTaskStatusCategory(entity, categories);
+  const category = getStatusCategory(entity, categories);
   const categoryIncluded =
     category !== undefined && includedCategories.includes(category);
   if (includedCategories.length && !categoryIncluded) return false;

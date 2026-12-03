@@ -8,8 +8,8 @@
 
 import type { TaskListViewSettings } from '@macro-inc/lexical-core';
 import { PROPERTY_OPTION_IDS } from '@property/constants';
-import { builtinTaskStatusCategory } from '@property/utils/task-status';
-import type { TaskStatusCategory } from '@service-properties/generated/schemas/taskStatusCategory';
+import { builtinStatusCategory } from '@property/utils/task-status';
+import type { StatusCategory } from '@service-properties/generated/schemas/statusCategory';
 import { differenceInCalendarDays } from 'date-fns';
 import type { NodeKey } from 'lexical';
 
@@ -52,7 +52,7 @@ export type ChecklistMeta = {
 /** Task properties resolved for a task mention. */
 export type TaskInfo = {
   statusOptionId: string | null;
-  statusCategory?: TaskStatusCategory | null;
+  statusCategory?: StatusCategory | null;
   priorityOptionId: string | null;
   assigneeIds: string[];
   /** ISO date string. */
@@ -107,15 +107,14 @@ export function parseMarkerPriority(text: string): TaskPriorityBucket | null {
   return match[1].length === 2 ? 'high' : 'medium';
 }
 
-const STATUS_BY_CATEGORY: Record<TaskStatusCategory, EffectiveItem['status']> =
-  {
-    backlog: 'backlog',
-    unstarted: 'not-started',
-    started: 'in-progress',
-    in_review: 'in-review',
-    completed: 'done',
-    canceled: 'canceled',
-  };
+const STATUS_BY_CATEGORY: Record<StatusCategory, EffectiveItem['status']> = {
+  backlog: 'backlog',
+  unstarted: 'not-started',
+  started: 'in-progress',
+  in_review: 'in-review',
+  completed: 'done',
+  canceled: 'canceled',
+};
 
 const PRIORITY_BY_OPTION_ID: Record<string, TaskPriorityBucket> = {
   [PROPERTY_OPTION_IDS.PRIORITY.URGENT]: 'urgent',
@@ -196,7 +195,7 @@ export function effectiveItem(
 ): EffectiveItem {
   const category =
     task?.statusCategory ??
-    builtinTaskStatusCategory(task?.statusOptionId ?? undefined);
+    builtinStatusCategory(task?.statusOptionId ?? undefined);
   let taskStatus: EffectiveItem['status'] = 'unknown';
   if (category) {
     taskStatus = STATUS_BY_CATEGORY[category];

@@ -3,6 +3,7 @@ import agentAutoArchive from './en/agent-auto-archive';
 import agentControls from './en/agent-controls';
 import agentCreator from './en/agent-creator';
 import agentNavigation from './en/agent-navigation';
+import agentNotificationSettings from './en/agent-notification-settings';
 import agentScreen from './en/agent-screen';
 import agentSetup from './en/agent-setup';
 import agentWork from './en/agent-work';
@@ -20,15 +21,17 @@ import common from './en/common';
 import computers from './en/computers';
 import create from './en/create';
 import crm from './en/crm';
+import crmRecord from './en/crm-record';
 import databaseAnswers from './en/database-answers';
-import databaseSyncs from './en/database-syncs';
 import dictation from './en/dictation';
+import drive from './en/drive';
 import emailThread from './en/email-thread';
 import emailViews from './en/email-views';
 import entityActions from './en/entity-actions';
 import entityIcons from './en/entity-icons';
 import githubConnect from './en/github-connect';
 import importJobs from './en/import-jobs';
+import localRuntime from './en/local-runtime';
 import markdownEditor from './en/markdown-editor';
 import messageActions from './en/message-actions';
 import mobile from './en/mobile';
@@ -72,6 +75,7 @@ import viewMenus from './en/view-menus';
 export default {
   agentCreator,
   agentAutoArchive,
+  agentNotificationSettings,
   appearance,
   agentControls,
   agentNavigation,
@@ -88,20 +92,22 @@ export default {
   channelNotificationStacks,
   channelSections,
   commandMenu,
+  crmRecord,
   commands,
   common,
   computers,
   create,
   crm,
   databaseAnswers,
-  databaseSyncs,
   dictation,
+  drive,
   emailThread,
   emailViews,
   entityActions,
   entityIcons,
   importJobs,
   suggestions,
+  localRuntime,
   markdownEditor,
   messageActions,
   mobile,
