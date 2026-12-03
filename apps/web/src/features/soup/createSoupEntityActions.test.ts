@@ -463,7 +463,7 @@ describe('Discard draft in a row menu', () => {
       viewContext: CHANNEL_ACTION_VIEW_CONTEXT,
     });
 
-  it('offers Discard draft with Delete on a thread with a draft, acting on that row', async () => {
+  it('lists Discard draft among the destructive actions of a thread with a draft, acting on that row', async () => {
     const list = {} as EntityActionListState;
     const draft = { ...thread, isDraft: true };
     const deleteGroup = groupsFor(draft, list).find(

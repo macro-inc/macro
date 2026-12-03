@@ -38,8 +38,10 @@ export const makeDiscardDraftAction = () => {
   const remove = useDeleteDraftMutation();
   const toHeaderLinkId = useNonPrimaryEmailLinkIdHeader();
 
+  // A scheduled draft is a pending send, which must be unscheduled before
+  // it can be discarded; its thread's drafts leave it out.
   const canExecute = (entity: EntityData): entity is EmailEntity =>
-    isEmailEntity(entity) && entity.isDraft;
+    isEmailEntity(entity) && entity.isDraft && !entity.scheduledSendTime;
 
   const deleteDraft = async (
     draft: ThreadDraftHandle

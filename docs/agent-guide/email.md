@@ -337,15 +337,17 @@ In every composer `Cmd+Shift+.`, `Cmd+Shift+,` and `Cmd+Shift+D` discard the
 draft exactly like its trash button, `Cmd+Shift+U` opens the attach picker, and
 `Cmd+Shift+X`, `7`, `8` and `9` apply strikethrough, numbered list, bulleted
 list and quote. Check discard from both a reply (the reply closes) and
-standalone compose (the view goes back), with focus in the body. On a phone
-the same trash button sits first in the composer's header (Delete draft, or
-Discard for a reply not saved yet), and a draft row's long-press sheet, like
-the desktop right-click menu, lists Discard draft just above Delete. The same
+standalone compose (the view goes back), with focus in the body. The same
 three keys discard the drafts on the focused or selected rows of a list (Email
 or a soup view) that carry the Draft badge. The thread keeps its row and its
 place, even though its sort time falls back to the last real message, until
 the tab, filters, or sort change; only the badge and preview change back to
 that message. Check it on a reply draft in All: the row must not move.
+On a phone the same trash button sits first in the composer's header (Delete
+draft, or Discard for a reply not saved yet), and a draft row's long-press
+sheet, like the desktop right-click menu, lists Discard draft just above
+Delete. A row in Scheduled offers no Discard draft until its schedule is
+cancelled.
 From the list and from the composer alike, a discarded draft leaves Drafts (or
 drops its badge elsewhere) as the delete is queued, before the server answers;
 check it with a draft written on this device, whose client handle differs from
