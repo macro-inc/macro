@@ -279,38 +279,47 @@ impl CredentialRequestRepository for PgRepository {
         .fetch_all(&self.pool)
         .await
         .map_err(database_error)?;
-        rows.into_iter()
-            .map(|stored| {
-                let kind = match stored.kind.as_str() {
-                    "created" => CredentialRequestEventKind::Created,
-                    "answered" => CredentialRequestEventKind::Answered,
-                    _ => return Err(Error::Unavailable),
-                };
-                Ok(CredentialRequestEvent {
-                    id: stored.event_id,
+        let mut events = Vec::with_capacity(rows.len());
+        for stored in rows {
+            let event_id = stored.event_id;
+            let kind = match stored.kind.as_str() {
+                "created" => Some(CredentialRequestEventKind::Created),
+                "answered" => Some(CredentialRequestEventKind::Answered),
+                _ => None,
+            };
+            let request = Row {
+                id: stored.id,
+                team_id: stored.team_id,
+                agent_user_id: stored.agent_user_id,
+                channel_id: stored.channel_id,
+                need: stored.need,
+                host: stored.host,
+                purpose: stored.purpose,
+                addressed_to: stored.addressed_to,
+                status: stored.status,
+                item_id: stored.item_id,
+                access_request_id: stored.access_request_id,
+                answered_by: stored.answered_by,
+                answered_at: stored.answered_at,
+                wake_id: stored.wake_id,
+                created_at: stored.created_at,
+                expires_at: stored.expires_at,
+            }
+            .decode();
+            match (kind, request) {
+                (Some(kind), Ok(request)) => events.push(CredentialRequestEvent {
+                    id: event_id,
                     kind,
-                    request: Row {
-                        id: stored.id,
-                        team_id: stored.team_id,
-                        agent_user_id: stored.agent_user_id,
-                        channel_id: stored.channel_id,
-                        need: stored.need,
-                        host: stored.host,
-                        purpose: stored.purpose,
-                        addressed_to: stored.addressed_to,
-                        status: stored.status,
-                        item_id: stored.item_id,
-                        access_request_id: stored.access_request_id,
-                        answered_by: stored.answered_by,
-                        answered_at: stored.answered_at,
-                        wake_id: stored.wake_id,
-                        created_at: stored.created_at,
-                        expires_at: stored.expires_at,
-                    }
-                    .decode()?,
-                })
-            })
-            .collect()
+                    request,
+                }),
+                // An undecodable row backs off instead of holding the batch's head.
+                _ => {
+                    tracing::warn!(event_id = %event_id, "passwords credential request event undecodable; deferred");
+                    self.defer_credential_request_event(event_id).await?;
+                }
+            }
+        }
+        Ok(events)
     }
 
     async fn credential_request_event_delivered(&self, id: Uuid) -> Result<(), Error> {
