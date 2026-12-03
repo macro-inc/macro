@@ -1,4 +1,6 @@
 import { useFeatureFlag } from '@app/lib/analytics/posthog';
+import { t } from '@app/lib/i18n';
+import { toast } from '@core/component/Toast/Toast';
 import { disableCrmContactSearch } from '@core/constant/featureFlags';
 import { useDmActivityByUserId } from '@core/context/channels';
 import type { EntityItem } from '@core/context/quickAccess';
@@ -17,6 +19,7 @@ import {
 import { useQueryClient } from '@tanstack/solid-query';
 import { errAsync, type ResultAsync } from 'neverthrow';
 import { type Accessor, createMemo } from 'solid-js';
+import { match } from 'ts-pattern';
 import type { CrmRecordTarget } from './core/record';
 import {
   type CrmContactMention,
@@ -54,7 +57,7 @@ export function useCrmContactByEmailQuery(
  * A contact chip without a CRM id, resolved against the team's CRM; a member
  * without CRM access is refused before asking.
  */
-export function findContactMentionRecord(
+function findContactMentionRecord(
   mention: CrmContactMention
 ): ResultAsync<CrmRecordTarget | undefined, CrmMentionLookupError> {
   if (!crmAccessAllowed()) return errAsync({ kind: 'crm-access-denied' });
@@ -62,6 +65,42 @@ export function findContactMentionRecord(
     mention,
     crmMentionLookup({ storage: storageServiceClient })
   ).mapErr(() => ({ kind: 'lookup-failed' }));
+}
+
+/**
+ * The record a contact chip or link names by address (a person's email, a
+ * company's @domain); when there is none, a toast says why.
+ */
+export async function findAddressedCrmRecord(
+  mention: CrmContactMention
+): Promise<CrmRecordTarget | undefined> {
+  const found = await findContactMentionRecord(mention);
+  if (found.isErr()) {
+    toast.failure(
+      match(found.error)
+        .with({ kind: 'crm-access-denied' }, () => t('crm.accessDenied'))
+        .with({ kind: 'lookup-failed' }, () =>
+          t(
+            mention.isCompany
+              ? 'crm.mentionCompanyLookupFailed'
+              : 'crm.mentionContactLookupFailed'
+          )
+        )
+        .exhaustive()
+    );
+    return;
+  }
+  if (!found.value) {
+    toast.failure(
+      t(
+        mention.isCompany
+          ? 'crm.mentionCompanyNotFound'
+          : 'crm.mentionContactNotFound'
+      )
+    );
+    return;
+  }
+  return found.value;
 }
 
 export { materializeCachedGraphqlCrmContacts } from './queries/graphql';

@@ -39,7 +39,7 @@ export function findCrmMentionRecordByAddress<E>(
   mention: CrmContactMention,
   lookup: CrmMentionLookup<E>
 ): ResultAsync<CrmRecordTarget | undefined, E> {
-  const address = mentionAddress(mention);
+  const address = crmMentionAddress(mention);
   if (!address) return okAsync(undefined);
   if (mention.isCompany) {
     return lookup
@@ -52,7 +52,9 @@ export function findCrmMentionRecordByAddress<E>(
 }
 
 /** The chip's address, or its id when that is the address it was written with. */
-function mentionAddress(mention: CrmContactMention): string | undefined {
+export function crmMentionAddress(
+  mention: CrmContactMention
+): string | undefined {
   const address =
     mention.emailOrDomain.trim() ||
     (isUuid(mention.contactId) ? '' : mention.contactId.trim());

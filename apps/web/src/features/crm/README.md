@@ -371,6 +371,11 @@ the shared editor with no record picker or stage requirements. CSV import needs
 a record to resolve, so it is hidden for generic pipelines; export includes Name.
 Retired routes keep old links working: middleware sends a record's `databases`
 section to the record, and a database opened under Customers to `/database/<id>`.
+A record link written before contacts had CRM ids names a person by email and a
+company by its `@domain`; the app middleware looks it up with the contact
+chip's lookup (`findAddressedCrmRecord` in `record-adapter.ts`, injected by
+`app-router-view.tsx`) and redirects to the record's id, or cancels with the
+chip's toast when nothing matches (an initial load still mounts the address).
 A saved `databases` workspace tab opens Companies.
 
 CRM collection and record lists use full-height empty states, horizontally
