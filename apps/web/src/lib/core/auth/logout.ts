@@ -44,7 +44,10 @@ import { createCallback } from '@solid-primitives/rootless';
 import { confirmDialog } from '@ui';
 import { getOwner } from 'solid-js';
 import { clearComposerStorage } from './clear-composer-storage';
-import { unregisterPushRegistrationsForLogout } from './push-registration-lifecycle';
+import {
+  hasPushRegistrations,
+  unregisterPushRegistrationsForLogout,
+} from './push-registration-lifecycle';
 import {
   ensureFreshSession,
   refreshSessionForSignOut,
@@ -74,6 +77,11 @@ const unauthenticatedUserInfo: UserInfoData = {
 const RETIRED_STORE_DELETE_TIMEOUT_MS = 5000;
 /** Bounds emptying the recent background list behind its queued writes. */
 const RECENT_BACKGROUNDS_CLEAR_TIMEOUT_MS = 5000;
+/**
+ * Bounds the server sign-out, including the refresh and retry an older auth
+ * service needs: past it the device is signed out locally regardless.
+ */
+export const SERVER_SIGN_OUT_TIMEOUT_MS = 15_000;
 
 export function clearLocalAuthSession(
   cause: 'logout' | 'session-expired' = 'logout'
@@ -184,27 +192,37 @@ function clearLocalSession(
  * Tells the auth service to clear this device's session cookies and revoke its
  * refresh token. An auth service that predates optional-auth logout answers
  * 401 to an expired access token without clearing anything, so a 401 gets
- * one refresh and one retry.
+ * one refresh and one retry. Settles within SERVER_SIGN_OUT_TIMEOUT_MS; an
+ * answer after that still clears the cookies.
  */
 export function endServerSession(): Promise<void> {
   return Telemetry.span('auth.logout.server', async (span) => {
-    let result = await authServiceClient.logout();
-    if (
-      result.isErr() &&
-      result.error.some((error) => error.code === 'UNAUTHORIZED')
-    ) {
-      span.setAttr('auth.logout.retried', true);
-      const refreshed = await refreshSessionForSignOut();
-      if (refreshed.isOk()) result = await authServiceClient.logout();
-    }
-    span.setAttr('auth.logout.server_ok', result.isOk());
-    if (result.isErr()) {
-      span.setAttr(
-        'auth.logout.server_error',
-        result.error[0]?.code ?? 'UNKNOWN_ERROR'
-      );
-    }
+    const ended = await raceTimeout(
+      signOutOfServer(span),
+      SERVER_SIGN_OUT_TIMEOUT_MS
+    );
+    span.setAttr('auth.logout.server_timed_out', ended === undefined);
   });
+}
+
+async function signOutOfServer(span: Span): Promise<true> {
+  let result = await authServiceClient.logout();
+  if (
+    result.isErr() &&
+    result.error.some((error) => error.code === 'UNAUTHORIZED')
+  ) {
+    span.setAttr('auth.logout.retried', true);
+    const refreshed = await refreshSessionForSignOut();
+    if (refreshed.isOk()) result = await authServiceClient.logout();
+  }
+  span.setAttr('auth.logout.server_ok', result.isOk());
+  if (result.isErr()) {
+    span.setAttr(
+      'auth.logout.server_error',
+      result.error[0]?.code ?? 'UNKNOWN_ERROR'
+    );
+  }
+  return true;
 }
 
 /**
@@ -293,7 +311,10 @@ export function useLogout() {
     // Refresh first if the access token is stale: the unregister below may
     // outlast its time box, and once signing out suspends refreshes, a late
     // 401 could no longer refresh and retry, leaving this device registered.
-    await raceTimeout(ensureFreshSession(), 3000);
+    // Only where something is registered: elsewhere the refresh would only
+    // mint tokens the sign-out revokes, and one still under way holds the
+    // sign-out (which waits for it) for up to its 12 s deadline.
+    if (hasPushRegistrations()) await raceTimeout(ensureFreshSession(), 3000);
     // Must run before the session is torn down — the unregister call is
     // authenticated. Time-boxed so a hung request can't block logout.
     await raceTimeout(unregisterPushRegistrationsForLogout(), 3000);

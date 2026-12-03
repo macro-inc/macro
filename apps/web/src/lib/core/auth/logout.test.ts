@@ -103,6 +103,7 @@ vi.mock('./session-refresh', async () => {
   };
 });
 vi.mock('./push-registration-lifecycle', () => ({
+  hasPushRegistrations: vi.fn(() => true),
   unregisterPushRegistrationsForLogout: vi.fn(async () => {}),
 }));
 
@@ -129,10 +130,14 @@ import { err } from 'neverthrow';
 import {
   clearLocalAuthSession,
   endServerSession,
+  SERVER_SIGN_OUT_TIMEOUT_MS,
   signOutDevice,
   useLogout,
 } from './logout';
-import { unregisterPushRegistrationsForLogout } from './push-registration-lifecycle';
+import {
+  hasPushRegistrations,
+  unregisterPushRegistrationsForLogout,
+} from './push-registration-lifecycle';
 import {
   ensureFreshSession,
   refreshSessionForSignOut,
@@ -564,6 +569,53 @@ describe('signing the device out of the server', () => {
       vi.unstubAllGlobals();
       vi.mocked(authServiceClient.logout).mockClear();
       client.current.clear();
+    }
+  });
+
+  it('does not refresh before signing out when nothing is registered for push', async () => {
+    client.current = new QueryClient();
+    vi.mocked(hasPushRegistrations).mockReturnValueOnce(false);
+    vi.mocked(ensureFreshSession).mockClear();
+    const location = { hash: '#/home', reload: vi.fn() };
+    vi.stubGlobal('window', {
+      location,
+      history: { replaceState: vi.fn() },
+    });
+    const { logout, dispose } = createRoot((dispose) => ({
+      logout: useLogout(),
+      dispose,
+    }));
+    try {
+      await logout();
+      expect(ensureFreshSession).not.toHaveBeenCalled();
+      expect(suspendSessionRefresh).toHaveBeenCalled();
+    } finally {
+      dispose();
+      vi.unstubAllGlobals();
+      vi.mocked(authServiceClient.logout).mockClear();
+      client.current.clear();
+    }
+  });
+
+  it('stops waiting for a server that never answers the sign-out', async () => {
+    vi.useFakeTimers();
+    vi.mocked(authServiceClient.logout).mockImplementationOnce(
+      () => new Promise(() => {})
+    );
+    try {
+      let settled = false;
+      const ending = (async () => {
+        await endServerSession();
+        settled = true;
+      })();
+      await vi.advanceTimersByTimeAsync(SERVER_SIGN_OUT_TIMEOUT_MS - 1);
+      expect(settled).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
+      await ending;
+      expect(settled).toBe(true);
+    } finally {
+      vi.useRealTimers();
+      vi.mocked(authServiceClient.logout).mockClear();
     }
   });
 
