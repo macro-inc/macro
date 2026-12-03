@@ -1290,6 +1290,13 @@ impl calendar_events::domain::ports::CalendarEventLabelReader for NoLabels {
     > {
         Box::pin(async { Ok(std::collections::HashMap::new()) })
     }
+
+    fn own_organizers<'a>(
+        &'a self,
+        _requester_id: &'a str,
+    ) -> futures::future::BoxFuture<'a, Result<Vec<String>, rootcause::Report>> {
+        Box::pin(async { Ok(Vec::new()) })
+    }
 }
 
 /// Handler state whose database and OpenSearch cannot be reached, so a

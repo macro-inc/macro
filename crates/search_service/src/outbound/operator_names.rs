@@ -1,9 +1,11 @@
 //! Postgres reads behind the names typed into search operators, through the
-//! queries the tag, inbox and channel name searches already run, and people's
-//! names through the directory the app composes ([`SearchPeopleNames`]).
+//! queries the tag, inbox and channel name searches already run, people's
+//! names through the directory the app composes ([`SearchPeopleNames`]), and
+//! the caller's own organizers through the calendar's reader.
 
 use std::sync::Arc;
 
+use calendar_events::domain::ports::CalendarEventLabelReader;
 use channels::domain::models::ChannelType;
 use channels::outbound::channel_name::{
     ChannelNameSearch, batch_resolve_channel_names, match_channel_names,
@@ -60,6 +62,7 @@ const MAX_CANDIDATE_PAGES: usize = 5;
 pub(crate) struct OperatorNamesPgSource {
     pub db: ReadOnlyPool,
     pub people: Arc<dyn SearchPeopleNames>,
+    pub calendar: Arc<dyn CalendarEventLabelReader>,
 }
 
 impl OperatorNameSource for OperatorNamesPgSource {
@@ -82,10 +85,16 @@ impl OperatorNameSource for OperatorNamesPgSource {
             .into_iter()
             .map(|link| InboxAddress {
                 link_id: link.id,
-                own: link.macro_id.as_ref().eq_ignore_ascii_case(user.as_ref()),
                 address: String::from(link.email_address),
             })
             .collect())
+    }
+
+    async fn own_organizers(
+        &self,
+        user: &MacroUserId<Lowercase<'_>>,
+    ) -> Result<Vec<String>, Report> {
+        self.calendar.own_organizers(user.as_ref()).await
     }
 
     async fn channels_named(

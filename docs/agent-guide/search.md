@@ -61,7 +61,8 @@ names that the directory matches to no one or to several holds the search.
 `from:` names who sent it on every kind with a sender (channel messages, call
 segments, the organizer of a calendar event, and mail from that address, or
 from a sender of that name; `from:me` is mail from any of the person's own
-inboxes, and events organized from any of them). Beside a calendar type
+inboxes, and events organized from any of them or on a Google calendar one
+of them can edit). Beside a calendar type
 (`type:meeting from:me`, `author:me type:event`) `author:` means the
 organizer too, so the field draws both as operators there; with no type
 `author:` still means a task's creator. `in:<name>`

@@ -534,6 +534,15 @@ pub trait CalendarEventLabelReader: Send + Sync + 'static {
         requester_id: &'a str,
         event_ids: &'a [Uuid],
     ) -> BoxFuture<'a, Result<HashMap<Uuid, EventLabels>, Report>>;
+
+    /// The organizers of the events the requester organizes: the address of
+    /// each of their own inboxes and every calendar those inboxes can write,
+    /// as [`super::models::OwnedInbox::organizes`] counts them. Delegated
+    /// inboxes are not theirs.
+    fn own_organizers<'a>(
+        &'a self,
+        requester_id: &'a str,
+    ) -> BoxFuture<'a, Result<Vec<String>, Report>>;
 }
 
 /// Inbound service port for querying calendar occurrence projections.

@@ -21,7 +21,8 @@
 //! caller's directory once the search has its turn. On a calendar event,
 //! `from:` and `author:` name its organizer, by address: an address as
 //! typed, a person by their Macro address, and `me` by the address of each
-//! of the caller's own inboxes, as Mail's `from:me` reads it.
+//! of the caller's own inboxes, as Mail's `from:me` reads it, and each
+//! calendar those inboxes can write, as the calendar counts its organizer.
 
 use item_filters::ast::document::resolve_file_types;
 use item_filters::{CallFilters, CallStatus};
@@ -376,7 +377,7 @@ impl Group {
     }
 
     /// Whether the organizers this operator names are known only once the
-    /// caller's own addresses (`me`) or a person's name resolve.
+    /// caller's own organizers (`me`) or a person's name resolve.
     fn organizers_resolve(&self) -> bool {
         self.names_me() || self.names_people()
     }
@@ -791,7 +792,7 @@ impl SearchOperators {
             .flat_map(Group::person_names)
             .map(str::to_string)
             .collect();
-        names.own_addresses = events
+        names.own_organizers = events
             && self
                 .groups
                 .iter()
@@ -818,7 +819,7 @@ impl SearchOperators {
             inboxes: collect(Name::Inbox),
             channels: collect(Name::Channel),
             people,
-            own_addresses: false,
+            own_organizers: false,
         }
     }
 }
@@ -1174,8 +1175,8 @@ impl TagFilter {
 /// operator gives: assignees come back as a property filter, authors narrow
 /// the documents' owners, and senders the channel messages and call
 /// segments. A `from:` or `author:` with `me` or a name narrows calendar
-/// events to those organized from the caller's own inbox addresses or the
-/// people's addresses. A name that reaches nothing leaves out the kinds its
+/// events to those organized from the caller's own inbox addresses, the
+/// calendars those inboxes can write, or the people's addresses. A name that reaches nothing leaves out the kinds its
 /// operator narrows, as a `label:` naming nothing does, so no kind the
 /// operators kept can match; mail keeps Mail's own match of a sender's name.
 pub(in crate::api::search) fn apply_names(
@@ -1215,7 +1216,7 @@ pub(in crate::api::search) fn apply_names(
     {
         let mut organizers = group.addresses();
         let own = if group.names_me() {
-            named.own_addresses()
+            named.own_organizers()
         } else {
             &[]
         };

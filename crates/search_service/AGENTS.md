@@ -246,10 +246,14 @@ per-entity-type search plus a unified search across them — mounted into
   `from_me`), and the organizer of a calendar event, as `author:` beside a
   calendar type names it: `CalendarEventFilters::organizers`, by address
   (`opensearch_client` indexes and matches `organizer_email` lowercased),
-  `me` being every address of the caller's own inboxes
-  (`NamedIds::own_addresses`, read in the lane turn only for an organizer
-  `me` on events still searched; delegated inboxes don't count) and a person
-  their Macro address. Each kind keeps its own filter;
+  `me` being every address of the caller's own inboxes and every calendar
+  those inboxes can write, as `calendar_events`' `OwnedInbox::organizes`
+  counts an organizer, so an event on a secondary Google calendar, whose
+  organizer is the calendar's id, matches (`NamedIds::own_organizers`, read
+  through `CalendarEventLabelReader::own_organizers` in the lane turn only
+  for an organizer `me` on events still searched; delegated inboxes don't
+  count) and a person their Macro address. A typed address stays that
+  address alone. Each kind keeps its own filter;
   mail meets one sender or one label, so a group of two joined by `OR`
   leaves email out (`Group::reaches_email`). Elsewhere (Mail's own field,
   `type:email`, `-from:`, `-in:`) both stay Mail's, which

@@ -38,6 +38,13 @@ impl OwnedInbox {
                 .iter()
                 .any(|id| id.eq_ignore_ascii_case(organizer_email))
     }
+
+    /// Every organizer [`Self::organizes`] counts: the inbox's address and
+    /// each calendar it can write.
+    pub fn organizers(&self) -> impl Iterator<Item = &str> {
+        std::iter::once(self.email.as_str())
+            .chain(self.writable_calendar_ids.iter().map(String::as_str))
+    }
 }
 
 /// The clicker's own connected inboxes.

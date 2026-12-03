@@ -286,7 +286,9 @@ reminder dispatch, team availability, and provider/Postgres persistence.
   organizer is its address or a calendar it can write
   (`OwnedInbox::organizes`, fed by `owned_inboxes`' `writable_calendar_ids`),
   as Google allows, and the mention preview's `inbox_organizes` and
-  `meeting_copies` apply the same rule in SQL. When such an event also lists
+  `meeting_copies` apply the same rule in SQL. Search's organizer `me`
+  (`type:meeting from:me`) matches the same set: `CalendarEventLabelReader::own_organizers`
+  lists `OwnedInbox::organizers` for the requester's own inboxes. When such an event also lists
   the inbox's address, Google invites its primary calendar too, and both
   copies share one entity whose canonical copy is that invitation. Changes
   only the organizer may make (details, guests, guest policy, deleting) go

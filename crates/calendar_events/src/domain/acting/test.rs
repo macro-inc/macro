@@ -76,3 +76,21 @@ fn a_copy_of_an_inbox_the_actor_does_not_own_marks_nobody() {
     actor.mark_attendees(&mut attendees, Uuid::from_u128(9));
     assert!(!attendees[0].is_self);
 }
+
+#[test]
+fn an_inbox_organizes_from_its_address_and_the_calendars_it_writes() {
+    let inbox = OwnedInbox {
+        writable_calendar_ids: vec!["team123@group.calendar.example.com".to_string()],
+        ..inbox(1, "jackson@example.com")
+    };
+    let organizers: Vec<&str> = inbox.organizers().collect();
+    assert_eq!(
+        organizers,
+        ["jackson@example.com", "team123@group.calendar.example.com"]
+    );
+    assert!(
+        organizers
+            .iter()
+            .all(|organizer| inbox.organizes(organizer))
+    );
+}

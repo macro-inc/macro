@@ -28,10 +28,47 @@ impl crate::SearchPeopleNames for NoPeople {
     }
 }
 
+/// The calendar's answer for whose events the viewer organizes: their inbox
+/// and a secondary calendar it writes, as `calendar_events` reads them.
+struct ViewerOrganizes;
+
+impl calendar_events::domain::ports::CalendarEventLabelReader for ViewerOrganizes {
+    fn event_labels<'a>(
+        &'a self,
+        _: &'a str,
+        _: &'a [Uuid],
+    ) -> futures::future::BoxFuture<
+        'a,
+        Result<
+            std::collections::HashMap<Uuid, calendar_events::domain::labels::EventLabels>,
+            rootcause::Report,
+        >,
+    > {
+        Box::pin(async { Ok(std::collections::HashMap::new()) })
+    }
+
+    fn own_organizers<'a>(
+        &'a self,
+        requester_id: &'a str,
+    ) -> futures::future::BoxFuture<'a, Result<Vec<String>, rootcause::Report>> {
+        Box::pin(async move {
+            Ok(if requester_id == viewer().as_ref() {
+                vec![
+                    "Viewer@Example.com".to_string(),
+                    "team123@group.calendar.example.com".to_string(),
+                ]
+            } else {
+                Vec::new()
+            })
+        })
+    }
+}
+
 fn source(pool: PgPool) -> OperatorNamesPgSource {
     OperatorNamesPgSource {
         db: ReadOnlyPool(pool),
         people: std::sync::Arc::new(NoPeople),
+        calendar: std::sync::Arc::new(ViewerOrganizes),
     }
 }
 
@@ -141,7 +178,7 @@ async fn names_resolve_to_the_viewers_own_tags_and_inboxes(pool: PgPool) {
         ],
         channels: Vec::new(),
         people: Vec::new(),
-        own_addresses: true,
+        own_organizers: true,
     };
 
     let named = service.resolve(&viewer(), &names).await.unwrap();
@@ -160,9 +197,9 @@ async fn names_resolve_to_the_viewers_own_tags_and_inboxes(pool: PgPool) {
         "an inbox the viewer doesn't read"
     );
     assert_eq!(
-        named.own_addresses(),
-        ["viewer@example.com".to_string()],
-        "the viewer's own inbox, by its address in lower case"
+        named.own_organizers(),
+        ["viewer@example.com", "team123@group.calendar.example.com"],
+        "the calendar's organizers for the viewer, in lower case"
     );
 }
 

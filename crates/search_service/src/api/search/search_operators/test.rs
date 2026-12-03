@@ -1086,7 +1086,7 @@ fn from_and_author_beside_a_calendar_type_name_its_organizer() {
 }
 
 #[test]
-fn me_as_an_organizer_is_every_address_of_the_callers_own_inboxes() {
+fn me_as_an_organizer_is_each_own_inbox_and_each_calendar_it_writes() {
     for query in [
         "type:meeting from:me",
         "author:me type:event",
@@ -1097,17 +1097,22 @@ fn me_as_an_organizer_is_every_address_of_the_callers_own_inboxes() {
             filters.calendar_event_filters.organizers.is_empty(),
             "{query}: known once the caller's inboxes are read"
         );
-        assert!(read.names_reaching(&filters).own_addresses, "{query}");
+        assert!(read.names_reaching(&filters).own_organizers, "{query}");
 
-        let own = NamedIds::default().with_own_addresses(vec![
+        let own = NamedIds::default().with_own_organizers(vec![
             "viewer@example.com".to_string(),
             "viewer@outlook.example".to_string(),
+            "team123@group.calendar.example.com".to_string(),
         ]);
         apply_names(&read, &own, &mut filters, TagFilter::default(), VIEWER);
         assert_eq!(kinds(&filters), ["calendar"], "{query}");
         assert_eq!(
             filters.calendar_event_filters.organizers,
-            ["viewer@example.com", "viewer@outlook.example"],
+            [
+                "viewer@example.com",
+                "viewer@outlook.example",
+                "team123@group.calendar.example.com"
+            ],
             "{query}"
         );
     }
@@ -1127,19 +1132,19 @@ fn me_with_no_inbox_of_their_own_organized_no_event() {
 }
 
 #[test]
-fn own_addresses_are_read_only_for_an_organizer_me_on_events_still_searched() {
+fn own_organizers_are_read_only_for_an_organizer_me_on_events_still_searched() {
     let (_, read, _) = apply("type:calendar from:ana@example.com");
-    assert!(!read.names().own_addresses);
+    assert!(!read.names().own_organizers);
     let (filters, read, _) = apply("type:calendar from:ana@example.com");
-    assert!(!read.names_reaching(&filters).own_addresses);
+    assert!(!read.names_reaching(&filters).own_organizers);
 
     let (mut filters, read, _) = apply("from:me launch");
-    assert!(read.names_reaching(&filters).own_addresses);
+    assert!(read.names_reaching(&filters).own_organizers);
     filters.should_include_calendar_events = false;
-    assert!(!read.names_reaching(&filters).own_addresses);
+    assert!(!read.names_reaching(&filters).own_organizers);
 
     let (filters, read, _) = apply("assignee:me type:task launch");
-    assert!(!read.names_reaching(&filters).own_addresses);
+    assert!(!read.names_reaching(&filters).own_organizers);
 }
 
 #[test]
@@ -1170,7 +1175,7 @@ fn an_organizer_by_name_is_the_people_it_names() {
 
 #[test]
 fn organizers_joined_by_or_are_any_of_them_and_repeated_must_each_hold() {
-    let own = NamedIds::default().with_own_addresses(vec!["viewer@example.com".to_string()]);
+    let own = NamedIds::default().with_own_organizers(vec!["viewer@example.com".to_string()]);
 
     let (mut filters, read, _) = apply("type:calendar from:me OR from:ana@example.com");
     apply_names(&read, &own, &mut filters, TagFilter::default(), VIEWER);
@@ -1205,7 +1210,7 @@ fn author_beside_tasks_and_events_names_the_creator_and_the_organizer() {
     assert_eq!(kinds(&filters), ["documents", "calendar"]);
     assert_eq!(filters.document_filters.sub_types, ["task"]);
     assert_eq!(filters.document_filters.owners, [VIEWER]);
-    assert!(read.names_reaching(&filters).own_addresses);
+    assert!(read.names_reaching(&filters).own_organizers);
 }
 
 #[test]

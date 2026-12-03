@@ -21,7 +21,7 @@ use super::{
         CalendarBackfillFailureDisposition, CalendarBackfillFailureOutcome, CalendarBackfillJobKey,
         CalendarEventUpsert, CalendarGrantIntent, CalendarOccurrenceCursor, CalendarSyncFailure,
         CalendarSyncHealth, GoogleBackfillRunReport, GoogleCalendarSyncSnapshot, GoogleScopeSet,
-        OccurrenceRange,
+        OccurrenceRange, OwnedInbox,
     },
     ports::{
         CalendarBackfillRepository, CalendarEventChange, CalendarEventForwardSource,
@@ -126,6 +126,20 @@ where
             }
         }
         Ok(rows)
+    }
+
+    /// The organizers of the events the requester organizes, from one read
+    /// of their own inboxes and the calendars those can write.
+    #[tracing::instrument(name = "calendar.own_organizers", skip_all, err)]
+    pub async fn own_organizers(&self, requester_id: &str) -> Result<Vec<String>, Report> {
+        Ok(self
+            .repository
+            .owned_inboxes(requester_id)
+            .await?
+            .iter()
+            .flat_map(OwnedInbox::organizers)
+            .map(str::to_string)
+            .collect())
     }
 
     /// Label events for a reader outside the calendar: one read of the
@@ -429,6 +443,13 @@ where
         event_ids: &'a [Uuid],
     ) -> BoxFuture<'a, Result<HashMap<Uuid, EventLabels>, Report>> {
         Box::pin(CalendarService::event_labels(self, requester_id, event_ids))
+    }
+
+    fn own_organizers<'a>(
+        &'a self,
+        requester_id: &'a str,
+    ) -> BoxFuture<'a, Result<Vec<String>, Report>> {
+        Box::pin(CalendarService::own_organizers(self, requester_id))
     }
 }
 
