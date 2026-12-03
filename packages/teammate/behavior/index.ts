@@ -355,7 +355,6 @@ export const assistant = (
     mailbox: mailbox.decorations.mailbox,
     jobs: later.decorations.jobs,
     schedules: scheduled.decorations.schedules,
-    internal: internalSchedule,
     mcp: mcp.decorations.mcp,
     secrets: secrets.decorations.secrets,
     screen: screen.decorations.screen,

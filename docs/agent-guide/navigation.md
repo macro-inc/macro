@@ -994,7 +994,9 @@ Search mode embeds Global Search's editor and result rows with highlighted
 message snippets; there is no filter row. **Search for** holds the whole search,
 as the Search view's field does: the extracted filters are written into it as
 operators before the keywords, and it reads, draws and suggests operators the
-same way. Extraction first selects the search type, the kind of item the draft
+same way. Until extraction answers it holds the words typed, with links and
+mentions written as their text (a person picked with @ as their address).
+Extraction first selects the search type, the kind of item the draft
 asks for whoever wrote it and whatever it is about (“find documents written by
 Teo” is a document search), or every kind when it names none. A request for what
 someone wrote, made, shared or sent that names no kind is a document search, with

@@ -38,6 +38,9 @@ function driveInsertFilter(current: DriveSelection): SoupEntityFilter {
   return (entity) => current.scope === 'all' || entity.type !== 'document';
 }
 
+const isCatalogEntity: SoupEntityFilter = (entity) =>
+  entity.type === 'database' || entity.type === 'form';
+
 function driveItemFilter(
   current: DriveSelection,
   viewer: string | undefined,
@@ -198,10 +201,7 @@ export function createDriveDataSource(options: {
     () => ({
       enabled:
         Boolean(userId()) && facetsReady() && !!selection().search.trim(),
-      meta: {
-        itemFilter: (entity) =>
-          entity.type === 'database' || entity.type === 'form',
-      },
+      meta: { itemFilter: isCatalogEntity },
     })
   );
 

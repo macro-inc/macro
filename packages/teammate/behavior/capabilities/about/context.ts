@@ -26,8 +26,6 @@ export type AboutSources = {
   readonly mailbox: Pick<Mailbox, 'info'>;
   readonly jobs: Pick<JobStore, 'list'>;
   readonly schedules: Pick<Schedules, 'list'>;
-  /** The agent's own bookkeeping schedules, which aren't its to tell. */
-  readonly internal: (name: string) => boolean;
   readonly mcp: McpPorts;
   readonly secrets: Pick<SecretsPorts, 'vault'>;
   readonly screen: Pick<ScreenPorts, 'observe'>;
@@ -54,7 +52,8 @@ export const aboutPorts = (base: Base, sources: AboutSources): AboutPorts => ({
       .map(({ label, status }) => ({ label, status })),
   schedules: async () =>
     (await sources.schedules.list())
-      .filter(({ name }) => !sources.internal(name))
+      // The runtime's own machinery (`internal`) isn't the agent's to tell.
+      .filter(({ schedule }) => schedule.internal !== true)
       .map(({ name, next }) => ({ name, next })),
   apps: async () => {
     const listed = await servers({ mcp: sources.mcp });
