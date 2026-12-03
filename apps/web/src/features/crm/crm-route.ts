@@ -96,8 +96,8 @@ export function crmSectionListsItem(
 
 /**
  * Any other item opened from a record (Overview's notes and Recent emails,
- * Files, or a reference in the details on any tab) names its type, and a
- * document its metadata, under the tab it was opened from.
+ * Files, or a reference in the details on a tab that doesn't list its type)
+ * names its type, and a document its metadata, under the tab it was opened from.
  */
 export const crmRecordFileItemParams = crmRecordParams
   .extend(crmItemParams.shape)

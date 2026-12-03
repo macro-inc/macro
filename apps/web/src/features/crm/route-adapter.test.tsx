@@ -801,34 +801,107 @@ const openedNote = {
 const openedThread = { itemType: 'email', itemId: 'thread-1' };
 
 it.each([
-  ['Team', 'team', task, openedTask, '/team/document/task-1/md/task'],
-  ['Team', 'team', thread, openedThread, '/team/email/thread-1'],
-  ['Team', 'team', note, openedNote, '/team/document/note-1/md'],
-  ['Emails', 'emails', task, openedTask, '/emails/document/task-1/md/task'],
-  ['Emails', 'emails', thread, openedThread, '/emails/thread-1'],
-  ['Emails', 'emails', note, openedNote, '/emails/document/note-1/md'],
+  ['Team', '', acme, 'team', task, openedTask, '/team/document/task-1/md/task'],
+  ['Team', '', acme, 'team', thread, openedThread, '/team/email/thread-1'],
+  ['Team', '', acme, 'team', note, openedNote, '/team/document/note-1/md'],
+  [
+    'Emails',
+    '',
+    acme,
+    'emails',
+    task,
+    openedTask,
+    '/emails/document/task-1/md/task',
+  ],
+  ['Emails', '', acme, 'emails', thread, openedThread, '/emails/thread-1'],
+  [
+    'Emails',
+    '',
+    acme,
+    'emails',
+    note,
+    openedNote,
+    '/emails/document/note-1/md',
+  ],
+  ['Tasks', '', acme, 'tasks', note, openedNote, '/tasks/document/note-1/md'],
+  [
+    'Calls',
+    '',
+    acme,
+    'calls',
+    task,
+    openedTask,
+    '/calls/document/task-1/md/task',
+  ],
+  ['Calls', '', acme, 'calls', thread, openedThread, '/calls/email/thread-1'],
+  [
+    'Projects',
+    '',
+    acme,
+    'projects',
+    task,
+    openedTask,
+    '/projects/document/task-1/md/task',
+  ],
+  [
+    'a pipeline company’s Team',
+    '/pipeline/sales',
+    acme,
+    'team',
+    task,
+    openedTask,
+    '/team/document/task-1/md/task',
+  ],
+  [
+    'a person’s Emails',
+    '',
+    maya,
+    'emails',
+    task,
+    openedTask,
+    '/emails/document/task-1/md/task',
+  ],
 ] as const)(
-  'opens a reference on %s as itself and closes back to %s (%#)',
-  async (_tab, section, entity, opened, itemPath) => {
-    const { url, shows, go } = renderCustomers('/companies');
-    route.open([acme]);
-    await shows('tab:active section:- records:company:acme:Acme');
+  'opens a reference on %s as itself and closes back to that tab (%#)',
+  async (_tab, source, record, section, entity, opened, itemPath) => {
+    const { url, shows, go } = renderCustomers(`/companies${source}`);
+    const tab = source ? 'tab:pipeline:sales' : 'tab:active';
+    const records = `records:${record.type}:${record.id}:${record.name}`;
+    const recordUrl = `/companies${source}/${record.type}/${record.id}`;
+    route.open([record]);
+    await shows(`${tab} section:- ${records}`);
     route.setSection(section);
-    await shows(`tab:active section:${section} records:company:acme:Acme`);
+    await shows(`${tab} section:${section} ${records}`);
     expect(route.openItem(entity)).toBe(true);
     await vi.waitFor(() => expect(route.item()?.name).toBe(entity.name));
-    expect(url()).toBe(`/companies/company/acme${itemPath}`);
+    expect(url()).toBe(`${recordUrl}${itemPath}`);
     expect(route.item()).toMatchObject(opened);
-    await shows(`tab:active section:${section} records:company:acme:Acme`);
+    await shows(`${tab} section:${section} ${records}`);
 
     route.closeItem();
     await vi.waitFor(() => expect(route.item()).toBeUndefined());
-    expect(url()).toBe(`/companies/company/acme/${section}`);
+    expect(url()).toBe(`${recordUrl}/${section}`);
     await go(1);
     await vi.waitFor(() => expect(route.item()?.name).toBe(entity.name));
-    expect(url()).toBe(`/companies/company/acme${itemPath}`);
+    expect(url()).toBe(`${recordUrl}${itemPath}`);
   }
 );
+
+it('brings up the split already showing a task referenced on Team', async () => {
+  const { activated, paneAt, settled, url } = renderCustomers(
+    '/companies/company/acme/team/~/companies/document/task-1/md/task'
+  );
+  await vi.waitFor(() => expect(mounted).toHaveLength(2));
+  const before = activated.length;
+
+  expect(mounted[0]!.openItem(task)).toBe(true);
+  await settled();
+
+  expect(activated.slice(before)).toEqual([paneAt(1)]);
+  expect(url()).toBe(
+    '/companies/company/acme/team/~/companies/document/task-1/md/task'
+  );
+});
 
 it('reloads a task opened from Team with its tab and closes back to Team', async () => {
   const { url, shows } = renderCustomers(
