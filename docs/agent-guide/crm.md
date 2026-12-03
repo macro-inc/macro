@@ -1092,10 +1092,9 @@ company and then all; use made-up `example.*` domains and never a real mailbox.
 
 ### Exclude one thread from CRM
 
-These controls require `enable-crm-thread-exclusions`, off by default everywhere.
-The API also refuses set/clear while its rollout flag is unavailable or disabled.
-Keep the flag off until ingestion and Team email reader binaries both support
-thread exceptions; older inlined readers ignore them.
+These controls require `enable-crm-thread-exclusions`, on for everyone in
+PostHog since 2026-12-03. The API refuses set/clear while the flag is
+unavailable or disabled.
 
 Open a thread from your contributed mailbox and choose **Exclude thread from CRM**
 beside sharing in its menu (the title menu on desktop, the thread menu on phone).
