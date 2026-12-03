@@ -46,7 +46,7 @@ artifact_versions
   files     {"index.html": {"sha256", "size", "contentType"}, …}
   scenes    [{"id", "title", "path"}]
   runtime   the runtime contract the page was written for ("1", "2")
-  declares  {"props": {...}, "database", "shared": [...], "modelCalls"}
+  declares  {"props": {...}, "database", "shared": [...], "refresh": {...}, "apps": [...], "modelCalls"}
   message, user_id (the person), bot_id (the bot acting for them), created_at
 ```
 
@@ -75,7 +75,9 @@ artifact_versions
   refreshes: `"refresh": {"feed": {"routine": "<id>", "gapSeconds": 300}}`
   (at most 10, a gap of 60 to 86,400 seconds, names not repeating a shared
   read's), which run nothing until the owner approves them (see
-  [Refresh from a routine](#refresh-from-a-routine)).
+  [Refresh from a routine](#refresh-from-a-routine)). So are connected apps
+  the page calls as its viewer: `"apps": ["stripe"]` (catalog slugs, at most
+  10; see [Connected apps as the viewer](#connected-apps-as-the-viewer)).
 
 Validation (`domain/manifest.rs`): `index.html` is required; at most 255
 files, 16 MiB a file, 64 MiB a version; paths are relative, `/`-separated,
@@ -163,7 +165,7 @@ public link's routes take no credential.
 | `GET /artifacts/reports` | team admin | Open reports of pages the team's members own. |
 | `POST /artifacts/reports/{id}/review` | team admin | `take_down` (turn the link off) or `dismiss`; closes the reports. 204. |
 | `POST /artifacts/{id}/credential` | view, a person in the app | The page credential: a five-minute token for the frame, its scope, the viewer's level and consent. 429 past the limit. |
-| `GET`, `POST`, `DELETE /artifacts/{id}/consent` | view, a person in the app | Read, grant (keeping a live one) or withdraw the viewer's consent. |
+| `GET`, `POST`, `DELETE /artifacts/{id}/consent` | view, a person in the app | Read, grant (keeping a live one and adding the `apps` the body names) or withdraw the viewer's consent. |
 | `GET /artifacts/pins` | a person in the app | The caller's rail pins to artifacts they can still open, oldest first. |
 | `PUT`, `DELETE /artifacts/{id}/pin` | view to pin; none to unpin | Pin to or remove from the caller's rail; at most 12, 409 past it. |
 | `POST /artifacts/{id}/remix` | view, not a visitor | A new artifact the caller owns from the current version; see [Remix](#remix). 201. |
@@ -353,6 +355,7 @@ to the frame; the client's hosts are placeholders
 | `props` / `onPropsChange` | The properties the embedding host set. |
 | `shared(name)` | A shared read: `{result, sharedBy: {name}, refreshedAt, frozen}`. |
 | `refresh(name)` | Asks the routine the owner approved under `name` to run now, and resolves once the run ends: `{outcome: fresh \| started \| running, lastRunAt, finished}`. |
+| `apps.get(key)`, `apps.status()`, `apps.connect(key)` | The viewer's own connected apps the version names (`ConnectedApp`, with `tools()` and `call()`), whether each is connected, and Macro's dialog to connect one (needs a gesture). See [Connected apps as the viewer](#connected-apps-as-the-viewer). |
 | `openUrl(url)` | Opens an `http(s)` link after Macro's dialog shows where it goes. |
 | `requestAccess({type, id})` | Starts the existing access request for an item, after Macro's dialog. Needs a gesture. |
 | `refusal(error)` | The typed refusal behind an error: `{code, message, entity?}`. |
@@ -365,7 +368,7 @@ whose body carries `refusal`, so the SDK raises its usual `MacroApiError`;
 Codes: `consent_required`, `gesture_required`, `read_only`, `no_access` (a 403
 on an item; `entity` names it for Request access), `rate_limited`,
 `not_allowed`, `sign_in_required`, `waiting_for_approval`, `not_shared`,
-`cancelled`, `unavailable`.
+`app_not_declared`, `app_not_connected`, `cancelled`, `unavailable`.
 
 ### Macro's look
 
@@ -443,7 +446,13 @@ each request, with every routing rule in one place, `bridge/routing.ts`:
   more every 10 seconds). The server does not count the calls one credential
   makes; that would need a check in every SDK host.
 - **Consent.** Before the first request other than an own-database or shared
-  read; see [Consent](#consent).
+  read; see [Consent](#consent). A connected-app request also needs consent
+  to that app.
+- **Connected apps.** `/connected-apps` requests to the agent harness are
+  their own kind (`app`): an app the version doesn't name is refused
+  (`app_not_declared`), each call goes as a read with the page's credential,
+  and the server's answer decides the rest; see
+  [Connected apps as the viewer](#connected-apps-as-the-viewer).
 - **Own database.** A request under `/databases/<declares.database>` needs no
   consent. A "Can use" viewer's `POST /databases/<id>/ops` goes to
   `POST /artifacts/{id}/database/ops`, which takes the same batch; Edit and
@@ -470,8 +479,12 @@ until it lands, a "Can use" viewer's own-database ops get its 404.
 `artifact_viewer_consents (document_id, user_id, granted_at, revoked_at)`
 holds one live row per person and artifact (a partial unique index).
 Withdrawing sets `revoked_at` and keeps the row, and a new grant adds one, as
-`agent_session_tool_standing_approval` keeps approvals. A new version asks
-nothing.
+`agent_session_tool_standing_approval` keeps approvals. The row's `apps`
+holds the connected apps the person let the page use: a grant names the
+version's apps, as Macro's dialog showed them, and adds them to the live
+row's. A new version asks again only for an app it adds (the session's
+`appsWaiting`; an embed shows its Review overlay), and declining that keeps
+the page's consent.
 
 The credential response carries the viewer's live consent. When a page first
 asks for workspace data without one, the artifact's own block opens Macro's
@@ -487,12 +500,12 @@ All checked by source window and origin:
 | From → to | Message | Meaning |
 | --- | --- | --- |
 | page → frame | `macro:ready` (`runtime`) | The runtime loaded. |
-| page → frame | `macro:request`, `macro:shared`, `macro:openUrl`, `macro:requestAccess` (`id`, …) | Runtime 2's asks. |
+| page → frame | `macro:request`, `macro:shared`, `macro:openUrl`, `macro:requestAccess`, `macro:connectApp` (`id`, …) | Runtime 2's asks. |
 | page → frame | `macro:size` (`height`) | The page's content height. |
 | frame → app | `macro:frame:page` (`message`, `gesture`) | Any page message, with the frame's gesture stamp. |
 | app → frame | `macro:frame:token`, `macro:frame:theme` (`theme`, `tokens`) | A renewed token; light or dark, with the viewer's theme tokens. |
 | app → frame | `macro:frame:relay` (`message`) | A message for the page, passed on unchanged. |
-| app → page | `macro:init` (`viewer`, `props`) | Who is looking, and the props; sent again on any change. |
+| app → page | `macro:init` (`viewer`, `props`, `apps`) | Who is looking, the props, and the connected apps the version names; sent again on any change. |
 | app → page | `macro:answer` (`id`, …) | An HTTP answer (`status`, `headers`, `body`), a `refusal`, a `shared` result or `done`. |
 
 The frame learns the app's origin from the app's first message; only Macro's
@@ -680,6 +693,56 @@ approval dialog names the routine, its apps, whether an agent step costs a
 model call each run, and the gap. Someone else declaring or changing a
 refresh tells the owner through the shared-read notification.
 
+## Connected apps as the viewer
+
+A page calls the viewer's own connected apps, never the owner's, through the
+agent harness's own-app routes (`crates/agent_code_mode`,
+`inbound/own_apps.rs`; adapter `services/agent_harness_service/src/own_apps.rs`):
+
+| Route | Answers |
+| --- | --- |
+| `GET /connected-apps` | The apps the caller has a usable connection to. |
+| `GET /connected-apps/{key}/tools` | One app's tools, each `readOnly` when the app marks it `readOnlyHint`. |
+| `POST /connected-apps/{key}/calls` | One tool call, `{tool, arguments}`, in the caller's account. |
+
+Refusals carry a typed `code` (`OwnAppError`): `forbidden`,
+`app_not_connected` (409), `confirmation_required`, `read_only`, `invalid`,
+`unreachable`, `rate_limited`, `unavailable`.
+
+- **Who may call.** `OwnAppCaller::admit` takes the person's own session in
+  Macro (no program, no agent) and an artifact page's credential at either
+  artifact scope; it refuses every other program, so an agent or a routine
+  can't reach a person's apps past its session's selection and approvals.
+  The call route is in `ARTIFACT_PAGE_ROUTES`, so every background scope is
+  refused it before the handler.
+- **A page reads, the person writes.** For a page, the service reads the
+  app's tool listing: a tool marked read-only runs; any other answers
+  `confirmation_required` at "Can use" and `read_only` at "Can view". The
+  person's own session runs any call.
+- **The egress.** Calls go through `AccountMcpExchange::exchange_own` over
+  every app the person connected, as `OwnCaller::Account` for the person and
+  `OwnCaller::Artifact(document)` for a page, which keeps a page's upstream
+  MCP sessions and spans apart. An app the person hasn't connected answers
+  `app_not_connected` before the egress is asked.
+
+In the frame (`bridge/bridge.ts`, `appRequest`):
+
+1. The version must name the app (`declares.apps`), and the person must have
+   allowed the page that app (consent).
+2. `app_not_connected` opens Macro's connect dialog
+   (`components/app-dialogs.tsx`), which starts `connectConnector` inside
+   the Connect click; once connected the call is sent again, once.
+3. `confirmation_required` needs the page's request to carry a gesture, then
+   shows Macro's confirmation with the app, the tool, what the app says it
+   does (read from its listing) and every argument. Confirm sends that same
+   call with the person's own session (`queries/own-apps.ts`), and its result
+   answers the page; Cancel answers `cancelled`. Nothing is stored between
+   the refusal and the confirmation.
+4. `GET /connected-apps` answers the page with only the apps it names.
+
+The Access tab lists the apps under "Apps it uses as you", each connected or
+with Connect (`components/apps-access-section.tsx`).
+
 ## Public links
 
 Off until a team admin turns on "Allow public artifact links" (Settings →
@@ -834,7 +897,10 @@ data into a page's files, and to bring a connected app's data in through a
 routine that writes the artifact's database, declared under `refresh` so the
 page can run it with `macro.refresh(name)`. A shared read declares a
 `SavedQuery` (one found by id with `SavedQuery.byId` serves); a refresh
-declares a `Routine` and `gapSeconds` (300 by default). The refresh routes
+declares a `Routine` and `gapSeconds` (300 by default). `apps` names the
+connected apps the page calls as its viewer, and the guidance says that a
+write shows the person a confirmation, so a page looks things up first and
+makes one write per click. The refresh routes
 are the web app's and are skipped there. `POST /view`,
 the database ops route, the runtime's routes and the public link's routes
 are the web app's and are skipped there. There is no AI tool for the channel
@@ -913,6 +979,12 @@ grant and routine id, outcome `fresh`, `started`, `running` or `refused`)
 around `artifact.refresh.read_routine` and `artifact.refresh.run_now`
 (status), whose calls carry the trace to the scheduler, so the run and its
 `routine.connected_app_call` spans join it; `artifact.refresh.{overview,preview,approve,revoke,status,version_saved}`.
+
+Connected apps: each call is a `connected_app.own_call` span in the agent
+harness (caller `person` or `page`, artifact id, app, tool, whether the tool
+reads, outcome; never arguments or results), around the egress's
+`connected_app.mcp_exchange` (`mcp.caller` `artifact` or `account`), under
+the page request's `artifact.page_request` span (kind `app`).
 
 ## Infrastructure
 

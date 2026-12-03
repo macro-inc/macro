@@ -338,7 +338,7 @@ it. Three rules hold for every page alike:
    run a routine its owner approved for the artifact, through the
    artifact's own route and never through the routines API. And it can
    call the viewer's connected apps that its version names, with every
-   write held for the person to confirm. See [Calling a connected
+   write made by the person after they confirm it. See [Calling a connected
    app](#calling-a-connected-app).
 3. **A page sends nothing by itself.** At first a page cannot send email or
    any kind of message at all. Later the page proposes the email or the
@@ -526,9 +526,9 @@ already handles anonymous responses.
 - A page never holds a credential. The Macro frame holds it and performs
   every request, and only to Macro's own services.
 - Writes need a user gesture.
-- A write to a connected app is held until the person confirms it in
-  Macro's dialog, through a route that refuses programs, so the page can
-  propose a write but never confirm it.
+- A page never writes to a connected app. The person makes the write in
+  Macro after confirming it in Macro's dialog, through a route that refuses
+  programs, so the page can propose a write but never make it.
 - Popups, external links and navigating the frame go through Macro, which
   shows the destination. The open stack's frame allows popups and can
   navigate itself; either can carry data out in a URL, so both have to
@@ -660,7 +660,6 @@ page ──postMessage──▶ Macro frame ──▶ any Macro service
 | `artifact_grants` | New | The owner's approvals: one row per shared read, one per routine a page may run, and one for model calls. |
 | `artifact_shared_results` | New | The stored result of each shared read, refreshed or frozen. |
 | `artifact_viewer_consents` | New | A person's one-time consent to the page acting as them, with the connected apps they allowed it. |
-| `connected_app_held_calls` | New | A write to a connected app that a page proposed, waiting for its person to confirm, until it expires after ten minutes. Owned by the agent harness, not the artifact domain. |
 | `team_artifact_settings` | New | Team policy: public links, off by default. |
 | `ai_usage` | Changed | A new `AiFeature` value so model calls made by an artifact are attributed to its owner and the artifact. |
 
@@ -836,90 +835,97 @@ page ── macro.artifact.refresh("stripe") ──▶ frame ──▶ POST /art
 ### Calling a connected app
 
 A page calls the viewer's own connected apps through the SDK, as every other
-call it makes. Reads go straight through, and writes wait for the person.
+call it makes. Reads go straight through; a write is made only by the person,
+in Macro, after they confirm it.
 
 ```text
-page ── macro.apps.get("stripe").call(tool, args) ──▶ frame ──▶ POST /connected-apps/stripe/call   (agent harness)
-                                                        │ app named by the version?    │ connected? otherwise Macro's connect dialog
+page ── macro.apps.get("stripe").call(tool, args) ──▶ frame ──▶ POST /connected-apps/stripe/calls   (agent harness)
+                                                        │ app named by the version?    │ connected? otherwise 409 app_not_connected
                                                         │ the person allowed it?       │ tool marked read-only?
                                                         │                              ├─ yes ──▶ egress, as the viewer ──▶ Stripe
-                                                        │                              └─ no: "Can use"? gesture? ──▶ held call (202, id)
+                                                        │                              └─ no ──▶ 403 confirmation_required (read_only at "Can view")
                                                         ▼
-                                  Macro's confirmation in the app ── Confirm ──▶ POST /connected-apps/held/{id}/confirm (people only)
+                     gesture? Macro's confirmation in the app ── Confirm ──▶ POST /connected-apps/stripe/calls, the person's own session
                                                                                           │
                                                                     egress, as the viewer ──▶ Stripe ──▶ result to the page
 ```
 
 - **The routes aren't specific to artifacts.** Three agent harness routes
-  serve a person's own connected apps, outside any session, for any
-  credential:
-  - `GET /connected-apps`: the catalog apps and whether each is connected;
-  - `GET /connected-apps/{slug}/tools`;
-  - `POST /connected-apps/{slug}/call`.
+  (`crates/agent_code_mode`, `inbound/own_apps.rs`) serve a person's own
+  connected apps, outside any session:
+  - `GET /connected-apps`: the apps the person has connected;
+  - `GET /connected-apps/{key}/tools`, each marked `readOnly` when the app
+    says so;
+  - `POST /connected-apps/{key}/calls`.
 
-  They sit on the egress's `AccountMcpExchange::exchange_own`, which
-  already makes an account's own calls with the same credential resolution
-  and not-connected answers as a session. A page's call goes as a new
+  They admit two callers and refuse every other program: the person's own
+  session in Macro, and an artifact page's credential. Agents and routines
+  reach apps through their session or routine, under its selection and
+  approvals. The routes sit on the egress's
+  `AccountMcpExchange::exchange_own`, which makes an account's own calls
+  with the same credential resolution as a session. A page's call goes as
   `McpCaller::Artifact` naming the artifact, so it shares no upstream MCP
-  state with the person's sessions, and its spans name the page.
-- **The SDK.** `macro.apps.get(slug)` returns the same `ConnectedApp` a
+  state with the person's own calls, and its spans name the page.
+- **The SDK.** `macro.apps.get(key)` returns the same `ConnectedApp` a
   routine's code step gets, with `tools()` and `call(tool, args)`, from a
-  new source: the person's own connections. `macro.apps.status()` and
-  `onAppsChange` tell a page which of its apps the viewer has connected, so
-  it can show "Connect Stripe" before anyone clicks. `macro.apps.connect(slug)`
-  opens Macro's dialog after a gesture.
+  new source: the person's own connections (`macro.connectedApps.own(key)`
+  in the SDK). `macro.apps.status()` tells a page which of its apps the
+  viewer has connected, so it can show "Connect Stripe" before anyone
+  clicks, and `macro.apps.connect(key)` opens Macro's dialog after a click.
 - **Catalog apps only.** A version names apps by their catalog slug. A
   person's custom MCP servers have ids of their own, which mean nothing to
   another viewer, so a page can't reach them.
 - **The frame** refuses an app the version doesn't name
-  (`app_not_declared`), and asks for consent when the person hasn't allowed
-  the page that app.
-- **Not connected.** The egress answers `NotConnected` when the person never
-  connected the app, turned it off, or its grant needs authorizing again.
-  - **Macro asks.** The route answers `app_not_connected` with the app, and
-    the frame shows Macro's connect dialog over the page, or a small overlay
-    with Connect in an embed.
-  - **The app's normal flow.** Connect runs the app's normal connection flow
-    in the Macro app (`connectConnector` in `@queries/connectors`), never in
-    the page.
+  (`app_not_declared`), asks for consent when the person hasn't allowed the
+  page that app, and gives the page only the apps it names from the
+  person's list, so a page never learns what else they connected.
+- **Not connected.** The route answers `app_not_connected` when the person
+  hasn't connected the app, turned it off, or its grant needs authorizing
+  again.
+  - **Macro asks.** The frame shows Macro's connect dialog. Connect runs the
+    app's normal connection flow in the Macro app (`connectConnector` in
+    `@queries/connectors`), started inside the click so its sign-in popup
+    may open, never in the page.
   - **Then the call.** Once the app is connected, the frame sends the call
     again, once. Dismissing the dialog rejects the call with
     `app_not_connected`.
 
   Connecting comes before anything else, because the harness needs the
   app's tool listing to tell a read from a write.
-- **Reads and writes.** The harness classifies each call by the tool's
-  `readOnlyHint` in the app's own listing, which it caches per app.
-  - **A read** is allowed in both artifact scopes.
-  - **Anything else is a write.** `artifact_view` refuses it (`read_only`).
-    Under `artifact_use`, the route doesn't call the app: it stores a held
-    call and answers `202` with its id.
-  - **The route checks the scope itself,** because the scope lists can't
-    tell a read from a write by path. The harness test that holds every SDK
-    host to its scope covers it.
-- **Confirming.** The frame shows Macro's confirmation in the Macro app, not
-  in the page. It shows the app's name, the tool's title and description
-  from its listing, and the arguments as fields.
-  - **Confirm** calls `POST /connected-apps/held/{id}/confirm` with the
-    person's own session. The route refuses programs (`is_program_run`), so
-    the page's credential can never confirm. The harness then makes the
-    call through the egress, and the frame hands the result to the page.
-  - **Cancel,** or ten minutes passing, ends it as `declined`.
+- **Reads and writes.** For a page's call, the harness reads the app's tool
+  listing and classifies the tool by its `readOnlyHint`.
+  - **A read** runs at once, in both artifact scopes.
+  - **Anything else is a write,** and a page never makes one:
+    `artifact_view` answers `read_only`, and `artifact_use` answers
+    `confirmation_required`. The route checks the scope itself
+    (`agent_correlation::context::current_scope`), because the scope lists
+    can't tell a read from a write by path; the call route is in
+    `ARTIFACT_PAGE_ROUTES`, so every background scope is refused it.
+- **Confirming.** On `confirmation_required`, the frame needs the page's
+  request to have come from a click, then shows Macro's confirmation in the
+  Macro app, not in the page: the app's name, the tool and what the app says
+  it does, and every argument the page chose.
+  - **Confirm** sends the same call, as Macro built and showed it, with the
+    person's own session. Only that session can write: the route refuses
+    every program, the page's credential included. The frame hands the
+    result to the page, so the page's `call` resolves after the person
+    confirms.
+  - **Cancel** rejects the call with `cancelled`.
   - **Writes the app confirms.** A write the app has its owner confirm
     (`owner_confirms`, today Google Drive's) needs nothing more: here the
     owner is the person confirming.
-  - **One at a time.** The frame shows one confirmation at a time and
-    refuses another write while one is open (`write_pending`).
 
-  This is the egress's held call (`HeldCall`) without a session, and the
-  same review a page's sends will use.
-- **Limits.** Calls are rate-limited per artifact and viewer through
-  `crates/rate_limit`, on top of the egress's own budgets.
-- **Tracing.** Each call is an `artifact.app_call` span with the artifact,
-  app, tool, read or write, and outcome (`ok`, `held`, `confirmed`,
-  `declined`, `not_connected`, `refused`). The confirmation parents on it,
-  so a write is one trace from the click to the app. The span records no
-  arguments or results.
+  Nothing is stored between the refusal and the confirmation: Macro's code
+  holds the call it shows, and sends exactly that. This is the same review
+  a page's sends will use.
+- **Limits.** The frame's per-artifact rate limits count a read as a read
+  and a confirmed write as a write; the egress's budgets pace each
+  account's calls to an app.
+- **Tracing.** Each call is a `connected_app.own_call` span with who called
+  (`person` or `page`), the artifact, app, tool, whether the tool reads, and
+  the outcome (`ok`, `tool_error`, `confirmation_required`, `read_only`,
+  `not_connected`, `refused`, `rate_limited`, `failed`), under the frame's
+  `artifact.page_request` span. It records no arguments or results.
 - **Agents** add `apps` to `publish` for each app the page uses, and read
   the tools from the app while they write the page. The guidance tells them
   that every write shows the person a confirmation, so a page collects what
@@ -1286,10 +1292,11 @@ Each step is useful by itself and ships behind the artifacts feature flag.
 9. **Connected apps as the viewer.** The person-level connected-app routes
    on the egress's account exchange, the `apps` declaration, consent that
    names the apps, Macro's connect dialog, reads classified by the app's
-   annotations, held writes and Macro's confirmation. Delivers tools that
+   annotations, and writes the person makes after Macro's confirmation
+   (built). Delivers tools that
    read and write the viewer's own apps, such as starting a Stripe trial
-   from a support dashboard. It can ship before sends, and the held call
-   it builds is the review sends will use.
+   from a support dashboard. It can ship before sends, and its confirmation
+   is the review sends will use.
 
 ## Open questions
 
