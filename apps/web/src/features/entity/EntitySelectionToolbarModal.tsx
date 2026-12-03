@@ -22,13 +22,23 @@ export const EntitySelectionToolbarModal = (
 ) => {
   // Clearing the selection removes the toolbar, so a control of its own that
   // had focus (Clear, or one Escape was pressed on) leaves it on the page, and
-  // Tab starts over from the top. Focus goes back to the list, at its
-  // highlighted row; focus that had moved elsewhere (the Actions menu) stays.
-  let holdsFocus = false;
+  // Tab starts over from the top. A click that doesn't focus the button
+  // (Safari, Firefox on macOS) leaves it on the split around the list instead.
+  // Either way it goes back to the list, at its highlighted row; focus that
+  // has moved elsewhere (the Actions menu) stays.
+  let engaged = false;
   onCleanup(() => {
-    const active = document.activeElement;
-    if (!holdsFocus || (active && active !== document.body)) return;
-    queueMicrotask(() => props.list()?.focus({ preventScroll: true }));
+    if (!engaged) return;
+    queueMicrotask(() => {
+      const list = props.list();
+      const active = document.activeElement;
+      if (
+        !list ||
+        (active && active !== document.body && !active.contains(list))
+      )
+        return;
+      list.focus({ preventScroll: true });
+    });
   });
 
   return (
@@ -37,13 +47,16 @@ export const EntitySelectionToolbarModal = (
         <div class="absolute left-1/2 bottom-16 w-max max-w-[calc(100%-1rem)] -translate-x-1/2">
           <div
             class="menu-surface text-sm font-bold flex flex-wrap flex-row items-center gap-2 p-2"
+            onPointerDown={() => {
+              engaged = true;
+            }}
             onFocusIn={() => {
-              holdsFocus = true;
+              engaged = true;
             }}
             onFocusOut={(event) => {
               const next = event.relatedTarget;
               if (next instanceof Node && !event.currentTarget.contains(next))
-                holdsFocus = false;
+                engaged = false;
             }}
           >
             <Button

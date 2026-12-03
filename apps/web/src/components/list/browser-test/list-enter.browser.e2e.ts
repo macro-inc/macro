@@ -457,11 +457,40 @@ test.describe('the selection toolbar', () => {
         await clear(page);
         await expect(clearButton(page)).toHaveCount(0);
         await expect(target(page)).toBeFocused();
+        await expect(opened).toBeEmpty();
 
         await page.keyboard.press('Enter');
         await expect(opened).toHaveText('Budget 2026');
       });
     }
+
+    test(`${name}: a click on Clear that leaves it unfocused, as Safari's does, hands the keyboard back to the list`, async ({
+      page,
+    }) => {
+      const { opened } = await open(page, list);
+
+      await checkbox(page).click();
+      // Safari and Firefox on macOS focus the nearest focusable ancestor, the
+      // split's own element, instead of the button.
+      await clearButton(page).evaluate((button) => {
+        const split = button.closest<HTMLElement>('[data-split-panel]');
+        if (split) split.tabIndex = -1;
+        button.addEventListener(
+          'mousedown',
+          (event) => {
+            event.preventDefault();
+            split?.focus();
+          },
+          { once: true }
+        );
+      });
+      await clearButton(page).click();
+      await expect(clearButton(page)).toHaveCount(0);
+      await expect(target(page)).toBeFocused();
+
+      await page.keyboard.press('Enter');
+      await expect(opened).toHaveText('Budget 2026');
+    });
 
     test(`${name}: clearing from a control beside the list leaves it focused`, async ({
       page,
