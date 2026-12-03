@@ -45,8 +45,10 @@ import { fireAndForget } from '@core/util/fireAndForget';
 import { differenceInMinutes } from 'date-fns';
 import {
   type Accessor,
+  createEffect,
   createMemo,
   createSignal,
+  on,
   onCleanup,
   Show,
 } from 'solid-js';
@@ -88,6 +90,11 @@ export function CalendarSessions(props: {
   isActive: Accessor<boolean>;
   surface: CalendarTaskSurface;
   timeFormat: Accessor<CalendarTimeFormat>;
+  /**
+   * Whether a pressed block opens its details. A host can take the press
+   * instead, as a page does to close a new event's draft first.
+   */
+  canSelect?: () => boolean;
   onHandle: (handle: CalendarSessionsHandle | undefined) => void;
 }) {
   const capabilities = useTimeTracking();
@@ -144,13 +151,24 @@ export function CalendarSessions(props: {
   const run = (write: Promise<TimeWriteResult>, onFailure?: () => void) =>
     fireAndForget(report(write, onFailure), 'calendar.sessions');
 
+  // The anchor outlives the details, so closing them can hand focus back.
   const [selected, setSelected] = createSignal<{
-    blockId: string;
+    blockId: string | undefined;
     anchor: HTMLElement;
   }>();
   const selectedBlockId = () =>
     props.isActive() ? selected()?.blockId : undefined;
-  const closeDetails = () => setSelected(undefined);
+  const closeDetails = () =>
+    setSelected((current) => current && { ...current, blockId: undefined });
+  createEffect(
+    on(
+      props.isActive,
+      (active) => {
+        if (!active) closeDetails();
+      },
+      { defer: true }
+    )
+  );
   /** Whether the running timer is on this block's task. */
   const timesTask = (block: TaskBlock) =>
     block.kind !== 'logged' && timer.timer()?.taskId === block.taskId;
@@ -198,7 +216,7 @@ export function CalendarSessions(props: {
       return blockSpans(block, timer.now()) ? seconds : undefined;
     },
     select: (blockId, element) => {
-      if (!props.isActive()) return;
+      if (!props.isActive() || props.canSelect?.() === false) return;
       calendarView.closeEventDetails();
       setSelected({ blockId, anchor: element });
     },

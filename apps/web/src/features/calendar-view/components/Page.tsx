@@ -612,6 +612,12 @@ export function Page(props: {
             isActive={isActive}
             surface="grid"
             timeFormat={() => calendarView.displaySettings.timeFormat}
+            canSelect={() => {
+              if (!isInteractive()) return false;
+              if (!dayDraft()) return true;
+              requestDayDraftClose?.();
+              return false;
+            }}
             onHandle={setSessions}
           />
         </TimeTrackingProvider>
