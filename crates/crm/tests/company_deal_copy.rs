@@ -1,5 +1,5 @@
 //! The copy of companies' own Stage, Owner and Revenue into pipelines
-//! (migrations 20261203164425 and 20261203164427), over real property values,
+//! (migrations 20261203164425 to 20261203180632), over real property values,
 //! pipelines made by the legacy Sales copy, and access.
 #![cfg(feature = "outbound")]
 
@@ -32,7 +32,7 @@ const MEMBER: &str = "macro|deal-copy-member@example.com";
 const OUTSIDER: &str = "macro|deal-copy-outsider@example.com";
 const LEGACY_SALES_COPY: i64 = 20261007172435;
 const DEAL_COPY: i64 = 20261203164425;
-const COPY_FIELDS: i64 = 20261203164427;
+const COPY_FIELDS: i64 = 20261203180632;
 const COLUMNS: [&str; 6] = [
     "Company",
     "Stage",

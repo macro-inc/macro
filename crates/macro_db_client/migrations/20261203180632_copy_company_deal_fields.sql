@@ -17,8 +17,9 @@
 -- still live with its fields. That append takes the pipeline's locks in the
 -- writers' order and journals its rows; a team whose pipeline is busy for 5s
 -- is skipped and left for the next run, so it stays out of the ledger.
--- No table locks: writes through old code while this runs are caught by the
--- rerun.
+-- No table locks: a company that old code gives a value while this runs is
+-- copied by the rerun, and a value read here that old code then changes no
+-- longer matches source_values, so the cleanup keeps it.
 SELECT pg_advisory_xact_lock(1413824845, 2);
 SET LOCAL lock_timeout = '5s';
 
@@ -151,17 +152,19 @@ SELECT v.company_id, v.team_id, v.source_values,
     CASE WHEN jsonb_typeof(v.revenue -> 'value') = 'number' THEN (v.revenue ->> 'value')::numeric END AS revenue_value
 FROM deal_values v;
 DELETE FROM deal_wanted WHERE stage_label IS NULL AND owner_id IS NULL AND revenue_value IS NULL;
+ALTER TABLE deal_wanted ADD PRIMARY KEY (company_id);
 ANALYZE deal_wanted;
 
 -- The companies' live entries: rows of the team's live company pipelines
--- whose Company cell names them, reached through
--- idx_ep_database_row_references_gin (its literal predicates, the guarded row
--- cast, and one fenced probe per company with its rows: unfenced, each probe
--- was joined against every row of every pipeline of the team), with the
--- Stage, Owner and Revenue they hold, each from the first field of that name
--- and type.
+-- whose Company cell names them, with the Stage, Owner and Revenue they hold,
+-- each from the first field of that name and type. Each pipeline's Company
+-- cells are read in one fenced scan of
+-- idx_entity_properties_property_definition_id, so the cost follows the
+-- teams' entries; a probe per company through
+-- idx_ep_database_row_references_gin read that index's whole pending list
+-- every time.
 CREATE TEMP TABLE deal_entries ON COMMIT DROP AS
-SELECT w.company_id, p.id AS pipeline_id, r.id AS row_id, r.position,
+SELECT w.company_id, cells.pipeline_id, r.id AS row_id, r.position,
     (SELECT lower(trim(o.string_value))
      FROM database_columns c JOIN property_definitions d ON d.id = c.property_definition_id
      JOIN entity_properties cell ON cell.entity_type = 'DATABASE_ROW' AND cell.entity_id = r.id::text
@@ -184,20 +187,35 @@ SELECT w.company_id, p.id AS pipeline_id, r.id AS row_id, r.position,
      WHERE c.table_id = r.table_id AND d.data_type = 'NUMBER'
        AND lower(coalesce(c.display_name, d.display_name)) = 'revenue'
      ORDER BY c.position, c.id LIMIT 1) AS revenue_value
-FROM deal_wanted w
-CROSS JOIN LATERAL (
-    SELECT r.id, r.table_id, r.position, ep.property_definition_id FROM entity_properties ep
-    JOIN database_rows r ON r.id = (CASE
-        WHEN ep.entity_id ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
-        THEN ep.entity_id END)::uuid
-    WHERE ep.entity_type = 'DATABASE_ROW' AND ep.values ->> 'type' = 'EntityReference'
-      AND ep.values -> 'value' @> jsonb_build_array(jsonb_build_object('entity_id', w.company_id::text))
+FROM (
+    SELECT p.team_id, p.id AS pipeline_id, p.table_id, cell.entity_id,
+        reference ->> 'entity_id' AS company_id
+    FROM crm_pipeline_entities p
+    JOIN database_columns pc ON pc.id = p.primary_column_id
+    CROSS JOIN LATERAL (
+        SELECT ep.entity_id, ep.values -> 'value' AS refs FROM entity_properties ep
+        WHERE ep.property_definition_id = pc.property_definition_id
+          AND ep.entity_type = 'DATABASE_ROW' AND ep.values ->> 'type' = 'EntityReference'
+        OFFSET 0
+    ) cell
+    CROSS JOIN LATERAL jsonb_array_elements(
+        CASE WHEN jsonb_typeof(cell.refs) = 'array' THEN cell.refs ELSE '[]' END) reference
+    WHERE p.team_id IN (SELECT team_id FROM deal_wanted)
+      AND p.record_type = 'company' AND p.trashed_at IS NULL
     OFFSET 0
-) r
-JOIN crm_pipeline_entities p ON p.table_id = r.table_id AND p.team_id = w.team_id
-    AND p.record_type = 'company' AND p.trashed_at IS NULL
-JOIN database_columns pc ON pc.id = p.primary_column_id
-    AND pc.property_definition_id = r.property_definition_id;
+) cells
+JOIN deal_wanted w ON w.company_id = (CASE
+        WHEN cells.company_id ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+        THEN cells.company_id END)::uuid
+    AND w.team_id = cells.team_id
+CROSS JOIN LATERAL (
+    SELECT r.id, r.table_id, r.position FROM database_rows r
+    WHERE r.id = (CASE
+        WHEN cells.entity_id ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+        THEN cells.entity_id END)::uuid
+      AND r.table_id = cells.table_id
+    OFFSET 0
+) r;
 
 -- Already present: the first entry holding every value the company has.
 INSERT INTO crm_company_deal_copies (company_id, pipeline_id, row_id, copied, source_values)

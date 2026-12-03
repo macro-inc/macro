@@ -31,7 +31,7 @@ access, without requiring the record and pipeline to belong to the same team.
 ## Companies' own deal fields → Company deals
 
 Companies stop holding their own Stage, Owner and Revenue: deals live on
-pipeline entries. Migration `20261203164427_copy_company_deal_fields.sql`
+pipeline entries. Migration `20261203180632_copy_company_deal_fields.sql`
 copies the values companies still hold into one team-shared **Company deals**
 pipeline per team, owned by its team owner and shaped as new company pipelines
 are (Company, Stage, Outcome, Owner, Revenue, Revenue currency).
@@ -58,8 +58,10 @@ are (Company, Stage, Outcome, Owner, Revenue, Revenue currency).
   appends any stage label the pipeline lacks, and journals the rows so open
   editors reload. A team whose pipeline stays locked for five seconds is skipped
   with a notice and copied by the next run.
-- No table is locked: a value written by code still running during the deploy
-  is caught by the next run. From this release the properties service refuses
+- No table is locked. While the deploy rolls out, code still running can write
+  these values: a company that had none is copied by the next run, and a value
+  the copy already read that changes no longer matches `source_values`, so the
+  cleanup keeps it. From this release the properties service refuses
   every write of these values, and Reset in CRM settings no longer reaches them
   (the team's default stages moved to `team_crm_settings.default_stages`; the
   "Deal Stage" definition stays unchanged).
@@ -73,4 +75,7 @@ the copy no longer matches. The cleanup either copies those values too or keeps
 them. It drops the ledger and the "Deal Stage" definitions in the same release.
 
 On a 10,000-company team (one transaction, 2 million unrelated property rows)
-the copy takes about 4.4 s on a local Postgres 14; an idle rerun about 0.15 s.
+the copy takes 5 to 7 s on a busy local Postgres 14, with or without a GIN
+pending list; an idle rerun under 0.4 s. Existing entries are found by reading
+each of the teams' company pipelines' Company cells once, so that step follows
+the number of entries, not the number of companies.
