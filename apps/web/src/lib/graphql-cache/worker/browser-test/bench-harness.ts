@@ -394,6 +394,80 @@ async function contended(
   return { ...reads, background };
 }
 
+/**
+ * Typed searches (Cmd+K) and user-visible thread reads sent while the network
+ * answers of `base` ops at `indices` are queued in the engine, as the writes
+ * of a boot's refetches are. Each read's time is how long it waited for the
+ * writes ahead of it plus its own run. Reports, too, how long the writes took
+ * and the worker's `slow_request` for each slow one, which says where a write
+ * run in slices spent its time.
+ */
+async function burst(threads: string[], base: string, indices: number[]) {
+  const target = requireHost();
+  const authority = target.authority;
+  if (!authority) throw new Error('cache host has no authority');
+  const ops: BenchOp[] = [];
+  for (const index of indices) ops.push(await fetchOp(`${base}/${index}`));
+  const { generation } = await authority.current();
+  const sent = observations.length;
+  const writesStarted = performance.now();
+  const writes = (async () => {
+    await Promise.all(
+      ops.map((op) =>
+        target.writeQuery({
+          opKey: opKey++,
+          generation,
+          query: documentText(op.doc),
+          operationName: op.operationName,
+          variables: op.variables,
+          data: op.data,
+          identity: (op.data as { user?: { id?: string } } | undefined)?.user
+            ?.id,
+        })
+      )
+    );
+    return performance.now() - writesStarted;
+  })();
+  // The writes reach the engine's queue first, as a boot's do before a
+  // person opens Cmd+K.
+  await new Promise((wake) => setTimeout(wake, 30));
+  const steps: Step[] = [];
+  const step = async <T>(name: string, run: () => Promise<T>) => {
+    const [ms] = await timed(run);
+    steps.push({ name, ms });
+  };
+  for (const query of ['pro', 'project update', 'zzqx', 'meeting', 'design']) {
+    await step('burst.search.typed', () =>
+      target.search({ profile: 'quick-access-v1', query, limit: 20 })
+    );
+    const threadId = threads[steps.length % Math.max(threads.length, 1)];
+    if (threadId)
+      await step('burst.thread.visible', () =>
+        target.readQuery({
+          query: documentText('EmailThreadPage'),
+          operationName: 'EmailThreadPage',
+          variables: { threadId, offset: 0, limit: 20 },
+          priority: 'user-visible',
+        })
+      );
+  }
+  const readsDoneMs = performance.now() - writesStarted;
+  const writesMs = await writes;
+  return {
+    steps,
+    readsDoneMs,
+    writesMs,
+    slowWrites: observations
+      .slice(sent)
+      .filter(
+        (o) =>
+          o.name === 'graphql_cache.slow_request' &&
+          (o.requestKind === 'write' || o.requestKind === 'hydrate')
+      )
+      .map(({ at: _at, side: _side, ...observation }) => observation),
+  };
+}
+
 type ChannelSource = PredicateQueryRequest<object>['source'];
 
 /**
@@ -605,6 +679,7 @@ Object.assign(window, {
     readPass,
     writePass,
     contended,
+    burst,
     channelPass,
     storage,
     telemetry,
