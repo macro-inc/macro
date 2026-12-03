@@ -2,8 +2,9 @@
 //!
 //! - The agent's own routes, nested at `/email/agent-mailbox`: the mailbox is
 //!   always the authenticated caller's own; no route takes a mailbox id.
-//! - The internal release route, nested under `/internal/agent-mailboxes`,
-//!   called when an agent teammate is removed or its account deleted.
+//! - The internal routes, nested under `/internal/agent-mailboxes`: release,
+//!   called when an agent teammate is removed or its account deleted, and
+//!   the read-only views team_agents serves to the agent's team admins.
 
 #[cfg(test)]
 mod test;
@@ -28,12 +29,12 @@ use serde::Deserialize;
 
 use crate::domain::models::{
     AgentMailboxError, MailMessage, MessageList, MessagePage, OutgoingMessage, ProviderMessageId,
-    ReplyMessage, SentMessage,
+    ReplyMessage, SentMessage, WakeArrivals,
 };
 use crate::domain::service::AgentMailboxUseCases;
 use crate::wire::{
-    AgentMailboxErrorBody, AgentMailboxErrorCode, AgentMailboxResponse, ReplyAgentMessageRequest,
-    SendAgentMessageRequest,
+    AgentMailboxErrorBody, AgentMailboxErrorCode, AgentMailboxResponse,
+    ExistingAgentMailboxResponse, ReplyAgentMessageRequest, SendAgentMessageRequest,
 };
 
 /// Router state.
@@ -176,6 +177,7 @@ where
             get(list_messages::<Service, Auth>).post(send_message::<Service, Auth>),
         )
         .route("/messages/{message_id}", get(read_message::<Service, Auth>))
+        .route("/arrivals", get(list_arrivals::<Service, Auth>))
         .route(
             "/messages/{message_id}/reply",
             post(reply_to_message::<Service, Auth>),
@@ -183,9 +185,15 @@ where
         .with_state(state)
 }
 
-/// The internal route: `DELETE /user/{user_id}` deletes the agent's
-/// mailbox and its mail. Safe to repeat. The parameter is named `user_id` so
-/// request spans redact it: it carries an email.
+/// The internal routes, keyed by the agent's user id. The parameter is named
+/// `user_id` so request spans redact it: it carries an email.
+///
+/// - `DELETE /user/{user_id}` — delete the agent's mailbox and its mail. Safe
+///   to repeat.
+/// - `GET /user/{user_id}`, `GET /user/{user_id}/messages`,
+///   `GET /user/{user_id}/messages/{message_id}` — read only, for
+///   team_agents alone, which serves them to the agent's team admins after
+///   its own check. They never make a mailbox.
 pub fn internal_agent_mailbox_router<Service, Auth, State2>(
     state: AgentMailboxRouterState<Service, Auth>,
 ) -> Router<State2>
@@ -195,7 +203,18 @@ where
     State2: Send + Sync + 'static,
 {
     Router::new()
-        .route("/user/{user_id}", delete(release::<Service, Auth>))
+        .route(
+            "/user/{user_id}",
+            delete(release::<Service, Auth>).get(get_existing_mailbox::<Service, Auth>),
+        )
+        .route(
+            "/user/{user_id}/messages",
+            get(list_existing_messages::<Service, Auth>),
+        )
+        .route(
+            "/user/{user_id}/messages/{message_id}",
+            get(read_existing_message::<Service, Auth>),
+        )
         .with_state(state)
 }
 
@@ -249,6 +268,40 @@ pub async fn list_messages<Service: AgentMailboxUseCases, Auth: MacroAuthorizati
         limit: query.limit,
     };
     Ok(Json(state.service.list_messages(agent, page).await?))
+}
+
+/// Which arrivals to list.
+#[derive(Debug, Deserialize, utoipa::IntoParams)]
+#[serde(rename_all = "camelCase")]
+pub struct ListArrivalsQuery {
+    /// The `eventId` of the last arrival already handled; from the start
+    /// of what is kept when absent.
+    pub after: Option<uuid::Uuid>,
+}
+
+/// The caller's mail that woke it, or will, recorded after `after`, oldest
+/// first: what an agent catches up on after its event stream was down.
+/// Ids only; read each message for its content, which is untrusted mail.
+#[utoipa::path(
+    get,
+    tag = "Agent mailbox",
+    path = "/email/agent-mailbox/arrivals",
+    operation_id = "list_agent_mailbox_arrivals",
+    params(ListArrivalsQuery),
+    responses(
+        (status = 200, body = WakeArrivals),
+        (status = 403, body = AgentMailboxErrorBody),
+        (status = 503, body = AgentMailboxErrorBody, description = "The provider is unavailable; retry"),
+    )
+)]
+#[tracing::instrument(err, skip_all)]
+pub async fn list_arrivals<Service: AgentMailboxUseCases, Auth: MacroAuthorizationService>(
+    authorization: MacroAuthorizationExtractor<Auth, UserOrInternal>,
+    State(state): State<AgentMailboxRouterState<Service, Auth>>,
+    Query(query): Query<ListArrivalsQuery>,
+) -> Result<Json<WakeArrivals>, AgentMailboxHttpError> {
+    let agent = &authorization.authorization.user.macro_user_id;
+    Ok(Json(state.service.wake_arrivals(agent, query.after).await?))
 }
 
 /// One of the caller's messages.
@@ -369,4 +422,94 @@ pub async fn release<Service: AgentMailboxUseCases, Auth: MacroAuthorizationServ
     let agent = agent_path(&user_id)?;
     state.service.release(&agent).await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// The agent's mailbox as it stands, without making one: 404 until the agent
+/// first uses it. For team_agents only.
+#[utoipa::path(
+    get,
+    tag = "Agent mailbox (internal)",
+    path = "/internal/agent-mailboxes/user/{user_id}",
+    operation_id = "get_existing_agent_mailbox",
+    params(("user_id" = String, Path)),
+    responses(
+        (status = 200, body = ExistingAgentMailboxResponse, description = "`address` is null while the agent has no mailbox"),
+    )
+)]
+#[tracing::instrument(err, skip_all)]
+pub async fn get_existing_mailbox<
+    Service: AgentMailboxUseCases,
+    Auth: MacroAuthorizationService,
+>(
+    _internal: MacroAuthorizationExtractor<Auth, InternalOnly>,
+    State(state): State<AgentMailboxRouterState<Service, Auth>>,
+    Path(user_id): Path<String>,
+) -> Result<Json<ExistingAgentMailboxResponse>, AgentMailboxHttpError> {
+    let agent = agent_path(&user_id)?;
+    let address = state.service.existing_address(&agent).await?;
+    Ok(Json(address.into()))
+}
+
+/// A page of the agent's messages, newest first; empty while it has no
+/// mailbox. For team_agents only.
+#[utoipa::path(
+    get,
+    tag = "Agent mailbox (internal)",
+    path = "/internal/agent-mailboxes/user/{user_id}/messages",
+    operation_id = "list_existing_agent_mailbox_messages",
+    params(("user_id" = String, Path), ListMessagesQuery),
+    responses(
+        (status = 200, body = MessageList),
+        (status = 400, body = AgentMailboxErrorBody),
+        (status = 502, body = AgentMailboxErrorBody, description = "The provider refused the request"),
+        (status = 503, body = AgentMailboxErrorBody, description = "The provider is unavailable; retry"),
+    )
+)]
+#[tracing::instrument(err, skip_all)]
+pub async fn list_existing_messages<
+    Service: AgentMailboxUseCases,
+    Auth: MacroAuthorizationService,
+>(
+    _internal: MacroAuthorizationExtractor<Auth, InternalOnly>,
+    State(state): State<AgentMailboxRouterState<Service, Auth>>,
+    Path(user_id): Path<String>,
+    Query(query): Query<ListMessagesQuery>,
+) -> Result<Json<MessageList>, AgentMailboxHttpError> {
+    let agent = agent_path(&user_id)?;
+    let page = MessagePage {
+        cursor: query.cursor,
+        limit: query.limit,
+    };
+    Ok(Json(state.service.existing_messages(&agent, page).await?))
+}
+
+/// One of the agent's messages, without making its mailbox. For team_agents
+/// only.
+#[utoipa::path(
+    get,
+    tag = "Agent mailbox (internal)",
+    path = "/internal/agent-mailboxes/user/{user_id}/messages/{message_id}",
+    operation_id = "read_existing_agent_mailbox_message",
+    params(("user_id" = String, Path), ("message_id" = String, Path)),
+    responses(
+        (status = 200, body = MailMessage),
+        (status = 404, body = AgentMailboxErrorBody, description = "Not in the agent's mailbox, or it has none"),
+        (status = 502, body = AgentMailboxErrorBody, description = "The provider refused the request"),
+        (status = 503, body = AgentMailboxErrorBody, description = "The provider is unavailable; retry"),
+    )
+)]
+#[tracing::instrument(err, skip_all)]
+pub async fn read_existing_message<
+    Service: AgentMailboxUseCases,
+    Auth: MacroAuthorizationService,
+>(
+    _internal: MacroAuthorizationExtractor<Auth, InternalOnly>,
+    State(state): State<AgentMailboxRouterState<Service, Auth>>,
+    Path((user_id, message_id)): Path<(String, String)>,
+) -> Result<Json<MailMessage>, AgentMailboxHttpError> {
+    let agent = agent_path(&user_id)?;
+    let message_id = message_path(&message_id)?;
+    Ok(Json(
+        state.service.existing_message(&agent, &message_id).await?,
+    ))
 }

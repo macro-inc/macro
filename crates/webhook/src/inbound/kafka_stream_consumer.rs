@@ -10,10 +10,10 @@
 use crate::domain::ingestion::{
     WebhookEventIngestionError,
     stream::{
-        agent_session_lifecycle_stream_candidate, agent_trigger_stream_candidate,
-        call_stream_candidate, channel_stream_candidate, document_stream_candidate,
-        message_stream_candidate, password_stream_candidate, user_stream_candidate,
-        webhook_stream_candidate,
+        agent_mail_stream_candidate, agent_session_lifecycle_stream_candidate,
+        agent_trigger_stream_candidate, call_stream_candidate, channel_stream_candidate,
+        document_stream_candidate, message_stream_candidate, password_stream_candidate,
+        user_stream_candidate, webhook_stream_candidate,
     },
     user_event_subject,
 };
@@ -227,6 +227,9 @@ async fn candidate_from<R: WebhookWorkspaceResolver>(
         }
         DeclaredMacroEvent::PasswordMacroEvent(event) => {
             password_stream_candidate(event.event()).map(Some)
+        }
+        DeclaredMacroEvent::AgentMailMacroEvent(event) => {
+            agent_mail_stream_candidate(event.event()).map(Some)
         }
     }
 }

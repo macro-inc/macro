@@ -172,7 +172,7 @@ const methods: Record<string, Partial<Record<SdkVerb, string>>> = {
       getThreadReadReceipts getAgentMailbox readAgentMailboxMessage
     `,
     listed: `
-      listAgentMailboxMessages listContacts listBlockedSenders getScheduledMessages listEmailFilters listLabels listLinks
+      listAgentMailboxMessages listAgentMailboxArrivals listContacts listBlockedSenders getScheduledMessages listEmailFilters listLabels listLinks
       previewsInboxCursor getThreadMessagesHandler
     `,
     blocked: 'blockSender',

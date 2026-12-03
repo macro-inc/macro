@@ -25,6 +25,7 @@ const inboundBody: MailWithBody = {
   direction: 'inbound',
   threadId: 't-1',
   at: '2026-11-25T10:00:00Z',
+  injectionRisk: 'none',
   untrusted: { ...inbound.untrusted, text: 'Free on Friday?' },
 };
 

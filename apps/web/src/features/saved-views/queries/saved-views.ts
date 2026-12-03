@@ -41,8 +41,10 @@ export function toSavedView(view: SavedViewFieldsFragment): SavedView {
 }
 
 /**
- * Revalidate server-side access when returning to a view or changing accounts,
- * and re-read when views of `kind` (any kind when omitted) change elsewhere.
+ * Revalidate server-side access when the tab becomes visible again or the
+ * account changes, and re-read when views of `kind` (any kind when omitted)
+ * change elsewhere. Window focus alone reads nothing: a visible tab already
+ * gets the push and reconnect reads.
  */
 function revalidateSavedViewQuery(
   viewerId: Accessor<string | undefined>,
@@ -64,12 +66,10 @@ function revalidateSavedViewQuery(
       if (document.visibilityState !== 'visible') return;
       fireAndForget(refresh(), 'saved-views');
     };
-    window.addEventListener('focus', foreground);
     document.addEventListener('visibilitychange', foreground);
-    onCleanup(() => {
-      window.removeEventListener('focus', foreground);
-      document.removeEventListener('visibilitychange', foreground);
-    });
+    onCleanup(() =>
+      document.removeEventListener('visibilitychange', foreground)
+    );
   });
 }
 

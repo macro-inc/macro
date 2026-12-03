@@ -129,6 +129,47 @@ event contract (schema, sanitization, delivery semantics).
   has no annual price: on an annual subscription Premium seats are refused
   (`PlanUnavailable`) and joining members start on Business
   (`SeatPlan::cheapest_at`, `joining_seat_plan`).
+- A team is entirely free or entirely paid. An owner's checkout buys one
+  seat per member (`billable_seat_count`; agent teammates' seats are
+  included, so not counted), and when the subscription starts
+  (`restore_permissions_for_team_members` with a `SubscriptionStart`) or the
+  legacy backfill links the owner's subscription, `bill_every_member_locked`
+  moves every member to the subscription's one plan and sets its seat count
+  to the member count (`set_seat_count`, absolute, so a retry is a no-op).
+  A subscription already split across plans is left alone.
+- Every way of joining (invite, domain auto-join, invite link, agent
+  teammate) takes the team billing guard (`lock_team_billing`), writes the
+  membership row, and runs `admit_member` (`team_service/admission.rs`), so
+  a join never races the team starting to pay. `admit_member` bills the seat
+  on a paying team and adds the seat's roles, then releases the guard (its
+  pool holds 4 connections per process: keep Stripe round trips out of it),
+  joins the team channels, and last ends the joiner's personal plan
+  (`end_personal_subscriptions`: nobody on a team pays for a plan of their
+  own), which cannot be undone. A failed step undoes the ones before it
+  under the guard. Once the guard was released the team may have started
+  paying and billed everyone, so the undo reads the team's billing and the
+  member's plan again, and removes every team role the member did not hold
+  before joining. Never take the guard
+  again while holding it (the legacy link is `link_owner_subscription_locked`):
+  it is not reentrant.
+- When a team starts paying (activation, or the legacy link), every member
+  but the owner has their personal plan ended too, after the guard is
+  released (`end_members_personal_plans`). Restore marks the team paying
+  under the guard first, so the revoke of each ended plan re-stamps the
+  member's seat roles. The legacy link bills the members before binding the
+  team, so a failure part way leaves it unbound and the next join links again.
+- `end_personal_subscriptions` (`customer_repo/personal_plans.rs`) cancels
+  every live subscription without `team_id` metadata. An active one is
+  cancelled with `prorate` and `invoice_now`, which credits the unused time
+  to the customer's balance; that credit is refunded to the card (newest
+  charges first) and debited from the balance, all under idempotency keys
+  naming the subscription. Only the cancellation's own invoice counts (this
+  subscription, stamped at the cancellation), finalized first if it is a
+  draft. The balance is debited for whatever was refunded even when a later
+  refund fails. A failed refund is logged and leaves the credit; it never
+  fails the join. The personal plan's cancellation webhook then
+  revokes its tier role, so the Stripe consumer calls
+  `restore_member_seat_roles` after every personal revoke.
 - A scheduled downgrade records its source and target plan
   (`subscription_plan_schedule.member_plans` values `{"from", "to"}`); a record
   written before Business is a bare target plan and reads as from Max.
