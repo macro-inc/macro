@@ -22,7 +22,7 @@ use macro_event_broker_core::{MacroEventBroker, NoopMacroEventBroker};
 use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
 use messages_core::models::{PostMessageNotificationPolicy, SimpleMention};
 use std::collections::HashSet;
-use thread_id::ThreadId;
+use crate::ThreadId;
 use tracing::Instrument as _;
 use uuid::Uuid;
 

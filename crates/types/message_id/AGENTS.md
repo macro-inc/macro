@@ -20,7 +20,7 @@ that serializes as the UUID string.
 ## Gotchas
 
 - A thread is keyed by its root message's id but has its own type,
-  `thread_id::ThreadId`; convert explicitly when crossing between them.
+  `channels_core::ThreadId`; convert explicitly when crossing between them.
 - Email message ids (`notification`'s digest `MessageId(String)`) and the
   agent fold's `MessageId` are unrelated types.
 - Most `message_id` fields are still raw `Uuid`; convert at the boundary with

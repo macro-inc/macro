@@ -2,7 +2,7 @@ use crate::pg_side_effect_context::PgChannelSideEffectContext;
 use channels_core::ports::ChannelSideEffectContext;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use sqlx::{Pool, Postgres};
-use thread_id::ThreadId;
+use channels_core::ThreadId;
 use uuid::Uuid;
 
 const USER_A: &str = "macro|user-a@test.com";

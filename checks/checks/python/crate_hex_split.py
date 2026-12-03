@@ -319,7 +319,6 @@ EXCLUSIONS: dict[str, str | tuple[str, ...]] = {
     "crates/types/subsequence_match": "types",
     "crates/types/team_id": "types",
     "crates/types/team_types": "types",
-    "crates/types/thread_id": "types",
     "crates/types/trigger_context": "types",
     "crates/types/user_quota": "types",
     "crates/whatsapp/whatsapp_e2e": "testing",

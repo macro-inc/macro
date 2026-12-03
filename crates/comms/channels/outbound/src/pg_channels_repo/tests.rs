@@ -19,7 +19,7 @@ use std::{
     collections::{HashMap, HashSet},
     sync::Arc,
 };
-use thread_id::ThreadId;
+use channels_core::ThreadId;
 use uuid::Uuid;
 
 const CH1: Uuid = Uuid::from_u128(0x00000000_0000_0000_0000_000000000c01);

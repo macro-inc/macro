@@ -12,7 +12,7 @@ use channels_core::{
 use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
 use sqlx::PgPool;
 use std::collections::HashSet;
-use thread_id::ThreadId;
+use channels_core::ThreadId;
 use uuid::Uuid;
 
 struct SenderIdRow {

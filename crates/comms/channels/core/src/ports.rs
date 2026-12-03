@@ -30,7 +30,7 @@ use entity_access_core::models::{EntityAccessReceipt, MemberParticipantRole};
 use macro_user_id::user_id::MacroUserIdStr;
 use pagination_types::{CreatedAt, Query};
 use std::collections::{HashMap, HashSet};
-use thread_id::ThreadId;
+use crate::ThreadId;
 use uuid::Uuid;
 
 /// Verified channel participation required to change a channel picture.

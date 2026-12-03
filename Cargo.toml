@@ -505,7 +505,6 @@ members = [
   "crates/types/stripe_provider",
   "crates/types/subsequence_match",
   "crates/types/team_id",
-  "crates/types/thread_id",
   "crates/types/trigger_context",
   "crates/whatsapp/whatsapp_e2e",
   "crates/whatsapp/whatsapp_fake_server",
@@ -1474,7 +1473,6 @@ teams_core = { path = "crates/accounts/teams/core", default-features = false }
 teams_inbound = { path = "crates/accounts/teams/inbound", default-features = false }
 teams_outbound = { path = "crates/accounts/teams/outbound", default-features = false }
 test_visibility = { path = "crates/platform/test_visibility" }
-thread_id = { path = "crates/types/thread_id" }
 time_tracking_core = { path = "crates/projects/time_tracking/core", default-features = false }
 time_tracking_inbound = { path = "crates/projects/time_tracking/inbound", default-features = false }
 time_tracking_outbound = { path = "crates/projects/time_tracking/outbound", default-features = false }

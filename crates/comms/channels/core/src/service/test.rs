@@ -21,7 +21,7 @@ use std::{
     collections::{HashMap, HashSet},
     sync::{Arc, Mutex},
 };
-use thread_id::ThreadId;
+use crate::ThreadId;
 
 mod auto_join;
 mod deletion;

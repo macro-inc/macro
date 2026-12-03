@@ -6401,6 +6401,7 @@ dependencies = [
  "entity_kind",
  "entity_mutation_core",
  "frecency_core",
+ "id_newtype",
  "item_filters",
  "macro_event_broker_core",
  "macro_event_topics",
@@ -6415,7 +6416,6 @@ dependencies = [
  "serde_json",
  "soup_types",
  "thiserror 2.0.18",
- "thread_id",
  "tokio",
  "tracing",
  "utoipa",
@@ -6507,7 +6507,6 @@ dependencies = [
  "share_permission_db_utils",
  "sqlx",
  "static_file_service_client",
- "thread_id",
  "tokio",
  "tracing",
  "tracing-subscriber",
@@ -27249,18 +27248,6 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 2.0.117",
-]
-
-[[package]]
-name = "thread_id"
-version = "0.1.0"
-dependencies = [
- "id_newtype",
- "serde",
- "serde_json",
- "sqlx",
- "utoipa",
- "uuid",
 ]
 
 [[package]]

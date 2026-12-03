@@ -9,7 +9,6 @@ version = "0.1.0"
 attachment = ["channels_core/attachment"]
 
 [dependencies]
-thread_id = { workspace = true }
 async-trait = { workspace = true }
 channel_types = { workspace = true, features = ["sqlx"] }
 channels_core = { workspace = true, features = ["list"], default-features = false }

@@ -75,7 +75,6 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | [`subsequence_match`](subsequence_match/AGENTS.md) | Pure Unicode normalization and ordered-subsequence matching shared by server contact search and the client cache. |
 | [`team_id`](team_id/AGENTS.md) | Shared type for teams and accounts: `TeamId`, the id of a Macro team, a `uuid_id!` newtype (CS-10) that serializes as the UUID string. |
 | `team_types` |  |
-| [`thread_id`](thread_id/AGENTS.md) | Shared type for messaging: `ThreadId`, the id of a message thread (the id of the message its replies answer), a `uuid_id!` newtype (CS-10) that serializes as the UUID … |
 | [`trigger_context`](trigger_context/AGENTS.md) | Part of agent sessions: plain data for why an agent was called, shared by whatever calls an agent, the runtimes that serve it, and the service that composes its prompt. |
 | `user_quota` |  |
 

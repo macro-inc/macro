@@ -42,7 +42,7 @@ use recursion::CollapsibleExt;
 use sqlx::{Executor, PgPool, Postgres};
 use sqlx::{QueryBuilder, Row, postgres::PgRow};
 use std::collections::{HashMap, HashSet};
-use thread_id::ThreadId;
+use channels_core::ThreadId;
 
 use indexmap::IndexMap;
 use uuid::Uuid;

@@ -33,6 +33,7 @@ entity_access_core = {workspace = true}
 entity_kind = { workspace = true, optional = true }
 entity_mutation_core = { workspace = true, optional = true }
 frecency_core = { workspace = true, optional = true }
+id_newtype = { workspace = true }
 item_filters = { workspace = true }
 macro_event_broker_core = { workspace = true, default-features = false }
 macro_event_topics = { workspace = true }
@@ -45,7 +46,6 @@ schemars = { workspace = true, optional = true }
 serde = { workspace = true }
 soup_types = { workspace = true, optional = true }
 thiserror = { workspace = true }
-thread_id = { workspace = true }
 tokio = {workspace = true, features = ["macros", "sync", "time"]}
 tracing = { workspace = true }
 utoipa = { workspace = true, optional = true }

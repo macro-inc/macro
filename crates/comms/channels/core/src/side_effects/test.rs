@@ -13,7 +13,7 @@ use crate::{
 };
 use chrono::Utc;
 use std::sync::{Arc, Mutex};
-use thread_id::ThreadId;
+use crate::ThreadId;
 
 #[derive(Clone)]
 struct FakeContext {
