@@ -3430,8 +3430,10 @@ describe('cached channel directory', () => {
           sourceHash: 'gone-left',
         }),
     };
-    /** The checks after a departure, short enough for real timers. */
-    const RECHECKS = [50, 200];
+    /** The checks after a departure, short enough for real timers. The
+     * first leaves `comeBack` several `vi.waitFor` polls on a busy runner;
+     * at 50 ms it could pass before the channel came back. */
+    const RECHECKS = [250, 500];
 
     /** Mounts a complete directory of `kept` and `gone`, then shows the
      * viewer leaving `gone`. */
