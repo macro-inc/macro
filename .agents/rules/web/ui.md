@@ -11,6 +11,7 @@ alwaysApply: false
 Components, styling, and interaction conventions.
 
 - Give top-level More-menu actions one appropriate shared interface icon; use the same glyph for the same action in header, context, and mobile menus, following the [canonical action icons](../../../apps/web/src/components/icon/system/README.md#menu-action-icons), and keep simple choice lists such as mute durations text-only.
+- Draw header action icons in the normal icon color, never accent, whatever the item's state; accent marks a state the icon shows rather than an action it offers, such as the email reminder bell while a reminder is set.
 - Keep clipboard menu actions open and transition their explicit icon to a plain green check with CSS blur/fade after success; share copy state, not DOM inspection, and preserve failure feedback and labels.
 
 - **FE-22** Pending or permission-gated actions render as a dimmed version of
