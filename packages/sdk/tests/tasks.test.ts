@@ -339,7 +339,9 @@ describe('Task.create', () => {
   test('refuses a day that is not a YYYY-MM-DD date, or one given a time', async () => {
     const requests: Request[] = [];
     globalThis.fetch = (async (input, init) => {
-      requests.push(input instanceof Request ? input : new Request(input, init));
+      requests.push(
+        input instanceof Request ? input : new Request(input, init),
+      );
       return Response.json({ documentId: 'unused' });
     }) as typeof fetch;
     const macro = new Macro({
@@ -347,7 +349,11 @@ describe('Task.create', () => {
       hosts: { storage: 'https://storage.example.test' },
     });
 
-    for (const dueDate of ['2026-02-30', '12/05/2026', '2026-12-05T00:00:00Z']) {
+    for (const dueDate of [
+      '2026-02-30',
+      '12/05/2026',
+      '2026-12-05T00:00:00Z',
+    ]) {
       await expect(
         macro.tasks.create({ name: 'Plan', assignees: [], dueDate }),
       ).rejects.toThrow(/'YYYY-MM-DD' day/);

@@ -376,7 +376,10 @@ the existing gateway prefixes.
   the system Status and Priority option ids to names; keep its tables in step
   with `system_properties`' `StatusOption` and `PriorityOption`. Task create
   `propertyValues` replace the service defaults (creator assigned, Not
-  started), so `Task.create` spells them out when it sends any.
+  started), so `Task.create` spells them out when it sends any. Its
+  `dueDate`/`startDate` also take a `'YYYY-MM-DD'` day, sent as that date at
+  00:00 UTC, which names that day for every viewer. A Date is sent as its
+  instant.
 - Omit `shareWithTeam` from task requests when unspecified so the backend applies session-aware defaults; preserve explicit true and false.
 - `crm.emailPrivacy` (`src/entities/crm-email-privacy/`, the `crmEmailPrivacy` code-mode category) wraps own-member policy and existing privacy endpoints; preserve exact observed tokens, caller-supplied idempotency keys, preview slot identities and explicit partial counts. Never refresh a token or retry a sharing decision after a conflict. Rule target handles do not fetch content on inspection. Validation and replacement share server admission limits; preserve their named errors and never treat validation as reserved capacity. Live growth may later fail a Team read; withdrawal stays available.
 - `crm.sharedMailboxes` and `crm.trash` (`src/entities/crm-mailbox-removal/`,

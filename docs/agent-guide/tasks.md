@@ -486,7 +486,13 @@ events do (`Nov 26, 2–4pm`), and across days show the days alone (`Nov 26 → 
 3pm`). A due date with a time is overdue from that moment. A date without a time
 is read and written exactly as before. Agents set a time with `date_has_time` on
 SetEntityProperty; the SDK with `tasks.create({ dueDate, startDate, withTimes:
-true })` or `setProperty` with `has_time: true`.
+true })` or `setProperty` with `has_time: true`. A whole day is sent as that
+date at 00:00 UTC (`tasks.create({ dueDate: '2026-12-05' })` sends that). With
+`enable-whole-day-dates`, which is on in dev and on a local stack, the server
+treats it as that calendar day for the acting user and the task's owner:
+SetEntityProperty stores a whole day at 00:00 UTC of the date as written, a
+Notion import stores a bare date that way, and **Task is due** fires at 9:00
+on that date. Verify across zones with `Emulation.setTimezoneOverride`.
 
 Writers other than the picker (agents, the SDK, quick input, routines, the
 board's deadline move) go through one server rule: the start never lands after

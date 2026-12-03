@@ -36,7 +36,8 @@ the due-date notification after it.
 
 ## Boundaries
 
-- Depends on: `properties` (events only), `models_properties`,
+- Depends on: `properties` (events and the `WholeDayDates` port),
+  `models_properties`,
   `system_properties`, `kafka_util`, `macro_event_broker`.
 - Used by: `services/agent_harness_service` (composes the consumer, the
   sweeper, `CurrentTasks` over documents and properties, `OwnerZones` over the
@@ -58,6 +59,13 @@ the due-date notification after it.
   (`TaskDate::wake_at`), then moves to the exact moment. Lateness counts from
   the later of the moment and the row's wake, so an owner who moves to an
   earlier zone after that still gets the date when the sweep wakes.
+- A whole day held at 00:00 UTC (`TaskDate::is_stored_day`) names its date
+  for every viewer. For an owner with `enable-whole-day-dates`
+  (`FiringSweep::with_whole_day_dates`) it fires at 9:00 on that date in
+  their zone. For everyone else it fires on the day its instant falls on, as
+  before: a day early west of UTC. `latest_fire` allows such a value 22 hours
+  (9:00 at UTC-12, plus a daylight saving hour) whatever the flag, since the
+  sweep re-checks each row exactly.
 - The row is a schedule, not the truth: the sweep compares it with the task's
   current date (within a millisecond, `TaskDate::same_as`) and reschedules a
   date changed without an event as if set then.

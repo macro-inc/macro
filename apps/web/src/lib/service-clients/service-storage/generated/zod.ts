@@ -27844,7 +27844,7 @@ export const createTaskHandlerBody = zod
                     value: zod.iso.datetime({}),
                   })
                   .describe(
-                    "Date value. `has_time: true` makes it an exact instant; `false` or no\nflag makes it a whole day, shown as the day its instant falls on in the\nviewer's time zone."
+                    'Date value. `has_time: true` makes it an exact instant. Without it the\nvalue is a whole day: send that date at 00:00 UTC, such as\n`2026-12-05T00:00:00Z` for December 5.'
                   ),
                 zod
                   .object({
@@ -52239,7 +52239,7 @@ export const createInitiativeBody = zod
                     value: zod.iso.datetime({}),
                   })
                   .describe(
-                    "Date value. `has_time: true` makes it an exact instant; `false` or no\nflag makes it a whole day, shown as the day its instant falls on in the\nviewer's time zone."
+                    'Date value. `has_time: true` makes it an exact instant. Without it the\nvalue is a whole day: send that date at 00:00 UTC, such as\n`2026-12-05T00:00:00Z` for December 5.'
                   ),
                 zod
                   .object({
@@ -90044,7 +90044,7 @@ export const listProjectTemplatesResponseItem = zod
                         value: zod.iso.datetime({}),
                       })
                       .describe(
-                        "Date value. `has_time: true` makes it an exact instant; `false` or no\nflag makes it a whole day, shown as the day its instant falls on in the\nviewer's time zone."
+                        'Date value. `has_time: true` makes it an exact instant. Without it the\nvalue is a whole day: send that date at 00:00 UTC, such as\n`2026-12-05T00:00:00Z` for December 5.'
                       ),
                     zod
                       .object({
@@ -90359,7 +90359,7 @@ export const listProjectTemplatesResponseItem = zod
                                     value: zod.iso.datetime({}),
                                   })
                                   .describe(
-                                    "Date value. `has_time: true` makes it an exact instant; `false` or no\nflag makes it a whole day, shown as the day its instant falls on in the\nviewer's time zone."
+                                    'Date value. `has_time: true` makes it an exact instant. Without it the\nvalue is a whole day: send that date at 00:00 UTC, such as\n`2026-12-05T00:00:00Z` for December 5.'
                                   ),
                                 zod
                                   .object({
@@ -90716,7 +90716,7 @@ export const createProjectTemplateBody = zod
                         value: zod.iso.datetime({}),
                       })
                       .describe(
-                        "Date value. `has_time: true` makes it an exact instant; `false` or no\nflag makes it a whole day, shown as the day its instant falls on in the\nviewer's time zone."
+                        'Date value. `has_time: true` makes it an exact instant. Without it the\nvalue is a whole day: send that date at 00:00 UTC, such as\n`2026-12-05T00:00:00Z` for December 5.'
                       ),
                     zod
                       .object({
@@ -91031,7 +91031,7 @@ export const createProjectTemplateBody = zod
                                     value: zod.iso.datetime({}),
                                   })
                                   .describe(
-                                    "Date value. `has_time: true` makes it an exact instant; `false` or no\nflag makes it a whole day, shown as the day its instant falls on in the\nviewer's time zone."
+                                    'Date value. `has_time: true` makes it an exact instant. Without it the\nvalue is a whole day: send that date at 00:00 UTC, such as\n`2026-12-05T00:00:00Z` for December 5.'
                                   ),
                                 zod
                                   .object({
@@ -91290,7 +91290,7 @@ export const applyProjectTemplateBody = zod
                         value: zod.iso.datetime({}),
                       })
                       .describe(
-                        "Date value. `has_time: true` makes it an exact instant; `false` or no\nflag makes it a whole day, shown as the day its instant falls on in the\nviewer's time zone."
+                        'Date value. `has_time: true` makes it an exact instant. Without it the\nvalue is a whole day: send that date at 00:00 UTC, such as\n`2026-12-05T00:00:00Z` for December 5.'
                       ),
                     zod
                       .object({
@@ -91627,7 +91627,7 @@ export const captureProjectTemplateResponse = zod
                     value: zod.iso.datetime({}),
                   })
                   .describe(
-                    "Date value. `has_time: true` makes it an exact instant; `false` or no\nflag makes it a whole day, shown as the day its instant falls on in the\nviewer's time zone."
+                    'Date value. `has_time: true` makes it an exact instant. Without it the\nvalue is a whole day: send that date at 00:00 UTC, such as\n`2026-12-05T00:00:00Z` for December 5.'
                   ),
                 zod
                   .object({
@@ -91932,7 +91932,7 @@ export const captureProjectTemplateResponse = zod
                                 value: zod.iso.datetime({}),
                               })
                               .describe(
-                                "Date value. `has_time: true` makes it an exact instant; `false` or no\nflag makes it a whole day, shown as the day its instant falls on in the\nviewer's time zone."
+                                'Date value. `has_time: true` makes it an exact instant. Without it the\nvalue is a whole day: send that date at 00:00 UTC, such as\n`2026-12-05T00:00:00Z` for December 5.'
                               ),
                             zod
                               .object({
@@ -92272,7 +92272,7 @@ export const getProjectTemplateResponse = zod
                         value: zod.iso.datetime({}),
                       })
                       .describe(
-                        "Date value. `has_time: true` makes it an exact instant; `false` or no\nflag makes it a whole day, shown as the day its instant falls on in the\nviewer's time zone."
+                        'Date value. `has_time: true` makes it an exact instant. Without it the\nvalue is a whole day: send that date at 00:00 UTC, such as\n`2026-12-05T00:00:00Z` for December 5.'
                       ),
                     zod
                       .object({
@@ -92587,7 +92587,7 @@ export const getProjectTemplateResponse = zod
                                     value: zod.iso.datetime({}),
                                   })
                                   .describe(
-                                    "Date value. `has_time: true` makes it an exact instant; `false` or no\nflag makes it a whole day, shown as the day its instant falls on in the\nviewer's time zone."
+                                    'Date value. `has_time: true` makes it an exact instant. Without it the\nvalue is a whole day: send that date at 00:00 UTC, such as\n`2026-12-05T00:00:00Z` for December 5.'
                                   ),
                                 zod
                                   .object({
@@ -92945,7 +92945,7 @@ export const updateProjectTemplateBody = zod
                         value: zod.iso.datetime({}),
                       })
                       .describe(
-                        "Date value. `has_time: true` makes it an exact instant; `false` or no\nflag makes it a whole day, shown as the day its instant falls on in the\nviewer's time zone."
+                        'Date value. `has_time: true` makes it an exact instant. Without it the\nvalue is a whole day: send that date at 00:00 UTC, such as\n`2026-12-05T00:00:00Z` for December 5.'
                       ),
                     zod
                       .object({
@@ -93260,7 +93260,7 @@ export const updateProjectTemplateBody = zod
                                     value: zod.iso.datetime({}),
                                   })
                                   .describe(
-                                    "Date value. `has_time: true` makes it an exact instant; `false` or no\nflag makes it a whole day, shown as the day its instant falls on in the\nviewer's time zone."
+                                    'Date value. `has_time: true` makes it an exact instant. Without it the\nvalue is a whole day: send that date at 00:00 UTC, such as\n`2026-12-05T00:00:00Z` for December 5.'
                                   ),
                                 zod
                                   .object({
@@ -93601,7 +93601,7 @@ export const updateProjectTemplateResponse = zod
                         value: zod.iso.datetime({}),
                       })
                       .describe(
-                        "Date value. `has_time: true` makes it an exact instant; `false` or no\nflag makes it a whole day, shown as the day its instant falls on in the\nviewer's time zone."
+                        'Date value. `has_time: true` makes it an exact instant. Without it the\nvalue is a whole day: send that date at 00:00 UTC, such as\n`2026-12-05T00:00:00Z` for December 5.'
                       ),
                     zod
                       .object({
@@ -93916,7 +93916,7 @@ export const updateProjectTemplateResponse = zod
                                     value: zod.iso.datetime({}),
                                   })
                                   .describe(
-                                    "Date value. `has_time: true` makes it an exact instant; `false` or no\nflag makes it a whole day, shown as the day its instant falls on in the\nviewer's time zone."
+                                    'Date value. `has_time: true` makes it an exact instant. Without it the\nvalue is a whole day: send that date at 00:00 UTC, such as\n`2026-12-05T00:00:00Z` for December 5.'
                                   ),
                                 zod
                                   .object({
@@ -99702,7 +99702,7 @@ export const listTaskTemplatesResponseItem = zod
                         value: zod.iso.datetime({}),
                       })
                       .describe(
-                        "Date value. `has_time: true` makes it an exact instant; `false` or no\nflag makes it a whole day, shown as the day its instant falls on in the\nviewer's time zone."
+                        'Date value. `has_time: true` makes it an exact instant. Without it the\nvalue is a whole day: send that date at 00:00 UTC, such as\n`2026-12-05T00:00:00Z` for December 5.'
                       ),
                     zod
                       .object({
@@ -100032,7 +100032,7 @@ export const createTaskTemplateBody = zod
                         value: zod.iso.datetime({}),
                       })
                       .describe(
-                        "Date value. `has_time: true` makes it an exact instant; `false` or no\nflag makes it a whole day, shown as the day its instant falls on in the\nviewer's time zone."
+                        'Date value. `has_time: true` makes it an exact instant. Without it the\nvalue is a whole day: send that date at 00:00 UTC, such as\n`2026-12-05T00:00:00Z` for December 5.'
                       ),
                     zod
                       .object({
@@ -100358,7 +100358,7 @@ export const getTaskTemplateResponse = zod
                         value: zod.iso.datetime({}),
                       })
                       .describe(
-                        "Date value. `has_time: true` makes it an exact instant; `false` or no\nflag makes it a whole day, shown as the day its instant falls on in the\nviewer's time zone."
+                        'Date value. `has_time: true` makes it an exact instant. Without it the\nvalue is a whole day: send that date at 00:00 UTC, such as\n`2026-12-05T00:00:00Z` for December 5.'
                       ),
                     zod
                       .object({
@@ -100689,7 +100689,7 @@ export const updateTaskTemplateBody = zod
                         value: zod.iso.datetime({}),
                       })
                       .describe(
-                        "Date value. `has_time: true` makes it an exact instant; `false` or no\nflag makes it a whole day, shown as the day its instant falls on in the\nviewer's time zone."
+                        'Date value. `has_time: true` makes it an exact instant. Without it the\nvalue is a whole day: send that date at 00:00 UTC, such as\n`2026-12-05T00:00:00Z` for December 5.'
                       ),
                     zod
                       .object({
@@ -101002,7 +101002,7 @@ export const updateTaskTemplateResponse = zod
                         value: zod.iso.datetime({}),
                       })
                       .describe(
-                        "Date value. `has_time: true` makes it an exact instant; `false` or no\nflag makes it a whole day, shown as the day its instant falls on in the\nviewer's time zone."
+                        'Date value. `has_time: true` makes it an exact instant. Without it the\nvalue is a whole day: send that date at 00:00 UTC, such as\n`2026-12-05T00:00:00Z` for December 5.'
                       ),
                     zod
                       .object({

@@ -1481,7 +1481,7 @@ export const setEntityPropertyBody = zod
                 value: zod.iso.datetime({}),
               })
               .describe(
-                "Date value. `has_time: true` makes it an exact instant; `false` or no\nflag makes it a whole day, shown as the day its instant falls on in the\nviewer's time zone."
+                'Date value. `has_time: true` makes it an exact instant. Without it the\nvalue is a whole day: send that date at 00:00 UTC, such as\n`2026-12-05T00:00:00Z` for December 5.'
               ),
             zod
               .object({
