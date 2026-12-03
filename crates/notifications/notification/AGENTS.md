@@ -89,8 +89,14 @@ through the same service.
 
 ## Checks
 
-- `cargo test -p notification_core --all-features --lib`; the database and Redis tests
-  are in `notification_outbound`.
+- `cargo test -p notification_core --all-features --lib` runs the complete
+  core suite.
+- `cargo test -p notification_core --features clear_ios_push --lib` covers
+  the iOS clear-notification path. Run without the feature for the default path.
+- `cargo test -p notification_outbound --features redis-tests digest_batcher`
+  exercises batching against the development `REDIS_URL`.
+- `cargo doc -p notification_core --features docs --no-deps` renders the
+  email digest flow diagram.
 
 ## Gotchas
 

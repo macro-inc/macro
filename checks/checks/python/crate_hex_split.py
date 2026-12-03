@@ -7,6 +7,8 @@ missing adapter sides require current, applicable entries in EXCLUSIONS.
 from collections import defaultdict
 from dataclasses import dataclass
 import re
+import shlex
+import subprocess
 import sys
 import tomllib
 from pathlib import Path
@@ -495,9 +497,85 @@ def required_features(manifest: dict) -> set[str]:
     }
 
 
-def requested_features(manifests: dict, all_dependencies: dict) -> dict:
-    """Follow feature requests from Cargo defaults, targets and active dependencies."""
-    enabled = defaultdict(set)
+CARGO_COMMAND = re.compile(
+    r"\bcargo\s+(?:\+\S+\s+)?(?:build|check|clippy|doc|nextest\s+run|run|test)"
+    r"\s+([^\n`;&|<>]+)"
+)
+
+
+def cargo_feature_commands(root: Path) -> list[Path]:
+    """Tracked developer commands in the trees watched by Conventions."""
+    result = subprocess.check_output(
+        ["git", "ls-files", "-z", "--", *(
+            f":(glob){tree}/**/{name}"
+            for tree in ("crates", "services", "tooling")
+            for name in ("justfile", "*.just", "AGENTS.md", "README.md")
+        )], cwd=root, text=True,
+    )
+    return [Path(path) for path in result.split("\0") if path]
+
+
+def command_feature_requests(
+    root: Path, manifests: dict, all_dependencies: dict
+) -> dict[str, set[str]]:
+    """Read literal Cargo feature requests with an identifiable package."""
+    members = {manifest["package"]["name"]: member for member, manifest in manifests.items()}
+    paths = {member: name for name, member in members.items()}
+    aliases = {
+        name: {dep.key: dep.name for dep in all_dependencies[member]}
+        for name, member in members.items()
+    }
+    requests = defaultdict(set)
+    for file in cargo_feature_commands(root):
+        path = root / file
+        if not path.is_file():
+            continue
+        for line in path.read_text().replace("\\\n", " ").splitlines():
+            if line.lstrip().startswith("#") or not any(
+                flag in line for flag in ("--features", "-F")
+            ):
+                continue
+            for command in CARGO_COMMAND.findall(line):
+                try:
+                    words = iter(shlex.split(command, comments=True))
+                except ValueError:
+                    continue
+                packages, features = [], []
+                manifest_path_given = False
+                for word in words:
+                    if word == "--":
+                        break
+                    option, separator, value = word.partition("=")
+                    if option == "--manifest-path":
+                        manifest_path_given = True
+                    if option in ("-p", "--package", "-F", "--features"):
+                        value = value if separator else next(words, "")
+                        if option in ("-p", "--package"):
+                            packages.append(value)
+                        else:
+                            features.extend(value.replace(",", " ").split())
+                if (
+                    not manifest_path_given and not packages
+                    and (name := paths.get(file.parent.as_posix()))
+                ):
+                    packages.append(name)
+                for package in packages:
+                    if package not in members:
+                        continue
+                    for selector in features:
+                        qualifier, slash, feature = selector.partition("/")
+                        if not slash:
+                            requests[package].add(qualifier)
+                        elif qualifier == package:
+                            requests[package].add(feature)
+                        elif dependency := aliases[package].get(qualifier):
+                            requests[dependency].add(feature)
+    return requests
+
+
+def requested_features(root: Path, manifests: dict, all_dependencies: dict) -> dict:
+    """Follow requests from Cargo defaults, targets, commands and active dependencies."""
+    enabled = command_feature_requests(root, manifests, all_dependencies)
     active_deps = {
         member: {dep.key for dep in deps if not dep.spec.get("optional")}
         for member, deps in all_dependencies.items()
@@ -654,7 +732,7 @@ def problems(root: Path) -> list[str]:
     for family in sorted(EXCLUSIONS.keys() - families.keys()):
         found.append(f"{family}: excluded but no such crate family; remove the entry")
 
-    enabled = requested_features(manifests, all_dependencies)
+    enabled = requested_features(root, manifests, all_dependencies)
     banned_features = {
         manifests[member]["package"]["name"]: layer_feature_bans(layer, all_dependencies[member])
         for member, (_, layer) in layer_members.items()
