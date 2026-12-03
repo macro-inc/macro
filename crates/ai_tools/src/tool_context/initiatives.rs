@@ -31,6 +31,10 @@ pub fn build_initiative_tool_context(
     access: Arc<ToolEntityAccessService>,
     event_broker: ToolEventBroker,
 ) -> ToolInitiativeToolContext {
+    let activity_payloads = Arc::new(properties::PropertiesActivityPayloadVisibility::new(
+        properties.clone(),
+        access.clone(),
+    ));
     let surfaces = initiative_description::InitiativeDescriptionSurfacesAdapter::new(Arc::new(
         pg_collab_surface_service(
             pool.clone(),
@@ -62,6 +66,7 @@ pub fn build_initiative_tool_context(
         history: Arc::new(InitiativeHistory::new(
             activity::outbound::pg_activity_repo::PgActivityRepo::new(pool.clone()),
             access.clone(),
+            activity_payloads,
         )),
         resources,
         actor: bot_id::MACRO_AI_BOT_ID,

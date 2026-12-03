@@ -39,7 +39,10 @@ pub use domain::overview::{
     ActivityOverview, ActivityOverviewError, ActivityWindow, ActivityWindowError, DayCount,
     EntityRank, MAX_ACTIVITY_WINDOW_DAYS, TOP_ENTITY_LIMIT, trailing_year,
 };
-pub use domain::ports::{ActivityAudienceExpander, ActivityRealtimePublisher};
+pub use domain::ports::{
+    ActivityAudienceExpander, ActivityPayloadFuture, ActivityPayloadVisibility,
+    ActivityRealtimePublisher,
+};
 pub use domain::ports::{
     ActivityFeedPage, ActivityRange, ActivityReads, EntityActivityMap, SeenLog,
     SubjectActivityPresence, UserActivity,

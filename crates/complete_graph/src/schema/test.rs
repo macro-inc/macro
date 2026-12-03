@@ -1741,15 +1741,19 @@ impl TestHarness {
                 self.email_content_reader.clone(),
             ))
             .data(graphql_email::email_thread_mail_projection_loader(
-                user_id,
+                user_id.clone(),
                 None,
                 self.email_content_reader.clone(),
             ))
             .data(NoOpEntityFavoriteEdgeReader)
             .data(graphql_soup::FoldersQuery::noop())
             .data(self.activity_reader.clone())
+            .data(Arc::new(PassThroughActivityPayloads)
+                as Arc<dyn activity::ActivityPayloadVisibility>)
             .data(graphql_activity::entity_activity_loader(
                 self.activity_reader.clone(),
+                Some(user_id),
+                Arc::new(PassThroughActivityPayloads),
             ))
     }
 }
@@ -2342,6 +2346,7 @@ async fn activity_updates_subscribes_as_the_authenticated_user() {
         "subscription { activityUpdates { __typename ... on GraphqlActivityEvent { id entityType entityId } } }",
     )
     .data(user_id.clone())
+    .data(Arc::new(PassThroughActivityPayloads) as Arc<dyn activity::ActivityPayloadVisibility>)
     .data(SchemaOnlyState);
     let responses = schema.execute_stream(request);
     pin_mut!(responses);
@@ -4073,4 +4078,25 @@ async fn timestamp_pages_carry_no_stamps() {
     let (items, stamps) = soup_stamps("sortMethod: UPDATED_AT").await;
     assert_eq!(items.len(), 2);
     assert!(stamps.is_empty());
+}
+
+struct PassThroughActivityPayloads;
+impl activity::ActivityPayloadVisibility for PassThroughActivityPayloads {
+    fn filter_payloads(
+        &self,
+        _: Option<MacroUserIdStr<'static>>,
+        records: Vec<activity::ActivityRecord>,
+    ) -> std::pin::Pin<
+        Box<
+            dyn Future<
+                    Output = Result<
+                        Vec<activity::ActivityRecord>,
+                        Box<dyn std::error::Error + Send + Sync>,
+                    >,
+                > + Send
+                + '_,
+        >,
+    > {
+        Box::pin(async move { Ok(records) })
+    }
 }

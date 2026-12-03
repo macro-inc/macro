@@ -400,6 +400,7 @@ async fn session_activity_requires_view_access_and_valid_pagination_before_readi
                     access_level: level,
                 }),
                 MacroAuthorizationState::new(Arc::new(auth)),
+                Arc::new(PassThroughActivityPayloads),
             )),
         );
         let request = Request::builder()
@@ -414,4 +415,25 @@ async fn session_activity_requires_view_access_and_valid_pagination_before_readi
         assert_eq!(router.oneshot(request).await.unwrap().status(), expected);
     }
     assert_eq!(reads.load(Ordering::SeqCst), 1);
+}
+
+struct PassThroughActivityPayloads;
+impl ::activity::ActivityPayloadVisibility for PassThroughActivityPayloads {
+    fn filter_payloads(
+        &self,
+        _: Option<macro_user_id::user_id::MacroUserIdStr<'static>>,
+        records: Vec<::activity::ActivityRecord>,
+    ) -> std::pin::Pin<
+        Box<
+            dyn Future<
+                    Output = Result<
+                        Vec<::activity::ActivityRecord>,
+                        Box<dyn std::error::Error + Send + Sync>,
+                    >,
+                > + Send
+                + '_,
+        >,
+    > {
+        Box::pin(async move { Ok(records) })
+    }
 }

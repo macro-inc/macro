@@ -275,14 +275,26 @@ where
 
 /// DataLoader for activity attached to Soup entities.
 pub struct EntityActivityLoader<R> {
-    /// The batched edge reader.
+    /// Batched storage reader for already-authorized parent entities.
     reader: R,
+    /// Authenticated identity whose property visibility applies to the batch.
+    viewer: Option<macro_user_id::user_id::MacroUserIdStr<'static>>,
+    /// Owning domain's current property and embedded-reference policy.
+    payloads: Arc<dyn activity::ActivityPayloadVisibility>,
 }
 
 impl<R> EntityActivityLoader<R> {
     /// Create an entity-activity DataLoader.
-    pub fn new(reader: R) -> Self {
-        Self { reader }
+    pub fn new(
+        reader: R,
+        viewer: Option<macro_user_id::user_id::MacroUserIdStr<'static>>,
+        payloads: Arc<dyn activity::ActivityPayloadVisibility>,
+    ) -> Self {
+        Self {
+            reader,
+            viewer,
+            payloads,
+        }
     }
 }
 
@@ -297,12 +309,56 @@ where
         &self,
         keys: &[ActivityEdgeKey],
     ) -> Result<HashMap<ActivityEdgeKey, Self::Value>, Self::Error> {
-        Ok(self.reader.entity_activity(keys.to_vec()).await)
+        let mut loads = self.reader.entity_activity(keys.to_vec()).await;
+        // An aliased edge can include the same event at several limits. Check
+        // each stored row once for the whole batch, then restore edge order.
+        let records: HashMap<_, _> = loads
+            .values()
+            .filter_map(|load| match load {
+                ActivityEdgeLoad::Found(records) => Some(records.iter()),
+                ActivityEdgeLoad::Failed => None,
+            })
+            .flatten()
+            .map(|record| (record.id, record.clone()))
+            .collect();
+        if records.is_empty() {
+            return Ok(loads);
+        }
+        let filtered = match self
+            .payloads
+            .filter_payloads(self.viewer.clone(), records.into_values().collect())
+            .await
+        {
+            Ok(records) => records
+                .into_iter()
+                .map(|record| (record.id, record))
+                .collect::<HashMap<_, _>>(),
+            Err(error) => {
+                tracing::error!(?error, "bulk activity payload authorization failed");
+                for load in loads.values_mut() {
+                    *load = ActivityEdgeLoad::Failed;
+                }
+                return Ok(loads);
+            }
+        };
+        for load in loads.values_mut() {
+            if let ActivityEdgeLoad::Found(records) = load {
+                *records = records
+                    .iter()
+                    .filter_map(|record| filtered.get(&record.id).cloned())
+                    .collect();
+            }
+        }
+        Ok(loads)
     }
 }
 
 /// Build an entity-activity DataLoader for one request.
-pub fn entity_activity_loader<R>(reader: R) -> DataLoader<EntityActivityLoader<R>>
+pub fn entity_activity_loader<R>(
+    reader: R,
+    viewer: Option<macro_user_id::user_id::MacroUserIdStr<'static>>,
+    payloads: Arc<dyn activity::ActivityPayloadVisibility>,
+) -> DataLoader<EntityActivityLoader<R>>
 where
     R: SoupActivityEdgeReader,
 {
@@ -310,9 +366,10 @@ where
     // schema-valid selection is served, with per-entity work bounded by the
     // limit argument's validation. max_batch_size only sizes each SQL round
     // trip.
-    let loader = DataLoader::new(EntityActivityLoader::new(reader), |batch| {
-        tokio::spawn(batch.in_current_span())
-    })
+    let loader = DataLoader::new(
+        EntityActivityLoader::new(reader, viewer, payloads),
+        |batch| tokio::spawn(batch.in_current_span()),
+    )
     .max_batch_size(ACTIVITY_EDGE_BATCH_KEYS);
     // Subscription connection data outlives one payload: coalesce concurrent
     // fields, but never serve stale activity across update events.

@@ -64,6 +64,42 @@ pub async fn get_property_definition(
     Ok(result)
 }
 
+/// Read only the requested, currently readable shared definition IDs.
+/// The caller caps the input at 256; no option or unrelated definition is loaded.
+pub async fn get_readable_property_definitions_batch(
+    pool: &Pool<Postgres>,
+    ids: &[Uuid],
+    user: &MacroUserIdStr<'_>,
+    team_id: Option<Uuid>,
+) -> anyhow::Result<std::collections::HashSet<Uuid>> {
+    if ids.len() > 256 {
+        anyhow::bail!("too many property definitions");
+    }
+    if ids.is_empty() {
+        return Ok(Default::default());
+    }
+    let user: &str = user.as_ref();
+    // Fence the requested IDs before ownership filters: stale statistics can
+    // otherwise choose a scan of every definition owned by the viewer's team.
+    Ok(sqlx::query_scalar!(
+        r#"SELECT id FROM (
+               SELECT id, is_system, user_id, team_id
+               FROM property_definitions
+               WHERE id = ANY($1) AND database_id IS NULL
+               OFFSET 0
+           ) requested
+           WHERE is_system OR user_id = $2
+              OR ($3::uuid IS NOT NULL AND team_id = $3)"#,
+        ids,
+        user,
+        team_id,
+    )
+    .fetch_all(pool)
+    .await?
+    .into_iter()
+    .collect())
+}
+
 /// Gets a single property definition by ID with ownership validation.
 /// Returns None if the property doesn't exist, if the caller doesn't own it, or if it's a system property.
 /// The caller owns it when it is their user property, or a property of the team they belong to.

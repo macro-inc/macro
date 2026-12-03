@@ -1319,6 +1319,24 @@ where
         Ok(definition)
     }
 
+    async fn get_readable_property_definitions_batch(
+        &self,
+        ids: &[Uuid],
+        user: &MacroUserIdStr<'_>,
+        team: Option<&TeamReceipt>,
+    ) -> Result<HashSet<Uuid>, PropertiesErr> {
+        if ids.len() > 256 {
+            return Err(PropertiesErr::Validation(
+                "Too many property definitions".into(),
+            ));
+        }
+        self.repository
+            .get_readable_property_definitions_batch(ids, user, team_id_from_receipt(team))
+            .await
+            .map_err(anyhow::Error::from)
+            .map_err(PropertiesErr::from)
+    }
+
     #[tracing::instrument(skip(self, team, user_id), err)]
     async fn list_property_definitions(
         &self,

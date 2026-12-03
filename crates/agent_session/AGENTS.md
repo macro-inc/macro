@@ -296,3 +296,5 @@ skips the turn before any model call; unset or unreadable, summaries run.
   external create refuse it with `TeamAgentComputer` (409).
 - `RuntimeSessionLookup` resolves ACP ids for a supplied bot set, skipping archived sessions and flagging dormant ones; runtime wiring obtains assignments through the bots port.
 - Structured session activity additionally requires current access for CRM records, including acting-user bot credentials. Preserve the raw cursor when filtering denied rows; saved transcript text remains a received snapshot.
+
+- Session activity checks the acting human through the property payload policy before converting records to wire rows; non-human viewers receive no property payloads.

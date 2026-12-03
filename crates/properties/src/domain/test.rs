@@ -7,6 +7,117 @@ mod project_agents;
 mod start_and_due;
 mod time_logged;
 
+#[test]
+fn activity_property_values_reject_bad_json_and_normalize_accepted_values() {
+    use super::activity_visibility::decode_value;
+    use serde_json::json;
+
+    assert!(decode_value(&json!({"type": "bogus", "value": "private"})).is_none());
+    let (value, refs) = decode_value(&json!({"type": "Number", "value": 3})).unwrap();
+    assert_eq!(value, json!({"type": "Number", "value": 3.0}));
+    assert!(refs.is_empty());
+    let (_, refs) = decode_value(&json!({"type": "EntityReference", "value": [
+        {"entity_id": "secret", "entity_type": "DOCUMENT"}
+    ]}))
+    .unwrap();
+    assert_eq!(refs[0].entity_id, "secret");
+}
+
+#[test]
+fn activity_payload_preparation_drops_malformed_and_unknown_rows() {
+    use activity::{Action, ActivityRecord, Actor, PropertyChange, RecordedAction};
+    use entity_access::domain::models::EntityType;
+    use serde_json::json;
+
+    let user = ["macro|viewer", "test.invalid"].join("@");
+    let base = ActivityRecord {
+        agent_correlation_id: None,
+        agent_verb: None,
+        id: Uuid::nil(),
+        actor: Actor::new_from_user(MacroUserIdStr::try_from(user.clone()).unwrap()),
+        subject_id: user,
+        entity_type: EntityType::Document,
+        entity_id: "doc".into(),
+        action: RecordedAction::Known(Action::Created),
+        occurred_at: chrono::Utc::now(),
+    };
+    assert!(super::activity_visibility::prepare(base.clone()).is_some());
+    assert!(
+        super::activity_visibility::prepare(ActivityRecord {
+            action: RecordedAction::Unknown {
+                tag: "future".into(),
+                payload: Some(json!({"secret": 1}))
+            },
+            ..base.clone()
+        })
+        .is_none()
+    );
+    assert!(
+        super::activity_visibility::prepare(ActivityRecord {
+            action: RecordedAction::Known(Action::PropertyChanged(PropertyChange {
+                property: Uuid::new_v4().to_string(),
+                from: Some(json!({"type":"String","value":"previous"})),
+                to: Some(json!({"type":"broken","value":"private"})),
+            })),
+            ..base
+        })
+        .is_none()
+    );
+}
+
+#[tokio::test]
+async fn activity_visibility_preserves_payload_free_and_denies_properties_without_viewer() {
+    use activity::{
+        Action, ActivityPayloadVisibility, ActivityRecord, Actor, PropertyChange, RecordedAction,
+    };
+    use entity_access::domain::models::EntityType;
+    use entity_access::domain::ports::NoOpEntityAccessService;
+    use serde_json::json;
+
+    let service = PropertiesServiceImpl::new(
+        MockPropertiesRepo::new(),
+        None::<MockPermissionService>,
+        None::<MockNotificationService>,
+    );
+    let filter = super::activity_visibility::PropertiesActivityPayloadVisibility::new(
+        std::sync::Arc::new(service),
+        std::sync::Arc::new(NoOpEntityAccessService),
+    );
+    let user = ["macro|viewer", "test.invalid"].join("@");
+    let base = ActivityRecord {
+        agent_correlation_id: None,
+        agent_verb: None,
+        id: Uuid::nil(),
+        actor: Actor::new_from_user(MacroUserIdStr::try_from(user.clone()).unwrap()),
+        subject_id: user.clone(),
+        entity_type: EntityType::Document,
+        entity_id: "doc".into(),
+        action: RecordedAction::Known(Action::Created),
+        occurred_at: chrono::Utc::now(),
+    };
+    let property = ActivityRecord {
+        action: RecordedAction::Known(Action::PropertyChanged(PropertyChange {
+            property: Uuid::new_v4().to_string(),
+            from: None,
+            to: Some(json!({"type":"String","value":"private"})),
+        })),
+        ..base.clone()
+    };
+    let retained = filter
+        .filter_payloads(None, vec![property, base.clone()])
+        .await
+        .unwrap();
+    assert_eq!(retained, vec![base.clone()]);
+    let viewer = MacroUserIdStr::try_from(user).unwrap();
+    assert_eq!(
+        filter
+            .filter_payloads(Some(viewer), vec![base.clone()])
+            .await
+            .unwrap(),
+        vec![base]
+    );
+}
+
 use super::service_impl::PropertiesServiceImpl;
 use crate::domain::error::PropertiesErr;
 use crate::domain::model::{

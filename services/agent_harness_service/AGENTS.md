@@ -967,3 +967,5 @@ draft; it replaces review-scoped inclusion facts before starting the write.
 Do not compute or pass a second dependency whitelist: the domain reads the
 current review’s persisted consent on start and resume. The import domain owns consent, retry and source-stop policy;
 the host never queries import tables directly.
+
+- Session activity composition supplies primary-backed property and entity-access services to the shared payload filter.

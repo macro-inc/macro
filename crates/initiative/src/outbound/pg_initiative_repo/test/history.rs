@@ -70,7 +70,11 @@ async fn project_history_filters_task_events_until_task_access_is_granted(
             EntityType::Initiative,
         )
         .await?;
-    let history = InitiativeHistory::new(activity_repo, access);
+    let history = InitiativeHistory::new(
+        activity_repo,
+        access,
+        Arc::new(super::PassThroughActivityPayloads),
+    );
     let hidden = history.read(receipt.clone(), None, 50).await?;
     assert!(hidden.records.is_empty());
 

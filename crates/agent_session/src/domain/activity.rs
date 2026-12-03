@@ -1,5 +1,6 @@
 //! Session-authorized history with current access for CRM record content.
 use super::error::AgentSessionError;
+use activity::ActivityPayloadVisibility;
 use activity::domain::ports::AgentActivityReads;
 use chrono::{DateTime, Utc};
 use entity_access::domain::models::{EntityAccessReceipt, ViewAccessLevel};
@@ -33,6 +34,7 @@ pub struct AgentActivityPage {
 pub async fn read<R: AgentActivityReads, A: entity_access::domain::ports::EntityAccessService>(
     repository: &R,
     permissions: &A,
+    payloads: &dyn ActivityPayloadVisibility,
     access: &EntityAccessReceipt<ViewAccessLevel>,
     correlation_id: Option<Uuid>,
     cursor: Option<AgentActivityCursor>,
@@ -69,7 +71,11 @@ pub async fn read<R: AgentActivityReads, A: entity_access::domain::ports::Entity
     };
     let mut checked = std::collections::HashMap::new();
     let mut activities = Vec::new();
-    for record in page.records {
+    let records = payloads
+        .filter_payloads(access.acting_user_id().cloned(), page.records)
+        .await
+        .map_err(|error| AgentSessionError::Unknown(anyhow::anyhow!("{error}")))?;
+    for record in records {
         let key = (record.entity_type, record.entity_id.clone());
         let allowed = if !is_crm(record.entity_type) {
             true

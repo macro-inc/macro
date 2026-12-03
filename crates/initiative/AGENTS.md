@@ -87,3 +87,5 @@ It checks attribution and owner before reusing an existing project. Replays veri
 all requested initial values through the properties service before acknowledgement;
 missing, changed, or unreadable values fail without overwriting existing edits.
 Interactive creation keeps its existing generated ids and description limits.
+
+- Initiative history filters property payloads for the receipt acting user before task visibility checks and retains raw cursors.

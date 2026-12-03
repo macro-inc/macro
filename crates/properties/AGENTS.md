@@ -87,6 +87,8 @@ events to the `macro.properties` Kafka topic.
   internal callers too; a new value mutator calls it as well. Deleting all of
   an entity's properties (`delete_entity_properties`) still removes it.
 
+- Compose `PropertiesActivityPayloadVisibility` with shared primary-backed services. It drops private-definition events and events containing inaccessible entity references, preserves valid human/bot assignee references, and rejects malformed principals. Definition and deduplicated reference reads use batches of at most 256; definition SQL fences requested IDs before ownership filters.
+
 ## Related
 
 - Rules: `.agents/rules/rust/architecture.md` · Docs: `README.md`

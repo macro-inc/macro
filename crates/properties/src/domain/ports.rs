@@ -58,6 +58,15 @@ pub trait PropertiesRepo: Send + Sync + 'static {
         team_id: Option<Uuid>,
     ) -> impl Future<Output = Result<Option<PropertyDefinition>, Self::Err>> + Send;
 
+    /// Read at most 256 shared, non-database definition IDs under the same
+    /// system/personal/team ownership rule as `get_property_definition`.
+    fn get_readable_property_definitions_batch<'a>(
+        &self,
+        ids: &[Uuid],
+        user: &MacroUserIdStr<'a>,
+        team_id: Option<Uuid>,
+    ) -> impl Future<Output = Result<std::collections::HashSet<Uuid>, Self::Err>> + Send;
+
     /// List property definitions owned by the given team and/or user.
     /// Set `include_system` to true to also include system properties.
     /// Returns definitions sorted by display name.
