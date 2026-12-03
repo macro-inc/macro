@@ -20,6 +20,14 @@ export const ArtifactLibraryContext = createContext<{
   library: Accessor<ArtifactLibrary>;
   /** Absent for viewers and for canvases that are not shared. */
   edit?: (edit: ArtifactLibraryEdit) => void;
+  /**
+   * Makes a change to the scene with these library edits in the same step of
+   * history. Absent where `edit` is.
+   */
+  editWith?: (
+    edits: readonly ArtifactLibraryEdit[],
+    change: () => void
+  ) => void;
   /** The source of the artifact on this canvas that others import by this name. */
   component?: (name: string) => string | undefined;
   /** Where uploaded images are stored and served from. */

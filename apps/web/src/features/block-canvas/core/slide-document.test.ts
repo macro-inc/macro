@@ -1,10 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import {
+  DECK_STYLE,
+  deckStyleName,
   isSlideSource,
+  slideDeckStyle,
   slideFragmentSteps,
   slideNotes,
   slideTitle,
   slideTransition,
+  withDeckStyle,
   withSlideId,
   withSlideNotes,
   withSlideTransition,
@@ -65,5 +69,21 @@ describe('slide documents', () => {
     const copy = withSlideId(SLIDE, 'two "x" <y>');
     expect(copy).toContain('id="two--x---y-"');
     expect(copy).toContain('class="slide"');
+  });
+
+  it("keeps a second deck's style under a name of its own", () => {
+    expect(deckStyleName({}, 'a')).toBe(DECK_STYLE);
+    expect(deckStyleName({ deck: 'a' }, 'a')).toBe(DECK_STYLE);
+    expect(deckStyleName({ deck: 'a' }, 'b')).toBe('deck-2');
+    expect(deckStyleName({ deck: 'a', 'deck-2': 'b' }, 'c')).toBe('deck-3');
+    expect(deckStyleName({ deck: 'a', 'deck-2': 'b' }, 'b')).toBe('deck-2');
+  });
+
+  it('names the deck style a slide uses', () => {
+    expect(slideDeckStyle(SLIDE)).toBe(DECK_STYLE);
+    const second = withDeckStyle(SLIDE, 'deck-2');
+    expect(slideDeckStyle(second)).toBe('deck-2');
+    expect(withDeckStyle(second, DECK_STYLE)).toBe(SLIDE);
+    expect(withDeckStyle(SLIDE, DECK_STYLE)).toBe(SLIDE);
   });
 });

@@ -6,17 +6,22 @@ import {
   presentationOrder,
   sortKeysBetween,
 } from '@macro-inc/graphics';
-import type { ArtifactLibraryEdit } from '@macro-inc/graphics/loro';
+import type {
+  ArtifactLibrary,
+  ArtifactLibraryEdit,
+} from '@macro-inc/graphics/loro';
+import type { Span } from '@macro-inc/observability';
 import { err, ok, type Result, ResultAsync } from 'neverthrow';
 import { createSignal } from 'solid-js';
 import { staticImageReference } from '../core/artifact-document';
 import {
   type ArtifactImport,
   type ArtifactImportError,
+  placeDeckStyle,
   readArtifactImport,
   withImportedImages,
+  withinCanvasLimits,
 } from '../core/artifact-import';
-import { DECK_STYLE } from '../core/slide-document';
 import { plainRichText } from '../core/text-codec';
 import type { CanvasState } from './create-canvas-state';
 
@@ -27,9 +32,9 @@ const HEADING_FONT_SIZE = 72;
 /** Room left between what is on the canvas and what is imported beside it. */
 const IMPORT_GAP = 400;
 const UPLOADS_AT_ONCE = 6;
-/** What a picked archive may hold, so a hostile one cannot fill memory. */
-const ARCHIVE_ENTRY_LIMIT = 25 * 1024 * 1024;
-const ARCHIVE_TOTAL_LIMIT = 200 * 1024 * 1024;
+/** What one import may read, so a hostile archive or a huge folder cannot fill memory. */
+const ENTRY_LIMIT = 25 * 1024 * 1024;
+const TOTAL_LIMIT = 200 * 1024 * 1024;
 
 const IMAGE_TYPES: Readonly<Record<string, string>> = {
   png: 'image/png',
@@ -63,12 +68,38 @@ export type ArtifactImportFailure =
 export interface ArtifactImportSource {
   /** Stores an image and returns the id it is served under. */
   uploadImage: (file: File) => Promise<string | undefined>;
-  /** Absent where the canvas cannot be edited. */
-  editLibrary: () => ((edit: ArtifactLibraryEdit) => void) | undefined;
+  /** The canvas's shared styles and components. */
+  library: () => ArtifactLibrary;
+  /**
+   * Makes a change to the scene with library edits in the same step of
+   * history. Absent where the canvas cannot be edited.
+   */
+  editWith: () =>
+    | ((edits: readonly ArtifactLibraryEdit[], change: () => void) => void)
+    | undefined;
+}
+
+/** What was imported, and the artifacts too large to bring in. */
+export interface ArtifactImported {
+  value: ArtifactImport;
+  leftOut: string[];
 }
 
 const path = (file: File) => file.webkitRelativePath || file.name;
 const isArchive = (file: File) => /\.zip$/i.test(file.name);
+const isProjectFile = (name: string) =>
+  TEXT_FILE.test(name) || IMAGE_FILE.test(name);
+
+/** Keeps what one import may read, in the order given. */
+function withinBudget<T>(entries: readonly T[], size: (entry: T) => number) {
+  let total = 0;
+  return entries.filter((entry) => {
+    const fits =
+      size(entry) <= ENTRY_LIMIT && total + size(entry) <= TOTAL_LIMIT;
+    if (fits) total += size(entry);
+    return fits;
+  });
+}
 
 /** The files of a zip archive the person downloaded a project as. */
 async function archiveEntries(archive: File): Promise<ImportEntry[]> {
@@ -77,9 +108,9 @@ async function archiveEntries(archive: File): Promise<ImportEntry[]> {
   const unzipped = unzipSync(new Uint8Array(await archive.arrayBuffer()), {
     filter: (entry) => {
       const wanted =
-        (TEXT_FILE.test(entry.name) || IMAGE_FILE.test(entry.name)) &&
-        entry.originalSize <= ARCHIVE_ENTRY_LIMIT &&
-        total + entry.originalSize <= ARCHIVE_TOTAL_LIMIT;
+        isProjectFile(entry.name) &&
+        entry.originalSize <= ENTRY_LIMIT &&
+        total + entry.originalSize <= TOTAL_LIMIT;
       if (wanted) total += entry.originalSize;
       return wanted;
     },
@@ -95,13 +126,31 @@ async function archiveEntries(archive: File): Promise<ImportEntry[]> {
   });
 }
 
-async function importEntries(files: readonly File[]) {
+async function importEntries(
+  files: readonly File[]
+): Promise<Result<ImportEntry[], ArtifactImportFailure>> {
   const entries: ImportEntry[] = [];
   for (const file of files) {
-    if (isArchive(file)) entries.push(...(await archiveEntries(file)));
-    else entries.push({ path: path(file), file });
+    if (!isArchive(file)) {
+      entries.push({ path: path(file), file });
+      continue;
+    }
+    if (file.size > TOTAL_LIMIT)
+      return err({ kind: 'too-large', name: file.name });
+    const unzipped = await ResultAsync.fromPromise(
+      archiveEntries(file),
+      () => ({ kind: 'unreadable' as const })
+    );
+    if (unzipped.isErr()) return err(unzipped.error);
+    entries.push(...unzipped.value);
   }
-  return entries;
+  // A picked folder can hold anything: only a project's files, and only so much.
+  return ok(
+    withinBudget(
+      entries.filter((entry) => isProjectFile(entry.path)),
+      (entry) => entry.file.size
+    )
+  );
 }
 
 async function readTextFiles(entries: readonly ImportEntry[]) {
@@ -110,6 +159,31 @@ async function readTextFiles(entries: readonly ImportEntry[]) {
   return Object.fromEntries(
     texts.map((entry, index) => [entry.path, contents[index]!])
   );
+}
+
+/** The picked files, and the project they hold. */
+async function readProject(
+  files: readonly File[],
+  span: Span
+): Promise<
+  Result<
+    { entries: ImportEntry[]; value: ArtifactImport },
+    ArtifactImportFailure
+  >
+> {
+  const entries = await importEntries(files);
+  if (entries.isErr()) return err(entries.error);
+  span.setAttr('import.entry_count', entries.value.length);
+
+  const texts = await ResultAsync.fromPromise(
+    readTextFiles(entries.value),
+    () => ({ kind: 'unreadable' as const })
+  );
+  if (texts.isErr()) return err(texts.error);
+  return readArtifactImport(texts.value).map((value) => ({
+    entries: entries.value,
+    value,
+  }));
 }
 
 /** Where imported content goes: its own coordinates, moved clear of the scene. */
@@ -127,7 +201,8 @@ function importOffset(document: GraphicsDocument, value: ArtifactImport) {
 
 /**
  * Brings a slide deck or a design canvas, picked as its project files, onto
- * the canvas: each slide or artboard as an artifact, in one undo step.
+ * the canvas: each slide or artboard as an artifact, with the deck's style,
+ * in one undo step.
  */
 export function createArtifactImport(
   state: CanvasState,
@@ -198,44 +273,58 @@ export function createArtifactImport(
 
   async function importFiles(
     files: readonly File[]
-  ): Promise<Result<ArtifactImport, ArtifactImportFailure>> {
-    const editLibrary = source.editLibrary();
-    if (!editLibrary) return err({ kind: 'read-only' });
+  ): Promise<Result<ArtifactImported, ArtifactImportFailure>> {
+    const editWith = source.editWith();
+    if (!editWith) return err({ kind: 'read-only' });
 
     const interaction = beginInteraction('canvas.artifact.import', {
       attributes: { 'import.file_count': files.length },
     });
+    const fail = (failure: ArtifactImportFailure) => {
+      interaction.span.setAttr('import.outcome', failure.kind);
+      return err(failure);
+    };
     setBusy(true);
     try {
-      const entries = await ResultAsync.fromPromise(
-        importEntries(files),
-        () => ({ kind: 'unreadable' as const })
+      const read = await interaction.span.span(
+        'canvas.artifact.import.read',
+        (span) => readProject(files, span)
       );
-      if (entries.isErr()) {
-        interaction.span.setAttr('import.outcome', entries.error.kind);
-        return err(entries.error);
-      }
-      const read = readArtifactImport(await readTextFiles(entries.value));
-      if (read.isErr()) {
-        interaction.span.setAttr('import.outcome', read.error.kind);
-        return err(read.error);
-      }
+      if (read.isErr()) return fail(read.error);
 
-      const references = await uploadImages(entries.value, read.value.imageIds);
-      const value = withImportedImages(read.value, (id) => references.get(id));
-      if (value.deckStyle !== undefined)
-        editLibrary({
-          kind: 'styles',
-          name: DECK_STYLE,
-          source: value.deckStyle,
-        });
-      insert(value);
+      const references = await interaction.span.span(
+        'canvas.artifact.import.upload_images',
+        async (span) => {
+          span.setAttr('import.image_count', read.value.value.imageIds.length);
+          const stored = await uploadImages(
+            read.value.entries,
+            read.value.value.imageIds
+          );
+          span.setAttr('import.stored_image_count', stored.size);
+          return stored;
+        }
+      );
+      const placed = placeDeckStyle(
+        withImportedImages(read.value.value, (id) => references.get(id)),
+        source.library().styles
+      );
+      const limited = withinCanvasLimits(placed.value);
+      if (limited.isErr()) return fail(limited.error);
+
+      const { value, leftOut } = limited.value;
+      const style = placed.style;
+      editWith(
+        style
+          ? [{ kind: 'styles', name: style.name, source: style.source }]
+          : [],
+        () => insert(value)
+      );
 
       interaction.span.setAttr('import.outcome', 'imported');
       interaction.span.setAttr('import.kind', value.kind);
       interaction.span.setAttr('import.artifact_count', value.artifacts.length);
-      interaction.span.setAttr('import.image_count', references.size);
-      return ok(value);
+      interaction.span.setAttr('import.left_out_count', leftOut.length);
+      return ok(limited.value);
     } finally {
       setBusy(false);
       interaction.end();

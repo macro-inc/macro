@@ -2,6 +2,8 @@ import slideRuntime from './artifact-runtime/slide-runtime.js?raw';
 
 /** The library style every slide of a deck shares. A canvas that has it is a deck. */
 export const DECK_STYLE = 'deck';
+/** Names another deck's style, for a slide of a second deck on the canvas. */
+export const DECK_STYLE_ATTRIBUTE = 'data-deck-style';
 
 export const SLIDE_SIZES = {
   '16:9': { width: 1920, height: 1080 },
@@ -160,4 +162,39 @@ export function withSlideId(html: string, id: string): string {
 
   parsed.section.id = id.replace(NEW_SLIDE_ID, '-').slice(0, 64);
   return parsed.template.innerHTML;
+}
+
+/** The library style the slide's deck keeps its look in. */
+export function slideDeckStyle(html: string): string {
+  return (
+    parseSlide(html)?.section.getAttribute(DECK_STYLE_ATTRIBUTE) || DECK_STYLE
+  );
+}
+
+/** The slide under the deck style `name`. */
+export function withDeckStyle(html: string, name: string): string {
+  if (slideDeckStyle(html) === name) return html;
+  const parsed = parseSlide(html);
+  if (!parsed) return html;
+
+  if (name === DECK_STYLE) parsed.section.removeAttribute(DECK_STYLE_ATTRIBUTE);
+  else parsed.section.setAttribute(DECK_STYLE_ATTRIBUTE, name);
+  return parsed.template.innerHTML;
+}
+
+/**
+ * The name a deck imported onto a canvas keeps its style under: the canvas's
+ * deck style when it is the same, else a name no other deck's style holds, so
+ * the slides already there keep their look.
+ */
+export function deckStyleName(
+  styles: Readonly<Record<string, string>>,
+  style: string
+): string {
+  const free = (name: string) =>
+    !Object.hasOwn(styles, name) || styles[name] === style;
+  if (free(DECK_STYLE)) return DECK_STYLE;
+  let count = 2;
+  while (!free(`${DECK_STYLE}-${count}`)) count += 1;
+  return `${DECK_STYLE}-${count}`;
 }

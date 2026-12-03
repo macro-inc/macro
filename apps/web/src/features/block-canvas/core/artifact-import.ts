@@ -1,6 +1,8 @@
+import { ARTIFACT_HTML_MAX_LENGTH } from '@macro-inc/graphics';
+import { ARTIFACT_LIBRARY_ENTRY_MAX_LENGTH } from '@macro-inc/graphics/loro';
 import { err, ok, type Result } from 'neverthrow';
 import { withDesignComponentName } from './design-component';
-import { SLIDE_SIZES } from './slide-document';
+import { deckStyleName, SLIDE_SIZES, withDeckStyle } from './slide-document';
 
 /**
  * Reads a slide deck or a design canvas from its project files into what a
@@ -40,7 +42,9 @@ export interface ArtifactImport {
 export type ArtifactImportError =
   | { kind: 'no-index' }
   | { kind: 'invalid-index'; path: string }
-  | { kind: 'empty' };
+  | { kind: 'empty' }
+  /** What `name` holds is past what a canvas takes. */
+  | { kind: 'too-large'; name: string };
 
 export type ArtifactImportResult = Result<ArtifactImport, ArtifactImportError>;
 
@@ -264,4 +268,56 @@ export function withImportedImages(
       html: rewrite(artifact.html),
     })),
   };
+}
+
+/**
+ * A deck placed on a canvas whose library holds `styles`. Its style goes under
+ * a name of its own when the canvas already has a deck that looks different,
+ * and its slides name that style, so the slides already there keep their look.
+ */
+export function placeDeckStyle(
+  value: ArtifactImport,
+  styles: Readonly<Record<string, string>>
+): {
+  value: ArtifactImport;
+  style: { name: string; source: string } | undefined;
+} {
+  const source = value.deckStyle;
+  if (source === undefined) return { value, style: undefined };
+
+  const name = deckStyleName(styles, source);
+  return {
+    value: {
+      ...value,
+      artifacts: value.artifacts.map((artifact) => ({
+        ...artifact,
+        html: withDeckStyle(artifact.html, name),
+      })),
+    },
+    style: { name, source },
+  };
+}
+
+/**
+ * The import within what a canvas takes: artifacts too long to write are left
+ * out and named, and a deck whose style is too long for the library is
+ * refused, since its slides would not look like themselves without it.
+ */
+export function withinCanvasLimits(
+  value: ArtifactImport
+): Result<{ value: ArtifactImport; leftOut: string[] }, ArtifactImportError> {
+  if ((value.deckStyle?.length ?? 0) > ARTIFACT_LIBRARY_ENTRY_MAX_LENGTH)
+    return err({ kind: 'too-large', name: "The deck's style" });
+
+  const artifacts = value.artifacts.filter(
+    (artifact) => artifact.html.length <= ARTIFACT_HTML_MAX_LENGTH
+  );
+  if (!artifacts.length)
+    return err({ kind: 'too-large', name: 'Every slide or artboard' });
+  return ok({
+    value: { ...value, artifacts },
+    leftOut: value.artifacts
+      .filter((artifact) => artifact.html.length > ARTIFACT_HTML_MAX_LENGTH)
+      .map((artifact) => artifact.title),
+  });
 }

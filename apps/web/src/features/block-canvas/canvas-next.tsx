@@ -18,6 +18,7 @@ import {
   screenToWorld,
 } from '@macro-inc/graphics';
 import {
+  type ArtifactLibraryEdit,
   createLoroGraphicsBackendFromDoc,
   type GraphicsPresence,
 } from '@macro-inc/graphics/loro';
@@ -77,6 +78,7 @@ const importFailureMessage = (failure: ArtifactImportFailure) =>
     )
     .with({ kind: 'invalid-index' }, ({ path }) => `${path} could not be read`)
     .with({ kind: 'empty' }, () => 'That project has no slides or artboards')
+    .with({ kind: 'too-large' }, ({ name }) => `${name} is too large to import`)
     .with({ kind: 'read-only' }, () => 'This canvas cannot be changed')
     .with({ kind: 'unreadable' }, () => 'That file could not be opened')
     .exhaustive();
@@ -120,8 +122,21 @@ export function CanvasNextEditor(props: {
       )
     : undefined;
   if (backend) onCleanup(backend.dispose);
+  // Library edits staged here land in the editor's next commit, so a change to
+  // the scene and the styles it brings are one step of history.
+  let staged: readonly ArtifactLibraryEdit[] = [];
   const editor = backend
-    ? createGraphicsEditorFromBackend(backend, options)
+    ? createGraphicsEditorFromBackend(
+        {
+          ...backend,
+          commit: (next) => {
+            const edits = staged;
+            staged = [];
+            backend.commit(next, edits);
+          },
+        },
+        options
+      )
     : createGraphicsEditor(props.initial.document, options);
   onCleanup(editor.dispose);
   const presence =
@@ -154,6 +169,19 @@ export function CanvasNextEditor(props: {
           return backend && props.canEdit && !props.isEmbedded
             ? backend.artifactLibrary.edit
             : undefined;
+        },
+        get editWith() {
+          if (!backend || !props.canEdit || props.isEmbedded) return undefined;
+          return (
+            edits: readonly ArtifactLibraryEdit[],
+            change: () => void
+          ) => {
+            staged = edits;
+            change();
+            // The change committed nothing: the edits stand on their own.
+            for (const edit of staged) backend.artifactLibrary.edit(edit);
+            staged = [];
+          };
         },
         component,
         images: props.images ?? ARTIFACT_IMAGES,
@@ -259,7 +287,8 @@ function EditableCanvasNext(props: {
   const importer = createArtifactImport(state, {
     uploadImage: (file) =>
       artifacts.images?.upload(file) ?? Promise.resolve(undefined),
-    editLibrary: () => artifacts.edit,
+    library: artifacts.library,
+    editWith: () => artifacts.editWith,
   });
   /** Bring in a Claude project: a deck opens as slides, a design on the board. */
   const importProject = async (files: File[]) => {
@@ -268,13 +297,15 @@ function EditableCanvasNext(props: {
       toast.alert(importFailureMessage(result.error));
       return false;
     }
-    const { kind, artifacts: imported } = result.value;
+    const { value, leftOut } = result.value;
     toast.success(
-      kind === 'deck'
-        ? `Imported ${imported.length} slides`
-        : `Imported ${imported.length} artboards`
+      value.kind === 'deck'
+        ? `Imported ${value.artifacts.length} slides`
+        : `Imported ${value.artifacts.length} artboards`
     );
-    setMode(kind === 'deck' ? 'slides' : 'canvas');
+    if (leftOut.length)
+      toast.alert(`Too large to import: ${leftOut.join(', ')}`);
+    setMode(value.kind === 'deck' ? 'slides' : 'canvas');
     return true;
   };
   const [attachScope, scopeId] = useHotkeyDOMScope('canvas-next');

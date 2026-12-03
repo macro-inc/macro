@@ -1,8 +1,11 @@
+import { ARTIFACT_HTML_MAX_LENGTH } from '@macro-inc/graphics';
 import { describe, expect, it } from 'vitest';
 import {
   type ArtifactImport,
+  placeDeckStyle,
   readArtifactImport,
   withImportedImages,
+  withinCanvasLimits,
 } from './artifact-import';
 
 const IMAGE = 'a'.repeat(32);
@@ -219,5 +222,57 @@ describe('withImportedImages', () => {
     expect(rewritten.deckStyle).toBe(
       '.a { background: url(macro-static:one); }'
     );
+  });
+});
+
+describe('placeDeckStyle', () => {
+  const deck = () =>
+    read(
+      deckFiles({ order: ['intro', 'plan'], format: { shared: ['deck.css'] } })
+    );
+
+  it('uses the canvas deck style when the canvas has none or the same', () => {
+    const placed = placeDeckStyle(deck(), {});
+    expect(placed.style?.name).toBe('deck');
+    expect(placed.value.artifacts[0]!.html).not.toContain('data-deck-style');
+
+    const same = placeDeckStyle(deck(), { deck: deck().deckStyle! });
+    expect(same.style?.name).toBe('deck');
+  });
+
+  it('names a different style apart, on every slide', () => {
+    const placed = placeDeckStyle(deck(), { deck: 'h1 { color: red }' });
+    expect(placed.style?.name).toBe('deck-2');
+    for (const artifact of placed.value.artifacts)
+      expect(artifact.html).toContain('data-deck-style="deck-2"');
+  });
+});
+
+describe('withinCanvasLimits', () => {
+  const deck = () =>
+    read(deckFiles({ order: ['intro', 'plan'], format: { shared: [] } }));
+
+  it('leaves out, by name, what is too long to write', () => {
+    const value = deck();
+    const tooLong = {
+      ...value,
+      artifacts: [
+        value.artifacts[0]!,
+        {
+          ...value.artifacts[1]!,
+          html: `<section>${'x'.repeat(ARTIFACT_HTML_MAX_LENGTH)}</section>`,
+        },
+      ],
+    };
+    const limited = withinCanvasLimits(tooLong)._unsafeUnwrap();
+    expect(limited.value.artifacts.map((artifact) => artifact.title)).toEqual([
+      'intro',
+    ]);
+    expect(limited.leftOut).toEqual(['plan']);
+  });
+
+  it('refuses a deck whose style is too long for the library', () => {
+    const value = { ...deck(), deckStyle: 'x'.repeat(70_000) };
+    expect(withinCanvasLimits(value)._unsafeUnwrapErr().kind).toBe('too-large');
   });
 });
