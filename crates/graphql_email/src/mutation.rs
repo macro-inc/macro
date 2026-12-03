@@ -632,8 +632,6 @@ pub fn draft_mutation_error(error: &EmailErr) -> async_graphql::Error {
     async_graphql::Error::new(message).extend_with(|_, extensions| extensions.set("code", code))
 }
 
-/// A failed response may follow a committed write. Preserve its error code so
-/// callers can offer an explicit retry using the original idempotent handle.
 /// Run a write on its own task and wait for it. A request dropped while the
 /// write runs (a closed tab, a lost connection) then cannot stop it between
 /// committing the change and handing it to the provider.
@@ -643,11 +641,17 @@ async fn run_on_own_task<T: Send + 'static>(
     tokio::spawn(agent_correlation::context::capture(work.in_current_span()))
         .await
         .map_err(|error| {
-            tracing::error!(error = ?error, "email write task did not finish");
+            // A panic's payload can carry user data; record only that it happened.
+            tracing::error!(
+                panicked = error.is_panic(),
+                "email write task did not finish"
+            );
             internal_email_error(async_graphql::Error::new("email thread mutation failed"))
         })
 }
 
+/// A failed response may follow a committed write. Preserve its error code so
+/// callers can offer an explicit retry using the original idempotent handle.
 fn internal_email_error(error: async_graphql::Error) -> async_graphql::Error {
     error.extend_with(|_, extensions| {
         extensions.set("code", "INTERNAL");

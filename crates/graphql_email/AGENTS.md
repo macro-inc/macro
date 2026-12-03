@@ -65,9 +65,10 @@ types, the `EmailThread` edge resolvers, and draft mutations.
   opaque `viewer_id`, never the email-bearing user id.
 
 - A dropped request (closed tab, lost connection) drops its resolver
-  partway. A write that commits locally and then hands off to the provider
-  runs through `run_on_own_task` in `src/mutation.rs`, so it can't stop
-  between the two; `setEmailThreadFolderStates` does.
+  partway, so a write that commits locally and then hands off to the
+  provider can stop between the two. `setEmailThreadFolderStates` runs its
+  writes through `run_on_own_task` in `src/mutation.rs`, which finishes them
+  anyway; the other thread writes still run inline in the request.
 
 ## Related
 
