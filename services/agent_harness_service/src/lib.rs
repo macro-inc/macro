@@ -18,9 +18,6 @@ extern crate self as agent_harness_service;
 pub mod cognition;
 pub mod product_analytics;
 
-/// The `agent_browser_proxies` operator command.
-pub use browser_proxies::cli::{ProxyCli, run_proxy_cli};
-
 mod agent_git;
 mod agent_runtime_directory;
 mod anthropic_gateway;
