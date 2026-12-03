@@ -11,7 +11,14 @@ test("the mention rules are Macro's own agent's, word for word", async () => {
     join(import.meta.dir, '..', 'charter', 'mention-tags.md')
   ).text();
   const macros = await Bun.file(
-    join(repository, 'crates', 'agents', 'agent_prompts', 'src', 'mention_tags.md')
+    join(
+      repository,
+      'crates',
+      'agents',
+      'agent_prompts',
+      'src',
+      'mention_tags.md'
+    )
   ).text();
   expect(ours).toBe(macros);
 });
