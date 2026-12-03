@@ -1,0 +1,19 @@
+static_assets/schema.graphql
+  s_7177ab7478e6e1::t_39048b9be9dc76 787,849-856,3196-3211
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "e9ac1119883b77099f6273bdb1b48a989ea13235",
+  "prompts": {},
+  "sessions": {
+    "s_7177ab7478e6e1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "136cf516-b3fc-4bfe-9f5a-fe4f82f5f9c6",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
