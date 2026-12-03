@@ -22,12 +22,30 @@ use crate::domain::model::{
 #[tracing::instrument(name = "status.metadata.read", skip_all, err)]
 pub(super) async fn attach_status_metadata(
     pool: &Pool<Postgres>,
-    options: &mut [PropertyOption],
+    options: Vec<&mut PropertyOption>,
 ) -> anyhow::Result<()> {
     use models_properties::shared::status::{StatusLifecycle, StatusOptionMetadata};
+    let definition_ids: Vec<_> = options
+        .iter()
+        .map(|option| option.property_definition_id)
+        .collect::<std::collections::BTreeSet<_>>()
+        .into_iter()
+        .collect();
+    let mut status_definitions = std::collections::HashSet::new();
+    for batch in definition_ids.chunks(100) {
+        status_definitions.extend(
+            sqlx::query_scalar!(
+                "SELECT id FROM property_definitions WHERE id = ANY($1) AND is_status",
+                batch,
+            )
+            .fetch_all(pool)
+            .await?,
+        );
+    }
 
     let ids: Vec<_> = options
         .iter()
+        .filter(|option| status_definitions.contains(&option.property_definition_id))
         .map(|option| option.id)
         .collect::<std::collections::BTreeSet<_>>()
         .into_iter()
@@ -121,9 +139,7 @@ pub async fn get_property_option(
 
     let mut option: Option<PropertyOption> = row.map(TryInto::try_into).transpose()?;
     if let Some(option) = option.as_mut() {
-        attach_status_metadata(pool, std::slice::from_mut(option))
-            .boxed()
-            .await?;
+        attach_status_metadata(pool, vec![option]).boxed().await?;
     }
     Ok(option)
 }
@@ -202,12 +218,10 @@ pub async fn get_property_options_batch(
             .push(option);
     }
 
-    if let Some(options) =
-        result.get_mut(&models_properties::shared::task_status::BuiltinTaskStatus::DEFINITION_UUID)
-    {
-        // Erase the enrichment future so deep consumers do not inherit its layout.
-        attach_status_metadata(pool, options).boxed().await?;
-    }
+    // Erase the enrichment future so deep consumers do not inherit its layout.
+    attach_status_metadata(pool, result.values_mut().flatten().collect())
+        .boxed()
+        .await?;
     Ok(result)
 }
 

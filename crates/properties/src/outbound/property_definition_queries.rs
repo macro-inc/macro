@@ -429,16 +429,14 @@ async fn read_property_definitions_with_options(
         (&d.definition.display_name, d.definition.id)
     });
 
-    if let Some(definition) = results.iter_mut().find(|definition| {
-        definition.definition.id
-            == models_properties::shared::task_status::BuiltinTaskStatus::DEFINITION_UUID
-    }) {
-        super::property_option_queries::attach_status_metadata(
-            pool,
-            &mut definition.property_options,
-        )
-        .await?;
-    }
+    super::property_option_queries::attach_status_metadata(
+        pool,
+        results
+            .iter_mut()
+            .flat_map(|definition| definition.property_options.iter_mut())
+            .collect(),
+    )
+    .await?;
     Ok(results)
 }
 

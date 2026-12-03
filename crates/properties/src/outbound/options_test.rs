@@ -167,6 +167,27 @@ async fn status_metadata_is_scoped_to_each_status_definition(
             .iter()
             .all(|option| option.property_definition_id == second)
     );
+    let batch =
+        super::property_option_queries::get_property_options_batch(&pool, &[first, second]).await?;
+    assert!(
+        batch[&first]
+            .iter()
+            .any(|option| option.id == first_option && option.status_metadata.is_some())
+    );
+    assert!(
+        batch[&second]
+            .iter()
+            .any(|option| option.id == second_option && option.status_metadata.is_some())
+    );
+    let definitions = repo
+        .get_property_definitions_with_options(&[first, second])
+        .await?;
+    assert!(definitions.iter().all(|definition| {
+        definition
+            .property_options
+            .iter()
+            .any(|option| option.status_metadata.is_some())
+    }));
     let ordinary = Uuid::parse_str(SCORE_PROPERTY_ID)?;
     let invalid = sqlx::query!(
         "UPDATE property_options SET status_category = 'completed' WHERE property_definition_id = $1",
@@ -236,7 +257,7 @@ async fn status_metadata_reads_batch_large_catalogs_and_preserve_unknown_options
         })
         .collect();
     assert!(
-        super::property_option_queries::attach_status_metadata(&pool, &mut options)
+        super::property_option_queries::attach_status_metadata(&pool, options.iter_mut().collect())
             .await
             .is_ok()
     );
