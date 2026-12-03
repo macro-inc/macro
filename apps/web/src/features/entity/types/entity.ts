@@ -217,6 +217,8 @@ export type AgentSessionEntity = EntityBase & {
   archivedAt?: string | null;
   botId: string;
   harness?: string;
+  /** The model the session runs on, when its runtime names one. */
+  model?: string | null;
   repoUrl?: string | null;
   /** Starting branch selected at creation, not the current working branch. */
   repoBranch?: string | null;

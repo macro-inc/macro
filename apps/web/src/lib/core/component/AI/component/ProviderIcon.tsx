@@ -8,7 +8,7 @@ import KimiIcon from '../assets/kimi.svg';
 import MuseIcon from '../assets/muse.svg';
 import OpenAiIcon from '../assets/openai.svg';
 
-type Provider =
+export type Provider =
   | 'anthropic'
   | 'openai'
   | 'google'
@@ -52,6 +52,13 @@ const icons: Record<
   deepseek: DeepSeekIcon,
   muse: MuseIcon,
 };
+
+/** A provider's logo, drawn in the current text color. */
+export function providerLogo(
+  provider: Provider
+): Component<JSX.SvgSVGAttributes<SVGSVGElement>> {
+  return icons[provider];
+}
 
 /** Unknown/loading providers reserve space instead of showing a misleading logo. */
 export function ProviderIcon(props: {

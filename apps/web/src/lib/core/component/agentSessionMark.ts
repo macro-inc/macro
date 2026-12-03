@@ -1,4 +1,9 @@
 import {
+  modelProvider,
+  type Provider,
+  providerLogo,
+} from '@core/component/AI/component/ProviderIcon';
+import {
   type FirstPartyBotMark,
   firstPartyBotMark,
 } from '@core/component/firstPartyBotMark';
@@ -28,6 +33,19 @@ const MACRO: AgentSessionMark = { Icon: MacroLogo, class: 'text-accent' };
 const GENERIC: AgentSessionMark = { Icon: SparkleIcon, class: 'text-chat' };
 
 /**
+ * A session on Macro's own runtime wears its model's provider: Claude in the
+ * orange Claude Code sessions wear, the others in ink.
+ */
+const BY_PROVIDER: Record<Provider, AgentSessionMark> = {
+  anthropic: CLAUDE,
+  openai: { Icon: providerLogo('openai'), class: 'text-ink' },
+  google: { Icon: providerLogo('google'), class: 'text-ink' },
+  kimi: { Icon: providerLogo('kimi'), class: 'text-ink' },
+  deepseek: { Icon: providerLogo('deepseek'), class: 'text-ink' },
+  muse: { Icon: providerLogo('muse'), class: 'text-ink' },
+};
+
+/**
  * Harness slugs as the service stamps them (`claude-code`, `codex-cloud`,
  * `macro-inmem`) and as the fold's enum spells them (`claude_code`).
  */
@@ -52,12 +70,24 @@ function fromFirstParty(mark: FirstPartyBotMark): AgentSessionMark {
 
 /**
  * The brand mark for the agent running a session: Claude in its orange for
- * Claude Code, Codex, Cursor, or Macro. A static lookup over fields the
- * mention preview already carries, so a chip costs no extra request.
+ * Claude Code, Codex, Cursor, or, for Macro's own runtime, the provider of the
+ * model it runs on (Macro's mark when the model names none). A static lookup
+ * over fields the caller already has, so a chip costs no extra request.
  * First-party Cursor and Codex bots win over the harness, which older rows
  * stamped with the sandboxed-coder default.
  */
 export function agentSessionMark(session?: {
+  harness?: string | null;
+  botId?: string | null;
+  model?: string | null;
+}): AgentSessionMark {
+  const mark = runtimeMark(session);
+  if (mark.Icon !== MacroLogo) return mark;
+  const provider = modelProvider(session?.model);
+  return provider ? BY_PROVIDER[provider] : mark;
+}
+
+function runtimeMark(session?: {
   harness?: string | null;
   botId?: string | null;
 }): AgentSessionMark {
