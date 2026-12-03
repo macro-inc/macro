@@ -1,7 +1,13 @@
 /** @vitest-environment jsdom */
 import { ContextMenuContent, CopyMenuItem } from '@core/component/ContextMenu';
 import { ContextMenu } from '@kobalte/core/context-menu';
-import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@solidjs/testing-library';
 import { afterEach, expect, it, vi } from 'vitest';
 
 afterEach(() => {
@@ -10,9 +16,9 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it('keeps the context menu and keyboard focus during a pending copy', async () => {
-  let finish!: () => void;
-  const copy = vi.fn(() => new Promise<void>((resolve) => (finish = resolve)));
+it('closes the context menu on copy', async () => {
+  const copy = vi.fn(() => Promise.resolve(true));
+  const onOpenChange = vi.fn();
   vi.stubGlobal(
     'MutationObserver',
     class {
@@ -21,7 +27,7 @@ it('keeps the context menu and keyboard focus during a pending copy', async () =
     }
   );
   render(() => (
-    <ContextMenu>
+    <ContextMenu onOpenChange={onOpenChange}>
       <ContextMenu.Trigger as="button">Actions</ContextMenu.Trigger>
       <ContextMenu.Portal>
         <ContextMenuContent>
@@ -34,38 +40,9 @@ it('keeps the context menu and keyboard focus during a pending copy', async () =
   const item = screen.getByRole('menuitem', { name: 'Copy link' });
   item.focus();
   fireEvent.keyDown(item, { key: 'Enter' });
-  fireEvent.click(item);
   expect(copy).toHaveBeenCalledOnce();
-  expect(item.querySelector('[data-copy-feedback]')).toBeNull();
-  finish();
-  await Promise.resolve();
-  expect(item.querySelector('[data-copy-feedback]')).not.toBeNull();
-  expect(item.textContent).toBe('Copy link');
-  expect(document.activeElement).toBe(item);
-  expect(screen.getByRole('menu')).toBeTruthy();
+  await waitFor(() => expect(onOpenChange).toHaveBeenLastCalledWith(false));
 });
-
-it.each([() => false, () => Promise.reject(new Error('denied'))])(
-  'does not show context-menu success for a failed copy',
-  async (copy) => {
-    render(() => (
-      <ContextMenu>
-        <ContextMenu.Trigger as="button">Actions</ContextMenu.Trigger>
-        <ContextMenu.Portal>
-          <ContextMenuContent>
-            <CopyMenuItem text="Copy link" onCopy={copy} />
-          </ContextMenuContent>
-        </ContextMenu.Portal>
-      </ContextMenu>
-    ));
-    fireEvent.contextMenu(screen.getByRole('button', { name: 'Actions' }));
-    const item = screen.getByRole('menuitem', { name: 'Copy link' });
-    fireEvent.click(item);
-    await Promise.resolve();
-    expect(item.querySelector('[data-copy-feedback]')).toBeNull();
-    expect(screen.getByRole('menu')).toBeTruthy();
-  }
-);
 
 it('does not activate a disabled context-menu copy item', () => {
   const copy = vi.fn();

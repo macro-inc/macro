@@ -22,6 +22,7 @@ use uuid::Uuid;
 
 use super::{Capsolver, MAX_RESPONSE_BYTES};
 use crate::anthropic_gateway::brain::BrainCaller;
+use crate::captcha_gateway::agent_exits::NoPool;
 use crate::captcha_gateway::recognitions::{
     ReadAnswer, Recognition, RecognitionAnswer, RecognitionTask, TileGrid,
 };
@@ -248,6 +249,7 @@ async fn a_pending_task_is_polled_every_second() {
     let solver = Arc::new(ClockedSolver::default());
     let solves = Solves::new(
         solver.clone(),
+        Arc::new(NoPool),
         Arc::new(EverySolve),
         Arc::new(NoUsage),
         SolveLimits::default(),
@@ -317,6 +319,7 @@ async fn capsolver_live_contract() {
     let base_url = macro_service_urls::CapsolverApiUrl::new().unwrap();
     let solves = Solves::new(
         Arc::new(Capsolver::new(key, base_url.as_str()).unwrap()),
+        Arc::new(NoPool),
         Arc::new(EverySolve),
         Arc::new(NoUsage),
         SolveLimits::default(),

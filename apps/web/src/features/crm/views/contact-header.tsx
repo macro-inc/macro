@@ -3,13 +3,14 @@ import { InlineTitleEditor } from '@core/component/InlineTitleEditor';
 import { formatDateAndTime, formatRelativeTimestamp } from '@entity';
 import ContactIcon from '@icon/system/regular/address-book.svg';
 import ClockIcon from '@icon/system/regular/clock.svg';
-import { Avatar, Badge, Tooltip } from '@ui';
+import { Avatar, Tooltip } from '@ui';
 import { Show } from 'solid-js';
 import { AddToPipeline } from '../add-to-pipeline';
 import { useCrmContext } from '../context/crm-context';
 import type { CrmContact as CrmContactResponse } from '../core/contact';
 import { ContactCompanyField, ContactEmailField } from './contact-properties';
 import { ContactVisibilityButton } from './contact-visibility-button';
+import { ContactHeadingActions } from './record-actions';
 import { useSetContactNameMutation } from './use-crm';
 
 // Renames overwrite `crm_contacts.name`, which is already team-scoped —
@@ -39,14 +40,21 @@ function TitleEditor(props: { contact: CrmContactResponse }) {
  * Contact overview header laid out like a project: the name, then the
  * contact's facts as pills beneath it.
  */
+/** The profile photo of the Macro user with this address, when there is one. */
+function ContactPhoto(props: { email: string }) {
+  const photo = useCrmContext().createContactPhoto?.(props.email);
+  return (
+    <Show when={photo?.()}>{(url) => <Avatar.Image src={url()} alt="" />}</Show>
+  );
+}
+
 export function ContactHeader(props: {
   contact?: CrmContactResponse;
   onOpenCompany?: (companyId: string) => boolean;
 }) {
   const context = useCrmContext();
   const getInitialsFromName = context.contactInitials;
-  // Default avatar mirrors the channel user avatar: initials on a flat circle.
-  // Contacts have no photo, so initials come from the name or email.
+  // Initials until a profile photo exists for this address.
   const initials = () => {
     const contact = props.contact;
     if (!contact?.name && !contact?.email) return undefined;
@@ -54,9 +62,12 @@ export function ContactHeader(props: {
   };
 
   return (
-    <div>
+    <div class="flex flex-col gap-4">
       <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
         <Avatar size="lg" class="shrink-0">
+          <Show when={props.contact?.email} keyed>
+            {(email) => <ContactPhoto email={email} />}
+          </Show>
           <Show
             when={initials()}
             fallback={
@@ -88,39 +99,38 @@ export function ContactHeader(props: {
             />
           )}
         </Show>
-        <Show when={props.contact}>
-          {(contact) => (
-            <AddToPipeline
-              record={{
-                type: 'contact',
-                id: contact().id,
-                name: contact().name || (contact().email ?? ''),
-                detail: contact().email ?? '',
-              }}
-            />
-          )}
-        </Show>
       </div>
       <Show when={props.contact}>
         {(contact) => (
-          <div
-            class="mt-3 flex flex-wrap items-center gap-2"
-            aria-label="Contact details"
-          >
-            <ContactEmailField contact={contact()} surface="header" />
-            <ContactCompanyField
-              contact={contact()}
-              surface="header"
-              onOpenCompany={props.onOpenCompany}
-            />
+          <>
+            <div
+              class="flex flex-wrap items-center gap-2"
+              aria-label="Contact details"
+            >
+              <ContactEmailField contact={contact()} surface="header" />
+              <ContactCompanyField
+                contact={contact()}
+                surface="header"
+                onOpenCompany={props.onOpenCompany}
+              />
+              <ContactHeadingActions contact={contact()} />
+              <AddToPipeline
+                record={{
+                  type: 'contact',
+                  id: contact().id,
+                  name: contact().name || (contact().email ?? ''),
+                  detail: contact().email ?? '',
+                }}
+              />
+            </div>
             <Tooltip label={formatDateAndTime(contact().lastInteraction)}>
-              <Badge variant="ghost" size="sm">
+              <span class="inline-flex items-center gap-1 self-start text-xs text-ink-muted">
                 <ClockIcon class="size-3" />
                 Last interacted{' '}
                 {formatRelativeTimestamp(contact().lastInteraction)}
-              </Badge>
+              </span>
             </Tooltip>
-          </div>
+          </>
         )}
       </Show>
     </div>

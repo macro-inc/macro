@@ -30,6 +30,7 @@ type ChatWithAgentEntity =
       blockParams?: Record<string, string>;
     }
   | { type: 'project'; id: string; name: string }
+  | { type: 'company' | 'contact'; id: string; name: string }
   | { type: 'chat'; id: string; name: string }
   | { type: 'channel'; id: string; name: string; channelType: ChannelType }
   | { type: 'pr'; id: string; url: string };

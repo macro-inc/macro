@@ -370,7 +370,11 @@ function ConnectEmailButton(props: { onConnectEmail?: () => void }) {
 
 function LegacyEmailPrivacySettings(props: {
   onOptIn?: () => void;
-  onStopped?: (linkId: string | null | undefined) => void;
+  /** Sharing stopped; `returnFocus` is where focus goes after what follows. */
+  onStopped?: (
+    linkId: string | null | undefined,
+    returnFocus: () => HTMLElement | undefined
+  ) => void;
   onConnectEmail?: () => void;
   onOpenThread?: () => void;
   onOpenCompany?: () => void;
@@ -381,6 +385,7 @@ function LegacyEmailPrivacySettings(props: {
   const source = props.source;
   const settings = () =>
     source.query.isSuccess ? source.query.data : undefined;
+  let consentButton: HTMLButtonElement | undefined;
   return (
     <Show
       when={settings()}
@@ -425,6 +430,7 @@ function LegacyEmailPrivacySettings(props: {
                 <ConnectEmailButton onConnectEmail={props.onConnectEmail} />
               </Show>
               <Button
+                ref={consentButton}
                 variant={settings()?.enabled ? 'secondary' : 'primary'}
                 size="sm"
                 disabled={
@@ -445,7 +451,7 @@ function LegacyEmailPrivacySettings(props: {
                       onSuccess: (data) =>
                         data.enabled
                           ? props.onOptIn?.()
-                          : props.onStopped?.(linkId),
+                          : props.onStopped?.(linkId, () => consentButton),
                     }
                   );
                 }}
@@ -473,8 +479,11 @@ function LegacyEmailPrivacySettings(props: {
 
 type PrivacySettingsProps = {
   onOptIn?: () => void;
-  /** Sharing stopped from this mailbox. */
-  onStopped?: (linkId: string | null | undefined) => void;
+  /** Sharing stopped from this mailbox; `returnFocus` is where focus goes after what follows. */
+  onStopped?: (
+    linkId: string | null | undefined,
+    returnFocus: () => HTMLElement | undefined
+  ) => void;
   /** Called before the add-inbox flow opens, so a host dialog can step aside. */
   onConnectEmail?: () => void;
   onOpenThread?: () => void;
@@ -492,6 +501,7 @@ function SelectiveEmailPrivacy(
   const exclusions = useFeatureFlag(enableCrmThreadExclusions);
   const flag = useFeatureFlag(enableCrmSelectiveEmailContribution);
   const [page, setPage] = createSignal<EmailPolicyPage>('overview');
+  let stoppedBack: HTMLButtonElement | undefined;
   const settings = createEmailPolicySettings(
     props.policySource,
     () => !!flag().enabled,
@@ -523,7 +533,7 @@ function SelectiveEmailPrivacy(
       {
         onSuccess: () => {
           setPage('stopped');
-          props.onStopped?.(linkId);
+          props.onStopped?.(linkId, () => stoppedBack);
         },
       }
     );
@@ -715,6 +725,9 @@ function SelectiveEmailPrivacy(
           page={page()}
           go={go}
           stop={stop}
+          stoppedBack={(element) => {
+            stoppedBack = element;
+          }}
         />
       }
     >
@@ -746,8 +759,14 @@ export function CrmEmailPrivacySettings(props: PrivacySettingsProps) {
     removal,
     removalNotices(context.feedback, 'own')
   );
-  const offerRemoval = (linkId: string | null | undefined) => {
-    if (linkId) fireAndForget(prompt.offer(linkId), 'crm');
+  let removalOpener: (() => HTMLElement | undefined) | undefined;
+  const offerRemoval = (
+    linkId: string | null | undefined,
+    returnFocus: () => HTMLElement | undefined
+  ) => {
+    if (!linkId) return;
+    removalOpener = returnFocus;
+    fireAndForget(prompt.offer(linkId), 'crm');
   };
   return (
     <>
@@ -766,6 +785,7 @@ export function CrmEmailPrivacySettings(props: PrivacySettingsProps) {
         unconfirmed={prompt.state.unconfirmed}
         onConfirm={() => fireAndForget(prompt.confirm(), 'crm')}
         onDismiss={prompt.dismiss}
+        returnFocus={() => removalOpener?.()}
       />
       <Switch>
         <Match

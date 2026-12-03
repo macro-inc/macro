@@ -2473,7 +2473,7 @@
       },
       "CrmEmailSharingChangedMetadata": {
         "type": "object",
-        "description": "Metadata for a notice that the recipient's CRM email sharing changed\nbecause of a teammate's action. It names no company, count or\nperson: the recipient may not be able to see them, and their rules show\nwhat changed.",
+        "description": "Metadata for a notice that the recipient's CRM email sharing changed\nbecause of a teammate's action. It names no company or person: the\nrecipient may not be able to see them, and their rules show what changed.",
         "required": ["teamId", "reason"],
         "properties": {
           "reason": {
@@ -2484,6 +2484,18 @@
             "type": "string",
             "format": "uuid",
             "description": "The team whose CRM the rules share mail with."
+          },
+          "trashedCompanies": {
+            "type": ["integer", "null"],
+            "format": "int32",
+            "description": "Companies the admin's removal moved to the Trash, when it stopped\nthe sharing to remove what only the recipient's mailbox added.",
+            "minimum": 0
+          },
+          "trashedContacts": {
+            "type": ["integer", "null"],
+            "format": "int32",
+            "description": "People the admin's removal moved to the Trash, as `trashed_companies`.",
+            "minimum": 0
           }
         }
       },

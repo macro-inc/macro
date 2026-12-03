@@ -122,7 +122,7 @@ export function useCrmContext() {
     downloadCsv: async () => ({ saved: false }),
     openCreateCompany: () => {},
     openCreateContact: () => {},
-    copyPipelineLink: () => {},
+    copyPipelineLink: async () => true,
   };
 }
 export function useCrmWorkspace() {

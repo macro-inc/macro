@@ -1,7 +1,13 @@
 //! [`CaptchaSolver`] over CapSolver's `createTask` / `getTaskResult`
 //! (<https://docs.capsolver.com/en/guide/api-createtask/>). The key travels
 //! in the JSON body as `clientKey`; only the fields the task type documents
-//! are sent, never cookies, a proxy or a user agent.
+//! are sent, never cookies. Only a task through the agent's exit carries a
+//! proxy (the agent's own pool session, as the separate `proxy*` fields of
+//! <https://docs.capsolver.com/en/guide/api-how-to-use-proxy/>) and the
+//! agent's browser user agent as `userAgent`, which the reCAPTCHA task pages
+//! no longer list as an input (the vendor may ignore it).
+//! Those credentials exist only in the request body: never in a span, a log
+//! or a `Debug`.
 
 use std::time::Duration;
 
@@ -11,10 +17,12 @@ use futures::StreamExt;
 use serde::{Deserialize, Serialize};
 use tracing::{Instrument, Span, field::Empty};
 
+use team_agents::domain::browser_network::ProxyScheme;
+
 use super::recognitions::{ReadAnswer, Recognition, RecognitionAnswer, RecognitionTask};
 use super::solves::{
-    CaptchaSolver, CaptchaTask, CaptchaToken, Challenge, Created, Polled, Solution, SolverError,
-    TaskId, VendorErrorKind,
+    AgentExit, CaptchaSolver, CaptchaTask, CaptchaToken, Challenge, Created, Polled, Solution,
+    SolverError, TaskId, VendorErrorKind,
 };
 
 #[cfg(test)]
@@ -404,11 +412,47 @@ struct WireTask<'a> {
     enterprise_payload: Option<EnterprisePayload<'a>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     metadata: Option<TurnstileMetadata<'a>>,
+    #[serde(flatten)]
+    proxy: Option<WireProxy<'a>>,
+}
+
+/// The agent's exit, in CapSolver's separate proxy fields: a username or
+/// password with `:` or `@` in it can't break them as it could the one
+/// `proxy` string.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct WireProxy<'a> {
+    proxy_type: &'static str,
+    proxy_address: &'a str,
+    proxy_port: u16,
+    proxy_login: &'a str,
+    proxy_password: &'a str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    user_agent: Option<&'a str>,
+}
+
+impl<'a> From<&'a AgentExit> for WireProxy<'a> {
+    fn from(exit: &'a AgentExit) -> Self {
+        let upstream = &exit.upstream;
+        Self {
+            proxy_type: match upstream.scheme {
+                ProxyScheme::Http => "http",
+                ProxyScheme::Https => "https",
+                ProxyScheme::Socks5 => "socks5",
+            },
+            proxy_address: upstream.host.as_str(),
+            proxy_port: upstream.port.get(),
+            proxy_login: upstream.username.expose(),
+            proxy_password: upstream.password.expose(),
+            user_agent: exit.user_agent.as_deref(),
+        }
+    }
 }
 
 impl<'a> From<&'a CaptchaTask> for WireTask<'a> {
     fn from(task: &'a CaptchaTask) -> Self {
         let task_type = task.task_type.into();
+        let proxy = task.exit.as_ref().map(WireProxy::from);
         match &task.challenge {
             Challenge::RecaptchaV2 {
                 page_url,
@@ -430,6 +474,7 @@ impl<'a> From<&'a CaptchaTask> for WireTask<'a> {
                         .filter(|_| *enterprise)
                         .map(|s| EnterprisePayload { s }),
                     metadata: None,
+                    proxy,
                 }
             }
             Challenge::RecaptchaV3 {
@@ -446,6 +491,7 @@ impl<'a> From<&'a CaptchaTask> for WireTask<'a> {
                 recaptcha_data_s_value: None,
                 enterprise_payload: None,
                 metadata: None,
+                proxy,
             },
             Challenge::Turnstile {
                 page_url,
@@ -464,6 +510,7 @@ impl<'a> From<&'a CaptchaTask> for WireTask<'a> {
                     action: action.as_deref(),
                     cdata: cdata.as_deref(),
                 }),
+                proxy,
             },
         }
     }
