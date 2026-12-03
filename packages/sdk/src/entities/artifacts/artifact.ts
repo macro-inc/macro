@@ -452,9 +452,10 @@ export class Artifact extends Document {
    * Remix the artifact into a new one you own, private to you, with its
    * current files and declarations: build on it with `publish` instead of
    * writing a page from scratch. Its own database, when it keeps one, comes
-   * over empty, with the same tables and columns; approvals, data and
-   * sharing stay with the original, so its owner approves shared reads and
-   * refreshes again. Named "<name> remix" unless `name` is given.
+   * over empty, with the same tables and columns, and its shared reads of
+   * that database read the copy; approvals, data and sharing stay with the
+   * original, so its owner approves shared reads and refreshes again. Named
+   * "<name> remix" unless `name` is given.
    *
    * @write
    */

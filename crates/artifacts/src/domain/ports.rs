@@ -302,6 +302,19 @@ pub trait ArtifactDatabases: Send + Sync + 'static {
         name: &str,
     ) -> impl Future<Output = Result<uuid::Uuid, ArtifactError>> + Send;
 
+    /// Copy each of `queries` saved against `source` into `copy`, saved by
+    /// `owner`, who must be able to see `copy`. Returns each copied query
+    /// with its copy; a query saved against another database, or gone, is
+    /// left out. The caller has decided the owner may read `source`'s
+    /// queries.
+    fn duplicate_queries(
+        &self,
+        source: uuid::Uuid,
+        copy: uuid::Uuid,
+        owner: &MacroUserIdStr<'static>,
+        queries: Vec<uuid::Uuid>,
+    ) -> impl Future<Output = Result<Vec<(uuid::Uuid, uuid::Uuid)>, ArtifactError>> + Send;
+
     /// Who owns `database_id`, or `None` when it does not exist.
     fn owner_of(
         &self,

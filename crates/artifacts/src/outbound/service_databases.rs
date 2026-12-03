@@ -5,7 +5,10 @@ use std::sync::Arc;
 
 use bot_id::BotId;
 use databases::domain::duplicate::{DatabaseDuplicateService, DuplicateContents};
-use databases::domain::models::{AppliedOps, CreateDatabase, DatabaseError, OpBatch, Viewer};
+use databases::domain::models::{
+    AppliedOps, CreateDatabase, DatabaseError, DatabaseId, OpBatch, QueryId, SavedQueryError,
+    Viewer,
+};
 use databases::domain::ports::{DatabaseMetadataReads, DatabaseRowWrites, DatabasesService};
 use entity_access::domain::models::{EntityAccessReceipt, EntityType, RequiredPermission};
 use macro_user_id::user_id::MacroUserIdStr;
@@ -71,6 +74,35 @@ where
             )
             .await?;
         Ok(copy.id.into_uuid())
+    }
+
+    async fn duplicate_queries(
+        &self,
+        source: uuid::Uuid,
+        copy: uuid::Uuid,
+        owner: &MacroUserIdStr<'static>,
+        queries: Vec<uuid::Uuid>,
+    ) -> Result<Vec<(uuid::Uuid, uuid::Uuid)>, ArtifactError> {
+        let copied = self
+            .0
+            .duplicate_queries(
+                internal_receipt::<ViewAccessLevel>(source),
+                DatabaseId::from_uuid(copy),
+                owner.clone(),
+                queries.into_iter().map(QueryId::from_uuid).collect(),
+            )
+            .await
+            .map_err(|error| match error {
+                // The owner cannot see the copy made for them a moment ago.
+                SavedQueryError::NotFound => ArtifactError::Internal(anyhow::anyhow!(
+                    "a remix's database was not its owner's"
+                )),
+                error => ArtifactError::Internal(anyhow::Error::new(error)),
+            })?;
+        Ok(copied
+            .into_iter()
+            .map(|(query, duplicate)| (query.into_uuid(), duplicate.into_uuid()))
+            .collect())
     }
 
     async fn owner_of(&self, database_id: uuid::Uuid) -> Result<Option<String>, ArtifactError> {

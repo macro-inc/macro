@@ -1030,3 +1030,95 @@ async fn a_copy_an_agent_makes_is_announced_as_the_agents_creation() {
         })
     );
 }
+
+fn query(sql: &str) -> QueryDefinition {
+    QueryDefinition::V1 { query: sql.into() }
+}
+
+#[tokio::test]
+async fn a_copy_takes_the_queries_its_caller_names_that_were_saved_against_its_source() {
+    let seeded = seeded().await;
+    let svc = &seeded.service;
+    let guests = svc
+        .save_query(
+            viewer(OWNER),
+            Some(seeded.database_id),
+            query("SELECT COUNT(*) AS guests FROM \"Guests\""),
+        )
+        .await
+        .unwrap();
+    let unscoped = svc
+        .save_query(viewer(OWNER), None, query("SELECT 1"))
+        .await
+        .unwrap();
+    let copy = svc
+        .duplicate_database(
+            view_receipt(seeded.database_id, VIEWER),
+            user(VIEWER),
+            None,
+            None,
+            DuplicateContents::Structure,
+        )
+        .await
+        .unwrap();
+
+    let copied = svc
+        .duplicate_queries(
+            view_receipt(seeded.database_id, VIEWER),
+            copy.id,
+            user(VIEWER),
+            vec![guests.id, unscoped.id, QueryId::new()],
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(copied.len(), 1, "only the query saved against the source");
+    let (original, duplicate) = copied[0];
+    assert_eq!(original, guests.id);
+    let duplicate = svc.get_query(viewer(VIEWER), duplicate).await.unwrap();
+    assert_eq!(duplicate.database_id, Some(copy.id));
+    assert_eq!(duplicate.created_by.as_deref(), Some(VIEWER));
+    assert_eq!(duplicate.definition, guests.definition);
+    assert_eq!(
+        svc.get_query(viewer(OWNER), guests.id).await.unwrap(),
+        guests,
+        "the source's query stays as it was"
+    );
+}
+
+#[tokio::test]
+async fn queries_are_not_copied_into_a_database_their_new_creator_cannot_see() {
+    let seeded = seeded().await;
+    let svc = &seeded.service;
+    let guests = svc
+        .save_query(
+            viewer(OWNER),
+            Some(seeded.database_id),
+            query("SELECT COUNT(*) AS guests FROM \"Guests\""),
+        )
+        .await
+        .unwrap();
+    let copy = svc
+        .duplicate_database(
+            view_receipt(seeded.database_id, VIEWER),
+            user(VIEWER),
+            None,
+            None,
+            DuplicateContents::Structure,
+        )
+        .await
+        .unwrap();
+
+    let refused = svc
+        .duplicate_queries(
+            view_receipt(seeded.database_id, VIEWER),
+            copy.id,
+            user(STRANGER),
+            vec![guests.id],
+        )
+        .await
+        .unwrap_err();
+
+    assert!(matches!(refused, SavedQueryError::NotFound), "{refused:?}");
+    assert_eq!(seeded.world.lock().unwrap().queries, vec![guests]);
+}
