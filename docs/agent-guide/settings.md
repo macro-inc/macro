@@ -656,8 +656,7 @@ built-in integration is a result that highlights its Integrations row. Try
 `singature`, `email digest`, `calendar color`, `granola`, or `cursor`. Arrow Down from search
 focuses the first result; Tab moves through controls normally. Escape in the
 search field clears the query. Clearing search restores the grouped navigation. Keyboard shortcuts are listed
-by category with the action on the left and keys on the right; expand **Keyboard
-preview** for the visual key map.
+by category with the action on the left and keys on the right.
 Appearance starts with visual **System**, **Light**, and **Dark** mode choices.
 The previews use the saved themes; System follows the device and exposes both
 per-mode theme selectors. Light or Dark shows its own theme selector. Each selector
