@@ -208,8 +208,7 @@ Macro applies the temporary pause per entity and keeps the entity visible.
 
 ### Calls
 
-`/app/settings/calls`, in the Blocks group after Calendar, behind the
-`enable-call-recording-settings` flag (on in dev). **Record calls** (on by
+`/app/settings/calls`, in the Blocks group after Calendar. **Record calls** (on by
 default) and **Ask people to agree before they’re recorded** (off by default)
 apply to calls the person owns: channel calls they start and meetings they
 organize. The consent switch is disabled, and reads off, while recording is

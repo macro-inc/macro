@@ -10,7 +10,7 @@ import type { CallRecordingSettings } from '@service-call/client';
 import { SettingsPage } from '../settings/primitives';
 import { RecordingSettings } from './components/recording-settings';
 
-/** Settings › Calls, behind `enable-call-recording-settings`. */
+/** Settings › Calls. */
 export function CallSettings() {
   const userId = useUserId();
   const settings = useCallRecordingSettingsQuery(userId);

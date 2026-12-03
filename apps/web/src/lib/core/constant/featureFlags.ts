@@ -168,16 +168,6 @@ export const enableComposerAutoMode = defineFlag({
   default: onInDev,
 });
 
-/**
- * Settings → Calls: whether calls a person owns are recorded, and whether
- * people who join are told. Off leaves every call recorded with no notice.
- */
-export const enableCallRecordingSettings = defineFlag({
-  key: 'enable-call-recording-settings',
-  env: 'ENABLE_CALL_RECORDING_SETTINGS',
-  default: DEV_MODE_ENV || LOCAL_ONLY || undefined,
-});
-
 /** Shows the Reviews shortcut in Tasks; copied Reviews links remain accessible. */
 export const enableTasksReviews = defineFlag({
   key: 'enable-tasks-reviews',

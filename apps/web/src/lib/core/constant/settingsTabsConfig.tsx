@@ -1,4 +1,3 @@
-import { useFeatureFlag } from '@app/lib/analytics/posthog';
 import { t } from '@app/lib/i18n';
 import settingsNavMessages from '@app/lib/i18n/locales/en/settings-nav';
 import BellIcon from '@icon/system/regular/bell-simple.svg';
@@ -33,11 +32,7 @@ import { isMobile } from '../mobile/isMobile';
 import { isNativeMobilePlatform } from '../mobile/isNativeMobilePlatform';
 import { isTouchDevice } from '../mobile/isTouchDevice';
 import { getPlatform, isPlatform } from '../util/platform';
-import {
-  DEV_MODE_ENV,
-  ENABLE_EMAIL,
-  enableCallRecordingSettings,
-} from './featureFlags';
+import { DEV_MODE_ENV, ENABLE_EMAIL } from './featureFlags';
 import { PERMISSION_IDS } from './permissions';
 import type { SettingsTab } from './SettingsState';
 
@@ -426,7 +421,6 @@ export const settingsSlugToTab = (
  */
 export const useSettingsTabAvailable = () => {
   const hasAdminPanel = useHasPermission(PERMISSION_IDS.WRITE_ADMIN_PANEL);
-  const callRecordingSettings = useFeatureFlag(enableCallRecordingSettings);
 
   return (tab: SettingsTab): boolean => {
     switch (tab) {
@@ -439,9 +433,8 @@ export const useSettingsTabAvailable = () => {
       case 'Email':
         return ENABLE_EMAIL;
       case 'Calendar':
-        return true;
       case 'Calls':
-        return callRecordingSettings().enabled;
+        return true;
       // Issuing and copying a key is desk work, and the mobile sheet has no
       // good place for a one-time secret.
       case 'API Keys':
