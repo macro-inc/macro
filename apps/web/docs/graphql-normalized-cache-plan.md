@@ -2541,11 +2541,20 @@ hydrate or a network query write in steps (`prepareHydrate` or
 `commitHydrate` or `commitWrite`) and answers the read-only requests that
 arrived between them, the ones its queue would rank ahead of the write;
 nothing that writes runs between them, and neither does a read of an
-operation the write is about. The passes and the stage compute the write
-while they only read, so a read waits for one step and the commit that blocks
-reads is short. Nothing before the commit writes: a crash, a close or a
-latched reset between steps leaves storage as it was, and the commit writes
-whole when anything changed since the stage.
+operation the write is about, nor a read that ranks below a queued request
+that writes (a local change queued meanwhile still shows in every read after
+it). The reads between two steps run for at most 50 ms, and none runs once
+the WAL owes its 2 s flush, so a stream of reads can't hold the commit or
+the flush back. The passes and the stage compute the write while they only
+read, so a read waits for one step and the commit that blocks reads is
+short. The response itself is written only by the commit; the one write
+before it is the first pass finishing a pending Mail attachment backfill
+for a first page filtered by attachments, which the worker would otherwise
+write as idle work and which holds on its own. A crash, a close or a latched
+reset between steps leaves the cache without the response, and the commit
+writes whole when anything changed since the stage. A write that resets the
+cache for another account forgets the previous account's salvaged queue at
+its commit, not before.
 
 The worker queue ranks, from first to last: local changes (enqueue, claim,
 commit, rollback, `invalidate`, `delete-records`), typed searches and their
