@@ -1014,8 +1014,11 @@ pub(in crate::domain::service) fn report<'a>(
         } else if row.kind == kinds.deal {
             report.deals += 1;
         }
-        // A teammate's copy counts from the plan on, not once it is linked.
-        if row.status != ImportStatus::Discarded && meta.plan.already_imported.is_some() {
+        // A teammate's copy counts from the plan on, not once it is linked;
+        // one whose own write then failed is that review's failure.
+        let failed = row.status == ImportStatus::Staged && row.last_error.is_some();
+        if row.status != ImportStatus::Discarded && !failed && meta.plan.already_imported.is_some()
+        {
             report.already_imported += 1;
         }
         for &loss in &meta.losses {

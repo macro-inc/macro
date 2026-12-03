@@ -108,7 +108,7 @@ async fn a_parked_member_is_not_linked_to_a_company_hidden_from_them(pool: PgPoo
     );
 
     // Planned again, the member's own write reads the copy as the member.
-    import(
+    let report = import(
         &pool,
         portal("hubspot-parked@example.com"),
         crm.clone(),
@@ -121,9 +121,20 @@ async fn a_parked_member_is_not_linked_to_a_company_hidden_from_them(pool: PgPoo
     let row = repo.get(&owner, replanned).await.unwrap().unwrap();
     assert_eq!(row.status, ImportStatus::Staged, "{row:?}");
     assert_eq!(row.entity_id, None);
-    assert_eq!(
-        row.last_error.as_deref(),
-        Some(ImportError::CrmRecordUnavailable.to_string().as_str())
+    let unavailable = ImportError::CrmRecordUnavailable.to_string();
+    assert_eq!(row.last_error.as_deref(), Some(unavailable.as_str()));
+    // The review reports the refusal as a failure, not as a copy already in
+    // Macro, though the plan found the teammate's copy.
+    assert_eq!(report.already_in_macro, 0, "{report:?}");
+    assert_eq!(report.hubspot.as_ref().unwrap().already_imported, 0);
+    assert!(report.failure_count >= 1, "{report:?}");
+    assert!(
+        report
+            .failures
+            .iter()
+            .any(|failure| failure.reason.as_deref() == Some(unavailable.as_str())),
+        "{:?}",
+        report.failures
     );
 }
 
