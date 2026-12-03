@@ -8,6 +8,8 @@
  */
 
 import {
+  type RequestKind,
+  type Route,
   type RouteContext,
   refreshPath,
   refusedEntity,
@@ -292,6 +294,26 @@ export function createBridge(deps: BridgeDeps) {
     );
   };
 
+  /**
+   * The request's kind and the body to send: a workspace read the host holds
+   * to the own database (`ownWorkspaceRead`) goes as an own read, with the
+   * host's body; any other keeps the page's body, which a GET or HEAD has none of.
+   */
+  const hostRead = (
+    route: Extract<Route, { ok: true }>,
+    method: string,
+    pageBody: unknown
+  ): { kind: RequestKind; body: ArrayBuffer | undefined } => {
+    const held =
+      route.kind === 'workspace'
+        ? deps.ownWorkspaceRead?.(method, route.path, pageBody)
+        : undefined;
+    if (held) return { kind: 'own', body: held };
+    const sendsBody =
+      pageBody instanceof ArrayBuffer && method !== 'GET' && method !== 'HEAD';
+    return { kind: route.kind, body: sendsBody ? pageBody : undefined };
+  };
+
   const request = async (
     message: PageRequestMessage,
     gesture: boolean,
@@ -318,22 +340,11 @@ export function createBridge(deps: BridgeDeps) {
     if (!deps.admit(route.write)) {
       return refuseRequest(observe, id, 'rate_limited', route.kind);
     }
-    const ownBody =
-      route.kind === 'workspace'
-        ? deps.ownWorkspaceRead?.(method, route.path, message.body)
-        : undefined;
-    const kind = ownBody ? 'own' : route.kind;
+    const { kind, body } = hostRead(route, method, message.body);
     if (kind === 'workspace' && !(await deps.consent())) {
       return refuseRequest(observe, id, 'consent_required', kind);
     }
 
-    const body =
-      ownBody ??
-      (message.body instanceof ArrayBuffer &&
-      method !== 'GET' &&
-      method !== 'HEAD'
-        ? message.body
-        : undefined);
     let response: Response;
     try {
       // A visitor's shared read goes to the visitor route with their token.
