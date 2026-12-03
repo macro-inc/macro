@@ -1258,6 +1258,30 @@ fn organizers_joined_by_or_are_any_of_them_and_repeated_must_each_hold() {
 }
 
 #[test]
+fn me_or_a_person_by_name_is_everything_me_finds_and_their_events() {
+    let named = own_organizers(&["viewer@example.com"]).with_people(vec![(
+        "ana".to_string(),
+        vec!["macro|ana@example.com".to_string()],
+    )]);
+
+    let (mut filters, read, _) = apply("type:calendar from:me OR from:ana");
+    apply_names(&read, &named, &mut filters, TagFilter::default(), VIEWER);
+
+    assert_eq!(
+        filters.calendar_event_filters.organizers,
+        ["viewer@example.com", "ana@example.com"]
+    );
+    assert_eq!(
+        own_organizer_calendars(&read, &named, &filters),
+        OrganizerCalendars {
+            calendars: vec![TEAM_CALENDAR.to_string()],
+            creators: vec!["viewer@example.com".to_string()],
+        },
+        "what the caller made on their group calendars still counts beside Ana"
+    );
+}
+
+#[test]
 fn an_organizer_the_request_leaves_out_matches_no_event() {
     let mut filters = every_kind();
     filters.calendar_event_filters.organizers = vec!["bo@example.com".to_string()];

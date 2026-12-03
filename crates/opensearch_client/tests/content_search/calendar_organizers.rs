@@ -3,7 +3,8 @@
 //! which Google names as the organizer of every event made on it. A
 //! colleague's event on that calendar, an event the caller made on a calendar
 //! not named, and an event a colleague organizes stay out, with or without a
-//! word beside the organizer.
+//! word beside the organizer. A colleague's address joined by `OR` adds the
+//! events they organize to the caller's.
 
 use std::collections::BTreeSet;
 
@@ -98,18 +99,39 @@ const EVENTS: [Event; 7] = [
 ];
 
 struct Case {
+    /// The organizer addresses: the caller's own, and anyone `OR` joins to them.
+    organizers: &'static [&'static str],
     terms: &'static [&'static str],
     expected: &'static [u128],
 }
 
-const CASES: [Case; 2] = [
+const CASES: [Case; 4] = [
     Case {
+        organizers: &[VIEWER_ADDRESS],
         terms: &[],
         expected: &[OWN_ADDRESS, MADE_ON_TEAM_CALENDAR, OWN_ADDRESS_OTHER_TITLE],
     },
     Case {
+        organizers: &[VIEWER_ADDRESS],
         terms: &["quarterly"],
         expected: &[OWN_ADDRESS, MADE_ON_TEAM_CALENDAR],
+    },
+    // `from:me OR from:<colleague>`: everything `from:me` finds, and what the
+    // colleague organizes.
+    Case {
+        organizers: &[VIEWER_ADDRESS, COLLEAGUE_ADDRESS],
+        terms: &[],
+        expected: &[
+            OWN_ADDRESS,
+            MADE_ON_TEAM_CALENDAR,
+            COLLEAGUE_ORGANIZES,
+            OWN_ADDRESS_OTHER_TITLE,
+        ],
+    },
+    Case {
+        organizers: &[VIEWER_ADDRESS, COLLEAGUE_ADDRESS],
+        terms: &["quarterly"],
+        expected: &[OWN_ADDRESS, MADE_ON_TEAM_CALENDAR, COLLEAGUE_ORGANIZES],
     },
 ];
 
@@ -168,7 +190,11 @@ async fn seed_and_search(
                 search_indices: [OpenSearchEntityType::CalendarEvents].into_iter().collect(),
                 calendar_event_search_args: UnifiedCalendarEventSearchArgs {
                     terms: case.terms.iter().map(|term| term.to_string()).collect(),
-                    organizer_emails: vec![VIEWER_ADDRESS.to_string()],
+                    organizer_emails: case
+                        .organizers
+                        .iter()
+                        .map(|organizer| organizer.to_string())
+                        .collect(),
                     organizer_calendars: OrganizerCalendars {
                         calendars: vec![TEAM_CALENDAR.to_string()],
                         creators: vec![VIEWER_ADDRESS.to_string()],
@@ -189,7 +215,8 @@ async fn seed_and_search(
         let expected: BTreeSet<Uuid> = case.expected.iter().map(|n| event(*n)).collect();
         if found != expected || hits.len() != found.len() {
             failures.push(format!(
-                "terms {:?}: expected {expected:?}, found {:?}",
+                "organizers {:?}, terms {:?}: expected {expected:?}, found {:?}",
+                case.organizers,
                 case.terms,
                 hits.iter()
                     .map(|hit| (hit.entity_type.clone(), hit.entity_id))
