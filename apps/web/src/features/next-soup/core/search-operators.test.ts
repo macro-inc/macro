@@ -12,6 +12,7 @@ import {
   type SearchOperatorScope,
   type SearchOperatorType,
   searchBindingsIn,
+  searchedWords,
   searchOperatorIndexes,
   searchOperatorPersonNames,
   searchOperatorSpans,
@@ -200,6 +201,19 @@ describe('splitSearchTerms', () => {
     expect(
       splitSearchTerms('tag:"team offsite"  in:#“q3 launch” notes')
     ).toEqual(['tag:team offsite', 'in:#q3 launch', 'notes']);
+  });
+});
+
+describe('searchedWords', () => {
+  it.each([
+    ['type:email -from:pat@example.com OR -from:me workers', ['workers']],
+    ['type:email from:ana or from:me workers', ['workers']],
+    ['is:unread in:inbox -label:travel workers', ['workers']],
+    ['jsmith OR pat', ['jsmith', 'pat']],
+    ['workers & pages - notes', ['workers', 'pages', 'notes']],
+    ['workers -draft "and pages"', ['workers', 'and pages']],
+  ])('reads %s as looking for %j', (query, words) => {
+    expect(searchedWords(query)).toEqual(words);
   });
 });
 

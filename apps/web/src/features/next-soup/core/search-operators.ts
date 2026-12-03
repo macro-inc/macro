@@ -1214,21 +1214,17 @@ const leavesOut = (term: string) =>
 
 /**
  * The words and phrases `text`, a query as the search service is sent it,
- * looks for: its operators, Mail's among them, an `OR` beside one, and the
- * words a minus leaves out are not.
+ * looks for, to mark in a result: not its operators, Mail's among them, nor
+ * the words a minus leaves out, nor what the service drops for having no
+ * letter or digit. `OR` is never one: beside operators it joins them, and
+ * between words its two letters would be marked inside other words.
  */
 export function searchedWords(text: string): string[] {
-  const terms = readSearchOperators(splitSearchTerms(text)).terms;
-  const isOperator = (term: string | undefined) =>
-    term !== undefined && readsAsEmailSearchOperator(term);
-  return terms.filter(
-    (term, index) =>
-      !isOperator(term) &&
-      !leavesOut(term) &&
-      !(
-        isOr(term) &&
-        (isOperator(terms[index - 1]) || isOperator(terms[index + 1]))
-      )
+  const split = splitSearchTerms(text);
+  const terms = split.some(hasWord) ? split.filter(hasWord) : split;
+  return readSearchOperators(terms).terms.filter(
+    (term) =>
+      !isOr(term) && !leavesOut(term) && !readsAsEmailSearchOperator(term)
   );
 }
 
