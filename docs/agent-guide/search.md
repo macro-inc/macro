@@ -367,7 +367,8 @@ window and resets its virtual focus/scroll instead of retaining the directory.
 CRM aliases resolve against personal contacts for only their current window;
 late resolution must preserve the row's UI identity. Sender/speaker/creator facets
 search local contact windows while open and retain selected labels independently.
-Assignee facets keep their team/agent roster, including selected outsiders.
+Assignee facets keep their team/agent roster, the outsiders you assigned on
+this device, and selected outsiders.
 Verify off-page selection and Only on desktop and phone. A short/empty window
 may still offer Next; it is not proof that the directory is exhausted.
 Returning to a previously paged query or exclusion policy restarts at its first
@@ -485,7 +486,8 @@ For Search intent, extraction selects a search type before extracting only that
 type's supported filters. Task status/priority/assignee/creator filters and channel
 In/From filters use the same controls and resolution as desktop Command K.
 The task Assignee facet reuses selected-first ordering when opening the picker,
-with you, Unassigned and team members before available agents, and the
+with you, Unassigned, team members and the outsiders you assigned before
+available agents, and the
 **Search assignees...** placeholder.
 Rows stay in place while selecting or deselecting. Existing selected outsiders
 remain removable, but contact discovery is not available.
