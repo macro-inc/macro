@@ -32,7 +32,12 @@ thread knows it by the ids of this device's sends (`sentIds`), so mail the
 reader sent from another client or address folds nothing. A reply box open at
 the bottom stays on the message it answers, keeping its focus and text, and the
 new message gets its own Reply buttons. The messages that were unread when the
-thread opened stay expanded and keep the hidden run open. To check on a local stack, open a long
+thread opened stay expanded and keep the hidden run open.
+
+Marking an unread thread read also brings back its messages' read flags
+(`markEmailThreadSeen` with `unread`), read from the primary after the write,
+so a thread read on an earlier visit opens folded instead of expanding its
+cached copies of mail that was unread then. To check on a local stack, open a long
 thread, scroll into its newest message, and deliver a reply into it through the
 Gmail or Outlook emulator (`POST /_emulator/mailboxes/{email}/messages` with
 `in_reply_to`): the new card appears below and nothing above it moves. Deliver
