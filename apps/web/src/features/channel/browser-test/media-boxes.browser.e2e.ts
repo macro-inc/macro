@@ -116,6 +116,8 @@ for (const width of [1300, 390]) {
       }
       const single = await size(page, 'unsized-image');
       const gallery = await size(page, 'unsized-gallery');
+      expect(single.boxes).toHaveLength(1);
+      expect(gallery.boxes).toHaveLength(2);
 
       await files.release('banner-1600x400.png');
       await files.release('poster-400x1200.png');
@@ -142,6 +144,9 @@ for (const width of [1300, 390]) {
       const unsized = await size(page, 'unsized-video');
       const sized = await size(page, 'sized-video');
       const thin = await size(page, 'thin-video');
+      for (const each of [unsized, sized, thin]) {
+        expect(each.boxes).toHaveLength(1);
+      }
 
       await files.release('clip-640x360.webm');
       await files.release('clip-480x360.webm');
@@ -198,6 +203,7 @@ for (const width of [1300, 390]) {
         .poll(() => height(page, 'mentioned-image'), { timeout: 30_000 })
         .toBeGreaterThan(0);
       const before = await size(page, 'mentioned-image');
+      expect(before.boxes).toHaveLength(1);
 
       await page.evaluate(() =>
         (window as { releasePreviews?: () => void }).releasePreviews?.()
