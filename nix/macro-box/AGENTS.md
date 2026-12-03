@@ -249,9 +249,16 @@ image with systemd as PID 1 (for the dev-only DockerFleet).
 - `start-agent run` reads `MACRO_REPO_URL` (HTTP(S), no credentials),
   `MACRO_REPO_TOKEN`, `MACRO_AGENT_USER_ID` (`macro|email`) and
   `MACRO_AGENT_NAME` from the credential file (missing or invalid: exit 78),
-  clones into a staging sibling on first start, points `origin` at the
-  current URL, sets git's identity and the exact-repo credential helper
-  (`git-credential-agent <credential file>`, never the token), links the
+  clones into a staging sibling on first start, rewrites the checkout's
+  `.git/config` every boot from what git needs (format and extensions,
+  `origin` at the current URL, git's identity, the exact-repo credential
+  helper `git-credential-agent <credential file>`, never the token, and a
+  clone-shaped upstream per branch; a `.git/commondir` is removed), since a
+  capability script could write it and git outside the sandbox runs what it
+  names; reads no global git config (`GIT_CONFIG_GLOBAL=/dev/null`: the home
+  is the agent's to write); passes the runtime `AGENT_GIT_REMOTE_URL` and
+  `AGENT_GIT_CREDENTIAL_HELPER`, which its git pins on the command line
+  (`gitCommand` in the teammate package); links the
   image's `node_modules` (a `bun.lock` that differs from the image's is
   adopted and committed, unless the agent changed `package.json` from the
   template's first commit; then the boot fails: new packages need a new
