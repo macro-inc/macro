@@ -9,7 +9,12 @@ import {
   scheduler,
 } from '@macro-inc/muppet/utilities/schedules';
 import { spanRing } from '@macro-inc/muppet/utilities/telemetry';
-import { budgeted, fileLedger, recordSpend } from '../../../agent/budget.ts';
+import {
+  budgeted,
+  fileCreditsTold,
+  fileLedger,
+  recordSpend,
+} from '../../../agent/budget.ts';
 import { roles } from '../../../agent/roles.ts';
 import { passthrough, type Trace } from '../../../agent/trace.ts';
 import { config as makeConfig } from '../../../context/config.ts';
@@ -354,6 +359,12 @@ test('a wake refused for the budget tells the owner once, and commits nothing', 
     caps: { perDayUsd: 1 },
     clock,
     timeZone: 'UTC',
+    credits: fileCreditsTold({ disk, join, directory: '/budget' }),
+    owner: {
+      tell: async () => ({ outcome: 'sent' }),
+      log: async () => undefined,
+      trace: passthrough,
+    },
   });
   const refusals = await Promise.all(
     [0, 1].map(async () => {

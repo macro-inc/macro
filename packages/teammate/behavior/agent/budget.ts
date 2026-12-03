@@ -8,11 +8,18 @@
  * a day can end over its cap by at most what the runs in flight spend, each
  * held to the per-run cap. A run that times out reports no cost and is not in
  * the ledger.
+ *
+ * A wake can also end because its payer is out of AI credits: the brain
+ * gateway refuses its model calls (`out_of_ai_credits`, `billing.ts`). That
+ * is a pause too: the owner hears it in their DM once a day, and a person
+ * whose message woke the agent hears the paused line (`paused.ts`).
  */
 import type { Agent, Woke } from '@macro-inc/muppet/core/agent';
 import { type Clock, isoText } from '@macro-inc/muppet/utilities/time';
 import { z } from 'zod';
 import { type Disk, jsonLine, parseLines } from '../context/disk.ts';
+import { outOfCredits } from './billing.ts';
+import type { Trace } from './trace.ts';
 
 export type Caps = {
   /** No run spends more than this, whatever its profile allows. */
@@ -92,8 +99,8 @@ export const fileLedger = ({
   },
 });
 
-/** The directory, in the run bucket, the ledger is kept in. */
-const budgetOwner = 'budget';
+/** The directory, in the run bucket, the ledger and every `told` file are kept in. */
+export const budgetOwner = 'budget';
 
 /** The agent's one ledger, in its run bucket: what the budget holds wakes to, and what others read. */
 export const agentLedger = ({
@@ -180,10 +187,67 @@ export const budgetRefused = (error: string): boolean =>
 export const budgetNotice = (error: string): string | undefined =>
   error.startsWith(noticePrefix) ? error.slice(noticePrefix.length) : undefined;
 
+/** How the agent tells its owner it is paused. */
+export type OwnerLine = {
+  /** Say something in the owner's DM, waiting a bounded time; never throws. */
+  readonly tell: (text: string) => Promise<Sending>;
+  /** Where a failure to send a line is logged. */
+  readonly log: (entry: object) => Promise<void>;
+  /** Spans: each pause records whether the owner was told, never the line. */
+  readonly trace: Trace;
+};
+
+/** How sending a line went: sent, failed, or out of time (the context bounds the wait). */
+export type Sending =
+  | { readonly outcome: 'sent' }
+  | { readonly outcome: 'failed'; readonly error: string }
+  | { readonly outcome: 'timed_out' };
+
+/** The last owner's day they were told the payer is out of AI credits. */
+export type CreditsTold = {
+  readonly read: () => Promise<string | undefined>;
+  readonly write: (day: Temporal.PlainDate) => Promise<void>;
+};
+
+const creditsToldFile = 'told-credits';
+
+/** `CreditsTold` as a file in `directory` (the budget's `run` bucket), beside the daily cap's `told`. */
+export const fileCreditsTold = ({
+  disk,
+  join,
+  directory,
+}: {
+  readonly disk: Pick<Disk, 'read' | 'write'>;
+  readonly join: (...parts: readonly string[]) => string;
+  readonly directory: string;
+}): CreditsTold => ({
+  read: async () =>
+    (await disk.read(join(directory, creditsToldFile)))?.trim() || undefined,
+  write: (day) =>
+    disk.write(join(directory, creditsToldFile), `${day.toString()}\n`),
+});
+
+/** The owner's line, once a day, when the payer is out of AI credits: the Billing tab's own words. */
+export const outOfCreditsLine =
+  "I'm out of AI credits, so I've stopped. Add credits or turn on automatic reload in Settings, under Usage.";
+
+/**
+ * How a wake that ended out of AI credits fails: this prefix, then the
+ * provider's error as the wake gave it, so logs and spans keep what the
+ * gateway said. Not a budget refusal: the wake ran.
+ */
+const creditsPrefix = 'out of AI credits: ';
+
+/** Whether a wake's error is `budgeted` ending it for being out of AI credits (not the daily cap). */
+export const creditsRefused = (error: string): boolean =>
+  error.startsWith(creditsPrefix);
+
 /**
  * The agent, held to the daily cap. A wake on a day that has spent the cap
  * isn't started: it fails, so the runtime fires `hooks.failed`, and only the
- * first such failure of the day carries a `budgetNotice`.
+ * first such failure of the day carries a `budgetNotice`. A wake that ends
+ * with its payer out of AI credits fails with `creditsRefused`'s prefix,
+ * and the owner hears it once a day.
  */
 export const budgeted = ({
   agent,
@@ -191,12 +255,16 @@ export const budgeted = ({
   caps,
   clock,
   timeZone,
+  credits,
+  owner,
 }: {
   readonly agent: Agent;
   readonly ledger: Ledger;
   readonly caps: Pick<Caps, 'perDayUsd'>;
   readonly clock: Pick<Clock, 'now'>;
   readonly timeZone: string;
+  readonly credits: CreditsTold;
+  readonly owner: OwnerLine;
 }): Agent => {
   // One check at a time, so two wakes refused together don't both tell the owner.
   let checking: Promise<unknown> = Promise.resolve();
@@ -210,11 +278,35 @@ export const budgeted = ({
     await ledger.told.write(day);
     return { kind: 'failed', error: `${noticePrefix}${why}` };
   };
+  /** A wake that ended out of AI credits: the owner told once a day. */
+  const outOfCreditsPause = (error: string): Promise<Woke> =>
+    owner.trace('agent.credits.out', async (span) => {
+      const day = dayAt(clock.now(), timeZone);
+      if ((await credits.read()) === day.toString())
+        span.set('agent.credits.told', 'already');
+      else {
+        const sent = await owner.tell(outOfCreditsLine);
+        span.set('agent.credits.told', sent.outcome);
+        // A line that timed out may still arrive: kept as told, so it is
+        // never said twice. One that failed is tried on the next such wake.
+        if (sent.outcome !== 'failed') await credits.write(day);
+        if (sent.outcome !== 'sent')
+          await owner.log({ credits_line: 'out', ...sent });
+      }
+      return { kind: 'failed', error: `${creditsPrefix}${error}` };
+    });
   return {
     wake: async (wake) => {
       const decided = checking.then(refusal);
       checking = decided.catch(() => undefined);
-      return (await decided) ?? agent.wake(wake);
+      const refused = await decided;
+      if (refused !== undefined) return refused;
+      const woke = await agent.wake(wake);
+      if (woke.kind !== 'failed' || !outOfCredits(woke.error)) return woke;
+      // In line with the checks, so two wakes out at once tell the owner once.
+      const paused = checking.then(() => outOfCreditsPause(woke.error));
+      checking = paused.catch(() => undefined);
+      return paused;
     },
   };
 };

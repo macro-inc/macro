@@ -141,10 +141,17 @@ const steerJobOf = (job: Digest): Job => ({
       }),
 });
 
-/** How a run's wake ended, for the job. */
-export const wokeAs = (woke: Woke): 'done' | 'failed' | 'timed_out' => {
+/**
+ * How a run's wake ended, for the job. `credits`: its payer ran out of AI
+ * credits, which the owner is told of (`budget.ts`), so the run fails with
+ * no fallback line of its own.
+ */
+export type RunWoke = 'done' | 'failed' | 'timed_out' | 'credits';
+
+export const wokeAs = (woke: Woke): RunWoke => {
   const { outcome, category } = wakeOutcome(woke);
   if (outcome === 'done') return 'done';
+  if (category === 'credits') return 'credits';
   return category === 'timed_out' ? 'timed_out' : 'failed';
 };
 
@@ -214,12 +221,14 @@ const close = async (
 const lineFor = (
   digest: Digest,
   outcome: ReturnType<typeof endingOf>,
-  ending: Parameters<typeof fallbackText>[1]
+  woke: RunWoke
 ): string | undefined => {
   const final = finalOf(digest);
   if (final?.delivery.status === 'failed') return final.text;
+  // Out of credits, the owner hears it from the agent; no generic line here.
+  if (woke === 'credits') return undefined;
   return needsFallback(digest, outcome)
-    ? fallbackText(digest.label, ending)
+    ? fallbackText(digest.label, woke)
     : undefined;
 };
 
@@ -233,14 +242,14 @@ const lineFor = (
 export const settle = async (
   context: Runner,
   jobId: string,
-  woke: 'done' | 'failed' | 'timed_out'
+  woke: RunWoke
 ): Promise<Digest | undefined> => {
   const { clock, schedules, boot } = context;
   await schedules.remove(quietName(jobId));
   return close(context, jobId, (digest) => {
     if (digest.status !== 'running' || digest.run?.bootId !== boot.bootId)
       return undefined;
-    const outcome = endingOf(digest, woke);
+    const outcome = endingOf(digest, woke === 'credits' ? 'failed' : woke);
     const say = lineFor(digest, outcome, woke);
     return {
       next: ended(digest, outcome, clock.now()),

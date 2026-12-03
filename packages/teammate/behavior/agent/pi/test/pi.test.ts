@@ -26,6 +26,7 @@ import { emptyRuntime, piSessions } from '../../../context/pi.ts';
 import { sessionFiles } from '../../../context/sessions.ts';
 import { startToolHost } from '../../../context/tool-host/index.ts';
 import { wakeHeader } from '../../../context/wake-header.ts';
+import { outOfCredits } from '../../billing.ts';
 import { showImage } from '../../content.ts';
 import type { Guard } from '../../guard.ts';
 import { passthrough, type Trace } from '../../trace.ts';
@@ -901,6 +902,20 @@ test("a provider error fails the wake, and its prompt leaves the session's conte
     .filter((entry) => entry.type === 'context_edit');
   expect(edits).toHaveLength(2);
   expect(edits.every((entry) => entry.replacement === null)).toBe(true);
+});
+
+test("a model call refused for credits ends the Pi wake with the gateway's code, which the budget reads", async () => {
+  const { agent, faux } = await rig({ maxTurns: 1 });
+  faux.setResponses([
+    fauxAssistantMessage('', {
+      stopReason: 'error',
+      errorMessage:
+        '403 {"type":"error","error":{"type":"permission_error","message":"out_of_ai_credits: Add credits to keep going."}}',
+    }),
+  ]);
+  const woke = await agent.wake(wake());
+  if (woke.kind !== 'failed') throw new Error('expected a failed wake');
+  expect(outOfCredits(woke.error)).toBe(true);
 });
 
 const entries = (file: string) =>
