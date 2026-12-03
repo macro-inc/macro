@@ -659,7 +659,9 @@ where
         };
         // Anything still claimed (a cancel, or a failure part way) goes back
         // to staged so it can be imported later.
-        // Rows waiting on a teammate's copy stay, and link once it is written.
+        // Rows waiting on a teammate's copy stay: a Notion or tracker waiter
+        // links once the copy is written, a CRM waiter is released to staged
+        // to be planned again.
         for item in &set.pending {
             if let Ok(Some(row)) = self.repo.get(user, item.import_id).await
                 && row.status == ImportStatus::Importing
