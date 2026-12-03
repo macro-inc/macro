@@ -712,7 +712,12 @@ A calendar's color, picked from the Calendar sidebar's dot over the real
 calendar list, occurrence and color queries, has a backend-free regression: it
 saves for the account, recolors the calendar's events on the grid, holds after
 a fresh load, resets to the provider's color, and leaves showing and hiding to
-the row's checkbox and name. The same suite opens the picker from a row halfway
+the row's checkbox and name. It checks each event's rendered fill and text, not
+only its color variable: a color picked for a calendar or, in Settings →
+Calendar (`?surface=settings`, beside the same week), for its account fills
+events exactly, with white text where it contrasts more, while a provider's
+color keeps the stylesheet's evened-out fill; `?view=month` shows the month, for
+an event drawn in two weeks. The same suite opens the picker from a row halfway
 down a 900px and a 640px window, in the sidebar and in Settings → Calendar's
 list (`?surface=settings`, the real `ConnectedCalendars`; `?top=<px>` moves
 the list down), and from the keyboard, and checks the whole picker stays in the
