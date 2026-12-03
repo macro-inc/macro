@@ -2,27 +2,22 @@ import { expect, type Page, test } from '@playwright/test';
 
 const fixture = '/src/features/drive-view/browser-test/list-enter.html';
 
-// A cold Vite cache reloads the fixture once it has bundled its dependencies:
-// load it to completion first, so no test runs across that reload.
-test.beforeAll(async ({ browser }) => {
-  const page = await browser.newPage();
-  await page.goto(fixture);
-  const grid = page.getByRole('grid', { name: 'Drive files' });
-  await expect(grid).toBeVisible({ timeout: 60000 });
-  await page.waitForLoadState('networkidle');
-  await page.reload();
-  await expect(grid).toBeVisible();
-  await page.close();
+let pageErrors: string[] = [];
+
+test.afterEach(() => {
+  expect(pageErrors).toEqual([]);
 });
 
 async function open(page: Page) {
-  const pageErrors: string[] = [];
+  pageErrors = [];
   page.on('pageerror', (error) => pageErrors.push(error.message));
   await page.goto(fixture, { waitUntil: 'networkidle' });
-  if (pageErrors.length) throw new Error(pageErrors.join('\n'));
 
   const grid = page.getByRole('grid', { name: 'Drive files' });
-  await expect(grid).toHaveAttribute('aria-activedescendant', 'Budget 2026');
+  // The first load of a fresh Vite server transforms the app's modules.
+  await expect(grid).toHaveAttribute('aria-activedescendant', 'Budget 2026', {
+    timeout: 45000,
+  });
   return {
     grid,
     opened: page.getByTestId('opened'),
@@ -117,7 +112,31 @@ test('Enter on Search Drive opens its field', async ({ page }) => {
   await expect(opened).toBeEmpty();
 });
 
-test('Enter on the tutorial plays it, and on its Dismiss dismisses it', async ({
+test('Shift+Enter leaves a tab to itself, and opens a new split from a row', async ({
+  page,
+}) => {
+  const { opened, location } = await open(page);
+
+  await page.getByRole('button', { name: 'Recent' }).focus();
+  await page.keyboard.press('Shift+Enter');
+  await expect(location).toHaveText('tab:recent');
+  await expect(opened).toBeEmpty();
+
+  await page.getByRole('checkbox').first().click();
+  await page.keyboard.press('Shift+Enter');
+  await expect(opened).toHaveText('Budget 2026 in a new split');
+});
+
+test('Enter on Try again, inside the grid, retries', async ({ page }) => {
+  const { opened } = await open(page);
+
+  await page.getByRole('button', { name: 'Try again' }).focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('retries')).toHaveText('1');
+  await expect(opened).toBeEmpty();
+});
+
+test('Enter on the tutorial row, inside the grid, plays it, and on its Dismiss dismisses it', async ({
   page,
 }) => {
   const { opened, tutorial } = await open(page);

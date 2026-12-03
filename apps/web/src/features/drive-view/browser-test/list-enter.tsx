@@ -21,7 +21,7 @@ import {
   useHotKeyRoot,
   useHotkeyDOMScope,
 } from '@core/hotkey/hotkeys';
-import { Dropdown } from '@ui';
+import { Button, Dropdown } from '@ui';
 import { createSignal, For, type ParentProps } from 'solid-js';
 import { render } from 'solid-js/web';
 import { DriveNavigation } from '../components/drive-navigation';
@@ -58,9 +58,10 @@ function PlainLocationMenu(props: ParentProps<{ location: DriveLocation }>) {
 
 /**
  * Drive's pane over the real hotkey engine and list controller: its tabs and
- * folder tree, a tutorial, the list header's Filter, Sort, New and Search,
- * and the file grid with Drive's keyboard rules. The outputs record what the
- * keys did.
+ * folder tree, the list header's Filter, Sort, New and Search, and the file
+ * grid with Drive's keyboard rules. As in Drive, the grid also holds a retry
+ * notice and the tutorial row above the file rows. The outputs record what
+ * the keys did.
  */
 function Fixture() {
   useHotKeyRoot();
@@ -73,14 +74,20 @@ function Fixture() {
   const [opened, setOpened] = createSignal('');
   const [checked, setChecked] = createSignal<string[]>([]);
   const [tutorial, setTutorial] = createSignal('');
+  const [retries, setRetries] = createSignal(0);
   const [types, setTypes] = createSignal<string[]>([]);
   const [sort, setSort] = createSignal<DriveSort>('updated_at');
   const [search, setSearch] = createSignal('');
 
-  const list = createListController({
+  const list = createListController<{ id: string }, { newSplit: boolean }>({
     items: () => FILES.map((id) => ({ id })),
     getKey: (item) => item.id,
-    onActivate: (activation) => setOpened(activation.key),
+    onActivate: (activation) =>
+      setOpened(
+        activation.metadata?.newSplit
+          ? `${activation.key} in a new split`
+          : activation.key
+      ),
   });
   list.focus.set(FILES[0]);
   const keyboard = driveListKeyboard(grid);
@@ -89,7 +96,10 @@ function Fixture() {
     scopeId,
     scrollHandle: () => undefined,
     navigation: { onNavigate: keyboard.followHighlight },
-    activation: { shouldHandleKeyEvent: keyboard.shouldHandleKeyEvent },
+    activation: {
+      shouldHandleKeyEvent: keyboard.shouldHandleKeyEvent,
+      createMetadata: (intent) => ({ newSplit: intent === 'alternate' }),
+    },
   });
 
   const panel = {
@@ -172,21 +182,30 @@ function Fixture() {
                 registerFocus={() => {}}
               />
             </div>
-            <TutorialRowView
-              title="Learn how to use Macro Drive"
-              snippet="Find every file"
-              length="1:15"
-              onOpen={() => setTutorial('playing')}
-              onDismiss={() => setTutorial('dismissed')}
-            />
             <div
               ref={setGrid}
               role="grid"
               aria-label="Drive files"
               aria-activedescendant={list.focus.key()}
               tabIndex={0}
-              class="outline-none"
+              class="flex flex-col gap-2 outline-none"
             >
+              <div role="alert" class="flex items-center gap-2 text-xs">
+                Databases couldn’t be loaded.
+                <Button
+                  variant="secondary"
+                  onClick={() => setRetries((count) => count + 1)}
+                >
+                  Try again
+                </Button>
+              </div>
+              <TutorialRowView
+                title="Learn how to use Macro Drive"
+                snippet="Find every file"
+                length="1:15"
+                onOpen={() => setTutorial('playing')}
+                onDismiss={() => setTutorial('dismissed')}
+              />
               <For each={FILES}>
                 {(name) => (
                   <div
@@ -221,6 +240,8 @@ function Fixture() {
               <dd data-testid="checked">{checked().join(',')}</dd>
               <dt>Tutorial</dt>
               <dd data-testid="tutorial">{tutorial()}</dd>
+              <dt>Retries</dt>
+              <dd data-testid="retries">{retries()}</dd>
             </dl>
           </main>
         </div>

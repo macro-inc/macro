@@ -279,11 +279,12 @@ list/board switches:
 `bunx playwright test --config src/features/reviews-view/browser-test/playwright.config.ts`.
 
 Drive's list Enter beside the pane's controls (the real tabs, folder tree,
-tutorial row, row checkbox, Filter, Sort, New and Search over the hotkey engine,
-list controller and `driveListKeyboard`) has a backend-free regression: Enter on
-a control does what a click does, Enter on a checkbox a click left focused
-still opens the file, and Down after clicking a tab moves into the list so
-Enter opens the file it lands on:
+row checkbox, Filter, Sort, New and Search, and the tutorial row and a Try again
+inside the grid, over the hotkey engine, list controller and
+`driveListKeyboard`) has a backend-free regression: Enter and Shift+Enter on a
+control do what a click does, on a checkbox a click left focused they still
+open the file, and Down after clicking a tab moves into the list so Enter opens
+the file it lands on:
 `bunx playwright test --config src/features/drive-view/browser-test/playwright.config.ts`.
 
 The universal input's search (operators written into **Search for**, an

@@ -346,11 +346,11 @@ update in mounted ancestor breadcrumbs without rewriting history. Cmd/Ctrl-click
 row toggles selection; Shift-clicking a checkbox selects a range, and Shift+Enter
 opens the focused row in a new split.
 Enter and Shift+Enter open the focused row unless a button or link outside the
-file grid has focus (`driveListKeyboard`): Enter on a tab, a folder, **Filter**,
-**Sort**, **New**, **Search Drive** or a tutorial does what a click does, while a
-row's checkbox a click left focused still leaves Enter to the list. Moving with
-the arrows or j/k brings the keyboard into the list, so Enter then opens the file
-the highlight landed on. Cmd/Ctrl-clicking a row's folder link or
+file rows has focus (`driveListKeyboard`): Enter on a tab, a folder, **Filter**,
+**Sort**, **New**, **Search Drive**, a tutorial (the row above the files
+included) or **Try again** does what a click does, while a row's checkbox a click
+left focused still leaves Enter to the list. Moving with the arrows or j/k brings
+the keyboard into the list, so Enter then opens the file the highlight landed on. Cmd/Ctrl-clicking a row's folder link or
 search hit opens a new tab. Short filtered pages load more results automatically;
 a failed page shows a retry action instead of silently stopping. On touch, tabs
 switch from the sidebar sheet; on narrow desktop layouts the header keeps a plain
