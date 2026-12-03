@@ -160,6 +160,11 @@ export const Digest = z.object({
   run: Run.optional(),
   /** Open while the job waits on a person. */
   blocker: Blocker.optional(),
+  /**
+   * The blocker the latest answer resumed the job from: a run that finds the
+   * message wasn't about it can wait on it again (`stillWaiting`).
+   */
+  answeredBlocker: Blocker.optional(),
   /** When its run was refused for AI credits: only while paused. */
   pausedAt: z.string().optional(),
   /**
@@ -472,8 +477,8 @@ export const endingOf = (
 
 /**
  * Whether an answer came in after the open blocker was posted (while the run
- * was still ending). A blocker the run said again word for word waits on its
- * first post, from before the run: the answer that started the run isn't one.
+ * was still ending). A blocker the run said still stands waits on its post
+ * from before the run: the answer that started the run isn't one.
  */
 export const answeredSinceBlocker = (digest: Digest): boolean => {
   const blocker = digest.blocker;
@@ -483,7 +488,7 @@ export const answeredSinceBlocker = (digest: Digest): boolean => {
     ({ at: when }) =>
       Temporal.Instant.compare(at(when), at(blocker.at)) >= 0 &&
       (started === undefined ||
-        Temporal.Instant.compare(at(when), at(started)) >= 0)
+        Temporal.Instant.compare(at(when), at(started)) > 0)
   );
 };
 
@@ -571,11 +576,52 @@ export const resumed = (
   now: Temporal.Instant
 ): Digest => {
   expect(digest, 'blocked');
-  const { blocker: _, ...rest } = digest;
+  const { blocker, answeredBlocker: _, ...rest } = digest;
   return {
     ...rest,
     status: 'queued',
+    ...(blocker === undefined ? {} : { answeredBlocker: blocker }),
     answers: [...digest.answers, { messageId, at: iso(now) }],
+    updatedAt: iso(now),
+  };
+};
+
+/**
+ * Whether the run may say the blocker the job was resumed from still stands:
+ * there is one, and the run has reported nothing since the answer.
+ */
+export const mayStandAgain = (digest: Digest): boolean => {
+  const since = digest.answers.at(-1)?.at;
+  if (digest.answeredBlocker === undefined || since === undefined) return false;
+  return !digest.reports.some(
+    ({ at: when }) => Temporal.Instant.compare(at(when), at(since)) > 0
+  );
+};
+
+/**
+ * The run says the blocker the job was resumed from still stands: it is put
+ * on record unsaid, in its own words, and the job waits on its post again.
+ */
+export const standsAgain = (
+  digest: Digest,
+  reportedAt: string,
+  now: Temporal.Instant
+): Digest => {
+  const blocker = digest.answeredBlocker;
+  if (blocker === undefined) return digest;
+  const { answeredBlocker: _, ...rest } = digest;
+  return {
+    ...rest,
+    reports: [
+      ...digest.reports,
+      {
+        kind: 'blocker',
+        text: blocker.text,
+        at: reportedAt,
+        delivery: { status: 'coalesced' },
+      },
+    ],
+    blocker,
     updatedAt: iso(now),
   };
 };

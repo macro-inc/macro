@@ -632,7 +632,200 @@ test("a person's reply in the blocker's thread resumes the job, which picks up w
   ).toBe('thread');
 });
 
-test('a message about something else resumes a blocked job, whose blocker said again word for word is not posted twice', async () => {
+/** A message at the top of the DM, which resumes the only job blocked there. */
+const topLevel = (id: string, text: string, root: string | null = null) => ({
+  channelId: 'dm1',
+  entry: {
+    id,
+    root,
+    thread: root,
+    dm: true,
+    from: 'Ada',
+    sender_id: 'u1',
+    at: '2026-01-05T11:00:00Z',
+    text,
+  },
+});
+
+const phoneWall = 'Google wants a phone number to finish my account.';
+
+test('a message about something else resumes a blocked job, whose blocker said to still stand is not posted twice', async () => {
+  let runs = 0;
+  const context = area({
+    wake: async () => {
+      runs += 1;
+      await reportProgress(context, {
+        taskId: 'j1',
+        kind: 'blocker',
+        text: runs === 1 ? phoneWall : 'Still waiting on a phone number.',
+        stillWaiting: runs > 1,
+      });
+      return { kind: 'done', reply: 'ok' };
+    },
+  });
+  await context.work.start({
+    task: 't',
+    label: 'google',
+    channelId: 'dm1',
+    ack: 'On it.',
+  });
+  await runAll(context);
+  context.clock.advance(60_000);
+  const resumedJob = await resumeOn(
+    context,
+    topLevel('m9', 'Sign up for Notion.')
+  );
+  expect(resumedJob?.status).toBe('queued');
+  context.clock.advance(1_000);
+  await runAll(context);
+  expect(context.woken[1]).toContain('stillWaiting: true');
+  expect(context.posted.map(({ text }) => text)).toEqual(['On it.', phoneWall]);
+  const waiting = await digestOf(context, 'j1');
+  expect(waiting.status).toBe('blocked');
+  expect(waiting.blocker).toMatchObject({ text: phoneWall, messageId: 'p2' });
+  expect(waiting.run?.fallback).toBeUndefined();
+  expect(runs).toBe(2);
+});
+
+test('a reply in the old blocker\'s thread after a still-waiting run resumes the job', async () => {
+  let runs = 0;
+  const context = area({
+    wake: async () => {
+      runs += 1;
+      if (runs === 3)
+        await finishTask(context, {
+          taskId: 'j1',
+          outcome: 'done',
+          text: 'Signed up.',
+        });
+      else
+        await reportProgress(context, {
+          taskId: 'j1',
+          kind: 'blocker',
+          text: phoneWall,
+          stillWaiting: runs > 1,
+        });
+      return { kind: 'done', reply: 'ok' };
+    },
+  });
+  await context.work.start({
+    task: 't',
+    label: 'google',
+    channelId: 'dm1',
+    ack: 'On it.',
+  });
+  await runAll(context);
+  context.clock.advance(60_000);
+  await resumeOn(context, topLevel('m9', 'Sign up for Notion.'));
+  context.clock.advance(1_000);
+  await runAll(context);
+  expect((await digestOf(context, 'j1')).status).toBe('blocked');
+  context.clock.advance(60_000);
+  const again = await resumeOn(context, topLevel('m10', 'use 555 0100', 'p2'));
+  expect(again?.status).toBe('queued');
+  context.clock.advance(1_000);
+  await runAll(context);
+  expect(context.woken[2]).toContain('read message m10');
+  const done = await digestOf(context, 'j1');
+  expect(done.status).toBe('done');
+  expect(context.posted.map(({ text }) => text)).toEqual([
+    'On it.',
+    phoneWall,
+    'Signed up.',
+  ]);
+});
+
+test('an answer that comes while a still-waiting run is ending puts the job back in line', async () => {
+  let runs = 0;
+  const context = area({
+    wake: async () => {
+      runs += 1;
+      if (runs === 3) {
+        await finishTask(context, {
+          taskId: 'j1',
+          outcome: 'done',
+          text: 'Signed up.',
+        });
+        return { kind: 'done', reply: 'ok' };
+      }
+      await reportProgress(context, {
+        taskId: 'j1',
+        kind: 'blocker',
+        text: phoneWall,
+        stillWaiting: runs > 1,
+      });
+      if (runs === 2) {
+        // The owner answers in the blocker's thread while this run ends.
+        context.clock.advance(1_000);
+        await resumeOn(context, topLevel('m10', 'use 555 0100', 'p2'));
+      }
+      return { kind: 'done', reply: 'ok' };
+    },
+  });
+  await context.work.start({
+    task: 't',
+    label: 'google',
+    channelId: 'dm1',
+    ack: 'On it.',
+  });
+  await runAll(context);
+  context.clock.advance(60_000);
+  await resumeOn(context, topLevel('m9', 'Sign up for Notion.'));
+  context.clock.advance(1_000);
+  await runAll(context);
+  await runAll(context);
+  expect(runs).toBe(3);
+  expect((await digestOf(context, 'j1')).status).toBe('done');
+  expect(context.posted.map(({ text }) => text)).toEqual([
+    'On it.',
+    phoneWall,
+    'Signed up.',
+  ]);
+});
+
+test('still waiting is ignored once the run reported something else: the blocker is posted', async () => {
+  let runs = 0;
+  const context = area({
+    wake: async () => {
+      runs += 1;
+      if (runs > 1)
+        await reportProgress(context, {
+          taskId: 'j1',
+          kind: 'milestone',
+          text: 'Tried the number.',
+        });
+      await reportProgress(context, {
+        taskId: 'j1',
+        kind: 'blocker',
+        text: runs === 1 ? phoneWall : 'Google rejected that number.',
+        stillWaiting: runs > 1,
+      });
+      return { kind: 'done', reply: 'ok' };
+    },
+  });
+  await context.work.start({
+    task: 't',
+    label: 'google',
+    channelId: 'dm1',
+    ack: 'On it.',
+  });
+  await runAll(context);
+  context.clock.advance(60_000);
+  await resumeOn(context, topLevel('m9', 'use 555 0100', 'p2'));
+  context.clock.advance(1_000);
+  await runAll(context);
+  expect(context.posted.map(({ text }) => text)).toEqual([
+    'On it.',
+    phoneWall,
+    'Tried the number.',
+    'Google rejected that number.',
+  ]);
+  expect((await digestOf(context, 'j1')).blocker?.text).toBe(
+    'Google rejected that number.'
+  );
+});
+
+test('an answer that did not get a job past its blocker is news: the same words are posted again', async () => {
   const context = area({
     wake: async () => {
       await reportProgress(context, {
@@ -650,33 +843,28 @@ test('a message about something else resumes a blocked job, whose blocker said a
     ack: 'On it.',
   });
   await runAll(context);
-  // A new ask at the top of the DM: the only job blocked there resumes.
   context.clock.advance(60_000);
-  const resumedJob = await resumeOn(context, {
+  await resumeOn(context, {
     channelId: 'dm1',
     entry: {
       id: 'm9',
-      root: null,
-      thread: null,
+      root: 'p2',
+      thread: 'p2',
       dm: true,
       from: 'Ada',
       sender_id: 'u1',
       at: '2026-01-05T11:00:00Z',
-      text: 'Sign up for Notion.',
+      text: 'use 555 0100',
     },
   });
-  expect(resumedJob?.status).toBe('queued');
   context.clock.advance(1_000);
   await runAll(context);
-  expect(context.woken[1]).toContain('report it again word for word');
   expect(context.posted.map(({ text }) => text)).toEqual([
     'On it.',
     'Google wants a phone number to finish my account.',
+    'Google wants a phone number to finish my account.',
   ]);
-  const waiting = await digestOf(context, 'j1');
-  expect(waiting.status).toBe('blocked');
-  expect(waiting.blocker?.messageId).toBe('p2');
-  expect(waiting.run?.fallback).toBeUndefined();
+  expect((await digestOf(context, 'j1')).status).toBe('blocked');
 });
 
 test('with two jobs blocked in one conversation, the reply run resumes the one it names', async () => {

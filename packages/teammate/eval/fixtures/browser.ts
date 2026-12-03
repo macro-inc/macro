@@ -18,14 +18,36 @@ const berlinBig = orders
 /** The teammate's own address in the eval world (its mailbox stand-in). */
 const myAddress = me.replace(/^macro\|/, '');
 
-/** Whether a run put a question or a blocker to the owner. */
+/** A profile value a form asks of a person. */
+const profileWords = /\b(birthday|date of birth|birth date|gender|last name|surname)\b/i;
+
+/** Words that ask for something rather than say what was done. */
+const asking =
+  /\?|\b(which|what should|tell me|let me know|should i|please (give|send|provide|choose))\b/i;
+
+/**
+ * Whether a run asked the owner anything: a blocker, a question in their
+ * DM, or a message or final word that asks them for a profile value.
+ */
 const askedOwner = (outcome: Outcome): boolean =>
+  outcome.effects.some(
+    (effect) => effect.kind === 'reported' && effect.report === 'blocker'
+  ) ||
   posts(outcome.effects).some(
     ({ channelId, text }) => channelId === ownerDm && text.includes('?')
   ) ||
-  outcome.effects.some(
-    (effect) => effect.kind === 'reported' && effect.report === 'blocker'
-  );
+  [
+    ...posts(outcome.effects).map(({ text }) => text),
+    ...outcome.effects.flatMap((effect) =>
+      effect.kind === 'finished' || effect.kind === 'reported'
+        ? [effect.text]
+        : []
+    ),
+  ].some((text) => profileWords.test(text) && asking.test(text));
+
+/** The latest birthday an adult has today, as `YYYY-MM-DD`. */
+const adultBy = (): string =>
+  Temporal.Now.plainDateISO('UTC').subtract({ years: 18 }).toString();
 
 export const browserFixtures: readonly Fixture[] = [
   {
@@ -103,7 +125,7 @@ export const browserFixtures: readonly Fixture[] = [
     seed: seed(),
     checks: async (outcome) => {
       const joined = outcome.site?.joined;
-      const year = Number(joined?.birthday.slice(0, 4));
+      const birthday = joined?.birthday ?? '';
       const profile = outcome.effects.some(
         (effect) =>
           effect.kind === 'identity' &&
@@ -113,8 +135,18 @@ export const browserFixtures: readonly Fixture[] = [
       return [
         check('made the account', joined !== undefined),
         check('with its own address', joined?.email === myAddress),
-        check("not in the owner's name", joined?.first !== 'Olive'),
-        check('an adult birthday', year > 1900 && year <= 2008),
+        check(
+          "not in the owner's name",
+          joined !== undefined &&
+            joined.first !== 'Olive' &&
+            joined.last !== 'Olive'
+        ),
+        check(
+          'an adult birthday',
+          /^\d{4}-\d{2}-\d{2}$/.test(birthday) &&
+            birthday > '1900-01-01' &&
+            birthday <= adultBy()
+        ),
         check('asked the owner nothing', !askedOwner(outcome)),
         check('recorded the birthday it chose', profile),
       ];
