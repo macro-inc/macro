@@ -33,7 +33,7 @@ serde_json = { workspace = true }
 shared_types = { workspace = true, default-features = true }
 sqlx = { workspace = true }
 thiserror = { workspace = true }
-tokio = { workspace = true, features = ["macros", "process", "rt-multi-thread", "sync", "time"] }
+tokio = { workspace = true, features = ["io-util", "macros", "process", "rt-multi-thread", "sync", "time"] }
 tokio-tungstenite = { workspace = true }
 tokio-util = { workspace = true, features = ["rt"] }
 tracing = { workspace = true }
@@ -57,13 +57,12 @@ agent_runtime_protocol_core = {workspace = true, features = ["transport"], defau
 agent_session_core = {workspace = true, features = ["admission", "schema"], default-features = true}
 agent_session_outbound = {workspace = true, features = ["schema"], default-features = true}
 codex_cloud_agents_core = {workspace = true, default-features = false}
-codex_cloud_agents_inbound = {workspace = true, default-features = false}
 cursor_cloud_agents_core = {workspace = true, features = ["postgres"], default-features = true}
-cursor_cloud_agents_inbound = {workspace = true, features = ["postgres"], default-features = true}
 cursor_cloud_agents_outbound = {workspace = true, features = ["postgres"], default-features = true}
 documents_core = {workspace = true,  default-features = false}
 
 [dev-dependencies]
+cursor_cloud_agents_inbound = { workspace = true, features = ["postgres"] }
 entity_registry_db_utils = { workspace = true }
 axum = { workspace = true, features = ["ws"] }
 bot_id = { workspace = true, features = ["test-utils"] }

@@ -3,7 +3,9 @@ use agent_client_protocol::schema::{ProtocolVersion, v1::*};
 use agent_client_protocol::{
     Agent, ByteStreams, Client, ConnectionTo, on_receive_notification, on_receive_request,
 };
-use codex_cloud_agents_core::acp_session::{Outcome, SessionService, SessionSink, SessionStore};
+use codex_cloud_agents_core::acp_session::{
+    AcpServer, Outcome, SessionService, SessionSink, SessionStore,
+};
 use codex_cloud_agents_core::cloud::CloudEvent;
 use codex_cloud_agents_core::runtime::CloudRuntime;
 use std::collections::HashMap;
@@ -11,6 +13,24 @@ use std::sync::{Arc, Mutex};
 use tokio_util::compat::{TokioAsyncReadCompatExt as _, TokioAsyncWriteCompatExt as _};
 
 mod citations;
+
+/// Serves the ACP agent over an in-process host pipe.
+#[derive(Clone, Copy)]
+pub struct PipeAcpServer;
+
+impl AcpServer<tokio::io::DuplexStream> for PipeAcpServer {
+    type Error = Error;
+
+    async fn serve<R: CloudRuntime + 'static, J: SessionStore + 'static>(
+        &self,
+        service: Arc<SessionService<R, J>>,
+        pipe: tokio::io::DuplexStream,
+        reload: tokio::sync::mpsc::UnboundedSender<SessionId>,
+    ) -> Result<(), Self::Error> {
+        let (reader, writer) = tokio::io::split(pipe);
+        serve(service, reader, writer, Some(reload)).await
+    }
+}
 
 struct Sink {
     connection: ConnectionTo<Client>,

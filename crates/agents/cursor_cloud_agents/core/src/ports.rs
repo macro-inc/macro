@@ -15,8 +15,11 @@ use crate::model::{
     RunListing,
 };
 use crate::prompt_image::CursorPromptImage;
+use crate::service::CursorSessionService;
 use agent_client_protocol::schema::v1::{SessionId, SessionUpdate};
 use futures::Stream;
+use std::sync::Arc;
+use tokio::sync::mpsc::UnboundedSender;
 
 /// Create and control Cursor cloud agents.
 pub trait CursorAgents: Sync {
@@ -312,6 +315,43 @@ pub trait RunStream: Sync {
             StreamConnectError,
         >,
     > + Send;
+}
+
+/// Serves a hosted Cursor conversation over a connection supplied by its host.
+pub trait AcpServer<Pipe>: Send + Sync + 'static {
+    /// Delivers updates to the connection served by this adapter.
+    type Notifier: SessionNotifier + Clone + Send + Sync + 'static;
+    /// The transport failure surfaced to the host when serving ends.
+    type Error: std::fmt::Display + Send;
+
+    /// Prepare the notifier that the same connection will bind when served.
+    fn notifier(
+        &self,
+        reload: UnboundedSender<SessionId>,
+        pull_requests: Option<Arc<dyn PullRequestReporter>>,
+        working_branches: Option<Arc<dyn WorkingBranchReporter>>,
+    ) -> Self::Notifier;
+
+    /// Serve the conversation until the connection closes, binding its notifier.
+    fn serve<Cursor, Chooser, Store>(
+        &self,
+        service: Arc<CursorSessionService<Cursor, Self::Notifier, Chooser, Store>>,
+        notifier: Self::Notifier,
+        pipe: Pipe,
+    ) -> impl Future<Output = Result<(), Self::Error>> + Send
+    where
+        Cursor: CursorAgents + CursorArtifacts + RunStream + Send + Sync + 'static,
+        Chooser: RepositoryChooser + 'static,
+        Store: ArtifactStore + 'static;
+}
+
+/// Host operation receiving PRs independently of ACP presentation.
+pub trait PullRequestReporter: Send + Sync {
+    /// Persist a PR reported by this provider.
+    fn set_pull_request<'a>(
+        &'a self,
+        url: &'a str,
+    ) -> std::pin::Pin<Box<dyn Future<Output = Result<(), rootcause::Report>> + Send + 'a>>;
 }
 
 /// Host operation receiving repository facts independently of ACP presentation.

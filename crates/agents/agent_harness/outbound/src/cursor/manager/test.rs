@@ -11,6 +11,7 @@ use {agent_session_core::model::AgentSession, agent_session_core::model::CreateA
 use bot_id::BotId;
 use cursor_api_key::cipher::CursorApiKey;
 use cursor_cloud_agents_core::ports::NoArtifactStore;
+use cursor_cloud_agents_inbound::acp::{AcpNotifier, PipeAcpServer};
 use macro_user_id::user_id::MacroUserIdStr;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
@@ -553,7 +554,7 @@ impl ReachableRepositories for OneRepository {
 fn manager(
     base_url: String,
     sessions: StubSessions,
-) -> CursorContainerManager<StubSessions, StubKeys, OneRepository, NoArtifactStore> {
+) -> CursorContainerManager<StubSessions, StubKeys, OneRepository, NoArtifactStore, PipeAcpServer> {
     manager_with_keys(base_url, sessions, StubKeys::connected())
 }
 
@@ -561,14 +562,95 @@ fn manager_with_keys<Keys: CursorApiKeys>(
     base_url: String,
     sessions: StubSessions,
     keys: Keys,
-) -> CursorContainerManager<StubSessions, Keys, OneRepository, NoArtifactStore> {
+) -> CursorContainerManager<StubSessions, Keys, OneRepository, NoArtifactStore, PipeAcpServer> {
     CursorContainerManager::with_memory_journal(
+        PipeAcpServer,
         keys,
         base_url,
         sessions,
         Arc::new(OneRepository),
         NoArtifactStore,
     )
+}
+
+#[derive(Clone)]
+struct TestAcpServer;
+
+impl AcpServer<tokio::io::DuplexStream> for TestAcpServer {
+    type Notifier = AcpNotifier;
+    type Error = std::io::Error;
+
+    fn notifier(
+        &self,
+        reload: tokio::sync::mpsc::UnboundedSender<SessionId>,
+        _: Option<Arc<dyn PullRequestReporter>>,
+        _: Option<Arc<dyn WorkingBranchReporter>>,
+    ) -> AcpNotifier {
+        reload
+            .send(SessionId::new("test-reload"))
+            .expect("host reload channel");
+        AcpNotifier::new()
+    }
+
+    async fn serve<Cursor, Chooser, Store>(
+        &self,
+        _: Arc<CursorSessionService<Cursor, AcpNotifier, Chooser, Store>>,
+        _: AcpNotifier,
+        mut pipe: tokio::io::DuplexStream,
+    ) -> std::io::Result<()>
+    where
+        Cursor: CursorAgents + CursorArtifacts + RunStream + Send + Sync + 'static,
+        Chooser: cursor_cloud_agents_core::ports::RepositoryChooser + 'static,
+        Store: ArtifactStore + 'static,
+    {
+        use tokio::io::AsyncWriteExt as _;
+
+        pipe.write_all(b"{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{}}\n")
+            .await
+    }
+}
+
+#[tokio::test]
+async fn injected_server_carries_frames_and_reload_to_the_host() {
+    let manager = CursorContainerManager::with_memory_journal(
+        TestAcpServer,
+        StubKeys::connected(),
+        "http://127.0.0.1:1".to_owned(),
+        StubSessions::default(),
+        Arc::new(OneRepository),
+        NoArtifactStore,
+    );
+    let attachment = manager
+        .spawn(SpawnContainer {
+            session_id: AgentSessionId::new(),
+            kind: AgentKind::Cursor,
+            size: SandboxSize::Default,
+            egress: test_egress(),
+        })
+        .await
+        .expect("spawn");
+    let mut halves = None;
+    attachment.map_transport(|pipe| halves = Some(pipe.split()));
+    let (_sender, mut receiver) = halves.expect("host transport halves");
+
+    assert!(matches!(
+        receiver.recv().await,
+        Some(ToServerMessage::Event {
+            event: SystemEvent::AcpReady
+        })
+    ));
+    assert!(matches!(
+        receiver.recv().await,
+        Some(ToServerMessage::Event {
+            event: SystemEvent::ReloadRequired
+        })
+    ));
+    let frame = next_acp(&mut receiver).await;
+    assert_eq!(
+        frame,
+        serde_json::json!({"jsonrpc": "2.0", "id": 1, "result": {}})
+    );
+    assert!(receiver.recv().await.is_none());
 }
 
 async fn next_acp(

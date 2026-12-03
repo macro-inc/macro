@@ -9,21 +9,24 @@ use agent_harness_core::{
 };
 use {agent_session_core::connection::AttachmentActivation, agent_session_core::connection::RuntimeAttachment, agent_session_core::model::AgentSessionId, agent_session_core::model::SandboxSize, agent_session_core::ports::AgentSessionRepo, agent_session_core::ports::ExternalSessionRepo};
 use {codex_cloud_agents_core::OAuth, codex_cloud_agents_core::acp_session::SessionService, codex_cloud_agents_core::acp_session::SessionStore, codex_cloud_agents_core::cloud::CloudConversation, codex_cloud_agents_core::runtime::RuntimeIdentity};
+use codex_cloud_agents_core::acp_session::AcpServer;
 use codex_connection_core::ConnectionService;
 use macro_user_id::user_id::MacroUserIdStr;
 use std::sync::Arc;
 
 /// Provisions an ACP attachment; cloud execution begins only with a prompt.
-pub struct CodexContainerManager<P, S, J> {
+pub struct CodexContainerManager<P, S, J, Acp> {
+    acp: Acp,
     provider: Arc<P>,
     connections: Option<Arc<dyn ConnectionService>>,
     sessions: S,
     pull_requests: Option<Arc<dyn agent_session_core::pull_request::SessionPullRequests>>,
     journal: Arc<dyn Fn(AgentSessionId) -> (J, AttachmentActivation) + Send + Sync>,
 }
-impl<P, S: Clone, J> Clone for CodexContainerManager<P, S, J> {
+impl<P, S: Clone, J, Acp: Clone> Clone for CodexContainerManager<P, S, J, Acp> {
     fn clone(&self) -> Self {
         Self {
+            acp: self.acp.clone(),
             provider: self.provider.clone(),
             connections: self.connections.clone(),
             sessions: self.sessions.clone(),
@@ -36,16 +39,19 @@ impl<
     P: OAuth + CloudConversation + 'static,
     S: AgentSessionRepo + ExternalSessionRepo + Clone + 'static,
     J: SessionStore + 'static,
-> CodexContainerManager<P, S, J>
+    Acp: AcpServer<tokio::io::DuplexStream> + Clone,
+> CodexContainerManager<P, S, J, Acp>
 {
     /// Compose owner connection and cloud ports with the process's durable session claim.
     pub fn new(
+        acp: Acp,
         provider: Arc<P>,
         connections: Option<Arc<dyn ConnectionService>>,
         sessions: S,
         journal: Arc<dyn Fn(AgentSessionId) -> (J, AttachmentActivation) + Send + Sync>,
     ) -> Self {
         Self {
+            acp,
             provider,
             connections,
             sessions,
@@ -104,15 +110,12 @@ impl<
             SessionService::new(runtime, journal, None).with_session_id(id.as_uuid().to_string()),
         );
         let (ours, theirs) = tokio::io::duplex(64 * 1024);
-        let (reader, writer) = tokio::io::split(theirs);
         let closed = tokio_util::sync::CancellationToken::new();
         let on_close = closed.clone();
         let (reload_tx, reload_rx) = tokio::sync::mpsc::unbounded_channel();
+        let acp = self.acp.clone();
         tokio::spawn(async move {
-            if let Err(error) =
-                codex_cloud_agents_inbound::acp::serve(service, reader, writer, Some(reload_tx))
-                    .await
-            {
+            if let Err(error) = acp.serve(service, theirs, reload_tx).await {
                 tracing::warn!(%id,error=%error,"Codex ACP transport closed");
             }
             on_close.cancel();
@@ -131,7 +134,8 @@ impl<
     P: OAuth + CloudConversation + 'static,
     S: AgentSessionRepo + ExternalSessionRepo + Clone + 'static,
     J: SessionStore + 'static,
-> ContainerManager for CodexContainerManager<P, S, J>
+    Acp: AcpServer<tokio::io::DuplexStream> + Clone,
+> ContainerManager for CodexContainerManager<P, S, J, Acp>
 {
     type Transport = PipeTransport;
     async fn preflight(
