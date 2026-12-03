@@ -2851,15 +2851,11 @@ jobs:
           name: macro-windows-${{ steps.metadata.outputs.safe_tag }}
           if-no-files-found: error
           retention-days: '30'
-  publish-installers:
+  publish-linux:
     needs:
       - resolve-ref
       - build-appimage
-      - build-dmg
-      - build-dmg-x86_64
-      - launch-windows
-    if: '!cancelled() && needs.resolve-ref.result == ''success'' && needs.build-appimage.result == ''success'' && needs.build-dmg.result == ''success'''
-    name: Publish desktop installers
+    name: Publish Linux installer
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -2881,7 +2877,117 @@ jobs:
       - name: Download Build Artifacts
         uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
         with:
-          pattern: macro-*
+          pattern: macro-appimage-${{ steps.metadata.outputs.safe_tag }}
+          path: release-artifacts
+          merge-multiple: 'true'
+      - name: Upload Release Artifacts
+        if: startsWith(steps.metadata.outputs.tag, 'v')
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65
+        with:
+          tag_name: ${{ steps.metadata.outputs.tag }}
+          files: release-artifacts/*
+          fail_on_unmatched_files: 'true'
+  publish-macos:
+    needs:
+      - resolve-ref
+      - build-dmg
+    name: Publish macOS installer
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - id: metadata
+        name: Derive artifact metadata
+        run: |
+          set -euo pipefail
+          tag="${RAW_REF#refs/tags/}"
+          if [ -z "$tag" ]; then
+            tag="${GITHUB_REF_NAME:-untagged}"
+          fi
+          safe_tag=$(printf '%s' "$tag" | sed 's#[/\\:*?"<>|]#-#g' | tr -d '\r\n')
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "safe_tag=$safe_tag" >> "$GITHUB_OUTPUT"
+        shell: bash
+        env:
+          RAW_REF: ${{ needs.resolve-ref.outputs.ref }}
+      - name: Download Build Artifacts
+        uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
+        with:
+          pattern: macro-dmg-${{ steps.metadata.outputs.safe_tag }}
+          path: release-artifacts
+          merge-multiple: 'true'
+      - name: Upload Release Artifacts
+        if: startsWith(steps.metadata.outputs.tag, 'v')
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65
+        with:
+          tag_name: ${{ steps.metadata.outputs.tag }}
+          files: release-artifacts/*
+          fail_on_unmatched_files: 'true'
+  publish-macos-x86_64:
+    needs:
+      - resolve-ref
+      - build-dmg-x86_64
+    name: Publish macOS installer (Intel)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - id: metadata
+        name: Derive artifact metadata
+        run: |
+          set -euo pipefail
+          tag="${RAW_REF#refs/tags/}"
+          if [ -z "$tag" ]; then
+            tag="${GITHUB_REF_NAME:-untagged}"
+          fi
+          safe_tag=$(printf '%s' "$tag" | sed 's#[/\\:*?"<>|]#-#g' | tr -d '\r\n')
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "safe_tag=$safe_tag" >> "$GITHUB_OUTPUT"
+        shell: bash
+        env:
+          RAW_REF: ${{ needs.resolve-ref.outputs.ref }}
+      - name: Download Build Artifacts
+        uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
+        with:
+          pattern: macro-dmg-x86_64-${{ steps.metadata.outputs.safe_tag }}
+          path: release-artifacts
+          merge-multiple: 'true'
+      - name: Upload Release Artifacts
+        if: startsWith(steps.metadata.outputs.tag, 'v')
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65
+        with:
+          tag_name: ${{ steps.metadata.outputs.tag }}
+          files: release-artifacts/*
+          fail_on_unmatched_files: 'true'
+  publish-windows:
+    needs:
+      - resolve-ref
+      - build-windows
+      - launch-windows
+    if: needs.build-windows.outputs.publish == 'true'
+    name: Publish Windows installer
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - id: metadata
+        name: Derive artifact metadata
+        run: |
+          set -euo pipefail
+          tag="${RAW_REF#refs/tags/}"
+          if [ -z "$tag" ]; then
+            tag="${GITHUB_REF_NAME:-untagged}"
+          fi
+          safe_tag=$(printf '%s' "$tag" | sed 's#[/\\:*?"<>|]#-#g' | tr -d '\r\n')
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "safe_tag=$safe_tag" >> "$GITHUB_OUTPUT"
+        shell: bash
+        env:
+          RAW_REF: ${{ needs.resolve-ref.outputs.ref }}
+      - name: Download Build Artifacts
+        uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
+        with:
+          pattern: macro-windows-${{ steps.metadata.outputs.safe_tag }}
           path: release-artifacts
           merge-multiple: 'true'
       - name: Upload Release Artifacts
@@ -3102,9 +3208,12 @@ jobs:
   publish-release:
     needs:
       - resolve-ref
-      - publish-installers
       - qa-macos
-    if: '!cancelled() && needs.publish-installers.result == ''success'' && needs.qa-macos.result == ''success'' && startsWith(needs.resolve-ref.outputs.ref, ''refs/tags/v'')'
+      - publish-linux
+      - publish-macos
+      - publish-macos-x86_64
+      - publish-windows
+    if: '!cancelled() && needs.resolve-ref.result == ''success'' && (needs.publish-linux.result == ''success'' || (needs.publish-macos.result == ''success'' && needs.qa-macos.result == ''success'') || (needs.publish-macos-x86_64.result == ''success'' && needs.qa-macos.result == ''success'') || needs.publish-windows.result == ''success'') && startsWith(needs.resolve-ref.outputs.ref, ''refs/tags/v'')'
     name: Sign and publish desktop updates
     runs-on: ubuntu-latest
     permissions:
@@ -3138,12 +3247,30 @@ jobs:
         shell: bash
         env:
           RAW_REF: ${{ needs.resolve-ref.outputs.ref }}
-      - name: Download Build Artifacts
+      - name: Download macro-appimage
+        if: needs.publish-linux.result == 'success'
         uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
         with:
-          pattern: macro-*
+          name: macro-appimage-${{ steps.metadata.outputs.safe_tag }}
           path: release-artifacts
-          merge-multiple: 'true'
+      - name: Download macro-dmg
+        if: needs.publish-macos.result == 'success' && needs.qa-macos.result == 'success'
+        uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
+        with:
+          name: macro-dmg-${{ steps.metadata.outputs.safe_tag }}
+          path: release-artifacts
+      - name: Download macro-dmg-x86_64
+        if: needs.publish-macos-x86_64.result == 'success' && needs.qa-macos.result == 'success'
+        uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
+        with:
+          name: macro-dmg-x86_64-${{ steps.metadata.outputs.safe_tag }}
+          path: release-artifacts
+      - name: Download macro-windows
+        if: needs.publish-windows.result == 'success'
+        uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
+        with:
+          name: macro-windows-${{ steps.metadata.outputs.safe_tag }}
+          path: release-artifacts
       - name: Sign updater artifacts
         run: |
           set -euo pipefail
@@ -3163,19 +3290,17 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD=$(jq -r '.TAURI_SIGNING_PRIVATE_KEY_PASSWORD // ""' "$credentials_dir/secrets.json")
           export TAURI_SIGNING_PRIVATE_KEY_PASSWORD
 
-          # Verify against the public key compiled into EVERY package before publishing.
-          # The Intel Mac and Windows builds are optional: a failed, skipped or
-          # unreleased one must not hold back the others, so each is checked only when it
-          # arrived.
+          # Verify that EVERY package carries the committed updater public key before
+          # publishing.
+          # Each platform is optional: the job downloads only the builds that may be
+          # published (the Mac apps once QA passed), and it runs only when one did.
           shopt -s nullglob
           release_files=(release-artifacts/*.release.json)
-          for required in darwin-aarch64 linux-x86_64; do
-            if [ ! -f "release-artifacts/$required.release.json" ]; then
-              echo "Missing release-artifacts/$required.release.json" >&2
-              exit 1
-            fi
-          done
-          jq -er '.publicKey | select(length > 0)' release-artifacts/darwin-aarch64.release.json > "$credentials_dir/expected.pub"
+          if [ "${#release_files[@]}" -eq 0 ]; then
+            echo "No desktop build to publish in release-artifacts" >&2
+            exit 1
+          fi
+          jq -er '.publicKey | select(length > 0)' apps/web/tauri/desktop-release.json > "$credentials_dir/expected.pub"
           for release_file in "${release_files[@]}"; do
             jq -er '.publicKey | select(length > 0)' "$release_file" > "$credentials_dir/package.pub"
             if ! cmp -s "$credentials_dir/expected.pub" "$credentials_dir/package.pub"; then
@@ -3270,17 +3395,29 @@ jobs:
                   echo "Desktop release already promoted."
                   exit 0
                 fi
-                # A rerun of an optional build that failed (the Intel Mac or Windows app) adds its
-                # platform to the feed this version already published. Allow only that:
-                # every platform already listed, and everything else, must be unchanged.
+                # Each platform publishes on its own, so a rerun of a failed build or of
+                # the Mac QA adds its platform to the feed this version already
+                # published, and a rerun that did not rebuild a listed platform keeps
+                # it. Allow only that: every platform both feeds list, and everything
+                # else, must be unchanged.
                 if ! jq -en --slurpfile new release-artifacts/latest.json --slurpfile old "$work_dir/latest.json" '
                     $new[0] as $n | $old[0] as $o
                     | ($n | del(.platforms)) == ($o | del(.platforms))
-                      and ($o.platforms | to_entries | all(. as $e | $n.platforms[$e.key] == $e.value))
-                      and ($n.platforms | length) > ($o.platforms | length)' >/dev/null; then
+                      and ($n.platforms | to_entries | all(. as $e | ($o.platforms[$e.key] // $e.value) == $e.value))' >/dev/null; then
                   echo "Desktop update feed already has version $candidate_version with different content" >&2
                   exit 1
                 fi
+                jq --slurpfile old "$work_dir/latest.json" '.platforms = ($old[0].platforms + .platforms)' \
+                  release-artifacts/latest.json > "$work_dir/merged.json"
+                if jq -en --slurpfile merged "$work_dir/merged.json" --slurpfile old "$work_dir/latest.json" \
+                    '$merged[0] == $old[0]' >/dev/null; then
+                  # The download links step compares its feed with the promoted one byte for byte.
+                  cp "$work_dir/latest.json" release-artifacts/latest.json
+                  gh release edit "$RELEASE_TAG" --repo "$RELEASE_REPOSITORY" --latest
+                  echo "The promoted feed already lists every platform this run built."
+                  exit 0
+                fi
+                cp "$work_dir/merged.json" release-artifacts/latest.json
                 echo "Adding platforms to the promoted feed of version $candidate_version."
                 result=0
               fi
@@ -3350,29 +3487,21 @@ jobs:
           # apps/marketing/seo/download-redirects.json.
           installers=(
             "Macro-$version-aarch64-darwin.dmg Macro-macos-arm64.dmg"
+            "Macro-$version-x86_64-darwin.dmg Macro-macos-x86_64.dmg"
             "Macro-$version-x86_64-linux.AppImage Macro-linux-x86_64.AppImage"
           )
-          # The Intel Mac build is optional. A release without it leaves the previous
-          # Intel installer in place: it still installs, then updates itself once a
-          # release includes Intel again. The website links to it (/download/mac-intel)
-          # only once a release has published it.
-          intel="Macro-$version-x86_64-darwin.dmg"
-          if [ -f "release-artifacts/$intel" ]; then
-            installers+=("$intel Macro-macos-x86_64.dmg")
-          else
-            echo "This release has no Intel Mac installer; leaving Macro-macos-x86_64.dmg unchanged."
-          fi
-          # Check every installer first, so a missing one changes no link.
-          for installer in "${installers[@]}"; do
-            read -r source _ <<< "$installer"
-            if [ ! -f "release-artifacts/$source" ]; then
-              echo "Missing installer $source" >&2
-              exit 1
-            fi
-          done
+          # Each platform publishes on its own. A release whose build of one failed,
+          # was skipped or (the Mac apps) failed QA has no installer for it here, and
+          # leaves the previous one in place: it still installs, then updates itself
+          # once a release includes that platform again. The website links to the Intel
+          # installer (/download/mac-intel) only once a release has published it.
           for installer in "${installers[@]}"; do
             read -r source link <<< "$installer"
             file="release-artifacts/$source"
+            if [ ! -f "$file" ]; then
+              echo "This release has no $source; leaving $link unchanged."
+              continue
+            fi
             digest="sha256:$(sha256sum "$file" | cut -d' ' -f1)"
             list_assets
             if [ "$(asset_field "$link" digest)" = "$digest" ]; then

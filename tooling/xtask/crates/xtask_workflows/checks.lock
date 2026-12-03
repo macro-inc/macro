@@ -35,7 +35,10 @@ check	build_desktop_on_tag.yml	build-dmg-x86_64	Build macOS DMG (Intel)
 check	build_desktop_on_tag.yml	build-windows-frontend	Build Windows frontend
 check	build_desktop_on_tag.yml	build-windows	Build Windows installer
 check	build_desktop_on_tag.yml	launch-windows	Launch Windows installer
-check	build_desktop_on_tag.yml	publish-installers	Publish desktop installers
+check	build_desktop_on_tag.yml	publish-linux	Publish Linux installer
+check	build_desktop_on_tag.yml	publish-macos	Publish macOS installer
+check	build_desktop_on_tag.yml	publish-macos-x86_64	Publish macOS installer (Intel)
+check	build_desktop_on_tag.yml	publish-windows	Publish Windows installer
 check	build_desktop_on_tag.yml	qa-macos	QA macOS release app
 check	build_desktop_on_tag.yml	publish-release	Sign and publish desktop updates
 check	build_dmg_on_tag.yml	build-dmg	Build macOS DMG
