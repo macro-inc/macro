@@ -9,13 +9,16 @@
 //! attempt. A batch starts only once every computer of the batch before it
 //! runs the release, was excluded or is deferred, the batch holds as many
 //! computers as the plan gives it (or no running computer is left to add),
-//! and its downtime stayed within the channel's limit; a busy computer is
-//! retried in its own batch after a backoff, and its update is judged with
-//! that batch's downtime when it lands. A sleeping (hibernated or stopped) computer is deferred:
-//! it blocks no batch and no promotion, and is updated on a later pass once
-//! it runs. A rollback, or a computer held for operator recovery, halts the
-//! channel. When every running computer runs the candidate, or cannot, the
-//! candidate becomes the target.
+//! and every agent its updates restarted reported back online; a busy
+//! computer is retried in its own batch after a backoff. A sleeping
+//! (hibernated or stopped) computer is deferred: it blocks no batch and no
+//! promotion, and is updated on a later pass once it runs. A rollback, an
+//! agent that did not report back online within [`BACK_ONLINE_WINDOW`] of
+//! its update (both when the channel pauses on rollback), or a computer
+//! held for operator recovery halts the channel. When every running
+//! computer runs the candidate, or cannot, the candidate becomes the
+//! target. The channel's `follow_newest` and `max_unavailable` settings
+//! are not acted on yet.
 
 use chrono::{DateTime, Duration, Utc};
 use semver::Version;
@@ -233,10 +236,6 @@ pub struct RolloutCounts {
 pub struct RolloutPlan {
     /// Pause the channel for this reason; nothing starts.
     pub halt: Option<String>,
-    /// Applied updates whose batch's downtime this pass judged within the
-    /// channel's limit: storage marks them, so the steady-state check
-    /// (`rollout_pending`) stops counting them as work.
-    pub judged: Vec<Uuid>,
     /// Updates to start, in this order.
     pub starts: Vec<PlannedStart>,
     /// How many computers the rollout may hold through the newest batch;
@@ -244,9 +243,9 @@ pub struct RolloutPlan {
     pub through: u32,
     /// Make the candidate the target.
     pub promote: bool,
-    /// An applied update's agent may still report back, and the channel
-    /// limits downtime: its batch is not judged yet.
-    pub downtime_pending: bool,
+    /// An applied update's agent may still report back online: its batch
+    /// does not pass yet.
+    pub online_pending: bool,
     /// The newest batch with an attempt, 0 before the first.
     pub batch: u8,
     /// Where the computers stand.
@@ -349,16 +348,6 @@ fn new_evidence(attempt: &RolloutAttempt, resumed_at: Option<DateTime<Utc>>) -> 
     }
 }
 
-/// The 95th percentile (nearest rank) of `values`, or `None` for none.
-pub fn p95(mut values: Vec<i64>) -> Option<i64> {
-    if values.is_empty() {
-        return None;
-    }
-    values.sort_unstable();
-    let rank = (values.len() * 95).div_ceil(100);
-    values.get(rank.saturating_sub(1)).copied()
-}
-
 /// Whether `attempt` applied after the channel last resumed and its agent
 /// may still report back within [`BACK_ONLINE_WINDOW`].
 fn awaiting_online(
@@ -375,49 +364,17 @@ fn awaiting_online(
             .is_some_and(|finished| now - finished < BACK_ONLINE_WINDOW)
 }
 
-/// A finished batch's downtime, judged against the channel's limit.
-enum Downtime {
-    /// Within the limit, or no limit.
-    Within,
-    /// An applied update's agent may still report back: judge it later.
-    Pending,
-    /// The 95th percentile in milliseconds, over the limit.
-    Over(i64),
-}
-
-/// The batch's downtime: over its applied updates, the 95th percentile of
-/// fence to online report. An agent that has not reported back within
-/// [`BACK_ONLINE_WINDOW`] of its update counts as down for that long.
-fn downtime(
-    channel: &ReleaseChannel,
-    attempts: &[&RolloutAttempt],
-    resumed_at: Option<DateTime<Utc>>,
-    now: DateTime<Utc>,
-) -> Downtime {
-    let Some(limit) = channel.settings.max_unavailable else {
-        return Downtime::Within;
-    };
-    let mut unavailable = Vec::new();
-    for attempt in attempts {
-        let applied = attempt.outcome == Some(RuntimeUpdateOutcome::Applied)
-            && new_evidence(attempt, resumed_at);
-        let (true, Some(fenced_at), Some(finished_at)) =
-            (applied, attempt.fenced_at, attempt.finished_at)
-        else {
-            continue;
-        };
-        match attempt.back_online_at {
-            Some(back) => unavailable.push((back - fenced_at).num_milliseconds()),
-            None if now - finished_at >= BACK_ONLINE_WINDOW => {
-                unavailable.push(BACK_ONLINE_WINDOW.num_milliseconds());
-            }
-            None => return Downtime::Pending,
-        }
-    }
-    match p95(unavailable) {
-        Some(p95) if p95 > i64::from(limit.get()) => Downtime::Over(p95),
-        _ => Downtime::Within,
-    }
+/// Whether `attempt` applied after the channel last resumed and its agent
+/// did not report back online within [`BACK_ONLINE_WINDOW`]: a failed
+/// update, though the guest kept the release.
+fn silent(attempt: &RolloutAttempt, resumed_at: Option<DateTime<Utc>>, now: DateTime<Utc>) -> bool {
+    attempt.outcome == Some(RuntimeUpdateOutcome::Applied)
+        && new_evidence(attempt, resumed_at)
+        && attempt.fenced_at.is_some()
+        && attempt.back_online_at.is_none()
+        && attempt
+            .finished_at
+            .is_some_and(|finished| now - finished >= BACK_ONLINE_WINDOW)
 }
 
 /// Whether `computer` became held after the channel last resumed.
@@ -515,11 +472,10 @@ pub fn plan_rollout(
         }
     }
     plan.counts.computers = members.len();
-    plan.downtime_pending = channel.settings.max_unavailable.is_some()
-        && members
-            .iter()
-            .flat_map(|member| member.attempts.iter())
-            .any(|attempt| awaiting_online(attempt, resumed_at, now));
+    plan.online_pending = members
+        .iter()
+        .flat_map(|member| member.attempts.iter())
+        .any(|attempt| awaiting_online(attempt, resumed_at, now));
 
     let current = members.iter().filter_map(Member::batch).max().unwrap_or(0);
     plan.batch = current;
@@ -538,9 +494,24 @@ pub fn plan_rollout(
         return plan;
     }
 
-    // A rollback halts the channel before anything else starts, when the
+    // A rollback, or an agent that did not come back online after its
+    // update, halts the channel before anything else starts, when the
     // channel says so.
     if channel.settings.pause_on_rollback {
+        let silent = members.iter().find_map(|member| {
+            member
+                .attempts
+                .iter()
+                .find(|attempt| silent(attempt, resumed_at, now))
+                .map(|attempt| (member.computer.id, attempt.batch))
+        });
+        if let Some((computer, batch)) = silent {
+            plan.halt = Some(format!(
+                "{computer} did not report back online within {} minutes of {version} in batch {batch}",
+                BACK_ONLINE_WINDOW.num_minutes()
+            ));
+            return plan;
+        }
         let failure = members.iter().find_map(|member| {
             member
                 .attempts
@@ -589,49 +560,20 @@ pub fn plan_rollout(
         .any(|member| member.standing == Standing::Unstarted && member.computer.ready);
     let full = |batch: u8| assigned >= cumulative(batch) || !addable;
 
-    // Every finished batch is judged, the newest and any earlier one whose
-    // late update (a retry after a deferral) landed since. The next batch
-    // starts once the newest is full, finished and within the limit.
+    // The next batch starts once the newest is full, finished and every
+    // agent its updates restarted reported back online.
     let mut next = current.max(1);
-    let mut newest_judged = false;
-    let mut pending = false;
-    for batch in 1..=current {
-        if !complete(batch) || !full(batch) {
-            continue;
-        }
-        match downtime(channel, &batch_attempts(batch), resumed_at, now) {
-            Downtime::Over(p95) => {
-                let limit = channel
-                    .settings
-                    .max_unavailable
-                    .map_or(0, |limit| limit.get());
-                plan.halt = Some(format!(
-                    "p95 unavailable {p95} ms > {limit} ms in batch {batch}"
-                ));
-                return plan;
-            }
-            Downtime::Pending => pending = true,
-            Downtime::Within => {
-                if channel.settings.max_unavailable.is_some() {
-                    plan.judged.extend(
-                        batch_attempts(batch)
-                            .into_iter()
-                            .filter(|attempt| {
-                                attempt.outcome == Some(RuntimeUpdateOutcome::Applied)
-                                    && attempt.fenced_at.is_some()
-                                    && new_evidence(attempt, resumed_at)
-                            })
-                            .map(|attempt| attempt.id),
-                    );
-                }
-                if batch == current {
-                    newest_judged = true;
-                    next = current.saturating_add(1);
-                }
-            }
+    let mut newest_passed = false;
+    if current > 0 && complete(current) && full(current) {
+        let waiting = batch_attempts(current)
+            .iter()
+            .any(|attempt| awaiting_online(attempt, resumed_at, now));
+        if !waiting {
+            newest_passed = true;
+            next = current.saturating_add(1);
         }
     }
-    let judged = current == 0 || (newest_judged && !pending);
+    let judged = current == 0 || (newest_passed && !plan.online_pending);
 
     let through = cumulative(next);
     plan.through = u32::try_from(through).unwrap_or(u32::MAX);

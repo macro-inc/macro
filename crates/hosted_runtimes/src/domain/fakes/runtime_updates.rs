@@ -47,8 +47,6 @@ pub struct StoredRuntimeUpdate {
     /// Its rollout's channel paused or moved on since it was queued, as
     /// storage reports it at the claim.
     pub halted: bool,
-    /// When a rollout judged its batch's downtime within the limit.
-    pub downtime_judged_at: Option<DateTime<Utc>>,
     /// An earlier lease may have run it on the guest: the claim says so.
     pub attempted: bool,
 }
@@ -72,7 +70,6 @@ impl StoredRuntimeUpdate {
             deferred: false,
             cleared: false,
             halted: false,
-            downtime_judged_at: None,
             attempted: false,
         }
     }
@@ -376,6 +373,7 @@ impl RuntimeUpdates for FakeRepo {
             })
             .is_some())
     }
+
     async fn forget_runtime_version(&self, holder: Uuid, id: Uuid) -> Result<bool, FakeError> {
         let Some(computer) = self.leased_runtime_update(holder, id, |update| update.computer)
         else {
@@ -386,14 +384,5 @@ impl RuntimeUpdates for FakeRepo {
             .unwrap()
             .push(computer);
         Ok(true)
-    }
-
-    async fn mark_downtime_judged(&self, ids: &[Uuid], at: DateTime<Utc>) -> Result<(), FakeError> {
-        for update in self.runtime_updates.lock().unwrap().iter_mut() {
-            if ids.contains(&update.id) && update.downtime_judged_at.is_none() {
-                update.downtime_judged_at = Some(at);
-            }
-        }
-        Ok(())
     }
 }

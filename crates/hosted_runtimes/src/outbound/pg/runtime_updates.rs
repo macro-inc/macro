@@ -671,24 +671,6 @@ impl RuntimeUpdates for PgComputerRepo {
         .await?;
         Ok(forgotten.rows_affected() == 1)
     }
-
-    async fn mark_downtime_judged(
-        &self,
-        ids: &[Uuid],
-        at: DateTime<Utc>,
-    ) -> Result<(), PgComputerError> {
-        sqlx::query!(
-            r#"
-            UPDATE agent_runtime_update SET downtime_judged_at = $2
-            WHERE id = ANY($1) AND downtime_judged_at IS NULL
-            "#,
-            ids,
-            at,
-        )
-        .execute(&self.pool)
-        .await?;
-        Ok(())
-    }
 }
 
 struct AttemptRow {

@@ -468,22 +468,23 @@ async fn a_computer_is_pinned_to_a_channel_and_records_its_runtime(pool: PgPool)
 async fn a_rollout_pass_writes_only_while_the_channel_is_as_it_read_it(pool: PgPool) {
     let channels = PgReleaseChannels::new(pool);
     let stable = ChannelName::try_new("stable").unwrap();
-    let read = channels
+    channels
         .create(
             NewReleaseChannel {
                 name: stable.clone(),
                 major: RuntimeMajor::try_new(1).unwrap(),
-                settings: ChannelSettings {
-                    follow_newest: true,
-                    ..ChannelSettings::default()
-                },
+                settings: ChannelSettings::default(),
             },
             now(),
         )
         .await
         .unwrap();
-    let newest = Version::parse("1.2.0").unwrap();
+    let candidate = Version::parse("1.2.0").unwrap();
     let rollback = Version::parse("1.0.0").unwrap();
+    let read = channels
+        .set_candidate(&stable, &candidate, now())
+        .await
+        .unwrap();
 
     // The operator pauses it and sets a rollback candidate after the read.
     let paused_at = now() + Duration::minutes(1);
@@ -495,11 +496,8 @@ async fn a_rollout_pass_writes_only_while_the_channel_is_as_it_read_it(pool: PgP
         .unwrap();
     let operators = channels.get(&stable).await.unwrap().unwrap();
 
+    // The pass's writes from its read change nothing.
     let later = now() + Duration::minutes(2);
-    assert_eq!(
-        channels.follow_newest(&read, &newest, later).await.unwrap(),
-        None
-    );
     assert!(
         !channels
             .halt(&read, &PauseReason::try_new("stale").unwrap(), later)
@@ -508,22 +506,21 @@ async fn a_rollout_pass_writes_only_while_the_channel_is_as_it_read_it(pool: PgP
     );
     assert!(
         !channels
-            .promote_candidate(&read, &rollback, later)
+            .promote_candidate(&read, &candidate, later)
             .await
             .unwrap()
     );
     assert_eq!(channels.get(&stable).await.unwrap().unwrap(), operators);
-    // Paused, not even a fresh read writes.
-    assert_eq!(
-        channels
-            .follow_newest(&operators, &newest, later)
+    // Paused, not even a fresh read promotes.
+    assert!(
+        !channels
+            .promote_candidate(&operators, &rollback, later)
             .await
-            .unwrap(),
-        None
+            .unwrap()
     );
 
     // Unpaused and read again, the pass promotes the rollback; a read from
-    // before that promotion follows nothing.
+    // before that promotion halts nothing.
     assert!(channels.unpause(&stable, later).await.unwrap());
     let fresh = channels.get(&stable).await.unwrap().unwrap();
     assert!(
@@ -532,26 +529,15 @@ async fn a_rollout_pass_writes_only_while_the_channel_is_as_it_read_it(pool: PgP
             .await
             .unwrap()
     );
-    assert_eq!(
-        channels
-            .follow_newest(&fresh, &newest, later)
-            .await
-            .unwrap(),
-        None
-    );
+    assert!(!channels.halt(&fresh, &reason, later).await.unwrap());
     let promoted = channels.get(&stable).await.unwrap().unwrap();
-    let followed = channels
-        .follow_newest(&promoted, &newest, later + Duration::minutes(1))
-        .await
-        .unwrap()
-        .unwrap();
-    assert_eq!(followed.candidate, Some(newest.clone()));
-    assert_eq!(followed.target, Some(rollback));
+    assert_eq!(promoted.target, Some(rollback));
+    assert_eq!(promoted.candidate, None);
 
     // A pass halts only the channel it judged.
     assert!(
         channels
-            .halt(&followed, &reason, later + Duration::minutes(2))
+            .halt(&promoted, &reason, later + Duration::minutes(1))
             .await
             .unwrap()
     );
@@ -560,12 +546,12 @@ async fn a_rollout_pass_writes_only_while_the_channel_is_as_it_read_it(pool: PgP
     let missing = ChannelName::try_new("missing").unwrap();
     assert!(matches!(
         channels
-            .follow_newest(
+            .halt(
                 &ReleaseChannel {
                     name: missing.clone(),
-                    ..followed.clone()
+                    ..promoted.clone()
                 },
-                &newest,
+                &reason,
                 later
             )
             .await,

@@ -278,14 +278,6 @@ pub trait RuntimeUpdates: Send + Sync {
         holder: Uuid,
         id: Uuid,
     ) -> impl Future<Output = Result<bool, Self::Err>> + Send;
-
-    /// Mark these applied updates' downtime judged at `at`, by a release
-    /// rollout that found their batch within the channel's limit.
-    fn mark_downtime_judged(
-        &self,
-        ids: &[Uuid],
-        at: DateTime<Utc>,
-    ) -> impl Future<Output = Result<(), Self::Err>> + Send;
 }
 
 /// A host's fixed guest runtime update operation.

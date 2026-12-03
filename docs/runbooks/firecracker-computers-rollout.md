@@ -227,9 +227,10 @@ catalog from `TEAMMATE_RUNTIME_BUCKET`
 Teammates will update by release channel. A channel is a row in each
 environment's MacroDB `release_channel` table, never code or Doppler: it
 tracks one runtime major and holds a target release, a candidate waiting
-to become the target, whether it follows the newest release of its major,
-its batch percents, whether a rollback pauses it, an optional per-computer
-downtime limit, and a pause. A computer follows its own channel
+to become the target, its batch percents, whether a rollback pauses it,
+and a pause. Its `follow_newest` and `max_unavailable_ms` settings are
+stored but not acted on yet: the rollout moves only on promotion and judges
+a batch only by its agents' online reports. A computer follows its own channel
 (`hosted_runtime.runtime_channel`) or else the one default channel, and
 `hosted_runtime.runtime_version` records the release last applied to it.
 No migration seeds a channel: until an environment creates one, nothing
@@ -248,11 +249,10 @@ true; `--flag=false` turns it off, the same for `create` and `edit`.
 
 ```sh
 db=--database-url-file=/path/to/database-url
-# A default channel that takes every new 1.x release, all computers at once.
-release-channel $db create stable --major 1 --follow-newest --default --yes
-# A batched channel that moves only on promotion: 1 %, 10 %, 50 %, then all,
-# counting a computer down for more than 90 s as failed.
-release-channel $db create careful --major 1 --batches 1,10,50,100 --max-unavailable-ms 90000 --yes
+# A default channel, all computers at once.
+release-channel $db create stable --major 1 --default --yes
+# A batched channel: 1 %, 10 %, 50 %, then all.
+release-channel $db create careful --major 1 --batches 1,10,50,100 --yes
 release-channel $db promote careful 1.4.0 --yes
 release-channel $db pin <computer-id> careful --yes   # or --default
 release-channel $db pause careful --reason "rolled back on canaries" --yes
@@ -284,19 +284,16 @@ skips the channel (`locked_elsewhere`), and no update of the channel is
 claimed while it is held, so one replica's pass never acts on reads another
 changed. For each unpaused channel:
 
-1. A channel that follows the newest release makes the newest
-   non-prerelease release of its major its candidate, when that is newer
-   than both its target and its candidate. A candidate it replaces is
-   settled first: not while any of its updates waits or runs, and its
-   rollbacks pause the channel.
+1. The release record and the presigned bundle URL are read from S3
+   before the pass takes the lock; under the lock it reads the channel
+   again and acts only while it is unpaused and still rolls that release.
 2. The release it rolls is the candidate, or with none the target, so a
    new computer (which keeps its image's runtime) or one that slept through
    the rollout gets the target on a later pass. The release must be in the
    catalog; one that is not pauses the channel (`<version> is not in the
    release catalog`). With no candidate, one existence check (a running
-   computer not on the target, an unsettled update, or with a downtime
-   limit an applied one whose batch's downtime no pass has judged yet)
-   decides whether the pass reads the channel's computers at all (`idle`
+   computer not on the target, an unsettled update, or an applied one whose
+   agent has not reported back online) decides whether the pass reads the channel's computers at all (`idle`
    when not).
 3. Its computers are the agent computers pinned to it, or for the default
    channel also those with no channel, except released ones. A computer's
@@ -319,10 +316,11 @@ changed. For each unpaused channel:
 4. Batches follow the channel's cumulative percents of its computers (at
    least one more computer per batch). A batch starts only when every
    computer of the batch before it applied the release, was excluded or is
-   deferred, and that batch's downtime held: with `max_unavailable_ms`, the
-   95th percentile of fence to online report over its applied updates must
-   not exceed it. An agent not back within 30 minutes of its update counts
-   as down for 30 minutes; until then the next batch waits.
+   deferred, and every agent its updates restarted reported back online.
+   An agent not back within 30 minutes of its update pauses the channel
+   when it pauses on rollback (`<computer> did not report back online
+   within 30 minutes of <version> in batch <n>`); until then the next batch
+   waits.
 5. Sleeping computers are deferred: a hibernated or stopped computer blocks
    no batch and no promotion, and starts once it runs again. An update the
    control plane refused because the computer slept before its claim is
@@ -355,8 +353,8 @@ only once the channel rolls their release; updates already started finish.
 So is a queued update whose computer was pinned to another channel, or
 unpinned from a channel that is not the default, before its claim.
 A pass that read the channel before a pause, a new candidate or a settings
-change writes nothing from that read (no newest followed, no promotion, no
-pause, no update started): the next pass reads it again.
+change writes nothing from that read (no promotion, no pause, no update
+started): the next pass reads it again.
 The pass logs once per pause, at error level with `rollout.halted = true`,
 `channel`, `reason`, `version` and `paused_at`: `release channel rollout
 halted` when it paused the channel, `release channel paused` for a pause it
@@ -368,9 +366,8 @@ channel span's `in_flight`, `waiting` and `started`. To resume, fix the
 cause and run
 `release-channel $db unpause <channel> --yes`. Evidence from before the
 resume (`release_channel.resumed_at`) does not pause it again: the computer
-that rolled back is retried, and the batch whose downtime was too long is
-taken as passed. To give up on a candidate instead, promote another
-release (or edit the channel to follow the newest) and then unpause.
+that rolled back or did not report back is retried. To give up on a
+candidate instead, promote another release and then unpause.
 
 Local stacks run the pass too, but their S3 is a local stand-in: its presigned
 URLs fail `RuntimeBundle::valid` (not HTTPS on `*.amazonaws.com`), so no

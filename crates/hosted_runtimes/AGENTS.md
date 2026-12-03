@@ -91,8 +91,8 @@ read it before changing behaviour.
   a single-teammate runtime update, queued by the dev
   `agent-runtime-update` CLI or a release rollout, and run in every
   environment by the runtime update pass. `busy` (guest result 5) and
-  `incompatible` (6) end one that could not drain or was pausing, landing
-  or frozen, or whose head the bundle cannot run. Every terminal outcome
+  `incompatible` (6) end one that could not drain or was restarting or
+  landing, or whose head the bundle cannot run. Every terminal outcome
   stamps `finished_at`. The Postgres lease holds the computer against
   moves and image upgrades while the host's fixed guest updater runs.
   Repeated failed settlement probes past the deadline leave a recovery
@@ -131,7 +131,7 @@ read it before changing behaviour.
   fixed; its candidate becomes its target only through `promote_candidate`;
   storage never checks a version against the release catalog, so callers
   of `set_candidate` and `promote_candidate` do; a rollout pass's writes
-  (`follow_newest`, `promote_candidate`, `halt`) go through only while the
+  (`promote_candidate`, `halt`) go through only while the
   channel is unpaused and as the pass read it (same target, candidate and
   `updated_at`), so a pass that read it before an operator paused it or
   set a rollback candidate never undoes that;
@@ -153,14 +153,12 @@ read it before changing behaviour.
   while a pass holds it: the claim (one short transaction: the row and the
   lock, then a fresh read of whether the rollout still covers it, then the
   lease) is where an update is authorized, and from it the update counts as
-  in flight. Under the lock: follow the newest
-  release (only with none of the rolling release's updates unsettled;
-  settling a
-  replaced candidate first), check the release is in the catalog, skip the
-  reads when `ReleaseChannels::rollout_pending` finds nothing to do (no
-  candidate only; with a downtime limit, an applied update whose batch no
-  pass judged yet is something: a pass that judges a batch within the limit
-  stamps its updates' `downtime_judged_at`), read the channel's computers
+  in flight. Before the lock (S3 never runs under it): check the release is
+  in the catalog, skip the reads when `ReleaseChannels::rollout_pending`
+  finds nothing to do (no candidate only; an applied update whose agent has
+  not reported back online is something, past its window too while the
+  channel pauses on rollback), presign the bundle URL. Under the lock, read
+  the channel again (changed since: skip this pass), read the channel's computers
   (`channel_computers`: `ready`, `held`) and this rollout's updates
   (`RuntimeUpdates::rollout_attempts`: `agent_runtime_update` rows tagged
   `channel`, `release_version`, `batch`), then pause, start (`request_rollout_updates`: one transaction under the
@@ -174,7 +172,10 @@ read it before changing behaviour.
   channel that paused or rolls another release since, or of a computer no
   longer on it (`RuntimeUpdate::halted` at the claim: one no lease tried is
   deferred at once, even near its deadline), and every other refusal is a
-  try. Three refusals in a row skip a computer
+  try. A batch passes once every agent its updates restarted reported back
+  online; one not back within `BACK_ONLINE_WINDOW` halts the channel like
+  a rollback (with `pause_on_rollback`). `follow_newest` and
+  `max_unavailable` are stored but not acted on yet. Three refusals in a row skip a computer
   (`exclusion`, logged once by the update pass). A newly held computer
   pauses the channel; one held since before the last unpause is skipped.
   No state outside channel and update rows. A pause pages once:

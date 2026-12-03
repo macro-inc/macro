@@ -171,32 +171,6 @@ impl ReleaseChannels for FakeReleaseChannels {
         Ok(channel.clone())
     }
 
-    async fn follow_newest(
-        &self,
-        read: &ReleaseChannel,
-        version: &Version,
-        now: DateTime<Utc>,
-    ) -> FakeResult<Option<ReleaseChannel>> {
-        check_release_version(version)?;
-        let mut channels = self.channels.lock().unwrap();
-        let channel = channels
-            .get_mut(&read.name)
-            .ok_or_else(|| ReleaseChannelError::NotFound(read.name.clone()))?;
-        if !channel.major.includes(version) {
-            return Err(ReleaseChannelError::WrongMajor {
-                channel: channel.name.clone(),
-                major: channel.major,
-                version: version.clone(),
-            });
-        }
-        if !unchanged(channel, read) || !channel.settings.follow_newest {
-            return Ok(None);
-        }
-        channel.candidate = Some(version.clone());
-        channel.updated_at = now;
-        Ok(Some(channel.clone()))
-    }
-
     async fn promote_candidate(
         &self,
         read: &ReleaseChannel,
@@ -336,7 +310,7 @@ impl ReleaseChannels for FakeReleaseChannels {
         _is_default: bool,
         _version: &Version,
         _resumed_at: Option<DateTime<Utc>>,
-        _judges_downtime: bool,
+        _halts_on_silence: bool,
     ) -> FakeResult<bool> {
         Ok(true)
     }

@@ -1205,53 +1205,6 @@ async fn no_rollout_update_is_claimed_while_its_channels_pass_holds_the_lock(poo
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-async fn the_newest_release_is_not_followed_while_the_rolling_ones_updates_are_unsettled(
-    pool: PgPool,
-) {
-    use crate::domain::ports::ReleaseChannels;
-    use crate::domain::release_channel::{ChannelName, ChannelSettings};
-
-    let repo = PgComputerRepo::new(pool.clone());
-    let (computer, microvm) = running_agent_computer(&pool, &repo).await;
-    let channels = channels_rolling(&pool).await;
-    let stable = ChannelName::try_new("stable").unwrap();
-    let following = channels
-        .update_settings(
-            &stable,
-            &ChannelSettings {
-                follow_newest: true,
-                is_default: true,
-                ..ChannelSettings::default()
-            },
-            now(),
-        )
-        .await
-        .unwrap();
-    let newest = semver::Version::parse("1.2.0").unwrap();
-    let rollout = scope(&pool, "stable").await;
-    repo.request_rollout_updates(&rollout, 1, 4, &[start(&pool, &rollout, computer, 1).await])
-        .await
-        .unwrap();
-
-    // Its candidate's update waits: the read the pass made is refused.
-    assert_eq!(
-        channels
-            .follow_newest(&following, &newest, now())
-            .await
-            .unwrap(),
-        None
-    );
-    // Settled, it follows.
-    settle(&repo, microvm, computer, RuntimeUpdateOutcome::Applied).await;
-    let followed = channels
-        .follow_newest(&following, &newest, now())
-        .await
-        .unwrap()
-        .unwrap();
-    assert_eq!(followed.candidate, Some(newest));
-}
-
-#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn an_applied_update_records_what_the_computer_runs_as_it_finishes(pool: PgPool) {
     use crate::domain::ports::{ComputerRepo, ReleaseChannels};
     use crate::domain::release_channel::{ChannelName, PauseReason};
@@ -1346,7 +1299,7 @@ async fn an_applied_update_records_what_the_computer_runs_as_it_finishes(pool: P
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-async fn a_rollout_is_pending_until_a_pass_judges_its_applied_updates_downtime(pool: PgPool) {
+async fn a_rollout_is_pending_until_its_applied_updates_agents_report_back(pool: PgPool) {
     use crate::domain::ports::ReleaseChannels;
     use crate::domain::release_channel::ChannelName;
 
@@ -1381,14 +1334,30 @@ async fn a_rollout_is_pending_until_a_pass_judges_its_applied_updates_downtime(p
             .unwrap()
     );
 
-    // On the release, nothing unsettled: only its batch's downtime, which no
-    // pass has judged, keeps the steady-state check from skipping it, and
-    // only on a channel with a limit.
-    let pending = |judges| channels.rollout_pending(&stable, true, &release, None, judges);
+    // On the release, nothing unsettled: only the online report its agent
+    // owes keeps the steady-state check from skipping the channel.
+    let pending = |halts| channels.rollout_pending(&stable, true, &release, None, halts);
+    assert!(pending(true).await.unwrap());
+    assert!(pending(false).await.unwrap());
+    // Past the window without one: work only for a channel that halts for
+    // it, so its pass runs and halts.
+    sqlx::query!(
+        "UPDATE agent_runtime_update SET finished_at = now() - interval '2 hours' WHERE id = $1",
+        claimed.id
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
     assert!(pending(true).await.unwrap());
     assert!(!pending(false).await.unwrap());
-    // Its agent reports back, or its window ends: the batch is judgeable
-    // now, and stays work until a pass judges it.
+    // A computer that left the channel is no member, as the planner counts.
+    channels
+        .set_computer_channel(computer, Some(&ChannelName::try_new("canary").unwrap()))
+        .await
+        .unwrap();
+    assert!(!pending(true).await.unwrap());
+    channels.set_computer_channel(computer, None).await.unwrap();
+    // Its report arrives: nothing left.
     sqlx::query!(
         "UPDATE agent_runtime_update SET back_online_at = now() WHERE id = $1",
         claimed.id
@@ -1396,18 +1365,6 @@ async fn a_rollout_is_pending_until_a_pass_judges_its_applied_updates_downtime(p
     .execute(&pool)
     .await
     .unwrap();
-    assert!(pending(true).await.unwrap());
-    sqlx::query!(
-        "UPDATE agent_runtime_update SET back_online_at = NULL, finished_at = now() - interval '2 hours' WHERE id = $1",
-        claimed.id
-    )
-    .execute(&pool)
-    .await
-    .unwrap();
-    assert!(pending(true).await.unwrap());
-    repo.mark_downtime_judged(&[claimed.id], now())
-        .await
-        .unwrap();
     assert!(!pending(true).await.unwrap());
 }
 

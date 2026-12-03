@@ -15,8 +15,7 @@ use crate::domain::fakes::{
 };
 use crate::domain::ids::ComputerId;
 use crate::domain::release_channel::{
-    BatchPlan, ChannelName, ChannelSettings, MaxUnavailableMs, NewReleaseChannel, PauseReason,
-    RuntimeMajor,
+    BatchPlan, ChannelName, ChannelSettings, NewReleaseChannel, PauseReason, RuntimeMajor,
 };
 use crate::domain::release_rollout::RolloutBatch;
 use crate::domain::runtime_release::{RuntimeCatalogError, release_key};
@@ -273,54 +272,14 @@ async fn a_paused_channel_starts_nothing() {
 }
 
 #[tokio::test]
-async fn following_the_newest_release_makes_it_the_candidate() {
-    let (rollout, _) = rollout(
-        ChannelSettings {
-            follow_newest: true,
-            ..ChannelSettings::default()
-        },
-        0,
-    )
-    .await;
-    // A prerelease and another major are not followed.
-    publish(&rollout.catalog, "1.2.0-rc.1", NEW_SHA);
-    publish(&rollout.catalog, "2.0.0", NEW_SHA);
-
-    rollout.pass().await.unwrap();
-
-    // With no computers, the candidate is promoted on the same pass.
-    let promoted = channel(&rollout);
-    assert_eq!(promoted.target, Some(version("1.1.0")));
-    assert_eq!(promoted.candidate, None);
-
-    // An older newest release never replaces a newer target.
-    rollout
-        .channels
-        .set_candidate(&stable(), &version("1.2.0-rc.1"), now())
-        .await
-        .unwrap();
-    rollout.pass().await.unwrap();
-    assert_eq!(channel(&rollout).target, Some(version("1.2.0-rc.1")));
-    rollout.pass().await.unwrap();
-    assert_eq!(channel(&rollout).target, Some(version("1.2.0-rc.1")));
-    assert_eq!(channel(&rollout).candidate, None);
-}
-
-#[tokio::test]
 async fn a_pass_that_read_the_channel_before_an_operator_rollback_never_undoes_it() {
-    let (rollout, _) = rollout(
-        ChannelSettings {
-            follow_newest: true,
-            ..ChannelSettings::default()
-        },
-        1,
-    )
-    .await;
+    let (rollout, _) = rollout(ChannelSettings::default(), 1).await;
+    promote(&rollout, "1.1.0").await;
     // A pass reads the channel, then waits on the catalog and its plan.
     let read = channel(&rollout);
 
-    // Meanwhile the operator pauses it, stops it following its newest
-    // release and makes an older one its candidate, to roll back.
+    // Meanwhile the operator pauses it and makes an older release its
+    // candidate, to roll back.
     let reason = PauseReason::try_new("rolling back").unwrap();
     assert!(
         rollout
@@ -329,24 +288,11 @@ async fn a_pass_that_read_the_channel_before_an_operator_rollback_never_undoes_i
             .await
             .unwrap()
     );
-    rollout
-        .channels
-        .update_settings(
-            &stable(),
-            &ChannelSettings {
-                follow_newest: false,
-                ..read.settings.clone()
-            },
-            now(),
-        )
-        .await
-        .unwrap();
     promote(&rollout, "1.0.0").await;
     let rolled_back = channel(&rollout);
 
-    // The pass's writes, from its read, change nothing: no newest release
-    // replaces the rollback, nothing is promoted and no pause is replaced.
-    assert_eq!(rollout.follow_newest(read.clone()).await.unwrap(), None);
+    // The pass's writes, from its read, change nothing: nothing is
+    // promoted and no pause is replaced.
     assert!(
         !rollout
             .channels
@@ -598,73 +544,6 @@ async fn a_rollback_pauses_the_channel_and_pages_once() {
 }
 
 #[tokio::test]
-async fn a_batch_over_the_downtime_limit_halts_the_next() {
-    let (rollout, _) = rollout(
-        ChannelSettings {
-            batches: BatchPlan::try_new(vec![50, 100]).unwrap(),
-            max_unavailable: Some(MaxUnavailableMs::try_new(30_000).unwrap()),
-            ..ChannelSettings::default()
-        },
-        4,
-    )
-    .await;
-    promote(&rollout, "1.1.0").await;
-    rollout.pass().await.unwrap();
-    assert_eq!(running(&rollout), vec![computer(1), computer(2)]);
-    {
-        let mut stored = rollout.updates.runtime_updates.lock().unwrap();
-        stored[0].fenced_at = Some(now());
-        stored[0].back_online_at = Some(now() + Duration::seconds(20));
-        stored[1].fenced_at = Some(now());
-        stored[1].back_online_at = Some(now() + Duration::seconds(45));
-    }
-    finish(
-        &rollout,
-        &[computer(1), computer(2)],
-        RuntimeUpdateOutcome::Applied,
-        now() + Duration::seconds(50),
-    );
-
-    rollout.pass().await.unwrap();
-
-    assert_eq!(updates(&rollout).len(), 2);
-    assert_eq!(
-        channel(&rollout).pause.unwrap().reason.as_str(),
-        "p95 unavailable 45000 ms > 30000 ms in batch 1"
-    );
-}
-
-#[tokio::test]
-async fn a_batch_judged_within_the_limit_is_marked_judged() {
-    let (rollout, _) = rollout(
-        ChannelSettings {
-            max_unavailable: Some(MaxUnavailableMs::try_new(30_000).unwrap()),
-            ..ChannelSettings::default()
-        },
-        1,
-    )
-    .await;
-    promote(&rollout, "1.1.0").await;
-    rollout.pass().await.unwrap();
-    rollout.updates.runtime_updates.lock().unwrap()[0].fenced_at = Some(now());
-    finish(
-        &rollout,
-        &[computer(1)],
-        RuntimeUpdateOutcome::Applied,
-        now(),
-    );
-
-    // Awaiting its online report: not judged yet.
-    rollout.pass().await.unwrap();
-    assert_eq!(updates(&rollout)[0].downtime_judged_at, None);
-
-    rollout.updates.runtime_updates.lock().unwrap()[0].back_online_at =
-        Some(now() + Duration::seconds(10));
-    rollout.pass().await.unwrap();
-    assert!(updates(&rollout)[0].downtime_judged_at.is_some());
-}
-
-#[tokio::test]
 async fn a_computer_whose_image_changed_gets_the_release_again() {
     let (rollout, _) = rollout(ChannelSettings::default(), 1).await;
     promote(&rollout, "1.1.0").await;
@@ -861,11 +740,10 @@ async fn a_computer_whose_guest_refuses_three_times_is_skipped() {
 }
 
 #[tokio::test]
-async fn an_agent_that_never_reports_back_counts_as_down_for_the_window() {
+async fn an_agent_that_never_reports_back_halts_the_channel() {
     let (rollout, clock) = rollout(
         ChannelSettings {
             batches: BatchPlan::try_new(vec![50, 100]).unwrap(),
-            max_unavailable: Some(MaxUnavailableMs::try_new(60_000).unwrap()),
             ..ChannelSettings::default()
         },
         2,
@@ -892,8 +770,40 @@ async fn an_agent_that_never_reports_back_counts_as_down_for_the_window() {
     assert_eq!(updates(&rollout).len(), 1);
     assert_eq!(
         channel(&rollout).pause.unwrap().reason.as_str(),
-        "p95 unavailable 1800000 ms > 60000 ms in batch 1"
+        format!(
+            "{} did not report back online within 30 minutes of 1.1.0 in batch 1",
+            computer(1)
+        )
     );
+}
+
+#[tokio::test]
+async fn the_next_batch_waits_for_the_agents_online_report() {
+    let (rollout, _) = rollout(
+        ChannelSettings {
+            batches: BatchPlan::try_new(vec![50, 100]).unwrap(),
+            ..ChannelSettings::default()
+        },
+        2,
+    )
+    .await;
+    promote(&rollout, "1.1.0").await;
+    rollout.pass().await.unwrap();
+    rollout.updates.runtime_updates.lock().unwrap()[0].fenced_at = Some(now());
+    finish(
+        &rollout,
+        &[computer(1)],
+        RuntimeUpdateOutcome::Applied,
+        now(),
+    );
+
+    rollout.pass().await.unwrap();
+    assert_eq!(updates(&rollout).len(), 1);
+
+    rollout.updates.runtime_updates.lock().unwrap()[0].back_online_at =
+        Some(now() + Duration::seconds(20));
+    rollout.pass().await.unwrap();
+    assert_eq!(running(&rollout), vec![computer(2)]);
 }
 
 #[tokio::test]
@@ -962,41 +872,6 @@ async fn a_release_that_applied_after_a_rollback_is_rolled_back_on_its_computer(
 }
 
 #[tokio::test]
-async fn a_followed_candidate_is_replaced_only_once_its_updates_finished() {
-    let (rollout, _) = rollout(
-        ChannelSettings {
-            follow_newest: true,
-            ..ChannelSettings::default()
-        },
-        1,
-    )
-    .await;
-    rollout.pass().await.unwrap();
-    assert_eq!(channel(&rollout).candidate, Some(version("1.1.0")));
-    assert_eq!(running(&rollout), vec![computer(1)]);
-
-    publish(&rollout.catalog, "1.2.0", OLD_SHA);
-    rollout.pass().await.unwrap();
-    assert_eq!(channel(&rollout).candidate, Some(version("1.1.0")));
-
-    // Its applied update is recorded as the replaced candidate goes.
-    finish(
-        &rollout,
-        &[computer(1)],
-        RuntimeUpdateOutcome::Applied,
-        now(),
-    );
-    rollout.pass().await.unwrap();
-    assert_eq!(channel(&rollout).candidate, Some(version("1.2.0")));
-    assert_eq!(
-        rollout.channels.computers.lock().unwrap()[&computer(1)].version,
-        Some(version("1.1.0"))
-    );
-    assert_eq!(running(&rollout), vec![computer(1)]);
-    assert_eq!(updates(&rollout)[1].bundle.version, OLD_SHA);
-}
-
-#[tokio::test]
 async fn after_a_resume_a_held_computer_is_skipped_until_a_new_hold() {
     let (rollout, clock) = rollout(ChannelSettings::default(), 2).await;
     promote(&rollout, "1.1.0").await;
@@ -1046,14 +921,8 @@ async fn the_channel_span_names_the_releases_the_pass_acts_on() {
     use opentelemetry::trace::TracerProvider;
     use opentelemetry_sdk::trace::{InMemorySpanExporter, SdkTracerProvider};
 
-    let (rollout, _) = rollout(
-        ChannelSettings {
-            follow_newest: true,
-            ..ChannelSettings::default()
-        },
-        1,
-    )
-    .await;
+    let (rollout, _) = rollout(ChannelSettings::default(), 1).await;
+    promote(&rollout, "1.1.0").await;
     let exporter = InMemorySpanExporter::default();
     let provider = SdkTracerProvider::builder()
         .with_simple_exporter(exporter.clone())
@@ -1078,7 +947,6 @@ async fn the_channel_span_names_the_releases_the_pass_acts_on() {
             .find(|attribute| attribute.key.as_str() == key)
             .map(|attribute| attribute.value.to_string())
     };
-    // Recorded after following the newest release, not as the pass read it.
     assert_eq!(field("candidate").as_deref(), Some("1.1.0"));
     assert_eq!(field("started").as_deref(), Some("1"));
     assert_eq!(field("halted"), None);
@@ -1114,78 +982,6 @@ async fn a_batch_larger_than_the_in_flight_cap_fills_before_the_next_starts() {
             .unwrap()
             .batch,
         1
-    );
-}
-
-#[tokio::test]
-async fn a_late_update_of_an_earlier_batch_is_judged_for_downtime() {
-    let (rollout, clock) = rollout(
-        ChannelSettings {
-            batches: BatchPlan::try_new(vec![50, 100]).unwrap(),
-            max_unavailable: Some(MaxUnavailableMs::try_new(30_000).unwrap()),
-            ..ChannelSettings::default()
-        },
-        4,
-    )
-    .await;
-    promote(&rollout, "1.1.0").await;
-    let stamp = |computer_id: ComputerId, down: i64| {
-        for update in rollout.updates.runtime_updates.lock().unwrap().iter_mut() {
-            if update.computer == computer_id && update.outcome.is_none() {
-                update.fenced_at = Some(clock.now());
-                update.back_online_at = Some(clock.now() + Duration::seconds(down));
-            }
-        }
-    };
-
-    rollout.pass().await.unwrap();
-    assert_eq!(running(&rollout), vec![computer(1), computer(2)]);
-    // The second slept before its claim: deferred, it holds no batch.
-    for update in rollout.updates.runtime_updates.lock().unwrap().iter_mut() {
-        update.deferred = update.computer == computer(2);
-    }
-    finish(
-        &rollout,
-        &[computer(2)],
-        RuntimeUpdateOutcome::Refused,
-        clock.now(),
-    );
-    set_ready(&rollout, computer(2), false);
-    stamp(computer(1), 20);
-    finish(
-        &rollout,
-        &[computer(1)],
-        RuntimeUpdateOutcome::Applied,
-        clock.now() + Duration::seconds(30),
-    );
-    rollout.pass().await.unwrap();
-    assert_eq!(running(&rollout), vec![computer(3), computer(4)]);
-
-    // It wakes and is retried in its own batch while the second runs.
-    set_ready(&rollout, computer(2), true);
-    clock.advance(Duration::minutes(5));
-    rollout.pass().await.unwrap();
-    assert_eq!(
-        running(&rollout),
-        vec![computer(3), computer(4), computer(2)]
-    );
-    stamp(computer(2), 45);
-    stamp(computer(3), 20);
-    stamp(computer(4), 20);
-    let all: Vec<ComputerId> = (2..=4).map(computer).collect();
-    finish(
-        &rollout,
-        &all,
-        RuntimeUpdateOutcome::Applied,
-        clock.now() + Duration::seconds(50),
-    );
-
-    rollout.pass().await.unwrap();
-
-    assert_eq!(channel(&rollout).target, None);
-    assert_eq!(
-        channel(&rollout).pause.unwrap().reason.as_str(),
-        "p95 unavailable 45000 ms > 30000 ms in batch 1"
     );
 }
 
@@ -1233,84 +1029,6 @@ async fn an_update_superseded_by_another_release_is_not_recorded_again() {
     );
     assert_eq!(running(&rollout), vec![computer(1)]);
     assert_eq!(updates(&rollout).last().unwrap().bundle.version, NEW_SHA);
-}
-
-#[tokio::test]
-async fn a_new_candidate_waits_for_the_targets_updates() {
-    let (rollout, _) = rollout(
-        ChannelSettings {
-            follow_newest: true,
-            ..ChannelSettings::default()
-        },
-        1,
-    )
-    .await;
-    rollout.pass().await.unwrap();
-    finish(
-        &rollout,
-        &[computer(1)],
-        RuntimeUpdateOutcome::Applied,
-        now(),
-    );
-    rollout.pass().await.unwrap();
-    assert_eq!(channel(&rollout).target, Some(version("1.1.0")));
-
-    // A computer joins and gets the target.
-    rollout.channels.add_computer(computer(2));
-    set_ready(&rollout, computer(2), true);
-    rollout.pass().await.unwrap();
-    assert_eq!(running(&rollout), vec![computer(2)]);
-
-    // A newer release waits until the target's update finished.
-    publish(&rollout.catalog, "1.2.0", OLD_SHA);
-    rollout.pass().await.unwrap();
-    assert_eq!(channel(&rollout).candidate, None);
-    assert_eq!(running(&rollout), vec![computer(2)]);
-
-    finish(
-        &rollout,
-        &[computer(2)],
-        RuntimeUpdateOutcome::Applied,
-        now(),
-    );
-    rollout.pass().await.unwrap();
-    assert_eq!(channel(&rollout).candidate, Some(version("1.2.0")));
-    assert_eq!(
-        rollout.channels.computers.lock().unwrap()[&computer(2)].version,
-        Some(version("1.1.0"))
-    );
-}
-
-#[tokio::test]
-async fn a_followed_candidate_is_replaced_only_once_its_downtime_is_judged() {
-    let (rollout, clock) = rollout(
-        ChannelSettings {
-            follow_newest: true,
-            max_unavailable: Some(MaxUnavailableMs::try_new(60_000).unwrap()),
-            ..ChannelSettings::default()
-        },
-        1,
-    )
-    .await;
-    rollout.pass().await.unwrap();
-    rollout.updates.runtime_updates.lock().unwrap()[0].fenced_at = Some(now());
-    finish(
-        &rollout,
-        &[computer(1)],
-        RuntimeUpdateOutcome::Applied,
-        now(),
-    );
-
-    // Applied, but its agent has not reported back yet.
-    publish(&rollout.catalog, "1.2.0", OLD_SHA);
-    clock.advance(Duration::minutes(1));
-    rollout.pass().await.unwrap();
-    assert_eq!(channel(&rollout).candidate, Some(version("1.1.0")));
-
-    rollout.updates.runtime_updates.lock().unwrap()[0].back_online_at =
-        Some(now() + Duration::seconds(10));
-    rollout.pass().await.unwrap();
-    assert_eq!(channel(&rollout).candidate, Some(version("1.2.0")));
 }
 
 #[tokio::test]

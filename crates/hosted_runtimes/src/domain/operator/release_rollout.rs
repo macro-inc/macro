@@ -77,6 +77,7 @@ where
                 unstarted = Empty,
                 idle = Empty,
                 locked_elsewhere = Empty,
+                changed = Empty,
                 started = Empty,
                 promoted = Empty,
                 halted = Empty,
@@ -91,6 +92,49 @@ where
 
     async fn roll(&self, listed: ReleaseChannel) -> Result<(), ComputerError> {
         let span = tracing::Span::current();
+        record_releases(&listed);
+        if listed.pause.is_some() {
+            return self.page_once(&listed, PauseSource::Found).await;
+        }
+        let Some(version) = rolling(&listed) else {
+            return Ok(());
+        };
+
+        // Prepared before the lock, which the update pass's claims of the
+        // channel's updates skip while it is held: S3 (the release record,
+        // the presigned bundle URL) never runs under it.
+        // The catalog, not the channel row, says what the release is.
+        let Some(release) = self.catalog.get(&version).await.map_err(internal)? else {
+            return self
+                .halt(&listed, format!("{version} is not in the release catalog"))
+                .await;
+        };
+        // In the steady state (no candidate, every running computer on the
+        // target, nothing in flight or awaiting its agent) one existence
+        // check replaces the reads.
+        if listed.candidate.is_none()
+            && !self
+                .channels
+                .rollout_pending(
+                    &listed.name,
+                    listed.settings.is_default,
+                    &version,
+                    listed.resumed_at,
+                    listed.settings.pause_on_rollback,
+                )
+                .await
+                .map_err(internal)?
+        {
+            span.record("idle", true);
+            return Ok(());
+        }
+        // One URL serves every start of this pass; it is never logged.
+        let url = self
+            .bundles
+            .bundle_url(&release, BUNDLE_URL_LIFETIME)
+            .await
+            .map_err(internal)?;
+
         // One pass per channel at a time, across replicas: everything below
         // reads and writes under the lock, and the update pass claims none
         // of the channel's updates meanwhile. Another replica's pass has it:
@@ -104,48 +148,14 @@ where
             span.record("locked_elsewhere", true);
             return Ok(());
         };
-        // Read again under the lock: the list was read before it.
+        // Read again under the lock. What was prepared is for the release
+        // the channel rolled then: changed since (paused, or another
+        // release), the next pass prepares again.
         let Some(channel) = self.channels.get(&listed.name).await.map_err(internal)? else {
             return Ok(());
         };
-        if channel.pause.is_some() {
-            record_releases(&channel);
-            return self.page_once(&channel, PauseSource::Found).await;
-        }
-        let before = channel.clone();
-        let Some(channel) = self.follow_newest(channel).await? else {
-            record_releases(&before);
-            return Ok(());
-        };
-        // The releases this pass acts on: after following the newest.
-        record_releases(&channel);
-        let Some(version) = channel.candidate.clone().or_else(|| channel.target.clone()) else {
-            return Ok(());
-        };
-
-        // The catalog, not the channel row, says what the release is.
-        let Some(release) = self.catalog.get(&version).await.map_err(internal)? else {
-            return self
-                .halt(&channel, format!("{version} is not in the release catalog"))
-                .await;
-        };
-
-        // In the steady state (no candidate, every running computer on the
-        // target, nothing in flight) one existence check replaces the reads.
-        if channel.candidate.is_none()
-            && !self
-                .channels
-                .rollout_pending(
-                    &channel.name,
-                    channel.settings.is_default,
-                    &version,
-                    channel.resumed_at,
-                    channel.settings.max_unavailable.is_some(),
-                )
-                .await
-                .map_err(internal)?
-        {
-            span.record("idle", true);
+        if channel.pause.is_some() || rolling(&channel).as_ref() != Some(&version) {
+            span.record("changed", true);
             return Ok(());
         }
 
@@ -154,21 +164,9 @@ where
         if self.settle(&channel, &plan).await? {
             return Ok(());
         }
-        if !plan.judged.is_empty() {
-            self.updates
-                .mark_downtime_judged(&plan.judged, self.clock.now())
-                .await
-                .map_err(internal)?;
-        }
 
         let mut started = 0_usize;
         if !plan.starts.is_empty() {
-            // One URL serves every start of this pass; it is never logged.
-            let url = self
-                .bundles
-                .bundle_url(&release, BUNDLE_URL_LIFETIME)
-                .await
-                .map_err(internal)?;
             let starts: Vec<RolloutStart> = plan
                 .starts
                 .iter()
@@ -244,61 +242,6 @@ where
         };
         self.halt(channel, reason.clone()).await?;
         Ok(true)
-    }
-
-    /// Make the newest release of the channel's major its candidate when
-    /// the channel follows it and it is newer than both its target and its
-    /// candidate. The release the channel rolls now (its candidate, or with
-    /// none its target) is settled first: its rollbacks and downtime halt
-    /// the channel (`None`). The new
-    /// candidate waits while any of its updates still waits or runs, or an
-    /// applied one's downtime is not judged yet, so two releases never roll
-    /// at once and no batch goes unjudged.
-    async fn follow_newest(
-        &self,
-        channel: ReleaseChannel,
-    ) -> Result<Option<ReleaseChannel>, ComputerError> {
-        if !channel.settings.follow_newest {
-            return Ok(Some(channel));
-        }
-        let Some(newest) = self
-            .catalog
-            .newest_in_major(u64::from(channel.major.get()))
-            .await
-            .map_err(internal)?
-        else {
-            return Ok(Some(channel));
-        };
-        let newest = newest.version();
-        let newer_than =
-            |current: &Option<Version>| current.as_ref().is_none_or(|current| newest > current);
-        if !newer_than(&channel.target) || !newer_than(&channel.candidate) {
-            return Ok(Some(channel));
-        }
-        if let Some(rolling) = channel.candidate.clone().or_else(|| channel.target.clone()) {
-            let plan = self.plan(&channel, &rolling).await?;
-            if self.settle(&channel, &plan).await? {
-                return Ok(None);
-            }
-            if plan.counts.in_flight > 0 || plan.downtime_pending {
-                return Ok(Some(channel));
-            }
-        }
-        // Only while the channel is as this pass read it: the catalog and
-        // plan reads above take time, and an operator may have paused it or
-        // set a candidate meanwhile. A changed channel waits for the next
-        // pass, which reads it again.
-        let Some(updated) = self
-            .channels
-            .follow_newest(&channel, newest, self.clock.now())
-            .await
-            .map_err(internal)?
-        else {
-            tracing::info!(channel = %channel.name, candidate = %newest, "release channel changed while this pass read it: not following its newest release");
-            return Ok(None);
-        };
-        tracing::info!(channel = %channel.name, candidate = %newest, "release channel follows its newest release");
-        Ok(Some(updated))
     }
 
     /// Pause `channel` for `reason`, only while it is still as this pass
@@ -385,6 +328,11 @@ fn record_counts(plan: &RolloutPlan) {
 }
 
 /// Record the channel's target and candidate on its span.
+/// The release `channel` rolls: its candidate, or with none its target.
+fn rolling(channel: &ReleaseChannel) -> Option<Version> {
+    channel.candidate.clone().or_else(|| channel.target.clone())
+}
+
 fn record_releases(channel: &ReleaseChannel) {
     let span = tracing::Span::current();
     span.record("target", channel.target.as_ref().map(ToString::to_string));

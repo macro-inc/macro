@@ -15,6 +15,7 @@ use crate::domain::release_channel::{
 };
 use crate::domain::release_rollout::{ChannelComputer, MAX_GUEST_REFUSALS};
 use crate::domain::runtime_release::parse_version;
+use crate::domain::runtime_update::BACK_ONLINE_WINDOW;
 
 /// The unique index that allows one default channel.
 const ONE_DEFAULT_INDEX: &str = "release_channel_one_default";
@@ -360,60 +361,6 @@ impl ReleaseChannels for PgReleaseChannels {
         ReleaseChannel::try_from(row)
     }
 
-    #[tracing::instrument(name = "release_channel.follow_newest", skip_all, fields(channel = %read.name, version = %version, followed = tracing::field::Empty), err)]
-    async fn follow_newest(
-        &self,
-        read: &ReleaseChannel,
-        version: &Version,
-        now: DateTime<Utc>,
-    ) -> PgResult<Option<ReleaseChannel>> {
-        check_release_version(version)?;
-        // A channel's major never changes, so the read's is current.
-        if !read.major.includes(version) {
-            return Err(ReleaseChannelError::WrongMajor {
-                channel: read.name.clone(),
-                major: read.major,
-                version: version.clone(),
-            });
-        }
-        let row = sqlx::query_as!(
-            ChannelRow,
-            r#"
-            UPDATE release_channel
-            SET candidate_runtime_version = $2, updated_at = $3
-            WHERE channel = $1 AND follow_newest AND paused_at IS NULL AND updated_at = $4
-              AND runtime_version IS NOT DISTINCT FROM $5
-              AND candidate_runtime_version IS NOT DISTINCT FROM $6
-              -- Nothing of the release it rolls now waits or runs.
-              AND NOT EXISTS (
-                  SELECT 1 FROM agent_runtime_update unsettled
-                  WHERE unsettled.channel = $1 AND unsettled.outcome IS NULL
-                    AND unsettled.release_version = COALESCE($6, $5)
-              )
-            RETURNING channel, major, runtime_version, candidate_runtime_version, follow_newest,
-                      batch_percents, pause_on_rollback, max_unavailable_ms, is_default,
-                      paused_at, pause_reason, paused_notified_at, resumed_at, set_at, updated_at
-            "#,
-            read.name.as_str(),
-            version.to_string(),
-            now,
-            read.updated_at,
-            read.target.as_ref().map(ToString::to_string),
-            read.candidate.as_ref().map(ToString::to_string),
-        )
-        .fetch_optional(&self.pool)
-        .await
-        .map_err(storage)?;
-        tracing::Span::current().record("followed", row.is_some());
-        match row {
-            Some(row) => ReleaseChannel::try_from(row).map(Some),
-            None => {
-                self.require(&read.name).await?;
-                Ok(None)
-            }
-        }
-    }
-
     #[tracing::instrument(name = "release_channel.promote_candidate", skip_all, fields(channel = %read.name, version = %candidate), err)]
     async fn promote_candidate(
         &self,
@@ -694,13 +641,14 @@ impl ReleaseChannels for PgReleaseChannels {
         is_default: bool,
         version: &Version,
         resumed_at: Option<DateTime<Utc>>,
-        judges_downtime: bool,
+        halts_on_silence: bool,
     ) -> PgResult<bool> {
         // Stops at the first computer with work, so it reads the whole
         // channel only when there is none: in the steady state, and then
         // instead of the computers' and attempts' rows.
         let version = version.to_string();
         let refusals = i64::try_from(MAX_GUEST_REFUSALS).unwrap_or(i64::MAX);
+        let back_online_window = BACK_ONLINE_WINDOW.num_seconds();
         // Its cost estimate, inflated by the per-computer skip check, crosses
         // the JIT threshold, and compiling costs far more than the check.
         let mut tx = self.pool.begin().await.map_err(storage)?;
@@ -757,21 +705,29 @@ impl ReleaseChannels for PgReleaseChannels {
                                AND held.deadline_at < now() - interval '30 minutes'
                                AND held.deadline_at + interval '30 minutes'
                                    > COALESCE($4::timestamptz, '-infinity')))
-                ) OR ($5 AND EXISTS (
-                    -- An applied update whose batch's downtime no pass has
-                    -- judged yet: awaiting its online report, or past it.
+                ) OR EXISTS (
+                    -- An applied update of a computer still on the channel
+                    -- whose agent has not reported back online: its batch
+                    -- does not pass yet, or (with $5, the channel halting
+                    -- for it) past the window it halts the channel.
                     SELECT 1 FROM agent_runtime_update applied
+                    JOIN hosted_runtime computer ON computer.id = applied.computer_id
                     WHERE applied.channel = $1 AND applied.release_version = $2
                       AND applied.outcome = 'applied' AND applied.fenced_at IS NOT NULL
-                      AND applied.downtime_judged_at IS NULL
+                      AND applied.back_online_at IS NULL
                       AND applied.finished_at > COALESCE($4::timestamptz, '-infinity')
-                )) AS "pending!"
+                      AND ($5 OR applied.finished_at > now() - $6::bigint * interval '1 second')
+                      AND computer.agent_user_id IS NOT NULL
+                      AND computer.state->'phase'->>'phase' <> 'destroying'
+                      AND (computer.runtime_channel IS NULL OR computer.runtime_channel = $1)
+                ) AS "pending!"
                 "#,
                 name.as_str(),
                 version,
                 refusals,
                 resumed_at,
-                judges_downtime,
+                halts_on_silence,
+                back_online_window,
             )
             .fetch_one(&mut *tx)
             .await
@@ -823,21 +779,29 @@ impl ReleaseChannels for PgReleaseChannels {
                                AND held.deadline_at < now() - interval '30 minutes'
                                AND held.deadline_at + interval '30 minutes'
                                    > COALESCE($4::timestamptz, '-infinity')))
-                ) OR ($5 AND EXISTS (
-                    -- An applied update whose batch's downtime no pass has
-                    -- judged yet: awaiting its online report, or past it.
+                ) OR EXISTS (
+                    -- An applied update of a computer still on the channel
+                    -- whose agent has not reported back online: its batch
+                    -- does not pass yet, or (with $5, the channel halting
+                    -- for it) past the window it halts the channel.
                     SELECT 1 FROM agent_runtime_update applied
+                    JOIN hosted_runtime computer ON computer.id = applied.computer_id
                     WHERE applied.channel = $1 AND applied.release_version = $2
                       AND applied.outcome = 'applied' AND applied.fenced_at IS NOT NULL
-                      AND applied.downtime_judged_at IS NULL
+                      AND applied.back_online_at IS NULL
                       AND applied.finished_at > COALESCE($4::timestamptz, '-infinity')
-                )) AS "pending!"
+                      AND ($5 OR applied.finished_at > now() - $6::bigint * interval '1 second')
+                      AND computer.agent_user_id IS NOT NULL
+                      AND computer.state->'phase'->>'phase' <> 'destroying'
+                      AND computer.runtime_channel = $1
+                ) AS "pending!"
                 "#,
                 name.as_str(),
                 version,
                 refusals,
                 resumed_at,
-                judges_downtime,
+                halts_on_silence,
+                back_online_window,
             )
             .fetch_one(&mut *tx)
             .await
