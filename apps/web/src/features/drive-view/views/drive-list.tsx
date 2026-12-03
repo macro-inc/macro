@@ -563,6 +563,7 @@ export function DriveList() {
               <EntitySelectionToolbar
                 selected={selected()}
                 onClear={interactions.selection.clear}
+                list={grid}
                 analyticsSource="drive_view_selection_toolbar"
               />
             </Show>

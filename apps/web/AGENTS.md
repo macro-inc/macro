@@ -315,7 +315,11 @@ keyboard into the list, and one at either end of Home's list leaves it in the
 preview beside the list, on its text or its button, whose own key still answers;
 on Home's start screen, Enter on Filter Home, Search Home, the tutorial or its
 Dismiss presses it, while Enter elsewhere on the screen still moves into the
-chat box:
+chat box; and the app's selection toolbar over Tasks and a Soup list hands
+focus back to the list when a click on Clear or its close button (also one
+that leaves Clear unfocused, as Safari's does), or Enter or Escape on Clear,
+takes it away, while a selection cleared from a button beside the list leaves
+that button focused:
 `bunx playwright test --config src/components/list/browser-test/playwright.config.ts`.
 
 The universal input's search (operators written into **Search for**, an
