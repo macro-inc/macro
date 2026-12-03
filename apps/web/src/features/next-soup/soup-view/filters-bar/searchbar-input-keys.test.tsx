@@ -57,6 +57,7 @@ vi.mock('./search-operator-values', () => {
     ],
     tags: ['launch', 'launch-plan'],
     inboxes: [],
+    ownInboxes: [],
     channels: [
       { id: 'dm', name: 'Macronaught', detail: 'leo@example.com' },
       { id: 'team', name: 'Macronaught', detail: 'Team channel' },
