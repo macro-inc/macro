@@ -601,7 +601,7 @@ pub struct CreateTaskRequest {
     /// Team to assign the task number within. If omitted, it is inferred only
     /// when the creator belongs to exactly one team.
     pub team_id: Option<uuid::Uuid>,
-    /// Optional property values to set on the task.
+    /// Optional property values. Omitted Status defaults to Not Started even when other values are supplied.
     pub property_values: Option<Vec<PropertyInput>>,
     /// Property definition IDs to pin in the first task snapshot. Omission keeps implicit defaults.
     #[serde(default)]

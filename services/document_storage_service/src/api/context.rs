@@ -432,7 +432,20 @@ impl TaskPropertiesPort for TaskPropertiesAdapter {
             .set_entity_property(&entity_access_receipt, property_definition_id, value)
             .await
             .map(|_| ())
-            .map_err(Into::into)
+            .map_err(|error| {
+                if property_definition_id == system_properties::SystemPropertyKey::STATUS_UUID
+                    && matches!(
+                        &error,
+                        properties::PropertiesErr::Validation(_)
+                            | properties::PropertiesErr::TaskStatusActionUnavailable
+                    )
+                {
+                    documents_hex::domain::models::DocumentError::BadRequest(error.to_string())
+                        .into()
+                } else {
+                    error.into()
+                }
+            })
     }
 
     async fn copy_task_properties(

@@ -44,6 +44,7 @@ struct FakeCreationService {
     task_principals: Mutex<Vec<CreationPrincipal>>,
     lifecycle: Arc<Mutex<Vec<&'static str>>>,
     fail_content_update: bool,
+    fail_task_properties: bool,
 }
 
 impl DocumentCreationService for FakeCreationService {
@@ -106,6 +107,9 @@ impl DocumentCreationService for FakeCreationService {
     ) -> Result<(), DocumentError> {
         self.task_principals.lock().unwrap().push(principal.clone());
         self.lifecycle.lock().unwrap().push("properties");
+        if self.fail_task_properties {
+            return Err(DocumentError::BadRequest("task status unavailable".into()));
+        }
         Ok(())
     }
 
@@ -368,6 +372,34 @@ async fn failed_task_content_never_applies_assignments() {
         assert_eq!(lifecycle.last(), Some(&"cleanup"));
         assert!(tracker.calls().is_empty());
     }
+}
+
+#[tokio::test]
+async fn rejected_task_status_cleans_up_the_new_document() {
+    let lifecycle = Arc::new(Mutex::new(Vec::new()));
+    let tracker = RecordingMentionTracker::default();
+    let creator = DocumentCreator::new(
+        FakeCreationService {
+            lifecycle: lifecycle.clone(),
+            fail_task_properties: true,
+            ..Default::default()
+        },
+        FakeMarkdownInitializer,
+        FakeBytesUploader,
+        &tracker,
+    );
+    let result = creator
+        .create_markdown_text(
+            &CreationPrincipal::User(owner()),
+            task_document("A rejected task"),
+        )
+        .await;
+    assert!(matches!(result, Err(DocumentError::BadRequest(_))));
+    assert_eq!(
+        *lifecycle.lock().unwrap(),
+        vec!["create", "content_ready", "properties", "cleanup"]
+    );
+    assert!(tracker.calls().is_empty());
 }
 
 fn creator(

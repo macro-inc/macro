@@ -2987,6 +2987,7 @@ type PropertyWrite = (CreationPrincipal, uuid::Uuid, Option<SetPropertyValue>);
 #[derive(Default, Clone)]
 struct RecordingTaskPropertiesPort {
     writes: Arc<Mutex<Vec<PropertyWrite>>>,
+    reject_property: Option<uuid::Uuid>,
 }
 
 impl TaskPropertiesPort for RecordingTaskPropertiesPort {
@@ -3015,6 +3016,9 @@ impl TaskPropertiesPort for RecordingTaskPropertiesPort {
             .lock()
             .unwrap()
             .push((principal.clone(), property_definition_id, value));
+        if self.reject_property == Some(property_definition_id) {
+            return Err(DocumentError::BadRequest("task status unavailable".into()).into());
+        }
         Ok(())
     }
 
@@ -3054,8 +3058,8 @@ async fn default_task_properties_assign_the_acting_user_and_never_a_team_bot() {
         (
             bot_for_user,
             vec![
-                (assignees, Some(assigned_to_user)),
                 (status, Some(not_started.clone())),
+                (assignees, Some(assigned_to_user)),
             ],
         ),
         (team_bot, vec![(status, Some(not_started))]),
@@ -3147,6 +3151,7 @@ async fn creation_assigns_empty_pinned_fields_without_clearing_provided_values()
                 provided.to_string(),
                 empty.to_string(),
                 empty.to_string(),
+                STATUS_PROPERTY_ID.to_string(),
             ]),
             share_with_team: false,
         },
@@ -3160,8 +3165,136 @@ async fn creation_assigns_empty_pinned_fields_without_clearing_provided_values()
             .into_iter()
             .map(|(_, id, value)| (id, value))
             .collect::<Vec<_>>(),
-        vec![(provided, Some(value)), (empty, None)]
+        vec![
+            (
+                uuid::Uuid::parse_str(STATUS_PROPERTY_ID).unwrap(),
+                Some(SetPropertyValue::SelectOption {
+                    option_id: NOT_STARTED_STATUS_OPTION_ID
+                })
+            ),
+            (provided, Some(value)),
+            (empty, None),
+        ]
     );
+}
+
+#[tokio::test]
+async fn creation_propagates_status_rejection_before_other_property_effects() {
+    let status = uuid::Uuid::parse_str(STATUS_PROPERTY_ID).unwrap();
+    let task_properties = RecordingTaskPropertiesPort {
+        reject_property: Some(status),
+        ..Default::default()
+    };
+    let service = DocumentServiceImpl::new(
+        make_mock_repo(),
+        test_cloudfront_config(),
+        sync_service_client::SyncServiceClient::new(
+            "test-sync-key".into(),
+            "http://sync-service.test".into(),
+        ),
+        TestUploadUrlPort,
+        task_properties.clone(),
+        TestConnectionService::default(),
+        TestEntityAccessManagementService::default(),
+        TestForeignEntityService::default(),
+        TestEventBroker::default(),
+    );
+    let result = crate::domain::ports::DocumentService::handle_task_properties(
+        &service,
+        &CreationPrincipal::User(test_user()),
+        "task-1",
+        &CreateTaskRequest {
+            task_name: "Rejected status".into(),
+            markdown: None,
+            project_id: None,
+            team_id: None,
+            property_values: Some(vec![
+                PropertyInput {
+                    property_id: uuid::Uuid::from_u128(8).to_string(),
+                    value: SetPropertyValue::Number { value: 1.0 },
+                },
+                PropertyInput {
+                    property_id: status.to_string(),
+                    value: SetPropertyValue::SelectOption {
+                        option_id: uuid::uuid!("00000001-0000-0000-0002-000000000006"),
+                    },
+                },
+            ]),
+            pinned_property_definition_ids: None,
+            share_with_team: false,
+        },
+    )
+    .await;
+    assert!(matches!(result, Err(DocumentError::BadRequest(_))));
+    let writes = task_properties.writes.lock().unwrap();
+    assert_eq!(writes.len(), 1);
+    assert_eq!(writes[0].1, status);
+}
+
+#[tokio::test]
+async fn creation_preserves_one_explicit_status_and_rejects_duplicate_status_fields() {
+    let status = uuid::Uuid::parse_str(STATUS_PROPERTY_ID).unwrap();
+    let completed = SetPropertyValue::SelectOption {
+        option_id: uuid::uuid!("00000001-0000-0000-0002-000000000004"),
+    };
+    for duplicate in [false, true] {
+        let task_properties = RecordingTaskPropertiesPort::default();
+        let service = DocumentServiceImpl::new(
+            make_mock_repo(),
+            test_cloudfront_config(),
+            sync_service_client::SyncServiceClient::new(
+                "test-sync-key".into(),
+                "http://sync-service.test".into(),
+            ),
+            TestUploadUrlPort,
+            task_properties.clone(),
+            TestConnectionService::default(),
+            TestEntityAccessManagementService::default(),
+            TestForeignEntityService::default(),
+            TestEventBroker::default(),
+        );
+        let mut properties = vec![
+            PropertyInput {
+                property_id: uuid::Uuid::from_u128(8).to_string(),
+                value: SetPropertyValue::Number { value: 1.0 },
+            },
+            PropertyInput {
+                property_id: status.to_string(),
+                value: completed.clone(),
+            },
+        ];
+        if duplicate {
+            properties.push(PropertyInput {
+                property_id: status.to_string(),
+                value: completed.clone(),
+            });
+        }
+        let result = crate::domain::ports::DocumentService::handle_task_properties(
+            &service,
+            &CreationPrincipal::User(test_user()),
+            "task-1",
+            &CreateTaskRequest {
+                task_name: "Explicit status".into(),
+                markdown: None,
+                project_id: None,
+                team_id: None,
+                property_values: Some(properties),
+                pinned_property_definition_ids: Some(vec![status.to_string()]),
+                share_with_team: false,
+            },
+        )
+        .await;
+        let writes = task_properties.writes.lock().unwrap();
+        if duplicate {
+            assert!(matches!(result, Err(DocumentError::BadRequest(_))));
+            assert!(writes.is_empty());
+        } else {
+            assert!(result.is_ok());
+            assert_eq!(writes.len(), 2);
+            assert_eq!(writes[0].1, status);
+            assert_eq!(writes[0].2, Some(completed.clone()));
+        }
+    }
 }
 
 #[tokio::test]
