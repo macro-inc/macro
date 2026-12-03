@@ -1025,12 +1025,7 @@ test('a task write that fails is tried again next time; at boot, ended jobs are 
       ...context.tasks,
       setStatus: async (
         taskId: string,
-        status:
-          | 'in_progress'
-          | 'completed'
-          | 'canceled'
-          | 'not_started'
-          | 'in_review'
+        status: Parameters<typeof context.tasks.setStatus>[1]
       ) => {
         if (failing) throw new Error('503');
         await context.tasks.setStatus(taskId, status);
