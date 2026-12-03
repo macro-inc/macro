@@ -131,11 +131,41 @@ export function setupFailureReason(
   return typeof reason === 'string' && reason.trim() ? reason : undefined;
 }
 
+/**
+ * Where a failed setup stopped, from the server's failure kind: the stage
+ * that gave up, or `agent` when the computer came up and its agent teammate
+ * didn't start on it (the step after Connected to Macro). Undefined when
+ * the computer hasn't failed or the kind is unknown.
+ */
+export function failedSetupStage(
+  computer: ComputerStatus
+): SetupStageId | 'agent' | undefined {
+  if (computer.status !== 'failed' || !computer.failure) return undefined;
+  return (
+    match(computer.failure)
+      .returnType<SetupStageId | 'agent' | undefined>()
+      .with('create', () => 'creating')
+      .with('power', 'kept_crashing', () => 'booting')
+      // Before the guest exists it was still being created.
+      .with('host_lost', 'setup_exhausted', () =>
+        computer.harnessId ? 'booting' : 'creating'
+      )
+      .with('agent_not_started', 'agent_unsupported', () => 'agent')
+      // A kind a newer server adds (FE-35): fall back to the reported step.
+      .exhaustive(() => undefined)
+  );
+}
+
 /** Why a computer is not moving, when the API says so. */
 export function setupProblem(computer: ComputerStatus): string | undefined {
   return match(computer.status)
     .with('failed', () =>
-      [setupFailureReason(computer), t('computers.setupFailedReason')]
+      [
+        setupFailureReason(computer),
+        failedSetupStage(computer) === 'agent'
+          ? t('computers.agentStartFailedReason')
+          : t('computers.setupFailedReason'),
+      ]
         .filter(Boolean)
         .join(' ')
     )
@@ -167,11 +197,17 @@ export function setupStages(
   const settled = setupSettled(computer);
   const failed =
     computer.status === 'failed' || computer.status === 'needs_attention';
+  const failedAt = failedSetupStage(computer);
   const current = settled
     ? options.signIn === 'needed' && !options.signedIn
       ? ids.indexOf('sign_in')
       : ids.length
-    : setupPhaseIndex(computer);
+    : failedAt === 'agent'
+      ? // The computer's own stages all finished; its agent didn't start.
+        ids.indexOf('sign_in')
+      : failedAt
+        ? ids.indexOf(failedAt)
+        : setupPhaseIndex(computer);
   const problem = setupProblem(computer);
 
   return ids.map((id, index) => {
@@ -277,7 +313,10 @@ export function setupFailure(
   return match(computer.status)
     .returnType<SetupFailure | undefined>()
     .with('failed', () => {
-      const headline = stageFailedHeadline(currentSetupStage(stages)?.id);
+      const agentFailed = failedSetupStage(computer) === 'agent';
+      const headline = agentFailed
+        ? t('computers.failedAgentStart')
+        : stageFailedHeadline(currentSetupStage(stages)?.id);
       const reason = setupFailureReason(computer);
       return {
         message: reason
@@ -286,7 +325,9 @@ export function setupFailure(
               reason: plainReason(reason),
             })
           : headline,
-        details: t('computers.setupFailedDetails'),
+        details: agentFailed
+          ? t('computers.agentStartFailedDetails')
+          : t('computers.setupFailedDetails'),
         retryable: true,
       };
     })
