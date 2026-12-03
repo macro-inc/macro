@@ -634,6 +634,9 @@ impl RuntimeAccessFacts {
 pub enum HarnessCommand {
     /// Drain durable system events when this session is idle.
     DrainNotifications,
+    /// Dispatch a queued turn that waited for a fan-out slot, when this
+    /// session is idle and a slot is free.
+    DispatchWaiting,
     /// Open or continue the durably reserved session of an agent's conversation.
     ConversationMessage(OpenSession),
     /// Persist a nonblocking tool card on the replica owning this session.

@@ -3,6 +3,7 @@
 use std::sync::Arc;
 
 use agent_git::client::AgentGitClient;
+use agent_git::domain::profile::ProfileChange;
 use agent_git::domain::template::PersonaSeed as RepoSeed;
 use agent_git::domain::voice::VoiceConfig;
 use macro_service_urls::AgentGitServiceUrl;
@@ -178,5 +179,28 @@ impl AgentRepos for AgentGitRepos {
             .map_err(|error| {
                 TeamAgentError::VoiceUnavailable(rootcause::Report::new(error).into_dynamic())
             })
+    }
+
+    #[tracing::instrument(name = "team_agents.repo.set_profile", skip_all, fields(repo_exists = tracing::field::Empty), err)]
+    async fn set_profile(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        team_id: Uuid,
+        name: Option<&str>,
+        job_description: Option<&str>,
+    ) -> Result<(), TeamAgentError> {
+        let change = ProfileChange {
+            name: name.map(str::to_owned),
+            job_description: job_description.map(str::to_owned),
+        };
+        let exists = self
+            .client
+            .set_profile(agent, team_id, change)
+            .await
+            .map_err(|error| {
+                TeamAgentError::RepoUnavailable(rootcause::Report::new(error).into_dynamic())
+            })?;
+        tracing::Span::current().record("repo_exists", exists);
+        Ok(())
     }
 }

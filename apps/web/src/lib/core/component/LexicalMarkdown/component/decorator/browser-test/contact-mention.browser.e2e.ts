@@ -62,6 +62,95 @@ for (const layout of LAYOUTS) {
         : { viewport: { width: 1280, height: 800 } }
     );
 
+    test(`contact chips open their CRM record on ${layout.name}`, async ({
+      page,
+    }) => {
+      await page.route('https://**', (route) => route.abort());
+      await page.route(
+        (url) => url.pathname.endsWith('/crm/contacts/by-email'),
+        (route) => {
+          const email = new URL(route.request().url()).searchParams.get(
+            'email'
+          );
+          if (email === 'kai@example.com')
+            return route.fulfill({ status: 500 });
+          return route.fulfill({
+            json:
+              email === 'pat@example.com'
+                ? { contact: { id: '01a239bd-1c42-7baf-8000-000000000004' } }
+                : { contact: null },
+          });
+        }
+      );
+      await page.route(
+        (url) => url.pathname.endsWith('/crm/companies/by-domain'),
+        (route) =>
+          route.fulfill({
+            json:
+              new URL(route.request().url()).searchParams.get('domain') ===
+              'harbor.example'
+                ? { company: { id: '01a239bd-1c42-7baf-8000-000000000005' } }
+                : { company: null },
+          })
+      );
+      await page.goto(`${fixture}${layout.query}`);
+      const chip = (label: string) =>
+        page
+          .getByRole('region', { name: label, exact: true })
+          .locator('[data-contact-mention]');
+      const opened = page.getByLabel('Opened split');
+
+      const expected = [
+        // A person opens by their CRM id, not their address.
+        ['Person', 'contact', '01a239bd-1c42-7baf-8000-000000000001'],
+        ['Company', 'company', '01a239bd-1c42-7baf-8000-000000000002'],
+        [
+          'Company without a domain',
+          'company',
+          '01a239bd-1c42-7baf-8000-000000000003',
+        ],
+        // A chip without a CRM id finds the record by address.
+        [
+          'Person without a CRM id',
+          'contact',
+          '01a239bd-1c42-7baf-8000-000000000004',
+        ],
+        [
+          'Company without a CRM id',
+          'company',
+          '01a239bd-1c42-7baf-8000-000000000005',
+        ],
+      ] as const;
+      for (const [label, type, id] of expected) {
+        await chip(label).click();
+        // Leave the chip, so its hover card can't cover the next one.
+        await page.mouse.move(0, 0);
+        // Desktop opens a mention beside the current split; touch, in place.
+        await expect(opened).toHaveText(
+          JSON.stringify({ type, id, preferNewSplit: !layout.touch })
+        );
+      }
+
+      // A company without a domain shows its name.
+      await expect(chip('Company without a domain')).toHaveText(
+        'Harbor Supply'
+      );
+
+      // An address no record has, or a lookup that fails, says so and opens
+      // nothing.
+      await page.locator('#opened').evaluate((output) => {
+        output.textContent = '';
+      });
+      await chip('Person not in the CRM').click();
+      await page.mouse.move(0, 0);
+      await expect(
+        page.getByText('This person isn’t in your CRM.')
+      ).toBeVisible();
+      await chip('Person whose lookup fails').click();
+      await expect(page.getByText('Couldn’t open this person.')).toBeVisible();
+      await expect(opened).toHaveText('');
+    });
+
     test(`a long contact mention fits the message on ${layout.name}`, async ({
       page,
     }) => {

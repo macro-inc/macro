@@ -126,6 +126,76 @@
         }
       }
     },
+    "/account-managers/with/{counterparty_id}": {
+      "get": {
+        "tags": ["account-managers"],
+        "summary": "Read the newest grant between the caller and another account, whichever\nside manages, in any status.",
+        "operationId": "get_account_manager_pair",
+        "parameters": [
+          {
+            "name": "counterparty_id",
+            "in": "path",
+            "description": "The other account (`macro|...`).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountManagerPair"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/account-managers/{id}": {
       "get": {
         "tags": ["account-managers"],
@@ -25878,6 +25948,15 @@
             }
           },
           {
+            "name": "agentAccountId",
+            "in": "query",
+            "description": "Agent account: list its pending requests and current access on every\nitem the caller may manage instead of the pending queue. Not with\n`itemId`; the cursor is then an item id.",
+            "required": false,
+            "schema": {
+              "type": ["string", "null"]
+            }
+          },
+          {
             "name": "limit",
             "in": "query",
             "description": "Page size, 1 to 100; default 50.",
@@ -28297,6 +28376,395 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/GenericErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/project_templates": {
+      "get": {
+        "tags": ["project_templates"],
+        "operationId": "list_project_templates",
+        "parameters": [
+          {
+            "name": "teamId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ProjectTemplate"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": ["project_templates"],
+        "operationId": "create_project_template",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateProjectTemplateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectTemplate"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/project_templates/apply": {
+      "post": {
+        "tags": ["project_templates"],
+        "operationId": "apply_project_template",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApplyRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplyResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/project_templates/capture/{initiative_id}": {
+      "post": {
+        "tags": ["project_templates"],
+        "operationId": "capture_project_template",
+        "parameters": [
+          {
+            "name": "initiative_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CaptureProjectTemplateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectTemplateConfiguration"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/project_templates/{id}": {
+      "get": {
+        "tags": ["project_templates"],
+        "operationId": "get_project_template",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectTemplate"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": ["project_templates"],
+        "operationId": "update_project_template",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateProjectTemplateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectTemplate"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": ["project_templates"],
+        "operationId": "delete_project_template",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "revision",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -33297,6 +33765,23 @@
           "expired"
         ]
       },
+      "AccountManagerPair": {
+        "type": "object",
+        "description": "Where the caller and one other account stand.",
+        "properties": {
+          "grant": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/AccountManagerGrant",
+                "description": "The newest grant between the two, in either direction and any status;\n`null` when they have never had one."
+              }
+            ]
+          }
+        }
+      },
       "AccountManagerRole": {
         "type": "string",
         "description": "One side of a grant.",
@@ -35150,6 +35635,107 @@
             "description": "One result per op, in the order the ops were sent. Each is grouped as\nits op is: the same outer `kind`, naming the same ids, with a\n`change` saying what happened."
           }
         }
+      },
+      "ApplyRequest": {
+        "type": "object",
+        "description": "Immutable input for one project creation identity.",
+        "required": [
+          "creationId",
+          "templateId",
+          "revision",
+          "project",
+          "timeZone"
+        ],
+        "properties": {
+          "clearedPropertyIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Fields explicitly cleared in the draft; do not reapply their defaults."
+          },
+          "creationId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Idempotency identity, scoped to the requesting user."
+          },
+          "project": {
+            "$ref": "#/components/schemas/CreateInitiativeRequest",
+            "description": "Explicit project fields; missing values inherit template defaults."
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Expected template revision."
+          },
+          "templateId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Template to apply."
+          },
+          "timeZone": {
+            "type": "string",
+            "description": "IANA time zone used to calculate calendar dates."
+          }
+        },
+        "additionalProperties": false
+      },
+      "ApplyResponse": {
+        "type": "object",
+        "description": "Progress returned even when the entity port fails.",
+        "required": [
+          "projectId",
+          "state",
+          "completedTasks",
+          "totalTasks",
+          "projectCreated",
+          "createdTaskIds",
+          "templateRevision"
+        ],
+        "properties": {
+          "completedTasks": {
+            "type": "integer",
+            "description": "Number of acknowledged starters.",
+            "minimum": 0
+          },
+          "createdTaskIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Acknowledged task identities in blueprint order."
+          },
+          "projectCreated": {
+            "type": "boolean",
+            "description": "Whether the project exists; incomplete attempts retain this same identity."
+          },
+          "projectId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Stable project ID."
+          },
+          "state": {
+            "$ref": "#/components/schemas/ApplyState",
+            "description": "Current state."
+          },
+          "templateRevision": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Admitted revision to retain across retries, even after the template changes or is deleted."
+          },
+          "totalTasks": {
+            "type": "integer",
+            "description": "Number of prepared starters.",
+            "minimum": 0
+          }
+        }
+      },
+      "ApplyState": {
+        "type": "string",
+        "description": "Result state for one application attempt.",
+        "enum": ["complete", "partial_failure"]
       },
       "ApprovePairingRequest": {
         "type": "object",
@@ -37714,6 +38300,18 @@
             "description": "Why no referenced resource was loaded."
           }
         }
+      },
+      "CaptureProjectTemplateRequest": {
+        "type": "object",
+        "description": "Time zone for calendar-day capture.",
+        "required": ["timeZone"],
+        "properties": {
+          "timeZone": {
+            "type": "string",
+            "description": "IANA time zone."
+          }
+        },
+        "additionalProperties": false
       },
       "CardPosition": {
         "type": "object",
@@ -41461,6 +42059,32 @@
             "description": "Indicates if an error occurred"
           }
         }
+      },
+      "CreateProjectTemplateRequest": {
+        "type": "object",
+        "description": "Create a personal template or one owned by a current team.",
+        "required": ["name", "configuration"],
+        "properties": {
+          "configuration": {
+            "$ref": "#/components/schemas/ProjectTemplateConfiguration",
+            "description": "Reusable task fields and description."
+          },
+          "id": {
+            "type": ["string", "null"],
+            "format": "uuid",
+            "description": "Client-generated creation identity; reuse the same ID and input when retrying."
+          },
+          "name": {
+            "type": "string",
+            "description": "Template name."
+          },
+          "teamId": {
+            "type": ["string", "null"],
+            "format": "uuid",
+            "description": "Owning team; omission creates a personal template."
+          }
+        },
+        "additionalProperties": false
       },
       "CreateSavedViewDefinitionRequest": {
         "type": "object",
@@ -53793,6 +54417,38 @@
           }
         }
       },
+      "GroupedPerson": {
+        "type": "object",
+        "description": "A person in a group of people who share an address across the merged\ncompanies.",
+        "required": ["contactId", "companyId", "addresses", "archived"],
+        "properties": {
+          "addresses": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Every address it holds, lowercased."
+          },
+          "archived": {
+            "type": "boolean",
+            "description": "Whether the contact is archived."
+          },
+          "companyId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The merged company it is filed under."
+          },
+          "contactId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Contact id."
+          },
+          "name": {
+            "type": ["string", "null"],
+            "description": "Contact name, when it has one."
+          }
+        }
+      },
       "GroupedSoupGroupPage": {
         "type": "object",
         "description": "Response for fetching a page within one group.",
@@ -54144,7 +54800,7 @@
               },
               {
                 "$ref": "#/components/schemas/MacroUserIdStr",
-                "description": "The agent teammate whose computer this is, when it is one. People\nreach the agent by message; nothing else may run on its computer.\nSet on the caller-facing listings and on a patch's answer."
+                "description": "The agent teammate whose computer this is, when it is one. People\nreach the agent by message; nothing else may run on its computer.\nSet on the caller-facing listings, a patch's answer and\n`authorize_harness`."
               }
             ]
           },
@@ -56164,6 +56820,14 @@
           "requestKey"
         ],
         "properties": {
+          "people": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PeopleMergeRequest"
+            },
+            "description": "For a company merge whose review lists `peopleMerges`: one entry per\ngroup, its `keep` as `survivorId` and its other people as\n`sourceIds`, merging them in the same commit. This is how the\nreview's `same_address_people` block is resolved; without it the\nmerge is refused with `merge_conflict`. It resolves only a review\nwith no `tooManyGroups` and no group `blocked`: until an archived\nperson is restored, or the merge takes fewer companies, the merge\nstays refused.",
+            "maxItems": 50
+          },
           "recordType": {
             "$ref": "#/components/schemas/MergeRecordType",
             "description": "The kind of record merged."
@@ -56323,6 +56987,13 @@
             },
             "description": "The records merged into it; their ids now open the record that stays."
           },
+          "peopleMerges": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PeopleMergeOutcome"
+            },
+            "description": "The people merges a company merge ran in the same commit."
+          },
           "recordType": {
             "$ref": "#/components/schemas/MergeRecordType",
             "description": "The kind of record merged."
@@ -56382,6 +57053,17 @@
             "$ref": "#/components/schemas/MergeMoves",
             "description": "What moves."
           },
+          "peopleMerges": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PeopleMerges",
+                "description": "For a company merge whose people share addresses across the\ncompanies: the people merges it runs in the same commit when the\ncommit names one per group. `blocked` still says\n`same_address_people`, which those people merges resolve only when\nthere is no `tooManyGroups` and no group is `blocked`; until then the\ncommit is refused."
+              }
+            ]
+          },
           "recordType": {
             "$ref": "#/components/schemas/MergeRecordType",
             "description": "The kind of record merged."
@@ -56426,6 +57108,14 @@
         "description": "The records a merge names.",
         "required": ["recordType", "survivorId", "sourceIds"],
         "properties": {
+          "keepPeople": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "For a company merge whose review lists `peopleMerges`: whom each\ngroup keeps, one contact from each group (of several, the lowest id).\nA group left out keeps its default `keep`: someone not archived,\nunder the company that stays when the group has someone there, else\nunder the first merged company, in the order named, that has someone\nin the group."
+          },
           "recordType": {
             "$ref": "#/components/schemas/MergeRecordType",
             "description": "The kind of record merged."
@@ -59288,8 +59978,8 @@
       },
       "PasswordAgentPurpose": {
         "type": "string",
-        "description": "Accepted disclosure intent. Typing is a later additive value.",
-        "enum": ["copy"]
+        "description": "Accepted disclosure intent: copy to the clipboard, or put in one request header the agent's own process sends. Typing is a later additive value.",
+        "enum": ["copy", "request_header"]
       },
       "PasswordAgentRequestStatus": {
         "type": "string",
@@ -61240,6 +61930,240 @@
           }
         }
       },
+      "PeopleGroupBlock": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "A people merge refuses archived people: restore them first.",
+            "required": ["contactIds", "kind"],
+            "properties": {
+              "contactIds": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "description": "The archived people in the group."
+              },
+              "kind": {
+                "type": "string",
+                "enum": ["archived_people"]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "More people than one people merge takes.",
+            "required": ["people", "max", "kind"],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": ["too_many_people"]
+              },
+              "max": {
+                "type": "integer",
+                "format": "int32",
+                "description": "The most one merge takes: the one kept and ten more.",
+                "minimum": 0
+              },
+              "people": {
+                "type": "integer",
+                "format": "int32",
+                "description": "People in the group.",
+                "minimum": 0
+              }
+            }
+          }
+        ],
+        "description": "Why a group of people can't be merged with their companies."
+      },
+      "PeopleMergeGroup": {
+        "type": "object",
+        "description": "People filed under different companies of the merge, linked by addresses\nthey share. Merging the companies files them under one company, so the\ngroup is merged into one person in the same commit.",
+        "required": ["addresses", "people", "keep"],
+        "properties": {
+          "addresses": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The addresses held by people under more than one of the companies."
+          },
+          "blocked": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PeopleGroupBlock",
+                "description": "Set when the group can't be merged."
+              }
+            ]
+          },
+          "keep": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The person kept: as chosen with `keepPeople`; else someone not\narchived, under the company that stays when the group has someone\nthere, else under the first merged company, in the order named, that\nhas someone in the group; the lowest id among equals."
+          },
+          "people": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GroupedPerson"
+            },
+            "description": "Everyone in the group, in id order."
+          },
+          "review": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PeopleMergeReview",
+                "description": "The people merge for `keep`; absent while the group is blocked."
+              }
+            ]
+          }
+        }
+      },
+      "PeopleMergeOutcome": {
+        "type": "object",
+        "description": "A people merge committed with a company merge; it has its own entry in\nthe merge log.",
+        "required": ["mergeId", "survivorId", "mergedIds"],
+        "properties": {
+          "mergeId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The people merge's id in the merge log."
+          },
+          "mergedIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "The people merged into them; their ids now open the person kept."
+          },
+          "survivorId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The person kept."
+          }
+        }
+      },
+      "PeopleMergeRequest": {
+        "type": "object",
+        "description": "One group of the review's `peopleMerges`, whole, merged with the\ncompanies. Its people are linked by addresses they share; two of them need\nnot share one.",
+        "required": ["survivorId", "sourceIds"],
+        "properties": {
+          "sharingRules": {
+            "$ref": "#/components/schemas/SharingRulesChoice",
+            "description": "What happens to teammates' email sharing that names a person merged\naway; keeps sharing it when left out."
+          },
+          "sourceIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Everyone else in the group.",
+            "maxItems": 10,
+            "minItems": 1
+          },
+          "survivorId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The person kept: the group's `keep` in the review."
+          }
+        },
+        "additionalProperties": false
+      },
+      "PeopleMergeReview": {
+        "type": "object",
+        "description": "What the people merge of one group would do, as a people merge's own\nreview shows it.",
+        "required": [
+          "survivor",
+          "sources",
+          "identifiers",
+          "moves",
+          "sharedPipelines",
+          "conflicts"
+        ],
+        "properties": {
+          "conflicts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FieldConflict"
+            },
+            "description": "Team-visible values that differ."
+          },
+          "identifiers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The addresses the person kept has afterwards, its own first."
+          },
+          "moves": {
+            "$ref": "#/components/schemas/MergeMoves",
+            "description": "What moves to the person kept."
+          },
+          "sharedPipelines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SharedPipeline"
+            },
+            "description": "Pipelines where the person kept will have several entries."
+          },
+          "sharingRules": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SharingRulesPreview",
+                "description": "Teammates' sharing rules naming a person merged away."
+              }
+            ]
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MergedRecord"
+            },
+            "description": "The people merged into them."
+          },
+          "survivor": {
+            "$ref": "#/components/schemas/MergedRecord",
+            "description": "The person kept."
+          }
+        }
+      },
+      "PeopleMerges": {
+        "type": "object",
+        "description": "The people merges a company merge can run in the same commit.",
+        "required": ["groups", "maxGroups"],
+        "properties": {
+          "groups": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PeopleMergeGroup"
+            },
+            "description": "One per group, ordered by the first person's id; empty when there are\nmore groups than one merge takes."
+          },
+          "maxGroups": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The most groups one merge takes.",
+            "minimum": 0
+          },
+          "tooManyGroups": {
+            "type": ["integer", "null"],
+            "format": "int32",
+            "description": "Set when there are more groups than one merge takes: how many there\nare.",
+            "minimum": 0
+          }
+        }
+      },
       "PinRequest": {
         "type": "object",
         "required": ["pinType"],
@@ -62208,6 +63132,119 @@
             "format": "date-time"
           }
         }
+      },
+      "ProjectTemplate": {
+        "type": "object",
+        "description": "A personal or team-owned template with viewer-specific management capability.",
+        "required": [
+          "id",
+          "name",
+          "configuration",
+          "revision",
+          "createdAt",
+          "updatedAt",
+          "canManage"
+        ],
+        "properties": {
+          "canManage": {
+            "type": "boolean",
+            "description": "Whether the current viewer can update or delete the template."
+          },
+          "configuration": {
+            "$ref": "#/components/schemas/ProjectTemplateConfiguration",
+            "description": "Reusable project fields and starter task blueprints."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Creation time."
+          },
+          "creatorId": {
+            "type": ["string", "null"],
+            "description": "Original creator; cleared when that account is deleted."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Stable template ID."
+          },
+          "name": {
+            "type": "string",
+            "description": "User-supplied template name."
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Positive revision used for conditional updates and deletes."
+          },
+          "teamId": {
+            "type": ["string", "null"],
+            "format": "uuid",
+            "description": "Owning team; absent for personal templates."
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Last content update time."
+          },
+          "userId": {
+            "type": ["string", "null"],
+            "description": "Personal owner; absent for team-owned templates."
+          }
+        }
+      },
+      "ProjectTemplateConfiguration": {
+        "type": "object",
+        "description": "Project fields and ordered starter task blueprints.",
+        "required": ["propertyIds", "descriptionMarkdown"],
+        "properties": {
+          "dates": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/TemplateDates",
+                "description": "Tagged fixed or relative project dates."
+              }
+            ]
+          },
+          "defaults": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PropertyDefault"
+            },
+            "description": "Defaults for selected fields only."
+          },
+          "descriptionMarkdown": {
+            "type": "string",
+            "description": "Markdown inserted only when the current description is blank."
+          },
+          "propertyIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Visible definition IDs, including fields without a default value."
+          },
+          "shareWithTeam": {
+            "type": ["boolean", "null"],
+            "description": "Default project sharing, independent of template ownership."
+          },
+          "starterTasks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StarterTask"
+            },
+            "description": "Ordered tasks created when the template is applied."
+          },
+          "title": {
+            "type": ["string", "null"],
+            "description": "Default project name, separate from the template name."
+          }
+        },
+        "additionalProperties": false
       },
       "PropertyBucketing": {
         "oneOf": [
@@ -66308,6 +67345,86 @@
         ],
         "description": "A row of a Macro database table in the Soup feed. Its cells are its\nentity properties; access is its database's."
       },
+      "SoupDatabase_SoupPropertiesField": {
+        "allOf": [
+          {
+            "type": "object",
+            "description": "Property fields that can be flattened into property-bearing Soup items.",
+            "required": ["properties"],
+            "properties": {
+              "properties": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/SoupProperty"
+                },
+                "description": "Properties attached to the entity."
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "id",
+              "name",
+              "ownerId",
+              "isHiddenInDrive",
+              "createdAt",
+              "updatedAt"
+            ],
+            "properties": {
+              "appearance": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/EntityAppearance",
+                    "description": "Entity-owned icon and color overrides."
+                  }
+                ]
+              },
+              "createdAt": {
+                "type": "string",
+                "format": "date-time",
+                "description": "Creation timestamp."
+              },
+              "id": {
+                "type": "string",
+                "format": "uuid",
+                "description": "Database identifier."
+              },
+              "isHiddenInDrive": {
+                "type": "boolean",
+                "description": "Whether a form kept out of Drive, such as a channel poll, writes to\nthis database, which then stays out of Drive with it."
+              },
+              "name": {
+                "type": "string",
+                "description": "Display name."
+              },
+              "ownerId": {
+                "type": "string",
+                "description": "The database's owner."
+              },
+              "projectId": {
+                "type": ["string", "null"],
+                "format": "uuid",
+                "description": "The folder the database is filed in."
+              },
+              "trashedAt": {
+                "type": ["string", "null"],
+                "format": "date-time",
+                "description": "When the database was moved to the trash."
+              },
+              "updatedAt": {
+                "type": "string",
+                "format": "date-time",
+                "description": "Last modification timestamp."
+              }
+            }
+          }
+        ],
+        "description": "A Macro database in the Soup feed: a collection of tables, shared and\nfiled into folders like a document. Databases have no view history."
+      },
       "SoupDocumentSubType": {
         "oneOf": [
           {
@@ -66677,6 +67794,113 @@
           }
         }
       },
+      "SoupForm_SoupPropertiesField": {
+        "allOf": [
+          {
+            "type": "object",
+            "description": "Property fields that can be flattened into property-bearing Soup items.",
+            "required": ["properties"],
+            "properties": {
+              "properties": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/SoupProperty"
+                },
+                "description": "Properties attached to the entity."
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "id",
+              "name",
+              "description",
+              "ownerId",
+              "databaseId",
+              "tableId",
+              "status",
+              "audience",
+              "isHiddenInDrive",
+              "createdAt",
+              "updatedAt"
+            ],
+            "properties": {
+              "appearance": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/EntityAppearance",
+                    "description": "Entity-owned icon and color overrides."
+                  }
+                ]
+              },
+              "audience": {
+                "$ref": "#/components/schemas/Audience",
+                "description": "Who may respond."
+              },
+              "createdAt": {
+                "type": "string",
+                "format": "date-time",
+                "description": "Creation timestamp."
+              },
+              "databaseId": {
+                "type": "string",
+                "format": "uuid",
+                "description": "The database its responses are written to."
+              },
+              "description": {
+                "type": "string",
+                "description": "The form's introduction, shown above its questions."
+              },
+              "id": {
+                "type": "string",
+                "format": "uuid",
+                "description": "Form identifier."
+              },
+              "isHiddenInDrive": {
+                "type": "boolean",
+                "description": "Whether the form was made in passing, such as a channel poll, and\nstays out of Drive."
+              },
+              "name": {
+                "type": "string",
+                "description": "Display name."
+              },
+              "ownerId": {
+                "type": "string",
+                "description": "The form's owner."
+              },
+              "projectId": {
+                "type": ["string", "null"],
+                "format": "uuid",
+                "description": "The folder the form is filed in."
+              },
+              "status": {
+                "$ref": "#/components/schemas/FormStatus",
+                "description": "Whether the form takes responses, as its owner set it."
+              },
+              "tableId": {
+                "type": "string",
+                "format": "uuid",
+                "description": "The table its responses are written to."
+              },
+              "trashedAt": {
+                "type": ["string", "null"],
+                "format": "date-time",
+                "description": "When the form was moved to the trash."
+              },
+              "updatedAt": {
+                "type": "string",
+                "format": "date-time",
+                "description": "Last modification timestamp."
+              }
+            }
+          }
+        ],
+        "description": "A Macro form in the Soup feed: a questionnaire whose answers land as rows\nof one database table. Forms have no view history."
+      },
       "SoupHarness": {
         "type": "object",
         "description": "A paired runtime (a macrod machine), listed only by attention feeds: its\naccess requests and removals are notifications filed under it, and it has\nno page of its own, so Settings → Machines opens it.",
@@ -66980,6 +68204,36 @@
               "tag": {
                 "type": "string",
                 "enum": ["databaseRow"]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Macro database item.",
+            "required": ["data", "tag"],
+            "properties": {
+              "data": {
+                "$ref": "#/components/schemas/SoupDatabase_SoupPropertiesField",
+                "description": "Macro database item."
+              },
+              "tag": {
+                "type": "string",
+                "enum": ["database"]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Macro form item.",
+            "required": ["data", "tag"],
+            "properties": {
+              "data": {
+                "$ref": "#/components/schemas/SoupForm_SoupPropertiesField",
+                "description": "Macro form item."
+              },
+              "tag": {
+                "type": "string",
+                "enum": ["form"]
               }
             }
           },
@@ -69075,6 +70329,48 @@
           }
         }
       },
+      "StarterAssignee": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "Leave the new task unassigned.",
+            "required": ["kind"],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": ["unassigned"]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Use the lead selected for the new project.",
+            "required": ["kind"],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": ["lead"]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Assign a particular person.",
+            "required": ["user_id", "kind"],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": ["person"]
+              },
+              "user_id": {
+                "type": "string",
+                "description": "Fixed assignee's user ID."
+              }
+            }
+          }
+        ],
+        "description": "Task assignee resolved against the project lead at creation."
+      },
       "StarterDatabase": {
         "type": "object",
         "description": "Starter result. A missing database means the user already started or removed it.",
@@ -69108,6 +70404,27 @@
             "description": "Id of the user's \"Macro how to guide\"."
           }
         }
+      },
+      "StarterTask": {
+        "type": "object",
+        "description": "One ordered snapshot with an optional task-template reference.",
+        "required": ["configuration", "assignee"],
+        "properties": {
+          "assignee": {
+            "$ref": "#/components/schemas/StarterAssignee",
+            "description": "Assignee choice for the newly created task."
+          },
+          "configuration": {
+            "$ref": "#/components/schemas/TaskTemplateConfiguration",
+            "description": "Task fields and description used when the reference is unavailable."
+          },
+          "taskTemplateId": {
+            "type": ["string", "null"],
+            "format": "uuid",
+            "description": "Referenced task template, resolved during creation; inline fields are the fallback."
+          }
+        },
+        "additionalProperties": false
       },
       "StopTimerRequest": {
         "type": "object",
@@ -70072,6 +71389,17 @@
         "description": "Selected fields, optional task title and sharing defaults, and description Markdown.",
         "required": ["propertyIds", "descriptionMarkdown"],
         "properties": {
+          "dates": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/TemplateDates",
+                "description": "Relative calendar-day defaults; omission retains legacy absolute property values."
+              }
+            ]
+          },
           "defaults": {
             "type": "array",
             "items": {
@@ -70427,6 +71755,74 @@
         "type": "string",
         "description": "The role a user has within a team.\n\nOrdered least to most privileged so comparisons reflect access strength.",
         "enum": ["member", "admin", "owner"]
+      },
+      "TemplateDate": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "Whole calendar days, never elapsed 24-hour periods.",
+            "required": ["days", "type"],
+            "properties": {
+              "days": {
+                "type": "integer",
+                "format": "int32",
+                "description": "Days from the apply date for start, or the start date for due.",
+                "maximum": 3660,
+                "minimum": -3660
+              },
+              "type": {
+                "type": "string",
+                "enum": ["relative"]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "A fixed calendar date, independent of the date the template is applied.",
+            "required": ["date", "type"],
+            "properties": {
+              "date": {
+                "type": "string",
+                "format": "date",
+                "description": "Calendar label in the applying user's time zone (`YYYY-MM-DD`)."
+              },
+              "type": {
+                "type": "string",
+                "enum": ["fixed"]
+              }
+            }
+          }
+        ],
+        "description": "A calendar-day offset, or an explicitly retained fixed date."
+      },
+      "TemplateDates": {
+        "type": "object",
+        "description": "Start and due defaults. Absence of this object preserves legacy date properties.",
+        "properties": {
+          "due": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/TemplateDate",
+                "description": "Due relative to start, or the apply date when start is unset."
+              }
+            ]
+          },
+          "start": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/TemplateDate",
+                "description": "Start relative to the apply date. `null` explicitly leaves start unset."
+              }
+            ]
+          }
+        },
+        "additionalProperties": false
       },
       "TextDirection": {
         "type": "string",
@@ -71907,6 +73303,27 @@
       "UpdateOperation": {
         "type": "string",
         "enum": ["add", "remove", "replace"]
+      },
+      "UpdateProjectTemplateRequest": {
+        "type": "object",
+        "description": "Replace content without changing ownership.",
+        "required": ["revision", "name", "configuration"],
+        "properties": {
+          "configuration": {
+            "$ref": "#/components/schemas/ProjectTemplateConfiguration",
+            "description": "Replacement task fields and description."
+          },
+          "name": {
+            "type": "string",
+            "description": "Replacement name."
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Revision observed when editing began."
+          }
+        },
+        "additionalProperties": false
       },
       "UpdateSavedViewDefinitionRequest": {
         "type": "object",

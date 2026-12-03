@@ -43,7 +43,8 @@ const make = (base: Base): Made => {
   // Made by this process's own work as it runs: never replayed, and not to
   // be held behind a fence that waits for that work.
   const failures = channel<CapabilityFailed>('dependent');
-  if (base.serve === undefined)
+  const side = base.side;
+  if (side.kind === 'script')
     return {
       spans: telemetryClient({
         relay: base.relay,
@@ -52,7 +53,7 @@ const make = (base: Base): Made => {
       }),
       failures,
     };
-  base.serve(routeName, telemetryHandler(base.ring));
+  side.serve(routeName, telemetryHandler(base.ring));
   watchFailures(base.ring, failures.push, (error) =>
     base.log.event(failuresLog, {
       kind: 'telemetry',

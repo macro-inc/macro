@@ -69,6 +69,8 @@ export const skillsContext = (
     readonly decide: RoutePorts['decide'];
     /** The agent's schedules, which self skills may retime. */
     readonly schedules: Pick<Schedules, 'list' | 'set'>;
+    /** The self area's developCharacter, for the develop-character skill. */
+    readonly develop: Kit['self']['develop'];
   }
 ) => {
   const listed: readonly Listed[] = packageSkills.map((skill) => ({
@@ -156,6 +158,7 @@ export const skillsContext = (
   };
   const self = {
     memory,
+    develop: areas.develop,
     history: async (since: string) => ({
       since,
       skills: tallied(await linesSince(base.log.file(logStream), since)),

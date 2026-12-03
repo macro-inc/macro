@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { reviewsBoardAction, reviewsBoardStage } from './reviews-board';
+import {
+  reviewsStatusTab,
+  reviewsStatusTabSelection,
+  showReviewsStatusTabs,
+} from './reviews-status';
 
 const passed = { status: 'completed', conclusion: 'success' };
 const failed = { status: 'completed', conclusion: 'failure' };
@@ -74,5 +79,24 @@ describe('reviewsBoardAction', () => {
     expect(reviewsBoardAction('ready', 'review')).toBeUndefined();
     expect(reviewsBoardAction('merged', 'draft')).toBeUndefined();
     expect(reviewsBoardAction('draft', 'draft')).toBeUndefined();
+  });
+});
+
+describe('reviews status toggle', () => {
+  it('highlights the preset a selection matches', () => {
+    expect(reviewsStatusTab(['open'])).toBe('open');
+    expect(reviewsStatusTab(['merged', 'closed'])).toBe('closed');
+    expect(reviewsStatusTab([])).toBe('all');
+    expect(reviewsStatusTab(['merged'])).toBeUndefined();
+  });
+
+  it('selects every status for All', () => {
+    expect(reviewsStatusTabSelection('all')).toEqual([]);
+    expect(reviewsStatusTabSelection('closed')).toEqual(['closed', 'merged']);
+  });
+
+  it('hides the toggle only for custom multi-status selections', () => {
+    expect(showReviewsStatusTabs([])).toBe(true);
+    expect(showReviewsStatusTabs(['open', 'merged'])).toBe(false);
   });
 });

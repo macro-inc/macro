@@ -3,15 +3,21 @@
 //! mail. Without a global propagator, or outside any span, nothing is
 //! carried. Same shape as `email::trace_context`.
 
-use opentelemetry::propagation::{Extractor, Injector};
+use opentelemetry::propagation::Extractor;
+#[cfg(any(feature = "inbound", feature = "outbound"))]
+use opentelemetry::propagation::Injector;
 use opentelemetry::trace::TraceContextExt as _;
+#[cfg(any(feature = "inbound", feature = "outbound"))]
 use std::collections::HashMap;
 use tracing_opentelemetry::OpenTelemetrySpanExt as _;
 
 const TRACEPARENT: &str = "traceparent";
 
+/// Only the adapters (the webhook route, the broker) read the current context.
+#[cfg(any(feature = "inbound", feature = "outbound"))]
 struct Carrier<'a>(&'a mut HashMap<String, String>);
 
+#[cfg(any(feature = "inbound", feature = "outbound"))]
 impl Injector for Carrier<'_> {
     fn set(&mut self, key: &str, value: String) {
         self.0.insert(key.to_owned(), value);
@@ -31,6 +37,7 @@ impl Extractor for Single<'_> {
 }
 
 /// The current span's `traceparent`, when it has a valid trace context.
+#[cfg(any(feature = "inbound", feature = "outbound"))]
 pub fn current() -> Option<String> {
     let context = tracing::Span::current().context();
     if !context.span().span_context().is_valid() {

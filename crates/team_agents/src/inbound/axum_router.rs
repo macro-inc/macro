@@ -32,7 +32,9 @@ use model_error_response::ErrorResponse;
 use serde::Deserialize;
 use uuid::Uuid;
 
-use crate::domain::models::{ComputerId, CreateTeamAgent, TeamAgent, TeamAgentError, TeamAgents};
+use crate::domain::models::{
+    ComputerId, CreateTeamAgent, TeamAgent, TeamAgentError, TeamAgents, UpdateTeamAgent,
+};
 use crate::domain::ports::TeamAgentService;
 use crate::domain::voice::AgentVoice;
 
@@ -75,16 +77,20 @@ impl IntoResponse for TeamAgentError {
             | Self::InvalidProfile
             | Self::InvalidAvatar
             | Self::InvalidPurchaseKey
-            | Self::InvalidAgentId => StatusCode::BAD_REQUEST,
-            Self::UnknownVoice => StatusCode::BAD_REQUEST,
-            Self::NotFound | Self::NoVoice => StatusCode::NOT_FOUND,
+            | Self::InvalidAgentId
+            | Self::NothingToChange => StatusCode::BAD_REQUEST,
+            Self::UnknownVoice | Self::InvalidMonth | Self::InvalidMailPage => {
+                StatusCode::BAD_REQUEST
+            }
+            Self::NotFound | Self::NoVoice | Self::MessageNotFound => StatusCode::NOT_FOUND,
             Self::NotEnabled | Self::Forbidden(_) => StatusCode::FORBIDDEN,
             Self::ComputerUnavailable(_)
             | Self::NoRoom
             | Self::PurchaseConfirming
             | Self::InviteInProgress => StatusCode::CONFLICT,
-            Self::PaymentDeclined => StatusCode::PAYMENT_REQUIRED,
-            Self::RepoUnavailable(_) | Self::VoiceUnavailable(_) => StatusCode::BAD_GATEWAY,
+            Self::RepoUnavailable(_) | Self::VoiceUnavailable(_) | Self::MailUnavailable(_) => {
+                StatusCode::BAD_GATEWAY
+            }
             Self::Internal(_) => StatusCode::INTERNAL_SERVER_ERROR,
         };
         let message = match &self {
@@ -100,11 +106,14 @@ impl IntoResponse for TeamAgentError {
                 tracing::error!(error = ?error, "a voice request failed");
                 self.to_string()
             }
+            Self::MailUnavailable(error) => {
+                tracing::error!(error = ?error, "an agent mailbox read failed");
+                self.to_string()
+            }
             other => other.to_string(),
         };
         let code = match &self {
             Self::NoRoom => Some(PurchaseRefusalCode::NoRoom),
-            Self::PaymentDeclined => Some(PurchaseRefusalCode::PaymentDeclined),
             Self::InviteInProgress => Some(PurchaseRefusalCode::InviteInProgress),
             _ => None,
         };
@@ -128,6 +137,8 @@ pub struct TeamAgentErrorBody {
 /// - `POST /` — a team admin invites an agent teammate and buys its computer.
 /// - `GET /` — a team member lists the team's agents.
 /// - `POST /me/online` — an agent reports that it is online.
+/// - `PATCH /{agent_user_id}` — a team admin changes the agent's name,
+///   picture or job description.
 /// - `DELETE /{agent_user_id}` — a team admin removes an agent.
 /// - `GET`/`PUT /{agent_user_id}/voice` — a team admin reads or changes the
 ///   agent's call voice.
@@ -147,7 +158,8 @@ where
         .route("/me/online", post(agent_online_handler::<S, Eas, Auth>))
         .route(
             "/{agent_user_id}",
-            delete(delete_team_agent_handler::<S, Eas, Auth>),
+            delete(delete_team_agent_handler::<S, Eas, Auth>)
+                .patch(update_team_agent_handler::<S, Eas, Auth>),
         )
         .route(
             "/{agent_user_id}/voice",
@@ -169,7 +181,6 @@ where
         (status = 201, body = TeamAgent),
         (status = 400, body = ErrorResponse),
         (status = 401, body = ErrorResponse),
-        (status = 402, body = TeamAgentErrorBody, description = "The card was declined (`payment_declined`); nothing was created"),
         (status = 403, body = ErrorResponse),
         (status = 409, body = TeamAgentErrorBody, description = "No room for a computer (`no_room`), or the invite is in flight (`invite_in_progress`); nothing was created"),
         (status = 500, body = ErrorResponse),
@@ -274,6 +285,51 @@ where
 pub struct AgentPath {
     /// The agent's Macro user id.
     pub agent_user_id: String,
+}
+
+/// Change an agent teammate's name, picture or job description, at least
+/// one; each is checked as at invite. The name and picture show wherever
+/// Macro shows the agent; the name and job description are also committed to
+/// its workspace repository, where the agent reads them. Requires a team
+/// admin or owner. Answers with the agent as the list shows it.
+#[utoipa::path(
+    patch,
+    tag = "team-agents",
+    operation_id = "update_team_agent",
+    path = "/team_agents/{agent_user_id}",
+    params(AgentPath),
+    request_body = UpdateTeamAgent,
+    responses(
+        (status = 200, body = TeamAgent),
+        (status = 400, body = ErrorResponse),
+        (status = 401, body = ErrorResponse),
+        (status = 403, body = ErrorResponse),
+        (status = 404, body = ErrorResponse),
+        (status = 500, body = ErrorResponse),
+        (status = 502, body = ErrorResponse, description = "Saved for Macro, but the agent's repository did not take it; saving again finishes"),
+    )
+)]
+#[tracing::instrument(err, skip_all)]
+pub async fn update_team_agent_handler<S, Eas, Auth>(
+    access: MacroUserTeamExtractorV2<AdminTeamRole, Eas, Auth>,
+    State(state): State<TeamAgentsRouterState<S, Eas, Auth>>,
+    Path(path): Path<AgentPath>,
+    Json(body): Json<UpdateTeamAgent>,
+) -> Result<Json<TeamAgent>, TeamAgentError>
+where
+    S: TeamAgentService,
+    Eas: EntityAccessService,
+    Auth: MacroAuthorizationService,
+{
+    let agent = MacroUserIdStr::parse_from_str(&path.agent_user_id)
+        .map(MacroUserIdStr::into_owned)
+        .map_err(|_| TeamAgentError::InvalidAgentId)?;
+    Ok(Json(
+        state
+            .service
+            .update(access.entity_access_receipt, &agent, body)
+            .await?,
+    ))
 }
 
 /// Remove an agent teammate: release its computer, revoke its connections,

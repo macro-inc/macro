@@ -53,6 +53,7 @@ fn request(trial: bool) -> CheckoutRequest<'static> {
         user_id: MacroUserIdStr::parse_from_str("macro|test@example.com").unwrap(),
         plan: SeatPlan::Premium,
         interval: teams::domain::model::BillingCadence::Month,
+        seats: std::num::NonZeroU64::MIN,
         onboarding_trial: trial,
         success_url: "https://macro.com/app/onboarding?subscriptionSuccess=true".into(),
         cancel_url: "https://macro.com/app/onboarding?subscriptionCancel=true".into(),
