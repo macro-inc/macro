@@ -197,14 +197,11 @@ pub async fn match_channel_names(
             .map(|pattern| (pattern.name.as_str(), pattern.member_address.as_deref()))
             .unzip();
 
-    // The cost follows the viewer's memberships, which have no bound, and a
-    // term naming an address reads every member of each: a viewer in a great
-    // many channels must not hold a replica connection long.
-    let mut transaction = pool.begin().await?;
-    sqlx::query!("SET LOCAL statement_timeout = '5s'")
-        .execute(&mut *transaction)
-        .await?;
-    let rows = sqlx::query_file!(
+    let probes_members = member_address_patterns
+        .iter()
+        .chain(&excluded_member_address_patterns)
+        .any(Option::is_some);
+    let query = sqlx::query_file!(
         "src/outbound/channel_name/match_channel_names.sql",
         search.viewer_user_id.as_ref(),
         search.channel_ids,
@@ -219,10 +216,21 @@ pub async fn match_channel_names(
         &excluded_patterns as &[&str],
         &member_address_patterns as &[Option<&str>],
         &excluded_member_address_patterns as &[Option<&str>],
-    )
-    .fetch_all(&mut *transaction)
-    .await?;
-    transaction.commit().await?;
+    );
+    let rows = if probes_members {
+        // A term naming an address reads every member of each of the viewer's
+        // channels, whose number has no bound: a viewer in a great many
+        // channels must not hold a replica connection long.
+        let mut transaction = pool.begin().await?;
+        sqlx::query!("SET LOCAL statement_timeout = '5s'")
+            .execute(&mut *transaction)
+            .await?;
+        let rows = query.fetch_all(&mut *transaction).await?;
+        transaction.commit().await?;
+        rows
+    } else {
+        query.fetch_all(pool).await?
+    };
     tracing::Span::current().record("result_count", rows.len());
 
     Ok(rows
