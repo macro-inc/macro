@@ -51,6 +51,7 @@ export default {
   yourRunningTimer: 'Your running timer',
   alreadyOpen: 'Content already open',
   logged: 'Logged {{length}}',
+  loggedOn: 'Logged {{length}} on {{task}}',
   edit: 'Edit',
   switched:
     'Stopped the timer on {{previous}} and logged {{length}}. Now timing {{task}}.',

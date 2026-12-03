@@ -79,9 +79,13 @@ export function createTimerActions(capabilities: TimeTrackingCapabilities) {
       ? runningTaskName(local)
       : t('timeTracking.yourRunningTimer');
 
-  const showLogged = (entry: TimeEntryFieldsFragment) => {
+  /** Name the task only when the person pressed Start on another one. */
+  const showLogged = (entry: TimeEntryFieldsFragment, otherTask?: string) => {
+    const length = formatLength(entry.minutes);
     toast.success(
-      t('timeTracking.logged', { length: formatLength(entry.minutes) }),
+      otherTask
+        ? t('timeTracking.loggedOn', { length, task: otherTask })
+        : t('timeTracking.logged', { length }),
       {
         actionLayout: 'inline',
         actions: [
@@ -105,7 +109,8 @@ export function createTimerActions(capabilities: TimeTrackingCapabilities) {
   /** Settle a timer the server refused to stop; true once it is gone. */
   async function resolveOverLimit(
     timer: OverLimitTimer,
-    name: string
+    name: string,
+    origin: 'start' | 'stop'
   ): Promise<boolean> {
     const choice = await chooseOverLimit(timer, name, runningTimer.now());
     if (!choice) return false;
@@ -125,7 +130,7 @@ export function createTimerActions(capabilities: TimeTrackingCapabilities) {
     }
     const entry =
       stopped.value.kind === 'committed' ? stopped.value.data?.entry : null;
-    if (entry) showLogged(entry);
+    if (entry) showLogged(entry, origin === 'start' ? name : undefined);
     return true;
   }
 
@@ -174,7 +179,8 @@ export function createTimerActions(capabilities: TimeTrackingCapabilities) {
         if (started.error.kind === 'over-limit') {
           const resolved = await resolveOverLimit(
             started.error.timer,
-            nameOf(started.error.timer.id, previous)
+            nameOf(started.error.timer.id, previous),
+            'start'
           );
           if (resolved) await start(taskId);
           return;
@@ -227,7 +233,8 @@ export function createTimerActions(capabilities: TimeTrackingCapabilities) {
         if (stopped.error.kind === 'over-limit') {
           await resolveOverLimit(
             stopped.error.timer,
-            nameOf(stopped.error.timer.id, timer)
+            nameOf(stopped.error.timer.id, timer),
+            'stop'
           );
           return;
         }

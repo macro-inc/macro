@@ -548,9 +548,9 @@ and saves the first and toasts what it
 saved with Undo (discard the new timer, restart the first from its original
 start, then delete the entry it saved; if that delete fails, the restarted
 timer is discarded so the entry stays the one record). A timer past eight
-hours is refused on stop:
-the dialog sets when you stopped, logs all of it (up to 24 hours) or discards
-it. Timer changes are refused offline, and one that gets no answer (the
+hours is refused on stop, and on a start that would stop it: the dialog sets
+when you stopped, logs all of it (up to 24 hours) or discards it, and a start
+then goes on, its "Logged 9h on …" toast naming the task it stopped. Timer changes are refused offline, and one that gets no answer (the
 request failed, so it may still have landed) re-reads the running timer before
 the next press; the change is never resent. When the server shows it landed,
 the app says nothing (no failure, and no saved-entry toast or Undo, since the

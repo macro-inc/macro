@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
   alert: vi.fn(),
   remove: vi.fn(),
   choice: undefined as unknown,
+  dialogNames: [] as unknown[],
 }));
 
 vi.mock('@core/component/Toast/Toast', () => ({
@@ -27,8 +28,9 @@ vi.mock('../../primitives/create-task-time', () => ({
 vi.mock('@ui/components/ImperativeDialog', () => ({
   openDialog: (
     _component: unknown,
-    props: { onChoose?: (choice: unknown) => void }
+    props: { onChoose?: (choice: unknown) => void; taskName?: string }
   ) => {
+    mocks.dialogNames.push(props.taskName);
     let resolveClosed: (event: { reason: string }) => void = () => undefined;
     const closed = new Promise<{ reason: string }>((resolve) => {
       resolveClosed = resolve;
@@ -104,6 +106,7 @@ function actionsFor(runningTimer: RunningTimerState) {
 
 beforeEach(() => {
   calls.length = 0;
+  mocks.dialogNames.length = 0;
   for (const mock of [mocks.success, mocks.failure, mocks.alert, mocks.remove])
     mock.mockReset();
   mocks.remove.mockImplementation(async () => {
@@ -461,6 +464,40 @@ it('asks what to log for a timer past the limit, then stops it that way', async 
       'Logged 1h 12m',
       expect.anything()
     )
+  );
+});
+
+it('names the stopped task when a start logs a timer past the limit', async () => {
+  const timer = fakeTimer(DESIGN);
+  timer.start
+    .mockResolvedValueOnce(
+      err({
+        kind: 'over-limit',
+        timer: {
+          id: DESIGN.id,
+          taskId: DESIGN.taskId,
+          startedAt: DESIGN.startedAt,
+        },
+      })
+    )
+    .mockResolvedValueOnce(ok({ kind: 'committed', data: undefined }));
+  timer.stop.mockResolvedValue(
+    ok({
+      kind: 'committed',
+      data: {
+        timeTracking: { id: 'tracking', serverNow: '', runningTimer: null },
+        entry: SAVED,
+        task: null,
+      },
+    })
+  );
+  mocks.choice = { kind: 'log-all' };
+  actionsFor(timer).start('task-b');
+  await vi.waitFor(() => expect(timer.start).toHaveBeenCalledTimes(2));
+  expect(mocks.dialogNames).toEqual(['Design audit']);
+  expect(mocks.success).toHaveBeenCalledWith(
+    'Logged 1h 12m on Design audit',
+    expect.anything()
   );
 });
 
