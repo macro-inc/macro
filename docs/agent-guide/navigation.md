@@ -992,7 +992,8 @@ someone wrote, made, shared or sent that names no kind is a document search, wit
 them as its author (“the contract sam sent me”), unless they emailed it (email) or
 messaged, posted or said it (messages); other wording (“what sam forwarded me”)
 still searches every kind. It then uses its schema:
-Channels has In/From; Tasks has status, priority, assignees and creators; Calls
+Channels has In/From, whoever posted, said or messaged being the sender (“what
+sam posted about the release” is `type:channel from:sam@… release`); Tasks has status, priority, assignees and creators; Calls
 has In/From/attendance; Email has importance (written as `in:signal` or
 `in:noise`) and connected inboxes; Documents have authors, who wrote, own or
 shared them, written as `author:` beside `type:doc`. Other types extract

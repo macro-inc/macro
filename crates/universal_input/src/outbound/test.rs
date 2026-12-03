@@ -328,6 +328,103 @@ fn search_options_follow_the_supplied_catalog_and_unknown_values_are_rejected() 
 
 #[tokio::test]
 #[ignore = "requires configured model provider credentials"]
+async fn message_search_reads_who_posted_said_or_messaged() {
+    use crate::domain::search::{SearchSuggestions, SearchType, WithSearchExtraction};
+    let recorder: Arc<dyn UsageRecorder> = Arc::new(NoOpUsageRecorder);
+    // What users get, and each adapter as it answers when it is the one used.
+    let composed = live_extractor();
+    let primary = ClairicFieldExtractor::from_config(
+        &CloudflareAccountId::new().unwrap_or(CloudflareAccountId::Unset),
+        &CloudflareApiToken::new().unwrap_or(CloudflareApiToken::Unset),
+        recorder.clone(),
+    )
+    .unwrap()
+    .map(WithSearchExtraction::new);
+    let fallback = WithSearchExtraction::new(AgentFieldExtractor::new(recorder));
+    let mut misses = vec![];
+    // Draft, sender, channel, and the queries the search may read.
+    for (text, from, channel, queries) in [
+        (
+            "what Person A posted about the release",
+            &["Person A"][..],
+            &[][..],
+            &[Some("release")][..],
+        ),
+        (
+            "what Person B messaged me yesterday",
+            &["Person B"],
+            &[],
+            &[None, Some("yesterday")],
+        ),
+        (
+            "messages Person A posted in #team",
+            &["Person A"],
+            &["team"],
+            &[None],
+        ),
+        (
+            "what did Person C say about pricing in #sales",
+            &["Person C"],
+            &["sales"],
+            &[Some("pricing")],
+        ),
+        // A channel with nobody named: no sender.
+        (
+            "what was posted in #general about hiring",
+            &[],
+            &["general"],
+            &[Some("hiring")],
+        ),
+    ] {
+        let input = ExtractInputRequest {
+            text: text.into(),
+            intent: InputIntent::Search,
+            revision: 1,
+            reference_time: "2026-10-27T12:00:00Z".parse().unwrap(),
+            time_zone: "UTC".into(),
+            search_type: Some(SearchType::Channels),
+            property_definitions: vec![],
+        };
+        let usage = || UsageContext::system(AiFeature::DynamicCompletionsApi);
+        let mut answers = vec![("composed", composed.extract(&input, usage()).await)];
+        if let Some(primary) = &primary {
+            match primary.extract(&input, usage()).await {
+                // Clairic declined, timed out or was unavailable: the fallback
+                // answers, checked below.
+                Err(
+                    InputError::Extraction
+                    | InputError::Timeout
+                    | InputError::RateLimited
+                    | InputError::Unavailable,
+                ) => {}
+                answer => answers.push(("primary", answer)),
+            }
+        }
+        answers.push(("fallback", fallback.extract(&input, usage()).await));
+        for (source, answer) in answers {
+            let InputSuggestions::Search(SearchSuggestions::Channels(fields)) = answer.unwrap()
+            else {
+                panic!("{source}: expected message search");
+            };
+            // Clients strip the `#` that marks a channel name.
+            let channels: Vec<_> = fields
+                .r#in
+                .iter()
+                .map(|name| name.trim_start_matches('#').to_owned())
+                .collect();
+            if fields.from != from
+                || channels != channel
+                || !queries.contains(&fields.query.as_deref())
+            {
+                misses.push(format!("{source} {text}: {fields:?}"));
+            }
+        }
+    }
+    assert!(misses.is_empty(), "{misses:#?}");
+}
+
+#[tokio::test]
+#[ignore = "requires configured model provider credentials"]
 async fn search_query_excludes_consumed_filters_without_losing_the_topic() {
     let extractor = live_extractor();
     for (text, query, from, channel) in [
