@@ -838,6 +838,13 @@ the composer) checks the same for its date picker, start time list, time zone
 list and guest picker: the click closes the picker and leaves the draft's
 title, dates and times alone.
 
+The phone calendar sidebar's Booking links follow the desktop section's
+states, over the real booking page, calendar list and inbox queries: a saved
+link stays listed (and copies) while no calendar can take bookings, Connect
+calendar shows only before a booking page is saved, and never while the page
+loads, and the first link is made once a calendar can take bookings:
+`bunx playwright test --config src/features/calendar/browser-test/playwright.config.ts booking-links.browser.e2e.ts`.
+
 A booking link's details step has a backend-free browser regression over the
 scheduling fixture (`/src/features/scheduling/browser-test/index.html`): a
 booking whose answer is lost shows Finishing your booking and resends the same
