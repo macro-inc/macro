@@ -36,8 +36,11 @@ other is refused), a sign-in's vault item.
 
 - The runtime may write `note`, `captcha`, `sign_in`, `self_change` (a change
   to its own layer) and `tests` (a landing's results); every link and the
-  task must be visible to the teammate. `take_over`, `hand_back` and
-  `revert_requested` come only from the harness (`write_system`).
+  task (a Macro task: a document) must be visible to the teammate; a refusal
+  names which (`NotVisible(RefusedLink)`: `task` or the link's type, never
+  its id) in the 403 and as `refused_type` on the span. `take_over`,
+  `hand_back` and `revert_requested` come only from the harness
+  (`write_system`).
 - `captcha` and `sign_in` come from the guest and are informational: billing
   never reads the work log.
 - A revert request comes only from a person on the teammate's team, never a
