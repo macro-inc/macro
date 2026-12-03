@@ -329,6 +329,7 @@ async fn late_meeting_recording_is_attached_before_it_is_stopped() {
         super::super::meetings::start_meeting_recording(
             &repo,
             &rtc,
+            &StubConnectionService,
             Uuid::now_v7(),
             "room",
             Some(&test_egress_config()),
@@ -356,6 +357,7 @@ async fn meeting_recording_stops_if_call_ends_just_after_attachment() {
     super::super::meetings::start_meeting_recording(
         &repo,
         &rtc,
+        &StubConnectionService,
         Uuid::now_v7(),
         "room",
         Some(&test_egress_config()),
@@ -386,8 +388,14 @@ async fn a_transcriber_dispatched_as_the_recording_stops_leaves_again() {
             .with(mockall::predicate::eq("room"))
             .times(usize::from(stopped))
             .returning(|_| Box::pin(async { Ok(()) }));
-        super::super::meetings::start_meeting_transcription(&repo, &rtc, Uuid::now_v7(), "room")
-            .await;
+        super::super::meetings::start_meeting_transcription(
+            &repo,
+            &rtc,
+            &StubConnectionService,
+            Uuid::now_v7(),
+            "room",
+        )
+        .await;
     }
 }
 
@@ -400,7 +408,14 @@ async fn a_transcriber_that_was_not_dispatched_is_not_checked() {
         .returning(|_| Box::pin(async { Err(anyhow::anyhow!("agent unavailable")) }));
     repo.expect_get_call_by_id().never();
     rtc.expect_stop_transcription_agent().never();
-    super::super::meetings::start_meeting_transcription(&repo, &rtc, Uuid::now_v7(), "room").await;
+    super::super::meetings::start_meeting_transcription(
+        &repo,
+        &rtc,
+        &StubConnectionService,
+        Uuid::now_v7(),
+        "room",
+    )
+    .await;
 }
 
 /// A recorder whose stop failed must still end with its call.
@@ -544,11 +559,14 @@ fn recording_service_unavailable() -> CallError {
 }
 
 /// A recorder attached after a participant stopped the recording is stopped as
-/// it starts; one that won't stop asks for the stop again, so it is retried.
+/// it starts. One that won't stop asks for the stop again, so it is retried,
+/// and tells the participants the recording has not stopped: a stop confirmed
+/// before the recorder started may have told them it had.
 #[tokio::test]
 async fn a_recorder_started_as_the_recording_stops_is_stopped() {
     for stop_fails in [false, true] {
         let call_id = Uuid::now_v7();
+        let connections = RecordingConnectionService::default();
         let mut repo = MockCallRepository::new();
         let mut rtc = MockCallRtcClient::new();
         let mut sequence = mockall::Sequence::new();
@@ -586,19 +604,43 @@ async fn a_recorder_started_as_the_recording_stops_is_stopped() {
                 .withf(move |id| *id == call_id)
                 .times(1)
                 .in_sequence(&mut sequence)
-                .returning(|_| Box::pin(async { Ok(()) }));
+                .returning(|_| Box::pin(async { Ok(true) }));
+            expect_one_participant(&mut repo);
         } else {
             repo.expect_request_call_recording_stop_again().never();
         }
         super::super::meetings::start_meeting_recording(
             &repo,
             &rtc,
+            &connections,
             call_id,
             "room",
             Some(&test_egress_config()),
         )
         .await;
+        assert_eq!(
+            stop_pending_events(&connections),
+            if stop_fails { vec![call_id] } else { vec![] }
+        );
     }
+}
+
+/// The calls each `call_recording_stop_pending` event named, after checking it
+/// went to the call's participant.
+fn stop_pending_events(connections: &RecordingConnectionService) -> Vec<Uuid> {
+    connections
+        .messages()
+        .into_iter()
+        .map(|message| {
+            assert_eq!(message.message_type, "call_recording_stop_pending");
+            assert_eq!(
+                message.users,
+                vec![user("member@example.com").as_ref().to_string()]
+            );
+            serde_json::from_value::<Uuid>(message.message["call_id"].clone())
+                .expect("the event names its call")
+        })
+        .collect()
 }
 
 /// The agent must not stay in a room whose recording may have been stopped.
@@ -620,35 +662,61 @@ async fn a_transcriber_whose_call_cannot_be_read_leaves() {
         .times(1)
         .in_sequence(&mut sequence)
         .returning(|_| Box::pin(async { Ok(()) }));
-    super::super::meetings::start_meeting_transcription(&repo, &rtc, Uuid::now_v7(), "room").await;
+    super::super::meetings::start_meeting_transcription(
+        &repo,
+        &rtc,
+        &StubConnectionService,
+        Uuid::now_v7(),
+        "room",
+    )
+    .await;
 }
 
+/// A late transcriber that won't leave asks for the stop again and tells the
+/// participants; a call that ended meanwhile is left alone.
 #[tokio::test]
 async fn a_late_transcriber_that_will_not_leave_asks_for_the_stop_again() {
-    let call_id = Uuid::now_v7();
-    let mut repo = MockCallRepository::new();
-    let mut rtc = MockCallRtcClient::new();
-    let mut sequence = mockall::Sequence::new();
-    rtc.expect_dispatch_transcription_agent()
-        .times(1)
-        .in_sequence(&mut sequence)
-        .returning(|_| Box::pin(async { Ok(()) }));
-    repo.expect_get_call_by_id()
-        .times(1)
-        .in_sequence(&mut sequence)
-        .returning(|_| {
-            let mut call = started_event_call(user(ARCHIVED_EVENT_CREATOR).as_ref());
-            call.recording_stopped_at = Some(Utc::now());
-            Box::pin(async move { Ok(Some(call)) })
-        });
-    rtc.expect_stop_transcription_agent()
-        .times(1)
-        .in_sequence(&mut sequence)
-        .returning(|_| Box::pin(async { Err(recording_service_unavailable()) }));
-    repo.expect_request_call_recording_stop_again()
-        .withf(move |id| *id == call_id)
-        .times(1)
-        .in_sequence(&mut sequence)
-        .returning(|_| Box::pin(async { Ok(()) }));
-    super::super::meetings::start_meeting_transcription(&repo, &rtc, call_id, "room").await;
+    for requested in [true, false] {
+        let call_id = Uuid::now_v7();
+        let connections = RecordingConnectionService::default();
+        let mut repo = MockCallRepository::new();
+        let mut rtc = MockCallRtcClient::new();
+        let mut sequence = mockall::Sequence::new();
+        rtc.expect_dispatch_transcription_agent()
+            .times(1)
+            .in_sequence(&mut sequence)
+            .returning(|_| Box::pin(async { Ok(()) }));
+        repo.expect_get_call_by_id()
+            .times(1)
+            .in_sequence(&mut sequence)
+            .returning(|_| {
+                let mut call = started_event_call(user(ARCHIVED_EVENT_CREATOR).as_ref());
+                call.recording_stopped_at = Some(Utc::now());
+                Box::pin(async move { Ok(Some(call)) })
+            });
+        rtc.expect_stop_transcription_agent()
+            .times(1)
+            .in_sequence(&mut sequence)
+            .returning(|_| Box::pin(async { Err(recording_service_unavailable()) }));
+        repo.expect_request_call_recording_stop_again()
+            .withf(move |id| *id == call_id)
+            .times(1)
+            .in_sequence(&mut sequence)
+            .returning(move |_| Box::pin(async move { Ok(requested) }));
+        if requested {
+            expect_one_participant(&mut repo);
+        }
+        super::super::meetings::start_meeting_transcription(
+            &repo,
+            &rtc,
+            &connections,
+            call_id,
+            "room",
+        )
+        .await;
+        assert_eq!(
+            stop_pending_events(&connections),
+            if requested { vec![call_id] } else { vec![] }
+        );
+    }
 }

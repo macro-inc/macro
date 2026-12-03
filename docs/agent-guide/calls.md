@@ -672,8 +672,11 @@ the room, nothing said afterwards is saved, and the call cannot record again.
 Once the recorder and transcriber have stopped, the row reads **Recording
 stopped**, and the pill a grey ring with **Recording stopped**; other participants
 see it through `call_recording_stopped`. A stop that fails says so in a toast and
-leaves the row in place: nothing said after the press is saved, the server tries
-the stop again every minute, and pressing it again finishes it. Phones keep the control in the
+leaves the row in place: the transcript leaves out everything said after the
+press, the recorder runs until the stop goes through, the server tries the stop
+again every minute, and pressing it again finishes it. A recorder that started
+as the recording stopped and won't stop brings the row back the same way
+(`call_recording_stop_pending`). Phones keep the control in the
 bottom island, showing Team, Channel or Private with the corresponding icon and a
 caret. It locks while saving.
 Desktop and tablet keep the device settings dropdowns. The phone call's sharing

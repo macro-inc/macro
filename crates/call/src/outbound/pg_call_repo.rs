@@ -1227,10 +1227,10 @@ impl CallRepository for PgCallRepo {
     }
 
     #[tracing::instrument(err, skip(self))]
-    async fn request_call_recording_stop_again(&self, call_id: &Uuid) -> Result<(), Self::Err> {
+    async fn request_call_recording_stop_again(&self, call_id: &Uuid) -> Result<bool, Self::Err> {
         // The new stamp is always later than the one it replaces, so a stop
         // that read the old stamp cannot confirm.
-        sqlx::query!(
+        let requested = sqlx::query!(
             r#"
             UPDATE calls
                SET recording_stopped_at = greatest(
@@ -1243,8 +1243,10 @@ impl CallRepository for PgCallRepo {
             call_id,
         )
         .execute(&self.pool)
-        .await?;
-        Ok(())
+        .await?
+        .rows_affected()
+            > 0;
+        Ok(requested)
     }
 
     #[tracing::instrument(err, skip(self))]

@@ -65,7 +65,14 @@ impl<
             .await
             .map_err(|e| CallError::Internal(e.into()))?;
         if call.is_some_and(|call| call.recording_stopped_at.is_some()) {
-            stop_late_recorder(&self.repo, self.rtc_client.as_ref(), &call_id, egress_id).await;
+            stop_late_recorder(
+                &self.repo,
+                self.rtc_client.as_ref(),
+                self.connection_service.as_ref(),
+                &call_id,
+                egress_id,
+            )
+            .await;
         }
         Ok(())
     }
@@ -373,16 +380,23 @@ impl<
             // Only the allocation winner schedules these best-effort services.
             let rtc = self.rtc_client.clone();
             let repo = self.repo.clone();
+            let connections = self.connection_service.clone();
             let config = self.egress_s3_config.clone();
             let room_name = call.room_name.clone();
             let call_id = call.id;
             tokio::spawn(
                 async move {
-                    let transcription =
-                        start_meeting_transcription(&repo, rtc.as_ref(), call_id, &room_name);
+                    let transcription = start_meeting_transcription(
+                        &repo,
+                        rtc.as_ref(),
+                        connections.as_ref(),
+                        call_id,
+                        &room_name,
+                    );
                     let recording = start_meeting_recording(
                         &repo,
                         rtc.as_ref(),
+                        connections.as_ref(),
                         call_id,
                         &room_name,
                         config.as_ref(),
@@ -745,12 +759,17 @@ impl<
 /// so it is taken out here. So is one whose call can't be read: it must not
 /// stay in a room whose recording may have been stopped.
 #[tracing::instrument(skip_all, fields(%call_id))]
-pub(super) async fn start_meeting_transcription<R: CallRepository, C: CallRtcClient>(
+pub(super) async fn start_meeting_transcription<R, C, Cn>(
     repo: &R,
     rtc: &C,
+    connections: &Cn,
     call_id: Uuid,
     room_name: &str,
-) {
+) where
+    R: CallRepository,
+    C: CallRtcClient,
+    Cn: ConnectionService,
+{
     if let Err(error) = rtc.dispatch_transcription_agent(room_name).await {
         tracing::error!(error=?error, "failed to dispatch transcription agent");
         return;
@@ -764,20 +783,25 @@ pub(super) async fn start_meeting_transcription<R: CallRepository, C: CallRtcCli
         }
     };
     if stopped {
-        stop_late_transcriber(repo, rtc, &call_id, room_name).await;
+        stop_late_transcriber(repo, rtc, connections, &call_id, room_name).await;
     }
 }
 
 /// A late recorder must be attached before stopping so its completion webhook
 /// can find the archived record. Any failed attachment must also stop egress.
 #[tracing::instrument(skip_all, fields(%call_id))]
-pub(super) async fn start_meeting_recording<R: CallRepository, C: CallRtcClient>(
+pub(super) async fn start_meeting_recording<R, C, Cn>(
     repo: &R,
     rtc: &C,
+    connections: &Cn,
     call_id: Uuid,
     room_name: &str,
     config: Option<&EgressS3Config>,
-) {
+) where
+    R: CallRepository,
+    C: CallRtcClient,
+    Cn: ConnectionService,
+{
     let Some(config) = config else {
         return;
     };
@@ -805,6 +829,6 @@ pub(super) async fn start_meeting_recording<R: CallRepository, C: CallRtcClient>
         }
     };
     if !active {
-        stop_late_recorder(repo, rtc, &call_id, &egress_id).await;
+        stop_late_recorder(repo, rtc, connections, &call_id, &egress_id).await;
     }
 }

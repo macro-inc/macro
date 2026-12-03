@@ -362,7 +362,7 @@ describe('call recording stopped cache', () => {
       queryFn: () => late.promise,
     });
 
-    setCallRecordRecordingStoppedCache('call-live');
+    setCallRecordRecordingStoppedCache('call-live', true);
     late.resolve(record({ callId: 'call-live', isActive: true }));
     await fetchResult.catch(() => undefined);
 
@@ -387,7 +387,7 @@ describe('call recording stopped cache', () => {
     });
     const unsubscribe = observer.subscribe(() => {});
 
-    setCallRecordRecordingStoppedCache('call-live');
+    setCallRecordRecordingStoppedCache('call-live', true);
     first.resolve(record({ callId: 'call-live', isActive: true }));
 
     await vi.waitFor(() =>
@@ -398,6 +398,50 @@ describe('call recording stopped cache', () => {
     expect(queryFn).toHaveBeenCalledTimes(2);
     unsubscribe();
   });
+
+  // A stopped event can arrive after the event that undid its stop, and an
+  // undone stop must offer the stop again, so the record's answer decides.
+  it.each([true, false])(
+    'writes recordingStopped %s, then reads the record again and keeps its answer',
+    async (stopped) => {
+      const key = callKeys.record('call-live').queryKey;
+      queryClient.setQueryData(
+        key,
+        record({
+          callId: 'call-live',
+          isActive: true,
+          recordingStopped: !stopped,
+        })
+      );
+      const queryFn = vi.fn<() => Promise<CallRecord>>().mockResolvedValue(
+        record({
+          callId: 'call-live',
+          isActive: true,
+          recordingStopped: false,
+        })
+      );
+      const observer = new QueryObserver(queryClient, {
+        queryKey: key,
+        queryFn,
+        retry: false,
+        staleTime: Infinity,
+      });
+      const unsubscribe = observer.subscribe(() => {});
+
+      setCallRecordRecordingStoppedCache('call-live', stopped);
+      expect(queryClient.getQueryData<CallRecord>(key)?.recordingStopped).toBe(
+        stopped
+      );
+
+      await vi.waitFor(() => expect(queryFn).toHaveBeenCalledTimes(1));
+      await vi.waitFor(() =>
+        expect(
+          queryClient.getQueryData<CallRecord>(key)?.recordingStopped
+        ).toBe(false)
+      );
+      unsubscribe();
+    }
+  );
 });
 
 describe('refetchLeftCallRecord', () => {

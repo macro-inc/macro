@@ -27,8 +27,13 @@ export function CallEventSync() {
     },
     onRecordingStopped: ({ callId }) => {
       if (callId !== callCtx.activeCallId()) return;
-      setCallRecordRecordingStoppedCache(callId);
+      setCallRecordRecordingStoppedCache(callId, true);
       callCtx.setRecordingStopped(true);
+    },
+    onRecordingStopPending: ({ callId }) => {
+      if (callId !== callCtx.activeCallId()) return;
+      setCallRecordRecordingStoppedCache(callId, false);
+      callCtx.setRecordingStopped(false);
     },
   });
 

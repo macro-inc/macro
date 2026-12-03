@@ -44,8 +44,9 @@ in-call chat.
   nothing; the stale call sweeper retries unconfirmed stops every round. Once
   stamped, ingestion drops every transcript segment, a recorder or transcriber that
   starts late is stopped as it starts (one that won't stop asks again: the stamp
-  moves and the confirmation is dropped), and archival stops the egress again. A
-  stopped call cannot record again.
+  moves, the confirmation is dropped, and participants get
+  `call_recording_stop_pending`, so clients read the record again), and archival
+  stops the egress again. A stopped call cannot record again.
 
 ## Scope
 

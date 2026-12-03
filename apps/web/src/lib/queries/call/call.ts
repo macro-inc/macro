@@ -311,13 +311,23 @@ export function setCallRecordTeamShareCache(callId: string, shared: boolean) {
   );
 }
 
-/** Mark the cached live record stopped, so a reread cannot restart it in the UI. */
-export function setCallRecordRecordingStoppedCache(callId: string) {
+/**
+ * Write whether the live call's recording has stopped, from an event or a
+ * stop's answer, then read the record again and let its answer decide. A stop
+ * can be undone after it was reported, when a recorder that started as it was
+ * stopped would not stop, and the stopped event or answer can arrive after
+ * the event that undid it.
+ */
+export function setCallRecordRecordingStoppedCache(
+  callId: string,
+  stopped: boolean
+) {
   cancelCallRecordReads(callId);
   queryClient.setQueryData<CallRecord>(
     callKeys.record(callId).queryKey,
-    (prev) => (prev ? { ...prev, recordingStopped: true } : prev)
+    (prev) => (prev ? { ...prev, recordingStopped: stopped } : prev)
   );
+  invalidateCallRecord(callId);
 }
 
 function invalidateCallRecord(callId: string) {
@@ -356,7 +366,7 @@ export function useStopCallRecordingMutation() {
     mutationFn: (callId: string) =>
       throwOnErr(() => callServiceClient.stopCallRecording(callId)),
     onSuccess(_result, callId) {
-      setCallRecordRecordingStoppedCache(callId);
+      setCallRecordRecordingStoppedCache(callId, true);
     },
     onError(error: Error) {
       console.error('failed to stop call recording', error);

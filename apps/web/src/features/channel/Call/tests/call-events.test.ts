@@ -132,6 +132,13 @@ describe('parseCallEvent', () => {
     ).toBe(null);
   });
 
+  it('parses call_recording_stop_pending, which names only the call', () => {
+    expect(
+      parseCallEvent('call_recording_stop_pending', wire({ call_id: 'call-1' }))
+    ).toEqual({ type: 'call_recording_stop_pending', callId: 'call-1' });
+    expect(parseCallEvent('call_recording_stop_pending', wire({}))).toBe(null);
+  });
+
   it('returns null for a non-call event type', () => {
     expect(parseCallEvent('comms_message', wire({ call_id: 'call-1' }))).toBe(
       null

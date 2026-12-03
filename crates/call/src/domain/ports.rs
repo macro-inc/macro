@@ -382,11 +382,12 @@ pub trait CallRepository: Send + Sync + 'static {
     /// A recorder or transcriber was found running after the recording was
     /// stopped, and would not stop: stamp the stop again and drop its
     /// confirmation, so clients offer the stop again and the stale call
-    /// sweeper retries it. A call whose recording nobody stopped is left alone.
+    /// sweeper retries it. Answers whether it did: a call whose recording
+    /// nobody stopped, or that has ended, is left alone.
     fn request_call_recording_stop_again(
         &self,
         call_id: &Uuid,
-    ) -> impl Future<Output = Result<(), Self::Err>> + Send;
+    ) -> impl Future<Output = Result<bool, Self::Err>> + Send;
 
     /// Active calls whose recording was stopped but whose stop has not been
     /// confirmed.

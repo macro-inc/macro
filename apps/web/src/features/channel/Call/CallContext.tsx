@@ -321,9 +321,10 @@ type CallStoreState = {
   // record once it loads and kept in sync by the
   // `call_share_with_team_toggled` event and local toggles.
   isSharedWithTeam: boolean;
-  // Whether a participant stopped the active call's recording. Seeded from the
-  // call record and set by the `call_recording_stopped` event or a local stop;
-  // a call cannot record again once stopped.
+  // Whether the active call's recording has stopped. Seeded from the call
+  // record, set by the `call_recording_stopped` event or a local stop, and
+  // cleared by `call_recording_stop_pending` when a recorder that started as
+  // it was stopped would not stop. A call cannot record again once stopped.
   isRecordingStopped: boolean;
 };
 

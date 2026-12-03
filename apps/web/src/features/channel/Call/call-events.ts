@@ -45,6 +45,10 @@ type CallRecordingStoppedWirePayload = {
   stopped_by?: string | null;
 };
 
+type CallRecordingStopPendingWirePayload = {
+  call_id?: string;
+};
+
 /** A call was started in a channel the user is a member of. */
 export type CallStartedEvent = {
   channelId: string;
@@ -87,11 +91,23 @@ export type CallShareWithTeamToggledEvent = {
   toggledBy: string | null;
 };
 
-/** A participant stopped the call's recording; it cannot start again. */
+/**
+ * A participant stopped the call's recording, and its recorder and
+ * transcriber have stopped. It cannot start again.
+ */
 export type CallRecordingStoppedEvent = {
   channelId: string | null;
   callId: string;
   stoppedBy: string | null;
+};
+
+/**
+ * The call's recording has not stopped after all: a recorder or transcriber
+ * that started as it was stopped would not stop. The stop is being retried,
+ * and may be pressed again. It can arrive before a stopped event it overtook.
+ */
+export type CallRecordingStopPendingEvent = {
+  callId: string;
 };
 
 export type CallEvent =
@@ -102,7 +118,10 @@ export type CallEvent =
   | ({
       type: 'call_share_with_team_toggled';
     } & CallShareWithTeamToggledEvent)
-  | ({ type: 'call_recording_stopped' } & CallRecordingStoppedEvent);
+  | ({ type: 'call_recording_stopped' } & CallRecordingStoppedEvent)
+  | ({
+      type: 'call_recording_stop_pending';
+    } & CallRecordingStopPendingEvent);
 
 export type CallEventType = CallEvent['type'];
 
@@ -113,6 +132,7 @@ const CALL_EVENT_TYPES = new Set<string>([
   'call_declined',
   'call_share_with_team_toggled',
   'call_recording_stopped',
+  'call_recording_stop_pending',
 ]);
 
 export function isCallEventType(type: string): type is CallEventType {
@@ -216,6 +236,12 @@ export function parseCallEvent(
         stoppedBy: stoppedBy ?? null,
       };
     })
+    .with('call_recording_stop_pending', (eventType) => {
+      const { call_id: callId } =
+        payload as CallRecordingStopPendingWirePayload;
+      if (!callId) return null;
+      return { type: eventType, callId };
+    })
     .exhaustive();
 }
 
@@ -231,6 +257,7 @@ type CallEventHandlers = {
   onCallDeclined?: (event: CallDeclinedEvent) => void;
   onShareWithTeamToggled?: (event: CallShareWithTeamToggledEvent) => void;
   onRecordingStopped?: (event: CallRecordingStoppedEvent) => void;
+  onRecordingStopPending?: (event: CallRecordingStopPendingEvent) => void;
 };
 
 /**
@@ -299,6 +326,9 @@ export function createCallEventsEffect(handlers: CallEventHandlers) {
           callId: event.callId,
           stoppedBy: event.stoppedBy,
         });
+      })
+      .with({ type: 'call_recording_stop_pending' }, (event) => {
+        handlers.onRecordingStopPending?.({ callId: event.callId });
       })
       .exhaustive();
   });

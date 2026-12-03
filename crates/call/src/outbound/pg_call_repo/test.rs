@@ -1061,7 +1061,7 @@ async fn a_recording_stop_is_reported_once_its_latest_request_is_confirmed(
 ) -> anyhow::Result<()> {
     let repo = repo(pool.clone());
     // Nobody stopped this recording, so there is nothing to ask for again.
-    repo.request_call_recording_stop_again(&CALL1).await?;
+    assert!(!repo.request_call_recording_stop_again(&CALL1).await?);
     let call = repo.get_call_by_id(&CALL1).await?.unwrap();
     assert_eq!(call.recording_stopped_at, None);
     assert!(repo.list_unconfirmed_recording_stops().await?.is_empty());
@@ -1087,7 +1087,7 @@ async fn a_recording_stop_is_reported_once_its_latest_request_is_confirmed(
 
     // A recorder found running after the stop asks for it again: the stop is
     // no longer reported, and one that read the old stamp cannot confirm it.
-    repo.request_call_recording_stop_again(&CALL1).await?;
+    assert!(repo.request_call_recording_stop_again(&CALL1).await?);
     assert!(!live_record_reports_recording_stopped(&repo).await?);
     assert_eq!(repo.list_unconfirmed_recording_stops().await?, vec![CALL1]);
     assert!(
@@ -1111,6 +1111,8 @@ async fn a_recording_stop_is_reported_once_its_latest_request_is_confirmed(
             .confirm_call_recording_stop(&CALL1, retry.requested_at)
             .await?
     );
+    // An ended call's recording is not asked to stop again.
+    assert!(!repo.request_call_recording_stop_again(&CALL1).await?);
     Ok(())
 }
 

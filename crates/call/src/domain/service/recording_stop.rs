@@ -10,7 +10,9 @@
 //! A recorder or transcriber that starts as the recording stops is stopped as
 //! it starts. When that fails it requests the stop again, which drops the
 //! confirmation and moves the stamp, so a stop that read the older stamp cannot
-//! confirm it.
+//! confirm it. A stop confirmed before the late starter showed up may already
+//! have told the participants the recording stopped, so they are told it has
+//! not (`call_recording_stop_pending`), and clients read the call again.
 
 use std::time::Duration;
 
@@ -114,37 +116,65 @@ where
 
 /// Stop a recorder that must not keep recording the call. One that won't stop
 /// asks for the call's recording to be stopped again, if it was stopped.
-pub(super) async fn stop_late_recorder<R: CallRepository, C: CallRtcClient>(
+pub(super) async fn stop_late_recorder<R, C, Cn>(
     repo: &R,
     rtc: &C,
+    connections: &Cn,
     call_id: &Uuid,
     egress_id: &str,
-) {
+) where
+    R: CallRepository,
+    C: CallRtcClient,
+    Cn: ConnectionService,
+{
     if let Err(error) = rtc.stop_egress(egress_id).await {
         tracing::error!(error=?error, "failed to stop late meeting recording");
-        request_recording_stop_again(repo, call_id).await;
+        request_recording_stop_again(repo, connections, call_id).await;
     }
 }
 
 /// Take a transcription agent dispatched as the recording stopped out of the
 /// room. One that won't leave asks for the stop again.
-pub(super) async fn stop_late_transcriber<R: CallRepository, C: CallRtcClient>(
+pub(super) async fn stop_late_transcriber<R, C, Cn>(
     repo: &R,
     rtc: &C,
+    connections: &Cn,
     call_id: &Uuid,
     room_name: &str,
-) {
+) where
+    R: CallRepository,
+    C: CallRtcClient,
+    Cn: ConnectionService,
+{
     if let Err(error) = rtc.stop_transcription_agent(room_name).await {
         tracing::error!(error=?error, "failed to stop late transcription agent");
-        request_recording_stop_again(repo, call_id).await;
+        request_recording_stop_again(repo, connections, call_id).await;
     }
 }
 
-async fn request_recording_stop_again<R: CallRepository>(repo: &R, call_id: &Uuid) {
-    repo.request_call_recording_stop_again(call_id)
+/// Ask for the recording to be stopped again, then tell the participants it
+/// has not stopped, so clients that show it stopped read the call again and
+/// offer the stop.
+async fn request_recording_stop_again<R: CallRepository, Cn: ConnectionService>(
+    repo: &R,
+    connections: &Cn,
+    call_id: &Uuid,
+) {
+    let requested = repo
+        .request_call_recording_stop_again(call_id)
         .await
         .inspect_err(
             |error| tracing::error!(error=?error, "failed to ask for the recording to stop again"),
         )
-        .ok();
+        .unwrap_or(false);
+    if requested {
+        send_participant_event(
+            repo,
+            connections,
+            call_id,
+            "call_recording_stop_pending",
+            &serde_json::json!({ "call_id": call_id }),
+        )
+        .await;
+    }
 }

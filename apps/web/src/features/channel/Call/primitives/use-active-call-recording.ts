@@ -5,8 +5,9 @@ import { ResultAsync } from 'neverthrow';
 import { useCallContext } from '../CallContext';
 
 /**
- * The active call's recording. `stop` stops it for everyone; the call cannot
- * record again, so the stopped state only ever turns on.
+ * The active call's recording. `stop` stops it for everyone, and the call
+ * cannot record again. The stopped state turns off only when a stop turns out
+ * unfinished, so it can be pressed again.
  */
 export function useActiveCallRecording() {
   const callCtx = useCallContext();
