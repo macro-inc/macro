@@ -370,7 +370,7 @@ where
             )
             .await?;
         Err(ImportError::NotReady(
-            "The Notion import could not start. Try it again.",
+            "The import could not start. Try it again.",
         ))
     }
 
