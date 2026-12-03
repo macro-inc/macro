@@ -21,6 +21,11 @@ threads, pins, recents, notifications, folders, activity.
 - `POST /project_templates/apply` uses the project-template application ledger, the shared initiative service, and replay-safe task creation; template access and task-reference fallback stay in the domain services. Preserve untagged starter date defaults as their exact instants and original time precision.
 - `/channel-labels` retains legacy participant-only label semantics; additive `/channel-sections` mounts `channel_labels` with `for_sections` services for exclusive manual or name-rule membership and visible unjoined team channels.
 - `src/service/saved_views.rs`: composes saved-view storage with the primary-backed Teams repository, reusing `get_user_teams` and `get_all_team_members`. REST and GraphQL share its owner-only domain policy. `PUT /saved_views/definitions/{id}/appearance` changes shared icon/color metadata without advancing the filter revision or timestamp, and creation accepts optional initial appearance. `src/api/saved_views/definitions.rs` is the SDK's REST adapter over the same `SavedViewApi` as GraphQL (kinds, revisions, sharing, order); the legacy `/saved_views` routes beside it share the CRM configuration-kind permission gate. All three use the one `ApiContext::saved_views` service built in `server.rs`, whose `outbound/saved_view_changes.rs` notifier pushes `saved_views_changed` through the gateway on `event_broker_tracker`, resolving team members off the request path.
+- Live AI usage (`aiUsageUpdates`, `crates/graphql_ai_usage`): `server.rs`
+  runs `ai_billing`'s `PgUsageChangeListener` (one LISTEN connection per task,
+  on the primary) feeding `pg_ai_usage_realtime`, supervised on the consumer
+  tracker, and inserts its `AiUsageSubscriptions` into GraphQL request data.
+  Pushes read the primary: a replica would read the change back stale.
 - Personal contact pages use `graphql_contacts` and the contacts directory service;
   its named read (`contactsNamedBy`) goes through the same `FlaggedContactReads`.
   Compose primary-backed graph and name readers in `server.rs`, and insert the

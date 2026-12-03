@@ -291,3 +291,36 @@ where
     };
     ai_usage::with_tracking(analytics, ai_usage::pg_tracking(pool))
 }
+
+/// Live AI usage over Postgres: positions read like the summary (never
+/// settling, and asking no payment provider), and payers resolved from roles
+/// and teams.
+#[cfg(feature = "pg-admission")]
+pub type PgAiUsageRealtime = crate::domain::AiUsageRealtimeService<
+    BillingServiceImpl<PgEntitlementSource, PgUsageReader, PgBillingRepo, NoOpPaymentGateway>,
+    PgEntitlementSource,
+>;
+
+/// Compose live AI usage for a host that serves it. `pool` must be the
+/// primary: a push follows a write, and a lagging replica would read it back
+/// stale. `enforcement` and `pricing` are the host's startup configuration,
+/// which must match the authentication service's for pushes to match the
+/// summary. Run it with [`crate::outbound::PgUsageChangeListener`].
+#[cfg(feature = "pg-admission")]
+pub fn pg_ai_usage_realtime(
+    pool: PgPool,
+    enforcement: AiUsageEnforcement,
+    pricing: AiPricing,
+) -> PgAiUsageRealtime {
+    crate::domain::AiUsageRealtimeService::new(
+        BillingServiceImpl::new(
+            pg_entitlement_source(pool.clone()),
+            PgUsageReader::new(pool.clone()),
+            PgBillingRepo::new(pool.clone(), pricing),
+            NoOpPaymentGateway,
+            pricing,
+        )
+        .with_enforcement(enforcement),
+        pg_entitlement_source(pool),
+    )
+}

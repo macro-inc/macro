@@ -18,6 +18,13 @@ provider cost (plus markup for overage).
 - `src/domain/ledger.rs` + `src/domain/sweep.rs`: the credit/overage ledger
   and the settlement sweep.
 - `src/outbound/stripe_gateway.rs`: the only place Stripe is called.
+- `src/domain/realtime.rs`: live usage. Writers announce a `UsageChange`
+  after they commit (`ai_usage`'s usage writer for counted rows, this
+  crate's billing service for credits, settlement, settings, period, plan);
+  `AiUsageRealtimeService` in the document storage service wakes the local
+  subscribers each change can move and recomputes each one's own snapshot.
+  Transport: Postgres NOTIFY on `ai_usage_changed`
+  (`outbound/pg_usage_changes.rs`, `ai_usage::outbound::usage_changes`).
 - `src/domain/invite_reward.rs`: the invite/referral reward — $10 prepaid
   credit for a paid user's payer, or +$10 monthly free allowance (capped at
   +$50, table `ai_free_allowance_bonus`) for a free user.
@@ -65,6 +72,14 @@ provider cost (plus markup for overage).
   reloads and `kind = 'purchase'` one-time buys (with `purchased_by`). Both
   count against the payer's monthly limit; automatic retries, orphan sweeps,
   and auto-reload suspension must stay scoped to `automatic`.
+- A billing write that moves anyone's position announces it
+  (`BillingServiceImpl::announce_payer` / `UsageChange::Seat`) after it
+  commits, or live meters stay stale until the next change. A settlement
+  announces only when it booked something. Credit grants and invite rewards
+  (other services over their own repos) announce nothing yet: live meters
+  pick those up on the next change or reconnect.
+- A live push is a snapshot computed without settling (the summary route
+  settles first); a settlement that follows announces again.
 - A voided purchase is `failed` with `stripe_invoice_id` cleared, so limit,
   retry, and sweep queries (which count failed rows only with an invoice)
   ignore it without a separate status.

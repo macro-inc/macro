@@ -5,8 +5,9 @@ mod test;
 
 use crate::domain::{
     AiFeature, CompletionUsage, ModelPricing, Price, Result, Usage, UsageAmount, UsageApiParams,
-    UsageError, UsageRepo, normalize_model_id,
+    UsageChange, UsageError, UsageRepo, normalize_model_id,
 };
+use crate::outbound::usage_changes::{self, UsageChangeNotice};
 use macro_user_id::user_id::MacroUserIdStr;
 use sqlx::PgPool;
 
@@ -148,6 +149,15 @@ impl UsageRepo for PgUsageRepo {
         )
         .execute(&self.inner)
         .await?;
+
+        if count_usage {
+            // The row committed: a failed announcement only costs live
+            // readers a push, and must not fail (and retry) the write.
+            let notice = UsageChangeNotice::current(UsageChange::Seat(usage.user.clone()));
+            if let Err(error) = usage_changes::notify(&self.inner, &notice).await {
+                tracing::warn!(error = ?error, "failed to announce counted ai usage");
+            }
+        }
 
         Ok(())
     }

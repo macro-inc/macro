@@ -6,6 +6,7 @@ pub mod financial_service;
 pub mod ports;
 pub mod service;
 pub mod tracking;
+pub mod usage_change;
 
 pub use counting::{AiUsageEnforcement, NON_BILLABLE_AI_FEATURES, is_billable_feature};
 pub use ports::{
@@ -15,3 +16,4 @@ pub use ports::{
     UsageRecorder, UsageRepo, UsageService, UsageSummary, normalize_model_id,
 };
 pub use service::UsageServiceImpl;
+pub use usage_change::UsageChange;

@@ -4213,3 +4213,112 @@ async fn automatic_reloads_never_pick_up_a_purchase() {
     assert_eq!(reloads[1].kind, CreditReloadKind::Automatic);
     assert_eq!(reloads[1].status, CreditReloadStatus::Paid);
 }
+
+/// Records every change the service announces.
+#[derive(Clone, Default)]
+struct RecordingPublisher(Arc<Mutex<Vec<UsageChange>>>);
+
+#[async_trait::async_trait]
+impl UsageChangePublisher for RecordingPublisher {
+    async fn publish(&self, change: UsageChange) {
+        self.0.lock().unwrap().push(change);
+    }
+}
+
+impl RecordingPublisher {
+    fn take(&self) -> Vec<UsageChange> {
+        std::mem::take(&mut *self.0.lock().unwrap())
+    }
+}
+
+/// A Premium payer's service, as `premium_service` builds one, announcing
+/// into a recorder.
+fn announcing(used_cents: i64) -> (Service, FakeRepo, RecordingPublisher) {
+    let payer = announcing_payer();
+    let ents = FakeEntitlements::default()
+        .with(Entitlement::personal(payer.clone(), PlanTier::Premium))
+        .with_customer(&payer, "cus_announcing");
+    let usage = FakeUsage {
+        cents: Arc::new(Mutex::new(used_cents)),
+        entries: Default::default(),
+    };
+    let repo = FakeRepo::default();
+    let changes = RecordingPublisher::default();
+    let svc = BillingServiceImpl::new(
+        ents,
+        usage,
+        repo.clone(),
+        FakePayments::default(),
+        AiPricing::testing(),
+    )
+    .with_enforcement(AiUsageEnforcement::Enabled)
+    .with_billing(AiUsageBilling::Enabled)
+    .with_change_publisher(Arc::new(changes.clone()));
+    (svc, repo, changes)
+}
+
+fn announcing_payer() -> MacroUserIdStr<'static> {
+    user("payer@example.com")
+}
+
+#[tokio::test]
+async fn a_credit_purchase_announces_its_payer_once() {
+    let (svc, _, changes) = announcing(2_600);
+    let payer = announcing_payer();
+
+    svc.apply_credit_purchase(&payer, 2_500, "cs_1")
+        .await
+        .unwrap();
+    // The purchase, then the settlement that consumed its credits.
+    assert_eq!(
+        changes.take(),
+        vec![
+            UsageChange::Payer(payer.clone()),
+            UsageChange::Payer(payer.clone())
+        ]
+    );
+
+    // A webhook retry books nothing, so it announces nothing.
+    svc.apply_credit_purchase(&payer, 2_500, "cs_1")
+        .await
+        .unwrap();
+    assert_eq!(changes.take(), vec![]);
+}
+
+#[tokio::test]
+async fn a_settlement_announces_only_when_it_books_something() {
+    let (svc, repo, changes) = announcing(2_600);
+    let payer = announcing_payer();
+
+    // 600 cost cents over the allowance and no credits: nothing to book.
+    svc.settle(&payer).await.unwrap();
+    assert_eq!(changes.take(), vec![]);
+
+    repo.state.lock().unwrap().balance = 5_000;
+    svc.settle(&payer).await.unwrap();
+    assert_eq!(changes.take(), vec![UsageChange::Payer(payer.clone())]);
+
+    // Already covered: settling again books nothing.
+    svc.settle(&payer).await.unwrap();
+    assert_eq!(changes.take(), vec![]);
+}
+
+#[tokio::test]
+async fn billing_settings_announce_the_payer() {
+    let (svc, _, changes) = announcing(0);
+    let payer = announcing_payer();
+
+    svc.update_auto_reload(&payer, false, thresholds(1_000, 2_500, None))
+        .await
+        .unwrap();
+    assert_eq!(changes.take(), vec![UsageChange::Payer(payer.clone())]);
+
+    svc.update_overage(&payer, false, 0).await.unwrap();
+    assert_eq!(changes.take(), vec![UsageChange::Payer(payer.clone())]);
+
+    let start = Utc::now() - chrono::Duration::days(1);
+    svc.sync_period(&payer, start, start + chrono::Duration::days(30), None)
+        .await
+        .unwrap();
+    assert_eq!(changes.take(), vec![UsageChange::Payer(payer)]);
+}

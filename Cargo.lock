@@ -1304,9 +1304,11 @@ dependencies = [
  "ai_usage",
  "anyhow",
  "async-stripe",
+ "async-trait",
  "authentication_service_client",
  "axum",
  "chrono",
+ "futures",
  "macro_authorization",
  "macro_db_migrator",
  "macro_user_id",
@@ -1528,6 +1530,7 @@ dependencies = [
  "macro_env_var",
  "macro_user_id",
  "macro_uuid",
+ "opentelemetry",
  "rootcause",
  "serde",
  "serde_json",
@@ -1536,6 +1539,7 @@ dependencies = [
  "thiserror 2.0.18",
  "tokio",
  "tracing",
+ "tracing-opentelemetry",
  "utoipa",
  "workspace-hack",
 ]
@@ -5273,6 +5277,7 @@ dependencies = [
  "favorites",
  "filter_ast",
  "graphql_activity",
+ "graphql_ai_usage",
  "graphql_calendar",
  "graphql_channel",
  "graphql_common",
@@ -7265,6 +7270,7 @@ dependencies = [
  "github",
  "github_pull_requests",
  "gmail_client",
+ "graphql_ai_usage",
  "graphql_calendar",
  "graphql_contacts",
  "graphql_crm",
@@ -9998,6 +10004,22 @@ dependencies = [
  "tokio-stream",
  "tracing",
  "uuid",
+ "workspace-hack",
+]
+
+[[package]]
+name = "graphql_ai_usage"
+version = "0.1.0"
+dependencies = [
+ "ai_billing",
+ "ai_usage",
+ "async-graphql",
+ "chrono",
+ "futures",
+ "graphql_common",
+ "macro_user_id",
+ "tokio",
+ "tracing",
  "workspace-hack",
 ]
 
