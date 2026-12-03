@@ -13,6 +13,7 @@ use std::{
 
 use anyhow::Context;
 use model::convert::ConvertQueueMessage;
+use tracing::Instrument;
 
 use crate::{
     config::{LOK_PATH, WEB_SOCKET_RESPONSE_LAMBDA},
@@ -318,20 +319,39 @@ pub(crate) async fn run_lok_conversion(
     // The wait runs on a blocking thread, so a long conversion holds no
     // runtime worker and the other conversions, receives and requests keep
     // running beside it. At the timeout the child is killed, which ends the
-    // wait.
-    let mut exited = tokio::task::spawn_blocking(move || nix::sys::wait::waitpid(child, None));
-    let exited = match tokio::time::timeout(max_wait, &mut exited).await {
-        Ok(exited) => exited,
-        Err(_) => {
-            tracing::error!(job_id=%job_id, wait_sites=%wait_sites::describe(child), "conversion timed out");
-            if let Err(e) = nix::sys::signal::kill(child, nix::sys::signal::Signal::SIGKILL) {
-                tracing::error!(job_id=%job_id, error=?e, "failed to kill child process {}", child);
-            }
-            exited.await
+    // wait. It runs in a task of its own, so the kill still happens when the
+    // caller stops waiting (an HTTP client that disconnects drops its
+    // request). `WNOWAIT` leaves an exited child unreaped until after the
+    // kill, so its pid cannot have gone to another process.
+    let wait = {
+        let job_id = job_id.to_owned();
+        async move {
+            let mut exited = tokio::task::spawn_blocking(move || {
+                nix::sys::wait::waitid(
+                    nix::sys::wait::Id::Pid(child),
+                    nix::sys::wait::WaitPidFlag::WEXITED | nix::sys::wait::WaitPidFlag::WNOWAIT,
+                )
+            });
+            let exited = match tokio::time::timeout(max_wait, &mut exited).await {
+                Ok(exited) => exited,
+                Err(_) => {
+                    tracing::error!(job_id=%job_id, wait_sites=%wait_sites::describe(child), "conversion timed out");
+                    if let Err(e) = nix::sys::signal::kill(child, nix::sys::signal::Signal::SIGKILL)
+                    {
+                        tracing::error!(job_id=%job_id, error=?e, "failed to kill child process {}", child);
+                    }
+                    exited.await
+                }
+            };
+            exited.context("waiting for the conversion child failed")??;
+            anyhow::Ok(nix::sys::wait::waitpid(child, None)?)
         }
     };
 
-    match exited.context("waiting for the conversion child failed")? {
+    match tokio::spawn(wait.in_current_span())
+        .await
+        .context("waiting for the conversion child failed")?
+    {
         Ok(nix::sys::wait::WaitStatus::Exited(_, 0)) => {
             tracing::debug!(job_id=%job_id, "pid {} completed", child);
             Ok(())

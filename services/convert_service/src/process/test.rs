@@ -98,8 +98,9 @@ mod legacy_upgrade {
         Ok(std::fs::read(output)?)
     }
 
-    /// Runs a conversion to the end on a runtime of its own, so the tests
-    /// call it from plain threads.
+    /// Runs a conversion to the end on a current-thread runtime of its own, so
+    /// the tests call it from plain threads and the conversion forks and logs
+    /// on the calling thread (where a test's log subscriber is set).
     fn block_on<T>(conversion: impl Future<Output = T>) -> T {
         tokio::runtime::Builder::new_current_thread()
             .enable_time()
@@ -302,6 +303,40 @@ mod legacy_upgrade {
 
         assert!(result.is_err());
         assert!(!output.exists());
+    }
+
+    #[test]
+    #[ignore = "needs LibreOfficeKit; see module docs"]
+    fn a_conversion_its_caller_stops_waiting_for_is_still_killed_at_its_timeout() {
+        let lok_path = LokPath::new().expect("set LOK_PATH to LibreOffice's program directory");
+        let dir = tempfile::tempdir().unwrap();
+        let input = dir.path().join("IN.doc");
+        std::fs::copy(fixture("memo.doc"), &input).unwrap();
+        let output = dir.path().join("OUT.docx");
+        let filter = get_lok_filter_from_file_types(&FileType::Doc, &FileType::Docx).unwrap();
+
+        // An HTTP client that disconnects drops its request's conversion. The
+        // runtime runs on well past the time the conversion takes, so a child
+        // left alive would write its output.
+        block_on(async {
+            let abandoned = tokio::time::timeout(
+                Duration::from_millis(50),
+                run_lok_conversion(
+                    "legacy-upgrade-abandoned",
+                    lok_path.as_ref(),
+                    input.to_str().unwrap(),
+                    output.to_str().unwrap(),
+                    "docx",
+                    &filter,
+                    Duration::from_millis(300),
+                ),
+            )
+            .await;
+            assert!(abandoned.is_err(), "conversion ended before it was dropped");
+            tokio::time::sleep(Duration::from_secs(10)).await;
+        });
+
+        assert!(!output.exists(), "the dropped conversion's child ran on");
     }
 
     #[test]
