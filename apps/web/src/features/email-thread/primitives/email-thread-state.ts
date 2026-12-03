@@ -64,11 +64,15 @@ export type EmailThreadState = {
      *  replaced by the server's copy under another id: it keeps the first of
      *  its ids the thread showed. */
     cardKey: (message: OpenTargetMessage) => string | undefined;
-    /** Whether two ids name one message, the server's copy of a sent reply
-     *  and the one shown while it was sent included. */
+    /** The shown message an id stands for: itself while it shows, else the
+     *  copy of its send shown in its place, such as the server's copy of a
+     *  reply sent from here. */
+    shownAs: (id: string | null | undefined) => string | undefined;
+    /** Whether a reply, request or focus attached to one id belongs on the
+     *  shown message `shown`: `shownAs(attached) === shown`. */
     sameMessage: (
-      a: string | null | undefined,
-      b: string | null | undefined
+      attached: string | null | undefined,
+      shown: string | null | undefined
     ) => boolean;
     /** How many messages of `list`, oldest first, the thread opened with;
      *  later ones arrived while it was open. */
@@ -304,18 +308,37 @@ export function createEmailThreadState(
     }
     return keys;
   });
+  const sameSend = (a: string, b: string) =>
+    (threadContext.source.sends?.() ?? []).some(
+      (send) => send.includes(a) && send.includes(b)
+    );
+  // A reply undone and sent again is a new send, and a copy shown beside
+  // another keeps a card of its own: neither stands in for the other.
+  const shownAs = (id: string | null | undefined) => {
+    if (!id) return undefined;
+    const shown = selected()?.filtered ?? [];
+    if (shown.some((message) => message.db_id === id)) return id;
+    const key = sendKey(id);
+    return shown.find(
+      (message) =>
+        !!message.db_id &&
+        cardKeys().get(message.db_id) === key &&
+        sameSend(id, message.db_id)
+    )?.db_id;
+  };
   const sameMessage = (
-    a: string | null | undefined,
-    b: string | null | undefined
-  ) => !!a && !!b && (a === b || sendKey(a) === sendKey(b));
+    attached: string | null | undefined,
+    shown: string | null | undefined
+  ) =>
+    !!attached &&
+    !!shown &&
+    (attached === shown || shownAs(attached) === shown);
   const [isScrollingToMessage, setIsScrollingToMessage] = createSignal(false);
   const [focusedMessageId, setFocusedMessageId] = createSignal<string>();
   // A focused sent reply stays focused when the server's copy takes its place.
   const focusedId = createMemo(() => {
     const id = focusedMessageId();
-    const shown = selected()?.filtered ?? [];
-    if (!id || shown.some((message) => message.db_id === id)) return id;
-    return shown.find((message) => sameMessage(message.db_id, id))?.db_id ?? id;
+    return shownAs(id) ?? id;
   });
   const [hiddenChipFocused, setHiddenChipFocused] = createSignal(false);
   const [hoveredStop, setHoveredStop] = createSignal<HoveredThreadStop>();
@@ -525,6 +548,7 @@ export function createEmailThreadState(
         message.db_id
           ? (cardKeys().get(message.db_id) ?? sendKey(message.db_id))
           : undefined,
+      shownAs,
       sameMessage,
       openedLength: createMemo(() =>
         openedThreadLength(selected()?.filtered ?? [], firstShown()?.opened)

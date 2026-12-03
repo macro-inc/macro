@@ -14,11 +14,10 @@ export function MobileEmailCompose(props: {
     const messageId = context.mobileReplyComposer.messageId();
     if (!messageId || !context.permissions().canReply) return;
 
+    const id = context.messages.shownAs(messageId) ?? messageId;
     const replyingTo = context.messages
       .unfiltered()
-      .find((message) =>
-        context.messages.sameMessage(message.db_id, messageId)
-      );
+      .find((message) => message.db_id === id);
     if (!replyingTo?.db_id) return;
 
     return {

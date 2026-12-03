@@ -37,8 +37,11 @@ the bottom stays on the message it answers, keeping its focus and text, and the
 new message gets its own Reply buttons. That holds for a reply on your own sent
 reply when the server's copy takes its place under another id: each card, and
 the reply box under it, is keyed by the first id the thread showed among a
-send's ids (`messages.cardKey`), and reply checks compare through
-`messages.sameMessage`. The messages that were unread when the
+send's ids (`messages.cardKey`). Reply checks follow a message to the copy
+shown in its place (`messages.shownAs`, `messages.sameMessage`), within one
+send only: a reply undone and sent again leaves its box closed, and while both
+copies show only the first has the box. The box saves and sends to the id its
+card shows now. The messages that were unread when the
 thread opened stay expanded and keep the hidden run open.
 
 Mail that arrives unread while the thread is open is marked read once its card
