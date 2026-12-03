@@ -647,7 +647,10 @@ again up to three times (after 1, 2 and 4 seconds) while showing `Loading bookin
 page…`, then says `We could not load this booking page.` with **Try again**. A link
 the server refuses (no such page, or not an id) says `This booking page is
 unavailable.` at once, without Try again; a rate limit offers Try again without
-retrying by itself. The private receipt reads the same way.
+retrying by itself. The private receipt reads the same way. A day's times read
+the same way while showing `Checking calendars…`, then say `Availability could
+not be loaded. Please retry or contact the host.` with **Try again** where the
+times go, which reads that day again; a refused read says so at once.
 The private confirmation shows the meeting, date, timezone, location, and guest.
 In the native desktop, iOS and Android apps, standalone booking and receipt pages keep a
 sticky **Back to Macro** button below the device's top safe-area inset. It returns to

@@ -40,6 +40,8 @@ export function createBookingFlow(source: BookingSource, profileId: string) {
     { startsAt: string; endsAt: string }[]
   >([]);
   const [loading, setLoading] = createSignal(false);
+  // The chosen day's times could not be read, even after retrying.
+  const [timesFailed, setTimesFailed] = createSignal(false);
   const [submitting, setSubmitting] = createSignal(false);
   // A booking sent without a definite answer (the connection dropped, or the
   // server failed) may already be reserved, so only that same request is sent
@@ -66,16 +68,14 @@ export function createBookingFlow(source: BookingSource, profileId: string) {
     setSelected(undefined);
     setSlots([]);
     setError('');
+    setTimesFailed(false);
     setLoading(true);
     requestId = crypto.randomUUID();
     try {
       const next = await source.slots(profileId, eventId, date, timeZone);
       if (current === generation) setSlots(next);
     } catch {
-      if (current === generation)
-        setError(
-          'Availability could not be loaded. Please retry or contact the host.'
-        );
+      if (current === generation) setTimesFailed(true);
     } finally {
       if (current === generation) setLoading(false);
     }
@@ -139,11 +139,13 @@ export function createBookingFlow(source: BookingSource, profileId: string) {
       setSelected(undefined);
       setReceipt(undefined);
       setLoading(false);
+      setTimesFailed(false);
       setError('');
       requestId = crypto.randomUUID();
     },
     slots,
     loading,
+    timesFailed,
     submitting,
     finishing,
     finishState,

@@ -61,7 +61,7 @@ function slotsQueryOptions(
     queryKey: schedulingKeys.slots(profile, event, `${date}:${timeZone}`)
       .queryKey,
     staleTime: 0,
-    retry: false,
+    retry: retryLinkRead,
     queryFn: async () =>
       (
         await throwOnErr(() =>
@@ -200,6 +200,7 @@ function replacementSlotsQueryOptions(
 }
 
 export function createPublicBookingSource() {
+  const client = useQueryClient();
   const book = useMutation(() => ({
     retry: false,
     mutationFn: async (args: {
@@ -236,7 +237,7 @@ export function createPublicBookingSource() {
   }));
   return {
     slots: (profile: string, event: string, date: string, timeZone: string) =>
-      queryClient.fetchQuery(slotsQueryOptions(profile, event, date, timeZone)),
+      client.fetchQuery(slotsQueryOptions(profile, event, date, timeZone)),
     book: (profile: string, event: string, request: BookingRequest) =>
       book.mutateAsync({ profile, event, request }),
   };

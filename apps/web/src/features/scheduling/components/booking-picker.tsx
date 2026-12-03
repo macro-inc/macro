@@ -5,8 +5,10 @@ import {
   createMemo,
   createSignal,
   For,
+  Match,
   on,
   Show,
+  Switch,
 } from 'solid-js';
 import { match } from 'ts-pattern';
 import {
@@ -424,11 +426,33 @@ export function BookingPicker(props: {
                         <For
                           each={flow.slots()}
                           fallback={
-                            <Show when={!flow.error()}>
-                              <p class="col-span-full text-sm leading-relaxed text-ink-muted">
-                                No times available. Please choose another date.
-                              </p>
-                            </Show>
+                            <Switch
+                              fallback={
+                                <p class="col-span-full text-sm leading-relaxed text-ink-muted">
+                                  No times available. Please choose another
+                                  date.
+                                </p>
+                              }
+                            >
+                              <Match when={flow.timesFailed()}>
+                                <div class="col-span-full flex flex-col items-start gap-3">
+                                  <p
+                                    role="alert"
+                                    class="text-sm leading-relaxed text-ink-muted"
+                                  >
+                                    Availability could not be loaded. Please
+                                    retry or contact the host.
+                                  </p>
+                                  <Button
+                                    type="button"
+                                    variant="secondary"
+                                    onClick={() => choose(date())}
+                                  >
+                                    Try again
+                                  </Button>
+                                </div>
+                              </Match>
+                            </Switch>
                           }
                         >
                           {(slot) => (
