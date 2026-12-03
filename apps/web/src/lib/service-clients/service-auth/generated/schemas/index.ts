@@ -324,6 +324,7 @@ export * from './subscriptionStatusBilling';
 export * from './subscriptionStatusInterval';
 export * from './subscriptionStatusRenewalDate';
 export * from './subscriptionStatusScheduledChange';
+export * from './subscriptionStatusTrialEnd';
 export * from './systemStatus';
 export * from './systemStatusHistory';
 export * from './systemStatusOneOf';

@@ -134,6 +134,40 @@ their next prompt or delivery reconnects them like any lazy session. Dormancy
 is invisible to users. A per-runtime cap on live sessions counts
 `ListedSessions::live` only.
 
+The fan-out cap holds agent teammates' chains only. A session caused by an
+action (`TriggerOrigin::caused_by_action`: a mention, a task assignment, a
+project's inherited assignment, or a dispatch) whose chain root
+(`TriggerOrigin::chain_root`) is a teammate's account (a `team_agents` row)
+runs a turn only while that teammate holds fewer than `MAX_LIVE_FANOUT` (3)
+such sessions running (`domain/fanout.rs`, `service/fanout.rs`). Sessions in a
+chain a person or a routine started, and sessions anyone asks for directly
+(the composer, the create API, a conversation), never claim a slot; that
+includes a teammate's own coding workers, which its runtime caps.
+`dispatch_next` claims a slot from `FanoutSlots` (`outbound/fanout_slots.rs`,
+`agent_session_fanout_slot`, keyed by the teammate) before it takes the next
+queued action; a session that gets none keeps its queue, durable and visible,
+and waits in line behind older waiters. A claimed slot counts until its
+session releases it; past `CLAIM_GRACE_SECONDS` (5 minutes, longer than a cold
+start) only while its projected turn state is `starting`, `running` or
+`stopping`, so a slot a stopped replica abandoned stops counting. Claims for
+one teammate are serialized by an advisory lock. The host runs
+`wake_waiting_sessions` every 5 seconds, which sends
+`HarnessCommand::DispatchWaiting` to each teammate's oldest waiters, as many
+as it has slots free; each claims again on its own worker, and one teammate's
+failure does not stop the others' wakes. A session whose queue empties
+releases its slot, or its place in line; so does an archived one, and
+archived waiters are skipped by the line and the sweep. A woken session whose
+dispatch fails gives back a slot it claimed and goes to the back of the line,
+due again a minute later (`RETRY_AFTER_SECONDS`), so one that keeps failing
+neither holds a slot nor is retried every round. The slot store is
+required: until the host calls `with_fanout`, a session that might be held
+fails to dispatch. The gate is at dispatch: a managed sandbox is still
+provisioned when its session opens; every turn of a held session counts, a
+person's follow-ups included; and a notification turn, or a blocked turn that
+resumes, runs without a claim. Search the `agent.fanout.admit` span's
+`agent.fanout.outcome` (`not_held`, `running`, `waiting`) and
+`agent.fanout.sweep`.
+
 Each session's commands run one at a time on its command worker
 (`service/queue.rs`). After `WORKER_IDLE_TIMEOUT` with nothing queued, the
 worker tries to release its session (`service/idle.rs`) and exits only when

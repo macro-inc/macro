@@ -10,13 +10,20 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium, type Running } from '@macro-inc/muppet/utilities/browser';
-import type { Trace } from '../../../agent/trace.ts';
+import { chromium as playwright } from 'playwright-core';
+import { passthrough, type Trace } from '../../../agent/trace.ts';
 import { fixedClock, memoryDisk } from '../../../context/test/fakes.ts';
 import { driverPorts } from '../../browser/driver.ts';
 import { claim, created } from '../../jobs/digest.ts';
 import { jobStore } from '../../jobs/store.ts';
 import { nextStep, solveCaptcha } from '../index.ts';
-import { type Page, withCurrentPage } from '../page.ts';
+import {
+  type Page,
+  targetIdOf,
+  withCurrentPage,
+  withTargetPage,
+} from '../page.ts';
+import { findChallenge } from '../solve.ts';
 import { recaptchaTestKey, standInRunId, startFixture } from './fixture.ts';
 
 const available = Bun.which('chromium') !== null;
@@ -88,23 +95,25 @@ const sent = (harness: typeof fixture, before: number) =>
 
 /**
  * Runs solveCaptcha on the browser's current tab while task j1, asked in
- * channel dm1, is running. `withPage` is the browser's unless a test gives
- * its own; `browser` is where the solver finds the challenge's tab again.
- * `posted` collects each line said; `spans` each span's attributes by name.
+ * channel dm1, is running. The browser session's current tab is the newest
+ * one unless a test names another (`currentTab`); `withTab` reaches a tab by
+ * its target id unless a test gives its own. `posted` collects each line
+ * said; `spans` each span's attributes by name.
  */
 const solveOn = async ({
   harness = fixture,
-  withPage = <Value>(use: (page: Page) => Promise<Value>) =>
-    withCurrentPage(endpoint, use),
-  browser = endpoint,
+  currentTab = () => withCurrentPage(endpoint, targetIdOf),
+  withTab = <Value>(targetId: string, use: (page: Page) => Promise<Value>) =>
+    withTargetPage(endpoint, targetId, use),
   posted = [],
   deadlineMs = 300_000,
 }: {
   readonly harness?: typeof fixture;
-  readonly withPage?: <Value>(
+  readonly currentTab?: () => Promise<string>;
+  readonly withTab?: <Value>(
+    targetId: string,
     use: (page: Page) => Promise<Value>
-  ) => Promise<Value>;
-  readonly browser?: string;
+  ) => Promise<Value | undefined>;
   readonly deadlineMs?: number;
   readonly posted?: { channelId: string; text: string }[];
 } = {}) => {
@@ -152,11 +161,31 @@ const solveOn = async ({
   const answer = await solveCaptcha(
     {
       captcha: {
-        config: { harnessIdFile: join(directory, 'harness-id'), deadlineMs },
-        browserEndpoint: browser,
-        withPage,
+        config: {
+          harnessIdFile: join(directory, 'harness-id'),
+          deadlineMs,
+          fallback: {
+            role: 'vision',
+            timeoutMs: 60_000,
+            maxTurns: 6,
+            maxOutputTokens: 1_024,
+            inputCeilingTokens: 60_000,
+          },
+        },
+        currentTab,
+        withTab,
         driving,
         fetch: (request) => fetch(request),
+        workLog: {
+          relay: () =>
+            Promise.resolve({ url: 'http://127.0.0.1:1', token: 't' }),
+          fetch: () => Promise.resolve(Response.json({ written: true })),
+          trace: passthrough,
+          timeoutMs: 1_000,
+          log: { event: async () => undefined },
+          wakeId: () => undefined,
+          id: () => crypto.randomUUID(),
+        },
       },
       config: { me: 'agent-1@example.invalid' },
       relay: () =>
@@ -246,8 +275,10 @@ test.skipIf(!available)(
     );
     expect(solves.length).toBe(2);
     const [first, second] = solves.map(
-      ({ body }) => (body as { solveId: string }).solveId
+      ({ body }) => (body as { solveId?: unknown }).solveId
     );
+    expect(typeof first === 'string' && first !== '').toBe(true);
+    expect(typeof second === 'string' && second !== '').toBe(true);
     expect(first).not.toBe(second);
     expect(sent(fixture, before).at(-1)?.body).toEqual({
       observed: { outcome: 'solved', evidence: 'challengeGone' },
@@ -276,13 +307,49 @@ test.skipIf(!available)(
 );
 
 test.skipIf(!available)(
+  "the solve runs on the agent's current tab, not on whichever tab is newest",
+  async () => {
+    await open(fixture, '/turnstile');
+    const current = await withCurrentPage(endpoint, targetIdOf);
+    // A second tab, opened after: newer, but not the one the agent works in.
+    const other = await playwright.connectOverCDP(endpoint);
+    const newer = await other.contexts()[0]?.newPage();
+    await newer?.goto(`${fixture.origin}/recaptcha`);
+    try {
+      const before = fixture.seen.length;
+      await solveOn({ currentTab: async () => current });
+      const solve = fixture.seen
+        .slice(before)
+        .find(({ path }) => path === '/brain/captcha/solve');
+      expect(solve?.body).toMatchObject({
+        challenge: {
+          kind: 'turnstile',
+          pageUrl: `${fixture.origin}/turnstile`,
+        },
+      });
+    } finally {
+      await newer?.close();
+      await other.close();
+    }
+  }
+);
+
+test.skipIf(!available)(
   'a retry that throws leaves the first attempt standing',
   async () => {
     await open(fixture, '/turnstile');
     answers = [{ outcome: 'unsolvable' }];
     const before = fixture.seen.length;
-    // The tab can't be reached again to put the second attempt's token in.
-    const { answer, spans } = await solveOn({ browser: 'http://127.0.0.1:1' });
+    // The tab can be looked at, but not reached again to put the second attempt's token in.
+    const { answer, spans } = await solveOn({
+      withTab: <Value>(
+        targetId: string,
+        use: (page: Page) => Promise<Value>
+      ) =>
+        use === (findChallenge as unknown)
+          ? withTargetPage(endpoint, targetId, use)
+          : Promise.reject(new Error('the tab is out of reach')),
+    });
     expect(answer.outcome).toBe('unsolvable');
     expect(sent(fixture, before).at(-1)?.body).toEqual({
       observed: { outcome: 'unsolvable' },
@@ -342,16 +409,28 @@ test.skipIf(!available)(
   'a solve past its deadline answers timeout, and lets the browser go',
   async () => {
     await open(fixture, '/turnstile');
-    duringSolve = () => Bun.sleep(3_000);
-    const before = fixture.seen.length;
-    const started = Date.now();
-    const { answer, driving } = await solveOn({ deadlineMs: 500 });
-    expect(Date.now() - started).toBeLessThan(2_800);
-    expect(answer.outcome).toBe('timeout');
-    expect(await driving.driver()).toEqual({ kind: 'agent' });
-    expect(sent(fixture, before).at(-1)?.body).toEqual({
-      observed: { outcome: 'timeout' },
+    // The harness holds its answer until the test lets it go: only the deadline can end the solve.
+    let reached = false;
+    let release = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
     });
+    duringSolve = () => {
+      reached = true;
+      return held;
+    };
+    const before = fixture.seen.length;
+    try {
+      const { answer, driving } = await solveOn({ deadlineMs: 2_000 });
+      expect(reached).toBe(true);
+      expect(answer.outcome).toBe('timeout');
+      expect(await driving.driver()).toEqual({ kind: 'agent' });
+      expect(sent(fixture, before).at(-1)?.body).toEqual({
+        observed: { outcome: 'timeout' },
+      });
+    } finally {
+      release();
+    }
   }
 );
 
@@ -450,9 +529,11 @@ test('a solver that throws ends the run as a solver failure and hands the check 
   const posted: { channelId: string; text: string }[] = [];
   const { answer, driving, spans } = await solveOn({
     // Every look at the tab finds the check; the tab itself is out of reach.
-    // A WebSocket endpoint is not waited for as a starting desktop's is.
-    withPage: <Value>() => Promise.resolve(found as Value),
-    browser: 'ws://127.0.0.1:1',
+    currentTab: async () => 'tab-1',
+    withTab: <Value>(_targetId: string, use: (page: Page) => Promise<Value>) =>
+      use === (findChallenge as unknown)
+        ? Promise.resolve(found as Value)
+        : Promise.reject(new Error('the tab is out of reach')),
     posted,
   });
   expect(answer).toEqual({

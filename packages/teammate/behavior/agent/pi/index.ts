@@ -26,6 +26,7 @@ import type { Clock } from '@macro-inc/muppet/utilities/time';
 import { match } from 'ts-pattern';
 import { Type } from 'typebox';
 import { z } from 'zod';
+import { wakeHeader } from '../../context/wake-header.ts';
 import { maskSecrets } from '../../redaction/index.ts';
 import {
   desktopStatus,
@@ -36,6 +37,8 @@ import type { Guard } from '../guard.ts';
 import { type Roles, wakeRole } from '../roles.ts';
 import { passthrough, type Trace, type TraceSpan } from '../trace.ts';
 import {
+  answerText,
+  type Billing,
   capabilityTools,
   endedEntry,
   mainLoopHeader,
@@ -45,7 +48,6 @@ import {
   toolGate,
   toolMaskedAttribute,
   type WakeTool,
-  wakeHeader,
   wakePrompt,
 } from '../wake.ts';
 import { type ModelChoice, modelName, type Thinking } from './models.ts';
@@ -164,12 +166,11 @@ export const piTool = <Shape extends z.ZodRawShape>(
     description: wakeTool.description,
     parameters: Type.Unsafe<z.infer<typeof schema>>(z.toJSONSchema(schema)),
     execute: async (toolCallId, input) => {
-      const { text, isError } = await wakeTool.run(
-        schema.parse(input),
-        toolCallId
-      );
-      if (isError) throw new Error(text);
-      return { content: [{ type: 'text', text }], details: {} };
+      const answer = await wakeTool.run(schema.parse(input), toolCallId);
+      // Pi shows a thrown error to the model as the tool's failed result.
+      if (answer.isError) throw new Error(answerText(answer));
+      // Text, then the images a capability showed: pi-ai's TextContent and ImageContent.
+      return { content: [...answer.content], details: {} };
     },
   });
 };
@@ -248,10 +249,12 @@ export const agentPi = ({
   guards,
   record,
   wakeId,
+  billing,
   started: wakeStarted,
   shownInRequest = [],
   trace = passthrough,
   screenDriver,
+  ownerRefused,
   processStopped = () => 0,
 }: {
   /** A wake runs on `brain`. A job retries on `deep` after two failures. */
@@ -293,6 +296,11 @@ export const agentPi = ({
   readonly record: (entry: object) => Promise<void>;
   /** A fresh UUIDv7 for each wake: its session's id, its scripts' calls carry it, and its span records it. */
   readonly wakeId: () => string;
+  /**
+   * How the harness knows the wake (`billing.ts`): told when it finished,
+   * however it ended.
+   */
+  readonly billing: Billing;
   /** Told each wake's id as it starts, with its event (`wakes.ts`). */
   readonly started?: (event: EventContext, id: string) => void;
   /** Events whose request already shows their data (a reply's messages), so it isn't sent twice. */
@@ -300,12 +308,15 @@ export const agentPi = ({
   readonly trace?: Trace;
   /** Who drives the computer's screen: a desktop call runs only while the agent does, and its span records who drove. */
   readonly screenDriver: () => Promise<ScreenDriver>;
-  /** How many times this process was stopped so far (`processStops`), so a desktop call that a take-over froze says so. */
+  /** A desktop call was refused because the owner drives (`desktopActions`' `ownerRefused`). */
+  readonly ownerRefused?: () => Promise<void>;
+  /** How many times this process was stopped so far (`processStops`), so a desktop call the process was stopped during says so. */
   readonly processStopped?: () => number;
 }): Agent =>
   spannedWakes({
     trace,
     wakeId,
+    billing,
     started: wakeStarted,
     run: async ({ request, systemPrompt, event, state }, id, span) => {
       const started = clock.now();
@@ -330,6 +341,7 @@ export const agentPi = ({
         event,
         trace,
         driver: screenDriver,
+        ownerRefused,
         stopped: processStopped,
         parent: span.traceparent(),
       });

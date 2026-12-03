@@ -5,6 +5,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { EmailComposeToolbar } from './compose-toolbar';
 
 const send = vi.hoisted(() => vi.fn());
+const draft = vi.hoisted(() => ({
+  saved: false,
+  attachments: false,
+  onDelete: vi.fn(),
+}));
 vi.mock('@core/directive/fileSelector', () => ({ fileSelector: vi.fn() }));
 vi.mock('@core/component/LexicalMarkdown/plugins', () => ({
   defaultSelectionData: {},
@@ -24,8 +29,9 @@ vi.mock('../components/email-schedule-summary', () => ({
 vi.mock('../context/compose-context', () => ({
   useCompose: () => ({
     isMobile: () => true,
-    hasDraft: () => false,
-    hideAttachments: true,
+    hasDraft: () => draft.saved,
+    hideAttachments: !draft.attachments,
+    onDelete: draft.onDelete,
     scheduleEnabled: false,
     disabled: () => false,
     primaryActionDisabled: () => false,
@@ -56,6 +62,8 @@ vi.mock('@ui', () => ({
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
+  draft.saved = false;
+  draft.attachments = false;
 });
 
 describe('embedded email toolbar on mobile', () => {
@@ -73,4 +81,13 @@ describe('embedded email toolbar on mobile', () => {
         .contains(screen.getByRole('button', { name: 'Send email' }))
     ).toBe(true);
   });
+});
+
+it('names the draft composer toolbar discard and attach buttons', () => {
+  draft.saved = true;
+  draft.attachments = true;
+  render(() => <EmailComposeToolbar inline />);
+  expect(screen.getByRole('button', { name: 'Attach' })).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Delete draft' }));
+  expect(draft.onDelete).toHaveBeenCalledOnce();
 });

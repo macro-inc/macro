@@ -2,9 +2,9 @@
 
 ## What it is
 
-The Suggestions screens: the For you page (`/app/for-you`) and Home's Today strip
-and top priorities, over the person's feed of suggestions (`crates/suggestions`). Desktop
-only, behind `enable-suggestions`.
+The For you page (`/app/for-you`), over the person's feed of suggestions
+(`crates/suggestions`). Desktop only, behind `enable-suggestions`. Home shows
+none of it: its idle pane is the composer alone.
 
 ## How it works
 
@@ -53,11 +53,11 @@ only, behind `enable-suggestions`.
 - `primitives/feed.ts`: the lists, row actions, dismiss and undo.
 - `core/lists.ts`: which list holds a suggestion, and a row's states.
 - `core/topics.ts`: which sections group Today's rows, and their sidebar colours.
-- `route-views.tsx`, `home-priorities.tsx`: the two production compositions.
+- `route-views.tsx`: the production composition.
 
 ## Scope
 
-- Owns: the For you route, its sidebar entry, and Home's suggestions section.
+- Owns: the For you route and its sidebar entry.
 - Not here: routine suggestion wording and saving →
   `features/routine-suggestions` (`useForYouRoutineSuggestions`); recording that
   the person opened the app → the app shell.
@@ -66,7 +66,7 @@ only, behind `enable-suggestions`.
 
 - `bun --bun ../../node_modules/vitest/vitest.mjs run src/features/suggestions` from `apps/web`.
 - `bunx playwright test --config src/features/suggestions/browser-test/playwright.config.ts`
-  from `apps/web`: both screens over a scripted source, dark and light.
+  from `apps/web`: For you over a scripted source, dark and light.
 
 ## Gotchas
 
@@ -80,8 +80,7 @@ only, behind `enable-suggestions`.
   finished one left (`result`, absent until its run
   settled), a reply's `waitingSince`, `from` and draft `preview`, and a
   routine suggestion's `routine` sentence and when-line. Don't
-  derive any of these here. Home asks for its rows with `?limit=5`
-  (`queries/top-suggestions.ts`).
+  derive any of these here.
 - A dismissal is sent at once and its row shows dismissed from the press
   (the feed drops the suggestion before the call answers); it stays as a row
   for the visit, and Undo calls `POST /suggestions/{id}/restore`, which the
@@ -232,6 +231,4 @@ only, behind `enable-suggestions`.
   row keeps its place when its status changes.
 - What a row holds belongs to the account that read it. Accept and
   regenerate compare the signed-in account before acting on an answer.
-- Every change to the feed also invalidates Home's rows
-  (`suggestionsKeys.top`), which are a separate read.
 - Gate every entry point with `useSuggestionsFlag`, which is also false on touch.

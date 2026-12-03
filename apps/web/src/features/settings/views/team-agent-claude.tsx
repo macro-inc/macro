@@ -10,7 +10,7 @@ import { useMacroComputersRollout } from '@queries/computers/computers';
 import { useHarnessesQuery } from '@queries/harnesses/harnesses';
 import type { TeamAgent } from '@service-auth/team-agents';
 import { confirmDialog } from '@ui';
-import { createEffect, createSignal, Show } from 'solid-js';
+import { createSignal, Show } from 'solid-js';
 import { TeamAgentClaudeStatus } from '../components/team-agent-claude-status';
 import { computerFailureMessage } from '../computers/core/computer-display';
 import {
@@ -18,10 +18,6 @@ import {
   agentClaudeState,
   agentComputerHarness,
 } from '../core/team-agent-claude';
-import {
-  agentClaudeRequest,
-  consumeAgentClaudeRequest,
-} from '../primitives/team-agent-claude-request';
 import { AgentClaudeDialog } from './agent-claude-step';
 
 /**
@@ -50,16 +46,6 @@ export function TeamAgentClaude(props: { agent: TeamAgent }) {
   const signOut = useClaudeSignOutMutation();
   // Where Connect Claude plan was opened from, while it is open.
   const [signingIn, setSigningIn] = createSignal<ClaudeSignInEntry>();
-
-  // The agent's ready notification asks for Connect Claude plan; it opens once
-  // the computer's runtime is listed as connected and the viewer's own.
-  createEffect(() => {
-    const request = agentClaudeRequest();
-    if (!request || request.agentUserId !== props.agent.userId) return;
-    if (!harness()?.connected) return;
-    consumeAgentClaudeRequest(request.id);
-    setSigningIn('notification');
-  });
 
   const useCredits = async (id: string) => {
     const name = props.agent.name;

@@ -355,6 +355,15 @@ async fn a_document_query_that_only_repeats_its_author_is_dropped() {
         ("juliana", vec!["julia"], Some("juliana")),
         ("from Julia Smith", vec!["Julia", "Julia Smith"], None),
         ("from Julia Smith", vec!["Julia Smith", "Julia"], None),
+        ("documents from Person B", vec!["Person B"], None),
+        ("documents", vec!["Person A"], None),
+        ("docs by sam", vec!["sam"], None),
+        ("files", vec![], Some("files")),
+        (
+            "budget documents",
+            vec!["Person B"],
+            Some("budget documents"),
+        ),
     ] {
         let extractor = WithSearchExtraction::new(Documents(DocumentSearchSuggestions {
             query: Some(query.into()),

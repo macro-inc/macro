@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 /**
  * The For you page's search namespace: the list shown (Today when unset), the
- * topic shown alone, and the suggestion to show first, from Home.
+ * topic shown alone, and the suggestion to show first, from a link.
  */
 export const forYouSearch = {
   namespace: 'forYou',

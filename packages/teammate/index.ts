@@ -24,10 +24,12 @@ import {
 } from '@macro-inc/muppet/utilities/scripts';
 import { isoText } from '@macro-inc/muppet/utilities/time';
 import { authorized } from './behavior/agent/authority.ts';
+import { finishWake } from './behavior/agent/billing.ts';
 import {
   agentLedger,
   budgeted,
   capped,
+  dailyRoom,
   recordSpend,
 } from './behavior/agent/budget.ts';
 import { processStops } from './behavior/agent/computer.ts';
@@ -46,19 +48,21 @@ import {
 } from './behavior/capabilities/chat/entry.ts';
 import { receipts } from './behavior/capabilities/chat/receipts.ts';
 import { restarter } from './behavior/capabilities/heartbeat/restart.ts';
+import { screenPorts } from './behavior/capabilities/screen/context.ts';
 import { diagnosisEvent } from './behavior/capabilities/telemetry/diagnosis.ts';
 import {
   scriptFailure,
   scriptSpan,
 } from './behavior/capabilities/telemetry/failures.ts';
 import { childEnvironment } from './behavior/context/children.ts';
+import { failure, harnessTimeoutMs } from './behavior/context/harness.ts';
 import { base as makeBase } from './behavior/context/index.ts';
 import { mcpTools } from './behavior/context/mcp-tools.ts';
 import { ownCapabilities } from './behavior/context/own.ts';
 import { piSessions, relayedRuntime } from './behavior/context/pi.ts';
 import { sessionFiles } from './behavior/context/sessions.ts';
 import { timedOut } from './behavior/context/shell.ts';
-import { sideCalls } from './behavior/context/side.ts';
+import { sideCalls, sideRuns } from './behavior/context/side.ts';
 import {
   type Configured,
   exitCodes,
@@ -429,7 +433,7 @@ const spend = recordSpend({
 
 /** Who drives the screen: desktop calls wait for the agent's turn, and their spans record it. */
 const screen = browserPorts(base).driving;
-/** The times a take-over froze this process, for the desktop calls it froze mid-way. */
+/** The times this process was stopped, for the desktop calls a stop caught mid-way. */
 const stops = processStops({ now: () => performance.now() });
 setInterval(stops.tick, 1_000).unref();
 
@@ -508,14 +512,49 @@ const side = sideCalls({
   now: () => base.clock.now().epochMilliseconds,
 });
 
+/** Pi's own directory, kept empty: wakes, calls and side runs open their sessions there. */
+const piDirectory = base.join(base.state.run(piOwner), piAgentDirectory);
+// Wakes and calls get the packaged skills; side runs only their area's own tools.
 const openSession = piSessions({
   runtime: models,
-  agentDirectory: base.join(base.state.run(piOwner), piAgentDirectory),
+  agentDirectory: piDirectory,
   skills: [packagedSkills],
 });
 
 const toolHost = (environment: Readonly<Record<string, string>>) =>
   startToolHost({ sandbox: started.sandbox, environment });
+
+// Short runs with an area's own tools (the captcha fallback), on the same ledger.
+const sideRun = sideRuns({
+  roles: base.config.roles,
+  openSession: piSessions({
+    runtime: models,
+    agentDirectory: piDirectory,
+    skills: [],
+  }),
+  spend,
+  room: dailyRoom({
+    ledger,
+    caps: base.config.budget,
+    clock: base.clock,
+    timeZone: base.config.timeZone,
+  }),
+  catalog: async ({ provider, id }) => {
+    const found = (await models()).getModel(provider, id);
+    return found === undefined
+      ? undefined
+      : { api: found.api, cost: found.cost };
+  },
+  cwd: piDirectory,
+});
+
+/** The harness's teammate routes, through the agent's own relay. */
+const harness = {
+  relay: base.relay,
+  fetch: (request: Request) => fetch(request),
+  trace,
+  timeoutMs: harnessTimeoutMs,
+};
 
 const piAgent = agentPi({
   roles: base.config.roles,
@@ -554,8 +593,25 @@ const piAgent = agentPi({
     const channelId = conversationChannel(event);
     if (channelId !== undefined) await replyRuns.replying(id, channelId);
   },
+  billing: {
+    finish: async (wakeId) => {
+      const finished = await finishWake(harness, wakeId);
+      // A wake the harness never heard finish still ends when it goes idle.
+      if (finished.outcome !== 'finished' && finished.outcome !== 'unknown')
+        await base.log.event(wakesLog, {
+          wake_finish: wakeId,
+          ...failure(finished),
+        });
+    },
+  },
   trace,
   screenDriver: async () => (await screen.driver()).kind,
+  // A desktop call a take-over refused: the hand-back wakes the agent to carry on.
+  ownerRefused: async () => {
+    const current = await screen.driver();
+    if (current.kind === 'owner' && current.driveId !== undefined)
+      await screenPorts(base).interrupt(current.driveId);
+  },
   // A reply's request lists its conversation's messages already, and a
   // diagnosis's request names its failure's fields.
   shownInRequest: [conversationsSource, diagnosisEvent],
@@ -603,6 +659,7 @@ export const assistant = (): Promise<Assistant> => {
         transcripts: { copy: copyTranscript },
         wakeId: () => Bun.randomUUIDv7(),
       },
+      sideRun,
       await ownCapabilities({
         root: base.config.root,
         join: base.join,

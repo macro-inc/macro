@@ -18,6 +18,7 @@ import {
   desktopActions,
   type ScreenDriver,
 } from './computer.ts';
+import { liftImages, type ToolContent } from './content.ts';
 import { type Guard, refusal } from './guard.ts';
 import type { Trace, TraceSpan } from './trace.ts';
 
@@ -37,14 +38,6 @@ export type Profile = {
  * harness gives it, and no side call, the notices of a person taking over
  * its screen.
  */
-/**
- * The header that names the wake a model request belongs to: the wake id,
- * the same on every request of the wake, whatever its provider. The harness
- * bills the request to that wake, and lets a wake already running finish
- * when the spending limit refuses new work.
- */
-export const wakeHeader = 'x-macro-agent-session-id';
-
 export const mainLoopHeader = {
   name: 'x-macro-agent-loop',
   value: 'main',
@@ -68,11 +61,21 @@ export const wakePrompt = (
         JSON.stringify(event.payload, null, 2),
       ].join('\n\n');
 
-/** What a tool answers the model: text, and whether it failed. */
+/**
+ * What a tool answers the model: its content (text, then any images a
+ * capability showed, `content.ts`), and whether it failed. Every brain's
+ * tool result takes these blocks as they are.
+ */
 export type ToolAnswer = {
-  readonly text: string;
+  readonly content: readonly ToolContent[];
   readonly isError: boolean;
 };
+
+/** A tool answer's text, its images left out (a failure's message). */
+export const answerText = ({ content }: ToolAnswer): string =>
+  content
+    .flatMap((block) => (block.type === 'text' ? [block.text] : []))
+    .join('\n');
 
 /** A tool of the agent's own, described once for every brain. */
 export type WakeTool<Shape extends z.ZodRawShape> = {
@@ -114,13 +117,15 @@ export const capabilityTools = (
         wakeId,
         ...(invocationId === undefined ? {} : { invocationId }),
       });
-      const result = maskedJson(executed);
+      // Images are lifted out first: their base64 is pixels, never masked.
+      const { result: lifted, images } = liftImages(executed);
+      const result = maskedJson(lifted);
       if (result.count > 0) {
         masked += result.count;
         span.set(scriptMaskedAttribute, masked);
       }
       return {
-        text: result.value,
+        content: [{ type: 'text', text: result.value }, ...images],
         isError: executed.kind === 'failed',
       };
     },
@@ -131,7 +136,7 @@ export const capabilityTools = (
       'Read the full docs of capabilities in your catalog, or of single functions by name, several at once.',
     shape: { names: z.array(z.string()) },
     run: async ({ names }) => ({
-      text: await state.code.describe(names),
+      content: [{ type: 'text', text: await state.code.describe(names) }],
       isError: false,
     }),
   };
@@ -149,6 +154,7 @@ export const toolGate = ({
   event,
   trace,
   driver,
+  ownerRefused,
   stopped,
   parent,
 }: {
@@ -158,12 +164,20 @@ export const toolGate = ({
   readonly event: EventContext;
   readonly trace: Trace;
   readonly driver: () => Promise<ScreenDriver>;
+  /** A desktop call was refused because the owner drives (`desktopActions`' `ownerRefused`). */
+  readonly ownerRefused?: () => Promise<void>;
   /** How many times this process was stopped so far (`processStops`). */
   readonly stopped?: () => number;
   /** The wake span's `traceparent`. */
   readonly parent: string | undefined;
 }) => {
-  const desktop = desktopActions({ trace, driver, stopped, parent });
+  const desktop = desktopActions({
+    trace,
+    driver,
+    ownerRefused,
+    stopped,
+    parent,
+  });
   return {
     /** Why a call is refused (a guard, or someone else driving the screen), or undefined to let it run. */
     check: (call: {
@@ -208,10 +222,16 @@ export const spannedWakes = ({
   trace,
   wakeId,
   started,
+  billing,
   run,
 }: {
   readonly trace: Trace;
   readonly wakeId: () => string;
+  /**
+   * How the harness knows the wake (`billing.ts`): told when it finished,
+   * whatever the brain did.
+   */
+  readonly billing: Billing;
   /** Told each wake's id as it starts, with its event, before the wake runs anything. */
   readonly started?: (event: EventContext, id: string) => void | Promise<void>;
   readonly run: (
@@ -226,11 +246,21 @@ export const spannedWakes = ({
       await started?.(wake.event, id);
       span.set('agent.event', wake.event.name);
       span.set(wakeIdAttribute, id);
-      const woke = await run(wake, id, span);
-      span.set('agent.outcome', woke.kind);
-      return woke;
+      try {
+        const woke = await run(wake, id, span);
+        span.set('agent.outcome', woke.kind);
+        return woke;
+      } finally {
+        await billing.finish(id);
+      }
     }),
 });
+
+/** How a brain tells the harness a wake is done (`billing.ts` `finishWake`). */
+export type Billing = {
+  /** Tell the harness the wake is done; never throws. */
+  readonly finish: (wakeId: string) => Promise<void>;
+};
 
 /** The log line of a wake that started, with the brain's session id. */
 export const startedEntry = (event: EventContext, sessionId: string) => ({

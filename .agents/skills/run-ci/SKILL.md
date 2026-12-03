@@ -90,7 +90,10 @@ and says why in `CI gate`.
 After every run, inspect `gh pr checks <pr>` and confirm that `CI gate`
 passes on the latest PR commit. Read every failed job's logs with
 `gh run view <run-id> --log-failed` before deciding what to fix. Checks inside
-that run use names such as `Web App / Typecheck` or `Cloud Storage / test`.
+that run use names such as `Web App / Typecheck` or `Cloud Storage / check`.
+The test suites are not in that run: they run on `main` after the merge
+([Main tests](../../../docs/development/ci.md#main-tests)), so run the tests
+your change affects locally before adding the label.
 
 - Fix every real failure caused by the branch, run the affected local checks,
   commit, and push. Request CI again by removing `run-ci` if it remains, then

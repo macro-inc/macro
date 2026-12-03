@@ -2,6 +2,7 @@ import { NativeCallProvider } from '@channel/Call/native-call-state';
 import { useCallKitSetup } from '@channel/Call/use-callkit';
 import { useAndroidBack } from '@core/mobile/androidBack';
 import { useAndroidWindowInsets } from '@core/mobile/androidWindowInsets';
+import { startAppReviewTracking } from '@core/mobile/appReview';
 import { NativeAppUpdateRequiredDialog } from '@core/mobile/NativeAppUpdateRequiredDialog';
 import { nativeUpdateRequired } from '@core/mobile/nativeUpdateRequired';
 import { fireAndForget } from '@core/util/fireAndForget';
@@ -168,6 +169,9 @@ function TauriProvider(props: { children: JSX.Element }) {
         .then((unlisten) => unlisten())
         .catch((error) => Telemetry.error(error, { surface: 'bundle-update' }));
     });
+
+    const stopAppReviewTracking = startAppReviewTracking();
+    if (stopAppReviewTracking) onCleanup(stopAppReviewTracking);
 
     document.body.classList.add('tauri');
     document.body.classList.add(`tauri-${value.os}`);

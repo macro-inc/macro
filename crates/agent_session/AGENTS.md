@@ -147,10 +147,16 @@ not bring one back. Finished pull requests end them from the pull request consum
 of auto-archive preferences; every archive path ends them in its own transaction, so a new
 archive path must call `end_work_registrations_on_archive`; the sweep ends idle and blocked
 sessions and catches up on the rest, in one guarded statement that is safe across replicas.
-`WorkRegistrationRealtime` wraps a session service's realtime so turn, rename, and archive
-changes reach viewers of registered sessions as Soup patches
-(`soup_realtime::outbound::agent_sessions::SoupWorkRegistrationSignal`); wrap any new
-publisher of list-field changes. GraphQL is `graphql_registered_work`.
+GraphQL is `graphql_registered_work`.
+
+Session lists: `SessionListRealtime` (`domain/work_registration.rs`) wraps a session service's
+realtime so every session's list-field changes (turn state, rename, archive, pull request,
+branch, task: whatever calls `publish_updated`, `publish_turn_updated` or `publish_renamed`)
+reach its viewers as Soup patches (`soup_realtime::outbound::agent_sessions::SoupWorkRegistrationSignal`),
+for their Soup lists and registered work; wrap any new publisher of list-field changes. The
+signal is best effort, spawned off the caller under an `agent_session.soup_patch` span. A
+session entering lists (`opened`, including a warm claim) or leaving them (`deleted`) reaches
+them from the lifecycle topic instead, through `soup_realtime`'s consumer.
 
 Followers: a session started from a thread (`SessionPurpose::visibility`, any
 agent) is `hidden`. The harness calls `add_follower` beside `set_turn_prompter`
@@ -197,6 +203,19 @@ skips the turn before any model call; unset or unreadable, summaries run.
 
 ## Gotchas
 
+- MCP credentials never enter the log. `Message`'s serialization applies
+  `agent_fold::domain::log::redact_stored_frame`, which storage and every reader
+  go through, and `LiveSessionLogWriter` also redacts the frame it holds. Older
+  rows are not rewritten; readers that serialize `Message` redact them. The
+  session's live server list (`attached_mcp_servers`) and the frame sent to the
+  runtime keep them. A new
+  server-to-runtime method is stored without params until it is added to
+  `STORED_WHOLE_METHODS` in that module; only add methods whose params hold no
+  credential.
+- The session actor scrubs current MCP HTTP/SSE header values from inbound log
+  frames before telemetry, handshake retention, and storage. Keep the machine's
+  server list current when replacing MCP servers; outbound frames still need
+  their configured headers.
 - Persist `AcpReady` through the fenced session log before opening or restoring
   a session on an already-initialized shared runtime; MCP and model-gateway
   credentials remain revoked while the durable status is disconnected.
@@ -222,6 +241,19 @@ skips the turn before any model call; unset or unreadable, summaries run.
   sets them.
   Whoever can view a session reads its origin: `AgentSessionResponse`, the SDK's
   `AgentSession.origin()`, and `ReadAgentSession`.
+  The row's `depth` counts the agent sessions between the session and the
+  first non-agent cause of its work: 0 when a person or a routine opened it,
+  the acting session's depth plus one when an agent did from a recorded
+  session, and 1 for an agent whose session was not recorded or a dispatch.
+  An agent teammate's account counts as an agent: a session it causes, or one
+  opened for it, is one deeper. The insert reads it from the acting session's
+  own row, so it cannot disagree with the chain. Only `agent_trigger`'s
+  teammate depth limit acts on it.
+  `SessionLineageRepo` (`domain/lineage.rs`) reads the other way:
+  `acting_session` gives a session's depth and its chain's root (from its own
+  origin, `TriggerOrigin::chain_root`, else its owner), so `agent_trigger` can
+  name it in `Lineage::Session`; `is_teammate` says whether an account is an
+  agent teammate's.
 - Where a session is shown is `agent_session.visibility` (`listed`,
   `unlisted`, `hidden`), set at creation and changed later only by warm
   claims and the DM-context backfill (`list_visibility.rs`).
@@ -248,9 +280,11 @@ skips the turn before any model call; unset or unreadable, summaries run.
   and delete it makes in the index, so it must stay one clock for all workers,
   never a process clock.
 - `modified_at` is Agents/Home list recency. Bump it for user-visible work
-  (`moves_session_list`: starting/running/stopping/blocked) and metadata
-  the viewer asked to change. Do not bump it for claim, release, recovery,
-  ACP session id, or system events (`acp_ready`, `disconnected`).
+  (`moves_session_list`: starting/running/stopping/blocked), metadata
+  the viewer asked to change, and a warm claim (the session becomes its
+  owner's then, not when the warm row was prepared). Do not bump it for a
+  runtime's claim or release of the session, recovery, ACP session id, or
+  system events (`acp_ready`, `disconnected`).
 
 ## Related
 

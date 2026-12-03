@@ -8,17 +8,24 @@ export function screenTitle(agentName: string): string {
 }
 
 /**
- * What the agent does while someone drives: paused only when the server says
- * it holds the agent (`agentHeld`); otherwise it is still working on the
- * same desktop, and the viewer says so rather than promise a pause.
+ * What the agent does while someone drives. When the server holds its
+ * computer use (`agentHeld`), it keeps running and only waits to use the
+ * computer; otherwise it is still working on the same desktop, and the
+ * viewer says so rather than promise a wait. `short` is the phone's line,
+ * where the driver needs only "You're driving".
  */
 export function agentWhileDriven(
   agentHeld: boolean,
-  agentName: string
+  drivingMe: boolean,
+  agentName: string,
+  short = false
 ): string {
-  return agentHeld
-    ? t('agentScreen.agentPaused', { name: agentName })
-    : t('agentScreen.agentStillWorking', { name: agentName });
+  const name = { name: agentName };
+  if (!agentHeld) return t('agentScreen.agentStillWorking', name);
+  if (!drivingMe) return t('agentScreen.agentWaits', name);
+  return short
+    ? t('agentScreen.agentWaitsWhileYouDriveShort')
+    : t('agentScreen.agentWaitsWhileYouDrive', name);
 }
 
 export function driverLabel(

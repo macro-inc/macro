@@ -118,6 +118,15 @@ stable across retries, and `announced` records successful pending-message posts.
 The additive migrations are compatible with older service binaries; session
 deletion cascades its rows.
 
+`agent_session_fanout_slot` holds the running slots and waiting lines of the
+agent teammates' fan-out cap, one row per held session, keyed by the teammate
+(`user_id`); its queries and policy belong to `agent_harness`
+(`outbound/fanout_slots.rs`). They read `agent_session`'s `turn_state` and
+`archived_by` to count held slots and skip archived waiters, and
+`team_agents` to tell a teammate's account; they write only this table. Rows
+cascade with their session and with the teammate's account.
+`agent_session_source.depth` belongs to `agent_session`.
+
 `agent_preview_*` stores preview-specific ownership, credential hashes and
 watchers; its queries and policy belong to `agent_preview`. Leases have a bounded
 TTL, deletion cascades credentials, and sweepers reclaim expired watchers and

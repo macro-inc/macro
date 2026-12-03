@@ -102,13 +102,14 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   agent's own account; a deleted creator falls back to the team owner; no
   provider, no one to follow or a failed load refuses with
   403). Agent git and agent MCP keys share the same check.
-  While a person drives the agent's computer, `HeldBrains` (around the one
-  `BrainAuthenticator` every `/brain/*` route shares) holds each request until
-  the hand-back, woken by `computer_screen`'s lease notifications, for at most
-  5 minutes (at once on shutdown), then answers 503 `overloaded_error` with
-  `Retry-After: 10`. The agent is also frozen while a person drives (see
-  `guest_files.rs` below), so the hold matters only to an agent that
-  restarted mid-drive. Take-over and hand-back notices (the driver by name,
+  A take-over pauses only the agent's computer use (see `guest_files.rs`
+  below): `/brain/anthropic` and speech keep answering, so replies and calls
+  go on. While a person drives, `HeldBrains` (around the authenticator of the
+  routes that drive the computer: `/brain/captcha/*` and
+  `/brain/fireworks/*`) holds each of those requests until the hand-back,
+  woken by `computer_screen`'s lease notifications, for at most 5 minutes (at
+  once on shutdown), then answers 503 `overloaded_error` with
+  `Retry-After: 10`. Take-over and hand-back notices (the driver by name,
   never their id) go only to the agent's main loop: a
   `/brain/anthropic/v1/messages` request marked `x-macro-agent-loop: main`
   (the starter agent's `behavior/agent/claude.ts` sets it through
@@ -274,8 +275,8 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   `:streamGenerateContent` (Gemini 4 Hydrogen on
   `GOOGLE_GENERATIVE_AI_API_KEY`, required; Gemini 4 Neon only where
   `gemini_4_api_key` is set) for agent teammates' brains. Agents go through the same
-  `BrainAccess` (key, `enable-agent-teammates`, admission, `HeldBrains`) as
-  every `/brain/*` route, and a request marked `x-macro-agent-loop: main`
+  key, `enable-agent-teammates` and admission check as `/brain/anthropic`
+  (not held while a person drives: only its computer use pauses), and a request marked `x-macro-agent-loop: main`
   that offers tools takes the agent's screen notices (framed by
   `anthropic_gateway/screen_notices.rs`) as one more user message. Policy,
   metering and the error shapes live in the crate (its `AGENTS.md`).
@@ -436,14 +437,21 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   32-bit true-colour pixels only (any other SetPixelFormat closes it),
   and fails closed on anything it can't parse; `RfbServerFilter` frames
   Xvnc's side without decoding pixels and drops ServerCutText unless this
-  socket drives (Xvnc runs with `-SendPrimary=0`); typed `input` goes through
+  socket drives (Xvnc runs with `-SendPrimary=0`); a driver's is held whole
+  (at most 1 MiB, longer ones dropped) and passes only once
+  `clipboard_secrets.rs` asked the guest whether a vault secret is on its
+  clipboard (a mark under `/home/macro/agent/state/shared/clipboard-secrets`
+  whose Unix time is still to come, which the teammate's secrets capability
+  writes for the whole time it serves one; a check that fails or takes 3 s,
+  or a mark that isn't a number, counts as a secret), the frames behind it
+  waiting meanwhile (span `computer.screen.clipboard`); typed `input` goes through
   `RfbInjector`'s own RFB connection (handshake and each input bounded to
   10 s; its tunnel opens in a task of its own, bounded by the tunnel's 20 s
   ready timeout, so a connect given up never drops a guest program before
   its reaper exists; a connect is bounded by the lease's end and
   followed by one read of the lease, so input goes in only while it is still
-  this socket's unexpired drive; each send is bounded by the lease's end). A drive that ends in the middle of the guest's
-  clipboard ends the socket rather than pass the rest. Xvnc is reached only by a `socat`
+  this socket's unexpired drive; each send is bounded by the lease's end). A drive that ends while the guest's
+  clipboard is held drops it. Xvnc is reached only by a `socat`
   tunnel over `tunnel.rs` `GuestExec` (the operator's `Fleet::exec`,
   implemented in `computers.rs`). The Bash wrapper marks the helper pid
   before it starts, and maps a refused loopback connection to a reserved
@@ -455,31 +463,24 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   Screens count as in use for hibernation (`in_use.rs`); relief reads that
   before it suspends, with no lock against a screen opening meanwhile, so a
   screen opened in that window sees the computer go off and wakes it when
-  opened again. `guest_files.rs`
-  freezes the agent for a drive before a take-over counts (`freeze <drive>`
-  through `socat` to the guest's root-owned `/run/macro-agent-pause/sock`,
-  `nix/macro-box/files/macro-agent-pause`; `frozen`/`idle` let it start,
-  anything else refuses it with `agentNotPausable`), sends `keep <drive>` on
-  each lease renewal (the guest thaws the agent itself 3 minutes after the
-  last; a keep answering `thawed`, `superseded` or `failed` is reported to
-  `ScreenService::refreeze`, which freezes again only while that drive is
-  live, and otherwise ends it with `agentNotPausable` to the driver;
-  `computers/screen/refreezes.rs` runs each computer's refreezes one at a
-  time in their own task, keeping the latest request that comes meanwhile
-  for right after), and
-  `thaw <drive>` after (the guest never freezes a thawed drive again; a few
-  tries off the request path, then `ScreenService::reap`; `superseded` means
-  a newer drive froze it). A computer that isn't running is never exec'd
-  into. An agent computer whose image has no helper fails a freeze and has
-  nothing to keep or thaw (`idle`). A take-over whose access check fails answers
-  `takeOverUnavailable` and keeps the socket. It
-  keeps `/home/macro/agent/state/screen-driver` (`human` while someone
-  drives; only each computer's latest change, written a few computers at a
-  time by one worker, never on a request path) and `state/harness-id`
+  opened again. Before a take-over counts, `guest_files.rs` tells the agent
+  (`TELL_SCRIPT`): `state/screen-drive.json` (drive id, the driver's display
+  name, when; on hand-back also when and the note) then `state/screen-driver`
+  (`human:<driveId>:<takenAtMs>`). The agent is never frozen: its runtime
+  (`packages/teammate/behavior/capabilities/screen`) refuses its own computer
+  use while a person drives, gets the take-over and hand-back as events, and
+  keeps running; the guest image's display gate holds the display. A tell
+  that fails or takes over 15 s refuses the take-over with
+  `agentNotPausable`; a guest without the agent's state directory (not an
+  agent's computer) has nothing to tell. A take-over whose access check fails
+  answers `takeOverUnavailable` and keeps the socket. The hand-back's files
+  are written off the request path: only each computer's latest change, a
+  few computers at a time by one worker, and never over a newer take-over's
+  files (`RELEASE_SCRIPT` checks the advisory still names its drive). It also keeps `state/harness-id`
   (written from `sign_in_ahead.rs`). Each replica runs `ScreenService::reap`
-  every minute (lapsed leases, owed thaws).
-  Spans: `computer.screen.ticket`/`.session`/`.wake`/`.tunnel`/`.driver_file`/
-  `.freeze`/`.thaw`, and `ScreenService::reap`'s per round.
+  every minute (lapsed leases nobody read).
+  Spans: `computer.screen.ticket`/`.session`/`.wake`/`.tunnel`/`.tell`/
+  `.driver_file`, and `ScreenService::reap`'s per round.
 - `src/computers/claude_expiry.rs`: the notices of the operator's
   `ClaudeSignIns` pass (every 60 s), whose sign-ins come from
   `hosted_runtimes::outbound::pg_sign_ins::PgClaudeSignIns` (active Claude
@@ -714,6 +715,11 @@ every two seconds. It routes delivery and acknowledgments through each
 session's serialized worker. Internal producers use
 `POST /agent-sessions/internal/notifications`; only internal credentials may
 produce events, independently of public session control.
+
+The composition root sets the harness's fan-out slot store (`PgFanoutSlots`,
+`MAX_LIVE_FANOUT`) and runs `wake_waiting_sessions` every five seconds, which
+wakes the sessions in agent teammates' chains that wait for a slot
+(`crates/agent_harness/AGENTS.md`).
 
 ## Canvas media
 
