@@ -8,7 +8,13 @@ import {
 } from 'parse5';
 import { prepareCss } from './css';
 import { type ImagePolicy, imageUrl, linkUrl } from './resource-policy';
-import { type HtmlTree, hasLayoutTable, isSignature } from './signature';
+import {
+  type HtmlTree,
+  hasLayoutTable,
+  isHidden,
+  isQuoteContainer,
+  isSignature,
+} from './signature';
 
 type Node = DefaultTreeAdapterMap['node'];
 type Element = DefaultTreeAdapterMap['element'];
@@ -58,24 +64,19 @@ const PARSE5_TREE: HtmlTree<Node> = {
       ? node.attrs.find((attr) => attr.name === name)?.value
       : undefined,
 };
-/** True inside a quoted message: a blockquote or Gmail's quote container. */
+/** True inside a quoted message. */
 function isQuoted(node: Element) {
   for (
     let parent = node.parentNode;
     parent && isElement(parent);
     parent = parent.parentNode
   )
-    if (
-      parent.tagName === 'blockquote' ||
-      hasClass(parent, 'gmail_quote') ||
-      hasClass(parent, 'gmail_quote_container')
-    )
-      return true;
+    if (isQuoteContainer(PARSE5_TREE, parent)) return true;
   return false;
 }
 /**
- * True when text or an image of the message itself remains in `root` outside
- * `excluded`; a quoted message doesn't count.
+ * True when visible text or an image of the message itself remains in `root`
+ * outside `excluded`; a quoted message or a hidden preheader doesn't count.
  */
 function hasContentOutside(root: Parent, excluded: Element) {
   const pending: Node[] = [...root.childNodes];
@@ -88,9 +89,8 @@ function hasContentOutside(root: Parent, excluded: Element) {
       if (node.tagName === 'img') return true;
       if (
         node.tagName !== 'style' &&
-        node.tagName !== 'blockquote' &&
-        !hasClass(node, 'gmail_quote') &&
-        !hasClass(node, 'gmail_quote_container')
+        !isQuoteContainer(PARSE5_TREE, node) &&
+        !isHidden(PARSE5_TREE, node)
       )
         pending.push(...node.childNodes);
     }

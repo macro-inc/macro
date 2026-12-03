@@ -125,6 +125,19 @@ function descendants<N>(tree: HtmlTree<N>, root: N): N[] {
   return result;
 }
 
+/** True for a blockquote or a container a mail client puts a quoted message in. */
+export function isQuoteContainer<N>(tree: HtmlTree<N>, node: N): boolean {
+  return tree.tag(node) === 'blockquote' || hasClass(tree, node, QUOTE_CLASSES);
+}
+
+/** True when the reader can't see the element: a preheader, say. */
+export function isHidden<N>(tree: HtmlTree<N>, node: N): boolean {
+  return (
+    tree.attr(node, 'hidden') != null ||
+    HIDDEN.test(tree.attr(node, 'style') ?? '')
+  );
+}
+
 function textOf<N>(tree: HtmlTree<N>, root: N): string {
   return descendants(tree, root)
     .map((node) => tree.text(node) ?? '')
@@ -195,14 +208,10 @@ export function hasLayoutTable<N>(tree: HtmlTree<N>, root: N): boolean {
       continue;
     }
     const state = {
-      quoted:
-        quoted || tag === 'blockquote' || hasClass(tree, node, QUOTE_CLASSES),
+      quoted: quoted || isQuoteContainer(tree, node),
       // Hidden text, such as a preheader, isn't the message's text; tables
       // inside it still count.
-      hidden:
-        hidden ||
-        tree.attr(node, 'hidden') != null ||
-        HIDDEN.test(tree.attr(node, 'style') ?? ''),
+      hidden: hidden || isHidden(tree, node),
     };
     const children = tree.children(node);
     for (let index = children.length - 1; index >= 0; index--)

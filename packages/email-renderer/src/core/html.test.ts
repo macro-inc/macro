@@ -147,16 +147,23 @@ describe('prepareEmailBody in Node, without a DOM', () => {
       prepareEmailBody({ html }, { showQuotedContent: true }).hasTable
     ).toBe(false);
   });
-  it("collapses the sender's own signature, not one in the message it quotes", () => {
-    const html =
-      '<div class="moz-cite-prefix">On Monday, Sam wrote:</div><blockquote type="cite">Hi<div class="moz-signature">-- <br>Sam</div></blockquote><p>Reply below</p><div class="moz-signature">-- <br>Alex</div>';
-    expect(prepareEmailBody({ html }).html).toBe(
-      '<div class="moz-cite-prefix">On Monday, Sam wrote:</div><blockquote type="cite">Hi<div class="moz-signature">-- <br>Sam</div></blockquote><p>Reply below</p>'
-    );
-  });
+  it.each([
+    ['blockquote type="cite"', 'blockquote'],
+    ['div class="macro_quote"', 'div'],
+  ])(
+    "collapses the sender's own signature, not one quoted in <%s>",
+    (open, close) => {
+      const quote = `<div class="moz-cite-prefix">On Monday, Sam wrote:</div><${open}>Hi<div class="moz-signature">-- <br>Sam</div></${close}>`;
+      const html = `${quote}<p>Reply below</p><div class="moz-signature">-- <br>Alex</div>`;
+      expect(prepareEmailBody({ html }, { showFullContent: true }).html).toBe(
+        `${quote}<p>Reply below</p>`
+      );
+    }
+  );
   it.each([
     '<div id="AppleMailSignature" dir="ltr">Sounds good, see you then.<br><br>Sent from my iPhone</div>',
     '<div id="AppleMailSignature" dir="ltr">Sounds good, see you then.<br><br>Sent from my iPhone</div><div dir="ltr"><br><blockquote type="cite">On Monday, Sam wrote:<br>Hi</blockquote></div>',
+    '<div style="display:none">Preview</div><div id="AppleMailSignature" dir="ltr">Sounds good, see you then.<br><br>Sent from my iPhone</div>',
   ])('keeps a signature block that holds the whole message: %s', (html) => {
     expect(prepareEmailBody({ html })).toMatchObject({
       html,
