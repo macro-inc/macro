@@ -89,7 +89,7 @@ the highlighted row, and Escape hides them. The rows offer no value the search
 already names: no kind or file type for `type:`, by any of its names (beside
 `type:meeting`, no `type:calendar`), and no person or tag it already has, whatever
 its case or quotes (beside `from:me`, neither `from:me` nor the addresses of
-the inboxes the person owns; the person whose inbox someone shared with them
+the inboxes the person owns; someone who shared their inbox with the person
 is still offered, as `from:me` leaves that inbox out), on desktop and phone
 alike. Inside a box that scrolls
 (Command K's card) the rows take the room left below the field and scroll
