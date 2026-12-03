@@ -29,6 +29,7 @@ export {
 type DependencyPillProps = {
   taskId: string;
   property: PropertyValue;
+  properties: Accessor<PropertyValue[]>;
   members: readonly DependencyMember[];
   model: ReturnType<typeof createTaskDependencyModel>;
   direction: 'blockers' | 'dependents';
@@ -135,7 +136,8 @@ function DependencyPill(props: DependencyPillProps) {
         taskId={props.taskId}
         excludedIds={() =>
           dependencyExcludedIds(
-            props.model.properties(),
+            props.model.state() ? props.model.properties() : undefined,
+            props.properties(),
             props.taskId,
             props.direction
           )
@@ -181,6 +183,7 @@ export function TaskDependencyPills(props: {
             <DependencyPill
               taskId={props.taskId}
               property={value()}
+              properties={props.properties}
               model={model}
               direction="blockers"
               members={blockers()}
@@ -201,6 +204,7 @@ export function TaskDependencyPills(props: {
             <DependencyPill
               taskId={props.taskId}
               property={value()}
+              properties={props.properties}
               model={model}
               direction="dependents"
               members={model.blocking()}

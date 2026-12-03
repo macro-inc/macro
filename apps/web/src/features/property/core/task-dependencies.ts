@@ -55,7 +55,8 @@ export function openDependentMembers(
 
 /** Exclude reciprocal links, including opaque or completed ones, from new picks. */
 export function dependencyExcludedIds(
-  properties: readonly Property[],
+  canonicalProperties: readonly Property[] | undefined,
+  hostProperties: readonly Property[],
   taskId: string,
   direction: 'blockers' | 'dependents'
 ): ReadonlySet<string> {
@@ -63,7 +64,8 @@ export function dependencyExcludedIds(
     direction === 'blockers'
       ? SYSTEM_PROPERTY_IDS.BLOCKING
       : SYSTEM_PROPERTY_IDS.DEPENDS_ON;
-  const opposite = properties.find(
+  // An available canonical record wins even when its relationship is empty.
+  const opposite = (canonicalProperties ?? hostProperties).find(
     (property) => property.propertyDefinitionId === oppositeId
   );
   const ids = new Set([taskId]);

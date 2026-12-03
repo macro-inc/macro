@@ -36,7 +36,10 @@ the shared cache layer and Root's pending pick. Name an Edit-required endpoint
 only through a failure-only fresh authorized read; hidden or unavailable names
 stay generic. Both pickers exclude the current task and every ID in the
 opposite canonical relationship property, including completed and opaque references; filtered
-visible pills never determine eligibility. The selector uses its existing
+visible pills never determine eligibility. When the normalized dependency state is
+unavailable, use the host's complete fetched properties, including definitions
+hidden from the panel. An available canonical empty relationship overrides stale
+host references. The selector uses its existing
 excluded IDs accessor in both the desktop popover and phone sheet. Existing
 selected references remain staged and unchanged through unrelated edits.
 Server self/direct-cycle rejection and the cycle toast remain race fallbacks.

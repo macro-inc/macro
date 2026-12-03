@@ -442,6 +442,7 @@ export function EntityPropertiesSection(props: EntityPropertiesSectionProps) {
               {(property) => (
                 <SidePanelPropertyRow
                   entityId={props.entityId}
+                  properties={properties}
                   getEmptyLabel={emptyLabel}
                   property={property()}
                   dateField={() => pairedDateField(property())}
@@ -604,6 +605,7 @@ function SidePanelPropertyRow(props: {
   getEmptyLabel?: (property: Property) => JSX.Element | undefined;
   onRemovePendingProperty: (property: Property) => void;
   onPropertyPinned?: (propertyId: string) => void;
+  properties: () => Property[];
   property: Property;
   /** The date a paired Start Date or Due Date row sets in its own picker. */
   dateField?: () => DateField | undefined;
@@ -623,6 +625,7 @@ function SidePanelPropertyRow(props: {
     return (
       <TaskSidePanelDependencyRow
         property={props.property}
+        properties={props.properties}
         taskId={props.entityId}
         canEdit={ctx.canEdit}
         onSave={ctx.saveHandler.saveProperty}

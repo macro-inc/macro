@@ -38,6 +38,7 @@ export function TaskSidePanelStatusIcon(props: {
 
 export function TaskSidePanelDependencyRow(props: {
   property: PropertyValue;
+  properties: () => PropertyValue[];
   taskId: string;
   canEdit: boolean;
   onSave: (
@@ -53,7 +54,7 @@ export function TaskSidePanelDependencyRow(props: {
       <div class="min-w-0 max-w-full self-center">
         <TaskDependencyPills
           taskId={props.taskId}
-          properties={() => [props.property]}
+          properties={props.properties}
           direction={
             props.property.propertyDefinitionId ===
             SYSTEM_PROPERTY_IDS.DEPENDS_ON

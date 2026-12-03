@@ -152,18 +152,53 @@ describe('dependency picker exclusions', () => {
   ];
 
   it('excludes self and all canonical Blocking IDs when choosing Blocked by', () => {
-    expect(dependencyExcludedIds(properties, 'current', 'blockers')).toEqual(
-      new Set(['current', 'opaque-dependent', 'completed-dependent'])
-    );
+    expect(
+      dependencyExcludedIds(properties, [], 'current', 'blockers')
+    ).toEqual(new Set(['current', 'opaque-dependent', 'completed-dependent']));
   });
 
   it('excludes self and all canonical Blocked by IDs when choosing Blocking', () => {
-    expect(dependencyExcludedIds(properties, 'current', 'dependents')).toEqual(
-      new Set(['current', 'opaque-blocker', 'completed-blocker'])
-    );
-    expect(dependencyExcludedIds([], 'current', 'dependents')).toEqual(
+    expect(
+      dependencyExcludedIds(properties, [], 'current', 'dependents')
+    ).toEqual(new Set(['current', 'opaque-blocker', 'completed-blocker']));
+    expect(dependencyExcludedIds([], [], 'current', 'dependents')).toEqual(
       new Set(['current'])
     );
+  });
+
+  it('uses complete host relationships when canonical state is unavailable', () => {
+    expect(
+      dependencyExcludedIds(undefined, properties, 'current', 'blockers')
+    ).toEqual(new Set(['current', 'opaque-dependent', 'completed-dependent']));
+    expect(
+      dependencyExcludedIds(undefined, properties, 'current', 'dependents')
+    ).toEqual(new Set(['current', 'opaque-blocker', 'completed-blocker']));
+  });
+
+  it('prefers canonical relationships and does not restore stale host links', () => {
+    expect(
+      dependencyExcludedIds(
+        [
+          dependencyProperty(SYSTEM_PROPERTY_IDS.BLOCKING, [
+            'canonical-dependent',
+          ]),
+        ],
+        properties,
+        'current',
+        'blockers'
+      )
+    ).toEqual(new Set(['current', 'canonical-dependent']));
+    expect(
+      dependencyExcludedIds(
+        [dependencyProperty(SYSTEM_PROPERTY_IDS.BLOCKING, [])],
+        properties,
+        'current',
+        'blockers'
+      )
+    ).toEqual(new Set(['current']));
+    expect(
+      dependencyExcludedIds([], properties, 'current', 'dependents')
+    ).toEqual(new Set(['current']));
   });
 
   it('retains unchanged selected references even when an opposite link now excludes them', () => {
@@ -171,7 +206,12 @@ describe('dependency picker exclusions', () => {
       { entity_id: 'opaque-dependent', entity_type: 'TASK' as const },
       { entity_id: 'completed-dependent', entity_type: 'TASK' as const },
     ];
-    const excluded = dependencyExcludedIds(properties, 'current', 'blockers');
+    const excluded = dependencyExcludedIds(
+      properties,
+      [],
+      'current',
+      'blockers'
+    );
     expect(selected.every((ref) => excluded.has(ref.entity_id))).toBe(true);
     const updated = updateEntityReferences(
       selected,
