@@ -1,5 +1,5 @@
 import type { Woke } from '@macro-inc/muppet/core/agent';
-import { budgetRefused } from '../../agent/budget.ts';
+import { budgetRefused, creditsRefused } from '../../agent/budget.ts';
 import type { TraceSpan } from '../../agent/trace.ts';
 
 /**
@@ -10,18 +10,17 @@ export const wakeOutcome = (
   woke: Woke
 ): {
   readonly outcome: 'done' | 'failed';
-  readonly category?: 'budget' | 'timed_out' | 'error';
-} =>
-  woke.kind === 'done'
-    ? { outcome: 'done' }
-    : {
-        outcome: 'failed',
-        category: budgetRefused(woke.error)
-          ? 'budget'
-          : woke.error.startsWith('timed out')
-            ? 'timed_out'
-            : 'error',
-      };
+  readonly category?: 'budget' | 'credits' | 'timed_out' | 'error';
+} => {
+  if (woke.kind === 'done') return { outcome: 'done' };
+  if (budgetRefused(woke.error))
+    return { outcome: 'failed', category: 'budget' };
+  if (creditsRefused(woke.error))
+    return { outcome: 'failed', category: 'credits' };
+  if (woke.error.startsWith('timed out'))
+    return { outcome: 'failed', category: 'timed_out' };
+  return { outcome: 'failed', category: 'error' };
+};
 
 /** Records a wake's end on `span` under `prefix` (`<prefix>.outcome`, `<prefix>.error_category`). */
 export const recordOutcome = (

@@ -37,6 +37,10 @@ env_vars! {
     pub struct StripePriceId;
     /// Comma-separated Kafka bootstrap servers for the macro event broker.
     pub struct KafkaBrokers;
+    /// KMS key (alias or ARN) that encrypts the sign-ins of the residential
+    /// proxies agent teammates' browsers exit through. Its key policy only
+    /// allows the `agent-browser-proxy` encryption context.
+    pub struct AgentBrowserProxyKmsKeyId;
 }
 
 maybe_env_vars! {
@@ -244,6 +248,10 @@ pub struct Config {
     pub internal_api_key: InternalApiKey,
     /// Comma-separated Kafka bootstrap servers for the macro event broker.
     pub kafka_brokers: KafkaBrokers,
+    /// KMS key for agent browser proxy sign-ins (see
+    /// [`AgentBrowserProxyKmsKeyId`]). Unread since the pool moved to
+    /// agent_harness_service; removed in a later change, after that deploy.
+    pub agent_browser_proxy_kms_key_id: AgentBrowserProxyKmsKeyId,
     /// Whether Gmail link consent requests the Google Calendar scope. Off by
     /// default so deployed environments don't ask users for a scope the
     /// calendar feature isn't using yet.

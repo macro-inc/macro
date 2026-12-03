@@ -10,6 +10,7 @@ import type {
   AgentVoice,
   AiBillingErrorBody,
   AppleLoginRequest,
+  BrowserCountry,
   ChangePlanRequest,
   ChangePlanResponse,
   CheckoutSessionV2Response,
@@ -6881,6 +6882,164 @@ export const updateTeamAgent = async (
     status: res.status,
     headers: res.headers,
   } as updateTeamAgentResponse;
+};
+
+/**
+ * @summary The country the agent's browser exits the residential pool in. Requires
+a team admin or owner.
+ */
+export type getTeamAgentBrowserCountryResponse200 = {
+  data: BrowserCountry;
+  status: 200;
+};
+
+export type getTeamAgentBrowserCountryResponse400 = {
+  data: ErrorResponse;
+  status: 400;
+};
+
+export type getTeamAgentBrowserCountryResponse401 = {
+  data: ErrorResponse;
+  status: 401;
+};
+
+export type getTeamAgentBrowserCountryResponse403 = {
+  data: ErrorResponse;
+  status: 403;
+};
+
+export type getTeamAgentBrowserCountryResponse404 = {
+  data: ErrorResponse;
+  status: 404;
+};
+
+export type getTeamAgentBrowserCountryResponse500 = {
+  data: ErrorResponse;
+  status: 500;
+};
+
+export type getTeamAgentBrowserCountryResponseSuccess =
+  getTeamAgentBrowserCountryResponse200 & {
+    headers: Headers;
+  };
+export type getTeamAgentBrowserCountryResponseError = (
+  | getTeamAgentBrowserCountryResponse400
+  | getTeamAgentBrowserCountryResponse401
+  | getTeamAgentBrowserCountryResponse403
+  | getTeamAgentBrowserCountryResponse404
+  | getTeamAgentBrowserCountryResponse500
+) & {
+  headers: Headers;
+};
+
+export type getTeamAgentBrowserCountryResponse =
+  | getTeamAgentBrowserCountryResponseSuccess
+  | getTeamAgentBrowserCountryResponseError;
+
+export const getGetTeamAgentBrowserCountryUrl = (agentUserId: string) => {
+  return `/team_agents/${agentUserId}/browser_country`;
+};
+
+export const getTeamAgentBrowserCountry = async (
+  agentUserId: string,
+  options?: RequestInit
+): Promise<getTeamAgentBrowserCountryResponse> => {
+  const res = await fetch(getGetTeamAgentBrowserCountryUrl(agentUserId), {
+    ...options,
+    method: 'GET',
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: getTeamAgentBrowserCountryResponse['data'] = body
+    ? JSON.parse(body)
+    : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as getTeamAgentBrowserCountryResponse;
+};
+
+/**
+ * @summary Change the country the agent's browser exits the residential pool in;
+its computer reads it again when its agent environment changes, it boots,
+or its browser is restarted on purpose. Requires a team admin or owner.
+ */
+export type setTeamAgentBrowserCountryResponse200 = {
+  data: BrowserCountry;
+  status: 200;
+};
+
+export type setTeamAgentBrowserCountryResponse400 = {
+  data: ErrorResponse;
+  status: 400;
+};
+
+export type setTeamAgentBrowserCountryResponse401 = {
+  data: ErrorResponse;
+  status: 401;
+};
+
+export type setTeamAgentBrowserCountryResponse403 = {
+  data: ErrorResponse;
+  status: 403;
+};
+
+export type setTeamAgentBrowserCountryResponse404 = {
+  data: ErrorResponse;
+  status: 404;
+};
+
+export type setTeamAgentBrowserCountryResponse500 = {
+  data: ErrorResponse;
+  status: 500;
+};
+
+export type setTeamAgentBrowserCountryResponseSuccess =
+  setTeamAgentBrowserCountryResponse200 & {
+    headers: Headers;
+  };
+export type setTeamAgentBrowserCountryResponseError = (
+  | setTeamAgentBrowserCountryResponse400
+  | setTeamAgentBrowserCountryResponse401
+  | setTeamAgentBrowserCountryResponse403
+  | setTeamAgentBrowserCountryResponse404
+  | setTeamAgentBrowserCountryResponse500
+) & {
+  headers: Headers;
+};
+
+export type setTeamAgentBrowserCountryResponse =
+  | setTeamAgentBrowserCountryResponseSuccess
+  | setTeamAgentBrowserCountryResponseError;
+
+export const getSetTeamAgentBrowserCountryUrl = (agentUserId: string) => {
+  return `/team_agents/${agentUserId}/browser_country`;
+};
+
+export const setTeamAgentBrowserCountry = async (
+  agentUserId: string,
+  browserCountry: BrowserCountry,
+  options?: RequestInit
+): Promise<setTeamAgentBrowserCountryResponse> => {
+  const res = await fetch(getSetTeamAgentBrowserCountryUrl(agentUserId), {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(browserCountry),
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: setTeamAgentBrowserCountryResponse['data'] = body
+    ? JSON.parse(body)
+    : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as setTeamAgentBrowserCountryResponse;
 };
 
 /**

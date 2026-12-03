@@ -41,7 +41,9 @@ import type {
 import type { AccountManagerPair } from '@service-storage/generated/schemas/accountManagerPair';
 import { MemoryRouter, Route } from '@solidjs/router';
 import { QueryClientProvider } from '@tanstack/solid-query';
+import { type JSX, Show } from 'solid-js';
 import { render } from 'solid-js/web';
+import { agentDraftChatHost } from '../../channels-view/components/agent-draft-chat-host';
 import { macroDarkTheme } from '../../theme/themes/macro-dark';
 import { macroLightTheme } from '../../theme/themes/macro-light';
 import { themeCssVars } from '../../theme/utils/themeCssVars';
@@ -67,7 +69,8 @@ import {
  * The real sidebar (frame, header, panes) in a stand-in DM with Atlas, an
  * agent teammate, over data held in memory: nothing reaches a backend.
  * `?pane=tasks|computer|mail|access|costs`, `?state=empty`, `?mailbox=failed`, `?width=<px>`
- * for the DM pane on desktop, `?dark`.
+ * for the DM pane on desktop, `?sidebar=<px>` for its width, `?mail=empty`, `?dark`, `?draft` for the agent creator's
+ * draft DM in Chat's layout.
  */
 const dark = params.has('dark');
 for (const [key, token] of Object.entries(
@@ -95,6 +98,11 @@ analytics.posthog.init('local-browser-fixture', {
 
 // The desktop sidebar opens on the pane the test asks for.
 localStorage.setItem('macro:pref:teammate-sidebar:open', 'true');
+if (params.has('sidebar'))
+  localStorage.setItem(
+    'macro:pref:teammate-sidebar:width',
+    JSON.stringify(Number(params.get('sidebar')))
+  );
 localStorage.setItem(
   'macro:pref:teammate-sidebar:pane',
   JSON.stringify(parseTeammatePane(params.get('pane')))
@@ -164,7 +172,10 @@ queryClient.setQueryData(teamKeys.currentTeam.queryKey, {
     params.get('viewer') === 'member' ? [] : [{ user_id: ME, role: 'owner' }],
 });
 
-const address = 'atlas-7f2c@agents.macro.test';
+// As long as the provider's addresses are, so a narrow panel has to wrap it.
+const address = 'atlas_62f03b73@agents.deadsimplemail.test';
+// `?mail=empty`: a ready mailbox that has had no mail yet.
+const noMail = EMPTY || params.get('mail') === 'empty';
 // `?mailbox=failed`: its setup failed at the provider's limit and is retried
 // in five minutes.
 const setupFailed = params.get('mailbox') === 'failed';
@@ -234,7 +245,7 @@ const mail: TeamAgentMail[] = [
   },
 ];
 const page: TeamAgentMailPage = {
-  messages: EMPTY
+  messages: noMail
     ? []
     : mail.map(({ textBody, ...rest }) => ({
         ...rest,
@@ -283,6 +294,26 @@ const ROUTER = {
   claims: { register: () => () => {}, holderOf: () => undefined },
 } as unknown as SplitRouter;
 
+/** The DM's pane: framed at `?width=` on desktop, the whole screen on touch. */
+function DmPane(props: { children: JSX.Element }) {
+  return (
+    <div
+      data-testid="pane"
+      class="flex flex-col overflow-hidden bg-panel text-ink not-touch:m-4 not-touch:rounded-xl not-touch:border not-touch:border-edge-frame touch:h-dvh"
+      style={
+        isTouchDevice()
+          ? undefined
+          : {
+              width: `${params.get('width') ?? 1100}px`,
+              height: '760px',
+            }
+      }
+    >
+      {props.children}
+    </div>
+  );
+}
+
 function Fixture() {
   useHotKeyRoot();
   const [attachSplit, scopeId] = useHotkeyDOMScope('dm-split');
@@ -330,45 +361,61 @@ function Fixture() {
         <div ref={attachSplit}>
           <SplitPanelContext.Provider value={panel}>
             <SplitRouter.Scope pane={DM_PANE}>
-              <TeammateSidebarProvider
-                channelId={CHANNEL_ID}
-                teammate={agents.isSuccess ? agents.data.agents[0] : agent}
+              <Show
+                when={!params.has('draft')}
+                fallback={
+                  <TeammateSidebarProvider
+                    channelId={CHANNEL_ID}
+                    teammate={undefined}
+                    draft={{
+                      name: AGENT_NAME,
+                      role: agent.jobDescription,
+                      face: <span class="size-full rounded-full bg-accent" />,
+                    }}
+                  >
+                    <DmPane>
+                      {agentDraftChatHost({
+                        title: <span class="font-semibold">{AGENT_NAME}</span>,
+                        actions: <TeammateSidebarToggle />,
+                        body: (
+                          <p class="p-4 text-sm">
+                            What should {AGENT_NAME} be called?
+                          </p>
+                        ),
+                      })}
+                    </DmPane>
+                  </TeammateSidebarProvider>
+                }
               >
-                <div
-                  data-testid="pane"
-                  class="flex flex-col overflow-hidden bg-panel text-ink not-touch:m-4 not-touch:rounded-xl not-touch:border not-touch:border-edge-frame touch:h-dvh"
-                  style={
-                    isTouchDevice()
-                      ? undefined
-                      : {
-                          width: `${params.get('width') ?? 1100}px`,
-                          height: '760px',
-                        }
-                  }
+                <TeammateSidebarProvider
+                  channelId={CHANNEL_ID}
+                  teammate={agents.isSuccess ? agents.data.agents[0] : agent}
                 >
-                  <TeammateSidebarFrame>
-                    <header class="flex h-12 shrink-0 items-center gap-2 border-b border-edge-muted px-4 touch:pt-2">
-                      <span class="font-semibold">{AGENT_NAME}</span>
-                      <span class="text-sm text-ink-muted">
-                        {agent.jobDescription}
-                      </span>
-                      <span class="ml-auto">
-                        <TeammateSidebarToggle />
-                      </span>
-                    </header>
-                    <div class="flex flex-1 flex-col justify-end gap-3 p-4 text-sm">
-                      <p>
-                        <b>Wolf</b> Can you dig into why the AWS bill jumped
-                        this month?
-                      </p>
-                      <p>
-                        <b>{AGENT_NAME}</b> On it. I made a task and I’m
-                        starting with Cost Explorer.
-                      </p>
-                    </div>
-                  </TeammateSidebarFrame>
-                </div>
-              </TeammateSidebarProvider>
+                  <DmPane>
+                    <TeammateSidebarFrame>
+                      <header class="flex h-12 shrink-0 items-center gap-2 border-b border-edge-muted px-4 touch:pt-2">
+                        <span class="font-semibold">{AGENT_NAME}</span>
+                        <span class="text-sm text-ink-muted">
+                          {agent.jobDescription}
+                        </span>
+                        <span class="ml-auto">
+                          <TeammateSidebarToggle />
+                        </span>
+                      </header>
+                      <div class="flex flex-1 flex-col justify-end gap-3 p-4 text-sm">
+                        <p>
+                          <b>Wolf</b> Can you dig into why the AWS bill jumped
+                          this month?
+                        </p>
+                        <p>
+                          <b>{AGENT_NAME}</b> On it. I made a task and I’m
+                          starting with Cost Explorer.
+                        </p>
+                      </div>
+                    </TeammateSidebarFrame>
+                  </DmPane>
+                </TeammateSidebarProvider>
+              </Show>
             </SplitRouter.Scope>
           </SplitPanelContext.Provider>
         </div>

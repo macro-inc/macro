@@ -769,6 +769,22 @@ pub enum AllowanceDecision {
     Deny(DenyReason),
 }
 
+/// What admission reads of a user at one instant: its verdict, and the plan,
+/// period and headroom it was reached on. No summary-only facts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct AllowancePosition {
+    /// The gate's verdict ([`super::ledger::decide`]).
+    pub decision: AllowanceDecision,
+    /// The plan.
+    pub tier: PlanTier,
+    /// Enterprise: never metered.
+    pub unlimited: bool,
+    /// [`UsageSnapshot::remaining_cents`].
+    pub remaining_cents: i64,
+    /// The period's start.
+    pub period_start: DateTime<Utc>,
+}
+
 /// Calendar-month commitments that consume the payer's automatic reload cap.
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct AutoReloadMonthlyBudget {

@@ -135,6 +135,9 @@ enforced by the ordinary backend APIs.
   flag, so stored lists can be incomplete until the list backfill has run.
 - `src/entities/sharing/`, `messages/`: scoped access requests and message threads.
 - `src/entities/databases/query.ts`: SQL statements, typed table/row references and version guards.
+- `src/entities/databases/sync.ts`: synced tables (`DatabaseSync`) over cognition
+  `/databases/syncs` (served by the agent harness); sources come from
+  `databases.syncSources()` as `NotionDataSource` handles, never raw ids.
 - `Contact.addEmail` / `removeEmail` / `setEmail` (choose the primary) edit a
   contact's addresses; `setCompany(company)` links or switches a contact with a
   personal-provider primary and `unlinkCompany()` removes the link. The server
@@ -304,8 +307,10 @@ the existing gateway prefixes.
   `@destructive`, plus `@openworld`/`@idempotent` when true) or
   `@mcp-exclude <reason>`; `../sdk-mcp` turns methods into ChatGPT MCP tools
   by them and fails on an untagged method. A new or changed public method
-  signature or hint tag updates that package's tool snapshots (`bunx vitest
-  run -u` there); doc text alone does not.
+  signature or hint tag updates that package's tool snapshots (`bun run
+  generate && bunx vitest run -u` there: the tests read the gitignored
+  `src/generated/catalog.ts`, which only `bun run generate`/`bun run test`
+  rebuild); doc text alone does not.
 - Give each code-mode documentation topic exactly one `@routing` sentence
   ("Use when …; not …") on a participating namespace class; tasks, task
   templates and time tracking share that sentence. An `@agent` block

@@ -2411,7 +2411,8 @@ export class Sdk extends HeyApiClient {
 
     /**
      * Create a database owned by the caller; its first table, "Table 1" unless
-     * `firstTable` names it, holds a "Name" text column.
+     * `firstTable` names it, holds a "Name" text column. With an `id`, a retry
+     * by the same owner answers the database the first attempt made.
      */
     public createDatabase<ThrowOnError extends boolean = false>(options: Options<CreateDatabaseData, ThrowOnError>): RequestResult<CreateDatabaseResponses, CreateDatabaseErrors, ThrowOnError> {
         return (options.client ?? this.client).post<CreateDatabaseResponses, CreateDatabaseErrors, ThrowOnError>({

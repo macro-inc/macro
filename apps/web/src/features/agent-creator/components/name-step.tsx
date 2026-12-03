@@ -37,8 +37,13 @@ export function NameStep(props: {
       onChange={props.onName}
       validationState={shownProblem() ? 'invalid' : 'valid'}
     >
-      <div class="flex flex-col gap-1.5">
-        <TextField.Label>{t('agentCreator.name')}</TextField.Label>
+      <div class="flex flex-col gap-3">
+        <div class="flex flex-col gap-1">
+          <TextField.Label>{t('agentCreator.name')}</TextField.Label>
+          <TextField.Description class="text-xs text-ink-muted text-pretty">
+            {t('agentCreator.nameHint')}
+          </TextField.Description>
+        </div>
         <div class="flex items-center gap-3">
           <span class="size-10 shrink-0" data-agent-name-face>
             <AgentFaceAvatar face={props.face} initial={initial()} />
@@ -51,14 +56,7 @@ export function NameStep(props: {
             required
           />
         </div>
-        <Show
-          when={shownProblem()}
-          fallback={
-            <TextField.Description class="text-xs text-ink-muted">
-              {t('agentCreator.nameHint')}
-            </TextField.Description>
-          }
-        >
+        <Show when={shownProblem()}>
           {(problem) => (
             <TextField.ErrorMessage>
               {match(problem())

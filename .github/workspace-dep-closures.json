@@ -114,6 +114,7 @@
       "crates/non_empty",
       "crates/notification",
       "crates/notification_state",
+      "crates/pg_conflict_retry",
       "crates/prompt",
       "crates/properties",
       "crates/rate_limit",
@@ -279,6 +280,7 @@
       "crates/non_empty",
       "crates/notification",
       "crates/notification_state",
+      "crates/pg_conflict_retry",
       "crates/prompt",
       "crates/properties",
       "crates/rate_limit",
@@ -387,6 +389,7 @@
       "crates/notification",
       "crates/notification_state",
       "crates/pairing_id",
+      "crates/pg_conflict_retry",
       "crates/prompt",
       "crates/properties",
       "crates/rate_limit",
@@ -521,6 +524,7 @@
       "crates/notification",
       "crates/notification_state",
       "crates/pairing_id",
+      "crates/pg_conflict_retry",
       "crates/prompt",
       "crates/properties",
       "crates/rate_limit",
@@ -680,6 +684,7 @@
       "crates/notification",
       "crates/notification_state",
       "crates/pairing_id",
+      "crates/pg_conflict_retry",
       "crates/pptx_engine",
       "crates/prompt",
       "crates/properties",
@@ -794,6 +799,7 @@
       "crates/non_empty",
       "crates/notification",
       "crates/notification_state",
+      "crates/pg_conflict_retry",
       "crates/prompt",
       "crates/properties",
       "crates/rate_limit",
@@ -930,6 +936,7 @@
       "crates/notification",
       "crates/notification_state",
       "crates/pairing_id",
+      "crates/pg_conflict_retry",
       "crates/pptx_engine",
       "crates/prompt",
       "crates/properties",
@@ -1142,6 +1149,7 @@
       "crates/opensearch_client",
       "crates/opensearch_query_builder",
       "crates/pairing_id",
+      "crates/pg_conflict_retry",
       "crates/pinned_tls",
       "crates/pptx_engine",
       "crates/projects",
@@ -1195,8 +1203,8 @@
       "crates/web_search",
       "crates/workspace-hack",
       "services/agent_harness_service",
-      "services/connection_gateway",
-      "services/mcp_auth_proxy",
+      "services/connection_gateway_service",
+      "services/mcp_auth_proxy_service",
       "services/unfurl_service"
     ],
     "agent_inmem": [
@@ -1360,6 +1368,7 @@
       "crates/opensearch_client",
       "crates/opensearch_query_builder",
       "crates/pairing_id",
+      "crates/pg_conflict_retry",
       "crates/pinned_tls",
       "crates/pptx_engine",
       "crates/projects",
@@ -1586,6 +1595,7 @@
       "crates/notification",
       "crates/notification_state",
       "crates/pairing_id",
+      "crates/pg_conflict_retry",
       "crates/prompt",
       "crates/properties",
       "crates/rate_limit",
@@ -1692,6 +1702,7 @@
       "crates/notification",
       "crates/notification_state",
       "crates/pairing_id",
+      "crates/pg_conflict_retry",
       "crates/prompt",
       "crates/properties",
       "crates/rate_limit",
@@ -1802,6 +1813,7 @@
       "crates/notification",
       "crates/notification_state",
       "crates/pairing_id",
+      "crates/pg_conflict_retry",
       "crates/prompt",
       "crates/properties",
       "crates/rate_limit",
@@ -1921,6 +1933,7 @@
       "crates/notification",
       "crates/notification_state",
       "crates/pairing_id",
+      "crates/pg_conflict_retry",
       "crates/prompt",
       "crates/properties",
       "crates/rate_limit",
@@ -2026,6 +2039,7 @@
       "crates/non_empty",
       "crates/notification",
       "crates/notification_state",
+      "crates/pg_conflict_retry",
       "crates/prompt",
       "crates/properties",
       "crates/rate_limit",
@@ -2121,6 +2135,7 @@
       "crates/non_empty",
       "crates/notification",
       "crates/notification_state",
+      "crates/pg_conflict_retry",
       "crates/prompt",
       "crates/properties",
       "crates/rate_limit",
@@ -2301,6 +2316,7 @@
       "crates/opensearch_client",
       "crates/opensearch_query_builder",
       "crates/pairing_id",
+      "crates/pg_conflict_retry",
       "crates/pinned_tls",
       "crates/pptx_engine",
       "crates/projects",
@@ -2514,6 +2530,7 @@
       "crates/notification",
       "crates/notification_state",
       "crates/pairing_id",
+      "crates/pg_conflict_retry",
       "crates/pptx_engine",
       "crates/projects",
       "crates/prompt",
@@ -2698,6 +2715,7 @@
       "crates/pairing_id",
       "crates/password_import",
       "crates/passwords",
+      "crates/pg_conflict_retry",
       "crates/pinned_tls",
       "crates/pptx_engine",
       "crates/prompt",
@@ -2857,6 +2875,7 @@
       "crates/notification",
       "crates/notification_state",
       "crates/pairing_id",
+      "crates/pg_conflict_retry",
       "crates/prompt",
       "crates/properties",
       "crates/rate_limit",
@@ -3019,6 +3038,7 @@
       "crates/notification",
       "crates/notification_state",
       "crates/pairing_id",
+      "crates/pg_conflict_retry",
       "crates/predicate_index",
       "crates/prompt",
       "crates/properties",
@@ -3184,6 +3204,7 @@
       "crates/notification",
       "crates/notification_state",
       "crates/pairing_id",
+      "crates/pg_conflict_retry",
       "crates/predicate_index",
       "crates/prompt",
       "crates/properties",
@@ -3354,6 +3375,7 @@
       "crates/notification",
       "crates/notification_state",
       "crates/pairing_id",
+      "crates/pg_conflict_retry",
       "crates/predicate_index",
       "crates/prompt",
       "crates/properties",
@@ -3464,6 +3486,7 @@
       "crates/non_empty",
       "crates/notification",
       "crates/notification_state",
+      "crates/pg_conflict_retry",
       "crates/prompt",
       "crates/properties",
       "crates/rate_limit",
@@ -3558,6 +3581,7 @@
       "crates/non_empty",
       "crates/notification",
       "crates/notification_state",
+      "crates/pg_conflict_retry",
       "crates/prompt",
       "crates/properties",
       "crates/rate_limit",
@@ -3665,6 +3689,7 @@
       "crates/non_empty",
       "crates/notification",
       "crates/notification_state",
+      "crates/pg_conflict_retry",
       "crates/prompt",
       "crates/properties",
       "crates/rate_limit",
@@ -3758,6 +3783,7 @@
       "crates/non_empty",
       "crates/notification",
       "crates/notification_state",
+      "crates/pg_conflict_retry",
       "crates/prompt",
       "crates/properties",
       "crates/rate_limit",
@@ -3778,7 +3804,7 @@
       "crates/macro_env",
       "crates/macro_env_var",
       "crates/workspace-hack",
-      "services/call_recording_preview_handler"
+      "services/call_recording_preview_service"
     ],
     "capsolver_emulator": [
       "crates/capsolver_emulator",
@@ -3945,6 +3971,7 @@
       "crates/opensearch_client",
       "crates/opensearch_query_builder",
       "crates/pairing_id",
+      "crates/pg_conflict_retry",
       "crates/pinned_tls",
       "crates/pptx_engine",
       "crates/projects",
@@ -4116,6 +4143,7 @@
       "crates/non_empty",
       "crates/notification",
       "crates/notification_state",
+      "crates/pg_conflict_retry",
       "crates/prompt",
       "crates/properties",
       "crates/rate_limit",
@@ -4292,6 +4320,7 @@
       "crates/notification",
       "crates/notification_state",
       "crates/pairing_id",
+      "crates/pg_conflict_retry",
       "crates/prompt",
       "crates/properties",
       "crates/rate_limit",
@@ -4399,6 +4428,7 @@
       "crates/notification",
       "crates/notification_state",
       "crates/pairing_id",
+      "crates/pg_conflict_retry",
       "crates/prompt",
       "crates/properties",
       "crates/rate_limit",
@@ -4540,6 +4570,7 @@
       "crates/notification_state",
       "crates/pairing_id",
       "crates/password_events",
+      "crates/pg_conflict_retry",
       "crates/pinned_tls",
       "crates/pptx_engine",
       "crates/prompt",
@@ -4650,6 +4681,7 @@
       "crates/non_empty",
       "crates/notification",
       "crates/notification_state",
+      "crates/pg_conflict_retry",
       "crates/prompt",
       "crates/properties",
       "crates/rate_limit",
@@ -4736,6 +4768,7 @@
       "crates/non_empty",
       "crates/notification",
       "crates/notification_state",
+      "crates/pg_conflict_retry",
       "crates/prompt",
       "crates/properties",
       "crates/rate_limit",
@@ -4821,6 +4854,7 @@
       "crates/non_empty",
       "crates/notification",
       "crates/notification_state",
+      "crates/pg_conflict_retry",
       "crates/prompt",
       "crates/properties",
       "crates/rate_limit",
@@ -4984,6 +5018,7 @@
       "crates/notification_inbox",
       "crates/notification_state",
       "crates/pairing_id",
+      "crates/pg_conflict_retry",
       "crates/pptx_engine",
       "crates/predicate_index",
       "crates/projects",
@@ -5161,7 +5196,7 @@
       "crates/single_flight",
       "crates/stream",
       "crates/workspace-hack",
-      "services/connection_gateway"
+      "services/connection_gateway_service"
     ],
     "connection_gateway_client": [
       "crates/connection_gateway_client",
@@ -5290,6 +5325,7 @@
       "crates/non_empty",
       "crates/notification",
       "crates/notification_state",
+      "crates/pg_conflict_retry",
       "crates/prompt",
       "crates/properties",
       "crates/rate_limit",
@@ -5372,6 +5408,7 @@
       "crates/non_empty",
       "crates/notification",
       "crates/notification_state",
+      "crates/pg_conflict_retry",
       "crates/prompt",
       "crates/properties",
       "crates/rate_limit",
@@ -5458,6 +5495,7 @@
       "crates/non_empty",
       "crates/notification",
       "crates/notification_state",
+      "crates/pg_conflict_retry",
       "crates/prompt",
       "crates/properties",
       "crates/rate_limit",
@@ -5555,6 +5593,7 @@
       "crates/non_empty",
       "crates/notification",
       "crates/notification_state",
+      "crates/pg_conflict_retry",
       "crates/prompt",
       "crates/properties",
       "crates/rate_limit",
@@ -5663,6 +5702,7 @@
       "crates/notification",
       "crates/notification_state",
       "crates/pairing_id",
+      "crates/pg_conflict_retry",
       "crates/prompt",
       "crates/properties",
       "crates/rate_limit",
@@ -5791,6 +5831,7 @@
       "crates/non_empty",
       "crates/notification",
       "crates/notification_state",
+      "crates/pg_conflict_retry",
       "crates/prompt",
       "crates/properties",
       "crates/rate_limit",
@@ -5869,6 +5910,7 @@
       "crates/non_empty",
       "crates/notification",
       "crates/notification_state",
+      "crates/pg_conflict_retry",
       "crates/prompt",
       "crates/properties",
       "crates/rate_limit",
@@ -5937,6 +5979,7 @@
       "crates/non_empty",
       "crates/notification",
       "crates/notification_state",
+      "crates/pg_conflict_retry",
       "crates/prompt",
       "crates/properties",
       "crates/rate_limit",
@@ -6057,6 +6100,7 @@
       "crates/notification",
       "crates/notification_state",
       "crates/pairing_id",
+      "crates/pg_conflict_retry",
       "crates/prompt",
       "crates/properties",
       "crates/rate_limit",
@@ -6088,7 +6132,7 @@
       "crates/s3_client",
       "crates/sns_client",
       "crates/workspace-hack",
-      "services/dataloss_prevention_handler"
+      "services/dataloss_prevention_service"
     ],
     "decode_jwt": [
       "crates/cowlike",
@@ -6129,7 +6173,7 @@
       "crates/models_permissions",
       "crates/remote_env_var",
       "crates/workspace-hack",
-      "services/delete_chat_handler"
+      "services/delete_chat_service"
     ],
     "deleted_item_poller": [
       "crates/activity",
@@ -6239,6 +6283,7 @@
       "crates/notification",
       "crates/notification_state",
       "crates/pairing_id",
+      "crates/pg_conflict_retry",
       "crates/pptx_engine",
       "crates/projects",
       "crates/prompt",
@@ -6269,7 +6314,7 @@
       "crates/user_events",
       "crates/user_quota",
       "crates/workspace-hack",
-      "services/deleted_item_poller"
+      "services/deleted_item_poller_service"
     ],
     "dictation": [
       "crates/ai_usage",
@@ -6500,6 +6545,7 @@
       "crates/password_events",
       "crates/password_import",
       "crates/passwords",
+      "crates/pg_conflict_retry",
       "crates/pinned_tls",
       "crates/pptx_engine",
       "crates/predicate_index",
@@ -6561,7 +6607,7 @@
       "crates/work_feed",
       "crates/workspace-hack",
       "services/document_storage_service",
-      "services/sync-service/bebop-schema"
+      "services/sync_service/bebop-schema"
     ],
     "document_storage_service_client": [
       "crates/agent",
@@ -6639,7 +6685,7 @@
       "crates/remote_env_var",
       "crates/s3_key",
       "crates/workspace-hack",
-      "services/document_text_extractor"
+      "services/document_text_extractor_service"
     ],
     "document_upload_finalizer_handler": [
       "crates/activity",
@@ -6740,6 +6786,7 @@
       "crates/notification",
       "crates/notification_state",
       "crates/pairing_id",
+      "crates/pg_conflict_retry",
       "crates/pptx_engine",
       "crates/prompt",
       "crates/properties",
@@ -6766,7 +6813,7 @@
       "crates/user_events",
       "crates/user_quota",
       "crates/workspace-hack",
-      "services/document_upload_finalizer_handler"
+      "services/document_upload_finalizer_service"
     ],
     "documents": [
       "crates/activity",
@@ -6866,6 +6913,7 @@
       "crates/notification",
       "crates/notification_state",
       "crates/pairing_id",
+      "crates/pg_conflict_retry",
       "crates/pptx_engine",
       "crates/prompt",
       "crates/properties",
@@ -6965,6 +7013,7 @@
       "crates/non_empty",
       "crates/notification",
       "crates/notification_state",
+      "crates/pg_conflict_retry",
       "crates/prompt",
       "crates/properties",
       "crates/rate_limit",
@@ -6977,7 +7026,7 @@
       "crates/system_properties",
       "crates/user_quota",
       "crates/workspace-hack",
-      "services/docx_unzip_handler"
+      "services/docx_unzip_service"
     ],
     "dynamic_ui": [
       "crates/dynamic_ui"
@@ -7088,6 +7137,7 @@
       "crates/non_empty",
       "crates/notification",
       "crates/notification_state",
+      "crates/pg_conflict_retry",
       "crates/prompt",
       "crates/properties",
       "crates/rate_limit",
@@ -7187,6 +7237,7 @@
       "crates/non_empty",
       "crates/notification",
       "crates/notification_state",
+      "crates/pg_conflict_retry",
       "crates/prompt",
       "crates/properties",
       "crates/rate_limit",
@@ -7318,6 +7369,7 @@
       "crates/notification",
       "crates/notification_state",
       "crates/outlook_emulator",
+      "crates/pg_conflict_retry",
       "crates/prompt",
       "crates/properties",
       "crates/rate_limit",
@@ -7458,6 +7510,7 @@
       "crates/notification",
       "crates/notification_state",
       "crates/pairing_id",
+      "crates/pg_conflict_retry",
       "crates/pptx_engine",
       "crates/projects",
       "crates/prompt",
@@ -7495,7 +7548,7 @@
       "crates/user_events",
       "crates/user_quota",
       "crates/workspace-hack",
-      "services/email_focus_worker"
+      "services/email_focus_service"
     ],
     "email_formatting": [
       "crates/agent_correlation",
@@ -7575,7 +7628,7 @@
       "crates/s3_key",
       "crates/sqs_client",
       "crates/workspace-hack",
-      "services/email_refresh_handler"
+      "services/email_refresh_service"
     ],
     "email_scheduled_handler": [
       "crates/activity",
@@ -7672,6 +7725,7 @@
       "crates/non_empty",
       "crates/notification",
       "crates/notification_state",
+      "crates/pg_conflict_retry",
       "crates/prompt",
       "crates/properties",
       "crates/rate_limit",
@@ -7691,7 +7745,7 @@
       "crates/user_events",
       "crates/user_quota",
       "crates/workspace-hack",
-      "services/email_scheduled_handler"
+      "services/email_scheduled_service"
     ],
     "email_service": [
       "crates/activity",
@@ -7798,6 +7852,7 @@
       "crates/non_empty",
       "crates/notification",
       "crates/notification_state",
+      "crates/pg_conflict_retry",
       "crates/prompt",
       "crates/properties",
       "crates/rate_limit",
@@ -7917,6 +7972,7 @@
       "crates/non_empty",
       "crates/notification",
       "crates/notification_state",
+      "crates/pg_conflict_retry",
       "crates/prompt",
       "crates/properties",
       "crates/rate_limit",
@@ -7977,7 +8033,7 @@
       "crates/s3_key",
       "crates/sqs_client",
       "crates/workspace-hack",
-      "services/email_sfs_delete_handler"
+      "services/email_sfs_delete_service"
     ],
     "email_suppression_handler": [
       "crates/activity",
@@ -8041,6 +8097,7 @@
       "crates/non_empty",
       "crates/notification",
       "crates/notification_state",
+      "crates/pg_conflict_retry",
       "crates/prompt",
       "crates/properties",
       "crates/rate_limit",
@@ -8050,7 +8107,7 @@
       "crates/system_properties",
       "crates/user_quota",
       "crates/workspace-hack",
-      "services/email_suppression_handler"
+      "services/email_suppression_service"
     ],
     "email_utils": [
       "crates/email_utils",
@@ -8343,7 +8400,7 @@
       "crates/pairing_id",
       "crates/pinned_tls",
       "crates/workspace-hack",
-      "services/firecracker_guest_agent"
+      "services/firecracker_guest_agent_service"
     ],
     "firecracker_host": [
       "crates/computer_id",
@@ -8356,7 +8413,7 @@
       "crates/pairing_id",
       "crates/pinned_tls",
       "crates/workspace-hack",
-      "services/firecracker_host"
+      "services/firecracker_host_service"
     ],
     "firecracker_host_api": [
       "crates/computer_id",
@@ -8502,6 +8559,7 @@
       "crates/non_empty",
       "crates/notification",
       "crates/notification_state",
+      "crates/pg_conflict_retry",
       "crates/prompt",
       "crates/properties",
       "crates/rate_limit",
@@ -8662,6 +8720,7 @@
       "crates/notification",
       "crates/notification_state",
       "crates/pairing_id",
+      "crates/pg_conflict_retry",
       "crates/pptx_engine",
       "crates/prompt",
       "crates/properties",
@@ -8873,6 +8932,7 @@
       "crates/non_empty",
       "crates/notification",
       "crates/notification_state",
+      "crates/pg_conflict_retry",
       "crates/prompt",
       "crates/properties",
       "crates/rate_limit",
@@ -9016,6 +9076,7 @@
       "crates/non_empty",
       "crates/notification",
       "crates/notification_state",
+      "crates/pg_conflict_retry",
       "crates/prompt",
       "crates/properties",
       "crates/rate_limit",
@@ -9103,6 +9164,7 @@
       "crates/non_empty",
       "crates/notification",
       "crates/notification_state",
+      "crates/pg_conflict_retry",
       "crates/prompt",
       "crates/properties",
       "crates/rate_limit",
@@ -9208,6 +9270,7 @@
       "crates/non_empty",
       "crates/notification",
       "crates/notification_state",
+      "crates/pg_conflict_retry",
       "crates/prompt",
       "crates/properties",
       "crates/rate_limit",
@@ -9350,6 +9413,7 @@
       "crates/notification",
       "crates/notification_state",
       "crates/pairing_id",
+      "crates/pg_conflict_retry",
       "crates/pptx_engine",
       "crates/predicate_index",
       "crates/projects",
@@ -9514,6 +9578,7 @@
       "crates/notification",
       "crates/notification_state",
       "crates/pairing_id",
+      "crates/pg_conflict_retry",
       "crates/pptx_engine",
       "crates/predicate_index",
       "crates/projects",
@@ -9646,6 +9711,7 @@
       "crates/non_empty",
       "crates/notification",
       "crates/notification_state",
+      "crates/pg_conflict_retry",
       "crates/prompt",
       "crates/properties",
       "crates/rate_limit",
@@ -9793,6 +9859,7 @@
       "crates/notification",
       "crates/notification_state",
       "crates/pairing_id",
+      "crates/pg_conflict_retry",
       "crates/pptx_engine",
       "crates/predicate_index",
       "crates/projects",
@@ -9957,6 +10024,7 @@
       "crates/notification",
       "crates/notification_state",
       "crates/pairing_id",
+      "crates/pg_conflict_retry",
       "crates/pptx_engine",
       "crates/predicate_index",
       "crates/projects",
@@ -10121,6 +10189,7 @@
       "crates/notification",
       "crates/notification_state",
       "crates/pairing_id",
+      "crates/pg_conflict_retry",
       "crates/pptx_engine",
       "crates/predicate_index",
       "crates/projects",
@@ -10332,6 +10401,7 @@
       "crates/notification_inbox",
       "crates/notification_state",
       "crates/pairing_id",
+      "crates/pg_conflict_retry",
       "crates/pptx_engine",
       "crates/predicate_index",
       "crates/projects",
@@ -10597,6 +10667,7 @@
       "crates/notification",
       "crates/notification_state",
       "crates/pairing_id",
+      "crates/pg_conflict_retry",
       "crates/pptx_engine",
       "crates/predicate_index",
       "crates/projects",
@@ -10751,6 +10822,7 @@
       "crates/notification",
       "crates/notification_state",
       "crates/pairing_id",
+      "crates/pg_conflict_retry",
       "crates/pptx_engine",
       "crates/projects",
       "crates/prompt",
@@ -10914,6 +10986,7 @@
       "crates/notification",
       "crates/notification_state",
       "crates/pairing_id",
+      "crates/pg_conflict_retry",
       "crates/pptx_engine",
       "crates/predicate_index",
       "crates/projects",
@@ -11104,6 +11177,7 @@
       "crates/notification",
       "crates/notification_state",
       "crates/pairing_id",
+      "crates/pg_conflict_retry",
       "crates/pptx_engine",
       "crates/predicate_index",
       "crates/projects",
@@ -11269,6 +11343,7 @@
       "crates/notification",
       "crates/notification_state",
       "crates/pairing_id",
+      "crates/pg_conflict_retry",
       "crates/pptx_engine",
       "crates/predicate_index",
       "crates/projects",
@@ -11504,6 +11579,7 @@
       "crates/non_empty",
       "crates/notification",
       "crates/notification_state",
+      "crates/pg_conflict_retry",
       "crates/prompt",
       "crates/properties",
       "crates/rate_limit",
@@ -11529,7 +11605,7 @@
       "crates/macro_env",
       "crates/macro_env_var",
       "crates/workspace-hack",
-      "services/image_optimizer"
+      "services/image_optimizer_service"
     ],
     "image_proxy_service": [
       "crates/activity",
@@ -11598,6 +11674,7 @@
       "crates/non_empty",
       "crates/notification",
       "crates/notification_state",
+      "crates/pg_conflict_retry",
       "crates/prompt",
       "crates/properties",
       "crates/rate_limit",
@@ -11705,6 +11782,7 @@
       "crates/notification",
       "crates/notification_state",
       "crates/pairing_id",
+      "crates/pg_conflict_retry",
       "crates/prompt",
       "crates/properties",
       "crates/rate_limit",
@@ -12187,6 +12265,7 @@
       "crates/non_empty",
       "crates/notification",
       "crates/notification_state",
+      "crates/pg_conflict_retry",
       "crates/prompt",
       "crates/properties",
       "crates/rate_limit",
@@ -12340,6 +12419,7 @@
       "crates/non_empty",
       "crates/notification",
       "crates/notification_state",
+      "crates/pg_conflict_retry",
       "crates/prompt",
       "crates/properties",
       "crates/rate_limit",
@@ -12654,6 +12734,7 @@
       "crates/non_empty",
       "crates/notification",
       "crates/notification_state",
+      "crates/pg_conflict_retry",
       "crates/prompt",
       "crates/properties",
       "crates/rate_limit",
@@ -12763,6 +12844,7 @@
       "crates/non_empty",
       "crates/notification",
       "crates/notification_state",
+      "crates/pg_conflict_retry",
       "crates/prompt",
       "crates/properties",
       "crates/rate_limit",
@@ -12878,7 +12960,7 @@
       "crates/remote_env_var",
       "crates/upstream_error",
       "crates/workspace-hack",
-      "services/mcp_auth_proxy"
+      "services/mcp_auth_proxy_service"
     ],
     "mcp_toolset": [
       "crates/ai_toolset",
@@ -13008,6 +13090,7 @@
       "crates/notification",
       "crates/notification_state",
       "crates/pairing_id",
+      "crates/pg_conflict_retry",
       "crates/pptx_engine",
       "crates/projects",
       "crates/prompt",
@@ -13390,6 +13473,7 @@
       "crates/notification_state",
       "crates/opensearch_client",
       "crates/opensearch_query_builder",
+      "crates/pg_conflict_retry",
       "crates/prompt",
       "crates/properties",
       "crates/rate_limit",
@@ -13514,6 +13598,7 @@
       "crates/non_empty",
       "crates/notification",
       "crates/notification_state",
+      "crates/pg_conflict_retry",
       "crates/prompt",
       "crates/properties",
       "crates/rate_limit",
@@ -13611,6 +13696,7 @@
       "crates/non_empty",
       "crates/notification",
       "crates/notification_state",
+      "crates/pg_conflict_retry",
       "crates/prompt",
       "crates/properties",
       "crates/rate_limit",
@@ -13833,6 +13919,7 @@
       "crates/notification_inbox",
       "crates/notification_state",
       "crates/pairing_id",
+      "crates/pg_conflict_retry",
       "crates/pptx_engine",
       "crates/projects",
       "crates/prompt",
@@ -13898,7 +13985,7 @@
       "crates/rate_limit",
       "crates/remote_env_var",
       "crates/workspace-hack",
-      "services/notification_retention_handler"
+      "services/notification_retention_service"
     ],
     "notification_sandbox": [
       "crates/agent_correlation",
@@ -14070,6 +14157,7 @@
       "crates/notification_inbox",
       "crates/notification_state",
       "crates/pairing_id",
+      "crates/pg_conflict_retry",
       "crates/pptx_engine",
       "crates/projects",
       "crates/prompt",
@@ -14207,7 +14295,7 @@
       "crates/s3_key",
       "crates/sqs_client",
       "crates/workspace-hack",
-      "services/organization_retention_handler"
+      "services/organization_retention_service"
     ],
     "organization_retention_trigger": [
       "crates/agent",
@@ -14249,7 +14337,7 @@
       "crates/s3_key",
       "crates/sqs_client",
       "crates/workspace-hack",
-      "services/organization_retention_trigger"
+      "services/organization_retention_trigger_service"
     ],
     "outlook_emulator": [
       "crates/macro_entrypoint",
@@ -14351,6 +14439,7 @@
       "crates/openbao_client",
       "crates/password_import",
       "crates/passwords",
+      "crates/pg_conflict_retry",
       "crates/prompt",
       "crates/properties",
       "crates/rate_limit",
@@ -14360,6 +14449,10 @@
       "crates/system_properties",
       "crates/user_api_key",
       "crates/user_quota",
+      "crates/workspace-hack"
+    ],
+    "pg_conflict_retry": [
+      "crates/pg_conflict_retry",
       "crates/workspace-hack"
     ],
     "pinned_tls": [
@@ -14533,6 +14626,7 @@
       "crates/notification",
       "crates/notification_state",
       "crates/pairing_id",
+      "crates/pg_conflict_retry",
       "crates/pptx_engine",
       "crates/projects",
       "crates/prompt",
@@ -14820,6 +14914,7 @@
       "crates/non_empty",
       "crates/notification",
       "crates/notification_state",
+      "crates/pg_conflict_retry",
       "crates/prompt",
       "crates/properties",
       "crates/rate_limit",
@@ -14929,6 +15024,7 @@
       "crates/notification",
       "crates/notification_state",
       "crates/pairing_id",
+      "crates/pg_conflict_retry",
       "crates/prompt",
       "crates/properties",
       "crates/rate_limit",
@@ -15019,6 +15115,7 @@
       "crates/notification",
       "crates/notification_state",
       "crates/pairing_id",
+      "crates/pg_conflict_retry",
       "crates/prompt",
       "crates/properties",
       "crates/rate_limit",
@@ -15171,6 +15268,7 @@
       "crates/notification",
       "crates/notification_state",
       "crates/pairing_id",
+      "crates/pg_conflict_retry",
       "crates/pptx_engine",
       "crates/projects",
       "crates/prompt",
@@ -15310,6 +15408,7 @@
       "crates/notification_state",
       "crates/opensearch_client",
       "crates/opensearch_query_builder",
+      "crates/pg_conflict_retry",
       "crates/prompt",
       "crates/properties",
       "crates/rate_limit",
@@ -15329,7 +15428,7 @@
       "crates/user_events",
       "crates/user_quota",
       "crates/workspace-hack",
-      "services/search_freshness_probe"
+      "services/search_freshness_probe_service"
     ],
     "search_processing_service": [
       "crates/activity",
@@ -15459,6 +15558,7 @@
       "crates/opensearch_client",
       "crates/opensearch_query_builder",
       "crates/pairing_id",
+      "crates/pg_conflict_retry",
       "crates/pptx_engine",
       "crates/projects",
       "crates/prompt",
@@ -15603,6 +15703,7 @@
       "crates/opensearch_client",
       "crates/opensearch_query_builder",
       "crates/pairing_id",
+      "crates/pg_conflict_retry",
       "crates/prompt",
       "crates/properties",
       "crates/rate_limit",
@@ -15726,6 +15827,7 @@
       "crates/notification_state",
       "crates/opensearch_client",
       "crates/opensearch_query_builder",
+      "crates/pg_conflict_retry",
       "crates/prompt",
       "crates/properties",
       "crates/rate_limit",
@@ -15785,7 +15887,7 @@
       "crates/remote_env_var",
       "crates/s3_key",
       "crates/workspace-hack",
-      "services/search_upload_handler"
+      "services/search_upload_service"
     ],
     "secretsmanager_client": [
       "crates/macro_env",
@@ -15892,6 +15994,7 @@
       "crates/non_empty",
       "crates/notification",
       "crates/notification_state",
+      "crates/pg_conflict_retry",
       "crates/prompt",
       "crates/properties",
       "crates/rate_limit",
@@ -15962,7 +16065,7 @@
       "crates/prompt",
       "crates/remote_env_var",
       "crates/workspace-hack",
-      "services/sha_cleanup_worker"
+      "services/sha_cleanup_service"
     ],
     "share_permission_db_utils": [
       "crates/agent_correlation",
@@ -16123,6 +16226,7 @@
       "crates/opensearch_client",
       "crates/opensearch_query_builder",
       "crates/pairing_id",
+      "crates/pg_conflict_retry",
       "crates/pptx_engine",
       "crates/prompt",
       "crates/properties",
@@ -16254,6 +16358,7 @@
       "crates/notification",
       "crates/notification_state",
       "crates/pairing_id",
+      "crates/pg_conflict_retry",
       "crates/prompt",
       "crates/properties",
       "crates/rate_limit",
@@ -16273,7 +16378,7 @@
       "crates/user_events",
       "crates/user_quota",
       "crates/workspace-hack",
-      "services/slack_import_worker"
+      "services/slack_import_service"
     ],
     "slack_integration": [
       "crates/activity",
@@ -16371,6 +16476,7 @@
       "crates/notification",
       "crates/notification_state",
       "crates/pairing_id",
+      "crates/pg_conflict_retry",
       "crates/prompt",
       "crates/properties",
       "crates/rate_limit",
@@ -16505,6 +16611,7 @@
       "crates/notification",
       "crates/notification_state",
       "crates/pairing_id",
+      "crates/pg_conflict_retry",
       "crates/prompt",
       "crates/properties",
       "crates/rate_limit",
@@ -16643,6 +16750,7 @@
       "crates/notification",
       "crates/notification_state",
       "crates/pairing_id",
+      "crates/pg_conflict_retry",
       "crates/predicate_index",
       "crates/prompt",
       "crates/properties",
@@ -16780,6 +16888,7 @@
       "crates/notification",
       "crates/notification_state",
       "crates/pairing_id",
+      "crates/pg_conflict_retry",
       "crates/predicate_index",
       "crates/prompt",
       "crates/properties",
@@ -16921,6 +17030,7 @@
       "crates/notification",
       "crates/notification_state",
       "crates/pairing_id",
+      "crates/pg_conflict_retry",
       "crates/pptx_engine",
       "crates/projects",
       "crates/prompt",
@@ -17225,6 +17335,7 @@
       "crates/notification",
       "crates/notification_state",
       "crates/pairing_id",
+      "crates/pg_conflict_retry",
       "crates/pptx_engine",
       "crates/projects",
       "crates/prompt",
@@ -17378,6 +17489,7 @@
       "crates/notification",
       "crates/notification_state",
       "crates/pairing_id",
+      "crates/pg_conflict_retry",
       "crates/pptx_engine",
       "crates/projects",
       "crates/prompt",
@@ -17420,16 +17532,16 @@
     "sync_router": [
       "crates/sync_router",
       "crates/workspace-hack",
-      "services/sync-service/bebop-schema"
+      "services/sync_service/bebop-schema"
     ],
     "sync_service": [
       "crates/macro_sync_service_jwt",
       "crates/worker-rs-otel",
-      "services/sync-service",
-      "services/sync-service/bebop-schema"
+      "services/sync_service",
+      "services/sync_service/bebop-schema"
     ],
     "sync_service_bebop_schema": [
-      "services/sync-service/bebop-schema"
+      "services/sync_service/bebop-schema"
     ],
     "sync_service_client": [
       "crates/agent",
@@ -17569,6 +17681,7 @@
       "crates/notification",
       "crates/notification_state",
       "crates/pairing_id",
+      "crates/pg_conflict_retry",
       "crates/prompt",
       "crates/properties",
       "crates/rate_limit",
@@ -17829,6 +17942,7 @@
       "crates/notification",
       "crates/notification_state",
       "crates/pairing_id",
+      "crates/pg_conflict_retry",
       "crates/pinned_tls",
       "crates/prompt",
       "crates/properties",
@@ -17851,10 +17965,24 @@
       "crates/workspace-hack"
     ],
     "teammate_billing": [
+      "crates/agent_credentials",
       "crates/agent_wake",
+      "crates/bot_id",
+      "crates/bot_token",
       "crates/cowlike",
+      "crates/feature_flags",
+      "crates/harness_id",
+      "crates/harness_token",
+      "crates/macro_auth",
+      "crates/macro_authorization",
+      "crates/macro_env",
+      "crates/macro_env_var",
       "crates/macro_user_id",
+      "crates/model-error-response",
+      "crates/model_user",
+      "crates/remote_env_var",
       "crates/teammate_billing",
+      "crates/user_api_key",
       "crates/workspace-hack"
     ],
     "teammate_work_log": [
@@ -17969,6 +18097,7 @@
       "crates/non_empty",
       "crates/notification",
       "crates/notification_state",
+      "crates/pg_conflict_retry",
       "crates/prompt",
       "crates/properties",
       "crates/rate_limit",
@@ -18143,6 +18272,7 @@
       "crates/non_empty",
       "crates/notification",
       "crates/notification_state",
+      "crates/pg_conflict_retry",
       "crates/prompt",
       "crates/properties",
       "crates/rate_limit",
@@ -18207,7 +18337,7 @@
       "crates/s3_key",
       "crates/sqs_client",
       "crates/workspace-hack",
-      "services/upload_extractor_lambda_handler"
+      "services/upload_extractor_service"
     ],
     "upload_extractor_lambda_trigger": [
       "crates/agent",
@@ -18250,7 +18380,7 @@
       "crates/s3_key",
       "crates/sqs_client",
       "crates/workspace-hack",
-      "services/upload_extractor_lambda_trigger"
+      "services/upload_extractor_lambda_trigger_service"
     ],
     "upstream_error": [
       "crates/upstream_error",
@@ -18366,6 +18496,7 @@
       "crates/non_empty",
       "crates/notification",
       "crates/notification_state",
+      "crates/pg_conflict_retry",
       "crates/prompt",
       "crates/properties",
       "crates/rate_limit",
@@ -18375,7 +18506,7 @@
       "crates/system_properties",
       "crates/user_quota",
       "crates/workspace-hack",
-      "services/user_link_cleanup_handler"
+      "services/user_link_cleanup_service"
     ],
     "user_quota": [
       "crates/user_quota",
@@ -18458,6 +18589,7 @@
       "crates/non_empty",
       "crates/notification",
       "crates/notification_state",
+      "crates/pg_conflict_retry",
       "crates/prompt",
       "crates/properties",
       "crates/rate_limit",
@@ -18582,6 +18714,7 @@
       "crates/notification_state",
       "crates/pairing_id",
       "crates/password_events",
+      "crates/pg_conflict_retry",
       "crates/pptx_engine",
       "crates/prompt",
       "crates/properties",
@@ -18921,6 +19054,7 @@
       "crates/notification",
       "crates/notification_state",
       "crates/pairing_id",
+      "crates/pg_conflict_retry",
       "crates/pptx_engine",
       "crates/projects",
       "crates/prompt",
@@ -18965,7 +19099,7 @@
       "crates/macro_env",
       "crates/macro_env_var",
       "crates/workspace-hack",
-      "services/worker_trigger"
+      "services/worker_trigger_service"
     ],
     "workspace-hack": [
       "crates/workspace-hack"

@@ -440,7 +440,7 @@ search service. An empty favorites list shows `No favorite emails`.
 With `enable-email-focus` on, a `Focus` tab leads the
 desktop Inbox tabs and the mobile pills. It lists inbox
 threads from the last 30 days that the email focus worker
-(`services/email_focus_worker`) classified as worth attention, including inboxes
+(`services/email_focus_service`) classified as worth attention, including inboxes
 linked to the account, newest first by the thread's latest message in either
 direction, so a thread the owner replied to last sorts and dates by that reply.
 Day headers group the list and stay pinned while it scrolls: Today, Yesterday,

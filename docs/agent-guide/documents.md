@@ -1624,7 +1624,7 @@ viewer, `?autosave=0` to save only on demand). `window.pptxFixture` exposes
 engine instance and announces the change the way an AI edit does. With `document`, `user`, `worker`, `socket`, and `token` parameters the
 fixture is one collaborator on the real sync service
 (`browser-test/sync-server.ts` boots the compiled sync Worker in Miniflare;
-build it once with `\cd services/sync-service && just worker-build`), and
+build it once with `\cd services/sync_service && just worker-build`), and
 `window.pptxFixture.collab` exposes the connection status, peers, and shared
 entries. Its Playwright suites run with
 `bunx playwright test --config src/features/block-pptx/browser-test/playwright.config.ts`

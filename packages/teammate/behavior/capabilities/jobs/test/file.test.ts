@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { join } from 'node:path';
-import { created, Digest } from '../digest.ts';
+import { claim, created, Digest, paused } from '../digest.ts';
 import { escaped, fromFile, toFile, unescaped } from '../file.ts';
 
 const fixtures = join(import.meta.dir, 'fixtures');
@@ -10,6 +10,15 @@ const fixture = async () => ({
 });
 
 describe('a job as a file', () => {
+  test('keeps a paused job’s pause', () => {
+    const now = Temporal.Instant.from('2026-12-01T10:00:00Z');
+    const held = paused(
+      claim(created({ id: 'j3', label: 'a', request: 'r', now }), 'b', now),
+      now.add({ minutes: 1 })
+    );
+    expect(fromFile(toFile(held), 'j3')).toEqual({ kind: 'ok', digest: held });
+  });
+
   test('is the fixture, byte for byte, and reads back as the same job', async () => {
     const { digest, file } = await fixture();
     expect(toFile(digest)).toBe(file);

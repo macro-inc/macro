@@ -49,10 +49,16 @@ export const agentHarnessExcluded = [
   'startClaudeSignIn', // Computer account credentials are managed in the app.
   'getAgentVoices', // The agent voice picker is an admin app flow.
   'getAgentVoiceSample', // The agent voice picker is an admin app flow.
+  // An agent teammate's computer keeps its browser network: it reads it,
+  // renews its residential proxy lease and reports a failing proxy.
+  'getOwnTeamAgentBrowserNetwork',
+  'renewOwnTeamAgentBrowserProxy',
+  'reportOwnTeamAgentBrowserProxyFailed',
 ] as const satisfies readonly (keyof AgentHarnessSdk)[];
 
-export const agentHarnessBacklog =
-  [] as const satisfies readonly (keyof AgentHarnessSdk)[];
+export const agentHarnessBacklog = [
+  'listTeamAgentBrowserNetworkEvents', // The teammate's Activity pane reads it in the app.
+] as const satisfies readonly (keyof AgentHarnessSdk)[];
 
 export const authExcluded = [
   'appleLogin',
@@ -168,6 +174,8 @@ export const authBacklog = [
   'listTeamAgents', // Agent teammates fit a team entity; wrap with the team namespace later.
   'getTeamAgentVoice', // An agent teammate's call voice is an admin app setting for now.
   'setTeamAgentVoice', // An agent teammate's call voice is an admin app setting for now.
+  'getTeamAgentBrowserCountry', // An agent teammate's browser exit country is an admin app setting.
+  'setTeamAgentBrowserCountry', // An agent teammate's browser exit country is an admin app setting.
   'updateTeamAgent', // Renaming or re-describing an agent teammate is an admin app flow in its sidebar for now.
   'getTeamAgentMailbox', // A team admin's read-only view of an agent teammate's mail, in the app's teammate sidebar.
   'listTeamAgentMail', // A team admin's read-only view of an agent teammate's mail, in the app's teammate sidebar.
@@ -242,14 +250,8 @@ export const cognitionExcluded = [
   'updateToolResponse',
 ] as const satisfies readonly (keyof CognitionSdk)[];
 
-export const cognitionBacklog = [
-  // Database syncs; the SDK wrappers come in the follow-up pull request.
-  'createDatabaseSync',
-  'deleteDatabaseSync',
-  'listDatabaseSyncSources',
-  'listDatabaseSyncs',
-  'runDatabaseSync',
-] as const satisfies readonly (keyof CognitionSdk)[];
+export const cognitionBacklog =
+  [] as const satisfies readonly (keyof CognitionSdk)[];
 
 export const connectionExcluded = [
   'batchSendMessageHandler',

@@ -71,6 +71,10 @@ impl Modify for SecurityAddon {
     paths(
         crate::voice_gateway::catalog,
         crate::voice_gateway::sample,
+        team_agents::inbound::browser_network_router::own_browser_network_handler,
+        team_agents::inbound::browser_network_router::renew_browser_proxy_lease_handler,
+        team_agents::inbound::browser_network_router::report_browser_proxy_failed_handler,
+        team_agents::inbound::browser_network_router::browser_network_events_handler,
         universal_input::inbound::axum_router::classify,
         universal_input::inbound::axum_router::extract,
         agent_code_mode::inbound::axum_router::get_code_execution,
@@ -149,6 +153,20 @@ impl Modify for SecurityAddon {
     ),
     components(schemas(
         team_agents::domain::voice::Voice,
+        team_agents::domain::browser_network::AgentBrowserNetwork,
+        team_agents::domain::browser_network::DirectReason,
+        team_agents::domain::browser_network::LeaseRenewal,
+        team_agents::domain::browser_network::RenewLease,
+        team_agents::domain::browser_network::LeaseRenewed,
+        team_agents::domain::browser_network::ProxyFailed,
+        team_agents::domain::browser_network::ProxyCountry,
+        team_agents::domain::browser_network::ProxyScheme,
+        team_agents::domain::browser_network::ProxyUpstream,
+        team_agents::domain::browser_proxies::BrowserNetworkEvents,
+        team_agents::domain::browser_proxies::BrowserNetworkEvent,
+        team_agents::domain::browser_proxies::BrowserNetworkEventKind,
+        team_agents::domain::browser_proxies::BrowserNetworkEventReason,
+        team_agents::domain::browser_proxies::EventCursor,
         CodingAgent,
         CodingAgentsResponse,
         CreateAgentSessionRequest,
@@ -245,7 +263,8 @@ impl Modify for SecurityAddon {
         (name = "agent-repositories", description = "Repositories a coding session can work on"),
         (name = "agent-mode-choice", description = "Whether a composer prompt goes to a chat or a coding agent"),
         (name = "computers", description = "Claude sign-in on Macro computers"),
-        (name = "voices", description = "Voices agent teammates speak with on calls")
+        (name = "voices", description = "Voices agent teammates speak with on calls"),
+        (name = "team-agents", description = "Agent teammates' browser networks: residential proxy leases and their events")
     )
 )]
 pub struct ApiDoc;

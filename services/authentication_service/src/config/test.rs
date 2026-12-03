@@ -28,6 +28,7 @@ fn config_values() -> serde_json::Value {
         "STRIPE_PRICE_ID",
         "INTERNAL_API_KEY",
         "KAFKA_BROKERS",
+        "AGENT_BROWSER_PROXY_KMS_KEY_ID",
     ] {
         values[key] = serde_json::json!("test");
     }

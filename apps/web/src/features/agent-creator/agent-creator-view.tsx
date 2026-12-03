@@ -1,5 +1,11 @@
+import {
+  agentDmRouteId,
+  isAgentsWorkspaceRoute,
+} from '@app/features/agents-view/core/route';
 import { t } from '@app/lib/i18n';
 import { useSplitLayout } from '@components/app/split-layout/layout';
+import type { SplitContent } from '@components/app/split-layout/layoutManager';
+import { useSplitPanelOrThrow } from '@components/app/split-layout/layoutUtils';
 import { agentInitial } from '@core/user/agent-initial';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { openTeamAgentDirectMessage } from '@core/util/open-team-agent-direct-message';
@@ -12,7 +18,6 @@ import { Button } from '@ui';
 import { createEffect, type JSX, Match, onCleanup, Switch } from 'solid-js';
 import { useInviteAgentsAccess } from '../settings/primitives/can-invite-agents';
 import {
-  TeammateSidebarFrame,
   TeammateSidebarProvider,
   TeammateSidebarToggle,
 } from '../teammate-sidebar/views/teammate-sidebar';
@@ -28,7 +33,11 @@ import { storeFace } from './queries/store-face';
 import { AgentCreatorConversation } from './views/agent-creator-conversation';
 import type { AgentCreatorModel } from './views/shared/creator-form';
 
-/** Where the creator's conversation is shown: its header parts and body. */
+/**
+ * Where the creator's conversation is shown: its header parts and body. The
+ * host puts `TeammateSidebarFrame` around its header and body, as a DM does,
+ * so the sidebar runs the full height beside a header the host draws.
+ */
 export type AgentCreatorHost = (parts: {
   /** The agent's face and name, as a DM's header shows the other person. */
   title: JSX.Element;
@@ -110,12 +119,32 @@ function CreatorMessage(props: { children: JSX.Element }) {
   );
 }
 
+/** The component route a split shows, as the Agents workspace names it. */
+function componentRoute(content: SplitContent): string | undefined {
+  if (content.type !== 'component') return;
+  const route = content.params?.agentsRoute;
+  return typeof route === 'string' ? route : content.id;
+}
+
 function ProductionAgentCreator(props: {
   teamId: string;
   draftId: string;
   host: AgentCreatorHost;
 }) {
   const layout = useSplitLayout();
+  const panel = useSplitPanelOrThrow();
+  // Opened beside the Agents sidebar, the new DM stays there; elsewhere it
+  // opens as the channel.
+  const dmContent = (content: SplitContent): SplitContent => {
+    const hostRoute = componentRoute(panel.handle.content());
+    if (
+      content.type === 'channel' &&
+      hostRoute &&
+      isAgentsWorkspaceRoute(hostRoute)
+    )
+      return { type: 'component', id: agentDmRouteId(content.id) };
+    return content;
+  };
   const offer = useComputerOfferQuery(() => true);
   const create = useCreateTeamAgentMutation();
   // A cached offer stays through a failed refetch (FE-48).
@@ -135,7 +164,10 @@ function ProductionAgentCreator(props: {
       if (disposed) return;
       // The DM takes the draft's place, in the list and in Back.
       placed =
-        layout.replaceSplit({ content, mergeHistory: true }) !== undefined;
+        layout.replaceSplit({
+          content: dmContent(content),
+          mergeHistory: true,
+        }) !== undefined;
       if (placed && content.type === 'channel')
         settleAgentDraft(props.draftId, content.id);
     });
@@ -213,13 +245,7 @@ function ProductionAgentCreator(props: {
         ),
         actions: <TeammateSidebarToggle />,
         body: (
-          <TeammateSidebarFrame>
-            <AgentCreatorConversation
-              model={model}
-              name={name()}
-              face={face()}
-            />
-          </TeammateSidebarFrame>
+          <AgentCreatorConversation model={model} name={name()} face={face()} />
         ),
       })}
     </TeammateSidebarProvider>

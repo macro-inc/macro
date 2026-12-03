@@ -69,7 +69,7 @@ is copied from the reservation and marks an earlier point.
 ## Rate limit at the intake
 
 Deployed computers export through the analytics proxy
-(`services/analytics-proxy`), which rate-limits by client IP (300 requests /
+(`services/analytics_proxy_service`), which rate-limits by client IP (300 requests /
 10 s). Computers behind one egress IP share that budget. macrod and the agent
 already send `x-macro-computer-id`, but the proxy ignores it: the header is
 unauthenticated, so honouring it would let any client raise its own limit.

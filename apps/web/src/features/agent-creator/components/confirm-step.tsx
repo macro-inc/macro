@@ -30,7 +30,7 @@ export function ConfirmStep(props: {
   notice?: JSX.Element;
 }) {
   return (
-    <div class="flex flex-col gap-5">
+    <div class="flex flex-col gap-3">
       <Card variant="raised">
         <Card.Body class="flex items-center gap-3">
           <span class="size-10 shrink-0">

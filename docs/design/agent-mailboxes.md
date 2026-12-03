@@ -181,6 +181,11 @@ provider webhook (message.received, signed)
   code (no model turn) DMs the owner that it was screened out and why, by
   message id only. Medium risk wakes the agent, whose guidance is to tell its
   owner rather than act on it.
+- **No mail ends in silence.** Any other mail wakes the agent, whose guidance
+  is to answer mail written to it. Its email sends and replies file receipts
+  under the wake, like its chat posts; a turn that sent no email and posted
+  nothing in the owner's DM ends with the teammate's code DMing the owner the
+  agent's own last sentence on the message (`mailbox.turn.told_owner`).
 - **Outbox.** The row recording a message is its dedupe (the provider may
   redeliver for a day) and the relay's work. The relay publishes once, then
   wakes the computer (a hibernated one is restored), and marks the row once the
