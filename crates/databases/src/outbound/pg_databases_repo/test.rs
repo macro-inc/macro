@@ -17,6 +17,7 @@ mod apply_ops;
 mod cell_triggers;
 #[cfg(feature = "gateway")]
 mod changes;
+#[cfg(feature = "gateway")]
 mod deadlock_retry;
 #[cfg(feature = "gateway")]
 mod derived_cells;
