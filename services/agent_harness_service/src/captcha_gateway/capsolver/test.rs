@@ -22,10 +22,15 @@ use uuid::Uuid;
 
 use super::{Capsolver, MAX_RESPONSE_BYTES};
 use crate::anthropic_gateway::brain::BrainCaller;
-use crate::captcha_gateway::solves::{
-    CaptchaSolver, CaptchaTask, Challenge, Created, SolveLimits, SolveOutcome, SolverError, Solves,
-    VendorErrorKind,
+use crate::captcha_gateway::agent_exits::NoPool;
+use crate::captcha_gateway::recognitions::{
+    ReadAnswer, Recognition, RecognitionAnswer, RecognitionTask, TileGrid,
 };
+use crate::captcha_gateway::solves::{
+    CaptchaSolver, CaptchaTask, CaptchaToken, Challenge, Created, KeyBlock, MAX_POLLS_PER_TASK,
+    Polled, Solution, SolveLimits, SolveOutcome, SolverError, Solves, TaskId, VendorErrorKind,
+};
+use crate::captcha_gateway::test::GATEWAY_CALLSITES;
 use crate::config::CapsolverApiKey;
 use crate::solver_runs::{Claimed, LedgerError, SolveClaim, SolveLedger, SolverRunId};
 
@@ -81,6 +86,7 @@ fn created_task() -> serde_json::Value {
 
 #[tokio::test]
 async fn a_redirect_is_not_followed_with_the_key() {
+    let _callsites = GATEWAY_CALLSITES.read().await;
     let followed = Arc::new(std::sync::atomic::AtomicBool::new(false));
     let app = Router::new()
         .route(
@@ -118,6 +124,7 @@ async fn a_redirect_is_not_followed_with_the_key() {
 
 #[tokio::test]
 async fn a_failed_status_with_a_success_body_is_unavailable() {
+    let _callsites = GATEWAY_CALLSITES.read().await;
     let app = Router::new().route(
         "/createTask",
         post(|| async { (StatusCode::BAD_GATEWAY, axum::Json(created_task())) }),
@@ -134,6 +141,7 @@ async fn a_failed_status_with_a_success_body_is_unavailable() {
 
 #[tokio::test]
 async fn a_vendor_error_on_a_failed_status_keeps_its_code() {
+    let _callsites = GATEWAY_CALLSITES.read().await;
     let app = Router::new().route(
         "/createTask",
         post(|| async {
@@ -155,6 +163,7 @@ async fn a_vendor_error_on_a_failed_status_keeps_its_code() {
 
 #[tokio::test]
 async fn an_endless_response_is_cut_off_at_the_limit() {
+    let _callsites = GATEWAY_CALLSITES.read().await;
     let app = Router::new().route(
         "/createTask",
         post(|| async {
@@ -183,6 +192,7 @@ async fn an_endless_response_is_cut_off_at_the_limit() {
 
 #[tokio::test]
 async fn a_response_at_the_limit_is_read() {
+    let _callsites = GATEWAY_CALLSITES.read().await;
     let mut body = serde_json::to_vec(&created_task()).unwrap();
     body.resize(MAX_RESPONSE_BYTES, b' ');
     let app = Router::new().route("/createTask", post(move || async move { body }));
@@ -193,9 +203,113 @@ async fn a_response_at_the_limit_is_read() {
     assert!(matches!(created, Created::Pending(_)), "{created:?}");
 }
 
+/// Records when each `getTaskResult` was asked, and answers `ready` on the
+/// third.
+#[derive(Default)]
+struct ClockedSolver {
+    polled_at: std::sync::Mutex<Vec<tokio::time::Instant>>,
+}
+
+impl CaptchaSolver for ClockedSolver {
+    async fn create_task(&self, _: &CaptchaTask) -> Result<Created, SolverError> {
+        Ok(Created::Pending(TaskId::new("task-1".to_owned())))
+    }
+
+    async fn task_result(&self, _: &TaskId) -> Result<Polled, SolverError> {
+        let mut polled_at = self.polled_at.lock().unwrap();
+        polled_at.push(tokio::time::Instant::now());
+        if polled_at.len() < 3 {
+            return Ok(Polled::Pending);
+        }
+        Ok(Polled::Ready(Solution {
+            token: CaptchaToken::new("token".to_owned()),
+            user_agent: None,
+        }))
+    }
+
+    async fn create_recognition(
+        &self,
+        _: &RecognitionTask,
+    ) -> Result<Created<ReadAnswer>, SolverError> {
+        unreachable!("only a solve is polled here")
+    }
+
+    async fn recognition_result(
+        &self,
+        _: &RecognitionTask,
+        _: &TaskId,
+    ) -> Result<Polled<ReadAnswer>, SolverError> {
+        unreachable!("only a solve is polled here")
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_pending_task_is_polled_every_second() {
+    let _callsites = GATEWAY_CALLSITES.read().await;
+    let solver = Arc::new(ClockedSolver::default());
+    let solves = Solves::new(
+        solver.clone(),
+        Arc::new(NoPool),
+        Arc::new(EverySolve),
+        Arc::new(NoUsage),
+        SolveLimits::default(),
+        KeyBlock::default(),
+        tokio_util::task::TaskTracker::new(),
+    );
+    let agent = BrainCaller {
+        user_id: MacroUserIdStr::parse_from_str("macro|clocked@agents.macro.invalid")
+            .unwrap()
+            .into_owned(),
+        team_id: Uuid::now_v7(),
+        payer: MacroUserIdStr::parse_from_str("macro|owner@example.com")
+            .unwrap()
+            .into_owned(),
+    };
+    let started = tokio::time::Instant::now();
+
+    let outcome = solves
+        .solve(
+            &agent,
+            SolverRunId(Uuid::now_v7()),
+            Uuid::now_v7(),
+            recaptcha_task(),
+            &tracing::Span::none(),
+        )
+        .await
+        .unwrap();
+
+    assert!(
+        matches!(outcome, SolveOutcome::Solved { .. }),
+        "{outcome:?}"
+    );
+    let since_start: Vec<Duration> = solver
+        .polled_at
+        .lock()
+        .unwrap()
+        .iter()
+        .map(|at| *at - started)
+        .collect();
+    assert_eq!(
+        since_start,
+        [1, 2, 3].map(Duration::from_secs),
+        "polled at {since_start:?}"
+    );
+}
+
+#[test]
+fn a_whole_wait_of_polls_stays_under_the_vendors_per_task_limit() {
+    let limits = SolveLimits::default();
+    assert_eq!(limits.poll_interval, Duration::from_secs(1));
+    // A poll is due at each whole interval strictly before `max_wait`.
+    let most_polls = (limits.max_wait.as_millis() - 1) / limits.poll_interval.as_millis();
+    assert_eq!(most_polls, 119);
+    assert!(most_polls <= u128::from(MAX_POLLS_PER_TASK));
+}
+
 #[tokio::test]
 #[ignore = "calls the real CapSolver and spends credits; needs CAPSOLVER_API_KEY"]
 async fn capsolver_live_contract() {
+    let _callsites = GATEWAY_CALLSITES.read().await;
     let key = CapsolverApiKey::new().expect(
         "capsolver_live_contract needs CAPSOLVER_API_KEY set to a CapSolver key in the process \
          environment",
@@ -204,10 +318,12 @@ async fn capsolver_live_contract() {
     assert!(!key.is_empty(), "CAPSOLVER_API_KEY is blank");
     let base_url = macro_service_urls::CapsolverApiUrl::new().unwrap();
     let solves = Solves::new(
-        Capsolver::new(key, base_url.as_str()).unwrap(),
+        Arc::new(Capsolver::new(key, base_url.as_str()).unwrap()),
+        Arc::new(NoPool),
         Arc::new(EverySolve),
         Arc::new(NoUsage),
         SolveLimits::default(),
+        KeyBlock::default(),
         tokio_util::task::TaskTracker::new(),
     );
     let agent = BrainCaller {
@@ -215,6 +331,9 @@ async fn capsolver_live_contract() {
             .unwrap()
             .into_owned(),
         team_id: Uuid::now_v7(),
+        payer: MacroUserIdStr::parse_from_str("macro|owner@example.com")
+            .unwrap()
+            .into_owned(),
     };
 
     let challenges = [
@@ -268,4 +387,91 @@ async fn capsolver_live_contract() {
             other => panic!("{name} was not solved: {other:?}"),
         }
     }
+}
+
+fn text_task() -> RecognitionTask {
+    RecognitionTask::new(
+        "https://example.com/signup".to_owned(),
+        Recognition::ImageToText {
+            image: "aW1hZ2U=".to_owned(),
+            module: None,
+        },
+    )
+    .unwrap()
+}
+
+fn tiles_task() -> RecognitionTask {
+    RecognitionTask::new(
+        "https://example.com/signup".to_owned(),
+        Recognition::RecaptchaTiles {
+            image: "aW1hZ2U=".to_owned(),
+            question: "/m/0k4j".to_owned(),
+            grid: TileGrid::FourByFour,
+        },
+    )
+    .unwrap()
+}
+
+/// A CapSolver whose `createTask` answers `body`.
+async fn creating(body: serde_json::Value) -> Capsolver {
+    capsolver_serving(
+        Router::new().route("/createTask", post(move || async move { axum::Json(body) })),
+    )
+    .await
+}
+
+#[tokio::test]
+async fn a_single_image_without_the_object_reads_as_no_tiles() {
+    let capsolver = creating(json!({
+        "errorId": 0, "status": "ready", "taskId": "task-1",
+        "solution": { "type": "single", "hasObject": false, "size": 1 },
+    }))
+    .await;
+
+    let created = capsolver.create_recognition(&tiles_task()).await.unwrap();
+
+    let Created::Ready(task_id, answer) = created else {
+        panic!("{created:?}");
+    };
+    assert_eq!(task_id.as_str(), "task-1");
+    assert_eq!(
+        answer,
+        Ok(RecognitionAnswer::RecaptchaTiles { tiles: Vec::new() })
+    );
+}
+
+#[tokio::test]
+async fn a_failed_or_unreadable_recognition_is_never_an_answer_but_keeps_its_task() {
+    let failed = creating(json!({ "errorId": 0, "status": "failed", "taskId": "task-1" })).await;
+    let neither = creating(json!({
+        "errorId": 0, "status": "ready", "taskId": "task-1", "solution": { "type": "multi" },
+    }))
+    .await;
+    let no_task_id = creating(json!({
+        "errorId": 0, "status": "ready", "solution": { "text": "abc" },
+    }))
+    .await;
+
+    assert_eq!(
+        failed.create_recognition(&text_task()).await.unwrap_err(),
+        SolverError::Unsolvable
+    );
+    // Answered, so charged: the task stays, its answer can't be read.
+    let Created::Ready(task_id, unreadable) =
+        neither.create_recognition(&tiles_task()).await.unwrap()
+    else {
+        panic!("an answered task is ready");
+    };
+    assert_eq!(task_id.as_str(), "task-1");
+    assert_eq!(
+        unreadable,
+        Err(SolverError::Vendor(VendorErrorKind::Unavailable))
+    );
+    assert_eq!(
+        no_task_id
+            .create_recognition(&text_task())
+            .await
+            .unwrap_err(),
+        SolverError::Vendor(VendorErrorKind::Unavailable)
+    );
 }

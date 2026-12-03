@@ -15,15 +15,18 @@ use sha2::{Digest, Sha256};
 
 use crate::domain::{
     models::{
-        EnrichedGithubPullRequest, GithubAccessToken, GithubDraftOutcome, GithubError,
+        EnrichedGithubPullRequest, GithubAccessToken, GithubAsyncMergeAction,
+        GithubAsyncMergeResult, GithubAsyncMergeSubmission, GithubDraftOutcome, GithubError,
         GithubGrantLinkOutcome, GithubLink, GithubLinkStatus, GithubMergeMethod,
-        GithubMergeOutcome, GithubMergeRejection, GithubPullRequestMergeabilityEntry,
-        GithubPullRequestMergeabilityRequest, GithubPullRequestNumber, GithubPullRequestRef,
-        GithubStateOutcome, MergeGithubPullRequestRequest, MergeGithubPullRequestResponse,
+        GithubMergeOutcome, GithubMergeRejection, GithubPullRequestMergeOptions,
+        GithubPullRequestMergeabilityEntry, GithubPullRequestMergeabilityRequest,
+        GithubPullRequestNumber, GithubPullRequestRef, GithubStateOutcome,
+        MergeGithubPullRequestRequest, MergeGithubPullRequestResponse,
+        ReadGithubPullRequestMergeStatus, SetGithubPullRequestAutoMergeRequest,
         SetGithubPullRequestDraftRequest, SetGithubPullRequestDraftResponse,
         SetGithubPullRequestStateRequest, SetGithubPullRequestStateResponse,
     },
-    ports::{Auth, GithubLinkService, GithubOauth, GithubRepo},
+    ports::{Auth, GithubAutoMergeOperation, GithubLinkService, GithubOauth, GithubRepo},
 };
 
 /// Github link config
@@ -196,42 +199,43 @@ impl<R: GithubRepo, U: GithubOauth, F: Auth, E: GithubPullRequestService>
         Ok(access_token)
     }
 
-    /// The merge method for a request that named none: the first the
-    /// repository allows. When the settings cannot be read, a merge commit is
-    /// attempted and GitHub says so if the repository forbids it; the user
-    /// asked to merge, and a readable refusal beats a failed lookup.
+    /// Validate against live settings before any immediate merge.
     async fn resolve_merge_method(
         &self,
         access_token: &GithubAccessToken,
         request: &MergeGithubPullRequestRequest,
-    ) -> Result<GithubMergeMethod, GithubError> {
-        if let Some(method) = request.merge_method {
-            return Ok(method);
-        }
-
-        match self
+    ) -> Result<
+        (
+            GithubMergeMethod,
+            crate::domain::models::GithubMergeOptionsSnapshot,
+        ),
+        GithubError,
+    > {
+        let snapshot = self
             .oauth
-            .get_repository_merge_settings(access_token.as_str(), &request.owner, &request.repo)
+            .get_pull_request_merge_options(
+                access_token.as_str(),
+                &request.owner,
+                &request.repo,
+                request.number,
+            )
             .await
-        {
-            Ok(settings) => {
-                settings
-                    .default_method()
-                    .ok_or_else(|| GithubError::PullRequestMergeRejected {
-                        rejection: GithubMergeRejection::NotMergeable,
-                        message: "This repository does not allow any merge method.".to_string(),
-                    })
-            }
-            Err(error) => {
-                tracing::warn!(
-                    error=?error,
-                    owner=%request.owner,
-                    repo=%request.repo,
-                    "failed to read repository merge settings, attempting a merge commit"
-                );
-                Ok(GithubMergeMethod::Merge)
-            }
+            .map_err(Into::into)?;
+        let settings = &snapshot.options;
+        let method = request
+            .merge_method
+            .or(settings.default_merge_method)
+            .ok_or_else(|| GithubError::PullRequestMergeRejected {
+                rejection: GithubMergeRejection::NotMergeable,
+                message: "This repository does not allow any merge method.".to_string(),
+            })?;
+        if !settings.allowed_merge_methods.contains(&method) {
+            return Err(GithubError::PullRequestMergeRejected {
+                rejection: GithubMergeRejection::Invalid,
+                message: "This repository does not allow the selected merge method.".to_string(),
+            });
         }
+        Ok((method, snapshot))
     }
 
     /// The pull request as GitHub reports it after a merge, a draft change, or
@@ -371,14 +375,225 @@ impl<R: GithubRepo, U: GithubOauth, F: Auth, E: GithubPullRequestService> Github
         Ok(enriched_pull_requests)
     }
 
-    #[tracing::instrument(skip(self), err)]
+    #[tracing::instrument(name = "github.merge_options", skip_all, fields(number = request.number), err)]
+    async fn get_pull_request_merge_options(
+        &self,
+        macro_user_id: &MacroUserId<Lowercase<'static>>,
+        request: GithubPullRequestNumber,
+    ) -> Result<GithubPullRequestMergeOptions, GithubError> {
+        let token = self.validated_access_token(macro_user_id).await?;
+        Ok(self
+            .oauth
+            .get_pull_request_merge_options(
+                token.as_str(),
+                &request.owner,
+                &request.repo,
+                request.number,
+            )
+            .await
+            .map_err(Into::into)?
+            .options)
+    }
+
+    #[tracing::instrument(name = "github.merge_when_ready", skip_all, fields(number = request.number, method = ?request.merge_method, operation = tracing::field::Empty, outcome = tracing::field::Empty), err)]
+    async fn set_pull_request_auto_merge(
+        &self,
+        macro_user_id: &MacroUserId<Lowercase<'static>>,
+        request: SetGithubPullRequestAutoMergeRequest,
+    ) -> Result<GithubPullRequestMergeOptions, GithubError> {
+        let span = tracing::Span::current();
+        let token = self.validated_access_token(macro_user_id).await?;
+        let snapshot = self
+            .oauth
+            .get_pull_request_merge_options(
+                token.as_str(),
+                &request.owner,
+                &request.repo,
+                request.number,
+            )
+            .await
+            .map_err(Into::into)?;
+        let options = &snapshot.options;
+        let rejection = |message: &str| GithubError::PullRequestMergeRejected {
+            rejection: GithubMergeRejection::Invalid,
+            message: message.to_string(),
+        };
+        if snapshot.options.native_stack && !request.include_stack {
+            return Err(rejection(
+                "Confirm the native stack scope before changing automatic merging.",
+            ));
+        }
+        // Cancel the active GitHub state, even if the branch's queue policy changed.
+        let (operation, method) = if !request.enabled {
+            if options.merge_queue.entry.is_some() {
+                (GithubAutoMergeOperation::Dequeue, None)
+            } else if options.auto_merge.is_some() || snapshot.options.native_stack {
+                if !options.viewer_can_disable_auto_merge {
+                    return Err(rejection(
+                        "GitHub does not allow this viewer to disable automatic merge.",
+                    ));
+                }
+                (GithubAutoMergeOperation::Disable, None)
+            } else {
+                span.record("outcome", "unchanged");
+                return Ok(options.clone());
+            }
+        } else if options.merge_queue.required {
+            let configured = options
+                .merge_queue
+                .merge_method
+                .ok_or_else(|| rejection("Merge queue configuration is unavailable."))?;
+            if request
+                .merge_method
+                .is_some_and(|method| method != configured)
+            {
+                return Err(rejection(
+                    "The selected method differs from the merge queue configuration.",
+                ));
+            }
+            if !snapshot.options.native_stack && options.merge_queue.entry.is_some() {
+                span.record("outcome", "unchanged");
+                return Ok(options.clone());
+            }
+            (GithubAutoMergeOperation::Enqueue, None)
+        } else {
+            let method = request
+                .merge_method
+                .or(options.default_merge_method)
+                .ok_or_else(|| rejection("This repository does not allow any merge method."))?;
+            if !options.allowed_merge_methods.contains(&method) || !options.auto_merge_allowed {
+                return Err(rejection(
+                    "This repository does not allow the selected automatic merge.",
+                ));
+            }
+            if !snapshot.options.native_stack
+                && options
+                    .auto_merge
+                    .as_ref()
+                    .is_some_and(|active| active.merge_method == method)
+            {
+                span.record("outcome", "unchanged");
+                return Ok(options.clone());
+            }
+            if !options.viewer_can_enable_auto_merge {
+                return Err(rejection(
+                    "GitHub does not allow this viewer to enable automatic merge.",
+                ));
+            }
+            // Never disable the old request before a potentially rejected method switch.
+            (GithubAutoMergeOperation::Enable, Some(method))
+        };
+        if snapshot.options.native_stack && matches!(operation, GithubAutoMergeOperation::Enqueue) {
+            let expected_head_sha = snapshot
+                .head_oid
+                .clone()
+                .ok_or_else(|| rejection("The pull request head is unavailable."))?;
+            let result = self
+                .oauth
+                .submit_pull_request_merge(
+                    token.as_str(),
+                    &GithubPullRequestNumber {
+                        owner: request.owner,
+                        repo: request.repo,
+                        number: request.number,
+                    },
+                    &GithubAsyncMergeSubmission {
+                        action: GithubAsyncMergeAction::MergeQueue,
+                        merge_method: None,
+                        expected_head_sha,
+                    },
+                )
+                .await
+                .map_err(Into::into)?;
+            if let GithubAsyncMergeResult::Failed { message } = &result {
+                return Err(rejection(message));
+            }
+            let mut options = snapshot.options;
+            options.merge_request = Some(result);
+            span.record("outcome", "submitted");
+            return Ok(options);
+        }
+        span.record("operation", format!("{operation:?}"));
+        self.oauth
+            .set_pull_request_auto_merge(
+                token.as_str(),
+                &snapshot.pull_request_id,
+                snapshot.head_oid,
+                operation,
+                method,
+                request.include_stack,
+            )
+            .await
+            .map_err(Into::into)?;
+        let confirmed = self
+            .oauth
+            .get_pull_request_merge_options(
+                token.as_str(),
+                &request.owner,
+                &request.repo,
+                request.number,
+            )
+            .await
+            .map_err(Into::into)?
+            .options;
+        span.record("outcome", "confirmed");
+        Ok(confirmed)
+    }
+
+    #[tracing::instrument(name = "github.merge", skip_all, fields(number = request.number, method = ?request.merge_method, outcome = tracing::field::Empty), err)]
     async fn merge_pull_request(
         &self,
         macro_user_id: &MacroUserId<Lowercase<'static>>,
         request: MergeGithubPullRequestRequest,
     ) -> Result<MergeGithubPullRequestResponse, GithubError> {
         let access_token = self.validated_access_token(macro_user_id).await?;
-        let merge_method = self.resolve_merge_method(&access_token, &request).await?;
+        let (merge_method, snapshot) = self.resolve_merge_method(&access_token, &request).await?;
+        tracing::Span::current().record("method", merge_method.as_str());
+        if snapshot.options.native_stack {
+            if !request.include_stack {
+                return Err(GithubError::PullRequestMergeRejected {
+                    rejection: GithubMergeRejection::Invalid,
+                    message:
+                        "Confirm this PR and its eligible downstack pull requests before merging."
+                            .into(),
+                });
+            }
+            let expected_head_sha =
+                snapshot
+                    .head_oid
+                    .ok_or_else(|| GithubError::PullRequestMergeRejected {
+                        rejection: GithubMergeRejection::Invalid,
+                        message: "The pull request head is unavailable.".into(),
+                    })?;
+            let target = GithubPullRequestNumber {
+                owner: request.owner,
+                repo: request.repo,
+                number: request.number,
+            };
+            let outcome = self
+                .oauth
+                .submit_pull_request_merge(
+                    access_token.as_str(),
+                    &target,
+                    &GithubAsyncMergeSubmission {
+                        action: GithubAsyncMergeAction::DirectMerge,
+                        merge_method: Some(merge_method),
+                        expected_head_sha,
+                    },
+                )
+                .await
+                .map_err(Into::into)?;
+            let pull_request = if matches!(outcome, GithubAsyncMergeResult::Merged { .. }) {
+                self.refresh_changed_pull_request(&access_token, target.to_reference())
+                    .await
+            } else {
+                None
+            };
+            return Ok(MergeGithubPullRequestResponse {
+                outcome,
+                pull_request,
+            });
+        }
 
         let outcome = self
             .oauth
@@ -403,9 +618,44 @@ impl<R: GithubRepo, U: GithubOauth, F: Auth, E: GithubPullRequestService> Github
             .refresh_changed_pull_request(&access_token, request.to_reference())
             .await;
 
+        tracing::Span::current().record("outcome", "merged");
         Ok(MergeGithubPullRequestResponse {
-            sha: merge.sha,
-            message: merge.message,
+            outcome: GithubAsyncMergeResult::Merged {
+                sha: merge.sha,
+                message: merge.message,
+            },
+            pull_request,
+        })
+    }
+
+    #[tracing::instrument(name = "github.merge_status", skip_all, fields(number = request.number), err)]
+    async fn read_pull_request_merge_status(
+        &self,
+        macro_user_id: &MacroUserId<Lowercase<'static>>,
+        request: ReadGithubPullRequestMergeStatus,
+    ) -> Result<MergeGithubPullRequestResponse, GithubError> {
+        let token = self.validated_access_token(macro_user_id).await?;
+        let outcome = self
+            .oauth
+            .read_pull_request_merge_status(token.as_str(), &request)
+            .await
+            .map_err(Into::into)?;
+        let pull_request = if matches!(outcome, GithubAsyncMergeResult::Merged { .. }) {
+            self.refresh_changed_pull_request(
+                &token,
+                GithubPullRequestNumber {
+                    owner: request.owner,
+                    repo: request.repo,
+                    number: request.number,
+                }
+                .to_reference(),
+            )
+            .await
+        } else {
+            None
+        };
+        Ok(MergeGithubPullRequestResponse {
+            outcome,
             pull_request,
         })
     }

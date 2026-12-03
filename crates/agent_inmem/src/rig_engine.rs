@@ -643,7 +643,7 @@ async fn drive_turn(
         cancel,
         user_input,
         reviewer,
-        agent_key,
+        funding,
     } = request;
     let started = tokio::time::Instant::now();
 
@@ -670,9 +670,7 @@ async fn drive_turn(
     // conversation's prompt and tools (see `unseen`).
     let unseen = delivery == ReplyDelivery::Unseen;
     let reasoning_effort = unseen_effort(unseen, &model, reasoning_effort);
-    if let Some(key) = &agent_key
-        && agent_api_keys::domain::ModelProvider::of_model(&model) != Some(key.key.provider())
-    {
+    if !funding.serves(&model) {
         return Err(AgentError::Other(anyhow::anyhow!(
             "the agent's API key does not serve {model}"
         )));
@@ -682,8 +680,10 @@ async fn drive_turn(
     // finished, which gains nothing from it.
     let frontier = requires_gemini_4_client(&model);
     // An opener's text is not part of Gemini's signed native response.
-    let opening =
-        !summarizing && !frontier && agent_key.is_none() && delivery == ReplyDelivery::Streamed;
+    let opening = !summarizing
+        && !frontier
+        && funding.agent_key().is_none()
+        && delivery == ReplyDelivery::Streamed;
 
     // Started before anything else so its line is out before the turn's
     // model has a first token.
@@ -759,7 +759,7 @@ async fn drive_turn(
         let picks = routes_documentation(delivery, instructions.as_deref());
         let docs = async {
             if !picks {
-                return String::new();
+                return agent_code_mode::domain::SelectedDocumentation::default();
             }
             agent_code_mode::domain::select_documentation(
                 &owner,
@@ -806,8 +806,15 @@ async fn drive_turn(
             instructions.as_deref(),
             user_memory.as_deref(),
         );
-        prompt.record(PromptSection::SdkDocs, &sdk_docs);
+        let latest_request = user_messages.len().checked_sub(1);
         let received_docs = routing.docs.add(session_id, &user_messages, sdk_docs);
+        // What this request carries: the parts of its selection no earlier
+        // request holds.
+        let sent = received_docs
+            .iter()
+            .find(|(request, _)| Some(*request) == latest_request)
+            .map_or("", |(_, docs)| docs.as_str());
+        prompt.record(PromptSection::SdkDocs, sent);
         if unseen {
             (
                 prompt,
@@ -871,7 +878,7 @@ async fn drive_turn(
     // Only the loop's own model calls run on the agent's key, so only they are
     // recorded against it; tools keep `usage_ctx`, since they call models on
     // Macro's keys.
-    let loop_usage = match agent_key {
+    let loop_usage = match funding.agent_key() {
         Some(key) => {
             agent_loop = agent_loop.with_provider_api_key(key.key.expose())?;
             usage_ctx.with_agent_api_key(key.bot_id)

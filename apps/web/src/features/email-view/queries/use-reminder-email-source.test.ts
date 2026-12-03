@@ -95,7 +95,11 @@ function mount() {
       tagSets: () => [],
       tagSetsReady: () => true,
     });
-    mocks.view.mockReturnValue({ source, openThread: mocks.open });
+    mocks.view.mockReturnValue({
+      source,
+      openThread: mocks.open,
+      threadShownElsewhere: () => true,
+    });
     const navigation = useEmailDetailListNavigation(() => 'first');
     return {
       source,
@@ -341,7 +345,10 @@ it('shares the in-flight final-page wait until native hydration publishes the ne
   await first;
   await observed;
   await nextEmail;
-  expect(mocks.open).toHaveBeenCalledWith({ id: 'last', fallbackName: 'last' });
+  expect(mocks.open).toHaveBeenCalledWith(
+    { id: 'last', fallbackName: 'last' },
+    { keepActive: true }
+  );
   expect(
     source
       .items()

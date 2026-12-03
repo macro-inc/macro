@@ -1,6 +1,7 @@
 /**
  * The one committer: everything the library writes to the agent's
- * repository (job digests now, sessions later) reaches `main` through it,
+ * repository (jobs, digests, each area's records: `libraryPaths`, and only
+ * those; never the agent's own changes) reaches `main` through it,
  * in batches, so the history reads as a work log and pushes stay well
  * inside agent_git's per-repo budget. It asks for a commit with `soon`, and
  * the commit itself is the heartbeat's (`commit` in `commit.ts`), under the
@@ -100,6 +101,8 @@ export type Committer = {
   readonly soon: (change: Change) => void;
   /** Commits what is pending now, e.g. before a restart. */
   readonly flush: () => Promise<CommitResult | undefined>;
+  /** Since when every batch has failed, or undefined while commits go through. */
+  readonly failingSince: () => Temporal.Instant | undefined;
 };
 
 export const committer = ({
@@ -124,6 +127,8 @@ export const committer = ({
   let failures = 0;
   /** After a failed batch, no commit before this: the backoff, apart from any batching delay. */
   let retryAt: Temporal.Instant | undefined;
+  /** When the first of the failures in a row happened. */
+  let failingSince: Temporal.Instant | undefined;
   const backoff = (): Temporal.Duration => {
     const seconds = Math.min(
       pace.gap.total('seconds') * 2 ** failures,
@@ -144,6 +149,7 @@ export const committer = ({
         // ask again, backing off, so they aren't stranded.
         pending = [...batch, ...pending];
         firstAsked ??= clock.now();
+        failingSince ??= clock.now();
         failures += 1;
         lastCommit = clock.now();
         const wait = backoff();
@@ -159,6 +165,7 @@ export const committer = ({
         ) {
           failures = 0;
           retryAt = undefined;
+          failingSince = undefined;
           lastCommit = clock.now();
         } else retry(result);
         return result;
@@ -237,5 +244,6 @@ export const committer = ({
       schedule();
     },
     flush: () => run(),
+    failingSince: () => failingSince,
   };
 };

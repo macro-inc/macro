@@ -1183,6 +1183,78 @@ async fn initial_notion_ready_preserves_source_dates_and_ordinary_edit_advances_
     migrator = "MACRO_DB_MIGRATIONS",
     fixtures(path = "../../../fixtures", scripts("documents_test_data"))
 )]
+async fn failed_content_keeps_its_reason_until_the_document_is_uploaded(pool: Pool<Postgres>) {
+    use crate::domain::content::{
+        DocumentContent, DocumentContentFailure, DocumentContentLocation,
+    };
+
+    let repo = test_repo(pool.clone());
+    let document = "d0000000-0000-0000-0000-000000000001";
+    let failed = DocumentContent::failed(DocumentContentFailure::PasswordProtected);
+
+    repo.set_document_content(document, failed.clone())
+        .await
+        .unwrap();
+    assert_eq!(
+        repo.get_persisted_document_content(document).await.unwrap(),
+        Some(failed)
+    );
+
+    repo.mark_document_uploaded(document).await.unwrap();
+    assert_eq!(
+        repo.get_persisted_document_content(document).await.unwrap(),
+        Some(DocumentContent::ready(DocumentContentLocation::Unknown))
+    );
+
+    for (state, failure) in [
+        ("failed", None),
+        ("ready", Some("damaged")),
+        ("failed", Some("encrypted")),
+    ] {
+        let refused = sqlx::query(
+            r#"UPDATE "Document" SET "contentState" = $2, "contentFailure" = $3 WHERE id = $1"#,
+        )
+        .bind(document)
+        .bind(state)
+        .bind(failure)
+        .execute(&pool)
+        .await;
+        assert!(refused.is_err(), "{state} with {failure:?} was stored");
+    }
+}
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../fixtures", scripts("documents_test_data"))
+)]
+async fn an_import_readies_a_failed_document_without_its_reason(pool: Pool<Postgres>) {
+    use crate::domain::content::{
+        DocumentContent, DocumentContentFailure, DocumentContentLocation,
+    };
+
+    let repo = test_repo(pool);
+    let document = "d0000000-0000-0000-0000-000000000001";
+    repo.set_document_content(
+        document,
+        DocumentContent::failed(DocumentContentFailure::Damaged),
+    )
+    .await
+    .unwrap();
+
+    repo.ready_imported_document(document, chrono::Utc::now())
+        .await
+        .unwrap();
+
+    assert_eq!(
+        repo.get_persisted_document_content(document).await.unwrap(),
+        Some(DocumentContent::ready(DocumentContentLocation::SyncService))
+    );
+}
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../fixtures", scripts("documents_test_data"))
+)]
 async fn test_get_latest_document_version_id(pool: Pool<Postgres>) {
     let repo = test_repo(pool);
 

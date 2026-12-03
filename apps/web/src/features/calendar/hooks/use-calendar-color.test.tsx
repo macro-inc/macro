@@ -219,12 +219,17 @@ describe('calendar colors', () => {
     expect(
       sources
         .sources()
-        .map(({ id, color, hasCustomColor }) => [id, color, hasCustomColor])
+        .map(({ id, color, hasCustomColor, hasPickedColor }) => [
+          id,
+          color,
+          hasCustomColor,
+          hasPickedColor,
+        ])
     ).toEqual([
-      ['work', '#5c8aee', true],
-      ['pending', '#ed6a86', true],
-      ['primary', '#b39583', false],
-      ['other', '#9fe1e7', false],
+      ['work', '#5c8aee', true, true],
+      ['pending', '#ed6a86', true, true],
+      ['primary', '#b39583', false, true],
+      ['other', '#9fe1e7', false, false],
     ]);
   });
 

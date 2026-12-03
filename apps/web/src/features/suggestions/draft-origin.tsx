@@ -4,7 +4,7 @@ import { fireAndForget } from '@core/util/fireAndForget';
 import { For, Show } from 'solid-js';
 import { DraftOriginBar } from './components/draft-origin-bar';
 import { useDraftOrigin } from './queries/draft-origin';
-import { createItemOpener } from './suggestion-actions';
+import { createItemOpener, openSuggestion } from './suggestion-actions';
 import { SUGGESTION_ITEM_PARTS } from './suggestion-items';
 
 /** What Rewrite types into the agent composer after the thread, for the person to finish. */
@@ -32,13 +32,17 @@ export function SuggestionDraftOrigin(props: {
   thread: { id: string; name: string };
 }) {
   const origin = useDraftOrigin(() => props.draftId);
-  const openItem = createItemOpener(useSplitLayout());
+  const layout = useSplitLayout();
+  const openItem = createItemOpener(layout);
   const rewrite = () => rewriteDraftReply(props.thread);
 
   return (
     <Show when={origin()}>
       {(found) => (
-        <DraftOriginBar onRewrite={rewrite}>
+        <DraftOriginBar
+          onOpenSuggestion={() => openSuggestion(layout, found().suggestion)}
+          onRewrite={rewrite}
+        >
           <For each={found().sources}>
             {(source) => (
               <SUGGESTION_ITEM_PARTS.Source

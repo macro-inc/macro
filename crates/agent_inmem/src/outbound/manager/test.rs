@@ -65,7 +65,8 @@ async fn a_failed_history_read_never_creates_an_empty_conversation() {
         Arc::new(RecoverableFrames(failed.clone())),
         Arc::new(crate::domain::mcp::NoMcpServers),
         Arc::new(crate::testing::TestModelAccess::paid()),
-    );
+    )
+    .with_session_funding(crate::testing::admitting_funding());
     let id = AgentSessionId::new();
     assert!(
         manager
@@ -180,6 +181,7 @@ fn manager(repo: &InMemoryAgentSessionRepo, engine: Arc<ScriptedEngine>) -> InMe
         Arc::new(crate::domain::mcp::NoMcpServers),
         Arc::new(crate::testing::TestModelAccess::paid()),
     )
+    .with_session_funding(crate::testing::admitting_funding())
 }
 
 fn facts(id: AgentSessionId) -> SessionFacts {
@@ -328,7 +330,10 @@ async fn a_prompt_runs_end_to_end_through_the_real_session_machine() {
             "streamed reply".to_owned(),
         )])),
     );
-    let manager = manager.with_admission(disabled_admission());
+    let manager = manager.with_session_funding(agent_api_keys::domain::SessionFunding::new(
+        Arc::new(agent_api_keys::domain::NoAgentKeys),
+        disabled_admission(),
+    ));
     let transport = manager
         .attach(facts(id), None)
         .await
@@ -472,7 +477,12 @@ async fn manager_admission_rejects_turns_without_wedging_the_session() {
     let engine = Arc::new(ScriptedEngine::new(vec![]));
     let denial = AiAdmissionError::Denied(DenyReason::AllowanceExhausted);
     let admission = Arc::new(TestAdmission::new(Err(denial)));
-    let manager = manager(&repo, engine.clone()).with_admission(admission.clone());
+    let manager = manager(&repo, engine.clone()).with_session_funding(
+        agent_api_keys::domain::SessionFunding::new(
+            Arc::new(agent_api_keys::domain::NoAgentKeys),
+            admission.clone(),
+        ),
+    );
     let transport = manager.attach(facts(id), None).await.unwrap();
     sessions
         .attach_session(id, RuntimeAttachment::solo(transport))
@@ -957,7 +967,8 @@ async fn teardown_releases_pooled_mcp_sessions_for_the_egress_token() {
         Arc::new(LogFrameSource::new(repo.clone())),
         mcp.clone(),
         Arc::new(crate::testing::TestModelAccess::paid()),
-    );
+    )
+    .with_session_funding(crate::testing::admitting_funding());
     let id = AgentSessionId::new();
     let _spawned = manager
         .attach(facts(id), Some("session-token".to_owned()))
@@ -986,7 +997,8 @@ async fn attaching_with_a_new_token_releases_the_replaced_one() {
         Arc::new(LogFrameSource::new(repo.clone())),
         mcp.clone(),
         Arc::new(crate::testing::TestModelAccess::paid()),
-    );
+    )
+    .with_session_funding(crate::testing::admitting_funding());
     let id = AgentSessionId::new();
     let _spawned = manager
         .attach(facts(id), Some("spawned".to_owned()))
@@ -1067,7 +1079,12 @@ async fn turn_features(
         "done".to_owned(),
     )]));
     let admission = Arc::new(TestAdmission::new(Ok(())));
-    let manager = manager(&repo, engine.clone()).with_admission(admission.clone());
+    let manager = manager(&repo, engine.clone()).with_session_funding(
+        agent_api_keys::domain::SessionFunding::new(
+            Arc::new(agent_api_keys::domain::NoAgentKeys),
+            admission.clone(),
+        ),
+    );
     // What the harness reads off the session row at attach.
     let facts = SessionFacts {
         billing: sessions.session_billing(id).await.unwrap(),
@@ -1148,6 +1165,8 @@ impl agent_session::domain::ports::SessionTurnObserver for TurnEnds {
     }
 
     fn runtime_closed(&self, _id: AgentSessionId) {}
+
+    fn runtime_credential(&self, _id: AgentSessionId, _stale: bool) {}
 }
 
 /// The harness's idle release closes the session's actor and tears down its
@@ -1704,7 +1723,8 @@ async fn failed_turn_rebuilds_identically(engine: Arc<dyn TurnEngine>) {
         Arc::new(LogFrameSource::new(repo.clone())),
         Arc::new(crate::domain::mcp::NoMcpServers),
         Arc::new(crate::testing::TestModelAccess::paid()),
-    );
+    )
+    .with_session_funding(crate::testing::admitting_funding());
     let transport = manager
         .attach(facts(id), None)
         .await
@@ -1844,7 +1864,8 @@ async fn a_view_presented_mid_turn_rebuilds_identically() {
         Arc::new(LogFrameSource::new(repo.clone())),
         Arc::new(crate::domain::mcp::NoMcpServers),
         Arc::new(crate::testing::TestModelAccess::paid()),
-    );
+    )
+    .with_session_funding(crate::testing::admitting_funding());
     let transport = manager
         .attach(facts(id), None)
         .await

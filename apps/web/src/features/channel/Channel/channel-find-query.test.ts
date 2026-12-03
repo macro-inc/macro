@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { readChannelFindQuery } from './channel-find-query';
+import {
+  type ChannelFindPeople,
+  channelFindPersonNames,
+  channelMembersTyped,
+  readChannelFindQuery,
+} from './channel-find-query';
 
 const VIEWER = 'macro|viewer@example.com';
 const read = (text: string) => readChannelFindQuery(text, VIEWER);
@@ -46,25 +51,29 @@ describe('readChannelFindQuery', () => {
     });
   });
 
-  it('matches nothing for an operator one channel can’t apply', () => {
+  it('reads an operator one channel can’t apply as words, as it draws it', () => {
     for (const text of [
       'status:completed budget',
       'status:missed',
       'tag:finance',
       'assignee:me budget',
-      'type:doc from:me',
       'in:#general budget',
+      '-from:me budget',
     ]) {
-      expect(read(text)).toEqual({ kind: 'nothing' });
+      expect(read(text)).toEqual({
+        kind: 'search',
+        words: text,
+        senderIds: [],
+      });
     }
+    expect(read('type:doc from:me')).toEqual({
+      kind: 'search',
+      words: 'type:doc',
+      senderIds: [VIEWER],
+    });
   });
 
-  it('leaves a bare name and Mail’s operators as words, as the Search view reads them', () => {
-    expect(read('from:ana budget')).toEqual({
-      kind: 'search',
-      words: 'from:ana budget',
-      senderIds: [],
-    });
+  it('leaves Mail’s operators as words, as the Search view reads them', () => {
     expect(read('subject:launch')).toEqual({
       kind: 'search',
       words: 'subject:launch',
@@ -79,5 +88,145 @@ describe('readChannelFindQuery', () => {
       words: 'budget',
       senderIds: [],
     });
+  });
+});
+
+describe('a sender named by name', () => {
+  const MEMBERS = [
+    { id: 'macro|Pine@example.com', name: 'Pine Martin' },
+    { id: 'macro|zed@example.com', name: 'Zed Pinecone' },
+    { id: VIEWER, name: 'Viewer' },
+  ];
+  const people = (
+    named: Record<string, string[]>,
+    members: readonly { id: string; name: string }[] = MEMBERS
+  ): ChannelFindPeople => ({
+    named: (name) => named[name],
+    members: () => members,
+  });
+  const PINE = {
+    pine: ['macro|pine@example.com', 'macro|pinero@example.com'],
+  };
+
+  it('keeps the messages of everyone the name names, members by any word of their name', () => {
+    expect(
+      readChannelFindQuery('from:pine budget', VIEWER, people(PINE))
+    ).toEqual({
+      kind: 'search',
+      words: 'budget',
+      senderIds: [
+        'macro|pine@example.com',
+        'macro|pinero@example.com',
+        'macro|zed@example.com',
+      ],
+    });
+    expect(
+      readChannelFindQuery('from:pine OR from:me', VIEWER, people(PINE))
+    ).toEqual({
+      kind: 'search',
+      words: '',
+      senderIds: [
+        'macro|pine@example.com',
+        'macro|pinero@example.com',
+        'macro|zed@example.com',
+        VIEWER,
+      ],
+    });
+  });
+
+  it('finds a member the directory’s answer stops before', () => {
+    expect(
+      readChannelFindQuery('from:zed', VIEWER, people({ zed: [] }))
+    ).toEqual({
+      kind: 'search',
+      words: '',
+      senderIds: ['macro|zed@example.com'],
+    });
+  });
+
+  it('waits for the name’s answer, not for the members', () => {
+    expect(readChannelFindQuery('from:pine', VIEWER, people({}))).toEqual({
+      kind: 'waiting',
+    });
+    expect(readChannelFindQuery('from:pine', VIEWER, people(PINE, []))).toEqual(
+      {
+        kind: 'search',
+        words: '',
+        senderIds: ['macro|pine@example.com', 'macro|pinero@example.com'],
+      }
+    );
+  });
+
+  it('matches nothing for a name that names no one', () => {
+    expect(
+      readChannelFindQuery('from:qux', VIEWER, people({ qux: [] }))
+    ).toEqual({ kind: 'nothing' });
+    expect(read('from:pine budget')).toEqual({ kind: 'nothing' });
+  });
+
+  it('finds nothing past five names, as the Search view', () => {
+    const six = 'from:a OR from:b OR from:c OR from:d OR from:e OR from:pine';
+    expect(readChannelFindQuery(six, VIEWER, people(PINE))).toEqual({
+      kind: 'nothing',
+    });
+  });
+
+  it('looks up only the names after from:', () => {
+    expect(channelFindPersonNames('from:Pine OR from:me launch')).toEqual([
+      'pine',
+    ]);
+    expect(channelFindPersonNames('assignee:pine launch')).toEqual([]);
+  });
+});
+
+describe('channelMembersTyped', () => {
+  const MEMBERS = [
+    { id: 'macro|ana@example.com', email: 'ana@example.com', name: 'Ana Lima' },
+    { id: 'macro|bo@example.com', email: 'bo@example.com', name: 'Bo Chen' },
+    { id: 'macro|lin@example.com', email: 'lin@example.com', name: '' },
+  ];
+  const emails = (typed: string, viewerId?: string) =>
+    channelMembersTyped(MEMBERS, typed, viewerId).map((person) => person.email);
+
+  it('offers the members whose name or address starts with what is typed', () => {
+    expect(emails('')).toEqual([
+      'ana@example.com',
+      'bo@example.com',
+      'lin@example.com',
+    ]);
+    expect(emails('lim')).toEqual(['ana@example.com']);
+    expect(emails('LIN')).toEqual(['lin@example.com']);
+    expect(emails('zed')).toEqual([]);
+  });
+
+  it('offers only addresses that start with an address being typed', () => {
+    expect(emails('ana@')).toEqual(['ana@example.com']);
+    expect(emails('lima@')).toEqual([]);
+    expect(emails('ana@ex')).toEqual(['ana@example.com']);
+  });
+
+  it('leaves out the viewer while me offers them, and offers them by name otherwise', () => {
+    expect(emails('', 'macro|BO@example.com')).toEqual([
+      'ana@example.com',
+      'lin@example.com',
+    ]);
+    expect(emails('b', 'macro|BO@example.com')).toEqual(['bo@example.com']);
+    expect(emails('chen', 'macro|BO@example.com')).toEqual(['bo@example.com']);
+    expect(emails('l', 'macro|BO@example.com')).toEqual([
+      'ana@example.com',
+      'lin@example.com',
+    ]);
+    const mia = {
+      id: 'macro|mia@example.com',
+      email: 'mia@example.com',
+      name: 'Mia Park',
+    };
+    const offered = (typed: string) =>
+      channelMembersTyped([...MEMBERS, mia], typed, mia.id).map(
+        (person) => person.email
+      );
+    expect(offered('m')).toEqual([]);
+    expect(offered('mi')).toEqual(['mia@example.com']);
+    expect(offered('park')).toEqual(['mia@example.com']);
   });
 });

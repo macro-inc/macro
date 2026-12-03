@@ -1,5 +1,5 @@
 import type { ChannelEntity } from '@entity';
-import { createRoot } from 'solid-js';
+import { createRoot, createSignal } from 'solid-js';
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('@core/context/quickAccess', () => ({
@@ -33,9 +33,12 @@ vi.mock('./tag-filter-state', () => ({
   createTagOptions: () => ({ options: () => [] }),
 }));
 
-const { createSearchOperatorValues, operatorChannels } = await import(
-  './search-operator-values'
-);
+const {
+  createSearchOperatorValues,
+  createSearchPeopleValues,
+  operatorChannels,
+  ownInboxAddresses,
+} = await import('./search-operator-values');
 
 describe('createSearchOperatorValues', () => {
   it('offers DMs by the names they show, beside channels', () => {
@@ -45,6 +48,69 @@ describe('createSearchOperatorValues', () => {
         { id: 'launch', name: 'Launch' },
         { id: 'ana', name: 'Ana Lima' },
       ]);
+      dispose();
+    });
+  });
+});
+
+describe('ownInboxAddresses', () => {
+  it('lists the inboxes the viewer owns, not those shared with them', () => {
+    const links = [
+      {
+        email_address: 'viewer@example.com',
+        macro_id: 'macro|viewer@example.com',
+      },
+      {
+        email_address: 'work@example.com',
+        macro_id: 'macro|Viewer@example.com',
+      },
+      {
+        email_address: 'shared@example.com',
+        macro_id: 'macro|sharer@example.com',
+      },
+    ];
+    expect(ownInboxAddresses(links, 'macro|viewer@example.com')).toEqual([
+      'viewer@example.com',
+      'work@example.com',
+    ]);
+    expect(ownInboxAddresses(links, undefined)).toEqual([]);
+  });
+});
+
+describe('createSearchPeopleValues', () => {
+  it('offers the people a field lists for what is typed, and nothing else', () => {
+    createRoot((dispose) => {
+      const [typed, setTyped] = createSignal<string | undefined>(undefined);
+      const listed = vi.fn((text: string) =>
+        text === 'ana'
+          ? [
+              {
+                id: 'macro|ana@example.com',
+                email: 'ana@example.com',
+                name: 'Ana Lima',
+              },
+            ]
+          : []
+      );
+      const values = createSearchPeopleValues(typed, listed);
+      expect(values().people, 'no person being typed').toEqual([]);
+      expect(listed).not.toHaveBeenCalled();
+      setTyped('ana');
+      expect(values()).toEqual({
+        people: [
+          {
+            id: 'macro|ana@example.com',
+            email: 'ana@example.com',
+            name: 'Ana Lima',
+          },
+        ],
+        tags: [],
+        inboxes: [],
+        ownInboxes: [],
+        channels: [],
+      });
+      setTyped('zed');
+      expect(values().people).toEqual([]);
       dispose();
     });
   });

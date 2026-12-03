@@ -23,6 +23,7 @@ import { getPermissions } from '@core/component/SharePermissions';
 import { toast } from '@core/component/Toast/Toast';
 import { itemToBlockName, resolveBlockAlias } from '@core/constant/allBlocks';
 import {
+  enableAgentTeammates,
   enablePasswords,
   enableWhatsappLinked,
   isFeatureEnabled,
@@ -932,6 +933,13 @@ function getSupportedHandler(
         if (agent) {
           const ready = meta.content.outcome.kind === 'ready';
           return async (lm: SplitManager, newSplit = false) => {
+            // With agent teammates off, the agent's DM status and its row in
+            // Members are hidden: open the computer like any other.
+            if (!isFeatureEnabled(enableAgentTeammates)) {
+              requestComputerSetup(computerId);
+              openRuntimesSettings(lm, { newSplit, sourceHandle, onApplied });
+              return;
+            }
             if (!ready) {
               openTeamMembersSettings(lm, {
                 newSplit,
@@ -979,24 +987,6 @@ export function openRuntimesSettings(
       id: 'settings',
       entryMetadata: {
         route: paneRoute({ id: 'settings', params: { tab: 'harness' } }),
-      },
-    },
-    options
-  );
-}
-
-/** Settings → Billing, where a declined card is updated. */
-export function openBillingSettings(
-  layoutManager: SplitManager,
-  options: OpenOptions
-) {
-  openContent(
-    layoutManager,
-    {
-      type: 'component',
-      id: 'settings',
-      entryMetadata: {
-        route: paneRoute({ id: 'settings', params: { tab: 'billing' } }),
       },
     },
     options

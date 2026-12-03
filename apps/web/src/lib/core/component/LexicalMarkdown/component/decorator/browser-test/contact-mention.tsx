@@ -3,6 +3,14 @@ import { Content } from '@app/features/channel/Message/Content';
 import { MessageProvider } from '@app/features/channel/Message/context';
 import { AnalyticsContextProvider } from '@app/lib/analytics/analytics-context';
 import { PosthogProvider } from '@app/lib/analytics/posthog';
+import { setGlobalSplitManager } from '@app/signal/splitLayout';
+import type {
+  OpenWithSplitOptions,
+  SplitContent,
+  SplitManager,
+} from '@components/app/split-layout/layoutManager';
+import { ToastRegion } from '@core/component/Toast/ToastRegion';
+import { UserContextProvider } from '@core/context/user';
 import type { MessageData } from '@core/messages/types';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { QueryClient, QueryClientProvider } from '@tanstack/solid-query';
@@ -24,13 +32,45 @@ const contact = (info: object) =>
 const MESSAGES = [
   {
     label: 'Person',
-    content: `Ask ${contact({ contactId: 'person', name: PERSON, emailOrDomain: PERSON, isCompany: false })} about the renewal`,
+    content: `Ask ${contact({ contactId: '01a239bd-1c42-7baf-8000-000000000001', name: PERSON, emailOrDomain: PERSON, isCompany: false })} about the renewal`,
   },
   {
     label: 'Company',
-    content: `Loop in ${contact({ contactId: 'company', name: 'Example', emailOrDomain: COMPANY, isCompany: true })} too`,
+    content: `Loop in ${contact({ contactId: '01a239bd-1c42-7baf-8000-000000000002', name: 'Example', emailOrDomain: COMPANY, isCompany: true })} too`,
+  },
+  {
+    label: 'Company without a domain',
+    content: `Call ${contact({ contactId: '01a239bd-1c42-7baf-8000-000000000003', name: 'Harbor Supply', emailOrDomain: '', isCompany: true })} today`,
+  },
+  {
+    // Written before contacts had CRM ids: the address stands in for one.
+    label: 'Person without a CRM id',
+    content: `Thank ${contact({ contactId: 'pat@example.com', name: 'Pat Lee', emailOrDomain: 'pat@example.com', isCompany: false })} for the intro`,
+  },
+  {
+    label: 'Company without a CRM id',
+    content: `Visit ${contact({ contactId: '@harbor.example', name: 'Harbor', emailOrDomain: '@harbor.example', isCompany: true })} next week`,
+  },
+  {
+    label: 'Person not in the CRM',
+    content: `Meet ${contact({ contactId: 'sam@example.com', name: 'Sam Ito', emailOrDomain: 'sam@example.com', isCompany: false })} first`,
+  },
+  {
+    label: 'Person whose lookup fails',
+    content: `Ask ${contact({ contactId: 'kai@example.com', name: 'Kai Moss', emailOrDomain: 'kai@example.com', isCompany: false })} later`,
   },
 ];
+
+// Only navigation is used by this isolated decorator fixture.
+setGlobalSplitManager({
+  openWithSplit(content: SplitContent, options?: OpenWithSplitOptions) {
+    document.getElementById('opened')!.textContent = JSON.stringify({
+      ...content,
+      preferNewSplit: !!options?.preferNewSplit,
+    });
+    return { status: 'unavailable' };
+  },
+} as SplitManager);
 
 function message(id: string, content: string): MessageData {
   return {
@@ -88,7 +128,11 @@ function Fixture() {
                   <SentMessage label={item.label} content={item.content} />
                 )}
               </For>
+              <output id="opened" aria-label="Opened split" />
             </main>
+            <UserContextProvider>
+              <ToastRegion />
+            </UserContextProvider>
           </StaticMarkdownContext>
         </QueryClientProvider>
       </PosthogProvider>

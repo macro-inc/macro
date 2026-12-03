@@ -9,6 +9,7 @@ import { requireNativeUpdate } from '@core/mobile/nativeUpdateRequired';
 import { hasLoginCookie } from '@core/util/cookies';
 import { fetchToken } from '@core/util/fetchWithToken';
 import { fireAndForget } from '@core/util/fireAndForget';
+import { contentHash } from '@core/util/hash';
 import { isTauri } from '@core/util/platform';
 import { reloadForSupersededCache } from '@core/util/reloadForNewerBuild';
 import { timeResponseBody } from '@core/util/responseBodyTiming';
@@ -26,7 +27,8 @@ import {
   createCacheSessionExchange,
   sessionSubscriptionExchange,
 } from '@graphql-cache/exchange/session-exchange';
-import { CacheNavigationError } from '@graphql-cache/host/navigation-error';
+import { CacheHostDisposedError } from '@graphql-cache/host/errors';
+import { isCacheNavigationCancellation } from '@graphql-cache/host/navigation-error';
 import { createRetirableCacheHost } from '@graphql-cache/host/retirable-host';
 import { NativeCacheUpgradeRequiredError } from '@graphql-cache/host/tauri-host';
 import type { CacheHost } from '@graphql-cache/host/types';
@@ -44,7 +46,6 @@ import {
   registerCacheHost,
 } from '@graphql-cache/lifecycle';
 import {
-  isAdmittedEnqueueUncertainError,
   isCacheOutageError,
   isCacheSupersededError,
   isOwnerLockUnavailableError,
@@ -63,7 +64,7 @@ import {
   fetchExchange,
   type Operation,
 } from '@urql/core';
-import { getOperationAST, parse } from 'graphql';
+import { getOperationAST, parse, print } from 'graphql';
 import {
   createClient as createGraphqlWsClient,
   type Client as GraphqlWsClient,
@@ -71,7 +72,7 @@ import {
 import { batch, createSignal, untrack } from 'solid-js';
 import { delegateChannelNotificationRefresh } from '../../queries/channel/notification-refresh';
 import { soupOptimisticResolvers } from '../../queries/optimistic-resolvers';
-import { resolveCrmExternalWriteTypes } from '../../queries/soup/graphql/external-write-scope';
+import { resolveSoupExternalWriteTypes } from '../../queries/soup/graphql/external-write-scope';
 import { forgetSoupNetworkAnswers } from '../../queries/soup/graphql/network-freshness';
 import {
   cacheResponseErrorCode,
@@ -96,6 +97,10 @@ import {
   createEmailMailboxEffectsExchange,
   emailMailboxEffectsExchange,
 } from './email-mailbox-effects-exchange';
+import {
+  createEmailRestoreDeletionExchange,
+  emailTrashRereadLeftToRestore,
+} from './email-restore-deletions';
 import type {
   ChannelListItemFieldsFragment,
   GroupSoupQuery,
@@ -105,9 +110,17 @@ import type {
   SoupItemPreviewFieldsFragment,
   SoupQuery,
 } from './graphql/generated/graphql';
+import {
+  SocketViewerDocument,
+  type SocketViewerQuery,
+} from './graphql/generated/graphql';
 import { isActivityUpdatesSubscription } from './graphql-activity-updates';
 import { shouldRetryGraphqlMutation } from './graphql-mutation-retry';
 import { notificationReceiptExchange } from './graphql-notification-receipt';
+import {
+  createGraphqlSoupSocketIdentityGate,
+  type SocketIdentityGate,
+} from './graphql-soup-socket-identity';
 import {
   type GraphqlTransportResponse,
   sendGraphqlTransportRequest,
@@ -117,10 +130,12 @@ import {
   createGraphqlSoupSubscriptionsLifecycle,
   createGraphqlSoupWebSocketLiveness,
   createGraphqlSoupWebSocketUrlResolver,
+  type GraphqlNotificationPatch,
   publishNotificationPatch,
   SOUP_GRAPHQL_WEBSOCKET_RETRY_ATTEMPTS,
   shouldRetryGraphqlSoupWebSocket,
   waitToRetryGraphqlSoupWebSocket,
+  wakeGraphqlSoupWebSocketRetries,
 } from './graphql-soup-websocket';
 import { mailCacheProfile } from './mail-cache-profile';
 import { createPresenceRequestCoalescer } from './presence-request-coalescer';
@@ -288,6 +303,63 @@ function notifyReconnected(): void {
   }
 }
 
+const SOCKET_VIEWER_QUERY = print(SocketViewerDocument);
+
+/** The account `client`'s socket is authenticated as, read over that socket. */
+function querySocketViewer(
+  client: GraphqlWsClient,
+  signal: AbortSignal
+): Promise<string | undefined> {
+  if (signal.aborted) return Promise.reject(signal.reason);
+  return new Promise((resolve, reject) => {
+    const unsubscribe = client.subscribe<SocketViewerQuery>(
+      { query: SOCKET_VIEWER_QUERY },
+      {
+        // Answered from the result frame, not the `complete` after it: the
+        // check's timeout could otherwise land between the two and release
+        // notifications from a socket that had just named another account.
+        // `user` is non-null in the schema, but a throw here reaches
+        // graphql-ws's message handler, which closes the socket for good
+        // (4400). An unexpected shape reads as no viewer instead.
+        next: (result) => resolve(result.data?.user?.id),
+        error: reject,
+        complete: () => resolve(undefined),
+      }
+    );
+    signal.addEventListener(
+      'abort',
+      () => {
+        unsubscribe();
+        reject(signal.reason);
+      },
+      { once: true }
+    );
+  });
+}
+
+/** Hands live notifications to their listeners once the gate lets them through. */
+function gatedNotificationPatches(
+  gate: SocketIdentityGate
+): (
+  patch: GraphqlNotificationPatch,
+  span: Pick<Span, 'error' | 'setAttr'>
+) => void {
+  return (patch, span) => {
+    span.setAttr(
+      'notification.identity_gate',
+      gate.deliver((release) =>
+        publishNotificationPatch(patch, release ?? span)
+      )
+    );
+  };
+}
+
+type GraphqlSoupWebSocket = {
+  client: GraphqlWsClient;
+  /** Holds live notifications until the socket's account is checked. */
+  notificationGate: SocketIdentityGate;
+};
+
 function createGraphqlSoupWebSocketClient(
   subscriptions: Pick<
     ReturnType<typeof createGraphqlSoupSubscriptionsLifecycle>,
@@ -295,7 +367,7 @@ function createGraphqlSoupWebSocketClient(
   >,
   onState: (state: MutationQueueEnvironment['websocket']) => void = () =>
     undefined
-): GraphqlWsClient {
+): GraphqlSoupWebSocket {
   let connections = 0;
   const resolveWebSocketUrl = createGraphqlSoupWebSocketUrlResolver({
     dssHost,
@@ -304,8 +376,26 @@ function createGraphqlSoupWebSocketClient(
     refreshCookieAuth: fetchToken,
   });
   const liveness = createGraphqlSoupWebSocketLiveness(() => client.terminate());
+  const notificationGate = createGraphqlSoupSocketIdentityGate({
+    signedInUserId: sessionAccountId,
+    queryViewer: (signal) => querySocketViewer(client, signal),
+    terminate: () => client.terminate(),
+    reportedAccount: sessionAccount,
+    replacing: sessionAccountReplacing,
+    hashAccount: (account) => contentHash(new TextEncoder().encode(account)),
+  });
   const client = createGraphqlWsClient({
-    url: resolveWebSocketUrl,
+    url: async () => {
+      // terminate() cannot stop an attempt still resolving its URL, and one
+      // resolved across a login as another account would authenticate as the
+      // previous one: resolve again with the new account's credentials. Not
+      // by failing the attempt, which would add to graphql-ws's backoff.
+      for (;;) {
+        const switches = sessionAccountSwitches;
+        const url = await resolveWebSocketUrl();
+        if (switches === sessionAccountSwitches) return url;
+      }
+    },
     connectionParams: () =>
       Telemetry.span('graphql.websocket.connection_params', async (span) => {
         const mail = await mailCacheProfile();
@@ -325,12 +415,14 @@ function createGraphqlSoupWebSocketClient(
       connecting: () => onState('connecting'),
       closed: () => {
         liveness.closed();
+        notificationGate.closed();
         onState('disconnected');
         subscriptions.socketClosed();
       },
       pong: liveness.pong,
       connected: (socket) => {
         liveness.connected(socket);
+        notificationGate.connected();
         onState('connected');
         subscriptions.socketConnected();
         connections += 1;
@@ -340,7 +432,26 @@ function createGraphqlSoupWebSocketClient(
     },
     shouldRetry: shouldRetryGraphqlSoupWebSocket,
   });
-  return client;
+  const websocket = { client, notificationGate };
+  liveWebsockets.add(websocket);
+  return websocket;
+}
+
+function disposeGraphqlSoupWebSocket(websocket: GraphqlSoupWebSocket): void {
+  if (!liveWebsockets.delete(websocket)) return;
+  websocket.notificationGate.dispose();
+  fireAndForget(websocket.client.dispose(), 'graphql-soup-client');
+}
+
+/**
+ * Closes this tab's Soup websockets and stops them reconnecting, leaving the
+ * clients and their cache in place. Signing out calls it before telling the
+ * server: a reconnect refreshes the session's cookies, and one landing after
+ * the sign-out would write the signed-out account's back.
+ */
+export function closeGraphqlSoupWebSockets(): void {
+  for (const websocket of [...liveWebsockets])
+    disposeGraphqlSoupWebSocket(websocket);
 }
 
 let uncachedRealtimeClient: Client | undefined;
@@ -359,9 +470,7 @@ function getUncachedRealtimeClient(): Client {
   const subscriptionsLifecycle = createGraphqlSoupSubscriptionsLifecycle({
     suspendOnPagehide: !isTauri(),
   });
-  const websocketClient = createGraphqlSoupWebSocketClient(
-    subscriptionsLifecycle
-  );
+  const websocket = createGraphqlSoupWebSocketClient(subscriptionsLifecycle);
   const client = createClient({
     url: `${dssHost}/items/soup/graphql`,
     preferGetMethod: false,
@@ -369,10 +478,12 @@ function getUncachedRealtimeClient(): Client {
       createCacheSessionExchange(lifetime.signal),
       captureTraceParentExchange,
       networkRevalidationExchange(),
-      notificationReceiptExchange(publishNotificationPatch),
+      notificationReceiptExchange(
+        gatedNotificationPatches(websocket.notificationGate)
+      ),
       channelMembershipReceiptExchange(),
       sessionSubscriptionExchange(
-        websocketClient,
+        websocket.client,
         stripGraphqlSoupClientDirectives
       ),
       emailMailboxEffectsExchange,
@@ -393,7 +504,7 @@ function getUncachedRealtimeClient(): Client {
   uncachedRealtimeCleanup = () => {
     subscriptionsLifecycle.dispose();
     lifetime.abort();
-    fireAndForget(websocketClient.dispose(), 'graphql-soup-client');
+    disposeGraphqlSoupWebSocket(websocket);
   };
   return client;
 }
@@ -520,6 +631,79 @@ export function graphqlSoupSessionActive(): boolean {
   return sessionActive() && hasLoginCookie();
 }
 
+// The signed-in account, which the websocket's identity check compares with
+// the account the socket is authenticated as. A plain value, not a signal: the
+// checks that wait for it can start inside an effect, and a reactive wait
+// would be disposed when that effect runs again.
+let sessionAccount: string | undefined;
+// Identity checks waiting for the app to read who signed in.
+const sessionAccountWaiters = new Set<(accountId: string) => void>();
+// A login is replacing the session: the account was taken away, not unread.
+let sessionAccountReplacing = false;
+// The last account the session reported, kept through a login's pending
+// window, so a login as another account is told apart from a cold start.
+let lastSessionAccount: string | undefined;
+// Counts logins as another account. A websocket URL resolved across one may
+// carry the previous account's token.
+let sessionAccountSwitches = 0;
+// This tab's live websockets, whose identity gates hear account changes.
+const liveWebsockets = new Set<GraphqlSoupWebSocket>();
+
+/**
+ * Records the signed-in account's Macro user id, once the app has read it.
+ * The websockets are keyed on it, like the connection gateway's: a login as
+ * another account, which can replace a session without a sign-out, closes
+ * them so they reopen with the new account's cookies. A new account under an
+ * open websocket also has that socket checked again, as does a socket
+ * checked before the account was known.
+ */
+export function setGraphqlSoupSessionAccount(
+  accountId: string | undefined
+): void {
+  // Set first: a check started here reads the new account at once.
+  if (accountId === undefined && sessionAccount !== undefined)
+    sessionAccountReplacing = true;
+  if (accountId !== undefined) sessionAccountReplacing = false;
+  sessionAccount = accountId;
+  if (accountId) {
+    for (const wake of [...sessionAccountWaiters]) wake(accountId);
+  }
+  const switched =
+    accountId !== undefined &&
+    lastSessionAccount !== undefined &&
+    accountId !== lastSessionAccount;
+  if (accountId !== undefined) lastSessionAccount = accountId;
+  if (switched) {
+    sessionAccountSwitches += 1;
+    wakeGraphqlSoupWebSocketRetries();
+  }
+  for (const websocket of liveWebsockets) {
+    // Before the gate hears of it, so it checks the reopened socket rather
+    // than the one being closed.
+    if (switched) websocket.client.terminate();
+    websocket.notificationGate.accountChanged(accountId);
+  }
+}
+
+/** The signed-in account, waiting for the app to read it if it hasn't yet. */
+function sessionAccountId(signal: AbortSignal): Promise<string> {
+  if (signal.aborted) return Promise.reject(signal.reason);
+  if (sessionAccount) return Promise.resolve(sessionAccount);
+  return new Promise((resolve, reject) => {
+    const stop = () => {
+      sessionAccountWaiters.delete(wake);
+      reject(signal.reason);
+    };
+    const wake = (accountId: string) => {
+      sessionAccountWaiters.delete(wake);
+      signal.removeEventListener('abort', stop);
+      resolve(accountId);
+    };
+    sessionAccountWaiters.add(wake);
+    signal.addEventListener('abort', stop, { once: true });
+  });
+}
+
 /**
  * Records whether this tab has a signed-in session. Ending one disposes the
  * cached and realtime clients, so their websocket and queue runner stop.
@@ -529,6 +713,9 @@ export function setGraphqlSoupSessionActive(active: boolean): void {
   if (!active) {
     // Flip first, or a reactive reader woken by the teardown rebuilds the client.
     setSessionActive(false);
+    sessionAccount = undefined;
+    lastSessionAccount = undefined;
+    sessionAccountReplacing = false;
     disposeSessionClients();
     return;
   }
@@ -754,14 +941,11 @@ export function getGraphqlSoupClient(): Client {
       operationKind?: Operation['kind']
     ) => {
       try {
-        // Navigation cancels outstanding work. Admitted enqueues retain their
-        // uncertainty code to prevent unsafe retries, but preserve navigation
-        // as their cause. Only that expected cancellation is quiet; uncertain
-        // transport failures and unexpected disposal must still report.
+        // Navigation cancels outstanding work. Only that expected
+        // cancellation is quiet; uncertain transport failures and unexpected
+        // disposal must still report.
         if (
-          error instanceof CacheNavigationError ||
-          (isAdmittedEnqueueUncertainError(error) &&
-            error.cause instanceof CacheNavigationError) ||
+          isCacheNavigationCancellation(error) ||
           isOwnerLockUnavailableError(error)
         )
           return;
@@ -791,7 +975,7 @@ export function getGraphqlSoupClient(): Client {
       }
     };
     let host: CacheHost | undefined;
-    let websocketClient: GraphqlWsClient | undefined;
+    let websocket: GraphqlSoupWebSocket | undefined;
     let unregisterHost: () => void = () => undefined;
     const subscriptionsLifecycle = createGraphqlSoupSubscriptionsLifecycle({
       suspendOnPagehide: !native,
@@ -800,13 +984,23 @@ export function getGraphqlSoupClient(): Client {
     const lifetime = new AbortController();
     /** Whether the host still served this page's client once they could start. */
     const startSubscriptions = async (target: CacheHost): Promise<boolean> => {
-      await initializeCrmCacheOwner();
-      if (
-        !cachedClient ||
-        cachedCacheHost !== target ||
-        isCacheHostGone(target)
-      )
-        return false;
+      const retired = () =>
+        !cachedClient || cachedCacheHost !== target || isCacheHostGone(target);
+      try {
+        await initializeCrmCacheOwner();
+      } catch (error) {
+        // Signing out, or a page leaving, retires the host while its owner
+        // read is pending, and that read rejects: nothing is left to start.
+        // The same rejection from a host that still serves is a failure.
+        if (
+          retired() &&
+          (error instanceof CacheHostDisposedError ||
+            isCacheNavigationCancellation(error))
+        )
+          return false;
+        throw error;
+      }
+      if (retired()) return false;
       subscriptionsLifecycle.replace(cachedClient, target);
       return !target.disabled;
     };
@@ -844,8 +1038,7 @@ export function getGraphqlSoupClient(): Client {
       // Retires the host: operations still running on this client, and any
       // caller that captured the host, fall back to the network from here.
       host?.dispose();
-      if (websocketClient)
-        fireAndForget(websocketClient.dispose(), 'graphql-soup-client');
+      if (websocket) disposeGraphqlSoupWebSocket(websocket);
     };
     /** The client, its socket and its queue stay: the host serves again. */
     const onUnavailable = (error: Error) => {
@@ -929,13 +1122,15 @@ export function getGraphqlSoupClient(): Client {
       host = createHost(true);
       let websocketState: MutationQueueEnvironment['websocket'] = 'none';
       let socketConnection: object | undefined;
-      const graphqlWsClient = createGraphqlSoupWebSocketClient(
+      const cachedWebsocket = createGraphqlSoupWebSocketClient(
         subscriptionsLifecycle,
         (state) => {
           websocketState = state;
           socketConnection = state === 'connected' ? {} : undefined;
         }
       );
+      // Assigned at once so cleanup reaches its gate whatever throws below.
+      websocket = cachedWebsocket;
       captureCachedSoupConnection = () => {
         const connection = socketConnection;
         const subscription = subscriptionsLifecycle.soupSubscription();
@@ -958,7 +1153,6 @@ export function getGraphqlSoupClient(): Client {
           subscriptionsLifecycle.soupSubscription() === subscription &&
           subscriptionsLifecycle.updatesLiveSince() === liveSince;
       };
-      websocketClient = graphqlWsClient;
       const mutationQueueTelemetry = createMutationQueueTelemetry({
         environment: () => ({
           authenticated: untrack(sessionActive),
@@ -1008,8 +1202,10 @@ export function getGraphqlSoupClient(): Client {
             mutationQueueTelemetry,
             // Undefined where the browser has no Web Locks.
             mutationQueueLocks: navigator.locks,
-            delegateRevalidation: delegateChannelNotificationRefresh,
-            externalWriteTypes: resolveCrmExternalWriteTypes,
+            delegateRevalidation: (client, query, trace, mutation) =>
+              emailTrashRereadLeftToRestore(mutation) ||
+              delegateChannelNotificationRefresh(client, query, trace),
+            externalWriteTypes: resolveSoupExternalWriteTypes,
             isUncachedSubscription: isActivityUpdatesSubscription,
             onUpdatesMissed: (refetch) => {
               refetchQueries = refetch;
@@ -1018,11 +1214,14 @@ export function getGraphqlSoupClient(): Client {
               };
             },
           }),
+          createEmailRestoreDeletionExchange(),
           ...(native ? [] : [channelListWitnessExchange]),
-          notificationReceiptExchange(publishNotificationPatch),
+          notificationReceiptExchange(
+            gatedNotificationPatches(cachedWebsocket.notificationGate)
+          ),
           channelMembershipReceiptExchange(),
           sessionSubscriptionExchange(
-            graphqlWsClient,
+            cachedWebsocket.client,
             stripGraphqlSoupClientDirectives
           ),
           createEmailMailboxEffectsExchange(host, refetchMissed),

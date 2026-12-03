@@ -242,6 +242,14 @@ echo "starting the runtime at $head" >&2
 MACRO_LAUNCH_TIMINGS="$launch_timings,exec:$(now)"
 export MACRO_AGENT_RUNTIME_REVISION=$head
 export MACRO_LAUNCH_TIMINGS
+# Bun's transpiled output of the runtime's code, built with the runtime:
+# the first start loads it instead of transpiling. Read-only, so a file it
+# lacks is transpiled on every start. Every runtime ships one.
+if [[ ! -d $runtime/transpiler-cache ]]; then
+  echo "the runtime at $runtime has no transpiler-cache" >&2
+  exit 78
+fi
+export BUN_RUNTIME_TRANSPILER_CACHE_PATH=$runtime/transpiler-cache
 preload="$runtime/node_modules/@macro-inc/muppet/host/maintenance.ts"
 if [[ -n ${runtime_bundles:-} && -f $preload ]]; then
   exec bun --preload "$preload" "$workspace/cli.ts" run

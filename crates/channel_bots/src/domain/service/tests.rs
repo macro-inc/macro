@@ -422,6 +422,42 @@ async fn a_design_discussion_names_its_page_layer_and_point() {
 }
 
 #[tokio::test]
+async fn a_video_discussion_names_its_moment_and_region() {
+    let prompt = prompt_on(ThreadAnchor::Video {
+        time_ms: 42_500,
+        region: Some(VideoRegion {
+            x: 0.1,
+            y: 0.2,
+            width: 0.3,
+            height: 0.4,
+        }),
+    })
+    .await;
+    let start = prompt
+        .find(&format!(
+            "<anchor type=\"video\">\n{VIDEO_ANCHOR_INSTRUCTION}\n{{"
+        ))
+        .unwrap();
+    let block = &prompt[start..start + prompt[start..].find("</anchor>").unwrap()];
+    for field in [
+        r#""timeMs":42500"#,
+        r#""x":0.1"#,
+        r#""y":0.2"#,
+        r#""width":0.3"#,
+        r#""height":0.4"#,
+    ] {
+        assert!(block.contains(field), "{field} in {block}");
+    }
+
+    let whole_frame = prompt_on(ThreadAnchor::Video {
+        time_ms: 0,
+        region: None,
+    })
+    .await;
+    assert!(whole_frame.contains(r#""region":null"#));
+}
+
+#[tokio::test]
 async fn revoked_parent_access_prevents_context_reads_and_agent_work() {
     for parent in [parent(), MessageParent::Call(Uuid::from_u128(1))] {
         let mut trigger = message(1, None, "@macro help");

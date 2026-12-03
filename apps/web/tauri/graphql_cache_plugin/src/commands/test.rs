@@ -606,3 +606,90 @@ fn background_writes_cross_both_older_pairings_unchanged() {
         assert_eq!(read["data"], serde_json::json!({"user": {"id": id}}));
     }
 }
+
+#[test]
+fn sync_lanes_answer_every_saved_lane_through_the_invoke_handler() {
+    use cache_core::store::SyncStorage;
+    use cache_core::sync::SyncLaneRow;
+
+    let mut storage = cache_turso::TursoStorage::open_in_memory("sync-lanes").unwrap();
+    let rows = [
+        (
+            "documents-rest",
+            r#"{"id":"documents-rest","resume":{"cursor":"c3"},"pages":3,"items":1500,"passStartedAt":"2026-11-02T11:00:00.000Z"}"#,
+        ),
+        (
+            "tasks",
+            r#"{"id":"tasks","pages":2,"items":40,"passStartedAt":"2026-11-02T11:00:00.000Z","completedAt":"2026-11-02T11:00:04.000Z","watermark":"2026-11-02T11:00:00.000Z"}"#,
+        ),
+        // Written by a build with another shape: the engine leaves it out.
+        ("email-older", r#"{"pages":"many"}"#),
+    ];
+    pollster::block_on(async {
+        for (id, state) in rows {
+            let row = SyncLaneRow {
+                id: id.to_owned(),
+                state: state.to_owned(),
+            };
+            storage.save_sync_lane(row, Vec::new()).await.unwrap();
+        }
+    });
+    let handle = crate::engine::EngineHandle::new(storage, None);
+    let app = tauri::test::mock_builder()
+        .manage(crate::CacheState::with_cache(crate::InitializedCache {
+            scope: "sync-lanes".into(),
+            handle,
+        }))
+        .invoke_handler(tauri::generate_handler![super::graphql_cache_sync_lanes])
+        .build(tauri::test::mock_context(tauri::test::noop_assets()))
+        .unwrap();
+    let webview = tauri::WebviewWindowBuilder::new(&app, "main", Default::default())
+        .build()
+        .unwrap();
+    let lanes = tauri::test::get_ipc_response(
+        &webview,
+        tauri::webview::InvokeRequest {
+            cmd: "graphql_cache_sync_lanes".into(),
+            callback: tauri::ipc::CallbackFn(0),
+            error: tauri::ipc::CallbackFn(1),
+            url: if cfg!(any(windows, target_os = "android")) {
+                "http://tauri.localhost"
+            } else {
+                "tauri://localhost"
+            }
+            .parse()
+            .unwrap(),
+            body: tauri::ipc::InvokeBody::Json(serde_json::json!({})),
+            headers: Default::default(),
+            invoke_key: tauri::test::INVOKE_KEY.into(),
+        },
+    )
+    .expect("the read answers")
+    .deserialize::<serde_json::Value>()
+    .unwrap();
+
+    // The shape `SyncLaneState` has in `sync-protocol.ts`.
+    assert_eq!(
+        lanes,
+        serde_json::json!([
+            {
+                "id": "documents-rest",
+                "resume": {"cursor": "c3"},
+                "pages": 3,
+                "items": 1500,
+                "passStartedAt": "2026-11-02T11:00:00.000Z",
+                "completedAt": null,
+                "watermark": null,
+            },
+            {
+                "id": "tasks",
+                "resume": null,
+                "pages": 2,
+                "items": 40,
+                "passStartedAt": "2026-11-02T11:00:00.000Z",
+                "completedAt": "2026-11-02T11:00:04.000Z",
+                "watermark": "2026-11-02T11:00:00.000Z",
+            },
+        ])
+    );
+}

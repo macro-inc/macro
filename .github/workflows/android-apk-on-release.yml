@@ -143,7 +143,7 @@ jobs:
     needs:
       - build
     name: Attach the APK to the release
-    runs-on: namespace-profile-linux-tiny-no-cache
+    runs-on: namespace-profile-linux-tiny-no-cache;job.priority=10
     permissions:
       contents: write
     env:

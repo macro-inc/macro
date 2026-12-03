@@ -4,9 +4,10 @@
  * spanned in the agent's process, so a script can't get around either.
  */
 import { expect, test } from 'bun:test';
-import { passthrough, type Trace } from '../../../agent/claude.ts';
-import { bridgeClient, bridgeHandler } from '../bridge.ts';
+import { passthrough, type Trace } from '../../../agent/trace.ts';
+import { bridgeClient, bridgeHandler, saveClient } from '../bridge.ts';
 import { onPage, type Seen, type Step, step } from '../browse.ts';
+import { unmarked } from '../busy.ts';
 import type { BrowserPorts } from '../context.ts';
 import type { Driver } from '../driver.ts';
 import { click } from '../index.ts';
@@ -53,6 +54,7 @@ const scriptNeeds = (send: ReturnType<typeof bridgeClient>) => {
       snapshots: '/state/run/browser/snapshots',
       screenDriver: '/home/agent/state/screen-driver',
       solverLease: '/state/run/browser/solver-lease.json',
+      busy: undefined,
     },
     step: (action) =>
       send(action, '00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01'),
@@ -62,11 +64,15 @@ const scriptNeeds = (send: ReturnType<typeof bridgeClient>) => {
     withTab: async () => {
       throw new Error('a step never uses withTab');
     },
+    save: async () => {
+      throw new Error('a step never saves');
+    },
     driving: {
       driver: async () => ({ kind: 'agent' }),
       acquire: async () => true,
       release: async () => undefined,
     },
+    busy: unmarked,
   };
   return {
     browser,
@@ -123,6 +129,7 @@ const pagePorts = (
         cancel: () => undefined,
       }),
       trace: passthrough,
+      hold: unmarked.hold,
     },
     attached,
     closed: () => closed,
@@ -261,4 +268,48 @@ test('once the owner takes over, withPage fails even if its run finishes while t
         })
     )
   ).rejects.toThrow('your owner is driving your screen');
+});
+
+test('saveToVault stores what the agent process read, and the script gets only the item', async () => {
+  const token = `${'xoxb-'}1234567890-abcdefghijklmnopqrstuvwx`;
+  const stored: { value: string; field: string }[] = [];
+  const handler = bridgeHandler(
+    async () => {
+      throw new Error('no steps here');
+    },
+    // The agent's side: reads the field by ref, and stores it.
+    async (input) => {
+      stored.push({ value: token, field: input.field });
+      return {
+        item: {
+          teamId: 't',
+          itemId: 'i',
+          name: 'Slack bot token',
+          kind: 'api',
+          version: 1,
+          credentialUse: { hosts: ['slack.com'], scheme: 'bearer' },
+        },
+        version: 1,
+      };
+    }
+  );
+  const save = saveClient({
+    relay: async () => ({ url: 'http://127.0.0.1:4100', token: 'capability' }),
+    keyHeader,
+    send: handler,
+  });
+
+  const saved = await save({
+    ref: 'e214',
+    item: {
+      name: 'Slack bot token',
+      kind: 'api',
+      use: { hosts: ['slack.com'], scheme: 'bearer' },
+    },
+    field: 'secret',
+  });
+
+  expect(stored).toEqual([{ value: token, field: 'secret' }]);
+  expect(saved.item.itemId).toBe('i');
+  expect(JSON.stringify(saved)).not.toContain(token);
 });

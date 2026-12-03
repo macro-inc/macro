@@ -8,6 +8,7 @@ vi.mock('@core/constant/featureFlags', async (importOriginal) => ({
   isCalendarSearchUiEnabled: () => flags.calendarSearch,
 }));
 
+import { SYSTEM_PROPERTY_IDS } from '@property/constants';
 import { PROPERTY_OPTION_IDS } from '../../property/identifiers';
 import { buildDocumentTypeQuery } from '../filters/configs/document-type-query';
 import {
@@ -319,6 +320,67 @@ describe('searchOperatorFilters', () => {
   });
 });
 
+describe('a minus before a person operator', () => {
+  const lookup: SearchOperatorLookup = {
+    ...LOOKUP,
+    people: (name) =>
+      ({ pine: ['macro|pine@example.com'], zed: [] })[name] ?? undefined,
+  };
+  const compileWith = (query: string) =>
+    searchOperatorFilters(
+      readSearchOperators(splitSearchTerms(query), true),
+      lookup
+    );
+
+  it('lists what anyone else made or is assigned', () => {
+    const docs = compileWith('-author:me type:doc');
+    expect(docs.matchesNothing).toBe(false);
+    expect(docs.state.task.createdBy).toEqual([]);
+    const docsQuery = searchOperatorQuery(docs);
+    expect(docsQuery.include?.documentOwnerId).toBeUndefined();
+    expect(docsQuery.exclude?.documentOwnerId).toEqual([
+      'macro|me@example.com',
+    ]);
+
+    const tasks = searchOperatorQuery(
+      compileWith('-assignee:me OR -assignee:pine type:task')
+    );
+    expect(tasks.include?.properties).toBeUndefined();
+    expect(tasks.exclude?.properties).toEqual(
+      ['macro|me@example.com', 'macro|pine@example.com'].map((value) => ({
+        propertyId: SYSTEM_PROPERTY_IDS.ASSIGNEES,
+        type: 'entity',
+        value,
+      }))
+    );
+  });
+
+  it('leaves out the senders and speakers it names', () => {
+    const query = searchOperatorQuery(compileWith('-from:pine type:channel'));
+    expect(query.include?.channelSenderId).toBeUndefined();
+    expect(query.exclude?.channelSenderId).toEqual(['macro|pine@example.com']);
+    expect(query.exclude?.callSpeakerId).toEqual(['macro|pine@example.com']);
+  });
+
+  it('keeps the people required it does not leave out, and nothing once none are left', () => {
+    const either = compileWith('author:me OR author:pine -author:me type:doc');
+    expect(either.matchesNothing).toBe(false);
+    expect(either.state.task.createdBy).toEqual(['macro|pine@example.com']);
+    expect(compileWith('author:me -author:me type:doc').matchesNothing).toBe(
+      true
+    );
+  });
+
+  it('waits for a name still being answered, and leaves out nothing for one naming nobody', () => {
+    expect(compileWith('-author:slow type:doc').namesPending).toBe(true);
+    const nobody = compileWith('-author:zed type:doc');
+    expect(nobody.matchesNothing).toBe(false);
+    expect(
+      searchOperatorQuery(nobody).exclude?.documentOwnerId
+    ).toBeUndefined();
+  });
+});
+
 describe('in: without a #', () => {
   it('keeps the feed to the kinds left once it leaves the labelled mail out', () => {
     const filters = compile('type:email OR type:channel in:Launch');
@@ -503,6 +565,53 @@ describe('names still loading', () => {
     expect(searchServiceText(searchQueryParts('in:travel'), loading())).toBe(
       'in:travel'
     );
+  });
+});
+
+describe('people by name', () => {
+  const lookup: SearchOperatorLookup = {
+    ...LOOKUP,
+    people: (name) =>
+      ({
+        pine: ['macro|pine@example.com', 'macro|pinero@example.com'],
+        zed: [],
+      })[name] ?? undefined,
+  };
+  const compileWith = (query: string) =>
+    searchOperatorFilters(
+      readSearchOperators(splitSearchTerms(query), true),
+      lookup
+    );
+
+  it('reaches any of the people a name names, beside me', () => {
+    expect(
+      compileWith('assignee:me OR assignee:pine').state.task.assignees
+    ).toEqual([
+      'macro|me@example.com',
+      'macro|pine@example.com',
+      'macro|pinero@example.com',
+    ]);
+  });
+
+  it('matches nothing past five names, as the service refuses them', () => {
+    const six = compileWith(
+      'assignee:pine OR assignee:zed OR assignee:a OR assignee:b OR assignee:c OR assignee:d'
+    );
+    expect(six.matchesNothing).toBe(true);
+    expect(six.namesPending).toBe(false);
+    const five = compileWith(
+      'assignee:pine OR assignee:zed OR assignee:a OR assignee:b OR assignee:c'
+    );
+    expect(five.matchesNothing).toBe(false);
+  });
+
+  it('waits for a name still being answered, and matches nothing for one naming nobody', () => {
+    const waiting = compileWith('assignee:slow');
+    expect(waiting.namesPending).toBe(true);
+    expect(waiting.matchesNothing).toBe(false);
+    const nobody = compileWith('author:zed');
+    expect(nobody.namesPending).toBe(false);
+    expect(nobody.matchesNothing).toBe(true);
   });
 });
 

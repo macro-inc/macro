@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE call_recording_parts\n               SET stopped_at = GREATEST(started_at, $2)\n             WHERE call_id = $1 AND stopped_at IS NULL\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "d497da3dcc042ece41e4255928045816052e964871430a09cd370f8624c7cf55"
+}

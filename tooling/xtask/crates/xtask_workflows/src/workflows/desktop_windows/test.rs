@@ -37,3 +37,43 @@ fn only_the_smoke_build_opens_devtools() {
         .expect("release workflow should serialize");
     assert!(!release.contains("DEVTOOLS_PORT: "), "{release}");
 }
+
+#[test]
+fn launch_checks_notifications_under_the_apps_identifier() {
+    let config: serde_json::Value = serde_json::from_str(include_str!(
+        "../../../../../../../apps/web/tauri/src-tauri/tauri.conf.json"
+    ))
+    .expect("tauri.conf.json should parse");
+    assert_eq!(config["identifier"], APP_ID);
+    assert!(smoke_yaml().contains(&format!("APP_ID: {APP_ID}")));
+}
+
+#[test]
+fn launch_checks_the_toast_activator_the_installer_sets() {
+    let hooks =
+        include_str!("../../../../../../../apps/web/tauri/src-tauri/windows/installer-hooks.nsh");
+    assert!(
+        hooks.contains(&format!(
+            "!define MACRO_TOAST_ACTIVATOR_CLSID \"{TOAST_ACTIVATOR_CLSID}\""
+        )),
+        "{hooks}"
+    );
+    assert!(smoke_yaml().contains(TOAST_ACTIVATOR_CLSID));
+}
+
+/// The bundler downloads NSIS on a fresh runner, so a dropped download retries
+/// the bundle alone instead of failing the release.
+#[test]
+fn release_retries_bundling_without_rebuilding() {
+    let release = crate::workflows::build_desktop_on_tag::build_desktop_on_tag()
+        .to_string()
+        .expect("release workflow should serialize");
+    let build = release
+        .find("cargo tauri build --verbose --no-bundle")
+        .expect("builds without bundling");
+    let bundle = release
+        .find("cargo tauri bundle --verbose --bundles nsis")
+        .expect("bundles the installer");
+    assert!(build < bundle, "{release}");
+    assert!(release.contains("for attempt in"), "{release}");
+}

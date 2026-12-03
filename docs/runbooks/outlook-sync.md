@@ -59,7 +59,11 @@ Messages backed off after their own failures don't count. Every other folder
 claim of a sync loop takes the longest-due importing folder first, so a walk
 reads its next page soon after its import has room however late the polls
 run; the other claims take the longest-due folder of either kind, where
-importing folders and polls compete by how long they have been due. Enumerate spans name the claim in
+importing folders and polls compete by how long they have been due. An
+import-first claim whose importing folders all come back paced goes on to the
+longest-due folder instead of giving up the turn, which would leave the polls
+only the other half of the turns while every import is queued.
+Enumerate spans name the claim in
 `@outlook.claim` (`import_first`, `longest_due`, `live_pass`). A new import's Inbox
 round is due first and its Sent round next, so their pages are read before
 the other folders', which Graph lists alphabetically (Archive, Deleted Items).
@@ -68,6 +72,14 @@ longest-due import round has waited for a claim, normally a few seconds: a
 long wait means the import-first claims are not reaching it. With
 the live pass on, the folder's new mail does not wait for its walk
 ([New mail during an import](#new-mail-during-an-import)).
+
+Messages are read new mail first, then the messages of any import that
+started in the last 15 minutes, then every other import's in the order they
+were queued. A mailbox whose import already has two messages being read is
+passed over until one finishes, as Microsoft's request gate would refuse a
+third. Reconcile spans name the line in `@outlook.claim` (`live`,
+`new_import`, `import`): a new inbox's first messages read as `new_import`
+within a minute of its import starting.
 
 A message whose own reads keep failing stops retrying: after 3 refusals Graph
 won't change (`permanent`, such as an undecodable response, or `forbidden`, a

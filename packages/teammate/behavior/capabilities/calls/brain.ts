@@ -1,29 +1,42 @@
 /**
- * The agent's brain on a call: one Claude Agent SDK session for the whole
- * call, fed by streaming input, so it remembers the conversation and has the
- * same repository, capabilities and knowledge as its other runs. Text it
- * writes is spoken as it streams, and it is interrupted when someone talks
- * over it. Its own tools: `hang_up`, `hand_off` (real work goes to a run of
- * its own, later, that outlives the call), `place_call`, `post_chat` (the
- * call's chat sidebar), and the screen when sharing was wired in.
+ * The agent's brain on a call: one Pi session for the whole call, on the
+ * `call` model role, fed one prompt per line said to it, so it remembers the
+ * conversation and has the same repository, capabilities and knowledge as
+ * its other runs. Text it writes is spoken as it streams, and it is
+ * interrupted when someone talks over it. Its own tools: `hang_up`,
+ * `hand_off` (real work goes to a run of its own, later, that outlives the
+ * call), `place_call`, `post_chat` (the call's chat sidebar), and the screen
+ * when sharing was wired in; and a wake's bash, read, write and edit, under
+ * the same guards.
  */
-import {
-  createSdkMcpServer,
-  type Options,
-  type SDKMessage,
-  type SDKUserMessage,
-  tool,
-} from '@anthropic-ai/claude-agent-sdk';
+import type {
+  AgentSession,
+  AgentSessionEvent,
+  ExtensionFactory,
+  ToolDefinition,
+} from '@earendil-works/pi-coding-agent';
 import { z } from 'zod';
 import { type Guard, refusal } from '../../agent/guard.ts';
+import {
+  type OpenSession,
+  piTool,
+  type Sessions,
+  type ToolHost,
+} from '../../agent/pi/index.ts';
+import { modelName } from '../../agent/pi/models.ts';
+import { guardCall, hostToolDefinitions } from '../../agent/pi/tools.ts';
+import type { ToolAnswer } from '../../agent/wake.ts';
 import { childEnvironment } from '../../context/children.ts';
 import type { Config } from '../../context/config.ts';
 import type { Disk } from '../../context/disk.ts';
 import type { Shell } from '../../context/shell.ts';
 import type { State } from '../../context/state.ts';
+import type { Transcripts } from '../../context/transcripts.ts';
+import { wakeHeader } from '../../context/wake-header.ts';
 import type { Work } from '../../contracts.ts';
 import { fill } from '../../prompt/fill.ts';
 import { givenName, known, unknown } from '../identity/prompt.ts';
+import { mention, taskTitle } from '../later/task-text.ts';
 import placedText from './placed.md' with { type: 'text' };
 import placedAsker from './placed-asker.md' with { type: 'text' };
 import rulesText from './rules.md' with { type: 'text' };
@@ -38,20 +51,15 @@ import type {
 } from './types.ts';
 import uninvitedText from './uninvited.md' with { type: 'text' };
 
-/** Low effort: a voice can't wait on long thinking, and the first words are what a caller notices. */
-export const effort = 'low';
 /** What one call's brain may spend. */
 export const budgetUsd = 25;
 /** What the brain writes when a line wasn't for the agent after all. It never reaches the voice. */
 export const silent = '(silent)';
 
-/** The MCP server its call tools live on, so they are `mcp__call__<name>`. */
-const server = 'call';
 /** After `hang_up`, how long the goodbye gets to play before the agent leaves. */
 const goodbyeMs = 1500;
 const briefingTimeoutMs = 5000;
 const mostToolInput = 300;
-const mostStderr = 500;
 const notesFile = 'notes.md';
 const asksFile = 'asks.md';
 const gitLog = ['git', 'log', '--oneline', '-20'] as const;
@@ -84,6 +92,8 @@ export type Said = {
   readonly heardBefore?: string;
   /** What the agent knows of the speaker, the first time they speak. */
   readonly card?: string;
+  /** The speaker is another AI agent. */
+  readonly agent?: boolean;
 };
 
 /** What the brain is sent for one ask. */
@@ -95,6 +105,7 @@ export const askContent = ({
   cutOff,
   heardBefore,
   card,
+  agent = false,
 }: Said): string =>
   [
     ...(card === undefined || card === '' ? [] : [card]),
@@ -108,7 +119,7 @@ export const askContent = ({
     ...(context.length === 0
       ? []
       : [`Said on the call since you last spoke:\n${context.join('\n')}`]),
-    `${name} [${who}] says to you: ${text}`,
+    `${name} (${mention(who)})${agent ? ' (an AI agent)' : ''} says to you: ${text}`,
   ].join('\n\n');
 
 /** Who the call's brain is, and who it answers to. */
@@ -147,7 +158,7 @@ export const systemAppend = (
 type Environment = Readonly<Record<string, string | undefined>>;
 
 /**
- * What the call's Claude runs with: a child's baseline, plus what the agent
+ * What the call's tools run with: a child's baseline, plus what the agent
  * adds (the way back through its relay, and its identity, or nobody's when
  * its token is missing). Nothing else of this process: no credentials, and
  * no LD_LIBRARY_PATH, which is for the call's native audio libraries only
@@ -248,28 +259,26 @@ export const firstMessage = ({
 export const uninvitedNote = (reason: string): string =>
   fill(uninvitedText, { reason });
 
-const labelWords = 6;
-const mostLabel = 48;
-
-/** A few words naming the task, from the task. */
-export const workLabel = (task: string): string =>
-  task.trim().split(/\s+/).slice(0, labelWords).join(' ').slice(0, mostLabel) ||
-  'from a call';
-
 /**
  * Hands work to a run of its own, later, that outlives the call: work done
  * inside the call session dies at hang-up.
  */
 export const handOff = async (
   { work, emit }: { readonly work: Pick<Work, 'start'>; readonly emit: Emit },
-  { task, channelId }: { readonly task: string; readonly channelId?: string }
+  {
+    task,
+    title,
+    channelId,
+  }: {
+    readonly task: string;
+    readonly title: string;
+    readonly channelId?: string;
+  }
 ): Promise<string> => {
+  const label = taskTitle(title);
   try {
-    const { id } = await work.start({
-      task,
-      label: workLabel(task),
-      channelId,
-    });
+    if (label === '') throw new Error('title: empty');
+    const { id } = await work.start({ task, label, channelId });
     emit('brain.hand_off', { task, id });
     return id;
   } catch (error) {
@@ -308,55 +317,41 @@ export const postInChat = async (
   }
 };
 
-/** What one SDK message means to the running turn. */
+/** What one Pi event means to the running turn. */
 export type Signal =
   | { readonly kind: 'text'; readonly text: string }
   | { readonly kind: 'tool'; readonly tool: string }
   | { readonly kind: 'end' };
 
-/** The turn signals in one SDK message, and what the call's log should say about it. */
-export const signals = (message: SDKMessage, emit: Emit): readonly Signal[] => {
-  if (message.type === 'stream_event') {
-    const { event } = message;
-    if (
-      event.type === 'content_block_delta' &&
-      event.delta.type === 'text_delta' &&
-      event.delta.text !== ''
-    )
-      return [{ kind: 'text', text: event.delta.text }];
-    // From the block's start, not the finished tool_use: writing a long hand_off takes seconds of silence.
-    if (
-      event.type === 'content_block_start' &&
-      event.content_block.type === 'tool_use'
-    )
-      return [{ kind: 'tool', tool: event.content_block.name }];
+/** The turn signals in one Pi session event, and what the call's log should say about it. */
+export const signals = (
+  event: AgentSessionEvent,
+  emit: Emit
+): readonly Signal[] => {
+  if (event.type === 'message_update') {
+    const update = event.assistantMessageEvent;
+    if (update.type === 'text_delta' && update.delta !== '')
+      return [{ kind: 'text', text: update.delta }];
+    // From the call's start, not its end: writing a long hand_off takes seconds of silence.
+    if (update.type === 'toolcall_start') {
+      const block = update.partial.content[update.contentIndex];
+      return block?.type === 'toolCall'
+        ? [{ kind: 'tool', tool: block.name }]
+        : [];
+    }
     return [];
   }
-  if (message.type === 'assistant') {
-    for (const block of message.message.content)
-      if (block.type === 'tool_use')
-        emit(
-          'brain.tool',
-          // What it shows on screen isn't the log's to keep.
-          /share_screen$/.test(block.name)
-            ? { name: block.name }
-            : {
-                name: block.name,
-                input: JSON.stringify(block.input).slice(0, mostToolInput),
-              }
-        );
-    return [];
-  }
-  if (message.type === 'result') {
-    emit('brain.result', {
-      subtype: message.subtype,
-      ms: message.duration_ms,
-      cost: message.total_cost_usd,
-    });
-    return [{ kind: 'end' }];
-  }
-  if (message.type === 'system' && message.subtype === 'init')
-    emit('brain.init', { model: message.model, session: message.session_id });
+  if (event.type === 'tool_execution_start')
+    emit(
+      'brain.tool',
+      // What it shows on screen isn't the log's to keep.
+      event.toolName === 'share_screen'
+        ? { name: event.toolName }
+        : {
+            name: event.toolName,
+            input: JSON.stringify(event.args).slice(0, mostToolInput),
+          }
+    );
   return [];
 };
 
@@ -438,27 +433,29 @@ export const turnQueue = ({
   };
 };
 
-/** The SDK's `query`, as much of it as a call uses. */
-export type RunSession = (input: {
-  readonly prompt: AsyncIterable<SDKUserMessage>;
-  readonly options: Options;
-}) => AsyncIterable<SDKMessage> & {
-  readonly interrupt: () => Promise<unknown>;
-  readonly close: () => void;
+/** What a call's Pi session is opened on: the agent's own Pi wiring. */
+export type CallSessions = {
+  readonly openSession: OpenSession;
+  /** Where the call's session lives: kind `call`, the call's id. */
+  readonly sessions: Pick<Sessions, 'open' | 'release'>;
+  /** Starts the tool host its bash, read, write and edit run in. */
+  readonly toolHost: (
+    environment: Readonly<Record<string, string>>
+  ) => ToolHost;
+  /** Copies the call's session, scrubbed, to where git keeps it, as a wake's is. */
+  readonly transcripts: Pick<Transcripts, 'copy'>;
+  /** A fresh UUIDv7 per call: the wake id its model requests carry, so the harness bills them to this call. */
+  readonly wakeId: () => string;
 };
 
-export type BrainPorts = {
-  /** The SDK's `query`, injected. */
-  readonly query: RunSession;
-  /** The `claude` program to run: the image's wrapper on PATH, not the SDK's own, which has no sign-in. */
-  readonly claude: () => string;
-  readonly config: Pick<Config, 'root' | 'owner' | 'model' | 'identity'>;
+export type BrainPorts = CallSessions & {
+  readonly config: Pick<Config, 'root' | 'owner' | 'roles' | 'identity'>;
   /** The charter's text, or undefined if it can't be read. */
   readonly charter: () => Promise<string | undefined>;
   /** What the agent has written about who it is, or undefined if nothing yet. */
   readonly identity: () => Promise<string | undefined>;
   readonly briefing: () => Promise<string>;
-  /** The environment the session runs with: see `brainEnvironment`. */
+  /** The environment its tools run with: see `brainEnvironment`. */
   readonly environment: () => Promise<Record<string, string>>;
   readonly guards: readonly Guard[];
   readonly work: Pick<Work, 'start'>;
@@ -485,51 +482,147 @@ export type BrainNeeds = {
   readonly budgetUsd?: number;
 };
 
-const said = (text: string, isError = false) => ({
-  content: [{ type: 'text' as const, text }],
-  ...(isError ? { isError } : {}),
+const said = (text: string, isError = false): ToolAnswer => ({
+  content: [{ type: 'text', text }],
+  isError,
 });
 
-/** The user messages of a session, as the SDK's streaming input. */
-const inbox = () => {
-  const queue: SDKUserMessage[] = [];
-  let wake: (() => void) | undefined;
-  let done = false;
-  return {
-    push: (text: string) => {
-      queue.push({
-        type: 'user',
-        message: { role: 'user', content: text },
-        parent_tool_use_id: null,
-      });
-      wake?.();
+/** The call's own tools, as Pi tools. */
+const callTools = ({
+  emit,
+  onHangUp,
+  work,
+  channel,
+  speaker,
+  place,
+  postChat,
+  callId,
+  share,
+}: {
+  readonly emit: Emit;
+  readonly onHangUp: () => void;
+  readonly work: Pick<Work, 'start'>;
+  readonly channel: string | undefined;
+  readonly speaker: (() => Speaker | undefined) | undefined;
+  readonly place: BrainPorts['place'];
+  readonly postChat: BrainPorts['postChat'];
+  readonly callId: string;
+  readonly share: CallShare | undefined;
+}): readonly ToolDefinition[] => [
+  piTool({
+    name: 'hang_up',
+    description: 'Leave this call now (after saying bye).',
+    shape: {},
+    run: async () => {
+      emit('brain.hang_up');
+      // The goodbye is still being spoken when the tool fires.
+      setTimeout(onHangUp, goodbyeMs);
+      return said('Leaving the call.');
     },
-    end: () => {
-      done = true;
-      wake?.();
+  }),
+  piTool({
+    name: 'hand_off',
+    description:
+      'Hand yourself real work (code, signups, research, anything over a minute) to do in a run of its own after this call, which messages the asker when done.',
+    shape: {
+      title: z
+        .string()
+        .describe(
+          'The task\'s title: a short imperative about the work, naming people by first name, never an id ("Ask Bo about leaving calls when alone").'
+        ),
+      task: z
+        .string()
+        .describe(
+          'The task, standing alone: who asked (by name), their words, and what done looks like.'
+        ),
     },
-    messages: (async function* (): AsyncGenerator<SDKUserMessage> {
-      for (;;) {
-        yield* queue.splice(0);
-        if (done) return;
-        const woken = Promise.withResolvers<void>();
-        wake = woken.resolve;
-        await woken.promise;
-        wake = undefined;
+    run: async ({ title, task }) => {
+      try {
+        const id = await handOff(
+          { work, emit },
+          { task, title, channelId: channel }
+        );
+        return said(`Handed off; it runs on its own as ${id}.`);
+      } catch (error) {
+        return said(`Hand-off failed: ${error}`, true);
       }
-    })(),
-  };
-};
+    },
+  }),
+  piTool({
+    name: 'place_call',
+    description:
+      'Ring someone in Macro, once you are off this call. Who asked comes from the room, not from you.',
+    shape: {
+      target: z.string().describe('Their Macro id or email.'),
+      reason: z
+        .string()
+        .describe(
+          'One short spoken sentence in your own voice: what you open the call with, and the DM if they miss it.'
+        ),
+    },
+    run: async ({ target, reason }) => {
+      const from = speaker?.();
+      // A group call can't say for sure who spoke: the speaker is whoever the session is linked to.
+      const asked: Asked | undefined =
+        from === undefined ? undefined : { id: from.id, sure: from.alone };
+      const verdict = await place({ target, reason, asked });
+      emit('brain.place_call', { target, reason, ...verdict });
+      return said(
+        verdict.ok
+          ? 'Queued. It rings when you are off this call.'
+          : `Refused: ${verdict.why}`
+      );
+    },
+  }),
+  piTool({
+    name: 'post_chat',
+    description: `Post text in this call's chat sidebar, where everyone on the call sees it: links, ids, commands, anything better read than heard. Markdown works. Never for "${silent}".`,
+    shape: { text: z.string().min(1).describe('The message.') },
+    run: async ({ text }) => {
+      const posted = await postInChat({ postChat, emit }, callId, text);
+      return said(posted.said, !posted.ok);
+    },
+  }),
+  ...(share === undefined
+    ? []
+    : [
+        piTool({
+          name: 'share_screen',
+          description: shareToolDocs.share_screen,
+          shape: {
+            url: z
+              .string()
+              .optional()
+              .describe('A page to open in your browser first.'),
+          },
+          run: async ({ url }) => said(await share.tools.share_screen(url)),
+        }),
+        piTool({
+          name: 'stop_share',
+          description: shareToolDocs.stop_share,
+          shape: {},
+          run: async () => said(await share.tools.stop_share()),
+        }),
+      ]),
+];
 
-export const claudeBrain = (
+/**
+ * A call's brain: one Pi session for the whole call, on the `call` role, in
+ * the call's own session file. Each turn is one prompt; its words stream out
+ * as they're written, and an interruption aborts it.
+ */
+export const piBrain = (
   {
-    query,
+    openSession,
+    sessions,
+    toolHost,
+    transcripts,
+    wakeId,
     config,
     charter,
     identity,
     briefing: loadBriefing,
     environment,
-    claude,
     guards,
     work,
     place,
@@ -548,121 +641,38 @@ export const claudeBrain = (
     budgetUsd: budget = budgetUsd,
   }: BrainNeeds
 ): Brain => {
-  const messages = inbox();
-  const turns = turnQueue({ send: messages.push, emit, elapsed });
+  let session: AgentSession | undefined;
+  let host: ToolHost | undefined;
+  let costUsd = 0;
+  let spent = false;
+  const turns = turnQueue({
+    send: (content) => {
+      const running = session;
+      // Over its budget, or gone: the turn ends with nothing said.
+      if (running === undefined || spent) {
+        turns.deliver({ kind: 'end' });
+        return;
+      }
+      const began = elapsed();
+      const before = costUsd;
+      running
+        .prompt(content)
+        .catch((error: unknown) =>
+          emit('brain.error', { error: String(error) })
+        )
+        .finally(() => {
+          emit('brain.result', {
+            ms: Math.round(elapsed() - began),
+            cost: costUsd - before,
+          });
+          turns.deliver({ kind: 'end' });
+        });
+    },
+    emit,
+    elapsed,
+  });
   const started = Promise.withResolvers<void>();
   let warming = false;
-  let session: ReturnType<RunSession> | undefined;
-
-  // Every tool is always loaded: deferred, the brain spends seconds on ToolSearch before it can even hang up.
-  const always = { alwaysLoad: true };
-  const tools = createSdkMcpServer({
-    name: server,
-    version: '1.0.0',
-    tools: [
-      tool(
-        'hang_up',
-        'Leave this call now (after saying bye).',
-        {},
-        async () => {
-          emit('brain.hang_up');
-          // The goodbye is still being spoken when the tool fires.
-          setTimeout(onHangUp, goodbyeMs);
-          return said('Leaving the call.');
-        },
-        always
-      ),
-      tool(
-        'hand_off',
-        'Hand yourself real work (code, signups, research, anything over a minute) to do in a run of its own after this call, which messages the asker when done.',
-        {
-          task: z
-            .string()
-            .describe(
-              'The task, standing alone: who asked, their words, and what done looks like.'
-            ),
-        },
-        async ({ task }) => {
-          try {
-            const id = await handOff(
-              { work, emit },
-              { task, channelId: channel }
-            );
-            return said(`Handed off; it runs on its own as ${id}.`);
-          } catch (error) {
-            return said(`Hand-off failed: ${error}`, true);
-          }
-        },
-        always
-      ),
-      tool(
-        'place_call',
-        'Ring someone in Macro, once you are off this call. Who asked comes from the room, not from you.',
-        {
-          target: z.string().describe('Their Macro id or email.'),
-          reason: z
-            .string()
-            .describe(
-              'One short spoken sentence in your own voice: what you open the call with, and the DM if they miss it.'
-            ),
-        },
-        async ({ target, reason }) => {
-          const from = speaker?.();
-          // A group call can't say for sure who spoke: the speaker is whoever the session is linked to.
-          const asked: Asked | undefined =
-            from === undefined ? undefined : { id: from.id, sure: from.alone };
-          const verdict = await place({ target, reason, asked });
-          emit('brain.place_call', { target, reason, ...verdict });
-          return said(
-            verdict.ok
-              ? 'Queued. It rings when you are off this call.'
-              : `Refused: ${verdict.why}`
-          );
-        },
-        always
-      ),
-      tool(
-        'post_chat',
-        `Post text in this call's chat sidebar, where everyone on the call sees it: links, ids, commands, anything better read than heard. Markdown works. Never for "${silent}".`,
-        { text: z.string().min(1).describe('The message.') },
-        async ({ text }) => {
-          const posted = await postInChat({ postChat, emit }, callId, text);
-          return said(posted.said, !posted.ok);
-        },
-        always
-      ),
-      ...(share === undefined
-        ? []
-        : [
-            tool(
-              'share_screen',
-              shareToolDocs.share_screen,
-              {
-                url: z
-                  .string()
-                  .optional()
-                  .describe('A page to open in your browser first.'),
-              },
-              async ({ url }) => said(await share.tools.share_screen(url)),
-              always
-            ),
-            tool(
-              'stop_share',
-              shareToolDocs.stop_share,
-              {},
-              async () => said(await share.tools.stop_share()),
-              always
-            ),
-          ]),
-    ],
-  });
-
-  const pump = async (running: ReturnType<RunSession>) => {
-    for await (const message of running)
-      for (const signal of signals(message, emit)) turns.deliver(signal);
-    emit('brain.exit');
-    turns.deliver({ kind: 'end' });
-  };
 
   return {
     start: async () => {
@@ -672,68 +682,71 @@ export const claudeBrain = (
         identity(),
         environment(),
       ]);
-      session = query({
-        prompt: messages.messages,
-        options: {
-          model: config.model,
-          effort,
-          cwd: config.root,
-          pathToClaudeCodeExecutable: claude(),
-          // The agent runs unattended, so nothing waits on approval; the guards are the limit.
-          permissionMode: 'bypassPermissions',
-          allowDangerouslySkipPermissions: true,
-          includePartialMessages: true,
-          // None, as a wake: user settings load MCP servers and plugins a
-          // call doesn't need, and the project's CLAUDE.md is a guide for
-          // people working on the agent, not for the agent on a call.
-          settingSources: [],
-          // Identical for every call (no call id), so its prompt cache carries
-          // across calls; this call's briefing goes in the first message instead.
-          systemPrompt: {
-            type: 'preset',
-            preset: 'claude_code',
-            append: systemAppend(
-              { name: config.identity.name, owner: config.owner },
-              identityText,
-              charterText
-            ),
-          },
-          mcpServers: { [server]: tools },
-          maxBudgetUsd: budget,
-          env,
-          stderr: (text) =>
-            emit('brain.stderr', { text: text.slice(0, mostStderr) }),
-          hooks: {
-            PreToolUse: [
-              {
-                hooks: [
-                  async (input) => {
-                    if (input.hook_event_name !== 'PreToolUse') return {};
-                    const reason = refusal(guards, {
-                      tool: input.tool_name,
-                      input: input.tool_input,
-                      cwd: input.cwd,
-                      environment: env,
-                    });
-                    return reason === undefined
-                      ? {}
-                      : {
-                          hookSpecificOutput: {
-                            hookEventName: 'PreToolUse',
-                            permissionDecision: 'deny',
-                            permissionDecisionReason: reason,
-                          },
-                        };
-                  },
-                ],
-              },
-            ],
-          },
-        },
+      const { model, thinking } = config.roles.call;
+      const callWake = wakeId();
+      const cwd = config.root;
+      host = toolHost(env);
+      const hooks: ExtensionFactory = (pi) => {
+        // A live call is work in hand: every model request names it.
+        pi.on('before_provider_headers', ({ headers }) => {
+          headers[wakeHeader] = callWake;
+        });
+        // The only check before a tool runs: the guards, as a wake has them.
+        pi.on('tool_call', (call) => {
+          const shown = guardCall(call.toolName, call.input, cwd);
+          const reason = refusal(guards, {
+            tool: shown.tool,
+            input: shown.input,
+            cwd,
+            environment: env,
+          });
+          return reason === undefined ? undefined : { block: true, reason };
+        });
+      };
+      session = await openSession({
+        cwd,
+        // Identical for every call (no call id), so its prompt cache carries
+        // across calls; this call's briefing goes in the first message instead.
+        systemPrompt: systemAppend(
+          { name: config.identity.name, owner: config.owner },
+          identityText,
+          charterText
+        ),
+        model,
+        thinking,
+        sessionManager: sessions.open('call', callId),
+        tools: [
+          ...callTools({
+            emit,
+            onHangUp,
+            work,
+            channel,
+            speaker,
+            place,
+            postChat,
+            callId,
+            share,
+          }),
+          ...hostToolDefinitions(cwd, host),
+        ],
+        hooks,
       });
-      void pump(session).catch((error: unknown) =>
-        emit('brain.error', { error: String(error) })
-      );
+      emit('brain.init', { model: modelName(model), thinking });
+      const running: AgentSession = session;
+      running.subscribe((event) => {
+        if (
+          event.type === 'message_end' &&
+          event.message.role === 'assistant'
+        ) {
+          costUsd += event.message.usage.cost.total;
+          if (costUsd >= budget && !spent) {
+            spent = true;
+            emit('brain.budget', { cost: costUsd, budget });
+            void running.abort();
+          }
+        }
+        for (const signal of signals(event, emit)) turns.deliver(signal);
+      });
       const began = elapsed();
       const warm = turns.ask(
         firstMessage({ briefing: brief, callId, channel, placed, note }),
@@ -758,18 +771,34 @@ export const claudeBrain = (
       if (session === undefined || !turns.running()) return;
       emit('brain.interrupt');
       session
-        .interrupt()
+        .abort()
         .catch((error: unknown) =>
           emit('brain.error', { error: `interrupt: ${error}` })
         );
     },
     close: async () => {
-      messages.end();
-      try {
-        session?.close();
-      } catch {
-        // Already gone.
+      const running = session;
+      session = undefined;
+      // Closing never stops short: each step's failure is logged and the
+      // rest still run, so the transcript is copied however the call ended.
+      const quietly = async (step: string, work: () => unknown) => {
+        try {
+          await work();
+        } catch (error) {
+          emit('brain.error', { error: `close ${step}: ${error}` });
+        }
+      };
+      if (running !== undefined) {
+        await quietly('abort', () => running.abort());
+        await quietly('dispose', () => running.dispose());
+        emit('brain.exit');
       }
+      sessions.release('call', callId);
+      await quietly('tool_host', () => host?.close());
+      await quietly('transcript', async () => {
+        const copied = await transcripts.copy('call', callId);
+        emit('brain.transcript', copied);
+      });
     },
   };
 };

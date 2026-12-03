@@ -1,6 +1,6 @@
 # How the agent is built
 
-The agent is Claude, woken by events, built on the muppet library
+The agent is a model on Pi, woken by events, built on the muppet library
 (`@macro-inc/muppet`). What it does is this package, `@macro-inc/teammate`;
 both are in its repository's `node_modules`. Its charter is
 `behavior/prompt/charter.ts` around the owner's `AGENT.md`; this file is how
@@ -19,14 +19,16 @@ This package:
 
 ```
 index.ts                       builds the real context, the agent and the behavior
+.migrations/<NN>/              brain migrations this release carries, read from here (docs/design/brain-migrations.md); checked by capabilities/migrations/test
 cli.ts                         run the agent, or call any function from a shell (the repository's bin/agent)
 behavior/
   index.ts                     the whole behavior, composed from the areas
   context/                     the one place IO happens: disk, clock, shell, credentials, Macro, the relay
-  agent/                       the agent as Claude Code (Agent SDK), its limits per event, its guards
+  agent/                       Pi, model roles, limits per event, and guards
   events/sources/<area>.ts     where events come from
   events/handlers/<area>.ts    what happens when one fires
   prompt/                      the charter (`charter.ts`, `charter/*.md`) and `fill`
+  redaction/                   secrets masked out of what the agent sees and records
   capabilities/<area>/         what the agent can do, its prompts (`*.md`), and all of the area's logic
 ```
 
@@ -36,9 +38,9 @@ An agent's repository (rendered from `packages/starter-agent`):
 cli.ts, bin/agent              this package's cli.ts
 agent.json                     who it is in Macro, who owns it, the name it commits under
 AGENT.md                       the owner's standing instructions, part of the charter
-config/                        data it reads: screen.json (tuned by the agent), persona.json (from the invite)
+config/                        screen, persona, skill settings, and model role overrides
 capabilities/<name>/index.ts   its own capabilities, exporting `capability`, in its catalog beside these
-secrets.enc.json, .sops.yaml   a self-hosted agent's credentials (SOPS, age); hosted ones come from enrollment
+MIGRATIONS.md, .migrations/    brain migrations it answered: .migrations/<NN>/{MIGRATION.md,main.ts}, the record, written by applyMigration or declineMigration
 state/
   memory/<owner>/              committed: what the agent knows, and its durable records
   private/<owner>/             committed: people, their messages, screenshots
@@ -46,9 +48,80 @@ state/
   log/<owner>/                 never committed: logs and recordings (telemetry keeps the record)
 ```
 
+## Model roles
+
+`behavior/agent/roles.json` ships with the runtime. Pi uses `brain` for
+wakes, `quick` for short side questions, and `vision` for image reasoning.
+The adapter selects `deep` for a job session after two failed runs. The job
+lane integration supplies that session in production. The wake span records
+the role, model, and thinking level. `decide` is fixed to the platform's Jev
+decision endpoint. Voice calls use their own Pi session on the `call` role.
+
+Side calls made for a wake send its ID to the model gateway so the spending
+cap can recognize work that already started. This includes capability scripts
+and appraisals after a reply. Standalone call-watcher judgments start new work
+and send no wake ID.
+
+A teammate can replace whole role entries in `config/models.json`.
+Each entry has a provider-qualified `model` and a `thinking` level. The
+runtime reads and validates the file at startup, rejecting unknown roles
+or keys. The legacy `agent.json` keys `model` and `thinking` are ignored
+with one startup warning until existing repositories apply migration 01.
+Any other `agent.json` key the runtime doesn't know is ignored too, never a
+reason not to start, since the harness's template can be newer than the
+image's runtime: it is reported as `teammate.settings.unknown_keys`, as
+`settings.unknown_keys` on `agent.start`, and in the heartbeat's
+"Your settings" section.
+The eval can use the same overrides without changing a teammate's
+repository. `bin/agent eval --role-maps arms.json --arms pi,candidate`
+compares the shipped roles with the `candidate` overrides in the JSON
+file. The file maps arm names to objects in the same format as
+`config/models.json`. Fixtures run independent wakes on `brain` by default.
+Use `--wake-role quick`, `vision`, or `deep` to run the same fixtures with
+that role's model and thinking level. The judge uses a separate model.
+
 `chat` is the worked example of an area. Read these before writing another:
 `behavior/capabilities/chat/*`, `behavior/events/sources/chat.ts`,
 `behavior/events/handlers/chat.ts`, `behavior/index.ts`, `behavior/context/*`.
+
+## Testing
+
+`testing/` is the kit capability tests are written with (fake context, ports,
+scenarios); `TESTING.md` is the guide. Land refuses a new capability with no
+test beside it and records every check in `state/jobs/tests/<day>.jsonl`.
+
+## Traces
+
+Every process of the agent's exports OTLP to the endpoint the computer names
+(on dev, the analytics proxy, which forwards everything to Datadog us5),
+as service `macro-agent`, with no sampling. Each span carries `computer_id`
+(the harness's name for it) and `macro.agent.id` (a hash, never the
+account's email). A wake is one trace, joined across processes by
+traceparent: `agent.wake` (`agent.wake_id`) → `execute_tool
+RunCapabilityScript` → `agent.capability_script` (the agent's process:
+`agent.wake_id`, `agent.script_outcome`) → `agent.capability_script.exec`
+(the script's process: `agent.script_interrupted` when its time limit,
+or an error nothing caught, ended it) → `browser.request` → `browser.step`
+(the agent's process again: `browser.step`, `browser.host`,
+`computer.outcome`, `browser.tab_index`/`tab_count`,
+`browser.tabs_opened`/`tabs_closed`/`dialogs`/`downloads`,
+`browser.target_id` on a `page` step), and `browser.with_page` (the
+script's, `browser.target_id`). CAPTCHA spans (`captcha.*`) carry
+`captcha.run_id` and `captcha.outcome`. A command's process flushes its
+spans before it exits, however it ends; a script past its time limit is
+asked to stop (SIGTERM to its process group, through bwrap) and killed
+only `stopGraceMs` later, so it can.
+
+In Datadog an OTLP span's name is its `resource_name`; `operation_name` is
+its kind (`Internal`), so `operation_name:browser.step` finds nothing. To
+read a wake's browser steps: `service:macro-agent @agent.wake_id:<wake id>`,
+open the trace. Or by computer: `service:macro-agent
+resource_name:browser.step @computer_id:<computer uuid>`, and by CAPTCHA
+run: `resource_name:captcha.solve_captcha @captcha.run_id:<run id>`.
+On dev every teammate span is kept by a retention filter
+(`infra/stacks/monitoring/monitors/teammate-traces.ts`); elsewhere one
+older than Datadog's 15-minute live window is there only if sampling kept
+its trace.
 
 ## An area
 
@@ -107,7 +180,7 @@ internals:
 
 - **Hooks.** `sources.hooks.preWake` adds to a wake's system prompt: an
   area exports a `Section` (who the agent is, the tasks it has handed
-  itself, people cards, secrets decided), and `behavior/index.ts` lists them
+  itself, the tasks running now, people cards, secrets decided), and `behavior/index.ts` lists them
   once in `sectionsInOrder` (`events/handlers/prompt.ts`), so they always
   come in that order; `postReply` and `failed` (one hook, told apart by `kind`) react
   after. A hook handler reads `wake.event.name` and parses
@@ -170,6 +243,11 @@ keep the same rules as this package's code.
   environment (`behavior/context/children.ts`), never this process's. Only
   the agent's own process can read one; in a script's process `get` refuses.
   A hosted agent's credentials are its enrollment's and can't be `set`.
+- **What the agent sees or records is masked** (`behavior/redaction`:
+  known token shapes and long random strings): browser snapshots, script
+  results, other tools' output (not a file's content, which may be written
+  back), `log.event` entries and span attributes. It is best effort, not a
+  reason to print a secret.
 - **State by bucket.** Choose the bucket by what the data is; anything about
   a person or from a person is `private`. One writer per file. Whole-file
   writes go through `disk.write` (atomic).

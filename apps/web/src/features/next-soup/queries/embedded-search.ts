@@ -1,6 +1,7 @@
 import type { EntityData } from '@entity';
 import { queryReadyGate } from '@queries/gate';
 import { useSoupItemsQuery } from '@queries/soup/items';
+import { searchWantsAWord } from '@queries/soup/search-refusal';
 import type { SoupInitialInput } from '@service-storage/graphql/generated/graphql';
 import type { Accessor } from 'solid-js';
 import { createMemo } from 'solid-js';
@@ -33,8 +34,12 @@ import {
 import { createSearchResultFilter } from '../filters/search-results';
 import { buildSoupSearchRequest } from './search-request';
 
-/** The base query every search starts from, before its operators. */
-const ALL = queryStateFrom(compileSearchQuery(searchFiltersSchema.parse({})));
+/**
+ * The base query every search starts from, before its operators. Read at each
+ * request: the Search preset follows flags that may load later.
+ */
+export const searchBase = () =>
+  queryStateFrom(compileSearchQuery(searchFiltersSchema.parse({})));
 
 /**
  * What embedded search browses while it has no word for the search service:
@@ -43,18 +48,18 @@ const ALL = queryStateFrom(compileSearchQuery(searchFiltersSchema.parse({})));
 export function embeddedSearchBrowseInput(
   operators: SearchOperatorFilters | undefined
 ): SoupInitialInput {
-  const all = compileGraphqlFilterTrees(ALL);
+  // As the Search view's feed does, the operators' query joins the base before
+  // compiling: a compiled base shuts every type it names no id for (calendar
+  // events), and joined after compiling, no operator could open them again.
+  const base = searchBase();
   const trees = operators
     ? bothGraphqlFilterTrees(
-        bothGraphqlFilterTrees(
-          all,
-          compileGraphqlFilterTrees(
-            queryStateFrom(searchOperatorQuery(operators))
-          )
+        compileGraphqlFilterTrees(
+          withSearchOperatorQuery(base, searchOperatorQuery(operators))
         ),
         searchOperatorTagFilterTrees(operators)
       )
-    : all;
+    : compileGraphqlFilterTrees(base);
   return soupInputFromTrees(trees, {
     limit: 25,
     sort: { method: 'UPDATED_AT' },
@@ -90,8 +95,8 @@ export function createEmbeddedSearchSource(options: {
   );
   const serviceText = () =>
     searchServiceText(parts(), options.operatorLookup());
-  // The feed can't tell messages or calls by sender, so a sender alone, with
-  // no word for the service, waits for one.
+  // The feed can't tell messages or calls by sender, so a sender the service
+  // isn't asked about (its operators conflict) waits for a word.
   const needsKeywords = () =>
     !serviceText().trim() &&
     parts().read.groups.some((group) => group.name === 'from');
@@ -102,9 +107,9 @@ export function createEmbeddedSearchSource(options: {
   // as filters by id, which it joins with the operators it reads.
   const requestQuery = () => {
     const bound = parts().bound;
-    if (bound.groups.length === 0) return ALL;
+    if (bound.groups.length === 0) return searchBase();
     return withSearchOperatorQuery(
-      ALL,
+      searchBase(),
       searchOperatorQuery(
         searchOperatorFilters(bound, options.operatorLookup())
       )
@@ -120,9 +125,10 @@ export function createEmbeddedSearchSource(options: {
   const matchesIn = (
     kinds: readonly Parameters<typeof createSearchResultFilter>[0][] = []
   ) => {
-    const searchable = createSearchResultFilter('all', ALL);
+    const base = searchBase();
+    const searchable = createSearchResultFilter('all', base);
     const inOperatorTypes = kinds.map((kind) =>
-      createSearchResultFilter(kind, ALL)
+      createSearchResultFilter(kind, base)
     );
     const leftOut = parts().leftOutWords;
     return (entity: EntityData) =>
@@ -160,8 +166,11 @@ export function createEmbeddedSearchSource(options: {
       keepPreviousData: false,
     })
   );
+  // A service that wants a word for the operators (one from before a sender
+  // could list alone) reads as waiting for one, not as a failed search.
+  const wantsAWord = () => searchWantsAWord(search.searchQuery.error);
   return {
-    needsKeywords,
+    needsKeywords: () => needsKeywords() || wantsAWord(),
     items: () =>
       !enabled()
         ? []
@@ -178,7 +187,7 @@ export function createEmbeddedSearchSource(options: {
         ? browse.isPending || browse.isFetching || namesPending()
         : search.isLoading()),
     error: () =>
-      !enabled()
+      !enabled() || wantsAWord()
         ? undefined
         : browsing()
           ? browse.error?.message

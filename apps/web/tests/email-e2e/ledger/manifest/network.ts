@@ -163,6 +163,11 @@ export const GRAPHQL: readonly Operation[] = [
   { id: 'ItemPreviews', kind: 'query', scope: 'shared' },
   { id: 'MailAccounts', kind: 'query', scope: 'email' },
   { id: 'MarkEmailThreadSeen', kind: 'mutation', scope: 'email' },
+  {
+    id: 'MarkEmailThreadSeenWithMessages',
+    kind: 'mutation',
+    scope: 'email',
+  },
   { id: 'MarkEmailThreadUnread', kind: 'mutation', scope: 'email' },
   {
     id: 'MarkNotificationInboxNotificationDone',

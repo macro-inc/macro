@@ -199,6 +199,19 @@ other sender together. Only `local-telemetry`'s run events reach Loki. The
 (`nixos/grafana-provisioning/local-dashboard.nix`, not the shared report spec)
 shows sampled traces by machine.
 
+### Logs linked to traces
+
+A Rust service's JSON log line carries Datadog's half of its trace ID
+(`dd.trace_id`, which can't find the trace in Tempo) and the W3C IDs
+(`otel.trace_id`, `otel.span_id`, from `macro_entrypoint`). ECS's FireLens
+parses the line, so those arrive as the record's attributes; CloudWatch,
+through Firehose, and any other sender that passes the whole line send it as
+the body. `nixos/ingest.alloy` (`log_traces`) sets the record's trace and span
+from either, for a record with neither ID of its own, and Grafana's Loki links
+the line to its trace. The link finds the trace only when the service also
+sends its spans to Grafana (dev, see "Dev dual export", and each production
+service once its copy is turned on) and the sampler kept that trace.
+
 ### What ingest removes
 
 Before storage, `nixos/ingest.alloy` removes what people and models wrote from
@@ -895,7 +908,7 @@ windows in sync by hand. Forecasts, anomalies, Database Monitoring, APM and log
 rules are Datadog-only.
 
 `nixos/grafana-provisioning/email-focus.nix` holds the Email Focus rollout's go/stop checks over the
-worker's `Macro/EmailFocus` metrics. Each becomes a warning and a critical rule
+worker's `Macro/EmailFocus` metrics and MSK's lag for its consumer group. Each becomes a warning and a critical rule
 in the `Email Focus` group and a panel on the `Email Focus rollout` dashboard
 (`/d/email-focus-rollout`), linked the same way as the prod alerts. They never
 page and have no Datadog copies. See `docs/runbooks/email-focus.md`.
@@ -957,7 +970,7 @@ server; see [MCP servers](../../../docs/development/mcp-servers.md#goalert).
 - A nightly timer dumps the database to `s3://<logs bucket>/goalert/`, one object
   per weekday. The dump goes to a file first, so a failed dump never replaces a
   good backup.
-- GoAlert's escalation steps post to `services/bots/goalert-bot`, a Cloudflare
+- GoAlert's escalation steps post to `services/bots_service/goalert-bot`, a Cloudflare
   Worker that posts each alert to Macro Alerts and threads acknowledgements,
   closes and reminders under it. GoAlert's webhook allow-list
   (`goalert.nix`) permits its URL; the secret path segment lives only in the

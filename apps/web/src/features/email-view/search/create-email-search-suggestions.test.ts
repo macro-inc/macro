@@ -723,6 +723,34 @@ it('leaves out after in: the labels that read as a view, which label: still offe
   });
 });
 
+it('leaves out after in: a label named like a folder search can’t reach', () => {
+  createRoot((dispose) => {
+    const [search, setSearch] = createSignal('');
+    const suggestions = createEmailSearchSuggestions({
+      userId: () => 'user-a',
+      search,
+      setSearch,
+      hasResults: () => true,
+      openedThread: () => undefined,
+      isResult: () => true,
+      scopeAvailable: () => true,
+      people: () => [],
+      labels: () => [
+        { name: 'Spam', kind: 'label' as const },
+        { name: 'Spam reports', kind: 'label' as const },
+      ],
+    });
+    suggestions.setFocused(true);
+
+    // `in:Spam` would read as the Spam folder, which search doesn't reach.
+    setSearch('in:spa');
+    expect(recentListed(suggestions)).toEqual(['in:"Spam reports" ']);
+    setSearch('label:spa');
+    expect(recentListed(suggestions)).toContain('label:Spam ');
+    dispose();
+  });
+});
+
 it('keeps the row the keyboard picked out as people arrive around it', () => {
   createRoot((dispose) => {
     const [search, setSearch] = createSignal('');

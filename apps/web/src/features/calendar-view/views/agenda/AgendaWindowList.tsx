@@ -22,8 +22,10 @@ export function AgendaWindowList(props: { date: Date }) {
   const paging = createAgendaPaging(viewport, props.date, {
     initialPosition: viewportState.initial?.agenda,
     canLoadWindow: (index) =>
-      clipAgendaWindow(agendaWindow(props.date, index), supportedRange) !==
-      undefined,
+      clipAgendaWindow(
+        agendaWindow(props.date, index, view.displaySettings.weekStartsOn),
+        supportedRange
+      ) !== undefined,
   });
   onCleanup(
     viewportState.register(() => ({
@@ -49,6 +51,7 @@ export function AgendaWindowList(props: { date: Date }) {
               grouping={grouping}
               anchor={props.date}
               index={index}
+              weekStartsOn={view.displaySettings.weekStartsOn}
               active={paging.activeWindow() === index}
             />
           )}

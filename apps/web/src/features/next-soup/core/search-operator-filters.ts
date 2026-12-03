@@ -22,6 +22,7 @@ import {
   type SearchIndexId,
 } from './search-filters';
 import {
+  namesTooManyPeople,
   SEARCH_OPERATOR_TYPES,
   type SearchOperatorBinding,
   type SearchOperatorCallStatus,
@@ -90,6 +91,19 @@ export type SearchOperatorLookup = {
    * of them may yet reach one. Undefined: every kind has loaded.
    */
   pending?: (kind: SearchOperatorNameKind) => boolean;
+  /**
+   * The lowercased user ids of the people a person's name names in the
+   * caller's directory, as the search service resolves it
+   * (`contactsNamedBy`), or undefined while its answer is coming.
+   * Undefined: no name names anyone.
+   */
+  people?: (name: string) => readonly string[] | undefined;
+  /**
+   * The caller's mail labels with this name, ignoring case, or undefined
+   * while they load. Undefined: labels unknown, so an `in:` without `#` that
+   * reaches no channel is not called missing.
+   */
+  labels?: (name: string) => readonly string[] | undefined;
 };
 
 /** The kinds of name a lookup resolves. */
@@ -149,6 +163,12 @@ export type SearchOperatorFilters = {
    * which a document listed must meet; none when `doc` keeps them all.
    */
   documentTypes: DocumentTypeFilterId[];
+  /**
+   * The people a minus before `author:`, `assignee:` or `from:` leaves out,
+   * by user id: an item any of them made, is assigned to or sent is left
+   * out, whichever operator names them.
+   */
+  leftOut: { createdBy: string[]; assignees: string[]; from: string[] };
 };
 
 /** Drive's file type filter for each file type `type:` names. */
@@ -193,13 +213,27 @@ function shared(groups: string[][]): string[] | undefined {
   );
 }
 
-function userIds(group: SearchOperatorGroup, userId: string): string[] {
-  return unique(
-    group.values.flatMap((value) => {
-      if (value.kind !== 'person') return [];
-      return [value.person.me ? userId.toLowerCase() : value.person.userId];
-    })
-  );
+/**
+ * The user ids of the people a group names: `me`, an address, or the people
+ * a name names. Undefined while the answer for one of its names is coming.
+ */
+function userIds(
+  group: SearchOperatorGroup,
+  lookup: SearchOperatorLookup
+): string[] | undefined {
+  const ids: string[] = [];
+  for (const value of group.values) {
+    if (value.kind !== 'person') continue;
+    const { person } = value;
+    if (person.me) ids.push(lookup.userId.toLowerCase());
+    else if ('userId' in person) ids.push(person.userId);
+    else {
+      const named = lookup.people ? lookup.people(person.name) : [];
+      if (named === undefined) return undefined;
+      ids.push(...named);
+    }
+  }
+  return unique(ids);
 }
 
 const names = (group: SearchOperatorGroup) =>
@@ -318,15 +352,28 @@ export function searchOperatorFilters(
       )
     )
   );
-  const assignees = narrowed(
-    groupsOf('assignee').map((group) => userIds(group, lookup.userId))
-  );
-  const createdBy = narrowed(
-    groupsOf('author').map((group) => userIds(group, lookup.userId))
-  );
-  const from = narrowed(
-    groupsOf('from').map((group) => userIds(group, lookup.userId))
-  );
+  // A group whose people a name hasn't answered for yet waits for them.
+  const people = (name: SearchOperatorName, exclude: boolean) =>
+    groupsOf(name).flatMap((group) => {
+      if (!!group.exclude !== exclude) return [];
+      const ids = userIds(group, lookup);
+      if (ids === undefined) namesPending = true;
+      return ids === undefined ? [] : [ids];
+    });
+  // A minus leaves out each person it names, and the people required that
+  // it leaves out no item can be from: none left matches nothing.
+  const leftOut = (name: SearchOperatorName) =>
+    unique(people(name, true).flat());
+  const kept = (name: SearchOperatorName) => {
+    const required = narrowed(people(name, false));
+    const out = leftOut(name);
+    const left = required.filter((id) => !out.includes(id));
+    if (required.length > 0 && left.length === 0) matchesNothing = true;
+    return left;
+  };
+  const assignees = kept('assignee');
+  const createdBy = kept('author');
+  const from = kept('from');
   const inGroups = groupsOf('in').flatMap((group) =>
     waits(group, 'channel', lookup.channels)
       ? []
@@ -378,6 +425,9 @@ export function searchOperatorFilters(
   // A file type and a task, snippet or skill can't be alternatives in one
   // document filter, so nothing lists them.
   if (searchOperatorTypesConflict(read)) matchesNothing = true;
+  // The service refuses more names than it resolves; listing what the first
+  // ones name would pass part of the answer off as all of it.
+  if (namesTooManyPeople(read)) matchesNothing = true;
   const allIndexes = indexes.length === SEARCH_OPERATOR_TYPES.length;
 
   const state: SearchFiltersState = {
@@ -403,6 +453,11 @@ export function searchOperatorFilters(
     labelsMail,
     moreTagGroups: oneList ? [] : otherGroups.map(tagFilters),
     documentTypes: documentTypes(groupsOf('type')),
+    leftOut: {
+      createdBy: leftOut('author'),
+      assignees: leftOut('assignee'),
+      from: leftOut('from'),
+    },
   };
 }
 
@@ -455,6 +510,36 @@ export function searchOperatorTagFilterTrees({
 }
 
 /**
+ * `exclude` leaving out what the people a minus names made, are assigned or
+ * sent too.
+ */
+function withPeopleLeftOut(
+  exclude: NonNullable<Query['exclude']>,
+  leftOut: SearchOperatorFilters['leftOut']
+): NonNullable<Query['exclude']> {
+  const joined = { ...exclude };
+  const add = (
+    field: 'documentOwnerId' | 'channelSenderId' | 'callSpeakerId',
+    ids: string[]
+  ) => {
+    if (ids.length) joined[field] = unique([...(joined[field] ?? []), ...ids]);
+  };
+  add('documentOwnerId', leftOut.createdBy);
+  add('channelSenderId', leftOut.from);
+  add('callSpeakerId', leftOut.from);
+  if (leftOut.assignees.length)
+    joined.properties = [
+      ...(joined.properties ?? []),
+      ...leftOut.assignees.map((value) => ({
+        propertyId: SYSTEM_PROPERTY_IDS.ASSIGNEES,
+        type: 'entity' as const,
+        value,
+      })),
+    ];
+  return joined;
+}
+
+/**
  * The query the Search view lists with for `filters`: the one type's
  * narrowing when a single type is left, and every condition the operators
  * set, whichever types are left, since a type's facets are otherwise only
@@ -468,6 +553,7 @@ export function searchOperatorQuery({
   namesPending,
   labelsMail,
   documentTypes,
+  leftOut,
 }: SearchOperatorFilters): Query {
   // The feed can't check a Mail label, so an `in:` name lists no mail here.
   const indexes = labelsMail
@@ -490,9 +576,12 @@ export function searchOperatorQuery({
   // (all of them leaves no indexes): a tag alone keeps them out of the feed.
   const typesCalendar =
     typeChosen && (indexes === undefined || indexes.includes('calendar'));
-  const exclude = typesCalendar
-    ? { ...query.exclude, ...SEARCH_INDEX_SEEDS.calendar.exclude }
-    : query.exclude;
+  const exclude = withPeopleLeftOut(
+    typesCalendar
+      ? { ...query.exclude, ...SEARCH_INDEX_SEEDS.calendar.exclude }
+      : { ...query.exclude },
+    leftOut
+  );
   // A tag narrows every kind that carries tags, as on the service, while a
   // type's own compile keeps tags to the types whose facets offer them.
   if (state.tags.length) {

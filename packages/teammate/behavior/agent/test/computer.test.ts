@@ -1,12 +1,4 @@
 import { expect, test } from 'bun:test';
-import type {
-  HookCallback,
-  HookEvent,
-  Options,
-  SDKMessage,
-} from '@anthropic-ai/claude-agent-sdk';
-import type { Trace } from '../claude.ts';
-import { agentClaude } from '../claude.ts';
 import {
   desktopAction,
   desktopActions,
@@ -17,6 +9,8 @@ import {
   type ScreenDriver,
 } from '../computer.ts';
 import type { Guard } from '../guard.ts';
+import type { Trace } from '../trace.ts';
+import { toolGate } from '../wake.ts';
 
 /** A trace that keeps each span's name, fields and failure category. */
 const recording = () => {
@@ -41,140 +35,25 @@ const recording = () => {
   return { spans, trace };
 };
 
-const base = {
-  session_id: 's',
-  transcript_path: '/t',
-  cwd: '/w',
-};
-
-const signal = { signal: new AbortController().signal };
-
-/** The hooks a wake gave its session, by event. */
-const hooksOf = (options: Options | undefined, event: HookEvent) =>
-  (options?.hooks?.[event] ?? []).flatMap(({ hooks }) => hooks);
-
-const call = async (
-  hooks: readonly HookCallback[],
-  input: Parameters<HookCallback>[0]
-) => {
-  const outputs = [];
-  for (const hook of hooks) outputs.push(await hook(input, undefined, signal));
-  return outputs;
-};
-
 const desktopTool = (action: string) => `mcp__${desktopServer}__${action}`;
 
-/**
- * A session that makes the given tool calls through the wake's hooks, as
- * Claude Code would, then ends without a result: `finish` says how each one
- * ends (`ok`, `failure`, or `none` for a call that never reports back).
- */
-const session =
-  (
-    calls: readonly {
-      readonly tool: string;
-      readonly input: unknown;
-      readonly finish: 'ok' | 'error result' | 'failure' | 'interrupt' | 'none';
-    }[],
-    denied: string[]
-  ) =>
-  (params: { readonly prompt: string; readonly options?: Options }) =>
-    (async function* (): AsyncGenerator<SDKMessage, void> {
-      for (const [index, { tool, input, finish }] of calls.entries()) {
-        const id = `toolu_${index}`;
-        const [decision] = await call(hooksOf(params.options, 'PreToolUse'), {
-          ...base,
-          hook_event_name: 'PreToolUse',
-          tool_name: tool,
-          tool_input: input,
-          tool_use_id: id,
-        });
-        if (
-          decision !== undefined &&
-          'hookSpecificOutput' in decision &&
-          decision.hookSpecificOutput?.hookEventName === 'PreToolUse' &&
-          decision.hookSpecificOutput.permissionDecision === 'deny'
-        ) {
-          denied.push(tool);
-          continue;
-        }
-        if (finish === 'ok' || finish === 'error result')
-          await call(hooksOf(params.options, 'PostToolUse'), {
-            ...base,
-            hook_event_name: 'PostToolUse',
-            tool_name: tool,
-            tool_input: input,
-            tool_response:
-              finish === 'ok'
-                ? { content: [] }
-                : { content: [], isError: true },
-            tool_use_id: id,
-          });
-        if (finish === 'failure' || finish === 'interrupt')
-          await call(hooksOf(params.options, 'PostToolUseFailure'), {
-            ...base,
-            hook_event_name: 'PostToolUseFailure',
-            tool_name: tool,
-            tool_input: input,
-            tool_use_id: id,
-            error: 'X11 connection refused to :1',
-            is_interrupt: finish === 'interrupt',
-          });
-      }
-      // It never produces a message: the wake ends without a result.
-      yield* [];
-    })();
-
-const wake = {
-  request: 'do it',
-  systemPrompt: 'You are an agent.',
-  event: { name: 'later', payload: {} },
-  state: {
-    code: {
-      catalog: '',
-      script: { file: '/w/behavior/index.ts', name: 'Script' },
-      describe: async () => '',
-      execute: async () => ({
-        kind: 'succeeded' as const,
-        output: 1,
-        logs: '',
-      }),
-    },
-  },
-};
-
-const agent = ({
-  query,
+/** The gate one wake holds its tool calls to, as the Pi brain builds it. */
+const wakeGate = ({
   trace,
   guards = [],
   driver = async () => 'agent',
-  stopped,
 }: {
-  readonly query: ReturnType<typeof session>;
   readonly trace: Trace;
   readonly guards?: readonly Guard[];
   readonly driver?: () => Promise<ScreenDriver>;
-  readonly stopped?: () => number;
 }) =>
-  agentClaude({
-    query,
-    trace,
+  toolGate({
     guards,
-    screenDriver: driver,
-    ...(stopped === undefined ? {} : { processStopped: stopped }),
-    claude: () => 'claude',
-    mcpServers: {},
-    model: 'claude-test',
-    profile: () => ({
-      budgetUsd: 1,
-      timeoutMs: 60_000,
-      cwd: '/w',
-      directories: [],
-    }),
-    environment: async () => ({}),
-    after: () => () => undefined,
-    record: async () => undefined,
-    wakeId: () => '0190e3b0-0000-7000-8000-00000000000f',
+    environment: {},
+    event: { name: 'later', payload: {} },
+    trace,
+    driver,
+    parent: undefined,
   });
 
 const desktopSpans = (spans: ReturnType<typeof recording>['spans']) =>
@@ -182,25 +61,35 @@ const desktopSpans = (spans: ReturnType<typeof recording>['spans']) =>
 
 test('a native-app target goes through the desktop server: each call is a desktop span with its action and outcome, never its input', async () => {
   const { spans, trace } = recording();
-  await agent({
-    trace,
-    query: session(
-      [
-        { tool: desktopTool('screenshot'), input: {}, finish: 'ok' },
-        {
-          tool: desktopTool('type_text'),
-          input: { text: 'quarterly numbers', window: 'LibreOffice Calc' },
-          finish: 'ok',
-        },
-        {
-          tool: desktopTool('click'),
-          input: { x: 412, y: 88 },
-          finish: 'error result',
-        },
-      ],
-      []
-    ),
-  }).wake(wake);
+  const gate = wakeGate({ trace });
+  expect(
+    await gate.check({
+      id: 'call_0',
+      tool: desktopTool('screenshot'),
+      input: {},
+      cwd: '/w',
+    })
+  ).toBeUndefined();
+  gate.finish('call_0', 'ok');
+  expect(
+    await gate.check({
+      id: 'call_1',
+      tool: desktopTool('type_text'),
+      input: { text: 'quarterly numbers', window: 'LibreOffice Calc' },
+      cwd: '/w',
+    })
+  ).toBeUndefined();
+  gate.finish('call_1', 'ok');
+  expect(
+    await gate.check({
+      id: 'call_2',
+      tool: desktopTool('click'),
+      input: { x: 412, y: 88 },
+      cwd: '/w',
+    })
+  ).toBeUndefined();
+  gate.finish('call_2', 'error');
+  await gate.settle();
   expect(desktopSpans(spans).map(({ fields }) => fields)).toEqual([
     {
       'computer.family': 'desktop',
@@ -235,36 +124,48 @@ test('a native-app target goes through the desktop server: each call is a deskto
 
 test('a web target through the browser capability makes no desktop span: its steps are traced by the browser area', async () => {
   const { spans, trace } = recording();
-  await agent({
-    trace,
-    query: session(
-      [
-        {
-          tool: 'mcp__agent__RunCapabilityScript',
-          input: { source: 'openPage("https://example.com/")' },
-          finish: 'ok',
-        },
-        { tool: 'Bash', input: { command: 'ls' }, finish: 'ok' },
-      ],
-      []
-    ),
-  }).wake(wake);
+  const gate = wakeGate({ trace });
+  expect(
+    await gate.check({
+      id: 'call_0',
+      tool: 'RunCapabilityScript',
+      input: { source: 'openPage("https://example.com/")' },
+      cwd: '/w',
+    })
+  ).toBeUndefined();
+  gate.finish('call_0', 'ok');
+  expect(
+    await gate.check({
+      id: 'call_1',
+      tool: 'bash',
+      input: { command: 'ls' },
+      cwd: '/w',
+    })
+  ).toBeUndefined();
+  gate.finish('call_1', 'ok');
+  await gate.settle();
   expect(desktopSpans(spans)).toEqual([]);
   expect(JSON.stringify(spans)).not.toContain('example.com');
 });
 
 test('a desktop server that is down: the failed call is an error span, without the error text', async () => {
   const { spans, trace } = recording();
-  await agent({
-    trace,
-    query: session(
-      [
-        { tool: desktopTool('screenshot'), input: {}, finish: 'failure' },
-        { tool: desktopTool('key'), input: {}, finish: 'interrupt' },
-      ],
-      []
-    ),
-  }).wake(wake);
+  const gate = wakeGate({ trace });
+  await gate.check({
+    id: 'call_0',
+    tool: desktopTool('screenshot'),
+    input: {},
+    cwd: '/w',
+  });
+  gate.finish('call_0', 'error');
+  await gate.check({
+    id: 'call_1',
+    tool: desktopTool('key'),
+    input: {},
+    cwd: '/w',
+  });
+  gate.finish('call_1', 'interrupted');
+  await gate.settle();
   expect(desktopSpans(spans)[0]?.fields['computer.outcome']).toBe('error');
   expect(desktopSpans(spans)[1]?.fields['computer.outcome']).toBe(
     'interrupted'
@@ -274,26 +175,42 @@ test('a desktop server that is down: the failed call is an error span, without t
 
 test('while the owner drives the screen, no desktop call runs: each is denied as blocked, and a guard refusal stays its own outcome', async () => {
   const { spans, trace } = recording();
-  const denied: string[] = [];
   const noClicks: Guard = {
     name: 'no-clicks',
     check: ({ tool }) =>
       tool === desktopTool('click') ? 'not now' : undefined,
   };
-  await agent({
+  const gate = wakeGate({
     trace,
     driver: async () => 'owner',
     guards: [noClicks],
-    query: session(
-      [
-        { tool: desktopTool('screenshot'), input: {}, finish: 'ok' },
-        { tool: desktopTool('click'), input: { x: 1, y: 1 }, finish: 'ok' },
-        { tool: 'Bash', input: { command: 'ls' }, finish: 'ok' },
-      ],
-      denied
-    ),
-  }).wake(wake);
-  expect(denied).toEqual([desktopTool('screenshot'), desktopTool('click')]);
+  });
+  expect(
+    await gate.check({
+      id: 'call_0',
+      tool: desktopTool('screenshot'),
+      input: {},
+      cwd: '/w',
+    })
+  ).toContain('owner is driving');
+  expect(
+    await gate.check({
+      id: 'call_1',
+      tool: desktopTool('click'),
+      input: { x: 1, y: 1 },
+      cwd: '/w',
+    })
+  ).toContain('not now');
+  expect(
+    await gate.check({
+      id: 'call_2',
+      tool: 'bash',
+      input: { command: 'ls' },
+      cwd: '/w',
+    })
+  ).toBeUndefined();
+  gate.finish('call_2', 'ok');
+  await gate.settle();
   expect(
     desktopSpans(spans).map(({ fields }) => [
       fields['computer.action'],
@@ -309,19 +226,25 @@ test('while the owner drives the screen, no desktop call runs: each is denied as
 
 test('while the CAPTCHA solver holds the screen, a desktop call is denied as blocked_solver; other tools still run', async () => {
   const { spans, trace } = recording();
-  const denied: string[] = [];
-  await agent({
-    trace,
-    driver: async () => 'solver',
-    query: session(
-      [
-        { tool: desktopTool('press_key'), input: {}, finish: 'ok' },
-        { tool: 'Bash', input: { command: 'ls' }, finish: 'ok' },
-      ],
-      denied
-    ),
-  }).wake(wake);
-  expect(denied).toEqual([desktopTool('press_key')]);
+  const gate = wakeGate({ trace, driver: async () => 'solver' });
+  expect(
+    await gate.check({
+      id: 'call_0',
+      tool: desktopTool('press_key'),
+      input: {},
+      cwd: '/w',
+    })
+  ).toContain('solveCaptcha');
+  expect(
+    await gate.check({
+      id: 'call_1',
+      tool: 'bash',
+      input: { command: 'ls' },
+      cwd: '/w',
+    })
+  ).toBeUndefined();
+  gate.finish('call_1', 'ok');
+  await gate.settle();
   expect(desktopSpans(spans)[0]?.fields['computer.outcome']).toBe(
     'blocked_solver'
   );
@@ -376,20 +299,23 @@ test('a process stop counts once the loop ticks late, and already while it is st
 
 test('a call that never reports back is ended as abandoned when the wake ends', async () => {
   const { spans, trace } = recording();
-  await agent({
-    trace,
-    query: session(
-      [{ tool: desktopTool('wait'), input: {}, finish: 'none' }],
-      []
-    ),
-  }).wake(wake);
+  const gate = wakeGate({ trace });
+  expect(
+    await gate.check({
+      id: 'call_0',
+      tool: desktopTool('wait'),
+      input: {},
+      cwd: '/w',
+    })
+  ).toBeUndefined();
+  await gate.settle();
   expect(desktopSpans(spans)[0]?.fields['computer.outcome']).toBe('abandoned');
 });
 
 test('desktop actions are only the desktop server’s tools', () => {
   expect(desktopAction(desktopTool('key'))).toBe('key');
   expect(desktopAction(`mcp__${desktopServer}__`)).toBeUndefined();
-  expect(desktopAction('mcp__agent__RunCapabilityScript')).toBeUndefined();
+  expect(desktopAction('RunCapabilityScript')).toBeUndefined();
   expect(desktopAction(`mcp__other-${desktopServer}__click`)).toBeUndefined();
 });
 
@@ -564,9 +490,35 @@ test('any other tool passes its guard verdict through without a span or a driver
     },
     parent: undefined,
   });
-  expect(await actions.start('toolu_a', 'Bash', undefined)).toBeUndefined();
-  expect(await actions.start('toolu_b', 'Bash', 'no')).toBe('no');
+  expect(await actions.start('toolu_a', 'bash', undefined)).toBeUndefined();
+  expect(await actions.start('toolu_b', 'bash', 'no')).toBe('no');
   await actions.settle();
   expect(reads).toBe(0);
   expect(spans).toEqual([]);
+});
+
+test('only a call refused because the owner drives is reported as refused, not one that ran while a take-over began', async () => {
+  const { trace } = recording();
+  let refused = 0;
+  let driver: ScreenDriver = 'agent';
+  const actions = desktopActions({
+    trace,
+    driver: async () => driver,
+    ownerRefused: async () => {
+      refused += 1;
+    },
+    parent: undefined,
+  });
+  expect(await actions.start('toolu_a', desktopTool('click'), undefined)).toBe(
+    undefined
+  );
+  // A take-over begins while the call runs: its end reads the owner.
+  driver = 'owner';
+  actions.finish('toolu_a', 'ok');
+  expect(refused).toBe(0);
+  expect(
+    await actions.start('toolu_b', desktopTool('click'), undefined)
+  ).toBeDefined();
+  await actions.settle();
+  expect(refused).toBe(1);
 });

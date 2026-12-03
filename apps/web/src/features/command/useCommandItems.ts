@@ -21,8 +21,11 @@ import {
   type CreateProjectCommandItem,
   newProjectCommand,
 } from './project-items';
-import { useEntitySearch } from './queries/entity-search';
-import { sameRankInput } from './rank-command-search-items';
+import {
+  type CommandServiceSearch,
+  useEntitySearch,
+} from './queries/entity-search';
+import { SHORT_QUERY_LENGTH, sameRankInput } from './rank-command-search-items';
 import { getCommandLastUsedAt } from './recency';
 import { CommandState } from './state';
 import type { CategoryFilter, DisplayHotkeyStep } from './types';
@@ -362,6 +365,8 @@ export function useCommandItems(
       search: Accessor<string>,
       active: Accessor<boolean>
     ) => CommandContactSource;
+    /** Names from the search service while the cache isn't answering. */
+    serviceSearch?: CommandServiceSearch;
   }
 ) {
   const showSearchRow = options?.showSearchRow ?? true;
@@ -386,6 +391,7 @@ export function useCommandItems(
     enabled: entityEnabled,
     excludeEmails: true,
     contactDiscovery: options?.contactDiscovery,
+    serviceSearch: options?.serviceSearch,
   });
   const categoryItems = (): CommandMenuItem[] => {
     if (
@@ -426,7 +432,7 @@ export function useCommandItems(
     const ranked = rankItems(rankInput(), nameQuery());
 
     if (
-      q.trim().length <= 3 &&
+      q.trim().length <= SHORT_QUERY_LENGTH &&
       listCategory() === 'all' &&
       commandScopeCommands().length === 0 &&
       !CommandState.isEntityActionMode()

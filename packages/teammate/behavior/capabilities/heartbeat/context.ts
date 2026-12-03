@@ -10,11 +10,15 @@ import { closeSync, mkdirSync, openSync } from 'node:fs';
 import { mkdir, mkdtemp, readdir, rm, stat } from 'node:fs/promises';
 import { dirname, join as joinPath } from 'node:path';
 import { behavior, type ContextOf } from '@macro-inc/muppet/core/behavior';
+import { channel } from '@macro-inc/muppet/core/event';
 import type { Base } from '../../context/index.ts';
+import { keyHeader } from '../../context/relay.ts';
 import type { Bucket } from '../../context/state.ts';
 import { limits, owner, paths, settings } from './config.ts';
 import type { Entry, Rule, Tree } from './prune.ts';
-import type { Held } from './repository.ts';
+import { remoteHandler, routeName, scriptGit } from './remote.ts';
+import { type Git, gitCommand, type Held } from './repository.ts';
+import type { StuckCheck } from './stuck.ts';
 
 /** What other areas hand the heartbeat when the behavior is composed. */
 export type Extras = {
@@ -24,7 +28,7 @@ export type Extras = {
    * empty when there is nothing to say. A change in one wakes the agent.
    */
   readonly sections?: readonly (() => Promise<string>)[];
-  /** What else to prune: an area with per-run files or histories of its own adds a rule for them. */
+  /** What else to prune: an area with per-run files, histories or day files to fold of its own adds a rule for them. */
   readonly prune?: readonly Rule[];
   /**
    * Restarts the agent onto code that landed (`restarter` in `restart.ts`).
@@ -43,9 +47,9 @@ const libc = 'libc.so.6';
 const scratchPrefix = 'agent-heartbeat-';
 
 /**
- * flock(2): commits come from the running agent, from `bin/agent commit`,
- * and from a Claude Code hook, so the lock has to hold across processes, and
- * a holder that crashes must not leave it taken.
+ * flock(2): commits come from the library's committer in the running
+ * agent and from the agent's own git calls and landings in its scripts, so
+ * the lock has to hold across processes, and a holder that crashes must not leave it taken.
  */
 const flockLock = (sleep: (milliseconds: number) => Promise<void>): Lock => {
   let flock: ((descriptor: number, operation: number) => number) | undefined;
@@ -98,6 +102,48 @@ const tree: Tree = {
   },
 };
 
+/**
+ * Git in the live checkout, as the agent: its identity from its settings,
+ * never git config. In a script's process, what reaches the remote goes to
+ * the agent's process (`remote.ts`): only that one can read the
+ * credentials the remote takes.
+ */
+export const gitOf = (base: Base): Git => {
+  const { config } = base;
+  // TypeScript 7.1.0-beta drops the contextual type of a destructured
+  // parameter with a default (fixed in 7.1 nightlies); annotate until 7.1 ships.
+  const local: Git = async (args, { cwd, env }: Parameters<Git>[1] = {}) =>
+    base.shell.run(gitCommand(settings.git, cwd ?? config.root, args), {
+      env: {
+        ...(await base.environment()),
+        ...env,
+        GIT_AUTHOR_NAME: config.identity.name,
+        GIT_AUTHOR_EMAIL: config.identity.email,
+        GIT_COMMITTER_NAME: config.identity.name,
+        GIT_COMMITTER_EMAIL: config.identity.email,
+      },
+    });
+  const side = base.side;
+  if (side.kind === 'script')
+    return scriptGit({
+      local,
+      relay: base.relay,
+      keyHeader,
+      send: (request) => fetch(request),
+      trace: base.trace,
+    });
+  side.serve(
+    routeName,
+    remoteHandler({
+      git: local,
+      remote: settings.remote,
+      main: settings.main,
+      trace: base.trace,
+    })
+  );
+  return local;
+};
+
 export const heartbeatContext = (base: Base, extras: Extras = {}) => {
   const { state, clock, join, config } = base;
   const worktrees = join(config.root, settings.worktrees);
@@ -109,32 +155,40 @@ export const heartbeatContext = (base: Base, extras: Extras = {}) => {
     log: dirname(state.log(owner)),
     jobs: state.jobs,
   };
-  return behavior<Base>().decorate({
-    heartbeat: {
-      paths: paths({ state, join }),
-      /** The state directory and its buckets. */
-      stateRoot: dirname(memory),
-      buckets,
-      lock: flockLock(clock.sleep),
-      tree,
-      /** sha256 of a text, as hex. */
-      digest: (text: string): string =>
-        new Bun.CryptoHasher('sha256').update(text).digest('hex'),
-      /** A fresh empty directory under `.worktrees/`, for a worktree to check or rebase in. */
-      scratch: {
-        make: async () => {
-          await mkdir(worktrees, { recursive: true });
-          return mkdtemp(joinPath(worktrees, scratchPrefix));
+  // The checks a tick decided on: a source of their own, so each wakes as
+  // its own event, with its own short profile.
+  const checks = channel<StuckCheck>('dependent');
+  return behavior<Base>()
+    .decorate({
+      stuckChecks: { push: checks.push },
+      heartbeat: {
+        /** Git in the live checkout, as the agent (`gitOf`). */
+        git: gitOf(base),
+        paths: paths({ state, join }),
+        /** The state directory and its buckets. */
+        stateRoot: dirname(memory),
+        buckets,
+        lock: flockLock(clock.sleep),
+        tree,
+        /** sha256 of a text, as hex. */
+        digest: (text: string): string =>
+          new Bun.CryptoHasher('sha256').update(text).digest('hex'),
+        /** A fresh empty directory under `.worktrees/`, for a worktree to check or rebase in. */
+        scratch: {
+          make: async () => {
+            await mkdir(worktrees, { recursive: true });
+            return mkdtemp(joinPath(worktrees, scratchPrefix));
+          },
+          remove: (path: string) => rm(path, { recursive: true, force: true }),
         },
-        remove: (path: string) => rm(path, { recursive: true, force: true }),
+        sections: extras.sections ?? [],
+        prune: extras.prune ?? [],
+        restart: extras.restart,
+        /** Why the tick that is running now woke the agent. Undefined between ticks. */
+        awake: new Map<'reason', string>(),
       },
-      sections: extras.sections ?? [],
-      prune: extras.prune ?? [],
-      restart: extras.restart,
-      /** Why the tick that is running now woke the agent. Undefined between ticks. */
-      awake: new Map<'reason', string>(),
-    },
-  });
+    })
+    .source({ stuckChecks: checks.source });
 };
 
 export type HeartbeatContext = ContextOf<ReturnType<typeof heartbeatContext>>;

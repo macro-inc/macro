@@ -1,21 +1,30 @@
+import type * as FeatureFlags from '@core/constant/featureFlags';
 import type { EntityData } from '@entity';
 import {
   firstPageRecord,
   recordedFirstPage,
 } from '@queries/soup/graphql/first-page-golden';
 import { createRoot, createSignal } from 'solid-js';
-import { expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { searchBrowseCases } from '../core/search-browse-cases.fixtures';
 import {
   NO_SEARCH_OPERATOR_NAMES,
   type SearchOperatorLookup,
+  searchOperatorFilters,
 } from '../core/search-operator-filters';
+import { searchQueryParts } from '../core/search-operators';
+import { NIL_UUID } from '../filters/filter-store';
 
 const capture = vi.hoisted(() => ({
   serviceRows: [] as unknown[],
   browse: undefined as
     | { options: () => { enabled: boolean }; request: () => unknown }
     | undefined,
+}));
+const flags = vi.hoisted(() => ({ calendarSearch: true }));
+vi.mock('@core/constant/featureFlags', async (importOriginal) => ({
+  ...(await importOriginal<typeof FeatureFlags>()),
+  isCalendarSearchUiEnabled: () => flags.calendarSearch,
 }));
 vi.mock('../../soup/search', () => ({
   createSearchState: () => ({
@@ -85,11 +94,13 @@ it('keeps the channel messages the service found while the channel list is still
   });
 });
 
+// Phone search browses the Search view's query by the same rules, so the
+// draft sends its first page and reads its pages.
 it.each(Object.entries(searchBrowseCases()))(
-  'sends the first page and input key browsing %s sent before',
+  'sends the first page and input key phone search sends browsing %s',
   (text, operators) => {
     expect(firstPageRecord(embeddedSearchBrowseInput(operators))).toEqual(
-      recordedFirstPage(`search.embedded.${text}`)
+      recordedFirstPage(`search.mobile.${text}`)
     );
   }
 );
@@ -121,5 +132,75 @@ it('waits while the names an operator alone gives are still loading, then lists 
     expect(capture.browse?.options().enabled).toBe(true);
     expect(JSON.stringify(capture.browse?.request())).toContain('opt-finance');
     dispose();
+  });
+});
+
+const EXCLUDED_NIL = new RegExp(
+  `\\{"not":\\{"literal":\\{"\\w+":"${NIL_UUID}"\\}\\}\\}`,
+  'g'
+);
+
+/** A filter the NIL id shuts; an excluded NIL id (`not id=NIL`) leaves it open. */
+const pinned = (filter: unknown) =>
+  JSON.stringify(filter ?? {})
+    .replace(EXCLUDED_NIL, '')
+    .includes(NIL_UUID);
+
+const FINANCE_LOOKUP: SearchOperatorLookup = {
+  ...NO_SEARCH_OPERATOR_NAMES,
+  tags: (name) =>
+    name === 'finance' ? [{ propertyId: 'tags-1', optionId: 'finance-1' }] : [],
+};
+
+/** Each type's filter in what the draft browses for `typed` alone. */
+const browseFilters = (typed: string) =>
+  embeddedSearchBrowseInput(
+    searchOperatorFilters(searchQueryParts(typed, []).read, FINANCE_LOOKUP)
+  ).filters ?? {};
+
+describe('browsing operators typed alone, as the Search view does', () => {
+  afterEach(() => {
+    flags.calendarSearch = true;
+  });
+
+  it('lists calendar events for type:calendar alone, and only them', () => {
+    const filters = browseFilters('type:calendar');
+    expect(pinned(filters.calendarEventFilter)).toBe(false);
+    for (const target of [
+      'documentFilter',
+      'chatFilter',
+      'projectFilter',
+      'channelFilter',
+      'callFilter',
+    ] as const)
+      expect(pinned(filters[target]), target).toBe(true);
+    expect(pinned(filters.emailFilter?.tree), 'emailFilter').toBe(true);
+
+    const both = browseFilters('type:calendar OR type:task');
+    expect(pinned(both.calendarEventFilter)).toBe(false);
+    expect(pinned(both.documentFilter)).toBe(false);
+    expect(pinned(both.channelFilter)).toBe(true);
+  });
+
+  it('keeps calendar events out unless type: names them, and beside a tag', () => {
+    for (const typed of [
+      'type:task',
+      'tag:finance',
+      'type:calendar tag:finance',
+    ])
+      expect(pinned(browseFilters(typed).calendarEventFilter), typed).toBe(
+        true
+      );
+  });
+
+  it('follows calendar search as its flag turns on after loading', () => {
+    flags.calendarSearch = false;
+    expect(pinned(browseFilters('type:calendar').calendarEventFilter)).toBe(
+      true
+    );
+    flags.calendarSearch = true;
+    expect(pinned(browseFilters('type:calendar').calendarEventFilter)).toBe(
+      false
+    );
   });
 });

@@ -35,7 +35,7 @@ describe('createInboxFilters', () => {
 
       filters.setStatus('unread');
       expect(filters.scope().unreadOnly).toBe(true);
-      filters.setSelected('email', true);
+      filters.toggleOnly('email');
       expect(filters.scope()).toEqual({
         rowTypes: filters.rowTypes(),
         allKinds: false,
@@ -45,40 +45,34 @@ describe('createInboxFilters', () => {
     });
   });
 
-  it('starts unchecked, narrows selections, and restores everything after the last is removed', () => {
+  it('excludes a type, isolates it, and keeps None empty across visits', () => {
     createRoot((dispose) => {
-      const filters = createInboxFilters(memoryStorage());
-      expect(filters.isSelected('mentions')).toBe(false);
-      expect(filters.isShown('mentions')).toBe(true);
+      const storage = memoryStorage();
+      const filters = createInboxFilters(storage);
+      expect(filters.isSelected('email')).toBe(true);
       expect(filters.rowTypes()).toEqual(ALL_INBOX_ROW_TYPES);
       expect(filters.activeCount()).toBe(0);
-
-      filters.setSelected('mentions', true);
-      expect(filters.isSelected('mentions')).toBe(true);
-      expect(filters.isShown('email')).toBe(false);
-      expect(filters.rowTypes()).toEqual([
-        'channel_mention',
-        'discussion_mention',
-      ]);
-      expect(filters.activeCount()).toBe(1);
-
-      filters.setSelected('email', true);
-      filters.setSelected('email', true);
-      expect(filters.rowTypes()).toEqual([
-        'email',
-        'channel_mention',
-        'discussion_mention',
-        'email_sharing_changed',
-      ]);
-      expect(filters.activeCount()).toBe(2);
-
-      filters.setSelected('mentions', false);
-      expect(filters.rowTypes()).toEqual(['email', 'email_sharing_changed']);
       filters.setSelected('email', false);
-      expect(filters.rowTypes()).toEqual(ALL_INBOX_ROW_TYPES);
-      expect(filters.isSelected('email')).toBe(false);
-      expect(filters.isShown('email')).toBe(true);
-      expect(filters.activeCount()).toBe(0);
+      expect(filters.rowTypes()).not.toContain('email');
+      expect(filters.activeCount()).toBe(1);
+      filters.toggleOnly('email');
+      expect(filters.isOnly('email')).toBe(true);
+      expect(filters.rowTypes()).toEqual(['email', 'email_sharing_changed']);
+      expect(createInboxFilters(storage).rowTypes()).toEqual(
+        filters.rowTypes()
+      );
+      filters.setSelected('mentions', true);
+      expect(filters.isOnly('email')).toBe(false);
+      filters.selectNone();
+      expect(filters.rowTypes()).toEqual([]);
+      expect(filters.scope().allKinds).toBe(false);
+      expect(createInboxFilters(storage).rowTypes()).toEqual([]);
+      filters.setSelected('email', true);
+      filters.setSelected('email', false);
+      expect(filters.rowTypes()).toEqual([]);
+      filters.toggleOnly('email');
+      filters.toggleOnly('email');
+      expect(filters.scope().allKinds).toBe(true);
       dispose();
     });
   });
@@ -88,12 +82,11 @@ describe('createInboxFilters', () => {
       const storage = memoryStorage();
       const filters = createInboxFilters(storage);
       filters.setStatus('unread');
-      filters.setSelected('email', true);
+      filters.toggleOnly('email');
       expect(filters.isSelected('email')).toBe(true);
 
       filters.reset();
-      expect(filters.isSelected('email')).toBe(false);
-      expect(filters.isShown('email')).toBe(true);
+      expect(filters.isSelected('email')).toBe(true);
       expect(filters.scope()).toEqual({
         rowTypes: ALL_INBOX_ROW_TYPES,
         allKinds: true,
@@ -101,21 +94,27 @@ describe('createInboxFilters', () => {
       });
       expect(JSON.parse(storage.read()!)).toEqual({
         status: 'unread',
-        selectedCategories: [],
+        categories: 'all',
       });
       dispose();
     });
   });
 
-  it('distinguishes an empty selection from explicitly selecting every known kind', () => {
+  it('distinguishes Select all from explicitly selecting every known kind', () => {
     createRoot((dispose) => {
       const filters = createInboxFilters(memoryStorage());
       expect(filters.scope().allKinds).toBe(true);
+      // Enter adds an already checked row and closes the menu without narrowing All.
+      filters.setSelected('email', true);
+      expect(filters.scope().allKinds).toBe(true);
+      filters.selectNone();
       for (const category of INBOX_CATEGORIES)
         filters.setSelected(category, true);
       expect(filters.rowTypes()).toEqual(ALL_INBOX_ROW_TYPES);
       expect(filters.scope().allKinds).toBe(false);
+      expect(filters.hasTypeFilter()).toBe(true);
       filters.reset();
+      expect(filters.hasTypeFilter()).toBe(false);
       expect(filters.scope().allKinds).toBe(true);
       dispose();
     });
@@ -129,11 +128,10 @@ describe('createInboxFilters', () => {
       );
       const filters = createInboxFilters(storage);
       expect(filters.isSelected('mentions')).toBe(true);
-      expect(filters.isShown('email')).toBe(false);
-      expect(filters.activeCount()).toBe(9);
+      expect(filters.activeCount()).toBe(1);
       expect(JSON.parse(storage.read()!)).toEqual({
         status: 'unread',
-        selectedCategories: [
+        categories: [
           'mentions',
           'replies',
           'messages',

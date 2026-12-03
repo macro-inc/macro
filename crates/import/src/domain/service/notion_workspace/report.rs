@@ -234,9 +234,18 @@ pub(in crate::domain::service) fn report(
             | ImportKind::HubspotPipeline
             | ImportKind::HubspotCompany
             | ImportKind::HubspotContact
-            | ImportKind::HubspotDeal => report.pages += 1,
+            | ImportKind::HubspotDeal
+            | ImportKind::AttioPipeline
+            | ImportKind::AttioCompany
+            | ImportKind::AttioPerson
+            | ImportKind::AttioDeal => report.pages += 1,
         }
-        if let Some(copy) = &plan.already_imported {
+        // A row planned to link a teammate's copy whose own write then failed
+        // (its link was refused) is a failure of this review, not a copy.
+        let failed = row.status == ImportStatus::Staged && row.last_error.is_some();
+        if let Some(copy) = &plan.already_imported
+            && !failed
+        {
             report.already_in_macro += 1;
             *importers.entry(copy.by.as_str()).or_insert(0) += 1;
             continue;
@@ -401,6 +410,8 @@ pub(in crate::domain::service) fn report(
     }
     report.hubspot =
         super::super::hubspot_workspace::report(review_id, current.iter().map(|(row, _)| *row));
+    report.attio =
+        super::super::attio_workspace::report(review_id, current.iter().map(|(row, _)| *row));
     Ok(report)
 }
 

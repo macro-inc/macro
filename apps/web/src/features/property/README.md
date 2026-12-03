@@ -253,6 +253,17 @@ Its list is uncapped for kinds without an explicit pool (every channel, say), so
 it virtualizes and mounts only the rows in view (`PropertyEntityRow`). Browser
 tests reach a row further down with `browser-test/entity-list.ts`.
 
+A picker given `config.creation` (`EntityCreation` in `editors/selectors/types.ts`)
+ends with a create row below its scroller (`EntityCreationRow`), last in keyboard
+order: the creation's own label with nothing typed, which closes the picker and
+opens a composer, and its named label for a typed name no listed entity has,
+offered only once that search has answered. A named create keeps the picker open
+until it resolves, then selects the entity like a listed one. `EntityEditor`
+supplies one only for the system Project property, from
+`features/projects/project-property-creation.ts`; the composer dialog belongs to
+the editor's owner, which outlives each opening, and its project saves through
+`Property.Root`.
+
 ## References kept across updates
 
 A property read from a query is a store, and an update rewrites the objects of

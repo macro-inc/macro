@@ -23,9 +23,15 @@ import {
 } from '../core/booking-change';
 import {
   BookingRejectedError,
+  type LinkFailure,
   RescheduleRefusedError,
 } from '../core/booking-error';
-import type { Booking, BookingReceipt, BookingRequest } from '../core/types';
+import type {
+  Booking,
+  BookingReceipt,
+  BookingRequest,
+  PublicProfile,
+} from '../core/types';
 import { schedulingKeys } from './keys';
 
 function validateReceipt(receipt: BookingReceipt): BookingReceipt {
@@ -45,19 +51,6 @@ function validateReceipt(receipt: BookingReceipt): BookingReceipt {
   return receipt;
 }
 
-function publicProfileQueryOptions(id: string) {
-  return queryOptions({
-    queryKey: schedulingKeys.publicProfile(id).queryKey,
-    queryFn: async () =>
-      (await throwOnErr(() => schedulingClient.profile(id))).profile,
-    retry: false,
-  });
-}
-
-export function usePublicProfileQuery(id: Accessor<string>) {
-  return useQuery(() => publicProfileQueryOptions(id()));
-}
-
 function slotsQueryOptions(
   profile: string,
   event: string,
@@ -68,7 +61,7 @@ function slotsQueryOptions(
     queryKey: schedulingKeys.slots(profile, event, `${date}:${timeZone}`)
       .queryKey,
     staleTime: 0,
-    retry: false,
+    retry: retryTimesRead,
     queryFn: async () =>
       (
         await throwOnErr(() =>
@@ -116,10 +109,73 @@ function isTransientFailure(error: unknown): boolean {
   );
 }
 
-const RECEIPT_READ_RETRIES = 3;
+/**
+ * The server refused the link itself: no booking page has this id, no booking
+ * has this id and token, or the id is not one at all. Reading it again cannot
+ * help.
+ */
+function refusesTheLink(error: unknown): boolean {
+  return (
+    error instanceof ThrownResultError &&
+    error.errors.length > 0 &&
+    error.errors.every(
+      (e) =>
+        ['NOT_FOUND', 'FORBIDDEN', 'UNAUTHORIZED', 'GONE'].includes(e.code) ||
+        (e.code === 'HTTP_ERROR' && /status: 400$/.test(e.message ?? ''))
+    )
+  );
+}
 
-function retryReceiptRead(failureCount: number, error: unknown): boolean {
-  return failureCount < RECEIPT_READ_RETRIES && isTransientFailure(error);
+const LINK_READ_RETRIES = 3;
+
+function retryLinkRead(failureCount: number, error: unknown): boolean {
+  return failureCount < LINK_READ_RETRIES && isTransientFailure(error);
+}
+
+/**
+ * A day's times answer 503 when a host's calendar cannot vouch for its free
+ * time: it needs reconnecting, or its sync has fallen behind. Seconds rarely
+ * change that, so only the other transient failures are read again.
+ */
+function retryTimesRead(failureCount: number, error: unknown): boolean {
+  return (
+    retryLinkRead(failureCount, error) &&
+    !(
+      error instanceof ThrownResultError &&
+      error.errors.some(
+        (e) => e.code === 'HTTP_ERROR' && /status: 503$/.test(e.message ?? '')
+      )
+    )
+  );
+}
+
+/** Why a link's read failed, once its retries have given up. */
+function linkFailure(query: {
+  isError: boolean;
+  error: unknown;
+}): LinkFailure | undefined {
+  if (!query.isError) return undefined;
+  return refusesTheLink(query.error) ? 'invalid-link' : 'unreachable';
+}
+
+function publicProfileQueryOptions(id: string) {
+  return queryOptions({
+    queryKey: schedulingKeys.publicProfile(id).queryKey,
+    queryFn: async () =>
+      (await throwOnErr(() => schedulingClient.profile(id))).profile,
+    retry: retryLinkRead,
+  });
+}
+
+export function createPublicProfileSource(id: Accessor<string>) {
+  const query = useQuery(() => publicProfileQueryOptions(id()));
+  return {
+    /** The profile once read, kept on screen through a failed refetch. */
+    profile: (): PublicProfile | undefined =>
+      query.isPending ? undefined : query.data,
+    failure: (): LinkFailure | undefined => linkFailure(query),
+    retry: () => query.refetch(),
+  };
 }
 
 function receiptQueryOptions(
@@ -133,7 +189,7 @@ function receiptQueryOptions(
       validateReceipt(
         await throwOnErr(() => schedulingClient.receipt(id, token))
       ),
-    retry: retryReceiptRead,
+    retry: retryLinkRead,
     gcTime: 0,
     refetchInterval: (query) => receiptRefetchInterval(query, change),
   });
@@ -161,6 +217,7 @@ function replacementSlotsQueryOptions(
 }
 
 export function createPublicBookingSource() {
+  const client = useQueryClient();
   const book = useMutation(() => ({
     retry: false,
     mutationFn: async (args: {
@@ -187,9 +244,7 @@ export function createPublicBookingSource() {
                 /status: (400|413|422|429)$/.test(e.message ?? ''))
           )
         ) {
-          throw new BookingRejectedError(
-            'The request was not accepted. Check your details and refresh availability before trying again.'
-          );
+          throw new BookingRejectedError();
         }
         throw error;
       }
@@ -197,7 +252,7 @@ export function createPublicBookingSource() {
   }));
   return {
     slots: (profile: string, event: string, date: string, timeZone: string) =>
-      queryClient.fetchQuery(slotsQueryOptions(profile, event, date, timeZone)),
+      client.fetchQuery(slotsQueryOptions(profile, event, date, timeZone)),
     book: (profile: string, event: string, request: BookingRequest) =>
       book.mutateAsync({ profile, event, request }),
   };
@@ -311,6 +366,7 @@ export function createBookingReceiptSource(
   };
   return {
     receipt,
+    failure: (): LinkFailure | undefined => linkFailure(receipt),
     change,
     /** Resolves to the cancelled booking, or nothing when the answer was lost. */
     cancel: async (): Promise<Booking | undefined> => {

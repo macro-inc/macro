@@ -10,7 +10,7 @@ use entity_access::{domain::service::EntityAccessServiceImpl, outbound::PgAccess
 use entity_registry::OwnerGrantPolicy;
 use entity_registry_db_utils::OwnedEntityRegistrar;
 use github::outbound::pg_installation_claims::PgGithubInstallationClaims;
-use jev::{domain::JevClassifier, outbound::SystemOneJev};
+use jev::domain::JevClassifier;
 use macro_auth::middleware::decode_jwt::JwtValidationArgs;
 use macro_authorization::{
     InternalAuthConfig, MacroAuthJwtValidator, MacroAuthorizationServiceImpl,
@@ -657,7 +657,7 @@ where
     let typesafe = config
         .typesafe_api_key
         .value()
-        .map(SystemOneJev::typesafe)
+        .map(crate::typesafe_jev)
         .transpose()
         .context("invalid TYPESAFE_API_KEY")?;
     let conditions_enabled = typesafe.is_some();

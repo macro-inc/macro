@@ -1,11 +1,13 @@
 import { macroDarkTheme } from '../../theme/themes/macro-dark';
 import { macroLightTheme } from '../../theme/themes/macro-light';
 import { themeCssVars } from '../../theme/utils/themeCssVars';
+import { BookingPageFallback } from '../components/booking-page-fallback';
 import { BookingReceiptView } from '../views/booking-receipt-view';
 import { FixtureCalendars } from './calendars';
 import '@fontsource-variable/inter';
 import '../../../index.css';
 import { ViewShell } from '@app/components/view-shell';
+import { interfaceLanguageReady } from '@app/lib/i18n';
 import type { SettingsTab } from '@core/constant/SettingsState';
 import { SETTINGS_TAB_GROUPS } from '@core/constant/settingsTabsConfig';
 import { createMemo, createSignal, onCleanup, onMount, Show } from 'solid-js';
@@ -25,6 +27,7 @@ import {
 } from '../context/scheduling-context';
 import { bookingLinkAgentSeed } from '../core/booking-agent';
 import type { ChangeStatus } from '../core/booking-change';
+import type { LinkFailure } from '../core/booking-error';
 import {
   type Booking,
   type BookingReceipt,
@@ -36,6 +39,10 @@ import {
 } from '../core/types';
 import { BookingWorkspaceView } from '../views/booking-workspace-view';
 import { PublicBookingView } from '../views/public-booking-view';
+
+/** `?calendar=none`: a new account that has connected no calendar yet. */
+const NO_CALENDAR =
+  new URLSearchParams(location.search).get('calendar') === 'none';
 
 function Fixture() {
   const [settingsTab, setSettingsTab] = createSignal<SettingsTab>('Calendar');
@@ -50,8 +57,22 @@ function Fixture() {
     searchSettings(settingsGroups, settingsSearch())
   );
   const [lostAnswers, setLostAnswers] = createSignal(0);
+  const [timesFailures, setTimesFailures] = createSignal(0);
   const [answerProcessing, setAnswerProcessing] = createSignal(false);
   const [receiptUnavailable, setReceiptUnavailable] = createSignal(false);
+  const [receiptLinkInvalid, setReceiptLinkInvalid] = createSignal(false);
+  const receiptFailure = (): LinkFailure | undefined => {
+    if (receiptLinkInvalid()) return 'invalid-link';
+    if (receiptUnavailable()) return 'unreachable';
+    return undefined;
+  };
+  const [pageUnavailable, setPageUnavailable] = createSignal(false);
+  const [pageLinkInvalid, setPageLinkInvalid] = createSignal(false);
+  const pageFailure = (): LinkFailure | undefined => {
+    if (pageLinkInvalid()) return 'invalid-link';
+    if (pageUnavailable()) return 'unreachable';
+    return undefined;
+  };
   const [loseCancelAnswer, setLoseCancelAnswer] = createSignal(false);
   const [change, setChange] = createSignal<ChangeStatus>();
   const receipts = new Map<string, BookingReceipt>();
@@ -106,15 +127,24 @@ function Fixture() {
   const [profileStore, setProfiles] = createStore<
     Record<string, SchedulingProfile>
   >({
-    me: {
-      id: '00000000-0000-4000-8000-000000000001',
-      name: 'Alex Morgan',
-      description: 'Find a time that works for you.',
-      schedules: [schedule],
-      defaultScheduleId: schedule.id,
-      eventTypes: [event],
-      revision: 1,
-    },
+    me: NO_CALENDAR
+      ? {
+          id: '00000000-0000-4000-8000-000000000001',
+          name: 'My calendar',
+          description: '',
+          schedules: [],
+          eventTypes: [],
+          revision: 0,
+        }
+      : {
+          id: '00000000-0000-4000-8000-000000000001',
+          name: 'Alex Morgan',
+          description: 'Find a time that works for you.',
+          schedules: [schedule],
+          defaultScheduleId: schedule.id,
+          eventTypes: [event],
+          revision: 1,
+        },
     team: {
       id: '00000000-0000-4000-8000-000000000002',
       name: 'Design team',
@@ -157,46 +187,49 @@ function Fixture() {
   const [active, setActive] = createSignal('me');
   type PreviewBooking = Booking & { profileId: string };
   const sampleBookings = Object.values(profiles()).flatMap((profile, owner) =>
-    Array.from({ length: 34 }, (_, i): PreviewBooking => {
-      const date = new Date();
-      date.setUTCHours(14 + (i % 5), 0, 0, 0);
-      date.setUTCDate(date.getUTCDate() - 12 + Math.floor(i / 2));
-      const cancelled = i % 9 === 0;
-      return {
-        id: `sample-${owner}-${i}`,
-        profileId: profile.id,
-        eventTypeId: profile.eventTypes[0].id,
-        title: profile.eventTypes[0].title,
-        name: ['Jordan Lee', 'Taylor Chen', 'Casey Williams', 'Morgan Patel'][
-          i % 4
-        ],
-        email: `guest${i}@example.com`,
-        startsAt: date.toISOString(),
-        endsAt: new Date(date.getTime() + 1800000).toISOString(),
-        timeZone: 'America/New_York',
-        hosts: profile.eventTypes[0].hosts,
-        status: cancelled
-          ? 'cancelled'
-          : i > 28 && i % 2 === 0
-            ? 'pending'
-            : 'confirmed',
-        location: 'Google Meet',
-        answers: {},
-        rescheduleCount: i % 7 === 0 ? 1 : 0,
-        rescheduledAt:
-          i % 7 === 0
-            ? new Date(date.getTime() - 86400000).toISOString()
-            : null,
-        attendance:
-          date < new Date() && !cancelled
-            ? i % 11 === 0
-              ? 'guestNoShow'
-              : i % 13 === 0
-                ? 'hostNoShow'
-                : 'attended'
-            : 'unknown',
-      };
-    })
+    Array.from(
+      { length: profile.eventTypes.length ? 34 : 0 },
+      (_, i): PreviewBooking => {
+        const date = new Date();
+        date.setUTCHours(14 + (i % 5), 0, 0, 0);
+        date.setUTCDate(date.getUTCDate() - 12 + Math.floor(i / 2));
+        const cancelled = i % 9 === 0;
+        return {
+          id: `sample-${owner}-${i}`,
+          profileId: profile.id,
+          eventTypeId: profile.eventTypes[0].id,
+          title: profile.eventTypes[0].title,
+          name: ['Jordan Lee', 'Taylor Chen', 'Casey Williams', 'Morgan Patel'][
+            i % 4
+          ],
+          email: `guest${i}@example.com`,
+          startsAt: date.toISOString(),
+          endsAt: new Date(date.getTime() + 1800000).toISOString(),
+          timeZone: 'America/New_York',
+          hosts: profile.eventTypes[0].hosts,
+          status: cancelled
+            ? 'cancelled'
+            : i > 28 && i % 2 === 0
+              ? 'pending'
+              : 'confirmed',
+          location: 'Google Meet',
+          answers: {},
+          rescheduleCount: i % 7 === 0 ? 1 : 0,
+          rescheduledAt:
+            i % 7 === 0
+              ? new Date(date.getTime() - 86400000).toISOString()
+              : null,
+          attendance:
+            date < new Date() && !cancelled
+              ? i % 11 === 0
+                ? 'guestNoShow'
+                : i % 13 === 0
+                  ? 'hostNoShow'
+                  : 'attended'
+              : 'unknown',
+        };
+      }
+    )
   );
   const [bookings, setBookings] =
     createSignal<PreviewBooking[]>(sampleBookings);
@@ -237,6 +270,9 @@ function Fixture() {
   const [readOnlyTeam, setReadOnlyTeam] = createSignal(false);
   const capabilities: SchedulingCapabilities = {
     userId: () => 'macro|alex@example.com',
+    canTakeBookings: () => !NO_CALENDAR,
+    connectCalendar: () =>
+      setNotice('Connect calendar selected (preview only)'),
     bookingAccounts: () => [
       {
         emailLinkId: 'fixture-personal-inbox',
@@ -405,6 +441,14 @@ function Fixture() {
         </button>
         <button
           type="button"
+          onClick={() => setTimesFailures(timesFailures() + 1)}
+        >
+          {timesFailures()
+            ? `Failing ${timesFailures()} times reads`
+            : 'Fail loading times'}
+        </button>
+        <button
+          type="button"
           aria-pressed={answerProcessing()}
           onClick={() => setAnswerProcessing(!answerProcessing())}
         >
@@ -412,10 +456,31 @@ function Fixture() {
         </button>
         <button
           type="button"
+          aria-pressed={pageUnavailable()}
+          onClick={() => setPageUnavailable(!pageUnavailable())}
+        >
+          Booking page unavailable
+        </button>
+        <button
+          type="button"
+          aria-pressed={pageLinkInvalid()}
+          onClick={() => setPageLinkInvalid(!pageLinkInvalid())}
+        >
+          Booking page link not valid
+        </button>
+        <button
+          type="button"
           aria-pressed={receiptUnavailable()}
           onClick={() => setReceiptUnavailable(!receiptUnavailable())}
         >
           Receipt unavailable
+        </button>
+        <button
+          type="button"
+          aria-pressed={receiptLinkInvalid()}
+          onClick={() => setReceiptLinkInvalid(!receiptLinkInvalid())}
+        >
+          Receipt link not valid
         </button>
         <button
           type="button"
@@ -477,7 +542,15 @@ function Fixture() {
             </ViewShell.Root>
           </SchedulingProvider>
         </Show>
-        <Show when={screen() === 'public'}>
+        <Show when={screen() === 'public' && pageFailure()}>
+          {(failure) => (
+            <BookingPageFallback
+              failure={failure()}
+              onRetry={() => setPageUnavailable(false)}
+            />
+          )}
+        </Show>
+        <Show when={screen() === 'public' && !pageFailure()}>
           <PublicBookingView
             profile={publicProfile()}
             event={publicProfile().eventTypes.find((e) => e.slug === slug())}
@@ -487,11 +560,16 @@ function Fixture() {
               setScreen('receipt');
             }}
             source={{
-              slots: async (_p, _e, date) =>
-                [14, 15, 16].map((hour) => ({
+              slots: async (_p, _e, date) => {
+                if (timesFailures()) {
+                  setTimesFailures(timesFailures() - 1);
+                  throw new TypeError('Failed to fetch');
+                }
+                return [14, 15, 16].map((hour) => ({
                   startsAt: `${date}T${hour}:00:00Z`,
                   endsAt: `${date}T${hour}:30:00Z`,
-                })),
+                }));
+              },
               book: async (_p, eventId, r) => {
                 const lose = () => {
                   if (!lostAnswers()) return;
@@ -547,8 +625,12 @@ function Fixture() {
         </Show>
         <Show when={screen() === 'receipt'}>
           <BookingReceiptView
-            receipt={receiptUnavailable() ? undefined : receipt()}
-            unavailable={receiptUnavailable()}
+            receipt={
+              receiptUnavailable() || receiptLinkInvalid()
+                ? undefined
+                : receipt()
+            }
+            failure={receiptFailure()}
             onRetry={() => setReceiptUnavailable(false)}
             change={change()}
             cancel={async () => {
@@ -595,4 +677,6 @@ function Fixture() {
   );
 }
 const root = document.getElementById('root');
+// Like the app's boot, paint once the browser language's messages are in.
+await interfaceLanguageReady(1000);
 if (root) render(() => <Fixture />, root);

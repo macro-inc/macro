@@ -84,16 +84,12 @@ export type AgentMailboxErrorBody = {
      * What happened, for the agent or person reading it.
      */
     message: string;
-    /**
-     * For `send_limit`: when a send fits again.
-     */
-    retryAt?: string | null;
 };
 
 /**
  * Why a request was refused, stable for callers to match on.
  */
-export type AgentMailboxErrorCode = 'not_found' | 'not_an_agent' | 'send_limit' | 'invalid' | 'provider_rejected' | 'provider_unavailable' | 'internal';
+export type AgentMailboxErrorCode = 'not_found' | 'not_an_agent' | 'send_queue_full' | 'send_in_progress' | 'invalid' | 'provider_rejected' | 'provider_unavailable' | 'internal';
 
 /**
  * The caller's mailbox, with the fake-provider notice when there is one.
@@ -1016,6 +1012,24 @@ export type CancelBackfillParams = {
 };
 
 /**
+ * One send cap's use.
+ */
+export type CapUse = {
+    /**
+     * Most sends the window holds.
+     */
+    limit: number;
+    /**
+     * When the oldest counted send leaves the window; none when none is counted.
+     */
+    resetsAt?: string | null;
+    /**
+     * Sends counted in the window.
+     */
+    used: number;
+};
+
+/**
  * The conferencing system backing an event's join URL.
  *
  * Calendars can create Google Meet or Microsoft Teams according to their
@@ -1495,6 +1509,12 @@ export type InitResponse = {
 };
 
 /**
+ * The mail provider's prompt-injection verdict on a message. Advisory: it
+ * is pattern-based, and a message rated `none` is still untrusted.
+ */
+export type InjectionRisk = 'none' | 'low' | 'medium' | 'high';
+
+/**
  * Preserve date-only and unresolved times without manufacturing UTC instants.
  */
 export type InvitationDateTime = {
@@ -1631,6 +1651,12 @@ export type Link = {
      */
     has_calendar_data: boolean;
     id: string;
+    /**
+     * Whether the caller owns this inbox. False for an inbox another account
+     * owns that the caller reaches through a delegation edge, the caller's
+     * own other Macro account's included.
+     */
+    is_own: boolean;
     is_primary: boolean;
     is_sync_active: boolean;
     macro_id: string;
@@ -1731,6 +1757,11 @@ export type MailMessage = {
      * The provider's id.
      */
     id: ProviderMessageId;
+    /**
+     * The provider's prompt-injection verdict. Advisory: a message rated
+     * `none` is still untrusted.
+     */
+    injectionRisk: InjectionRisk;
     /**
      * Subject line.
      */
@@ -1953,6 +1984,34 @@ export type PreviewViewStandardLabel = 'inbox' | 'sent' | 'drafts' | 'starred' |
 export type ProviderMessageId = string;
 
 /**
+ * The mailbox's queue of sends past the caps.
+ */
+export type QueueUse = {
+    /**
+     * Sends queued now.
+     */
+    count: number;
+    /**
+     * Most sends the queue holds.
+     */
+    limit: number;
+};
+
+/**
+ * A send past a cap, accepted and queued.
+ */
+export type QueuedSend = {
+    /**
+     * The queued message's id (`queued-…`) until it goes out; cancel it by this.
+     */
+    id: ProviderMessageId;
+    /**
+     * When it is due to go out.
+     */
+    sendAt: string;
+};
+
+/**
  * Payload for the `refresh_email` connection gateway event: identifies the
  * inbox that changed and the kind of change.
  */
@@ -2058,6 +2117,24 @@ export type SendAgentMessageRequest = {
 };
 
 /**
+ * The mailbox's send caps and queue, as they stand.
+ */
+export type SendCaps = {
+    /**
+     * Sends in the last 24 hours.
+     */
+    day: CapUse;
+    /**
+     * Sends in the last hour.
+     */
+    hour: CapUse;
+    /**
+     * Sends waiting for the caps.
+     */
+    queued: QueueUse;
+};
+
+/**
  * Request body for sending a message (backward-compatible with `{ message: MessageToSend }`).
  */
 export type SendMessageRequest = {
@@ -2076,6 +2153,20 @@ export type SendMessageResponse = {
      */
     message: ApiDraftOutput;
 };
+
+/**
+ * What a send or reply came to: sent now, or queued past a cap.
+ */
+export type SendOutcome = (SentMessage & {
+    status: 'sent';
+}) | (QueuedSend & {
+    status: 'queued';
+});
+
+/**
+ * Where a send stands, on outbound mail.
+ */
+export type SendState = 'queued' | 'sending' | 'sent' | 'failed';
 
 /**
  * A message the provider accepted for delivery.
@@ -2366,6 +2457,39 @@ export type ViewerCapabilities = {
     setGuestPolicy: boolean;
 };
 
+/**
+ * Mail that woke, or will wake, the agent, as the agent reads them back to
+ * catch up after its event stream was down.
+ */
+export type WakeArrival = {
+    /**
+     * The `mail.received` event's id; also the cursor for the next page.
+     */
+    eventId: string;
+    /**
+     * The provider's verdict.
+     */
+    injectionRisk: InjectionRisk;
+    /**
+     * The message.
+     */
+    messageId: ProviderMessageId;
+    /**
+     * When the mailbox received it.
+     */
+    receivedAt: string;
+};
+
+/**
+ * A page of [`WakeArrival`]s, oldest first.
+ */
+export type WakeArrivals = {
+    /**
+     * Oldest first.
+     */
+    arrivals: Array<WakeArrival>;
+};
+
 export type GetAgentMailboxData = {
     body?: never;
     path?: never;
@@ -2395,6 +2519,58 @@ export type GetAgentMailboxResponses = {
 };
 
 export type GetAgentMailboxResponse = GetAgentMailboxResponses[keyof GetAgentMailboxResponses];
+
+export type ListAgentMailboxArrivalsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * The `eventId` of the last arrival already handled; from the start
+         * of what is kept when absent.
+         */
+        after?: string | null;
+    };
+    url: '/email/agent-mailbox/arrivals';
+};
+
+export type ListAgentMailboxArrivalsErrors = {
+    403: AgentMailboxErrorBody;
+    /**
+     * The provider is unavailable; retry
+     */
+    503: AgentMailboxErrorBody;
+};
+
+export type ListAgentMailboxArrivalsError = ListAgentMailboxArrivalsErrors[keyof ListAgentMailboxArrivalsErrors];
+
+export type ListAgentMailboxArrivalsResponses = {
+    200: WakeArrivals;
+};
+
+export type ListAgentMailboxArrivalsResponse = ListAgentMailboxArrivalsResponses[keyof ListAgentMailboxArrivalsResponses];
+
+export type GetAgentMailboxSendCapsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/email/agent-mailbox/caps';
+};
+
+export type GetAgentMailboxSendCapsErrors = {
+    403: AgentMailboxErrorBody;
+    /**
+     * The provider is unavailable; retry
+     */
+    503: AgentMailboxErrorBody;
+};
+
+export type GetAgentMailboxSendCapsError = GetAgentMailboxSendCapsErrors[keyof GetAgentMailboxSendCapsErrors];
+
+export type GetAgentMailboxSendCapsResponses = {
+    200: SendCaps;
+};
+
+export type GetAgentMailboxSendCapsResponse = GetAgentMailboxSendCapsResponses[keyof GetAgentMailboxSendCapsResponses];
 
 export type ListAgentMailboxMessagesData = {
     body?: never;
@@ -2444,7 +2620,7 @@ export type SendAgentMailboxMessageErrors = {
     400: AgentMailboxErrorBody;
     403: AgentMailboxErrorBody;
     /**
-     * A send cap is full; see `retryAt`
+     * The send queue is full (`send_queue_full`)
      */
     429: AgentMailboxErrorBody;
     /**
@@ -2460,7 +2636,14 @@ export type SendAgentMailboxMessageErrors = {
 export type SendAgentMailboxMessageError = SendAgentMailboxMessageErrors[keyof SendAgentMailboxMessageErrors];
 
 export type SendAgentMailboxMessageResponses = {
-    201: SentMessage;
+    /**
+     * Sent (`status: sent`)
+     */
+    200: SendOutcome;
+    /**
+     * Queued past a send cap (`status: queued`); goes out at `sendAt`
+     */
+    202: SendOutcome;
 };
 
 export type SendAgentMailboxMessageResponse = SendAgentMailboxMessageResponses[keyof SendAgentMailboxMessageResponses];
@@ -2514,6 +2697,9 @@ export type ReplyAgentMailboxMessageErrors = {
      * Not in the caller's mailbox
      */
     404: AgentMailboxErrorBody;
+    /**
+     * The send queue is full (`send_queue_full`)
+     */
     429: AgentMailboxErrorBody;
     /**
      * The provider refused the request
@@ -2525,10 +2711,50 @@ export type ReplyAgentMailboxMessageErrors = {
 export type ReplyAgentMailboxMessageError = ReplyAgentMailboxMessageErrors[keyof ReplyAgentMailboxMessageErrors];
 
 export type ReplyAgentMailboxMessageResponses = {
-    201: SentMessage;
+    /**
+     * Sent (`status: sent`)
+     */
+    200: SendOutcome;
+    /**
+     * Queued past a send cap (`status: queued`); goes out at `sendAt`
+     */
+    202: SendOutcome;
 };
 
 export type ReplyAgentMailboxMessageResponse = ReplyAgentMailboxMessageResponses[keyof ReplyAgentMailboxMessageResponses];
+
+export type CancelAgentMailboxQueuedSendData = {
+    body?: never;
+    path: {
+        queued_id: string;
+    };
+    query?: never;
+    url: '/email/agent-mailbox/queued/{queued_id}';
+};
+
+export type CancelAgentMailboxQueuedSendErrors = {
+    400: AgentMailboxErrorBody;
+    403: AgentMailboxErrorBody;
+    /**
+     * Not queued: already sent, failed, or not the caller's
+     */
+    404: AgentMailboxErrorBody;
+    /**
+     * Being sent now (`send_in_progress`); it goes out
+     */
+    409: AgentMailboxErrorBody;
+};
+
+export type CancelAgentMailboxQueuedSendError = CancelAgentMailboxQueuedSendErrors[keyof CancelAgentMailboxQueuedSendErrors];
+
+export type CancelAgentMailboxQueuedSendResponses = {
+    /**
+     * Cancelled; it will not go out
+     */
+    204: void;
+};
+
+export type CancelAgentMailboxQueuedSendResponse = CancelAgentMailboxQueuedSendResponses[keyof CancelAgentMailboxQueuedSendResponses];
 
 export type GetAttachmentData = {
     body?: never;

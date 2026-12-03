@@ -300,6 +300,26 @@ pub(crate) fn bring_up(
         })
     });
 
+    // The computer images, in the background from here to the end of the
+    // bring-up: only the harness uses them, and only when it creates a
+    // computer, so infra and services start while Nix builds and Docker loads
+    // them. The run is ready once they are. Dry run: synchronously, so the
+    // command preview prints in order.
+    let computers = computers::Computers::new(mode, plan.computers, instance);
+    let no_build = args.build.no_build;
+    let computers_lane = if plan.infra_only {
+        None
+    } else if stage.is_dry_run() {
+        computers.ensure_image(stage, no_build)?;
+        None
+    } else {
+        let computers = computers.clone();
+        let stage = stage.background(telemetry::COMPUTERS_LANE);
+        Some(std::thread::spawn(move || {
+            computers.ensure_image(&stage, no_build)
+        }))
+    };
+
     // Run the teardown in the BACKGROUND: tearing the old stack down is
     // independent of the host-side build, so the two overlap instead of summing
     // (stopping ~20 containers is otherwise the slow part of a re-run).
@@ -535,6 +555,13 @@ pub(crate) fn bring_up(
     }
     if mode.spec().runs_local_infra && !stage.is_dry_run() {
         passwords_vault::provision_teams(stage, instance)?;
+    }
+    if let Some(handle) = computers_lane {
+        stage.run_step("Building the computer images (background)", move || {
+            handle
+                .join()
+                .map_err(|_| anyhow::anyhow!("computer image build panicked"))?
+        })?;
     }
 
     if !stage.is_dry_run() {
@@ -971,21 +998,10 @@ fn prepare(
     stage.note(&format!("env: {}", env_layer::summarize(&env.merged)));
     sandbox_image::ensure(stage, &env.merged, args.build.no_build)?;
 
-    // Build the runtime image (idempotent) and the service binaries. The
-    // computer images need nothing cargo builds, so Nix builds them alongside.
+    // Build the runtime image (idempotent) and the service binaries.
     let target = arch::detect()?;
     build::ensure_runtime_image(stage, target, false)?;
-    let binaries = std::thread::scope(|scope| {
-        let computer_images = (!infra_only)
-            .then(|| scope.spawn(|| computers.ensure_image(stage, args.build.no_build)));
-        let binaries = build_service_binaries(stage, mode, instance, args, target, infra_only);
-        if let Some(computer_images) = computer_images {
-            computer_images
-                .join()
-                .map_err(|_| anyhow::anyhow!("computer image build panicked"))??;
-        }
-        binaries
-    })?;
+    let binaries = build_service_binaries(stage, mode, instance, args, target, infra_only)?;
 
     // Generate the override + the Caddyfile (the frontend reaches the services
     // through the proxy in every mode), and — for the self-contained local

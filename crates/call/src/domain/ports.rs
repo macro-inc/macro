@@ -33,11 +33,13 @@ use super::meetings::{
 use super::models::{
     ActiveCallSummary, ActiveCallsResponse, AddParticipantError, ArchivedCall, Call,
     CallActiveResponse, CallError, CallParticipant, CallRecord, CallRecordPreview,
-    CallRecordTranscriptSegment, CallTokenResponse, CallTranscriptCustomSpeakerResult,
-    CallWebhookEvent, EgressS3Config, EnrichedCallTranscript, GetBatchCallRecordPreviewRequest,
+    CallRecordTranscriptSegment, CallRecordingResumed, CallRecordingSettings, CallRecordingState,
+    CallRecordingStopped, CallTokenResponse, CallTranscriptCustomSpeakerResult, CallWebhookEvent,
+    EgressS3Config, EnrichedCallTranscript, GetBatchCallRecordPreviewRequest,
     GetBatchCallRecordPreviewResponse, GetCallRecordsRequest, JoinCallRequest, LeaveCallResponse,
-    LiveCallParticipant, LiveCallParticipantsResponse, LiveCallsResponse, RingStatusResponse,
-    RtcRoom, TranscriptSegmentRequest, VerifiedRingToken, VoipPushPayloadRequest,
+    LiveCallParticipant, LiveCallParticipantsResponse, LiveCallsResponse, RecordingPartFile,
+    ResumedCallRecording, RingStatusResponse, RtcRoom, StoppedCallRecording,
+    TranscriptSegmentRequest, VerifiedRingToken, VoipPushPayloadRequest,
 };
 
 /// Repository port for persisting call state to the database.
@@ -157,10 +159,12 @@ pub trait CallRepository: Send + Sync + 'static {
     ) -> impl Future<Output = Result<bool, CallError>> + Send;
     /// Lock the invitation and allocate or reuse its active call, returning whether it was created.
     /// New standalone sessions must have no team grant or pending team-share intent.
+    /// A created call keeps `recording`, its owner's choices at the start.
     fn get_or_create_meeting_call(
         &self,
         meeting_id: &Uuid,
         candidate_call_id: &Uuid,
+        recording: CallRecordingSettings,
     ) -> impl Future<Output = Result<(Call, bool), CallError>> + Send;
     /// Persist a validated guest's participation and name.
     ///
@@ -185,7 +189,8 @@ pub trait CallRepository: Send + Sync + 'static {
     /// this channel (unique-constraint conflict).
     ///
     /// The live `share_with_team` intent starts at its default (on); canonical
-    /// team sharing is only written when the call is archived.
+    /// team sharing is only written when the call is archived. The call keeps
+    /// `recording`, its owner's choices at the start.
     fn create_call<'a>(
         &self,
         call_id: &Uuid,
@@ -193,7 +198,75 @@ pub trait CallRepository: Send + Sync + 'static {
         room_name: &str,
         created_by: MacroUserIdStr<'a>,
         channel_thread: bool,
+        recording: CallRecordingSettings,
     ) -> impl Future<Output = Result<Option<Call>, CallError>> + Send;
+
+    /// A person's recording choices for the calls they own, or the defaults
+    /// when they never changed them.
+    fn get_recording_settings(
+        &self,
+        user_id: &str,
+    ) -> impl Future<Output = Result<CallRecordingSettings, Self::Err>> + Send;
+
+    /// Save a person's recording choices for calls they start from now on.
+    fn set_recording_settings(
+        &self,
+        user_id: &str,
+        settings: CallRecordingSettings,
+    ) -> impl Future<Output = Result<(), Self::Err>> + Send;
+
+    /// The recording choices an active call started with, whether its owner
+    /// has stopped it now, and its recorded stretches, or `None` when no
+    /// active call has this id.
+    fn get_call_recording(
+        &self,
+        call_id: &Uuid,
+    ) -> impl Future<Output = Result<Option<CallRecordingState>, Self::Err>> + Send;
+
+    /// Mark an active call's recording stopped and end the stretch it was
+    /// recording, keeping the stop's time when it was already stopped. The
+    /// first stop also stores the stretch from the call's start as part 0.
+    /// Returns `None` when no active call has this id. From then on no
+    /// recorder is attached to the call until it resumes.
+    fn mark_recording_stopped(
+        &self,
+        call_id: &Uuid,
+    ) -> impl Future<Output = Result<Option<StoppedCallRecording>, Self::Err>> + Send;
+
+    /// Resume an active call's stopped recording in a new part starting now.
+    /// Returns `None` when no active call has this id.
+    fn resume_recording(
+        &self,
+        call_id: &Uuid,
+    ) -> impl Future<Output = Result<Option<ResumedCallRecording>, Self::Err>> + Send;
+
+    /// Attach the recorder started for a resumed part, while that part still
+    /// records. Returns false when the owner stopped it (or the call ended)
+    /// first: the caller must stop the recorder.
+    fn attach_recording_part(
+        &self,
+        call_id: &Uuid,
+        part_index: i16,
+        egress_id: &str,
+    ) -> impl Future<Output = Result<bool, Self::Err>> + Send;
+
+    /// Hold an active call's recording for one stop or resume, for at most
+    /// `RECORDING_CHANGE_LEASE`. Returns when the hold expires, which also
+    /// names it, or `None` while another change holds it or when no active
+    /// call has this id.
+    fn claim_recording_change(
+        &self,
+        call_id: &Uuid,
+    ) -> impl Future<Output = Result<Option<DateTime<Utc>>, Self::Err>> + Send;
+
+    /// Let go of the hold that expires `until`, so the next stop or resume of
+    /// the call's recording may go ahead. A hold that already expired and
+    /// was taken by another change stays with it.
+    fn release_recording_change(
+        &self,
+        call_id: &Uuid,
+        until: DateTime<Utc>,
+    ) -> impl Future<Output = Result<(), Self::Err>> + Send;
 
     /// Read the persisted RTC room for a particular active call session.
     fn get_call_by_id(
@@ -333,8 +406,9 @@ pub trait CallRepository: Send + Sync + 'static {
     ) -> impl Future<Output = Result<(), Self::Err>> + Send;
 
     /// Attach a recording started asynchronously. Persists on the active call,
-    /// or its archived record if the call ended during startup. Returns whether
-    /// it was attached to an active call; otherwise the caller must stop egress.
+    /// or its archived record if the call ended during startup, unless its
+    /// owner stopped the recording first. Returns whether it was attached to
+    /// an active call; otherwise the caller must stop egress.
     fn attach_meeting_recording(
         &self,
         call_id: &Uuid,
@@ -381,6 +455,15 @@ pub trait CallRepository: Send + Sync + 'static {
         call_record_id: &Uuid,
         recording_key: &str,
     ) -> impl Future<Output = Result<(), Self::Err>> + Send;
+
+    /// Store the file of a part's recorder (by egress ID). Returns the
+    /// part's call, with its channel once the call is archived, or `None`
+    /// when no part has this recorder.
+    fn set_recording_part_key(
+        &self,
+        egress_id: &str,
+        recording_key: &str,
+    ) -> impl Future<Output = Result<Option<RecordingPartFile>, Self::Err>> + Send;
 
     /// Find a call record by its egress ID (for webhook handling).
     ///
@@ -879,11 +962,63 @@ pub trait CallRtcClient: Send + Sync + 'static {
         &self,
         room_name: &str,
     ) -> impl Future<Output = anyhow::Result<()>> + Send;
+
+    /// Take the transcription agent out of a room for good: cancel its
+    /// dispatch, so it isn't started again, and disconnect the agents it
+    /// started. A room with no agent is already done.
+    fn stop_transcription(
+        &self,
+        room_name: &str,
+    ) -> impl Future<Output = anyhow::Result<()>> + Send;
+
+    /// Tell everyone connected to a room, and whoever connects later, that
+    /// its recording stopped.
+    fn announce_recording_stopped(
+        &self,
+        room_name: &str,
+    ) -> impl Future<Output = anyhow::Result<()>> + Send;
+
+    /// Tell everyone connected to a room, and whoever connects later, that
+    /// its recording resumed, and whether those who never agreed to be
+    /// recorded must agree again before anything of theirs is published.
+    fn announce_recording_resumed(
+        &self,
+        room_name: &str,
+        consent_required: bool,
+    ) -> impl Future<Output = anyhow::Result<()>> + Send;
 }
 
 /// Service interface for call operations.
 #[cfg_attr(test, mockall::automock)]
 pub trait CallService: Send + Sync + 'static {
+    /// The actor's recording choices for the calls they own.
+    fn get_recording_settings<'a>(
+        &self,
+        actor: MacroUserIdStr<'a>,
+    ) -> impl Future<Output = Result<CallRecordingSettings, CallError>> + Send;
+    /// Save the actor's recording choices for calls they start from now on.
+    /// Calls already running keep the choices they started with.
+    fn set_recording_settings<'a>(
+        &self,
+        actor: MacroUserIdStr<'a>,
+        settings: CallRecordingSettings,
+    ) -> impl Future<Output = Result<CallRecordingSettings, CallError>> + Send;
+    /// Stop recording and transcribing a live call the actor owns, for the
+    /// rest of the call. What was recorded so far is kept. Stopping again
+    /// answers with the first stop.
+    fn stop_call_recording<'a>(
+        &self,
+        actor: MacroUserIdStr<'a>,
+        call_id: Uuid,
+    ) -> impl Future<Output = Result<CallRecordingStopped, CallError>> + Send;
+    /// Resume recording and transcribing a live call the actor owns, after
+    /// they stopped it, from now on in a new part. Resuming again answers
+    /// with the same resume.
+    fn resume_call_recording<'a>(
+        &self,
+        actor: MacroUserIdStr<'a>,
+        call_id: Uuid,
+    ) -> impl Future<Output = Result<CallRecordingResumed, CallError>> + Send;
     /// Whether explicit programmatic call routes are enabled for this caller.
     fn programmatic_calls_enabled<'a>(
         &self,
@@ -1140,10 +1275,12 @@ pub trait CallService: Send + Sync + 'static {
         receipt: EntityAccessReceipt<ViewAccessLevel>,
     ) -> impl Future<Output = Result<CallRecord, CallError>> + Send;
 
-    /// Stream a recording after checking the same access as the call record.
+    /// Stream a recording after checking the same access as the call record:
+    /// one part of a recording that was stopped and resumed, or its first.
     fn get_call_recording(
         &self,
         receipt: EntityAccessReceipt<ViewAccessLevel>,
+        part: Option<i16>,
     ) -> impl Future<Output = Result<RecordingDownload, CallError>> + Send;
 
     /// Delete a [`CallRecord`] the caller has channel-member access to.

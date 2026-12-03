@@ -32,6 +32,18 @@ vi.mock('@core/context/channels', () => ({
 vi.mock('@core/context/user', () => ({
   useUserId: () => () => 'macro|viewer@example.com',
 }));
+vi.mock('@queries/contacts/named-people', () => ({
+  // The search text's people's names, each answered as the directory would.
+  useNamedPeople:
+    (_: unknown, names: () => readonly string[]) => (name: string) =>
+      names().includes(name)
+        ? name === 'pine'
+          ? ['macro|pine@example.com']
+          : name === 'slow'
+            ? undefined
+            : []
+        : [],
+}));
 vi.mock('@queries/auth/use-query-account', () => ({
   useQueryAccount: () => () => account(),
 }));
@@ -153,6 +165,21 @@ describe('createSearchOperatorLookup', () => {
     expect(pending(false)).toEqual(['channel', 'inbox']);
     onlineManager.setOnline(false);
     expect(pending(true), 'offline, nothing more will load').toEqual([]);
+  });
+});
+
+describe('people named in the search text', () => {
+  it('resolves the people the search text names, by name', () => {
+    const lookup = mount(() =>
+      createSearchOperatorLookup(
+        NO_TAGS,
+        () => 'assignee:Pine OR assignee:slow author:nobody'
+      )
+    );
+    expect(lookup().people?.('pine')).toEqual(['macro|pine@example.com']);
+    expect(lookup().people?.('slow'), 'still answering').toBeUndefined();
+    expect(lookup().people?.('nobody')).toEqual([]);
+    expect(lookup().people?.('other'), 'not in the text').toEqual([]);
   });
 });
 

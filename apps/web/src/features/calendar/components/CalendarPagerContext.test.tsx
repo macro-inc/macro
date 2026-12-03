@@ -1,13 +1,24 @@
 import { WheelColumn } from '@components/app/mobile/wheel-picker/WheelPicker';
 import { WHEEL_ROW_HEIGHT } from '@components/app/mobile/wheel-picker/wheel-values';
+import { useHotKeyRoot } from '@core/hotkey/hotkeys';
+import { setActiveScope, setPressedKeys } from '@core/hotkey/state';
 import { Calendar, type DatesSetArg } from '@fullcalendar/core';
 import dayGridPlugin from '@fullcalendar/daygrid';
 import timeGridPlugin from '@fullcalendar/timegrid';
 import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
 import { createSnapPager } from '@ui/components/SnapPager/SnapPager';
-import { createSignal, onCleanup, onMount } from 'solid-js';
+import { createRoot, createSignal, onCleanup, onMount } from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CalendarLoadingSkeleton } from '../../calendar-view/components/CalendarLoadingSkeleton';
+import { createPhoneMonth } from '../../calendar-view/primitives/create-phone-month';
+import { calendarPageRange, phoneMonthRange } from '../core/page-range';
+import { useCalendarHotkeys } from '../hooks/use-calendar-hotkeys';
+import {
+  agendaWindow,
+  agendaWindowIndices,
+  clipAgendaWindow,
+} from '../primitives/agenda-window';
+import { createAgendaNavigation } from '../primitives/create-agenda-navigation';
 import { createMonthWheelPicker } from '../primitives/create-month-wheel-picker';
 import type { CalendarGridPeriodView } from '../types';
 import {
@@ -185,6 +196,36 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+describe('page range week preference', () => {
+  it.each(['timeGridWeek', 'dayGridMonth'] as const)(
+    'updates %s planning without changing the selected date',
+    (view) => {
+      const [weekStartsOn, setWeekStartsOn] = createSignal<0 | 1>(0);
+      let pager!: ReturnType<typeof useCalendarPager>;
+      function Controls() {
+        pager = useCalendarPager();
+        return null;
+      }
+      render(() => (
+        <CalendarPagerContextProvider
+          initialView={view}
+          initialDate={new Date(2026, 2, 1)}
+          showWeekends={() => true}
+          weekStartsOn={weekStartsOn}
+          onNavigate={() => {}}
+          onViewChange={() => {}}
+        >
+          <Controls />
+        </CalendarPagerContextProvider>
+      ));
+      expect(pager.activeDateInfo().start).toEqual(new Date(2026, 2, 1));
+      setWeekStartsOn(1);
+      expect(pager.activeDate()).toEqual(new Date(2026, 2, 1));
+      expect(pager.activeDateInfo().start).toEqual(new Date(2026, 1, 23));
+      expect(pager.preloadRange(0).start).toEqual(new Date(2026, 1, 23));
+    }
+  );
+});
 describe('continuous virtual calendar track', () => {
   it.each([-1, 1])(
     'recycles seven logical pages through thirty moving periods in direction %s',
@@ -198,7 +239,7 @@ describe('continuous virtual calendar track', () => {
         const left = base + direction * step * 100;
         viewport.scrollLeft = left;
         viewport.dispatchEvent(new Event('scroll'));
-        await vi.advanceTimersByTimeAsync(16);
+        await vi.advanceTimersByTimeAsync(32);
         expect(pager().pager.position()).toBe(direction * step);
         expect(pager().navigationDate().getTime()).toBe(
           new Date(2026, 10 + direction * step, 1, 13, 45).getTime()
@@ -277,10 +318,13 @@ describe('continuous virtual calendar track', () => {
     expect(viewport.scrollLeft).toBe(left);
   });
 
-  it('finishes a smooth command and advances each rapid command immediately', () => {
+  it('assigns every command synchronously without moving through intermediate ranges', () => {
     const { pager, viewport } = mountCalendar('dayGridMonth');
     const base = viewport.scrollLeft;
     pager().nextPeriod();
+    expect(pager().pager.position()).toBe(1);
+    expect(pager().navigationDate().getMonth()).toBe(11);
+    expect(pager().pager.phase()).toBe('idle');
     pager().nextPeriod();
     expect(pager().pager.position()).toBe(2);
     expect(viewport.scrollLeft).toBe(base + 200);
@@ -301,11 +345,12 @@ describe('continuous virtual calendar track', () => {
     expect(pager().activeData()?.isLoading()).toBe(true);
   });
 
-  it('does not retain a recycled range in page data', () => {
+  it('does not retain a recycled range in page data', async () => {
     const { pager, viewport } = mountCalendar('timeGridDay');
     const base = viewport.scrollLeft;
     viewport.scrollLeft = base + 900;
     viewport.dispatchEvent(new Event('scroll'));
+    await vi.advanceTimersByTimeAsync(32);
     const current = pager().pager.position();
     for (const slot of pager().pager.pages()) {
       expect(pager().pageRange(slot.key).start.getDate()).toBe(
@@ -420,14 +465,16 @@ describe('deferred layout and native date requests', () => {
     }
   });
 
-  it('retains the last date picked during native momentum without moving the track', async () => {
+  it('uses the last date picked during native momentum immediately', async () => {
     const { pager, viewport } = mountCalendar('dayGridMonth');
     const left = viewport.scrollLeft + 70;
     viewport.scrollLeft = left;
     viewport.dispatchEvent(new Event('scroll'));
+    await vi.advanceTimersByTimeAsync(32);
     pager().gotoDate(new Date(2027, 4, 1));
     pager().gotoDate(new Date(2028, 2, 1));
-    expect(viewport.scrollLeft).toBe(left);
+    expect(viewport.scrollLeft).toBe(viewport.clientWidth * 1000);
+    expect(pager().navigationDate()).toEqual(new Date(2028, 2, 1));
     await vi.advanceTimersByTimeAsync(800);
     expect(pager().navigationDate()).toEqual(new Date(2028, 2, 1));
     expect(pager().activeDateInfo().view.currentStart.getFullYear()).toBe(2028);
@@ -469,13 +516,14 @@ describe('virtual track lifecycle', () => {
       expect(viewport.scrollLeft).toBe(origin);
       viewport.scrollLeft = origin + 100;
       viewport.dispatchEvent(new Event('scroll'));
+      await vi.advanceTimersByTimeAsync(32);
       expect(pager.position()).toBe(1);
     } finally {
       detach();
     }
   });
 
-  it('lets a new contact cancel a far date selected during momentum', async () => {
+  it('does not let a new contact undo an already committed far date', async () => {
     const { pager, viewport } = mountCalendar('dayGridMonth');
     const origin = viewport.scrollLeft;
     viewport.dispatchEvent(new Event('touchstart'));
@@ -488,8 +536,7 @@ describe('virtual track lifecycle', () => {
     viewport.dispatchEvent(new Event('scroll'));
     window.dispatchEvent(new TouchEvent('touchend', { touches: [] }));
     await vi.advanceTimersByTimeAsync(800);
-    expect(pager().navigationDate().getFullYear()).toBe(2027);
-    expect(pager().navigationDate().getMonth()).toBe(0);
+    expect(pager().navigationDate().getFullYear()).toBe(2030);
   });
 
   it('does not resume a queued command invalidated by a far-date settlement', async () => {
@@ -655,4 +702,270 @@ describe('phone month/year selector alignment', () => {
     expect(year.scrollTop).toBe((2040 - 1970) * WHEEL_ROW_HEIGHT);
     expect(year.style.scrollSnapType).toBe('');
   });
+});
+
+describe('calendar period keyboard routing', () => {
+  it('routes letter and arrow keys to fast page commands without taking widget arrow keys', async () => {
+    device.touch = false;
+    const { pager } = mountCalendar('dayGridMonth');
+    setActiveScope('global');
+    setPressedKeys(new Set<string>());
+    const dispose = createRoot((dispose) => {
+      useHotKeyRoot();
+      useCalendarHotkeys({
+        scopeId: 'global',
+        previousPeriod: () => pager().previousPeriod(),
+        nextPeriod: () => pager().nextPeriod(),
+        changeView: vi.fn(),
+        navigateToToday: vi.fn(),
+        goToDate: vi.fn(),
+      });
+      return dispose;
+    });
+    try {
+      for (const [key, expected] of [
+        ['j', 1],
+        ['ArrowRight', 2],
+        ['k', 1],
+        ['ArrowLeft', 0],
+        ['n', 1],
+        ['p', 0],
+      ] as const) {
+        document.dispatchEvent(
+          new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })
+        );
+        document.dispatchEvent(
+          new KeyboardEvent('keyup', { key, bubbles: true })
+        );
+        expect(pager().pager.position()).toBe(expected);
+        await vi.advanceTimersByTimeAsync(208);
+        expect(pager().pager.position()).toBe(expected);
+        expect(pager().pager.phase()).toBe('idle');
+        await vi.advanceTimersByTimeAsync(400);
+      }
+      for (const role of [
+        'grid',
+        'dialog',
+        'listbox',
+        'menu',
+        'spinbutton',
+        'tablist',
+        'combobox',
+        'tree',
+        'toolbar',
+        'radiogroup',
+        'slider',
+      ]) {
+        const widget = document.createElement('div');
+        widget.setAttribute('role', role);
+        document.body.append(widget);
+        const event = new KeyboardEvent('keydown', {
+          key: 'ArrowRight',
+          bubbles: true,
+          cancelable: true,
+        });
+        widget.dispatchEvent(event);
+        widget.dispatchEvent(
+          new KeyboardEvent('keyup', { key: 'ArrowRight', bubbles: true })
+        );
+        expect(event.defaultPrevented).toBe(false);
+        expect(pager().pager.phase()).toBe('idle');
+        expect(pager().pager.position()).toBe(0);
+        widget.remove();
+      }
+      const trigger = document.createElement('button');
+      trigger.setAttribute('aria-haspopup', 'dialog');
+      trigger.setAttribute('aria-expanded', 'true');
+      document.body.append(trigger);
+      try {
+        const event = new KeyboardEvent('keydown', {
+          key: 'ArrowLeft',
+          bubbles: true,
+          cancelable: true,
+        });
+        trigger.dispatchEvent(event);
+        trigger.dispatchEvent(
+          new KeyboardEvent('keyup', { key: 'ArrowLeft', bubbles: true })
+        );
+        expect(event.defaultPrevented).toBe(false);
+        expect(pager().pager.phase()).toBe('idle');
+        expect(pager().pager.position()).toBe(0);
+      } finally {
+        trigger.remove();
+      }
+    } finally {
+      dispose();
+      setActiveScope('global');
+      setPressedKeys(new Set<string>());
+    }
+  });
+});
+
+describe('calendar range planning', () => {
+  it.each([
+    [0, new Date(2026, 1, 1), new Date(2026, 2, 8), 5],
+    [1, new Date(2026, 0, 26), new Date(2026, 2, 2), 5],
+    [1, new Date(2026, 1, 23), new Date(2026, 3, 6), 6],
+  ] as const)(
+    'prefetches a complete phone month on week start %s',
+    (weekStartsOn, start, end, weekCount) => {
+      const month =
+        weekCount === 6 ? new Date(2026, 2, 1) : new Date(2026, 1, 1);
+      const range = phoneMonthRange(month, weekStartsOn);
+      expect(
+        calendarPageRange(month, 'dayGridMonth', {
+          showWeekends: false,
+          weekStartsOn,
+          phone: true,
+        })
+      ).toEqual(range);
+      expect(range.start).toEqual(start);
+      expect(range.end).toEqual(end);
+      expect(range.weekCount).toBe(weekCount);
+    }
+  );
+  it('orders hidden-weekend phone columns Monday through Friday', () => {
+    createRoot((dispose) => {
+      const range = phoneMonthRange(new Date(2026, 1, 1), 1);
+      const month = createPhoneMonth({
+        start: () => range.start,
+        month: () => new Date(2026, 1, 1),
+        initialDate: new Date(2026, 1, 1),
+        events: () => [],
+        showWeekends: () => false,
+        focusDate: () => undefined,
+        dayCount: () => range.dayCount,
+      });
+      expect(month.days().map((day) => day.date.getDay())).toEqual(
+        Array.from({ length: 5 }, () => [1, 2, 3, 4, 5]).flat()
+      );
+      expect(month.selected()).toEqual(new Date(2026, 1, 2));
+      dispose();
+    });
+  });
+  it.each([
+    ['timeGridDay', new Date(2026, 2, 7), false, 0],
+    ['timeGridThreeDay', new Date(2026, 2, 6), false, 0],
+    ['timeGridThreeDay', new Date(2026, 2, 7), false, 0],
+    ['timeGridThreeDay', new Date(2026, 2, 7), true, 1],
+    ['timeGridWeek', new Date(2026, 2, 8), false, 0],
+    ['dayGridMonth', new Date(2024, 1, 1), false, 1],
+    ['dayGridMonth', new Date(2026, 8, 1), true, 0],
+  ] as const)(
+    'preloads the exact %s range before the grid renders',
+    (view, date, showWeekends, weekStartsOn) => {
+      vi.stubGlobal(
+        'ResizeObserver',
+        class {
+          observe() {}
+          disconnect() {}
+        }
+      );
+      const element = document.createElement('div');
+      const grid = new Calendar(element, {
+        plugins: [dayGridPlugin, timeGridPlugin],
+        initialView: view,
+        initialDate: date,
+        weekends: showWeekends,
+        firstDay: weekStartsOn,
+        fixedWeekCount: false,
+        views: {
+          timeGridThreeDay: {
+            type: 'timeGrid',
+            duration: { days: 3 },
+            dateIncrement: { days: 3 },
+            dateAlignment: 'day',
+          },
+        },
+      });
+      try {
+        grid.render();
+        const planned = calendarPageRange(date, view, {
+          showWeekends,
+          weekStartsOn,
+          phone: false,
+        });
+        expect(planned.start.getTime()).toBe(grid.view.activeStart.getTime());
+        expect(planned.end.getTime()).toBe(grid.view.activeEnd.getTime());
+      } finally {
+        grid.destroy();
+      }
+    }
+  );
+});
+
+describe('Agenda week boundaries', () => {
+  it.each([
+    [0, new Date(2026, 2, 1)],
+    [1, new Date(2026, 2, 2)],
+  ] as const)(
+    'uses week start %s for bounded 14-day windows',
+    (weekStartsOn, start) => {
+      const selected = new Date(2026, 2, 4);
+      const current = agendaWindow(selected, 0, weekStartsOn);
+      expect(current.start).toEqual(start);
+      expect(current.end).toEqual(
+        new Date(2026, 2, weekStartsOn === 0 ? 15 : 16)
+      );
+      expect(agendaWindow(selected, -1, weekStartsOn).end).toEqual(start);
+      expect(agendaWindow(selected, 1, weekStartsOn).start).toEqual(
+        current.end
+      );
+      expect(agendaWindowIndices(-2)).toEqual([-2, -1, 0, 1, 2]);
+      expect(
+        clipAgendaWindow(current, {
+          start: new Date(2026, 2, 1),
+          end: new Date(2026, 2, 7),
+        })
+      ).toEqual({
+        start,
+        end: new Date(2026, 2, 7),
+      });
+    }
+  );
+
+  it('aligns display and query windows while keeping the selected day', () => {
+    createRoot((dispose) => {
+      const [weekStartsOn, setWeekStartsOn] = createSignal<0 | 1>(0);
+      const navigation = createAgendaNavigation({
+        initialDate: new Date(2026, 2, 4),
+        weekStartsOn,
+        onNavigate: () => {},
+        onDateChange: () => {},
+        onViewChange: () => {},
+      });
+      expect(navigation.displayRange().start).toEqual(new Date(2026, 2, 1));
+      expect(navigation.visibleRange()?.start).toEqual(new Date(2026, 2, 1));
+      setWeekStartsOn(1);
+      expect(navigation.navigationDate()).toEqual(new Date(2026, 2, 4));
+      expect(navigation.displayRange()).toEqual({
+        start: new Date(2026, 2, 2),
+        end: new Date(2026, 2, 9),
+      });
+      expect(navigation.weekRange()).toEqual(navigation.displayRange());
+      expect(navigation.visibleRange()).toEqual(
+        agendaWindow(new Date(2026, 2, 4), 0, 1)
+      );
+      dispose();
+    });
+  });
+});
+
+it('ignores stale selection cleanup across recycled slots and after disposal', () => {
+  const { pager } = mountCalendar('timeGridDay');
+  const oldSelection = vi.fn();
+  const currentSelection = vi.fn();
+  const afterDisposal = vi.fn();
+  const closeOld = pager().claimGridSelection(oldSelection);
+  for (let index = 0; index < 30; index++) pager().nextPeriod();
+  const closeCurrent = pager().claimGridSelection(currentSelection);
+  closeOld();
+  expect(oldSelection).not.toHaveBeenCalled();
+  closeCurrent();
+  closeCurrent();
+  expect(currentSelection).toHaveBeenCalledTimes(1);
+  const closeAfterDisposal = pager().claimGridSelection(afterDisposal);
+  cleanup();
+  closeAfterDisposal();
+  expect(afterDisposal).not.toHaveBeenCalled();
 });

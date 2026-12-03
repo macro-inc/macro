@@ -249,6 +249,8 @@ struct Calendar {
     busy: Mutex<Vec<BusyRange>>,
     /// The inbox each availability read was told the booking lands on.
     busy_inboxes: Mutex<Vec<Option<Uuid>>>,
+    /// The host has connected no calendar that can take bookings.
+    no_accounts: AtomicBool,
 }
 /// The calendar the fake pins for a host's booking: one per host, or one per
 /// connected inbox when the link names one.
@@ -1743,6 +1745,9 @@ impl BookingAccounts for Arc<Calendar> {
         &self,
         _: &str,
     ) -> Result<Vec<crate::domain::booking_link_models::BookingAccount>, Error> {
+        if self.no_accounts.load(Ordering::SeqCst) {
+            return Ok(vec![]);
+        }
         Ok(vec![
             crate::domain::booking_link_models::BookingAccount {
                 email_link_id: WORK_INBOX,

@@ -3,8 +3,8 @@ import type { CalendarEvent } from '@app/features/calendar/types';
 export { phoneMonthRange } from '@app/features/calendar/core/page-range';
 
 export const PHONE_MONTH_DATE_HEIGHT = 32;
-export const PHONE_MONTH_EVENT_HEIGHT = 24;
-export const PHONE_MONTH_ROW_PITCH = 26;
+export const PHONE_MONTH_EVENT_HEIGHT = 20;
+export const PHONE_MONTH_ROW_PITCH = 21;
 export type MonthEvent = Pick<CalendarEvent, 'id' | 'start' | 'end' | 'allDay'>;
 export type MonthDay<T extends MonthEvent> = { date: Date; events: T[] };
 export type MonthBar<T extends MonthEvent> = {

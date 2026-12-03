@@ -1001,6 +1001,7 @@ export function isCacheRequest(value: unknown): value is CacheRequest {
         hasOnlyKeys(value, ['id', 'kind', 'keys']) && isStringArray(value.keys)
       );
     case 'clear':
+    case 'sync-lanes':
       return hasOnlyKeys(value, ['id', 'kind']);
     case 'sync-stop':
       return (

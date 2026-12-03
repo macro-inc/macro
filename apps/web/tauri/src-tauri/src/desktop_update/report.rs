@@ -27,7 +27,28 @@ pub struct Report {
     pub current_version: String,
     /// Where the running macOS app bundle lives; null on other platforms.
     pub bundle_location: Option<BundleLocation>,
+    /// What started the check; null for an install.
+    pub check_trigger: Option<CheckTrigger>,
     pub outcome: Outcome,
+}
+
+/// What started an update check.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(test, derive(specta::Type))]
+#[serde(rename_all = "snake_case")]
+pub enum CheckTrigger {
+    /// The app started.
+    Launch,
+    /// Six hours passed, by the wall clock, since the last check.
+    Timer,
+    /// Six hours passed while the computer slept, and it woke.
+    Wake,
+    /// The app's window came to the front six hours or more after the last check.
+    Focus,
+    /// A failed check is tried again.
+    Retry,
+    /// The web bundle updater found a bundle that needs a newer app.
+    BundleRequired,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -362,6 +383,7 @@ impl PendingInstall {
             duration_ms: 0,
             current_version: current_version.to_owned(),
             bundle_location,
+            check_trigger: None,
             outcome,
         }
     }

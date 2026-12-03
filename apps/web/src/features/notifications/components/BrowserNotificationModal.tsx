@@ -5,7 +5,7 @@ import { isMobile } from '@core/mobile/isMobile';
 import { isPlatform } from '@core/util/platform';
 import Bell from '@icon/system/regular/bell.svg';
 import { useIsAuthenticated } from '@queries/auth';
-import { createMemo, onMount, Show } from 'solid-js';
+import { createMemo, onCleanup, onMount, Show } from 'solid-js';
 import {
   type SupportedNotificationSettings,
   useNotificationSettings,
@@ -74,6 +74,9 @@ function NotificationToastTrigger(props: {
         onUserDismiss: () => props.settings.dismissPrompt(),
       }
     );
+    // Leaving the app's pages for one without its chrome, such as a booking
+    // page, takes the prompt away; it is asked again on the way back.
+    onCleanup(() => toast.dismiss(toastId));
   });
 
   return null;

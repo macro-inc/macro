@@ -27,7 +27,7 @@ and keep text at 4.5:1 on both palettes. The page's color wash
 are tuned for black; cream keeps only a trace of them so the page stays a
 neutral `#f3efe8` instead of drifting toward each module's hue.
 Controls that sit on wallpaper, video or the hero (the homepage tour's tab
-strip and next button, Book a demo, the Email hero's provider buttons, the
+strip and next button, the Email hero's provider buttons, the
 pricing video's play pill and the tutorial video dialog) take the shared light
 glass from the `--light-control-*` tokens on the light palette.
 
@@ -43,9 +43,8 @@ that reason. Product pages render fresh after load and can read it freely.
 Use a pale blue selection highlight (#b8d5ff) with dark text (#101820) in both website entry styles. Keep public website text selectable with native browser behavior; restrict `user-select: none` to interactive controls that need it, never the page globally.
 
 The homepage uses the feature-page hero.
-Keep the H1 “A new kind of office suite.” on a single line across desktop and mobile, and keep the supporting H2 “Macro
-replaces 27+ apps with one connected workspace for humans and agents.”
-on two lines below it, breaking after “connected.” Below 700px, left-align the hero. Keep Get
+Let the H1 wrap naturally. Below 700px, left-align the hero, include “SaaS”
+before “apps” in the supporting H2, and cap its width at 360px. Keep Get
 Macro (signup) beside Book a demo. `HomepageTour` follows in an 800px
 maximum desktop frame at 16:9. Each module
 (Home, Mail, Chat, Tasks, Calendar, Docs, CRM, Calls) has a tab showing its
@@ -60,10 +59,8 @@ star count on mount above the August trending caption. `HomepageFounderLetter`
 then introduces Macro in the 640px reading column with a short founder note and signature above the first section divider. `HomepageSections`
 then gives each product one
 `FeaturePageSection` in the feature pages' 640px reading column with a centered
-graphic up to 720px wide and 16:9 on desktop. Use the product page's hero heading (tightened where needed for a single mobile line) and one simple sentence that fills nearly two lines on desktop above
-the capture. Place two frosted glass pills on the bottom right of each capture, dark glass with white text on the dark palette and light glass with ink text on the light one (the `--screen-action-*` tokens in `homepage-screen.css`, overridden in `cream-preview.css`): a “Watch · [length]” button that opens `TutorialVideoDialog` (auto-playing the Block's walkthrough video) and a “Learn about [feature] →” link to that Block's page.
-Scale mobile section headings with `clamp(22px, 6.2vw, 27px)` so short headings fit on one line while longer ones wrap naturally. Follow each capture with one or two short
-sentences in the same type as the introduction that reference other Blocks with `ProductCopy` icon links and explain how they integrate. Below 768px, pricing lists the included modules with an icon and a link to each page. Follow the feature sections with `HomepageTestimonials`, `HomepageBlog` (a horizontal strip on desktop and a vertical post list on phones), and `HomepageClosing`. The captures
+graphic up to 720px wide and 16:9 on desktop. Label each homepage product graphic with its Macro name and app icon in the upper-left wallpaper margin. Keep the established slab headlines and explain each product’s main benefit in about three desktop lines above its capture. Use ProductCopy links where a related Block helps explain the workflow. Place the underlined “Watch · [length]” video dialog trigger and “Learn about [feature] →” page link in a row below each graphic.
+Scale mobile section headings with `clamp(22px, 6.2vw, 27px)` so short headings fit on one line while longer ones wrap naturally. Below 768px, pricing lists the included modules with an icon and a link to each page. Follow the feature sections with `HomepageTestimonials`, `HomepageBlog` (a horizontal strip on desktop and a vertical post list on phones), and `HomepageClosing`. The captures
 in `src/assets/homepage/`
 come from the in-app tutorial videos and show demo data. Each has a
 `-light.webp` counterpart for the light palette, a capture of the website's own
@@ -78,11 +75,11 @@ palette.
 The first-paint scripts and `sitePalette.ts` must apply the same palette policy
 before and after hydration.
 
-The light homepage uses the cream palette like every other page, with a pale secondary action, a sidebar matching the page background, and explicit navigation ink for search text; do not inherit the legacy dark input colors.
+The light homepage uses the cream palette like every other page, with a black Get Macro button and a white Book a demo button in the hero. The header Sign Up and Book a demo buttons use the same finishes. Both pairs use shadows and rims 30% softer than the standard light button. Use a sidebar matching the page background, and explicit navigation ink for search text; do not inherit the legacy dark input colors.
 
 Public actions share the raised white pill, one-pixel glass rim, and subtle
 pointer highlight from #9993. In light mode, keep the lift and rim at 75% of that original treatment, including the header button. The homepage and feature hero buttons use
-`site-nav-start`; keep these pills 140px wide and 40px tall to match the desktop Sign Up button, with matching type and icon sizing. Do not add a separate homepage button skin. Keep the current full-height documentation sidebar. Keep the homepage header transparent so the shared `PageVignette` fades scrolling content at the viewport edges without a solid header band.
+`site-nav-start`; keep these pills 140px wide and 40px tall to match the desktop Sign Up button, with matching type and icon sizing. Scale both homepage hero buttons up by 10% from their desktop and mobile base sizes. Do not add a separate homepage button skin. Keep the current full-height documentation sidebar. Keep the homepage header transparent so the shared `PageVignette` fades scrolling content at the viewport edges without a solid header band.
 
 Use `HomepageClosing` for a static bottom Sign Up button on the homepage, product, benefits, pricing, blog, and Wall of Love pages. Article layouts use `SitePageClosing` for the same treatment. Keep the header signup fixed in place; never animate it into the footer. Do not add bottom signup sections to security, legal, reference docs, account deletion, jobs, partners, or download pages. On phones, make the bottom signup button fill the content width up to 420px, with a 60px minimum height and 20px label. Keep signup and interactive demo flows separate. Keep miscellaneous links under “More stuff,” including separate Jobs and Partners links and a single Legal link to `/legal`. Keep billing guidance in Pricing, redirect the retired Billing & Plans page there, and leave the keyboard shortcut reference in the app rather than the website. The Legal page lists the existing policy and account-deletion URLs; preserve those URLs and their text. Omit Workspace basics from the sidebar; retain Home, Unified Memory, and Properties guides in search and contextual links from setup and product guides. Keep Agents under Top features. In Agent setup, show BYO agent and Add Macro MCP. Link to client-specific setup from the BYO guide.
 
@@ -90,7 +87,7 @@ Lazy-load the lower `HomepageSections` chunk inside its own Suspense boundary so
 
 Keep legal pages (`/terms`, `/privacy`, `/dpa`, `/partners/terms`, and `/delete-account`) on the shared `RouteLegal.css` layout: centered slab titles and dates, a 640px reading column, Inter body copy, and spaced section rules. Preserve legal wording, clause numbering, and DPA table navigation when changing presentation.
 
-On each homepage product capture, place the “Watch · [length]” video dialog trigger and “Learn about [feature] →” page link together in the bottom-right corner as frosted glass pills; keep “Learn about pricing →” under the mobile-only pricing introduction.
+Keep “Learn about pricing →” under the mobile-only pricing introduction.
 The hero never intercepts scrolling. The shared website sidebar handles
 navigation; do not add a separate homepage index.
 Hide the homepage Downloads and Links resources rail below 1440px instead of
@@ -122,7 +119,7 @@ mixes support and X quotes in one responsive wall ordered by editorial priority,
 names for support conversations, or “Customer” when no first name is supplied.
 Prioritize social proof, product credibility, and specific customer outcomes; mix
 strong new quotes near the top. Keep one strongest quote per person and no more
-than one anonymous card. Keep ranked DOM order while packing variable-height cards with a ResizeObserver. Keep the shared signup closing directly below the wall, without a thank-you paragraph or divider and with compact spacing above the button. On three-column layouts, let the final left and right cards extend slightly below the middle card without moving quotes or inserting signup into the grid. Enlarge the user count and security badges only on this page. Cards use a faint gradient rim flush with the outer edge, with minimal shadow depth and
+than one anonymous card. Keep ranked DOM order while packing variable-height cards with a ResizeObserver. Keep the shared signup closing directly below the wall, without a thank-you paragraph or divider and with compact spacing above the button. On three-column layouts, let the final left and right cards extend slightly below the middle card without moving quotes or inserting signup into the grid. Enlarge the user count and security badges only on this page. Cards are borderless in cream and use a faint gradient rim flush with the outer edge in dark mode, with minimal shadow depth and
 circular Contacts-inspired badges with muted translucent rose, slate, and sage
 tints and a single fine edge, without a raised bevel. Customer badges pair the first-name initial
 with a fictional second initial; never derive it from surnames or contact details.
@@ -310,22 +307,22 @@ is unchanged; run `apps/web` separately when testing local signup changes.
 
 `/download` is headed “Download Macro Alpha” and says “Available for macOS and
 Linux”. A Mac or Linux visitor gets one primary button for their own installer
-(Apple silicon DMG or x86_64 AppImage) with its requirement caption, and the
+(the DMG for its Mac's chip, or the x86_64 AppImage) with its requirement caption, and the
 other platforms as quiet “Also available for …” links. Windows, ChromeOS,
 tablets (an iPad's Mac user agent is told apart by its touch screen) and
 undetected computers (and the prerendered HTML) get every installer as equal
 secondary buttons and a note pointing to the web app; Windows's note says a
 native Windows app is on the way. Platforms come from `DESKTOP_PLATFORMS` in
-`desktopDownloads.ts`. The Intel Mac installer is offered only once
-`seo/download-redirects.json` has `/download/mac-intel` (added after the first
-release that publishes it). Then a Mac's button is for the chip Chromium's
+`desktopDownloads.ts`. The Intel Mac installer is offered only while
+`seo/download-redirects.json` has `/download/mac-intel`, as it does since the
+first release that published it. A Mac's button is for the chip Chromium's
 architecture hint (`navigator.userAgentData`) reports, Apple silicon when the
 browser can't say, the other chip is the first “Also available for” link, and a
 browser that can't say adds "Not sure? Apple menu → About This Mac shows your
 chip." Off a Mac both read “Mac (Apple silicon)” and “Mac (Intel)”. Intel clicks
 send `platform: 'macos-intel'`.
 The buttons and links send `desktop_download_clicked` and link to
-`/download/mac` and `/download/linux`, which redirect to the current release's
+`/download/mac`, `/download/mac-intel` and `/download/linux`, which redirect to the current release's
 installers (`seo/download-redirects.json`), so the page never names a version
 or calls GitHub. The separate “All releases” link opens GitHub. Below the
 installers, a Mobile app section shows the phone apps' QR codes behind an
@@ -432,7 +429,7 @@ When the focus is too wide for that (about 580 capture pixels or more), add a
 `narrow` frame: the same scene captured at 400×700, where the app uses its narrow
 layout, with the focus measured on the same element; phones show it instead. The
 build fails if an outline starts clipped on a phone. `FeaturePhoneScreens`
-adds a row of mobile captures from `phoneScreens` without a separate section heading or intro text; keep each phone card's slab title on 1 line and its Inter caption to 2–3 balanced lines. Fit the cards within the desktop reading column and let the row scroll sideways on phones. Children
+adds a row of mobile captures from `phoneScreens` without a separate section heading or intro text; keep each phone card's slab title on 1 line and its Inter caption to exactly two fully visible, balanced lines at every card width. Keep the row within the reading column and let it scroll sideways when the cards need more room. Children
 passed with a `screen` render below it, for real links, videos, and setup steps.
 Drop a section the app cannot show rather than drawing it, and keep `Macro
 <Product>` names in section copy so `ProductCopy` renders their linked mentions.
@@ -596,8 +593,7 @@ Retain FAQ class markers so prerendering emits matching FAQPage structured data.
 ## Tutorial videos
 
 Product heroes put **Watch demo** beside Get started (`ProductHero`'s
-`tutorial`, and the Email hero); the Agents page's Bring your own agent
-section also has one for MacroD. It opens `TutorialVideoDialog`: the app's
+`tutorial`, and the Email hero). It opens `TutorialVideoDialog`: the app's
 Block tutorial, paused behind the app's play pill (play disc, presenter, "Watch
 demo · m:ss") until the visitor presses it. Escape and the backdrop close it,
 and focus returns to the button. On the light palette the dialog, its backdrop and the play
@@ -1177,12 +1173,12 @@ Desktop navigation stays persistently open with a search icon aligned with the n
 website. Keep it flush with the left edge and full height, with a vertical
 separator and an independently scrolling guide list, rather than a floating card.
 Lead the navigation with a Home row using the app’s house icon, then the graphic-led feature pages.
-Use `target="_self"` on Home to load the standalone homepage, bypassing the app router’s signup redirect. Group Email, Tasks, Chat, Docs, Calls, CRM, Agents, Databases, Calendar, and Coding under Top features, in that order. Coding links to `/github`; keep the route and guide unchanged. Follow with Main benefits (Save money, Graph DB, Autotagging, Permissions, Event system, and Omnisearch), with an icon on each link, then More features for Drive, Sheets, Forms, Canvas, Snippets, Booking links, Routines, and Skills. Use the Macro @ icon for Graph DB, the graph icon for Permissions, and the Macro tag, lightning, and magnifying-glass icons for Autotagging, Event system, and Omnisearch. Match Omnisearch to the sidebar search field. Keep these short labels local to navigation; retain the existing guide titles and URLs. Keep all groups expanded. Show each product once:
+Use `target="_self"` on Home to load the standalone homepage, bypassing the app router’s signup redirect. Group Email, Tasks, Chat, Docs, Calls, CRM, Agents, Databases, Calendar, and Coding under Top features, in that order. Use the app’s regular Macro SVGs for product navigation and mentions, copied into the standalone website. Coding uses the app’s pull-request icon and links to `/github`; keep the route and guide unchanged. Follow with Main benefits (Save money, Graph DB, Autotagging, Permissions, Event system, and Omnisearch), with an icon on each link, then More features for Drive, Sheets, Forms, Canvas, Snippets, Booking links, Routines, and Skills. Use the Macro @ icon for Graph DB, the graph icon for Permissions, and the Macro tag, lightning, and magnifying-glass icons for Autotagging, Event system, and Omnisearch. Match Omnisearch to the sidebar search field. Keep these short labels local to navigation; retain the existing guide titles and URLs. Keep all groups expanded. Show each product once:
 remove its matching guide from the default navigation, including Folders under
 Drive and Reviews under GitHub. Keep the written guides in each feature page’s expandable reference section; direct legacy URLs redirect to that feature, and search opens its reference section. Keep the remaining reference under muted section
 labels, with all links visible rather than chevron dropdowns. Use matching 20px outer gutters on both sides of the website sidebar; keep search and row backgrounds inset from the separator. Match the app’s inner ViewSidebar with 8px row insets on both sides (including headings), 32px desktop rows,
 square rows with no filled selection background, regular 14px labels, and 20px icon slots with 16px glyphs. Use the app navigation’s `chats-circle` icon for Chat in both the sidebar and product hero, not the single-channel hash icon.
-Match the sidebar background to the page in every theme, with a subtle 1px separator at 7% navigation ink. Dim inactive sidebar labels and icons to 60% navigation ink against the sidebar background, and group headings to 70%; keep selected and hovered links at full navigation ink. Keep the desktop sidebar permanently open with no collapse or resize controls: 200px at 768–1439px viewport widths and 241px on wider screens. In the compact sidebar, use 16px left/12px right scroll padding, “Vs Superhuman,” and “Search” plus the keyboard shortcut so navigation labels retain about 20px of trailing clearance. Drive the sidebar and content offsets from `--documentation-nav-width`. Keep mobile navigation full-width. Hide the sidebar scrollbar while preserving scrolling; keep the search field pinned at the top. Use the app’s 16px search icon in the same 20px slot and 8px inset as navigation icons; align the search text with row labels. Use “Search pages ⌘F” on Mac and “Search pages Ctrl+F” elsewhere in a faded 14px placeholder matching the navigation label size. Keep the desktop search field and header actions 40px tall, starting 20px from the viewport top; wide pages with an outline stack Book a demo beneath Sign Up. Keep the pinned search field 40px tall with a faint flat border;
+Match the sidebar background to the page in every theme, with a subtle 1px separator at 7% navigation ink. Use weight 380 for sidebar links, headings, and search text. Dim inactive sidebar labels and icons to 60% navigation ink in dark mode and 80% in light mode against the sidebar background, and group headings to 70% in dark mode and 88% in light mode; keep selected and hovered links at full navigation ink. Keep the desktop sidebar permanently open with no collapse or resize controls: 200px at 768–1439px viewport widths and 241px on wider screens. In the compact sidebar, use 16px left/12px right scroll padding, “Vs Superhuman,” and “Search” plus the keyboard shortcut so navigation labels retain about 20px of trailing clearance. Drive the sidebar and content offsets from `--documentation-nav-width`. Keep mobile navigation full-width. Hide the sidebar scrollbar while preserving scrolling; keep the search field pinned at the top. Use the app’s 16px search icon in the same 20px slot and 8px inset as navigation icons; align the search text with row labels. Use “Search pages ⌘F” on Mac and “Search pages Ctrl+F” elsewhere in a faded 14px placeholder matching the navigation label size. Keep the desktop search field and header actions 40px tall, starting 20px from the viewport top; wide pages with an outline stack Book a demo beneath Sign Up. Keep the pinned search field 40px tall with a faint flat border;
 use 44px rows and a 48px search field on phones. Keep consistent link alignment and use the default arrow cursor on sidebar links. Search feature pages, setup guides, comparisons, customer stories, and useful website pages by title and content, using the app Settings search pattern: icon, title, and muted location. Rank title matches first and tolerate minor title typos. Merge each feature guide into its feature result. Exclude changelogs, the retired Tool Reference, engineering posts, legal pages, and company pages; show at most eight results. Command/Control+K and Command/Control+F open and focus search; arrow keys navigate results and Enter opens one. Escape clears a query first, then closes the mobile drawer; the clear button returns focus to the input. Load the search index only when search is focused or typed into. Build the index in `scripts/site-search.ts` and `scripts/documentation.ts`; register new informational routes there.
 Keep /docs/switch-to-macro focused on bulk importers and MCP migration paths, titled “Switching guide”. Its Switch to Macro sidebar group links to that guide with a setup icon and the Linear, Notion, Superhuman, Slack, and ClickUp comparison posts labelled “Versus [product]” with their monochrome brand icons. Use /download for Get the app and permanently redirect retired guides to their consolidated destination.
 Keep Changelog as one sidebar link; monthly archives remain accessible from its page, outside search.
@@ -1210,7 +1206,7 @@ The build also runs `scripts/verify-docs-redirects.ts` against the permanent
 records in `apps/docs/docs.json`, the captured old-host sitemap, every current
 guide, Markdown export, and media file. Preserve the published URL baseline
 when adding redirects. `--origin=<static-preview-origin>` additionally checks
-HTTP responses. `seo/page-redirects.json` is the single map for retired website routes: local servers and CloudFront return 308 responses preserving queries and fragments, with static fallback pages for other hosts. Deploy the website stack with the site to activate edge records. `seo/download-redirects.json` holds the stable desktop installer links (`/download/mac`, `/download/linux`): temporary 302s to the fixed-name assets on the `desktop-stable` GitHub release, served the same three ways. Link to these paths, never to a versioned installer. The guides retain scoped styles for previews restored from the
+HTTP responses. `seo/page-redirects.json` is the single map for retired website routes: local servers and CloudFront return 308 responses preserving queries and fragments, with static fallback pages for other hosts. Deploy the website stack with the site to activate edge records. `seo/download-redirects.json` holds the stable desktop installer links (`/download/mac`, `/download/mac-intel`, `/download/linux`): temporary 302s to the fixed-name assets on the `desktop-stable` GitHub release, served the same three ways. Link to these paths, never to a versioned installer. The guides retain scoped styles for previews restored from the
 live docs; these do not change the visual feature pages.
 
 ### Product comparison links
@@ -1236,7 +1232,7 @@ remain unchanged. Keep the player borderless, with 44px squircle corners
 `corner-shape` support retain rounded corners.
 `ProductHero` keys the player by tutorial ID so switching tutorials resets playback
 and the presenter pill before the next video starts.
-Spreadsheets, Databases, and Canvas use their tutorials in the feature hero. The MacroD tutorial sits in the Agents page’s “Your agent, inside Macro” section.
+Spreadsheets, Databases, and Canvas use their tutorials in the feature hero.
 Company graph, AI tagging, Automatic permissions, Workspace events, and Unified search use `BenefitVideoPoster` (`preview: 'benefit'`): floating product diagrams on black with a soft neutral glow, faint dot texture, and precise callouts. Keep color in the small product accents rather than a surrounding frame. Keep benefit page backgrounds black, with only a faint, localized neutral glow behind diagrams (4% at the hero glow center). Keep the play control below the focal artwork, with a separate control lane on narrow screens. The decorative poster disappears when playback starts. Routines, Skills, and Forms use the shared app-window preview and their own feature wallpaper. Extract Routines at 8s, and Skills and Forms at 3.8s, using the same 1920×1080 frame and window crop as the other features.
 Pages without an app tutorial keep a text hero until a video is available. Keep the titles and durations in `core/tutorial-videos.ts`
 in sync with the app; the Docs tutorial is the 1:15 version focused on @mentions.
@@ -1345,7 +1341,7 @@ On `/replace-apps`, combine the replacement logos and savings calculator into on
 
 `/forms` appears under More features and uses `ProductFormsPage` with the shared hero, presenter video player, linked product names, real app screens, and footer. Its 49-second tutorial comes from `macro-inc/meta-ads` PR #62, through the web-optimized assets in `macro-inc/macro` PR #10113. Keep form responses mapped to database rows, booking after accepted submission, and sharing limited to invited people, channels, or anyone with the link. The canonical setup guide is `apps/docs/product/forms.mdx`, embedded on the feature page.
 
-Feature, benefits, and documentation pages share `PageOutline`: the reading column is balanced between site navigation and a quiet section outline on wide screens. Use short topic labels from `page-outline-labels.ts` for feature and benefit sections, keyed to their heading IDs, and label question sections “FAQ”. Keep full headings in the page content. At narrower widths the outline is hidden so the content keeps its space. Sidebar groups use continuous subtle vertical guide lines, with a bright straight active marker and no rounded selection background, matching docs.macro.com. Match the right outline to the left sidebar: inactive links at 60% ink, its heading at 70%, and active or hovered links at full ink. Style “On this page” like the left group headings: 12px type, 1.6 line-height, weight 370, and an 8px gap below. The right outline uses 14px labels, 16px link indentation, and 32px horizontal padding inside a 241px column matching the left sidebar. On wide feature, benefit, and documentation pages, stack Sign Up above Book a demo in a 177px column aligned with the outline; show compact horizontal actions on tablets and only Sign Up in the mobile top bar below 768px.
+Feature, benefits, and documentation pages share `PageOutline`: the reading column is balanced between site navigation and a quiet section outline on wide screens. Aim for one line per outline link and allow at most two. Use short topic labels from `page-outline-labels.ts` for feature and benefit sections, keyed to their heading IDs, and label question sections “FAQ”. Keep full headings in the page content. At narrower widths the outline is hidden so the content keeps its space. Sidebar groups use continuous subtle vertical guide lines, with a bright straight active marker and no rounded selection background, matching docs.macro.com. In the right outline, use inactive links at 60% ink, its heading at 70%, and active or hovered links at full ink. Style “On this page” with 12px type, 1.6 line-height, weight 370, and an 8px gap below. The right outline uses 14px labels, 16px link indentation, and 32px horizontal padding inside a 241px column matching the left sidebar. On wide feature, benefit, and documentation pages, stack Sign Up above Book a demo in a 177px column aligned with the outline; show compact horizontal actions on tablets and only Sign Up in the mobile top bar below 768px.
 
 The homepage uses the same wide-screen right rail and stacked signup/demo actions as feature pages. `HomepageResources` has two matching groups: Downloads (“Download for Desktop” to `/download`, then iOS and Android), followed by Links for GitHub, X / Twitter, LinkedIn, YouTube, and Instagram. Separate the groups by 24px. Display Links as a horizontal row of social icons with accessible names and hover titles, without a star count. Keep Blog and Documentation out of this resource rail. Keep mobile downloads aligned with the native app's store URLs in `desktopDownloads.ts`. Below 1440px the rail is hidden.
 
