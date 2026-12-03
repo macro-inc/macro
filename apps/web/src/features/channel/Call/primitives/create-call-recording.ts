@@ -1,5 +1,6 @@
 import { Telemetry } from '@macro-inc/observability';
 import type {
+  CallRecordingResumed,
   CallRecordingStopped,
   CallTokenResponse,
 } from '@service-call/client';
@@ -23,16 +24,16 @@ type ConnectWithToken = (
 
 /**
  * Whether the active call is recorded: `recording` while it is, `stopped`
- * once its owner stopped it partway, `off` when it never was (or there is no
- * call).
+ * while its owner has stopped it (they may resume it), `off` when it never was
+ * (or there is no call).
  */
 export type CallRecordingStatus = 'off' | 'recording' | 'stopped';
 
 type JoinedRecording = {
   callId: string;
-  recording: boolean;
-  canStop: boolean;
-  stopped: boolean;
+  status: CallRecordingStatus;
+  /** This participant owns the call, so they stop and resume it. */
+  owner: boolean;
 };
 
 /** The part of the RTC room the recording follows: its metadata. */
@@ -48,26 +49,52 @@ export type RecordingRoom = {
   ): unknown;
 };
 
+/**
+ * What the room's metadata says about its recording, as the server writes it
+ * when the owner stops (`{"recordingStopped":true}`) or resumes it
+ * (`{"recordingStopped":false,"consentRequired":…}`); `null` for a room
+ * whose recording was never stopped, or metadata that isn't the server's.
+ */
+export type RoomRecording =
+  | { kind: 'stopped' }
+  | { kind: 'resumed'; consentRequired: boolean };
+
+export function roomRecording(
+  metadata: string | undefined
+): RoomRecording | null {
+  if (!metadata) return null;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(metadata);
+  } catch {
+    return null;
+  }
+  if (typeof parsed !== 'object' || parsed === null) return null;
+  const { recordingStopped, consentRequired } = parsed as {
+    recordingStopped?: unknown;
+    consentRequired?: unknown;
+  };
+  if (recordingStopped === true) return { kind: 'stopped' };
+  if (recordingStopped !== false) return null;
+  // Asking again is the safe reading of a resume that doesn't say.
+  return { kind: 'resumed', consentRequired: consentRequired !== false };
+}
+
 /** Room metadata the server sets when the owner stops the recording. */
 export function roomSaysRecordingStopped(metadata: string | undefined) {
-  if (!metadata) return false;
-  try {
-    const parsed: unknown = JSON.parse(metadata);
-    return (
-      typeof parsed === 'object' &&
-      parsed !== null &&
-      (parsed as { recordingStopped?: unknown }).recordingStopped === true
-    );
-  } catch {
-    return false;
-  }
+  return roomRecording(metadata)?.kind === 'stopped';
+}
+
+function joinedStatus(token: CallTokenResponse): CallRecordingStatus {
+  if (token.recordingEnabled) return 'recording';
+  return token.recordingStopped ? 'stopped' : 'off';
 }
 
 /**
  * The active call's recording, as its join told this participant, kept
- * current when the owner stops it: by the stop itself on the owner's device,
- * by the RTC room's metadata for everyone in the room (guests included), and
- * by `markStopped` for the participant event.
+ * current when the owner stops or resumes it: by the change itself on the
+ * owner's device, by the RTC room's metadata for everyone in the room (guests
+ * included), and by `markStopped` / `markResumed` for the participant events.
  */
 export function createCallRecording(options: {
   connect: ConnectWithToken;
@@ -76,8 +103,17 @@ export function createCallRecording(options: {
   stopCallRecording: (
     callId: string
   ) => Promise<Result<CallRecordingStopped, unknown>>;
-  /** Hears each call whose recording stopped, once. */
+  resumeCallRecording: (
+    callId: string
+  ) => Promise<Result<CallRecordingResumed, unknown>>;
+  /** Hears each call whose recording stopped, once per stop. */
   onStopped?: (callId: string) => void;
+  /**
+   * Hears each call whose recording resumed, once per resume, and whether
+   * this participant must agree again before anything of theirs is
+   * published (never for the owner).
+   */
+  onResumed?: (callId: string, consentRequired: boolean) => void;
 }) {
   const [joined, setJoined] = createSignal<JoinedRecording | null>(null);
 
@@ -85,17 +121,25 @@ export function createCallRecording(options: {
     await options.connect(token, metadata);
     setJoined({
       callId: token.callId,
-      recording: token.recordingEnabled,
-      canStop: token.canStopRecording,
-      stopped: false,
+      status: joinedStatus(token),
+      owner: token.canStopRecording || token.canResumeRecording,
     });
   };
 
   const markStopped = (callId: string) => {
     const current = joined();
-    if (!current || current.callId !== callId || !current.recording) return;
-    setJoined({ ...current, recording: false, canStop: false, stopped: true });
+    if (!current || current.callId !== callId) return;
+    if (current.status !== 'recording') return;
+    setJoined({ ...current, status: 'stopped' });
     options.onStopped?.(callId);
+  };
+
+  const markResumed = (callId: string, consentRequired: boolean) => {
+    const current = joined();
+    if (!current || current.callId !== callId) return;
+    if (current.status !== 'stopped') return;
+    setJoined({ ...current, status: 'recording' });
+    options.onResumed?.(callId, consentRequired && !current.owner);
   };
 
   createEffect(
@@ -103,9 +147,10 @@ export function createCallRecording(options: {
       if (!active) return;
       const read = () => {
         const callId = options.activeCallId();
-        if (callId && options.room() === active) {
-          if (roomSaysRecordingStopped(active.metadata)) markStopped(callId);
-        }
+        if (!callId || options.room() !== active) return;
+        const said = roomRecording(active.metadata);
+        if (said?.kind === 'stopped') markStopped(callId);
+        if (said?.kind === 'resumed') markResumed(callId, said.consentRequired);
       };
       read();
       active.on(LK_ROOM_EVENT.RoomMetadataChanged, read);
@@ -118,12 +163,8 @@ export function createCallRecording(options: {
     return value && value.callId === options.activeCallId() ? value : null;
   };
 
-  const status = (): CallRecordingStatus => {
-    const value = current();
-    if (!value) return 'off';
-    if (value.recording) return 'recording';
-    return value.stopped ? 'stopped' : 'off';
-  };
+  const status = (): CallRecordingStatus => current()?.status ?? 'off';
+  const owner = () => current()?.owner === true;
 
   /**
    * Stop the active call's recording; only its owner may. Answers whether it
@@ -131,8 +172,8 @@ export function createCallRecording(options: {
    */
   const stop = async () => {
     const value = current();
-    if (value?.stopped) return true;
-    if (!value?.canStop) return false;
+    if (value?.status === 'stopped') return true;
+    if (value?.status !== 'recording' || !value.owner) return false;
     const callId = value.callId;
     const result = await Telemetry.span('call.recording.stop', async (span) => {
       span.setAttr('call.id', callId);
@@ -145,13 +186,59 @@ export function createCallRecording(options: {
     return true;
   };
 
+  /**
+   * Resume the active call's stopped recording; only its owner may. Answers
+   * whether it records now, also when it already did.
+   */
+  const resume = async () => {
+    const value = current();
+    if (value?.status === 'recording') return true;
+    if (value?.status !== 'stopped' || !value.owner) return false;
+    const callId = value.callId;
+    const result = await Telemetry.span(
+      'call.recording.resume',
+      async (span) => {
+        span.setAttr('call.id', callId);
+        const response = await options.resumeCallRecording(callId);
+        span.setAttr('outcome', response.isOk() ? 'resumed' : 'failed');
+        return response;
+      }
+    );
+    if (result.isErr()) return false;
+    markResumed(callId, false);
+    return true;
+  };
+
   return {
     connectWithToken,
     status,
-    canStop: () => status() === 'recording' && !!current()?.canStop,
+    canStop: () => status() === 'recording' && owner(),
+    canResume: () => status() === 'stopped' && owner(),
     stop,
+    resume,
     markStopped,
+    markResumed,
   };
+}
+
+/**
+ * The owner's resume, from the pill or the More menu: one at a time, and a
+ * resume that failed is reported.
+ */
+export function createResumeRecording(options: {
+  canResume: Accessor<boolean>;
+  resume: () => Promise<boolean>;
+  onFailed: () => void;
+}) {
+  const [pending, setPending] = createSignal(false);
+  const request = async () => {
+    if (pending() || !options.canResume()) return;
+    setPending(true);
+    const resumed = await options.resume();
+    setPending(false);
+    if (!resumed) options.onFailed();
+  };
+  return { pending, request };
 }
 
 /**

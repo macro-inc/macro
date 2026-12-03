@@ -111,6 +111,8 @@ it.each([
               recordingEnabled: true,
               consentRequired: false,
               canStopRecording: false,
+              recordingStopped: false,
+              canResumeRecording: false,
             }),
             release: () => released,
             connect: async () => {

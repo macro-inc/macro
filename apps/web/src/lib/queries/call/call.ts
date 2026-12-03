@@ -56,6 +56,20 @@ export async function stopCallRecording(callId: string) {
 }
 
 /**
+ * The call's owner resumes a live call's stopped recording; its record then
+ * lists the recorded parts.
+ */
+export async function resumeCallRecording(callId: string) {
+  const result = await callServiceClient.resumeCallRecording(callId);
+  if (result.isOk()) {
+    queryClient.invalidateQueries({
+      queryKey: callKeys.record(callId).queryKey,
+    });
+  }
+  return result;
+}
+
+/**
  * Declines this ringing call for the user so their other devices stop ringing.
  * Bound to `callId` so a stale incoming-call UI cannot decline a replacement
  * call. Nothing to cache: the call stays active for other members, and the

@@ -3327,7 +3327,8 @@ Right side of a doc (toggle with `Hide/Show Side Panel`):
   prompt`, `MCP setup instructions`, and an `Open in` group (Claude Code Web,
   Codex Desktop, Cursor, Zed). Tasks add `Copy branch name`. A document prompt
   wraps the title and markdown in `<document>` / `<document-content>` tags with
-  no branch instructions; the toast reads `Prompt copied to clipboard`. The
+  no branch instructions; the pill's icon turns into a check, and the caret
+  menu closes, with no toast. The
   Files-view title menu (three dots beside the breadcrumb) also lists `Copy as
   prompt` directly above `Download` for plain documents.
 - `Details` → Owner, Created, Last updated.

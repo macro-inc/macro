@@ -78,7 +78,8 @@ export type PipelineEditor = Component<{
 
 export type PipelineSharing = Component<{
   pipeline: Pipeline;
-  onCopyLink(): void;
+  /** Resolves to whether the link was copied; the copy button checks in place. */
+  onCopyLink(): Promise<boolean>;
 }>;
 
 /** The pipeline rows that reference a company or contact, as editable cards. */
