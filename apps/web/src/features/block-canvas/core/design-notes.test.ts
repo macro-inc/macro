@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { readDesignNotes, STICKY_FILLS, STICKY_INK } from './design-notes';
+import {
+  NOTE_SIZES,
+  readDesignNotes,
+  STICKY_FILLS,
+  STICKY_INK,
+  TITLE_COLORS,
+} from './design-notes';
 
 describe('readDesignNotes', () => {
   it('sets a title in its own size, colour and widest run', () => {
@@ -20,7 +26,7 @@ describe('readDesignNotes', () => {
         text: 'Recording control',
         x: 0,
         y: -300,
-        fontSize: 72,
+        fontSize: NOTE_SIZES.xl,
         maxWidth: 2160,
         italic: false,
         color: undefined,
@@ -30,10 +36,10 @@ describe('readDesignNotes', () => {
         text: 'Small',
         x: 0,
         y: 0,
-        fontSize: 14,
+        fontSize: NOTE_SIZES.s,
         maxWidth: undefined,
         italic: false,
-        color: '#C62828',
+        color: TITLE_COLORS.red,
       },
     ]);
   });
@@ -51,7 +57,7 @@ describe('readDesignNotes', () => {
         x: 2240,
         y: 0,
         width: 400,
-        fontSize: 14,
+        fontSize: NOTE_SIZES.s,
         bold: false,
         italic: false,
         fill: STICKY_FILLS.yellow,
@@ -77,11 +83,12 @@ describe('readDesignNotes', () => {
       box: { kind: 'rect', text: 'Drawn by hand' },
       empty: { text: '  ' },
       odd: { text: 'Odd', fill: 'constructor', size: 'huge' },
+      inherited: { text: 'Inherited', size: 'constructor' },
     });
-    expect(notes).toHaveLength(1);
-    expect(notes[0]).toMatchObject({
-      fill: STICKY_FILLS.yellow,
-      fontSize: 14,
-    });
+    expect(notes).toHaveLength(2);
+    expect(notes).toMatchObject([
+      { fill: STICKY_FILLS.yellow, fontSize: NOTE_SIZES.s },
+      { fontSize: NOTE_SIZES.s },
+    ]);
   });
 });

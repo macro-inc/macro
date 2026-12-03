@@ -27,6 +27,7 @@ import {
   worldMatrix,
 } from '@macro-inc/graphics';
 import { createSignal, onCleanup } from 'solid-js';
+import { initialAppearance } from '../core/defaults';
 import {
   plainRichText,
   richTextPlainText,
@@ -185,9 +186,12 @@ export function createTextState(
       }),
     };
   }
-  /** A measured heading that is not in the document yet, for batch inserts. */
+  /**
+   * A measured heading that is not in the document yet, for batch inserts:
+   * in the canvas's own ink and sans type, not the style chosen last.
+   */
   function heading(content: RichText, fontSize: number) {
-    const { id, type, appearance, geometry } = createItem(
+    const { id, type, geometry } = createItem(
       { x: 0, y: 0 },
       undefined,
       content
@@ -195,8 +199,13 @@ export function createTextState(
     return {
       id,
       type,
-      appearance,
-      geometry: resize({ ...geometry, fontSize, autoWidth: true }),
+      appearance: { ...initialAppearance, fill: 'transparent' },
+      geometry: resize({
+        ...geometry,
+        fontSize,
+        fontFamily: 'sans',
+        autoWidth: true,
+      }),
     };
   }
   /** Text measured as the label of a box `width` wide, which it wraps in. */

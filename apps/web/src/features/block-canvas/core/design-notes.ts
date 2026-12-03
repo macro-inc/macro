@@ -84,7 +84,8 @@ const positive = (value: unknown) => {
 
 /** A note's size: a named one, or pixels within what a canvas sets text in. */
 function fontSize(value: unknown, fallback: number) {
-  if (typeof value === 'string') return NOTE_SIZES[value] ?? fallback;
+  if (typeof value === 'string')
+    return Object.hasOwn(NOTE_SIZES, value) ? NOTE_SIZES[value]! : fallback;
   const pixels = positive(value);
   return pixels === undefined ? fallback : Math.min(pixels, 1000);
 }

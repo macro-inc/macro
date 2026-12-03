@@ -26,7 +26,7 @@ import {
 import { parseDesignComponent } from '../core/design-component';
 import type { ImportedNote } from '../core/design-notes';
 import { slideDeckStyle } from '../core/slide-document';
-import { styledRichText } from '../core/text-codec';
+import { styledRichText, validCanvasText } from '../core/text-codec';
 import type { CanvasState } from './create-canvas-state';
 
 const TEXT_FILE = /\.(?:json|css|html)$/i;
@@ -273,30 +273,31 @@ export function createArtifactImport(
     return references;
   }
 
-  /** A design's title or sticky note, as text or a box with its text inside. */
+  /**
+   * A design's title or sticky note, as text or a box with its text inside;
+   * none for text the canvas could not hold (too long, too many lines).
+   */
   function noteItem(note: ImportedNote) {
+    const content = styledRichText(
+      note.text,
+      note.kind === 'title' ? { bold: true, italic: note.italic } : note
+    );
+    if (!validCanvasText(content)) return undefined;
+
     if (note.kind === 'title') {
-      const content = styledRichText(note.text, {
-        bold: true,
-        italic: note.italic,
-      });
       let title = state.text.heading(content, note.fontSize);
       // A title runs no wider than it may: a longer one is set smaller.
       if (note.maxWidth && title.geometry.width > note.maxWidth)
         title = state.text.heading(
           content,
-          (note.fontSize * note.maxWidth) / title.geometry.width
+          Math.max(1, (note.fontSize * note.maxWidth) / title.geometry.width)
         );
       return note.color
         ? { ...title, appearance: { ...title.appearance, stroke: note.color } }
         : title;
     }
 
-    const label = state.text.boxLabel(
-      note.width,
-      styledRichText(note.text, note),
-      note.fontSize
-    );
+    const label = state.text.boxLabel(note.width, content, note.fontSize);
     return {
       id: crypto.randomUUID(),
       type: 'rectangle' as const,
@@ -322,10 +323,12 @@ export function createArtifactImport(
     const last = presentationOrder(document).at(-1)?.geometry.presentOrder;
     const orders = sortKeysBetween(last ?? null, null, value.artifacts.length);
 
-    const notes = value.notes.map((note) => ({
-      item: noteItem(note),
-      point: { x: note.x + offset.x, y: note.y + offset.y },
-    }));
+    const notes = value.notes.flatMap((note) => {
+      const item = noteItem(note);
+      return item
+        ? [{ item, point: { x: note.x + offset.x, y: note.y + offset.y } }]
+        : [];
+    });
     const artifacts = value.artifacts.map((artifact, index) => ({
       item: {
         id: crypto.randomUUID(),

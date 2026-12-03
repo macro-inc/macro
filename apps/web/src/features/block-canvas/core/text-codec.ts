@@ -100,12 +100,30 @@ const ALIGN_OF: Record<string, TextAlign> = {
   end: 'right',
 };
 
+const isList = (node: TextNode) => node?.type === 'list';
+
+/**
+ * A list, or an item holding only a nested list: it holds lines but none of
+ * its own. Lexical aligns the items of a list it makes and leaves the list
+ * itself unaligned, so these have no say in how the text is aligned.
+ */
+const holdsOnlyLists = (node: TextNode) =>
+  isList(node) ||
+  (node.type === 'listitem' &&
+    Array.isArray(node.children) &&
+    node.children.length > 0 &&
+    (node.children as TextNode[]).every(isList));
+
 /** How the text is aligned, when every block agrees; else undefined. */
 export function richTextAlign(content: RichText): TextAlign | undefined {
   const aligns = new Set(
-    alignedBlocks(content).blocks.map((node) =>
-      typeof node.format === 'string' ? ALIGN_OF[node.format] : undefined
-    )
+    alignedBlocks(content)
+      .blocks.filter((node) => !holdsOnlyLists(node))
+      .map((node) =>
+        typeof node.format === 'string' && Object.hasOwn(ALIGN_OF, node.format)
+          ? ALIGN_OF[node.format]
+          : undefined
+      )
   );
   return aligns.size === 1 ? [...aligns][0] : undefined;
 }
