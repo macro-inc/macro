@@ -17,7 +17,12 @@ import {
   setEmailMailboxFolderStates,
 } from './mailbox-state';
 import { createQueue } from './tests/draft-sync-queue';
-import { pendingEmailTrashKeys, restoredEmailKeys } from './trash-visibility';
+import {
+  emailFolderWrite,
+  pendingEmailTrashKeys,
+  restoredEmailKeys,
+} from './trash-visibility';
+import { rememberEmailUndo, replayEmailUndos } from './undo-intents';
 
 const world = vi.hoisted(() => ({
   client: undefined as Client | undefined,
@@ -27,6 +32,11 @@ const world = vi.hoisted(() => ({
 vi.mock('@service-storage/graphql-soup', () => ({
   getGraphqlSoupClient: () => world.client,
   getGraphqlCacheHost: () => world.host,
+}));
+
+vi.mock('../auth/account-scope', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../auth/account-scope')>()),
+  currentQueryAccount: () => ({ userId: ACCOUNT, session: 0 }),
 }));
 
 vi.mock('@app/lib/urql-solid/authorization', () => ({
@@ -47,6 +57,8 @@ vi.mock('../soup/graphql/active-queries', async () => {
     shownGraphqlSoupRecord: () => undefined,
   };
 });
+
+const ACCOUNT = 'owner';
 
 type Request = {
   operation: string;
@@ -176,6 +188,7 @@ const restored = (id: string) =>
 afterEach(() => {
   world.client = undefined;
   world.host = undefined;
+  localStorage.clear();
   vi.restoreAllMocks();
 });
 
@@ -300,5 +313,91 @@ describe('Undo of a Trash the cache queued', () => {
       { status: 'fulfilled', value: undefined },
     ]);
     expect(server.inboxReads()).toBe(1);
+  });
+});
+
+describe('An Undo whose tab closed before its restore was queued', () => {
+  /** Undo on a page that closes before it queues the restore. */
+  async function undoThenClose(threadId: string) {
+    const restorePoint = emailTrashRestorePoint();
+    const trash = setEmailMailboxFolderStates([threadId], 'TRASHED', true, {
+      restorePoint,
+    });
+    const intent = rememberEmailUndo(restorePoint);
+    return { trash, intent };
+  }
+
+  it('drops a Trash the queue still holds, so it never reaches the server', async () => {
+    const { queue, server, drain } = createWorld();
+    const ahead = setEmailMailboxFolderStates(['ahead'], 'TRASHED', true);
+    await vi.waitFor(() => expect(server.folderWrites()).toHaveLength(1));
+    const { trash, intent } = await undoThenClose('four');
+    await trash;
+    intent.queued();
+    const [, left] = queue.entries;
+
+    await replayEmailUndos(ACCOUNT);
+    expect(queue.entries).toHaveLength(2);
+    expect(queue.entries[1].args.uuid).toBe(left.args.uuid);
+    expect(queue.entries[1].args.variables).toMatchObject({
+      input: { threadIds: ['four'], value: false },
+    });
+
+    await drain();
+    await ahead;
+    expect(server.folderWrites()).toEqual([
+      { value: true, threadIds: ['ahead'] },
+      { value: false, threadIds: ['four'] },
+    ]);
+    // The next start has nothing left to replay.
+    await replayEmailUndos(ACCOUNT);
+    expect(server.folderWrites()).toHaveLength(2);
+  });
+
+  it('restores a Trash that was sent before the tab closed', async () => {
+    const { server, drain } = createWorld();
+    const { trash, intent } = await undoThenClose('five');
+    await vi.waitFor(() => expect(server.folderWrites()).toHaveLength(1));
+    intent.queued();
+    await drain();
+    await trash;
+
+    // The restore is the queue's head: it waits for its answer.
+    const replay = replayEmailUndos(ACCOUNT);
+    await vi.waitFor(() => expect(server.folderWrites()).toHaveLength(2));
+    await drain();
+    await replay;
+    expect(server.folderWrites()).toEqual([
+      { value: true, threadIds: ['five'] },
+      { value: false, threadIds: ['five'] },
+    ]);
+  });
+
+  it('leaves a Trash that never reached the queue', async () => {
+    const { server } = createWorld();
+    const restorePoint = emailTrashRestorePoint();
+    restorePoint.trashes.push({
+      write: emailFolderWrite(),
+      threadIds: ['six'],
+    });
+    rememberEmailUndo(restorePoint).queued();
+
+    await replayEmailUndos(ACCOUNT);
+    expect(server.requests).toEqual([]);
+  });
+
+  it('forgets an Undo once its restore is queued', async () => {
+    const { server, drain } = createWorld();
+    const { trash, intent } = await undoThenClose('seven');
+    await vi.waitFor(() => expect(server.folderWrites()).toHaveLength(1));
+    intent.queued();
+    intent.forget();
+    await drain();
+    await trash;
+
+    await replayEmailUndos(ACCOUNT);
+    expect(server.folderWrites()).toEqual([
+      { value: true, threadIds: ['seven'] },
+    ]);
   });
 });

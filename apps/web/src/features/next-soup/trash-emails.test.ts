@@ -12,6 +12,8 @@ const operationMocks = vi.hoisted(() => ({
    * side by side and a later write must wait for the earlier answers. */
   queues: true,
   restoreRefused: undefined as (() => void) | undefined,
+  /** What happened to the Undo kept on the device, in order. */
+  undoIntent: [] as string[],
   setMailboxState:
     vi.fn<
       (input: {
@@ -72,6 +74,15 @@ vi.mock('@queries/email/mailbox-state', () => ({
     return settled;
   },
 }));
+vi.mock('@queries/email/undo-intents', () => ({
+  rememberEmailUndo: () => {
+    operationMocks.undoIntent.push('kept');
+    return {
+      queued: () => operationMocks.undoIntent.push('trash queued'),
+      forget: () => operationMocks.undoIntent.push('forgotten'),
+    };
+  },
+}));
 vi.mock('@queries/email/thread', () => ({
   fetchAndCacheThread: operationMocks.fetchAndCacheThread,
 }));
@@ -94,6 +105,7 @@ afterEach(() => {
   vi.clearAllMocks();
   operationMocks.queues = true;
   operationMocks.restoreRefused = undefined;
+  operationMocks.undoIntent = [];
   operationMocks.getQueriesData.mockReturnValue([]);
   operationMocks.getQueryData.mockReturnValue(undefined);
   operationMocks.setMailboxState.mockResolvedValue(undefined);
@@ -169,6 +181,36 @@ describe('trashEmails', () => {
     answerTrash();
     await handle.done;
     await undone;
+  });
+
+  it('keeps an Undo on the device until its restore is sent', async () => {
+    let sendRestore = () => {};
+    operationMocks.setMailboxState.mockImplementation((args) =>
+      args.value
+        ? Promise.resolve()
+        : new Promise<void>((resolve) => {
+            sendRestore = resolve;
+          })
+    );
+    const handle = trashEmails([{ id: 'thread-a', linkId: 'link-a' }]);
+    const undone = handle.undo();
+    await vi.waitFor(() =>
+      expect(operationMocks.setMailboxState).toHaveBeenCalledWith({
+        threadId: 'thread-a',
+        field: 'TRASHED',
+        value: false,
+      })
+    );
+    expect(operationMocks.undoIntent).toEqual(['kept', 'trash queued']);
+
+    sendRestore();
+    await undone;
+    await handle.done;
+    expect(operationMocks.undoIntent).toEqual([
+      'kept',
+      'trash queued',
+      'forgotten',
+    ]);
   });
 
   it('rejects an undo whose restore fails, after showing the rows', async () => {
