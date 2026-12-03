@@ -302,6 +302,7 @@ foreign keys; the broker deletes expired rows.
   declined: it adds an index write to every row version for a rarely run
   backfill. Built concurrently with no `IF NOT EXISTS`: if interrupted, drop
   the invalid index before retrying.
+- `idx_email_threads_inbox_signal_unread` (migration `20261119191452`) is built concurrently on `email_threads`; if the build is interrupted, drop the invalid index (`DROP INDEX CONCURRENTLY`) before the migration runs again. An invalid index still costs every write to the table until it is dropped.
 - `document::get_all_documents::get_documents_to_delete` pages expired trash in `("deletedAt", id)` order through the partial `idx_document_deleted_at_id`, under a 10 s statement timeout; keep its `ORDER BY` and keyset comparison matching that index, or each page reads the whole Document table.
 
 - `agent_correlation` owns invocation mappings; activity and scheduled-email correlation columns remain nullable for older writers. Build the activity correlation index concurrently, outside a transaction.

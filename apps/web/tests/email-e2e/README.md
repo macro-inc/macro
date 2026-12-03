@@ -67,10 +67,10 @@ the app's disconnected paths.
   The live Mail tests need an isolated Kafka broker. Other tests wait for sync
   before opening the list.
 - The bundle has unified notifications on (`enable-unified-notifications` is
-  on in dev), so the navigation's unread marks, the Mail badge among them,
+  on in dev) and unread numbers on, so the marks of Home and Notifications
   follow the server's count of unread notification rows, which only the
-  notification service writes: on a test's own stack they never light. Test
-  them on the full-stack tier.
+  notification service writes: on a test's own stack they never light. Mail's
+  follows its Important tab instead. Test the marks on the full-stack tier.
 
 `authority-requests.spec.ts` counts permission reads through inbox navigation,
 thread reads and draft autosaves against the real services. It sends a fixed
@@ -184,8 +184,11 @@ nix develop -c just apps/web/test-email-e2e-full-stack email-e2e reply   # only 
   (including administrator approval), search, notifications and the Mail
   badge, sharing a
   thread with another user, a file too large to attach, mail on Home and
-  in a contact's record, a reminder coming due, and the calendar
-  (invitations, an event made from an email).
+  in a contact's record, a reminder coming due, the calendar
+  (invitations, an event made from an email), and the unread numbers beside
+  each view checked against what the view shows
+  (`full-stack-unread-counts.spec.ts`, which records both per step in
+  `EMAIL_E2E_UNREAD_COUNTS_OUT` or the test's output folder).
 - `test.use({ access: 'mail-and-calendar' })` links the mailbox with its
   calendar too. Tests that need a ready calendar use `calendarReady` in
   `full-stack-calendar.spec.ts`. The first-sync scenario starts with an empty
