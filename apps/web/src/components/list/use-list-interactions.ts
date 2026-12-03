@@ -116,6 +116,16 @@ function listKeepsEnter(
 }
 
 /**
+ * A button or link that answers Enter and shares the list's keyboard region,
+ * such as a pane header's Filter or a tutorial. One inside a region with keys
+ * of its own (an open preview's Reply) is not beside the list.
+ */
+function besideList(target: Element | null, element: HTMLElement) {
+  if (listKeepsEnter(target, element)) return false;
+  return Boolean(target?.closest('[data-hotkey-scope]')?.contains(element));
+}
+
+/**
  * Connects a headless list controller to standard navigation, range selection,
  * scrolling, activation, and hotkeys. Domain-specific row activation remains
  * on the controller supplied by the consuming view.
@@ -138,13 +148,13 @@ export function useListInteractions<TItem, TMetadata = unknown>(
   // The keyboard follows the highlight, so Enter opens the item it lands on,
   // not the button that had focus. When nothing moved (an arrow at either end
   // of the list, or one held while a page loads), only a button or link beside
-  // the list hands it over: content such as an open preview keeps it, and its
-  // own keys with it.
+  // the list hands it over: an open preview keeps it, and its own keys with it,
+  // whether its text or one of its buttons has focus.
   const bringKeyboardIn = (moved: boolean) => {
     if (list.focus.key() === undefined) return;
     const element = options.element?.();
     if (!element) return;
-    if (!moved && listKeepsEnter(document.activeElement, element)) return;
+    if (!moved && !besideList(document.activeElement, element)) return;
     element.focus({ preventScroll: true });
   };
 

@@ -169,7 +169,8 @@ function TasksPane(props: { scopeId: string }) {
 
 /**
  * The highlighted item open beside the list, with a key of its own (an email
- * thread's n): a click on its text puts the keyboard on it, inside the pane.
+ * thread's n) and a button of its own: a click on either puts the keyboard on
+ * it, inside the pane.
  */
 function Preview() {
   const [attach, scopeId] = useHotkeyDOMScope('preview');
@@ -190,6 +191,7 @@ function Preview() {
       class="rounded-lg p-3 outline-none"
     >
       <p>Three messages in this thread</p>
+      <PaneButton name="Reply" />
     </section>
   );
 }

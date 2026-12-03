@@ -105,8 +105,11 @@ must answer Enter itself (a Retry on a row that loads more) `data-owns-enter`.
 Moving the highlight with the arrows, j/k, Home or End, and extending the
 selection with Shift+Arrow, bring the keyboard back into `element`, so Enter
 opens the item the highlight lands on. A key that moves nothing (at either end,
-or held while a page loads) does so only from a button or link beside the list:
-content such as an open preview keeps the keyboard, and its own keys with it.
+or held while a page loads) does so only from a button or link whose hotkey
+scope also holds the list: an open preview, a nested scope, keeps the keyboard
+and its own keys, whether its text or one of its buttons has focus. Chat's rail
+focuses its tree in `onNavigate`, so there a key at either end still brings it
+back; only a move held while a page loads leaves it in the conversation.
 A list's own `activation.shouldHandleKeyEvent` takes
 precedence (Mail, Agents, Notifications); a list without either keeps Enter over
 every control in its scope.

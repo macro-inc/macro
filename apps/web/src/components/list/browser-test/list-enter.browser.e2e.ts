@@ -121,25 +121,34 @@ for (const { end, keys } of [
   { end: 'first', keys: ['k', 'Home', 'ArrowUp'] },
   { end: 'last', keys: ['j', 'End', 'ArrowDown'] },
 ]) {
-  test(`Home: on the ${end} row, ${keys.join(', ')} leave the keyboard in the preview beside the list, and its own keys still reach it`, async ({
-    page,
-  }) => {
-    const { pressed } = await open(page, 'home');
-    if (end === 'last') {
-      await page.getByRole('grid', { name: 'Home' }).focus();
-      await page.keyboard.press('End');
-    }
-    const preview = page.getByRole('region', { name: 'Preview' });
-    await preview.getByText('Three messages in this thread').click();
-    await expect(preview).toBeFocused();
+  for (const target of ['its text', 'its Reply button']) {
+    test(`Home: on the ${end} row, ${keys.join(', ')} after a click on ${target} leave the keyboard in the preview, and its own keys still reach it`, async ({
+      page,
+    }) => {
+      const { pressed } = await open(page, 'home');
+      if (end === 'last') {
+        await page.getByRole('grid', { name: 'Home' }).focus();
+        await page.keyboard.press('End');
+      }
+      const preview = page.getByRole('region', { name: 'Preview' });
+      const focused =
+        target === 'its text'
+          ? preview
+          : preview.getByRole('button', { name: 'Reply' });
+      await (target === 'its text'
+        ? preview.getByText('Three messages in this thread')
+        : focused
+      ).click();
+      await expect(focused).toBeFocused();
 
-    for (const key of keys) {
-      await page.keyboard.press(key);
-      await expect(preview).toBeFocused();
-    }
-    await page.keyboard.press('n');
-    await expect(pressed).toHaveText('Next message');
-  });
+      for (const key of keys) {
+        await page.keyboard.press(key);
+        await expect(focused).toBeFocused();
+      }
+      await page.keyboard.press('n');
+      await expect(pressed).toHaveText('Next message');
+    });
+  }
 }
 
 test('Home: an arrow that moves the highlight from the preview brings the keyboard into the list', async ({
