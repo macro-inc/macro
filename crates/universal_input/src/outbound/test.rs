@@ -347,25 +347,29 @@ async fn message_search_reads_who_posted_said_or_messaged() {
     .map(WithSearchExtraction::new);
     let fallback = WithSearchExtraction::new(AgentFieldExtractor::new(recorder));
     let mut misses = vec![];
-    // Draft, sender, channel, and the queries the search may read.
-    for (text, from, channel, queries) in [
+    // Draft, sender, channel, the queries the search may read, and whether
+    // Clairic may drop the query (see the negated case).
+    for (text, from, channel, queries, clairic_drops_query) in [
         (
             "what has Person A posted about the migration",
             &["Person A"][..],
             &[][..],
             &[Some("migration")][..],
+            false,
         ),
         (
             "what Person B wrote to me about the offsite",
             &["Person B"],
             &[],
             &[Some("offsite")],
+            false,
         ),
         (
             "what did Person C say about pricing in #sales",
             &["Person C"],
             &["sales"],
             &[Some("pricing")],
+            false,
         ),
         // A channel with nobody named: no sender.
         (
@@ -373,6 +377,7 @@ async fn message_search_reads_who_posted_said_or_messaged() {
             &[],
             &["general"],
             &[Some("hiring")],
+            false,
         ),
         // A name inside the topic is not a sender.
         (
@@ -380,18 +385,20 @@ async fn message_search_reads_who_posted_said_or_messaged() {
             &[],
             &[],
             &[Some("Person A's promotion"), Some("Person A promotion")],
+            false,
         ),
-        // A negated sender adds none; Clairic drops the negated wording, as
-        // it did before these prompts named who posted.
+        // A negated sender adds none and its wording stays. Clairic drops the
+        // wording, as it did before these prompts named who posted, and the
+        // composition answers with Clairic's result when Clairic answers.
         (
             "messages not posted by Person A",
             &[],
             &[],
             &[
-                None,
                 Some("not posted by Person A"),
                 Some("messages not posted by Person A"),
             ],
+            true,
         ),
     ] {
         let input = ExtractInputRequest {
@@ -432,7 +439,8 @@ async fn message_search_reads_who_posted_said_or_messaged() {
                 .collect();
             if fields.from != from
                 || channels != channel
-                || !queries.contains(&fields.query.as_deref())
+                || !(queries.contains(&fields.query.as_deref())
+                    || (clairic_drops_query && source != "fallback" && fields.query.is_none()))
             {
                 misses.push(format!("{source} {text}: {fields:?}"));
             }
