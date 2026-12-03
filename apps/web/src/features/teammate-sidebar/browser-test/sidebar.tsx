@@ -238,7 +238,55 @@ queryClient.setQueryData(accountManagerKeys.pair(AGENT).queryKey, {
           expiresAt: '2026-12-08T00:00:00Z',
         },
 } satisfies AccountManagerPair);
-const mail: TeamAgentMail[] = [
+// A designed newsletter that quotes the agent's question and signs off: its
+// remote image must stay blocked, its quote and signature fold.
+const newsletterHtml = `<style>
+  .digest { font-family: Georgia, serif; color: #1f2933; }
+  .digest h1 { color: #0b5394; font-size: 22px; margin: 0 0 8px; }
+</style>
+<div class="digest">
+  <table width="560" cellpadding="0" cellspacing="0" style="background:#f4f7fb;border:1px solid #d9e2ec">
+    <tr>
+      <td style="padding:16px">
+        <img src="https://images.newsletter-cdn.test/hero.png" alt="Weekly cost digest" width="528" height="120">
+        <h1>Your weekly cost digest</h1>
+        <p>Spend is <b style="color:#c0392b">up 18%</b> week over week.</p>
+        <table width="100%" cellpadding="6" style="border-collapse:collapse">
+          <tr style="background:#0b5394;color:#ffffff"><th align="left">Service</th><th align="right">This week</th></tr>
+          <tr><td>NAT Gateway</td><td align="right">$1,240</td></tr>
+          <tr><td>S3 requests</td><td align="right">$310</td></tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+  <div class="gmail_signature">The Cost Digest team<br>Unsubscribe any time.</div>
+</div>
+<div class="gmail_quote">
+  <div>On Mon, Nov 30, Atlas wrote:</div>
+  <blockquote>Can you add NAT Gateway to the weekly digest?</blockquote>
+</div>`;
+
+const mail: (TeamAgentMail & {
+  htmlBody?: string;
+  replylessHtmlBody?: string;
+})[] = [
+  {
+    id: 'mail-4',
+    threadId: 't3',
+    direction: 'inbound',
+    from: 'digest@cost-digest.test',
+    to: [address],
+    cc: [],
+    subject: 'Your weekly cost digest',
+    textBody:
+      'Your weekly cost digest\n\nSpend is up 18% week over week.\n\nService      This week\nNAT Gateway  $1,240\nS3 requests  $310\n\n--\nThe Cost Digest team\nUnsubscribe any time.\n\nOn Mon, Nov 30, Atlas wrote:\n> Can you add NAT Gateway to the weekly digest?',
+    htmlBody: newsletterHtml,
+    replylessHtmlBody: newsletterHtml.slice(
+      0,
+      newsletterHtml.indexOf('<div class="gmail_quote">')
+    ),
+    createdAt: '2026-12-01T16:20:00Z',
+  },
   {
     id: 'mail-1',
     threadId: 't1',
@@ -277,7 +325,7 @@ const mail: TeamAgentMail[] = [
 const page: TeamAgentMailPage = {
   messages: noMail
     ? []
-    : mail.map(({ textBody, ...rest }) => ({
+    : mail.map(({ textBody, htmlBody, replylessHtmlBody, ...rest }) => ({
         ...rest,
         preview: textBody?.replace(/\s+/g, ' ').slice(0, 120) ?? null,
       })),

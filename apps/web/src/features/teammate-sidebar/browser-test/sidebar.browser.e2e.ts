@@ -101,7 +101,7 @@ test('Mail lists the mailbox and opens a message read-only', async ({
 }) => {
   const { errors, sidebar } = await open(page, 'pane=mail');
   await expect(sidebar.locator('[data-teammate-mail-address]')).toBeVisible();
-  await expect(sidebar.locator('[data-teammate-mail-row]')).toHaveCount(3);
+  await expect(sidebar.locator('[data-teammate-mail-row]')).toHaveCount(4);
   await shot(page, 'mail');
   await sidebar.getByText('Re: Who owns export-nightly?').click();
   await expect(
@@ -114,9 +114,34 @@ test('Mail lists the mailbox and opens a message read-only', async ({
   await expect(sidebar.locator('[data-teammate-mail-address]')).toBeVisible();
   await shot(page, 'mail-message');
   await sidebar.getByRole('button', { name: 'Back to mail' }).click();
-  await expect(sidebar.locator('[data-teammate-mail-row]')).toHaveCount(3);
+  await expect(sidebar.locator('[data-teammate-mail-row]')).toHaveCount(4);
   expect(errors).toEqual([]);
 });
+
+for (const theme of ['light', 'dark'] as const) {
+  test(`Mail opens a designed message in the ${theme} theme`, async ({
+    page,
+  }) => {
+    const { errors, sidebar } = await open(
+      page,
+      `pane=mail${theme === 'dark' ? '&dark' : ''}`
+    );
+    await sidebar
+      .getByText('Your weekly cost digest', { exact: true })
+      .click();
+    await expect(
+      sidebar.locator('[data-teammate-mail-message] h3')
+    ).toHaveText('Your weekly cost digest');
+    await shot(page, `mail-html-${theme}`);
+    await sidebar.getByRole('button', { name: 'Back to mail' }).click();
+    await sidebar.getByText('Re: Who owns export-nightly?').click();
+    await expect(
+      sidebar.getByText('export-nightly is ours', { exact: false })
+    ).toBeVisible();
+    await shot(page, `mail-text-${theme}`);
+    expect(errors).toEqual([]);
+  });
+}
 
 test('Access approves a waiting request and lists channels', async ({
   page,
