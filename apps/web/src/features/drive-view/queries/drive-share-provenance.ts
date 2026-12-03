@@ -15,6 +15,7 @@ import {
   type GraphqlShareProvenanceKind,
   type SoupInitialInput,
 } from '@service-storage/graphql/generated/graphql';
+import { ReactiveMap } from '@solid-primitives/map';
 import type { Client } from '@urql/core';
 import {
   type Accessor,
@@ -22,6 +23,7 @@ import {
   createMemo,
   createSignal,
   onCleanup,
+  untrack,
 } from 'solid-js';
 import {
   type DriveShareProvenance,
@@ -35,6 +37,17 @@ const BATCH = 200;
 type ProvenanceType = 'document' | 'database' | 'form' | 'project';
 
 type Entry = { key: string; type: ProvenanceType; id: string };
+
+/**
+ * Where one row's read stands since the list was last refreshed. A row with
+ * no entry has not been asked for, or was dropped from the queue because the
+ * list stopped showing it; a failed row is asked for again the next time the
+ * rows on screen change.
+ */
+type RowRead = 'queued' | 'reading' | 'answered' | 'failed';
+
+/** A batch of rows waiting to be read, with the trace that asked for it. */
+type QueuedBatch = { entries: Entry[]; context: TraceContext };
 
 const TYPENAMES: Partial<Record<string, ProvenanceType>> = {
   GraphqlSoupDocument: 'document',
@@ -152,7 +165,7 @@ export type DriveShareProvenanceSource = {
     entity: Pick<EntityData, 'type' | 'id'>
   ) => DriveShareProvenance | undefined;
   isLoading: Accessor<boolean>;
-  /** A read since the last refresh failed and left rows without an answer. */
+  /** A row on screen has no answer because its last read failed. */
   hasError: Accessor<boolean>;
   /** Read every row on screen again, as a refreshed list does. */
   refresh: () => void;
@@ -175,17 +188,22 @@ export function createDriveShareProvenanceSource(options: {
   const [byKey, setByKey] = createSignal<
     ReadonlyMap<string, DriveShareProvenance>
   >(new Map());
-  const [pending, setPending] = createSignal(0);
-  const [failed, setFailed] = createSignal(false);
+  // Each row's read since the last refresh: the one record of what is
+  // queued, in flight, answered or failed.
+  const rows = new ReactiveMap<string, RowRead>();
+  // Bumped to read every row on screen again.
   const [epoch, setEpoch] = createSignal(0);
   const flow = useFlowTrace();
 
-  // Read, being read or queued since the list was last refreshed.
-  const seen = new Set<string>();
-  // Each batch keeps the trace that asked for it.
-  const queue: { entries: Entry[]; context: TraceContext }[] = [];
+  const queue: QueuedBatch[] = [];
+  // Fences reads started before the last refresh or disable.
   let generation = 0;
-  let running = false;
+  let draining = false;
+
+  const isAsked = (key: string) => {
+    const read = rows.get(key);
+    return read === 'queued' || read === 'reading' || read === 'answered';
+  };
 
   const wanted = createMemo<readonly Entry[]>(() => {
     if (!options.enabled()) return [];
@@ -214,6 +232,7 @@ export function createDriveShareProvenanceSource(options: {
   const read = async (batch: readonly Entry[]) => {
     const current = generation;
     let settled = new Set<string>();
+    for (const entry of batch) rows.set(entry.key, 'reading');
     try {
       const result = await fetchBatch(batch);
       if (current !== generation) return;
@@ -256,17 +275,17 @@ export function createDriveShareProvenanceSource(options: {
     } finally {
       // Read the rest again when the rows on screen next change.
       if (current === generation) {
-        const unsettled = batch.filter((entry) => !settled.has(entry.key));
-        for (const entry of unsettled) seen.delete(entry.key);
-        if (unsettled.length > 0) setFailed(true);
+        for (const entry of batch) {
+          rows.set(entry.key, settled.has(entry.key) ? 'answered' : 'failed');
+        }
       }
     }
   };
 
   // One batch at a time, abandoned once the tab or the list changes.
   const drain = async () => {
-    if (running) return;
-    running = true;
+    if (draining) return;
+    draining = true;
     const current = generation;
     try {
       while (queue.length > 0 && current === generation) {
@@ -276,26 +295,19 @@ export function createDriveShareProvenanceSource(options: {
         const shown = new Set(wanted().map((entry) => entry.key));
         const batch = queued.entries.filter((entry) => shown.has(entry.key));
         for (const entry of queued.entries)
-          if (!shown.has(entry.key)) seen.delete(entry.key);
-        try {
-          if (batch.length > 0) await queued.context.run(() => read(batch));
-        } finally {
-          if (current === generation)
-            setPending((count) => Math.max(0, count - 1));
-        }
+          if (!shown.has(entry.key)) rows.delete(entry.key);
+        if (batch.length > 0) await queued.context.run(() => read(batch));
       }
     } finally {
-      running = false;
+      draining = false;
       if (queue.length > 0) fireAndForget(drain(), 'drive-share-provenance');
     }
   };
 
   const reset = () => {
     generation += 1;
-    seen.clear();
     queue.length = 0;
-    setPending(0);
-    setFailed(false);
+    rows.clear();
   };
 
   createEffect(() => {
@@ -306,7 +318,12 @@ export function createDriveShareProvenanceSource(options: {
       return;
     }
 
-    const missing = wanted().filter((entry) => !seen.has(entry.key));
+    // Each row's read is checked untracked: a failed read waits for the rows
+    // on screen to change instead of retrying at once.
+    const shown = wanted();
+    const missing = untrack(() =>
+      shown.filter((entry) => !isAsked(entry.key))
+    );
     if (missing.length === 0) return;
     // Under the Drive load while it loads; after, under whatever is active.
     const context = flow
@@ -314,9 +331,8 @@ export function createDriveShareProvenanceSource(options: {
       : Telemetry.captureContext();
     for (let start = 0; start < missing.length; start += BATCH) {
       const entries = missing.slice(start, start + BATCH);
-      for (const entry of entries) seen.add(entry.key);
+      for (const entry of entries) rows.set(entry.key, 'queued');
       queue.push({ entries, context });
-      setPending((count) => count + 1);
     }
     fireAndForget(drain(), 'drive-share-provenance');
   });
@@ -327,8 +343,14 @@ export function createDriveShareProvenanceSource(options: {
     byKey,
     get: (entity) =>
       byKey().get(driveShareProvenanceKey(entity.type, entity.id)),
-    isLoading: () => pending() > 0,
-    hasError: failed,
+    isLoading: () => {
+      for (const read of rows.values()) {
+        if (read === 'queued' || read === 'reading') return true;
+      }
+      return false;
+    },
+    hasError: () =>
+      wanted().some((entry) => rows.get(entry.key) === 'failed'),
     refresh: () => {
       // Keep the labels on screen until their rows are read again.
       reset();
