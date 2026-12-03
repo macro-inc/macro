@@ -341,6 +341,20 @@ impl<T> SoupQuery<T> {
     }
 }
 
+impl SoupQuery<EntityFilterAst> {
+    /// Read the query's whole days in the viewer's `zone`, or by instant
+    /// without one: every DATE filter range and a property sort. Replaces
+    /// whatever zone a continuation cursor carried.
+    pub fn read_whole_days_in(self, zone: Option<chrono_tz::Tz>) -> Self {
+        match self {
+            SoupQuery::Property(query) => {
+                SoupQuery::Property(DynamicSort::read_whole_days_in(query, zone))
+            }
+            other => other.map(|filter| sort::filter_whole_days_in(filter, zone)),
+        }
+    }
+}
+
 impl SoupQuery<EntityFilters> {
     /// Converts high-level entity filters into an AST-backed soup query.
     pub fn into_ast(self) -> Result<SoupQuery<Option<EntityFilterAst>>, ExpandErr> {

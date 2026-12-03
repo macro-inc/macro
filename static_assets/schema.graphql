@@ -13404,6 +13404,15 @@ input GroupedSoupContinuationInput {
 	Opaque cursor returned for the bin by a previous grouped query.
 	"""
 	cursor: String!
+	"""
+	IANA time zone the viewer reads dates in, such as
+	`America/Los_Angeles`. A DATE property value without a time, stored
+	at 00:00 UTC, is that calendar day: filters, a PROPERTY sort and
+	date-range bins compare it as the day's midnight in this zone.
+	Without it, every value compares by its instant. The cursor does not
+	carry it, so re-send whatever the initial query used.
+	"""
+	timeZone: String
 }
 
 """
@@ -13435,6 +13444,14 @@ input GroupedSoupInitialInput {
 	AST-shaped filters applied to each Soup entity type.
 	"""
 	filters: GraphqlEntityFilterAst
+	"""
+	IANA time zone the viewer reads dates in, such as
+	`America/Los_Angeles`. A DATE property value without a time, stored
+	at 00:00 UTC, is that calendar day: filters, a PROPERTY sort and
+	date-range bins compare it as the day's midnight in this zone.
+	Without it, every value compares by its instant.
+	"""
+	timeZone: String
 }
 
 """
@@ -15010,6 +15027,15 @@ input SoupContinuationInput {
 	does not carry it, so re-send whatever the initial query used.
 	"""
 	channelReads: SoupChannelReads
+	"""
+	IANA time zone the viewer reads dates in, such as
+	`America/Los_Angeles`. A DATE property value without a time, stored
+	at 00:00 UTC, is that calendar day: filters, a PROPERTY sort and
+	date-range bins compare it as the day's midnight in this zone.
+	Without it, every value compares by its instant. The cursor does not
+	carry it, so re-send whatever the initial query used.
+	"""
+	timeZone: String
 }
 
 """
@@ -15064,6 +15090,14 @@ input SoupInitialInput {
 	Where the page reads its channels. Defaults to REPLICA.
 	"""
 	channelReads: SoupChannelReads
+	"""
+	IANA time zone the viewer reads dates in, such as
+	`America/Los_Angeles`. A DATE property value without a time, stored
+	at 00:00 UTC, is that calendar day: filters, a PROPERTY sort and
+	date-range bins compare it as the day's midnight in this zone.
+	Without it, every value compares by its instant.
+	"""
+	timeZone: String
 }
 
 """

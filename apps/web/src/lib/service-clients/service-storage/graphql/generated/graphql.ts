@@ -2748,6 +2748,15 @@ export type GroupedSoupContinuationInput = {
   groupBy: GraphqlGroupByInput;
   /** The grouping key of the bin to continue. */
   groupKey: string;
+  /**
+   * IANA time zone the viewer reads dates in, such as
+   * `America/Los_Angeles`. A DATE property value without a time, stored
+   * at 00:00 UTC, is that calendar day: filters, a PROPERTY sort and
+   * date-range bins compare it as the day's midnight in this zone.
+   * Without it, every value compares by its instant. The cursor does not
+   * carry it, so re-send whatever the initial query used.
+   */
+  timeZone?: string | null | undefined;
 };
 
 /** Input for starting a grouped Soup query. */
@@ -2767,6 +2776,14 @@ export type GroupedSoupInitialInput = {
   sortMethod?: GraphqlSimpleSortMethod | null | undefined;
   /** Property definition selected for numeric property sorting. */
   sortPropertyDefinitionId?: string | number | null | undefined;
+  /**
+   * IANA time zone the viewer reads dates in, such as
+   * `America/Los_Angeles`. A DATE property value without a time, stored
+   * at 00:00 UTC, is that calendar day: filters, a PROPERTY sort and
+   * date-range bins compare it as the day's midnight in this zone.
+   * Without it, every value compares by its instant.
+   */
+  timeZone?: string | null | undefined;
 };
 
 /** Input for `Query.groupSoup`. */
@@ -3372,6 +3389,15 @@ export type SoupContinuationInput = {
    * used or the continuation flips order mid-list.
    */
   sortDirection?: GraphqlSortDirection | null | undefined;
+  /**
+   * IANA time zone the viewer reads dates in, such as
+   * `America/Los_Angeles`. A DATE property value without a time, stored
+   * at 00:00 UTC, is that calendar day: filters, a PROPERTY sort and
+   * date-range bins compare it as the day's midnight in this zone.
+   * Without it, every value compares by its instant. The cursor does not
+   * carry it, so re-send whatever the initial query used.
+   */
+  timeZone?: string | null | undefined;
 };
 
 /** Input for fetching one Soup entity by its type and identifier. */
@@ -3404,6 +3430,14 @@ export type SoupInitialInput = {
   sortMethod?: GraphqlSimpleSortMethod | null | undefined;
   /** Property definition selected for numeric property sorting. */
   sortPropertyDefinitionId?: string | number | null | undefined;
+  /**
+   * IANA time zone the viewer reads dates in, such as
+   * `America/Los_Angeles`. A DATE property value without a time, stored
+   * at 00:00 UTC, is that calendar day: filters, a PROPERTY sort and
+   * date-range bins compare it as the day's midnight in this zone.
+   * Without it, every value compares by its instant.
+   */
+  timeZone?: string | null | undefined;
 };
 
 /** Input for `Query.soup`. */
