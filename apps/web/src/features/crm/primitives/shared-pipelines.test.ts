@@ -29,6 +29,8 @@ type Setup = {
   loading?: boolean;
   /** The list has been read; false for a query that is disabled or cleared. */
   ready?: boolean;
+  /** The list's last read failed. */
+  error?: boolean;
   lastOpened?: string;
   known?: boolean;
   refresh?: () => Promise<void>;
@@ -40,7 +42,7 @@ function customers(setup: Setup) {
   const [tab, setTab] = createSignal(setup.tab ?? 'active');
   const [pipelineId, setPipelineId] = createSignal(setup.pipelineId);
   const [loading, setLoading] = createSignal(setup.loading ?? false);
-  const [error, setError] = createSignal(false);
+  const [error, setError] = createSignal(setup.error ?? false);
   let reads = 0;
   const [list, setList] = createSignal<{
     pipelines: Pipeline[];
@@ -235,7 +237,7 @@ it('remembers nothing from the list held when access was revoked', () => {
   expect(view.remembered).toEqual([]);
 });
 
-it('keeps a linked pipeline remembered when reading it again fails', async () => {
+it('keeps a linked pipeline remembered until a list read after its lookup lacks it', async () => {
   const lookup = Promise.withResolvers<void>();
   const view = customers({
     tab: 'pipeline',
@@ -245,9 +247,21 @@ it('keeps a linked pipeline remembered when reading it again fails', async () =>
     refresh: () => lookup.promise,
   });
   expect(view.navigation.lookingUp()).toBe(true);
-  view.setError(true);
+  // A cancelled or failed lookup settles without reading the list.
   lookup.resolve();
   await lookup.promise;
+  expect(view.forgotten.count).toBe(0);
+  view.read([pipeline('sales')]);
+  expect(view.lastOpened()).toBeUndefined();
+});
+
+it('keeps the remembered pipeline while the list cannot be read', () => {
+  const view = customers({
+    tab: 'people',
+    pipelines: [pipeline('sales')],
+    lastOpened: 'renewals',
+    error: true,
+  });
   expect(view.forgotten.count).toBe(0);
   expect(view.lastOpened()).toBe('renewals');
 });

@@ -134,3 +134,32 @@ it.each(['create', 'rename', 'trash', 'share'] as const)(
     expect(client.getQueryData(key)).toEqual(fresh);
   }
 );
+
+it.each(['create', 'rename', 'trash', 'share'] as const)(
+  'keeps the list read time through a local %s, so only a server read renews it',
+  async (action) => {
+    client.setQueryData(key, [pipeline], { updatedAt: 1 });
+    vi.mocked(storageServiceClient.createCrmPipeline).mockResolvedValue(
+      ok({ ...pipeline, id: 'created', name: 'Created' })
+    );
+    vi.mocked(storageServiceClient.renameCrmPipeline).mockResolvedValue(ok());
+    vi.mocked(storageServiceClient.trashCrmPipeline).mockResolvedValue(ok());
+    vi.mocked(storageServiceClient.shareCrmPipeline).mockResolvedValue(ok());
+    const atRefresh: (number | undefined)[] = [];
+    vi.spyOn(client, 'invalidateQueries').mockImplementation(async () => {
+      atRefresh.push(client.getQueryState(key)?.dataUpdatedAt);
+    });
+    if (action === 'create')
+      await source.create({
+        name: 'Created',
+        recordType: 'company',
+        sharing: 'private',
+      });
+    else if (action === 'rename')
+      await source.rename(pipeline.id, 'Submitted name');
+    else if (action === 'trash') await source.trash(pipeline.id);
+    else await updatePipelineTeamShare(pipeline.id, true);
+    expect(atRefresh).toEqual([1]);
+    expect(client.getQueryData(key)).not.toEqual([pipeline]);
+  }
+);

@@ -87,7 +87,11 @@ export function createSharedPipelineNavigation(
   );
 
   const [lookingUp, setLookingUp] = createSignal<string>();
-  const [lookedUp, setLookedUp] = createSignal<string>();
+  /** The route's pipeline last read again, and the list's read time then. */
+  const [lookedUp, setLookedUp] = createSignal<{
+    id: string;
+    readAt: number | undefined;
+  }>();
   const unopenable = () => {
     const id = input.lastOpened.id();
     if (
@@ -99,8 +103,15 @@ export function createSharedPipelineNavigation(
       input.source.pipelines().some((pipeline) => pipeline.id === id)
     )
       return;
-    // The route's own pipeline is read again once before it counts as gone.
-    if (id === input.pipelineId() && (lookedUp() !== id || lookingUp() === id))
+    // The route's own pipeline counts as gone only once a list read after its
+    // lookup started lacks it: a cancelled lookup restores the old list.
+    const lookup = lookedUp();
+    if (
+      id === input.pipelineId() &&
+      (lookup?.id !== id ||
+        lookingUp() === id ||
+        input.source.readAt() === lookup.readAt)
+    )
       return;
     return id;
   };
@@ -139,8 +150,8 @@ export function createSharedPipelineNavigation(
   };
   createEffect(
     on(missing, (id) => {
-      if (!id || id === lookedUp()) return;
-      setLookedUp(id);
+      if (!id || id === lookedUp()?.id) return;
+      setLookedUp({ id, readAt: input.source.readAt() });
       fireAndForget(lookUp(id), 'crm.pipelines');
     })
   );

@@ -3,7 +3,13 @@ import { fireAndForget } from '@core/util/fireAndForget';
 import { throwOnErr } from '@core/util/result';
 import { queryReadyGate } from '@queries/gate';
 import { storageServiceClient } from '@service-storage/client';
-import { queryOptions, useQuery, useQueryClient } from '@tanstack/solid-query';
+import {
+  type QueryClient,
+  type QueryKey,
+  queryOptions,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/solid-query';
 import type { Accessor } from 'solid-js';
 import type { PipelinesSource } from '../context/pipelines';
 import type { Pipeline } from '../core/pipeline';
@@ -62,6 +68,20 @@ export function createHasPipelines(
   return () => queryReadyGate(query) && query.data.length > 0;
 }
 
+/**
+ * Writes a local change to a cached pipeline list. It keeps the read time of
+ * the list it changes, so `readAt` moves only when the server is read.
+ */
+export function patchPipelineList(
+  client: QueryClient,
+  queryKey: QueryKey,
+  change: (before: Pipeline[] | undefined) => Pipeline[] | undefined
+) {
+  client.setQueryData<Pipeline[]>(queryKey, change, {
+    updatedAt: client.getQueryState(queryKey)?.dataUpdatedAt,
+  });
+}
+
 export function createPipelinesSource(
   deps: CrmQueryDependencies,
   teamId: Accessor<string | undefined>
@@ -85,7 +105,8 @@ export function createPipelinesSource(
     }
   }
   function update(id: string, change?: Partial<Pipeline>) {
-    deps.client.setQueryData<Pipeline[]>(
+    patchPipelineList(
+      deps.client,
       crmKeys.pipelines(teamId()).queryKey,
       (before) =>
         before?.flatMap((pipeline) =>
@@ -109,9 +130,10 @@ export function createPipelinesSource(
         deps.storage.createCrmPipeline(input)
       );
       if (canCache()) {
-        deps.client.setQueryData(
+        patchPipelineList(
+          deps.client,
           crmKeys.pipelines(pipeline.teamId).queryKey,
-          (old: (typeof pipeline)[] | undefined) => [...(old ?? []), pipeline]
+          (old) => [...(old ?? []), pipeline]
         );
       }
       fireAndForget(refreshAfterSave(), 'crm');
