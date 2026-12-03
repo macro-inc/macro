@@ -508,6 +508,7 @@ export function ReviewsList(props: ReviewsListProps) {
           <EntitySelectionToolbar
             selected={selectedReviews()}
             onClear={listInteractions.selection.clear}
+            list={listElement}
             analyticsSource="reviews"
           />
         </Show>

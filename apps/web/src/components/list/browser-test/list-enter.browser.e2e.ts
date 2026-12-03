@@ -399,3 +399,84 @@ test.describe('beside the Soup list keys', () => {
     });
   }
 });
+
+const TOOLBAR_LISTS = [
+  {
+    list: 'tasks',
+    name: 'Tasks',
+    target: (page: Page) => page.getByRole('grid', { name: 'Tasks' }),
+    checkbox: (page: Page) =>
+      page.getByRole('grid', { name: 'Tasks' }).getByRole('checkbox').first(),
+    elsewhere: 'All tasks',
+  },
+  {
+    list: 'soup',
+    name: 'Soup list',
+    target: (page: Page) => page.getByTestId('soup-view'),
+    checkbox: (page: Page) =>
+      page.getByRole('grid', { name: 'Companies' }).getByRole('checkbox'),
+    elsewhere: 'Filter',
+  },
+];
+
+const clearButton = (page: Page) =>
+  page.getByRole('button', { name: /^Clear\s*esc/i });
+
+const CLEARS: [string, (page: Page) => Promise<void>][] = [
+  ['A click on Clear', (page) => clearButton(page).click()],
+  [
+    'A click on the close button',
+    (page) => page.getByRole('button', { name: 'Clear selection' }).click(),
+  ],
+  [
+    'Enter on Clear',
+    async (page) => {
+      await clearButton(page).focus();
+      await page.keyboard.press('Enter');
+    },
+  ],
+  [
+    'Escape on Clear',
+    async (page) => {
+      await clearButton(page).focus();
+      await page.keyboard.press('Escape');
+    },
+  ],
+];
+
+test.describe('the selection toolbar', () => {
+  for (const { list, name, target, checkbox, elsewhere } of TOOLBAR_LISTS) {
+    for (const [how, clear] of CLEARS) {
+      test(`${name}: ${how} hands the keyboard back to the list`, async ({
+        page,
+      }) => {
+        const { opened } = await open(page, list);
+
+        await checkbox(page).click();
+        await expect(clearButton(page)).toBeVisible();
+        await clear(page);
+        await expect(clearButton(page)).toHaveCount(0);
+        await expect(target(page)).toBeFocused();
+
+        await page.keyboard.press('Enter');
+        await expect(opened).toHaveText('Budget 2026');
+      });
+    }
+
+    test(`${name}: clearing from a control beside the list leaves it focused`, async ({
+      page,
+    }) => {
+      await open(page, list);
+      const control = page.getByRole('button', {
+        name: elsewhere,
+        exact: true,
+      });
+
+      await checkbox(page).click();
+      await control.click();
+      await page.keyboard.press('Escape');
+      await expect(clearButton(page)).toHaveCount(0);
+      await expect(control).toBeFocused();
+    });
+  }
+});

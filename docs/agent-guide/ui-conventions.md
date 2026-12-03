@@ -242,6 +242,17 @@ settings sizes retain their existing geometry. Native keyboard behavior, form
 values, labels, disabled/read-only state, and surrounding row hit targets stay
 unchanged. See the [selection-control API contract](../../.agents/rules/web/ui-primitives.md#selection-controls).
 
+## List selection toolbar
+
+A list's selection shows the shared selection toolbar
+(`EntitySelectionToolbarModal`) in its split: the count, Actions, and Clear
+with its close button. When Clear, the close button, or Escape pressed on one
+of them takes the toolbar away, focus returns to the list at its highlighted
+row, so the list's keys and Tab carry on from there. A selection cleared while
+focus is elsewhere (the Actions menu, a button beside the list) leaves focus
+where it is. Every list that shows the toolbar passes its list element as
+`list`.
+
 ## Recipient suggestions
 
 New message/channel, main email, call, routine-template and sharing pickers search personal

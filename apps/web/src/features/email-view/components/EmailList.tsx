@@ -1156,6 +1156,7 @@ export function EmailList(props: EmailListProps) {
           <EntitySelectionToolbar
             selected={selectedEntities()}
             onClear={listInteractions.selection.clear}
+            list={grid}
             analyticsSource="email_view_selection_toolbar"
           >
             <Show when={isExcludedEmailFolder(state.tab)}>
