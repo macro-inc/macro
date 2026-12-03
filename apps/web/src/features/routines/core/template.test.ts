@@ -1,11 +1,12 @@
+import type { RoutineTemplate } from '@service-scheduled-action/generated/schemas';
 import { describe, expect, it } from 'vitest';
 import { createEmptyDraft } from './routine-draft';
+import { extractTemplateVariables, templateShareBody } from './template';
 import {
-  extractTemplateVariables,
-  fillTemplatePrompt,
-  fillTemplateTrigger,
-  templateShareBody,
-} from './template';
+  initialSuggestions,
+  templateDraftFor,
+  templateItems,
+} from './template-draft';
 
 const AUTHOR =
   '<m-user-mention>{"userId":"macro|eric@macro.com","email":"eric@macro.com","displayName":"Eric"}</m-user-mention>';
@@ -81,77 +82,157 @@ describe('extractTemplateVariables', () => {
   });
 });
 
-describe('fillTemplatePrompt', () => {
-  const variables = extractTemplateVariables({
-    texts: [PROMPT],
-    timezone: CRON.timezone,
-    authorId: 'macro|eric@macro.com',
-  });
-
-  it('names the activator in place of the author and leaves out dropped references as text', () => {
-    const filled = fillTemplatePrompt({
-      prompt: PROMPT,
-      variables,
-      activator: ACTIVATOR,
-      choices: new Map([['doc-1', 'leave_out']]),
-    });
-    expect(filled).toBe(
-      `Post the digest to ${CHANNEL}. Pull renewal dates from Acme account. Assign follow-ups to ${TEAMMATE} and DM <m-user-mention>{"userId":"macro|jun@macro.com","email":"jun@macro.com","displayName":"Jun"}</m-user-mention> a summary. Repeat in ${CHANNEL}.`
-    );
-  });
-
-  it('leaves out an unchosen per-person reference', () => {
-    const filled = fillTemplatePrompt({
-      prompt: `Read ${DOC}`,
-      variables: [
+describe('templateDraftFor', () => {
+  const TEMPLATE: RoutineTemplate = {
+    id: 'template-1',
+    author: 'macro|eric@macro.com',
+    name: 'Weekly digest',
+    description: '',
+    active_count: 0,
+    created_at: '2026-10-20T00:00:00Z',
+    updated_at: '2026-10-20T00:00:00Z',
+    appearance: {},
+    trigger: {
+      type: 'multiple',
+      triggers: [
+        CRON,
         {
-          kind: 'item',
-          id: 'doc-1',
-          block_name: 'md',
-          label: 'Acme account',
-          fill: 'choice',
+          type: 'events',
+          filters: [
+            { events: ['channel.mentioned'], ids: ['channel-private'] },
+          ],
         },
+        { type: 'once', at: '2026-01-01T09:00:00Z' },
       ],
-      activator: ACTIVATOR,
-      choices: new Map(),
-    });
-    expect(filled).toBe('Read Acme account');
-  });
-});
+    },
+    task: {
+      steps: [
+        {
+          type: 'code',
+          id: 'post',
+          title: 'Post it',
+          source: 'export async function main() {}',
+          knobs: [
+            {
+              type: 'entity',
+              name: 'channel',
+              label: 'Channel to post in',
+              entity_types: ['channel'],
+              value: { type: 'channel', id: 'channel-private' },
+            },
+            {
+              type: 'entity',
+              name: 'person',
+              label: 'Who to tell',
+              entity_types: ['user'],
+              value: { type: 'user', id: 'macro|eric@macro.com' },
+            },
+            { type: 'text', name: 'label', label: 'Label', value: 'Invoices' },
+          ],
+        },
+        { type: 'agent', model: 'model', instructions: PROMPT },
+      ],
+    },
+    variables: [],
+  };
 
-describe('fillTemplateTrigger', () => {
-  it('moves every schedule to the activator time zone', () => {
-    const trigger = {
-      type: 'multiple' as const,
-      triggers: [CRON, { type: 'events' as const, filters: [] }],
-    };
-    expect(
-      fillTemplateTrigger({
-        trigger,
-        variables: [
-          { kind: 'time_zone', timezone: CRON.timezone, fill: 'activator' },
-        ],
-        activator: ACTIVATOR,
-      })
-    ).toEqual({
+  it('fills the author as the viewer and empties what the viewer cannot use', () => {
+    const opened = templateDraftFor({
+      template: TEMPLATE,
+      viewer: ACTIVATOR,
+      access: new Map([
+        ['channel-private', false],
+        ['channel-1', true],
+        ['doc-1', false],
+      ]),
+      now: new Date('2026-12-03T00:00:00Z'),
+    });
+    expect(opened.routine.trigger).toEqual({
       type: 'multiple',
       triggers: [
         { ...CRON, timezone: 'America/New_York' },
-        { type: 'events', filters: [] },
+        {
+          type: 'events',
+          filters: [{ events: ['channel.mentioned'], ids: [] }],
+        },
+        { type: 'once', at: '2026-01-01T09:00:00Z' },
       ],
     });
+    expect(opened.routine.task).toEqual({
+      steps: [
+        {
+          type: 'code',
+          id: 'post',
+          title: 'Post it',
+          source: 'export async function main() {}',
+          knobs: [
+            {
+              type: 'entity',
+              name: 'channel',
+              label: 'Channel to post in',
+              entity_types: ['channel'],
+              value: null,
+            },
+            {
+              type: 'entity',
+              name: 'person',
+              label: 'Who to tell',
+              entity_types: ['user'],
+              value: { type: 'user', id: 'macro|jun@macro.com' },
+            },
+            { type: 'text', name: 'label', label: 'Label', value: 'Invoices' },
+          ],
+        },
+        {
+          type: 'agent',
+          model: 'model',
+          instructions: `Post the digest to ${CHANNEL}. Pull renewal dates from Acme account. Assign follow-ups to ${TEAMMATE} and DM <m-user-mention>{"userId":"macro|jun@macro.com","email":"jun@macro.com","displayName":"Jun"}</m-user-mention> a summary. Repeat in ${CHANNEL}.`,
+        },
+      ],
+    });
+    expect(
+      opened.references.map((reference) => [
+        reference.at.part,
+        reference.label,
+        reference.state,
+      ])
+    ).toEqual([
+      ['knob', 'Channel to post in', 'needs_pick'],
+      ['knob', 'Who to tell', 'yours'],
+      ['mention', 'customer-success', 'suggested'],
+      ['mention', 'Acme account', 'left_out'],
+      ['mention', 'Priya Shah', 'suggested'],
+      ['mention', 'Eric', 'yours'],
+      ['time_zone', 'America/New_York', 'yours'],
+      ['trigger_scope', 'Channels it watches', 'needs_pick'],
+      ['once', 'When it runs', 'needs_pick'],
+    ]);
+    expect(initialSuggestions(opened)).toEqual([
+      'knob:post:label',
+      'mention:channel-1',
+      'mention:macro|priya@macro.com',
+    ]);
   });
 
-  it('keeps the author time zone when it is shared', () => {
+  it('keeps the author’s items the viewer can open as suggestions', () => {
+    const opened = templateDraftFor({
+      template: TEMPLATE,
+      viewer: ACTIVATOR,
+      access: new Map([['channel-private', true]]),
+      now: new Date('2025-12-03T00:00:00Z'),
+    });
     expect(
-      fillTemplateTrigger({
-        trigger: CRON,
-        variables: [
-          { kind: 'time_zone', timezone: CRON.timezone, fill: 'shared' },
-        ],
-        activator: ACTIVATOR,
-      })
-    ).toEqual(CRON);
+      opened.references
+        .filter((reference) => reference.state === 'needs_pick')
+        .map((reference) => reference.at.part)
+    ).toEqual([]);
+    expect(initialSuggestions(opened)).toContain('knob:post:channel');
+  });
+
+  it('lists every item to check access for', () => {
+    expect(templateItems(TEMPLATE)).toEqual([
+      { id: 'channel-private', blockName: 'channel' },
+    ]);
   });
 });
 

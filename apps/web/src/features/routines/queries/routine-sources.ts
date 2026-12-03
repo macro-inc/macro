@@ -13,7 +13,7 @@ import type {
   RoutineRowOperations,
 } from '../context/routine-sources';
 import { pendingCodeReview, taskSdk } from '../core/code-review';
-import type { ScheduleDraft } from '../core/draft';
+import type { DraftTemplate, ScheduleDraft } from '../core/draft';
 import type { UnusableItem } from '../core/knobs';
 import type { RoutineSnapshot } from '../core/routine';
 import { withDraftSteps } from '../core/routine-draft';
@@ -44,6 +44,7 @@ import {
   useUnusableItemsQuery,
   useUpdateScheduleMutation,
 } from './schedules';
+import { useActivateTemplateMutation } from './templates';
 import { unusableItemsFromWire } from './unusable-items';
 
 function toRoutine(schedule: ScheduledActionResponse): RoutineSnapshot {
@@ -254,15 +255,49 @@ export function createRoutineDetailSource(
   };
 }
 
+/**
+ * Creates a new routine. One opened from a shared template is created by
+ * activating the template, which records where it came from and counts it.
+ */
 export function createRoutineCreatorSource(): RoutineCreatorSource {
   const mutation = useCreateScheduleMutation();
+  const activation = useActivateTemplateMutation();
+  const activate = (draft: ScheduleDraft & { template: DraftTemplate }) =>
+    Telemetry.span('routine.template.activate', async (span) => {
+      span.setAttr('routine.template_id', draft.template.id);
+      span.setAttr(
+        'routine.template.needs_pick',
+        draft.template.references.filter(
+          (reference) => reference.state === 'needs_pick'
+        ).length
+      );
+      span.setAttr(
+        'routine.template.unreviewed',
+        draft.template.suggested.length
+      );
+      try {
+        const routine = await activation.mutateAsync({
+          templateId: draft.template.id,
+          body: draftToCreateBody(draft),
+          parentSpan: span,
+        });
+        if (routine.id) span.setAttr('routine.id', routine.id);
+        return routine;
+      } catch (cause) {
+        span.error('Template activation failed');
+        throw cause;
+      }
+    });
   return {
-    pending: () => mutation.isPending,
+    pending: () => mutation.isPending || activation.isPending,
     async create(draft) {
-      const created = await mutation.mutateAsync({
-        body: draftToCreateBody(draft),
-        suggestionId: draft.suggestionId,
-      });
+      const { template } = draft;
+      const created = template
+        ? await activate({ ...draft, template })
+        : await mutation.mutateAsync({
+            body: draftToCreateBody(draft),
+            suggestionId: draft.suggestionId,
+          });
       if (!created.id) throw new Error('Created routine has no ID');
       return created.id;
     },

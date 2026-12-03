@@ -28,6 +28,41 @@ const draftFields = {
   runVisibility: z.enum(['listed', 'unlisted']).optional(),
   description: z.string().optional(),
   suggestionId: z.string().optional(),
+  // Only for a routine opened from a shared template.
+  template: z
+    .strictObject({
+      id: z.string(),
+      author: z.string(),
+      references: z
+        .array(
+          z.strictObject({
+            at: z.discriminatedUnion('part', [
+              z.strictObject({
+                part: z.literal('knob'),
+                step: z.string(),
+                knob: z.string(),
+              }),
+              z.strictObject({
+                part: z.literal('mention'),
+                step: z.number(),
+                id: z.string(),
+              }),
+              z.strictObject({
+                part: z.literal('trigger_scope'),
+                filter: z.number(),
+              }),
+              z.strictObject({ part: z.literal('once'), trigger: z.number() }),
+              z.strictObject({ part: z.literal('time_zone') }),
+            ]),
+            kind: z.string(),
+            label: z.string(),
+            state: z.enum(['yours', 'suggested', 'needs_pick', 'left_out']),
+          })
+        )
+        .max(200),
+      suggested: z.array(z.string()).max(400),
+    })
+    .optional(),
   dangerouslyOperateAsUser: z.boolean().optional(),
   // What AI created while drafting; drafts from before have none.
   created: z

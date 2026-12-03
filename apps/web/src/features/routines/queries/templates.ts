@@ -162,12 +162,13 @@ function referenceAccessQueryOptions(item: ItemEntity) {
 }
 
 /**
- * Whether the viewer can open each item a template mentions, keyed by item
- * ID. Items still loading are absent.
+ * Whether the viewer can open each item a template names, keyed by item ID,
+ * once every check has answered; undefined until then. An item whose check
+ * failed is absent: nothing is known about it.
  */
 export function useReferenceAccess(
   items: Accessor<readonly { id: string; blockName: string }[]>
-): Accessor<ReadonlyMap<string, boolean>> {
+): Accessor<ReadonlyMap<string, boolean> | undefined> {
   const queries = useQueries(() => ({
     queries: items().map((item) =>
       referenceAccessQueryOptions({
@@ -176,11 +177,13 @@ export function useReferenceAccess(
       })
     ),
   }));
-  return () =>
-    new Map(
+  return () => {
+    if (queries.some((query) => query.isPending)) return undefined;
+    return new Map(
       items().flatMap((item, index) => {
         const query = queries[index];
         return query?.isSuccess ? [[item.id, query.data] as const] : [];
       })
     );
+  };
 }

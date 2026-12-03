@@ -35,6 +35,7 @@ import {
   routineTargetSchema,
   routineTargetsEqual,
 } from '../core/routine-target';
+import { initialSuggestions, type TemplateDraft } from '../core/template-draft';
 import { getCronTrigger } from './triggers';
 
 /** The apps a program requires, stored beside its steps. */
@@ -140,6 +141,38 @@ export function draftFromSchedule(
     timezone: trigger?.timezone,
     triggers,
     ...(trigger ? onceFromCron(trigger.schedule, trigger.timezone) : {}),
+  };
+}
+
+/**
+ * A shared template opened by someone as the draft of their new routine:
+ * the routine as it would be created for them, with where it came from, so
+ * the page marks the author's suggestions and Create activates the template.
+ */
+export function draftFromTemplateDraft(
+  opened: TemplateDraft
+): ScheduleDraft | undefined {
+  const draft = draftFromSchedule({
+    ...opened.routine,
+    enabled: true,
+    run_visibility: opened.routine.run_visibility ?? DEFAULT_RUN_VISIBILITY,
+    owner: '',
+    configuration_revision: 0,
+    created_at: opened.template.updated_at,
+    updated_at: opened.template.updated_at,
+  });
+  if (!draft) return undefined;
+  return {
+    ...draft,
+    id: undefined,
+    enabled: true,
+    appearance: opened.template.appearance,
+    template: {
+      id: opened.template.id,
+      author: opened.template.author,
+      references: opened.references,
+      suggested: initialSuggestions(opened),
+    },
   };
 }
 

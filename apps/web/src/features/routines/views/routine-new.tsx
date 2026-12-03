@@ -4,13 +4,21 @@ import { Button, ConfirmDialog, ToggleSwitch } from '@ui';
 import type { ComponentProps } from 'solid-js';
 import { type Component, createSignal, For, Show } from 'solid-js';
 import { RoutineEditor } from '../components/routine-editor';
+import { TemplateReview } from '../components/template-review';
 import type { RoutineEditorSlots } from '../context/routine-slots';
 import type {
   RoutineCreatorSource,
   RoutineDraftStorage,
 } from '../context/routine-sources';
-import type { CreatedRoutineItem } from '../core/draft';
-import { withNewDraftSteps } from '../core/routine-draft';
+import type { CreatedRoutineItem, ScheduleDraft } from '../core/draft';
+import { type Knob, withKnobValue } from '../core/knobs';
+import { draftSteps, withNewDraftSteps } from '../core/routine-draft';
+import { codeSteps } from '../core/routine-steps';
+import {
+  templateReview,
+  withSuggestionsReviewed,
+  withTemplateSteps,
+} from '../core/template-draft';
 import { createRoutineComposer } from '../primitives/routine-composer';
 import { routineSections } from './routine-sections';
 
@@ -46,6 +54,8 @@ export function RoutineNewView(props: {
   decisionsEnabled: boolean;
   /** One item AI created while drafting, by name. */
   CreatedItem: Component<{ item: CreatedRoutineItem }>;
+  /** A person's name, for the author of a template the draft came from. */
+  nameOf(userId: string): string;
   onCreated(id: string): void;
   onCancel(): void;
 }) {
@@ -59,6 +69,28 @@ export function RoutineNewView(props: {
       connected
     );
   const pending = () => props.source.pending();
+  // A draft opened from a shared template: what is left to pick, and the
+  // author's values marked as suggestions until kept or changed.
+  const withSteps = withTemplateSteps(withNewDraftSteps);
+  const review = () => templateReview(draft(), new Date());
+  const remaining = () => review()?.remaining ?? 0;
+  const knob = (step: string, name: string) =>
+    codeSteps(draftSteps(draft()))
+      .find((item) => item.output === step)
+      ?.knobs.find((item) => item.name === name);
+  const setKnob = (step: string, name: string, value: Knob['value']) =>
+    change((current: ScheduleDraft) =>
+      withSteps(
+        current,
+        draftSteps(current).map((item) =>
+          item.kind === 'code' && item.output === step
+            ? { ...item, knobs: withKnobValue(item.knobs, name, value) }
+            : item
+        )
+      )
+    );
+  const accept = (keys: readonly string[]) =>
+    change((current) => withSuggestionsReviewed(current, keys));
   const leave = () => {
     discard();
     props.onCancel();
@@ -85,7 +117,7 @@ export function RoutineNewView(props: {
         {...routineSections({
           draft,
           onChange: change,
-          withSteps: withNewDraftSteps,
+          withSteps,
           // A new start remounts the whole page (routine-new.tsx), so the
           // steps never need replacing in place.
           version: () => 0,
@@ -95,6 +127,7 @@ export function RoutineNewView(props: {
           connected,
           runsAs: () => 'You',
           runsAsDescription: 'Steps and AI act with your access.',
+          onAcceptSuggestion: (key) => accept([key]),
         })}
         creating
         draft={draft()}
@@ -105,6 +138,20 @@ export function RoutineNewView(props: {
         tab="settings"
         onTab={() => {}}
         onBack={cancel}
+        notice={
+          <Show when={draft().template && review()}>
+            {(state) => (
+              <TemplateReview
+                authorName={props.nameOf(draft().template?.author ?? '')}
+                review={state()}
+                knob={knob}
+                onKnob={setKnob}
+                onAccept={accept}
+                disabled={pending()}
+              />
+            )}
+          </Show>
+        }
         meta={
           <ToggleSwitch
             class="flex-row-reverse"
@@ -147,12 +194,21 @@ export function RoutineNewView(props: {
         }
         footer={
           <>
+            <Show when={remaining()}>
+              {(count) => (
+                <span class="mr-auto text-sm text-ink-muted">
+                  {count() === 1
+                    ? 'Pick 1 thing of yours first'
+                    : `Pick ${count()} things of yours first`}
+                </span>
+              )}
+            </Show>
             <Button variant="ghost" disabled={pending()} onClick={cancel}>
               Cancel
             </Button>
             <Button
               variant="primary"
-              disabled={pending()}
+              disabled={pending() || remaining() > 0}
               onClick={() => fireAndForget(create(), 'routines')}
             >
               {pending() ? 'Creating…' : 'Create routine'}

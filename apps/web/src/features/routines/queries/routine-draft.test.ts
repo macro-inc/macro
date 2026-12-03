@@ -1,15 +1,23 @@
 import type { ScheduledAction } from '@service-scheduled-action/generated/schemas';
 import { describe, expect, it, vi } from 'vitest';
 import type { ScheduleDraft } from '../core/draft';
+import { withKnobValue } from '../core/knobs';
 import {
   clampDescription,
   createEmptyDraft,
   draftSteps,
   validateRoutineDraft,
   withDraftSteps,
+  withNewDraftSteps,
 } from '../core/routine-draft';
 import {
+  type TemplateDraft,
+  templateReview,
+  withTemplateSteps,
+} from '../core/template-draft';
+import {
   draftFromSchedule,
+  draftFromTemplateDraft,
   draftToCreateBody,
   draftToUpdateBody,
   isUnchangedUpdate,
@@ -762,5 +770,127 @@ describe('descriptions', () => {
     // A description drafted from a long request fits once clamped.
     expect(clampDescription(`  ${'y'.repeat(1200)}  `)).toHaveLength(1000);
     expect(clampDescription('  Label invoices.  ')).toBe('Label invoices.');
+  });
+});
+
+describe('routines opened from a template', () => {
+  const OPENED: TemplateDraft = {
+    template: {
+      id: 'template-1',
+      author: 'macro|eric@macro.com',
+      name: 'Weekly digest',
+      description: '',
+      appearance: { color: 'blue' },
+      active_count: 2,
+      updated_at: '2026-10-20T00:00:00Z',
+    },
+    routine: {
+      name: 'Weekly digest',
+      kind: 'Agent',
+      enabled: true,
+      run_visibility: 'unlisted',
+      trigger: {
+        type: 'events',
+        filters: [{ events: ['channel.mentioned'], ids: [] }],
+      },
+      task: {
+        steps: [
+          {
+            type: 'code',
+            id: 'post',
+            title: 'Post it',
+            source: 'export async function main() {}',
+            knobs: [
+              {
+                type: 'entity',
+                name: 'channel',
+                label: 'Channel to post in',
+                entity_types: ['channel'],
+                value: null,
+              },
+              {
+                type: 'text',
+                name: 'label',
+                label: 'Label',
+                value: 'Invoices',
+              },
+            ],
+          },
+        ],
+      },
+    },
+    references: [
+      {
+        at: { part: 'knob', step: 'post', knob: 'channel' },
+        kind: 'channel',
+        label: 'Channel to post in',
+        state: 'needs_pick',
+      },
+      {
+        at: { part: 'trigger_scope', filter: 0 },
+        kind: 'channel',
+        label: 'Channels it watches',
+        state: 'needs_pick',
+      },
+    ],
+  };
+  const NOW = new Date('2026-12-03T00:00:00Z');
+
+  it('carries the template, so creating it activates the template', () => {
+    const draft = draftFromTemplateDraft(OPENED);
+    expect(draft?.template).toEqual({
+      id: 'template-1',
+      author: 'macro|eric@macro.com',
+      references: OPENED.references,
+      suggested: ['knob:post:label'],
+    });
+    expect(draft?.appearance).toEqual({ color: 'blue' });
+    expect(draft && draftToCreateBody(draft)).not.toHaveProperty('template');
+  });
+
+  it('refuses to create until every emptied reference is picked', () => {
+    const draft = draftFromTemplateDraft(OPENED);
+    if (!draft) throw new Error('no draft');
+    expect(templateReview(draft, NOW)?.remaining).toBe(2);
+    expect(validateRoutineDraft(draft, true)).not.toBeNull();
+
+    const picked = withTemplateSteps(withNewDraftSteps)(
+      {
+        ...draft,
+        triggers: draft.triggers?.map((trigger) =>
+          trigger.kind === 'event'
+            ? { ...trigger, ids: ['0192f0c4-7d1e-7a40-9c1e-2b9a6f3d1a02'] }
+            : trigger
+        ),
+      },
+      draftSteps(draft).map((step) =>
+        step.kind === 'code'
+          ? {
+              ...step,
+              knobs: withKnobValue(step.knobs, 'channel', {
+                type: 'channel',
+                id: 'channel-mine',
+              }),
+            }
+          : step
+      )
+    );
+    expect(templateReview(picked, NOW)?.remaining).toBe(0);
+    expect(picked.template?.suggested).toEqual(['knob:post:label']);
+  });
+
+  it('stops marking a suggestion once its value is changed', () => {
+    const draft = draftFromTemplateDraft(OPENED);
+    if (!draft) throw new Error('no draft');
+    const changed = withTemplateSteps(withNewDraftSteps)(
+      draft,
+      draftSteps(draft).map((step) =>
+        step.kind === 'code'
+          ? { ...step, knobs: withKnobValue(step.knobs, 'label', 'Bills') }
+          : step
+      )
+    );
+    expect(changed.template?.suggested).toEqual([]);
+    expect(templateReview(changed, NOW)?.suggestions).toEqual([]);
   });
 });

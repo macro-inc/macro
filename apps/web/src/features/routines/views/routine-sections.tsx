@@ -37,6 +37,8 @@ export function routineSections(props: {
   unsupported?: JSX.Element;
   /** Picked items its owner can't use now, on a saved routine's page. */
   unusableItems?: Accessor<readonly UnusableItem[]>;
+  /** Keep a shared template's suggested value, on a template draft. */
+  onAcceptSuggestion?(key: string): void;
 }) {
   const triggers = () => props.draft()?.triggers ?? [];
   const hasCodeStep = () => {
@@ -112,6 +114,8 @@ export function routineSections(props: {
                 }
                 slots={props.slots}
                 unusableItems={props.unusableItems?.()}
+                suggested={draft().template?.suggested}
+                onAcceptSuggestion={props.onAcceptSuggestion}
               />
             </Show>
           </>

@@ -1786,7 +1786,7 @@ off unless explicitly enabled, including in development. Configure it for both
 client and server evaluation. While off, sharing actions, message cards, and
 **Created from template** links are hidden; someone else's routine link shows
 **Routine sharing is unavailable.** after flags finish loading. Template queries
-and activation dialogs do not mount. The API also rejects publishing, reading,
+and template drafts do not mount. The API also rejects publishing, reading,
 and activation with 404 when the flag is off, missing, or cannot be evaluated.
 Owners can still stop sharing through the API; their existing routines and
 already activated copies keep working. `VITE_ENABLE_ROUTINE_SHARING` overrides
@@ -1808,27 +1808,32 @@ under **Routines** in the `@` menu. Picking one publishes its template the same
 way, then inserts the mention, so everyone in the channel gets a card they can
 activate from. If publishing fails, the mention is not inserted.
 
-Opening a shared routine someone else owns shows the template laid out like a
-routine's Overview: **Activate for me** at the right of the top bar, then the
-name, description, **Template by author**, activation count, triggers (marked
-"Doesn't run until you activate it"), its steps read-only (each step in a line,
-branches indented) or, for a single-agent routine, its read-only instructions,
-and **References**: dashed chips fill in as the viewer, amber ones they can't
-open. **Activate for me** opens **Activate for me: name**: the routine as it
-will run on the left, and on the right **Your call · N left** for each reference
-they can't open or must choose (**Keep it** / **Leave out**), **Filled in as
-you**, and **Works for you as is**. **Activate** stays disabled until every
-reference is decided, then creates the viewer's own enabled routine and opens
-it. A left-out reference becomes plain text. References come from the
-instructions (a routine with steps: its **Ask AI** step's); its actions and
-required apps carry over as they are. That routine behaves like any other, with
-**From a template ↗** under its title linking back.
+Opening a shared routine someone else owns opens the new routine page
+(`/app/routines/<id>`, the same page as **New routine**) filled in from its
+template for them, with **From author’s template** above the trigger:
+**Pick N things of yours to create it** (or **Ready to create**), then **To
+pick** (each of the author's items they can't use, emptied: an item knob with
+its own **+ Pick a …** editor, an event trigger's items as **Choose …** in the
+trigger, a once time already past), **Suggested by author** (every knob value
+and every kept mention or watched item; each value with its step's editor and
+**Keep**, and **Keep all suggestions**), and **Filled in for you** (the
+author's person knobs and mentions now naming the viewer, schedules in the
+viewer's time zone, mentions of items they can't open left as plain names).
+In the steps, a value still the author's suggestion is tinted; its editor says
+**Suggested by the template** and saves unchanged as **Keep**; changing or
+keeping it clears the mark. **Create routine** stays disabled, with **Pick N
+things of yours first**, until everything to pick is picked; it then creates
+the viewer's own routine by activating the template and opens it, with **From
+a template ↗** under its title linking back. Until the server serves a
+per-viewer draft, the browser derives it from the template
+(`core/template-draft.ts`). The draft is kept like a new routine's, so leaving
+and coming back to the same template keeps the review.
 
 A channel message that mentions a shared routine shows a template card under
-its text: name, author, description, triggers, activation count, **View
-template**, and **Activate for me** (hidden for the author). Mentions of
-routines that aren't shared show no card. On phones both dialogs open as
-bottom sheets.
+its text: name, author, description, triggers, activation count, and **View
+template**, which opens the template as above; for the author it reads **Open
+routine** and opens their routine. Mentions of routines that aren't shared show
+no card.
 
 **Runs** shows outcome, duration, and firing time. History loads fifty
 rows at a time; **Load more runs** reveals older records. Accessible run rows

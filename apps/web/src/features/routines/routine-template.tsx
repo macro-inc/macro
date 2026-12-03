@@ -9,89 +9,51 @@ import {
   isFeatureEnabled,
 } from '@core/constant/featureFlags';
 import { useEmail, useUserId } from '@core/context/user';
-import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { getDisplayName } from '@core/user/displayName';
 import { tryMacroId } from '@core/user/macroId';
 import { writeClipboardData } from '@core/util/dataTransfer';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { buildSimpleEntityUrl } from '@core/util/url';
 import { Telemetry } from '@macro-inc/observability';
-import type {
-  ActionTrigger,
-  RoutineTask,
-  RoutineTemplate,
-  TemplateVariable,
-} from '@service-scheduled-action/generated/schemas';
+import type { ActionTrigger } from '@service-scheduled-action/generated/schemas';
 import { type ManagedDialogProps, openDialog } from '@ui';
 import {
   type Accessor,
   type ComponentProps,
   createEffect,
+  createMemo,
   createSignal,
-  getOwner,
+  type getOwner,
   Match,
   on,
   Show,
   Switch,
+  untrack,
 } from 'solid-js';
-import { StepsOutline } from './components/routine-steps-outline';
 import { TemplateCard } from './components/template-card';
-import { programSteps } from './core/routine-steps';
 import { describeTrigger } from './core/routine-triggers';
-import type { Activator } from './core/template';
 import {
-  createTemplateActivation,
-  templatePrompt,
-} from './primitives/template-activation';
+  type TemplateViewer,
+  templateDraftFor,
+  templateItems,
+} from './core/template-draft';
+import { draftFromTemplateDraft } from './queries/routine-draft';
 import { parseRoutineTriggers } from './queries/routine-trigger-mapping';
 import {
   publishRoutineTemplate,
-  useActivateTemplateMutation,
   useReferenceAccess,
   useRoutineTemplateQuery,
   useUnshareTemplateMutation,
 } from './queries/templates';
-import { RoutinePromptEditor } from './routine-prompt-editor';
-import { ActivateTemplateDialog } from './views/activate-template-dialog';
-import { MobileRoutineTemplateHeader } from './views/mobile/routine-template-header';
-import { RoutineTemplateView } from './views/routine-template-view';
+import { RoutineNew } from './routine-new';
 import { ShareRoutineDialog } from './views/share-template-dialog';
 
 function triggerLines(trigger: ActionTrigger): string[] {
   return (parseRoutineTriggers(trigger) ?? []).map(describeTrigger);
 }
 
-/**
- * What a template's routine does: its steps for a routine with steps, else
- * its instructions, read-only.
- */
-function TemplateWork(props: { task: RoutineTask; prompt: string }) {
-  const steps = () => programSteps(props.task);
-  return (
-    <Show
-      when={steps()?.some((step) => step.kind !== 'agent') && steps()}
-      fallback={<ReadOnlyInstructions prompt={props.prompt} />}
-    >
-      {(program) => <StepsOutline steps={program()} />}
-    </Show>
-  );
-}
-
-function ReadOnlyInstructions(props: { prompt: string }) {
-  return (
-    <Show when={{ prompt: props.prompt }} keyed>
-      {(current) => (
-        <RoutinePromptEditor
-          initialValue={current.prompt}
-          disabled
-          onChange={() => {}}
-        />
-      )}
-    </Show>
-  );
-}
-
-function useActivator(): Accessor<Activator | undefined> {
+/** Who opens a template; undefined until the account has loaded. */
+function useViewer(): Accessor<TemplateViewer | undefined> {
   const userId = useUserId();
   const email = useEmail();
   const defaultTimeZone = useDefaultTimeZone();
@@ -108,129 +70,15 @@ function useActivator(): Accessor<Activator | undefined> {
   };
 }
 
-function itemReferences(variables: readonly TemplateVariable[]) {
-  return variables.flatMap((variable) =>
-    variable.kind === 'item'
-      ? [{ id: variable.id, blockName: variable.block_name }]
-      : []
-  );
-}
-
-/** Activating a shared template as the viewer's own routine. */
-function ActivateTemplate(
-  props: ManagedDialogProps & {
-    template: RoutineTemplate;
-    onActivated(routineId: string): void;
-  }
-) {
-  const activator = useActivator();
-  const access = useReferenceAccess(() =>
-    itemReferences(props.template.variables)
-  );
-  const activation = createTemplateActivation({
-    template: () => props.template,
-    activator,
-    access,
-  });
-  const mutation = useActivateTemplateMutation();
-  const [error, setError] = createSignal<string>();
-
-  async function activate() {
-    const body = activation.request();
-    if (!body) return;
-    setError(undefined);
-    await Telemetry.span('routine.template.activate', async (span) => {
-      span.setAttr('routine.template_id', props.template.id);
-      span.setAttr(
-        'routine.template.variables',
-        props.template.variables.length
-      );
-      try {
-        const routine = await mutation.mutateAsync({
-          templateId: props.template.id,
-          body,
-          parentSpan: span,
-        });
-        if (!routine.id) throw new Error('Activated routine has no ID');
-        span.setAttr('routine.id', routine.id);
-        props.onOpenChange(false);
-        props.onActivated(routine.id);
-      } catch (cause) {
-        span.error('Template activation failed');
-        setError(
-          cause instanceof Error && cause.message
-            ? cause.message
-            : 'Could not activate the routine. Please try again.'
-        );
-      }
-    });
-  }
-
-  return (
-    <ActivateTemplateDialog
-      open={props.open}
-      onOpenChange={props.onOpenChange}
-      name={props.template.name}
-      authorName={
-        getDisplayName(tryMacroId(props.template.author)) || 'its author'
-      }
-      triggers={triggerLines(props.template.trigger)}
-      instructions={
-        <TemplateWork
-          task={activation.request()?.task ?? props.template.task}
-          prompt={activation.prompt()}
-        />
-      }
-      references={activation.references()}
-      choices={activation.choices()}
-      onChoose={activation.choose}
-      undecided={activation.undecided().length}
-      pending={mutation.isPending}
-      error={error()}
-      onActivate={() => fireAndForget(activate(), 'routines')}
-    />
-  );
-}
-
-/** Opens activation for a template; `onActivated` gets the new routine. */
-export function openActivateTemplateDialog(
-  template: RoutineTemplate,
-  owner: ReturnType<typeof getOwner>,
-  onActivated: (routineId: string) => void
-) {
-  if (!isFeatureEnabled(enableRoutineSharing)) return;
-  return openDialog<ComponentProps<typeof ActivateTemplate>>(
-    (props) => {
-      const sharing = useFeatureFlag(enableRoutineSharing);
-      createEffect(
-        on(sharing, (flag) => {
-          if (!flag.loading && !flag.enabled) props.onOpenChange(false);
-        })
-      );
-      return (
-        <Show when={sharing().enabled}>
-          <ActivateTemplate {...props} />
-        </Show>
-      );
-    },
-    {
-      template,
-      onActivated: (routineId) => {
-        toast.success('Routine activated');
-        onActivated(routineId);
-      },
-    },
-    { owner, key: `activate-template-${template.id}` }
-  );
-}
-
 /**
- * A shared routine as people other than its owner see it: its template, with
- * a way to activate their own copy.
+ * A shared routine opened by someone other than its owner: the routine
+ * creation page, prefilled from its template for them. Creating it
+ * activates the template.
  */
-export function RoutineTemplatePage(props: {
+export function RoutineFromTemplate(props: {
   scheduleId: string;
-  onBack(): void;
+  onCreated(routineId: string): void;
+  onCancel(): void;
 }) {
   const sharing = useFeatureFlag(enableRoutineSharing);
   return (
@@ -242,31 +90,40 @@ export function RoutineTemplatePage(props: {
         </div>
       }
     >
-      <EnabledRoutineTemplatePage {...props} />
+      <EnabledRoutineFromTemplate {...props} />
     </Show>
   );
 }
 
-function EnabledRoutineTemplatePage(props: {
+function EnabledRoutineFromTemplate(props: {
   scheduleId: string;
-  onBack(): void;
+  onCreated(routineId: string): void;
+  onCancel(): void;
 }) {
-  const owner = getOwner();
-  const layout = useSplitLayout();
-  const userId = useUserId();
-  const mobile = isTouchDevice;
   const query = useRoutineTemplateQuery(() => props.scheduleId);
   const template = () => (query.isSuccess ? query.data : undefined);
-  const access = useReferenceAccess(() =>
-    itemReferences(template()?.variables ?? [])
-  );
-  const activator = useActivator();
-
-  const openActivation = (current: RoutineTemplate) =>
-    openActivateTemplateDialog(current, owner, (routineId) =>
-      openAgentsPage(layout, 'routines', { routineId })
+  const access = useReferenceAccess(() => {
+    const current = template();
+    return current ? templateItems(current) : [];
+  });
+  const viewer = useViewer();
+  // Built once everything it depends on has answered, then left to the page.
+  const draft = createMemo(() => {
+    const current = template();
+    const known = access();
+    const person = viewer();
+    if (!current || !known || !person) return undefined;
+    return untrack(() =>
+      draftFromTemplateDraft(
+        templateDraftFor({
+          template: current,
+          viewer: person,
+          access: known,
+          now: new Date(),
+        })
+      )
     );
-
+  });
   return (
     <Switch
       fallback={
@@ -285,44 +142,19 @@ function EnabledRoutineTemplatePage(props: {
           This routine belongs to someone else and isn't shared as a template.
         </div>
       </Match>
-      <Match when={template()}>
-        {(current) => {
-          const activation = createTemplateActivation({
-            template: current,
-            activator,
-            access,
-          });
-          return (
-            <>
-              <Show when={mobile()}>
-                <MobileRoutineTemplateHeader
-                  name={current().name}
-                  canActivate={current().author !== userId()}
-                  onActivate={() => openActivation(current())}
-                  onBack={props.onBack}
-                />
-              </Show>
-              <RoutineTemplateView
-                mobile={mobile()}
-                template={current()}
-                authorName={
-                  getDisplayName(tryMacroId(current().author)) || 'Someone'
-                }
-                canActivate={current().author !== userId()}
-                triggers={triggerLines(current().trigger)}
-                references={activation.references()}
-                instructions={
-                  <TemplateWork
-                    task={current().task}
-                    prompt={templatePrompt(current())}
-                  />
-                }
-                onActivate={() => openActivation(current())}
-                onBack={props.onBack}
-              />
-            </>
-          );
-        }}
+      <Match when={template() && draft() === undefined && access() && viewer()}>
+        <div class="flex size-full items-center justify-center p-3 text-center text-sm text-ink-muted">
+          This template can't be opened in this version of Macro.
+        </div>
+      </Match>
+      <Match when={draft()} keyed>
+        {(opened) => (
+          <RoutineNew
+            template={opened}
+            onCreated={props.onCreated}
+            onCancel={props.onCancel}
+          />
+        )}
       </Match>
     </Switch>
   );
@@ -456,15 +288,14 @@ export function openShareRoutineDialog(
 
 /**
  * The card under a message that mentions a shared routine. Nothing renders
- * for a routine that isn't shared as a template.
+ * for a routine that isn't shared as a template. Its button opens the
+ * routine's page: the template as a new routine to review for anyone else,
+ * the routine itself for its author.
  */
 export function RoutineTemplateCard(props: { routineId: string }) {
-  const owner = getOwner();
   const layout = useSplitLayout();
   const userId = useUserId();
   const query = useRoutineTemplateQuery(() => props.routineId);
-  const open = (routineId: string) =>
-    openAgentsPage(layout, 'routines', { routineId });
   return (
     <Show when={query.isSuccess ? query.data : undefined}>
       {(template) => (
@@ -476,9 +307,10 @@ export function RoutineTemplateCard(props: { routineId: string }) {
           }
           triggers={triggerLines(template().trigger)}
           activeCount={template().active_count}
-          canActivate={template().author !== userId()}
-          onView={() => open(template().id)}
-          onActivate={() => openActivateTemplateDialog(template(), owner, open)}
+          own={template().author === userId()}
+          onView={() =>
+            openAgentsPage(layout, 'routines', { routineId: template().id })
+          }
         />
       )}
     </Show>

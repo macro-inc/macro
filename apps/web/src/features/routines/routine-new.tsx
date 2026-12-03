@@ -1,5 +1,7 @@
 import { useHasPaidAccess } from '@core/auth/license';
 import { defaultModelForPlan } from '@core/component/AI/constant';
+import { getDisplayName } from '@core/user/displayName';
+import { tryMacroId } from '@core/user/macroId';
 import { createSignal, onCleanup, Show } from 'solid-js';
 import type { RoutineDraftStorage } from './context/routine-sources';
 import type { ScheduleDraft } from './core/draft';
@@ -23,15 +25,30 @@ import { RoutineTriggers } from './routine-triggers';
 import { MobileRoutineEditorHeader } from './views/mobile/routine-editor-header';
 import { RoutineNewView } from './views/routine-new';
 
+/**
+ * The draft a page opened from a template starts from: the one left from
+ * reviewing that template before, else the template's own.
+ */
+function templateStart(template: ScheduleDraft) {
+  const saved = loadRoutineComposerDraft();
+  return saved && saved.template?.id === template.template?.id
+    ? saved
+    : template;
+}
+
 /** Production composition for a new routine's page, in the routines pane. */
 export function RoutineNew(props: {
+  /** A shared template opened as this routine's draft. */
+  template?: ScheduleDraft;
   onCreated(id: string): void;
   onCancel(): void;
 }) {
   const source = createRoutineCreatorSource();
   const hasPaidAccess = useHasPaidAccess();
   // Each start remounts the page, so its editors take the new draft.
-  const [start, setStart] = createSignal<{ draft?: ScheduleDraft }>({});
+  const [start, setStart] = createSignal<{ draft?: ScheduleDraft }>(
+    props.template ? { draft: templateStart(props.template) } : {}
+  );
   onCleanup(onRoutineDraftStarted((draft) => setStart({ draft })));
   return (
     <Show when={start()} keyed>
@@ -54,6 +71,7 @@ export function RoutineNew(props: {
             defaultModel={defaultModelForPlan(hasPaidAccess())}
             decisionsEnabled
             CreatedItem={RoutineCreatedItem}
+            nameOf={(id) => getDisplayName(tryMacroId(id)) || 'Someone'}
             storage={storage}
             slots={{
               PromptEditor: RoutinePromptEditor,
