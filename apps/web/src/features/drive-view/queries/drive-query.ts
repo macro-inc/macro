@@ -7,13 +7,18 @@ import {
   type TagFacetContext,
 } from '@app/features/soup/filters';
 import {
+  chainTrees,
   type FilterTree,
+  type GraphqlTargetTrees,
+  graphqlTargetFilters,
   joinTrees,
   literalTree,
   notTree,
 } from '@queries/soup/graphql/filter-ast';
 import type {
+  GraphqlDatabaseLiteral,
   GraphqlDocumentLiteral,
+  GraphqlFormLiteral,
   SoupInitialInput,
 } from '@service-storage/graphql/generated/graphql';
 import type { DriveSelection } from '../context/drive-source';
@@ -131,6 +136,71 @@ function baseTrees(
   return { trees, emailView: 'ALL' };
 }
 
+/** The database and form filters take the same literals. */
+type CatalogLiteral = GraphqlDatabaseLiteral & GraphqlFormLiteral;
+type CatalogTree = FilterTree<CatalogLiteral>;
+type CatalogTrees = Pick<GraphqlTargetTrees, 'dbf' | 'formf'>;
+
+/**
+ * The databases and forms a Drive location lists. Both are opt-in Soup kinds:
+ * a request without these filters gets none. They have no view history and no
+ * attachments, so Recent and the attachments scope leave them out, and the
+ * root lists only folders. Soup itself keeps trashed ones and those kept out
+ * of Drive (a poll's form and its database) out of these listings.
+ */
+function catalogTrees(
+  selection: DriveSelection,
+  userId: string | undefined
+): CatalogTrees {
+  const { location, scope, facets } = selection;
+
+  if (!userId || scope === 'attachments') return {};
+  // Starred and Trash read their own sources, not this listing.
+  if (
+    location.kind === 'tab' &&
+    (location.tab === 'recent' ||
+      location.tab === 'starred' ||
+      location.tab === 'trash')
+  )
+    return {};
+  if (location.kind === 'folder' && !location.id) return {};
+
+  const trees: CatalogTree[] = [literalTree({ include: true })];
+
+  if (location.kind === 'folder' && location.id)
+    trees.push(literalTree({ projectId: location.id }));
+  else if (location.kind === 'tab' && location.tab === 'shared')
+    trees.push(notTree(literalTree({ owner: userId })));
+  else if (
+    location.kind === 'tab' &&
+    location.tab === 'owned' &&
+    scope === 'default'
+  )
+    trees.push(literalTree({ owner: userId }));
+
+  // The type and creator facets' clauses name document, chat and folder
+  // fields only; apply their meaning to these kinds here. Tags have none to
+  // match, which Soup's properties filter already decides for them.
+  const creators = [...new Set(facets['created-by'] ?? [])];
+  if (creators.length > 0)
+    trees.push(
+      chainTrees(
+        'or',
+        creators.map((owner) => literalTree<CatalogLiteral>({ owner }))
+      )
+    );
+
+  const tree = chainTrees('and', trees);
+  const types = facets.type ?? [];
+  const lists = (type: 'database' | 'form') =>
+    types.length === 0 || types.includes(type);
+
+  return {
+    ...(lists('database') ? { dbf: tree } : {}),
+    ...(lists('form') ? { formf: tree } : {}),
+  };
+}
+
 const DRIVE_SORT_METHODS = {
   updated_at: 'UPDATED_AT',
   created_at: 'CREATED_AT',
@@ -175,6 +245,53 @@ export function buildDriveSoupInput(
     // Names read A to Z; every other Drive sort is newest first.
     sortDirection: sortMethod === 'name' ? 'ASC' : 'DESC',
     emailView,
-    filters: graphqlFiltersFromFacetTrees(trees),
+    filters: {
+      ...graphqlFiltersFromFacetTrees(trees),
+      ...graphqlTargetFilters(catalogTrees(selection, options.userId)),
+    },
   };
 }
+
+/**
+ * The databases and forms a Drive location lists, A to Z, for matching a
+ * search by name: Drive's search index has neither kind, and Soup's catalog
+ * filters take no name literal. Undefined where the location lists neither.
+ */
+export function buildDriveCatalogSearchInput(
+  options: BuildDriveQueryOptions
+): SoupInitialInput | undefined {
+  const catalog = catalogTrees(options.selection, options.userId);
+  if (!catalog.dbf && !catalog.formf) return undefined;
+
+  return {
+    limit: DRIVE_CATALOG_PAGE,
+    expand: true,
+    sortMethod: 'NAME',
+    sortDirection: 'ASC',
+    filters: {
+      ...graphqlFiltersFromFacetTrees(excludedEntityTargetTrees()),
+      ...graphqlTargetFilters(catalog),
+    },
+  };
+}
+
+/**
+ * The sidebar's databases: every one the viewer can open, owned or shared,
+ * A to Z. Soup leaves out trashed ones and those behind a form kept out of
+ * Drive.
+ */
+export function buildDriveSidebarDatabasesInput(): SoupInitialInput {
+  return {
+    limit: DRIVE_CATALOG_PAGE,
+    expand: true,
+    sortMethod: 'NAME',
+    sortDirection: 'ASC',
+    filters: {
+      ...graphqlFiltersFromFacetTrees(excludedEntityTargetTrees()),
+      ...graphqlTargetFilters({ dbf: literalTree({ include: true }) }),
+    },
+  };
+}
+
+/** Soup's page cap for client requests. */
+const DRIVE_CATALOG_PAGE = 500;

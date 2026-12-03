@@ -22,11 +22,11 @@ import {
   type ThreadStop,
   threadStopFromHover,
 } from '../core/thread-stops';
+import { isUnreadMessage } from '../core/thread-window';
 import { openEmailReplyComposerForMessage } from '../primitives/reply-actions';
 import {
   hiddenMessagesControl,
   isTruncatedMiddleMessage,
-  isUnreadMessage,
   keyboardRevealDelta,
   leadingThrottle,
   listScrollBehavior,
@@ -264,13 +264,14 @@ export function createThreadNavigation(
   const showMiddleMessages = createMemo(() => {
     if (userOpenedMiddle()) return true;
     const messages = context.messages.list();
+    const openedLength = context.messages.openedLength();
     const focus = context.messages.focusedId();
     const target = context.messages.targetMessageId();
     for (let i = 0; i < messages.length; i++) {
-      if (!isTruncatedMiddleMessage(i, messages.length)) continue;
+      if (!isTruncatedMiddleMessage(i, openedLength)) continue;
       const id = messages[i]?.db_id;
       if (id && (id === focus || id === target)) return true;
-      if (isUnreadMessage(messages[i])) return true;
+      if (context.messages.shownUnread(messages[i])) return true;
       if (!isTouchDevice() && id && context.drafts.getDraftForMessage(id))
         return true;
     }
@@ -278,6 +279,26 @@ export function createThreadNavigation(
   });
 
   let markdownDomRef!: HTMLDivElement;
+  // The newest open bottom reply: an older card keeps its reply after new mail
+  // arrives. Without one, the last card's composer.
+  const composerIndex = (messages: EmailMessage[]) => {
+    for (let index = messages.length - 1; index >= 0; index--) {
+      const id = messages[index]?.db_id;
+      if (id && context.messages.bottomReplyOpenOn(id)) return index;
+    }
+    return markdownDomRef ? messages.length - 1 : undefined;
+  };
+  const composerEditor = () => {
+    const messages = context.messages.list();
+    const list = context.messagesListRef();
+    const index = composerIndex(messages);
+    const id = index === undefined ? undefined : messages[index]?.db_id;
+    const card = id && list ? messageElement(list, messages, id) : undefined;
+    return (
+      card?.querySelector<HTMLElement>('[contenteditable="true"]') ??
+      markdownDomRef
+    );
+  };
   const tryKeyboardListScroll = leadingThrottle(KEYBOARD_SCROLL_MS);
 
   const scrollListBy = (list: HTMLElement, top: number) => {
@@ -341,7 +362,7 @@ export function createThreadNavigation(
         setListAnchor('composer');
         leaveHiddenChip();
         context.messages.setFocused(undefined);
-        markdownDomRef.focus();
+        composerEditor()?.focus();
         return true;
       })
       .exhaustive();
@@ -362,8 +383,9 @@ export function createThreadNavigation(
 
     const stops = shownStops({
       length: messages.length,
+      openedLength: context.messages.openedLength(),
       showMiddle: showMiddleMessages(),
-      hasComposer: Boolean(markdownDomRef),
+      composerAfter: composerIndex(messages),
     });
 
     const keyboard = (() => {
@@ -477,15 +499,11 @@ export function createThreadNavigation(
     const messageId = target.message.db_id;
     if (!messageId) return false;
 
-    const list = context.messages.list();
-    const chronologicalIndex = list.findIndex(
-      (message) => message.db_id === messageId
-    );
-    if (chronologicalIndex < 0) return false;
+    if (!context.messages.list().some((message) => message.db_id === messageId))
+      return false;
 
     return threadMessageIsExpanded({
-      chronologicalIndex,
-      listLength: list.length,
+      shownExpanded: context.messages.shownExpanded(target.message),
       expansionOverride: context.messages.expandedBodyIds[messageId],
       isUnread: isUnreadMessage(target.message),
       hasDraft:

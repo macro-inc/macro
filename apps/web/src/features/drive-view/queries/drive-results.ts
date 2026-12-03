@@ -61,6 +61,8 @@ export function driveEntityMatchesLocation(
     if (
       !userId ||
       location.tab === 'recent' ||
+      location.tab === 'starred' ||
+      location.tab === 'trash' ||
       selection.scope === 'attachments'
     )
       return false;
@@ -97,8 +99,6 @@ export function orderDriveEntities(
     return [...entities];
 
   const timestamp = (entity: EntityData) => {
-    if (entity.type === 'database' || entity.type === 'form')
-      return entity.createdAt;
     if (sort === 'created_at') return entity.sortTs ?? entity.createdAt;
     if (sort === 'viewed_at') return entity.sortTs ?? entity.viewedAt;
 

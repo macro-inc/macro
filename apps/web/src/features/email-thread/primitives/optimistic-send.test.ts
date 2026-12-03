@@ -181,3 +181,31 @@ it('keeps approved sends scoped to their thread when the source navigates', () =
     state.dispose();
   }
 });
+
+it("keeps each send's ids together after the server's id arrives and it leaves the outbox", () => {
+  const state = setup();
+  try {
+    const other = {
+      ...outgoing,
+      sendAttemptId: 'other',
+      messageIds: ['other-draft'],
+    };
+    state.setSends([outgoing, other]);
+    expect(state.source.sends?.()).toEqual([['draft'], ['other-draft']]);
+
+    state.setSends([{ ...outgoing, messageIds: ['draft', 'server'] }, other]);
+    const grouped = state.source.sends?.();
+    expect(grouped).toEqual([['draft', 'server'], ['other-draft']]);
+
+    // An outbox update that adds no id, then delivery, keep what was sent.
+    state.setSends([
+      { ...outgoing, messageIds: ['draft', 'server'], delivered: true },
+      other,
+    ]);
+    expect(state.source.sends?.()).toBe(grouped);
+    state.setSends([]);
+    expect(state.source.sends?.()).toBe(grouped);
+  } finally {
+    state.dispose();
+  }
+});

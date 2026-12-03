@@ -12,6 +12,7 @@ import UsersIcon from '@icon/system/regular/users.svg';
 import { tourTarget } from '@ui/components/Tour';
 import { createSignal, For, type JSX, Show } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
+import { useCrmWorkspace } from '../context/workspace-context';
 import { CRM_ACTIVITY_TABS, CRM_RECORDS } from '../core/navigation';
 import { COMPANIES_TOUR } from '../tour';
 import { CrmCreateMenu } from './crm-create-menu';
@@ -48,14 +49,21 @@ export function CrmSidebar(props: {
   onExport: () => void;
   onSettings: () => void;
 }) {
+  const { host } = useCrmWorkspace();
   const [recordsOpen, setRecordsOpen] = createSignal(true);
   const [listsOpen, setListsOpen] = createSignal(true);
+  // A view picked with the mouse gives Enter back to the list's highlighted
+  // row; one reached by keyboard keeps focus and Enter opens it again.
+  const openView = (id: string, event: MouseEvent) => {
+    props.onNavigate(id);
+    if (event.detail > 0) host.focus();
+  };
   return (
     <ViewSidebar.Root reorderId="crm" aria-label={t('crm.navigation')}>
       <header class="flex shrink-0 flex-col">
         <ViewSidebar.Header>
           <div class="flex min-w-0 items-center gap-1">
-            <ViewSidebar.CloseButton class="shrink-0" />
+            <ViewSidebar.CloseButton class="shrink-0" data-owns-enter />
             <ViewSidebar.Title>{t('nav.customers')}</ViewSidebar.Title>
           </div>
         </ViewSidebar.Header>
@@ -79,7 +87,7 @@ export function CrmSidebar(props: {
             onOpenChange={setRecordsOpen}
           >
             <CollapsibleSection.Header>
-              <CollapsibleSection.Trigger>
+              <CollapsibleSection.Trigger data-owns-enter>
                 <span>{t('crm.records')}</span>
                 <CollapsibleSection.Indicator />
               </CollapsibleSection.Trigger>
@@ -92,8 +100,9 @@ export function CrmSidebar(props: {
                 <For each={[...CRM_RECORDS, ...CRM_ACTIVITY_TABS]}>
                   {(record) => (
                     <ViewSidebar.Item
+                      data-owns-enter
                       active={props.active === record.id}
-                      onClick={() => props.onNavigate(record.id)}
+                      onClick={(event) => openView(record.id, event)}
                     >
                       <ViewSidebar.Icon>
                         <Dynamic
@@ -118,7 +127,7 @@ export function CrmSidebar(props: {
             onOpenChange={setListsOpen}
           >
             <CollapsibleSection.Header>
-              <CollapsibleSection.Trigger>
+              <CollapsibleSection.Trigger data-owns-enter>
                 <span>{t('crm.lists')}</span>
                 <CollapsibleSection.Indicator />
               </CollapsibleSection.Trigger>
@@ -128,9 +137,10 @@ export function CrmSidebar(props: {
                 <For each={props.lists}>
                   {(list) => (
                     <ViewSidebar.Item
+                      data-owns-enter
                       active={props.active === `list:${list.id}`}
                       title={list.name}
-                      onClick={() => props.onNavigate(`list:${list.id}`)}
+                      onClick={(event) => openView(`list:${list.id}`, event)}
                     >
                       <ViewSidebar.Icon>
                         <ListIcon class="size-4" />
@@ -152,6 +162,7 @@ export function CrmSidebar(props: {
                   </p>
                 </Show>
                 <ViewSidebar.Item
+                  data-owns-enter
                   onClick={props.onNewList}
                   disabled={!props.canCreateList}
                 >
@@ -170,6 +181,7 @@ export function CrmSidebar(props: {
         <ViewSidebar.Footer>
           <ViewSidebar.Nav aria-label={t('crm.toolsNavigation')}>
             <ViewSidebar.Item
+              data-owns-enter
               onClick={props.onImport}
               disabled={!props.canCreateList}
             >
@@ -179,6 +191,7 @@ export function CrmSidebar(props: {
               {t('crm.import')}
             </ViewSidebar.Item>
             <ViewSidebar.Item
+              data-owns-enter
               onClick={props.onExport}
               disabled={!props.canCreateList}
             >
@@ -188,6 +201,7 @@ export function CrmSidebar(props: {
               {t('crm.export')}
             </ViewSidebar.Item>
             <ViewSidebar.Item
+              data-owns-enter
               active={props.active === 'settings'}
               aria-label={t('crm.settingsLabel')}
               onClick={props.onSettings}

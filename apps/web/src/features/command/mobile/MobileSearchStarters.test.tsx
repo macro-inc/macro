@@ -9,6 +9,7 @@ vi.mock(
       people: [],
       tags: ['Q3 launch'],
       inboxes: [],
+      ownInboxes: [],
       channels: [],
     }),
   })

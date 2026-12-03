@@ -43,6 +43,7 @@ fn agent(id: AgentSessionId, pull_request: Option<&str>) -> SoupCandidate {
         extra: (),
         source: models_soup::agent_session::AgentSessionSource::User,
         visibility: models_soup::agent_session::AgentSessionVisibility::Listed,
+        owner_follows: false,
     }))
 }
 

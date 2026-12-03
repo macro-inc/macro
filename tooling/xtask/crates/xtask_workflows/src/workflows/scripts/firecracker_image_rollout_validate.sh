@@ -19,7 +19,12 @@ fail() {
 # image's agent runtime exports its traces.
 TRACE_WIRING=aee4f581307959e81aa25037175675219f3c9ab6
 [[ "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]] || fail "source_sha must be a full 40-character commit SHA"
-git fetch --quiet origin main
+# Main's whole history as commits only (no trees or blobs): all the ancestry
+# checks below read, and quick. The checkout is a shallow one of a single commit
+# (a reused, complete workspace needs no unshallowing).
+unshallow=()
+[ "$(git rev-parse --is-shallow-repository)" = true ] && unshallow=(--unshallow)
+git fetch --quiet --filter=tree:0 "${unshallow[@]}" origin main
 git cat-file -e "$SOURCE_SHA^{commit}" 2>/dev/null || fail "source_sha $SOURCE_SHA is not a commit here"
 git merge-base --is-ancestor "$SOURCE_SHA" origin/main || fail "source_sha $SOURCE_SHA is not on main"
 git merge-base --is-ancestor "$TRACE_WIRING" "$SOURCE_SHA" \

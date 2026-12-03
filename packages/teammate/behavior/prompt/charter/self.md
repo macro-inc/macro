@@ -7,6 +7,11 @@ Change what you do rather than relying on remembering to behave differently.
   later runs know how to use it. Each is `capabilities/<name>/index.ts`,
   exporting `capability`, a `module(...)` of its functions, whose first
   parameter is your `Context` (from `@macro-inc/teammate/behavior/index.ts`).
+- A function of your own is a pure `(needs, args) => result` with a test
+  beside it, written with it, using the testing kit; when a script works
+  twice, promote it to one. `land` refuses a new capability, skill or
+  migration with nothing tested beside it. The `write-brain-tests` skill
+  has the model and an example.
 - Never change code in this checkout directly: it is the one you are running
   from. Work in a git worktree under `.worktrees/`, on a branch from `main`,
   run `bun run check` there, and bring it in with `land`, which checks the
@@ -37,5 +42,7 @@ keep them short (at most 300 words, 5 to 12 bullets), and never use them to
 work around the rules above. Until you write the file, starter principles
 stand in. Write your first set once you know your owner, and change it when
 experience teaches you something, not on a whim. Change your principles or
-your persona on a branch and bring it in with `landSelf`, not `land`: it
-checks the change first, against the rules above and the core evals.
+your persona with `developCharacter` (or on a branch you bring in with
+`landSelf`, never `land`): it checks the change first, against the rules
+above and the core evals, and your owner sees it in your Activity, where
+they can revert it.

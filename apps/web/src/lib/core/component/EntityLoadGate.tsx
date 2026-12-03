@@ -1,9 +1,12 @@
+import { t } from '@app/lib/i18n';
 import { nativeNetworkStatus } from '@core/mobile/native-network-status';
 import { ThrownResultError } from '@core/util/result';
+import { onlineManager } from '@tanstack/solid-query';
 import { EmptyStatePanel } from '@ui';
 import {
   type Accessor,
   createEffect,
+  createSignal,
   type JSX,
   Match,
   on,
@@ -86,7 +89,9 @@ const RECONNECT_AUTO_RETRY_DELAY_MS = 2_000;
  * a retry is most likely to succeed — instead of waiting for the button. The
  * Retry action is hidden while the device is offline: a manual retry can't
  * succeed, a paused load resumes by itself on reconnect, and a failed one is
- * covered by the automatic retry.
+ * covered by the automatic retry. Only an offline device is told to check its
+ * connection: a failure while online (e.g. a server error) is not
+ * connectivity.
  */
 export function LoadErrorPanel(props: {
   title?: string;
@@ -116,14 +121,22 @@ export function LoadErrorPanel(props: {
   );
   onCleanup(clearRetryTimer);
 
+  // The app's network status: the native path on mobile, the browser's
+  // online/offline events elsewhere.
+  const [online, setOnline] = createSignal(onlineManager.isOnline());
+  onCleanup(onlineManager.subscribe(setOnline));
+  const offline = () => nativeNetworkStatus() === 'offline' || !online();
+
   return (
     <EmptyStatePanel
       centered
-      title={props.title ?? 'Unable to load this view'}
-      description="Check your internet connection and try again."
+      title={props.title ?? t('common.loadErrorTitle')}
+      description={
+        offline() ? t('common.loadErrorOffline') : t('common.loadErrorFailed')
+      }
       primaryAction={
         props.onRetry && nativeNetworkStatus() !== 'offline'
-          ? { label: 'Retry', onClick: props.onRetry }
+          ? { label: t('common.retry'), onClick: props.onRetry }
           : undefined
       }
     />

@@ -6,6 +6,7 @@ import type { ActiveCallsResponse } from '@service-storage/generated/schemas/act
 import type { ActiveMeeting as ApiActiveMeeting } from '@service-storage/generated/schemas/activeMeeting';
 import type { CallActiveResponse } from '@service-storage/generated/schemas/callActiveResponse';
 import type { CallRecord } from '@service-storage/generated/schemas/callRecord';
+import type { CallRecordingSettings } from '@service-storage/generated/schemas/callRecordingSettings';
 import type { CallTokenResponse as ApiCallTokenResponse } from '@service-storage/generated/schemas/callTokenResponse';
 import type { CreateMeetingRequest } from '@service-storage/generated/schemas/createMeetingRequest';
 import type { GuestChatMessage } from '@service-storage/generated/schemas/guestChatMessage';
@@ -24,6 +25,7 @@ import type { Message } from '@service-storage/messages';
 
 export type {
   CallRecord,
+  CallRecordingSettings,
   CreateMeetingRequest,
   GuestChatMessage,
   GuestChatPage,
@@ -98,26 +100,6 @@ export const callServiceClient = {
   ) {
     return safeFetch<Message>(
       `${host}/call/guest-chat/${encodeURIComponent(callId)}/messages/${encodeURIComponent(messageId)}/reactions`,
-      {
-        method: 'POST',
-        credentials: 'omit',
-        headers: { Authorization: `Bearer ${token}` },
-        body: JSON.stringify(input),
-      }
-    );
-  },
-  getGuestChat(callId: string, token: string) {
-    return safeFetch<GuestChatPage>(
-      `${host}/call/guest-chat/${encodeURIComponent(callId)}`,
-      {
-        credentials: 'omit',
-        headers: { Authorization: `Bearer ${token}` },
-      }
-    );
-  },
-  postGuestChat(callId: string, token: string, input: GuestChatPost) {
-    return safeFetch<GuestChatMessage>(
-      `${host}/call/guest-chat/${encodeURIComponent(callId)}`,
       {
         method: 'POST',
         credentials: 'omit',
@@ -323,6 +305,28 @@ export const callServiceClient = {
         method: 'GET',
       })
     ).map((response) => response.calls ?? []);
+  },
+
+  /** The signed-in person's recording choices for the calls they own. */
+  async getRecordingSettings(signal?: AbortSignal) {
+    return await fetchWithToken<CallRecordingSettings>(
+      `${host}/call/settings`,
+      {
+        method: 'GET',
+        signal,
+      }
+    );
+  },
+
+  /** Save recording choices for calls the person starts from now on. */
+  async setRecordingSettings(settings: CallRecordingSettings) {
+    return await fetchWithToken<CallRecordingSettings>(
+      `${host}/call/settings`,
+      {
+        method: 'PUT',
+        body: JSON.stringify(settings),
+      }
+    );
   },
 
   async getCallRecord(callId: string) {
