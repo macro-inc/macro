@@ -86,3 +86,56 @@ for (const mobile of [false, true]) {
     await context.close();
   });
 }
+
+// Android keyboards commit each key as text, with no keydown naming the
+// symbol, so the @ menu opens from beforeinput. The browser has already fixed
+// that event's target range at the caret before the menu's search, where
+// Lexical used to put the @ and keep the caret, so the name went outside the
+// search and stayed beside the chosen mention.
+test('a software keyboard types the name into the @ search, not before it', async ({
+  browser,
+}) => {
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    isMobile: true,
+    hasTouch: true,
+  });
+  const page = await context.newPage();
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await page.route('**/*', async (route) => {
+    const url = new URL(route.request().url());
+    if (
+      url.hostname === 'localhost' &&
+      !url.pathname.startsWith('/__macro_dev/')
+    ) {
+      await route.continue();
+    } else {
+      await route.fulfill({
+        status: 401,
+        contentType: 'application/json',
+        body: '{"responses":[]}',
+      });
+    }
+  });
+  await page.routeWebSocket('**/*', (socket) => socket.close());
+  await page.goto(
+    `http://localhost:${process.env.CHANNEL_DRAFT_TEST_PORT ?? '3006'}/src/features/channel/Input/browser-test/mention-ranking.html?people`
+  );
+  const editor = page.locator('[data-markdown-editable]');
+  await expect(editor).toBeVisible({ timeout: 60_000 });
+  await editor.tap();
+  for (const key of 'Hi @al') await page.keyboard.insertText(key);
+
+  const menu = page.locator('.menu-surface');
+  await expect(menu.locator('.group').first()).toContainText('Alina Ellis');
+  await menu.getByTitle('Alina Ellis').tap();
+  await expect(menu).toHaveCount(0);
+  for (const key of ' hello') await page.keyboard.insertText(key);
+
+  await expect(page.getByTestId('draft')).toHaveText(
+    'Hi <m-user-mention>{"userId":"macro|alina@example.com","email":"alina@example.com","displayName":"Alina"}</m-user-mention> hello'
+  );
+  expect(errors).toEqual([]);
+  await context.close();
+});
