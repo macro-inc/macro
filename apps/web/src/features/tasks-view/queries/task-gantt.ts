@@ -1,4 +1,8 @@
-import type { GanttTimedEnd } from '@app/components/gantt/gantt-time';
+import type { GanttDate } from '@app/components/gantt/gantt-date';
+import {
+  type GanttTimedEnd,
+  toGanttInstant,
+} from '@app/components/gantt/gantt-time';
 import type { TaskEntityWithProperties } from '@entity';
 import { SYSTEM_PROPERTY_IDS } from '@property/identifiers';
 import type { DateField } from '@property/utils/start-due';
@@ -20,8 +24,9 @@ function storedDate(task: TaskEntityWithProperties, definitionId: string) {
 
 /**
  * Timeline dates come from the existing task payload, not another query. With
- * start dates on, a bar starts at the Start Date, or at the created date for a
- * task without one.
+ * start dates on, a bar starts at the Start Date. A task without one starts at
+ * its created date, or at its due date when that came first, as if it had
+ * been created then.
  */
 export function taskGanttDates(
   task: TaskEntityWithProperties,
@@ -30,10 +35,17 @@ export function taskGanttDates(
   const start = startDates
     ? storedDate(task, SYSTEM_PROPERTY_IDS.START_DATE)
     : undefined;
+  const end = storedDate(task, SYSTEM_PROPERTY_IDS.DUE_DATE);
   return {
-    start: start ?? task.createdAt,
-    end: storedDate(task, SYSTEM_PROPERTY_IDS.DUE_DATE),
+    start: start ?? earlier(task.createdAt, end),
+    end,
   };
+}
+
+function earlier(created: GanttDate, due: GanttDate): GanttDate {
+  const createdAt = toGanttInstant(created);
+  const dueAt = toGanttInstant(due);
+  return createdAt && dueAt && dueAt < createdAt ? due : created;
 }
 
 function hasTime(task: TaskEntityWithProperties, definitionId: string) {

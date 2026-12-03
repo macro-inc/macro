@@ -1,3 +1,8 @@
+import {
+  deriveGanttRange,
+  ganttBarGeometry,
+  toGanttDay,
+} from '@app/components/gantt/gantt-date';
 import type { TaskEntityWithProperties } from '@entity';
 import { SYSTEM_PROPERTY_IDS } from '@property/identifiers';
 import { describe, expect, it } from 'vitest';
@@ -49,6 +54,44 @@ describe('taskGanttDates', () => {
     expect(
       taskGanttDates(task({ due: { value: '2026-11-27T05:00:00Z' } }), true)
     ).toEqual({ start: CREATED, end: '2026-11-27T05:00:00Z' });
+  });
+
+  it('starts a task without a start that was due before it was created at its due date', () => {
+    for (const due of [
+      { value: '2026-10-20T16:00:00Z', has_time: true },
+      { value: '2026-10-21T05:00:00Z' },
+      { value: '2026-11-10T08:00:00Z', has_time: true },
+    ]) {
+      for (const startDates of [true, false]) {
+        const dates = taskGanttDates(task({ due }), startDates);
+        expect(dates).toEqual({ start: due.value, end: due.value });
+        const range = deriveGanttRange([dates], CREATED);
+        expect(range.start).toBeLessThanOrEqual(toGanttDay(due.value)!);
+        expect(ganttBarGeometry(dates, range, 40)).toMatchObject({
+          kind: 'scheduled',
+          start: toGanttDay(due.value),
+          end: toGanttDay(due.value),
+          width: 40,
+        });
+      }
+    }
+  });
+
+  it('keeps a Start Date after the due date, which the timeline reports', () => {
+    const dates = taskGanttDates(
+      task({
+        start: { value: '2026-11-12T05:00:00Z' },
+        due: { value: '2026-11-08T05:00:00Z' },
+      }),
+      true
+    );
+    expect(dates).toEqual({
+      start: '2026-11-12T05:00:00Z',
+      end: '2026-11-08T05:00:00Z',
+    });
+    expect(
+      ganttBarGeometry(dates, deriveGanttRange([dates], CREATED), 40).kind
+    ).toBe('reversed');
   });
 });
 
