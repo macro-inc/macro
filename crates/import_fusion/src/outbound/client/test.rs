@@ -23,6 +23,7 @@ const PROJECTS_PAGE_1: &str = include_str!("fixtures/projects_page_1.json");
 const PROJECTS_PAGE_2: &str = include_str!("fixtures/projects_page_2.json");
 const TOP_FOLDERS: &str = include_str!("fixtures/top_folders.json");
 const TOP_FOLDERS_EMPTY: &str = include_str!("fixtures/top_folders_empty.json");
+const TOP_FOLDERS_PROJECT_ROOT: &str = include_str!("fixtures/top_folders_project_root.json");
 const CONTENTS_TOP_PAGE_0: &str = include_str!("fixtures/contents_top_page_0.json");
 const CONTENTS_TOP_PAGE_1: &str = include_str!("fixtures/contents_top_page_1.json");
 const CONTENTS_SUB: &str = include_str!("fixtures/contents_sub.json");
@@ -38,6 +39,8 @@ const TOP: &str = "urn:adsk.wipprod:fs.folder:co.SyntheticTopFolder1";
 const SUB: &str = "urn:adsk.wipprod:fs.folder:co.SyntheticSubFolder1";
 const DEEP: &str = "urn:adsk.wipprod:fs.folder:co.SyntheticDeepFolder1";
 const SIBLING: &str = "urn:adsk.wipprod:fs.folder:co.SyntheticSiblingFolder1";
+/// Project two's `rootFolder` (`projects_page_2.json`).
+const ROOT_2: &str = "urn:adsk.wipprod:fs.folder:co.SyntheticRootFolder2";
 
 fn aps() -> ApiBase {
     ApiBase::from_override(None).unwrap()
@@ -297,6 +300,58 @@ async fn reads_a_whole_account_in_pre_order() {
         );
         assert_eq!(call.body, None);
     }
+}
+
+/// A Fusion Team project lists one top folder: its own root folder, named
+/// like the project. The root is the project, so what is in it sits in the
+/// project and no folder of the project's name is read under it.
+#[tokio::test(start_paused = true)]
+async fn a_projects_root_folder_is_the_project_itself() {
+    let mut routes = account();
+    routes.insert(
+        format!("/project/v1/hubs/{HUB}/projects/{PROJECT_1}/topFolders"),
+        TOP_FOLDERS_EMPTY.to_owned(),
+    );
+    routes.insert(
+        format!("/project/v1/hubs/{HUB}/projects/{PROJECT_2}/topFolders"),
+        TOP_FOLDERS_PROJECT_ROOT.to_owned(),
+    );
+    routes.insert(contents(PROJECT_2, ROOT_2, 0), CONTENTS_SUB.to_owned());
+    routes.insert(contents(PROJECT_2, DEEP, 0), CONTENTS_EMPTY.to_owned());
+    let fake = through_connect(serving(DEFAULT_API_BASE, routes));
+
+    let inventory = api(&fake, aps())
+        .read(&user(), &|_| {})
+        .await
+        .unwrap()
+        .inventory;
+
+    let hub = NodeId::Hub(HUB.into());
+    let project = NodeId::Project(PROJECT_2.into());
+    assert_eq!(
+        inventory.folders,
+        [
+            folder(hub.clone(), None, "Synthetic Hub"),
+            folder(
+                NodeId::Project(PROJECT_1.into()),
+                Some(hub.clone()),
+                "Synthetic Project One"
+            ),
+            folder(project.clone(), Some(hub), "Synthetic Project Two"),
+            // The root's subfolder sits in the project.
+            folder(
+                NodeId::Folder(DEEP.into()),
+                Some(project.clone()),
+                "Synthetic Fixtures"
+            ),
+        ]
+    );
+    let placed: Vec<(&str, &NodeId)> = inventory
+        .files
+        .iter()
+        .map(|file| (file.name.as_str(), &file.folder))
+        .collect();
+    assert_eq!(placed, [("Drawing.F2D", &project), ("Notes", &project)]);
 }
 
 #[tokio::test(start_paused = true)]

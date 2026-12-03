@@ -49,7 +49,10 @@ belong to `connectors` and Connect.
   (paged by `links.next`), `.../projects/{project}/topFolders`, and
   `GET /data/v1/projects/{project}/folders/{folder}/contents?page[number]=N&page[limit]=50`
   (paged by page number while `links.next` is present), recursing into
-  subfolders. Downloads: `GET /oss/v2/buckets/{bucket}/objects/{object}/signeds3download?minutesExpiration=10`.
+  subfolders. A project's root folder (`relationships.rootFolder`) is the
+  project itself: a Fusion Team project lists it, named like the project, as
+  its one top folder, so it adds no folder and what is in it sits in the
+  project (`wire::top_node`). Downloads: `GET /oss/v2/buckets/{bucket}/objects/{object}/signeds3download?minutesExpiration=10`.
 - A projects `links.next` is resolved against the base and followed only if
   it keeps the base's origin and names a projects listing; a link already
   followed fails the read. A contents page whose entries all came on earlier

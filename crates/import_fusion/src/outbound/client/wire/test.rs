@@ -114,7 +114,7 @@ fn an_items_file_is_its_tip_version_from_included() {
     let file = latest_file(
         &item("urn:adsk.wipprod:fs.file:vf.Item?version=2"),
         &included,
-        "urn:adsk.wipprod:fs.folder:co.F",
+        &NodeId::Folder("urn:adsk.wipprod:fs.folder:co.F".into()),
         &mut warnings,
     );
 
@@ -146,13 +146,13 @@ fn an_item_whose_tip_is_missing_or_nameless_is_skipped_with_ids_only() {
     let missing = latest_file(
         &item("urn:adsk.wipprod:fs.file:vf.Item?version=9"),
         &included,
-        "folder",
+        &NodeId::Folder("folder".into()),
         &mut warnings,
     );
     let nameless = latest_file(
         &item("urn:adsk.wipprod:fs.file:vf.Item?version=1"),
         &included,
-        "folder",
+        &NodeId::Folder("folder".into()),
         &mut warnings,
     );
 
@@ -184,7 +184,7 @@ fn a_storage_id_that_is_not_an_oss_object_is_no_storage() {
     let file = latest_file(
         &item("urn:adsk.wipprod:fs.file:vf.Item?version=1"),
         &included,
-        "folder",
+        &NodeId::Folder("folder".into()),
         &mut warnings,
     )
     .unwrap();
@@ -298,4 +298,40 @@ fn an_empty_display_name_falls_back_to_the_name() {
     assert_eq!(named("", "Bracket.step").name(), Some("Bracket.step"));
     assert_eq!(named("Bracket", "Bracket.step").name(), Some("Bracket"));
     assert_eq!(named("", "").name(), None);
+}
+
+#[test]
+fn a_projects_root_folder_is_read_from_its_relationships() {
+    let project = resource(serde_json::json!({
+        "type": "projects",
+        "id": "a.project",
+        "attributes": { "name": "Project" },
+        "relationships": {
+            "rootFolder": { "data": { "type": "folders", "id": "urn:root" } }
+        }
+    }));
+    assert_eq!(project.root_folder(), Some("urn:root"));
+
+    let rootless = resource(serde_json::json!({ "type": "projects", "id": "a.project" }));
+    assert_eq!(rootless.root_folder(), None);
+}
+
+#[test]
+fn a_top_folder_that_is_the_projects_root_is_the_project() {
+    // A Fusion Team project lists its root, named like the project, as its
+    // one top folder: it is the project, not a folder inside it.
+    assert_eq!(
+        top_node("a.project", Some("urn:root"), "urn:root"),
+        NodeId::Project("a.project".into())
+    );
+    // Any other top folder (a BIM 360 or ACC project's "Project Files") is a
+    // folder of its own, and so is every top folder when no root is given.
+    assert_eq!(
+        top_node("a.project", Some("urn:root"), "urn:files"),
+        NodeId::Folder("urn:files".into())
+    );
+    assert_eq!(
+        top_node("a.project", None, "urn:root"),
+        NodeId::Folder("urn:root".into())
+    );
 }

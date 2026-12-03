@@ -1,0 +1,48 @@
+{
+  "jsonapi": {
+    "version": "1.0"
+  },
+  "links": {
+    "self": {
+      "href": "/project/v1/hubs/a.c3ludGhldGljLWh1Yi0x/projects/a.c3ludGhldGljLXByb2plY3QtMg/topFolders"
+    }
+  },
+  "data": [
+    {
+      "type": "folders",
+      "id": "urn:adsk.wipprod:fs.folder:co.SyntheticRootFolder2",
+      "attributes": {
+        "name": "Synthetic Project Two",
+        "displayName": "Synthetic Project Two",
+        "createTime": "2026-01-05T10:00:00.000Z",
+        "createUserId": "SYNTHETICUSER1",
+        "lastModifiedTime": "2026-01-05T10:00:00.000Z",
+        "lastModifiedUserId": "SYNTHETICUSER1",
+        "objectCount": 2,
+        "hidden": false,
+        "extension": {
+          "type": "folders:autodesk.core:Folder",
+          "version": "1.0",
+          "schema": {
+            "href": "/schema/v1/versions/folders%3Aautodesk.core%3AFolder-1.0"
+          },
+          "data": {}
+        }
+      },
+      "links": {
+        "self": {
+          "href": "/data/v1/projects/a.c3ludGhldGljLXByb2plY3QtMg/folders/urn%3Aadsk.wipprod%3Afs.folder%3Aco.SyntheticRootFolder2"
+        }
+      },
+      "relationships": {
+        "contents": {
+          "links": {
+            "related": {
+              "href": "/data/v1/projects/a.c3ludGhldGljLXByb2plY3QtMg/folders/urn%3Aadsk.wipprod%3Afs.folder%3Aco.SyntheticRootFolder2/contents"
+            }
+          }
+        }
+      }
+    }
+  ]
+}

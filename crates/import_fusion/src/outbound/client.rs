@@ -435,7 +435,7 @@ impl<S: ApiConnectionsService> Walk<'_, S> {
                     Some(NodeId::Hub(hub.to_owned())),
                     name,
                 );
-                projects.push(project.id.clone());
+                projects.push((project.id.clone(), project.root_folder().map(str::to_owned)));
             }
             self.report();
 
@@ -451,7 +451,7 @@ impl<S: ApiConnectionsService> Walk<'_, S> {
             next = Some(url);
         }
 
-        for project in &projects {
+        for (project, root) in &projects {
             let top: Document = self
                 .request(FusionRead::TopFolders { hub, project })
                 .await?;
@@ -463,10 +463,12 @@ impl<S: ApiConnectionsService> Walk<'_, S> {
                 let Some(name) = self.nameless(folder, "folder") else {
                     continue;
                 };
+                let node = wire::top_node(project, root.as_deref(), &folder.id);
                 self.tree(
                     project,
                     folder.id.clone(),
                     name.to_owned(),
+                    node,
                     NodeId::Project(project.clone()),
                 )
                 .await?;
@@ -476,40 +478,45 @@ impl<S: ApiConnectionsService> Walk<'_, S> {
     }
 
     /// A top folder and everything under it, in pre-order: each folder, then
-    /// its files, then each subfolder's tree in the order listed.
+    /// its files, then each subfolder's tree in the order listed. `node` is
+    /// what the top folder becomes: the project itself when it is the
+    /// project's root (already added, so what is in it sits in the project),
+    /// else a folder of its own in `parent`.
     async fn tree(
         &mut self,
         project: &str,
         top: String,
         name: String,
+        node: NodeId,
         parent: NodeId,
     ) -> Result<(), FusionError> {
-        let mut stack = vec![(top, name, parent)];
-        while let Some((folder, name, parent)) = stack.pop() {
+        let mut stack = vec![(top, name, node, parent)];
+        while let Some((folder, name, node, parent)) = stack.pop() {
             if !self.folders_seen.insert(folder.clone()) {
                 return Err(FusionError::Decode(
                     "Autodesk listed a folder twice in one tree",
                 ));
             }
-            self.add_folder(NodeId::Folder(folder.clone()), Some(parent), &name);
-            let subfolders = self.contents(project, &folder).await?;
+            if matches!(node, NodeId::Folder(_)) {
+                self.add_folder(node.clone(), Some(parent), &name);
+            }
+            let subfolders = self.contents(project, &folder, &node).await?;
             // Pushed in reverse so they come off the stack in listed order.
-            stack.extend(
-                subfolders
-                    .into_iter()
-                    .rev()
-                    .map(|(id, name)| (id, name, NodeId::Folder(folder.clone()))),
-            );
+            stack.extend(subfolders.into_iter().rev().map(|(id, name)| {
+                let sub = NodeId::Folder(id.clone());
+                (id, name, sub, node.clone())
+            }));
         }
         Ok(())
     }
 
-    /// Every page of one folder's contents: its visible files are added, its
-    /// visible subfolders returned in listed order.
+    /// Every page of one folder's contents: its visible files are added as
+    /// sitting in `node`, its visible subfolders returned in listed order.
     async fn contents(
         &mut self,
         project: &str,
         folder: &str,
+        node: &NodeId,
     ) -> Result<Vec<(String, String)>, FusionError> {
         let mut subfolders = Vec::new();
         let mut seen = HashSet::new();
@@ -541,7 +548,7 @@ impl<S: ApiConnectionsService> Walk<'_, S> {
                         let file = wire::latest_file(
                             entry,
                             &contents.included,
-                            folder,
+                            node,
                             &mut self.inventory.warnings,
                         );
                         self.inventory.files.extend(file);

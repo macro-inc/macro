@@ -110,11 +110,14 @@ pub(super) struct Extension {
     pub kind: Option<String>,
 }
 
-/// The relationships a read uses: an item's tip and a version's storage.
+/// The relationships a read uses: an item's tip, a version's storage and a
+/// project's root folder.
 #[derive(Debug, Default, Deserialize)]
 pub(super) struct Relationships {
     pub tip: Option<Relation>,
     pub storage: Option<Relation>,
+    #[serde(rename = "rootFolder")]
+    pub root_folder: Option<Relation>,
 }
 
 /// A to-one relationship.
@@ -133,6 +136,15 @@ impl Resource {
     /// Hidden in Fusion (`attributes.hidden`); skipped by a read.
     pub fn hidden(&self) -> bool {
         self.attributes.hidden == Some(true)
+    }
+
+    /// A project's root folder (`relationships.rootFolder`), when given.
+    pub fn root_folder(&self) -> Option<&str> {
+        self.relationships
+            .root_folder
+            .as_ref()
+            .and_then(|root| root.data.as_ref())
+            .map(|root| root.id.as_str())
     }
 
     /// Its display name, else its name.
@@ -186,6 +198,19 @@ pub(super) fn next_projects_page(href: &str, base: &ApiBase) -> Result<url::Url,
     Ok(next)
 }
 
+/// What a project's top folder becomes. The project's root folder is the
+/// project itself: a Fusion Team project lists its root, named like the
+/// project, as its one top folder, and mirroring it would nest a folder of
+/// the project's name inside the project. Any other top folder (a BIM 360 or
+/// ACC project's "Project Files", whose root is hidden) is a folder of its
+/// own.
+pub(super) fn top_node(project: &str, root: Option<&str>, top: &str) -> NodeId {
+    match root == Some(top) {
+        true => NodeId::Project(project.to_owned()),
+        false => NodeId::Folder(top.to_owned()),
+    }
+}
+
 /// The file an item in `folder` is, from its tip version in `included`.
 /// `None` (with a warning naming only ids) when the tip is missing or has no
 /// name. A storage id that is not an OSS object is kept as no storage, with a
@@ -193,7 +218,7 @@ pub(super) fn next_projects_page(href: &str, base: &ApiBase) -> Result<url::Url,
 pub(super) fn latest_file(
     item: &Resource,
     included: &[Resource],
-    folder: &str,
+    folder: &NodeId,
     warnings: &mut Vec<String>,
 ) -> Option<FusionFile> {
     let tip = item
@@ -237,7 +262,7 @@ pub(super) fn latest_file(
 
     Some(FusionFile {
         item_id: item.id.clone(),
-        folder: NodeId::Folder(folder.to_owned()),
+        folder: folder.clone(),
         version_id: version.id.clone(),
         version_number: version.attributes.version_number,
         name: name.to_owned(),

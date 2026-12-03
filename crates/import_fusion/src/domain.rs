@@ -133,7 +133,8 @@ pub struct FusionFile {
     /// The item's lineage URN, the same for every version: the file's
     /// identity across imports.
     pub item_id: String,
-    /// The folder it sits in.
+    /// The node it sits in: its folder, or its project when it sits in the
+    /// project's root folder.
     pub folder: NodeId,
     /// The tip version's URN.
     pub version_id: String,
