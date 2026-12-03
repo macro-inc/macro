@@ -45,7 +45,8 @@ anchoring, so a scrolling view that holds a reading position calls
 as the markdown `Notebook` does. A click that opens a new split holds the
 clicked element in place for a second (`layout.ts`, `holdScrollAnchor`); when
 that element loses its box as its container narrows (a label a container query
-hides), the hold follows its nearest ancestor that still has one.
+hides), its anchor (`captureElementScrollAnchor`) follows the nearest ancestor
+inside the scroll container that had a box at the click and still has one.
 
 `browser-test/` is a backend-free Playwright regression over the real router
 and `TiledSplits`, including a document that keeps its reading position as the
