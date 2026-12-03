@@ -313,6 +313,77 @@ test.describe('Design canvases', () => {
     await editorDialog.getByRole('button', { name: 'Done' }).click();
     await expect(editorDialog).toBeHidden();
   });
+
+  test('brings titles and sticky notes as a design draws them, and runs every board of a few', async ({
+    page,
+  }) => {
+    await open(page);
+    const { files } = syntheticDesign(2);
+    const index = JSON.parse(files['project/canvas.json']!);
+    // A strip as narrow as a part drawn to be imported by the other boards.
+    index.boards['Card.dc.html'] = {
+      ...index.boards['Card.dc.html'],
+      w: 377,
+      h: 40,
+    };
+    index.notes.sticky = {
+      text: 'A blue note\nOn two lines',
+      x: 2600,
+      y: 0,
+      w: 400,
+      fill: 'blue',
+    };
+    index.notes.colored = {
+      kind: 'title1',
+      text: 'A red title',
+      x: 0,
+      y: -700,
+      color: 'red',
+    };
+    files['project/canvas.json'] = JSON.stringify(index);
+    await importProject(page, 'design', files);
+    await expect
+      .poll(async () => (await artifactHtml(page)).length, { timeout: 60_000 })
+      .toBe(3);
+
+    const notes = await page.evaluate(() =>
+      Object.values(window.slidesFixture.editor!.document.items).flatMap(
+        (item) =>
+          item.type === 'rectangle' || item.type === 'text'
+            ? [{ type: item.type, appearance: item.appearance }]
+            : []
+      )
+    );
+    // The sticky note is its paper with the text inside; titles are text.
+    expect(notes.filter((note) => note.type === 'rectangle')).toEqual([
+      {
+        type: 'rectangle',
+        appearance: expect.objectContaining({
+          fill: '#C8DAF4',
+          stroke: '#4A4220',
+          strokeWidth: 0,
+        }),
+      },
+    ]);
+    expect(notes.filter((note) => note.type === 'text')).toHaveLength(2);
+
+    const canvas = page.getByLabel('Graphics canvas');
+    const title = canvas.getByText('A red title', { exact: true });
+    await expect(title).toHaveCSS('font-weight', '700');
+    await expect(title).toHaveCSS('color', 'rgb(198, 40, 40)');
+    await expect(canvas.getByText('On two lines', { exact: true })).toHaveCSS(
+      'color',
+      'rgb(74, 66, 32)'
+    );
+
+    // Zoomed out until the strip is narrower than a board runs at on a full
+    // canvas, it still runs: the canvas holds few.
+    await page.evaluate(() =>
+      window.slidesFixture.editor!.zoomAt({ x: 720, y: 450 }, 0.1)
+    );
+    await expect(page.locator('[data-canvas-artifact] iframe')).toHaveCount(3);
+    await expect(page.locator('[data-canvas-artifact-tile]')).toHaveCount(0);
+  });
 });
 
 /** Switch between the deck and the board. */

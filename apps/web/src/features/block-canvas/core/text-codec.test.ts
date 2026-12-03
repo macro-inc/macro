@@ -5,6 +5,7 @@ import {
   richTextAlign,
   richTextPlainText,
   serializeCanvasTextState,
+  styledRichText,
   validCanvasText,
   withRichTextAlign,
 } from './text-codec';
@@ -123,4 +124,19 @@ it('aligns every block of the text, list items included, and reads it back', () 
   const mixed = JSON.parse(centered);
   mixed.root.children[0].format = 'right';
   expect(richTextAlign(JSON.stringify(mixed))).toBeUndefined();
+});
+
+it('sets every line of styled text in bold and italic, keeping its words', () => {
+  const content = styledRichText('One\nTwo', { bold: true, italic: true });
+  expect(validCanvasText(content)).toBe(true);
+  expect(richTextPlainText(content)).toBe('One\nTwo');
+  const formats = (
+    JSON.parse(content) as SerializedEditorState
+  ).root.children.flatMap((paragraph) =>
+    'children' in paragraph
+      ? (paragraph.children as { format: number }[]).map((leaf) => leaf.format)
+      : []
+  );
+  // Lexical's bits: bold 1, italic 2.
+  expect(formats).toEqual([3, 3]);
 });

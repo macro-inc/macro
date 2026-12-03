@@ -3,8 +3,9 @@ import { Show } from 'solid-js';
 import { ArtifactFrame } from './artifact-frame';
 
 /**
- * Below this width on screen an artifact shows a plain tile instead of running:
- * a zoomed-out canvas of hundreds of artboards would otherwise start every one.
+ * Below this width on screen an artifact shows a plain tile instead of running,
+ * unless the canvas holds few: a zoomed-out canvas of hundreds of artboards
+ * would otherwise start every one.
  */
 const LIVE_MIN_SCREEN_WIDTH = 120;
 
@@ -14,6 +15,8 @@ export function CanvasArtifactView(
     onEnter: () => void;
     onExit: () => void;
     onPresent: () => void;
+    /** Run however small it is on screen, on a canvas of few artifacts. */
+    alwaysLive?: boolean;
     /** Open the artifact to change its contents; absent where that is not offered. */
     onEdit?: () => void;
   }
@@ -21,6 +24,7 @@ export function CanvasArtifactView(
   const title = () => props.item.geometry.title || 'Artifact';
   const live = () =>
     props.active ||
+    props.alwaysLive ||
     props.item.geometry.width * props.scale >= LIVE_MIN_SCREEN_WIDTH;
 
   return (

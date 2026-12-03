@@ -13,9 +13,28 @@ export {
 } from '@macro-inc/lexical-core/canvas-text';
 
 import {
+  plainRichText,
   type TextAlign,
   validCanvasText,
 } from '@macro-inc/lexical-core/canvas-text';
+
+/** Lexical's text format bits. */
+const BOLD = 1;
+const ITALIC = 2;
+
+/** Plain lines of text, every one in bold or italic as asked. */
+export function styledRichText(
+  text: string,
+  style: { bold?: boolean; italic?: boolean }
+): RichText {
+  const format = (style.bold ? BOLD : 0) | (style.italic ? ITALIC : 0);
+  const state = JSON.parse(plainRichText(text)) as {
+    root: { children: { children: { format: number }[] }[] };
+  };
+  for (const paragraph of state.root.children)
+    for (const leaf of paragraph.children) leaf.format = format;
+  return JSON.stringify(state);
+}
 
 /** A pending picker query is ordinary text outside the active editor. */
 export function serializeCanvasTextState(

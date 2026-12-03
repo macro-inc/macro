@@ -53,7 +53,8 @@ plain pages. A slide deck is not a separate document type: the Slides view is a
 second, desktop-only view of the same canvas, over its slide artifacts in
 `presentOrder`, so every slide edit is a canvas edit with the canvas's undo and
 collaboration. Claude slide decks and design canvases import into a canvas as
-these artifacts, with each deck's style, in one history step. PowerPoint files keep
+these artifacts, with each deck's style and each design's titles and sticky
+notes as native text and rectangles, in one history step. PowerPoint files keep
 their own block and are unaffected.
 
 AI edits artifacts through the same CanvasEditor SDK, QuickJS validation and guarded

@@ -170,8 +170,8 @@ describe('readArtifactImport: design canvases', () => {
     ).toBe('b');
   });
 
-  it('turns notes with text into headings', () => {
-    expect(read(files).headings).toEqual([{ text: 'Section', x: 10, y: -40 }]);
+  it('reads the notes beside the boards', () => {
+    expect(read(files).notes.map((note) => note.text)).toEqual(['Section']);
   });
 
   it('refuses a canvas without boards', () => {
@@ -208,7 +208,7 @@ describe('withImportedImages', () => {
           designHeight: 1,
         },
       ],
-      headings: [],
+      notes: [],
       deckStyle: `.a { background: url(/_blob/${IMAGE}); }`,
       imageIds: [IMAGE, other],
     };

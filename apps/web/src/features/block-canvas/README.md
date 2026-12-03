@@ -118,7 +118,11 @@ still finds its siblings by position.
 reads a Claude project folder or its zip: `deck.json` with `slides/*.html` becomes
 a row of slide artifacts plus the deck's style (only Google Fonts imports
 kept), and `canvas.json` with `*.dc.html` boards becomes artboards at their
-positions, with notes as headings. A deck whose style differs from one the canvas
+positions. Its notes come as a design canvas draws them (`core/design-notes.ts`):
+a `title*` note is bold text in its named size (`s`–`xxl`, or pixels; 72 by
+default) and colour, set smaller when it runs past `maxW`; a note without a
+kind is a sticky note, a rectangle in its paper colour with its text as a
+left-aligned label at its width; hand-drawn notes are left out. A deck whose style differs from one the canvas
 already holds, or that its slides name, gets the next free name (`deck-2`, …),
 written on each of its slides. The artifacts and the style commit as one history step, so one undo
 removes the import. Uploaded images (`/_blob/<id>`) are stored
@@ -135,7 +139,9 @@ add, duplicate, delete and present; every change is a canvas edit, so undo and
 collaboration are the canvas's own. The stage is not keyed by item: an edit
 replaces the item, and a remount would reload the frame. Artboards on the canvas
 mount as frames only when wider than 120 screen pixels (or active); smaller ones
-draw a tile, so a board of a hundred artifacts stays light.
+draw a tile, so a board of a hundred artifacts stays light. A canvas of 24
+artifacts or fewer runs them all however small (`primitives/create-few-artifacts.ts`),
+as a design canvas does.
 
 **Editing inside an artifact** (`primitives/create-artifact-editing.ts`): with an
 edit token, `core/artifact-runtime/edit-bridge.js` runs before the artifact's
@@ -397,6 +403,8 @@ Connection, Typography; unavailable sections are omitted without reordering the
 others. Position and Layout remain visible but disabled for fully bound connectors.
 Compact fields share a two-column grid, opacity and corner radius share Appearance,
 and label typography appears only for existing labels or during label editing.
+Typography's Align sets every block of the text or label left, centre or right
+as one undo step (`withRichTextAlign`); its buttons are named "Align text …".
 The inspector supports mixed values, fill/stroke palettes, width, opacity and
 rectangle radius. Width/height edits and scrubs resize geometry through the canvas
 shape definitions, preserving label proportions and remeasuring wrapping. Text

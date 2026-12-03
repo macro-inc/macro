@@ -6,11 +6,12 @@ import {
   withDesignComponentName,
   withRenamedComponents,
 } from './design-component';
+import { type ImportedNote, readDesignNotes } from './design-notes';
 import { deckStyleName, SLIDE_SIZES, withDeckStyle } from './slide-document';
 
 /**
  * Reads a slide deck or a design canvas from its project files into what a
- * canvas holds: artifacts with a place and a size, headings, and the deck's
+ * canvas holds: artifacts with a place and a size, a design's notes, and the deck's
  * shared style. It builds nothing and uploads nothing.
  */
 
@@ -25,18 +26,13 @@ export interface ImportedArtifact {
   designHeight: number;
 }
 
-export interface ImportedHeading {
-  text: string;
-  x: number;
-  y: number;
-}
-
 export interface ArtifactImport {
   kind: 'deck' | 'design';
   title: string | undefined;
   /** In presentation order. */
   artifacts: ImportedArtifact[];
-  headings: ImportedHeading[];
+  /** A design canvas's titles and sticky notes. */
+  notes: ImportedNote[];
   /** The deck's shared style, with its web fonts imported at the top. */
   deckStyle: string | undefined;
   /** Ids of the uploaded images the artifacts name. */
@@ -162,7 +158,7 @@ function importDeck(
       designWidth: size.width,
       designHeight: size.height,
     })),
-    headings: [],
+    notes: [],
     deckStyle: `${fontImports(index.faces)}${styles.join('\n')}`,
     imageIds: imageIds([...styles, ...slides.map((slide) => slide.html)]),
   });
@@ -211,26 +207,11 @@ function importDesign(
   });
   if (!artifacts.length) return err({ kind: 'empty' });
 
-  const notes = record(index.notes) ?? {};
-  const headings = Object.values(notes).flatMap((note): ImportedHeading[] => {
-    const heading = record(note);
-    const content = text(heading?.text);
-    return heading && content
-      ? [
-          {
-            text: content,
-            x: number(heading.x) ?? 0,
-            y: number(heading.y) ?? 0,
-          },
-        ]
-      : [];
-  });
-
   return ok({
     kind: 'design',
     title: text(index.title),
     artifacts,
-    headings,
+    notes: readDesignNotes(index.notes),
     deckStyle: undefined,
     imageIds: imageIds(artifacts.map((artifact) => artifact.html)),
   });

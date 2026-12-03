@@ -24,14 +24,17 @@ import {
   withinCanvasLimits,
 } from '../core/artifact-import';
 import { parseDesignComponent } from '../core/design-component';
+import type { ImportedNote } from '../core/design-notes';
 import { slideDeckStyle } from '../core/slide-document';
-import { plainRichText } from '../core/text-codec';
+import { styledRichText } from '../core/text-codec';
 import type { CanvasState } from './create-canvas-state';
 
 const TEXT_FILE = /\.(?:json|css|html)$/i;
 /** An uploaded image is saved under the id its artboards name it by. */
 const IMAGE_FILE = /(?:^|\/)([0-9a-f]{32})\.(?:png|jpe?g|webp|gif|svg|avif)$/i;
-const HEADING_FONT_SIZE = 72;
+/** A sticky note's text keeps this far from its paper's edges. */
+const STICKY_PADDING = 12;
+const STICKY_RADIUS = 2;
 /** Room left between what is on the canvas and what is imported beside it. */
 const IMPORT_GAP = 400;
 const UPLOADS_AT_ONCE = 6;
@@ -270,15 +273,58 @@ export function createArtifactImport(
     return references;
   }
 
+  /** A design's title or sticky note, as text or a box with its text inside. */
+  function noteItem(note: ImportedNote) {
+    if (note.kind === 'title') {
+      const content = styledRichText(note.text, {
+        bold: true,
+        italic: note.italic,
+      });
+      let title = state.text.heading(content, note.fontSize);
+      // A title runs no wider than it may: a longer one is set smaller.
+      if (note.maxWidth && title.geometry.width > note.maxWidth)
+        title = state.text.heading(
+          content,
+          (note.fontSize * note.maxWidth) / title.geometry.width
+        );
+      return note.color
+        ? { ...title, appearance: { ...title.appearance, stroke: note.color } }
+        : title;
+    }
+
+    const label = state.text.boxLabel(
+      note.width,
+      styledRichText(note.text, note),
+      note.fontSize
+    );
+    return {
+      id: crypto.randomUUID(),
+      type: 'rectangle' as const,
+      // A label takes the box's stroke as its colour; the box draws none.
+      appearance: {
+        fill: note.fill,
+        stroke: note.color,
+        strokeWidth: 0,
+        opacity: 1,
+        cornerRadius: STICKY_RADIUS,
+      },
+      geometry: {
+        width: note.width,
+        height: label.height + STICKY_PADDING * 2,
+        label,
+      },
+    };
+  }
+
   function insert(value: ArtifactImport) {
     const document = state.editor.document;
     const offset = importOffset(document, value);
     const last = presentationOrder(document).at(-1)?.geometry.presentOrder;
     const orders = sortKeysBetween(last ?? null, null, value.artifacts.length);
 
-    const headings = value.headings.map((heading) => ({
-      item: state.text.heading(plainRichText(heading.text), HEADING_FONT_SIZE),
-      point: { x: heading.x + offset.x, y: heading.y + offset.y },
+    const notes = value.notes.map((note) => ({
+      item: noteItem(note),
+      point: { x: note.x + offset.x, y: note.y + offset.y },
     }));
     const artifacts = value.artifacts.map((artifact, index) => ({
       item: {
@@ -298,7 +344,7 @@ export function createArtifactImport(
       point: { x: artifact.x + offset.x, y: artifact.y + offset.y },
     }));
 
-    state.editor.execute(insertShapesCommand, [...headings, ...artifacts]);
+    state.editor.execute(insertShapesCommand, [...notes, ...artifacts]);
     state.editor.selectMany(artifacts.map(({ item }) => item.id));
   }
 

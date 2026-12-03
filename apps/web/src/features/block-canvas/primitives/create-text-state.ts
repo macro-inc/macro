@@ -11,6 +11,7 @@ import {
   type Point,
   type RichText,
   type ShapeItem,
+  type ShapeLabel,
   setShapeLabelCommand,
   setTextCommand,
   shapeLabelText,
@@ -198,6 +199,26 @@ export function createTextState(
       geometry: resize({ ...geometry, fontSize, autoWidth: true }),
     };
   }
+  /** Text measured as the label of a box `width` wide, which it wraps in. */
+  function boxLabel(
+    width: number,
+    content: RichText,
+    fontSize: number
+  ): ShapeLabel {
+    const box: ShapeItem<'rectangle'> = {
+      id: '',
+      type: 'rectangle',
+      placement: { parentId: editor.document.rootId, sortKey: '' },
+      transform: translation(0, 0),
+      appearance: appearance(),
+      geometry: { width, height: 1 },
+    };
+    return measureShapeLabel(
+      box,
+      { content, fontSize, fontFamily: 'sans', height: fontSize * 1.35 },
+      measure
+    );
+  }
   function begin(point: Point, width?: number) {
     finish();
     editor.select();
@@ -309,6 +330,7 @@ export function createTextState(
     begin,
     insert,
     heading,
+    boxLabel,
     edit,
     update,
     finish,
