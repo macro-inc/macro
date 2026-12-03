@@ -53,6 +53,7 @@ import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { blockHotkeyScopeSignal } from '@core/signal/blockElement';
 import { blockEditPermissionEnabledSignal } from '@core/signal/load';
 import { useIsDocumentOwner } from '@core/signal/permissions';
+import type { WithCustomUserInput } from '@core/user';
 import { fireAndForget } from '@core/util/fireAndForget';
 import type { ResultError } from '@core/util/result';
 import { buildSimpleEntityUrl } from '@core/util/url';
@@ -335,6 +336,9 @@ interface ShareModalProps extends ManagedDialogProps {
   /** Whether `people` lists anyone, for the link-sharing status. */
   hasDirectShares?: boolean;
   directPeopleIds?: readonly string[];
+  /** Recipients the send form starts with, such as someone invited from a
+   * picker. */
+  initialRecipients?: WithCustomUserInput<'user' | 'contact' | 'channel'>[];
 }
 
 function DmRecipientIcon(props: { channelId: string }) {
@@ -661,6 +665,7 @@ interface MobileShareDrawerProps {
   setLinkShareScope: (scope: LinkShareScope) => void;
   setLinkShareAccessLevel: (accessLevel: AccessLevel | null) => void;
   copyLink: CopyLinkHandler;
+  initialRecipients?: WithCustomUserInput<'user' | 'contact' | 'channel'>[];
 }
 
 function MobileShareDrawer(props: MobileShareDrawerProps) {
@@ -691,13 +696,14 @@ function MobileShareDrawer(props: MobileShareDrawerProps) {
     return tabs;
   });
 
+  // Someone to send to was filled in, so Share comes first even with
+  // requests waiting for review.
+  const reviewFirst = () =>
+    !props.initialRecipients?.length &&
+    props.requests.state()?.canReview &&
+    (props.requests.state()?.pendingCount ?? 0) > 0;
   const effectiveActiveTab = createMemo(() => {
-    const tab =
-      activeTab() ??
-      (props.requests.state()?.canReview &&
-      (props.requests.state()?.pendingCount ?? 0) > 0
-        ? 'people'
-        : 'share');
+    const tab = activeTab() ?? (reviewFirst() ? 'people' : 'share');
     return mobileTabs().find((t) => t.value === tab) ? tab : 'share';
   });
 
@@ -794,6 +800,7 @@ function MobileShareDrawer(props: MobileShareDrawerProps) {
                   onSubmit={() => props.setIsOpen(false)}
                   refetch={props.refetch}
                   name={props.name}
+                  initialRecipients={props.initialRecipients}
                   initialAccessLevel={
                     props.itemType === 'email' ? 'edit' : null
                   }
@@ -1541,6 +1548,7 @@ export function ShareModal(props: ShareModalProps) {
       when={!isMobile()}
       fallback={
         <MobileShareDrawer
+          initialRecipients={props.initialRecipients}
           requests={requests}
           requestLevels={requestLevels()}
           directPeopleIds={props.directPeopleIds}
@@ -1626,6 +1634,7 @@ export function ShareModal(props: ShareModalProps) {
                   onCancel={() => props.onOpenChange(false)}
                   refetch={refetch}
                   name={props.name}
+                  initialRecipients={props.initialRecipients}
                   initialAccessLevel={
                     props.itemType === 'email' ? 'edit' : null
                   }

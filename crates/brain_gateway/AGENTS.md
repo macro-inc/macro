@@ -52,11 +52,15 @@ with `agent::PassthroughUsage` and prices it with `agent::price_call`.
 
 - A caller whose payer is out of AI credits
   (`CallerRefusal::OutOfAiCredits`) is refused 403 with the stable code
-  `out_of_ai_credits` (`rejection::OUT_OF_AI_CREDITS`): as the message's
+  `out_of_ai_credits` (`RefusalCode::OutOfAiCredits`): as the message's
   leading token (`out_of_ai_credits: <ai_billing's words>`), as the
   `x-macro-refusal` header (`REFUSAL_HEADER`), and as OpenAI's
   `error.code`. A runtime matches the code, never the words; the host
   pauses the teammate (`agent_harness_service/src/teammates/credits.rs`).
+- `contract/refusals.json` pins the refusal codes, the header and every
+  gateway's out-of-credits body; the gateways' tests (here and the
+  harness's Anthropic and Fireworks gateways) and the teammate runtime's
+  `refusal.test.ts` both test against it. Change a refusal on both ends.
 - Every OpenAI call is forced to `store: false` and `service_tier: default`;
   `previous_response_id`, `conversation`, `prompt`, item references
   (`item_reference`, or an untyped item with no `role`), reasoning items

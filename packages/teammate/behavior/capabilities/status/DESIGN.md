@@ -42,8 +42,11 @@ captcha start/end: context.status.signal ─────────────
   that fails the checks (a control character included, which the harness would refuse every
   round) becomes "a task". A credential that can't be read fails the round's inputs
   (`inputs_failed`, the line stays) rather than going unchecked.
-- **Idle says what is next**: the soonest queued job or owner's schedule (never the heartbeat,
-  the job scan, the secrets poll or the introduction), or "Idle", looked at again every 60 s and
+- **Idle says what is next**: the soonest queued job or owner's schedule, or "Idle", never a
+  schedule marked `internal`. The runtime marks every schedule of its own where it sets it (the
+  standing ones, the job scan and quiet checks, the migrations check, the secrets poll, the
+  introduction, revert and fallback wakes; `ensureInternal` marks one from older state), so a new
+  one needs no list here. Looked at again every 60 s and
   posted only when it changed ("at 09:00" becomes "soon"). The publisher starts on each boot and
   says so first, so a line a crash left saying "working" doesn't stand; on a clean stop (SIGTERM)
   it posts the idle line, waiting 2 s at most, and posts nothing after.

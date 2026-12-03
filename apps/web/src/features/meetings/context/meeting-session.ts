@@ -11,6 +11,10 @@ export type MeetingCredentials = {
   participantId: string;
   shareToken: string | null;
   started: boolean;
+  /** Whether the call is recorded and transcribed. */
+  recordingEnabled: boolean;
+  /** Whether this participant must agree to be recorded before publishing. */
+  consentRequired: boolean;
 };
 
 /** Live waiting-room capture tracks; whoever holds them must stop them. */

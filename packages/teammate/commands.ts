@@ -119,6 +119,13 @@ const run = async (): Promise<void> => {
   // Wakes are traces of their own: the event loop starts in this context,
   // outside the start's span.
   const outsideStart = Telemetry.captureContext();
+  // The script checker, built and warmed on its own thread in a trace of
+  // its own, so the first wake's first script (a new agent's hello) is
+  // checked warm. It starts once the online report is answered, so it
+  // never takes the computer's few CPUs from that report (the rest of the
+  // start and the first wake overlap it); after a healthy boot if presence
+  // never opened. Nothing waits for it.
+  const warm = () => void outsideStart.run(() => warmScripts());
   const { running } = await startOrExit(
     () =>
       traceStart(
@@ -175,8 +182,8 @@ const run = async (): Promise<void> => {
           // Running and its inviter hears it is ready.
           const online = reportsOnline({
             post: () =>
-              startContext.run(() =>
-                Telemetry.span(
+              startContext.run(async () => {
+                const status = await Telemetry.span(
                   'agent.online.report',
                   { kind: 'client' },
                   async (span) => {
@@ -191,8 +198,11 @@ const run = async (): Promise<void> => {
                     span.setAttr('http.response.status_code', status);
                     return status;
                   }
-                )
-              ),
+                );
+                // Answered, taken or not: the checker no longer competes with it.
+                warm();
+                return status;
+              }),
             log: (entry) => void base.log.event(presenceLog, entry),
           });
           // The agent shows online in Macro for as long as it runs.
@@ -247,10 +257,8 @@ const run = async (): Promise<void> => {
             });
             await reportRuntimeReady();
           });
-          // The script checker, built and warmed on its own thread after the
-          // start, in a trace of its own: so the agent's first script is
-          // checked warm, and nothing waits for it.
-          void outsideStart.run(() => warmScripts());
+          // Warmed by now if presence opened; if not, from here.
+          warm();
           // Wrapped, so the start's span ends here instead of awaiting the loop.
           return { running: started };
         },
