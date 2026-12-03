@@ -270,7 +270,9 @@ component, never another view opened inside the card:
   size and labels. **Expand** grows the card to the whole PR, its description
   and timeline, and **Collapse** shrinks it back.
 - An agent session shows its transcript, resting at the newest message and
-  scrolling inside the card, with the session's own composer under it.
+  scrolling inside the card, with the session's own composer under it. Until
+  the row is shown or the reader works in the card, it updates when the row
+  gets a new notification; from then on it follows the session live.
 - A Markdown document or task lists its notifications, then the document
   itself: a task's status, assignees and dates, and its body, read-only and
   cut at about 20rem with **Show more**. Showing the row puts the document's

@@ -114,7 +114,9 @@ it, with List chosen, or on touch, the list and its preview are unchanged.
     `holdOpenSignals` (`email-thread/primitives/open-signals.ts`): held, no
     message loads Macro's read-receipt pixel or a remote image, which would
     tell its sender the mail was opened; released, the bodies prepare again
-    with both.
+    with both. The thread also sits under `MessageReadVisibilityProvider`
+    with `held`, which its message list, with its own scroll root, keeps: mail
+    that arrives under the card is unread too.
   - The comment thread sits under `MessageReadVisibilityProvider` with `held`.
   - The PR card mounts no `NotificationReadMarker`; a document's picture reads
     the body through `GET /documents/{id}/markdown`, which records nothing.
@@ -125,12 +127,14 @@ it, with List chosen, or on touch, the list and its preview are unchanged.
   open either. Tracking an entity at the connection gateway
   (`useEntitySubscription`) lists the reader among its live viewers and counts
   as an open among their recents, so every embed sits under
-  `UntrackedEntitiesProvider` (`@service-connection/untracked`), which turns that
-  tracking off for everything below it; an agent session there also stays out
-  of the sessions the reader viewed (`retainRecentlyViewed`). An untracked
-  message thread gets no live updates: it reads again as it mounts and when
-  its row's `revision` changes (`refreshMessageThread`). A session's
-  transcript still follows its own log.
+  `UntrackedEntitiesProvider` (`@service-connection/untracked`), which turns
+  that tracking off for everything below it while its accessor reads true; an
+  agent session loaded there also stays out of the sessions the reader viewed
+  (`retainRecentlyViewed`). An untracked message thread gets no live updates:
+  it reads only itself again as it mounts and when its row's `revision`
+  changes (`refreshMessageThread`). An agent session is untracked until its
+  card is `opened`, then followed live; until then its row's news reads it
+  again. A document's picture reads its body again on news too.
 - Only a Markdown document's row claims a block when shown: its card's editor
   is the document, which a tab mounts once, so the view's preview guard
   claims it as the pane's preview would (`blockTarget()`), and a document
