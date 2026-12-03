@@ -14,6 +14,7 @@ what the agent signs in to. DevTools at `MUPPET_BROWSER_CDP_URL` (the image sets
 | `bridge.ts`  | How a script's process sends its steps to the agent's session over the relay (`/local/browser/step`, and `/local/browser/save` for `saveToVault`). |
 | `context.ts` | The ports: in the agent's process the session, served on the relay; in a script's process the bridge.        |
 | `driver.ts`  | Who drives the screen: the agent, its owner (the harness's take-over file), or the CAPTCHA solver.              |
+| `busy.ts`    | The busy marker: a file per use of the browser while it runs, so the image restarts it only when quiet.        |
 | `index.ts`   | The functions the agent calls; `prompt.md` is the module's docs.                                                |
 | `fast/`      | The fast loop behind `runSubgoal`: candidates, the decision's questions, the text model, the loop, its platform calls. |
 
@@ -52,6 +53,9 @@ what the agent signs in to. DevTools at `MUPPET_BROWSER_CDP_URL` (the image sets
   step records its drive (`capabilities/screen`), and the hand-back wakes the agent to look again
   and carry on. Anything else the agent runs (a Bash `xdotool`) is stopped at its display by the
   image's display gate (`nix/macro-box`).
+- **The agent's tab is the one on its screen.** Every step (and every `withPage` attach) first
+  brings the session's current tab to the front, so the owner watching the screen sees, and can
+  take over, the page the agent works in, never Chrome's first tab with the work in a tab behind.
 - **`withPage` is the only way to Playwright.** It hands `run` the session's current tab over a
   connection of the script's own, disconnects after, and returns what `run` returned as untrusted
   JSON. Attaching checks who drives itself, and while `run` runs who drives is checked every
@@ -59,6 +63,16 @@ what the agent signs in to. DevTools at `MUPPET_BROWSER_CDP_URL` (the image sets
   once and closes the connection under it. A
   dialog the page shows ends it too (that connection never answers one), and the session holds
   the dialog for `answerDialog`.
+- **A busy browser isn't restarted under the agent.** The image restarts the browser when the
+  residential proxy Macro leases the agent changes; off a residential IP that is at once (the old
+  one no longer works), but from direct to a residential IP it waits until the browser is quiet.
+  `busy.ts` marks it: each step (in the agent's process), each `withPage` run (in the script's
+  process) and each CAPTCHA solve holds a file of its own in `MUPPET_BROWSER_BUSY_DIRECTORY`
+  (`/run/macro-agent/browser-busy` on a computer; unset, nothing is marked), touched every 30 s
+  while it runs and left 20 s after it ends, so the gaps between one job's steps aren't quiet. The
+  image counts a file older than two minutes as stale and switches anyway after 30 minutes of
+  busy (`nix/macro-box/AGENTS.md`). A marker that can't be written never fails a step; it is
+  logged to the `browser` log stream.
 - **A script's files stay its own.** The agent's process writes screenshots and reads uploads for
   scripts that are sandboxed, so a step's paths must be under the workspace or the browser's own
   directories, where they really are: `files.ts` opens each file without following a link at its

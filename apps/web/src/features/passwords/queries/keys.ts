@@ -9,4 +9,9 @@ export const passwordKeys = createQueryKeys('passwords', {
     'agent-requests',
     itemId,
   ],
+  agentAccess: (scope: string, agentAccountId: string) => [
+    scope,
+    'agent-access',
+    agentAccountId,
+  ],
 });

@@ -73,6 +73,10 @@ vi.mock('@channel/ChannelAccessDenied', () => ({
     </div>
   ),
 }));
+vi.mock('./primitives/teammate-dms', () => ({
+  useListedInChat: () => () => true,
+  chatListSources: (sources: unknown) => sources,
+}));
 vi.mock('./queries/channel-list-search-pool', () => ({
   useChannelListSearchPool: () => () => [],
 }));

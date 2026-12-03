@@ -1,7 +1,15 @@
+import { t } from '@app/lib/i18n';
 import type { ComputerStatus } from '@service-auth/computers';
 import type { TeamAgent } from '@service-auth/team-agents';
 import { match } from 'ts-pattern';
-import { setupStages } from '../computers/core/setup-progress';
+import {
+  failedSetupStage,
+  type SetupStage,
+  type SetupStageState,
+  setupProblem,
+  setupSettled,
+  setupStages,
+} from '../computers/core/setup-progress';
 
 /**
  * Whether an agent teammate can answer, as its row and its DM say it:
@@ -60,4 +68,57 @@ export function teamAgentComputer(
 ): ComputerStatus | undefined {
   if (!agent.computerId) return undefined;
   return computers?.find((computer) => computer.id === agent.computerId);
+}
+
+/** A step of an agent's setup, as its DM lists them: its computer's, then its hello. */
+export type AgentSetupStage = Omit<SetupStage, 'id'> & {
+  id: SetupStage['id'] | 'brain';
+};
+
+/**
+ * The steps from Add agent to the agent's hello, for its DM: the computer's
+ * setup stages (creating, starting, connecting; the agent needs no
+ * Claude sign-in) and then loading the agent's brain, until it starts and
+ * says hello. Without its computer yet, creating it is the step under way.
+ */
+export function agentSetupStages(
+  agent: Pick<TeamAgent, 'status'>,
+  computer: ComputerStatus | undefined
+): AgentSetupStage[] {
+  const computerStages: AgentSetupStage[] = computer
+    ? setupStages(computer, {
+        signIn: 'skipped',
+        connected: false,
+        signedIn: false,
+      }).filter((stage) => stage.id !== 'sign_in')
+    : [
+        {
+          id: 'creating',
+          label: t('computers.stepCreating'),
+          state: agent.status === 'failed' ? 'failed' : 'current',
+        },
+      ];
+  const computerUp = !!computer && setupSettled(computer);
+  // The computer came up and connected, but the agent never started on it.
+  const agentFailed = !!computer && failedSetupStage(computer) === 'agent';
+  const helloState: SetupStageState = match(agent.status)
+    .returnType<SetupStageState>()
+    .with('running', () => 'done')
+    .with('failed', () => (computerUp ? 'failed' : 'upcoming'))
+    .with('provisioning', 'starting', 'unhealthy', () =>
+      computerUp ? 'current' : 'upcoming'
+    )
+    // Not set up, so no hello is coming.
+    .with('paused', 'released', () => 'upcoming')
+    // A server-sent status (FE-35): one this client doesn't know isn't coming.
+    .exhaustive(() => 'upcoming');
+  return [
+    ...computerStages,
+    {
+      id: 'brain',
+      label: t('teamAgents.setupLoadBrain'),
+      state: agentFailed ? 'failed' : helloState,
+      ...(agentFailed && computer ? { detail: setupProblem(computer) } : {}),
+    },
+  ];
 }

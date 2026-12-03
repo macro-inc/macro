@@ -46,7 +46,7 @@ test.describe('wide touch', () => {
       .poll(() => page.evaluate(() => window.__inboxShown.at(-1)?.row))
       .toBe(ROW_ID);
     expect(await page.evaluate(() => window.__inboxOpened)).toEqual([]);
-    await expect(page.getByTestId('preview-block')).toBeVisible();
+    await expect(page.locator('[data-preview-stand-in]')).toBeVisible();
 
     await page.getByRole('button', { name: 'Hide side pane' }).tap();
     await expect(list.getByRole('grid')).toBeHidden();

@@ -12,6 +12,7 @@ import {
 import type { CacheHost } from '@graphql-cache/host/types';
 import { Telemetry, type TraceContext } from '@macro-inc/observability';
 import { onEmailTrashAcknowledged } from '@service-storage/email-mailbox-effects-exchange';
+import { leaveEmailTrashRereadsToRestore } from '@service-storage/email-restore-deletions';
 import {
   type EmailTrashRestoreFieldsFragment,
   EmailTrashRestoreFieldsFragmentDoc,
@@ -21,14 +22,25 @@ import {
   type SetEmailThreadFolderStatesInput,
   SoupDocument,
   SoupPreviewPageDocument,
+  type SoupQuery,
 } from '@service-storage/graphql/generated/graphql';
 import {
   getGraphqlCacheHost,
   getGraphqlSoupClient,
 } from '@service-storage/graphql-soup';
 import { queryAccountSession } from '../auth/account-scope';
-import { getActiveGraphqlSoupRevalidations } from '../soup/graphql/active-queries';
-import { holdEmailTrash, releaseEmailTrashHolds } from './trash-visibility';
+import {
+  getActiveGraphqlSoupRevalidations,
+  refreshActiveGraphqlSoupQueries,
+  shownGraphqlSoupRecord,
+} from '../soup/graphql/active-queries';
+import {
+  EMAIL_TRASH_HOLD_MS,
+  emailTrashHoldsOf,
+  emailTrashUuidsOf,
+  holdEmailRestore,
+  holdEmailTrash,
+} from './trash-visibility';
 
 const FOLDER_BATCH_SIZE = 32;
 /** How long a Trash waits for its restore point before it is sent without. */
@@ -37,6 +49,26 @@ const RESTORE_POINT_BUDGET_MS = 250;
 const TRASH_RESTORE_SELECTION = selectRecords(
   EmailTrashRestoreFieldsFragmentDoc
 );
+
+type MailListThread = Extract<
+  SoupQuery['user']['soup']['items'][number],
+  { __typename: 'GraphqlSoupEmailThread' }
+>;
+
+/** What a Trash keeps of a thread besides its identity. Every Mail list row
+ * selects each of them, so a Trash takes them from the row it shows. */
+const RESTORE_FIELDS = [
+  'cacheProjection',
+  'inboxVisible',
+  'isSignal',
+  'latestInboundMessageTs',
+  'latestNonSpamMessageTs',
+  'latestOutboundMessageTs',
+  'mailAllPreview',
+  'mailDraftPreview',
+  'mailSentPreview',
+] as const satisfies readonly (keyof MailListThread &
+  keyof EmailTrashRestoreFieldsFragment)[];
 
 const mailListDocuments = new Set([
   SoupDocument,
@@ -71,14 +103,43 @@ type FolderStateOptions = {
   onRestoreRefused?: () => void;
 };
 
+type BatchOptions = FolderStateOptions & {
+  /** Threads whose Trash hold this batch's restore releases once answered. */
+  heldUntilAnswered: readonly string[];
+  releaseHeld: (threadIds: readonly string[]) => void;
+  /** This batch's restore prediction is in the cache's queue. */
+  onPredictionQueued?: () => void;
+  /** The Trashes hiding the threads when the restore began, by uuid. */
+  undoneTrashes: readonly string[];
+};
+
 export async function setEmailMailboxFolderStates(
   threadIds: readonly string[],
   field: SetEmailThreadFolderStatesInput['field'],
   value: boolean,
   options?: FolderStateOptions
 ): Promise<PromiseSettledResult<void>[]> {
-  // Undo and Restore show every thread again at once, not batch by batch.
-  if (field === 'TRASHED' && !value) releaseEmailTrashHolds(threadIds);
+  // Undo and Restore show every thread again at once, not batch by batch,
+  // except one Undo cannot predict back: the cache could not read it before
+  // the Trash, so it stays hidden until its restore is answered rather than
+  // show from an older page and drop out again.
+  const restoring = field === 'TRASHED' && !value;
+  const unpredicted = new Set(
+    restoring && options?.restorePoint
+      ? threadIds
+          .map(String)
+          .filter((id) => !options.restorePoint?.threads.has(id))
+      : []
+  );
+  // The others show once the last restore's prediction is queued: a list
+  // evaluation made before it still has the Trash's own prediction.
+  const predicted = restoring
+    ? threadIds.filter((id) => !unpredicted.has(String(id)))
+    : [];
+  const releasePredicted = emailTrashHoldsOf(predicted);
+  const showPredicted = () => releasePredicted(predicted);
+  const releaseHeld = emailTrashHoldsOf([...unpredicted]);
+  const undoneTrashes = restoring ? emailTrashUuidsOf(threadIds) : [];
   const context = Telemetry.captureContext();
   // The client's exchange routes through this host; they are made together.
   const client = getGraphqlSoupClient();
@@ -97,6 +158,12 @@ export async function setEmailMailboxFolderStates(
           {
             ...options,
             onDispatched: last ? options?.onDispatched : undefined,
+            heldUntilAnswered: batch
+              .map(String)
+              .filter((id) => unpredicted.has(id)),
+            releaseHeld,
+            onPredictionQueued: restoring && last ? showPredicted : undefined,
+            undoneTrashes,
           }
         )
       );
@@ -107,6 +174,8 @@ export async function setEmailMailboxFolderStates(
       );
     }
   }
+  // A restore the cache never queued shows them once it is sent or answered.
+  showPredicted();
   return outcomes;
 }
 
@@ -117,24 +186,55 @@ async function setEmailMailboxFolderState(
   host: CacheHost | undefined,
   input: SetEmailThreadFolderStatesInput,
   trace: TraceContext,
-  { restorePoint, onDispatched, onRestoreRefused }: FolderStateOptions
+  {
+    restorePoint,
+    onDispatched,
+    onRestoreRefused,
+    heldUntilAnswered,
+    releaseHeld: releaseFromHolds,
+    onPredictionQueued,
+    undoneTrashes,
+  }: BatchOptions
 ): Promise<PromiseSettledResult<void>[]> {
   const trashing = input.field === 'TRASHED' && input.value;
   const restoring = input.field === 'TRASHED' && !input.value;
   const uuid = trashing || restoring ? crypto.randomUUID() : undefined;
-  const hold = trashing && uuid && holdEmailTrash(uuid, input.threadIds);
+  // Taken before the hold hides the rows.
+  const shown =
+    trashing && restorePoint && host
+      ? shownRestoreFields(input.threadIds)
+      : undefined;
+  const hold =
+    uuid &&
+    (trashing
+      ? holdEmailTrash(uuid, input.threadIds)
+      : holdEmailRestore(uuid, input.threadIds));
   // Listen before sending: a fast replay can settle before "queued" returns.
   const refusal =
     restoring && uuid && host && onRestoreRefused
       ? observeRestoreRefusal(host, uuid, input.threadIds)
       : undefined;
+  // The Trashes it undoes leave their re-read of Mail lists after they
+  // commit to this restore, which reads the same lists once answered: theirs
+  // is read before the restore is sent and leaves the threads out.
+  const rereads =
+    restoring && uuid
+      ? leaveEmailTrashRereadsToRestore(undoneTrashes)
+      : undefined;
+  const releaseHeld =
+    restoring && uuid
+      ? onceAnswered(host, uuid, () => {
+          rereads?.stop();
+          if (heldUntilAnswered.length > 0) releaseFromHolds(heldUntilAnswered);
+        })
+      : undefined;
   let queued = false;
   let committed: SetEmailThreadFolderStatesInput['threadIds'] = [];
   try {
-    // The hold already hides the rows; read them before the Trash's own
-    // prediction takes their Mail membership away.
-    if (trashing && restorePoint && host)
-      await keepTrashRestorePoint(host, restorePoint, input.threadIds);
+    // The hold already hides the rows; read the ones no list shows before
+    // the Trash's own prediction takes their Mail membership away.
+    if (shown && restorePoint && host)
+      await keepTrashRestorePoint(host, restorePoint, input.threadIds, shown);
     const revalidations = getActiveGraphqlSoupRevalidations(client, {
       unmaintainedOnly: true,
     }).filter(({ document }) => mailListDocuments.has(document));
@@ -145,11 +245,13 @@ async function setEmailMailboxFolderState(
     // A write the cache queued runs before any it queues later. A disabled
     // or retired cache also reports its writes as queued, but sends them on
     // side by side: it is this client's host that must still be enabled.
-    const onEnqueued = onDispatched
-      ? () => {
-          if (host && !host.disabled) onDispatched();
-        }
-      : undefined;
+    const onEnqueued =
+      onDispatched || onPredictionQueued
+        ? () => {
+            onPredictionQueued?.();
+            if (onDispatched && host && !host.disabled) onDispatched();
+          }
+        : undefined;
     const result = await client
       .mutation(
         SetEmailThreadFolderStatesDocument,
@@ -161,6 +263,7 @@ async function setEmailMailboxFolderState(
                 uuid,
                 revalidations,
                 authorizationEpoch: restorePoint?.authorizationEpoch,
+                onEnqueued,
               })
             : { optimisticMutation: { uuid, revalidations, onEnqueued } }),
         }
@@ -204,9 +307,19 @@ async function setEmailMailboxFolderState(
       return { status: 'fulfilled', value: undefined };
     });
   } finally {
-    // A queued Trash settles through the cache host's mutation settlement.
+    // A queued write settles through the cache host's mutation settlement.
     if (!queued && hold) hold.settle(committed);
-    if (!queued) refusal?.stop();
+    if (!queued) {
+      refusal?.stop();
+      // Answered (or refused) without the queue: show the threads now.
+      releaseHeld?.();
+      // Nor does it read the lists after: read those a Trash left to it.
+      if (rereads?.took())
+        fireAndForget(
+          refreshActiveGraphqlSoupQueries({ unmaintainedOnly: true }),
+          'email.trash.reread'
+        );
+    }
   }
 }
 
@@ -247,6 +360,36 @@ function observeRestoreRefusal(
   return { refused, stop: () => finish([]) };
 }
 
+/** Runs `answered` once the restore is answered, however it ends, if the
+ * queue resets, or after a Trash hold's own time, so a restore waiting
+ * offline never keeps threads hidden for good. Listens before sending: a
+ * fast replay can settle before "queued" returns. */
+function onceAnswered(
+  host: CacheHost | undefined,
+  uuid: string,
+  answered: () => void
+): () => void {
+  let released = false;
+  let unsubscribeSettlement: (() => void) | undefined;
+  let unsubscribeGeneration: (() => void) | undefined;
+  const release = () => {
+    if (released) return;
+    released = true;
+    unsubscribeSettlement?.();
+    unsubscribeGeneration?.();
+    clearTimeout(cap);
+    answered();
+  };
+  const cap = setTimeout(release, EMAIL_TRASH_HOLD_MS);
+  unsubscribeSettlement = host?.onMutationSettled((settlement) => {
+    if (settlement.mutationUuid === uuid) release();
+  });
+  unsubscribeGeneration = host?.onCacheGenerationChanged((change) => {
+    if (change.queue === 'reset') release();
+  });
+  return release;
+}
+
 async function reportRestoreRefusal(
   refused: Promise<readonly string[]>,
   onRefused: () => void
@@ -254,10 +397,63 @@ async function reportRestoreRefusal(
   if ((await refused).length > 0) onRefused();
 }
 
+/** Each thread a mounted Mail list shows, as the list renders it, by id. */
+function shownRestoreFields(
+  threadIds: SetEmailThreadFolderStatesInput['threadIds']
+): ReadonlyMap<string, EmailTrashRestoreFieldsFragment> {
+  const shown = new Map<string, EmailTrashRestoreFieldsFragment>();
+  for (const id of threadIds.map(String)) {
+    const record = shownGraphqlSoupRecord(`GraphqlSoupEmailThread:${id}`);
+    if (record && carriesRestoreFields(record))
+      shown.set(id, restoreFieldsOf(record));
+  }
+  return shown;
+}
+
+function carriesRestoreFields(
+  record: object
+): record is EmailTrashRestoreFieldsFragment {
+  return (
+    '__typename' in record &&
+    record.__typename === 'GraphqlSoupEmailThread' &&
+    'id' in record &&
+    RESTORE_FIELDS.every((field) => Reflect.get(record, field) !== undefined)
+  );
+}
+
+function restoreFieldsOf(
+  thread: EmailTrashRestoreFieldsFragment
+): EmailTrashRestoreFieldsFragment {
+  // A list's preview selection has no `__typename`.
+  const preview = (
+    message: EmailTrashRestoreFieldsFragment['mailAllPreview']
+  ) =>
+    message && {
+      __typename: 'GraphqlMailPreviewMessage' as const,
+      id: message.id,
+    };
+  return {
+    __typename: thread.__typename,
+    id: thread.id,
+    cacheProjection: thread.cacheProjection,
+    inboxVisible: thread.inboxVisible,
+    isSignal: thread.isSignal,
+    latestInboundMessageTs: thread.latestInboundMessageTs,
+    latestNonSpamMessageTs: thread.latestNonSpamMessageTs,
+    latestOutboundMessageTs: thread.latestOutboundMessageTs,
+    mailAllPreview: preview(thread.mailAllPreview),
+    mailDraftPreview: preview(thread.mailDraftPreview),
+    mailSentPreview: preview(thread.mailSentPreview),
+  };
+}
+
+/** Keeps the threads a list shows as it shows them, and reads the others
+ * from the cache. */
 function keepTrashRestorePoint(
   host: CacheHost,
   restorePoint: EmailTrashRestorePoint,
-  threadIds: SetEmailThreadFolderStatesInput['threadIds']
+  threadIds: SetEmailThreadFolderStatesInput['threadIds'],
+  shown: ReadonlyMap<string, EmailTrashRestoreFieldsFragment>
 ): Promise<void> {
   const authority = crmSnapshotAuthorization();
   if (authority.paused) return Promise.resolve();
@@ -267,26 +463,33 @@ function keepTrashRestorePoint(
     return Promise.resolve();
   return Telemetry.span('email.trash.restore_point', async (span) => {
     span.setAttr('email.thread_count', threadIds.length);
-    let kept = 0;
+    for (const [id, thread] of shown) restorePoint.threads.set(id, thread);
+    span.setAttr('email.restore_point.from_list', shown.size);
+    const unshown = threadIds.map(String).filter((id) => !shown.has(id));
+    let fromCache = 0;
     try {
       // The Trash is not durable until it is queued, so it never waits long.
-      const records = await withinBudget(
-        readRecordsByKeys(
-          host,
-          TRASH_RESTORE_SELECTION,
-          threadIds.map((id) => `GraphqlSoupEmailThread:${id}`)
-        ),
-        RESTORE_POINT_BUDGET_MS
-      );
+      const records =
+        unshown.length === 0
+          ? { records: [] }
+          : await withinBudget(
+              readRecordsByKeys(
+                host,
+                TRASH_RESTORE_SELECTION,
+                unshown.map((id) => `GraphqlSoupEmailThread:${id}`)
+              ),
+              RESTORE_POINT_BUDGET_MS
+            );
       span.setAttr('email.restore_point.late', !records);
       for (const { record } of records?.records ?? [])
         restorePoint.threads.set(record.id, record);
-      kept = records?.records.length ?? 0;
+      fromCache = records?.records.length ?? 0;
     } catch (error: unknown) {
       // Without it Undo shows the threads again once the restore is answered.
       console.error('Reading the threads before a Trash failed', error);
     }
-    span.setAttr('email.restore_point.kept', kept);
+    span.setAttr('email.restore_point.from_cache', fromCache);
+    span.setAttr('email.restore_point.kept', shown.size + fromCache);
   });
 }
 

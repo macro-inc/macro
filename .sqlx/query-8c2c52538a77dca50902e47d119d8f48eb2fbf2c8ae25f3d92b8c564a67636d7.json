@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT ta.team_id, COALESCE(ta.created_by, t.owner_id) AS \"creator!\"\n            FROM team_agents ta\n            JOIN team t ON t.id = ta.team_id\n            WHERE ta.user_id = $1\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "team_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "creator!",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      null
+    ]
+  },
+  "hash": "8c2c52538a77dca50902e47d119d8f48eb2fbf2c8ae25f3d92b8c564a67636d7"
+}

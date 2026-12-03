@@ -322,9 +322,10 @@ impl<
                 .await
                 .map_err(CallError::Internal)?;
         }
+        let recording = self.owner_recording_settings(&meeting.user_id).await?;
         let allocated = self
             .repo
-            .get_or_create_meeting_call(&meeting.id, &candidate_id)
+            .get_or_create_meeting_call(&meeting.id, &candidate_id, recording)
             .await;
         if !matches!(&allocated, Ok((_, true))) && preparation.is_none() {
             self.rtc_client
@@ -345,7 +346,7 @@ impl<
                 channel_id: None,
                 created_by,
                 created_at: call.created_at,
-                recording_enabled: self.egress_s3_config.is_some(),
+                recording_enabled: self.records(recording),
             }));
             let mut metadata = CallNotificationMetadata::new(call.id, None);
             metadata.created_by = Some(call.created_by.clone());
@@ -355,16 +356,25 @@ impl<
             let rtc = self.rtc_client.clone();
             let repo = self.repo.clone();
             let config = self.egress_s3_config.clone();
-            let room_name = call.room_name.clone();
-            let call_id = call.id;
-            tokio::spawn(async move {
-                let transcription = async {
-                    rtc.dispatch_transcription_agent(&room_name).await
-                        .inspect_err(|error| tracing::error!(error=?error, "failed to dispatch meeting transcription agent")).ok();
-                };
-                let recording = start_meeting_recording(&repo, rtc.as_ref(), call_id, &room_name, config.as_ref());
-                tokio::join!(transcription, recording);
-            }.instrument(tracing::info_span!("start_meeting_media", call_id = %call_id)));
+            let started_call = call.clone();
+            let span = tracing::info_span!(
+                "start_meeting_media",
+                call_id = %call.id,
+                call.recording_enabled = tracing::field::Empty,
+            );
+            tokio::spawn(
+                async move {
+                    super::recording::start_recording_and_transcription(
+                        &repo,
+                        rtc.as_ref(),
+                        &started_call,
+                        config.as_ref(),
+                        recording,
+                    )
+                    .await;
+                }
+                .instrument(span),
+            );
         }
         Ok((call, created))
     }
@@ -406,6 +416,9 @@ impl<
             }
         }
         let (call, started) = self.prepare_meeting_call(&meeting).await?;
+        let recording = self
+            .recording_for_participant(&call, actor.as_ref())
+            .await?;
         if let Some((other_id, _)) = self
             .repo
             .find_active_call_for_user(actor.copied())
@@ -495,6 +508,9 @@ impl<
             server_url: self.server_url.clone(),
             participant_id: actor.to_string(),
             share_token: Some(token.into()),
+            recording_enabled: recording.recording_enabled,
+            consent_required: recording.consent_required,
+            can_stop_recording: recording.can_stop,
         })
     }
 
@@ -514,6 +530,10 @@ impl<
         }
         let (call, started) = self.prepare_meeting_call(&meeting).await?;
         let guest_id = GuestId::generate();
+        // Read before the guest is admitted, so a failed read admits no one.
+        let recording = self
+            .recording_for_participant(&call, &guest_id.to_string())
+            .await?;
         // Lock and persist before minting so a join racing archival fails here.
         self.repo.add_guest(&call.id, guest_id, &name).await?;
         let rtc_token = match self
@@ -541,6 +561,9 @@ impl<
             server_url: self.server_url.clone(),
             participant_id: guest_id.to_string(),
             share_token: Some(token.into()),
+            recording_enabled: recording.recording_enabled,
+            consent_required: recording.consent_required,
+            can_stop_recording: recording.can_stop,
         })
     }
 

@@ -146,6 +146,7 @@ export function EmailList(props: EmailListProps) {
     source,
     list,
     registerListActivationHandler,
+    registerListFocus,
     openThread,
     recordListOpen,
     requestThreadFocus,
@@ -392,6 +393,7 @@ export function EmailList(props: EmailListProps) {
     createSignal<(entityId: string) => Promise<void>>();
 
   const restoreListFocus = () => grid()?.focus();
+  registerListFocus(restoreListFocus);
   const actionState = toEntityActionListState({
     controller: list,
     getEntity: (row) => (row.kind === 'entity' ? row.entity : undefined),

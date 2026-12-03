@@ -137,6 +137,10 @@ There is no implicit fetch client or native-platform detection in this package.
   when the email is adapted; the white panel gets the sender's light rules.
   The backend sanitizer drops `<meta>`, so a `color-scheme` meta tag alone is
   not a signal.
+- Selected text on the white panel uses the system selection colors
+  (`Highlight` / `HighlightText`), not a host page's inherited `::selection`
+  tint, which follows the host theme and can vanish on the panel. Adapted
+  email keeps the host tint.
 - Color adaptation removes light background colors and light gradients that sit
   on no other background, and recolors text for the theme. It keeps colored
   backgrounds and background images, and leaves text on any remaining

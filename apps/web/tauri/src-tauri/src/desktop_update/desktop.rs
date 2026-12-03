@@ -1,5 +1,6 @@
 use super::report::{
-    BundleLocation, Failure, FailureKind, Outcome, PendingInstall, Report, Reports, Trigger,
+    BundleLocation, CheckTrigger, Failure, FailureKind, Outcome, PendingInstall, Report, Reports,
+    Trigger,
 };
 use super::state::{Snapshot, State, Status};
 use download::Store;
@@ -20,6 +21,12 @@ const CHECK_INTERVAL: Duration = Duration::from_secs(6 * 60 * 60);
 const RETRY_INTERVAL: Duration = Duration::from_secs(60);
 const MAX_RETRY_INTERVAL: Duration = Duration::from_secs(60 * 60);
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
+/// How often a wait for the next check reads the wall clock. Tokio's timers
+/// run on a monotonic clock that stops while the computer sleeps, so a single
+/// six-hour timer on a laptop that sleeps every night could wait for days.
+const WALL_CLOCK_TICK: Duration = Duration::from_secs(60);
+/// Wall time a tick takes beyond its monotonic time that means the computer slept.
+const SLEEP_THRESHOLD: Duration = Duration::from_secs(30);
 const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(15 * 60);
 
 mod download;
@@ -50,6 +57,10 @@ struct Coordinator {
     reports: Mutex<Reports>,
     current_version: String,
     bundle_location: Option<BundleLocation>,
+    /// When the last check started, by the wall clock; none before the first.
+    last_check_at: Mutex<Option<SystemTime>>,
+    /// What asked for the check `check` was notified about.
+    requested: Mutex<Option<CheckTrigger>>,
 }
 
 impl Coordinator {
@@ -61,7 +72,48 @@ impl Coordinator {
             reports: Mutex::new(Reports::default()),
             current_version,
             bundle_location: BundleLocation::current(),
+            last_check_at: Mutex::new(None),
+            requested: Mutex::new(None),
         }
+    }
+
+    /// Asks the update loop to check now. The first request until the loop
+    /// takes it names the check.
+    fn request(&self, trigger: CheckTrigger) {
+        self.requested
+            .lock()
+            .expect("native update request poisoned")
+            .get_or_insert(trigger);
+        self.check.notify_one();
+    }
+
+    fn take_request(&self) -> Option<CheckTrigger> {
+        self.requested
+            .lock()
+            .expect("native update request poisoned")
+            .take()
+    }
+
+    fn record_check(&self, at: SystemTime) {
+        *self
+            .last_check_at
+            .lock()
+            .expect("native update check time poisoned") = Some(at);
+    }
+
+    /// Whether bringing the window to the front should check: the last check
+    /// started a check interval ago or more, by the wall clock. A last check
+    /// in the future means the clock was set back, so it counts as due.
+    /// Nothing is due before the launch check, or when updates are disabled.
+    fn focus_check_due(&self, now: SystemTime) -> bool {
+        self.last_check_at
+            .lock()
+            .expect("native update check time poisoned")
+            .is_some_and(|last| {
+                now.duration_since(last)
+                    .is_ok_and(|elapsed| elapsed >= CHECK_INTERVAL)
+                    || last > now
+            })
     }
 
     /// Takes the record of the install the previous launch started. A failed
@@ -111,15 +163,17 @@ impl CheckError {
     }
 }
 
-/// When and how long a check ran, for its reports.
+/// What started a check, and when and how long it ran, for its reports.
 struct Timing {
+    trigger: CheckTrigger,
     started_at_ms: u64,
     started: Instant,
 }
 
 impl Timing {
-    fn start() -> Self {
+    fn start(trigger: CheckTrigger) -> Self {
         Self {
+            trigger,
             started_at_ms: now_ms(),
             started: Instant::now(),
         }
@@ -232,24 +286,26 @@ pub fn setup<R: Runtime>(
         if serde_json::from_str::<serde_json::Value>(event.payload())
             .is_ok_and(|event| event["status"] == "NativeUpdateRequired")
         {
-            notify.check.notify_one();
+            notify.request(CheckTrigger::BundleRequired);
         }
     });
     let handle = app.handle().clone();
     tauri::async_runtime::spawn(async move {
         let mut retry = RETRY_INTERVAL;
         let mut failures = 0u32;
+        let mut trigger = CheckTrigger::Launch;
         loop {
-            let timing = Timing::start();
+            let timing = Timing::start(trigger);
+            coordinator.record_check(SystemTime::now());
             let result = check(&handle, &coordinator, &store, &timing).await;
-            let delay = match result {
+            let (delay, on_due) = match result {
                 Ok(checked) => {
                     retry = RETRY_INTERVAL;
                     // A refused check proves nothing about the feed.
                     if checked {
                         failures = 0;
                     }
-                    CHECK_INTERVAL
+                    (CHECK_INTERVAL, CheckTrigger::Timer)
                 }
                 Err(error) => {
                     tracing::warn!(error=?error, "native update check failed");
@@ -258,18 +314,73 @@ pub fn setup<R: Runtime>(
                     fail(&handle, &coordinator);
                     let delay = retry;
                     retry = (retry * 2).min(MAX_RETRY_INTERVAL);
-                    delay
+                    (delay, CheckTrigger::Retry)
                 }
             };
+            let finished = SystemTime::now();
+            let due = finished.checked_add(delay).unwrap_or(finished);
             // Compatibility events cannot turn an unavailable feed into a tight loop.
             tokio::time::sleep(RETRY_INTERVAL).await;
-            tokio::select! {
-                _ = tokio::time::sleep(delay.saturating_sub(RETRY_INTERVAL)) => {}
-                _ = coordinator.check.notified() => {}
-            }
+            trigger = wait_for_check(&coordinator, due, on_due, SystemTime::now).await;
         }
     });
     Ok(())
+}
+
+/// Waits until the wall clock reaches `due`, or until something requests a
+/// check, and says what started the next check: the request, or `on_due`
+/// (`Wake` for a timer that came due while the computer slept). The wall
+/// clock is read at least once a tick, so time asleep counts, and a check
+/// that came due during sleep runs within a tick of waking.
+async fn wait_for_check(
+    coordinator: &Coordinator,
+    due: SystemTime,
+    on_due: CheckTrigger,
+    wall_clock: impl Fn() -> SystemTime,
+) -> CheckTrigger {
+    loop {
+        let before = wall_clock();
+        let remaining = due.duration_since(before).unwrap_or_default();
+        let tick_started = tokio::time::Instant::now();
+        // A request waiting from before the wait (one that came during the
+        // check) names the next check even when it is already due, so it
+        // never starts a second check after it. A wake with no request left
+        // (a request that came while the last one was being taken leaves a
+        // spare wake behind) keeps waiting.
+        let woken = tokio::select! {
+            biased;
+            () = coordinator.check.notified() => true,
+            () = tokio::time::sleep(remaining.min(WALL_CLOCK_TICK)) => false,
+        };
+        if woken {
+            if let Some(trigger) = coordinator.take_request() {
+                return trigger;
+            }
+            continue;
+        }
+        let now = wall_clock();
+        if now < due {
+            continue;
+        }
+        let wall_elapsed = now.duration_since(before).unwrap_or_default();
+        let slept = wall_elapsed > tick_started.elapsed() + SLEEP_THRESHOLD;
+        return match on_due {
+            CheckTrigger::Timer if slept => CheckTrigger::Wake,
+            trigger => trigger,
+        };
+    }
+}
+
+/// Checks for an update when the app's window comes to the front six hours or
+/// more after the last check, by the wall clock. The update loop's own timer
+/// does the same in the background; this answers as soon as the person is back.
+pub fn on_focus<R: Runtime>(app: &AppHandle<R>) {
+    let Some(coordinator) = app.try_state::<Arc<Coordinator>>() else {
+        return;
+    };
+    if coordinator.focus_check_due(SystemTime::now()) {
+        coordinator.request(CheckTrigger::Focus);
+    }
 }
 
 pub fn status<R: Runtime>(app: &AppHandle<R>) -> Snapshot {
@@ -342,6 +453,7 @@ fn report<R: Runtime>(
             duration_ms: timing.elapsed_ms(),
             current_version: coordinator.current_version.clone(),
             bundle_location: coordinator.bundle_location,
+            check_trigger: Some(timing.trigger),
             outcome,
         },
     );

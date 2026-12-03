@@ -9,7 +9,12 @@ const API_KEY: &str = "dse_test";
 
 async fn adapter() -> (MockServer, DeadSimple) {
     let server = MockServer::start().await;
-    let adapter = DeadSimple::new(&server.uri(), ApiKey::new(API_KEY.to_owned())).unwrap();
+    let adapter = DeadSimple::new(
+        &server.uri(),
+        ApiKey::new(API_KEY.to_owned()),
+        MailboxOwner::of(macro_service_urls::macro_env::Environment::Develop),
+    )
+    .unwrap();
     (server, adapter)
 }
 
@@ -39,7 +44,7 @@ async fn creates_an_inbox_with_the_key_and_idempotency_key() {
             Uuid::from_u128(7).to_string().as_str(),
         ))
         .and(body_json(
-            json!({"local_part": "nova", "display_name": "Nova"}),
+            json!({"local_part": "nova", "display_name": "Nova", "tags": ["macro-env:dev"]}),
         ))
         .respond_with(ResponseTemplate::new(201).set_body_json(json!({
             "data": {"inbox_id": inbox_id().0, "email": "nova@example.net", "status": "active"}

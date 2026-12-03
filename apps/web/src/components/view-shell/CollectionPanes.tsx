@@ -1,5 +1,9 @@
 import { FloatRegionScope } from '@components/app/mobile/float-regions/FloatRegionScope';
 import { useSplitPanel } from '@components/app/split-layout/layoutUtils';
+import {
+  type ListReturn,
+  useListReturn,
+} from '@components/app/split-layout/list-return';
 import { createMobileSwipeBackGesture } from '@components/app/split-layout/mobile/createMobileSwipeBackGesture';
 import { Resize } from '@core/component/Resize';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
@@ -37,6 +41,11 @@ export function CollectionPanes(props: {
   empty?: JSX.Element;
   onListWidthChangeEnd?: (width: number) => void;
   onBack?: () => void | Promise<void>;
+  /**
+   * The view's way from its detail back to its list, which the rail's second
+   * press takes while the detail hides the list. Defaults to `onBack`.
+   */
+  returnToList?: ListReturn;
   children: JSX.Element;
 }) {
   const ws = useViewShellInternal();
@@ -67,6 +76,11 @@ export function CollectionPanes(props: {
   const returnToList = () => {
     if (stacked() && panel?.isPanelActive() !== false) return props.onBack;
   };
+  useListReturn(() =>
+    props.hasDetail && !listVisible()
+      ? (props.returnToList ?? props.onBack)
+      : undefined
+  );
   const swipe = createMobileSwipeBackGesture({
     canGoBack: () => !!returnToList() && !ws.aside.isOverlay(),
     width: () => ws.width() ?? 0,

@@ -70,6 +70,7 @@ export function DriveWorkspace(props: { tour?: JSX.Element }) {
             </ViewShell.Aside>
             <CollectionPanes
               hasDetail={!!navigation.active() || !!navigation.activeCallId()}
+              returnToList={() => navigation.clear()}
               list={
                 <MobileListLayout
                   header={

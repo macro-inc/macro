@@ -7,6 +7,7 @@ import {
 import { FloatRegionScope } from '@components/app/mobile/float-regions/FloatRegionScope';
 import { SplitHeaderContextMenu } from '@components/app/split-layout/components/SplitHeaderContextMenu';
 import { SplitPanelContext } from '@components/app/split-layout/context';
+import { useListReturn } from '@components/app/split-layout/list-return';
 import { Resize } from '@core/component/Resize';
 import { registerHotkey } from '@core/hotkey/hotkeys';
 import { TOKENS } from '@core/hotkey/tokens';
@@ -58,6 +59,7 @@ import {
   ViewShellContext,
   type ViewShellInternal,
   ViewShellPaneContext,
+  ViewShellReturnToListContext,
 } from './view-shell-context';
 
 export {
@@ -501,6 +503,7 @@ function Root(props: ViewShellRootProps) {
         )
       );
     },
+    hasAsideList: () => !!local.asideList && local.aside !== false,
     narrowList,
     leftPane: {
       kind: leftPaneKind,
@@ -564,6 +567,11 @@ function Root(props: ViewShellRootProps) {
       },
     },
   };
+
+  // An item that has taken a narrow list's place goes back as Back does.
+  useListReturn(() =>
+    narrowList() === 'main' ? local.asideList?.onBack : undefined
+  );
 
   if (panel) {
     registerHotkey({
@@ -834,6 +842,12 @@ function Main(props: ViewShellMainProps) {
     'onWidthChangeEnd',
   ]);
   const ws = useViewShellInternal();
+  const enclosingReturnToList = useContext(ViewShellReturnToListContext);
+  // While Main has taken the list's place, a view nested in it (the Calendar
+  // a notification opens) offers Back to the list in place of its own
+  // navigation, as a collection detail does.
+  const returnToList = () =>
+    ws.narrowList() === 'main' ? ws.returnToList : enclosingReturnToList?.();
   const [frame, setFrame] = createSignal<HTMLElement>();
   const topBarInset = createTouchTopBarInset();
   // Main keeps the panel's inset (lists reserve their own) unless a
@@ -909,7 +923,9 @@ function Main(props: ViewShellMainProps) {
               inert={ws.narrowList() === 'list'}
               aria-hidden={ws.narrowList() === 'list'}
             >
-              {local.children}
+              <ViewShellReturnToListContext.Provider value={returnToList}>
+                {local.children}
+              </ViewShellReturnToListContext.Provider>
               <TouchTopBarFade height={topBarInset.height()} />
             </main>
           </TouchTopBarInsetProvider>
