@@ -82,6 +82,9 @@ read it before changing behaviour.
   `image_upgrade::new_computer_shapes` (`HostImages::golden`/`build_golden`;
   the Docker fleet's are always ready); a host counts staged only once
   they are ready, and a failed build fails the upgrade.
+  `src/domain/operator/goldens.rs` (`ensure_goldens`, the harness's goldens
+  pass) keeps the goldens of the images `with_golden_images` names ready on
+  those hosts, building any absent or failed one.
 
 - `src/domain/runtime_update.rs` and `src/domain/operator/runtime_update.rs`:
   the dev-only single-teammate runtime update, queued by the

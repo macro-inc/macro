@@ -996,3 +996,76 @@ async fn an_upgrade_whose_computers_are_gone_still_prepares_every_admitting_host
     assert_eq!(operator.fleet.home.logged("stage"), 0);
     assert_eq!(upgrade_state(&operator), (UpgradeState::Done, true));
 }
+
+#[tokio::test]
+async fn the_goldens_pass_builds_what_an_admitting_host_lacks_and_leaves_ready_ones_alone() {
+    let operator = upgrade_operator(vec![]).await.with_golden_images(vec![
+        GuestImage::try_new("macro-box/2026-12-01a").unwrap(),
+        GuestImage::try_new("macro-box-agent/2026-12-01a").unwrap(),
+        GuestImage::try_new("macro-box/2026-12-01a").unwrap(),
+    ]);
+    operator.repo.other_admitting.lock().unwrap().push(MICROVM);
+    // The agent image's golden is ready; the other is absent, then building
+    // once asked.
+    *operator.fleet.microvm.goldens.lock().unwrap() = vec![
+        GoldenState::Ready,
+        GoldenState::Absent,
+        GoldenState::Building,
+    ];
+
+    let pass = operator.ensure_goldens().await.unwrap();
+
+    assert_eq!(
+        pass,
+        crate::domain::operator::GoldensPass {
+            hosts: 1,
+            ready: 1,
+            started: 1,
+            ..Default::default()
+        }
+    );
+    assert_eq!(
+        *operator.fleet.microvm.calls.lock().unwrap(),
+        vec![
+            "golden macro-box-agent/2026-12-01a".to_owned(),
+            "golden macro-box/2026-12-01a".to_owned(),
+            "build golden macro-box/2026-12-01a".to_owned(),
+        ]
+    );
+    // The home host is a local Docker host: no goldens.
+    assert!(operator.fleet.home.calls.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn the_goldens_pass_retries_a_failed_build_and_counts_an_image_the_host_lacks() {
+    let operator = upgrade_operator(vec![]).await.with_golden_images(vec![
+        GuestImage::try_new("macro-box/2026-12-01a").unwrap(),
+        GuestImage::try_new("macro-box-agent/2026-12-01a").unwrap(),
+    ]);
+    operator.repo.other_admitting.lock().unwrap().push(MICROVM);
+    operator
+        .fleet
+        .microvm
+        .missing_images
+        .lock()
+        .unwrap()
+        .push("macro-box-agent/2026-12-01a".to_owned());
+    *operator.fleet.microvm.goldens.lock().unwrap() = vec![
+        GoldenState::Absent,
+        GoldenState::Failed("the guest never settled".to_owned()),
+        GoldenState::Building,
+    ];
+
+    let pass = operator.ensure_goldens().await.unwrap();
+
+    assert_eq!(
+        pass,
+        crate::domain::operator::GoldensPass {
+            hosts: 1,
+            started: 1,
+            retried: 1,
+            image_missing: 1,
+            ..Default::default()
+        }
+    );
+}

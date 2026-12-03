@@ -323,6 +323,10 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   The Deepgram catalog (Aura-2 only) is cached for a day, and each voice's
   fixed-line WAV sample per process, billed to the admin's team when it is
   synthesized.
+- The operator's goldens pass (every 60 s, every environment,
+  `computer.goldens.ensure`) builds, on every admitting Firecracker host, the
+  goldens of `COMPUTERS_IMAGE` and `COMPUTERS_AGENT_IMAGE` that are not
+  ready (`hosted_runtimes` `operator::goldens`), so no create waits on one.
 - `src/computers/moves.rs`: `POST /internal/computers/{id}/move` `{"toHost"}`
   and `GET /internal/computers/{id}/moves` (internal API key only): start and
   watch moving a computer to another host; the operator's move pass (every

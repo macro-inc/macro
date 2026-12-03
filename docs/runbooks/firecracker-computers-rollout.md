@@ -131,6 +131,14 @@ not shared across `zfs send`.
   to the host's CPU model, kernel and Firecracker version. Every build re-runs
   the secret scan and the golden checks. A warm-Chromium golden is refused on a
   non-Intel host, where Chromium starts after restore.
+- **Goldens stay warm**: the harness's goldens pass (every 60 s, every
+  environment, span `computer.goldens.ensure`) builds, on every admitting
+  Firecracker host, any golden of `COMPUTERS_IMAGE` and
+  `COMPUTERS_AGENT_IMAGE` in new computers' shape that is not ready or
+  building, and builds a failed one again. It covers switching those keys to
+  an image no rollout prepared, a host added later, and a golden a host lost;
+  it cannot stage files, so a host lacking the image is logged
+  (`image_missing`) until an image upgrade stages it there.
 - **Who moves**: new purchases always restore the newest golden.
   An existing computer keeps its image until an operator's rolling upgrade
   moves it: the **Firecracker image rollout** workflow (dev only for now;
