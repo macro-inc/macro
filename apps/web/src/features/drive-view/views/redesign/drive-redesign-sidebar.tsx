@@ -43,6 +43,7 @@ import { buildFolderTree, filterFolderTree } from '../../core/folder-tree';
 import type { DriveTab } from '../../core/types';
 import { DriveLocationMenu } from '../../drive-location-menu';
 import { DriveRedesignCreateMenu } from '../../drive-redesign-create-menu';
+import { createDriveFolderSearch } from '../../primitives/drive-folder-search';
 import { folderToProjectEntity } from '../shared/use-drive-display-items';
 
 function DriveSidebarFavorite(props: {
@@ -142,8 +143,7 @@ export function DriveRedesignSidebarContent(props: {
   });
   const rootDropTarget = createDropTarget?.(() => null);
 
-  const [folderSearch, setFolderSearch] = createSignal('');
-  const [searchingFolders, setSearchingFolders] = createSignal(false);
+  const folderSearch = createDriveFolderSearch();
 
   const foldersById = createMemo(() => {
     const map = new Map<string, DriveFolderMetadata>();
@@ -160,10 +160,10 @@ export function DriveRedesignSidebarContent(props: {
   );
 
   const ownedTree = createMemo(() =>
-    filterFolderTree(buildFolderTree(split().owned), folderSearch())
+    filterFolderTree(buildFolderTree(split().owned), folderSearch.query())
   );
   const sharedTree = createMemo(() =>
-    filterFolderTree(buildFolderTree(split().shared), folderSearch())
+    filterFolderTree(buildFolderTree(split().shared), folderSearch.query())
   );
 
   const [sharedFoldersOpen, setSharedFoldersOpen] = createSignal(true);
@@ -328,22 +328,20 @@ export function DriveRedesignSidebarContent(props: {
           <CollapsibleSection.Action
             aria-label={t('drive.searchDrivePlaceholder')}
             onClick={() => {
-              const open = !searchingFolders();
-              setSearchingFolders(open);
-              setFolderSearch('');
-              if (open) state.setRootOpen(true);
+              folderSearch.toggle();
+              if (folderSearch.isOpen()) state.setRootOpen(true);
             }}
           >
             <SearchIcon class="size-3.5" />
           </CollapsibleSection.Action>
         </CollapsibleSection.Header>
         <CollapsibleSection.Content>
-          <Show when={searchingFolders()}>
+          <Show when={folderSearch.isOpen()}>
             <SearchBar
               label={t('drive.folders')}
               placeholder={t('drive.folders')}
-              value={folderSearch()}
-              onValueChange={setFolderSearch}
+              value={folderSearch.query()}
+              onValueChange={folderSearch.setQuery}
               class="mb-2"
             />
           </Show>
@@ -393,7 +391,7 @@ export function DriveRedesignSidebarContent(props: {
                   subfolderCounts={subfolderCounts()}
                   selectedId={selectedFolder()}
                   expandedIds={state.value().expandedFolderIds}
-                  searching={Boolean(folderSearch().trim())}
+                  searching={Boolean(folderSearch.query().trim())}
                   userId={actions.userId()}
                   splitId={panel?.handle.id}
                   locationMenu={DriveLocationMenu}
@@ -422,7 +420,7 @@ export function DriveRedesignSidebarContent(props: {
                   }
                 >
                   <p class="px-3 py-1.5 text-xs text-ink-subtle">
-                    {folderSearch().trim()
+                    {folderSearch.query().trim()
                       ? t('drive.emptySearchTitle')
                       : t('drive.emptyFolderTitle')}
                   </p>
@@ -454,7 +452,7 @@ export function DriveRedesignSidebarContent(props: {
                 subfolderCounts={subfolderCounts()}
                 selectedId={selectedFolder()}
                 expandedIds={state.value().expandedFolderIds}
-                searching={Boolean(folderSearch().trim())}
+                searching={Boolean(folderSearch.query().trim())}
                 sharedSection
                 userId={actions.userId()}
                 splitId={panel?.handle.id}
