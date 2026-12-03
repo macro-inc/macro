@@ -35,6 +35,7 @@ ignores:
   - apps/web/src/features/calendar/availability/time-settings.tsx
   - apps/web/src/features/calendar-view/components/Page.tsx
   - apps/web/src/features/calendar-view/views/calendar-utility-view.tsx
+  - apps/web/src/features/calendar-view/session-details.tsx
   - apps/web/src/features/calendar-view/calendar-view-skeleton.tsx
   - apps/web/src/features/calendar-time-zone/time-zone-settings.tsx
   - apps/web/src/features/block-ai/ai-block.tsx

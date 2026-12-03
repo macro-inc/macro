@@ -270,4 +270,11 @@ export default {
   // The flag on a task's chip on its due day.
   taskDue: 'Due',
   taskOverdue: 'Overdue',
+  // A Tasks list row's mark: the task has time planned on the calendar.
+  taskPlanned: 'Planned',
+  // Takes a planned block off the calendar.
+  removeSession: 'Remove',
+  // Logs a missed block's planned length in one press, as `Log 1h`.
+  logSession: 'Log {{length}}',
+  sessionSaveFailed: 'Couldn’t change your planned time',
 };

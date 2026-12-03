@@ -20,6 +20,7 @@ import {
 } from '@app/features/calendar/hooks/use-calendar-occurrence-data';
 import { useCalendarTaskFlags } from '@app/features/calendar/hooks/use-calendar-task-flags';
 import { useCalendarTimeGridHoverIndicator } from '@app/features/calendar/hooks/use-calendar-time-grid-hover-indicator';
+import { useCalendarSessionsFlag } from '@app/features/calendar/hooks/use-calendar-ui-flag';
 import {
   teamOooSourceOwnerId,
   useTeamOooEvents,
@@ -46,6 +47,7 @@ import {
 } from '@app/features/calendar/utils/time-grid-scroller';
 import { mergeCalendarOverlays } from '@app/features/calendar-team/core/merge';
 import { useOpenEventComposer } from '@app/features/calendar-view/components/use-open-event-composer';
+import { TimeTrackingProvider } from '@app/features/time-tracking/time-tracking-provider';
 import { beginInteraction } from '@app/observability/flow';
 import { toast } from '@core/component/Toast/Toast';
 import { ScrollIndicators } from '@core/component/VerticalScrollIndicators';
@@ -81,6 +83,10 @@ import {
   calendarFocusTargetId,
   useCalendarFocus,
 } from '../calendar-focus-target';
+import {
+  CalendarSessions,
+  type CalendarSessionsHandle,
+} from '../views/calendar-sessions';
 import { PhoneMonthBars } from '../views/mobile/month-bars';
 import { CalendarLoadingSkeleton } from './CalendarLoadingSkeleton';
 
@@ -337,6 +343,8 @@ export function Page(props: {
     surface: () => (isPhoneMonth() ? 'month' : 'grid'),
     isActive,
   });
+  const sessionsEnabled = useCalendarSessionsFlag();
+  const [sessions, setSessions] = createSignal<CalendarSessionsHandle>();
   const visibleEvents = createMemo(() =>
     mergeCalendarOverlays(data.visibleEvents(), teamOoo.events())
   );
@@ -499,6 +507,9 @@ export function Page(props: {
       return dayDraft();
     },
     taskDues: taskFlags.grid,
+    get taskSessions() {
+      return sessions()?.binding;
+    },
     get settings() {
       return {
         initialView: pager.periodView(),
@@ -529,6 +540,7 @@ export function Page(props: {
           requestDayDraftClose?.();
           return;
         }
+        sessions()?.closeDetails();
         calendarView.selectEvent(event, element);
       },
       onSelectedEventMount: (event: CalendarEvent, element: HTMLElement) => {
@@ -586,6 +598,23 @@ export function Page(props: {
             return null;
           }}
         </CalendarPageRenderer>
+      </Show>
+      <Show when={sessionsEnabled() && !isPhoneMonth()}>
+        <TimeTrackingProvider>
+          <CalendarSessions
+            range={() => {
+              const current = range();
+              return {
+                start: parseISO(current.startDate),
+                end: parseISO(current.endDate),
+              };
+            }}
+            isActive={isActive}
+            surface="grid"
+            timeFormat={() => calendarView.displaySettings.timeFormat}
+            onHandle={setSessions}
+          />
+        </TimeTrackingProvider>
       </Show>
       <CalendarPageHost
         id={props.id}
