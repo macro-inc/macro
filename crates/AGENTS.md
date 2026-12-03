@@ -36,50 +36,21 @@ by `cargo x deps`; see [Rust development](../docs/development/rust.md#crate-laye
 | [`types/`](types/AGENTS.md) | types | Leaf value types shared across the backend and the web client: ids (`macro_user_id`, `bot_id`, `harness_id`), tokens, entity kinds, owners and error responses, and the `shared_types`/`<area>_types` wire models. |
 | [`whatsapp/`](whatsapp/AGENTS.md) | domain | WhatsApp linked devices: the `whatsmeow` protocol port with its protobufs and Signal session code, the linked-device domain, its Postgres store, and a fake server plus end-to-end tests. |
 
-## Not grouped
+## Crate layout
 
-These stay at the top level:
+`crates/workspace_hack` holds Hakari's generated `workspace-hack` package.
+Other workspace packages live at `crates/<group>/<name>` or in a hexagonal
+family's `core/`, `inbound/`, `outbound/` or `cli/` directory. Depend directly
+on each layer package you use. A family root holds its guides and shared
+assets. Put operational binaries at `cli/` and export schemas in the owning
+layer.
 
-- `workspace-hack`: hakari's generated crate; CI and hakari expect this path.
-
-## Layout rule
-
-`checks/crate_layout.py` and `checks/crate_hex_split.py` (run by `just check`
-and CI) enforce the layout: every package is at `crates/<group>/<name>` or
-`crates/<group>/<name>/{core,inbound,outbound}`, and every family is split into
-`core/`, `inbound/` and `outbound/` behind a re-export-only facade, with
-dependencies pointing inward. A family that is not split, or lacks a side, gets
-an entry in `EXCLUSIONS` in `crate_hex_split.py` with a reason from its
-`REASONS`; there is no "later".
-
-## Layout rule
-
-[`crate_layout.py`](../checks/checks/python/crate_layout.py) enforces
-`crates/<group>/<name>` and `crates/<group>/<name>/{core,inbound,outbound}`
-for workspace members. [`crate_hex_split.py`](../checks/checks/python/crate_hex_split.py)
-checks the split, inward dependencies, and re-export facades. Record unsplit
-families and absent sides in its `EXCLUSIONS` using a reason from `REASONS`.
+[`crate_layout.py`](../checks/checks/python/crate_layout.py) checks Cargo
+placement and tracked directory names.
+[`crate_hex_split.py`](../checks/checks/python/crate_hex_split.py) checks
+the split, dependency direction and feature use. Record unsplit packages and
+absent adapter sides in `EXCLUSIONS` with a reason from `REASONS`.
 Run both with `just checks`.
-
-## Layout rule
-
-`checks/crate_layout.py` and `checks/crate_hex_split.py` (run by `just check`
-and CI) enforce the layout: every package is at `crates/<group>/<name>` or
-`crates/<group>/<name>/{core,inbound,outbound}`, and every family is split into
-`core/`, `inbound/` and `outbound/` behind a re-export-only facade, with
-dependencies pointing inward. A family that is not split, or lacks a side, gets
-an entry in `EXCLUSIONS` in `crate_hex_split.py` with a reason from its
-`REASONS`; there is no "later".
-
-## Layout rule
-
-`checks/crate_layout.py` and `checks/crate_hex_split.py` (run by `just check`
-and CI) enforce the layout: every package is at `crates/<group>/<name>` or
-`crates/<group>/<name>/{core,inbound,outbound}`, and every family is split into
-`core/`, `inbound/` and `outbound/` behind a re-export-only facade, with
-dependencies pointing inward. A family that is not split, or lacks a side, gets
-an entry in `EXCLUSIONS` in `crate_hex_split.py` with a reason from its
-`REASONS`; there is no "later".
 
 ## Recipes
 

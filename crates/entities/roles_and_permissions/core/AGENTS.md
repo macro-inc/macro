@@ -7,12 +7,12 @@ Part of `roles_and_permissions` (see [the family's AGENTS.md](../AGENTS.md)): th
 ## Boundaries
 
 - Depends on: nothing in the family.
-- Used by: the facade and the other layers of the family; crates that need only the models and ports.
+- Used by: the other layers of the family and callers that need its models or ports.
 
 ## Scope
 
 - Owns role and permission models plus subscription role policy.
-- `model` is always available; feature `ports` exposes `port` and `service`.
+- `model`, `port` and `service` are available from the core package.
 
 ## Checks
 

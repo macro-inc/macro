@@ -7,7 +7,7 @@ Part of `messages` (see [the family's AGENTS.md](../AGENTS.md)): the inbound ada
 ## Boundaries
 
 - Depends on: `messages_core`.
-- Used by: the `messages` facade and composition roots.
+- Used by: composition roots.
 
 ## Checks
 

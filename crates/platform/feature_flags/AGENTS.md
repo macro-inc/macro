@@ -44,7 +44,7 @@ for authenticated Macro users or explicit global service contexts; one load retu
 
 ## Checks
 
-- `cargo test -p feature_flags`.
+- `cargo test -p feature_flags_core -p feature_flags_outbound`.
 
 ## Related
 

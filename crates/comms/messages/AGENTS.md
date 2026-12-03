@@ -11,10 +11,10 @@ they need.
 
 - `core/src/models.rs`: shared message/thread models.
 - `core/src/service.rs` + `core/src/ports.rs`: use-case orchestration and
-  the repository/delivery ports (feature `ports`).
+  the repository/delivery ports.
 - `core/src/api.rs`: `MessageServiceApi`, the boundary HTTP/agents/channel
   adapters call through.
-- `inbound/src/axum_router.rs`: the HTTP surface (feature `inbound`).
+- `inbound/src/axum_router.rs`: the HTTP surface.
 - `inbound/src/toolset.rs`: the AI tools for any entity's Discussion
   (`ReadDiscussion`, `Comment`, `EditComment`, `DeleteComment`,
   `ResolveComment`; feature `ai_tools`), addressed by parent kind and id or by
@@ -26,9 +26,9 @@ they need.
 - `core/src/service/guest_chat.rs` + `inbound/src/guest_chat.rs`: live guest
   call discussions; the call domain verifies RTC credentials and membership.
 - `outbound/src/pg_message_repo.rs` + `pg_discussion_context.rs`: Postgres
-  adapters (feature `outbound`).
+  adapters.
 - `outbound/src/connection_gateway.rs`, `notification_sender.rs`, `broker.rs`:
-  realtime/notification delivery adapters (features `outbound`/`broker`).
+  realtime/notification delivery adapters (feature `broker`).
 - `src/outbound/static_media_sizes.rs`: `StaticFileMediaSizes`, the
   `StaticMediaSizes` port over the static file client (feature
   `static_media`); it reads an image's first bytes and a video's movie box by
@@ -45,11 +45,7 @@ they need.
 
 - Core uses `activity_core` timeline types, `entity_access_core` receipt/service contracts and
   `macro_event_broker_core` envelopes; transport and database implementations
-  stay in the adapters. The facade preserves the original optional
-  `entity_access` activation for existing ports/inbound callers. That facade
-  edge is optional; Activity activation remains on the facade for compatibility.
-  Selected inbound and outbound adapters require the
-  entity-access ports unconditionally.
+  stay in the adapters.
 - `messages_core::events::{MessageTopicEvent, MessageMacroEvent}` (feature
   `broker`) holds the same wire envelopes re-exported at the legacy outbound
   broker path. Event metadata, keys, serialization and publication order stay
@@ -75,7 +71,7 @@ they need.
 - Test `messages_core` and `messages_inbound` individually.
 - Test `messages_outbound` against explicitly selected owned Postgres; retain
   the original SQLx migrator and fixture inputs.
-- `cargo test -p messages --all-features` checks the facade.
+- `cargo test -p messages_core -p messages_inbound -p messages_outbound --all-features` tests all three layers.
 
 A finalized bot reply (`NotifyAsPostedMessage` edit by the bot itself) carries
 `completed_reply` on its patch event so agent triggers evaluate it like a new

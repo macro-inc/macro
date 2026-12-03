@@ -50,9 +50,9 @@ notifications as it arrives.
 
 ## Checks
 
-- `cargo test -p cursor_cloud_agents` (`SQLX_OFFLINE` unset; default features
+- `cargo test -p cursor_cloud_agents_core -p cursor_cloud_agents_inbound -p cursor_cloud_agents_outbound -p cursor_cloud_agents_cli` (`SQLX_OFFLINE` unset; default features
   include `postgres`).
-- `cargo test -p cursor_cloud_agents --no-default-features` for the in-memory
+- `cargo test -p cursor_cloud_agents_core -p cursor_cloud_agents_inbound -p cursor_cloud_agents_outbound -p cursor_cloud_agents_cli --no-default-features` for the in-memory
   path only.
 
 ## Gotchas

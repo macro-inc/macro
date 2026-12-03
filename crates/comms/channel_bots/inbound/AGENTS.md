@@ -7,7 +7,7 @@ Part of `channel_bots` (see [the family's AGENTS.md](../AGENTS.md)): the inbound
 ## Boundaries
 
 - Depends on: `channel_bots_core`.
-- Used by: the `channel_bots` facade and composition roots.
+- Used by: composition roots.
 
 ## Checks
 

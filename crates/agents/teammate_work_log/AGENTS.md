@@ -30,7 +30,7 @@ other is refused), a sign-in's vault item.
 
 ## Checks
 
-- `cargo test -p teammate_work_log --all-features` (`SQLX_OFFLINE` unset).
+- `cargo test -p teammate_work_log_core -p teammate_work_log_outbound --all-features` (`SQLX_OFFLINE` unset).
 
 ## Gotchas
 

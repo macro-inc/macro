@@ -240,7 +240,7 @@ web app's direct local URLs use the shared host port with each feature prefix.
 Use an isolated, migrated test database and run the affected packages:
 
 ```sh
-cargo test -p agent_harness_service -p scheduled_action -p mcp_auth_proxy
+cargo test -p agent_harness_service -p scheduled_action_core -p scheduled_action_inbound -p scheduled_action_outbound -p mcp_auth_proxy
 cargo test -p macro_service_urls -p xtask_local
 just check
 bun run --cwd infra check

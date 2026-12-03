@@ -7,7 +7,7 @@ Part of `activity` (see [the family's AGENTS.md](../AGENTS.md)): the domain: mod
 ## Boundaries
 
 - Depends on: nothing in the family.
-- Used by: the facade and the other layers of the family; crates that need only the models and ports.
+- Used by: the other layers of the family and callers that need its models or ports.
 
 Current project/CRM visibility, raw cursor handling, activity policy and realtime
 orchestration stay here behind ports. Broker event contracts come from

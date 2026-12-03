@@ -7,7 +7,7 @@ Part of `routines` (see [the family's AGENTS.md](../AGENTS.md)): the inbound ada
 ## Boundaries
 
 - Depends on: `routines_core`.
-- Used by: the `routines` facade and composition roots.
+- Used by: composition roots.
 
 ## Checks
 

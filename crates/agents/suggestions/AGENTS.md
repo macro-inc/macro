@@ -169,7 +169,7 @@ scheduler's spec.
 
 ## Checks
 
-- `cargo test -p suggestions` (live DB, `SQLX_OFFLINE` unset).
+- `cargo test -p suggestions_core -p suggestions_inbound -p suggestions_outbound` (live DB, `SQLX_OFFLINE` unset).
 - After an API change: regenerate the scheduler's spec and clients (see the
   `add-sdk-endpoint` skill); SDK methods live in `packages/sdk/src/entities/suggestions`.
 

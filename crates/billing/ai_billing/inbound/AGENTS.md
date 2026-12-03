@@ -7,7 +7,7 @@ Part of `ai_billing` (see [the family's AGENTS.md](../AGENTS.md)): the inbound a
 ## Boundaries
 
 - Depends on: `ai_billing_core`.
-- Used by: the `ai_billing` facade and composition roots.
+- Used by: composition roots.
 
 ## Checks
 

@@ -15,7 +15,7 @@ lists visible PRs.
 - `core/src/models.rs`: the PR model and merge rules for refreshed data.
 - `core/src/models/merge_options.rs`: exported GitHub merge method/settings and the live native auto-merge/queue API models; GitHub owns all configuration and state, so there is no PR table for these fields.
 - `core/src/broker.rs`: event envelopes and a publisher generic over the
-  broker port; the facade preserves `github_pull_requests::broker`.
+  broker port.
 - `outbound/src/pg_github_pull_request_repo.rs`: the typed-column Postgres
   adapter over `foreign_entity`'s generic storage.
 - `outbound/src/s3_patch_store.rs`: diff/patch storage in S3 (`s3` feature).
@@ -62,7 +62,7 @@ lists visible PRs.
 
 ## Checks
 
-- `cargo test -p github_pull_requests --all-features` (`SQLX_OFFLINE` unset).
+- `cargo test -p github_pull_requests_core -p github_pull_requests_inbound -p github_pull_requests_outbound --all-features` (`SQLX_OFFLINE` unset).
 - `cargo test -p github_pull_requests_core --all-features` for domain behavior.
 - `cargo test -p github_pull_requests_outbound --all-features` for database
   integration (`SQLX_OFFLINE` unset; requires a dedicated migrated database).

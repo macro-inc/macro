@@ -7,7 +7,7 @@ Part of `foreign_entity` (see [the family's AGENTS.md](../AGENTS.md)): the inbou
 ## Boundaries
 
 - Depends on: `foreign_entity_core`.
-- Used by: the `foreign_entity` facade and composition roots.
+- Used by: composition roots.
 
 ## Scope
 

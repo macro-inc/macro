@@ -7,7 +7,7 @@ Part of `agent_changes` (see [the family's AGENTS.md](../AGENTS.md)): the outbou
 ## Boundaries
 
 - Depends on: `agent_changes_core`.
-- Used by: the `agent_changes` facade and composition roots.
+- Used by: composition roots.
 
 ## Checks
 

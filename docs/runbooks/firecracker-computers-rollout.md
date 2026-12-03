@@ -223,7 +223,7 @@ releases the tip. The manual
 rollout below and the release publish the same `<sha>/` bundle key: when a
 build is not byte-for-byte reproducible, the second publish for that commit
 fails, which is expected. The harness does not read the catalog yet
-(`hosted_runtimes::domain::runtime_release`).
+(`hosted_runtimes_core::runtime_release`).
 
 #### Release channels
 

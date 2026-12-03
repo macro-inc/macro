@@ -97,7 +97,7 @@ the domain decides *whether* and *to whom*; an outbound adapter calls
    notifications it warrants, with tests for every audience rule. Copy
    `crates/agents/agent_harness/core/src/notifications.rs`.
 2. **Port + adapter.** A domain port (e.g. `AgentSessionNotifier`) and an outbound
-   adapter generic over `notification::domain::service::NotificationIngress`
+   adapter generic over `notification_core::service::NotificationIngress`
    (`crates/agents/agent_harness/outbound/src/notifications.rs`). Build the request with
    `SendNotificationRequestBuilder { notification_entity, secondary_notification_entity, notification, sender_id, recipient_ids }`,
    then `.into_request()`, `.with_apns()` for a push, and `.with_conn_gateway()`

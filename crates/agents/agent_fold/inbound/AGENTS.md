@@ -3,7 +3,6 @@
 ## What it is
 
 Wire envelopes and wasm-bindgen glue around `agent_fold_core`'s vocabulary.
-The facade keeps the original `agent_fold::inbound` alias.
 
 ## Start here
 

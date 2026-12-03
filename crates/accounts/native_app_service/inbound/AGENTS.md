@@ -7,7 +7,7 @@ Part of `native_app_service` (see [the family's AGENTS.md](../AGENTS.md)): the i
 ## Boundaries
 
 - Depends on: `native_app_service_core`.
-- Used by: the `native_app_service` facade and composition roots.
+- Used by: composition roots.
 
 ## Checks
 

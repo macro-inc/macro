@@ -53,7 +53,7 @@ session that results.
 
 ## Checks
 
-- `cargo test -p agent_trigger` (`SQLX_OFFLINE` unset).
+- `cargo test -p agent_trigger_core -p agent_trigger_outbound` (`SQLX_OFFLINE` unset).
 
 ## Gotchas
 
@@ -70,7 +70,7 @@ session that results.
   and the SSE fan-out, or it will be silently dropped end to end.
 - Attributed bot messages (`MessagePostedMetadata::invoking_user`) trigger
   exactly like human ones: explicit, reply-target and inferred. The agent hop
-  limit (`messages::domain::agent_hops`) is the loop guard and runs before any
+  limit (`messages_core::agent_hops`) is the loop guard and runs before any
   routing or judge call; a bot's message never targets its own bot's session.
   Unattributed bot posts trigger nothing.
 - A task joining a project inherits the project's agents under the agent

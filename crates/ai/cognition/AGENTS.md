@@ -30,7 +30,7 @@ HTTP endpoints directly; this crate does not register tools into a runtime.
 
 ## Checks
 
-- `cargo test -p cognition` (`SQLX_OFFLINE` unset).
+- `cargo test -p cognition_core -p cognition_inbound -p cognition_outbound` (`SQLX_OFFLINE` unset).
 
 ## Gotchas
 

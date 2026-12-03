@@ -31,8 +31,7 @@ See `crates/entities/entity_access/outbound/src/sql_types.rs` for a worked examp
 
 When unrelated SQL consumers need the same plain enum, own its actual
 definition in a types crate with optional SQLx derives, and re-export it from
-core under its existing paths. Forward SQLx only from adapters and the facade;
-core features must not enable it. `channel_types` owns `ChannelType` and
+core under its existing paths. Enable SQLx derives only from adapters. `channel_types` owns `ChannelType` and
 `ParticipantRole` this way. Preserve serde/schema behavior and keep distinct
 role types separate even when they share a SQL enum name. Ownership-only
 changes that keep every SQL byte identical need no cache regeneration.

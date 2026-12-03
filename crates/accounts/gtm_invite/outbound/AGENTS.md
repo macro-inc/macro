@@ -7,7 +7,7 @@ Part of `gtm_invite` (see [the family's AGENTS.md](../AGENTS.md)): the outbound 
 ## Boundaries
 
 - Depends on: `gtm_invite_core`.
-- Used by: the `gtm_invite` facade and composition roots.
+- Used by: composition roots.
 
 ## Checks
 

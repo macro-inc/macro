@@ -7,7 +7,7 @@ Part of `suggestion_generation` (see [the family's AGENTS.md](../AGENTS.md)): th
 ## Boundaries
 
 - Depends on: `suggestion_generation_core`.
-- Used by: the `suggestion_generation` facade and composition roots.
+- Used by: composition roots.
 
 ## Checks
 

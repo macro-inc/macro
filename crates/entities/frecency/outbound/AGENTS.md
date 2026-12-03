@@ -15,7 +15,7 @@ and `DefaultTime`, the system clock.
 ## Boundaries
 
 - Depends on: `frecency_core`, `filter_ast`, `item_filters`.
-- Used by: the composition roots, through the `frecency` facade.
+- Used by: composition roots.
 
 ## Checks
 

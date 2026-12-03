@@ -5,7 +5,7 @@
 Belongs to shared infrastructure: transport-independent authorization used
 by nearly every authenticated service. Validates user, bot,
 internal-service, harness, and user-API-key credentials and returns a typed
-principal; the Axum layer (`axum` feature) exposes this as extractors keyed
+principal; the Axum layer exposes this as extractors keyed
 by policy.
 
 ## Start here
@@ -46,7 +46,7 @@ by policy.
 
 ## Checks
 
-- `cargo test -p macro_authorization` (`SQLX_OFFLINE` unset).
+- `cargo test -p macro_authorization_core -p macro_authorization_inbound -p macro_authorization_outbound` (`SQLX_OFFLINE` unset).
 
 `ValidatedIdentity` contains identity facts; `ValidatedCredential` and
 `MacroUserAuthentication` additionally carry `CredentialOrigin` (session, Macro API

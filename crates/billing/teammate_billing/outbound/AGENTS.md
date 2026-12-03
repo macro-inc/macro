@@ -7,7 +7,7 @@ Part of `teammate_billing` (see [the family's AGENTS.md](../AGENTS.md)): the out
 ## Boundaries
 
 - Depends on: `teammate_billing_core`.
-- Used by: the `teammate_billing` facade and composition roots.
+- Used by: composition roots.
 
 ## Checks
 

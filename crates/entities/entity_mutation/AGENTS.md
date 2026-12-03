@@ -42,7 +42,7 @@ entity kind generically.
 
 ## Checks
 
-- `cargo test -p entity_mutation`.
+- `cargo test -p entity_mutation_core`.
 
 ## Related
 

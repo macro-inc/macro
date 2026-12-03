@@ -7,7 +7,7 @@ Part of `system_status` (see [the family's AGENTS.md](../AGENTS.md)): the inboun
 ## Boundaries
 
 - Depends on: `system_status_core`.
-- Used by: the `system_status` facade and composition roots.
+- Used by: composition roots.
 
 ## Checks
 

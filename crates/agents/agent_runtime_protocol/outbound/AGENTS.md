@@ -7,7 +7,7 @@ Part of `agent_runtime_protocol` (see [the family's AGENTS.md](../AGENTS.md)): t
 ## Boundaries
 
 - Depends on: `agent_runtime_protocol_core`.
-- Used by: the `agent_runtime_protocol` facade and composition roots.
+- Used by: composition roots.
 
 ## Checks
 

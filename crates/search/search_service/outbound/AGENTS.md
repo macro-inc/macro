@@ -7,7 +7,7 @@ Part of `search_service` (see [the family's AGENTS.md](../AGENTS.md)): the outbo
 ## Boundaries
 
 - Depends on: `search_service_core`.
-- Used by: the `search_service` facade and composition roots.
+- Used by: composition roots.
 
 ## Checks
 

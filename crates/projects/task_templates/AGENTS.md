@@ -22,7 +22,7 @@ Task-template domain policy and primary PostgreSQL persistence for personal and 
 
 ## Checks
 
-- `cargo check -p task_templates` (requires migrated local MacroDB or current SQLx metadata); this crate has no retained test files.
+- `cargo check -p task_templates_core -p task_templates_outbound` (requires migrated local MacroDB or current SQLx metadata); this crate has no retained test files.
 - After query changes: `nix develop --command just prepare_db`.
 
 ## Gotchas

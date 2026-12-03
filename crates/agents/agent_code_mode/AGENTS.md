@@ -77,7 +77,7 @@ stacks. Process isolation belongs to
   and `servers` serve `DiscoverConnectors` and `ConnectMcpServer` through
   the native tool gate, so both tools are in `covered_by_code_sdk`.
   `CodeModeError::ConnectedAppRateLimited` (HTTP 429 with `Retry-After`) is
-  a call egress's budget (`agent_egress::outbound::budgeted_mcp`) could not
+  a call egress's budget (`agent_egress_outbound::budgeted_mcp`) could not
   get through; it did not run.
 - `core/src/teammate_apps.rs`: an agent teammate's own connected apps,
   outside any session. `GET|POST /teammates/me/connected-apps…`
@@ -108,8 +108,8 @@ stacks. Process isolation belongs to
 - `core/src/documentation.rs`: the build-time SDK catalog (per entity a
   `@routing` description, an `@agent` guide and an index; a reference per
   symbol). Jev ranks entities on their descriptions against the latest and
-  previous user message (`cognition::domain::RoutingRequest`), in parallel calls of 32
-  (`cognition::domain::decide_in_batches`; a late or failed call loses only
+  previous user message (`cognition_core::RoutingRequest`), in parallel calls of 32
+  (`cognition_core::decide_in_batches`; a late or failed call loses only
   its own entities), for the per-turn prompt (≥ 0.5, top four, 48 KiB) or a
   `DescribeCodeTools` `task` (every relevant entity, 32 KiB); `ReadCodeDocs`
   reads symbol references (32 KiB). `Guidance::Selected` (owners with
@@ -169,16 +169,15 @@ longer delivery state.
 
 ## Checks
 
-- `cargo test -p agent_code_mode` from the repository root, with live local
+- `cargo test -p agent_code_mode_core -p agent_code_mode_inbound -p agent_code_mode_outbound` from the repository root, with live local
   database configuration and `SQLX_OFFLINE` unset.
 - With the pinned Deno runtime on PATH, run
   `cargo test -p agent_code_mode_inbound --test documented_examples -- --ignored` to
   check the documented code examples.
 - The review toolset test builds every review tool through shared provider schema
   validation.
-- `tests/entity_route_evaluation.rs` measures routing against the real Jev
-  (ignored; needs `TYPESAFE_API_KEY`). It lives in the facade because it needs
-  the outbound Jev client, which the core may not depend on.
+- `inbound/tests/entity_route_evaluation.rs` measures routing against the real Jev
+  (ignored; needs `TYPESAFE_API_KEY`). It uses the outbound Jev client.
 - The SDK catalog and operation labels come from `crates/agents/code_mode_assets`,
   generated from the public SDK at build time; change the SDK or
   `packages/code-mode-sdk`, never a generated file.
@@ -192,7 +191,7 @@ server that decodes `copySkipped` before serving a web build that writes it.
 Drain reviews with saved overrides before rolling back to an older decoder.
 
 The web and SDK review types are generated from these Rust types with specta
-(`src/bin/export_review_types.rs`, `just gen-agent-review-types` in `apps/web`).
+(`core/src/bin/export_review_types.rs`, `just gen-agent-review-types` in `apps/web`).
 Regenerate after changing a review type or a type a draft or result reuses; CI
 fails on stale output.
 

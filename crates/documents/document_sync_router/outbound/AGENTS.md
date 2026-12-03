@@ -7,7 +7,7 @@ Part of `document_sync_router` (see [the family's AGENTS.md](../AGENTS.md)): the
 ## Boundaries
 
 - Depends on: `document_sync_router_core`.
-- Used by: the `document_sync_router` facade and composition roots.
+- Used by: composition roots.
 
 ## Checks
 

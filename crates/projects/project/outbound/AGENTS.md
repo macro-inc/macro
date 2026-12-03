@@ -7,7 +7,7 @@ Part of `project` (see [the family's AGENTS.md](../AGENTS.md)): the outbound ada
 ## Boundaries
 
 - Depends on: `project_core`.
-- Used by: the `project` facade and composition roots.
+- Used by: composition roots.
 
 - `src/pg_initiative_repo/sql_types.rs` owns the private database access-level
   codec. Public signatures and policy use the domain permission type.

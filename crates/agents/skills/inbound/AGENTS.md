@@ -7,7 +7,7 @@ Part of `skills` (see [the family's AGENTS.md](../AGENTS.md)): the inbound adapt
 ## Boundaries
 
 - Depends on: `skills_core`.
-- Used by: the `skills` facade and composition roots.
+- Used by: composition roots.
 
 ## Checks
 

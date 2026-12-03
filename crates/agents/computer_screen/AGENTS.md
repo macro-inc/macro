@@ -101,6 +101,6 @@ agent's brain waiting while a person drives.
 
 ## Checks
 
-- `cargo test -p computer_screen` against a migrated database (`SQLX_OFFLINE` unset),
+- `cargo test -p computer_screen_core -p computer_screen_outbound` against a migrated database (`SQLX_OFFLINE` unset),
   with `DATABASE_URL` set inside `nix develop -c env ...`: the devshell resets it to
   the shared local Postgres.

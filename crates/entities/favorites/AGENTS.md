@@ -43,7 +43,7 @@ hexagonal architecture pattern.
 
 ## Checks
 
-- `cargo test -p favorites --all-features` (`SQLX_OFFLINE` unset).
+- `cargo test -p favorites_core -p favorites_inbound -p favorites_outbound --all-features` (`SQLX_OFFLINE` unset).
 
 ## Gotchas
 

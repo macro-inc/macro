@@ -57,7 +57,7 @@ credential, so a routine `CreateRoutine` makes is always top-level, and
 
 ## Checks
 
-- `cargo test -p routines` (`SQLX_OFFLINE` unset).
+- `cargo test -p routines_core -p routines_inbound -p routines_outbound` (`SQLX_OFFLINE` unset).
 
 ## Related
 

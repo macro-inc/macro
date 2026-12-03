@@ -36,7 +36,7 @@ and returns text — nothing is stored.
 
 ## Checks
 
-- `cargo test -p dictation --features inbound,outbound` (no database; pure
+- `cargo test -p dictation_core -p dictation_inbound -p dictation_outbound` (no database; pure
   unit/HTTP tests with `wiremock`).
 
 ## Related

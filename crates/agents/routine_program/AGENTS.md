@@ -90,7 +90,7 @@ no I/O.
 - There are no branches: code decides inside itself (`macro.ai.decide`) and
   can branch on anything it has read.
 - `sdk` is bookkeeping the scheduler writes after type-checking; never trust a
-  client's value (`scheduled_action::domain::code_check`).
+  client's value (`scheduled_action_core::code_check`).
 - Code steps are checked together: `check_files` appends a module-scoped
   `type StepContext` to each file, after its source so diagnostics keep their
   lines, and a step reads earlier steps' return types by importing their
@@ -108,7 +108,7 @@ no I/O.
   that handle (`ReturnType<Macro['crm']['companyById']>`), so a new kind needs
   its factory in both. Its item may be unpicked (`null`, in
   starters); validation here only checks its kind, and the scheduler checks
-  the owner can open it (`scheduled_action::domain::knob_entities`).
+  the owner can open it (`scheduled_action_core::knob_entities`).
 - `RoutineModelId` rejects blank models while parsing, so a single agent task
   with a blank model fails `from_task` rather than validation.
 - Only a code routine that affects no one else may be `safe_default` (a

@@ -35,7 +35,7 @@ Built on the shared feed layer, `crates/search/attention_feed`.
 
 ## Checks
 
-- `cargo test -p work_feed` (`SQLX_OFFLINE` unset).
+- `cargo test -p work_feed_core` (`SQLX_OFFLINE` unset).
 
 ## Related
 

@@ -7,7 +7,7 @@ Part of `calendar_scheduling` (see [the family's AGENTS.md](../AGENTS.md)): the 
 ## Boundaries
 
 - Depends on: `calendar_scheduling_core`.
-- Used by: the `calendar_scheduling` facade and composition roots.
+- Used by: composition roots.
 
 ## Checks
 

@@ -23,7 +23,7 @@ open session view updates live.
 
 ## Boundaries
 
-- Depends on: `agent_session_core` (the same log frame shapes exposed by the Session facade).
+- Depends on: `agent_session_core` for session log frames.
 - Used by: `complete_graph` (the GraphQL `agentSessionLogAppended`
   subscription, its sole consumer).
 
@@ -39,7 +39,7 @@ open session view updates live.
 
 - `cargo test -p agent_session_realtime_core --lib` checks fan-out without Redis.
 - `cargo test -p agent_session_realtime_outbound --lib` checks Redis wire encoding and adapter helpers. Redis-backed cases are ignored unless run against an owned test instance.
-- `cargo check -p agent_session_realtime --no-default-features` checks the GraphQL-only facade.
+- `cargo check -p agent_session_realtime_core --no-default-features` checks the pure realtime contracts.
 
 ## Related
 

@@ -149,7 +149,7 @@ from this import's other databases into it are not linked.
   `object`, `databases`, `links`, `reserve`, `start`, `dependency_review`, `write`, `values`, `report`): the Notion workspace import —
   planning, the decision model, who sees what, writing one object (claim,
   link or write), cancel and the report. Database columns and cells come
-  from `import_notion::domain::macro_cells`.
+  from `import_notion_core::macro_cells`.
 - `core/src/toolset.rs`: the AI-chat-facing import tools, in the core because the service drives them in its own agent sessions
   (`toolset/import_from_notion.rs` is the workspace import tool).
 - `inbound/src/axum_router.rs`: the `/import/*` routes (state, accept/decline,
@@ -189,7 +189,7 @@ from this import's other databases into it are not linked.
 
 ## Checks
 
-- `cargo test -p import` (`SQLX_OFFLINE` unset).
+- `cargo test -p import_core -p import_inbound -p import_outbound` (`SQLX_OFFLINE` unset).
 
 ## Gotchas
 
@@ -594,10 +594,10 @@ the neutral `CrmInventory` (`hubspot_workspace/plan.rs`,
 planning, writing and the report are shared in
 `domain/service/crm_workspace.rs` + `plan`, parameterized by the source's
 `CrmKinds`. The host registers an
-`import_hubspot::domain::HubspotConnections` reader with `with_hubspot`, an
+`import_hubspot_core::HubspotConnections` reader with `with_hubspot`, an
 `import_attio_core::AttioConnections` reader with `with_attio`, and the
 one `CrmImportWriter` (`ai_tools::CrmRecordWriter`,
-over `crm::domain::record_import`) with `with_crm_writer`; hosts without them
+over `crm_core::record_import`) with `with_crm_writer`; hosts without them
 answer "not available".
 Both are read through the connectors' API connection (Pipedream's app) and
 the source's documented REST API (`import_attio` reads Attio REST v2); its

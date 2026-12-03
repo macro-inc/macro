@@ -7,7 +7,7 @@ Part of `whatsapp_linked` (see [the family's AGENTS.md](../AGENTS.md)): the outb
 ## Boundaries
 
 - Depends on: `whatsapp_linked_core`.
-- Used by: the `whatsapp_linked` facade and composition roots.
+- Used by: composition roots.
 
 ## Checks
 

@@ -35,7 +35,7 @@ cache runs them in the browser and Tauri. `cargo x deps` reports edges that brea
 | [`soup/outbound`](soup/outbound/AGENTS.md) (package `soup_outbound`) | Part of `soup`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`soup_filter_cache_adapter`](soup_filter_cache_adapter/AGENTS.md) | The Soup host adapter for the on-device cache: compiles GraphQL Soup-filter queries to the cache's query and projection IR (package `soup-filter-cache-adapter`). |
 | [`soup_filter_projection`](soup_filter_projection/AGENTS.md) | Soup projection helpers and the versioned wire format for an entity's filterable facts, shared by server and client cache (package `soup-filter-projection`). |
-| [`soup_realtime`](soup_realtime/AGENTS.md) | Part of the Soup query feature (Home/Recent/Signal): a facade over the split realtime Soup crates, which keep cached Soup results live. |
+| [`soup_realtime`](soup_realtime/AGENTS.md) | Realtime adapters that keep cached Soup results live for Home, Recent and Signal. |
 | [`soup_realtime/core`](soup_realtime/core/AGENTS.md) (package `soup_realtime_core`) | Part of the Soup query feature (Home/Recent/Signal). |
 | [`soup_realtime/inbound`](soup_realtime/inbound/AGENTS.md) (package `soup_realtime_inbound`) | Part of the Soup query feature (Home/Recent/Signal): the Kafka consumer that maps document/project/chat/email/channel/property/call/pull-request events to … |
 | [`soup_realtime/outbound`](soup_realtime/outbound/AGENTS.md) (package `soup_realtime_outbound`) | Part of the Soup query feature (Home/Recent/Signal): the adapters behind `soup_realtime_core`'s ports. |

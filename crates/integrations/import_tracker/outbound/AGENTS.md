@@ -7,7 +7,7 @@ Part of `import_tracker` (see [the family's AGENTS.md](../AGENTS.md)): the outbo
 ## Boundaries
 
 - Depends on: `import_tracker_core`.
-- Used by: the `import_tracker` facade and composition roots.
+- Used by: composition roots.
 
 ## Checks
 

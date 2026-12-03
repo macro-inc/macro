@@ -8,7 +8,7 @@ Part of `connection` (see [the family's AGENTS.md](../AGENTS.md)): the domain: m
 
 - Depends on: `entity_access_core` models and, under `ports`, its service port.
 - Keep recipient filtering in this service; delivery uses `ConnectionGateway`.
-- Used by: the facade and the other layers of the family; crates that need only the models and ports.
+- Used by: the other layers of the family and callers that need its models or ports.
 
 ## Checks
 

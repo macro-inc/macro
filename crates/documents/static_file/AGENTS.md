@@ -10,7 +10,7 @@ static file content types and bytes, with attachment and CDN adapters.
 - `core/src/ports.rs`: the `StaticFileRepo` port callers depend on.
 - `inbound/src/attachment.rs` (feature `attachment`): adapts `attachment`
   entities onto the port.
-- `outbound/src/sfs_client.rs` (feature `outbound`): `CdnStaticFileRepo` reads
+- `outbound/src/sfs_client.rs`: `CdnStaticFileRepo` reads
   content types with HEAD and bytes with GET through reqwest at the CDN URL.
 
 ## Scope
@@ -26,7 +26,7 @@ static file content types and bytes, with attachment and CDN adapters.
 - `static_file_core` depends only on `anyhow` and `mime`; model/port users
   can select it directly without the adapters.
 - `static_file_inbound` implements the attachment port (feature `attachment`);
-  `static_file_outbound` owns reqwest (default feature `outbound`).
+  `static_file_outbound` owns reqwest.
 - Used by: `crates/ai/agent_tools`, `crates/agents/agent_trigger`, `services/agent_harness_service`,
   `services/agent_trigger_service`.
 
@@ -39,7 +39,7 @@ static file content types and bytes, with attachment and CDN adapters.
 ## Checks
 
 - Test `static_file_core`, `static_file_inbound`, and `static_file_outbound`
-  separately, then check facade defaults, no defaults, and `attachment` alone.
+  separately, including the attachment adapter.
 - Check the existing attachment consumers individually; there are no DB tests.
 
 ## Related

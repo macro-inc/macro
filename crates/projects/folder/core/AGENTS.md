@@ -11,7 +11,7 @@ Part of `folder` (see [the family's AGENTS.md](../AGENTS.md)): the domain: model
 
 - Depends on: `activity_core` and `entity_access_core` models, and
   `entity_access_management_core` with `ports`; no adapter in the family.
-- Used by: the facade and the other layers of the family; crates that need only the models and ports.
+- Used by: the other layers of the family and callers that need its models or ports.
 - Keep repository integration tests in `../outbound/`; core tests use port fakes.
 
 ## Checks

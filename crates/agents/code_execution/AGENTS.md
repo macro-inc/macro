@@ -2,10 +2,8 @@
 
 ## What it is
 
-Part of agent code mode: a facade over the split bounded JavaScript execution
-crates, the domain half and the Deno runner. It only re-exports its layer
-crates: `code_execution::domain` is `code_execution_core`,
-`code_execution::outbound` is `code_execution_outbound`.
+Bounded JavaScript execution for agent code mode. `code_execution_core` owns
+the domain contracts; `code_execution_outbound` runs code in Deno.
 
 ## Start here
 
@@ -14,5 +12,4 @@ crates: `code_execution::domain` is `code_execution_core`,
 
 ## Scope
 
-- Owns: nothing but the re-exports.
 - Not here: everything else; it lives in the layer crates above.

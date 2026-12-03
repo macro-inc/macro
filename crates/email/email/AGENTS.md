@@ -12,10 +12,10 @@ tools — hexagonal, heavily feature-gated.
   traits its adapters implement.
 - `core/src/message_reads.rs` (feature `mailbox`): synced message/thread
   reads, access filtering, pagination, and summary-inbox selection.
-- `core/src/message_labels/state.rs` (feature `ports`): pending-write folding,
+- `core/src/message_labels/state.rs`: pending-write folding,
   restoration and batch validation; catalog operations also require `mailbox`.
   Its PostgreSQL adapters borrow the caller's transaction or pool.
-- `core/src/scheduled_delivery.rs` (feature `ports`): the composed
+- `core/src/scheduled_delivery.rs`: the composed
   `ScheduledDeliveryService` delegates each delivery to the fenced workflow.
   Its `state`, `identity` and `deletion` modules (feature `mailbox`) own claim,
   reconciliation and retained-deletion decisions, and `parent` decides when a
@@ -32,7 +32,7 @@ tools — hexagonal, heavily feature-gated.
 - `core/src/invitations.rs` (feature `calendar_invitations`): composes saved
   invitation resolution and import with their snapshot and calendar ports;
   HTTP handlers pass only the authorized thread receipt and request values.
-- `core/src/attachment_cleanup/sfs_deletion.rs` (feature `ports`): stored-file
+- `core/src/attachment_cleanup/sfs_deletion.rs`: stored-file
   deletion order, the already-missing-file rule, and delivery disposition.
 - `core/src/mailbox/contacts/sfs_upload.rs` (feature `mailbox`): URL-backed
   contact-photo uploads, best-effort persistence, self-contact refresh, and
@@ -71,13 +71,13 @@ tools — hexagonal, heavily feature-gated.
   It also owns history/catalog reconciliation, recovery backfills, provider-message
   imports, attachment claim release, contact fan-out and notification selection.
   Reuse the existing Gmail history journal and backfill repository through its ports.
-- `inbound/src/axum.rs`: HTTP routes (feature `axum`); `inbound/src/toolset.rs`:
+- `inbound/src/axum.rs`: HTTP routes; `inbound/src/toolset.rs`:
   the AI email tools (feature `ai_tools`).
 - `outbound/src/email_pg_repo/dynamic/filters/address_queries.rs`: shared
   address-index streams for owned and Team reads; Team selection queries live
   beside `dynamic/query/team_scope.rs`.
 - `outbound/src/email_pg_repo.rs`, `outbound/src/invitation_pg.rs`: Postgres
-  adapters (feature `outbound`); `outbound/src/email_service_http.rs`: calls
+  adapters; `outbound/src/email_service_http.rs`: calls
   into `email_service`; `outbound/src/s3_draft_attachment_storage.rs`: staged
   draft attachments (feature `s3`); `outbound/src/sqs_enqueuer.rs`: the
   `EmailMessageEnqueuer` adapter for `sqs_client::SQS` (feature `sqs`).
@@ -127,7 +127,7 @@ tools — hexagonal, heavily feature-gated.
 
 ## Checks
 
-- `cargo test -p email --all-features` (`SQLX_OFFLINE` unset; the `outbound`
+- `cargo test -p email_core -p email_inbound -p email_outbound --all-features` (`SQLX_OFFLINE` unset; the `outbound`
   feature's tests need a local MacroDB — `just setup_macrodb`).
 - Run root `just check`; boundary-rule changes also run the
   [native ast-grep tests](../../../docs/development/style-guide.md#email-backend-boundary-checks).

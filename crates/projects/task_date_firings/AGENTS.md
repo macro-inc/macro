@@ -44,7 +44,7 @@ the due-date notification after it.
 
 ## Checks
 
-- `cargo test -p task_date_firings -p task_date_firings_core -p task_date_firings_inbound -p task_date_firings_outbound` (`SQLX_OFFLINE` unset; the repository
+- `cargo test -p task_date_firings_core -p task_date_firings_inbound -p task_date_firings_outbound` (`SQLX_OFFLINE` unset; the repository
   tests need a migrated MacroDB).
 
 ## Gotchas

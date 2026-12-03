@@ -7,7 +7,7 @@ Part of `codex_connection` (see [the family's AGENTS.md](../AGENTS.md)): the out
 ## Boundaries
 
 - Depends on: `codex_connection_core`.
-- Used by: the `codex_connection` facade and composition roots.
+- Used by: composition roots.
 
 ## Checks
 

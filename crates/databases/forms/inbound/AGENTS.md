@@ -7,7 +7,7 @@ Part of `forms` (see [the family's AGENTS.md](../AGENTS.md)): the inbound adapte
 ## Boundaries
 
 - Depends on: `forms_core`.
-- Used by: the `forms` facade and composition roots.
+- Used by: composition roots.
 
 ## Checks
 

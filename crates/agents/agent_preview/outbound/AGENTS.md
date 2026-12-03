@@ -7,7 +7,7 @@ Part of `agent_preview` (see [the family's AGENTS.md](../AGENTS.md)): the outbou
 ## Boundaries
 
 - Depends on: `agent_preview_core`.
-- Used by: the `agent_preview` facade and composition roots.
+- Used by: composition roots.
 
 ## Checks
 

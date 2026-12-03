@@ -2,7 +2,7 @@
 
 ## What it is
 
-A facade over `notification_core` and optional nested adapters. The core fans a domain event out to
+`notification_core` fans a domain event out to
 in-app realtime (WebSocket/Kafka), push (mobile/web), and email digests, and
 manages per-item preferences, snoozing, and muting.
 
@@ -19,8 +19,7 @@ through the same service.
 - `core/src/service.rs` + `core/src/ports.rs`: the notification policy
   and every port an adapter must implement.
 - The HTTP routes, AI tool and workers are `crates/notifications/notification/inbound`;
-  every adapter is `crates/notifications/notification/outbound`. The facade re-exports the core; adapters stay optional and pure callers can
-  depend on `notification_core` directly.
+  every adapter is `crates/notifications/notification/outbound`. Core callers depend on `notification_core`.
 - `core/src/retention.rs` (+ `notification_outbound`'s `retention.rs`): bounded
   30-day cleanup.
 - `core/src/active_notification_ids.rs` (+ `notification_outbound`'s
@@ -58,7 +57,7 @@ through the same service.
   without a row allows everything and is unmuted; "All channels" is not a
   section. Which sections hold a channel comes through the
   `ChannelSectionMembershipReader` port, implemented by
-  `channel_labels::outbound::section_membership`; ingress without one
+  `channel_labels_outbound::section_membership`; ingress without one
   (`NoChannelSections`) applies no section settings.
 - `outbound/src/notification_consumer/health.rs`: periodic per-instance Kafka
   backlog and telemetry-health logs; offsets stay uncommitted.

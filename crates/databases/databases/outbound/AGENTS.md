@@ -7,7 +7,7 @@ Part of `databases` (see [the family's AGENTS.md](../AGENTS.md)): the outbound a
 ## Boundaries
 
 - Depends on: `databases_core`.
-- Used by: the `databases` facade and composition roots.
+- Used by: composition roots.
 
 ## Scope
 

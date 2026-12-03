@@ -7,7 +7,7 @@ Part of `import_attio` (see [the family's AGENTS.md](../AGENTS.md)): the outboun
 ## Boundaries
 
 - Depends on: `import_attio_core`.
-- Used by: the `import_attio` facade and composition roots.
+- Used by: composition roots.
 
 ## Checks
 

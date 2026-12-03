@@ -497,7 +497,7 @@ each run.
 
 ## Checks
 
-- `cargo test -p scheduled_action` (`SQLX_OFFLINE` unset).
+- `cargo test -p scheduled_action_core -p scheduled_action_inbound -p scheduled_action_outbound` (`SQLX_OFFLINE` unset).
 
 The host owns configuration in `services/agent_harness_service/src/scheduling/config.rs`.
 

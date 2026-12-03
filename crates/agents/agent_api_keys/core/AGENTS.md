@@ -3,8 +3,7 @@
 ## What it is
 
 Agent-owned model keys: provider/key models, repository/cipher/plan ports,
-and the policy for storing a key and selecting it for each turn. The facade
-re-exports this crate as `agent_api_keys::domain`.
+and the policy for storing a key and selecting it for each turn.
 
 ## Start here
 
@@ -15,7 +14,7 @@ re-exports this crate as `agent_api_keys::domain`.
 ## Boundaries
 
 - No SQL, KMS client or transport implementation; adapters implement the ports.
-- Used by the outbound crate, facade and callers needing the pure key contract.
+- Used by the outbound crate and callers needing the pure key contract.
 
 ## Checks
 

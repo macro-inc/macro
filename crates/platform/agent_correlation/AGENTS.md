@@ -89,7 +89,7 @@ code, not in its prompt. The harness also signs the scope into the credential
 
 ## Checks
 
-- `cargo test -p agent_correlation --all-features`.
+- `cargo test -p agent_correlation_core -p agent_correlation_inbound -p agent_correlation_outbound --all-features`.
 
 ## Gotchas
 

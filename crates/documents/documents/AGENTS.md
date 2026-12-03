@@ -159,11 +159,11 @@ word docs, Illustrator/Photoshop files).
   instead of being marked updated now.
 - Change content storage/markdown lifecycle: `core/src/content.rs` →
   `outbound/src/s3_markdown_source.rs` / `outbound/src/markdown_init.rs` →
-  `src/bin/backfill_markdown_content_location.rs` if existing documents need
+  `cli/src/bin/backfill_markdown_content_location.rs` if existing documents need
   migrating (run via `just backfill_markdown_content_location_dev` from this
   crate's `justfile`).
 - Queue email attachments that lost their links before the released-attachment
-  queue existed: `src/bin/enqueue_orphaned_email_attachments.rs` over
+  queue existed: `cli/src/bin/enqueue_orphaned_email_attachments.rs` over
   `core/src/released_attachments/orphans.rs`; see
   [Orphaned email attachment scan](#orphaned-email-attachment-scan).
 
@@ -176,7 +176,7 @@ realtime appearance events do not re-ingest history.
 - Run `cargo test -p documents_inbound --all-features` for HTTP/tool boundaries.
 - Run `cargo test -p documents_outbound --all-features` with `SQLX_OFFLINE`
   unset and a separately owned migrated MacroDB and Redis endpoint.
-- Check the facade's defaults, minimal feature sets and backfill binaries;
+- Check the core, adapter packages and backfill binaries in `documents_cli`;
   `just -f crates/documents/documents/justfile check` checks each layer.
 
 ## Gotchas

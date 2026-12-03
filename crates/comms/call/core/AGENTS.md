@@ -16,7 +16,7 @@ Part of `call` (see [the family's AGENTS.md](../AGENTS.md)): the domain: models,
 - `models::permitted_team_memory_intent` remains the single ports-gated policy
   function; the database lifecycle adapter calls it across the crate boundary.
 - Depends on: nothing in the family.
-- Used by: the facade and the other layers of the family; crates that need only the models and ports.
+- Used by: the other layers of the family and callers that need its models or ports.
 
 ## Checks
 

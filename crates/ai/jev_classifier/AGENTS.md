@@ -26,7 +26,7 @@ composer's Auto mode.
   request of 32 admitted and metered by the `DecisionService`; cognition
   serves it as `POST /decisions/batch` (the agent teammate's fast browser loop).
 - `outbound/src/system_one.rs`: `SystemOneJev`, the HTTP adapter for TypeSafe
-  and Cloudflare Workers AI (feature `outbound`).
+  and Cloudflare Workers AI.
 
 ## Scope
 
@@ -48,7 +48,7 @@ composer's Auto mode.
 
 ## Checks
 
-- `cargo test -p jev_classifier --all-features` (`SQLX_OFFLINE` unset).
+- `cargo test -p jev_classifier_core -p jev_classifier_outbound --all-features` (`SQLX_OFFLINE` unset).
 
 ## Gotchas
 

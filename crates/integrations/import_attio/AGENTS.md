@@ -21,13 +21,13 @@ workspace importer in `crates/integrations/import`.
 ## Boundaries
 
 Reads only, through `connectors::ApiConnectionsService` and the shared paced,
-retried transport in `import_tracker::outbound::connection`, like
+retried transport in `import_tracker_outbound::connection`, like
 `import_hubspot`. Planning, authorization, approval and writes to Macro
 belong to `import`; credentials belong to `connectors`.
 
 ## Checks
 
-- `cargo test -p import_attio -p import_attio_core -p import_attio_outbound --all-features`
+- `cargo test -p import_attio_core -p import_attio_outbound --all-features`
 
 ## Gotchas
 

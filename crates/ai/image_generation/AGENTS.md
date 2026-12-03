@@ -5,7 +5,7 @@
 Belongs to AI tools: generates images from a prompt (with up to three
 reference images), stores them as static files, and exposes the flow through
 an AI toolset (`GenerateImage`) and an HTTP route (`POST /images/generate`,
-feature `axum`) that the SDK's `macro.images.generate()` calls.
+inbound layer) that the SDK's `macro.images.generate()` calls.
 
 ## Start here
 
@@ -48,7 +48,7 @@ feature `axum`) that the SDK's `macro.images.generate()` calls.
 
 ## Checks
 
-- `cargo test -p image_generation --features axum`.
+- `cargo test -p image_generation_core -p image_generation_inbound -p image_generation_outbound`.
 
 ## Related
 

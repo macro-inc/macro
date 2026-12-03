@@ -40,7 +40,7 @@ through `crates/graphql/graphql_time_tracking`.
 
 - Depends on: `entity_access` (receipts), `activity` (models only),
   `system_properties` (the total, and a project's tasks for reports),
-  `feature_flags` and `connection_gateway_client` (feature `outbound`),
+  `feature_flags` and `connection_gateway_client`,
   `ai_toolset` (feature `toolset`), `macro_event_broker`, `macro_event_topics`.
 - Used by: `services/document_storage_service` (the router, and the activity
   consumer's `TimeEntryMacroEvent` arm), `crates/search/soup_realtime` (the events,
@@ -49,7 +49,7 @@ through `crates/graphql/graphql_time_tracking`.
 
 ## Checks
 
-- `cargo test -p time_tracking --all-features` (`SQLX_OFFLINE` unset).
+- `cargo test -p time_tracking_core -p time_tracking_inbound -p time_tracking_outbound --all-features` (`SQLX_OFFLINE` unset).
 
 ## Gotchas
 

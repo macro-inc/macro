@@ -12,7 +12,7 @@ Part of frecency scoring: the polling worker that periodically drives
 ## Boundaries
 
 - Depends on: `frecency_core`.
-- Used by: `services/connection_gateway_service`, through the `frecency` facade.
+- Used by: `services/connection_gateway_service`.
 
 ## Checks
 

@@ -32,7 +32,7 @@ over mTLS, the answers, the exec protocol, and the MMDS document guests read.
 ## Gotchas
 
 - `mmds.rs` keys must match `nix/macro-box/files/macro-restore` and
-  `hosted_runtimes::domain::enrollment::MMDS_ENROLLMENT_PATH`.
+  `hosted_runtimes_core::enrollment::MMDS_ENROLLMENT_PATH`.
 - A golden fixes vCPUs and memory, so goldens are keyed by image and shape
   (`GoldenKey`).
 

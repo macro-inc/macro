@@ -7,7 +7,7 @@ Part of `project` (see [the family's AGENTS.md](../AGENTS.md)): the inbound adap
 ## Boundaries
 
 - Depends on: `project_core`.
-- Used by: the `project` facade and composition roots.
+- Used by: composition roots.
 
 - HTTP response rendering wraps domain failures in `InitiativeApiError`;
   public handlers retain their domain result types and route adapters forward

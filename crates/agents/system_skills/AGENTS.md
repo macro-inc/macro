@@ -31,12 +31,12 @@ open or edit it; its id is derived from its slug.
 - Add a skill: a module exporting `SKILL` (slug, name, a prompt section
   titled with the name) → register it in `SYSTEM_SKILLS`.
 - Have it come with an SDK area's guide: add the entity to
-  `agent_code_mode::domain::documentation::attached_skill`.
+  `agent_code_mode_core::documentation::attached_skill`.
 
 ## Checks
 
 - `cargo test -p system_skills`
-- If you change Compose Routines: `cargo test -p agent_code_mode`, and its
+- If you change Compose Routines: `cargo test -p agent_code_mode_core -p agent_code_mode_inbound -p agent_code_mode_outbound`, and its
   example step's type check, with the pinned Deno on `PATH`:
   `cargo test -p agent_harness_service --lib -- --include-ignored
   every_catalog_routine_and_example_step_type_checks`.

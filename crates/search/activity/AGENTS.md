@@ -77,7 +77,7 @@ distribution.
 
 - `cargo test -p activity_core --all-features` and `cargo test -p activity_inbound --all-features`.
 - `cargo test -p activity_outbound --all-features` with SQLX_OFFLINE unset and an isolated migrated local database.
-- `cargo check -p activity --no-default-features` and `cargo check -p activity --all-features`.
+- `cargo check -p activity_core --no-default-features` and `cargo check -p activity_core -p activity_inbound -p activity_outbound --all-features`.
 
 - External chats have their own unread state and are excluded from activity ranking/Soup until that integration is added.
 

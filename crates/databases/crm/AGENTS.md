@@ -181,12 +181,12 @@ tools/HTTP/GraphQL surfaces over them.
 
 ## Checks
 
-- Core tests: `cargo test -p crm_core --no-default-features --features ports,call_link`.
-- HTTP and extractor tests: `cargo test -p crm_inbound --no-default-features --features axum`.
-- Storage tests: `cargo test -p crm_outbound --no-default-features --features outbound`.
+- Core tests: `cargo test -p crm_core --all-features`.
+- HTTP and extractor tests: `cargo test -p crm_inbound --no-default-features`.
+- Storage tests: `cargo test -p crm_outbound --no-default-features`.
   Include `merge` when checking the transactional merge adapter.
 - For member-access changes, run
-  `cargo test -p crm_outbound --no-default-features --features outbound,axum,search,ai_tools member_access`.
+  `cargo test -p crm_outbound --all-features member_access`.
 - Run SQLx tests with `SQLX_OFFLINE` unset against an isolated, migrated MacroDB.
   Follow the [database guide](../../../docs/development/database.md) after production query
   changes. Test-only queries compile against the database and do not belong in the SQLx cache.

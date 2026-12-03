@@ -7,9 +7,9 @@ Part of `granola_sync` (see [the family's AGENTS.md](../AGENTS.md)): the outboun
 ## Boundaries
 
 - Depends on: `granola_sync_core`.
-- Used by: the `granola_sync` facade and composition roots.
+- Used by: composition roots.
 
-- Connector adapters retain the unified connector facade contract, including
+- Connector adapters retain the unified connector contract, including
   its shared fake for adapter and reconciliation tests.
 
 ## Checks

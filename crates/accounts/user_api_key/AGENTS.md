@@ -10,8 +10,8 @@ here.
 
 - `core/src/service.rs`: create/list/delete operations.
 - `outbound/src/pg_user_api_keys_repo.rs`: the `"UserApiKey"` table repository
-  (feature `postgres`); also exposes lookup-by-key for `macro_authorization`.
-- `inbound/src/axum_router.rs` (feature `inbound`): HTTP routes.
+  (feature `postgres`); also exposes lookup-by-key for `macro_authorization_inbound`.
+- `inbound/src/axum_router.rs`: HTTP routes.
 
 These routes refuse an account manager's credential (`AccountHolderOrInternal`),
 whose hash lives in `account_manager_grants` rather than `"UserApiKey"`.
@@ -20,11 +20,11 @@ whose hash lives in `account_manager_grants` rather than `"UserApiKey"`.
 
 - Owns: the `"UserApiKey"` table's lifecycle.
 - Not here: validating the `x-macro-user-api-key` header on an incoming
-  request → `macro_authorization`.
+  request → `macro_authorization_inbound`.
 
 ## Boundaries
 
-- Depends on: `macro_user_id`, `macro_authorization` (feature `inbound`).
+- Depends on: `macro_user_id`, `macro_authorization_inbound`.
 - Used by: `services/document_storage_service`,
   `services/authentication_service` (agent setup).
 
@@ -36,7 +36,7 @@ whose hash lives in `account_manager_grants` rather than `"UserApiKey"`.
 
 ## Checks
 
-- `cargo test -p user_api_key` (`SQLX_OFFLINE` unset).
+- `cargo test -p user_api_key_core -p user_api_key_inbound -p user_api_key_outbound` (`SQLX_OFFLINE` unset).
 
 ## Related
 

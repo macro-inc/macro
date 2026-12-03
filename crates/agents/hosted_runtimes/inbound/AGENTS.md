@@ -7,7 +7,7 @@ Part of `hosted_runtimes` (see [the family's AGENTS.md](../AGENTS.md)): the inbo
 ## Boundaries
 
 - Depends on: `hosted_runtimes_core`.
-- Used by: the `hosted_runtimes` facade and composition roots.
+- Used by: composition roots.
 
 ## Checks
 

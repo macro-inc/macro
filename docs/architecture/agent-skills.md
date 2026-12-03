@@ -12,7 +12,7 @@ routine-tools form.
 
 Every skill has a one-line description saying when to use it ("Use when …;
 not …"), stored in `skill_description` (one row per skill document, at most
-300 characters) and validated by `documents::domain::skill_description`.
+300 characters) and validated by `documents_core::skill_description`.
 
 - Creating a skill requires one: `POST /documents/create_skill`, the
   `CreateSkill` tool, `macro.documents.createSkill({description})` and the
@@ -30,7 +30,7 @@ conversation turn before it runs, in the same join as memory and SDK docs:
 
 ```
 turn ─┬─ memory, SDK docs, auto model ...
-      └─ skills::domain::selection::select_skills
+      └─ skills_core::selection::select_skills
            list ≤256 of the user's skills (soup, access-checked), newest first,
              with descriptions; skip ones this session loaded or the request @mentions
            ceil(n/32) parallel Jev calls (≤8): "Would skill X help? <description>"

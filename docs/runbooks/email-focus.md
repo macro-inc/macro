@@ -127,7 +127,7 @@ it runs again; silence it.
 
 Lower the `enable-email-focus` rollout percentage in PostHog; the same flag
 shows the tab. The worker evaluates the flag locally from definitions it
-fetches from PostHog every 5 minutes (`feature_flags::outbound::posthog_local`),
+fetches from PostHog every 5 minutes (`feature_flags_outbound::posthog_local`),
 so it keeps classifying a removed user's new mail, in their own inboxes and
 those linked to them, for about 5 minutes,
 as long as its polls succeed: a failed poll keeps the last definitions, for up

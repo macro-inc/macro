@@ -25,7 +25,7 @@ Chat sidebar, following the standard hexagonal crate layout.
 
 ## Boundaries
 
-- Depends on: `entity_access` (ports), `macro_authorization` (feature `inbound`), `cowlike`,
+- Depends on: `entity_access` (ports), `macro_authorization`, `cowlike`,
   `notification` (feature `notification_sections`, its section settings port).
 - Used by: `services/document_storage_service`, its composition root, and
   `services/notification_service` (section membership at ingress).
@@ -37,8 +37,8 @@ Chat sidebar, following the standard hexagonal crate layout.
 
 ## Checks
 
-- `cargo test -p channel_labels --features postgres` (`SQLX_OFFLINE` unset).
-- `SQLX_OFFLINE=true cargo check -p channel_labels --all-features`.
+- `cargo test -p channel_labels_outbound --features postgres` (`SQLX_OFFLINE` unset).
+- `SQLX_OFFLINE=true cargo check -p channel_labels_core -p channel_labels_inbound -p channel_labels_outbound --all-features`.
 
 ## Gotchas
 

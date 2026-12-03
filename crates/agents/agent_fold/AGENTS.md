@@ -122,7 +122,7 @@ session projection carries that state to list rows without loading transcripts.
 ## Checks
 
 - `cargo test -p agent_fold_core --lib` and `cargo test -p agent_fold_inbound --lib`.
-- `cargo check -p agent_fold --all-features --bins` for the facade and native CLI entry points.
+- `cargo check -p agent_fold_inbound -p agent_fold_cli --all-features --bins` for the exporter and native CLI.
 - After changing `inbound/src/wire.rs` or exported `core/src/model.rs` types:
   `cargo run -p agent_fold_inbound --bin agent_fold_types` and commit the regenerated
   TypeScript: the web client's copy and the SDK's

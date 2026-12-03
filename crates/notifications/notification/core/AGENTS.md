@@ -4,7 +4,6 @@
 
 Notification models, ports and use-case policy: preferences, mute/snooze,
 fan-out decisions, devices, retention, active ids and bulk-action ledgers.
-The facade re-exports the same types as `notification::domain`.
 
 ## Start here
 
@@ -21,10 +20,8 @@ The facade re-exports the same types as `notification::domain`.
   `rate_limit_core`, preserving the same nominal types without their adapters.
 - Producers use `models::SendNotificationRequestBuilder` and
   `service::NotificationIngress`; neither requires a named feature.
-- Trace capture stays beside queue-message construction; the facade retains
-  the public `trace_context::link` path for workers.
-- Original ai_tool/schema/docs/clear_ios_push features remain independent of
-  adapter activation; the facade has no default adapter.
+- Keep trace capture beside queue-message construction. Workers use
+  `notification_core::trace_context::link`.
 
 ## Checks
 

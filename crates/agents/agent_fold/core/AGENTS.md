@@ -2,8 +2,7 @@
 
 ## What it is
 
-The pure protocol-log vocabulary and fold, preserving the original
-`agent_fold::domain` types through the facade alias. Models, ports and
+The pure protocol-log vocabulary and fold. Models, ports and
 folding policy have no persistence or transport implementation.
 
 ## Start here
@@ -17,7 +16,7 @@ folding policy have no persistence or transport implementation.
 
 - `openapi` adds schemas; `test-utils` exposes reusable in-memory support.
 - Keep this crate and its dependency chain browser-safe: it is excluded from
-  Hakari alongside the existing facade and inbound crate.
+  Hakari alongside the inbound crate.
 - Do not alter captured recordings or snapshot payloads when moving modules.
 
 ## Checks

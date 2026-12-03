@@ -51,7 +51,7 @@ through `databases`' typed ops.
 
 ## Checks
 
-- `cargo test -p database_sql_runner --features ai_tools,inbound`.
+- `cargo test -p database_sql_runner_core -p database_sql_runner_inbound --all-features`.
 
 ## Gotchas
 

@@ -65,7 +65,7 @@ realtime appearance events do not re-ingest history.
 - `cargo test -p project_outbound --all-features` for database, resource, and
   adapter contracts using the isolated test database.
 
-- `cargo test -p project --all-features` (`SQLX_OFFLINE` unset).
+- `cargo test -p project_core -p project_inbound -p project_outbound --all-features` (`SQLX_OFFLINE` unset).
 
 ## Gotchas
 

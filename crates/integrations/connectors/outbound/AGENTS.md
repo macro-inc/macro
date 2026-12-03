@@ -7,7 +7,7 @@ Part of `connectors` (see [the family's AGENTS.md](../AGENTS.md)): the outbound 
 ## Boundaries
 
 - Depends on: `connectors_core`.
-- Used by: the `connectors` facade and composition roots.
+- Used by: composition roots.
 
 ## Checks
 

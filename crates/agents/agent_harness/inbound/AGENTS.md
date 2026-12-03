@@ -7,7 +7,7 @@ Part of `agent_harness` (see [the family's AGENTS.md](../AGENTS.md)): the inboun
 ## Boundaries
 
 - Depends on: `agent_harness_core`.
-- Used by: the `agent_harness` facade and composition roots.
+- Used by: composition roots.
 
 ## Checks
 

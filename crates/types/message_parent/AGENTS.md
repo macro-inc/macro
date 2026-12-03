@@ -14,7 +14,7 @@ depend on the `messages` domain.
 ## Boundaries
 
 - Depends on: `entity_kind` (for `access_entity_type`), serde, uuid.
-- Used by: `messages` (re-exported as `messages::domain::models::MessageParent`),
+- Used by: `messages` (re-exported as `messages_core::models::MessageParent`),
   `lexical_client`.
 
 ## Checks

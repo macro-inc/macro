@@ -49,8 +49,8 @@ events to the `macro.properties` Kafka topic.
 
 ## Checks
 
-- `cargo test -p properties` (`SQLX_OFFLINE` unset; requires local MacroDB).
-- `cargo test -p properties --no-default-features --features outbound` to
+- `cargo test -p properties_core -p properties_inbound -p properties_outbound` (`SQLX_OFFLINE` unset; requires local MacroDB).
+- `cargo test -p properties_outbound --no-default-features` to
   check the outbound-only build other services depend on.
 - The `mock` feature exposes the mockall port mocks to other crates' tests.
 

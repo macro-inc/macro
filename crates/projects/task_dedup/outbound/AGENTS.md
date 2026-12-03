@@ -7,7 +7,7 @@ Part of `task_dedup` (see [the family's AGENTS.md](../AGENTS.md)): the outbound 
 ## Boundaries
 
 - Depends on: `task_dedup_core`.
-- Used by: the `task_dedup` facade and composition roots.
+- Used by: composition roots.
 
 ## Checks
 

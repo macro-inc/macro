@@ -7,7 +7,7 @@ Part of `account_manager` (see [the family's AGENTS.md](../AGENTS.md)): the outb
 ## Boundaries
 
 - Depends on: `account_manager_core`.
-- Used by: the `account_manager` facade and composition roots.
+- Used by: composition roots.
 
 ## Checks
 

@@ -7,7 +7,7 @@ Part of `document_sync` (see [the family's AGENTS.md](../AGENTS.md)): the inboun
 ## Boundaries
 
 - Depends on: `document_sync_core`.
-- Used by: the `document_sync` facade and composition roots.
+- Used by: composition roots.
 
 ## Checks
 

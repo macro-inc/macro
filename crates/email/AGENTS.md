@@ -15,7 +15,7 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | [`email/core`](email/core/AGENTS.md) (package `email_core`) | Part of `email`: the domain: models, ports and services. No I/O. |
 | [`email/inbound`](email/inbound/AGENTS.md) (package `email_inbound`) | Part of `email`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
 | [`email/outbound`](email/outbound/AGENTS.md) (package `email_outbound`) | Part of `email`: the outbound adapters behind the core's ports: storage, queues and external clients. |
-| [`email_api_client`](email_api_client/AGENTS.md) | Part of the Email feature: a facade over the split email provider crates, the provider-neutral contracts and the Gmail and Outlook adapters. |
+| [`email_api_client`](email_api_client/AGENTS.md) | Provider-neutral email contracts and the Gmail and Outlook adapters. |
 | [`email_api_client/core`](email_api_client/core/AGENTS.md) (package `email_api_client_core`) | Part of the Email feature: the provider-neutral half of email provider integrations. |
 | [`email_api_client/outbound`](email_api_client/outbound/AGENTS.md) (package `email_api_client_outbound`) | Part of the Email feature: the Gmail and Outlook (Microsoft Graph) adapters for the ports in `crates/email/email_api_client/core`, and the Redis admission gate every … |
 | [`email_db_client`](email_db_client/AGENTS.md) | Part of the Email feature: SQLx access to MacroDB's email tables — messages, threads, contacts, labels, links, attachments, sync tokens, CRM cleanup and backfill — plus … |

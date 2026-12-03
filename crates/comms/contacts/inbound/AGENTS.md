@@ -17,7 +17,7 @@ Part of Contacts: the HTTP handlers, router, DTOs and swagger (feature
 - Depends on: `contacts_core`, `macro_authorization` (axum), `rate_limit`,
   `sqs_worker`.
 - Used by: `services/contacts_service` and (with `picture-fanout`)
-  `services/document_storage_service`, through the `contacts` facade.
+  `services/document_storage_service`.
 
 ## Recipes
 

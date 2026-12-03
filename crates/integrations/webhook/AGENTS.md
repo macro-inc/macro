@@ -43,11 +43,7 @@ before changing ingestion or delivery behavior.
 
 - Core contracts: `agent_session_core`, `messages_core`, `channels_core`,
   `entity_access_core`, `documents_core`, and `macro_event_broker_core`.
-- Existing logical dependencies pending inward owner adaptation: `agent_trigger`; the split alone does not prove purity. Document event contracts
-  use Core with defaults disabled and schema only when selected; inbound
-  retains its original normal Documents facade requests. The composition
-  facade retains the original Call and Documents requests for ingestion without inbound,
-  so every public feature path keeps its existing activation.
+- Core depends on Document and Call event contracts.
 - The flat `password_events`, `user_events` and `agent_mail_events` contracts
   use the broker core.
   Keep their existing flat contract identities intact.

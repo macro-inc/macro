@@ -2,11 +2,8 @@
 
 ## What it is
 
-Part of the Soup query feature (Home/Recent/Signal): a facade over the split
-realtime Soup crates, which keep cached Soup results live. It only re-exports
-its layer crates: `soup_realtime::domain` is `soup_realtime_core`,
-`soup_realtime::inbound` is `soup_realtime_inbound`, `soup_realtime::outbound`
-is `soup_realtime_outbound`.
+Port and adapters for keeping cached Soup results live for Home, Recent and
+Signal.
 
 ## Start here
 

@@ -29,8 +29,7 @@ flexible admin query API.
 
 ## Boundaries
 
-- The facade only re-exports `ai_usage_core`, `ai_usage_inbound`, and `ai_usage_outbound`;
-  `outbound/src/composition.rs` builds the Postgres recorder and journal.
+- `outbound/src/composition.rs` builds the Postgres recorder and journal.
 - Core owns policy and pure recorder wrappers in `core/src/recorders.rs`;
   startup readers stay in `outbound/src/config.rs`, with deserialization on the core policy type.
 - Used by: `agent`, `agent_session`, `agent_harness`, `agent_trigger`,

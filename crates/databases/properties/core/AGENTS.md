@@ -7,7 +7,7 @@ Part of `properties` (see [the family's AGENTS.md](../AGENTS.md)): the domain: m
 ## Boundaries
 
 - Depends on: nothing in the family.
-- Used by: the facade and the other layers of the family; crates that need only the models and ports.
+- Used by: the other layers of the family and callers that need its models or ports.
 
 ## Domain contracts
 
@@ -17,7 +17,7 @@ Part of `properties` (see [the family's AGENTS.md](../AGENTS.md)): the domain: m
   persistence adapters and inspected by the service; do not duplicate it.
 - Repository adapters build `EntityPropertyOptionSelection` through
   `from_persistence`; the receipt remains private and is omitted from responses.
-- `tag_color::TagColor` is re-exported by the facade without a second type;
+- `tag_color::TagColor` is re-exported by the core;
   `ai_tools` enables its JSON schema, and `mock` exposes port mocks.
 
 - Entity-access receipts and broker events use the canonical `entity_access_core`

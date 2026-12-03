@@ -66,7 +66,7 @@ event contract (schema, sanitization, delivery semantics).
 
 ## Boundaries
 
-- Depends on: `entity_access`, `contacts` (feature `outbound`), the team channel through its `TeamChannels` port (`core/src/team_channels.rs`, served by `authentication_service`; never depend on `channels`),
+- Depends on: `entity_access`, `contacts`, the team channel through its `TeamChannels` port (`core/src/team_channels.rs`, served by `authentication_service`; never depend on `channels`),
   `analytics_client`, `ai_toolset` (feature `ai_tools`).
 - Used by: `services/authentication_service`, `services/document_storage_service`,
   `services/calendar_service`, `services/agent_harness_service`,
@@ -173,7 +173,7 @@ event contract (schema, sanitization, delivery semantics).
 
 ## Checks
 
-- `cargo test -p teams` (`SQLX_OFFLINE` unset).
+- `cargo test -p teams_core -p teams_inbound -p teams_outbound` (`SQLX_OFFLINE` unset).
 - After query changes: `nix develop --command just prepare_db` from the repo root
   inside Nix.
 
@@ -210,9 +210,7 @@ event contract (schema, sanitization, delivery semantics).
   `stripe_sdk_types::StripeSdk` identifier types; callers name those bindings
   there. Trait bounds and external implementations select that provider
   explicitly with `<teams::StripeSdk>`.
-- The facade retains the original dependency feature requests, including the
-  optional notification and Tokio requests under `ports`. Core features never
-  forward SQLx or HTTP adapter features.
+
 - With defaults disabled, models and repository/service port traits remain
   available. The port-dependent `domain_notice` and `team_service` modules
   require `ports`. This corrects the prior

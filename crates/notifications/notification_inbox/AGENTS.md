@@ -22,7 +22,7 @@ viewer's CRM email sharing). Built on the shared feed layer, `crates/search/atte
 - `core/src/service/unread.rs`: the unread rows of the whole inbox by
   kind, for the sidebar's counts, without paging the inbox.
 - `core/src/ports.rs` and `outbound/src/`: clear updates to the viewer's
-  sessions over the connection gateway (feature `outbound`).
+  sessions over the connection gateway.
 - `core/src/policy.rs`: which groups the inbox lists.
 
 ## Scope
@@ -56,7 +56,7 @@ viewer's CRM email sharing). Built on the shared feed layer, `crates/search/atte
 
 - Run `cargo test -p notification_inbox_core` for row and clear policy,
   `cargo test -p notification_inbox_outbound` for clear-update payloads, and
-  `cargo check -p notification_inbox --all-features` for the facade. The
+  `cargo check -p notification_inbox_core -p notification_inbox_outbound --all-features`. The
   notification store owns the separate database transaction tests.
 
 ## Gotchas

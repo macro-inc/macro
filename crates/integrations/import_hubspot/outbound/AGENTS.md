@@ -7,7 +7,7 @@ Part of `import_hubspot` (see [the family's AGENTS.md](../AGENTS.md)): the outbo
 ## Boundaries
 
 - Depends on: `import_hubspot_core`.
-- Used by: the `import_hubspot` facade and composition roots.
+- Used by: composition roots.
 
 ## Checks
 

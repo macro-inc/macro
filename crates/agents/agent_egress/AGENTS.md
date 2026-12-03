@@ -103,7 +103,7 @@ retain their existing session/repository identities.
 
 ## Checks
 
-- `cargo test -p agent_egress` (`SQLX_OFFLINE` unset).
+- `cargo test -p agent_egress_core -p agent_egress_inbound -p agent_egress_outbound` (`SQLX_OFFLINE` unset).
 
 Session-egress Macro API tokens (`MacroApiTokens::mint`) carry the session's
 bound agent (`agent_session.bot_id`, read off the row as `SessionGrant.agent`) as

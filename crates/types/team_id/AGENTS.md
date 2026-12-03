@@ -17,7 +17,7 @@ Shared type for teams and accounts: `TeamId`, the id of a Macro team, a
 
 ## Gotchas
 
-- `slack_integration::domain::models::TeamId` is a different type: it rejects
+- `slack_integration_core::models::TeamId` is a different type: it rejects
   nil/max UUIDs and comes from an admin receipt. Don't merge the two without
   keeping that validation.
 - Most `team_id` fields are still raw `Uuid`; convert at the boundary with

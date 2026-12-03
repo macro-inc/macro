@@ -37,7 +37,7 @@ follow-up reminders.
 
 ## Checks
 
-- `cargo test -p reminders --all-features` (`SQLX_OFFLINE` unset). The
+- `cargo test -p reminders_core -p reminders_inbound -p reminders_outbound --all-features` (`SQLX_OFFLINE` unset). The
   Postgres tests sit behind the `postgres` feature; the Outlook follow-up tests
   there run the real `email` service over Postgres.
 

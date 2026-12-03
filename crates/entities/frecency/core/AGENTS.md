@@ -26,7 +26,7 @@ and read the top entities. The Postgres storage is
 - Depends on: `item_filters`, `entity_kind`, `macro_user_id`. Ports and
   services are behind the `ports` feature; `mock` adds mockall mocks.
 - Used by: `channels`, `email`, `soup` (models and ports only), the adapter
-  crates, and through the `frecency` facade the composition roots and
+  crates, composition roots and
   `agent_tools`.
 
 ## Recipes

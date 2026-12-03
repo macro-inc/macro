@@ -7,7 +7,7 @@ Part of `codex_cloud_agents` (see [the family's AGENTS.md](../AGENTS.md)): the o
 ## Boundaries
 
 - Depends on: `codex_cloud_agents_core`.
-- Used by: the `codex_cloud_agents` facade and composition roots.
+- Used by: composition roots.
 
 ## Checks
 

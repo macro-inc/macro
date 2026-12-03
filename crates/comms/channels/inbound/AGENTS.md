@@ -3,7 +3,7 @@
 ## What it is
 
 Part of Chat: the inbound adapters for `channels`. The channel-message and
-access-request HTTP routes (feature `axum`, plus `list` for the legacy list
+access-request HTTP routes (with `list` for the legacy list
 routes), the AI toolset (`agent_tools`), the `AttachmentService` for channel
 messages (`attachment`), and the teammate-DM Kafka consumer
 (`kafka_consumer`).

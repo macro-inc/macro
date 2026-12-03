@@ -13,7 +13,7 @@ the `suggestions` crate's repository shares the lock, limit and change-log helpe
 - Owns: the shared SQL for `suggestion`, `suggestion_routine`,
   `suggestion_target` and their `suggestion_change` rows written inside other crates' transactions.
 - Not here: rules for what may be written → `crates/agents/suggestions` (limits are passed
-  in from `suggestions::domain::service`).
+  in from `suggestions_core::service`).
 
 ## Checks
 

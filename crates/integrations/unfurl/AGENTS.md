@@ -13,7 +13,7 @@ favicon) with SSRF protections.
   read before touching any outbound fetch path, it's what keeps this crate
   from being an SSRF vector against the internal network.
 - `outbound/src/reqwest_fetcher.rs`: the real HTTP fetcher.
-- `inbound/src/axum_router.rs` (feature `axum`): HTTP routes.
+- `inbound/src/axum_router.rs`: HTTP routes.
 
 ## Scope
 
@@ -22,12 +22,12 @@ favicon) with SSRF protections.
 
 ## Boundaries
 
-- Depends on: `scraper`, `reqwest` (feature `outbound`).
+- Depends on: `scraper`, `reqwest`.
 - Used by: `services/unfurl_service`, `services/email_service`, `crates/databases/crm`.
 
 ## Checks
 
-- `cargo test -p unfurl` (`SQLX_OFFLINE` unset).
+- `cargo test -p unfurl_core -p unfurl_inbound -p unfurl_outbound` (`SQLX_OFFLINE` unset).
 
 ## Gotchas
 

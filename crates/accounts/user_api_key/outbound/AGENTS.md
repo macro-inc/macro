@@ -7,7 +7,7 @@ Part of `user_api_key` (see [the family's AGENTS.md](../AGENTS.md)): the outboun
 ## Boundaries
 
 - Depends on: `user_api_key_core`.
-- Used by: the `user_api_key` facade and composition roots.
+- Used by: composition roots.
 
 ## Checks
 

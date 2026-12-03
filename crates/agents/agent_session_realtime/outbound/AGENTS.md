@@ -7,7 +7,7 @@ Part of `agent_session_realtime` (see [the family's AGENTS.md](../AGENTS.md)): t
 ## Boundaries
 
 - Depends on: `agent_session_realtime_core`.
-- Used by: the `agent_session_realtime` facade and composition roots.
+- Used by: composition roots.
 
 ## Checks
 

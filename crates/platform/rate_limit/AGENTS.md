@@ -40,7 +40,7 @@ token bucket that lets bursts through while bounding the sustained rate.
 ## Boundaries
 
 - `rate_limit_core` owns the models, ports and check/rollback service;
-  other cores depend on it directly. The facade preserves existing imports.
+  other cores depend on it directly.
 - `rate_limit_inbound` owns Axum integration. `RateLimitRejection` wraps the
   unchanged `RateLimitExceeded` domain error and responds with HTTP 429.
 - `rate_limit_outbound` owns Redis operations and returns raw
@@ -70,7 +70,6 @@ token bucket that lets bursts through while bounding the sustained rate.
   Redis at `REDIS_URL`.
 - `cargo test -p rate_limit_core --features testing` to exercise the
   testing-only constructors in `core/src/models.rs`.
-- Check the facade separately with no default features, `axum`, and `testing`.
 
 ## Related
 

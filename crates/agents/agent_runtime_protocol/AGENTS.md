@@ -42,7 +42,7 @@ payloads.
 ## Recipes
 
 - Add a new message type: `core/src/` (schema) → `outbound/src/testing/wire_conformance.rs`
-  (conformance test) → `src/bin/export_types.rs` if the frontend needs the
+  (conformance test) → `core/src/bin/export_types.rs` if the frontend needs the
   generated type.
 
 `domain/notification.rs` owns typed system events and their ACP metadata/XML.
@@ -71,7 +71,7 @@ record none of that turn's content on traces.
 
 ## Checks
 
-- `cargo test -p agent_runtime_protocol` (`SQLX_OFFLINE` unset).
+- `cargo test -p agent_runtime_protocol_core -p agent_runtime_protocol_outbound` (`SQLX_OFFLINE` unset).
 
 ## Related
 

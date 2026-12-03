@@ -37,7 +37,7 @@ on stock OpenSSH reverse forwarding.
 
 ## Checks
 
-- `cargo test -p agent_preview` (`SQLX_OFFLINE` unset).
+- `cargo test -p agent_preview_core -p agent_preview_inbound -p agent_preview_outbound` (`SQLX_OFFLINE` unset).
 
 ## Gotchas
 

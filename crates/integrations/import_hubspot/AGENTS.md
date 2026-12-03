@@ -18,12 +18,12 @@ importer in `crates/integrations/import`.
 
 Reads only, through the user's `hubspot` connection
 (`connectors::ApiConnectionsService`) and the shared paced, retried transport
-in `import_tracker::outbound::connection`. Planning, authorization, approval
+in `import_tracker_outbound::connection`. Planning, authorization, approval
 and writes to Macro belong to `import`; credentials belong to `connectors`.
 
 ## Checks
 
-- `cargo test -p import_hubspot`
+- `cargo test -p import_hubspot_core -p import_hubspot_outbound`
 
 ## Gotchas
 

@@ -49,10 +49,6 @@ link flow, following the hexagonal architecture pattern.
 - Depends on: `github_pull_requests` (ports/schema), `foreign_entity`,
   `documents_core` (sync models/ports), `fusionauth`, `connection_gateway_client`, `app_service_url`,
   `notification_core` and `github_pr_notification_types`.
-- The composition facade retains the existing normal `documents[ports]`
-  request under `sync`; moving the core edge must not silently remove its
-  facade dependency activation. Core defaults are disabled on the new edge;
-  this source change does not prove transitive purity or a resolved graph.
 - Used by: `agent_harness_service`, `agent_harness`, `agent_egress`,
   `document_storage_service`, `authentication_service`, `scheduled_action`.
 
@@ -76,7 +72,7 @@ link flow, following the hexagonal architecture pattern.
 
 ## Checks
 
-- `cargo test -p github --all-features` (`SQLX_OFFLINE` unset).
+- `cargo test -p github_core -p github_inbound -p github_outbound --all-features` (`SQLX_OFFLINE` unset).
 - `cargo test -p github_core --all-features` for domain policy.
 - `cargo test -p github_inbound --all-features` for HTTP and webhook contracts.
 - `cargo test -p github_outbound --all-features` for database/provider adapters
