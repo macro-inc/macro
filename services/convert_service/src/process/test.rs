@@ -295,6 +295,46 @@ mod legacy_upgrade {
 
     #[test]
     #[ignore = "needs LibreOfficeKit; see module docs"]
+    fn other_work_on_the_runtime_goes_on_while_a_conversion_waits() {
+        let _lok = LOK.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let lok_path = LokPath::new().expect("set LOK_PATH to LibreOffice's program directory");
+        let dir = tempfile::tempdir().unwrap();
+        let input = dir.path().join("IN.doc");
+        std::fs::copy(fixture("memo.doc"), &input).unwrap();
+        let output = dir.path().join("OUT.docx");
+        let filter = get_lok_filter_from_file_types(&FileType::Doc, &FileType::Docx).unwrap();
+        let finished = Mutex::new(Vec::new());
+
+        // The runtime has one thread, so a wait that blocked it would hold
+        // the timer back until the conversion ended.
+        let result = block_on(async {
+            let conversion = async {
+                let result = run_lok_conversion(
+                    "legacy-upgrade-beside-other-work",
+                    lok_path.as_ref(),
+                    input.to_str().unwrap(),
+                    output.to_str().unwrap(),
+                    "docx",
+                    &filter,
+                    conversion_timeout(&FileType::Doc, &FileType::Docx),
+                )
+                .await;
+                finished.lock().unwrap().push("conversion");
+                result
+            };
+            let other = async {
+                tokio::time::sleep(Duration::from_millis(50)).await;
+                finished.lock().unwrap().push("other");
+            };
+            tokio::join!(conversion, other).0
+        });
+
+        assert!(result.is_ok());
+        assert_eq!(*finished.lock().unwrap(), ["other", "conversion"]);
+    }
+
+    #[test]
+    #[ignore = "needs LibreOfficeKit; see module docs"]
     fn conversions_leave_no_libreoffice_scratch_files_outside_the_job_folder() {
         // The worker only removes the job folder, and a child killed at its
         // timeout never runs LibreOffice's own scratch cleanup.
@@ -685,8 +725,13 @@ mod worker_slots {
     use std::time::Duration;
 
     use tokio::sync::{Semaphore, oneshot};
+    use tokio_util::{sync::CancellationToken, task::TaskTracker};
 
-    use crate::process::runner::fill_slots;
+    use crate::process::runner::{RECEIVE_RETRY_DELAY, fill_slots};
+
+    /// Longer than any wait these tests expect to finish; the clock is paused,
+    /// so it costs nothing.
+    const LONG: Duration = Duration::from_secs(600);
 
     /// A received message: one with a receiver finishes when its sender
     /// fires, one without finishes at once.
@@ -698,9 +743,14 @@ mod worker_slots {
         }
     }
 
+    async fn keep(_: Message) {
+        panic!("only messages received after shutdown are released");
+    }
+
     #[tokio::test(start_paused = true)]
     async fn a_slow_message_holds_only_its_own_slot() {
         let slots = Arc::new(Semaphore::new(2));
+        let (shutdown, conversions) = (CancellationToken::new(), TaskTracker::new());
         let asked = Mutex::new(Vec::new());
         let (finish_slow, slow) = oneshot::channel();
 
@@ -708,7 +758,8 @@ mod worker_slots {
             asked.lock().unwrap().push(wanted);
             async move { anyhow::Ok(vec![Some(slow), None]) }
         };
-        tokio::time::timeout(Duration::from_secs(600), fill_slots(&slots, first, process))
+        let started = fill_slots(&slots, &shutdown, &conversions, first, process, keep);
+        tokio::time::timeout(LONG, started)
             .await
             .expect("starting the messages should not wait for them to finish");
 
@@ -718,24 +769,103 @@ mod worker_slots {
             asked.lock().unwrap().push(wanted);
             async { anyhow::Ok(Vec::<Message>::new()) }
         };
-        tokio::time::timeout(Duration::from_secs(600), fill_slots(&slots, next, process))
+        let received = fill_slots(&slots, &shutdown, &conversions, next, process, keep);
+        tokio::time::timeout(LONG, received)
             .await
             .expect("the next receive should not wait for the slow message");
         assert_eq!(*asked.lock().unwrap(), vec![2, 1]);
         assert_eq!(slots.available_permits(), 1);
 
         finish_slow.send(()).unwrap();
-        let all = tokio::time::timeout(Duration::from_secs(600), slots.acquire_many(2)).await;
-        assert!(all.is_ok(), "the slow message's slot frees when it finishes");
+        let all = tokio::time::timeout(LONG, slots.acquire_many(2)).await;
+        assert!(
+            all.is_ok(),
+            "the slow message's slot frees when it finishes"
+        );
     }
 
     #[tokio::test(start_paused = true)]
-    async fn a_failed_receive_gives_its_slots_back() {
+    async fn a_failed_receive_gives_its_slots_back_and_pauses_before_the_next() {
         let slots = Arc::new(Semaphore::new(3));
+        let (shutdown, conversions) = (CancellationToken::new(), TaskTracker::new());
+        let before = tokio::time::Instant::now();
 
         let failing = |_| async { Err::<Vec<Message>, _>(anyhow::anyhow!("queue unavailable")) };
-        fill_slots(&slots, failing, process).await;
+        fill_slots(&slots, &shutdown, &conversions, failing, process, keep).await;
 
         assert_eq!(slots.available_permits(), 3);
+        assert!(before.elapsed() >= RECEIVE_RETRY_DELAY);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn after_shutdown_nothing_more_is_received() {
+        let slots = Arc::new(Semaphore::new(2));
+        let (shutdown, conversions) = (CancellationToken::new(), TaskTracker::new());
+        let asked = Mutex::new(Vec::new());
+        shutdown.cancel();
+
+        let receive = |wanted| {
+            asked.lock().unwrap().push(wanted);
+            async { anyhow::Ok(Vec::<Message>::new()) }
+        };
+        fill_slots(&slots, &shutdown, &conversions, receive, process, keep).await;
+
+        assert!(asked.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn shutdown_stops_waiting_for_a_slot_and_running_conversions_finish() {
+        let slots = Arc::new(Semaphore::new(1));
+        let (shutdown, conversions) = (CancellationToken::new(), TaskTracker::new());
+        let (finish_slow, slow) = oneshot::channel();
+
+        let first = |_| async move { anyhow::Ok(vec![Some(slow)]) };
+        fill_slots(&slots, &shutdown, &conversions, first, process, keep).await;
+
+        // Every slot is taken, so the next round waits for one until shutdown.
+        let unexpected = |_| async { anyhow::Ok(Vec::<Message>::new()) };
+        let waiting = fill_slots(&slots, &shutdown, &conversions, unexpected, process, keep);
+        tokio::pin!(waiting);
+        assert!(futures::poll!(&mut waiting).is_pending());
+        shutdown.cancel();
+        tokio::time::timeout(LONG, waiting)
+            .await
+            .expect("shutdown should end the wait for a slot");
+
+        conversions.close();
+        let drained = tokio::time::timeout(LONG, conversions.wait()).await;
+        assert!(
+            drained.is_err(),
+            "the running conversion is still waited for"
+        );
+
+        finish_slow.send(()).unwrap();
+        let drained = tokio::time::timeout(LONG, conversions.wait()).await;
+        assert!(
+            drained.is_ok(),
+            "the drain ends when the conversion finishes"
+        );
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn messages_received_after_shutdown_go_back_to_the_queue() {
+        let slots = Arc::new(Semaphore::new(2));
+        let (shutdown, conversions) = (CancellationToken::new(), TaskTracker::new());
+        let released = Mutex::new(0);
+
+        // The stop lands while the receive is out, before its messages return.
+        let receive = |_| {
+            shutdown.cancel();
+            async { anyhow::Ok(vec![None, None]) }
+        };
+        let release = |_: Message| {
+            *released.lock().unwrap() += 1;
+            async {}
+        };
+        fill_slots(&slots, &shutdown, &conversions, receive, process, release).await;
+
+        assert_eq!(*released.lock().unwrap(), 2);
+        assert!(conversions.is_empty());
+        assert_eq!(slots.available_permits(), 2);
     }
 }

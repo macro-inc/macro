@@ -22,6 +22,11 @@ const gatewayLoadBalancer = getGatewayAlb();
 
 const BASE_NAME = pulumi.getProject();
 const REPO_ROOT = '../../..';
+// Fargate's ceiling. On SIGTERM the service stops receiving and exits once
+// its running conversions finish (the longest timeout is 120 s), so a
+// scale-in or deploy does not strand their messages for the visibility
+// timeout.
+const STOP_TIMEOUT_SECONDS = 120;
 // One task alone cannot keep up with production's busy hours.
 const MIN_TASKS = stack === 'prod' ? 2 : 1;
 // Visible messages per running task that the backlog policy holds the
@@ -218,44 +223,57 @@ export class ConvertService extends pulumi.ComponentResource {
           executionRole: {
             roleArn: dopplerEcsEnvironment.executionRole.arn,
           },
-          containers: withTelemetry(BASE_NAME, {
-            service: {
-              name: BASE_NAME,
-              image: image.image.imageUri,
-              stopTimeout: 10, // 10 seconds to force kill the task
-              cpu: stack === 'prod' ? 4096 : 512,
-              memory: stack === 'prod' ? 8192 : 3072,
-              environment: [
-                ...containerEnvVars,
-                {
-                  name: 'BASE_URL',
-                  value: this.domain,
+          containers: withTelemetry(
+            BASE_NAME,
+            {
+              service: {
+                name: BASE_NAME,
+                image: image.image.imageUri,
+                stopTimeout: STOP_TIMEOUT_SECONDS,
+                // Stopping runs in reverse dependency order, so the sidecars
+                // outlive the drain and its logs and spans still ship.
+                dependsOn: [
+                  { containerName: 'log_router', condition: 'START' },
+                  { containerName: 'datadog_agent', condition: 'START' },
+                ],
+                cpu: stack === 'prod' ? 4096 : 512,
+                memory: stack === 'prod' ? 8192 : 3072,
+                environment: [
+                  ...containerEnvVars,
+                  {
+                    name: 'BASE_URL',
+                    value: this.domain,
+                  },
+                ],
+                secrets: [...dopplerEcsEnvironment.containerSecrets],
+                logConfiguration: {
+                  logDriver: 'awsfirelens',
+                  options: {
+                    Name: 'datadog',
+                    Host: 'http-intake.logs.us5.datadoghq.com',
+                    apikey: DATADOG_API_KEY,
+                    dd_service: 'convert-service',
+                    dd_source: 'fargate',
+                    dd_tags: `project:cloudstorage, env:${stack}`,
+                    provider: 'ecs',
+                  },
                 },
-              ],
-              secrets: [...dopplerEcsEnvironment.containerSecrets],
-              logConfiguration: {
-                logDriver: 'awsfirelens',
-                options: {
-                  Name: 'datadog',
-                  Host: 'http-intake.logs.us5.datadoghq.com',
-                  apikey: DATADOG_API_KEY,
-                  dd_service: 'convert-service',
-                  dd_source: 'fargate',
-                  dd_tags: `project:cloudstorage, env:${stack}`,
-                  provider: 'ecs',
-                },
+                portMappings: [
+                  {
+                    appProtocol: 'http',
+                    name: `${BASE_NAME}-tcp-${stack}`,
+                    hostPort: serviceContainerPort,
+                    containerPort: serviceContainerPort,
+                    targetGroup: this.targetGroup,
+                  },
+                ],
               },
-              portMappings: [
-                {
-                  appProtocol: 'http',
-                  name: `${BASE_NAME}-tcp-${stack}`,
-                  hostPort: serviceContainerPort,
-                  containerPort: serviceContainerPort,
-                  targetGroup: this.targetGroup,
-                },
-              ],
             },
-          }),
+            {
+              logRouter: { stopTimeout: STOP_TIMEOUT_SECONDS },
+              datadogAgent: { stopTimeout: STOP_TIMEOUT_SECONDS },
+            }
+          ),
           runtimePlatform: {
             operatingSystemFamily: `${platform.family.toUpperCase()}`,
             cpuArchitecture: `${

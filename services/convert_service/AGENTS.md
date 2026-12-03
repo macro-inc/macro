@@ -11,7 +11,12 @@ synchronously via HTTP or asynchronously via SQS.
 - `src/process/convert.rs` + `src/process/runner.rs`: the LibreOfficeKit
   conversion pipeline and the SQS-driven worker loop. The loop runs
   `QUEUE_MAX_MESSAGES` conversions at once and receives only for its free
-  slots, so a slow conversion holds one slot, not the next receive.
+  slots, so a slow conversion holds one slot, not the next receive. On
+  SIGTERM it stops receiving, returns the messages of a receive still in
+  flight to the queue, and `main` waits for the running conversions, up to
+  the container's `stopTimeout` (120 s, Fargate's ceiling). A legacy upgrade
+  started just before the stop can run past it (its own timeout is 120 s)
+  and is cut off; its message waits out the visibility timeout.
 - `src/api/convert.rs`: the synchronous HTTP conversion endpoint.
 - `src/api/backfill.rs` + `helpers/backfill.ts`: backfilling existing documents
   through conversion (bun script, hits the deployed gateway endpoint).
