@@ -37,7 +37,6 @@ uuid = { workspace = true }
 ai_billing_core = {workspace = true, default-features = false, optional = true}
 ai_billing_outbound = {workspace = true, default-features = false, optional = true}
 entity_access_core = {workspace = true, default-features = false}
-entity_access_inbound = {workspace = true, default-features = false}
 
 [dev-dependencies]
 bot_id = { workspace = true }

@@ -15,10 +15,8 @@ use super::{
     log_authorization_failure, rejection,
 };
 
-/// Header carrying the shared key for standard internal service authorization.
-pub use macro_auth::credential::INTERNAL_API_KEY_HEADER;
-/// Header carrying the acting Macro user ID for standard internal authorization.
-pub const INTERNAL_MACRO_USER_ID_HEADER: &str = "x-internal-macro-user-id";
+pub use macro_auth::constant::{INTERNAL_API_KEY_HEADER, INTERNAL_MACRO_USER_ID_HEADER};
+
 /// Header carrying the acting organization ID for standard internal authorization.
 pub const INTERNAL_MACRO_ORGANIZATION_ID_HEADER: &str = "x-internal-macro-organization-id";
 /// Header carrying the acting FusionAuth user ID for standard internal authorization.

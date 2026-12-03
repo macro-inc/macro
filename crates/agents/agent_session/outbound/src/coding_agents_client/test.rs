@@ -399,7 +399,7 @@ async fn session_actions_send_the_verified_user_once_and_keep_uncertain_failures
     )));
     assert!(requests[0].head.to_lowercase().contains(&format!(
         "{}: {USER}",
-        macro_authorization_inbound::INTERNAL_MACRO_USER_ID_HEADER
+        macro_auth::constant::INTERNAL_MACRO_USER_ID_HEADER
     )));
     assert_eq!(
         requests[0].body,

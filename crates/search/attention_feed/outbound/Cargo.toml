@@ -24,7 +24,6 @@ uuid = { workspace = true }
 activity_core = {workspace = true, features = ["realtime"], default-features = false}
 email_core = {workspace = true,  default-features = false}
 entity_access_core = {workspace = true,  default-features = false}
-entity_access_inbound = {workspace = true, default-features = false}
 notification_core = {workspace = true, default-features = false}
 soup_core = {workspace = true,  default-features = false}
 

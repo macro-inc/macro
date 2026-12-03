@@ -2,7 +2,7 @@
 
 use std::time::Duration;
 
-use macro_authorization_inbound::INTERNAL_API_KEY_HEADER;
+use macro_auth::constant::INTERNAL_API_KEY_HEADER;
 use macro_user_id::user_id::MacroUserIdStr;
 use reqwest::StatusCode;
 use uuid::Uuid;

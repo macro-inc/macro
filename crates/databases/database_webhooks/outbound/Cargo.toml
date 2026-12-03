@@ -17,7 +17,6 @@ sqlx = { workspace = true }
 tracing = { workspace = true }
 uuid = { workspace = true }
 entity_access_core = {workspace = true,  default-features = false}
-entity_access_inbound = {workspace = true, default-features = false}
 databases_core = {workspace = true,  default-features = false}
 databases_outbound = {workspace = true,  default-features = false}
 

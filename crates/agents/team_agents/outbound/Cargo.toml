@@ -44,7 +44,6 @@ url = { workspace = true }
 uuid = { workspace = true, features = ["serde", "v7"] }
 zeroize = { workspace = true }
 entity_access_core = {workspace = true,  default-features = false}
-entity_access_inbound = {workspace = true, default-features = false}
 notification_core = {workspace = true, default-features = false}
 stripe_sdk_types = {workspace = true}
 teams_core = {workspace = true,  default-features = false}

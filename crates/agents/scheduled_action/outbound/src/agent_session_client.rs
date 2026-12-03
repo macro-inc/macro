@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use {agent_session_core::routines::PrepareRoutineSession, agent_session_core::routines::PreparedRoutineSession, agent_session_core::routines::PromptRoutineSession, agent_session_core::routines::RoutineActionStatus, agent_session_core::routines::RoutineActivity, agent_session_core::routines::RoutinePromptAccepted, agent_session_core::routines::RoutineSessionAction, agent_session_core::routines::RoutineSessionError, agent_session_core::routines::RoutineSessions, agent_session_core::routines::ValidateRoutineSession, agent_session_core::routines::ValidatedRoutineSession};
 use anyhow::{Context, Result};
-use macro_authorization_inbound::INTERNAL_API_KEY_HEADER;
+use macro_auth::constant::INTERNAL_API_KEY_HEADER;
 use reqwest::{Client, Response, StatusCode, Url, header::HeaderValue};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 

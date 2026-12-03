@@ -35,7 +35,6 @@ sqlx = { workspace = true, optional = true }
 tokio = { workspace = true, optional = true, features = ["io-util"] }
 uuid = { workspace = true }
 entity_access_core = {workspace = true, default-features = false}
-entity_access_inbound = {workspace = true, default-features = false}
 import_core = {workspace = true, default-features = false, optional = true}
 import_outbound = {workspace = true, default-features = false, optional = true}
 

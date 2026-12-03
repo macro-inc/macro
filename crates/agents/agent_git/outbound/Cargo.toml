@@ -5,7 +5,7 @@ publish = false
 version = "0.1.0"
 
 [features]
-client = ["dep:macro_tower_layers", "dep:reqwest"]
+client = ["dep:macro_auth", "dep:macro_tower_layers", "dep:reqwest"]
 default = ["client"]
 
 [dependencies]
@@ -30,7 +30,7 @@ tokio-util = { workspace = true, features = ["io", "rt"] }
 tracing = { workspace = true }
 urlencoding = {workspace = true}
 uuid = { workspace = true }
-macro_authorization_inbound = {workspace = true, default-features = false}
+macro_auth = { workspace = true, optional = true }
 stripe_sdk_types = {workspace = true}
 teams_core = {workspace = true,  default-features = false}
 
