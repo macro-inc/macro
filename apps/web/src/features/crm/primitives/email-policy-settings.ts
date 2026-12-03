@@ -206,8 +206,8 @@ export function createEmailPolicySettings(
       })
     );
     if (!current()) return false;
-    setState({ busy: false, writing: false });
     if (result.isErr()) {
+      setState({ busy: false, writing: false });
       failure(result.error);
       // An uncertain write may have committed. Inspect before another decision,
       // rather than create a new idempotency key and submit the old intent.
@@ -226,6 +226,8 @@ export function createEmailPolicySettings(
     }
     replaced = token;
     setState({
+      busy: false,
+      writing: false,
       saved: true,
       token: result.value.token,
       draft: JSON.stringify(validated.value.rules, null, 2),
@@ -253,12 +255,14 @@ export function createEmailPolicySettings(
     };
     const result = await source.change(command);
     if (!current()) return false;
-    setState({ busy: false, writing: false });
     if (result.isErr()) {
+      setState({ busy: false, writing: false });
       failure(result.error);
       return false;
     }
     setState({
+      busy: false,
+      writing: false,
       token: result.value.token,
       editing: false,
       saved: false,
@@ -266,6 +270,25 @@ export function createEmailPolicySettings(
       historyLoaded: false,
     });
     return true;
+  }
+
+  /** Stopping sharing is this editor's own write, and ends its edit. */
+  function beginStop() {
+    if (current()) setState('writing', true);
+  }
+
+  function endStop(stopped: boolean) {
+    if (!current()) return;
+    if (!stopped) return setState('writing', false);
+    setState({
+      writing: false,
+      editing: false,
+      conflict: false,
+      saved: false,
+      error: undefined,
+      reviewed: undefined,
+      previewDraft: undefined,
+    });
   }
 
   async function inspectCurrent() {
@@ -440,6 +463,8 @@ export function createEmailPolicySettings(
     edit,
     save,
     changeMode,
+    beginStop,
+    endStop,
     inspectCurrent,
     useReviewedDecision,
     inspectPreview,

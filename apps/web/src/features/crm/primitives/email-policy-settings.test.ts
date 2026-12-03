@@ -1,6 +1,6 @@
 import { cacheSessionGeneration } from '@graphql-cache/session-generation';
 import { err, ok } from 'neverthrow';
-import { createRoot, createSignal } from 'solid-js';
+import { createComputed, createRoot, createSignal } from 'solid-js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type {
   EmailPolicyOutcome,
@@ -235,6 +235,51 @@ describe('email sharing decisions', () => {
     respond(ok({ ...SAVED, mode: 'all' }));
     expect(await opting).toBe(true);
     expect(settings.stale()).toBe(false);
+  });
+
+  it('never reads a finished save as a change made elsewhere', async () => {
+    const { settings, change, setView } = mount();
+    change.mockImplementation(async () => {
+      // The write's refresh reads the saved policy before the response.
+      setView({ ...INITIAL, token: SAVED.token });
+      return ok(SAVED);
+    });
+    const seen: boolean[] = [];
+    createRoot((dispose) => {
+      cleanups.push(dispose);
+      createComputed(() => seen.push(settings.stale()));
+    });
+    settings.beginEdit();
+    settings.edit('{"schema_version":1,"include":[]}');
+    expect(await settings.save()).toBe(true);
+    expect(seen).not.toContain(true);
+  });
+
+  it('does not count its own stop as a change made elsewhere, and ends the edit', () => {
+    const { settings, setView } = mount();
+    settings.beginEdit();
+    settings.edit('{"schema_version":1,"include":[]}');
+    settings.beginStop();
+    setView({ ...INITIAL, enabled: false, token: SAVED.token });
+    expect(settings.stale()).toBe(false);
+    settings.endStop(true);
+    expect(settings.stale()).toBe(false);
+    expect(settings.state.editing).toBe(false);
+    settings.beginEdit();
+    expect(settings.state.token).toEqual(SAVED.token);
+  });
+
+  it('keeps the edit when its stop fails', () => {
+    const { settings, setView } = mount();
+    settings.beginEdit();
+    const draft = '{"schema_version":1,"include":[]}';
+    settings.edit(draft);
+    settings.beginStop();
+    settings.endStop(false);
+    expect(settings.state.draft).toBe(draft);
+    expect(settings.canSave()).toBe(true);
+    setView({ ...INITIAL, token: SAVED.token });
+    expect(settings.stale()).toBe(true);
   });
 
   it('still reports a change made elsewhere while its save was in flight', async () => {
