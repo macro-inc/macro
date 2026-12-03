@@ -12,6 +12,10 @@ type EditorPopoverProps = {
   portalScope?: 'local';
   /** Where the popover mounts in place of the page body. */
   mount?: HTMLElement;
+  /** Receives the positioned menu element for sibling surfaces anchored to it. */
+  contentRef?: (element: HTMLElement) => void;
+  /** A portaled child surface that also belongs to this editor. */
+  additionalContentRef?: () => HTMLElement | undefined;
   /**
    * Called on ESC or outside-interaction. Default: <Property.Root>'s closeEditor.
    * Override to save-on-close, or to host the popover outside a Property.Root.
@@ -72,7 +76,17 @@ export function EditorPopover(props: EditorPopoverProps) {
     });
   });
 
-  const handleInteractOutside = () => {
+  const handleInteractOutside = (
+    event: CustomEvent<{ originalEvent: Event }>
+  ) => {
+    const target = event.detail.originalEvent.target;
+    if (
+      target instanceof Node &&
+      props.additionalContentRef?.()?.contains(target)
+    ) {
+      event.preventDefault();
+      return;
+    }
     if (props.withClickBlock === false) {
       close();
       return;
@@ -131,7 +145,10 @@ export function EditorPopover(props: EditorPopoverProps) {
       )}
       onInteractOutside={handleInteractOutside}
       onEscapeKeyDown={handleEscapeKeyDown}
-      ref={keepFocusOnMount}
+      ref={(element: HTMLElement) => {
+        keepFocusOnMount(element);
+        props.contentRef?.(element);
+      }}
       onOpenAutoFocus={keepFocusOnOpen}
       onPointerDown={keepFocusOnTap}
       onMouseDown={keepFocusOnTap}

@@ -339,6 +339,55 @@ function renderSelector(
   ));
 }
 
+describe('explicit row highlight intent', () => {
+  it('ignores the initial highlight and clears intent when the search changes', () => {
+    Element.prototype.scrollIntoView = () => {};
+    const highlighted: (string | undefined)[] = [];
+    render(() => (
+      <PropertyEntitySelector
+        config={{
+          isMultiSelect: false,
+          specificEntityType: 'TASK',
+          placeholder: 'Find',
+        }}
+        selectedOptions={() => new Set()}
+        setSelectedOptions={() => {}}
+        onHighlightedEntity={(entity) => highlighted.push(entity?.id)}
+      />
+    ));
+
+    expect(highlighted).not.toContain('task-1');
+    fireEvent.mouseEnter(
+      screen.getByText('Ship it').closest('[data-entity-index]')!
+    );
+    expect(highlighted.at(-1)).toBe('task-1');
+    fireEvent.mouseOut(screen.getByText('Ship it'), {
+      relatedTarget: screen.getByText('Ship it').parentElement,
+    });
+    expect(highlighted.at(-1)).toBe('task-1');
+    fireEvent.mouseOut(
+      screen.getByText('Ship it').closest('[data-entity-index]')!,
+      { relatedTarget: screen.getByPlaceholderText('Find') }
+    );
+    expect(highlighted.at(-1)).toBeUndefined();
+
+    fireEvent.input(screen.getByPlaceholderText('Find'), {
+      target: { value: 'Ship' },
+    });
+    expect(highlighted.at(-1)).toBeUndefined();
+
+    fireEvent.keyDown(screen.getByPlaceholderText('Find'), {
+      key: 'ArrowDown',
+    });
+    expect(highlighted.at(-1)).toBe('task-1');
+    fireEvent.mouseOut(
+      screen.getByText('Ship it').closest('[data-entity-index]')!,
+      { relatedTarget: screen.getByPlaceholderText('Find') }
+    );
+    expect(highlighted.at(-1)).toBe('task-1');
+  });
+});
+
 describe('an entity selector limited to several kinds', () => {
   it('browses and searches email threads when they are one of them', async () => {
     renderSelector(['TASK', 'THREAD']);

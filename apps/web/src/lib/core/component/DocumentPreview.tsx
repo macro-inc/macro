@@ -1210,11 +1210,13 @@ export function PopupPreview(
   props: DocumentPreviewContentProps & {
     mouseEnter: () => void;
     mouseLeave: () => void;
+    /** Optional viewport constraints for previews beside a menu. */
+    class?: string;
   }
 ) {
   return (
     <div
-      class="select-none w-80 text-ink"
+      class={cn('select-none w-80 text-ink', props.class)}
       onMouseEnter={props.mouseEnter}
       onMouseLeave={props.mouseLeave}
     >

@@ -93,6 +93,8 @@ type EntityInputProps = {
   presentation?: 'sheet';
   /** Override empty-result content; null hides the default message. */
   emptyState?: JSX.Element;
+  /** Reports a row explicitly highlighted by pointer or keyboard, not the default row. */
+  onHighlightedEntity?: (entity: CombinedEntity | undefined) => void;
 };
 
 type AddressRow = {
@@ -122,8 +124,13 @@ export function PropertyEntitySelector(props: EntityInputProps) {
       ? inputValue().toLowerCase()
       : searchTerm();
   const [selectedIndex, setSelectedIndex] = createSignal(0);
+  const [intentEntityId, setIntentEntityId] = createSignal<string>();
+  let pointerIntentEntityId: string | undefined;
   const openedSelectedIds = [...props.selectedOptions()];
   const setInputValue = (value: string) => {
+    // Typing replaces the highlighted result; the initial highlight is not preview intent.
+    pointerIntentEntityId = undefined;
+    setIntentEntityId(undefined);
     setSelectedIndex(0);
     setRawInputValue(value);
   };
@@ -746,6 +753,13 @@ export function PropertyEntitySelector(props: EntityInputProps) {
     selectedIndex,
     setSelectedIndex,
   });
+  createEffect(() => {
+    if (!props.onHighlightedEntity) return;
+    const id = intentEntityId();
+    props.onHighlightedEntity(
+      sortedEntities().find((entity) => entity.id === id)
+    );
+  });
   // A new search moves the highlight and the list to the top; a further page
   // listed below keeps both where the user put them.
   createEffect(
@@ -753,6 +767,8 @@ export function PropertyEntitySelector(props: EntityInputProps) {
       search,
       () => {
         setSelectedIndex(0);
+        pointerIntentEntityId = undefined;
+        setIntentEntityId(undefined);
         creation.hold(false);
         if (scrollContainerRef) scrollContainerRef.scrollTop = 0;
       },
@@ -764,6 +780,8 @@ export function PropertyEntitySelector(props: EntityInputProps) {
     on(quickAccess.windowKey, (key) => {
       if (!key) return;
       if (previousWindow && key !== previousWindow) {
+        pointerIntentEntityId = undefined;
+        setIntentEntityId(undefined);
         setSelectedIndex(0);
         if (scrollContainerRef) scrollContainerRef.scrollTop = 0;
       }
@@ -849,12 +867,16 @@ export function PropertyEntitySelector(props: EntityInputProps) {
       e.preventDefault();
       setSelectedIndex((prev) => (Math.min(prev, total - 1) + 1) % total);
       highlight.hold();
+      pointerIntentEntityId = undefined;
+      setIntentEntityId(sortedEntities()[selectedIndex()]?.id);
     } else if (e.key === 'ArrowUp' || (e.ctrlKey && e.key === 'k')) {
       e.preventDefault();
       setSelectedIndex(
         (prev) => (Math.min(prev, total - 1) - 1 + total) % total
       );
       highlight.hold();
+      pointerIntentEntityId = undefined;
+      setIntentEntityId(sortedEntities()[selectedIndex()]?.id);
     } else if (e.key === 'Enter') {
       e.preventDefault();
       chooseRow(Math.min(selectedIndex(), total - 1));
@@ -931,6 +953,26 @@ export function PropertyEntitySelector(props: EntityInputProps) {
               style={{
                 'max-height': fills() ? undefined : `${MAX_LIST_HEIGHT}px`,
               }}
+              onMouseOut={(event) => {
+                const row = (event.target as Element).closest(
+                  '[data-entity-index]'
+                );
+                if (!row || !event.currentTarget.contains(row)) return;
+                if (
+                  event.relatedTarget instanceof Node &&
+                  row.contains(event.relatedTarget)
+                )
+                  return;
+                if (
+                  pointerIntentEntityId !==
+                  sortedEntities()[
+                    Number(row.getAttribute('data-entity-index'))
+                  ]?.id
+                )
+                  return;
+                pointerIntentEntityId = undefined;
+                setIntentEntityId(undefined);
+              }}
               class={cn(
                 'overflow-y-auto overflow-x-hidden touch:overscroll-none scrollbar-hidden',
                 fills() && 'min-h-0 flex-1'
@@ -960,6 +1002,8 @@ export function PropertyEntitySelector(props: EntityInputProps) {
                         setSelectedIndex(index());
                         highlight.hold();
                         creation.hold(false);
+                        pointerIntentEntityId = entity.id;
+                        setIntentEntityId(entity.id);
                       }
                     }}
                   />
@@ -981,6 +1025,8 @@ export function PropertyEntitySelector(props: EntityInputProps) {
                   }}
                   onClick={() => row().choose()}
                   onMouseEnter={() => {
+                    pointerIntentEntityId = undefined;
+                    setIntentEntityId(undefined);
                     if (!keyboardMode()) setSelectedIndex(rowIndex());
                   }}
                 >
@@ -1057,6 +1103,8 @@ export function PropertyEntitySelector(props: EntityInputProps) {
           onChoose={() => fireAndForget(creation.choose(), 'property-picker')}
           onMouseEnter={() => {
             if (keyboardMode()) return;
+            pointerIntentEntityId = undefined;
+            setIntentEntityId(undefined);
             setSelectedIndex(listedCount());
             highlight.release();
             creation.hold(true);
