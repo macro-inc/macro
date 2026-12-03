@@ -234,6 +234,8 @@ where
                 } else {
                     NotionJob::TrackerPlan { sharing }
                 },
+                // A fresh plan: nothing of an earlier write is left to it.
+                true,
             )
             .await?;
         self.notify(user).await;
@@ -349,13 +351,15 @@ where
 
     /// Hold the run that just moved to `status` and record its job, so it
     /// survives this process; fails the run when that is not possible.
+    /// `receipted` as [`NotionRunRepo::take_run`] takes it.
     pub(super) async fn hold_new_run(
         &self,
         user: &MacroUserIdStr<'static>,
         status: RunStatus,
         job: &NotionJob,
+        receipted: bool,
     ) -> Result<RunLease> {
-        if let Some(lease) = self.take_run(user, job).await? {
+        if let Some(lease) = self.take_run(user, job, receipted).await? {
             return Ok(lease);
         }
         self.repo

@@ -226,7 +226,8 @@ where
         // to write. A process that stops before it commits changed nothing;
         // one that stops after leaves exactly the claimed rows, which an
         // adopted write resumes; a refused write changes nothing.
-        self.repo
+        let started = self
+            .repo
             .approve_reviewed_write(user, self.workspace_source, review, &approval)
             .await
             .map_err(ImportError::not_started)?;
@@ -235,6 +236,7 @@ where
                 user,
                 RunStatus::Importing,
                 &NotionJob::Write { review_id: review },
+                !started.unreceipted,
             )
             .await?;
         let service = self.clone();
@@ -247,6 +249,7 @@ where
                         lease,
                         WriteSet {
                             review_id: review,
+                            unreceipted: started.unreceipted,
                             ..WriteSet::default()
                         },
                     )

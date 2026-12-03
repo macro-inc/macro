@@ -1,6 +1,8 @@
 //! Stopped and interrupted writes: what the next write finds again instead of duplicating.
 
 use super::*;
+use crate::domain::models::{RunErrorKind, StartedWrite};
+use crate::domain::ports::{ReviewedApproval, RunLease};
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn records_made_before_a_stop_are_found_again_not_duplicated(pool: PgPool) {
@@ -321,4 +323,294 @@ async fn a_write_crm_refuses_for_a_team_change_writes_nothing(pool: PgPool) {
     assert_eq!(team_changed, 10, "{:?}", report.failures);
     assert!(crm.pipelines.lock().unwrap().is_empty());
     assert!(crm.companies.lock().unwrap().is_empty());
+}
+
+/// Approve `planned` as the owner would, through the fence alone: every row
+/// to copy claimed, every skipped row left out.
+async fn approve(
+    pool: &PgPool,
+    planned: &Planned,
+    owner: &MacroUserIdStr<'static>,
+) -> StartedWrite {
+    let repo = PgImportRepo::new(pool.clone()).for_source(ImportSource::Hubspot);
+    let mut approval = ReviewedApproval::default();
+    for row in repo
+        .list(owner, Some(ImportSource::Hubspot), None)
+        .await
+        .unwrap()
+        .into_iter()
+        .filter(|row| row.status == ImportStatus::Staged && row.review_id == Some(planned.review))
+    {
+        if row.metadata["plan"]["decision"] == "copy" {
+            approval.claim.push(row.id);
+        } else {
+            approval.discard.push(row.id);
+        }
+    }
+    repo.approve_reviewed_write(owner, ImportSource::Hubspot, planned.review, &approval)
+        .await
+        .unwrap()
+}
+
+/// Take the approved write with this build, as the fence decided.
+async fn take(
+    pool: &PgPool,
+    planned: &Planned,
+    owner: &MacroUserIdStr<'static>,
+    started: StartedWrite,
+) -> RunLease {
+    PgImportRepo::new(pool.clone())
+        .for_source(ImportSource::Hubspot)
+        .take_run(
+            owner,
+            Uuid::now_v7(),
+            LEASE,
+            &NotionJob::Write {
+                review_id: planned.review,
+            },
+            !started.unreceipted,
+        )
+        .await
+        .unwrap()
+        .unwrap()
+}
+
+/// This build's write under `lease` fails, and its rows go back to staged.
+async fn fail_with_this_build(pool: &PgPool, owner: &MacroUserIdStr<'static>, lease: RunLease) {
+    let repo = PgImportRepo::new(pool.clone()).for_source(ImportSource::Hubspot);
+    let failed = repo
+        .transition_reviewed_run(
+            owner,
+            &[RunStatus::Importing],
+            RunStatus::Failed,
+            Some("The import stopped"),
+            Some(RunErrorKind::Interrupted),
+            Some(lease),
+            |_| None,
+        )
+        .await
+        .unwrap();
+    assert!(failed.is_some());
+    repo.settle_importing(owner, "The import stopped")
+        .await
+        .unwrap();
+}
+
+/// An older build takes the run that was just started (its `take_run`), as
+/// it writes the run row: the receipts marker is left alone.
+async fn take_with_an_older_build(pool: &PgPool, owner: &MacroUserIdStr<'static>) {
+    sqlx::query!(
+        "UPDATE import_run SET lease_owner = $2, lease_expires_at = NOW() + INTERVAL '1 minute', updated_at = NOW() WHERE user_id = $1",
+        owner.as_ref(),
+        Uuid::now_v7(),
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
+/// An older build's write fails (its `transition_reviewed_run`), and its rows
+/// go back to staged.
+async fn fail_with_an_older_build(pool: &PgPool, owner: &MacroUserIdStr<'static>) {
+    sqlx::query!(
+        "UPDATE import_run SET status = 'failed', error = 'The import stopped', error_kind = 'interrupted', updated_at = NOW(), lease_owner = NULL, lease_expires_at = NULL WHERE user_id = $1",
+        owner.as_ref(),
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+    PgImportRepo::new(pool.clone())
+        .for_source(ImportSource::Hubspot)
+        .settle_importing(owner, "The import stopped")
+        .await
+        .unwrap();
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn retrying_a_write_an_older_build_failed_fails_its_keyless_objects_for_a_check(
+    pool: PgPool,
+) {
+    let team = Uuid::now_v7();
+    let owner = teammate(&pool, "hubspot-retry-old", team).await;
+    let crm = crm_for(team, &[&owner]);
+    let planned = plan(
+        &pool,
+        portal("hubspot-retry-old@example.com"),
+        crm.clone(),
+        &owner,
+    )
+    .await;
+    approve(&pool, &planned, &owner).await;
+    take_with_an_older_build(&pool, &owner).await;
+    fail_with_an_older_build(&pool, &owner).await;
+
+    let report = finish(planned, &owner, NotionWriteChoices::default()).await;
+
+    assert_eq!(
+        refused_for_a_check(&pool, &owner).await,
+        HashSet::from([
+            "248109388:pipeline:default".to_owned(),
+            "248109388:company:12".to_owned(),
+            "248109388:company:13".to_owned(),
+            "248109388:contact:21".to_owned(),
+        ])
+    );
+    let reason = ImportError::CrmStartedBeforeUpgrade.to_string();
+    let counted = report
+        .failures
+        .iter()
+        .filter(|failure| failure.reason.as_deref() == Some(reason.as_str()))
+        .count();
+    assert_eq!(counted, 4, "{:?}", report.failures);
+    assert!(crm.pipelines.lock().unwrap().is_empty());
+    let companies = crm.companies.lock().unwrap().clone();
+    assert_eq!(
+        companies
+            .iter()
+            .map(|(_, name, _)| name.as_str())
+            .collect::<Vec<_>>(),
+        ["Acme"]
+    );
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn retrying_a_write_this_build_failed_writes_every_object(pool: PgPool) {
+    let team = Uuid::now_v7();
+    let owner = teammate(&pool, "hubspot-retry-new", team).await;
+    let crm = crm_for(team, &[&owner]);
+    let planned = plan(
+        &pool,
+        portal("hubspot-retry-new@example.com"),
+        crm.clone(),
+        &owner,
+    )
+    .await;
+    let started = approve(&pool, &planned, &owner).await;
+    assert!(!started.unreceipted);
+    let lease = take(&pool, &planned, &owner, started).await;
+    fail_with_this_build(&pool, &owner, lease).await;
+
+    let report = finish(planned, &owner, NotionWriteChoices::default()).await;
+
+    assert!(report.failures.is_empty(), "{:?}", report.failures);
+    assert!(refused_for_a_check(&pool, &owner).await.is_empty());
+    assert_eq!(crm.pipelines.lock().unwrap().len(), 1);
+    assert_eq!(crm.companies.lock().unwrap().len(), 3);
+    assert_eq!(crm.contacts.lock().unwrap().len(), 4);
+    assert_eq!(crm.entries.lock().unwrap().len(), 2);
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn an_older_build_retrying_between_two_newer_ones_leaves_its_write_unreceipted(pool: PgPool) {
+    let team = Uuid::now_v7();
+    let owner = teammate(&pool, "hubspot-retry-rolling", team).await;
+    let crm = crm_for(team, &[&owner]);
+    let planned = plan(
+        &pool,
+        portal("hubspot-retry-rolling@example.com"),
+        crm.clone(),
+        &owner,
+    )
+    .await;
+    let started = approve(&pool, &planned, &owner).await;
+    let lease = take(&pool, &planned, &owner, started).await;
+    fail_with_this_build(&pool, &owner, lease).await;
+    // An older build retries the failed write (its fence), takes it, writes
+    // and fails again, leaving the receipts marker and the failure stamp of
+    // this build's failure alone.
+    sqlx::query!(
+        "UPDATE import_run SET status = 'importing', error = NULL, error_kind = NULL, updated_at = NOW(), lease_owner = NULL, lease_expires_at = NULL, adoptions = 0, write_review_id = $2 WHERE user_id = $1",
+        owner.as_ref(),
+        planned.review,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    take_with_an_older_build(&pool, &owner).await;
+    fail_with_an_older_build(&pool, &owner).await;
+
+    finish(planned, &owner, NotionWriteChoices::default()).await;
+
+    assert_eq!(
+        refused_for_a_check(&pool, &owner).await,
+        HashSet::from([
+            "248109388:pipeline:default".to_owned(),
+            "248109388:company:12".to_owned(),
+            "248109388:company:13".to_owned(),
+            "248109388:contact:21".to_owned(),
+        ])
+    );
+    assert!(crm.pipelines.lock().unwrap().is_empty());
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn an_unreceipted_retry_that_dies_leaves_its_write_unreceipted(pool: PgPool) {
+    let team = Uuid::now_v7();
+    let owner = teammate(&pool, "hubspot-retry-died", team).await;
+    let crm = crm_for(team, &[&owner]);
+    let planned = plan(
+        &pool,
+        portal("hubspot-retry-died@example.com"),
+        crm.clone(),
+        &owner,
+    )
+    .await;
+    approve(&pool, &planned, &owner).await;
+    take_with_an_older_build(&pool, &owner).await;
+    fail_with_an_older_build(&pool, &owner).await;
+    // The import journaled the company with no domain before the failure.
+    let CrmCreated::Created(journaled) = crm
+        .create_company(
+            &owner,
+            "No domain",
+            None,
+            CrmCreateRequest::for_object(team, ImportSource::Hubspot, "248109388:company:13"),
+        )
+        .await
+        .unwrap()
+    else {
+        panic!("the company was made");
+    };
+    let row = row_id(&pool, &owner, "company:13").await;
+    PgImportRepo::new(pool.clone())
+        .record_written(
+            &owner,
+            &[WrittenObject::own(row, WrittenKind::CrmRecord, journaled)],
+        )
+        .await
+        .unwrap();
+    // This build retries it and dies before its write refuses anything.
+    let started = approve(&pool, &planned, &owner).await;
+    assert!(started.unreceipted);
+    take(&pool, &planned, &owner, started).await;
+
+    adopt(&pool, planned, &owner).await;
+
+    // The adopter still refuses the keyless objects, except the one the
+    // import journaled, which it reuses.
+    assert_eq!(
+        refused_for_a_check(&pool, &owner).await,
+        HashSet::from([
+            "248109388:pipeline:default".to_owned(),
+            "248109388:company:12".to_owned(),
+            "248109388:contact:21".to_owned(),
+        ])
+    );
+    let companies = crm.companies.lock().unwrap().clone();
+    assert_eq!(
+        companies
+            .iter()
+            .filter(|(_, name, _)| name == "No domain")
+            .count(),
+        1,
+        "{companies:?}"
+    );
+    let row = PgImportRepo::new(pool.clone())
+        .for_source(ImportSource::Hubspot)
+        .get(&owner, row)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(row.status, ImportStatus::Imported, "{row:?}");
+    assert_eq!(row.entity_id, Some(journaled.to_string()));
 }

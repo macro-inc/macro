@@ -210,6 +210,7 @@ async fn a_write_cancelled_before_its_job_starts_is_settled_once(pool: PgPool) {
             Uuid::now_v7(),
             LEASE,
             &NotionJob::Write { review_id: review },
+            true,
         )
         .await
         .unwrap();
@@ -248,6 +249,7 @@ async fn a_cancelled_write_releases_a_row_parked_on_a_live_teammate(pool: PgPool
         &NotionJob::Write {
             review_id: theirs.review,
         },
+        true,
     )
     .await
     .unwrap()

@@ -30,7 +30,7 @@ async fn a_run_is_held_renewed_and_released_by_its_owner_only(pool: PgPool) {
     };
 
     assert!(
-        repo.take_run(&alice, owner, LEASE, &job)
+        repo.take_run(&alice, owner, LEASE, &job, true)
             .await
             .unwrap()
             .is_none(),
@@ -40,7 +40,7 @@ async fn a_run_is_held_renewed_and_released_by_its_owner_only(pool: PgPool) {
         .await
         .unwrap();
     let held = repo
-        .take_run(&alice, owner, LEASE, &job)
+        .take_run(&alice, owner, LEASE, &job, true)
         .await
         .unwrap()
         .unwrap();
@@ -58,7 +58,7 @@ async fn a_run_is_held_renewed_and_released_by_its_owner_only(pool: PgPool) {
         review: None,
     };
     assert!(
-        repo.take_run(&alice, other, LEASE, &job)
+        repo.take_run(&alice, other, LEASE, &job, true)
             .await
             .unwrap()
             .is_none(),
@@ -135,13 +135,20 @@ async fn an_expired_lease_is_adopted_once_and_a_finished_run_never(pool: PgPool)
             dead,
             Duration::ZERO,
             &NotionJob::Write { review_id },
+            true,
         )
         .await
         .unwrap()
         .unwrap();
-    repo.take_run(&bob, dead, Duration::ZERO, &NotionJob::Write { review_id })
-        .await
-        .unwrap();
+    repo.take_run(
+        &bob,
+        dead,
+        Duration::ZERO,
+        &NotionJob::Write { review_id },
+        true,
+    )
+    .await
+    .unwrap();
     repo.transition_run(
         &bob,
         ImportSource::Notion,
@@ -225,6 +232,7 @@ async fn take_fresh_write(pool: &PgPool, repo: &PgImportRepo, user: &MacroUserId
         &NotionJob::Write {
             review_id: review(pool, user).await,
         },
+        true,
     )
     .await
     .unwrap()
@@ -381,6 +389,7 @@ async fn concurrent_adopters_split_stalled_runs_without_overlap(pool: PgPool) {
                 sharing: NotionSharing::Ai,
                 scope: ImportScope::Everything,
             },
+            true,
         )
         .await
         .unwrap();
@@ -735,12 +744,12 @@ async fn workspace_sources_have_independent_leases_roots_and_adoption(pool: PgPo
         sharing: NotionSharing::Personal,
     };
     let linear_lease = linear
-        .take_run(&owner, holder, LEASE, &job)
+        .take_run(&owner, holder, LEASE, &job, true)
         .await
         .unwrap()
         .unwrap();
     let jira_lease = jira
-        .take_run(&owner, holder, LEASE, &job)
+        .take_run(&owner, holder, LEASE, &job, true)
         .await
         .unwrap()
         .unwrap();

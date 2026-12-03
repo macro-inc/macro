@@ -504,6 +504,7 @@ async fn audit_adopted_dependency_cannot_use_another_reviews_inclusion_marker(po
             Uuid::now_v7(),
             Duration::from_secs(60),
             &NotionJob::Write { review_id: review },
+            true,
         )
         .await
         .unwrap()

@@ -18,7 +18,7 @@ impl NotionPlanRepo for Recorder {
         _: ImportSource,
         _: Uuid,
         _: &crate::domain::ports::ReviewedApproval,
-    ) -> Result<RunStatus> {
+    ) -> Result<crate::domain::models::StartedWrite> {
         unreachable!("recording a scan never approves")
     }
 
@@ -100,7 +100,7 @@ impl NotionPlanRepo for Recorder {
         _: &MacroUserIdStr<'static>,
         _: ImportSource,
         _: Uuid,
-    ) -> Result<RunStatus> {
+    ) -> Result<crate::domain::models::StartedWrite> {
         unreachable!("recording a scan never starts a write")
     }
 

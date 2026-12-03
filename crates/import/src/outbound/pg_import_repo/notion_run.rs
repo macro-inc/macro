@@ -64,6 +64,7 @@ impl NotionRunRepo for PgImportRepo {
         owner: Uuid,
         lease: Duration,
         job: &NotionJob,
+        receipted: bool,
     ) -> Result<Option<RunLease>> {
         let (scope, sharing, review_id) = match job {
             NotionJob::Plan { scope, sharing } => (
@@ -78,16 +79,18 @@ impl NotionRunRepo for PgImportRepo {
             ),
             NotionJob::Write { review_id } => (None, None, Some(*review_id)),
         };
-        // The receipts marker names this lease: its CRM writes carry
-        // receipts, so the next adopter can trust them.
+        // The receipts marker names this lease when every earlier CRM write
+        // carried receipts (`receipted`), so the next adopter can trust them;
+        // otherwise the run stays unreceipted.
         let epoch = sqlx::query_scalar!(
             r#"
             UPDATE import_run
             SET lease_owner = $2,
                 lease_expires_at = NOW() + ($3::double precision * interval '1 second'),
                 scope = $4, review_id = $5, sharing = $6, updated_at = NOW(),
-                crm_receipts_owner = $2, crm_receipts_epoch = adoptions,
-                crm_receipts_released_at = NULL
+                crm_receipts_owner = CASE WHEN $8 THEN $2::uuid END,
+                crm_receipts_epoch = CASE WHEN $8 THEN adoptions END,
+                crm_receipts_released_at = NULL, crm_receipts_failed_at = NULL
             WHERE user_id = $1 AND source = $7 AND status IN ('running', 'importing')
               AND lease_owner IS NULL AND lease_expires_at IS NULL
             RETURNING adoptions
@@ -99,6 +102,7 @@ impl NotionRunRepo for PgImportRepo {
             review_id,
             sharing,
             self.workspace_source.as_ref(),
+            receipted,
         )
         .fetch_optional(&self.pool)
         .await?;
@@ -280,6 +284,10 @@ impl NotionRunRepo for PgImportRepo {
     {
         let from = run_status_strings(from);
         let mut transaction = self.pool.begin().await?;
+        // A write that fails under the lease the receipts marker names keeps
+        // the marker and stamps the failure with the `updated_at` it writes,
+        // so a retry of it can trust its receipts while this stays the run's
+        // last update. Every other move clears both.
         let Some(row) = sqlx::query!(
             r#"
             UPDATE import_run
@@ -288,7 +296,18 @@ impl NotionRunRepo for PgImportRepo {
                 error = CASE WHEN status = 'dismissed' THEN error ELSE $3 END,
                 error_kind = CASE WHEN status = 'dismissed' THEN error_kind ELSE $6 END,
                 updated_at = NOW(), lease_owner = NULL, lease_expires_at = NULL,
-                crm_receipts_owner = NULL, crm_receipts_epoch = NULL,
+                crm_receipts_owner = CASE WHEN status <> 'dismissed' AND $2::text = 'failed'
+                                               AND crm_receipts_owner = $7
+                                               AND crm_receipts_epoch = $8
+                                          THEN crm_receipts_owner END,
+                crm_receipts_epoch = CASE WHEN status <> 'dismissed' AND $2::text = 'failed'
+                                               AND crm_receipts_owner = $7
+                                               AND crm_receipts_epoch = $8
+                                          THEN crm_receipts_epoch END,
+                crm_receipts_failed_at = CASE WHEN status <> 'dismissed' AND $2::text = 'failed'
+                                                   AND crm_receipts_owner = $7
+                                                   AND crm_receipts_epoch = $8
+                                              THEN NOW() END,
                 crm_receipts_released_at = NULL
             WHERE user_id = $1 AND source = $5 AND status::text = ANY($4::text[])
               AND ($7::uuid IS NULL OR (lease_owner = $7 AND adoptions = $8
@@ -1148,7 +1167,7 @@ impl PgImportRepo {
             SET status = 'dismissed', error = 'Cancelled', error_kind = NULL, updated_at = NOW(),
                 lease_owner = NULL, lease_expires_at = NULL,
                 crm_receipts_owner = NULL, crm_receipts_epoch = NULL,
-                crm_receipts_released_at = NULL
+                crm_receipts_released_at = NULL, crm_receipts_failed_at = NULL
             FROM (
                 SELECT user_id, source, status FROM import_run
                 WHERE user_id = $1 AND source = $2 AND status IN ('running', 'importing')

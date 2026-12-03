@@ -4,8 +4,8 @@ use super::models::{
     AdoptedRun, CancelledRun, ImportEntity, ImportKind, ImportRun, ImportSource,
     ImportSourceBinding, ImportStatus, ImportTargetKey, ImportTargetKind, ImportTargetReservation,
     Initiator, NotionJob, ReviewedRun, RunErrorKind, RunStatus, ScanCounts, SlackConversationId,
-    SlackConversationPage, SlackMemberPage, SlackUserPage, SlackWorkspaceId, TeamClaim,
-    WrittenObject,
+    SlackConversationPage, SlackMemberPage, SlackUserPage, SlackWorkspaceId, StartedWrite,
+    TeamClaim, WrittenObject,
 };
 use agent_session::domain::model::AgentSessionId;
 use agent_session::domain::notifications::PendingNotification;
@@ -1473,13 +1473,14 @@ pub trait NotionPlanRepo: Send + Sync + 'static {
     /// (`import_run.write_review_id`, cleared by a new plan); a write that
     /// then failed may be started again by that review alone, once no
     /// earlier writer's lease is live, with its adoptions reset. Returns the
-    /// status the write started from (`ready` or `failed`).
+    /// status the write started from (`ready` or `failed`) and whether the
+    /// failed write's CRM writes may lack receipts.
     fn start_reviewed_write(
         &self,
         user: &MacroUserIdStr<'static>,
         source: ImportSource,
         review_id: Uuid,
-    ) -> impl Future<Output = Result<RunStatus>> + Send;
+    ) -> impl Future<Output = Result<StartedWrite>> + Send;
 
     /// Approve the plan `review_id` presents in one transaction: the same
     /// fence as [`Self::start_reviewed_write`], the owner's sharing choices,
@@ -1487,15 +1488,15 @@ pub trait NotionPlanRepo: Send + Sync + 'static {
     /// moved to `importing`), all scoped to that review's staged rows. A
     /// process that stops at any point leaves either the plan untouched or
     /// the whole approval recorded, so an adopted write resumes from exactly
-    /// the claimed rows. Refuses like `start_reviewed_write`; returns the
-    /// status the write started from.
+    /// the claimed rows. Refuses like `start_reviewed_write`, and returns
+    /// what it does.
     fn approve_reviewed_write(
         &self,
         user: &MacroUserIdStr<'static>,
         source: ImportSource,
         review_id: Uuid,
         approval: &ReviewedApproval,
-    ) -> impl Future<Output = Result<RunStatus>> + Send;
+    ) -> impl Future<Output = Result<StartedWrite>> + Send;
 
     /// Move `user`'s run for `source` to `to` when it is in one of `from`,
     /// dropping any lease on it. Returns whether the run moved.
@@ -1542,14 +1543,17 @@ pub trait NotionRunRepo: Send + Sync + 'static {
 
     /// Take the user's Notion run for `owner` until `lease` from now and
     /// record `job` on it. Only a run that just started (`running` or
-    /// `importing`, held by nobody) can be taken. Returns the lease it
-    /// took, if it did.
+    /// `importing`, held by nobody) can be taken. `receipted` says whether
+    /// every earlier CRM write of the run carried receipts (a fresh start,
+    /// or a retry the fence trusted): only then does the lease become the
+    /// receipts marker. Returns the lease it took, if it did.
     fn take_run(
         &self,
         user: &MacroUserIdStr<'static>,
         owner: Uuid,
         lease: Duration,
         job: &NotionJob,
+        receipted: bool,
     ) -> impl Future<Output = Result<Option<RunLease>>> + Send;
 
     /// Extend `held` on the user's Notion run to `lease` from now. Returns

@@ -31,6 +31,17 @@ pub enum NotionJob {
     },
 }
 
+/// A reviewed write the fence just started.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct StartedWrite {
+    /// The status it started from: `ready`, or `failed` for a retry.
+    pub from: RunStatus,
+    /// Whether a CRM write before it may have made records without create
+    /// receipts: a retried failure this build's receipted lease did not
+    /// stamp as the run's last update.
+    pub unreceipted: bool,
+}
+
 /// A Notion run whose process stopped holding it, now held by the caller.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AdoptedRun {

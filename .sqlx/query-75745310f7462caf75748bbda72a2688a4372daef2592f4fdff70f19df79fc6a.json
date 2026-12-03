@@ -1,0 +1,48 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE import_run\n            SET status = CASE WHEN status = 'dismissed' THEN status\n                              ELSE $2::text::import_run_status END,\n                error = CASE WHEN status = 'dismissed' THEN error ELSE $3 END,\n                error_kind = CASE WHEN status = 'dismissed' THEN error_kind ELSE $6 END,\n                updated_at = NOW(), lease_owner = NULL, lease_expires_at = NULL,\n                crm_receipts_owner = CASE WHEN status <> 'dismissed' AND $2::text = 'failed'\n                                               AND crm_receipts_owner = $7\n                                               AND crm_receipts_epoch = $8\n                                          THEN crm_receipts_owner END,\n                crm_receipts_epoch = CASE WHEN status <> 'dismissed' AND $2::text = 'failed'\n                                               AND crm_receipts_owner = $7\n                                               AND crm_receipts_epoch = $8\n                                          THEN crm_receipts_epoch END,\n                crm_receipts_failed_at = CASE WHEN status <> 'dismissed' AND $2::text = 'failed'\n                                                   AND crm_receipts_owner = $7\n                                                   AND crm_receipts_epoch = $8\n                                              THEN NOW() END,\n                crm_receipts_released_at = NULL\n            WHERE user_id = $1 AND source = $5 AND status::text = ANY($4::text[])\n              AND ($7::uuid IS NULL OR (lease_owner = $7 AND adoptions = $8\n                                        AND ($9::uuid IS NULL OR review_id = $9)))\n            RETURNING status::text AS \"status!\", error, review_id, review_session_id\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "status!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "error",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "review_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 3,
+        "name": "review_session_id",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Text",
+        "TextArray",
+        "Text",
+        "Text",
+        "Uuid",
+        "Int2",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null,
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "75745310f7462caf75748bbda72a2688a4372daef2592f4fdff70f19df79fc6a"
+}

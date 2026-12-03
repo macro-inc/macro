@@ -181,14 +181,16 @@ where
         }
     }
 
-    /// Hold the user's run for this process, recording `job` on it.
+    /// Hold the user's run for this process, recording `job` on it;
+    /// `receipted` as [`NotionRunRepo::take_run`] takes it.
     pub(in crate::domain::service) async fn take_run(
         &self,
         user: &MacroUserIdStr<'static>,
         job: &NotionJob,
+        receipted: bool,
     ) -> Result<Option<RunLease>> {
         self.repo
-            .take_run(user, self.jobs.instance, LEASE, job)
+            .take_run(user, self.jobs.instance, LEASE, job, receipted)
             .await
     }
 

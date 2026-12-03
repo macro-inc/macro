@@ -706,6 +706,53 @@ async fn row_id(pool: &PgPool, owner: &MacroUserIdStr<'static>, key: &str) -> Uu
         .id
 }
 
+/// Lapse the run's lease, adopt it with `planned`'s service and wait for the
+/// adopted write to end.
+async fn adopt(
+    pool: &PgPool,
+    planned: Planned,
+    owner: &MacroUserIdStr<'static>,
+) -> NotionImportReport {
+    sqlx::query!(
+        "UPDATE import_run SET lease_expires_at = NOW() - INTERVAL '1 minute' WHERE user_id = $1",
+        owner.as_ref()
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        planned
+            .service
+            .scoped(ImportSource::Hubspot)
+            .adopt_stalled(Some(owner))
+            .await,
+        1
+    );
+    planned.tracker.close();
+    planned.tracker.wait().await;
+    planned
+        .service
+        .workspace_import_report(owner, ImportSource::Hubspot)
+        .await
+        .unwrap()
+}
+
+/// The plan keys whose rows were refused as started before an upgrade.
+async fn refused_for_a_check(pool: &PgPool, owner: &MacroUserIdStr<'static>) -> HashSet<String> {
+    let reason = ImportError::CrmStartedBeforeUpgrade.to_string();
+    PgImportRepo::new(pool.clone())
+        .list(owner, Some(ImportSource::Hubspot), None)
+        .await
+        .unwrap()
+        .into_iter()
+        .filter(|row| row.last_error.as_deref() == Some(reason.as_str()))
+        .map(|row| {
+            assert_eq!(row.status, ImportStatus::Staged, "{row:?}");
+            row.foreign_id
+        })
+        .collect()
+}
+
 pub(super) fn crm_for(team: Uuid, members: &[&MacroUserIdStr<'static>]) -> Arc<Crm> {
     Arc::new(Crm {
         team: Some(CrmTeam {

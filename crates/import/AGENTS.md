@@ -703,11 +703,22 @@ build staged names no team and is refused before anything is claimed
 (`ImportError::CrmPlannedBeforeUpgrade`, through `fail_held` like the team
 change), while the rows that name their team are written.
 A run a build from before CRM create receipts may have held is guarded on
-adoption. Taking or adopting a run records that lease in the same UPDATE as
-the receipts marker (`import_run.crm_receipts_owner`, `crm_receipts_epoch`;
-`crm_receipts_released_at` once released, equal to the released lease's
-expiry), and every statement that resets adoptions or clears the lease
-clears it. Adoption reads the run under its row lock and reports it
+adoption and on retry. Taking or adopting a run records that lease in the
+same UPDATE as the receipts marker (`import_run.crm_receipts_owner`,
+`crm_receipts_epoch`; `crm_receipts_released_at` once released, equal to the
+released lease's expiry) when every earlier holder since a fresh start wrote
+with receipts, and every statement that resets adoptions or clears the lease
+clears it. A write that fails under the lease the marker names
+(`transition_reviewed_run` with that lease) keeps the marker and stamps
+`crm_receipts_failed_at` with the `updated_at` it writes. Retrying the
+failed write (`fence_reviewed_write`) reads the run `FOR UPDATE` in the
+statement that moves it to `importing` and trusts it only when that stamp is
+still the run's last update (`StartedWrite::unreceipted` otherwise): every
+older-build statement that can take, renew, retry or fail a run bumps
+`updated_at`. The retry's `take_run` records the marker only when trusted,
+and its write is guarded like an adopted one. A run update that bumps
+`updated_at` on a failed run (a `reopen_plan` back to failed) leaves the
+retry untrusted, which errs safe. Adoption reads the run under its row lock and reports it
 `AdoptedRun::unreceipted` unless the marker names the lease it takes over:
 the same owner and adoption count, or, once released, the same count and
 expiry. An older build moves the lease without touching the marker, so one

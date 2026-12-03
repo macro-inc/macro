@@ -104,6 +104,7 @@ async fn a_superseded_write_never_refuses_its_successors_rows(pool: PgPool) {
             &NotionJob::Write {
                 review_id: planned.review,
             },
+            true,
         )
         .await
         .unwrap()
@@ -195,6 +196,7 @@ async fn a_moved_members_row_held_past_its_bound_leaves_the_others_refused(pool:
             &NotionJob::Write {
                 review_id: planned.review,
             },
+            true,
         )
         .await
         .unwrap()

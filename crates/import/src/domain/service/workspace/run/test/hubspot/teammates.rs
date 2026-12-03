@@ -52,6 +52,7 @@ async fn holding(
             &NotionJob::Write {
                 review_id: theirs.review,
             },
+            true,
         )
         .await
         .unwrap()
@@ -279,6 +280,7 @@ async fn a_teammate_taking_over_a_stopped_write_reuses_the_record_it_made(pool: 
         &NotionJob::Write {
             review_id: theirs.review,
         },
+        true,
     )
     .await
     .unwrap();
@@ -357,6 +359,7 @@ async fn a_takeover_reuses_records_a_stopped_teammate_made_before_recording_them
         &NotionJob::Write {
             review_id: theirs.review,
         },
+        true,
     )
     .await
     .unwrap();

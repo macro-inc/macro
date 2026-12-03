@@ -620,6 +620,7 @@ async fn an_adopted_write_tells_its_session_once_when_it_finishes(pool: PgPool) 
         Uuid::now_v7(),
         std::time::Duration::ZERO,
         &NotionJob::Write { review_id: review },
+        true,
     )
     .await
     .unwrap();
@@ -667,6 +668,7 @@ async fn a_write_given_up_on_tells_its_session_it_failed(pool: PgPool) {
         Uuid::now_v7(),
         std::time::Duration::ZERO,
         &NotionJob::Write { review_id: review },
+        true,
     )
     .await
     .unwrap();
