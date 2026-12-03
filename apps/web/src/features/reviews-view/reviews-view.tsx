@@ -169,6 +169,10 @@ function ReviewsRoot() {
   const listEnabled = () =>
     listVisible() &&
     (!scopeMatchesViewerGithubId(scope()) || Boolean(authorId()));
+  // Without a linked GitHub identity these scopes have nothing to lay out, so
+  // the board gives way to the list's prompt to connect GitHub.
+  const missingGithubIdentity = () =>
+    scopeMatchesViewerGithubId(scope()) && !authorId();
   const source = useReviewsQuery(
     sort,
     () => ({
@@ -406,7 +410,7 @@ function ReviewsRoot() {
       </Show>
       <ViewShell.Content>
         <Show
-          when={boardVisible()}
+          when={boardVisible() && !missingGithubIdentity()}
           fallback={
             <ReviewsList
               list={listController}

@@ -1,8 +1,11 @@
+import { linkGithubAccount } from '@core/auth/authorize-github';
+import { toast } from '@core/component/Toast/Toast';
+import { fireAndForget } from '@core/util/fireAndForget';
 import EmptyStateNoFilterMatchGraphic from '@design/empty-state-no-filter-match.svg';
 import EmptyStateNoSearchMatchGraphic from '@design/empty-state-no-search-match.svg';
 import GitPullRequestIcon from '@icon/system/regular/git-pull-request.svg';
 import type { GithubLinkStatus } from '@queries/auth/github-link';
-import { EmptyStatePanel } from '@ui';
+import { type EmptyStateAction, EmptyStatePanel } from '@ui';
 import { Match, Switch } from 'solid-js';
 import { match } from 'ts-pattern';
 import {
@@ -18,6 +21,21 @@ const IDENTITY_SUBJECTS: Record<ReviewsScope, string> = {
   review_requests: 'pull requests awaiting your review',
 };
 
+/**
+ * Link the GitHub account from the empty state, or relink an expired one;
+ * Settings → Integrations runs the same grant.
+ */
+async function connectGithub(reconnect: boolean) {
+  const failure = reconnect
+    ? 'Failed to reconnect GitHub'
+    : 'Failed to connect GitHub';
+  try {
+    await linkGithubAccount(failure);
+  } catch {
+    toast.failure(failure);
+  }
+}
+
 export function ReviewsEmptyState(props: {
   scope: ReviewsScope;
   search: string;
@@ -27,7 +45,19 @@ export function ReviewsEmptyState(props: {
   onClearSearch: () => void;
   onClearFilters: () => void;
 }) {
-  const identityCopy = () => {
+  const connectAction = (
+    label: string,
+    reconnect: boolean
+  ): EmptyStateAction => ({
+    label,
+    onClick: () =>
+      fireAndForget(connectGithub(reconnect), 'reviews-view.github-connect'),
+  });
+  const identityCopy = (): {
+    title: string;
+    description: string;
+    action?: EmptyStateAction;
+  } => {
     const subject = IDENTITY_SUBJECTS[props.scope];
     return match(props.githubAccountStatus)
       .with('linked', () => ({
@@ -37,6 +67,7 @@ export function ReviewsEmptyState(props: {
       .with('reauthentication_required', () => ({
         title: 'Reconnect your GitHub account',
         description: `Your GitHub link has expired. Reconnect to see ${subject}.`,
+        action: connectAction('Reconnect GitHub', true),
       }))
       .with('error', () => ({
         title: 'Could not check your GitHub account',
@@ -45,6 +76,7 @@ export function ReviewsEmptyState(props: {
       .otherwise(() => ({
         title: 'Connect your GitHub account',
         description: `Link GitHub to see ${subject}.`,
+        action: connectAction('Connect GitHub', false),
       }));
   };
 
@@ -60,6 +92,7 @@ export function ReviewsEmptyState(props: {
           graphic={GitPullRequestIcon}
           title={identityCopy().title}
           description={identityCopy().description}
+          primaryAction={identityCopy().action}
         />
       </Match>
       <Match
@@ -74,6 +107,7 @@ export function ReviewsEmptyState(props: {
           graphic={GitPullRequestIcon}
           title={identityCopy().title}
           description={identityCopy().description}
+          primaryAction={identityCopy().action}
         />
       </Match>
       <Match when={props.search.trim()}>
