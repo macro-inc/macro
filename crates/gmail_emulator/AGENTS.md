@@ -136,8 +136,9 @@ a local stack, without Google accounts.
   Provider failure: `POST /_emulator/faults` (`inject_fault`) with a `route`
   such as `messages.get` and an `error` such as `rate_limit`. A slow answer:
   `delay_ms`; an answer held until the test lets it go: `"held": true`, then
-  `POST /_emulator/faults/release` (`release_held_answers`). A held request
-  still takes effect. Time:
+  `POST /_emulator/faults/release` (`release_held_answers`). Holding changes
+  only when the answer arrives: a held fault with no `error` takes effect at
+  once, one with an `error` has no effect. Time:
   `POST /_emulator/clock/advance`. What it received: `GET /_emulator/requests`.
 - The signature of a mailbox's primary address: `PUT
   /_emulator/mailboxes/{email}/signature` with `{"signature": "<html>"}`

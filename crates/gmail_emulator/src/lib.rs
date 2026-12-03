@@ -410,7 +410,9 @@ impl GmailEmulator {
     /// Forgets everything, then applies a seed.
     pub fn reset(&self, seed: &Seed) -> Result<(), SeedError> {
         self.with_state(|state| {
+            let answers_released = state.answers_released;
             *state = State::default();
+            state.answers_released = answers_released;
             state.apply_seed(seed)
         })
     }
