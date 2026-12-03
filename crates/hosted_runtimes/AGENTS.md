@@ -212,7 +212,7 @@ read it before changing behaviour.
   crate's (`overcommit::ActivityTracker`: under 10 % of a vCPU between passes
   for `minimum_idle_seconds`, and no agent session with a turn running or
   queued); the zram squeeze's idle is the host agent's (guest CPU quiet for
-  30 minutes, `services/firecracker_host`). Neither reads the other's.
+  30 minutes, `services/firecracker_host_service`). Neither reads the other's.
 - Keep `#![deny(missing_docs)]` and document every public item tersely (CS-54).
 
 ## Related
