@@ -8785,9 +8785,9 @@ dependencies = [
  "image",
  "macro_authorization",
  "macro_user_id",
+ "media_shape",
  "model-entity",
  "models_permissions",
- "nom 8.0.0",
  "opentelemetry",
  "rootcause",
  "serde",
@@ -13976,6 +13976,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7ebb8d8732c6a6df3d8f032a82911cfc747e00efb95cc46e8d0acd5b5b88570c"
 
 [[package]]
+name = "media_shape"
+version = "0.1.0"
+dependencies = [
+ "image",
+ "nom 8.0.0",
+ "workspace-hack",
+]
+
+[[package]]
 name = "memchr"
 version = "2.8.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -14082,6 +14091,7 @@ dependencies = [
  "connection_gateway_client",
  "entity_access",
  "futures",
+ "image",
  "initiative",
  "ip_extractor",
  "macro_authorization",
@@ -14090,6 +14100,7 @@ dependencies = [
  "macro_event_topics",
  "macro_user_id",
  "macro_uuid",
+ "media_shape",
  "mention_utils",
  "mockall",
  "model",
@@ -14108,12 +14119,14 @@ dependencies = [
  "serde",
  "serde_json",
  "sqlx",
+ "static_file_service_client",
  "system_properties",
  "thiserror 2.0.18",
  "tokio",
  "tracing",
  "utoipa",
  "uuid",
+ "wiremock",
  "workspace-hack",
 ]
 
@@ -20965,7 +20978,9 @@ dependencies = [
  "bytes",
  "macro_aws_config",
  "macro_service_urls",
+ "macro_tower_layers",
  "models_sfs",
+ "nom 8.0.0",
  "reqwest 0.13.4",
  "serde",
  "serde_json",
