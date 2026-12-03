@@ -500,7 +500,9 @@ impl NotionPlanRepo for PgImportRepo {
             UPDATE import_run
             SET status = $3::text::import_run_status, error = $4, error_kind = NULL,
                 updated_at = NOW(),
-                lease_owner = NULL, lease_expires_at = NULL
+                lease_owner = NULL, lease_expires_at = NULL,
+                crm_receipts_owner = NULL, crm_receipts_epoch = NULL,
+                crm_receipts_released_at = NULL
             WHERE user_id = $1 AND source = $2 AND status::text = ANY($5::text[])
             "#,
             user.as_ref(),
@@ -1085,6 +1087,8 @@ async fn fence_reviewed_write(
         UPDATE import_run AS run
         SET status = 'importing', error = NULL, error_kind = NULL, updated_at = NOW(),
             lease_owner = NULL, lease_expires_at = NULL, adoptions = 0,
+            crm_receipts_owner = NULL, crm_receipts_epoch = NULL,
+            crm_receipts_released_at = NULL,
             write_review_id = $3
         FROM import_run AS prior
         WHERE prior.user_id = run.user_id AND prior.source = run.source

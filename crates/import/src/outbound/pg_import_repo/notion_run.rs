@@ -78,12 +78,16 @@ impl NotionRunRepo for PgImportRepo {
             ),
             NotionJob::Write { review_id } => (None, None, Some(*review_id)),
         };
+        // The receipts marker names this lease: its CRM writes carry
+        // receipts, so the next adopter can trust them.
         let epoch = sqlx::query_scalar!(
             r#"
             UPDATE import_run
             SET lease_owner = $2,
                 lease_expires_at = NOW() + ($3::double precision * interval '1 second'),
-                scope = $4, review_id = $5, sharing = $6, updated_at = NOW()
+                scope = $4, review_id = $5, sharing = $6, updated_at = NOW(),
+                crm_receipts_owner = $2, crm_receipts_epoch = adoptions,
+                crm_receipts_released_at = NULL
             WHERE user_id = $1 AND source = $7 AND status IN ('running', 'importing')
               AND lease_owner IS NULL AND lease_expires_at IS NULL
             RETURNING adoptions
@@ -135,11 +139,13 @@ impl NotionRunRepo for PgImportRepo {
 
     #[tracing::instrument(skip(self, user), err)]
     async fn release_lease(&self, user: &MacroUserIdStr<'static>, held: RunLease) -> Result<bool> {
-        // Lapsed as of now, so the next adopter takes it straight away.
+        // Lapsed as of now, so the next adopter takes it straight away. The
+        // release time goes on the receipts marker too: a lease released by
+        // a build from before receipts has another expiry.
         let result = sqlx::query!(
             r#"
             UPDATE import_run
-            SET lease_owner = NULL, lease_expires_at = NOW()
+            SET lease_owner = NULL, lease_expires_at = NOW(), crm_receipts_released_at = NOW()
             WHERE user_id = $1 AND source = $3 AND lease_owner = $2 AND adoptions = $4
               AND ($5::uuid IS NULL OR review_id = $5)
             "#,
@@ -163,10 +169,17 @@ impl NotionRunRepo for PgImportRepo {
         stale_after: Duration,
         limit: u16,
     ) -> Result<Vec<AdoptedRun>> {
+        // `stalled` is the run as the adoption found it. Its CRM writes
+        // carried receipts only when the receipts marker names the lease
+        // taken over: the same owner and adoption count, or, once released,
+        // the same count and the release's own expiry. A build from before
+        // receipts moves the lease without touching the marker.
         let rows = sqlx::query!(
             r#"
             WITH stalled AS (
-                SELECT user_id FROM import_run
+                SELECT user_id, lease_owner, lease_expires_at, adoptions,
+                       crm_receipts_owner, crm_receipts_epoch, crm_receipts_released_at
+                FROM import_run
                 WHERE source = $6 AND status IN ('running', 'importing')
                   AND ($1::text IS NULL OR user_id = $1)
                   AND (lease_expires_at < NOW()
@@ -180,12 +193,22 @@ impl NotionRunRepo for PgImportRepo {
             SET lease_owner = $2,
                 lease_expires_at = NOW() + ($3::double precision * interval '1 second'),
                 adoptions = run.adoptions + 1,
-                updated_at = NOW()
+                updated_at = NOW(),
+                crm_receipts_owner = $2, crm_receipts_epoch = run.adoptions + 1,
+                crm_receipts_released_at = NULL
             FROM stalled
             WHERE run.user_id = stalled.user_id AND run.source = $6
             RETURNING run.user_id, run.status::text AS "status!", run.scope, run.sharing,
                       run.review_id,
-                      run.adoptions
+                      run.adoptions,
+                      NOT COALESCE(
+                          stalled.crm_receipts_epoch = stalled.adoptions
+                          AND (stalled.crm_receipts_owner = stalled.lease_owner
+                               OR (stalled.lease_owner IS NULL
+                                   AND stalled.crm_receipts_released_at
+                                       = stalled.lease_expires_at)),
+                          false
+                      ) AS "unreceipted!"
             "#,
             user.map(|user| user.as_ref().to_string()) as Option<String>,
             owner,
@@ -234,6 +257,7 @@ impl NotionRunRepo for PgImportRepo {
                     // while it runs.
                     review: row.review_id.filter(|_| status == RunStatus::Importing),
                 },
+                unreceipted: row.unreceipted,
             });
         }
         Ok(adopted)
@@ -262,7 +286,9 @@ impl NotionRunRepo for PgImportRepo {
                               ELSE $2::text::import_run_status END,
                 error = CASE WHEN status = 'dismissed' THEN error ELSE $3 END,
                 error_kind = CASE WHEN status = 'dismissed' THEN error_kind ELSE $6 END,
-                updated_at = NOW(), lease_owner = NULL, lease_expires_at = NULL
+                updated_at = NOW(), lease_owner = NULL, lease_expires_at = NULL,
+                crm_receipts_owner = NULL, crm_receipts_epoch = NULL,
+                crm_receipts_released_at = NULL
             WHERE user_id = $1 AND source = $5 AND status::text = ANY($4::text[])
               AND ($7::uuid IS NULL OR (lease_owner = $7 AND adoptions = $8
                                         AND ($9::uuid IS NULL OR review_id = $9)))
@@ -1119,7 +1145,9 @@ impl PgImportRepo {
             r#"
             UPDATE import_run AS run
             SET status = 'dismissed', error = 'Cancelled', error_kind = NULL, updated_at = NOW(),
-                lease_owner = NULL, lease_expires_at = NULL
+                lease_owner = NULL, lease_expires_at = NULL,
+                crm_receipts_owner = NULL, crm_receipts_epoch = NULL,
+                crm_receipts_released_at = NULL
             FROM (
                 SELECT user_id, source, status FROM import_run
                 WHERE user_id = $1 AND source = $2 AND status IN ('running', 'importing')

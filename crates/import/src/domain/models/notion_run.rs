@@ -44,6 +44,11 @@ pub struct AdoptedRun {
     pub adoptions: u16,
     /// The lease this adoption took.
     pub lease: crate::domain::ports::RunLease,
+    /// Whether a holder before this adoption may have made CRM records
+    /// without create receipts: the run's receipts marker does not name the
+    /// lease this adoption took over, so a build from before receipts may
+    /// have held it.
+    pub unreceipted: bool,
 }
 
 /// A Notion run as a transition left it, with the review presenting it.

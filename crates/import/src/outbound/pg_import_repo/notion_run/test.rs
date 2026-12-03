@@ -96,6 +96,7 @@ async fn a_run_is_held_renewed_and_released_by_its_owner_only(pool: PgPool) {
                 epoch: 1,
                 review: None,
             },
+            unreceipted: false,
         }],
         "a released run is adopted at once, with its job"
     );
@@ -174,6 +175,144 @@ async fn an_expired_lease_is_adopted_once_and_a_finished_run_never(pool: PgPool)
     assert!(
         !repo.renew_lease(&alice, dead_lease, LEASE).await.unwrap(),
         "the dead owner lost it"
+    );
+}
+
+/// Lapse whatever lease `user`'s run holds and adopt it; returns whether the
+/// adoption counts it as held by a build from before CRM create receipts.
+async fn adopt_unreceipted(
+    pool: &PgPool,
+    repo: &PgImportRepo,
+    user: &MacroUserIdStr<'static>,
+) -> bool {
+    sqlx::query!(
+        "UPDATE import_run SET lease_expires_at = NOW() - interval '1 minute' WHERE user_id = $1 AND lease_owner IS NOT NULL",
+        user.as_ref(),
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+    let adopted = repo
+        .adopt_stalled_runs(Some(user), Uuid::now_v7(), LEASE, STALE, 1)
+        .await
+        .unwrap();
+    assert_eq!(adopted.len(), 1, "{adopted:?}");
+    adopted[0].unreceipted
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn an_adoption_trusts_receipts_only_from_the_lease_it_takes_over(pool: PgPool) {
+    let repo = PgImportRepo::new(pool.clone()).for_source(ImportSource::Hubspot);
+    let alice = user("receipts-marker");
+    repo.start_run(&alice, ImportSource::Hubspot, &[])
+        .await
+        .unwrap();
+    repo.transition_run(
+        &alice,
+        ImportSource::Hubspot,
+        &[RunStatus::Running],
+        RunStatus::Importing,
+        None,
+    )
+    .await
+    .unwrap();
+
+    // A run an older build held when this one was deployed: its marker is as
+    // the migration left it.
+    sqlx::query!(
+        "UPDATE import_run SET lease_owner = $2, lease_expires_at = NOW() + interval '1 minute' WHERE user_id = $1",
+        alice.as_ref(),
+        Uuid::now_v7(),
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let marker = sqlx::query!(
+        "SELECT crm_receipts_owner, crm_receipts_epoch, crm_receipts_released_at FROM import_run WHERE user_id = $1",
+        alice.as_ref(),
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(marker.crm_receipts_owner, None);
+    assert_eq!(marker.crm_receipts_epoch, None);
+    assert_eq!(marker.crm_receipts_released_at, None);
+    assert!(
+        adopt_unreceipted(&pool, &repo, &alice).await,
+        "an older build held it"
+    );
+
+    // This build's own lease, lapsed or released, is trusted.
+    assert!(
+        !adopt_unreceipted(&pool, &repo, &alice).await,
+        "this build's adopter held it"
+    );
+    let held = sqlx::query!(
+        r#"SELECT lease_owner AS "owner!", adoptions FROM import_run WHERE user_id = $1"#,
+        alice.as_ref(),
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let released = RunLease {
+        owner: held.owner,
+        epoch: held.adoptions,
+        review: None,
+    };
+    assert!(repo.release_lease(&alice, released).await.unwrap());
+    assert!(
+        !adopt_unreceipted(&pool, &repo, &alice).await,
+        "this build's adopter released it"
+    );
+
+    // An older build adopts it in between, as a rolling deploy can: it moves
+    // the lease on and leaves the marker.
+    sqlx::query!(
+        "UPDATE import_run SET lease_owner = $2, adoptions = adoptions + 1 WHERE user_id = $1",
+        alice.as_ref(),
+        Uuid::now_v7(),
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert!(
+        adopt_unreceipted(&pool, &repo, &alice).await,
+        "an older build adopted it last"
+    );
+
+    // This build releases it; an older build then holds it at the marker's
+    // own adoption count (as after it restarts the write) and releases it.
+    let held = sqlx::query!(
+        r#"SELECT lease_owner AS "owner!", adoptions FROM import_run WHERE user_id = $1"#,
+        alice.as_ref(),
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let released = RunLease {
+        owner: held.owner,
+        epoch: held.adoptions,
+        review: None,
+    };
+    assert!(repo.release_lease(&alice, released).await.unwrap());
+    sqlx::query!(
+        "UPDATE import_run SET lease_owner = $2, lease_expires_at = NOW() + interval '1 minute' WHERE user_id = $1",
+        alice.as_ref(),
+        Uuid::now_v7(),
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query!(
+        "UPDATE import_run SET lease_owner = NULL, lease_expires_at = NOW() - interval '1 second' WHERE user_id = $1",
+        alice.as_ref(),
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert!(
+        adopt_unreceipted(&pool, &repo, &alice).await,
+        "an older build released it last"
     );
 }
 
