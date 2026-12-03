@@ -1,4 +1,7 @@
-import type { ScheduledAction } from '@service-scheduled-action/generated/schemas';
+import type {
+  RoutineTemplate,
+  ScheduledAction,
+} from '@service-scheduled-action/generated/schemas';
 import { describe, expect, it, vi } from 'vitest';
 import type { ScheduleDraft } from '../core/draft';
 import { type KnobEntity, withKnobValue } from '../core/knobs';
@@ -20,6 +23,8 @@ import {
 import {
   draftFromSchedule,
   draftFromTemplateDraft,
+  draftFromTemplateUpdate,
+  draftToTemplateUpdateBody,
   draftToCreateBody,
   draftToUpdateBody,
   isUnchangedUpdate,
@@ -1450,5 +1455,324 @@ describe('templateItems', () => {
       { id: 'doc-1', blockName: 'md' },
       { id: 'project-1', blockName: 'initiative' },
     ]);
+  });
+});
+
+describe('a routine brought up to its template’s new version', () => {
+  const AUTHOR = 'macro|ana@example.com';
+  const OWNER = 'macro|sam@example.com';
+  const OWN_CHANNEL = '0192f0c4-7d1e-7a40-9c1e-2b9a6f3d1a02';
+  const AUTHOR_CHANNEL = '0192f0c4-7d1e-7a40-9c1e-2b9a6f3d1a01';
+  const AUTHOR_PROJECT = '0192f0c4-7d1e-7a40-9c1e-2b9a6f3d1a03';
+  const OWN_AGENT = '0195a096-3d24-7000-8000-000000000002';
+  const AUTHOR_AGENT = '0195a096-3d24-7000-8000-000000000001';
+  const PROJECT = '00000001-0000-0000-0000-000000000014';
+  const NOW = new Date('2026-12-03T00:00:00Z');
+
+  /** The template as the owner's routine took it. */
+  const PREVIOUS: RoutineTemplate = {
+    id: 'template-1',
+    author: AUTHOR,
+    name: 'Launch digest',
+    description: 'Gathers launch updates.',
+    active_count: 3,
+    created_at: '2026-11-01T00:00:00Z',
+    updated_at: '2026-11-01T00:00:00Z',
+    appearance: {},
+    variables: [],
+    trigger: {
+      type: 'multiple',
+      triggers: [
+        { type: 'cron', schedule: '0 0 9 * * 2', timezone: 'Europe/Madrid' },
+        {
+          type: 'events',
+          filters: [{ events: ['channel.mentioned'], ids: [AUTHOR_CHANNEL] }],
+        },
+      ],
+    },
+    task: {
+      steps: [
+        {
+          type: 'code',
+          id: 'gather',
+          title: 'Gather updates',
+          source: 'export async function main() {}',
+          knobs: [
+            {
+              type: 'entity',
+              name: 'channel',
+              label: 'Launch channel',
+              entity_types: ['channel'],
+              value: { type: 'channel', id: 'channel-author' },
+            },
+            { type: 'number', name: 'days', label: 'Days', value: 7 },
+            { type: 'number', name: 'minLength', label: 'Shortest', value: 40 },
+          ],
+        },
+        {
+          type: 'agent',
+          agent: { bot_id: AUTHOR_AGENT },
+          instructions: 'Write a digest.',
+        },
+      ],
+    },
+  };
+
+  /**
+   * The new version: a knob dropped, a document knob and a project trigger
+   * added, and the code changed; the Ask AI step's instructions are as before.
+   */
+  const TEMPLATE: RoutineTemplate = {
+    ...PREVIOUS,
+    description: 'Gathers launch updates and the plan.',
+    updated_at: '2026-12-01T00:00:00Z',
+    trigger: {
+      type: 'multiple',
+      triggers: [
+        { type: 'cron', schedule: '0 0 9 * * 2', timezone: 'Europe/Madrid' },
+        {
+          type: 'events',
+          filters: [
+            { events: ['channel.mentioned'], ids: [AUTHOR_CHANNEL] },
+            {
+              events: ['task.property_changed'],
+              property: { definitionId: PROJECT, values: [AUTHOR_PROJECT] },
+            },
+          ],
+        },
+      ],
+    },
+    task: {
+      steps: [
+        {
+          type: 'code',
+          id: 'gather',
+          title: 'Gather updates and the plan',
+          source: 'export async function main() { return 2; }',
+          knobs: [
+            {
+              type: 'entity',
+              name: 'channel',
+              label: 'Launch channel',
+              entity_types: ['channel'],
+              value: { type: 'channel', id: 'channel-author' },
+            },
+            { type: 'number', name: 'days', label: 'Days', value: 7 },
+            {
+              type: 'entity',
+              name: 'plan',
+              label: 'Launch plan',
+              entity_types: ['document'],
+              value: { type: 'document', id: 'doc-author' },
+            },
+          ],
+        },
+        {
+          type: 'agent',
+          agent: { bot_id: AUTHOR_AGENT },
+          instructions: 'Write a digest.',
+        },
+      ],
+    },
+  };
+
+  /** The owner's routine: their channel, days, agent, schedule and name. */
+  const ROUTINE: ScheduledAction = {
+    id: 'routine-1',
+    owner: OWNER,
+    name: 'My launch digest',
+    kind: 'Agent',
+    enabled: true,
+    run_visibility: 'listed',
+    created_at: '2026-11-02T00:00:00Z',
+    updated_at: '2026-11-02T00:00:00Z',
+    configuration_revision: 4,
+    template_id: 'template-1',
+    description: 'Gathers launch updates.',
+    trigger: {
+      type: 'multiple',
+      triggers: [
+        {
+          type: 'cron',
+          schedule: '0 30 8 * * 3',
+          timezone: 'America/Chicago',
+        },
+        {
+          type: 'events',
+          filters: [{ events: ['channel.mentioned'], ids: [OWN_CHANNEL] }],
+        },
+      ],
+    },
+    task: {
+      steps: [
+        {
+          type: 'code',
+          id: 'gather',
+          title: 'Gather updates',
+          source: 'export async function main() {}',
+          knobs: [
+            {
+              type: 'entity',
+              name: 'channel',
+              label: 'Launch channel',
+              entity_types: ['channel'],
+              value: { type: 'channel', id: 'channel-own' },
+            },
+            { type: 'number', name: 'days', label: 'Days', value: 14 },
+            { type: 'number', name: 'minLength', label: 'Shortest', value: 10 },
+          ],
+        },
+        {
+          type: 'agent',
+          agent: { bot_id: OWN_AGENT },
+          instructions: 'Write my digest, short.',
+        },
+      ],
+    },
+  };
+
+  function updated(
+    template: RoutineTemplate,
+    previous: RoutineTemplate | null
+  ): ScheduleDraft {
+    const draft = draftFromTemplateUpdate({
+      routine: ROUTINE,
+      opened: templateDraftFor({
+        template,
+        viewer: {
+          userId: OWNER,
+          email: 'sam@example.com',
+          timezone: 'America/New_York',
+        },
+        // The owner can't open the author's items, nor run their agent.
+        access: new Map([
+          ['channel-author', false],
+          ['doc-author', false],
+          [AUTHOR_CHANNEL, false],
+          [AUTHOR_PROJECT, false],
+        ]),
+        agents: new Set([OWN_AGENT]),
+        now: NOW,
+      }),
+      template,
+      previous,
+      version: 2,
+    });
+    if (!draft) throw new Error('The update has no draft');
+    return draft;
+  }
+
+  function codeStep(draft: ScheduleDraft) {
+    const step = draftSteps(draft).find((step) => step.kind === 'code');
+    if (step?.kind !== 'code') throw new Error('No code step');
+    return step;
+  }
+
+  it('keeps the owner’s values wherever the new version has the same slot', () => {
+    const draft = updated(TEMPLATE, PREVIOUS);
+    expect(draft.id).toBe('routine-1');
+    expect(draft.name).toBe('My launch digest');
+    expect(draft.runVisibility).toBe('listed');
+    expect(draft.template).toMatchObject({ id: 'template-1', version: 2 });
+
+    const code = codeStep(draft);
+    expect(code.source).toBe('export async function main() { return 2; }');
+    expect(code.knobs.map((knob) => [knob.name, knob.value])).toEqual([
+      ['channel', { type: 'channel', id: 'channel-own' }],
+      ['days', 14],
+      ['plan', null],
+    ]);
+
+    const agent = draftSteps(draft).find((step) => step.kind === 'agent');
+    expect(agent).toMatchObject({
+      target: { kind: 'agent', agentId: OWN_AGENT },
+      // The author didn't change them, so the owner's edit stays.
+      instructions: 'Write my digest, short.',
+    });
+
+    const [schedule, channel, project] = draft.triggers ?? [];
+    expect(schedule).toMatchObject({
+      kind: 'schedule',
+      timezone: 'America/Chicago',
+      time: '08:30',
+    });
+    expect(channel).toMatchObject({ kind: 'event', ids: [OWN_CHANNEL] });
+    expect(project).toMatchObject({
+      kind: 'event',
+      property: { definitionId: PROJECT, values: [] },
+    });
+    // The author changed the description, so the update brings theirs.
+    expect(draft.description).toBe('Gathers launch updates and the plan.');
+  });
+
+  it('requires what the new version adds and couldn’t fill in, and nothing the owner had', () => {
+    const review = templateReview(updated(TEMPLATE, PREVIOUS), NOW);
+    expect(
+      review?.missing.map((value) => value.reference.at.part).sort()
+    ).toEqual(['knob', 'trigger_property']);
+    expect(review?.knobs).toEqual(['gather:plan']);
+  });
+
+  it('takes the new instructions when the author changed them, or nothing says', () => {
+    const rewritten: RoutineTemplate = {
+      ...TEMPLATE,
+      task: {
+        steps: [
+          ...('steps' in TEMPLATE.task ? TEMPLATE.task.steps.slice(0, 1) : []),
+          {
+            type: 'agent',
+            agent: { bot_id: AUTHOR_AGENT },
+            instructions: 'Write a digest with a risks section.',
+          },
+        ],
+      },
+    };
+    for (const draft of [
+      updated(rewritten, PREVIOUS),
+      updated(TEMPLATE, null),
+    ]) {
+      const agent = draftSteps(draft).find((step) => step.kind === 'agent');
+      expect(agent).toMatchObject({
+        target: { kind: 'agent', agentId: OWN_AGENT },
+      });
+      expect(agent?.kind === 'agent' && agent.instructions).not.toBe(
+        'Write my digest, short.'
+      );
+    }
+  });
+
+  it('saves over the owner’s routine without the slots the new version dropped', () => {
+    const draft = updated(TEMPLATE, PREVIOUS);
+    const filled: ScheduleDraft = {
+      ...draft,
+      steps: draft.steps?.map((step) =>
+        step.kind === 'code'
+          ? {
+              ...step,
+              knobs: withKnobValue(step.knobs, 'plan', {
+                type: 'document',
+                id: 'doc-own',
+              }),
+            }
+          : step
+      ),
+      triggers: draft.triggers?.map((trigger) =>
+        trigger.kind === 'event' && trigger.property
+          ? {
+              ...trigger,
+              property: { ...trigger.property, values: [OWN_CHANNEL] },
+            }
+          : trigger
+      ),
+    };
+    expect(templateReview(filled, NOW)?.missing).toEqual([]);
+    const body = draftToTemplateUpdateBody(filled, ROUTINE);
+    expect(body.name).toBe('My launch digest');
+    const posted = JSON.stringify(body);
+    expect(posted).toContain('doc-own');
+    expect(posted).toContain('channel-own');
+    expect(posted).toContain('America/Chicago');
+    expect(posted).not.toContain('minLength');
+    expect(posted).not.toContain('channel-author');
   });
 });

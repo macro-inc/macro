@@ -2,6 +2,7 @@ import {
   buildCron,
   deriveRoutineName,
   deriveScheduleName,
+  draftSteps,
   parseCron,
 } from '../core/routine-draft';
 import {
@@ -29,6 +30,7 @@ import type {
   RoutineInput,
   RoutineSubRoutine,
   RoutineTask,
+  RoutineTemplate,
   ScheduledAction,
 } from '@service-scheduled-action/generated/schemas';
 import { DEFAULT_RUN_VISIBILITY, type ScheduleDraft } from '../core/draft';
@@ -39,6 +41,7 @@ import {
 } from '../core/routine-target';
 import { hasMissingMention, routineTexts } from '../core/template';
 import { type TemplateDraft, withDraftIds } from '../core/template-draft';
+import { mergeTemplateUpdate } from '../core/template-update';
 import { getCronTrigger } from './triggers';
 
 /** The apps a program requires, stored beside its steps. */
@@ -195,6 +198,49 @@ export function draftFromTemplateDraft(
       references: withDraftIds(draft, opened.references),
     },
   };
+}
+
+/**
+ * A routine made from a template, brought up to the template's new version
+ * for its owner (`opened` is that version as they open it): the new version
+ * with the owner's values wherever it still has the same slot.
+ */
+export function draftFromTemplateUpdate(args: {
+  routine: ScheduledAction;
+  opened: TemplateDraft;
+  template: RoutineTemplate;
+  previous: RoutineTemplate | null;
+  version: number;
+}): ScheduleDraft | undefined {
+  const fresh = draftFromTemplateDraft(args.opened);
+  const current = draftFromSchedule(args.routine);
+  if (!fresh || !current || !args.routine.id) return undefined;
+  return mergeTemplateUpdate({
+    fresh,
+    current,
+    routineId: args.routine.id,
+    version: args.version,
+    template: args.template,
+    previous: args.previous,
+  });
+}
+
+/**
+ * What accepting a template update saves over `routine`: the reviewed draft,
+ * as an ordinary edit of it. A routine whose form changes between a program
+ * and a single Ask AI step is saved as a program.
+ */
+export function draftToTemplateUpdateBody(
+  draft: ScheduleDraft,
+  routine: ScheduledAction
+): ActionConfigurationUpdate {
+  if (routineTexts(draft).some(hasMissingMention))
+    throw new MissingMentionError();
+  const body =
+    draftToUpdateBody(draft, routine) ??
+    draftToUpdateBody({ ...draft, steps: draftSteps(draft) }, routine);
+  if (!body) throw new Error('Choose a valid execution target.');
+  return body;
 }
 
 function applyTarget(task: AgentTask, target: RoutineTarget): void {
