@@ -15,7 +15,7 @@ import {
 } from '../core/request';
 
 /** "Needs a login for example.com": what the agent asks for, and where. */
-export function needLabel(request: AgentRequestEvent): string {
+function needLabel(request: AgentRequestEvent): string {
   const host = request.host;
   if (!host) return t(`agentRequests.needs_${request.need}`);
   return t(`agentRequests.needs_${request.need}_for`, { host });

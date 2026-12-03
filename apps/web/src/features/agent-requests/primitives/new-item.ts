@@ -105,5 +105,3 @@ export function createNewItem(
     save,
   };
 }
-
-export type NewItem = ReturnType<typeof createNewItem>;

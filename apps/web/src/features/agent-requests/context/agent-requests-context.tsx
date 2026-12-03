@@ -23,7 +23,7 @@ export type Read<T> =
   | { t: 'ready'; value: T };
 
 /** The item a new vault entry became: its id and name, never its values. */
-export type SavedItem = { id: string; name: string };
+type SavedItem = { id: string; name: string };
 
 /**
  * What an agent request card needs from the app. Requests are answered with
