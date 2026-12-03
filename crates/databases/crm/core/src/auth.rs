@@ -18,7 +18,7 @@
 
 use entity_access_core::models::{
     AccessError, Entity, EntityAccessAuth, EntityAccessReceipt, EntityPermission, EntityType,
-    RequiredPermission, TeamRole,
+    ImportAccess, RequiredPermission, TeamRole,
 };
 use entity_access_core::ports::EntityAccessService;
 use macro_user_id::user_id::MacroUserIdStr;
@@ -50,6 +50,22 @@ pub fn import_membership(
         Some((team_id, false)) if team_id == request_team => Err(CrmError::AccessDenied),
         _ => Err(CrmError::ImportTeamChanged),
     }
+}
+
+/// Classify an import check by the membership it read with its entity: a
+/// membership refusal first (whatever the entity, since a direct or channel
+/// grant outlives the team), else the entity's own decision.
+pub(crate) fn import_access<Access>(
+    found: ImportAccess<Access>,
+    request_team: Uuid,
+) -> Result<Access, CrmError> {
+    import_membership(
+        found
+            .membership
+            .map(|member| (member.team_id, member.crm_allowed)),
+        request_team,
+    )?;
+    Ok(found.access)
 }
 
 #[cfg(test)]

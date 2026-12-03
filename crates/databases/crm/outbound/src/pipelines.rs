@@ -5,9 +5,9 @@ use crm_core::import_requests::{ImportMark, ImportReceipt, ImportRecordKind, Imp
 use crm_core::pipeline_commercial::CommercialFields;
 use crm_core::pipelines::requirements::StageRequirement;
 use crm_core::pipelines::{
-    ImportRefusal, ImportWriteLock, LockedImportRequest, LockedMember, Pipeline, PipelineBlueprint,
-    PipelineCreated, PipelineRecordType, PipelineReference, PipelineRepo, PipelineRowMatch,
-    PipelineSharing, Reservation, records::PipelineRecord,
+    ImportReadLock, ImportRefusal, ImportWriteLock, LockedImportRequest, LockedMember, Pipeline,
+    PipelineBlueprint, PipelineCreated, PipelineRecordType, PipelineReference, PipelineRepo,
+    PipelineRowMatch, PipelineSharing, Reservation, records::PipelineRecord,
 };
 use databases::domain::provisioning::DatabaseStorageProvisioner;
 use databases_types::OptionId;
@@ -521,6 +521,28 @@ where
         .fetch_optional(&mut *tx)
         .await?;
         Ok(row.map(|_| tx))
+    }
+
+    async fn lock_live_for_import(
+        &self,
+        id: Uuid,
+    ) -> Result<ImportReadLock<Self::Guard>, Self::Error> {
+        let mut tx = self.pool.begin().await?;
+        sqlx::query!("SET LOCAL lock_timeout = '5s'")
+            .execute(&mut *tx)
+            .await?;
+        let row = sqlx::query!(
+            "SELECT id FROM crm_pipeline_entities WHERE id = $1 AND trashed_at IS NULL FOR SHARE",
+            id
+        )
+        .fetch_optional(&mut *tx)
+        .await;
+        Ok(match row {
+            Ok(Some(_)) => ImportReadLock::Locked(tx),
+            Ok(None) => ImportReadLock::Gone,
+            Err(error) if is_lock_contention(&error) => ImportReadLock::Contended,
+            Err(error) => return Err(error.into()),
+        })
     }
 
     async fn lock_import_write(

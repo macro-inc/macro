@@ -174,9 +174,10 @@ fn map_error(error: import::domain::ports::ImportError) -> rootcause::Report<Imp
         LedgerError::TargetConflict
         | LedgerError::TargetNotReserved
         | LedgerError::ImportRunning => ImportError::Conflict,
-        LedgerError::Db(_) | LedgerError::Other(_) | LedgerError::AccessCheck(_) => {
-            ImportError::Retryable
-        }
+        LedgerError::Db(_)
+        | LedgerError::Other(_)
+        | LedgerError::AccessCheck(_)
+        | LedgerError::LedgerBusy => ImportError::Retryable,
         // Canonical ledger operations do not perform discovery or AI work.
         // These errors are unexpected adapter failures, not permission to proceed.
         LedgerError::Admission(_)

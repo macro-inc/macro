@@ -337,6 +337,111 @@ async fn failed_projects_keep_child_relationships_retryable(pool: PgPool) {
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_failed_project_whose_row_stays_busy_leaves_the_rest_written(pool: PgPool) {
+    let owner = user("tracker-busy-project");
+    let tracker = TaskTracker::new();
+    let service = service(
+        &pool,
+        Writer::default(),
+        CancellationToken::new(),
+        tracker.clone(),
+    )
+    .scoped(ImportSource::Linear);
+    service
+        .creator()
+        .reject_tracker_projects
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    let gate = (Arc::new(Notify::new()), Arc::new(Notify::new()));
+    *service.creator().project_gate.lock().unwrap() = Some(gate.clone());
+    let repo = service.repo().clone();
+    let rows = tracker_plan::rows(
+        ImportSource::Linear,
+        &snapshot(),
+        NotionSharing::Personal,
+        false,
+    )
+    .unwrap();
+    let rows = tracker_plan::decide(
+        &rows,
+        &std::collections::HashMap::new(),
+        NotionSharing::Personal,
+        false,
+    )
+    .unwrap();
+    repo.start_run(&owner, ImportSource::Linear, &[])
+        .await
+        .unwrap();
+    let (review, _) = approved_source(&pool, &owner, &rows, ImportSource::Linear).await;
+    repo.finish_run(&owner, ImportSource::Linear, RunStatus::Ready, None)
+        .await
+        .unwrap();
+    let project = repo
+        .list(&owner, Some(ImportSource::Linear), None)
+        .await
+        .unwrap()
+        .into_iter()
+        .find(|row| row.kind == ImportKind::Project)
+        .unwrap()
+        .id;
+    service
+        .start_workspace_write(
+            &owner,
+            ImportSource::Linear,
+            review,
+            NotionWriteChoices::default(),
+        )
+        .await
+        .unwrap();
+    // While the project is being created, another statement takes its
+    // ledger row, so recording its failure waits past its bound.
+    gate.0.notified().await;
+    let mut blocker = pool.begin().await.unwrap();
+    let blocker_pid = sqlx::query_scalar!(r#"SELECT pg_backend_pid() AS "pid!""#)
+        .fetch_one(&mut *blocker)
+        .await
+        .unwrap();
+    sqlx::query!(
+        "SELECT id FROM import_entity WHERE id = $1 FOR UPDATE",
+        project
+    )
+    .fetch_one(&mut *blocker)
+    .await
+    .unwrap();
+    gate.1.notify_one();
+    // The failure waits on the row, then gives up; the blocker lets go once
+    // nothing waits on it any more.
+    let blocked = async |waiting: bool| loop {
+        let now = sqlx::query_scalar!(
+            r#"SELECT EXISTS (
+                   SELECT 1 FROM pg_stat_activity
+                   WHERE wait_event_type = 'Lock' AND $1 = ANY (pg_blocking_pids(pid))
+               ) AS "waiting!""#,
+            blocker_pid
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        if now == waiting {
+            return;
+        }
+    };
+    blocked(true).await;
+    blocked(false).await;
+    blocker.rollback().await.unwrap();
+    tracker.close();
+    tracker.wait().await;
+
+    // The issue was still written, and the write completed.
+    assert_eq!(service.creator().tracker_tasks.lock().unwrap().len(), 1);
+    let runs = repo.list_runs(&owner).await.unwrap();
+    let run = runs
+        .iter()
+        .find(|run| run.source == ImportSource::Linear)
+        .unwrap();
+    assert_eq!(run.status, RunStatus::Completed, "{run:?}");
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn reviewed_tracker_visibility_controls_deferred_sharing(pool: PgPool) {
     use import_core::ports::ImportVisibility;
     for source in [

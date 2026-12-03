@@ -497,6 +497,7 @@ members = [
   "crates/platform/macro_event_broker/outbound",
   "crates/platform/macro_event_topics",
   "crates/platform/macro_queues",
+  "crates/platform/pg_conflict_retry",
   "crates/platform/pinned_tls",
   "crates/platform/rate_limit",
   "crates/platform/rate_limit/core",
@@ -1622,6 +1623,7 @@ passwords_core = { path = "crates/accounts/passwords/core", default-features = f
 passwords_inbound = { path = "crates/accounts/passwords/inbound", default-features = false }
 passwords_outbound = { path = "crates/accounts/passwords/outbound", default-features = false }
 permissions_types = { path = "crates/types/permissions_types" }
+pg_conflict_retry = { path = "crates/platform/pg_conflict_retry" }
 pinned_tls = { path = "crates/platform/pinned_tls" }
 pptx_engine = { path = "crates/engines/pptx_engine", default-features = false }
 predicate-index = { path = "crates/clients/predicate_index" }

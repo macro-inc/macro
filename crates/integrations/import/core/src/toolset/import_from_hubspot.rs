@@ -66,6 +66,9 @@ impl<T: WorkspaceImporter> AsyncTool<ImportToolContext<T>> for ImportFromHubspot
             },
         }
         .map_err(|error| match error {
+            ImportError::LedgerBusy if matches!(self.action, NotionImportAction::Cancel) => {
+                tool_error(crate::models::CANCEL_BUSY.into(), error)
+            }
             ImportError::NotRolledOut(source) => {
                 tool_error(super::not_rolled_out_message(source), error)
             }

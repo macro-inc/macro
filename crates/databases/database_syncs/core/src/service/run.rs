@@ -20,7 +20,7 @@ use super::{DatabaseSyncsServiceImpl, LEASE, SourceError, cadence};
 use crate::columns::reconcile;
 use crate::models::{
     ClaimedSync, DatabaseSync, DatabaseSyncError, DetachedColumn, FinishedRun, SyncFailure,
-    SyncField, SyncId, SyncScan, SyncedColumn, database_error_class,
+    SyncField, SyncId, SyncScan, SyncStatus, SyncedColumn, database_error_class,
 };
 use crate::plan::{RowDelete, RowInsert, RowRetry, RowUpdate, SourceRow, plan};
 use crate::ports::{
@@ -324,6 +324,7 @@ where
             deleted = tracing::field::Empty,
             refused = tracing::field::Empty,
             skipped = tracing::field::Empty,
+            skipped_rows = tracing::field::Empty,
             complete = tracing::field::Empty,
             outcome = tracing::field::Empty,
         );
@@ -358,14 +359,6 @@ where
                 span.record("skipped", counts.skipped);
                 span.record("complete", counts.complete);
                 span.record("scan_generation", counts.scan.generation);
-                span.record(
-                    "outcome",
-                    if counts.skipped == 0 && counts.complete {
-                        "synced"
-                    } else {
-                        "partial"
-                    },
-                );
                 FinishedRun {
                     columns: columns.columns,
                     detached_columns: columns.detached,
@@ -409,13 +402,36 @@ where
             }
         };
 
+        let failed = finished_run.failure.is_some();
         let finished = self
             .repository
             .finish(sync.id, claimed.lease, finished_run)
             .instrument(span.clone())
             .await
             .map_err(DatabaseSyncError::Repository)?;
-        if !finished {
+        // A successful run's outcome is the sync's as stored, counted from
+        // its ledger, which earlier parts of a scan add to.
+        if let Some(status) = &finished
+            && !failed
+        {
+            match status {
+                SyncStatus::Partial { skipped_rows, .. } => {
+                    span.record("outcome", "partial");
+                    span.record("skipped_rows", skipped_rows);
+                }
+                SyncStatus::Synced => {
+                    span.record("outcome", "synced");
+                    span.record("skipped_rows", 0);
+                }
+                // Not what a successful finish stores.
+                SyncStatus::Pending | SyncStatus::Failed { .. } => {}
+            }
+        }
+        if finished.is_none() {
+            // A failed run recorded its outcome already.
+            if !failed {
+                span.record("outcome", "lease_lost");
+            }
             span.in_scope(|| {
                 tracing::warn!(sync_id = %sync.id, "a database sync run outlived its lease");
             });
@@ -576,9 +592,10 @@ where
                 .await?;
         }
 
-        // Rows the source still holds as written, read at a newer revision:
-        // the ledger keeps the newest revision seen, so an older read later
-        // changes nothing.
+        // Rows the table holds as the source has them, whose ledger entry is
+        // behind (refused or deferred before, or read at a newer revision):
+        // settled, so they count as written and an older read later changes
+        // nothing.
         for settled in planned.settled.chunks(BATCH) {
             self.fenced(
                 self.repository
@@ -736,12 +753,14 @@ where
                 // one passed; the rest wait for the next run, counted until
                 // written.
                 let deferred = rows.leave_from(index);
-                counts.skipped += deferred.len();
-                self.fenced(
-                    self.repository
-                        .defer_rows(target.sync_id, target.lease, &deferred)
-                        .await,
-                )?;
+                if !deferred.is_empty() {
+                    counts.skipped += deferred.len();
+                    self.fenced(
+                        self.repository
+                            .defer_rows(target.sync_id, target.lease, &deferred)
+                            .await,
+                    )?;
+                }
             }
         }
 

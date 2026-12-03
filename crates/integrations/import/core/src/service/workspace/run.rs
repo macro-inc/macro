@@ -26,8 +26,8 @@ use crate::models::{
     AdoptedRun, ImportSource, ImportStatus, NotionDecision, NotionJob, RunErrorKind, RunStatus,
 };
 use crate::ports::{
-    CanonicalImportRepo, EntityCreator, ImportRepo, NotionPlanRepo, NotionRunRepo, Result,
-    SlackWorkspaceSource, WorkspaceWriter, WrittenObjects,
+    CanonicalImportRepo, EntityCreator, HeldWrite, ImportError, ImportRepo, NotionPlanRepo,
+    NotionRunRepo, Result, RunLease, SlackWorkspaceSource, WorkspaceWriter, WrittenObjects,
 };
 
 /// How long a run stays held without a heartbeat: three missed beats.
@@ -65,18 +65,33 @@ pub struct JobControl {
     stopped: CancellationToken,
     /// Set together with `stopped`, for the write's checkpoints.
     pub cancel: Arc<write::Cancel>,
+    /// The job's lease on its run, which its fenced ledger writes name.
+    lease: RunLease,
 }
 
 impl JobControl {
     test_visible! {
-    pub(self) fn new(shutdown: CancellationToken) -> Self {
+    pub(self) fn new(shutdown: CancellationToken, lease: RunLease) -> Self {
         Self {
             reason: OnceLock::new(),
             stopped: shutdown.child_token(),
             shutdown,
             cancel: Arc::new(write::Cancel::default()),
+            lease,
         }
     }
+    }
+
+    /// The job's lease on its run.
+    pub fn lease(&self) -> RunLease {
+        self.lease
+    }
+
+    /// A fenced write found the lease gone: stop and leave the run, its rows
+    /// and its settlement to the job that holds it now.
+    pub fn lose_lease(&self) {
+        tracing::warn!("a fenced import write found its lease taken over");
+        self.stop(Stop::LeaseLost);
     }
 
     fn stop(&self, reason: Stop) {
@@ -129,13 +144,43 @@ where
     W: SlackWorkspaceSource,
     N: NotionConnections,
 {
+    /// Send a write's row back to staged with `error`, fenced on the job's
+    /// lease. Returns `false`, and stops the job so it hands over, when the
+    /// lease is gone: the row is its successor's (or a cancel's) to settle.
+    /// A row held past the bound stays importing, still counted as failed,
+    /// and the write goes on with the rest.
+    pub(in crate::service) async fn fail_row(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        import_id: Uuid,
+        error: &str,
+        control: &JobControl,
+    ) -> Result<bool> {
+        match self
+            .repo
+            .fail_held(user, import_id, error, control.lease())
+            .await
+        {
+            Ok(HeldWrite::LeaseLost) => {
+                control.lose_lease();
+                Ok(false)
+            }
+            Ok(HeldWrite::Done(()) | HeldWrite::Skipped) => Ok(true),
+            Err(ImportError::LedgerBusy) => {
+                tracing::warn!(%import_id, "a failed object's ledger row stayed busy");
+                Ok(true)
+            }
+            Err(error) => Err(error),
+        }
+    }
+
     test_visible! {
     /// Hold the user's run for this process, recording `job` on it.
     pub(in crate::service) async fn take_run(
         &self,
         user: &MacroUserIdStr<'static>,
         job: &NotionJob,
-    ) -> Result<bool> {
+    ) -> Result<Option<RunLease>> {
         self.repo
             .take_run(user, self.jobs.instance, LEASE, job)
             .await
@@ -147,8 +192,9 @@ where
     pub(in crate::service) fn hold_run(
         &self,
         user: &MacroUserIdStr<'static>,
+        lease: RunLease,
     ) -> (Arc<JobControl>, AbortOnDrop) {
-        let control = Arc::new(JobControl::new(self.jobs.shutdown.clone()));
+        let control = Arc::new(JobControl::new(self.jobs.shutdown.clone(), lease));
         let service = self.clone();
         let user = user.clone();
         let watched = Arc::clone(&control);
@@ -172,7 +218,7 @@ where
                             }
                         }
                         _ = beat.tick() => {
-                            match service.repo.renew_lease(&user, service.jobs.instance, LEASE).await {
+                            match service.repo.renew_lease(&user, lease, LEASE).await {
                                 Ok(true) => {}
                                 Ok(false) => {
                                     let reason = if service.cancelled(&user).await {
@@ -198,8 +244,12 @@ where
     }
 
     /// Give the run up so another process adopts it straight away.
-    pub(in crate::service) async fn release_run(&self, user: &MacroUserIdStr<'static>) {
-        match self.repo.release_lease(user, self.jobs.instance).await {
+    pub(in crate::service) async fn release_run(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        lease: RunLease,
+    ) {
+        match self.repo.release_lease(user, lease).await {
             Ok(released) => tracing::info!(released, "workspace import handed over"),
             Err(error) => tracing::warn!(error = ?error, "workspace import lease was not released"),
         }
@@ -279,12 +329,12 @@ where
             match run.job {
                 Some(NotionJob::TrackerPlan { sharing }) if run.adoptions <= MAX_ADOPTIONS => {
                     let service = self.clone();
-                    self.jobs.tracker.spawn(async move { service.plan_workspace(&user, import_notion_core::model::ImportScope::Everything, sharing).await }.in_current_span());
+                    self.jobs.tracker.spawn(async move { service.plan_workspace(&user, run.lease, import_notion_core::model::ImportScope::Everything, sharing).await }.in_current_span());
                 }
                 Some(NotionJob::Plan { scope, sharing }) if run.adoptions <= MAX_ADOPTIONS => {
                     let service = self.clone();
                     self.jobs.tracker.spawn(
-                        async move { service.plan_workspace(&user, scope, sharing).await }
+                        async move { service.plan_workspace(&user, run.lease, scope, sharing).await }
                             .in_current_span(),
                     );
                 }
@@ -299,17 +349,17 @@ where
                             span.record("done", writes.saturating_sub(pending));
                             let service = self.clone();
                             self.jobs.tracker.spawn(
-                                async move { service.write_plan(&user, set).await }
+                                async move { service.write_plan(&user, run.lease, set).await }
                                     .in_current_span(),
                             );
                         }
                         Err(error) => {
                             tracing::warn!(error = ?error, "could not read the workspace write to resume");
-                            self.give_up(&user, run.status).await;
+                            self.give_up(&user, run.status, run.lease).await;
                         }
                     }
                 }
-                _ => self.give_up(&user, run.status).await,
+                _ => self.give_up(&user, run.status, run.lease).await,
             }
         }
         .instrument(span)
@@ -318,7 +368,7 @@ where
 
     /// Fail a run that cannot be resumed and send its rows back to staged.
     /// A write given up on ends like any other, so its session hears of it.
-    async fn give_up(&self, user: &MacroUserIdStr<'static>, status: RunStatus) {
+    async fn give_up(&self, user: &MacroUserIdStr<'static>, status: RunStatus, lease: RunLease) {
         tracing::warn!("giving up on a stalled workspace import");
         let failed = match status {
             RunStatus::Importing => self
@@ -327,6 +377,7 @@ where
                     RunStatus::Failed,
                     Some(IMPORT_STOPPED),
                     Some(RunErrorKind::Interrupted),
+                    Some(lease),
                 )
                 .await
                 .map(|_| ()),
@@ -338,6 +389,7 @@ where
                     RunStatus::Failed,
                     Some(IMPORT_STOPPED),
                     Some(RunErrorKind::Interrupted),
+                    Some(lease),
                     |_| None,
                 )
                 .await

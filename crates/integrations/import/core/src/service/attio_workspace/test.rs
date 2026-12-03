@@ -35,8 +35,9 @@ impl CrmImportWriter for Rules {
     async fn company_by_domain(
         &self,
         _: &MacroUserIdStr<'static>,
+        _: Uuid,
         _: &str,
-    ) -> anyhow::Result<Option<Uuid>> {
+    ) -> anyhow::Result<crate::ports::CrmMatch> {
         unimplemented!()
     }
     async fn create_company(
@@ -51,8 +52,9 @@ impl CrmImportWriter for Rules {
     async fn contact_by_email(
         &self,
         _: &MacroUserIdStr<'static>,
+        _: Uuid,
         _: &str,
-    ) -> anyhow::Result<Option<Uuid>> {
+    ) -> anyhow::Result<crate::ports::CrmMatch> {
         unimplemented!()
     }
     async fn create_contact(
@@ -96,6 +98,14 @@ impl CrmImportWriter for Rules {
         _: CrmCreateRequest,
         _: Option<Uuid>,
     ) -> anyhow::Result<CrmRequested> {
+        unimplemented!()
+    }
+    async fn resolve(
+        &self,
+        _: &MacroUserIdStr<'static>,
+        _: Uuid,
+        _: crate::ports::CrmTarget,
+    ) -> anyhow::Result<crate::ports::CrmResolved> {
         unimplemented!()
     }
 }

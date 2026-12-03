@@ -309,8 +309,45 @@ pub(super) struct RecordingService {
     pub(super) appearances: Mutex<Vec<entity_kind::EntityAppearance>>,
     /// Every duplicate asked for: source, owner, acting bot, and name.
     pub(super) duplicates: Mutex<Vec<Duplicate>>,
-    /// Every create asked for.
+    /// Every create asked for, with the id the client chose, if it did.
     pub(super) creates: Mutex<Vec<CreateDatabase>>,
+    pub(super) create_ids: Mutex<Vec<Option<DatabaseId>>>,
+}
+
+impl databases_core::ports::DatabasesProjectService for RecordingService {
+    async fn create_database_with_id(
+        &self,
+        id: DatabaseId,
+        command: CreateDatabase,
+    ) -> Result<Database, DatabaseError> {
+        self.create_ids.lock().unwrap().push(Some(id));
+        let database = self.create(command);
+        Ok(Database { id, ..database })
+    }
+
+    async fn create_database_in_project(
+        &self,
+        _: DatabaseId,
+        _: CreateDatabase,
+        _: EntityAccessReceipt<entity_access::domain::models::OwnerAccessLevel>,
+    ) -> Result<Database, DatabaseError> {
+        unimplemented!("{ONLY_OPS}")
+    }
+}
+
+impl RecordingService {
+    fn create(&self, command: CreateDatabase) -> Database {
+        self.creates.lock().unwrap().push(command.clone());
+        Database {
+            id: DatabaseId::from_uuid(Uuid::from_u128(0xc4ea)),
+            name: command.name,
+            owner_id: command.owner_id.to_string(),
+            appearance: None,
+            created_at: chrono::DateTime::UNIX_EPOCH,
+            trashed_at: None,
+            project_id: None,
+        }
+    }
 }
 
 const ONLY_OPS: &str = "the routes under test call only apply_ops and column_conversion";
@@ -386,16 +423,8 @@ impl DatabasesService for RecordingService {
     }
 
     async fn create_database(&self, command: CreateDatabase) -> Result<Database, DatabaseError> {
-        self.creates.lock().unwrap().push(command.clone());
-        Ok(Database {
-            id: DatabaseId::from_uuid(Uuid::from_u128(0xc4ea)),
-            name: command.name,
-            owner_id: command.owner_id.to_string(),
-            appearance: None,
-            created_at: chrono::DateTime::UNIX_EPOCH,
-            trashed_at: None,
-            project_id: None,
-        })
+        self.create_ids.lock().unwrap().push(None);
+        Ok(self.create(command))
     }
     async fn list_databases(&self, _: Viewer) -> Result<Vec<ListedDatabase>, DatabaseError> {
         unimplemented!("{ONLY_OPS}")

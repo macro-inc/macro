@@ -7,7 +7,7 @@ use axum::{
     response::{IntoResponse, Response},
     routing::{delete, get, post},
 };
-use import_core::models::{ImportSource, ImportState, NotionImportReport};
+use import_core::models::{CANCEL_BUSY, ImportSource, ImportState, NotionImportReport};
 use import_core::ports::ImportError;
 use import_core::service::{
     ImportService, ImportStager, NotionPageImporter, NotionWorkspaceImporter, RunImportOutcome,
@@ -154,7 +154,7 @@ pub async fn cancel_notion_handler<T: NotionWorkspaceImporter, Auth: MacroAuthor
 ) -> Response {
     let user = user.authorization.user.macro_user_id;
     if let Err(e) = service.cancel_notion_import(&user).await {
-        return error_response(e);
+        return cancel_error_response(e);
     }
     match service.notion_import_report(&user).await {
         Ok(report) => Json(report).into_response(),
@@ -195,7 +195,7 @@ pub async fn cancel_workspace_handler<T: WorkspaceImporter, Auth: MacroAuthoriza
     };
     let user = user.authorization.user.macro_user_id;
     if let Err(error) = service.cancel_workspace_import(&user, source).await {
-        return error_response(error);
+        return cancel_error_response(error);
     }
     match service.workspace_import_report(&user, source).await {
         Ok(report) => Json(report).into_response(),
@@ -204,11 +204,24 @@ pub async fn cancel_workspace_handler<T: WorkspaceImporter, Auth: MacroAuthoriza
 }
 
 fn error_response(e: ImportError) -> Response {
-    if let ImportError::Admission(error) = e {
-        return error.into_response();
+    match e {
+        ImportError::Admission(error) => error.into_response(),
+        // Nothing changed, and a retry can succeed.
+        ImportError::LedgerBusy => (StatusCode::SERVICE_UNAVAILABLE, e.to_string()).into_response(),
+        e => {
+            tracing::error!(error = ?e, "import request failed");
+            StatusCode::INTERNAL_SERVER_ERROR.into_response()
+        }
     }
-    tracing::error!(error = ?e, "import request failed");
-    StatusCode::INTERNAL_SERVER_ERROR.into_response()
+}
+
+/// [`error_response`] for a cancel, whose busy ledger is retried by
+/// cancelling again.
+fn cancel_error_response(e: ImportError) -> Response {
+    match e {
+        ImportError::LedgerBusy => (StatusCode::SERVICE_UNAVAILABLE, CANCEL_BUSY).into_response(),
+        e => error_response(e),
+    }
 }
 
 fn unknown_source_response(source: &str) -> Response {

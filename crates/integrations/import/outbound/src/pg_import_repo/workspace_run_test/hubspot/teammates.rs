@@ -1,6 +1,8 @@
 //! Teammates importing the same portal: linking, and objects a teammate finishes during the write.
 
 use super::*;
+use import_core::models::{ImportEntity, TEAMMATE_IMPORTED};
+use import_core::ports::{HeldClaim, HeldWrite, RunLease};
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn a_teammate_importing_the_same_portal_links_the_team_copy(pool: PgPool) {
@@ -21,57 +23,20 @@ async fn a_teammate_importing_the_same_portal_links_the_team_copy(pool: PgPool) 
     assert!(report.already_in_macro > 0, "{report:?}");
 }
 
-#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-async fn a_company_a_teammate_finishes_during_the_write_is_filed_under(pool: PgPool) {
-    let team = Uuid::now_v7();
-    let owner = teammate(&pool, "hubspot-late-company", team).await;
-    let crm = crm_for(team, &[&owner]);
-    let planned = plan(
-        &pool,
-        portal("hubspot-late-company@example.com"),
-        crm.clone(),
-        &owner,
-    )
-    .await;
-    let acme_row = row_id(&pool, &owner, "company:10").await;
-    let pipeline_row = row_id(&pool, &owner, "pipeline:default").await;
-    // Acme waits on a teammate's copy when the write starts...
-    sqlx::query!(
-        "UPDATE import_entity SET waiting_on = $1 WHERE id = $2",
-        pipeline_row,
-        acme_row
-    )
-    .execute(&pool)
-    .await
-    .unwrap();
-    // ...and the teammate's write links it while this one makes the pipeline.
-    let acme = Uuid::now_v7();
-    *crm.on_pipeline.lock().unwrap() = Some((pool.clone(), acme_row, acme));
-
-    finish(planned, &owner, NotionWriteChoices::default()).await;
-
-    // Its contacts are filed under the linked company, not failed.
-    let contacts = crm.contacts.lock().unwrap();
-    assert!(
-        contacts
-            .iter()
-            .any(|(_, contact)| contact.company == Some(acme)),
-        "{contacts:?}"
-    );
-}
-
-#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-async fn a_pipeline_a_teammate_finishes_during_the_write_takes_its_deals(pool: PgPool) {
-    let team = Uuid::now_v7();
-    let mate = teammate(&pool, "hubspot-pipeline-holder", team).await;
-    let owner = teammate(&pool, "hubspot-late-pipeline", team).await;
-    let crm = crm_for(team, &[&mate, &owner]);
-    let inventory = portal("hubspot-late-pipeline@example.com");
-    // A teammate is writing the same pipeline in a live process...
-    let theirs = plan(&pool, inventory.clone(), crm.clone(), &mate).await;
+/// A teammate's live write holding `key` for `team`: its run is taken and
+/// its row claimed. Returns the row and the write's lease.
+async fn holding(
+    pool: &PgPool,
+    crm: &Arc<Crm>,
+    inventory: Inventory,
+    mate: &MacroUserIdStr<'static>,
+    team: Uuid,
+    key: &str,
+) -> (Uuid, RunLease) {
+    let theirs = plan(pool, inventory, crm.clone(), mate).await;
     let repo = PgImportRepo::new(pool.clone()).for_source(ImportSource::Hubspot);
     repo.transition_run(
-        &mate,
+        mate,
         ImportSource::Hubspot,
         &[RunStatus::Ready],
         RunStatus::Importing,
@@ -79,35 +44,206 @@ async fn a_pipeline_a_teammate_finishes_during_the_write_takes_its_deals(pool: P
     )
     .await
     .unwrap();
-    repo.take_run(
-        &mate,
-        Uuid::now_v7(),
-        LEASE,
-        &NotionJob::Write {
-            review_id: theirs.review,
-        },
-    )
-    .await
-    .unwrap();
-    let holder = row_id(&pool, &mate, "pipeline:default").await;
-    repo.claim_importing(&mate, &[holder], &[holder], Some(team))
+    let lease = repo
+        .take_run(
+            mate,
+            Uuid::now_v7(),
+            LEASE,
+            &NotionJob::Write {
+                review_id: theirs.review,
+            },
+        )
+        .await
+        .unwrap()
+        .unwrap();
+    let holder = row_id(pool, mate, key).await;
+    repo.claim_importing(mate, &[holder], &[holder], Some(team))
         .await
         .unwrap();
-    // ...and links it while this write makes the companies, after this
-    // write's pipeline row was parked on it.
-    let pipeline = Uuid::now_v7();
-    *crm.on_company.lock().unwrap() = Some((pool.clone(), holder, pipeline));
+    (holder, lease)
+}
 
-    let planned = plan(&pool, inventory, crm.clone(), &owner).await;
-    let report = finish(planned, &owner, NotionWriteChoices::default()).await;
+/// The teammate's write finishing `holder` as `entity_id`, as its write does.
+fn finishes(
+    pool: &PgPool,
+    mate: &MacroUserIdStr<'static>,
+    holder: Uuid,
+    (entity_id, entity_type): (Uuid, &'static str),
+    held: HeldClaim,
+) -> Hook {
+    let repo = PgImportRepo::new(pool.clone()).for_source(ImportSource::Hubspot);
+    let mate = mate.clone();
+    Box::pin(async move {
+        let finished = repo
+            .mark_held_imported(&mate, holder, &entity_id.to_string(), entity_type, held)
+            .await
+            .unwrap();
+        assert!(matches!(finished, HeldWrite::Done(_)), "{finished:?}");
+    })
+}
 
-    // Its deals are entered in the linked pipeline, not failed.
-    assert!(report.failures.is_empty(), "{:?}", report.failures);
-    assert!(
-        crm.pipelines.lock().unwrap().is_empty(),
-        "{:?}",
-        crm.pipelines.lock().unwrap()
+/// The owner's row for `key`.
+async fn owned(pool: &PgPool, owner: &MacroUserIdStr<'static>, key: &str) -> ImportEntity {
+    PgImportRepo::new(pool.clone())
+        .for_source(ImportSource::Hubspot)
+        .get(owner, row_id(pool, owner, key).await)
+        .await
+        .unwrap()
+        .unwrap()
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_company_a_teammate_finishes_during_the_write_is_linked_on_the_next_plan(pool: PgPool) {
+    let team = Uuid::now_v7();
+    let mate = teammate(&pool, "hubspot-company-holder", team).await;
+    let owner = teammate(&pool, "hubspot-late-company", team).await;
+    let crm = crm_for(team, &[&mate, &owner]);
+    let inventory = portal("hubspot-late-company@example.com");
+    // A teammate is writing Acme in a live process, as a record CRM has
+    // under no domain (so this write could not find it on its own)...
+    let (holder, lease) = holding(&pool, &crm, inventory.clone(), &mate, team, "company:10").await;
+    let acme = Uuid::now_v7();
+    crm.companies
+        .lock()
+        .unwrap()
+        .push((acme, "Acme".into(), None));
+    // ...and finishes it while this write makes the next company, after
+    // this write's Acme row was parked on it.
+    *crm.on_company.lock().unwrap() = Some(finishes(
+        &pool,
+        &mate,
+        holder,
+        (acme, "crm_company"),
+        HeldClaim {
+            team: Some(team),
+            lease,
+        },
+    ));
+
+    let planned = plan(&pool, inventory.clone(), crm.clone(), &owner).await;
+    finish(planned, &owner, NotionWriteChoices::default()).await;
+
+    // The finish sends Acme back to be planned again, and what is filed
+    // under it waits for that plan.
+    let company = owned(&pool, &owner, "company:10").await;
+    assert_eq!(company.status, ImportStatus::Staged, "{company:?}");
+    assert_eq!(company.waiting_on, None);
+    assert_eq!(company.last_error.as_deref(), Some(TEAMMATE_IMPORTED));
+    let contact = owned(&pool, &owner, "contact:24").await;
+    assert_eq!(contact.status, ImportStatus::Staged, "{contact:?}");
+    assert_eq!(
+        contact.last_error.as_deref(),
+        Some("Its company has not been imported. Plan again to retry this contact.")
     );
+    let deal = owned(&pool, &owner, "deal:30").await;
+    assert_eq!(deal.status, ImportStatus::Staged, "{deal:?}");
+    assert_eq!(
+        deal.last_error.as_deref(),
+        Some("Its company has not been imported. Plan again to retry this deal.")
+    );
+
+    // Planned again, Acme links the teammate's record and its contacts are
+    // filed under it.
+    let report = import(&pool, inventory, crm.clone(), &owner).await;
+
+    assert!(report.failures.is_empty(), "{:?}", report.failures);
+    let company = owned(&pool, &owner, "company:10").await;
+    assert_eq!(company.status, ImportStatus::Imported, "{company:?}");
+    assert_eq!(company.entity_id, Some(acme.to_string()));
+    let companies = crm.companies.lock().unwrap().clone();
+    assert_eq!(
+        companies
+            .iter()
+            .filter(|(_, name, _)| name == "Acme")
+            .count(),
+        1,
+        "{companies:?}"
+    );
+    // The contact and the deal that waited for Acme are written, and filed
+    // under the teammate's record.
+    let contact = owned(&pool, &owner, "contact:24").await;
+    assert_eq!(contact.status, ImportStatus::Imported, "{contact:?}");
+    let contacts = crm.contacts.lock().unwrap().clone();
+    let (_, filed) = contacts
+        .iter()
+        .find(|(id, _)| Some(id.to_string()) == contact.entity_id)
+        .unwrap_or_else(|| panic!("{contact:?} {contacts:?}"));
+    assert_eq!(filed.company, Some(acme), "{filed:?}");
+    let deal = owned(&pool, &owner, "deal:30").await;
+    assert_eq!(deal.status, ImportStatus::Imported, "{deal:?}");
+    let entries = crm.entries.lock().unwrap().clone();
+    let (_, _, entered) = entries
+        .iter()
+        .find(|(id, ..)| Some(id.to_string()) == deal.entity_id)
+        .unwrap_or_else(|| panic!("{deal:?} {entries:?}"));
+    assert_eq!(entered.company, acme, "{entered:?}");
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_pipeline_a_teammate_finishes_during_the_write_takes_its_deals_on_the_next_plan(
+    pool: PgPool,
+) {
+    let team = Uuid::now_v7();
+    let mate = teammate(&pool, "hubspot-pipeline-holder", team).await;
+    let owner = teammate(&pool, "hubspot-late-pipeline", team).await;
+    let crm = crm_for(team, &[&mate, &owner]);
+    let inventory = portal("hubspot-late-pipeline@example.com");
+    // A teammate is writing the same pipeline in a live process...
+    let (holder, lease) = holding(
+        &pool,
+        &crm,
+        inventory.clone(),
+        &mate,
+        team,
+        "pipeline:default",
+    )
+    .await;
+    let pipeline = Uuid::now_v7();
+    crm.pipelines.lock().unwrap().push((
+        pipeline,
+        "Sales Pipeline".into(),
+        vec!["Open".into(), "Closed won".into(), "Closed lost".into()],
+    ));
+    // ...and finishes it while this write makes the companies, after this
+    // write's pipeline row was parked on it.
+    *crm.on_company.lock().unwrap() = Some(finishes(
+        &pool,
+        &mate,
+        holder,
+        (pipeline, "crm_pipeline"),
+        HeldClaim {
+            team: Some(team),
+            lease,
+        },
+    ));
+
+    let planned = plan(&pool, inventory.clone(), crm.clone(), &owner).await;
+    finish(planned, &owner, NotionWriteChoices::default()).await;
+
+    // The finish sends the pipeline back to be planned again, and its deals
+    // wait for that plan.
+    let row = owned(&pool, &owner, "pipeline:default").await;
+    assert_eq!(row.status, ImportStatus::Staged, "{row:?}");
+    assert_eq!(row.waiting_on, None);
+    assert_eq!(row.last_error.as_deref(), Some(TEAMMATE_IMPORTED));
+    for key in ["deal:30", "deal:31"] {
+        let deal = owned(&pool, &owner, key).await;
+        assert_eq!(deal.status, ImportStatus::Staged, "{deal:?}");
+        assert_eq!(
+            deal.last_error.as_deref(),
+            Some("Its pipeline has not been imported. Plan again to retry this deal.")
+        );
+    }
+    assert!(crm.entries.lock().unwrap().is_empty());
+
+    // Planned again, the deals are entered in the teammate's pipeline.
+    let report = import(&pool, inventory, crm.clone(), &owner).await;
+
+    assert!(report.failures.is_empty(), "{:?}", report.failures);
+    let row = owned(&pool, &owner, "pipeline:default").await;
+    assert_eq!(row.status, ImportStatus::Imported, "{row:?}");
+    assert_eq!(row.entity_id, Some(pipeline.to_string()));
+    assert_eq!(crm.pipelines.lock().unwrap().len(), 1);
     let entries = crm.entries.lock().unwrap().clone();
     assert_eq!(entries.len(), 2, "{entries:?}");
     assert!(

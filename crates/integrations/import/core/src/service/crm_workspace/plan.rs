@@ -274,6 +274,7 @@ pub(in crate::service) fn rows(
                 object: CrmObject::Pipeline { stages: labels },
                 losses: Vec::new(),
                 summary: None,
+                team: None,
             },
         )?);
     }
@@ -322,6 +323,7 @@ pub(in crate::service) fn rows(
                 object: CrmObject::Company { domain },
                 losses,
                 summary: None,
+                team: None,
             },
         )?);
     }
@@ -365,6 +367,7 @@ pub(in crate::service) fn rows(
                 object: CrmObject::Contact { emails, company },
                 losses,
                 summary: None,
+                team: None,
             },
         )?);
     }
@@ -393,6 +396,13 @@ pub(in crate::service) fn rows(
         .unwrap_or(u32::MAX),
         custom_properties: inventory.custom_properties.clone(),
     };
+    // Every row carries the team the plan was staged for: the reviewed
+    // plan is written into that team's CRM or not at all.
+    for row in &mut rows {
+        let mut meta: CrmMeta = serde_json::from_value(row.metadata.clone())?;
+        meta.team = Some(team.team_id);
+        row.metadata = serde_json::to_value(meta)?;
+    }
     if let Some(first) = rows.first_mut() {
         let mut meta: CrmMeta = serde_json::from_value(first.metadata.clone())?;
         meta.summary = Some(summary);
@@ -506,6 +516,7 @@ fn deal_row<'a>(
             })),
             losses,
             summary: None,
+            team: None,
         },
     )
 }

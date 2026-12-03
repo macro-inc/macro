@@ -37,7 +37,13 @@ impl PgImportRepo {
             user.as_ref(), import_id, reason,
         ).fetch_optional(&mut *transaction).await.map_err(map_sqlx_error)?;
         if changed.is_some() {
-            super::release_waiters(&mut transaction, &[import_id]).await?;
+            super::release_waiters(
+                &mut transaction,
+                &[import_id],
+                import_core::models::TEAMMATE_STOPPED,
+            )
+            .await
+            .map_err(map_sqlx_error)?;
         }
         transaction.commit().await.map_err(map_sqlx_error)?;
         Ok(changed.is_some())

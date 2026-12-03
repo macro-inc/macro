@@ -77,6 +77,7 @@ where
         .await
     }
 
+    test_visible! {
     pub(super) async fn write_hubspot(
         &self,
         user: &MacroUserIdStr<'static>,
@@ -85,6 +86,7 @@ where
     ) -> Result<usize> {
         self.write_crm(user, review, control, CrmKinds::HUBSPOT)
             .await
+    }
     }
 }
 

@@ -18,6 +18,10 @@ const FOLDERS_UP: &str = include_str!(concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/../../../macro_db/macro_db_client/migrations/20261102210628_databases_in_folders.sql"
 ));
+const CLAIMS_DOWN: &str = include_str!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../../macro_db/macro_db_client/migrations/20261203120000_database_sync_claims.down.sql"
+));
 const SYNCS_DOWN: &str = include_str!(concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/../../../macro_db/macro_db_client/migrations/20261201010242_database_syncs.down.sql"
@@ -201,6 +205,10 @@ async fn schema_cutover_discards_database_content_and_allows_a_fresh_start(pool:
     store.create_storage().await.unwrap();
     let mut transaction = pool.begin().await.unwrap();
     // Roll back the newer foreign key dependencies before the historical cutover.
+    sqlx::raw_sql(CLAIMS_DOWN)
+        .execute(&mut *transaction)
+        .await
+        .unwrap();
     sqlx::raw_sql(SYNCS_DOWN)
         .execute(&mut *transaction)
         .await

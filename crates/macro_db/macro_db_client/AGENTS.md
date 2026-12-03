@@ -146,6 +146,9 @@ owner-only Notion mirror. No existing folders or import rows are backfilled.
 
 ## Gotchas
 
+- `user::delete_user` retries a delete Postgres aborts to break a deadlock
+  (`pg_conflict_retry`): the profile's cascade reaches databases, syncs and
+  rows and can cross another delete's cascade.
 - `scheduling_profile_calendarless_removal` (migration `20261201165416`) holds the
   personal booking pages migration `20261201170119` deleted: untouched default
   pages whose owner had no calendar that could take bookings. It exists so they

@@ -904,25 +904,84 @@ async fn a_table_name_another_table_takes_meanwhile_is_picked_again_and_never_sh
 }
 
 #[tokio::test]
-async fn a_deleted_sync_is_not_stored_again_by_a_create_still_in_flight() {
-    let (service, repository, _, _, _, _) = service();
+async fn a_create_stopped_by_its_id_while_it_makes_its_table_writes_nothing() {
+    let (service, repository, tables, _, _, _) = service();
+    let held = fakes::HeldApply::default();
+    // The create has its claim and is about to write its table.
+    *tables.hold_next_apply.lock().unwrap() = Some(held.clone());
+
+    let (created, stopped) = tokio::join!(
+        service.create_sync(alice_edits(DATABASE), granola_sync()),
+        async {
+            held.reached.notified().await;
+            let stopped = service.delete_sync(alice_edits(DATABASE), SYNC).await;
+            held.release.notify_one();
+            stopped
+        },
+    );
+
+    assert!(stopped.is_ok(), "{stopped:?}");
+    assert!(
+        matches!(created, Err(DatabaseSyncError::ClaimEnded)),
+        "{created:?}"
+    );
+    assert!(tables.batches.lock().unwrap().is_empty());
+    assert!(repository.syncs.lock().unwrap().is_empty());
+    assert!(repository.claims.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn a_create_for_a_source_the_database_already_syncs_answers_that_sync() {
+    let (service, repository, tables, _, _, _) = service();
+    let first = service
+        .create_sync(alice_edits(DATABASE), granola_sync())
+        .await
+        .unwrap();
+
+    let again = service
+        .create_sync(
+            alice_edits(DATABASE),
+            NewSync {
+                id: Uuid::from_u128(30),
+                source: SyncSource::GranolaMeetings,
+            },
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(again, first);
+    assert_eq!(tables.batches.lock().unwrap().len(), 1);
+    assert_eq!(repository.syncs.lock().unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn a_retried_create_after_its_sync_was_stopped_and_replaced_answers_the_replacement() {
+    let (service, repository, tables, _, _, _) = service();
     service
         .create_sync(alice_edits(DATABASE), granola_sync())
         .await
         .unwrap();
     assert!(repository.delete_sync(DATABASE, SYNC).await.unwrap());
+    let replacement = service
+        .create_sync(
+            alice_edits(DATABASE),
+            NewSync {
+                id: Uuid::from_u128(31),
+                source: SyncSource::GranolaMeetings,
+            },
+        )
+        .await
+        .unwrap();
 
-    // A parallel request with the same id, admitted before the delete,
-    // stores its sync now.
-    let created = service
+    // The first create's response was lost; its retry comes in now.
+    let retried = service
         .create_sync(alice_edits(DATABASE), granola_sync())
-        .await;
+        .await
+        .unwrap();
 
-    assert!(
-        matches!(created, Err(DatabaseSyncError::IdTaken)),
-        "{created:?}"
-    );
-    assert!(repository.syncs.lock().unwrap().is_empty());
+    assert_eq!(retried, replacement);
+    assert_eq!(tables.batches.lock().unwrap().len(), 2);
+    assert_eq!(repository.syncs.lock().unwrap().len(), 1);
 }
 
 fn notion_page(id: &str, title: &str, status: &str, owner: &str) -> NotionPage {
@@ -956,6 +1015,132 @@ fn tasks_source(properties: Vec<NotionPropertySchema>) -> NotionDataSource {
         in_trash: false,
         properties,
     }
+}
+
+#[tokio::test]
+async fn a_create_finishes_the_table_another_create_claimed_and_is_still_making() {
+    let (service, repository, tables, _, _, _) = service();
+    let held = fakes::HeldApply::default();
+    // The first create stops inside its table write until released.
+    *tables.hold_next_apply.lock().unwrap() = Some(held.clone());
+    let second = NewSync {
+        id: Uuid::from_u128(32),
+        source: SyncSource::GranolaMeetings,
+    };
+
+    let (first, second) = tokio::join!(
+        service.create_sync(alice_edits(DATABASE), granola_sync()),
+        async {
+            held.reached.notified().await;
+            let second = service.create_sync(alice_edits(DATABASE), second).await;
+            held.release.notify_one();
+            second
+        },
+    );
+
+    let (first, second) = (first.unwrap(), second.unwrap());
+    assert_eq!(first, second);
+    assert_eq!(second.id, SYNC);
+    assert_eq!(tables.batches.lock().unwrap().len(), 1);
+    assert_eq!(repository.syncs.lock().unwrap().len(), 1);
+    assert!(repository.claims.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn a_create_that_stopped_after_making_its_table_is_finished_by_the_next_one() {
+    let (service, repository, tables, _, _, _) = service();
+    // The table commits, then the store fails, as when the process stops
+    // between the two.
+    *repository.fail_next_finish.lock().unwrap() = true;
+    let stopped = service
+        .create_sync(alice_edits(DATABASE), granola_sync())
+        .await;
+    assert!(stopped.is_err(), "{stopped:?}");
+
+    let next = service
+        .create_sync(
+            alice_edits(DATABASE),
+            NewSync {
+                id: Uuid::from_u128(32),
+                source: SyncSource::GranolaMeetings,
+            },
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(next.id, SYNC);
+    assert_eq!(next.table_id, crate::source::table_id(SYNC));
+    assert_eq!(tables.batches.lock().unwrap().len(), 1);
+    assert_eq!(repository.syncs.lock().unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn each_editor_syncs_their_own_granola_meetings_into_one_database() {
+    let (service, repository, tables, access, _, _) = service();
+    access
+        .editors
+        .lock()
+        .unwrap()
+        .push((BOB.to_string(), DATABASE));
+    let alices = service
+        .create_sync(alice_edits(DATABASE), granola_sync())
+        .await
+        .unwrap();
+
+    let bobs = service
+        .create_sync(
+            EntityAccessReceipt::dangerously_assert_authenticated_user(
+                MacroUserIdStr::parse_from_str(BOB).unwrap(),
+                &DATABASE.to_string(),
+                EntityType::Database,
+            ),
+            NewSync {
+                id: Uuid::from_u128(33),
+                source: SyncSource::GranolaMeetings,
+            },
+        )
+        .await
+        .unwrap();
+
+    assert_ne!(bobs.id, alices.id);
+    assert_eq!(bobs.created_by.as_ref(), BOB);
+    assert_eq!(tables.batches.lock().unwrap().len(), 2);
+    assert_eq!(repository.syncs.lock().unwrap().len(), 2);
+}
+
+#[tokio::test]
+async fn a_notion_data_source_is_one_source_however_its_id_is_written() {
+    let (service, repository, _, _, _, notion) = service();
+    *notion.source.lock().unwrap() = Some(tasks_source(vec![]));
+    let undashed = service
+        .create_sync(
+            alice_edits(DATABASE),
+            NewSync {
+                id: SYNC,
+                source: SyncSource::NotionDataSource {
+                    data_source_id: NotionId::parse(NOTION_SOURCE).unwrap(),
+                },
+            },
+        )
+        .await
+        .unwrap();
+
+    let dashed = service
+        .create_sync(
+            alice_edits(DATABASE),
+            NewSync {
+                id: Uuid::from_u128(34),
+                source: SyncSource::NotionDataSource {
+                    data_source_id: NotionId::parse("01234567-89AB-CDEF-0123-456789ABCDEF")
+                        .unwrap(),
+                },
+            },
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(dashed, undashed);
+    assert_eq!(repository.syncs.lock().unwrap().len(), 1);
 }
 
 #[tokio::test]
@@ -1051,6 +1236,87 @@ async fn a_notion_table_follows_new_properties_and_never_deletes_on_a_cut_off_re
             .collect::<Vec<_>>(),
         vec![task_one_row]
     );
+}
+
+#[tokio::test]
+async fn a_property_added_while_a_create_was_cut_off_syncs_on_the_first_run() {
+    let (service, repository, tables, _, _, notion) = service();
+    let title = NotionPropertySchema {
+        id: "title".to_string(),
+        name: "Name".to_string(),
+        kind: NotionPropertyKind::Title,
+    };
+    let status = NotionPropertySchema {
+        id: "st".to_string(),
+        name: "Status".to_string(),
+        kind: NotionPropertyKind::Status {
+            options: vec![import_notion_core::model::NotionOption {
+                id: "o1".to_string(),
+                name: "Doing".to_string(),
+                color: "blue".to_string(),
+            }],
+        },
+    };
+    *notion.source.lock().unwrap() = Some(tasks_source(vec![title.clone()]));
+    notion.rows.lock().unwrap().push(notion_page(
+        TASK_ONE,
+        "Write the plan",
+        "Doing",
+        "b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0",
+    ));
+    let source = SyncSource::NotionDataSource {
+        data_source_id: NotionId::parse(NOTION_SOURCE).unwrap(),
+    };
+    // The table commits with the title column, then the create stops.
+    *repository.fail_next_finish.lock().unwrap() = true;
+    let stopped = service
+        .create_sync(
+            alice_edits(DATABASE),
+            NewSync {
+                id: SYNC,
+                source: source.clone(),
+            },
+        )
+        .await;
+    assert!(stopped.is_err(), "{stopped:?}");
+
+    // Notion gains a status property before the next create finishes it.
+    *notion.source.lock().unwrap() = Some(tasks_source(vec![title, status]));
+    let sync = service
+        .create_sync(
+            alice_edits(DATABASE),
+            NewSync {
+                id: Uuid::from_u128(35),
+                source,
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(sync.id, SYNC);
+    assert!(service.run_due().await.unwrap());
+
+    let table = tables.databases.lock().unwrap()[&DATABASE][1].clone();
+    assert_eq!(
+        table
+            .columns
+            .iter()
+            .map(|column| column.name.as_str())
+            .collect::<Vec<_>>(),
+        vec!["Name", "Status"]
+    );
+    let status_column = table.columns[1].id;
+    let rows = tables.table_rows(sync.table_id);
+    assert_eq!(rows.len(), 1);
+    assert!(
+        rows.values()
+            .next()
+            .unwrap()
+            .iter()
+            .any(|cell| cell.column == status_column),
+        "{rows:?}"
+    );
+    let stored = repository.syncs.lock().unwrap()[0].clone();
+    assert!(stored.detached_columns.is_empty(), "{stored:?}");
 }
 
 #[tokio::test]
@@ -1352,10 +1618,10 @@ async fn notion_people_stay_as_they_are_while_the_directory_is_unreadable() {
 }
 
 #[tokio::test]
-async fn a_create_that_loses_the_id_to_another_creator_is_refused() {
+async fn a_create_whose_id_another_creator_stored_meanwhile_stores_nothing() {
     let (service, repository, tables, _, _, _) = service();
-    // A parallel request by someone else stores its sync under the id
-    // first, with the table this attempt is about to take up.
+    // Another writer stores someone else's sync under the claimed id
+    // before the finish, with the table this attempt made.
     *repository.racing_sync.lock().unwrap() = Some(NewSyncRecord {
         id: SYNC,
         database_id: DATABASE,
@@ -1370,10 +1636,13 @@ async fn a_create_that_loses_the_id_to_another_creator_is_refused() {
         .await;
 
     assert!(
-        matches!(created, Err(DatabaseSyncError::IdTaken)),
+        matches!(created, Err(DatabaseSyncError::ClaimEnded)),
         "{created:?}"
     );
     assert_eq!(tables.batches.lock().unwrap().len(), 1);
+    let syncs = repository.syncs.lock().unwrap();
+    assert_eq!(syncs.len(), 1);
+    assert_eq!(syncs[0].created_by.as_ref(), BOB);
 }
 
 #[tokio::test]

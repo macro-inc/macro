@@ -4155,11 +4155,11 @@ export type CreateDatabaseSyncErrors = {
      */
     404: ErrorResponse;
     /**
-     * The source is not connected, the id names another sync, or the database changed while the table was made
+     * The source is not connected; the id names another sync (retry once under a new id); the sync was stopped or its table removed while it was being made; or the database changed while the table was made
      */
     409: ErrorResponse;
     /**
-     * The source is rate limiting the connection; retry after `Retry-After`
+     * The source is rate limiting the connection, or another create of the same source is in progress
      */
     429: ErrorResponse;
     500: ErrorResponse;

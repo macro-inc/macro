@@ -12,7 +12,7 @@ use databases_types::MAX_OPTION_LABEL_LEN;
 use entity_access_core::{
     models::{
         AccessError, EditAccessLevel, Entity, EntityAccessReceipt, EntityPermission, EntityType,
-        MemberTeamRole, ViewAccessLevel,
+        MemberTeamRole, TeamRole, ViewAccessLevel,
     },
     ports::EntityAccessService,
 };
@@ -60,6 +60,41 @@ fn team_receipt(
         EntityPermission::TeamRole { role: team.role },
     )?;
     Ok(CrmTeamReceipt::from_team_receipt(receipt)?)
+}
+
+/// A view receipt on a CRM record, with the team and role it was minted
+/// against.
+type ViewedRecord = (EntityAccessReceipt<ViewAccessLevel>, Uuid, TeamRole);
+
+/// A view receipt on a CRM record from its permission check; `None` when the
+/// viewer cannot see it.
+fn view_receipt(
+    viewer: &Viewer,
+    id: Uuid,
+    entity_type: EntityType,
+    found: Result<(EntityPermission, Uuid, TeamRole), AccessError>,
+) -> Result<Option<ViewedRecord>, TransferError> {
+    let (permission, team_id, team_role) = match found {
+        Ok(found) => found,
+        Err(
+            AccessError::NotFound(_)
+            | AccessError::Unauthorized
+            | AccessError::UnauthorizedWithMessage(_),
+        ) => return Ok(None),
+        Err(error) => return Err(error.into()),
+    };
+    if !permission.satisfies::<ViewAccessLevel>() {
+        return Ok(None);
+    }
+    let receipt = EntityAccessReceipt::try_new_authenticated_user(
+        viewer.user_id.clone(),
+        Entity {
+            entity_id: id.to_string(),
+            entity_type,
+        },
+        permission,
+    )?;
+    Ok(Some((receipt, team_id, team_role)))
 }
 
 /// What an import request made before, read ahead of any natural key.
@@ -118,6 +153,35 @@ impl From<ImportedRecord> for Imported {
             ImportedRecord::Unavailable => Imported::Unavailable,
         }
     }
+}
+
+/// A record an import recorded, as the import names it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, strum::AsRefStr)]
+#[strum(serialize_all = "snake_case")]
+pub enum ImportTarget {
+    /// A company.
+    Company(Uuid),
+    /// A contact.
+    Contact(Uuid),
+    /// A pipeline.
+    Pipeline(Uuid),
+    /// An entry `row` of `pipeline`.
+    DealEntry {
+        /// Its pipeline.
+        pipeline: Uuid,
+        /// Its row.
+        row: Uuid,
+    },
+}
+
+/// What a recorded import target is now.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Resolved {
+    /// The record, as it is now: a company or contact merged away is its
+    /// survivor.
+    Live(Uuid),
+    /// Deleted, trashed, or no longer visible to the viewer.
+    Unavailable,
 }
 
 #[cfg(test)]
@@ -275,17 +339,6 @@ where
     Access: EntityAccessService,
     Workflows: PipelineWorkflowService,
 {
-    async fn team(&self, viewer: &Viewer) -> Result<CrmTeamReceipt<MemberTeamRole>, TransferError> {
-        let team = self
-            .access
-            .get_user_team(&viewer.user_id)
-            .await?
-            .ok_or_else(|| {
-                TransferError::Invalid("The user is not in a team, so they have no CRM.".into())
-            })?;
-        team_receipt(viewer, team)
-    }
-
     /// The viewer's team for an import request, from one read of their
     /// membership: a viewer in no team any more left the request's team,
     /// which is a team change, not a refusal.
@@ -301,6 +354,20 @@ where
         team_receipt(viewer, team)
     }
 
+    /// The viewer's team for an import's natural-key lookup, which must
+    /// still be `team`, the one the import is written for.
+    async fn lookup_team(
+        &self,
+        viewer: &Viewer,
+        team: Uuid,
+    ) -> Result<CrmTeamReceipt<MemberTeamRole>, TransferError> {
+        let receipt = self.import_team(viewer).await?;
+        if receipt.team_id() != team {
+            return Err(CrmError::ImportTeamChanged.into());
+        }
+        Ok(receipt)
+    }
+
     /// The viewer's team, when they may use its CRM.
     #[tracing::instrument(skip_all, err)]
     pub async fn crm_team(&self, viewer: &Viewer) -> Result<Option<Uuid>, TransferError> {
@@ -311,14 +378,17 @@ where
             .and_then(|(team, access)| access.then_some(team)))
     }
 
-    /// The team's company for `domain`.
-    #[tracing::instrument(skip_all, err)]
+    /// `team`'s company for `domain`, looked up only while `team` is still
+    /// the viewer's (else a team change): a lookup after the viewer moved
+    /// never finds another team's company.
+    #[tracing::instrument(skip_all, fields(%team), err)]
     pub async fn company_by_domain(
         &self,
         viewer: &Viewer,
+        team: Uuid,
         domain: &str,
     ) -> Result<Option<Uuid>, TransferError> {
-        let team = self.team(viewer).await?;
+        let team = self.lookup_team(viewer, team).await?;
         Ok(self
             .crm
             .get_company_by_domain(&team, domain)
@@ -385,6 +455,78 @@ where
             }
             .await,
         )
+    }
+
+    /// What `target`, recorded by an import into `team`, is now, read the
+    /// way a receipt's replay reads it: a company or contact by its merge
+    /// survivor and the viewer's visibility of it; a pipeline live,
+    /// untrashed, visible and in `team`; a deal entry still in its pipeline.
+    /// A viewer whose team is no longer `team` gets a team change.
+    #[tracing::instrument(name = "crm.import.resolve", skip_all, fields(%team, kind = target.as_ref(), outcome = tracing::field::Empty, error.kind = tracing::field::Empty))]
+    pub async fn resolve(
+        &self,
+        viewer: &Viewer,
+        team: Uuid,
+        target: ImportTarget,
+    ) -> Result<Resolved, TransferError> {
+        let resolved = traced(
+            async {
+                let (kind, id) = match target {
+                    ImportTarget::Company(id) => (ImportRecordKind::Company, id),
+                    ImportTarget::Contact(id) => (ImportRecordKind::Contact, id),
+                    ImportTarget::Pipeline(pipeline) => {
+                        return self
+                            .pipeline_now(viewer, team, pipeline, None, pipeline)
+                            .await;
+                    }
+                    ImportTarget::DealEntry { pipeline, row } => {
+                        return self
+                            .pipeline_now(viewer, team, pipeline, Some(row), row)
+                            .await;
+                    }
+                };
+                let receipt = self.lookup_team(viewer, team).await?;
+                let Some(now) = self.crm.imported_record_now(&receipt, kind, id).await? else {
+                    return Ok(Resolved::Unavailable);
+                };
+                Ok(if self.visible(viewer, now, kind).await? {
+                    Resolved::Live(now)
+                } else {
+                    Resolved::Unavailable
+                })
+            }
+            .await,
+        );
+        if let Ok(resolved) = &resolved {
+            let outcome = match resolved {
+                Resolved::Live(now) if target_id(target) == *now => "live",
+                Resolved::Live(_) => "merged",
+                Resolved::Unavailable => "unavailable",
+            };
+            tracing::Span::current().record("outcome", outcome);
+        }
+        resolved
+    }
+
+    /// [`Self::resolve`] for a pipeline, or one of its entries: `id` is the
+    /// record it names.
+    async fn pipeline_now(
+        &self,
+        viewer: &Viewer,
+        team: Uuid,
+        pipeline: Uuid,
+        row: Option<Uuid>,
+        id: Uuid,
+    ) -> Result<Resolved, TransferError> {
+        let live = self
+            .workflows
+            .imported_live(viewer, team, pipeline, row)
+            .await?;
+        Ok(if live {
+            Resolved::Live(id)
+        } else {
+            Resolved::Unavailable
+        })
     }
 
     /// Whether the viewer can see company or contact `id` now.
@@ -461,14 +603,16 @@ where
         )
     }
 
-    /// The team's contact holding `email` as any of its addresses.
-    #[tracing::instrument(skip_all, err)]
+    /// `team`'s contact holding `email` as any of its addresses, looked up
+    /// only while `team` is still the viewer's (else a team change).
+    #[tracing::instrument(skip_all, fields(%team), err)]
     pub async fn contact_by_email(
         &self,
         viewer: &Viewer,
+        team: Uuid,
         email: &str,
     ) -> Result<Option<Uuid>, TransferError> {
-        let team = self.team(viewer).await?;
+        let team = self.lookup_team(viewer, team).await?;
         Ok(self
             .crm
             .get_contact_by_email(&team, email)
@@ -476,48 +620,42 @@ where
             .map(|contact| contact.id))
     }
 
+    /// The viewer's permission on an import's explicit company, refused
+    /// first by their membership read with it (left `request_team`, or lost
+    /// CRM access in it); `None` when an authorized member cannot see it.
+    async fn import_company_permission(
+        &self,
+        viewer: &Viewer,
+        company: Uuid,
+        request_team: Uuid,
+    ) -> Result<Option<ViewedRecord>, TransferError> {
+        let found = self
+            .access
+            .get_import_crm_entity_permission_with_team(
+                &viewer.user_id,
+                company,
+                EntityType::CrmCompany,
+            )
+            .await?;
+        let found = super::auth::import_access(found, request_team)?;
+        view_receipt(viewer, company, EntityType::CrmCompany, found)
+    }
+
     async fn permission(
         &self,
         viewer: &Viewer,
         id: Uuid,
         entity_type: EntityType,
-    ) -> Result<
-        Option<(
-            EntityAccessReceipt<ViewAccessLevel>,
-            Uuid,
-            entity_access_core::models::TeamRole,
-        )>,
-        TransferError,
-    > {
-        let (permission, team_id, team_role) = match self
+    ) -> Result<Option<ViewedRecord>, TransferError> {
+        let found = self
             .access
             .get_crm_entity_permission_with_team(
                 Some(&viewer.user_id),
                 &id.to_string(),
                 entity_type,
             )
-            .await
-        {
-            Ok(found) => found,
-            Err(
-                AccessError::NotFound(_)
-                | AccessError::Unauthorized
-                | AccessError::UnauthorizedWithMessage(_),
-            ) => return Ok(None),
-            Err(error) => return Err(error.into()),
-        };
-        if !permission.satisfies::<ViewAccessLevel>() {
-            return Ok(None);
-        }
-        let receipt = EntityAccessReceipt::try_new_authenticated_user(
-            viewer.user_id.clone(),
-            Entity {
-                entity_id: id.to_string(),
-                entity_type,
-            },
-            permission,
-        )?;
-        Ok(Some((receipt, team_id, team_role)))
+            .await;
+        view_receipt(viewer, id, entity_type, found)
     }
 
     /// Create a contact named `name` with `emails`, primary first, under
@@ -556,7 +694,7 @@ where
                 // meanwhile, under the company as it was then.
                 let company = match company {
                     Some(company) => match self
-                        .permission(viewer, company, EntityType::CrmCompany)
+                        .import_company_permission(viewer, company, request.team_id)
                         .await?
                     {
                         Some(permission) => Some(permission),
@@ -830,5 +968,13 @@ where
                     ImportedEntry::Unavailable => Imported::Unavailable,
                 }),
         )
+    }
+}
+
+/// The record `target` names.
+fn target_id(target: ImportTarget) -> Uuid {
+    match target {
+        ImportTarget::Company(id) | ImportTarget::Contact(id) | ImportTarget::Pipeline(id) => id,
+        ImportTarget::DealEntry { row, .. } => row,
     }
 }

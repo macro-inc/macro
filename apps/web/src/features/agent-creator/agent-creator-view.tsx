@@ -1,5 +1,11 @@
+import {
+  agentDmRouteId,
+  isAgentsWorkspaceRoute,
+} from '@app/features/agents-view/core/route';
 import { t } from '@app/lib/i18n';
 import { useSplitLayout } from '@components/app/split-layout/layout';
+import type { SplitContent } from '@components/app/split-layout/layoutManager';
+import { useSplitPanelOrThrow } from '@components/app/split-layout/layoutUtils';
 import { agentInitial } from '@core/user/agent-initial';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { openTeamAgentDirectMessage } from '@core/util/open-team-agent-direct-message';
@@ -110,12 +116,32 @@ function CreatorMessage(props: { children: JSX.Element }) {
   );
 }
 
+/** The component route a split shows, as the Agents workspace names it. */
+function componentRoute(content: SplitContent): string | undefined {
+  if (content.type !== 'component') return;
+  const route = content.params?.agentsRoute;
+  return typeof route === 'string' ? route : content.id;
+}
+
 function ProductionAgentCreator(props: {
   teamId: string;
   draftId: string;
   host: AgentCreatorHost;
 }) {
   const layout = useSplitLayout();
+  const panel = useSplitPanelOrThrow();
+  // Opened beside the Agents sidebar, the new DM stays there; elsewhere it
+  // opens as the channel.
+  const dmContent = (content: SplitContent): SplitContent => {
+    const hostRoute = componentRoute(panel.handle.content());
+    if (
+      content.type === 'channel' &&
+      hostRoute &&
+      isAgentsWorkspaceRoute(hostRoute)
+    )
+      return { type: 'component', id: agentDmRouteId(content.id) };
+    return content;
+  };
   const offer = useComputerOfferQuery(() => true);
   const create = useCreateTeamAgentMutation();
   // A cached offer stays through a failed refetch (FE-48).
@@ -135,7 +161,10 @@ function ProductionAgentCreator(props: {
       if (disposed) return;
       // The DM takes the draft's place, in the list and in Back.
       placed =
-        layout.replaceSplit({ content, mergeHistory: true }) !== undefined;
+        layout.replaceSplit({
+          content: dmContent(content),
+          mergeHistory: true,
+        }) !== undefined;
       if (placed && content.type === 'channel')
         settleAgentDraft(props.draftId, content.id);
     });

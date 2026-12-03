@@ -272,6 +272,17 @@ pub enum ImportWriteLock<Guard> {
     Contended,
 }
 
+/// The read lock of an import's resume.
+#[derive(Debug)]
+pub enum ImportReadLock<Guard> {
+    /// The live pipeline, locked.
+    Locked(Guard),
+    /// The pipeline is gone or trashed.
+    Gone,
+    /// A lock wait ran past the timeout, or lost a deadlock.
+    Contended,
+}
+
 /// A member's membership, read under a share lock.
 #[derive(Debug, Clone, Copy)]
 pub enum LockedMember {
@@ -397,6 +408,12 @@ pub trait PipelineRepo: Send + Sync + 'static + super::auth::CrmMemberAccess {
         &self,
         id: Uuid,
     ) -> impl Future<Output = Result<Option<Self::Guard>, Self::Error>> + Send;
+    /// [`Self::lock_live`] for an import's resume, which reports a lock wait
+    /// past the timeout, or a lost deadlock, as contended.
+    fn lock_live_for_import(
+        &self,
+        id: Uuid,
+    ) -> impl Future<Output = Result<ImportReadLock<Self::Guard>, Self::Error>> + Send;
     /// Acquire one lifecycle guard for reads over several pipelines: those of
     /// `ids` still live, read under it. While held, none of them is trashed,
     /// deleted, renamed or written through its write guard.
@@ -695,6 +712,14 @@ pub trait PipelineService: Send + Sync + 'static {
         receipt: EntityAccessReceipt<ViewAccessLevel>,
         query: StorageRowsQuery,
     ) -> impl Future<Output = Result<StorageRows, PipelineError>> + Send;
+    /// [`Self::read_rows`] for an import's resume: a lock wait past the
+    /// timeout, or a lost deadlock, is the retriable
+    /// [`super::model::CrmError::Contended`], not a storage failure.
+    fn read_import_rows(
+        &self,
+        receipt: EntityAccessReceipt<ViewAccessLevel>,
+        rows: &[RowId],
+    ) -> impl Future<Output = Result<Vec<StorageRow>, PipelineError>> + Send;
     /// The cells of those of `rows` that are this pipeline's, in row order.
     fn read_rows(
         &self,
@@ -1934,6 +1959,30 @@ where
         Ok(self
             .databases
             .storage_rows(pipeline.database_id, pipeline.table_id, query)
+            .await?)
+    }
+
+    async fn read_import_rows(
+        &self,
+        receipt: EntityAccessReceipt<ViewAccessLevel>,
+        rows: &[RowId],
+    ) -> Result<Vec<StorageRow>, PipelineError> {
+        let pipeline = self.pipeline(&receipt).await?;
+        let _guard = match self
+            .repo
+            .lock_live_for_import(pipeline.id)
+            .await
+            .map_err(storage)?
+        {
+            ImportReadLock::Locked(guard) => guard,
+            ImportReadLock::Gone => return Err(PipelineError::NotFound),
+            ImportReadLock::Contended => {
+                return Err(super::model::CrmError::Contended.into());
+            }
+        };
+        Ok(self
+            .databases
+            .storage_row_cells(pipeline.database_id, pipeline.table_id, rows)
             .await?)
     }
 

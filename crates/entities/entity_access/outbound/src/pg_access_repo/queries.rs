@@ -42,6 +42,7 @@ pub mod email_thread_shares;
 pub mod entity_audiences;
 pub mod foreign_entity_access;
 pub mod form_access;
+pub mod import_access;
 pub mod initiative_access;
 pub mod pipeline_access;
 pub mod project_access;

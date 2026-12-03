@@ -10,9 +10,9 @@ use std::{
 use crate::{
     models::{
         AccessError, AccessLevel, AgentSessionParent, BotAccessScope, BotId, CallChannelInfo,
-        ChannelRoleResult, CheckFailure, CrmEntityAccess, Entity, EntityAccessAuth,
-        EntityAccessReceipt, EntityAudience, EntityPermission, EntityType, RequiredPermission,
-        TeamRole, UserTeamInfo, ViewAccessLevel,
+        ChannelRoleResult, CheckFailure, CrmEntityAccess, CrmPermissionWithTeam, Entity,
+        EntityAccessAuth, EntityAccessReceipt, EntityAudience, EntityPermission, EntityType,
+        ImportAccess, RequiredPermission, TeamRole, UserTeamInfo, ViewAccessLevel,
     },
     ports::{
         AccessRepository, AccessibleDatabases, AccessibleForms, AccessiblePipelines,
@@ -1034,6 +1034,75 @@ where
             access.team_id,
             access.team_role,
         ))
+    }
+
+    #[tracing::instrument(err(level = Level::DEBUG), skip(self, user_id))]
+    async fn generate_import_pipeline_receipt<T: RequiredPermission>(
+        &self,
+        user_id: &MacroUserId<Lowercase<'_>>,
+        pipeline_id: Uuid,
+    ) -> Result<ImportAccess<Result<EntityAccessReceipt<T>, AccessError>>, AccessError> {
+        let found = self
+            .repo
+            .get_import_pipeline_access(pipeline_id, user_id)
+            .await?;
+        Ok(ImportAccess {
+            membership: found.membership,
+            access: found
+                .access
+                .ok_or(AccessError::Unauthorized)
+                .and_then(|access_level| {
+                    EntityAccessReceipt::try_new_authenticated_user(
+                        MacroUserIdStr(user_id.clone().into_owned()),
+                        Entity {
+                            entity_id: pipeline_id.to_string(),
+                            entity_type: EntityType::CrmPipeline,
+                        },
+                        EntityPermission::AccessLevel { access_level },
+                    )
+                }),
+        })
+    }
+
+    #[tracing::instrument(err(level = Level::DEBUG), skip(self, user_id))]
+    async fn get_import_crm_entity_permission_with_team(
+        &self,
+        user_id: &MacroUserId<Lowercase<'_>>,
+        entity_id: Uuid,
+        entity_type: EntityType,
+    ) -> Result<ImportAccess<Result<CrmPermissionWithTeam, AccessError>>, AccessError> {
+        let found = match entity_type {
+            EntityType::CrmCompany => {
+                self.repo
+                    .get_import_crm_company_access(entity_id, user_id)
+                    .await?
+            }
+            EntityType::CrmContact => {
+                self.repo
+                    .get_import_crm_contact_access(entity_id, user_id)
+                    .await?
+            }
+            _ => {
+                return Err(AccessError::BadRequest(
+                    "get_import_crm_entity_permission_with_team supports only CRM records",
+                ));
+            }
+        };
+        Ok(ImportAccess {
+            membership: found.membership,
+            access: found
+                .access
+                .map(|access| {
+                    (
+                        EntityPermission::AccessLevel {
+                            access_level: access.access_level,
+                        },
+                        access.team_id,
+                        access.team_role,
+                    )
+                })
+                .ok_or(AccessError::Unauthorized),
+        })
     }
 
     #[tracing::instrument(err(level = Level::DEBUG), skip_all)]

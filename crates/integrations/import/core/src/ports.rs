@@ -1,10 +1,11 @@
 //! Ports (traits) the import domain depends on.
 
 use super::models::{
-    AdoptedRun, ImportEntity, ImportKind, ImportRun, ImportSource, ImportSourceBinding,
-    ImportStatus, ImportTargetKey, ImportTargetKind, ImportTargetReservation, Initiator, NotionJob,
-    ReviewedRun, RunErrorKind, RunStatus, ScanCounts, SlackConversationId, SlackConversationPage,
-    SlackMemberPage, SlackUserPage, SlackWorkspaceId, TeamClaim, WrittenObject,
+    AdoptedRun, CancelledRun, ImportEntity, ImportKind, ImportRun, ImportSource,
+    ImportSourceBinding, ImportStatus, ImportTargetKey, ImportTargetKind, ImportTargetReservation,
+    Initiator, NotionJob, ReviewedRun, RunErrorKind, RunStatus, ScanCounts, SlackConversationId,
+    SlackConversationPage, SlackMemberPage, SlackUserPage, SlackWorkspaceId, TeamClaim,
+    WrittenObject,
 };
 use agent_session_core::model::AgentSessionId;
 use agent_session_core::notifications::PendingNotification;
@@ -73,8 +74,8 @@ pub enum ImportError {
     /// A CRM import needs a team whose CRM the user may use.
     #[error("importing into the CRM needs a team with CRM access")]
     CrmAccessRequired,
-    /// The user's team is no longer the one captured when this CRM write
-    /// started (the request's team).
+    /// The user's team is no longer the one the reviewed plan was staged for
+    /// (the team every request, lookup and resolve of the write names).
     #[error("your team changed since this import was planned; plan it again")]
     CrmTeamChanged,
     /// The CRM record an earlier write of this object made was deleted in
@@ -83,6 +84,11 @@ pub enum ImportError {
         "an earlier import made this record, and it was deleted in Macro since or you can no longer see it, so it is not made again"
     )]
     CrmRecordUnavailable,
+    /// A fenced ledger write could not take its rows within its lock or
+    /// statement bound, or lost a deadlock: nothing was written, and the
+    /// object can be retried.
+    #[error("the import was busy with this object; plan again to retry it")]
+    LedgerBusy,
     /// AI work was refused or usage validation is temporarily unavailable.
     #[error(transparent)]
     Admission(#[from] ai_billing_core::AiAdmissionError),
@@ -905,6 +911,58 @@ impl ImportVisibility {
     }
 }
 
+/// One job's hold on a run's lease: the worker that took it, the run's
+/// adoption count when it did, and the review a write job writes. Every
+/// adoption bumps the count, so a job whose run was adopted again, even by
+/// its own process, no longer matches and is fenced out; a write job whose
+/// review was cancelled and replaced (the count starts again) no longer
+/// matches the new review's run.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RunLease {
+    /// The worker holding the run's lease.
+    pub owner: Uuid,
+    /// `import_run.adoptions` as this job took the lease.
+    pub epoch: i16,
+    /// `import_run.review_id` a write job writes. A planning job has none:
+    /// its run is presented (given a review) while it plans.
+    pub review: Option<Uuid>,
+}
+
+/// What a write holds over one ledger row: the run's lease as the write
+/// took it and, for a team object, the team claim. A teammate taking the
+/// claim over, or the run's lease lapsing or being adopted again, fences
+/// that write out of the row's ledger.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct HeldClaim {
+    /// The team whose claim the row must still hold; `None` for a row that
+    /// links a teammate's copy and holds no claim.
+    pub team: Option<Uuid>,
+    /// The write's lease on its run.
+    pub lease: RunLease,
+}
+
+/// A row a held (CRM) finish imported, and the users whose rows were waiting
+/// on it and went back to staged, so their reviews can be told.
+#[derive(Debug, Clone, PartialEq)]
+pub struct HeldFinish {
+    /// The finished row.
+    pub row: ImportEntity,
+    /// The users whose waiting rows were released.
+    pub released: Vec<String>,
+}
+
+/// How a fenced ledger write ended.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum HeldWrite<T> {
+    /// Written.
+    Done(T),
+    /// The row left `importing` or lost its team claim: not this write's.
+    Skipped,
+    /// The write's lease no longer holds the run: its job must stop and
+    /// leave the run to the job holding it.
+    LeaseLost,
+}
+
 /// The physical app entity recorded by an import generation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ImportedTarget {
@@ -1289,10 +1347,29 @@ pub trait NotionPlanRepo: Send + Sync + 'static {
         team_id: Option<Uuid>,
     ) -> impl Future<Output = Result<Vec<ImportEntity>>> + Send;
 
+    /// [`Self::claim_importing`] for an approved write of `review_id`, in
+    /// one transaction that first share-locks the user's `source` run and
+    /// finds it still writing that review. A run a cancel (or anything else)
+    /// moved meanwhile claims nothing and returns `None`, and the cancel,
+    /// which locks the run before the rows, sees either no claim or every
+    /// claimed row. The run's `review_id` is set when the write takes its
+    /// lease (`hold_new_run`), so this is called after that. Bounded like a
+    /// fenced write: [`ImportError::LedgerBusy`] when the rows stay locked.
+    fn claim_reviewed(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        source: ImportSource,
+        review_id: Uuid,
+        ids: &[Uuid],
+        shared: &[Uuid],
+        team_id: Option<Uuid>,
+    ) -> impl Future<Output = Result<Option<Vec<ImportEntity>>>> + Send;
+
     /// Who writes the object of the user's `importing` row `import_id` for
     /// `team_id`. With `claim` set the row takes the claim when nobody holds
     /// it, or when its holder's import stopped (no live lease on a writing
-    /// run); otherwise it writes a copy of its own.
+    /// run); otherwise it writes a copy of its own. Bounded like a fenced
+    /// write: [`ImportError::LedgerBusy`] when the rows stay locked.
     fn claim_team_object(
         &self,
         user: &MacroUserIdStr<'static>,
@@ -1300,6 +1377,44 @@ pub trait NotionPlanRepo: Send + Sync + 'static {
         team_id: Uuid,
         claim: bool,
     ) -> impl Future<Output = Result<TeamClaim>> + Send;
+
+    /// [`WrittenObjects::record_written`] for one object of a row whose team
+    /// claim `held` names: recorded only while the row is still `importing`,
+    /// still holds that claim, and the writer's run still holds a live lease
+    /// for `held.worker`, all in one statement. Returns whether the claim
+    /// held; a writer whose claim was taken over, or whose lease lapsed,
+    /// records nothing.
+    fn record_held_written(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        object: &WrittenObject,
+        held: HeldClaim,
+    ) -> impl Future<Output = Result<HeldWrite<()>>> + Send;
+
+    /// [`ImportRepo::mark_imported`] for a row `held` names, fenced as
+    /// [`Self::record_held_written`] is: the team claim is kept, never
+    /// restored. Unlike `mark_imported`, the rows waiting on it are not
+    /// linked to it: they go back to `staged` with
+    /// [`crate::models::TEAMMATE_IMPORTED`], so each is planned again
+    /// and links the copy as its own user.
+    fn mark_held_imported(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        id: Uuid,
+        entity_id: &str,
+        entity_type: &str,
+        held: HeldClaim,
+    ) -> impl Future<Output = Result<HeldWrite<HeldFinish>>> + Send;
+
+    /// [`ImportRepo::mark_import_failed`] fenced on `lease`, as
+    /// [`Self::record_held_written`] is.
+    fn fail_held(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        id: Uuid,
+        error: &str,
+        lease: RunLease,
+    ) -> impl Future<Output = Result<HeldWrite<()>>> + Send;
 
     /// Make the user's `importing` row `import_id` wait on the teammate's row
     /// `holder`, which links it once `holder` is imported. Returns `false`
@@ -1416,30 +1531,32 @@ pub trait NotionRunRepo: Send + Sync + 'static {
 
     /// Take the user's Notion run for `owner` until `lease` from now and
     /// record `job` on it. Only a run that just started (`running` or
-    /// `importing`, held by nobody) can be taken. Returns whether it was.
+    /// `importing`, held by nobody) can be taken. Returns the lease it
+    /// took, if it did.
     fn take_run(
         &self,
         user: &MacroUserIdStr<'static>,
         owner: Uuid,
         lease: Duration,
         job: &NotionJob,
-    ) -> impl Future<Output = Result<bool>> + Send;
+    ) -> impl Future<Output = Result<Option<RunLease>>> + Send;
 
-    /// Extend `owner`'s lease on the user's Notion run to `lease` from now.
-    /// Returns `false` once the run stopped or another process holds it.
+    /// Extend `held` on the user's Notion run to `lease` from now. Returns
+    /// `false` once the run stopped, or another job (another process, or
+    /// this one after adopting the run again) holds it.
     fn renew_lease(
         &self,
         user: &MacroUserIdStr<'static>,
-        owner: Uuid,
+        held: RunLease,
         lease: Duration,
     ) -> impl Future<Output = Result<bool>> + Send;
 
-    /// Give up `owner`'s lease, so another process adopts the run at once.
-    /// Returns whether `owner` held it.
+    /// Give up `held`, so another process adopts the run at once. Returns
+    /// whether it was still held.
     fn release_lease(
         &self,
         user: &MacroUserIdStr<'static>,
-        owner: Uuid,
+        held: RunLease,
     ) -> impl Future<Output = Result<bool>> + Send;
 
     /// Adopt up to `limit` Notion runs (only `user`'s, when given) still
@@ -1460,8 +1577,13 @@ pub trait NotionRunRepo: Send + Sync + 'static {
     /// when it is in one of `from`, dropping any lease on it; a run cancelled meanwhile stays
     /// `dismissed` with its own error. In the same transaction, produce the
     /// system event `event` makes of the moved run, so the session presenting
-    /// its review hears of the change exactly when it happens. Returns the
-    /// moved run, or `None` when it was in none of `from`.
+    /// its review hears of the change exactly when it happens. With `held`,
+    /// only a run that lease still holds moves. Returns the moved run, or
+    /// `None` when it was in none of `from` or `held` no longer holds it.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "the transition's fields and its fence"
+    )]
     fn transition_reviewed_run<Event>(
         &self,
         user: &MacroUserIdStr<'static>,
@@ -1469,10 +1591,30 @@ pub trait NotionRunRepo: Send + Sync + 'static {
         to: RunStatus,
         error: Option<&str>,
         error_kind: Option<RunErrorKind>,
+        held: Option<RunLease>,
         event: Event,
     ) -> impl Future<Output = Result<Option<ReviewedRun>>> + Send
     where
         Event: FnOnce(&ReviewedRun) -> Option<PendingNotification> + Send;
+
+    /// Cancel the user's run while it plans or writes: move it to
+    /// `dismissed` ("Cancelled"), dropping its lease. A write's review settles
+    /// in the same transaction: its rows still `importing`, parked ones too,
+    /// go back to staged as cancelled, teammates' rows waiting on them are
+    /// released, and the event `event` makes of the cancelled run is
+    /// produced. Bounded like a fenced write: [`ImportError::LedgerBusy`]
+    /// when the rows stay locked, and then nothing changed; a lost deadlock
+    /// is tried again, a few times, as a fresh transaction (so `event` may
+    /// run more than once, its event produced only by the attempt that
+    /// commits). Returns the cancelled run, or `None` when nothing was
+    /// planning or writing.
+    fn cancel_reviewed_run<Event>(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        event: Event,
+    ) -> impl Future<Output = Result<Option<CancelledRun>>> + Send
+    where
+        Event: Fn(&ReviewedRun) -> Option<PendingNotification> + Send + Sync;
 
     /// The user's "Notion" folder, once an import has made one.
     fn root_folder(
@@ -1745,6 +1887,52 @@ pub enum CrmRequested {
     TeamChanged,
 }
 
+/// What a natural-key lookup (a company's domain, a contact's primary
+/// address) found in the team an import is written for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CrmMatch {
+    /// The team's record holding the key.
+    Existing(Uuid),
+    /// No record of the team holds it.
+    Missing,
+    /// The user's team is not the one the import is written for: nothing
+    /// was looked up.
+    TeamChanged,
+}
+
+/// A CRM record an import recorded: the marker a stopped write journaled,
+/// or the copy a teammate's write linked.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CrmTarget {
+    /// A company.
+    Company(Uuid),
+    /// A contact.
+    Contact(Uuid),
+    /// A pipeline.
+    Pipeline(Uuid),
+    /// A deal's entry of `pipeline`.
+    DealEntry {
+        /// The pipeline holding the entry.
+        pipeline: Uuid,
+        /// The entry's row.
+        entry: Uuid,
+    },
+}
+
+/// What a recorded CRM record is now, read through CRM the way a receipt's
+/// replay reads it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CrmResolved {
+    /// The record as it is now: a company or contact merged away is its
+    /// survivor.
+    Live(Uuid),
+    /// Deleted, trashed, or no longer visible to the user; it is reported
+    /// unavailable, never made again.
+    Unavailable,
+    /// The user's team is not the one the import is written for.
+    TeamChanged,
+}
+
 /// What a CRM create got.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CrmCreated {
@@ -1764,6 +1952,13 @@ pub enum CrmCreated {
     /// membership changed since. Nothing was written.
     TeamChanged,
 }
+
+/// CRM held a record the import needed past its lock timeout, or lost a
+/// deadlock: retry later. The CRM writer returns it in place of CRM's own
+/// error so the import can tell contention from other CRM failures.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+#[error("crm records are busy; retry later")]
+pub struct CrmContended;
 
 /// A team's CRM as a CRM import writes it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -1842,12 +2037,14 @@ pub trait CrmImportWriter: Send + Sync + 'static {
     fn company_domain(&self, raw: &str) -> Option<String>;
     /// Whether a Sales pipeline amount may carry this currency code.
     fn supports_currency(&self, code: &str) -> bool;
-    /// The team's company for `domain`, including hidden ones.
+    /// `team`'s company for `domain`, including hidden ones, looked up only
+    /// while `team` is still the user's.
     async fn company_by_domain(
         &self,
         user: &MacroUserIdStr<'static>,
+        team: Uuid,
         domain: &str,
-    ) -> anyhow::Result<Option<Uuid>>;
+    ) -> anyhow::Result<CrmMatch>;
     /// Create a company; `domain` was accepted by [`Self::company_domain`].
     /// A repeated `request` returns the company the first one made.
     async fn create_company(
@@ -1857,12 +2054,14 @@ pub trait CrmImportWriter: Send + Sync + 'static {
         domain: Option<&str>,
         request: CrmCreateRequest,
     ) -> anyhow::Result<CrmCreated>;
-    /// The team's contact holding `email` as any of its addresses.
+    /// `team`'s contact holding `email` as any of its addresses, looked up
+    /// only while `team` is still the user's.
     async fn contact_by_email(
         &self,
         user: &MacroUserIdStr<'static>,
+        team: Uuid,
         email: &str,
-    ) -> anyhow::Result<Option<Uuid>>;
+    ) -> anyhow::Result<CrmMatch>;
     /// Create a contact with every address it can take. A repeated `request`
     /// returns the contact the first one made.
     async fn create_contact(
@@ -1908,6 +2107,16 @@ pub trait CrmImportWriter: Send + Sync + 'static {
         request: CrmCreateRequest,
         pipeline: Option<Uuid>,
     ) -> anyhow::Result<CrmRequested>;
+    /// What `target`, recorded for `team` by a stopped write or a
+    /// teammate's link, is now. Asked before such a record is reused, so a
+    /// trashed pipeline, a deleted record or a merged company is never
+    /// filed as live.
+    async fn resolve(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        team: Uuid,
+        target: CrmTarget,
+    ) -> anyhow::Result<CrmResolved>;
 }
 
 #[cfg(test)]

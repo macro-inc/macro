@@ -49,6 +49,7 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | [`rate_limit/core`](rate_limit/core/AGENTS.md) (package `rate_limit_core`) | Part of `rate_limit`: the domain: models, ports and services. No I/O. |
 | [`rate_limit/inbound`](rate_limit/inbound/AGENTS.md) (package `rate_limit_inbound`) | Part of `rate_limit`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
 | [`rate_limit/outbound`](rate_limit/outbound/AGENTS.md) (package `rate_limit_outbound`) | Part of `rate_limit`: the outbound adapters behind the core's ports: storage, queues and external clients. |
+| [`pg_conflict_retry`](pg_conflict_retry/AGENTS.md) | Retries a Postgres transaction the server aborted to break a deadlock or a serialization conflict. |
 | `readonly_pool` |  |
 | `remote_env_var` |  |
 | `serde_utils` |  |

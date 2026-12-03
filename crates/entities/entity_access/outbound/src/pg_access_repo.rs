@@ -18,7 +18,7 @@ use entity_access_core::{
     models::{
         AccessError, AccessLevel as DomainAccessLevel, AgentSessionParent, BotId, CallChannelInfo,
         ChannelRoleResult, CheckFailure, CrmEntityAccess, EmailThreadsAccess, EntityAudience,
-        EntityType, UserTeamInfo,
+        EntityType, ImportAccess, UserTeamInfo,
     },
     ports::AccessRepository,
 };
@@ -987,6 +987,39 @@ impl AccessRepository for PgAccessRepository {
             return Ok(None);
         };
         queries::crm_company_access::get_crm_company_access(&self.pool, &company_uuid, user_id)
+            .await
+            .map_err(access_error)
+    }
+
+    #[tracing::instrument(err, skip(self, user_id))]
+    async fn get_import_pipeline_access(
+        &self,
+        pipeline_id: Uuid,
+        user_id: &MacroUserId<Lowercase<'_>>,
+    ) -> Result<ImportAccess<Option<DomainAccessLevel>>, AccessError> {
+        queries::import_access::import_pipeline_access(&self.pool, pipeline_id, user_id.as_ref())
+            .await
+            .map_err(access_error)
+    }
+
+    #[tracing::instrument(err, skip(self, user_id))]
+    async fn get_import_crm_company_access(
+        &self,
+        company_id: Uuid,
+        user_id: &MacroUserId<Lowercase<'_>>,
+    ) -> Result<ImportAccess<Option<CrmEntityAccess>>, AccessError> {
+        queries::import_access::import_company_access(&self.pool, company_id, user_id.as_ref())
+            .await
+            .map_err(access_error)
+    }
+
+    #[tracing::instrument(err, skip(self, user_id))]
+    async fn get_import_crm_contact_access(
+        &self,
+        contact_id: Uuid,
+        user_id: &MacroUserId<Lowercase<'_>>,
+    ) -> Result<ImportAccess<Option<CrmEntityAccess>>, AccessError> {
+        queries::import_access::import_contact_access(&self.pool, contact_id, user_id.as_ref())
             .await
             .map_err(access_error)
     }

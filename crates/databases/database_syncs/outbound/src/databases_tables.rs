@@ -13,6 +13,7 @@ use entity_access::domain::models::{
 };
 
 use database_syncs_core::columns::TableColumn;
+use database_syncs_core::models::SyncId;
 use database_syncs_core::ports::{SyncDatabase, SyncFence, SyncTable, SyncTables, WrittenRow};
 
 /// [`SyncTables`] over the databases service.
@@ -131,14 +132,20 @@ where
             .collect())
     }
 
-    async fn apply(
+    async fn apply_claimed(
         &self,
         receipt: EntityAccessReceipt<EditAccessLevel>,
         viewer: Viewer,
         ops: Vec<DatabaseOp>,
+        claim: SyncId,
     ) -> Result<Vec<OpResult>, DatabaseError> {
         self.databases
-            .apply_sync_ops(receipt, viewer, OpBatch::from(ops), None)
+            .apply_sync_ops(
+                receipt,
+                viewer,
+                OpBatch::from(ops),
+                Some(SyncWriteFence::Claim { sync_id: claim }),
+            )
             .await
     }
 
@@ -155,7 +162,7 @@ where
                 receipt,
                 viewer,
                 OpBatch::from(ops),
-                Some(SyncWriteFence {
+                Some(SyncWriteFence::Lease {
                     sync_id: fence.sync_id,
                     lease: fence.lease,
                     ledger_rows,

@@ -19725,7 +19725,8 @@ export const listDatabasesResponse = zod.array(listDatabasesResponseItem);
 
 /**
  * @summary Create a database owned by the caller; its first table, "Table 1" unless
-`firstTable` names it, holds a "Name" text column.
+`firstTable` names it, holds a "Name" text column. With an `id`, a retry
+by the same owner answers the database the first attempt made.
  */
 export const createDatabaseBody = zod
   .object({
@@ -19734,6 +19735,12 @@ export const createDatabaseBody = zod
       .nullish()
       .describe(
         'The first table\'s display name; \"Table 1\" when omitted. Name it when\nyou are about to fill a table, and build into it rather than adding a\nsecond table beside an empty \"Table 1\".'
+      ),
+    id: zod
+      .uuid()
+      .nullish()
+      .describe(
+        'An id the client mints (UUIDv7) so a retry is safe: a create repeated\nwith it by the same owner answers the database the first one made.'
       ),
     name: zod.string().describe('Display name.'),
   })

@@ -178,6 +178,29 @@ impl IntoResponse for DatabaseSyncApiError {
                     "the source could not be read; try again".to_string(),
                 )
             }
+            DatabaseSyncError::SlotBusy => {
+                let mut response = (
+                    StatusCode::TOO_MANY_REQUESTS,
+                    Json(ErrorResponse {
+                        message: "another create of this source is in progress; try again shortly"
+                            .into(),
+                    }),
+                )
+                    .into_response();
+                response.headers_mut().insert(
+                    axum::http::header::RETRY_AFTER,
+                    axum::http::HeaderValue::from_static("1"),
+                );
+                return response;
+            }
+            DatabaseSyncError::CreateInterrupted => (
+                StatusCode::CONFLICT,
+                "the database changed while the synced table was made; try again".to_string(),
+            ),
+            DatabaseSyncError::ClaimEnded => (
+                StatusCode::CONFLICT,
+                "the sync was stopped or removed while it was being made".to_string(),
+            ),
             DatabaseSyncError::RateLimited { retry_after } => {
                 let mut response = (
                     StatusCode::TOO_MANY_REQUESTS,
@@ -260,8 +283,13 @@ where
         (status = 401, description = "Missing or invalid credentials", body = ErrorResponse),
         (status = 403, description = "No edit access to the database", body = ErrorResponse),
         (status = 404, description = "The source was not found, or the connection may not read it", body = ErrorResponse),
-        (status = 409, description = "The source is not connected, the id names another sync, or the database changed while the table was made", body = ErrorResponse),
-        (status = 429, description = "The source is rate limiting the connection; retry after `Retry-After`", body = ErrorResponse),
+        (status = 409, description = "The source is not connected; the id names another sync (retry once under a new id); the sync was stopped or its table removed while it was being made; or the database changed while the table was made", body = ErrorResponse),
+        (
+            status = 429,
+            description = "The source is rate limiting the connection, or another create of the same source is in progress",
+            body = ErrorResponse,
+            headers(("Retry-After" = u64, description = "Seconds to wait before retrying: always sent while another create of the source is in progress; for a source's rate limit, only when the source gave a delay"))
+        ),
         (status = 502, description = "The source could not be read", body = ErrorResponse),
         (status = 500, body = ErrorResponse),
     )

@@ -26,6 +26,7 @@ postgres = [
   "activity/outbound",
   "dep:anyhow",
   "dep:entity_access_db_utils",
+  "dep:pg_conflict_retry",
   "dep:properties",
   "dep:share_permission_db_utils",
   "dep:sqlx",
@@ -49,6 +50,7 @@ macro_event_broker = { workspace = true }
 macro_user_id = { workspace = true }
 macro_uuid = { workspace = true }
 permissions_types = { workspace = true }
+pg_conflict_retry = { workspace = true, optional = true }
 properties = { workspace = true, optional = true, features = ["outbound"] }
 properties_types = { workspace = true }
 rootcause = { workspace = true }

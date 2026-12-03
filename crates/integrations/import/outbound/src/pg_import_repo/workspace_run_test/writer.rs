@@ -57,6 +57,9 @@ pub(super) struct Writer {
     pub(super) tracker_events: Mutex<Vec<(Uuid, &'static str)>>,
     pub(super) reject_tracker_links: std::sync::atomic::AtomicBool,
     pub(super) reject_tracker_projects: std::sync::atomic::AtomicBool,
+    /// A tracker project create says so on the first notify and waits for
+    /// the second, once.
+    pub(super) project_gate: Mutex<Option<(Arc<Notify>, Arc<Notify>)>>,
     /// Each document written with the source dates it was given.
     pub(super) document_dates: Mutex<Vec<(Uuid, Option<SourceDates>)>>,
     /// Each tracker task written with the source dates it was given.
@@ -139,6 +142,11 @@ impl WorkspaceWriter for Writer {
         visibility: import_core::ports::ImportVisibility,
     ) -> anyhow::Result<Uuid> {
         self.visibilities.lock().unwrap().push((id, visibility));
+        let gate = self.project_gate.lock().unwrap().take();
+        if let Some((reached, resume)) = gate {
+            reached.notify_one();
+            resume.notified().await;
+        }
         if self
             .reject_tracker_projects
             .load(std::sync::atomic::Ordering::SeqCst)

@@ -768,6 +768,30 @@ impl AccessRepository for MockRepo {
         )
     }
 
+    async fn get_import_pipeline_access(
+        &self,
+        _pipeline_id: Uuid,
+        _user_id: &MacroUserId<Lowercase<'_>>,
+    ) -> Result<ImportAccess<Option<AccessLevel>>, AccessError> {
+        Err(AccessError::internal("the mock does not check imports"))
+    }
+
+    async fn get_import_crm_company_access(
+        &self,
+        _company_id: Uuid,
+        _user_id: &MacroUserId<Lowercase<'_>>,
+    ) -> Result<ImportAccess<Option<CrmEntityAccess>>, AccessError> {
+        Err(AccessError::internal("the mock does not check imports"))
+    }
+
+    async fn get_import_crm_contact_access(
+        &self,
+        _contact_id: Uuid,
+        _user_id: &MacroUserId<Lowercase<'_>>,
+    ) -> Result<ImportAccess<Option<CrmEntityAccess>>, AccessError> {
+        Err(AccessError::internal("the mock does not check imports"))
+    }
+
     async fn get_merged_crm_company_ids(
         &self,
         _company_ids: &[Uuid],
