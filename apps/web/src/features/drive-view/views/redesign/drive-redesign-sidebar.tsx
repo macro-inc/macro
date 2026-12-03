@@ -15,9 +15,8 @@ import { TutorialSidebarItem } from '@app/features/video-tutorials';
 import { t } from '@app/lib/i18n';
 import { useFavoriteDisplayName } from '@app/util/favorites';
 import { useSplitPanel } from '@components/app/split-layout/layoutUtils';
-import { createScrollTopFade } from '@core/util/createScrollTopFade';
 import { fireAndForget } from '@core/util/fireAndForget';
-import { EntityRowIcon, isEntityDragData } from '@entity';
+import { isEntityDragData } from '@entity';
 import ClockIcon from '@icon/system/regular/clock.svg';
 import FolderIcon from '@icon/system/regular/folder.svg';
 import FolderPlusIcon from '@icon/system/regular/folder-plus.svg';
@@ -29,8 +28,8 @@ import UploadIcon from '@icon/system/regular/upload-simple.svg';
 import UsersIcon from '@icon/system/regular/users.svg';
 import type { Favorite } from '@service-storage/generated/schemas/favorite';
 import { createDroppable, useDragDropContext } from '@thisbeyond/solid-dnd';
-import { Button, cn, Scroll } from '@ui';
-import { createMemo, createSignal, For, Show } from 'solid-js';
+import { Button, cn } from '@ui';
+import { createMemo, createSignal, createUniqueId, For, Show } from 'solid-js';
 import { InlineNameInput } from '../../components/redesign/inline-name-input';
 import { RedesignFolderTree } from '../../components/redesign/redesign-folder-tree';
 import { useDriveView } from '../../context/drive-context';
@@ -44,47 +43,7 @@ import { buildFolderTree, filterFolderTree } from '../../core/folder-tree';
 import type { DriveTab } from '../../core/types';
 import { DriveLocationMenu } from '../../drive-location-menu';
 import { DriveRedesignCreateMenu } from '../../drive-redesign-create-menu';
-import { folderToProjectEntity } from './use-drive-display-items';
-
-const DATABASE_SCROLL_THRESHOLD = 10;
-
-function DriveSidebarDatabases(props: { onNavigate?: () => void }) {
-  const { sidebar, actions } = useDriveView();
-  const [scrollRoot, setScrollRoot] = createSignal<HTMLDivElement>();
-  createScrollTopFade(scrollRoot);
-
-  return (
-    <Scroll
-      fill={false}
-      scrollRef={setScrollRoot}
-      class={cn(
-        sidebar.databases().length > DATABASE_SCROLL_THRESHOLD &&
-          'max-h-[calc(10*var(--sidebar-row-height)+9*var(--sidebar-row-gap))]'
-      )}
-    >
-      <ViewSidebar.Nav aria-label={t('drive.databases')}>
-        <For each={sidebar.databases()}>
-          {(database) => (
-            <ViewSidebar.Item
-              title={database.name}
-              onClick={(event) => {
-                actions.openShortcut(database, event);
-                props.onNavigate?.();
-              }}
-            >
-              <ViewSidebar.Icon>
-                <span class="size-4">
-                  <EntityRowIcon entity={database} />
-                </span>
-              </ViewSidebar.Icon>
-              <span class="truncate">{database.name}</span>
-            </ViewSidebar.Item>
-          )}
-        </For>
-      </ViewSidebar.Nav>
-    </Scroll>
-  );
-}
+import { folderToProjectEntity } from '../shared/use-drive-display-items';
 
 function DriveSidebarFavorite(props: {
   favorite: Favorite;
@@ -115,23 +74,29 @@ function DriveSidebarFavorite(props: {
 function TrashNavDropItem(props: { active: boolean; onClick: () => void }) {
   const { host } = useDriveRedesign();
   const dragContext = useDragDropContext();
+  const droppableId = `drive-sidebar-trash-drop-${createUniqueId()}`;
+
+  const trashableEntities = (data: unknown) => {
+    if (!isEntityDragData(data) || data.operation() !== 'move') return [];
+    const dragged = data.selection?.entities() ?? [data];
+    return dragged.filter((entity) => host.canMutateEntity(entity));
+  };
 
   const droppable = dragContext
-    ? createDroppable('drive-sidebar-trash-drop')
+    ? createDroppable(droppableId, {
+        isDropTargetDisabled: () =>
+          trashableEntities(dragContext[0].active.draggable?.data).length === 0,
+      })
     : undefined;
 
   if (dragContext) {
     const [, { onDragEnd }] = dragContext;
     onDragEnd(({ draggable, droppable: target }) => {
-      if (target?.id !== 'drive-sidebar-trash-drop') return;
+      if (target?.id !== droppableId) return;
       const data = draggable.data;
-      if (!isEntityDragData(data)) return;
-      const dragged = data.selection?.entities() ?? [data];
-      const trashable = dragged.filter((entity) =>
-        host.canMutateEntity(entity)
-      );
+      const trashable = trashableEntities(data);
       if (trashable.length === 0) return;
-      data.selection?.clear();
+      if (isEntityDragData(data)) data.selection?.clear();
       fireAndForget(
         host.trashEntitiesWithUndo(trashable),
         'drive-sidebar-trash-drop'
@@ -141,11 +106,7 @@ function TrashNavDropItem(props: { active: boolean; onClick: () => void }) {
 
   const isDragOverTrash = () => {
     if (!droppable?.isActiveDroppable || !dragContext) return false;
-    const [dragState] = dragContext;
-    const data = dragState.active.draggable?.data;
-    if (!isEntityDragData(data)) return false;
-    const dragged = data.selection?.entities() ?? [data];
-    return dragged.some((entity) => host.canMutateEntity(entity));
+    return trashableEntities(dragContext[0].active.draggable?.data).length > 0;
   };
 
   return (
@@ -176,7 +137,9 @@ export function DriveRedesignSidebarContent(props: {
   const { inlineEdit, host } = useDriveRedesign();
   const panel = useSplitPanel();
 
-  const createDropTarget = createFolderDropTargets();
+  const createDropTarget = createFolderDropTargets({
+    onMove: host.moveEntitiesWithUndo,
+  });
   const rootDropTarget = createDropTarget?.(() => null);
 
   const [folderSearch, setFolderSearch] = createSignal('');
@@ -257,8 +220,8 @@ export function DriveRedesignSidebarContent(props: {
 
   const commitSidebarCreate = async (parentId: string | null, name: string) => {
     await inlineEdit.runCommit(async () => {
-      const id = await host.createFolderInline(name, parentId);
-      if (id) selectFolder(id);
+      if (parentId) expandFolder(parentId);
+      await host.createFolderInline(name, parentId);
     });
   };
 
@@ -411,7 +374,7 @@ export function DriveRedesignSidebarContent(props: {
                 when={!sidebar.foldersError()}
                 fallback={
                   <div class="flex flex-col items-start gap-1.5 p-3 text-xs text-ink-muted">
-                    <span>{t('drive.trashLoadFailed')}</span>
+                    <span>{t('drive.loadFailed')}</span>
                     <Button
                       variant="ghost"
                       size="xs"
@@ -536,25 +499,6 @@ export function DriveRedesignSidebarContent(props: {
                 )}
               </For>
             </ViewSidebar.Nav>
-          </CollapsibleSection.Content>
-        </CollapsibleSection.Root>
-      </Show>
-
-      <Show when={sidebar.databases().length > 0}>
-        <CollapsibleSection.Root
-          sectionId="databases"
-          sectionLabel={t('drive.databases')}
-          open={state.value().databasesOpen}
-          onOpenChange={state.setDatabasesOpen}
-        >
-          <CollapsibleSection.Header>
-            <CollapsibleSection.Trigger>
-              <span class="min-w-0 truncate">{t('drive.databases')}</span>
-              <CollapsibleSection.Indicator />
-            </CollapsibleSection.Trigger>
-          </CollapsibleSection.Header>
-          <CollapsibleSection.Content>
-            <DriveSidebarDatabases onNavigate={props.onNavigate} />
           </CollapsibleSection.Content>
         </CollapsibleSection.Root>
       </Show>

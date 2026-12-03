@@ -26,7 +26,7 @@ async fn task_categories_resolve_from_metadata_without_reinterpreting_unknown_id
     pool: Pool<Postgres>,
 ) -> anyhow::Result<()> {
     let completed = sqlx::query_scalar!(
-        "SELECT status_category($1)",
+        "SELECT status_category($1, '00000001-0000-0000-0000-000000000002'::uuid)",
         Uuid::from_u128(0x00000001_0000_0000_0002_000000000004)
     )
     .fetch_one(&pool)
@@ -34,20 +34,23 @@ async fn task_categories_resolve_from_metadata_without_reinterpreting_unknown_id
     assert_eq!(completed.as_deref(), Some("completed"));
 
     let canceled = sqlx::query_scalar!(
-        "SELECT status_category($1)",
+        "SELECT status_category($1, '00000001-0000-0000-0000-000000000002'::uuid)",
         Uuid::from_u128(0x00000001_0000_0000_0002_000000000005)
     )
     .fetch_one(&pool)
     .await?;
     assert_eq!(canceled.as_deref(), Some("canceled"));
 
-    let unknown = sqlx::query_scalar!("SELECT status_category($1)", Uuid::nil())
-        .fetch_one(&pool)
-        .await?;
+    let unknown = sqlx::query_scalar!(
+        "SELECT status_category($1, '00000001-0000-0000-0000-000000000002'::uuid)",
+        Uuid::nil()
+    )
+    .fetch_one(&pool)
+    .await?;
     assert_eq!(unknown, None);
 
     let non_status = sqlx::query_scalar!(
-        "SELECT status_category($1)",
+        "SELECT status_category($1, '00000001-0000-0000-0000-000000000002'::uuid)",
         Uuid::from_u128(0x00000001_0000_0000_0003_000000000001)
     )
     .fetch_one(&pool)
@@ -63,9 +66,12 @@ async fn task_categories_resolve_from_metadata_without_reinterpreting_unknown_id
     )
     .execute(&pool)
     .await?;
-    let custom = sqlx::query_scalar!("SELECT status_category($1)", custom_id)
-        .fetch_one(&pool)
-        .await?;
+    let custom = sqlx::query_scalar!(
+        "SELECT status_category($1, '00000001-0000-0000-0000-000000000002'::uuid)",
+        custom_id
+    )
+    .fetch_one(&pool)
+    .await?;
     assert_eq!(custom.as_deref(), Some("completed"));
     let repo = PropertiesPgRepo::new(pool.clone());
     let option = repo.get_property_option(custom_id).await?.unwrap();
@@ -91,7 +97,7 @@ async fn task_category_value_decoder_rejects_malformed_or_multiple_selections(
     pool: Pool<Postgres>,
 ) -> anyhow::Result<()> {
     let completed = sqlx::query_scalar!(
-        "SELECT status_category_from_value($1)",
+        "SELECT status_category_from_value($1, '00000001-0000-0000-0000-000000000002'::uuid)",
         serde_json::json!({"type": "SelectOption", "value": [
             "00000001-0000-0000-0002-000000000004"
         ]})
@@ -110,9 +116,12 @@ async fn task_category_value_decoder_rejects_malformed_or_multiple_selections(
             "00000001-0000-0000-0002-000000000005"
         ]}),
     ] {
-        let category = sqlx::query_scalar!("SELECT status_category_from_value($1)", value)
-            .fetch_one(&pool)
-            .await?;
+        let category = sqlx::query_scalar!(
+            "SELECT status_category_from_value($1, '00000001-0000-0000-0000-000000000002'::uuid)",
+            value
+        )
+        .fetch_one(&pool)
+        .await?;
         assert_eq!(category, None);
     }
     Ok(())
@@ -155,6 +164,22 @@ async fn status_metadata_is_scoped_to_each_status_definition(
         second_read.status_metadata.unwrap().category.as_ref(),
         "started"
     );
+    let matching = sqlx::query_scalar!("SELECT status_category($1, $2)", first_option, first,)
+        .fetch_one(&pool)
+        .await?;
+    assert_eq!(matching.as_deref(), Some("completed"));
+    let foreign = sqlx::query_scalar!("SELECT status_category($1, $2)", first_option, second,)
+        .fetch_one(&pool)
+        .await?;
+    assert_eq!(foreign, None);
+    let foreign_value = sqlx::query_scalar!(
+        "SELECT status_category_from_value($1, $2)",
+        serde_json::json!({"type": "SelectOption", "value": [first_option]}),
+        second,
+    )
+    .fetch_one(&pool)
+    .await?;
+    assert_eq!(foreign_value, None);
     assert!(
         repo.get_property_options(first)
             .await?

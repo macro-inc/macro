@@ -2082,6 +2082,133 @@ fn from_me_read_by_either_reader_asks_for_the_callers_own_mail() {
     assert!(!filters.should_include_emails, "no mail is both");
 }
 
+fn joined(me: bool, addresses: &[&str]) -> crate::api::search::search_operators::MailFrom {
+    crate::api::search::search_operators::MailFrom {
+        me,
+        addresses: addresses
+            .iter()
+            .map(|address| address.to_string())
+            .collect(),
+    }
+}
+
+#[test]
+fn me_or_an_address_beside_a_type_asks_for_mail_from_either() {
+    let mut filters = every_kind_and_sessions();
+    let query = read(
+        &mut filters,
+        "from:ana@example.com OR from:me type:email launch",
+    )
+    .unwrap();
+    assert!(filters.should_include_emails);
+    assert_eq!(query.terms, ["launch"]);
+    assert_eq!(query.from_me, None);
+    assert_eq!(
+        query.conditions.mail_from,
+        [joined(true, &["ana@example.com"])]
+    );
+
+    let mut filters = every_kind_and_sessions();
+    let query = read(
+        &mut filters,
+        "from:ana@example.com OR from:me newer_than:30d launch",
+    )
+    .unwrap();
+    assert!(filters.should_include_emails);
+    assert!(
+        !filters.should_include_channels,
+        "the date keeps the search to mail"
+    );
+    assert_eq!(query.terms, ["launch"]);
+    assert_eq!(
+        query.conditions.mail_from,
+        [joined(true, &["ana@example.com"])]
+    );
+}
+
+#[test]
+fn me_or_an_address_asks_for_mail_from_either_in_a_search_of_email_and_documents() {
+    let mut filters = every_kind_and_sessions();
+    filters.should_include_chats = false;
+    filters.should_include_agent_sessions = false;
+    filters.should_include_channels = false;
+    filters.should_include_call_records = false;
+    filters.should_include_projects = false;
+    filters.should_include_calendar_events = false;
+    let query = read(&mut filters, "from:ana@example.com OR from:me launch").unwrap();
+    assert!(filters.should_include_emails);
+    assert_eq!(query.terms, ["launch"]);
+    assert_eq!(query.from_me, None);
+    assert_eq!(
+        query.conditions.mail_from,
+        [joined(true, &["ana@example.com"])]
+    );
+}
+
+#[test]
+fn a_minus_from_joined_by_or_beside_a_type_leaves_no_or_for_the_email_search() {
+    let mut filters = every_kind_and_sessions();
+    let query = read(
+        &mut filters,
+        "type:email -from:ana@example.com OR -from:me launch",
+    )
+    .unwrap();
+    assert!(filters.should_include_emails);
+    assert_eq!(query.terms, ["launch"]);
+    assert_eq!(query.from_me, Some(false));
+
+    let mut filters = every_kind_and_sessions();
+    let query = read(&mut filters, "type:email -from:ana@example.com OR -from:me").unwrap();
+    assert!(filters.should_include_emails, "operators alone search mail");
+    assert!(query.terms.is_empty());
+
+    let mut filters = every_kind_and_sessions();
+    read(
+        &mut filters,
+        "type:email from:me -from:ana@example.com OR -from:me launch",
+    )
+    .unwrap();
+    assert!(
+        !filters.should_include_emails,
+        "no mail is from me and not from me"
+    );
+}
+
+#[test]
+fn mails_own_from_me_beside_senders_joined_by_or_reaches_the_email_search() {
+    for (text, from_me) in [
+        (
+            "type:email from:me from:ana@example.com OR from:me launch",
+            Some(true),
+        ),
+        (
+            "type:email from:me from:ana@example.com OR from:bo@example.com launch",
+            Some(true),
+        ),
+        (
+            "type:email -from:me from:ana@example.com OR from:me launch",
+            Some(false),
+        ),
+        (
+            "from:ana@example.com OR from:me -from:me launch",
+            Some(false),
+        ),
+        (
+            "type:email from:ana@example.com OR from:me -from:me launch",
+            Some(false),
+        ),
+    ] {
+        let mut filters = every_kind_and_sessions();
+        let query = read(&mut filters, text).unwrap();
+        assert!(
+            filters.should_include_emails,
+            "{text}: the caller's own addresses decide which mail meets both"
+        );
+        assert_eq!(query.from_me, from_me, "{text}");
+        assert_eq!(query.conditions.mail_from.len(), 1, "{text}");
+    }
+}
+
 #[test]
 fn in_hash_in_a_mail_search_is_the_email_label_operator() {
     let mut filters = SearchEntityFilters::from(item_filters::EntityFilters {

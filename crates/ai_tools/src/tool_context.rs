@@ -334,6 +334,9 @@ pub struct ChannelSideEffectClients {
     pub environment: macro_env::Environment,
     /// Reads `contacts-list-writes` elsewhere; `None` keeps those changes off.
     pub feature_flags: Option<feature_flags::outbound::posthog::PostHogFeatureFlags>,
+    /// Reads the size of images and videos an agent attaches without one.
+    /// Build it with a timeout: it runs while a message is being sent.
+    pub static_files: static_file_service_client::StaticFileServiceClient,
 }
 
 /// Build the channel AI tool context dispatching the same side effects as the
@@ -453,7 +456,13 @@ fn message_service_with_side_effects(
             )),
         ),
     );
-    Arc::new(shared_message_service(pool, effects, lexical_client))
+    Arc::new(
+        shared_message_service(pool, effects, lexical_client).with_media_sizes(
+            messages::outbound::static_media_sizes::StaticFileMediaSizes::new(
+                clients.static_files.clone(),
+            ),
+        ),
+    )
 }
 
 /// Build the channel AI tool context wired to `dispatcher`, so messages sent by
@@ -1140,6 +1149,14 @@ impl CallRtcClient for NoOpCallRtcClient {
     }
 
     async fn dispatch_transcription_agent(&self, _room_name: &str) -> anyhow::Result<()> {
+        Ok(())
+    }
+
+    async fn stop_transcription(&self, _room_name: &str) -> anyhow::Result<()> {
+        Ok(())
+    }
+
+    async fn announce_recording_stopped(&self, _room_name: &str) -> anyhow::Result<()> {
         Ok(())
     }
 }

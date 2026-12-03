@@ -474,6 +474,7 @@ export function createEmailComposeContext(): EmailComposeContext {
               ]),
               inboxId: draft.senderLinkId,
               delivered: attempt?.status === 'SENT',
+              sendTime: attempt?.sendTime ?? undefined,
               message: {
                 to: contacts(draft.to),
                 cc: contacts(draft.cc),

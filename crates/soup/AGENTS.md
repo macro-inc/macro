@@ -300,6 +300,8 @@ forms, database rows, initiatives, ...) and get back a single unified, paginated
   requests). An active email or CRM-contact leg caps the merged page at 500,
   because those services clamp their own pages; the other legs take any size
   (the sync stream's id lists ask for 65,535).
+- `fetch_user_sources` always reads all of the viewer's sources in one query and returns them split (`UserSources { all, direct, team_or_channel }`; direct is `user` + active DM channel, the rest team and non-DM channel). `DocumentLiteral::ShareSource` and `ProjectLiteral::ShareSource` then narrow each document and project arm's driving `source_ids` to one of those sets, keeping `TeamOrChannel` exclusion fenced with `LIMIT 1` + `array_position` (inside `kept` on item-table paths and per-candidate on `source_items`) so stale statistics cannot unnest an anti-join across the item table.
+- `DatabaseLiteral::ShareSource` and `FormLiteral::ShareSource` read the same bound arrays as a semi-join on the viewer's grants of that source (`uuid_share_source_sql`, `idx_entity_access_source_type_entity_plain`), never a per-candidate probe: a probe per candidate runs before the page limit, over every database or form the viewer can open. Provenance is the grant on the database or form itself: a database reached only through a form over it matches neither source. The arrays bind whenever any arm names a share source (`filter_uses_share_source`); without them the literal renders `FALSE`.
 
 ## Related
 

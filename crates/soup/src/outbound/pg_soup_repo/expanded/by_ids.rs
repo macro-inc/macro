@@ -103,7 +103,7 @@ async fn expanded_soup_by_ids_hydrated<'a>(
                 uh."updatedAt"::timestamptz as "viewed_at",
                 CASE
                     WHEN dt.sub_type = 'task'
-                        AND status_category_from_value(ep_status.values)
+                        AND status_category_from_value(ep_status.values, ep_status.property_definition_id)
                             = $4::text
                     THEN true
                     WHEN dt.sub_type = 'task'

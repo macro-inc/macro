@@ -4203,11 +4203,26 @@ export const meetingGuestJoinBody = zod
 export const meetingGuestJoinResponse = zod
   .object({
     callId: zod.uuid().describe('The call identifier.'),
+    canStopRecording: zod
+      .boolean()
+      .describe(
+        "Whether this participant may stop the recording: the call's owner,\nwhile the call is recorded."
+      ),
     channelId: zod
       .uuid()
       .nullish()
       .describe('The channel this call is associated with.'),
+    consentRequired: zod
+      .boolean()
+      .describe(
+        'Whether this participant must agree to be recorded before their\nmicrophone, camera or screen is published. Only on a recorded call\nwhose owner asked for it, and never for the owner.'
+      ),
     participantId: zod.string().describe('RTC participant identity.'),
+    recordingEnabled: zod
+      .boolean()
+      .describe(
+        'Whether the call is recorded and transcribed, so the client can say so\nfor as long as the participant is in it.'
+      ),
     roomName: zod.string().describe('The RTC room name.'),
     serverUrl: zod
       .string()
@@ -4500,11 +4515,26 @@ export const meetingJoinBody = zod
 export const meetingJoinResponse = zod
   .object({
     callId: zod.uuid().describe('The call identifier.'),
+    canStopRecording: zod
+      .boolean()
+      .describe(
+        "Whether this participant may stop the recording: the call's owner,\nwhile the call is recorded."
+      ),
     channelId: zod
       .uuid()
       .nullish()
       .describe('The channel this call is associated with.'),
+    consentRequired: zod
+      .boolean()
+      .describe(
+        'Whether this participant must agree to be recorded before their\nmicrophone, camera or screen is published. Only on a recorded call\nwhose owner asked for it, and never for the owner.'
+      ),
     participantId: zod.string().describe('RTC participant identity.'),
+    recordingEnabled: zod
+      .boolean()
+      .describe(
+        'Whether the call is recorded and transcribed, so the client can say so\nfor as long as the participant is in it.'
+      ),
     roomName: zod.string().describe('The RTC room name.'),
     serverUrl: zod
       .string()
@@ -4829,6 +4859,11 @@ export const getCallRecordResponse = zod
           )
       )
       .describe('Macro-account participants (both active and historic).'),
+    recordingEnabled: zod
+      .boolean()
+      .describe(
+        "Whether the call's owner recorded it. When false, no recording,\ntranscript or AI summary was made. Imported calls are always true."
+      ),
     recordingPreviewUrl: zod
       .string()
       .nullish()
@@ -4840,6 +4875,12 @@ export const getCallRecordResponse = zod
       .nullish()
       .describe(
         'When the egress recording actually began. `None` until the\n`egress_started` webhook arrives (typically a few seconds after\n`started_at`). Frontend should anchor transcript-to-audio sync to\nthis value when present, falling back to `started_at` otherwise.'
+      ),
+    recordingStoppedAt: zod.iso
+      .datetime({})
+      .nullish()
+      .describe(
+        "When the call's owner stopped its recording partway through, if they\ndid. The recording and transcript end there."
       ),
     recordingUrl: zod
       .string()
@@ -5085,11 +5126,26 @@ export const joinCallBody = zod
 export const joinCallResponse = zod
   .object({
     callId: zod.uuid().describe('The call identifier.'),
+    canStopRecording: zod
+      .boolean()
+      .describe(
+        "Whether this participant may stop the recording: the call's owner,\nwhile the call is recorded."
+      ),
     channelId: zod
       .uuid()
       .nullish()
       .describe('The channel this call is associated with.'),
+    consentRequired: zod
+      .boolean()
+      .describe(
+        'Whether this participant must agree to be recorded before their\nmicrophone, camera or screen is published. Only on a recorded call\nwhose owner asked for it, and never for the owner.'
+      ),
     participantId: zod.string().describe('RTC participant identity.'),
+    recordingEnabled: zod
+      .boolean()
+      .describe(
+        'Whether the call is recorded and transcribed, so the client can say so\nfor as long as the participant is in it.'
+      ),
     roomName: zod.string().describe('The RTC room name.'),
     serverUrl: zod
       .string()
@@ -5223,6 +5279,26 @@ export const getCallRecordingParams = zod.object({
 });
 
 /**
+ * @summary Handler for `POST /call/record/{call_id}/recording/stop`. Stops recording
+and transcribing the rest of a live call; what was recorded so far is kept.
+Only the call's owner may; stopping again answers with the first stop.
+ */
+export const stopCallRecordingParams = zod.object({
+  call_id: zod.uuid().describe('The live call'),
+});
+
+export const stopCallRecordingResponse = zod
+  .object({
+    callId: zod.uuid().describe('The call whose recording stopped.'),
+    stoppedAt: zod.iso
+      .datetime({})
+      .describe(
+        'When it stopped. The recording, transcript and AI summary cover only\nthe call before this.'
+      ),
+  })
+  .describe("The answer to stopping a call's recording.");
+
+/**
  * @summary Read this account's ring state for a call.
  */
 export const getCallRingStateParams = zod.object({
@@ -5326,6 +5402,64 @@ export const declineRingParams = zod.object({
 });
 
 /**
+ * @summary Handler for `GET /call/settings`.
+ */
+export const getCallRecordingSettingsResponse = zod
+  .object({
+    recordingEnabled: zod
+      .boolean()
+      .describe(
+        'Record and transcribe calls. Off starts no recording, transcript or\nAI summary.'
+      ),
+    requireConsent: zod
+      .boolean()
+      .describe(
+        'Ask everyone else who joins to agree to be recorded before their\nmicrophone, camera or screen is published. Has no effect while\nrecording is off.'
+      ),
+  })
+  .describe(
+    "A person's recording choices for the calls they own: channel calls they\nstart and meetings they organize. Each call keeps the choices its owner\nhad when it started."
+  );
+
+/**
+ * @summary Handler for `PUT /call/settings`. Calls already running keep the choices
+they started with.
+ */
+export const setCallRecordingSettingsBody = zod
+  .object({
+    recordingEnabled: zod
+      .boolean()
+      .describe(
+        'Record and transcribe calls. Off starts no recording, transcript or\nAI summary.'
+      ),
+    requireConsent: zod
+      .boolean()
+      .describe(
+        'Ask everyone else who joins to agree to be recorded before their\nmicrophone, camera or screen is published. Has no effect while\nrecording is off.'
+      ),
+  })
+  .describe(
+    "A person's recording choices for the calls they own: channel calls they\nstart and meetings they organize. Each call keeps the choices its owner\nhad when it started."
+  );
+
+export const setCallRecordingSettingsResponse = zod
+  .object({
+    recordingEnabled: zod
+      .boolean()
+      .describe(
+        'Record and transcribe calls. Off starts no recording, transcript or\nAI summary.'
+      ),
+    requireConsent: zod
+      .boolean()
+      .describe(
+        'Ask everyone else who joins to agree to be recorded before their\nmicrophone, camera or screen is published. Has no effect while\nrecording is off.'
+      ),
+  })
+  .describe(
+    "A person's recording choices for the calls they own: channel calls they\nstart and meetings they organize. Each call keeps the choices its owner\nhad when it started."
+  );
+
+/**
  * Gets or creates a call for the channel. If a call already exists, joins it;
 otherwise creates a new one. Always returns a join token.
  * @summary Handler for `GET /call/{channel_id}`.
@@ -5337,11 +5471,26 @@ export const getOrCreateCallParams = zod.object({
 export const getOrCreateCallResponse = zod
   .object({
     callId: zod.uuid().describe('The call identifier.'),
+    canStopRecording: zod
+      .boolean()
+      .describe(
+        "Whether this participant may stop the recording: the call's owner,\nwhile the call is recorded."
+      ),
     channelId: zod
       .uuid()
       .nullish()
       .describe('The channel this call is associated with.'),
+    consentRequired: zod
+      .boolean()
+      .describe(
+        'Whether this participant must agree to be recorded before their\nmicrophone, camera or screen is published. Only on a recorded call\nwhose owner asked for it, and never for the owner.'
+      ),
     participantId: zod.string().describe('RTC participant identity.'),
+    recordingEnabled: zod
+      .boolean()
+      .describe(
+        'Whether the call is recorded and transcribed, so the client can say so\nfor as long as the participant is in it.'
+      ),
     roomName: zod.string().describe('The RTC room name.'),
     serverUrl: zod
       .string()
@@ -5382,11 +5531,26 @@ export const startCallBody = zod
 export const startCallResponse = zod
   .object({
     callId: zod.uuid().describe('The call identifier.'),
+    canStopRecording: zod
+      .boolean()
+      .describe(
+        "Whether this participant may stop the recording: the call's owner,\nwhile the call is recorded."
+      ),
     channelId: zod
       .uuid()
       .nullish()
       .describe('The channel this call is associated with.'),
+    consentRequired: zod
+      .boolean()
+      .describe(
+        'Whether this participant must agree to be recorded before their\nmicrophone, camera or screen is published. Only on a recorded call\nwhose owner asked for it, and never for the owner.'
+      ),
     participantId: zod.string().describe('RTC participant identity.'),
+    recordingEnabled: zod
+      .boolean()
+      .describe(
+        'Whether the call is recorded and transcribed, so the client can say so\nfor as long as the participant is in it.'
+      ),
     roomName: zod.string().describe('The RTC room name.'),
     serverUrl: zod
       .string()
@@ -30643,6 +30807,21 @@ export const getDocumentGithubPullRequestsResponse = zod
                       .describe(
                         'The id of the pull request review this comment was submitted with.\nOnly ever present on `review_comment` sources.'
                       ),
+                    reviewState: zod
+                      .union([
+                        zod.null(),
+                        zod
+                          .enum([
+                            'approved',
+                            'changes_requested',
+                            'commented',
+                            'dismissed',
+                          ])
+                          .describe(
+                            "What a reviewer's latest review on a pull request said."
+                          ),
+                      ])
+                      .optional(),
                     source: zod
                       .string()
                       .describe(
@@ -50485,6 +50664,10 @@ export const getGithubPullRequestResponseCommentsItemPullRequestReviewIdMin = 0;
 
 export const getGithubPullRequestResponseDeletionsMin = 0;
 
+export const getGithubPullRequestResponseStackItemsItemNumberMin = 0;
+
+export const getGithubPullRequestResponseStackPositionMin = 0;
+
 export const getGithubPullRequestResponse = zod
   .object({
     additions: zod
@@ -50567,6 +50750,28 @@ export const getGithubPullRequestResponse = zod
           .describe('A check run associated with a GitHub pull request.')
       )
       .describe("The latest check runs on the pull request's head commit."),
+    closedAt: zod.iso
+      .datetime({})
+      .nullish()
+      .describe('When GitHub closed the pull request, including merges.'),
+    closedBy: zod
+      .union([
+        zod.null(),
+        zod
+          .object({
+            githubUserId: zod
+              .string()
+              .describe('The stable numeric GitHub user id, as a string.'),
+            login: zod
+              .string()
+              .nullish()
+              .describe("The user's GitHub login, when known."),
+          })
+          .describe(
+            'A GitHub user named on a pull request, such as an assignee.'
+          ),
+      ])
+      .optional(),
     comments: zod
       .array(
         zod
@@ -50639,6 +50844,21 @@ export const getGithubPullRequestResponse = zod
               .describe(
                 'The id of the pull request review this comment was submitted with.\nOnly ever present on `review_comment` sources.'
               ),
+            reviewState: zod
+              .union([
+                zod.null(),
+                zod
+                  .enum([
+                    'approved',
+                    'changes_requested',
+                    'commented',
+                    'dismissed',
+                  ])
+                  .describe(
+                    "What a reviewer's latest review on a pull request said."
+                  ),
+              ])
+              .optional(),
             source: zod
               .string()
               .describe(
@@ -50660,6 +50880,10 @@ export const getGithubPullRequestResponse = zod
       .describe(
         "Comments from the pull request's conversation, reviews, and review threads.\nComment `authorId` intentionally retains the shared numeric GitHub comment contract;\nconvert it to a decimal string before comparing it with `authorGithubUserId`."
       ),
+    defaultBranch: zod
+      .string()
+      .nullish()
+      .describe("The base repository's default branch, when known."),
     deletions: zod
       .number()
       .min(getGithubPullRequestResponseDeletionsMin)
@@ -50670,6 +50894,12 @@ export const getGithubPullRequestResponse = zod
       .nullish()
       .describe('The pull request body, as GitHub markdown.'),
     draft: zod.boolean().describe('Whether the pull request is a draft.'),
+    githubCreatedAt: zod.iso
+      .datetime({})
+      .nullish()
+      .describe(
+        'When GitHub opened the pull request; unknown until the next sync for older rows.'
+      ),
     githubKey: zod
       .string()
       .describe("The pull request's `owner\/repo\/pull\/number` key."),
@@ -50711,6 +50941,34 @@ export const getGithubPullRequestResponse = zod
           .describe('A label on a GitHub pull request.')
       )
       .describe("The pull request's labels."),
+    linkedMacroUsers: zod
+      .record(zod.string(), zod.string())
+      .optional()
+      .describe(
+        "GitHub user ids linked to Macro users within the record's source, resolved at read time."
+      ),
+    mergedAt: zod.iso
+      .datetime({})
+      .nullish()
+      .describe('When GitHub merged the pull request.'),
+    mergedBy: zod
+      .union([
+        zod.null(),
+        zod
+          .object({
+            githubUserId: zod
+              .string()
+              .describe('The stable numeric GitHub user id, as a string.'),
+            login: zod
+              .string()
+              .nullish()
+              .describe("The user's GitHub login, when known."),
+          })
+          .describe(
+            'A GitHub user named on a pull request, such as an assignee.'
+          ),
+      ])
+      .optional(),
     number: zod
       .number()
       .describe('The pull request number within its repository.'),
@@ -50723,6 +50981,24 @@ export const getGithubPullRequestResponse = zod
     requestedReviewerGithubUserIds: zod
       .array(zod.string())
       .describe('Stable numeric GitHub user ids of the users asked to review.'),
+    requestedReviewers: zod
+      .array(
+        zod
+          .object({
+            githubUserId: zod
+              .string()
+              .describe('The stable numeric GitHub user id, as a string.'),
+            login: zod
+              .string()
+              .nullish()
+              .describe("The user's GitHub login, when known."),
+          })
+          .describe(
+            'A GitHub user named on a pull request, such as an assignee.'
+          )
+      )
+      .optional()
+      .describe('The users asked to review.'),
     reviewDecision: zod
       .union([
         zod.null(),
@@ -50759,6 +51035,65 @@ export const getGithubPullRequestResponse = zod
           .describe("A reviewer's latest submitted review on a pull request.")
       )
       .describe("Each reviewer's latest submitted review."),
+    stack: zod
+      .union([
+        zod.null(),
+        zod
+          .object({
+            id: zod
+              .string()
+              .describe('Stable opaque provider or derived stack identity.'),
+            items: zod
+              .array(
+                zod
+                  .object({
+                    macroPrId: zod
+                      .uuid()
+                      .nullish()
+                      .describe(
+                        "A visible record in the anchor's source; absent for unindexed or inaccessible records."
+                      ),
+                    number: zod
+                      .number()
+                      .min(getGithubPullRequestResponseStackItemsItemNumberMin)
+                      .describe('Provider review number.'),
+                    providerId: zod
+                      .string()
+                      .describe(
+                        'Stable opaque provider identity; never use this as a Macro navigation ID.'
+                      ),
+                    status: zod
+                      .enum(['open', 'draft', 'merged', 'closed'])
+                      .describe(
+                        "A review's display state, independent of its provider."
+                      ),
+                    title: zod.string().describe('Review title.'),
+                    url: zod
+                      .string()
+                      .describe(
+                        'Provider URL, including for members without a Macro record.'
+                      ),
+                  })
+                  .describe('One member of an ordered stack.')
+              )
+              .describe(
+                'Complete ordered members. Providers must reject truncated or inconsistent snapshots.'
+              ),
+            position: zod
+              .number()
+              .min(getGithubPullRequestResponseStackPositionMin)
+              .describe(
+                'Current review position; one is nearest the base branch.'
+              ),
+            source: zod
+              .enum(['provider_native', 'derived'])
+              .describe('Where the stack relationship comes from.'),
+          })
+          .describe(
+            "An authoritative base-to-tip stack, including the current review's one-based position."
+          ),
+      ])
+      .optional(),
     status: zod
       .union([
         zod.null(),
@@ -87444,6 +87779,9 @@ export const passwordsImportBatchResponse = zod
                     'busy',
                     'vault_unavailable',
                     'vault_not_provisioned',
+                    'vault_setting_up',
+                    'vault_setup_failed',
+                    'vault_needs_recovery',
                   ])
                   .describe('Closed, sanitized per-item failure categories.'),
               ])
@@ -89055,6 +89393,30 @@ export const passwordsCopyUsernameResponse = zod
   .describe(
     'Current account identifier, without confidential credentials or custom fields.'
   );
+
+/**
+ * @summary How far automatic setup of the team's vault has come. Read-only: it never
+starts a setup; the team's first save does.
+ */
+export const passwordsVaultReadinessParams = zod.object({
+  team: zod.uuid(),
+});
+
+export const passwordsVaultReadinessResponse = zod
+  .object({
+    reason: zod
+      .union([
+        zod.null(),
+        zod
+          .enum(['incompatible', 'needs_recovery'])
+          .describe("Why a team's vault setup failed."),
+      ])
+      .optional(),
+    state: zod
+      .enum(['not_started', 'setting_up', 'ready', 'failed'])
+      .describe("Setup progress of a team's vault."),
+  })
+  .describe("A team's vault readiness, as the API reports it.");
 
 /**
  * @summary Gets the users pinned items

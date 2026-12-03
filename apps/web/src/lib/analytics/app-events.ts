@@ -355,7 +355,9 @@ export type AppEvents = {
       | 'started'
       | 'joined'
       | 'left'
-      | 'screen_share_toggled';
+      | 'screen_share_toggled'
+      | 'recording_consented'
+      | 'recording_declined';
     channelId: string;
     callId?: string;
     /** On `left`: seconds since this client joined the call. */

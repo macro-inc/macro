@@ -1,6 +1,7 @@
 import { buildFileTree } from '@core/component/FileList/buildFileTree';
 import { itemToSafeName } from '@core/constant/allBlocks';
 
+import { throwOnErr } from '@core/util/result';
 import { storageServiceClient } from '@service-storage/client';
 import type { Item } from '@service-storage/generated/schemas/item';
 import {
@@ -9,6 +10,8 @@ import {
   useInfiniteQuery,
   useQuery,
 } from '@tanstack/solid-query';
+import { assertQueryAccount, type QueryAccount } from '../auth/account-scope';
+import { useQueryAccount } from '../auth/use-query-account';
 import { queryClient } from '../client';
 import { storageKeys } from './keys';
 
@@ -34,35 +37,46 @@ async function fetchDeletedItems(): Promise<DeletedItemsQueryResponse> {
 }
 
 async function fetchDeletedItemsPage(
-  cursor: string | undefined
+  cursor: string | undefined,
+  account: QueryAccount | undefined
 ): Promise<DeletedItemsPage> {
-  const result = await storageServiceClient.getDeletedItems({
-    limit: DELETED_PAGE_SIZE,
-    cursor,
-  });
-  if (result.isErr()) {
-    throw new Error('Failed to fetch deleted items');
-  }
+  assertQueryAccount(account);
+  const page = await throwOnErr(() =>
+    storageServiceClient.getDeletedItems({
+      limit: DELETED_PAGE_SIZE,
+      cursor,
+    })
+  );
+  assertQueryAccount(account);
   return {
-    items: transformItems(result.value.items),
-    nextCursor: result.value.next_cursor ?? null,
+    items: transformItems(page.items),
+    nextCursor: page.next_cursor ?? null,
   };
 }
 
-export function deletedItemsInfiniteQueryOptions(enabled: boolean) {
+export function deletedItemsInfiniteQueryOptions(
+  enabled: boolean,
+  account: QueryAccount | undefined
+) {
   return infiniteQueryOptions({
-    queryKey: [...storageKeys.deleted.list.queryKey, 'pages'] as const,
-    queryFn: ({ pageParam }) => fetchDeletedItemsPage(pageParam),
+    queryKey: storageKeys.deleted.list._ctx.pages(
+      account?.userId ?? 'anonymous',
+      account?.session ?? -1
+    ).queryKey,
+    queryFn: ({ pageParam }) => fetchDeletedItemsPage(pageParam, account),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
     staleTime: DELETED_STALE_TIME,
     gcTime: DELETED_GC_TIME,
-    enabled,
+    enabled: enabled && Boolean(account),
   });
 }
 
 export function useDeletedItemsInfiniteQuery(enabled: () => boolean) {
-  return useInfiniteQuery(() => deletedItemsInfiniteQueryOptions(enabled()));
+  const account = useQueryAccount();
+  return useInfiniteQuery(() =>
+    deletedItemsInfiniteQueryOptions(enabled(), account())
+  );
 }
 
 function deletedItemsQueryOptions() {

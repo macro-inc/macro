@@ -146,6 +146,46 @@ async fn custom_completed_status_reaches_document_projections(
     assert!(pins.iter().any(|pin| matches!(&pin.item, Item::Document(doc) if matches!(doc.sub_type, Some(BasicDocumentSubType::Task { is_completed: true })))));
     let trash = crate::recents::deleted::get_recently_deleted(&pool, &owner, None, 10).await?;
     assert!(trash.items.iter().any(|item| matches!(item, Item::Document(doc) if matches!(doc.sub_type, Some(BasicDocumentSubType::Task { is_completed: true })))));
+
+    sqlx::query!(
+        "UPDATE property_definitions SET is_status = true WHERE id = $1",
+        SystemPropertyKey::PRIORITY_UUID,
+    )
+    .execute(&pool)
+    .await?;
+    let foreign_option_id = Uuid::from_u128(0x100);
+    sqlx::query!(
+        "INSERT INTO property_options (id, property_definition_id, string_value, status_category) VALUES ($1, $2, 'Finished elsewhere', 'completed')",
+        foreign_option_id,
+        SystemPropertyKey::PRIORITY_UUID,
+    )
+    .execute(&pool)
+    .await?;
+    sqlx::query!(
+        "UPDATE entity_properties SET values = jsonb_build_object('type', 'SelectOption', 'value', jsonb_build_array($1::text)) WHERE entity_id = ANY($2) AND property_definition_id = $3",
+        foreign_option_id.to_string(),
+        &["document-one".to_string(), "document-trashed".to_string()],
+        SystemPropertyKey::STATUS_UUID,
+    )
+    .execute(&pool)
+    .await?;
+    let preview = batch_get_document_preview_v2(
+        &pool,
+        &["document-one".into(), "document-trashed".into()],
+        Some(&viewer),
+    )
+    .await?;
+    for result in preview {
+        assert!(
+            matches!(result, DocumentPreviewV2::Found(data) if matches!(data.sub_type, Some(DocumentPreviewDataSubType::Task { is_completed: false })))
+        );
+    }
+    let history = crate::history::get_user_history(&pool, &owner).await?;
+    assert!(history.iter().any(|item| matches!(item, Item::Document(doc) if matches!(doc.sub_type, Some(BasicDocumentSubType::Task { is_completed: false })))));
+    let pins = crate::pins::get_pins(pool.clone(), &owner).await?;
+    assert!(pins.iter().any(|pin| matches!(&pin.item, Item::Document(doc) if matches!(doc.sub_type, Some(BasicDocumentSubType::Task { is_completed: false })))));
+    let trash = crate::recents::deleted::get_recently_deleted(&pool, &owner, None, 10).await?;
+    assert!(trash.items.iter().any(|item| matches!(item, Item::Document(doc) if matches!(doc.sub_type, Some(BasicDocumentSubType::Task { is_completed: false })))));
     Ok(())
 }
 

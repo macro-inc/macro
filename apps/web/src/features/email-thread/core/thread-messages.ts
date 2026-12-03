@@ -67,10 +67,16 @@ export function selectEmlMessage(thread: EmailThread) {
   return newest;
 }
 
-/** When a message happened, falling back to when Macro first saw it. */
-function messageTime(message: EmailMessage) {
+/**
+ * When a message happened, falling back to when Macro first saw it. A send
+ * still in its undo window counts from when it goes out, about the time its
+ * delivery will date it, so it doesn't move past mail that arrives meanwhile
+ * or past the next reply sent before it goes out.
+ */
+export function messageTime(message: EmailMessage) {
+  const goesOut = message.is_draft ? null : message.scheduled_send_time;
   return Date.parse(
-    message.internal_date_ts ?? message.sent_at ?? message.created_at
+    goesOut ?? message.internal_date_ts ?? message.sent_at ?? message.created_at
   );
 }
 

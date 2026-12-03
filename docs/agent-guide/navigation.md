@@ -994,7 +994,9 @@ Search mode embeds Global Search's editor and result rows with highlighted
 message snippets; there is no filter row. **Search for** holds the whole search,
 as the Search view's field does: the extracted filters are written into it as
 operators before the keywords, and it reads, draws and suggests operators the
-same way. Extraction first selects the search type, the kind of item the draft
+same way. Until extraction answers it holds the words typed, with links and
+mentions written as their text (a person picked with @ as their address).
+Extraction first selects the search type, the kind of item the draft
 asks for whoever wrote it and whatever it is about (“find documents written by
 Teo” is a document search), or every kind when it names none. A request for what
 someone wrote, made, shared or sent that names no kind is a document search, with
@@ -1869,7 +1871,9 @@ footer have transparent backgrounds.
 With PostHog **enable-universal-input** enabled, typing at least **34 characters**
 (word count does not matter; search operators such as `type:task` or
 `assignee:me` don't count, as in phone Search, so an operator search stays a
-search) turns the menu into the shared Universal Input composer. The current
+search, including operators the rest of the search reads as words, such as
+`from:` beside `type:doc`; a name the search doesn't know, such as `form:`,
+counts) turns the menu into the shared Universal Input composer. The current
 text and insertion point transfer to its rich input in the same header row, with
 the same type size and padding. There is no additional title. The Macro logo hides
 when the rich input wraps or contains multiple lines, then returns on one line;

@@ -14,25 +14,22 @@ Release outside a target or cancel with Escape to add nothing. Pointer cancel
 and window blur also cancel; the preview and drop indication clear on every
 termination path.
 
-## Recently shared in an agent session
+## Agent Activity in an agent session
 
-With agent session activity enabled, the first side panel section lists items
-the agent changed in code mode, with a **Live** marker while it works. It
-appears only after the session has activity rows; older sessions without rows
-keep it hidden. Each row shows the item's icon, name, latest step (`Edited
-(xN)` for consecutive repeats) and time, with a dot until you have seen it.
-Clicking a row opens the item (Shift-click for a new split); hovering shows
-Copy link on desktop. Items with more than one step show a count and caret that
-open a chronological timeline on a rail under the icon.
+With agent session activity enabled, the first side panel section, **Agent
+Activity (N)**, lists items the agent changed in code mode. It appears only
+after the session has activity rows; older sessions without rows keep it
+hidden. Each row shows the item's icon, name, latest step (`Edited (xN)` for
+consecutive repeats) and time, with a dot until you have seen it. Clicking a
+row opens the item (Shift-click for a new split).
 
 The list has a fixed 300px height, scrolls inside the side panel, and fades
 its edges where it has more. Moved rows slide to their new place and an updated
 row flashes as it lands. While the pointer or keyboard focus is inside the
 list, or it is scrolled away from the top, incoming activity waits behind an
 **N new** pill; a tap's leftover focus on touch does not hold it. Press the
-pill to catch up, or leave the list at the top. An updated item opens its
-timeline when it arrives; a new item stays closed and closes the open one. An
-entity without a resolvable name shows its type and cannot be opened. There is
+pill to catch up, or leave the list at the top. An entity without a resolvable
+name shows its type and cannot be opened. There is
 no show-in-conversation action because activity correlation does not identify a
 transcript position.
 
@@ -416,8 +413,9 @@ reserve space from the returned dimensions, including on image-load failure.
 Historical results without dimensions retain their previous rendering.
 To verify, delay the image download and compare row bounds before and after load
 at desktop and narrow widths; repeat after reopening the conversation.
-Earlier generations saved as DSS documents still render their original document
-card when viewing historical conversations.
+Earlier generations saved as DSS documents still render their document card
+when viewing historical conversations; its preview is a fixed 448×256 frame
+(narrower in a narrow pane) with the image fitted inside, never enlarged.
 Refused prompts, provider failures, and hosts without a Google Generative AI key
 display a failed tool call; the error tells the agent whether to rephrase, retry,
 or stop.
@@ -511,8 +509,11 @@ the shimmer.
   the top of the section showing the agent's face and its name as it is typed
   (**New agent** until named) and "Not added yet". Add replaces the creator
   with the agent's DM in the same pane, and the row then opens that DM until
-  the teammate's own row has it; a reload of the draft shows the Agents view
-  without it. The section's count leaves out agents not added yet. On a
+  the teammate's own row has it. The draft is UI state only, never saved:
+  leaving the creator without Add ends it and its row, so does the row's X
+  (**Dismiss <name>**), and a reload shows the Agents view without it.
+  Opening the creator closes a teammate's screen split left open beside the
+  last DM. The section's count leaves out agents not added yet. On a
   phone the section heads the Agents list and its rows and `+` open the DM,
   or the creator, as a page; for a viewer who can invite, that `+` is the
   list's one create control (no **New agent** bubble beside it). Teammates' DMs are listed here,

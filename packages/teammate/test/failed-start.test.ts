@@ -121,6 +121,10 @@ test('a run its agent.json stops exports agent.start.failed, saying why, and exi
   expect(text(resourceSpans?.resource.attributes ?? [], 'macro.agent.id')).toBe(
     'unconfigured'
   );
+  // Found by the computer's id too, as the harness's spans are.
+  expect(text(resourceSpans?.resource.attributes ?? [], 'computer_id')).toBe(
+    'computer-1'
+  );
   const spans = resourceSpans?.scopeSpans.flatMap((scope) => scope.spans);
   expect(spans?.map((span) => span.name)).toEqual(['agent.start.failed']);
   const [failed] = spans ?? [];

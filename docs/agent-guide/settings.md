@@ -161,8 +161,9 @@ notifications**. Select **Enable** to request permission through the native
 notification provider on desktop and Android, or browser permissions on the web;
 macOS uses its system permission dialog. **Not now** dismisses the prompt and
 stops it returning on the next load, as does swiping it away on phones. It appears
-with other persistent prompts; on phones it stays under open sheets and their
-pickers.
+with other persistent prompts, only on pages with the app's chrome: booking
+links, calls and sign-in pages never show it, and opening one takes it away until
+you return. On phones it stays under open sheets and their pickers.
 
 ### Notification snoozes
 
@@ -205,6 +206,22 @@ Cmd/Ctrl+K; Settings manages existing snoozes and mutes.
 Design references: [Slack notification pause/resume](https://slack.com/help/articles/214908388-Pause-your-Slack-notifications)
 and [Superhuman's keyboard-driven Remind Me picker](https://new.superhuman.com/remind-me-29124).
 Macro applies the temporary pause per entity and keeps the entity visible.
+
+### Calls
+
+`/app/settings/calls`, in the Blocks group after Calendar. **Record calls** (on by
+default) and **Ask people to agree before they’re recorded** (off by default)
+apply to calls the person owns: channel calls they start and meetings they
+organize. The consent switch is disabled, and reads off, while recording is
+off; its own choice is kept for when recording comes back on. A failed save
+puts the switch back and shows a toast. See
+[call recording settings](calls.md#call-recording-settings) and
+[recording consent](calls.md#recording-consent) for what each choice does to
+a call. The backend-free desktop/phone regression, light and dark, also covers
+a participant joining (the consent notice, Stay muted, the Recording pill, and
+no notice or pill when the call doesn't ask or isn't recorded):
+`bunx playwright test --config src/features/call-settings/browser-test/playwright.config.ts`
+(`CALL_SETTINGS_SCREENSHOT_DIR` saves its screenshots).
 
 ### Team membership
 
@@ -293,8 +310,8 @@ see only the people invite. **Invite Human** and **Invite your team** open the
 people invite dialog. **Invite Agent** and **Invite agents** open the agent
 creator (`features/agent-creator`) as a DM with the agent being invited, in
 the Agents view in the pane they were pressed in: a channel under a
-temporary `agent-draft-` id kept only in that tab (a reload shows the Agents
-view without it). The DM's header shows the agent's face and name as they
+temporary `agent-draft-` id kept only in that tab's memory while the creator
+is open (leaving it without Add, the row's X, or a reload ends it). The DM's header shows the agent's face and name as they
 are typed (**New agent** until named), the Agents sidebar shows the same row
 at the top of its **Agents** section, and the teammate sidebar sits beside it from the start with the face, role
 and "Not added yet". Where the conversation will be, the agent's face and

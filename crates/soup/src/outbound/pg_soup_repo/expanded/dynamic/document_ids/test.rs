@@ -4,12 +4,13 @@ use crate::outbound::pg_soup_repo::expanded::dynamic::{
     DocumentGrants, ExpandedDynamicCursorArgs, GroupedDynamicCursorArgs, ItemSource,
     MAX_NAMED_CANDIDATES, build_document_filter, build_grouped_query, build_query_from,
     expanded_dynamic_cursor_soup, expanded_dynamic_cursor_soup_grouped, first_document_id_slot,
+    first_document_id_slot_for,
 };
 use document_sub_type::DocumentSubType;
 use filter_ast::Expr;
 use item_filters::ast::{
     EntityFilterAst, calendar_event::CalendarEventLiteral, chat::ChatLiteral,
-    document::DocumentLiteral, project::ProjectLiteral,
+    document::DocumentLiteral, project::ProjectLiteral, share_source::ShareSource,
 };
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use macro_user_id::user_id::MacroUserIdStr;
@@ -61,7 +62,7 @@ fn strings(ids: &[Uuid]) -> Vec<String> {
 
 fn render(expr: &Expr<DocumentLiteral>) -> (String, Vec<Vec<String>>) {
     let mut arrays = DocumentIdArrays::starting_at(9);
-    let sql = build_document_filter(Some(expr), Some(&mut arrays));
+    let sql = build_document_filter(Some(expr), Some(&mut arrays), None);
     (sql, arrays.into_binds())
 }
 
@@ -166,7 +167,7 @@ fn lone_ids_render_inline() {
 fn bind_free_rendering_keeps_every_id_inline() {
     let expr = Expr::is_not(any_of(&[IN_A, IN_B, IN_C]));
     assert_eq!(
-        build_document_filter(Some(&expr), None),
+        build_document_filter(Some(&expr), None, None),
         format!(
             " AND ((NOT d.id = '{IN_A}') AND ((NOT d.id = '{IN_B}') AND (NOT d.id = '{IN_C}')))"
         )
@@ -282,53 +283,62 @@ fn category_ids_reserve_a_slot_before_document_ids() {
             direction: SoupSortDirection::Asc,
         },
     ] {
-        let filter = EntityFilterAst {
-            document_filter: Some(Arc::new(Expr::and(
+        for shared in [false, true] {
+            let mut document_filter = Expr::and(
                 any_of(&[IN_A, IN_B]),
                 Expr::val(DocumentLiteral::IncludeCbmAtmNc(true)),
-            ))),
-            ..Default::default()
-        };
-        for (grouped, item_source) in [
-            (false, ItemSource::ItemTables),
-            (false, ItemSource::SourceItems),
-            (true, ItemSource::ItemTables),
-        ] {
-            let first = first_document_id_slot(sort, grouped);
-            let mut ids = DocumentIdArrays::starting_at(first);
-            let sql = if grouped {
-                build_grouped_query(
-                    &filter,
-                    false,
-                    &GroupingConfig {
-                        field: GroupByField::EntityType,
-                        group_key: None,
-                        per_group_limit: None,
-                    },
-                    sort,
-                    DocumentGrants::Estimated,
-                    &mut ids,
-                )
-                .0
-                .sql()
-                .to_owned()
-            } else {
-                build_query_from(
-                    &filter,
-                    false,
-                    sort,
-                    DocumentGrants::Estimated,
-                    item_source,
-                    "macro|viewer@example.com",
-                    &mut ids,
-                )
-                .0
-                .sql()
-                .to_owned()
+            );
+            if shared {
+                document_filter = Expr::and(
+                    document_filter,
+                    Expr::val(DocumentLiteral::ShareSource(ShareSource::Direct)),
+                );
+            }
+            let filter = EntityFilterAst {
+                document_filter: Some(Arc::new(document_filter)),
+                ..Default::default()
             };
-            assert!(sql.contains(&format!("= ANY(${first}::text[])")));
-            assert!(sql.contains(&format!("d.id = ANY(${}::text[])", first + 1)));
-            assert_eq!(ids.into_binds(), vec![strings(&[IN_A, IN_B])]);
+            for (grouped, item_source) in [
+                (false, ItemSource::ItemTables),
+                (false, ItemSource::SourceItems),
+                (true, ItemSource::ItemTables),
+            ] {
+                let first = first_document_id_slot_for(&filter, sort, grouped);
+                let mut ids = DocumentIdArrays::starting_at(first);
+                let sql = if grouped {
+                    build_grouped_query(
+                        &filter,
+                        false,
+                        &GroupingConfig {
+                            field: GroupByField::EntityType,
+                            group_key: None,
+                            per_group_limit: None,
+                        },
+                        sort,
+                        DocumentGrants::Estimated,
+                        &mut ids,
+                    )
+                    .0
+                    .sql()
+                    .to_owned()
+                } else {
+                    build_query_from(
+                        &filter,
+                        false,
+                        sort,
+                        DocumentGrants::Estimated,
+                        item_source,
+                        "macro|viewer@example.com",
+                        &mut ids,
+                    )
+                    .0
+                    .sql()
+                    .to_owned()
+                };
+                assert!(sql.contains(&format!("= ANY(${first}::text[])")));
+                assert!(sql.contains(&format!("d.id = ANY(${}::text[])", first + 1)));
+                assert_eq!(ids.into_binds(), vec![strings(&[IN_A, IN_B])]);
+            }
         }
     }
 }

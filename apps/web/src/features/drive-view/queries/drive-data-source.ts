@@ -14,9 +14,11 @@ import type { EntityData } from '@entity';
 import type { NotificationSource } from '@notifications';
 import { type SoupEntityFilter, useSoupItemsQuery } from '@queries/soup/items';
 import type { TagSetResponse } from '@service-properties/generated/schemas/tagSetResponse';
+import { startOfDay } from 'date-fns';
 import { type Accessor, createMemo } from 'solid-js';
 import type { DriveListSource, DriveSelection } from '../context/drive-source';
-import { DRIVE_FACETS } from '../filters/drive-facets';
+import type { DriveSortDirection } from '../core/drive-view-mode';
+import { DRIVE_FACETS, type DriveFacetContext } from '../filters/drive-facets';
 import {
   buildDriveCatalogSearchInput,
   buildDriveSoupInput,
@@ -36,32 +38,51 @@ function driveInsertFilter(current: DriveSelection): SoupEntityFilter {
   return (entity) => current.scope === 'all' || entity.type !== 'document';
 }
 
+const isCatalogEntity: SoupEntityFilter = (entity) =>
+  entity.type === 'database' || entity.type === 'form';
+
 function driveItemFilter(
   current: DriveSelection,
   viewer: string | undefined,
-  context: ReturnType<typeof createTagFacetContext>
+  context: DriveFacetContext,
+  allowCrossOwnerCreatorFilter: boolean
 ): SoupEntityFilter {
   return (entity) =>
-    driveEntityMatchesLocation(entity, current, viewer) &&
-    testFacets(current.facets, DRIVE_FACETS, entity, context);
+    driveEntityMatchesLocation(entity, current, viewer, {
+      allowCrossOwnerCreatorFilter,
+    }) && testFacets(current.facets, DRIVE_FACETS, entity, context);
 }
 
 /** Query, local/service search and row assembly owned by Drive. */
 export function createDriveDataSource(options: {
   selection: Accessor<DriveSelection>;
+  /** Whether the redesigned workspace renders this source. */
+  redesignEnabled?: Accessor<boolean>;
+  /** The redesign's sort direction; Soup reads it for a name sort. */
+  sortDirection?: Accessor<DriveSortDirection>;
   userId: Accessor<string | undefined>;
+  myAgentIds?: Accessor<readonly string[]>;
+  teamAgentIds?: Accessor<readonly string[]>;
   tagSets: Accessor<readonly TagSetResponse[]>;
   tagSetsReady: Accessor<boolean>;
   notificationSource: NotificationSource;
 }): DriveListSource {
   const { selection, userId, notificationSource } = options;
+  const allowCrossOwnerCreatorFilter = () =>
+    options.redesignEnabled?.() ?? false;
 
   const entityPool = useOptionalSearchContext()?.entityPool(() =>
     Boolean(selection().search.trim())
   );
-  const facetContext = createMemo(() =>
-    createTagFacetContext(options.tagSets())
-  );
+  const todayAnchor = startOfDay(new Date());
+
+  const facetContext = createMemo<DriveFacetContext>(() => ({
+    ...createTagFacetContext(options.tagSets()),
+    userId: userId(),
+    myAgentIds: options.myAgentIds?.(),
+    teamAgentIds: options.teamAgentIds?.(),
+    now: todayAnchor,
+  }));
 
   const facetsReady = () =>
     tagFacetReady(selection().facets, options.tagSetsReady());
@@ -72,6 +93,10 @@ export function createDriveDataSource(options: {
         selection: selection(),
         userId: userId(),
         facetContext: facetContext(),
+        allowCrossOwnerCreatorFilter: allowCrossOwnerCreatorFilter(),
+        nameSortDirection: options.redesignEnabled?.()
+          ? options.sortDirection?.()
+          : undefined,
       }),
     () => {
       // Bind optimistic cache membership to this query, not a later location.
@@ -80,6 +105,8 @@ export function createDriveDataSource(options: {
       const viewer = userId();
 
       const context = facetContext();
+
+      const crossOwner = allowCrossOwnerCreatorFilter();
 
       const isDedicatedTab =
         current.location.kind === 'tab' &&
@@ -100,7 +127,7 @@ export function createDriveDataSource(options: {
             : undefined,
         meta: {
           insertFilter: driveInsertFilter(current),
-          itemFilter: driveItemFilter(current, viewer, context),
+          itemFilter: driveItemFilter(current, viewer, context, crossOwner),
         },
       };
     }
@@ -124,7 +151,11 @@ export function createDriveDataSource(options: {
     }
 
     return (entityPool?.() ?? []).filter(({ data: entity }) => {
-      if (!driveEntityMatchesLocation(entity, selection(), userId()))
+      if (
+        !driveEntityMatchesLocation(entity, selection(), userId(), {
+          allowCrossOwnerCreatorFilter: allowCrossOwnerCreatorFilter(),
+        })
+      )
         return false;
       if (!matchesFacets(entity)) return false;
       if (entity.type !== 'document' || !attachmentScoped) return true;
@@ -135,11 +166,16 @@ export function createDriveDataSource(options: {
     });
   });
 
+  const isDedicatedTab = () => {
+    const loc = selection().location;
+    return loc.kind === 'tab' && (loc.tab === 'starred' || loc.tab === 'trash');
+  };
+
   const search = createSearchState({
     surface: () => 'drive',
     text: () => selection().search,
 
-    enabled: facetsReady,
+    enabled: () => facetsReady() && !isDedicatedTab(),
     localPool,
 
     buildRequest: (request) =>
@@ -148,6 +184,7 @@ export function createDriveDataSource(options: {
         selection: selection(),
         userId: userId(),
         facetContext: facetContext(),
+        allowCrossOwnerCreatorFilter: allowCrossOwnerCreatorFilter(),
       }),
   });
 
@@ -159,14 +196,12 @@ export function createDriveDataSource(options: {
         selection: selection(),
         userId: userId(),
         facetContext: facetContext(),
+        allowCrossOwnerCreatorFilter: allowCrossOwnerCreatorFilter(),
       }),
     () => ({
       enabled:
         Boolean(userId()) && facetsReady() && !!selection().search.trim(),
-      meta: {
-        itemFilter: (entity) =>
-          entity.type === 'database' || entity.type === 'form',
-      },
+      meta: { itemFilter: isCatalogEntity },
     })
   );
 
@@ -205,6 +240,7 @@ export function createDriveDataSource(options: {
         userId(),
         {
           trustFolderMembership: true,
+          allowCrossOwnerCreatorFilter: allowCrossOwnerCreatorFilter(),
         }
       );
 

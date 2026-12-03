@@ -14,12 +14,14 @@ import {
   telemetryEnvironment,
 } from '../../context/telemetry.ts';
 import type { BrowserPorts } from '../browser/context.ts';
+import { screenPorts } from '../screen/context.ts';
 import { type WorkLogPorts, workLogPorts } from '../work-log/context.ts';
 import { captchaConfig } from './config.ts';
 import type { FallbackPorts } from './fallback.ts';
 import { type Page, withTargetPage } from './page.ts';
 import type { SubmitWatch } from './submit.ts';
 import type { SubmitProcessInput } from './submit-process.ts';
+import { fileTries, type Tries } from './tries.ts';
 
 /** The watch's own process (`submit-process.ts`). */
 const submitProcess = join(import.meta.dir, 'submit-process.ts');
@@ -50,6 +52,10 @@ export type CaptchaPorts = {
    * background (`submit.ts`), under the span `parent`. Returns at once.
    */
   readonly watchSubmit: (watch: SubmitWatch, parent?: string) => void;
+  /** How often each page's check was tried lately (`tries.ts`). */
+  readonly tries: Tries;
+  /** Notes that the agent asked a person to take over its screen, for the hand-back's wake. */
+  readonly askTakeOver: () => Promise<void>;
 };
 
 const captchaPorts = (
@@ -73,6 +79,12 @@ const captchaPorts = (
     fetch: (request) => fetch(request),
     ...(sideRun === undefined ? {} : { fallback: { run: sideRun } }),
     workLog: workLogPorts(base),
+    askTakeOver: () => screenPorts(base).ask(),
+    tries: fileTries({
+      disk: base.disk,
+      file: base.join(base.state.run('captcha'), 'tries.json'),
+      clock: base.clock,
+    }),
     // Its own detached process: a script's process exits once it returns.
     watchSubmit: (watch, parent) => {
       const input: SubmitProcessInput = {

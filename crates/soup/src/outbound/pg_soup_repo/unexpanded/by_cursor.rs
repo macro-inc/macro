@@ -193,7 +193,7 @@ pub async fn unexpanded_generic_cursor_soup(
         SELECT Paged.*,
             CASE
                 WHEN Paged."sub_type?: DocumentSubType" = 'task'
-                    AND status_category_from_value(raw_status) = 'completed' THEN true
+                    AND status_category_from_value(raw_status, $6) = 'completed' THEN true
                 WHEN Paged."sub_type?: DocumentSubType" = 'task' THEN false
                 ELSE NULL
             END as "is_completed"

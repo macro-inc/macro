@@ -58,16 +58,17 @@ BEFORE UPDATE OF is_status ON property_definitions
 FOR EACH ROW EXECUTE FUNCTION preserve_status_definition_role();
 
 -- The option primary key bounds every lookup; missing metadata stays unknown.
-CREATE FUNCTION status_category(option_id UUID)
+CREATE FUNCTION status_category(option_id UUID, expected_definition_id UUID)
 RETURNS TEXT
 LANGUAGE SQL STABLE STRICT PARALLEL SAFE
 AS $$
     SELECT options.status_category FROM property_options AS options
     WHERE options.id = option_id
+      AND options.property_definition_id = expected_definition_id
 $$;
 
 -- Decode old payloads without allowing malformed or multi-select data to look done.
-CREATE FUNCTION status_category_from_value(property_value JSONB)
+CREATE FUNCTION status_category_from_value(property_value JSONB, expected_definition_id UUID)
 RETURNS TEXT
 LANGUAGE SQL STABLE STRICT PARALLEL SAFE
 AS $$
@@ -77,7 +78,7 @@ AS $$
         THEN CASE
             WHEN jsonb_array_length(property_value->'value') = 1
                 AND (property_value->'value'->>0) ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
-            THEN status_category((property_value->'value'->>0)::uuid)
+            THEN status_category((property_value->'value'->>0)::uuid, expected_definition_id)
         END
     END
 $$;

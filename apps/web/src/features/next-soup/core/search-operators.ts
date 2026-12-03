@@ -711,15 +711,43 @@ export function searchOperatorLabel(
 
 /**
  * Whether a `from:` or an `in:` applies to email too: mail meets one sender
- * by its From and one name without a `#` by its label, but neither of two
- * joined by `OR`. A `from:` after a minus leaves out each of its senders,
- * which mail can.
+ * by its From and one name without a `#` by its label, and of several joined
+ * by `OR`, `me` and addresses by one condition any of them meets; neither
+ * of two names or labels. A `from:` after a minus leaves out each of its
+ * senders, which mail can.
  */
 export function reachesEmail(group: SearchOperatorGroup): boolean {
   if (group.name === 'from')
-    return group.exclude === true || group.values.length === 1;
+    return (
+      group.exclude === true ||
+      group.values.length === 1 ||
+      joinsMailSenders(group)
+    );
   if (group.name === 'in') return searchOperatorLabel(group) !== undefined;
   return false;
+}
+
+/**
+ * Whether this `from:` joins `me` and addresses by `OR`, which mail meets by
+ * one condition. Mail's own operators read each `from:` alone, so beside a
+ * search of email alone the service reads this one as Search's.
+ */
+function joinsMailSenders(group: SearchOperatorGroup): boolean {
+  return (
+    group.name === 'from' &&
+    group.exclude !== true &&
+    group.values.length > 1 &&
+    group.values.every(
+      (value) => value.kind === 'person' && !('name' in value.person)
+    )
+  );
+}
+
+/** Whether this `-from:` joins senders by `OR`, each of whom mail leaves out. */
+function leavesOutSenders(group: SearchOperatorGroup): boolean {
+  return (
+    group.name === 'from' && group.exclude === true && group.values.length > 1
+  );
 }
 
 /**
@@ -757,7 +785,9 @@ export type SearchOperators = {
  * search can reach channels, calls or calendar events; `from:` names senders
  * and organizers only while the other operators leave one of those to search
  * too, `in:` names channels only while they leave channels or calls, and
- * both are otherwise Mail's. A `scope` narrows the search as a `type:`
+ * both are otherwise Mail's. A `from:` of `me` and addresses, or a
+ * `-from:`, joined by `OR` is read beside email alone too, which Mail's
+ * operators can't join. A `scope` narrows the search as a `type:`
  * naming its kinds would, and an operator it can't apply (`status:` in a
  * channel) stays a word, as Mail's operators do where email isn't searched.
  */
@@ -784,7 +814,12 @@ export function readSearchOperators(
       : undefined;
   const readable = (group: SearchOperatorGroup, reached: number) => {
     if (!inScope(group)) return false;
-    if (group.name === 'from') return (reached & WITH_SENDERS) !== 0;
+    if (group.name === 'from')
+      return (
+        (reached & WITH_SENDERS) !== 0 ||
+        ((joinsMailSenders(group) || leavesOutSenders(group)) &&
+          (reached & KINDS.email) !== 0)
+      );
     if (group.name === 'in') return (reached & CHANNEL_OR_CALL) !== 0;
     if (group.name === 'status') return callStatuses(group).length <= 1;
     return true;

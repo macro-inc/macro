@@ -87,7 +87,7 @@ pub async fn get_pins(db: Pool<Postgres>, user_id: &str) -> anyhow::Result<Vec<P
     ), StatusOptionIds AS MATERIALIZED (
         SELECT DISTINCT status_option_id(status_value) AS option_id FROM DistinctStatusValues
     ), StatusMetadata AS MATERIALIZED (
-        SELECT option_id, status_category(option_id) AS category
+        SELECT option_id, status_category(option_id, $2) AS category
         FROM StatusOptionIds WHERE option_id IS NOT NULL
     ), StatusCategories AS MATERIALIZED (
         SELECT jsonb_object_agg(value.status_value::text, metadata.category) AS categories

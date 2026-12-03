@@ -4050,6 +4050,87 @@
         }
       }
     },
+    "/call/record/{call_id}/recording/stop": {
+      "post": {
+        "tags": ["call::inbound::axum_router::stop_recording"],
+        "summary": "Handler for `POST /call/record/{call_id}/recording/stop`. Stops recording\nand transcribing the rest of a live call; what was recorded so far is kept.\nOnly the call's owner may; stopping again answers with the first stop.",
+        "operationId": "stop_call_recording",
+        "parameters": [
+          {
+            "name": "call_id",
+            "in": "path",
+            "description": "The live call",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CallRecordingStopped"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not the call's owner, or an agent's program",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No live call with this id",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The call isn't recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/call/record/{call_id}/ring": {
       "get": {
         "tags": ["call::inbound::axum_router"],
@@ -4313,6 +4394,102 @@
           },
           "404": {
             "description": "The call is no longer ringing",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/call/settings": {
+      "get": {
+        "tags": ["call::inbound::axum_router::recording_settings"],
+        "summary": "Handler for `GET /call/settings`.",
+        "operationId": "get_call_recording_settings",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CallRecordingSettings"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": ["call::inbound::axum_router::recording_settings"],
+        "summary": "Handler for `PUT /call/settings`. Calls already running keep the choices\nthey started with.",
+        "operationId": "set_call_recording_settings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CallRecordingSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CallRecordingSettings"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
             "content": {
               "application/json": {
                 "schema": {
@@ -28435,6 +28612,56 @@
         }
       }
     },
+    "/passwords/teams/{team}/vault": {
+      "get": {
+        "tags": ["passwords"],
+        "summary": "How far automatic setup of the team's vault has come. Read-only: it never\nstarts a setup; the team's first save does.",
+        "operationId": "passwords_vault_readiness",
+        "parameters": [
+          {
+            "name": "team",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasswordVaultReadiness"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasswordFailure"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasswordFailure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/pins": {
       "get": {
         "tags": ["pins::get_pins"],
@@ -37870,6 +38097,7 @@
           "startedAt",
           "shareWithTeam",
           "isActive",
+          "recordingEnabled",
           "participants",
           "guests",
           "transcript"
@@ -37933,6 +38161,10 @@
             },
             "description": "Macro-account participants (both active and historic)."
           },
+          "recordingEnabled": {
+            "type": "boolean",
+            "description": "Whether the call's owner recorded it. When false, no recording,\ntranscript or AI summary was made. Imported calls are always true."
+          },
           "recordingPreviewUrl": {
             "type": ["string", "null"],
             "description": "Presigned URL for the call recording preview image, if available."
@@ -37941,6 +38173,11 @@
             "type": ["string", "null"],
             "format": "date-time",
             "description": "When the egress recording actually began. `None` until the\n`egress_started` webhook arrives (typically a few seconds after\n`started_at`). Frontend should anchor transcript-to-audio sync to\nthis value when present, falling back to `started_at` otherwise."
+          },
+          "recordingStoppedAt": {
+            "type": ["string", "null"],
+            "format": "date-time",
+            "description": "When the call's owner stopped its recording partway through, if they\ndid. The recording and transcript end there."
           },
           "recordingUrl": {
             "type": ["string", "null"],
@@ -38208,6 +38445,38 @@
           }
         }
       },
+      "CallRecordingSettings": {
+        "type": "object",
+        "description": "A person's recording choices for the calls they own: channel calls they\nstart and meetings they organize. Each call keeps the choices its owner\nhad when it started.",
+        "required": ["recordingEnabled", "requireConsent"],
+        "properties": {
+          "recordingEnabled": {
+            "type": "boolean",
+            "description": "Record and transcribe calls. Off starts no recording, transcript or\nAI summary."
+          },
+          "requireConsent": {
+            "type": "boolean",
+            "description": "Ask everyone else who joins to agree to be recorded before their\nmicrophone, camera or screen is published. Has no effect while\nrecording is off."
+          }
+        }
+      },
+      "CallRecordingStopped": {
+        "type": "object",
+        "description": "The answer to stopping a call's recording.",
+        "required": ["callId", "stoppedAt"],
+        "properties": {
+          "callId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The call whose recording stopped."
+          },
+          "stoppedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When it stopped. The recording, transcript and AI summary cover only\nthe call before this."
+          }
+        }
+      },
       "CallStatus": {
         "type": "string",
         "description": "Viewer-relative attendance status for a call record.\nSerializes as `ATTENDED`, `MISSED`, or `UNATTENDED`.",
@@ -38222,7 +38491,10 @@
           "callId",
           "token",
           "roomName",
-          "serverUrl"
+          "serverUrl",
+          "recordingEnabled",
+          "consentRequired",
+          "canStopRecording"
         ],
         "properties": {
           "callId": {
@@ -38230,14 +38502,26 @@
             "format": "uuid",
             "description": "The call identifier."
           },
+          "canStopRecording": {
+            "type": "boolean",
+            "description": "Whether this participant may stop the recording: the call's owner,\nwhile the call is recorded."
+          },
           "channelId": {
             "type": ["string", "null"],
             "format": "uuid",
             "description": "The channel this call is associated with."
           },
+          "consentRequired": {
+            "type": "boolean",
+            "description": "Whether this participant must agree to be recorded before their\nmicrophone, camera or screen is published. Only on a recorded call\nwhose owner asked for it, and never for the owner."
+          },
           "participantId": {
             "type": "string",
             "description": "RTC participant identity."
+          },
+          "recordingEnabled": {
+            "type": "boolean",
+            "description": "Whether the call is recorded and transcribed, so the client can say so\nfor as long as the participant is in it."
           },
           "roomName": {
             "type": "string",
@@ -40119,6 +40403,78 @@
       "CloudStorageItemType": {
         "type": "string",
         "enum": ["document", "chat", "project"]
+      },
+      "CodeReviewStack": {
+        "type": "object",
+        "description": "An authoritative base-to-tip stack, including the current review's one-based position.",
+        "required": ["id", "source", "position", "items"],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Stable opaque provider or derived stack identity."
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CodeReviewStackItem"
+            },
+            "description": "Complete ordered members. Providers must reject truncated or inconsistent snapshots."
+          },
+          "position": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Current review position; one is nearest the base branch.",
+            "minimum": 0
+          },
+          "source": {
+            "$ref": "#/components/schemas/CodeReviewStackSource",
+            "description": "Relationship authority."
+          }
+        }
+      },
+      "CodeReviewStackItem": {
+        "type": "object",
+        "description": "One member of an ordered stack.",
+        "required": ["providerId", "number", "title", "status", "url"],
+        "properties": {
+          "macroPrId": {
+            "type": ["string", "null"],
+            "format": "uuid",
+            "description": "A visible record in the anchor's source; absent for unindexed or inaccessible records."
+          },
+          "number": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Provider review number.",
+            "minimum": 0
+          },
+          "providerId": {
+            "type": "string",
+            "description": "Stable opaque provider identity; never use this as a Macro navigation ID."
+          },
+          "status": {
+            "$ref": "#/components/schemas/CodeReviewStackStatus",
+            "description": "Normalized review state."
+          },
+          "title": {
+            "type": "string",
+            "description": "Review title."
+          },
+          "url": {
+            "type": "string",
+            "description": "Provider URL, including for members without a Macro record."
+          }
+        }
+      },
+      "CodeReviewStackSource": {
+        "type": "string",
+        "description": "Where the stack relationship comes from.",
+        "enum": ["provider_native", "derived"]
+      },
+      "CodeReviewStackStatus": {
+        "type": "string",
+        "description": "A review's display state, independent of its provider.",
+        "enum": ["open", "draft", "merged", "closed"]
       },
       "CollabSurfaceResponse": {
         "type": "object",
@@ -54402,6 +54758,17 @@
             "description": "The id of the pull request review this comment was submitted with.\nOnly ever present on `review_comment` sources.",
             "minimum": 0
           },
+          "reviewState": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/GithubPullRequestReviewState",
+                "description": "The submitted review's state; absent on ordinary comments."
+              }
+            ]
+          },
           "source": {
             "type": "string",
             "description": "The GitHub source for the comment, such as `issue_comment` or `review_comment`."
@@ -60144,6 +60511,9 @@
           "rate_limited",
           "vault_unavailable",
           "vault_not_provisioned",
+          "vault_setting_up",
+          "vault_setup_failed",
+          "vault_needs_recovery",
           "credential_use_required"
         ]
       },
@@ -60669,7 +61039,10 @@
           "vault_busy",
           "folder_missing",
           "vault_unavailable",
-          "vault_not_provisioned"
+          "vault_not_provisioned",
+          "vault_setting_up",
+          "vault_setup_failed",
+          "vault_needs_recovery"
         ]
       },
       "PasswordFailure": {
@@ -60815,7 +61188,10 @@
           "folder_missing",
           "busy",
           "vault_unavailable",
-          "vault_not_provisioned"
+          "vault_not_provisioned",
+          "vault_setting_up",
+          "vault_setup_failed",
+          "vault_needs_recovery"
         ]
       },
       "PasswordImportFolder": {
@@ -61418,6 +61794,38 @@
             "description": "Committed version used to resolve this identifier."
           }
         }
+      },
+      "PasswordVaultFailureReason": {
+        "type": "string",
+        "description": "Why a team's vault setup failed.",
+        "enum": ["incompatible", "needs_recovery"]
+      },
+      "PasswordVaultReadiness": {
+        "type": "object",
+        "description": "A team's vault readiness, as the API reports it.",
+        "required": ["state"],
+        "properties": {
+          "reason": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PasswordVaultFailureReason",
+                "description": "Why setup failed; present only when `state` is `failed`."
+              }
+            ]
+          },
+          "state": {
+            "$ref": "#/components/schemas/PasswordVaultReadinessState",
+            "description": "Setup progress."
+          }
+        }
+      },
+      "PasswordVaultReadinessState": {
+        "type": "string",
+        "description": "Setup progress of a team's vault.",
+        "enum": ["not_started", "setting_up", "ready", "failed"]
       },
       "PasswordVersion": {
         "type": "object",
@@ -71349,12 +71757,32 @@
             },
             "description": "The latest check runs on the pull request's head commit."
           },
+          "closedAt": {
+            "type": ["string", "null"],
+            "format": "date-time",
+            "description": "When GitHub closed the pull request, including merges."
+          },
+          "closedBy": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/GithubPullRequestUser",
+                "description": "The sender of the closing webhook, when known."
+              }
+            ]
+          },
           "comments": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/GithubPullRequestComment"
             },
             "description": "Comments from the pull request's conversation, reviews, and review threads.\nComment `authorId` intentionally retains the shared numeric GitHub comment contract;\nconvert it to a decimal string before comparing it with `authorGithubUserId`."
+          },
+          "defaultBranch": {
+            "type": ["string", "null"],
+            "description": "The base repository's default branch, when known."
           },
           "deletions": {
             "type": ["integer", "null"],
@@ -71369,6 +71797,11 @@
           "draft": {
             "type": "boolean",
             "description": "Whether the pull request is a draft."
+          },
+          "githubCreatedAt": {
+            "type": ["string", "null"],
+            "format": "date-time",
+            "description": "When GitHub opened the pull request; unknown until the next sync for older rows."
           },
           "githubKey": {
             "type": "string",
@@ -71402,6 +71835,32 @@
             },
             "description": "The pull request's labels."
           },
+          "linkedMacroUsers": {
+            "type": "object",
+            "description": "GitHub user ids linked to Macro users within the record's source, resolved at read time.",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "mergedAt": {
+            "type": ["string", "null"],
+            "format": "date-time",
+            "description": "When GitHub merged the pull request."
+          },
+          "mergedBy": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/GithubPullRequestUser",
+                "description": "The GitHub user who merged the pull request, when known."
+              }
+            ]
+          },
           "number": {
             "type": "integer",
             "format": "int64",
@@ -71422,6 +71881,13 @@
             },
             "description": "Stable numeric GitHub user ids of the users asked to review."
           },
+          "requestedReviewers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GithubPullRequestUser"
+            },
+            "description": "The users asked to review."
+          },
           "reviewDecision": {
             "oneOf": [
               {
@@ -71439,6 +71905,17 @@
               "$ref": "#/components/schemas/GithubPullRequestReview"
             },
             "description": "Each reviewer's latest submitted review."
+          },
+          "stack": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CodeReviewStack",
+                "description": "Complete provider-authorized stack; absent when standalone or unavailable."
+              }
+            ]
           },
           "status": {
             "oneOf": [

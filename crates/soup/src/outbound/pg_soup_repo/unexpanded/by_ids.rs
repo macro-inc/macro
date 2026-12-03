@@ -72,7 +72,7 @@ pub async fn unexpanded_soup_by_ids<'a>(
                 d."updatedAt"::timestamptz as "sort_ts!",
                 CASE
                     WHEN dt.sub_type = 'task'
-                        AND status_category_from_value(ep_status.values)
+                        AND status_category_from_value(ep_status.values, ep_status.property_definition_id)
                             = $5::text
                     THEN true
                     WHEN dt.sub_type = 'task'
