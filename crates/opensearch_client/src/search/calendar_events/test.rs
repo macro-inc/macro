@@ -265,3 +265,51 @@ fn an_organizer_calendar_alone_lists_its_creators_events_without_a_title_match()
     );
     Ok(())
 }
+
+#[test]
+fn organizers_left_out_drop_their_events_and_what_their_creators_made_on_a_calendar()
+-> anyhow::Result<()> {
+    let builder = |terms: Vec<String>| {
+        CalendarEventQueryBuilder::new(terms)
+            .user_id("user123")
+            .excluded_organizer_emails(vec!["Me@Example.com".to_string()])
+            .excluded_organizer_calendars(OrganizerCalendars {
+                calendars: vec![TEAM_CALENDAR.to_uppercase()],
+                creators: vec!["Me@Example.com".to_string()],
+            })
+    };
+    let left_out = serde_json::json!([{"bool": {
+        "minimum_should_match": 1,
+        "should": [
+            {"terms": {"organizer_email": ["me@example.com"]}},
+            {"bool": {"filter": [
+                {"terms": {"organizer_email": [TEAM_CALENDAR]}},
+                {"terms": {"creator_email": ["me@example.com"]}},
+            ]}},
+        ],
+    }}]);
+
+    let json = builder(vec!["standup".to_string()])
+        .build_bool_query()?
+        .build()
+        .to_json();
+    assert_eq!(json["bool"]["must_not"], left_out, "{json}");
+    assert!(
+        !json["bool"]["filter"]
+            .to_string()
+            .contains("me@example.com"),
+        "no organizer is required: {json}"
+    );
+
+    let alone = builder(vec![])
+        .lists_organizers_alone()
+        .build_bool_query()?
+        .build()
+        .to_json();
+    assert!(
+        alone["bool"]["must"].is_null(),
+        "no title clause without words: {alone}"
+    );
+    assert_eq!(alone["bool"]["must_not"], left_out);
+    Ok(())
+}

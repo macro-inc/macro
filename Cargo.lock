@@ -12327,6 +12327,7 @@ dependencies = [
  "document_sub_type",
  "filter_ast",
  "item_filters",
+ "model_owner",
  "predicate-index",
  "system_properties",
  "thiserror 2.0.18",

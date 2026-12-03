@@ -170,6 +170,31 @@ describe('searchOperatorCompletions', () => {
     ).toEqual(['in:#Inbox']);
   });
 
+  it('offers people after a minus person operator, writing the minus back', () => {
+    expect(inserts('-from:')).toEqual(['-from:me', '-from:ana@example.com']);
+    expect(inserts('launch -author:an')).toEqual(['-author:ana@example.com']);
+    expect(inserts('-ASSIGNEE:m')).toEqual([
+      '-assignee:me',
+      '-assignee:ana@example.com',
+    ]);
+    expect(inserts('-from:me')).toEqual([]);
+    expect(
+      inserts('-from:me -from:'),
+      'a person already left out is not offered again'
+    ).toEqual(['-from:ana@example.com']);
+    expect(inserts('-tag:F'), 'a minus before a tag leaves out a word').toEqual(
+      []
+    );
+    expect(inserts('--from:')).toEqual([]);
+    expect(
+      searchOperatorCompletions('-from:', VALUES, {
+        kinds: ['channel'],
+        operators: ['from'],
+      }),
+      'find in a channel leaves out no sender'
+    ).toEqual([]);
+  });
+
   it('offers only the operators a scoped field applies', () => {
     const scoped = (text: string) =>
       searchOperatorCompletions(text, VALUES, {
@@ -354,6 +379,9 @@ describe('searchOperatorCompletions', () => {
     ]);
     expect(rowsFor('launch from:pine mar')).toEqual([
       { insert: 'from:pine@example.com', replaces: 'from:pine mar' },
+    ]);
+    expect(rowsFor('launch -from:pine mar')).toEqual([
+      { insert: '-from:pine@example.com', replaces: '-from:pine mar' },
     ]);
     // A word no one's name goes on with is a word of the search.
     expect(rowsFor('assignee:pine budget')).toEqual([]);
