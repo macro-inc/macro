@@ -24,6 +24,8 @@ type SettingsState = {
   token?: EmailPolicyToken;
   editing: boolean;
   busy: boolean;
+  /** One of this editor's own policy writes is in flight. */
+  writing: boolean;
   conflict: boolean;
   error?: string;
   validation?: EmailRuleValidation;
@@ -68,6 +70,7 @@ export function createEmailPolicySettings(
     draft: '',
     editing: false,
     busy: false,
+    writing: false,
     conflict: false,
     canonicalized: false,
     saved: false,
@@ -76,12 +79,26 @@ export function createEmailPolicySettings(
     historyLoaded: false,
     revisionLoaded: false,
   });
-  const stale = () =>
-    state.conflict ||
-    (state.editing &&
+  // The policy the last save replaced, which the view shows until it reads
+  // the saved one again.
+  let replaced: EmailPolicyToken | undefined;
+
+  // The view reads a write's result before the write's own response returns,
+  // and keeps the policy a save replaced when its refresh fails. Neither is a
+  // change made elsewhere; a write that one did overtake is refused by the
+  // server, through if_policy.
+  const stale = () => {
+    if (state.conflict) return true;
+    const seen = policy()?.token;
+    return (
+      state.editing &&
+      !state.writing &&
       !!state.token &&
-      !!policy()?.token &&
-      !deepEqual(state.token, policy()?.token));
+      !!seen &&
+      !deepEqual(state.token, seen) &&
+      !deepEqual(seen, replaced)
+    );
+  };
   const canSave = () =>
     canAuthor() && !!state.token && !state.busy && !stale() && !state.saved;
 
@@ -101,10 +118,6 @@ export function createEmailPolicySettings(
     }
     setState(target, errors.map((e) => e.message).join('\n'));
   }
-
-  // The policy the last save replaced, which the view shows until it reads
-  // the saved one again.
-  let replaced: EmailPolicyToken | undefined;
 
   function beginEdit() {
     if (!current() || state.busy) return;
@@ -184,6 +197,7 @@ export function createEmailPolicySettings(
       setState('busy', false);
       return false;
     }
+    setState('writing', true);
     const result = await parent.run(() =>
       source.change({
         change: { action: 'replace_rules', rules: validated.value.rules },
@@ -192,7 +206,7 @@ export function createEmailPolicySettings(
       })
     );
     if (!current()) return false;
-    setState('busy', false);
+    setState({ busy: false, writing: false });
     if (result.isErr()) {
       failure(result.error);
       // An uncertain write may have committed. Inspect before another decision,
@@ -231,7 +245,7 @@ export function createEmailPolicySettings(
       return false;
     const token = state.token ?? policy()?.token;
     if (!token) return false;
-    setState({ busy: true, error: undefined });
+    setState({ busy: true, writing: true, error: undefined });
     const command: EmailPolicyCommand = {
       change: { action },
       if_policy: token,
@@ -239,7 +253,7 @@ export function createEmailPolicySettings(
     };
     const result = await source.change(command);
     if (!current()) return false;
-    setState('busy', false);
+    setState({ busy: false, writing: false });
     if (result.isErr()) {
       failure(result.error);
       return false;

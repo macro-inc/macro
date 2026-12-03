@@ -3,6 +3,7 @@ import { err, ok } from 'neverthrow';
 import { createRoot, createSignal } from 'solid-js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type {
+  EmailPolicyOutcome,
   EmailPolicySource,
   EmailPolicyView,
   EmailRuleValidation,
@@ -21,6 +22,15 @@ const INITIAL: EmailPolicyView = {
   rules: RULES,
   revision: 1,
   token: { kind: 'legacy', fingerprint: 'first' },
+};
+const SAVED: EmailPolicyOutcome = {
+  audit_event_id: 'event',
+  effect: '',
+  enabled: true,
+  mode: 'selected',
+  replayed: false,
+  revision: 2,
+  token: { kind: 'legacy', fingerprint: 'second' },
 };
 const cleanups: (() => void)[] = [];
 afterEach(() => {
@@ -41,17 +51,9 @@ function mount(gate = true) {
         broad_rule_indices: [],
       })
     );
-    const change = vi.fn<EmailPolicySource['change']>().mockResolvedValue(
-      ok({
-        audit_event_id: 'event',
-        effect: '',
-        enabled: true,
-        mode: 'selected',
-        replayed: false,
-        revision: 2,
-        token: { kind: 'legacy', fingerprint: 'second' },
-      })
-    );
+    const change = vi
+      .fn<EmailPolicySource['change']>()
+      .mockResolvedValue(ok(SAVED));
     const source: EmailPolicySource = {
       scope,
       createRuleName: () => () => undefined,
@@ -182,6 +184,7 @@ describe('email sharing decisions', () => {
     settings.beginEdit();
     settings.edit('{"schema_version":1,"include":[]}');
     expect(await settings.save()).toBe(true);
+    expect(settings.stale()).toBe(false);
     const saved = settings.state.draft;
     settings.beginEdit();
     expect(settings.state.draft).toBe(saved);
@@ -193,6 +196,64 @@ describe('email sharing decisions', () => {
     settings.beginEdit();
     expect(settings.state.saved).toBe(false);
     expect(settings.stale()).toBe(false);
+  });
+
+  it('does not count its own save as a change made elsewhere', async () => {
+    const { settings, change, setView } = mount();
+    let respond = (_: Awaited<ReturnType<EmailPolicySource['change']>>) => {};
+    change.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          respond = resolve;
+        })
+    );
+    settings.beginEdit();
+    settings.edit('{"schema_version":1,"include":[]}');
+    const saving = settings.save();
+    await vi.waitFor(() => expect(change).toHaveBeenCalled());
+    // The refresh that follows the write reads its result first.
+    setView({ ...INITIAL, token: SAVED.token });
+    expect(settings.stale()).toBe(false);
+    respond(ok(SAVED));
+    expect(await saving).toBe(true);
+    expect(settings.stale()).toBe(false);
+  });
+
+  it('does not count its own opt-in as a change made elsewhere', async () => {
+    const { settings, change, setView } = mount();
+    let respond = (_: Awaited<ReturnType<EmailPolicySource['change']>>) => {};
+    change.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          respond = resolve;
+        })
+    );
+    settings.beginEdit();
+    const opting = settings.changeMode('enable_all');
+    setView({ ...INITIAL, mode: 'all', token: SAVED.token });
+    expect(settings.stale()).toBe(false);
+    respond(ok({ ...SAVED, mode: 'all' }));
+    expect(await opting).toBe(true);
+    expect(settings.stale()).toBe(false);
+  });
+
+  it('still reports a change made elsewhere while its save was in flight', async () => {
+    const { settings, change, setView } = mount();
+    let respond = (_: Awaited<ReturnType<EmailPolicySource['change']>>) => {};
+    change.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          respond = resolve;
+        })
+    );
+    settings.beginEdit();
+    settings.edit('{"schema_version":1,"include":[]}');
+    const saving = settings.save();
+    await vi.waitFor(() => expect(change).toHaveBeenCalled());
+    setView({ ...INITIAL, token: { kind: 'legacy', fingerprint: 'third' } });
+    respond(ok(SAVED));
+    expect(await saving).toBe(true);
+    expect(settings.stale()).toBe(true);
   });
 
   it('keeps invalid JSON and never sends it as a policy change', async () => {
