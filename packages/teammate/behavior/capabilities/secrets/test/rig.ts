@@ -1,4 +1,5 @@
 /** A vault client over the stub, with a clock that moves only when told, and a clipboard in memory. */
+import { passthrough } from '../../../agent/trace.ts';
 import { log as makeLog } from '../../../context/log.ts';
 import { state as makeState } from '../../../context/state.ts';
 import { fixedClock, join, memoryDisk } from '../../../context/test/fakes.ts';
@@ -51,6 +52,14 @@ export const rig = (start = '2026-11-11T12:00:00Z') => {
     jitter: () => 0.5,
   });
   const polling = { on: false };
+  /** The work-log rows the harness was sent. */
+  const logged: unknown[] = [];
+  const log = makeLog({
+    directory: '/agent/state/log/agent',
+    join,
+    disk,
+    clock,
+  });
   const context = {
     secrets: {
       vault: client,
@@ -65,11 +74,23 @@ export const rig = (start = '2026-11-11T12:00:00Z') => {
           polling.on = false;
         },
       },
+      workLog: {
+        relay: async () => ({ url: 'http://relay', token: agentKey }),
+        fetch: async (request: Request) => {
+          logged.push(await request.json());
+          return Response.json({ written: true });
+        },
+        trace: passthrough,
+        timeoutMs: 1_000,
+        log,
+        wakeId: () => wake,
+        id: () => mintWakeId(clock.now(), bytes()),
+      },
     },
     disk,
     join,
     state: makeState({ root: '/agent', join }),
-    log: makeLog({ directory: '/agent/state/log/agent', join, disk, clock }),
+    log,
   };
   return {
     clock,
@@ -82,5 +103,6 @@ export const rig = (start = '2026-11-11T12:00:00Z') => {
     client,
     context,
     polling,
+    logged,
   };
 };

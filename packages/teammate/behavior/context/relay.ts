@@ -158,7 +158,8 @@ const brainCapability = (request: Request): string =>
 /**
  * The harness's brain routes a script may use, exactly: the CAPTCHA
  * solver's runs, its model (Kimi on Fireworks) and its solves, and the
- * teammate's own brain on OpenAI (Responses) and Gemini. The harness
+ * teammate's own brain on OpenAI (Responses) and Gemini, and its wake and
+ * work log routes. The harness
  * accepts a CAPTCHA model call or a solve only under a live run of the
  * agent's. On the relay each is `/brain/<path>`, upstream `<brain>/<path>`,
  * POST only.
@@ -170,6 +171,8 @@ export const brainRoutes = [
   /^captcha\/solve$/,
   /^openai\/v1\/responses$/,
   geminiRoute,
+  /^teammate\/wakes\/[0-9a-f-]{36}\/finish$/,
+  /^teammate\/work-log$/,
 ] as const;
 
 const brainPrefix = 'brain';

@@ -11,7 +11,8 @@ port. Design: `docs/design/agent-mailboxes.md`.
 ## Start here
 
 - `src/domain/service.rs`: creating the mailbox on first use, the agent's reads
-  and sends, and release.
+  and sends, release, and the one walk of each mailbox's provider listing
+  into the index (`walk_next`, for mail the webhook never recorded).
 - `src/domain/ports.rs`: `MailProvider` (one server-side key),
   `AgentMailboxRepository`, `AgentDirectory`, `TeammatesRollout` (the
   agent's creator's `enable-agent-teammates`, `outbound/rollout.rs`; off
@@ -19,10 +20,20 @@ port. Design: `docs/design/agent-mailboxes.md`.
 - `src/inbound/axum_router.rs`: agent routes (`/email/agent-mailbox`) and the
   internal release route (`DELETE /internal/agent-mailboxes/user/{agent}`).
 - `src/wire.rs`: route bodies and error codes.
+- `src/domain/arrivals.rs`: mail arriving: the screen, the outbox and the relay
+  (publish `mail.received`, then wake the computer).
+- `src/inbound/webhook.rs`: the provider's signed webhook
+  (`/email/agent-mailbox/webhooks/deadsimple`).
+- `src/bin/register_deadsimple_webhook.rs`: registers the account-wide webhook
+  (`tooling/scripts/register-deadsimple-webhook.sh`), which always delivers.
+  email_service checks it at every startup in dev and prod
+  (`DeadSimple::ensure_mail_received_webhook`), turning it back on if the
+  provider turned it off.
 
 ## Scope
 
-- Owns: `agent_mailboxes`, `agent_mailbox_sends`, the provider adapter.
+- Owns: `agent_mailboxes`, `agent_mailbox_sends`, `agent_mailbox_messages` (the mailbox index and the wake outbox),
+  the provider adapter.
 - Not here: when an agent is removed → `crates/team_agents` (calls release
   through authentication_service's `outbound/agent_mailboxes.rs`); the fake
   provider → `crates/agent_mailbox_fake_vendor`.
@@ -38,6 +49,13 @@ port. Design: `docs/design/agent-mailboxes.md`.
 - `cargo test -p agent_mailbox --all-features` (`SQLX_OFFLINE` unset, migrated DB).
 
 ## Gotchas
+
+- Every environment shares the provider account, so each one's webhook hears
+  every environment's mail. A mailbox not in this environment's database is
+  answered `204` (never a failure the provider counts) and never read.
+- The webhook body is a hint: read only the ids from it and read the message
+  back. Never let anything from mail into the `mail.received` event or a wake
+  text; the screen in `arrivals::screen` runs before any model.
 
 - The mailbox is always the caller's own row. Never add a route or tool that
   takes a mailbox id; the service checks the mailbox the provider reports for

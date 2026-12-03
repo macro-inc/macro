@@ -217,3 +217,22 @@ export const budgeted = ({
     },
   };
 };
+
+/**
+ * Why no new job may start now: the owner's day has spent its cap. Jobs
+ * already running go on; a wake past the cap is refused (`budgeted`).
+ */
+export const capHold = async ({
+  ledger,
+  caps,
+  clock,
+  timeZone,
+}: {
+  readonly ledger: Pick<Ledger, 'spent'>;
+  readonly caps: Pick<Caps, 'perDayUsd'>;
+  readonly clock: Pick<Clock, 'now'>;
+  readonly timeZone: string;
+}): Promise<string | undefined> =>
+  (await ledger.spent(dayAt(clock.now(), timeZone))) >= caps.perDayUsd
+    ? 'daily cap'
+    : undefined;

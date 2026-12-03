@@ -25,10 +25,11 @@ import {
 import { emptyRuntime, piSessions } from '../../../context/pi.ts';
 import { sessionFiles } from '../../../context/sessions.ts';
 import { startToolHost } from '../../../context/tool-host/index.ts';
+import { wakeHeader } from '../../../context/wake-header.ts';
 import { showImage } from '../../content.ts';
 import type { Guard } from '../../guard.ts';
-import type { Trace } from '../../trace.ts';
-import { wakeHeader } from '../../wake.ts';
+import { passthrough, type Trace } from '../../trace.ts';
+import { spannedWakes } from '../../wake.ts';
 import { agentPi, wakeEntry } from '../index.ts';
 
 const wakeId = '0190e3b0-0000-7000-8000-0000000000c1';
@@ -135,6 +136,7 @@ const rig = async ({
     skills,
   });
   const sentHeaders: Record<string, string | null>[] = [];
+  const finished: string[] = [];
   const agent = agentPi({
     roles: {
       brain: {
@@ -194,11 +196,17 @@ const rig = async ({
       recorded.push(entry);
     },
     wakeId: () => wakeId,
+    billing: {
+      finish: async (id) => {
+        finished.push(id);
+      },
+    },
     trace,
   });
   return {
     agent,
     faux,
+    finished,
     recorded,
     spans,
     sentHeaders,
@@ -632,6 +640,38 @@ test('every model request of a wake names the wake, so the harness bills it to t
     wakeId,
     wakeId,
   ]);
+});
+
+test('every wake tells the harness it finished, once, however it ended', async () => {
+  const { agent, faux, finished } = await rig({ maxTurns: 1 });
+  faux.setResponses([fauxAssistantMessage('done')]);
+  await agent.wake(wake());
+  faux.setResponses([
+    fauxAssistantMessage('', {
+      stopReason: 'error',
+      errorMessage: 'invalid_request_error: bad request',
+    }),
+  ]);
+  expect((await agent.wake(wake())).kind).toBe('failed');
+  expect(finished).toEqual([wakeId, wakeId]);
+});
+
+test('a wake whose brain throws still tells the harness it finished', async () => {
+  const finished: string[] = [];
+  const agent = spannedWakes({
+    trace: passthrough,
+    wakeId: () => wakeId,
+    billing: {
+      finish: async (id) => {
+        finished.push(id);
+      },
+    },
+    run: async () => {
+      throw new Error('the brain broke');
+    },
+  });
+  await expect(agent.wake(wake())).rejects.toThrow('the brain broke');
+  expect(finished).toEqual([wakeId]);
 });
 
 test('a wake stops at its budget', async () => {

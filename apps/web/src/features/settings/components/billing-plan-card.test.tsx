@@ -44,3 +44,33 @@ it.each([true, false, undefined])(
     }
   }
 );
+
+it.each([
+  ['owner', true],
+  ['member', false],
+  [undefined, false],
+] as const)(
+  'tells a free team owner the upgrade covers every member (role=%s)',
+  (teamRole, shown) => {
+    render(() => (
+      <BillingPlanCard
+        plan="business"
+        interval="month"
+        state={{
+          hasPaid: false,
+          tier: 'free',
+          teamRole,
+          aiUsageEnabled: false,
+          pending: false,
+          trialEligible: false,
+        }}
+        onSelectPlan={() => {}}
+      />
+    ));
+    expect(
+      screen.queryByText(
+        'Upgrades your whole team: one seat for each member.'
+      ) !== null
+    ).toBe(shown);
+  }
+);

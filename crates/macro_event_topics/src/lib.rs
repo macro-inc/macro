@@ -106,6 +106,8 @@ topics! {
     MacroUsersTopic => "macro.users",
     /// Vault facts addressed to one account, such as a resolved agent access request.
     MacroPasswordsTopic => "macro.passwords",
+    /// Facts about an agent teammate's own mailbox, addressed to that agent, such as mail received.
+    MacroAgentMailTopic => "macro.agent_mail",
     /// Time logged on tasks: entries logged, edited and deleted, with the task's new total.
     MacroTimeEntriesTopic => "macro.time_entries",
 }

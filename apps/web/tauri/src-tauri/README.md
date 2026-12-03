@@ -167,6 +167,13 @@ ever sees finished files. Then it opens `macro://share?files=…`. The app
   holds just the App Group (`codesign --force --sign - --entitlements …`)
   before testing shares on a simulator.
 
+## App Store rating prompt
+
+The optional `app_review_plugin` asks StoreKit for the App Store rating
+prompt. The web client decides when, after a successful action, and older iOS
+installations without the command never ask; see
+[the bridge guide](../app_review_plugin/AGENTS.md).
+
 ## Desktop pasted files
 
 The Tauri HTTP plugin copies an upload body into the renderer, so a large

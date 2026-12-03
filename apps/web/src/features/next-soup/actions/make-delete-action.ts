@@ -264,7 +264,9 @@ export const makeDeleteAction = (options: MakeDeleteOptions) => {
     let remainingEntities: EntityData[] = nonEmailEntities;
     let hadPartialDeletion = false;
     const nextSurvivingRow = (alsoRemoved: string[] = []) => {
-      if (!hadPartialDeletion) return nextRow;
+      // A Trash names every row it takes out, and the row after the cursor
+      // can be one of them when the cursor is not on the selection's last row.
+      if (!hadPartialDeletion && alsoRemoved.length === 0) return nextRow;
       const removed = new Set([...cleanup.deletedIds, ...alsoRemoved]);
       const survives = (row: SoupRow | undefined): row is SoupRow =>
         isFocusableRow(row) && !removed.has(row.original.id);

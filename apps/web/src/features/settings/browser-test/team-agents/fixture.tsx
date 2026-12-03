@@ -1,9 +1,13 @@
 import '@fontsource-variable/inter';
 import '../../../../index.css';
+import { AGENT_CREATOR_ID } from '@app/features/agent-creator/agent-creator-content';
+import { AgentCreatorView } from '@app/features/agent-creator/agent-creator-view';
 import { analytics } from '@app/lib/analytics/analytics';
 import { AnalyticsContextProvider } from '@app/lib/analytics/analytics-context';
 import { PosthogProvider } from '@app/lib/analytics/posthog';
 import { setGlobalSplitManager } from '@app/signal/splitLayout';
+import type { SplitPanelContextType } from '@components/app/split-layout/context';
+import { SplitPanelContext } from '@components/app/split-layout/context';
 import type {
   SplitContent,
   SplitManager,
@@ -31,6 +35,7 @@ import { SettingsPage } from '../../primitives';
 import { TeamMembers } from '../../TeamMembers';
 import { CrmMemberAccessSection } from '../../views/crm-member-access';
 import {
+  TeamAgentSetupPanel,
   TeamAgentStatusBanner,
   TeamAgentStatusChip,
   useCloneBrainAgent,
@@ -119,15 +124,22 @@ declare global {
       opened: SplitContent[];
       /** A computer setup notification arriving from the realtime feed. */
       notify: (content: ComputerSetupMetadata) => Promise<void>;
-      /** Shows the DM with `userId`: its header chip and composer banner. */
-      openDm: (userId: string) => void;
+      /**
+       * Shows the DM with `userId`: its header chip and composer banner, and
+       * with `empty`, the setup panel an empty DM shows in their place.
+       */
+      openDm: (userId: string, empty?: boolean) => void;
+      /** Back to Settings → Members, as after Billing. */
+      showMembers: () => void;
       /** Switches between Members and CRM settings' Who can use CRM, keeping the cache. */
       showPage: (page: 'members' | 'crm') => void;
     };
   }
 }
 
-const [dmWith, setDmWith] = createSignal<string>();
+type Dm = { userId: string; empty: boolean };
+const [dmWith, setDmWith] = createSignal<Dm>();
+const [creatorOpen, setCreatorOpen] = createSignal(false);
 // `?crm` opens on CRM settings' Who can use CRM, which shares Members' team reads.
 const [shownPage, setShownPage] = createSignal<'members' | 'crm'>(
   new URLSearchParams(window.location.search).has('crm') ? 'crm' : 'members'
@@ -152,19 +164,56 @@ window.teamAgentsFixture = {
       notification_metadata: { tag: 'computer_setup', content },
     });
   },
-  openDm: setDmWith,
+  openDm: (userId, empty = false) => {
+    setCreatorOpen(false);
+    setDmWith({ userId, empty });
+  },
+  showMembers: () => {
+    setCreatorOpen(false);
+    setDmWith(undefined);
+  },
   showPage: setShownPage,
 };
+// Navigation is recorded; the creator and a new agent's DM are shown, as the
+// app shows them in the pane Invite Agent was pressed in.
 setGlobalSplitManager({
   activeSplitId: () => undefined,
   openWithSplit(content: SplitContent) {
     window.teamAgentsFixture.opened.push(content);
+    if (content.type === 'component' && content.id === AGENT_CREATOR_ID) {
+      setDmWith(undefined);
+      setCreatorOpen(true);
+    }
+    if (content.type === 'channel' && content.id.startsWith('dm-'))
+      window.teamAgentsFixture.openDm(content.id.slice('dm-'.length), true);
     return { status: 'unavailable' };
   },
 } as SplitManager);
 
+// The one pane the creator and the DM render in, with a header bar for a
+// mobile view's header.
+const [headerLeft, setHeaderLeft] = createSignal<HTMLDivElement>();
+const [headerRight, setHeaderRight] = createSignal<HTMLDivElement>();
+const [displayName, setDisplayName] = createSignal('');
+const panel = {
+  handle: {
+    id: 'fixture-split',
+    content: () => ({ type: 'component', id: 'settings' }),
+    displayName,
+    setDisplayName,
+    isFirst: () => true,
+    isPopover: () => false,
+  },
+  isPanelActive: () => true,
+  mobileHeaderOwner: createSignal<symbol>(),
+  titleFileMenuTrigger: () => undefined,
+  get layoutRefs() {
+    return { headerLeft: headerLeft(), headerRight: headerRight() };
+  },
+} as unknown as SplitPanelContextType;
+
 /** The parts of a DM that say whether its agent teammate is running. */
-function DirectMessage(props: { userId: string }) {
+function DirectMessage(props: { userId: string; empty: boolean }) {
   return (
     <section
       aria-label="Direct message"
@@ -177,9 +226,13 @@ function DirectMessage(props: { userId: string }) {
         <TeamAgentStatusChip userId={props.userId} />
         <DmMenu userId={props.userId} />
       </header>
-      <div class="h-40" />
+      <Show when={props.empty} fallback={<div class="h-40" />}>
+        <div class="flex min-h-96 flex-col">
+          <TeamAgentSetupPanel userId={props.userId} />
+        </div>
+      </Show>
       <div class="px-4 pb-4">
-        <TeamAgentStatusBanner userId={props.userId} />
+        <TeamAgentStatusBanner userId={props.userId} setupShown={props.empty} />
         <div class="macro-message-width mx-auto rounded-2xl border border-edge-muted px-3 py-2.5 text-sm text-ink-muted">
           Message Ada
         </div>
@@ -198,23 +251,49 @@ if (root)
             <UserContextProvider>
               <EmailLinksContextProvider>
                 <Layer>
-                  <Show
-                    when={dmWith()}
-                    fallback={
-                      <div class="mx-auto max-w-3xl">
-                        <Show
-                          when={shownPage() === 'crm'}
-                          fallback={<TeamMembers team={team} />}
-                        >
-                          <SettingsPage title="CRM">
-                            <CrmMemberAccessSection />
-                          </SettingsPage>
-                        </Show>
-                      </div>
-                    }
-                  >
-                    {(userId) => <DirectMessage userId={userId()} />}
-                  </Show>
+                  <SplitPanelContext.Provider value={panel}>
+                    <div class="flex h-12 items-center justify-between gap-2 px-2 touch:flex not-touch:hidden">
+                      <div
+                        ref={setHeaderLeft}
+                        class="flex min-w-0 items-center gap-2"
+                      />
+                      <div
+                        ref={setHeaderRight}
+                        class="flex items-center gap-2"
+                      />
+                    </div>
+                    <Show
+                      when={!creatorOpen()}
+                      fallback={
+                        <div class="h-[calc(100dvh-3rem)] not-touch:h-dvh">
+                          <AgentCreatorView />
+                        </div>
+                      }
+                    >
+                      <Show
+                        when={dmWith()}
+                        fallback={
+                          <div class="mx-auto max-w-3xl">
+                            <Show
+                              when={shownPage() === 'crm'}
+                              fallback={<TeamMembers team={team} />}
+                            >
+                              <SettingsPage title="CRM">
+                                <CrmMemberAccessSection />
+                              </SettingsPage>
+                            </Show>
+                          </div>
+                        }
+                      >
+                        {(dm) => (
+                          <DirectMessage
+                            userId={dm().userId}
+                            empty={dm().empty}
+                          />
+                        )}
+                      </Show>
+                    </Show>
+                  </SplitPanelContext.Provider>
                   <ImperativeDialogHost />
                   <ToastRegion />
                 </Layer>
