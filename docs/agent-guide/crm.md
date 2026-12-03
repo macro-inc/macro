@@ -1008,7 +1008,8 @@ company keeps its people. Archived records qualify.
 **Remove** sends the preview's revision; if the records changed since, the
 dialog shows the new counts with **What this mailbox added changed since you
 were asked.** and removes nothing until confirmed again. A removal whose answer
-was lost retries with the same request key, so it never removes twice. A member
+was lost retries with the same request key, so it never removes twice, even
+once the removal left the mailbox unlisted. A member
 denied CRM access is not asked.
 
 Owners and admins get **Shared mailboxes** in **Settings > CRM**: every mailbox
@@ -1021,7 +1022,9 @@ stops it and sends its owner a notification that opens **Settings > CRM**.
 Removed records sit in **Trash** in **Settings > CRM** for 30 days (members see
 their own removals, admins every one), then `deleted_item_poller` deletes them.
 **View** lists a removal's companies (with their people counted on them) and
-people without a company; **Restore** brings one back, **Restore all** the rest.
+people without a company, archived ones only to admins, and says how many
+records it doesn't list; **Restore** brings one back, **Restore all** the rest,
+listed or not.
 Anything CRM has again by domain or address is not restored: it leaves the
 Trash with the rest, and the toast counts it. Sharing again leaves the Trash alone. Removal never
 changes the blacklists. The SDK has the same through `crm.sharedMailboxes`

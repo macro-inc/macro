@@ -615,10 +615,14 @@ tools/HTTP/GraphQL surfaces over them.
   53 s. Its shape takes a team and a link, so depopulation can
   call it later. A member removes for their own mailbox, an admin for any;
   an admin's removal stops a still-sharing mailbox first (`stopped_by_admin`
-  in its sharing history and a notice to its owner). Removed rows are deleted
+  in its sharing history and a notice to its owner). A removal that took
+  every person a mailbox found leaves it out of `shared_mailbox`, so `remove`
+  answers a retry for an unlisted mailbox from its request key
+  (`replayed_removal`, for the owner or an admin). Removed rows are deleted
   with a JSON copy in `crm_removed_records`; a restore re-inserts them under
   their own ids and skips any whose domain or address CRM has again; skipped
-  ones leave the Trash with the rest. A restore matches rows against arrays
+  ones leave the Trash with the rest. A removal's detail lists archived
+  records only to admins, as other CRM reads do. A restore matches rows against arrays
   as large as the removal, so its transaction forces custom plans (a generic
   plan searched each array once per row: minutes for 100,000 people). Nothing
   touches `crm_blocked_domains`. `crm_trash::purge_expired_removals` (the
