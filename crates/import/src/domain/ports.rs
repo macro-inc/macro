@@ -911,16 +911,21 @@ impl ImportVisibility {
     }
 }
 
-/// One job's hold on a run's lease: the worker that took it and the run's
-/// adoption count when it did. Every adoption bumps the count, so a job
-/// whose run was adopted again, even by its own process, no longer matches
-/// and is fenced out.
+/// One job's hold on a run's lease: the worker that took it, the run's
+/// adoption count when it did, and the review a write job writes. Every
+/// adoption bumps the count, so a job whose run was adopted again, even by
+/// its own process, no longer matches and is fenced out; a write job whose
+/// review was cancelled and replaced (the count starts again) no longer
+/// matches the new review's run.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct RunLease {
     /// The worker holding the run's lease.
     pub owner: Uuid,
     /// `import_run.adoptions` as this job took the lease.
     pub epoch: i16,
+    /// `import_run.review_id` a write job writes. A planning job has none:
+    /// its run is presented (given a review) while it plans.
+    pub review: Option<Uuid>,
 }
 
 /// What a write holds over one ledger row: the run's lease as the write

@@ -378,6 +378,7 @@ async fn an_adopted_run_after_the_flag_went_off_makes_no_attio_request(pool: PgP
                 crate::domain::ports::RunLease {
                     owner: Uuid::nil(),
                     epoch: 0,
+                    review: None,
                 },
             ),
         )
@@ -637,6 +638,7 @@ async fn an_attio_write_waits_on_its_rollout(pool: PgPool) {
                 crate::domain::ports::RunLease {
                     owner: Uuid::nil(),
                     epoch: 0,
+                    review: None,
                 },
             ),
         )

@@ -44,10 +44,18 @@ async fn a_run_is_held_renewed_and_released_by_its_owner_only(pool: PgPool) {
         .await
         .unwrap()
         .unwrap();
-    assert_eq!(held, RunLease { owner, epoch: 0 });
+    assert_eq!(
+        held,
+        RunLease {
+            owner,
+            epoch: 0,
+            review: None
+        }
+    );
     let others = RunLease {
         owner: other,
         epoch: 0,
+        review: None,
     };
     assert!(
         repo.take_run(&alice, other, LEASE, &job)
@@ -86,6 +94,7 @@ async fn a_run_is_held_renewed_and_released_by_its_owner_only(pool: PgPool) {
             lease: RunLease {
                 owner: other,
                 epoch: 1,
+                review: None,
             },
         }],
         "a released run is adopted at once, with its job"

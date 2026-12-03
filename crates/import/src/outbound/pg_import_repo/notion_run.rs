@@ -97,7 +97,11 @@ impl NotionRunRepo for PgImportRepo {
         )
         .fetch_optional(&self.pool)
         .await?;
-        Ok(epoch.map(|epoch| RunLease { owner, epoch }))
+        Ok(epoch.map(|epoch| RunLease {
+            owner,
+            epoch,
+            review: review_id,
+        }))
     }
 
     #[tracing::instrument(skip(self, user), err)]
@@ -114,12 +118,14 @@ impl NotionRunRepo for PgImportRepo {
                 updated_at = NOW()
             WHERE user_id = $1 AND source = $4 AND status IN ('running', 'importing')
               AND lease_owner = $2 AND adoptions = $5
+              AND ($6::uuid IS NULL OR review_id = $6)
             "#,
             user.as_ref(),
             held.owner,
             seconds(lease),
             self.workspace_source.as_ref(),
             held.epoch,
+            held.review,
         )
         .execute(&self.pool)
         .await?;
@@ -134,11 +140,13 @@ impl NotionRunRepo for PgImportRepo {
             UPDATE import_run
             SET lease_owner = NULL, lease_expires_at = NOW()
             WHERE user_id = $1 AND source = $3 AND lease_owner = $2 AND adoptions = $4
+              AND ($5::uuid IS NULL OR review_id = $5)
             "#,
             user.as_ref(),
             held.owner,
             self.workspace_source.as_ref(),
             held.epoch,
+            held.review,
         )
         .execute(&self.pool)
         .await?;
@@ -221,6 +229,9 @@ impl NotionRunRepo for PgImportRepo {
                 lease: RunLease {
                     owner,
                     epoch: row.adoptions,
+                    // A write is fenced on its review; a plan is presented
+                    // while it runs.
+                    review: row.review_id.filter(|_| status == RunStatus::Importing),
                 },
             });
         }
@@ -252,7 +263,8 @@ impl NotionRunRepo for PgImportRepo {
                 error_kind = CASE WHEN status = 'dismissed' THEN error_kind ELSE $6 END,
                 updated_at = NOW(), lease_owner = NULL, lease_expires_at = NULL
             WHERE user_id = $1 AND source = $5 AND status::text = ANY($4::text[])
-              AND ($7::uuid IS NULL OR (lease_owner = $7 AND adoptions = $8))
+              AND ($7::uuid IS NULL OR (lease_owner = $7 AND adoptions = $8
+                                        AND ($9::uuid IS NULL OR review_id = $9)))
             RETURNING status::text AS "status!", error, review_id, review_session_id
             "#,
             user.as_ref(),
@@ -263,6 +275,7 @@ impl NotionRunRepo for PgImportRepo {
             error_kind.as_ref().map(|kind| kind.as_ref()),
             held.map(|held| held.owner),
             held.map(|held| held.epoch),
+            held.and_then(|held| held.review),
         )
         .fetch_optional(&mut *transaction)
         .await?

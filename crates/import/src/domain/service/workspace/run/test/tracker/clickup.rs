@@ -122,6 +122,7 @@ async fn a_clickup_plan_waits_on_its_rollout(pool: PgPool) {
                 crate::domain::ports::RunLease {
                     owner: Uuid::nil(),
                     epoch: 0,
+                    review: None,
                 },
             ),
         )
@@ -161,6 +162,7 @@ async fn a_rolled_out_clickup_plan_reads_the_workspace(pool: PgPool) {
                 crate::domain::ports::RunLease {
                     owner: Uuid::nil(),
                     epoch: 0,
+                    review: None,
                 },
             ),
         )
@@ -315,6 +317,7 @@ async fn a_clickup_write_waits_on_its_rollout(pool: PgPool) {
                 crate::domain::ports::RunLease {
                     owner: Uuid::nil(),
                     epoch: 0,
+                    review: None,
                 },
             ),
         )

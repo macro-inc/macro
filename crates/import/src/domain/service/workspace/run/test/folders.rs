@@ -74,7 +74,8 @@ async fn write_plan_rows(service: &Service, owner: &MacroUserIdStr<'static>, row
                     CancellationToken::new(),
                     crate::domain::ports::RunLease {
                         owner: Uuid::nil(),
-                        epoch: 0
+                        epoch: 0,
+                        review: None,
                     }
                 )
             )

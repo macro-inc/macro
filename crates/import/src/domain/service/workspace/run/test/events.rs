@@ -124,6 +124,7 @@ async fn a_fresh_review_reopens_a_previously_discarded_explicit_root(pool: PgPoo
                 crate::domain::ports::RunLease {
                     owner: Uuid::nil(),
                     epoch: 0,
+                    review: None,
                 },
             ),
         )

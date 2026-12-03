@@ -67,6 +67,7 @@ async fn a_linear_plan_ignores_a_trashed_teammate_task(pool: PgPool) {
                 crate::domain::ports::RunLease {
                     owner: Uuid::nil(),
                     epoch: 0,
+                    review: None,
                 },
             ),
         )

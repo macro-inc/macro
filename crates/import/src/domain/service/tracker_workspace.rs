@@ -299,13 +299,11 @@ where
                 {
                     tracing::warn!(error = ?error, "tracker object was not imported");
                     failed += 1;
-                    self.repo
-                        .mark_import_failed(
-                            user,
-                            row.id,
-                            &super::notion_workspace::failure_text(&error, self.workspace_source),
-                        )
-                        .await?;
+                    let failure =
+                        super::notion_workspace::failure_text(&error, self.workspace_source);
+                    if !self.fail_row(user, row.id, &failure, control).await? {
+                        return Ok(failed);
+                    }
                 }
                 self.notify(user).await;
             }
@@ -419,7 +417,9 @@ where
             });
             if dependency_missing {
                 failed += 1;
-                self.repo.mark_import_failed(user, row.id, "Its selected project or parent has not finished importing. Plan again to retry its relationship.").await?;
+                if !self.fail_row(user, row.id, "Its selected project or parent has not finished importing. Plan again to retry its relationship.", control).await? {
+                    return Ok(failed);
+                }
                 continue;
             }
             let relations = TrackerTaskRelations {
@@ -459,16 +459,13 @@ where
                 Err(error) => {
                     tracing::warn!(error = ?error, "tracker task was not imported");
                     failed += 1;
-                    self.repo
-                        .mark_import_failed(
-                            user,
-                            row.id,
-                            &super::notion_workspace::failure_text(
-                                &ImportError::Other(error),
-                                self.workspace_source,
-                            ),
-                        )
-                        .await?;
+                    let failure = super::notion_workspace::failure_text(
+                        &ImportError::Other(error),
+                        self.workspace_source,
+                    );
+                    if !self.fail_row(user, row.id, &failure, control).await? {
+                        return Ok(failed);
+                    }
                 }
             }
         }

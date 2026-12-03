@@ -25,8 +25,8 @@ use crate::domain::models::{
     AdoptedRun, ImportSource, ImportStatus, NotionDecision, NotionJob, RunErrorKind, RunStatus,
 };
 use crate::domain::ports::{
-    CanonicalImportRepo, EntityCreator, ImportRepo, NotionPlanRepo, NotionRunRepo, Result,
-    RunLease, SlackWorkspaceSource, WorkspaceWriter, WrittenObjects,
+    CanonicalImportRepo, EntityCreator, HeldWrite, ImportRepo, NotionPlanRepo, NotionRunRepo,
+    Result, RunLease, SlackWorkspaceSource, WorkspaceWriter, WrittenObjects,
 };
 
 #[cfg(test)]
@@ -144,6 +144,29 @@ where
     W: SlackWorkspaceSource,
     N: NotionConnections,
 {
+    /// Send a write's row back to staged with `error`, fenced on the job's
+    /// lease. Returns `false`, and stops the job so it hands over, when the
+    /// lease is gone: the row is its successor's (or a cancel's) to settle.
+    pub(in crate::domain::service) async fn fail_row(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        import_id: Uuid,
+        error: &str,
+        control: &JobControl,
+    ) -> Result<bool> {
+        match self
+            .repo
+            .fail_held(user, import_id, error, control.lease())
+            .await?
+        {
+            HeldWrite::LeaseLost => {
+                control.lose_lease();
+                Ok(false)
+            }
+            HeldWrite::Done(()) | HeldWrite::Skipped => Ok(true),
+        }
+    }
+
     /// Hold the user's run for this process, recording `job` on it.
     pub(in crate::domain::service) async fn take_run(
         &self,

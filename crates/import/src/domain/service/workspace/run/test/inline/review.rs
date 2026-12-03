@@ -366,6 +366,7 @@ async fn audit_reservations_run_four_sources_at_once_with_a_fixed_bound(pool: Pg
         crate::domain::ports::RunLease {
             owner: Uuid::nil(),
             epoch: 0,
+            review: None,
         },
     );
     let (result, ()) = tokio::join!(service.try_write_plan(&owner, &set, &control), async {
@@ -483,6 +484,29 @@ async fn audit_adopted_dependency_cannot_use_another_reviews_inclusion_marker(po
         );
     }
     service.repo.mark_importing(&owner, &ids).await.unwrap();
+    // The write holds its run, so its row failures are fenced on its lease.
+    service
+        .repo
+        .transition_run(
+            &owner,
+            ImportSource::Notion,
+            &[RunStatus::Running],
+            RunStatus::Importing,
+            None,
+        )
+        .await
+        .unwrap();
+    let lease = service
+        .repo
+        .take_run(
+            &owner,
+            Uuid::now_v7(),
+            Duration::from_secs(60),
+            &NotionJob::Write { review_id: review },
+        )
+        .await
+        .unwrap()
+        .unwrap();
     let set = WriteSet {
         review_id: review,
         pending: all.clone(),
@@ -492,13 +516,7 @@ async fn audit_adopted_dependency_cannot_use_another_reviews_inclusion_marker(po
         .try_write_plan(
             &owner,
             &set,
-            &JobControl::new(
-                CancellationToken::new(),
-                crate::domain::ports::RunLease {
-                    owner: Uuid::nil(),
-                    epoch: 0,
-                },
-            ),
+            &JobControl::new(CancellationToken::new(), lease),
         )
         .await
         .unwrap();

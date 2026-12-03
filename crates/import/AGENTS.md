@@ -218,10 +218,15 @@ from this import's other databases into it are not linked.
   whose lease lapsed is adopted (`FOR UPDATE SKIP LOCKED`) by the next report
   read for that user or by the harness's sweeper (`agent_harness_service::cognition`): planning
   restarts, writing continues with the rows still `importing`. After five
-  adoptions the run fails. A job's lease is a `RunLease`: the owner and the
-  run's `adoptions` when the job took it. Every adoption bumps that count, so
-  renewing, releasing and the fenced CRM ledger writes match both, and a job
-  whose run its own process adopted again loses the lease (`LeaseLost`). Stale-run and stale-row reapers skip Notion
+  adoptions the run fails. A job's lease is a `RunLease`: the owner, the
+  run's `adoptions` when the job took it, and for a write job its review
+  (`review_id`; a planning job has none, since its run is presented while it
+  plans). Every adoption bumps that count, and a new plan resets it and
+  replaces the review, so renewing, releasing, the write's settlement and its
+  fenced ledger writes (CRM's, and every writer's row failure through
+  `fail_row`) match all three: a job whose run its own process adopted again,
+  or whose review was cancelled and replaced, loses the lease (`LeaseLost`)
+  and hands over. Stale-run and stale-row reapers skip Notion
   workspace imports for this reason.
 - Resumed documents, row bodies and tasks use UUIDv5 ids from their ledger
   generation. Databases, starter tables, title columns and saved views also

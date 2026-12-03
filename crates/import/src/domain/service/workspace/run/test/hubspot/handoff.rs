@@ -112,6 +112,7 @@ async fn a_write_adopted_mid_write_hands_everything_to_its_adopter(pool: PgPool)
     let earlier = crate::domain::ports::RunLease {
         owner: earlier.owner,
         epoch: earlier.adoptions,
+        review: None,
     };
     assert!(
         !PgImportRepo::new(pool.clone())

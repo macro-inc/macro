@@ -725,9 +725,12 @@ where
                 let progress = write::Progress::new(&self.repo, user, item.import_id, &written);
                 progress.source_stopped(&item.title, reason).await?;
                 progress.flush_warnings().await?;
-                self.repo
-                    .mark_import_failed(user, item.import_id, &reason.to_string())
-                    .await?;
+                if !self
+                    .fail_row(user, item.import_id, &reason.to_string(), control)
+                    .await?
+                {
+                    control.cancel.ensure_running()?;
+                }
             }
         }
         set.pending

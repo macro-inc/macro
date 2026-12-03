@@ -773,3 +773,139 @@ async fn waiting_again_and_finishing_the_holder_never_deadlock(pool: PgPool) {
     assert!(committed.is_ok(), "{committed:?}");
     assert!(waited.is_ok(), "the wait finished: {waited:?}");
 }
+
+/// A review of `owner`'s, in a session of theirs.
+async fn review(pool: &PgPool, owner: &MacroUserIdStr<'static>) -> Uuid {
+    let session = Uuid::now_v7();
+    sqlx::query!(
+        r#"INSERT INTO agent_session (id, owner_id, bot_id, harness, model, workspace, for_warming) VALUES ($1, $2, '00000000-0000-0000-0000-00000000a2a2', 'macro-inmem', 'test-model', '/workspace', false)"#,
+        session,
+        owner.as_ref(),
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+    let review = Uuid::now_v7();
+    sqlx::query!(
+        r#"INSERT INTO agent_session_review (id, agent_session_id, record) VALUES ($1, $2, '{}'::jsonb)"#,
+        review,
+        session,
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+    review
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_write_job_is_fenced_out_of_the_review_that_replaced_its_own(pool: PgPool) {
+    let repo = PgImportRepo::new(pool.clone());
+    let team = Uuid::now_v7();
+    let ana = member(&pool, "replaced-review-ana", team).await;
+    let worker = Uuid::now_v7();
+    // A write of the first review, the run never adopted (epoch 0)...
+    repo.start_run(&ana, ImportSource::Notion, &[])
+        .await
+        .unwrap();
+    repo.transition_run(
+        &ana,
+        ImportSource::Notion,
+        &[RunStatus::Running],
+        RunStatus::Importing,
+        None,
+    )
+    .await
+    .unwrap();
+    let stale = repo
+        .take_run(
+            &ana,
+            worker,
+            Duration::from_secs(90),
+            &NotionJob::Write {
+                review_id: review(&pool, &ana).await,
+            },
+        )
+        .await
+        .unwrap()
+        .unwrap();
+    // ...is cancelled and planned again, and this process takes the new
+    // review's write: same worker, adoptions back to 0.
+    repo.transition_run(
+        &ana,
+        ImportSource::Notion,
+        &[RunStatus::Importing],
+        RunStatus::Dismissed,
+        Some("Cancelled"),
+    )
+    .await
+    .unwrap();
+    assert!(
+        repo.start_run(&ana, ImportSource::Notion, &[RunStatus::Dismissed])
+            .await
+            .unwrap()
+    );
+    repo.transition_run(
+        &ana,
+        ImportSource::Notion,
+        &[RunStatus::Running],
+        RunStatus::Importing,
+        None,
+    )
+    .await
+    .unwrap();
+    let current = repo
+        .take_run(
+            &ana,
+            worker,
+            Duration::from_secs(90),
+            &NotionJob::Write {
+                review_id: review(&pool, &ana).await,
+            },
+        )
+        .await
+        .unwrap()
+        .unwrap();
+    let anas = roadmap_plan(&repo, &ana).await;
+    repo.claim_importing(&ana, &[anas], &[anas], None)
+        .await
+        .unwrap();
+
+    // The first write's job, delayed, can neither keep, give up, fail a
+    // row of, nor settle the write that replaced it.
+    assert_ne!(stale, current);
+    assert!(
+        !repo
+            .renew_lease(&ana, stale, Duration::from_secs(90))
+            .await
+            .unwrap()
+    );
+    assert_eq!(
+        repo.fail_held(&ana, anas, "The import stopped", stale)
+            .await
+            .unwrap(),
+        HeldWrite::LeaseLost
+    );
+    assert_eq!(
+        repo.get(&ana, anas).await.unwrap().unwrap().status,
+        ImportStatus::Importing
+    );
+    let settled = repo
+        .transition_reviewed_run(
+            &ana,
+            &[RunStatus::Importing],
+            RunStatus::Completed,
+            None,
+            None,
+            Some(stale),
+            |_| None,
+        )
+        .await
+        .unwrap();
+    assert_eq!(settled, None);
+    assert!(!repo.release_lease(&ana, stale).await.unwrap());
+    assert!(
+        repo.renew_lease(&ana, current, Duration::from_secs(90))
+            .await
+            .unwrap()
+    );
+}
