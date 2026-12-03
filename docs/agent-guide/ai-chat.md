@@ -509,8 +509,10 @@ the shimmer.
   (**New agent** until named) and "Not added yet". Add replaces the creator
   with the agent's DM in the same pane, and the row then opens that DM until
   the teammate's own row has it; a reload of the draft shows the Agents view
-  without it. On a phone the section heads the Agents list and its rows and
-  `+` open the DM, or the creator, as a page. Teammates' DMs are listed here,
+  without it. The section's count leaves out agents not added yet. On a
+  phone the section heads the Agents list and its rows and `+` open the DM,
+  or the creator, as a page; for a viewer who can invite, that `+` is the
+  list's one create control (no **New agent** bubble beside it). Teammates' DMs are listed here,
   not in Chat. Backend-free regression:
   `bunx playwright test --config src/features/agents-view/browser-test/teammate-agents/playwright.config.ts`.
 

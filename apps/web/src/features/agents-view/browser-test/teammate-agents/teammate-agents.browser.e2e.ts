@@ -85,10 +85,14 @@ test('+ opens an agent being invited as a row above the teammates', async ({
   page,
 }) => {
   const { errors, list } = await open(page);
+  const count = page.locator('[data-teammate-agents] .tabular-nums').first();
+  const teammates = Number(await count.textContent());
   await page.getByRole('button', { name: 'Invite agent' }).click();
 
   const draft = list.locator('[data-agent-draft]');
   await expect(draft).toHaveCount(1);
+  // Not one of the team's agents until it is added.
+  await expect(count).toHaveText(String(teammates));
   await expect(draft).toContainText('New agent');
   await expect(draft).toContainText('Not added yet');
   await expect(
@@ -111,6 +115,7 @@ test('+ opens an agent being invited as a row above the teammates', async ({
 
   // Added, it opens the agent's DM until a teammate's row has that DM.
   await page.evaluate(() => window.agentDraft.add('dm-juno'));
+  await expect(count).toHaveText(String(teammates + 1));
   await draft.getByRole('button', { name: 'Juno' }).click();
   await expect(page.getByTestId('selected')).toHaveText('dm-juno');
   expect(errors).toEqual([]);

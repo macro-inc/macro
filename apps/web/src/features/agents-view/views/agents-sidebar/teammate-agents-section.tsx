@@ -215,6 +215,17 @@ export type TeammateAgentsSectionProps = {
 };
 
 /**
+ * Whether the viewer invites agents from the teammates section's +, so a
+ * second create control beside it would compete with it.
+ */
+export function useInvitesTeammates(): () => boolean {
+  const flag = useFeatureFlag(enableAgentTeammates);
+  const isAdmin = useIsTeamAdmin();
+  const canInvite = useCanInviteAgents(() => isAdmin());
+  return () => !flag().loading && flag().enabled && canInvite();
+}
+
+/**
  * The team's agent teammates at the top of the Agents sidebar, as people:
  * face with a status badge, name, and what they are doing or last said. A row
  * opens the teammate's DM; + opens the agent creator.
@@ -336,7 +347,9 @@ export function TeammateAgentsSection(props: TeammateAgentsSectionProps) {
             <Show when={!loading() && !failed()}>
               <span class="text-ink-extra-muted tabular-nums">
                 {new Intl.NumberFormat(formatLocale()).format(
-                  matching().length + drafts().length
+                  matching().length +
+                    // An agent not added yet isn't one of the team's.
+                    drafts().filter((draft) => draft.channelId).length
                 )}
               </span>
             </Show>

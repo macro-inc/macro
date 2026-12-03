@@ -258,7 +258,13 @@ the `x-macro-runtime-accepts` dial header (`RuntimeAccepts`, read by
 gets the `RuntimeAccepts` too: a Macro computer's macrod that doesn't list
 `apply-agent` can't take `ToRuntimeMessage::ApplyAgent`, so an agent
 teammate's computer fails its start at once (hosted_runtimes
-`Failure::AgentUnsupported`).
+`Failure::AgentUnsupported`). An `ApplyAgent` keeps
+`MACRO_BROWSER_NETWORK_KEY` (the computer's browser network key) only for a
+runtime that listed `browser-network-key`, which macrod does only on an image
+that installs it apart from the agent's environment
+(`/etc/macro-box/keeps-browser-network-key`); any other gets the
+environment without it (`RuntimeRegistry::apply_agent`), so an older image
+never hands it to its agent, and its browser browses directly.
 
 Only directly authenticated users with edit access may answer ACP permissions or
 elicitations (`agent_session::ControlEvent::authorized`). Agent runs may deny or

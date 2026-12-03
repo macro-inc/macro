@@ -155,20 +155,27 @@ where
 
     /// Hand `harness`'s live runtime an agent teammate's environment, with
     /// the setup trace its start joins. Returns whether this process holds a
-    /// connection for it.
+    /// connection for it. A runtime whose image doesn't keep the browser
+    /// network's key from the agent gets the environment without it
+    /// ([`ACCEPTS_BROWSER_NETWORK_KEY`]).
+    ///
+    /// [`ACCEPTS_BROWSER_NETWORK_KEY`]: agent_runtime_protocol_core::schema::v0::ACCEPTS_BROWSER_NETWORK_KEY
     pub async fn apply_agent(
         &self,
         harness: HarnessId,
-        environment: agent_runtime_protocol_core::schema::v0::AgentEnvironment,
+        mut environment: agent_runtime_protocol_core::schema::v0::AgentEnvironment,
         traceparent: Option<String>,
     ) -> bool {
-        let Some(connection) = self
+        let Some((connection, accepts)) = self
             .connections
             .get(&harness)
-            .map(|entry| Arc::clone(&entry.connection))
+            .map(|entry| (Arc::clone(&entry.connection), entry.accepts))
         else {
             return false;
         };
+        if !accepts.browser_network_key {
+            withhold_browser_network_key(&mut environment);
+        }
         match connection.apply_agent(environment, traceparent).await {
             Ok(()) => {
                 tracing::info!(%harness, "handed this harness's runtime its agent");
@@ -179,6 +186,20 @@ where
                 false
             }
         }
+    }
+}
+
+/// Take the browser network's key out of an agent's environment, wiping it,
+/// for a runtime whose image would hand it to the agent: that computer's
+/// browser then browses directly.
+pub fn withhold_browser_network_key(
+    environment: &mut agent_runtime_protocol_core::schema::v0::AgentEnvironment,
+) {
+    use agent_runtime_protocol_core::schema::v0::BROWSER_NETWORK_KEY_VARIABLE;
+    if environment.withhold(BROWSER_NETWORK_KEY_VARIABLE) {
+        tracing::info!(
+            "this runtime's image can't keep the browser network's key from its agent; sent without it"
+        );
     }
 }
 

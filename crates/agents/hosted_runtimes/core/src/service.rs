@@ -194,10 +194,14 @@ where
         let awaiting_agent = record
             .healthy()
             .is_some_and(|computer| computer.state.awaiting_agent);
+        let hibernated = record
+            .healthy()
+            .is_some_and(|computer| computer.hibernated_at.is_some());
         Ok(crate::models::RosterStatus {
             status: self.status_of(&record).await?,
             attachment,
             awaiting_agent,
+            hibernated,
         })
     }
 
@@ -290,9 +294,22 @@ where
     /// The team's computers and purchases being confirmed, oldest first. Not
     /// gated on an attached fleet: every team member's Settings lists them,
     /// and a team without any must see an empty list rather than an outage.
+    /// A released computer (and so a removed teammate's) is gone for the
+    /// team: its row stays, unlisted.
     #[tracing::instrument(skip(self), err)]
     pub async fn list(&self, team_id: Uuid) -> Result<Vec<ComputerStatus>, ComputerError> {
-        let computers = self.repo.list_for_team(team_id).await.map_err(internal)?;
+        let computers: Vec<ComputerRecord> = self
+            .repo
+            .list_for_team(team_id)
+            .await
+            .map_err(internal)?
+            .into_iter()
+            .filter(|record| {
+                record
+                    .healthy()
+                    .is_none_or(|computer| computer.state.is_live())
+            })
+            .collect();
         let reservations = self
             .repo
             .team_reservations(team_id)

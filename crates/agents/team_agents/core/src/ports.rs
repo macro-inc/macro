@@ -11,6 +11,7 @@ use macro_user_id::user_id::MacroUserIdStr;
 use uuid::Uuid;
 
 use super::admission::AgentAccountFacts;
+use super::browser_network::{BrowserCountry, ProxyCountry};
 use super::models::{
     AgentApiKey, AgentReady, AgentRepo, ComputerDetails, ComputerId, ComputerPurchase,
     ComputerState, CreateTeamAgent, CreatedAccount, NewAgentAccount, PersonaSeed, TeamAgent,
@@ -79,6 +80,23 @@ pub trait TeamAgentRepository: Send + Sync + 'static {
     fn mark_online(
         &self,
         user_id: &MacroUserIdStr<'_>,
+    ) -> impl Future<Output = Result<(), Self::Err>> + Send;
+
+    /// Store the country the agent's browser exits in.
+    fn set_browser_country(
+        &self,
+        user_id: &MacroUserIdStr<'_>,
+        country: ProxyCountry,
+    ) -> impl Future<Output = Result<(), Self::Err>> + Send;
+
+    /// Store the hash of the computer's browser network key
+    /// ([`BrowserNetworkKey`](crate::browser_network::key::BrowserNetworkKey)),
+    /// replacing the last one, or clear it (`None`): the old key stops
+    /// working either way.
+    fn set_browser_network_key(
+        &self,
+        user_id: &MacroUserIdStr<'_>,
+        key_hash: Option<crate::browser_network::key::BrowserNetworkKeyHash>,
     ) -> impl Future<Output = Result<(), Self::Err>> + Send;
 }
 
@@ -397,6 +415,23 @@ pub trait TeamAgentService: Send + Sync + 'static {
         &self,
         receipt: EntityAccessReceipt<MemberTeamRole>,
     ) -> impl Future<Output = Result<(), TeamAgentError>> + Send;
+
+    /// The country the browser of an agent on the receipt's team exits in.
+    fn browser_country(
+        &self,
+        receipt: EntityAccessReceipt<AdminTeamRole>,
+        agent: &MacroUserIdStr<'_>,
+    ) -> impl Future<Output = Result<BrowserCountry, TeamAgentError>> + Send;
+
+    /// Change the country the browser of an agent on the receipt's team
+    /// exits in; its computer reads it again when its agent environment
+    /// changes, it boots, or its browser is restarted on purpose.
+    fn set_browser_country(
+        &self,
+        receipt: EntityAccessReceipt<AdminTeamRole>,
+        agent: &MacroUserIdStr<'_>,
+        country: BrowserCountry,
+    ) -> impl Future<Output = Result<BrowserCountry, TeamAgentError>> + Send;
 
     /// The agent part of a computer's enrollment: fresh credentials and its
     /// environment, or `None` when the computer runs no agent.

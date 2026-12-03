@@ -31,7 +31,6 @@ rate_limit = []
 return_passwordless_code = []
 
 [dependencies]
-telemetry_intake_url = { workspace = true }
 passwords = { workspace = true }
 agent_correlation = { workspace = true, features = ["http", "postgres"] }
 crm = { workspace = true, features = ["lookup"] }
@@ -216,15 +215,9 @@ email_service_url = { workspace = true }
 scheduled_action_service_url = { workspace = true }
 static_file_public_url = { workspace = true }
 static_file_service_url = { workspace = true }
-api_gateway_url = { workspace = true }
-agent_harness_egress_url = { workspace = true }
 document_cognition_service_url = { workspace = true }
-service_url = { workspace = true }
 agent_git_service_url = { workspace = true }
-auth_service_url = { workspace = true }
 google_oauth_authorization_url = { workspace = true }
-mcp_service_url = { workspace = true }
-connection_gateway_websocket_url = { workspace = true }
 team_id = { workspace = true }
 
 [dev-dependencies]

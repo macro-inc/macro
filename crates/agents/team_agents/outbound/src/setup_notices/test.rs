@@ -15,6 +15,7 @@ use team_agents_core::models::{
 };
 
 use super::*;
+use team_agents_core::browser_network::ProxyCountry;
 
 fn ready() -> SetupNotice {
     SetupNotice {
@@ -129,6 +130,21 @@ impl TeamAgentRepository for Agents {
     async fn mark_online(&self, _: &MacroUserIdStr<'_>) -> Result<(), Unused> {
         Err(Unused)
     }
+
+    async fn set_browser_country(
+        &self,
+        _: &MacroUserIdStr<'_>,
+        _: ProxyCountry,
+    ) -> Result<(), Unused> {
+        Err(Unused)
+    }
+    async fn set_browser_network_key(
+        &self,
+        _: &MacroUserIdStr<'_>,
+        _: Option<team_agents_core::browser_network::key::BrowserNetworkKeyHash>,
+    ) -> Result<(), Unused> {
+        Err(Unused)
+    }
 }
 
 fn ada(created_by: Option<&str>) -> TeamAgentRecord {
@@ -145,6 +161,7 @@ fn ada(created_by: Option<&str>) -> TeamAgentRecord {
         },
         created_at: chrono::DateTime::UNIX_EPOCH,
         first_online_at: None,
+        browser_country: ProxyCountry::US,
         activity: None,
     }
 }

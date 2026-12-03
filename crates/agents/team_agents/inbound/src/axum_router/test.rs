@@ -101,6 +101,21 @@ impl TeamAgentService for Reached {
     ) -> Result<(), TeamAgentError> {
         self.reached()
     }
+    async fn browser_country(
+        &self,
+        _: EntityAccessReceipt<AdminTeamRole>,
+        _: &MacroUserIdStr<'_>,
+    ) -> Result<BrowserCountry, TeamAgentError> {
+        self.reached()
+    }
+    async fn set_browser_country(
+        &self,
+        _: EntityAccessReceipt<AdminTeamRole>,
+        _: &MacroUserIdStr<'_>,
+        _: BrowserCountry,
+    ) -> Result<BrowserCountry, TeamAgentError> {
+        self.reached()
+    }
     async fn issue_enrollment(
         &self,
         _: ComputerId,

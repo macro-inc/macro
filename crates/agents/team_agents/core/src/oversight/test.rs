@@ -8,6 +8,7 @@ use rootcause::Report;
 use uuid::Uuid;
 
 use super::*;
+use crate::browser_network::ProxyCountry;
 use crate::models::{CreatedAccount, NewAgentAccount, PersonaSeed};
 use crate::service::AGENT_TEAMMATES_FLAG;
 
@@ -60,6 +61,7 @@ impl TeamAgentRepository for OneAgent {
             created_at: Utc.with_ymd_and_hms(2026, 11, 1, 0, 0, 0).unwrap(),
             first_online_at: None,
             activity: None,
+            browser_country: ProxyCountry::default(),
         }))
     }
     async fn list_for_team(&self, _: Uuid) -> Result<Vec<TeamAgentRecord>, Self::Err> {
@@ -74,6 +76,20 @@ impl TeamAgentRepository for OneAgent {
         unreachable!("oversight never edits")
     }
     async fn mark_online(&self, _: &MacroUserIdStr<'_>) -> Result<(), Self::Err> {
+        unreachable!("oversight never writes")
+    }
+    async fn set_browser_country(
+        &self,
+        _: &MacroUserIdStr<'_>,
+        _: ProxyCountry,
+    ) -> Result<(), Self::Err> {
+        unreachable!("oversight never writes")
+    }
+    async fn set_browser_network_key(
+        &self,
+        _: &MacroUserIdStr<'_>,
+        _: Option<crate::browser_network::key::BrowserNetworkKeyHash>,
+    ) -> Result<(), Self::Err> {
         unreachable!("oversight never writes")
     }
 }

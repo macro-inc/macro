@@ -339,6 +339,7 @@ async fn a_close_waits_for_its_own_connected_write() {
         accepts: RuntimeAccepts {
             agents_changed: true,
             apply_agent: false,
+            browser_network_key: false,
         },
     };
     registry
@@ -400,6 +401,7 @@ async fn a_dial_that_binds_an_agent_tells_its_runtime_its_agents_changed() {
         accepts: RuntimeAccepts {
             agents_changed: true,
             apply_agent: false,
+            browser_network_key: false,
         },
     };
 
@@ -457,6 +459,7 @@ async fn a_dial_that_binds_nothing_sends_its_runtime_nothing() {
         accepts: RuntimeAccepts {
             agents_changed: true,
             apply_agent: false,
+            browser_network_key: false,
         },
     };
 
@@ -870,4 +873,60 @@ async fn a_renewal_restores_a_held_connections_missing_row() {
 
     assert_eq!(presence.rows(), [held.id]);
     assert_eq!(presence.events(), [PresenceEvent::Connected(held.id)]);
+}
+
+/// Only a runtime whose image keeps the browser network's key from its
+/// agent is sent it; any other gets the rest of the environment.
+#[tokio::test]
+async fn only_an_image_that_keeps_the_browser_network_key_is_sent_it() {
+    use agent_runtime_protocol_core::schema::v0::AgentEnvironment;
+
+    let environment = || {
+        AgentEnvironment(
+            [
+                ("MACRO_API_KEY".to_owned(), "mak_agent".to_owned()),
+                (
+                    "MACRO_BROWSER_NETWORK_KEY".to_owned(),
+                    "mbn_computer".to_owned(),
+                ),
+            ]
+            .into_iter()
+            .collect(),
+        )
+    };
+    for (keeps_it, sent) in [
+        (false, vec!["MACRO_API_KEY"]),
+        (true, vec!["MACRO_API_KEY", "MACRO_BROWSER_NETWORK_KEY"]),
+    ] {
+        let presence = Arc::new(RecordingPresence::default());
+        let registry = registry_with_presence(&presence);
+        let runtime = ContainerMock::default();
+        registry.connections.insert(
+            HarnessId::TEST_A,
+            ListedConnection {
+                id: RuntimeConnectionId::generate(),
+                connection: RuntimeConnection::connect(runtime.clone()),
+                accepts: RuntimeAccepts {
+                    agents_changed: true,
+                    apply_agent: true,
+                    browser_network_key: keeps_it,
+                },
+            },
+        );
+
+        assert!(
+            registry
+                .apply_agent(HarnessId::TEST_A, environment(), None)
+                .await
+        );
+
+        let messages = runtime.sent();
+        let [ToRuntimeMessage::ApplyAgent { environment, .. }] = messages.as_slice() else {
+            panic!("expected one ApplyAgent, got {messages:?}");
+        };
+        assert_eq!(
+            environment.0.keys().map(String::as_str).collect::<Vec<_>>(),
+            sent
+        );
+    }
 }

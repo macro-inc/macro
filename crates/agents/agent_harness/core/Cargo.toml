@@ -56,6 +56,7 @@ url = { workspace = true }
 utoipa = { workspace = true }
 
 [dev-dependencies]
+bots_core = { workspace = true, features = ["test-utils"] }
 entity_access_core = { workspace = true }
 feature_flags = { workspace = true }
 agent_session_core = { workspace = true, features = ["test-utils"] }

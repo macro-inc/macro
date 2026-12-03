@@ -63,3 +63,4 @@ opentelemetry_sdk = { workspace = true, features = ["testing", "trace"] }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "time", "test-util"] }
 tracing-subscriber = { workspace = true }
 trigger_context = { workspace = true }
+uuid = { workspace = true }

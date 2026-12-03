@@ -53,6 +53,9 @@ impl FleetError for FakeFleetError {
     }
 }
 
+/// A computer's system disk: image, previous image, running.
+type SystemDisk = (String, Option<String>, bool);
+
 /// Records fleet calls; `create` fails `failures` times first.
 #[derive(Default)]
 struct FakeFleet {
@@ -91,7 +94,7 @@ struct FakeFleet {
     /// leaving it stopped on its old disk.
     put_back_images: Mutex<Vec<String>>,
     /// Each computer's system disk: image, previous image, running.
-    system_disks: Mutex<HashMap<ComputerId, (String, Option<String>, bool)>>,
+    system_disks: Mutex<HashMap<ComputerId, SystemDisk>>,
     /// What a runtime update reports as it runs, first to last.
     runtime_progress: Vec<crate::runtime_update::RuntimeUpdateProgress>,
     /// When set, a runtime update waits for it after its progress.

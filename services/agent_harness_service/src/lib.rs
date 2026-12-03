@@ -18,6 +18,9 @@ extern crate self as agent_harness_service;
 pub mod cognition;
 pub mod product_analytics;
 
+/// The `agent_browser_proxies` operator command.
+pub use browser_proxies::cli::{ProxyCli, run_proxy_cli};
+
 mod agent_git;
 mod agent_runtime_directory;
 mod anthropic_gateway;
@@ -27,6 +30,7 @@ mod bots_directory;
 pub mod brain_bench;
 mod brain_gateways;
 mod brain_status;
+mod browser_proxies;
 mod captcha_gateway;
 mod code_mode;
 mod coding_agent;
@@ -1734,6 +1738,19 @@ pub async fn run() -> anyhow::Result<()> {
         &computer_tasks,
         service_shutdown.clone(),
     );
+    // The residential proxy pool agent teammates' browsers lease from, and
+    // its round on every replica, drained at shutdown.
+    let browser_proxies = Arc::new(browser_proxies::service(
+        &pool,
+        aws_sdk_kms::Client::new(&aws_config),
+        &config,
+    )?);
+    let browser_proxy_tasks = tokio_util::task::TaskTracker::new();
+    browser_proxies::spawn_rounds(
+        Arc::clone(&browser_proxies),
+        &browser_proxy_tasks,
+        service_shutdown.clone(),
+    );
     let teammate_routes = teammates::router(teammates::TeammateRoutes {
         wakes: Arc::clone(&teammate_wakes),
         work_log: Arc::clone(&teammate_work_log),
@@ -2317,6 +2334,11 @@ pub async fn run() -> anyhow::Result<()> {
         access: entity_access.clone(),
         authorization: MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
     });
+    let browser_network = browser_proxies::router(
+        browser_proxies,
+        entity_access.clone(),
+        MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
+    );
     let gateway_state = RuntimeGatewayState::new(
         Arc::clone(&runtimes),
         MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
@@ -2590,6 +2612,7 @@ pub async fn run() -> anyhow::Result<()> {
             })
             .with_capabilities(capabilities)
             .with_voices(voices)
+            .with_browser_network(browser_network)
             .with_mode_choice(mode_choice)
             .with_pull_requests(pull_requests)
             .with_session_tasks(session_task_links)
@@ -3132,6 +3155,14 @@ pub async fn run() -> anyhow::Result<()> {
         .is_err()
     {
         tracing::warn!("CAPTCHA solves or brain answers were still running at shutdown");
+    }
+    // Lets a round in progress commit its lease changes.
+    browser_proxy_tasks.close();
+    if tokio::time::timeout(browser_proxies::DRAIN_TIMEOUT, browser_proxy_tasks.wait())
+        .await
+        .is_err()
+    {
+        tracing::warn!("timed out waiting for the agent browser proxy round to finish");
     }
     scheduling_runtime.stop();
     cognition_runtime.stop();

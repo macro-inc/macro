@@ -335,6 +335,40 @@ async fn release_now_needs_the_name_and_destroys_once() {
 }
 
 #[tokio::test]
+async fn a_released_computer_is_no_longer_listed_for_its_team() {
+    let running = ComputerId::new_from_uuid(Uuid::from_u128(1));
+    let released = ComputerId::new_from_uuid(Uuid::from_u128(2));
+    let repo = FakeRepo::default();
+    repo.computers
+        .lock()
+        .unwrap()
+        .insert(running, computer(running, Phase::Running));
+    repo.computers
+        .lock()
+        .unwrap()
+        .insert(released, computer(released, Phase::Running));
+    let service = service_with(repo, FakePlan::default());
+    service
+        .release_now(TEAM, released, "Build box")
+        .await
+        .unwrap();
+
+    let listed: Vec<ComputerId> = service
+        .list(TEAM)
+        .await
+        .unwrap()
+        .iter()
+        .map(|status| status.id)
+        .collect();
+    assert_eq!(listed, vec![running]);
+    // The row stays: it still answers for itself.
+    assert_eq!(
+        service.status(TEAM, released).await.unwrap().status,
+        ComputerStatusKind::Released
+    );
+}
+
+#[tokio::test]
 async fn deleting_a_team_releases_its_computers_and_drops_its_reservations() {
     let computer_id = ComputerId::new_from_uuid(Uuid::from_u128(1));
     let repo = FakeRepo {

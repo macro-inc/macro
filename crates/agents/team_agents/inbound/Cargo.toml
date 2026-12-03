@@ -15,6 +15,7 @@ inbound = [
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
 axum = { workspace = true }
+chrono = { workspace = true }
 entity_access = { workspace = true, features = ["ports", "axum", "inbound"] }
 hosted_runtimes = { workspace = true, features = ["ports", "schema"] }
 macro_authorization = { workspace = true, features = ["axum"] }

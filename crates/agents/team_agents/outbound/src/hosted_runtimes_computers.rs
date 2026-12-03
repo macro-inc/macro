@@ -84,11 +84,14 @@ fn computer_state(
     kind: models::ComputerStatusKind,
     availability: FleetAttachment,
     awaiting_agent: bool,
+    hibernated: bool,
 ) -> ComputerState {
     use models::ComputerStatusKind as Kind;
     let state = match kind {
         Kind::Purchasing => ComputerState::Purchasing,
         Kind::SettingUp => ComputerState::SettingUp,
+        // Hibernated by overcommit relief: asleep, though it reads ready.
+        Kind::Ready | Kind::Unhealthy if hibernated => ComputerState::Paused,
         Kind::Ready if awaiting_agent => ComputerState::AwaitingAgent,
         Kind::Ready => ComputerState::Ready,
         Kind::Unhealthy => ComputerState::Unhealthy,
@@ -178,6 +181,7 @@ where
                 roster.status.status,
                 roster.attachment,
                 roster.awaiting_agent,
+                roster.hibernated,
             )),
             Err(error) => roster_error(error),
         }
