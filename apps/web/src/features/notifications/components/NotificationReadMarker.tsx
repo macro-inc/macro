@@ -1,6 +1,6 @@
 import { useReadsHeldByAgentArrival } from '@app/features/agent-navigation/context/agent-arrivals';
 import { markEmailReadOnOpen } from '@app/preferences/email-read-on-open';
-import type { Entity } from '@core/types';
+import type { Entity, EntityType } from '@core/types';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { useMarkThreadAsSeenMutation } from '@queries/email/thread';
 import { debounce } from '@solid-primitives/scheduled';
@@ -37,7 +37,9 @@ function DebouncedMarker(props: DebouncedMarkerProps) {
 type NotificationReadMarkerProps = {
   notificationSource: NotificationSource;
   debounceTime?: number;
-  entity: Entity;
+  /** An email thread is marked by `EmailReadMarker`, which knows whether it
+   *  reads as unread. */
+  entity: Entity & { type: Exclude<EntityType, 'email'> };
 };
 
 /**
@@ -56,18 +58,6 @@ export function NotificationReadMarker(props: NotificationReadMarkerProps) {
 }
 
 function ReadMarkerOnMount(props: NotificationReadMarkerProps) {
-  if (props.entity.type === 'email') {
-    return (
-      <EmailReadMarker
-        notificationSource={props.notificationSource}
-        debounceTime={props.debounceTime ?? 0}
-        threadId={props.entity.id}
-        // No thread read state here: the mark leaves its messages' flags.
-        unread={() => false}
-      />
-    );
-  }
-
   return (
     <DebouncedMarker
       debounceTime={props.debounceTime ?? 0}
