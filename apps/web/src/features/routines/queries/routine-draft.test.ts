@@ -17,10 +17,12 @@ import {
   draftToCreateBody,
   draftToUpdateBody,
   isUnchangedUpdate,
+  MissingMentionError,
   onceFromCron,
   routineTargetKind,
   scheduleToDuplicateBody,
 } from './routine-draft';
+import { templateItems } from './templates';
 
 vi.mock('@core/component/AI/constant', () => ({
   DEFAULT_MODEL: 'claude-sonnet-4-6',
@@ -770,6 +772,11 @@ describe('descriptions', () => {
 });
 
 describe('routines opened from a template', () => {
+  const PLACEHOLDER =
+    '<m-document-mention>{"documentId":"missing-1","documentName":"channel","blockName":"missing"}</m-document-mention>';
+  const OWN_CHANNEL =
+    '<m-document-mention>{"documentId":"channel-mine","documentName":"growth","blockName":"channel"}</m-document-mention>';
+  const PROJECT = '00000001-0000-0000-0000-000000000014';
   const OPENED: TemplateDraft = {
     template: {
       id: 'template-1',
@@ -786,8 +793,20 @@ describe('routines opened from a template', () => {
       enabled: true,
       run_visibility: 'unlisted',
       trigger: {
-        type: 'events',
-        filters: [{ events: ['channel.mentioned'], ids: [] }],
+        type: 'multiple',
+        triggers: [
+          {
+            type: 'events',
+            filters: [
+              { events: ['channel.mentioned'], ids: [] },
+              {
+                events: ['task.property_changed'],
+                property: { definitionId: PROJECT, values: [] },
+              },
+            ],
+          },
+          { type: 'once', at: '2026-11-01T09:00:00Z' },
+        ],
       },
       task: {
         steps: [
@@ -804,13 +823,12 @@ describe('routines opened from a template', () => {
                 entity_types: ['channel'],
                 value: null,
               },
-              {
-                type: 'text',
-                name: 'label',
-                label: 'Label',
-                value: 'Invoices',
-              },
             ],
+          },
+          {
+            type: 'agent',
+            model: 'model',
+            instructions: `Post it in ${PLACEHOLDER}.`,
           },
         ],
       },
@@ -823,54 +841,221 @@ describe('routines opened from a template', () => {
         state: 'needs_pick',
       },
       {
+        at: { part: 'mention', step: 1, id: 'missing-1' },
+        kind: 'channel',
+        label: 'channel',
+        state: 'needs_pick',
+      },
+      {
         at: { part: 'trigger_scope', filter: 0 },
         kind: 'channel',
         label: 'Channels it watches',
+        state: 'needs_pick',
+      },
+      {
+        at: { part: 'trigger_property', filter: 1 },
+        kind: 'property',
+        label: 'Task property',
+        state: 'needs_pick',
+      },
+      {
+        at: { part: 'once', trigger: 1 },
+        kind: 'time',
+        label: 'When it runs',
         state: 'needs_pick',
       },
     ],
   };
   const NOW = new Date('2026-12-03T00:00:00Z');
 
-  it('carries the template, so creating it activates the template', () => {
+  function opened(): ScheduleDraft {
     const draft = draftFromTemplateDraft(OPENED);
-    expect(draft?.template).toEqual({
+    if (!draft) throw new Error('The template has no draft');
+    return draft;
+  }
+
+  /** Each missing value of the fixture, filled in by the viewer. */
+  const FILLS: Record<string, (draft: ScheduleDraft) => ScheduleDraft> = {
+    knob: (draft) =>
+      withNewDraftSteps(
+        draft,
+        draftSteps(draft).map((step) =>
+          step.kind === 'code'
+            ? {
+                ...step,
+                knobs: withKnobValue(step.knobs, 'channel', {
+                  type: 'channel',
+                  id: 'channel-mine',
+                }),
+              }
+            : step
+        )
+      ),
+    mention: (draft) =>
+      withNewDraftSteps(
+        draft,
+        draftSteps(draft).map((step) =>
+          step.kind === 'agent'
+            ? {
+                ...step,
+                instructions: step.instructions.replace(
+                  PLACEHOLDER,
+                  OWN_CHANNEL
+                ),
+              }
+            : step
+        )
+      ),
+    trigger_scope: (draft) => ({
+      ...draft,
+      triggers: draft.triggers?.map((trigger) =>
+        trigger.kind === 'event' && !trigger.property
+          ? { ...trigger, ids: ['0192f0c4-7d1e-7a40-9c1e-2b9a6f3d1a02'] }
+          : trigger
+      ),
+    }),
+    trigger_property: (draft) => ({
+      ...draft,
+      triggers: draft.triggers?.map((trigger) =>
+        trigger.kind === 'event' && trigger.property
+          ? {
+              ...trigger,
+              property: {
+                ...trigger.property,
+                values: ['0192f0c4-7d1e-7a40-9c1e-2b9a6f3d1a04'],
+              },
+            }
+          : trigger
+      ),
+    }),
+    once: (draft) => ({
+      ...draft,
+      triggers: draft.triggers?.map((trigger) =>
+        trigger.kind === 'schedule'
+          ? { ...trigger, onceAt: '2026-12-10T09:00:00.000Z' }
+          : trigger
+      ),
+    }),
+  };
+
+  it('carries the template, so creating it activates the template', () => {
+    const draft = opened();
+    expect(draft.template).toEqual({
       id: 'template-1',
       author: 'macro|eric@macro.com',
       references: OPENED.references,
     });
-    expect(draft?.appearance).toEqual({ color: 'blue' });
-    expect(draft && draftToCreateBody(draft)).not.toHaveProperty('template');
+    expect(draft.appearance).toEqual({ color: 'blue' });
   });
 
-  it('refuses to create until every emptied reference is picked', () => {
-    const draft = draftFromTemplateDraft(OPENED);
-    if (!draft) throw new Error('no draft');
-    expect(templateReview(draft, NOW)?.remaining).toBe(2);
-    expect(validateRoutineDraft(draft, true)).not.toBeNull();
+  it('needs every value it couldn’t fill in, each in its own field', () => {
+    const review = templateReview(opened(), NOW);
+    expect(
+      review?.missing.map((value) => value.reference.at.part).sort()
+    ).toEqual(['knob', 'mention', 'once', 'trigger_property', 'trigger_scope']);
+    expect(review?.knobs).toEqual(['post:channel']);
+    expect(review?.triggers).toHaveLength(3);
+  });
 
-    const picked = withNewDraftSteps(
-      {
-        ...draft,
-        triggers: draft.triggers?.map((trigger) =>
-          trigger.kind === 'event'
-            ? { ...trigger, ids: ['0192f0c4-7d1e-7a40-9c1e-2b9a6f3d1a02'] }
-            : trigger
-        ),
-      },
-      draftSteps(draft).map((step) =>
-        step.kind === 'code'
-          ? {
-              ...step,
-              knobs: withKnobValue(step.knobs, 'channel', {
-                type: 'channel',
-                id: 'channel-mine',
-              }),
-            }
-          : step
-      )
+  for (const part of Object.keys(FILLS)) {
+    it(`still needs the rest once ${part} is filled in`, () => {
+      const fill = FILLS[part];
+      if (!fill) throw new Error(part);
+      const review = templateReview(fill(opened()), NOW);
+      expect(review?.missing).toHaveLength(4);
+      expect(
+        review?.missing.map((value) => value.reference.at.part)
+      ).not.toContain(part);
+    });
+  }
+
+  it('can be created once every missing value is filled in', () => {
+    const filled = Object.values(FILLS).reduce(
+      (draft, fill) => fill(draft),
+      opened()
     );
-    expect(templateReview(picked, NOW)?.remaining).toBe(0);
-    expect(validateRoutineDraft(picked, true)).toBeNull();
+    expect(templateReview(filled, NOW)?.missing).toEqual([]);
+    expect(validateRoutineDraft(filled, true)).toBeNull();
+    const body = JSON.stringify(draftToCreateBody(filled));
+    expect(body).toContain('channel-mine');
+    expect(body).not.toContain('"blockName":"missing"');
+  });
+
+  it('never posts a placeholder for an item to pick', () => {
+    expect(() => draftToCreateBody(opened())).toThrow(MissingMentionError);
+  });
+});
+
+describe('templateItems', () => {
+  it('lists every item of the author’s a template names, once', () => {
+    expect(
+      templateItems({
+        id: 'template-1',
+        author: 'macro|eric@macro.com',
+        name: 'Weekly digest',
+        description: '',
+        active_count: 0,
+        created_at: '2026-10-20T00:00:00Z',
+        updated_at: '2026-10-20T00:00:00Z',
+        appearance: {},
+        trigger: {
+          type: 'multiple',
+          triggers: [
+            {
+              type: 'events',
+              filters: [
+                { events: ['channel.mentioned'], ids: ['channel-1'] },
+                {
+                  events: ['task.property_changed'],
+                  property: {
+                    definitionId: '00000001-0000-0000-0000-000000000014',
+                    values: ['project-1'],
+                  },
+                },
+              ],
+            },
+          ],
+        },
+        task: {
+          steps: [
+            {
+              type: 'code',
+              id: 'post',
+              title: 'Post it',
+              source: 'export async function main() {}',
+              knobs: [
+                {
+                  type: 'entity',
+                  name: 'plan',
+                  label: 'Plan',
+                  entity_types: ['document'],
+                  value: { type: 'document', id: 'doc-1' },
+                },
+                {
+                  type: 'entity',
+                  name: 'person',
+                  label: 'Person',
+                  entity_types: ['user'],
+                  value: { type: 'user', id: 'macro|eric@macro.com' },
+                },
+              ],
+            },
+          ],
+        },
+        variables: [
+          {
+            kind: 'item',
+            id: 'channel-1',
+            block_name: 'channel',
+            label: 'launch',
+            fill: 'shared',
+          },
+        ],
+      })
+    ).toEqual([
+      { id: 'channel-1', blockName: 'channel' },
+      { id: 'doc-1', blockName: 'md' },
+      { id: 'project-1', blockName: 'initiative' },
+    ]);
   });
 });

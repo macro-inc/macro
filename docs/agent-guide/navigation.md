@@ -1812,19 +1812,25 @@ Opening a shared routine someone else owns opens the new routine page
 (`/app/routines/<id>`, the same page as **New routine**) filled in from its
 template for them. The author's mentions and person knobs name the viewer,
 schedules run in the viewer's time zone, and every other value the author set
-is filled in as it is; the viewer edits any field they want. Items of the
-author's the viewer can't open are emptied (an item knob's dashed **+** pick,
-an event trigger's **Choose …**), mentions of them become plain names, and a
-once time already past must be picked again. Above the trigger, **From
-author’s template** says **Pick N things of yours to create it** while
-anything is emptied, and otherwise offers **Create routine**. That button and
-the one at the bottom (disabled, with **Pick N things of yours first**, while
-anything is emptied) create the viewer's own routine with everything as filled
-in, by activating the template, and open it, with **From a template ↗** under
-its title linking back. Until the server serves a per-viewer draft, the
-browser derives it from the template (`core/template-draft.ts`). The draft is
-kept like a new routine's, so leaving and coming back to the same template
-keeps the edits.
+is filled in as it is; the viewer edits any field they want. A value that
+can't be filled in for the viewer is required, and its field shows red: an
+item knob naming something they can't open (emptied, with its dashed **+**
+pick), the items an event trigger watches (**Choose …**), a task property
+filter's projects they can't open, a once time already past, and a mention in
+the instructions of an item they can't open, which becomes a red **Missing
+document** (or channel …) placeholder, named by kind only, that they replace
+by mentioning one of theirs or delete. Above the trigger, **From author’s
+template** says how many template values were inferred from their workspace
+and how many require their attention, and lists those in red; once none do,
+it offers **Create routine**. The same list, under **Fill in N values to
+create it**, sits above the bottom **Create routine**, which stays disabled
+until it is empty. Choosing a listed value scrolls to its field and flashes
+it. Either Create creates the viewer's own routine with everything as filled
+in, by activating the template, and opens it, with **From a template ↗**
+under its title linking back; a placeholder is never posted. Until the server
+serves a per-viewer draft, the browser derives it from the template
+(`core/template-draft.ts`). The draft is kept like a new routine's, so leaving
+and coming back to the same template keeps the edits.
 
 A channel message that mentions a shared routine shows a template card under
 its text: name, author, description, triggers, activation count, and **View

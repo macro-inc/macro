@@ -34,6 +34,7 @@ import type { RoutineTarget } from '../core/routine-target';
 import type { RoutineTriggerDraft } from '../core/routine-triggers';
 import { copyStep } from '../core/step-edits';
 import { stepHeadline } from '../core/step-headline';
+import { hasMissingMention } from '../core/template';
 import { AddStep } from './routine-add-step';
 import { CodeStepBody, StepNote } from './routine-code-step';
 import { RoutineSurface, RoutineTray } from './routine-editor';
@@ -63,6 +64,8 @@ type StepsContextValue = {
   author?: StepAuthor;
   /** Picked items its owner can't use now; their knobs need a new pick. */
   unusableItems: Accessor<readonly UnusableItem[]>;
+  /** Knobs a new routine from a template still needs, `<output>:<name>`. */
+  missingKnobs: Accessor<readonly string[]>;
 };
 
 const StepsContext = createContext<StepsContextValue>();
@@ -81,6 +84,8 @@ export type RoutineStepsProps = {
   slots: RoutineStepSlots;
   /** Picked items its owner can't use now, on a saved routine's page. */
   unusableItems?: readonly UnusableItem[];
+  /** Knobs a new routine from a template still needs, `<output>:<name>`. */
+  missingKnobs?: readonly string[];
 };
 
 /** What every step editor reads: slots and the AI that writes steps. */
@@ -100,6 +105,7 @@ export function StepsProvider(
         fresh: new Set(),
         author,
         unusableItems: () => props.unusableItems ?? [],
+        missingKnobs: () => props.missingKnobs ?? [],
       }}
     >
       {props.children}
@@ -217,7 +223,9 @@ function StepCard(props: StepCardProps) {
   const [open, setOpen] = createSignal(
     (steps.steps().length === 1 && steps.steps()[0]?.id === props.step.id) ||
       steps.fresh.has(props.step.id) ||
-      (props.step.kind === 'agent' && !props.step.instructions.trim())
+      (props.step.kind === 'agent' &&
+        (!props.step.instructions.trim() ||
+          hasMissingMention(props.step.instructions)))
   );
   const isCode = () => props.step.kind === 'code';
   const shown = () => isCode() || open();

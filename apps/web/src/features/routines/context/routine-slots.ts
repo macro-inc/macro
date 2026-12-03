@@ -25,6 +25,8 @@ export type RoutineEditorSlots = {
     onChange(triggers: RoutineTriggerDraft[]): void;
     /** `rows` for the routine page's When card; inline tokens otherwise. */
     layout?: 'rows' | 'add';
+    /** Triggers, by id, missing a value they need before creating. */
+    missing?: readonly string[];
   }>;
   Apps: Component<{
     apps: RoutineApp[];

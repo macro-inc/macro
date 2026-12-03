@@ -2,6 +2,7 @@ import type {
   ActionConfiguration,
   ActionTrigger,
   EntityAppearance,
+  EventFilterProperty,
   RoutineStep,
   RoutineTask,
   RoutineTemplate,
@@ -9,15 +10,17 @@ import type {
 } from '@service-scheduled-action/generated/schemas';
 import { match } from 'ts-pattern';
 import { DEFAULT_RUN_VISIBILITY, type ScheduleDraft } from './draft';
-import {
-  type Knob,
-  type KnobEntityType,
-  knobFromWire,
-  knobIsEmpty,
-} from './knobs';
+import { type Knob, knobFromWire, knobIsEmpty } from './knobs';
 import { draftSteps } from './routine-draft';
 import { codeSteps } from './routine-steps';
-import { isSameUser, MENTION_PATTERN, parseMention } from './template';
+import {
+  isSameUser,
+  MENTION_PATTERN,
+  missingMention,
+  missingMentionIds,
+  parseMention,
+  routineTexts,
+} from './template';
 
 /**
  * How one of the author's references reads for the person opening their
@@ -36,6 +39,7 @@ export type TemplateReferenceAt =
   | { part: 'knob'; step: string; knob: string }
   | { part: 'mention'; step: number; id: string }
   | { part: 'trigger_scope'; filter: number }
+  | { part: 'trigger_property'; filter: number }
   | { part: 'once'; trigger: number }
   | { part: 'time_zone' };
 
@@ -104,6 +108,16 @@ export function templateDraftFor(args: {
     email: viewer.email,
     displayName: viewer.displayName,
   });
+  // Each item of the author's the viewer can't open gets one placeholder,
+  // named by its kind only, wherever it is mentioned.
+  const placeholders = new Map<string, string>();
+  const placeholderFor = (id: string) => {
+    const existing = placeholders.get(id);
+    if (existing) return existing;
+    const created = `missing-${placeholders.size + 1}`;
+    placeholders.set(id, created);
+    return created;
+  };
   const fillText = (step: number) => (text: string) =>
     text.replace(MENTION_PATTERN, (tag, kind: string, json: string) => {
       const mention = parseMention(kind, json);
@@ -124,8 +138,14 @@ export function templateDraftFor(args: {
       const kindName =
         mention.blockName === 'md' ? 'document' : mention.blockName;
       if (access.get(mention.id) === false) {
-        add({ at, kind: kindName, label: mention.label, state: 'left_out' });
-        return mention.label;
+        const placeholder = placeholderFor(mention.id);
+        add({
+          at: { ...at, id: placeholder },
+          kind: kindName,
+          label: kindName,
+          state: 'needs_pick',
+        });
+        return missingMention(placeholder, kindName);
       }
       add({ at, kind: kindName, label: mention.label, state: 'suggested' });
       return tag;
@@ -183,6 +203,25 @@ export function templateDraftFor(args: {
           user_prompt: fillText(0)(template.task.user_prompt),
         };
 
+  // A task property filter's values the viewer can't open are dropped; with
+  // none left it must be picked again (empty would mean any value).
+  const fillProperty = (
+    property: EventFilterProperty | null | undefined,
+    filter: number
+  ) => {
+    if (!property?.values?.length) return property;
+    const values = property.values.filter((id) => access.get(id) !== false);
+    add({
+      at: { part: 'trigger_property', filter },
+      kind: 'property',
+      label: 'Task property',
+      state: values.length ? 'suggested' : 'needs_pick',
+    });
+    return values.length === property.values.length
+      ? property
+      : { ...property, values };
+  };
+
   let filters = 0;
   let triggers = 0;
   const fillTrigger = (trigger: RoutineTrigger): RoutineTrigger =>
@@ -200,13 +239,13 @@ export function templateDraftFor(args: {
       })
       .with({ type: 'once' }, (once) => {
         const index = triggers++;
-        if (new Date(once.at).getTime() <= args.now.getTime())
-          add({
-            at: { part: 'once', trigger: index },
-            kind: 'time',
-            label: 'When it runs',
-            state: 'needs_pick',
-          });
+        const past = new Date(once.at).getTime() <= args.now.getTime();
+        add({
+          at: { part: 'once', trigger: index },
+          kind: 'time',
+          label: 'When it runs',
+          state: past ? 'needs_pick' : 'suggested',
+        });
         return once;
       })
       .with({ type: 'events' }, (events) => {
@@ -215,7 +254,9 @@ export function templateDraftFor(args: {
           ...events,
           filters: events.filters.map((filter) => {
             const index = filters++;
-            if (!filter.ids?.length) return filter;
+            const property = fillProperty(filter.property, index);
+            const filled = property ? { ...filter, property } : filter;
+            if (!filter.ids?.length) return filled;
             const ids = filter.ids.filter((id) => access.get(id) !== false);
             const at = { part: 'trigger_scope' as const, filter: index };
             const kind = filter.events[0]?.split('.')[0] ?? 'item';
@@ -225,7 +266,7 @@ export function templateDraftFor(args: {
               label: watchedLabel(kind),
               state: ids.length ? 'suggested' : 'needs_pick',
             });
-            return { ...filter, ids };
+            return { ...filled, ids };
           }),
         };
       })
@@ -287,109 +328,94 @@ function eventTriggers(draft: ScheduleDraft) {
   return (draft.triggers ?? []).filter((trigger) => trigger.kind === 'event');
 }
 
-/** Whether something the person had to pick has been picked. */
-function picked(draft: ScheduleDraft, at: TemplateReferenceAt, now: Date) {
-  return match(at)
-    .with({ part: 'knob' }, (knob) => {
-      const current = knobAt(draft, knob);
+/**
+ * A value a template draft still needs: one of the author's items the viewer
+ * can't use, emptied for them to fill in. `field` is the page's key for the
+ * field that takes it (`data-missing-field`).
+ */
+export type MissingValue = {
+  reference: TemplateReference;
+  field: string;
+};
+
+/** The fields a template draft still needs, each once. */
+function missingFields(
+  draft: ScheduleDraft,
+  reference: TemplateReference,
+  now: Date
+): string[] {
+  return match(reference.at)
+    .with({ part: 'knob' }, (at) => {
+      const current = knobAt(draft, at);
       // A knob whose step was removed needs nothing any more.
-      return !current || !knobIsEmpty(current);
+      return current && knobIsEmpty(current) ? [`${at.step}:${at.knob}`] : [];
     })
-    .with({ part: 'trigger_scope' }, (scope) => {
-      const trigger = eventTriggers(draft)[scope.filter];
-      return trigger?.kind !== 'event' || (trigger.ids?.length ?? 1) > 0;
+    .with({ part: 'trigger_scope' }, (at) => {
+      const trigger = eventTriggers(draft)[at.filter];
+      return trigger?.kind === 'event' && trigger.ids?.length === 0
+        ? [trigger.id]
+        : [];
+    })
+    .with({ part: 'trigger_property' }, (at) => {
+      const trigger = eventTriggers(draft)[at.filter];
+      return trigger?.kind === 'event' &&
+        trigger.property &&
+        !trigger.property.values.length
+        ? [trigger.id]
+        : [];
     })
     .with({ part: 'once' }, () =>
-      (draft.triggers ?? []).every(
-        (trigger) =>
-          trigger.kind !== 'schedule' ||
-          trigger.frequency !== 'once' ||
-          new Date(trigger.onceAt).getTime() > now.getTime()
+      (draft.triggers ?? []).flatMap((trigger) =>
+        trigger.kind === 'schedule' &&
+        trigger.frequency === 'once' &&
+        !(new Date(trigger.onceAt).getTime() > now.getTime())
+          ? [trigger.id]
+          : []
       )
     )
-    .with({ part: 'mention' }, { part: 'time_zone' }, () => true)
+    .with({ part: 'mention' }, (at) =>
+      routineTexts(draft).some((text) =>
+        missingMentionIds(text).includes(at.id)
+      )
+        ? [at.id]
+        : []
+    )
+    .with({ part: 'time_zone' }, () => [])
     .exhaustive();
 }
 
 /**
- * What a template draft still needs before it can be created: each of the
- * author's items the viewer must pick their own for, and how many are left.
- * Everything else the template filled in is taken as it is.
+ * What a template draft still needs before it can be created: each value the
+ * viewer must fill in because the author's can't be used for them, with the
+ * trigger ids and knobs (`<step output>:<knob>`) that show red. Everything
+ * else the template filled in is taken as it is.
  */
 export function templateReview(draft: ScheduleDraft, now: Date) {
   const template = draft.template;
   if (!template) return undefined;
-  const picks = template.references
+  const missing = template.references
     .filter((reference) => reference.state === 'needs_pick')
-    .map((reference) => ({
-      reference,
-      done: picked(draft, reference.at, now),
-    }));
-  return {
-    picks,
-    remaining: picks.filter((pick) => !pick.done).length,
-  };
-}
-
-/** The block a knob's kind of item opens in, for reading whether it opens. */
-function knobBlockName(type: KnobEntityType): string | undefined {
-  return (
-    match(type)
-      .returnType<string | undefined>()
-      .with(
-        'channel',
-        'project',
-        'database',
-        'chat',
-        'initiative',
-        (block) => block
+    .flatMap((reference) =>
+      missingFields(draft, reference, now).map(
+        (field): MissingValue => ({ reference, field })
       )
-      .with('document', 'task', () => 'md')
-      .with('email_thread', () => 'email')
-      .with('crm_company', () => 'company')
-      .with('crm_contact', () => 'contact')
-      // People aren't opened: the author is filled as the viewer, others stay.
-      .with('user', () => undefined)
-      .exhaustive()
+    );
+  const fields = (part: TemplateReferenceAt['part'][]) =>
+    missing
+      .filter((value) => part.includes(value.reference.at.part))
+      .map((value) => value.field);
+  // Every value the template sets: each knob, and each other reference.
+  const knobs = codeSteps(draftSteps(draft)).reduce(
+    (count, step) => count + step.knobs.length,
+    0
   );
-}
-
-/** The block an event filter's items open in, by its events' kind. */
-function eventBlockName(event: string | undefined): string | undefined {
-  return match(event?.split('.')[0])
-    .returnType<string | undefined>()
-    .with('channel', 'email', 'call', (block) => block)
-    .with('document', 'task', () => 'md')
-    .otherwise(() => undefined);
-}
-
-/**
- * Every item of the author's a template names, to learn which the viewer
- * can open before `templateDraftFor` decides what stays: mentions, knob
- * picks and the items event triggers watch.
- */
-export function templateItems(
-  template: RoutineTemplate
-): { id: string; blockName: string }[] {
-  const items = new Map<string, string>();
-  for (const variable of template.variables)
-    if (variable.kind === 'item') items.set(variable.id, variable.block_name);
-  if ('steps' in template.task)
-    for (const step of template.task.steps)
-      for (const knob of step.type === 'code' ? (step.knobs ?? []) : []) {
-        if (knob.type !== 'entity' || !knob.value) continue;
-        const block = knobBlockName(knob.value.type);
-        if (block) items.set(knob.value.id, block);
-      }
-  const visit = (trigger: ActionTrigger | RoutineTrigger) => {
-    if (trigger.type === 'multiple')
-      for (const item of trigger.triggers) visit(item);
-    if (trigger.type !== 'events') return;
-    for (const filter of trigger.filters) {
-      const block = eventBlockName(filter.events[0]);
-      if (block) for (const id of filter.ids ?? []) items.set(id, block);
-    }
+  const others = template.references.filter(
+    (reference) => reference.at.part !== 'knob'
+  ).length;
+  return {
+    total: knobs + others,
+    missing,
+    triggers: fields(['trigger_scope', 'trigger_property', 'once']),
+    knobs: fields(['knob']),
   };
-  visit(template.trigger);
-  return [...items].map(([id, blockName]) => ({ id, blockName }));
 }

@@ -2,7 +2,7 @@ import type { RoutineTemplate } from '@service-scheduled-action/generated/schema
 import { describe, expect, it } from 'vitest';
 import { createEmptyDraft } from './routine-draft';
 import { extractTemplateVariables, templateShareBody } from './template';
-import { templateDraftFor, templateItems } from './template-draft';
+import { templateDraftFor } from './template-draft';
 
 const AUTHOR =
   '<m-user-mention>{"userId":"macro|eric@macro.com","email":"eric@macro.com","displayName":"Eric"}</m-user-mention>';
@@ -182,7 +182,7 @@ describe('templateDraftFor', () => {
         {
           type: 'agent',
           model: 'model',
-          instructions: `Post the digest to ${CHANNEL}. Pull renewal dates from Acme account. Assign follow-ups to ${TEAMMATE} and DM <m-user-mention>{"userId":"macro|jun@macro.com","email":"jun@macro.com","displayName":"Jun"}</m-user-mention> a summary. Repeat in ${CHANNEL}.`,
+          instructions: `Post the digest to ${CHANNEL}. Pull renewal dates from <m-document-mention>{"documentId":"missing-1","documentName":"document","blockName":"missing"}</m-document-mention>. Assign follow-ups to ${TEAMMATE} and DM <m-user-mention>{"userId":"macro|jun@macro.com","email":"jun@macro.com","displayName":"Jun"}</m-user-mention> a summary. Repeat in ${CHANNEL}.`,
         },
       ],
     });
@@ -196,7 +196,8 @@ describe('templateDraftFor', () => {
       ['knob', 'Channel to post in', 'needs_pick'],
       ['knob', 'Who to tell', 'yours'],
       ['mention', 'customer-success', 'suggested'],
-      ['mention', 'Acme account', 'left_out'],
+      // Named by its kind only, never the author's item.
+      ['mention', 'document', 'needs_pick'],
       ['mention', 'Priya Shah', 'suggested'],
       ['mention', 'Eric', 'yours'],
       ['time_zone', 'America/New_York', 'yours'],
@@ -234,10 +235,44 @@ describe('templateDraftFor', () => {
     });
   });
 
-  it('lists every item to check access for', () => {
-    expect(templateItems(TEMPLATE)).toEqual([
-      { id: 'channel-private', blockName: 'channel' },
-    ]);
+  it('needs a project filter picked again when the viewer can open none of its projects', () => {
+    const opened = templateDraftFor({
+      template: {
+        ...TEMPLATE,
+        trigger: {
+          type: 'events',
+          filters: [
+            {
+              events: ['task.property_changed'],
+              property: {
+                definitionId: '00000001-0000-0000-0000-000000000014',
+                values: ['project-private'],
+              },
+            },
+          ],
+        },
+      },
+      viewer: ACTIVATOR,
+      access: new Map([['project-private', false]]),
+      now: new Date('2026-12-03T00:00:00Z'),
+    });
+    expect(opened.routine.trigger).toEqual({
+      type: 'events',
+      filters: [
+        {
+          events: ['task.property_changed'],
+          property: {
+            definitionId: '00000001-0000-0000-0000-000000000014',
+            values: [],
+          },
+        },
+      ],
+    });
+    expect(
+      opened.references.find(
+        (reference) => reference.at.part === 'trigger_property'
+      )?.state
+    ).toBe('needs_pick');
   });
 });
 

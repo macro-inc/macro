@@ -478,8 +478,10 @@ A shared routine template opened by someone else (the real template card,
 new routine page with its template review, and the created routine's page,
 over a fixture template with private items, the author's person knob and a
 scoped trigger) has a backend-free desktop/phone regression: the card's one
-button, the emptied items blocking Create, the top card's Create when every
-value was filled in, and Create once everything is picked:
+button, each kind of missing value red and listed while both Creates stay
+off, a listed value scrolling to its flashed field, the top card's Create
+when every value was filled in, and Create once everything is filled in,
+posting no placeholder:
 `bunx playwright test --config src/features/routines/browser-test/playwright.config.ts templates.browser.e2e.ts`.
 
 The video review player (the real `VideoReview` over a bundled clip and

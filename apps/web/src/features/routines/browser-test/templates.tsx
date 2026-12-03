@@ -3,6 +3,7 @@ import '@app/index.css';
 import { applyTheme } from '@app/features/theme/utils/themeUtils';
 import { AnalyticsContextProvider } from '@app/lib/analytics/analytics-context';
 import { PosthogProvider } from '@app/lib/analytics/posthog';
+import { DocumentMention } from '@core/component/LexicalMarkdown/component/decorator/DocumentMention';
 import { createSignal, For, type JSX, Match, Switch } from 'solid-js';
 import { render } from 'solid-js/web';
 import { RoutineTriggers as TriggerList } from '../components/routine-triggers';
@@ -12,11 +13,20 @@ import type { ScheduleDraft } from '../core/draft';
 import { type Knob, withKnobValue } from '../core/knobs';
 import { parseMention } from '../core/template';
 import { templateDraftFor } from '../core/template-draft';
-import { draftFromTemplateDraft } from '../queries/routine-draft';
+import {
+  draftFromTemplateDraft,
+  draftToCreateBody,
+} from '../queries/routine-draft';
 import { RoutineDetailView } from '../views/routine-detail';
 import { RoutineNewView } from '../views/routine-new';
 import { ENTITY_NAMES } from './stubs/entities';
-import { ACCESS, TEMPLATE, VIEWER, VIEWER_CHANNEL } from './template-data';
+import {
+  ACCESS,
+  TEMPLATE,
+  VIEWER,
+  VIEWER_CHANNEL,
+  VIEWER_PROJECT,
+} from './template-data';
 
 const params = new URLSearchParams(location.search);
 document.documentElement.dataset.touchDevice = String(
@@ -28,14 +38,29 @@ const NOW = new Date('2026-12-03T15:00:00Z');
 
 /** The template as the viewer opens it, before they change anything. */
 function openedDraft(): ScheduleDraft {
+  // `?access=all`: a viewer who can open every item, of a template whose
+  // kickoff hasn't passed, so everything is filled in.
+  const everything = params.get('access') === 'all';
   const draft = draftFromTemplateDraft(
     templateDraftFor({
-      template: TEMPLATE,
+      template: everything
+        ? {
+            ...TEMPLATE,
+            trigger:
+              TEMPLATE.trigger.type === 'multiple'
+                ? {
+                    ...TEMPLATE.trigger,
+                    triggers: TEMPLATE.trigger.triggers.filter(
+                      (trigger) => trigger.type !== 'once'
+                    ),
+                  }
+                : TEMPLATE.trigger,
+          }
+        : TEMPLATE,
       viewer: VIEWER,
-      access:
-        params.get('access') === 'all'
-          ? new Map([...ACCESS].map(([id]) => [id, true]))
-          : ACCESS,
+      access: everything
+        ? new Map([...ACCESS].map(([id]) => [id, true]))
+        : ACCESS,
       now: NOW,
     })
   );
@@ -67,10 +92,35 @@ function stagedDraft(stage: string | null): ScheduleDraft {
     type: 'document',
     id: 'document-mine',
   });
+  // The viewer's own channel in place of the one they couldn't open.
+  const ownChannel = `<m-document-mention>${JSON.stringify({
+    documentId: VIEWER_CHANNEL,
+    documentName: 'growth-weekly',
+    blockName: 'channel',
+  })}</m-document-mention>`;
   return {
     ...picked,
-    triggers: picked.triggers?.map((trigger) =>
-      trigger.kind === 'event' ? { ...trigger, ids: [VIEWER_CHANNEL] } : trigger
+    triggers: picked.triggers?.map((trigger) => {
+      if (trigger.kind === 'schedule' && trigger.frequency === 'once')
+        return { ...trigger, onceAt: '2026-12-08T15:00:00.000Z' };
+      if (trigger.kind !== 'event') return trigger;
+      return trigger.property
+        ? {
+            ...trigger,
+            property: { ...trigger.property, values: [VIEWER_PROJECT] },
+          }
+        : { ...trigger, ids: [VIEWER_CHANNEL] };
+    }),
+    steps: picked.steps?.map((step) =>
+      step.kind === 'agent'
+        ? {
+            ...step,
+            instructions: step.instructions.replace(
+              /<m-document-mention>[^<]*"blockName":"missing"[^<]*<\/m-document-mention>/,
+              ownChannel
+            ),
+          }
+        : step
     ),
   };
 }
@@ -89,6 +139,17 @@ function Instructions(props: { initialValue: string }) {
             /^<m-(user|document)-mention>([\s\S]*)<\/m-\1-mention>$/.exec(part);
           const mention = tag ? parseMention(tag[1], tag[2]) : undefined;
           if (!mention) return part;
+          // The app's own placeholder for an item to pick.
+          if (mention.kind === 'item' && mention.blockName === 'missing')
+            return (
+              <DocumentMention
+                key=""
+                theme={{}}
+                documentId={mention.id}
+                documentName={mention.label}
+                blockName="missing"
+              />
+            );
           return (
             <span class="rounded-sm bg-accent/10 px-1 font-medium text-accent">
               {mention.kind === 'user'
@@ -115,8 +176,18 @@ const SLOTS: RoutineEditorSlots = {
       triggers={props.triggers}
       onChange={props.onChange}
       layout={props.layout === 'add' ? 'add' : 'rows'}
+      missing={props.missing}
       offerEvents
       renderEventLabel={(trigger) => {
+        const property = trigger().property;
+        if (property)
+          return (
+            <span>
+              {property.values.length
+                ? (ENTITY_NAMES[property.values[0] ?? ''] ?? 'Selected project')
+                : 'Choose projects'}
+            </span>
+          );
         const ids = trigger().ids;
         if (ids === undefined) return <span>Any channel</span>;
         if (!ids.length) return <span>Choose channels</span>;
@@ -231,6 +302,10 @@ function Draft() {
               pending: () => false,
               create: async (draft) => {
                 current = draft;
+                // What the app would post, for the suite to read.
+                Object.assign(window, {
+                  posted: JSON.stringify(draftToCreateBody(draft)),
+                });
                 return 'created';
               },
             }}

@@ -35,6 +35,7 @@ import {
   routineTargetSchema,
   routineTargetsEqual,
 } from '../core/routine-target';
+import { hasMissingMention, routineTexts } from '../core/template';
 import type { TemplateDraft } from '../core/template-draft';
 import { getCronTrigger } from './triggers';
 
@@ -245,7 +246,16 @@ function programTaskFor(
   };
 }
 
+/** Refused: a template's placeholder for an item to pick is never saved. */
+export class MissingMentionError extends Error {
+  constructor() {
+    super('Mention one of your own items, or delete each missing one.');
+  }
+}
+
 export function draftToCreateBody(draft: ScheduleDraft): ActionConfiguration {
+  if (routineTexts(draft).some(hasMissingMention))
+    throw new MissingMentionError();
   return {
     name: draft.name.trim() || deriveRoutineName(draft),
     trigger: triggerFromDraft(draft),

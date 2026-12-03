@@ -46,12 +46,49 @@ export function parseMention(kind: string, json: string): Mention | undefined {
   }
 }
 
+/**
+ * The block name of a placeholder mention: where a template mentioned an item
+ * the person can't open, they must mention one of theirs or delete it. Its
+ * name is the item's kind (`document`, `channel`), never the author's item.
+ * The app's mention renderer draws it as a red "Missing …".
+ */
+export const MISSING_MENTION_BLOCK = 'missing';
+
+/** A placeholder mention, as instructions store it. */
+export function missingMention(id: string, kind: string): string {
+  const data = JSON.stringify({
+    documentId: id,
+    documentName: kind,
+    blockName: MISSING_MENTION_BLOCK,
+  });
+  return `<m-document-mention>${data}</m-document-mention>`;
+}
+
+/** The ids of the placeholder mentions a text still holds. */
+export function missingMentionIds(text: string): string[] {
+  return [...text.matchAll(MENTION_PATTERN)].flatMap(([, kind, json]) => {
+    const mention = kind && json ? parseMention(kind, json) : undefined;
+    return mention?.kind === 'item' &&
+      mention.blockName === MISSING_MENTION_BLOCK
+      ? [mention.id]
+      : [];
+  });
+}
+
+/** Whether a text still holds a placeholder for an item to pick. */
+export function hasMissingMention(text: string): boolean {
+  return missingMentionIds(text).length > 0;
+}
+
 /** Text with each mention written as its name, for a one-line preview. */
 export function mentionsAsText(text: string): string {
   return text.replace(MENTION_PATTERN, (tag, kind: string, json: string) => {
     const mention = parseMention(kind, json);
     if (!mention) return tag;
-    return mention.kind === 'user' ? `@${mention.label}` : mention.label;
+    if (mention.kind === 'user') return `@${mention.label}`;
+    return mention.blockName === MISSING_MENTION_BLOCK
+      ? `[${mention.label}]`
+      : mention.label;
   });
 }
 

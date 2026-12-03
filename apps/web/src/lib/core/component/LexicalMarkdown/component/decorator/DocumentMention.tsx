@@ -2,6 +2,7 @@ import { calendarMentionOpen } from '@app/features/calendar-view/mention-open-ta
 import { openCalendarEventSplit } from '@app/features/calendar-view/open-calendar-event';
 import { externalChatApi } from '@app/features/external-chat/queries/production-api';
 import { externalChatContent } from '@app/features/external-view/hosted-content';
+import { t } from '@app/lib/i18n';
 import { URL_PARAMS as CHANNEL_PARAMS } from '@block-channel/constants';
 import { useSplitLayout } from '@components/app/split-layout/layout';
 import {
@@ -41,6 +42,7 @@ import { useNativeSplitNavigationHandler } from '@core/util/useSplitNavigationHa
 import ArrowsOut from '@icon/system/regular/arrows-out-simple.svg';
 import EyeSlashDuo from '@icon/system/regular/eye-slash.svg';
 import TrashSimple from '@icon/system/regular/trash-simple.svg';
+import WarningIcon from '@icon/system/regular/warning.svg';
 import {
   $convertMentionToCard,
   $isDocumentMentionNode,
@@ -435,7 +437,34 @@ function InlinePreview(props: {
   );
 }
 
+/**
+ * A placeholder where an item has to be picked (`blockName: "missing"`,
+ * its name the item's kind): a routine made from someone's template keeps one
+ * for each of their items the viewer can't open. It reads "Missing document"
+ * in red, never the author's item, and opens nothing.
+ */
+function MissingMention(props: { id: string; kind: string }) {
+  return (
+    <span
+      class="pointer-events-auto rounded-sm text-failure"
+      data-missing-field={props.id}
+      data-document-id={props.id}
+    >
+      <span class="relative top-[0.125em] mx-[0.25em] inline-flex size-[1em]">
+        <WarningIcon />
+      </span>
+      <span class="underline decoration-dashed decoration-[max(1px,0.1em)] underline-offset-[0.125em]">
+        {t('markdownEditor.missingItem', { item: props.kind })}
+      </span>
+    </span>
+  );
+}
+
 export function DocumentMention(props: DocumentMentionProps) {
+  if (props.blockName === 'missing')
+    return (
+      <MissingMention id={props.documentId} kind={props.documentName ?? ''} />
+    );
   if (props.blockName === 'routine' || props.blockName === 'automation') {
     return <RoutineMention {...props} />;
   }

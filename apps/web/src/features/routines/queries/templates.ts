@@ -1,6 +1,7 @@
 import { verifyBlockName } from '@core/constant/allBlocks';
 import { throwOnErr } from '@core/util/result';
 import { Telemetry, type TraceContext } from '@macro-inc/observability';
+import { SYSTEM_PROPERTY_IDS } from '@property/identifiers';
 import { queryClient } from '@queries/client';
 import {
   getItemPreview,
@@ -11,7 +12,9 @@ import { type MutationCallbacks, withCallbacks } from '@queries/utils';
 import { scheduledActionClient } from '@service-scheduled-action/client';
 import type {
   ActionConfiguration,
+  ActionTrigger,
   RoutineTemplate,
+  RoutineTrigger,
   ScheduledAction,
 } from '@service-scheduled-action/generated/schemas';
 import { blockNameToItemType } from '@service-storage/itemType';
@@ -22,6 +25,8 @@ import {
   useQuery,
 } from '@tanstack/solid-query';
 import type { Accessor } from 'solid-js';
+import { match } from 'ts-pattern';
+import type { KnobEntityType } from '../core/knobs';
 import { templateShareBody } from '../core/template';
 import { scheduledActionKeys } from './keys';
 import { draftFromSchedule } from './routine-draft';
@@ -186,4 +191,73 @@ export function useReferenceAccess(
       })
     );
   };
+}
+
+/** The block a knob's kind of item opens in, for reading whether it opens. */
+function knobBlockName(type: KnobEntityType): string | undefined {
+  return (
+    match(type)
+      .returnType<string | undefined>()
+      .with(
+        'channel',
+        'project',
+        'database',
+        'chat',
+        'initiative',
+        (block) => block
+      )
+      .with('document', 'task', () => 'md')
+      .with('email_thread', () => 'email')
+      .with('crm_company', () => 'company')
+      .with('crm_contact', () => 'contact')
+      // People aren't opened: the author is filled as the viewer, others stay.
+      .with('user', () => undefined)
+      // A kind this build doesn't know isn't checked; Create's checks are.
+      .exhaustive(() => undefined)
+  );
+}
+
+/** The block an event filter's items open in, by its events' kind. */
+function eventBlockName(event: string | undefined): string | undefined {
+  return match(event?.split('.')[0])
+    .returnType<string | undefined>()
+    .with('channel', 'email', 'call', (block) => block)
+    .with('document', 'task', () => 'md')
+    .otherwise(() => undefined);
+}
+
+/**
+ * Every item of the author's a template names, to learn which the viewer
+ * can open before `templateDraftFor` decides what stays: mentions, knob
+ * picks and the items event triggers watch.
+ */
+export function templateItems(
+  template: RoutineTemplate
+): { id: string; blockName: string }[] {
+  const items = new Map<string, string>();
+  for (const variable of template.variables)
+    if (variable.kind === 'item') items.set(variable.id, variable.block_name);
+  if ('steps' in template.task)
+    for (const step of template.task.steps)
+      for (const knob of step.type === 'code' ? (step.knobs ?? []) : []) {
+        if (knob.type !== 'entity' || !knob.value) continue;
+        const block = knobBlockName(knob.value.type);
+        if (block) items.set(knob.value.id, block);
+      }
+  const visit = (trigger: ActionTrigger | RoutineTrigger) => {
+    if (trigger.type === 'multiple')
+      for (const item of trigger.triggers) visit(item);
+    if (trigger.type !== 'events') return;
+    for (const filter of trigger.filters) {
+      const block = eventBlockName(filter.events[0]);
+      if (block) for (const id of filter.ids ?? []) items.set(id, block);
+      // A project filter names projects; other task properties name options
+      // or people, which everyone can use.
+      if (filter.property?.definitionId === SYSTEM_PROPERTY_IDS.PROJECT)
+        for (const id of filter.property.values ?? [])
+          items.set(id, 'initiative');
+    }
+  };
+  visit(template.trigger);
+  return [...items].map(([id, blockName]) => ({ id, blockName }));
 }

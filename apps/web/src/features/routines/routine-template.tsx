@@ -34,15 +34,12 @@ import {
 } from 'solid-js';
 import { TemplateCard } from './components/template-card';
 import { describeTrigger } from './core/routine-triggers';
-import {
-  type TemplateViewer,
-  templateDraftFor,
-  templateItems,
-} from './core/template-draft';
+import { type TemplateViewer, templateDraftFor } from './core/template-draft';
 import { draftFromTemplateDraft } from './queries/routine-draft';
 import { parseRoutineTriggers } from './queries/routine-trigger-mapping';
 import {
   publishRoutineTemplate,
+  templateItems,
   useReferenceAccess,
   useRoutineTemplateQuery,
   useUnshareTemplateMutation,

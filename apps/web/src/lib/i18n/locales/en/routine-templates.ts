@@ -2,14 +2,34 @@
 export default {
   // {{name}} is the template's author.
   fromTemplateHeading: 'From {{name}}’s template',
-  pickRemaining: {
-    one: 'Pick {{count}} thing of yours to create it',
-    other: 'Pick {{count}} things of yours to create it',
+  valuesInferred: {
+    one: '{{count}} template value inferred from your workspace',
+    other: '{{count}} template values inferred from your workspace',
   },
-  pickFirst: {
-    one: 'Pick {{count}} thing of yours first',
-    other: 'Pick {{count}} things of yours first',
+  // {{inferred}} is valuesInferred.
+  attentionSummary: {
+    one: '{{inferred}}, {{count}} requires your attention',
+    other: '{{inferred}}, {{count}} require your attention',
   },
+  allInferred: {
+    one: 'Its {{count}} template value was inferred from your workspace',
+    other: 'All {{count}} template values inferred from your workspace',
+  },
+  fillIn: {
+    one: 'Fill in {{count}} value to create it',
+    other: 'Fill in {{count}} values to create it',
+  },
+  // Missing values, by the field that takes them.
+  watchedChannels: 'Channels it watches',
+  watchedDocuments: 'Documents it watches',
+  watchedTasks: 'Tasks it watches',
+  watchedEmail: 'Email threads it watches',
+  watchedCalls: 'Calls it watches',
+  watchedItems: 'Items it watches',
+  watchedProperty: 'Values it watches for',
+  whenItRuns: 'When it runs',
+  // {{item}} is a kind of item: "document", "channel".
+  missingMention: 'Missing {{item}} in the instructions',
   createRoutine: 'Create routine',
   creating: 'Creating…',
   viewTemplate: 'View template',

@@ -13,6 +13,11 @@ export const VIEWER = {
 /** The author's private channel the trigger watches, and the viewer's own. */
 export const PRIVATE_CHANNEL = '0192f0c4-7d1e-7a40-9c1e-2b9a6f3d1a01';
 export const VIEWER_CHANNEL = '0192f0c4-7d1e-7a40-9c1e-2b9a6f3d1a02';
+/** The author's private project a task property trigger watches, and the viewer's. */
+export const PRIVATE_PROJECT = '0192f0c4-7d1e-7a40-9c1e-2b9a6f3d1a03';
+export const VIEWER_PROJECT = '0192f0c4-7d1e-7a40-9c1e-2b9a6f3d1a04';
+/** The system Project property. */
+const PROJECT_PROPERTY = '00000001-0000-0000-0000-000000000014';
 
 const mention = (kind: 'user' | 'document', data: object) =>
   `<m-${kind}-mention>${JSON.stringify(data)}</m-${kind}-mention>`;
@@ -67,8 +72,19 @@ export const TEMPLATE: RoutineTemplate = {
       { type: 'cron', schedule: '0 0 9 * * 2', timezone: 'Europe/Madrid' },
       {
         type: 'events',
-        filters: [{ events: ['channel.mentioned'], ids: [PRIVATE_CHANNEL] }],
+        filters: [
+          { events: ['channel.mentioned'], ids: [PRIVATE_CHANNEL] },
+          {
+            events: ['task.property_changed'],
+            property: {
+              definitionId: PROJECT_PROPERTY,
+              values: [PRIVATE_PROJECT],
+            },
+          },
+        ],
       },
+      // A launch-day kickoff the author set before sharing; past by now.
+      { type: 'once', at: '2026-11-24T15:00:00Z' },
     ],
   },
   task: {
@@ -172,4 +188,5 @@ export const ACCESS = new Map([
   ['channel-launch', true],
   ['document-plan', false],
   [PRIVATE_CHANNEL, false],
+  [PRIVATE_PROJECT, false],
 ]);

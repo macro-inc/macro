@@ -20,4 +20,5 @@ export const ENTITY_NAMES: Record<string, string> = {
   'macro|ana@example.com': 'Ana Ruiz',
   'macro|sam@example.com': 'Sam Patel',
   '0192f0c4-7d1e-7a40-9c1e-2b9a6f3d1a02': 'growth-weekly',
+  '0192f0c4-7d1e-7a40-9c1e-2b9a6f3d1a04': 'Spring launch',
 };
