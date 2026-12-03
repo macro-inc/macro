@@ -1,0 +1,232 @@
+import type { FacetSelection } from '@app/features/soup/filters/facets';
+import { sortTasks } from '@app/features/tasks-view/constants';
+import { DEFAULT_TASK_FACET_SELECTION } from '@app/features/tasks-view/filters/task-facets';
+import {
+  type TaskViewContext,
+  taskMatchesView,
+} from '@app/features/tasks-view/filters/task-predicates';
+import { buildFlatTaskSoupInput } from '@app/features/tasks-view/queries/task-query';
+import { usePending } from '@app/observability/flow';
+import { useUserId } from '@core/context/user';
+import { type EntityData, isTaskEntity } from '@entity';
+import { type SoupEntityFilter, useSoupItemsQuery } from '@queries/soup/items';
+import type { SoupInitialInput } from '@service-storage/graphql/generated/graphql';
+import { addDays } from 'date-fns';
+import { type Accessor, createMemo } from 'solid-js';
+import {
+  type CalendarTaskRange,
+  taskDueWindows,
+  tasksDueIn,
+} from '../core/calendar-task';
+import {
+  type CalendarTaskItem,
+  calendarTaskOf,
+} from '../utils/calendar-task-entity';
+import type { CalendarTaskSurface } from './use-calendar-task-actions';
+import { useCalendarTasksFlag } from './use-calendar-ui-flag';
+
+/**
+ * Due flags show every task on its day except a canceled one. The window asks
+ * for every status and drops canceled tasks here: a status list in the query
+ * lets Postgres start from the status index, which holds nearly every task,
+ * instead of from my assignments.
+ */
+const DUE_FLAG_FACETS: FacetSelection = {};
+
+/**
+ * A whole day stored at 00:00 UTC reads as either side of the viewer's
+ * midnight until every reader places it the same way, so each window asks a
+ * day past both ends and the page keeps the tasks whose day it shows.
+ */
+const WINDOW_PADDING_DAYS = 1;
+/** A window holds a quarter of one person's due dates: one page in practice. */
+const WINDOW_LIMIT = 500;
+/** The side panel shows five rows, then the rest a page at a time. */
+const SIDE_PANEL_PAGE = 20;
+
+const OPEN_TASK_SORT = [{ id: 'due_date_earliest' as const }];
+
+function viewContext(
+  userId: string,
+  facets: FacetSelection,
+  window?: CalendarTaskRange
+): TaskViewContext {
+  return {
+    tab: 'my-tasks',
+    userId,
+    facets,
+    dueDate: window
+      ? {
+          dateRange: {
+            start: addDays(window.start, -WINDOW_PADDING_DAYS).toISOString(),
+            end: addDays(window.end, WINDOW_PADDING_DAYS).toISOString(),
+          },
+        }
+      : undefined,
+  };
+}
+
+/** The list's own membership, for rows the cache inserts into it. */
+function calendarTaskFilter(context: TaskViewContext): SoupEntityFilter {
+  return (entity) => isTaskEntity(entity) && taskMatchesView(entity, context);
+}
+
+function soupInput(context: TaskViewContext, limit?: number): SoupInitialInput {
+  const input = buildFlatTaskSoupInput({
+    tab: context.tab,
+    userId: context.userId,
+    facets: context.facets,
+    groupBy: 'none',
+    sort: OPEN_TASK_SORT,
+    dueDate: context.dueDate,
+  });
+  return limit ? { ...input, limit } : input;
+}
+
+function calendarTasksOf(
+  entities: readonly EntityData[],
+  context: TaskViewContext
+): CalendarTaskItem[] {
+  const tasks = entities.filter(isTaskEntity);
+  return sortTasks(
+    tasks.filter((task) => taskMatchesView(task, context)),
+    OPEN_TASK_SORT
+  ).map(calendarTaskOf);
+}
+
+/**
+ * My open tasks for the calendar's side panel, soonest due first, then the
+ * ones with no due date.
+ */
+export function useCalendarOpenTasks() {
+  const enabled = useCalendarTasksFlag();
+  const userId = useUserId();
+  const context = createMemo(() => {
+    const id = userId();
+    return enabled() && id
+      ? viewContext(id, DEFAULT_TASK_FACET_SELECTION)
+      : undefined;
+  });
+  const query = useSoupItemsQuery(
+    () => {
+      const current = context();
+      return current ? soupInput(current, SIDE_PANEL_PAGE) : undefined;
+    },
+    () => {
+      const current = context();
+      return {
+        enabled: current !== undefined,
+        ignoresNotifications: true,
+        meta: current ? { itemFilter: calendarTaskFilter(current) } : undefined,
+      };
+    }
+  );
+  usePending(
+    'calendar.tasks.load',
+    () => context() !== undefined && query.isPending,
+    {
+      'calendar.tasks.surface': 'sidebar',
+    }
+  );
+  const tasks = createMemo<CalendarTaskItem[]>((previous) => {
+    const current = context();
+    if (!current) return [];
+    if (query.isLoading) return previous;
+    return calendarTasksOf(query.data?.entities ?? [], current);
+  }, []);
+  return {
+    tasks,
+    loading: () => query.isPending && tasks().length === 0,
+    error: () => (query.isFetchNextPageError ? null : query.error),
+    hasMore: () => query.hasNextPage,
+    loadingMore: () => query.isFetchingNextPage,
+    loadMore: () => query.fetchNextPage(),
+    refetch: () => query.refetch(),
+  };
+}
+
+const sameWindow = (
+  left: CalendarTaskRange | undefined,
+  right: CalendarTaskRange | undefined
+) =>
+  left?.start.getTime() === right?.start.getTime() &&
+  left?.end.getTime() === right?.end.getTime();
+
+function useDueWindowQuery(
+  window: Accessor<CalendarTaskRange | undefined>,
+  userId: Accessor<string | undefined>
+) {
+  const context = createMemo(() => {
+    const id = userId();
+    const current = window();
+    return id && current
+      ? viewContext(id, DUE_FLAG_FACETS, current)
+      : undefined;
+  });
+  const query = useSoupItemsQuery(
+    () => {
+      const current = context();
+      return current ? soupInput(current, WINDOW_LIMIT) : undefined;
+    },
+    () => {
+      const current = context();
+      return {
+        enabled: current !== undefined,
+        ignoresNotifications: true,
+        meta: current ? { itemFilter: calendarTaskFilter(current) } : undefined,
+      };
+    }
+  );
+  const tasks = createMemo<CalendarTaskItem[] | undefined>(() => {
+    const current = context();
+    if (!current || query.isPending || query.isPlaceholderData) return;
+    return calendarTasksOf(query.data?.entities ?? [], current).filter(
+      (task) => !task.canceled
+    );
+  });
+  return { context, query, tasks };
+}
+
+/**
+ * My tasks due on the days of a calendar page, for their due flags. Pages
+ * read the shared windows covering them, so neighbouring pages reuse one
+ * read. Nothing shows until every window covering the page has answered.
+ */
+export function useCalendarTaskDues(
+  range: Accessor<CalendarTaskRange | undefined>,
+  surface: CalendarTaskSurface
+) {
+  const enabled = useCalendarTasksFlag();
+  const userId = useUserId();
+  const windows = createMemo(() => {
+    const current = range();
+    return enabled() && current ? taskDueWindows(current) : [];
+  });
+  const first = createMemo(() => windows()[0], undefined, {
+    equals: sameWindow,
+  });
+  const second = createMemo(() => windows()[1], undefined, {
+    equals: sameWindow,
+  });
+  const reads = [first, second].map((window) =>
+    useDueWindowQuery(window, userId)
+  );
+  const active = () => reads.filter((read) => read.context() !== undefined);
+  const pending = () => active().some((read) => read.tasks() === undefined);
+  usePending('calendar.tasks.load', pending, {
+    'calendar.tasks.surface': surface,
+  });
+  const tasks = createMemo<CalendarTaskItem[]>(() => {
+    const current = range();
+    const reading = active();
+    if (!current || reading.length === 0) return [];
+    const byId = new Map<string, CalendarTaskItem>();
+    for (const read of reading) {
+      const loaded = read.tasks();
+      if (!loaded) return [];
+      for (const task of loaded) byId.set(task.id, task);
+    }
+    return tasksDueIn([...byId.values()], current);
+  });
+  return { tasks, pending };
+}
