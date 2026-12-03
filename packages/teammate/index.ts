@@ -49,6 +49,7 @@ import {
 import { receipts } from './behavior/capabilities/chat/receipts.ts';
 import { restarter } from './behavior/capabilities/heartbeat/restart.ts';
 import { screenPorts } from './behavior/capabilities/screen/context.ts';
+import { wakeStatus } from './behavior/capabilities/status/context.ts';
 import { diagnosisEvent } from './behavior/capabilities/telemetry/diagnosis.ts';
 import {
   scriptFailure,
@@ -617,6 +618,7 @@ const piAgent = agentPi({
   // diagnosis's request names its failure's fields.
   shownInRequest: [conversationsSource, diagnosisEvent],
   processStopped: stops.stopped,
+  status: wakeStatus(base),
   record: async (entry) => {
     await base.log.event(wakesLog, entry);
     await spend(entry);

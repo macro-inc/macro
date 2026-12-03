@@ -45,12 +45,14 @@ export function DmWorkProvider(
   props: ParentProps<{
     isDirectMessage: boolean;
     participantIds: readonly string[];
+    /** The DM has its own sidebar (an agent teammate's), which replaces Work. */
+    disabled?: boolean;
   }>
 ) {
   const flag = useFeatureFlag(enableAgentWork);
   const viewerId = useUserId();
   const account = createMemo(() => {
-    if (!flag().enabled) return undefined;
+    if (!flag().enabled || props.disabled) return undefined;
 
     return dmWorkAccount({
       isDirectMessage: props.isDirectMessage,
@@ -175,6 +177,7 @@ export function DmWorkPanel() {
               title={
                 <WorkIdentity
                   isAgent
+                  accountId={account()}
                   name={getDisplayName(tryMacroId(account()))}
                   avatar={
                     <UserIcon

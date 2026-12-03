@@ -45,10 +45,18 @@ let
   # Every process of the agent and its desktop has this primary group, and
   # the firewall keeps it off macro's own desktop and browser.
   agentGroup = "macro-agent";
-  # macro's own desktop is :0.
+  # macro's own desktop is :0. The agent's clients see :1, which is the
+  # display gate's socket; Xvnc itself is :11 on loopback TCP only, which
+  # the agent's group can't reach (the firewall below).
   displayNumber = 1;
   display = ":${toString displayNumber}";
   vncPort = 5900 + displayNumber;
+  xvncDisplayNumber = 11;
+  xvncPort = 6000 + xvncDisplayNumber;
+  # While a person drives, the harness writes `driver` here, before the
+  # take-over counts; the display gate reads it. Hidden from the agent.
+  screenState = "/run/macro-agent-screen";
+  gateUser = "macro-agent-xgate";
 
   bun = import ./_agent-bun.nix { inherit pkgs; };
 
@@ -200,11 +208,11 @@ let
     AmbientCapabilities = "";
     ProtectSystem = "strict";
     ProtectHome = "tmpfs";
-    # macro's group may enter it, and the agent runs in that group too; the
-    # directory outlives the socket, so a recreated socket stays hidden.
+    # The display gate's driver file: macro (the harness) owns the directory,
+    # and the agent runs as macro too, so only the mask keeps it out.
     # No "-": the agent doesn't start rather than start without the mask.
     InaccessiblePaths = [
-      pauseState
+      screenState
       # With no data disk, harnessd's state is outside the masked /home.
       "-${config.macro.box.harnessd.stateDirectory}"
     ];
@@ -271,6 +279,7 @@ let
 
   desktopUnits = [
     "macro-agent-display.service"
+    "macro-agent-xgate.service"
     "macro-agent-openbox.service"
     "macro-agent-bus.service"
     "macro-agent-sound.service"
@@ -297,7 +306,11 @@ let
   displayDescription = "Agent teammate display (Xvnc ${display} on 127.0.0.1:${toString vncPort})";
   afterDisplay = {
     bindsTo = [ "macro-agent-display.service" ];
-    after = [ "macro-agent-display.service" ];
+    after = [
+      "macro-agent-display.service"
+      "macro-agent-xgate.service"
+    ];
+    wants = [ "macro-agent-xgate.service" ];
   };
   # The agent's session bus: AT-SPI is activated on it, and nothing else
   # (macro's has systemd's user manager).
@@ -323,28 +336,14 @@ let
     load-module module-null-sink sink_name=agent sink_properties=device.description=Agent
     set-default-sink agent
   '';
-  # Freezes or thaws the agent's unit for a person's take-over of its
-  # screen (files/macro-agent-pause): one request per connection to
-  # pauseSocket, in a directory only root and macro's group may enter, which
-  # the sandbox hides whole (the agent is in macro's group too). Each freeze
-  # arms a dead-man timer the harness keeps re-arming; a restart asked for
-  # while frozen waits for the thaw.
-  pauseState = "/run/macro-agent-pause";
-  pauseSocket = "${pauseState}/sock";
-  systemctl = lib.getExe' config.systemd.package "systemctl";
-  pauseAgent = pkgs.writeShellApplication {
-    name = "macro-agent-pause";
-    runtimeInputs = [
-      config.systemd.package
-      pkgs.coreutils
-      pkgs.util-linux
-    ];
-    text = builtins.readFile ./files/macro-agent-pause;
-  };
-  # Through the helper, under its lock: a restart asked for while the agent
-  # is frozen runs at the thaw.
+  # Agent restarts and the runtime updater's switch take one lock, in a
+  # directory only root may enter, so a restart never lands mid-switch.
+  restartState = "/run/macro-agent-restart";
   restartAgent = pkgs.writeShellScript "macro-agent-restart" ''
-    exec ${lib.getExe pauseAgent} restart -
+    set -eu
+    exec 9>${restartState}/lock
+    ${lib.getExe' pkgs.util-linux "flock"} -w 20 9
+    exec ${lib.getExe' config.systemd.package "systemctl"} restart --no-block macro-agent.service
   '';
   # A sibling unit runs inspection as the agent with the same home and
   # privilege boundaries. It starts in systemd's mount namespace.
@@ -390,7 +389,7 @@ let
       restart_marker=${restartFile}
       bundles=${runtimeBundles}
       control=${runtimeControl}
-      pause=${pauseState}
+      restart_state=${restartState}
       image_runtime=${cfg.runtime}
       agent_cgroup=/sys/fs/cgroup/macro.slice/${sandbox.Slice}/macro-agent.service
       inspection_properties=( ${lib.escapeShellArgs inspectionProperties} )
@@ -445,13 +444,20 @@ in
       pkgs.mousepad
     ];
     users.groups.${agentGroup} = { };
+    users.groups.${gateUser} = { };
+    users.users.${gateUser} = {
+      isSystemUser = true;
+      group = gateUser;
+    };
     # macro's own desktop and browser are for macro's sessions, not the
-    # agent (its group), whose sandbox they would let it out of.
+    # agent (its group), whose sandbox they would let it out of. Nor are its
+    # own display's VNC (the harness's way in) and X port (only the display
+    # gate reaches it): either would let it act past the gate.
     networking.firewall.extraCommands =
       lib.concatMapStrings
         (iptables: ''
           ${iptables} -w -N macro-agent-out 2>/dev/null || ${iptables} -w -F macro-agent-out
-          ${iptables} -w -A macro-agent-out -p tcp -m multiport --dports 5900,9222 -m owner --gid-owner ${agentGroup} -j REJECT --reject-with tcp-reset
+          ${iptables} -w -A macro-agent-out -p tcp -m multiport --dports 5900,${toString vncPort},${toString xvncPort},9222 -m owner --gid-owner ${agentGroup} -j REJECT --reject-with tcp-reset
           ${iptables} -w -C OUTPUT -o lo -j macro-agent-out 2>/dev/null || ${iptables} -w -I OUTPUT -o lo -j macro-agent-out
         '')
         [
@@ -493,9 +499,15 @@ in
         group = agentGroup;
         mode = "0700";
       };
-      ${pauseState}.d = {
+      ${restartState}.d = {
         user = "root";
-        group = "macro";
+        group = "root";
+        mode = "0700";
+      };
+      # The harness (as macro) writes the driver file; the gate reads it.
+      ${screenState}.d = {
+        user = "macro";
+        group = gateUser;
         mode = "0750";
       };
       ${desktopRuntime}.d = {
@@ -573,44 +585,71 @@ in
       description = "Restart the agent teammate";
       serviceConfig = {
         Type = "oneshot";
-        # Not while a person drives: then at the thaw.
+        # Not during the runtime updater's switch: after it.
         ExecStart = restartAgent;
       };
     };
 
-    systemd.sockets.macro-agent-pause = {
-      description = "Freeze or thaw the agent while a person drives its screen";
-      wantedBy = [ "sockets.target" ];
-      socketConfig = {
-        ListenStream = pauseSocket;
-        SocketUser = "root";
-        SocketGroup = "macro";
-        SocketMode = "0660";
-        Accept = true;
-        MaxConnections = 4;
-      };
-    };
-    systemd.services."macro-agent-pause@" = {
-      description = "Freeze or thaw the agent teammate";
-      serviceConfig = {
-        ExecStart = lib.getExe pauseAgent;
-        StandardInput = "socket";
-        StandardOutput = "socket";
-        StandardError = "journal";
-        RuntimeMaxSec = 30;
-      };
-    };
-
-    # The agent's own desktop for computer use, beside macro's :0. Only :1's
-    # filesystem socket is in its /tmp; no abstract one.
+    # The agent's own desktop for computer use, beside macro's :0. Xvnc
+    # listens for X on TCP only (no socket, no abstract one), with no X
+    # access control of its own (`-ac`): the firewall keeps the port off the
+    # network and off the agent's group, and the gate below is the agent's
+    # way to it.
     systemd.targets.macro-agent-desktop = {
       description = "The agent teammate's desktop";
       wants = desktopUnits;
       wantedBy = [ "multi-user.target" ];
     };
     systemd.services.macro-agent-display = desktopService displayDescription {
-      ExecStart = "${pkgs.tigervnc}/bin/Xvnc ${display} -geometry 1920x1080 -depth 24 -rfbport ${toString vncPort} -interface 127.0.0.1 -localhost -SecurityTypes None -UseBlacklist 0 -AlwaysShared -SendPrimary=0 -nolisten tcp -nolisten local";
+      ExecStart = "${pkgs.tigervnc}/bin/Xvnc :${toString xvncDisplayNumber} -geometry 1920x1080 -depth 24 -rfbport ${toString vncPort} -interface 127.0.0.1 -localhost -SecurityTypes None -UseBlacklist 0 -AlwaysShared -SendPrimary=0 -listen tcp -nolisten unix -nolisten local -ac";
     } { };
+    # The agent's display socket (:1 in its /tmp): every X client of the
+    # agent goes through it, and while a person drives (`${screenState}/driver`)
+    # it turns the requests that make input into no-ops
+    # (`files/macro-agent-xgate.py`). Its own user, outside the agent's group:
+    # the agent can't stop, trace or bypass it.
+    systemd.services.macro-agent-xgate = {
+      description = "Gate on the agent teammate's display (${display} to Xvnc :${toString xvncDisplayNumber})";
+      bindsTo = [ "macro-agent-display.service" ];
+      after = [ "macro-agent-display.service" ];
+      unitConfig = {
+        StartLimitIntervalSec = 0;
+        JoinsNamespaceOf = "macro-agent-display.service";
+      };
+      serviceConfig = {
+        User = gateUser;
+        Group = gateUser;
+        ExecStart = lib.escapeShellArgs [
+          (lib.getExe pkgs.python3)
+          "-I"
+          # Its own store path, in the image's closure (a bare path would
+          # name the whole flake source, which the image doesn't carry).
+          "${./files/macro-agent-xgate.py}"
+          "--listen"
+          "/tmp/.X11-unix/X${toString displayNumber}"
+          "--upstream"
+          "127.0.0.1:${toString xvncPort}"
+          "--driver"
+          "${screenState}/driver"
+        ];
+        Restart = "always";
+        RestartSec = 1;
+        # Xvnc may still be starting: the first connect is retried.
+        PrivateTmp = true;
+        NoNewPrivileges = true;
+        CapabilityBoundingSet = "";
+        ProtectSystem = "strict";
+        ProtectHome = true;
+        PrivateDevices = true;
+        ProtectKernelTunables = true;
+        ProtectKernelModules = true;
+        ProtectControlGroups = true;
+        RestrictAddressFamilies = [
+          "AF_UNIX"
+          "AF_INET"
+        ];
+      };
+    };
     # Whatever its menu starts stays in the sandbox.
     systemd.services.macro-agent-openbox = desktopService "Openbox on the agent teammate's display" {
       ExecStartPre = waitForDisplay;

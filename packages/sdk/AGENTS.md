@@ -53,8 +53,10 @@ enforced by the ordinary backend APIs.
   Other processes (agent teammates, workers, npm users) set none.
 - `src/entities/agent-mailbox/`: `macro.agentMailbox`, an agent teammate's own
   mailbox over email `/email/agent-mailbox` (`docs/design/agent-mailboxes.md`).
-  No method names a mailbox; a send or reply goes out at once, and needs only
-  an idempotency key. New mail wakes the agent as `mail.received` on its own
+  No method names a mailbox; a send or reply needs only an idempotency key,
+  and goes out at once or, past a send cap, comes back `queued` with an
+  `AgentMailQueued` handle (`cancel()`) and its `sendAt`; `sendCaps()` reads
+  the caps and the queue. New mail wakes the agent as `mail.received` on its own
   event stream (`macro.events.on('mail.received', …)`, hydrated in
   `src/events/hydrate/agentMail.ts`): a `message` handle, `receivedAt`,
   `injectionRisk` and the delivery's `traceparent`; ids only, never content.

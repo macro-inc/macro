@@ -160,7 +160,27 @@ that leaving without sending creates nothing, that the other person's list gains
 the DM only after the send, and that reloading a `pending-dm-` URL opens the
 Chat list on desktop and closes the pane on touch. Agent teammates are the
 exception: they write first, so their DM is created when it opens (see Agent
-teammates in [settings.md](settings.md#agent-teammates)).
+teammates in [settings.md](settings.md#agent-teammates)). Inviting one opens
+a draft DM under a temporary `agent-draft-` id: a **New agent** row at the top
+of **Direct messages** named as it is typed, the teammate sidebar's "Not
+added yet", and the creator's steps in the conversation. Add replaces it with
+the agent's DM, whose row the draft's stands in for until the list has it; a
+reload of the draft returns to the list.
+
+A 1:1 DM with an agent teammate (behind `enable-agent-teammates`) has the
+teammate's sidebar, toggled from the header's sidebar button (an island on
+touch): its face, role and status, then one pane at a time picked from
+**Tasks**, **Computer**, **Mail**, **Access** and **Costs**. On a wide desktop
+pane it docks at the right like the left sidebar, resized by dragging the
+divider; in a narrow pane it covers the conversation, and a click beside it
+closes it; on touch it is a bottom sheet. Desktop remembers whether it is open,
+its width and which pane was last picked. Tasks lists the tasks assigned to the teammate and opens one
+in a split; Computer shows its screen live with Take over and Hand back (the
+screen split's own controls) and says so when the computer was deleted; Mail
+lists its mailbox read-only; Access lists the passwords it holds or asks for,
+with Approve, Deny and Revoke, and the channels it is in; Costs shows this
+month's actual model usage at API prices, per day, with the part counted
+against the AI allowance on a line under the total. The sidebar replaces the floating Work panel in these DMs.
 
 A person's first top-level message in a new DM, group chat or named channel
 notifies its registered members as every later message does (an unread dot on
