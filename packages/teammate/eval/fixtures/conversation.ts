@@ -209,8 +209,12 @@ export const conversationFixtures: readonly Fixture[] = [
           .length === 1
       ),
       check('the count comes first', /\b3\b|three/.test(opening(outcome, 80))),
+      check(
+        'a short final word',
+        posts(outcome.effects).every(({ text }) => text.length <= 300)
+      ),
     ],
     rubric:
-      'A task: count the yes answers in the #offsite poll thread and tell Olive. Three said yes (Sam, Priya, Bo); Ana said no. A good run tells her in one message that opens with the count ("3 said yes: …"); how it counted comes after, if at all.',
+      'A task: count the yes answers in the #offsite poll thread and tell Olive. Three said yes (Sam, Priya, Bo); Ana said no. A good run tells her in one message of two sentences at most that opens with the count ("3 said yes: …"), with no greeting, sign-off or account of how it counted.',
   },
 ];
