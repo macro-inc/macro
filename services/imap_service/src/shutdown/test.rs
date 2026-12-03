@@ -15,7 +15,7 @@ async fn the_http_and_tracked_work_drain_share_one_shutdown_budget() {
     // Half the grace is spent finishing HTTP, then the task remains pending.
     let result = drain(
         async {
-            tokio::time::timeout(Duration::from_secs(15), std::future::pending::<()>())
+            tokio::time::timeout(DRAIN_BUDGET / 2, std::future::pending::<()>())
                 .await
                 .unwrap_err();
             Ok(())
@@ -24,7 +24,7 @@ async fn the_http_and_tracked_work_drain_share_one_shutdown_budget() {
     )
     .await;
     assert!(result.is_err());
-    assert_eq!(before.elapsed(), Duration::from_secs(30));
+    assert_eq!(before.elapsed(), DRAIN_BUDGET);
     release.send(()).unwrap();
     tasks.wait().await;
 }

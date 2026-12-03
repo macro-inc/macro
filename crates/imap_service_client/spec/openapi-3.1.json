@@ -1167,6 +1167,13 @@
             "enum": [
               "message_too_large"
             ]
+          },
+          {
+            "type": "string",
+            "description": "The engine is stopping and refused this send before any SMTP byte.\nThe caller should submit it again; another instance takes it.",
+            "enum": [
+              "shutting_down"
+            ]
           }
         ],
         "description": "Only closed, non-sensitive failure classes cross the HTTP boundary."
