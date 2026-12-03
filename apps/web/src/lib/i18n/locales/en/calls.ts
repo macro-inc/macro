@@ -85,6 +85,9 @@ export default {
   },
   join: 'Join',
   openCall: 'Open call',
+  nativeMediaSetup: 'Call audio and video',
+  nativeMediaNote:
+    'You join with your microphone on and camera off. Mute or turn on your camera on the call screen.',
   openFailed: 'Failed to open call',
   anotherCallConnecting:
     'Another call is connecting. Wait for it to finish before joining this call.',
