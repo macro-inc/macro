@@ -33,6 +33,7 @@ test('every card kind renders its title and state', async ({ page }) => {
 
   const titles: Record<string, string> = {
     event: 'Design review',
+    'event-unavailable': 'Event · Not on your calendar',
     routine: 'Weekly cost report',
     'agent-session-running': 'Reading the invoice',
     'agent-session-done': 'Filed the invoice and paid it.',
@@ -74,6 +75,7 @@ test('an email thread card offers Open, and nothing without access', async ({
   await expect(noAccess.locator('[data-card-title]')).toHaveText(
     'Email thread'
   );
+  await expect(noAccess).toContainText("You can't open this thread");
   await expect(noAccess.locator('[data-card-action]')).toHaveCount(0);
   await expect(noAccess.locator('[data-card-excerpt]')).toHaveCount(0);
 });
@@ -116,7 +118,8 @@ test('a loading snapshot holds the loaded card’s height', async ({ page }) => 
   await expect(loaded.locator('[data-card-excerpt]')).toBeVisible();
   const loadingBox = await loading.boundingBox();
   const loadedBox = await loaded.boundingBox();
-  expect(loadingBox?.height).toBe(loadedBox?.height);
+  // Same height, to the pixel: layout can land a hair off a whole pixel.
+  expect(loadingBox?.height ?? 0).toBeCloseTo(loadedBox?.height ?? -1, 0);
   await shot(page, 'agent-mail-loading');
 });
 

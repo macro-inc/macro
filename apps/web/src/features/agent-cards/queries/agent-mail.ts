@@ -47,7 +47,7 @@ const UNAVAILABLE: ReadonlySet<BaseFetchErrorCode> = new Set([
 ]);
 
 /**
- * Reads `GET /agent_mailbox/snapshots/{snapshotId}`. Not found and
+ * Reads the email service's `GET /email/agent-mailbox/snapshots/{snapshotId}`. Not found and
  * forbidden are an answer (`unavailable`); every other failure throws, so
  * the query can retry it.
  */
@@ -57,7 +57,7 @@ export function createAgentMailSnapshotSource(
   return {
     async read(snapshotId) {
       const result = await fetchPath(
-        `/agent_mailbox/snapshots/${encodeURIComponent(snapshotId)}`
+        `/email/agent-mailbox/snapshots/${encodeURIComponent(snapshotId)}`
       );
       if (result.isErr()) {
         const codes = result.error.map((error) => error.code);

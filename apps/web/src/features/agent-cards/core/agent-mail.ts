@@ -11,8 +11,8 @@ export type AgentMailSnapshot = {
   subject: string;
   from: string;
   to: string[];
-  /** When the email was sent. */
-  date: Date;
+  /** When the email was sent, if its headers said. */
+  date: Date | undefined;
   /** Plain text, at most {@link AGENT_MAIL_EXCERPT_LIMIT} characters. */
   excerpt: string;
   attachmentCount: number;
@@ -22,13 +22,13 @@ const agentMailSnapshotSchema = z.object({
   subject: z.string(),
   from: z.string(),
   to: z.array(z.string()),
-  date: z.iso.datetime({ offset: true }),
+  date: z.iso.datetime({ offset: true }).nullable(),
   excerpt: z.string(),
   attachmentCount: z.number().int().nonnegative(),
 });
 
 /**
- * Reads `GET /agent_mailbox/snapshots/{id}`. A body of any other shape is
+ * Reads the email service's `GET /email/agent-mailbox/snapshots/{id}`. A body of any other shape is
  * undefined, so the card shows its neutral state instead of failing.
  */
 export function parseAgentMailSnapshot(
@@ -38,7 +38,7 @@ export function parseAgentMailSnapshot(
   if (!parsed.success) return undefined;
   return {
     ...parsed.data,
-    date: new Date(parsed.data.date),
+    date: parsed.data.date ? new Date(parsed.data.date) : undefined,
     excerpt: parsed.data.excerpt.slice(0, AGENT_MAIL_EXCERPT_LIMIT),
   };
 }

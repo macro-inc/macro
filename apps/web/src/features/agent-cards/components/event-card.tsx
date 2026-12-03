@@ -3,9 +3,11 @@ import {
   openCalendarEventSplit,
 } from '@app/features/calendar-view/open-calendar-event';
 import { fireAndForget } from '@core/util/fireAndForget';
+import CalendarBlank from '@icon/system/regular/calendar-blank.svg';
 import { useCalendarMentionPreviewQuery } from '@queries/calendar/mention-preview';
 import { queryReadyGate } from '@queries/gate';
 import type { CalendarMentionEvent } from '@service-storage/generated/schemas/calendarMentionEvent';
+import { Item } from '@ui';
 import { Show } from 'solid-js';
 import { dayLabel, eventSchedule } from '../core/event-time';
 import { Card, type CardPlacement, CardSingle } from './kit/card';
@@ -45,7 +47,8 @@ export function eventDetail(event: CalendarMentionEvent): string | undefined {
  * calendar tile, its title, and when and where.
  */
 export function EventCardView(props: {
-  day: Date;
+  /** Its day, for the tile; absent while unknown, which shows the kind. */
+  day?: Date;
   past?: boolean;
   title: string;
   meta: string;
@@ -64,7 +67,18 @@ export function EventCardView(props: {
       data-agent-card="event"
     >
       <CardSingle
-        media={<DateTile date={props.day} past={props.past} />}
+        media={
+          <Show
+            when={props.day}
+            fallback={
+              <Item.Media class="grid size-10 shrink-0 place-items-center rounded-md bg-ink/5 text-ink-muted">
+                <CalendarBlank class="size-5" aria-hidden="true" />
+              </Item.Media>
+            }
+          >
+            {(day) => <DateTile date={day()} past={props.past} />}
+          </Show>
+        }
         title={props.title}
         description={props.meta}
         trailing={
@@ -128,7 +142,7 @@ export function EventCard(props: {
 
   return (
     <EventCardView
-      day={schedule()?.day ?? new Date()}
+      day={schedule()?.day}
       past={schedule()?.past ?? true}
       title={title()}
       meta={meta()}

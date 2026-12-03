@@ -29,7 +29,7 @@ describe('agent mail snapshot reads', () => {
 
     const read = await createAgentMailSnapshotSource(fetchPath).read('a/b');
 
-    expect(paths).toEqual(['/agent_mailbox/snapshots/a%2Fb']);
+    expect(paths).toEqual(['/email/agent-mailbox/snapshots/a%2Fb']);
     expect(read.kind === 'loaded' && read.snapshot.subject).toBe(
       'Invoice 1042'
     );

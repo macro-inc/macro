@@ -17,6 +17,7 @@ import {
 import { EventCard } from '../components/event-card';
 import type { CardAction } from '../components/kit/actions';
 import { PullRequestCard } from '../components/pull-request-card';
+import { ReferenceCard } from '../components/reference-card';
 import { RoutineCard } from '../components/routine-card';
 import { useMessageCardsHost } from '../context/message-cards';
 import { emailThreadSummary } from '../core/email-thread';
@@ -170,6 +171,11 @@ export function MessageEntityCard(props: { route: MessageCardRoute }) {
                 status="no_messages"
               />
             </div>
+          )}
+        </Match>
+        <Match when={props.route.kind === 'task' ? props.route : undefined}>
+          {(route) => (
+            <ReferenceCard type="document" id={route().taskId} fileType="md" />
           )}
         </Match>
         <Match

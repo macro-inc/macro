@@ -532,7 +532,7 @@ always as a card, whatever `enable-static-document-cards` says:
 | `agent` | The agent session card (Magic Chip) with its live status and response. |
 | `pr` | The pull request row (status, title, line counts, Merge when ready); the URL is `blockParams.url` or the id. |
 | `email` | An email thread: subject, people, last message time and a two-line excerpt, with Open. Without access it says only `Email thread`. |
-| `agent-mail` | An email from the DM teammate's own mailbox, read from `GET /agent_mailbox/snapshots/{blockParams.snapshotId}`: `<agent>'s mailbox`, sender and recipients, time, excerpt and attachment count. `Ask <agent> to reply` puts `Reply to "<subject>": ` in the DM's composer; team owners and admins also get `Open in Mail pane`. A snapshot that is gone, malformed or not the viewer's shows only `Email from <agent>'s mailbox`; a failed read offers `Try again`. |
+| `agent-mail` | An email from the DM teammate's own mailbox, read from the email service's `GET /email/agent-mailbox/snapshots/{blockParams.snapshotId}` (the server makes the snapshot; a non-participant gets the same 404 as a missing one): `<agent>'s mailbox`, sender and recipients, time, excerpt and attachment count. `Ask <agent> to reply` puts `Reply to "<subject>": ` in the DM's composer; team owners and admins also get `Open in Mail pane`. A snapshot that is gone, malformed or not the viewer's shows only `Email from <agent>'s mailbox`; a failed read offers `Try again`. |
 
 `task` and every other block keep today's rendering (a mention while static
 document cards are off). In a composer or a document every card stays the

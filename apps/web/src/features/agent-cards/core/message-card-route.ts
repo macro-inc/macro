@@ -17,7 +17,7 @@ export type MessageCardRoute =
   | { kind: 'routine'; routineId: string }
   | { kind: 'agent-session'; sessionId: string }
   | { kind: 'pull-request'; url: string }
-  | { kind: 'task' }
+  | { kind: 'task'; taskId: string }
   | { kind: 'email-thread'; threadId: string }
   /** No snapshot id: the card can only say where the mail came from. */
   | { kind: 'agent-mail'; snapshotId: string | undefined }
@@ -56,7 +56,7 @@ export function messageCardRoute(source: MessageCardSource): MessageCardRoute {
         ? { kind: 'pull-request', url }
         : { kind: 'document' };
     })
-    .with('task', () => ({ kind: 'task' }))
+    .with('task', () => ({ kind: 'task', taskId: source.documentId }))
     .with('email', () => ({
       kind: 'email-thread',
       threadId: source.documentId,
@@ -74,5 +74,5 @@ export function messageCardRoute(source: MessageCardSource): MessageCardRoute {
  * today's document card or mention.
  */
 export function isEntityMessageCard(route: MessageCardRoute): boolean {
-  return route.kind !== 'document' && route.kind !== 'task';
+  return route.kind !== 'document';
 }

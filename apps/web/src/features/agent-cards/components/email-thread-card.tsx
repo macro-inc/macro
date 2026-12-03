@@ -77,6 +77,7 @@ export function EmailThreadCardView(props: {
           <CardHeader
             media={<MailMedia />}
             title={t('agentCards.emailThread')}
+            kind={t('agentCards.emailThreadUnavailable')}
           />
         </Match>
       </Switch>

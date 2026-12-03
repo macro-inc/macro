@@ -66,12 +66,12 @@ describe('a card in a message', () => {
     ).toEqual({ kind: 'agent-mail', snapshotId: undefined });
   });
 
-  it('leaves tasks and every other block to the document card', () => {
+  it('draws a task as a card, and leaves every other block to the document card', () => {
     const task = messageCardRoute({ blockName: 'task', documentId: 't' });
     const doc = messageCardRoute({ blockName: 'md', documentId: 'd' });
-    expect(task).toEqual({ kind: 'task' });
+    expect(task).toEqual({ kind: 'task', taskId: 't' });
     expect(doc).toEqual({ kind: 'document' });
-    expect(isEntityMessageCard(task)).toBe(false);
+    expect(isEntityMessageCard(task)).toBe(true);
     expect(isEntityMessageCard(doc)).toBe(false);
     expect(
       isEntityMessageCard(
@@ -108,6 +108,9 @@ describe('an agent mail snapshot', () => {
 
   it('reads a malformed snapshot as nothing to show', () => {
     expect(parseAgentMailSnapshot({ ...body, to: 'agent' })).toBeUndefined();
+    expect(parseAgentMailSnapshot({ ...body, date: null })?.date).toBe(
+      undefined
+    );
     expect(parseAgentMailSnapshot({ ...body, date: 'yesterday' })).toBe(
       undefined
     );

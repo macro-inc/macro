@@ -3,6 +3,7 @@ export default {
   moreActions: 'More actions',
   open: 'Open',
   emailThread: 'Email thread',
+  emailThreadUnavailable: "You can't open this thread",
   noSubject: '(No subject)',
   andMore: {
     one: '{{names}} and {{count}} more',

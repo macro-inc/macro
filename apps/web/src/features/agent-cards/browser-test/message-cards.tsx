@@ -193,6 +193,14 @@ function Fixture() {
                   placement="message"
                 />
               </Message>
+              <Message case="event-unavailable" sender={AGENT}>
+                <EventCardView
+                  title="Event"
+                  meta="Event · Not on your calendar"
+                  muted
+                  placement="message"
+                />
+              </Message>
               <Message case="routine" sender={AGENT}>
                 <RoutineCardView
                   name="Weekly cost report"

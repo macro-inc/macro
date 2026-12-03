@@ -83,7 +83,11 @@ export function AgentMailCardView(props: {
                 media={<MailMedia />}
                 title={snapshot().subject || t('agentCards.noSubject')}
                 kind={mailbox()}
-                meta={mailTime(snapshot().date)}
+                meta={
+                  snapshot().date
+                    ? mailTime(snapshot().date as Date)
+                    : undefined
+                }
               />
               <CardBody>
                 <p class="truncate text-xs text-ink-subtle" data-card-people>
