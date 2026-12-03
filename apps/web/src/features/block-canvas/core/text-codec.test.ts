@@ -2,9 +2,11 @@ import type { SerializedEditorState } from 'lexical';
 import { expect, it } from 'vitest';
 import {
   plainRichText,
+  richTextAlign,
   richTextPlainText,
   serializeCanvasTextState,
   validCanvasText,
+  withRichTextAlign,
 } from './text-codec';
 
 it('preserves unfinished mention searches as text without persisting picker state', () => {
@@ -83,4 +85,42 @@ it('validates the editor envelope and bounds tree depth, node count and text siz
       })
     )
   ).toBe(false);
+});
+
+it('aligns every block of the text, list items included, and reads it back', () => {
+  const state = JSON.parse(plainRichText('Title\nBody'));
+  const item = (text: string) => ({
+    type: 'listitem',
+    version: 1,
+    format: '',
+    indent: 0,
+    direction: null,
+    value: 1,
+    children: [{ type: 'text', version: 1, text, format: 1 }],
+  });
+  state.root.children.push({
+    type: 'list',
+    version: 1,
+    format: '',
+    indent: 0,
+    direction: null,
+    listType: 'bullet',
+    start: 1,
+    tag: 'ul',
+    children: [item('One'), item('Two')],
+  });
+  const content = JSON.stringify(state);
+  expect(richTextAlign(content)).toBe('left');
+
+  const centered = withRichTextAlign(content, 'center');
+  expect(richTextAlign(centered)).toBe('center');
+  expect(richTextPlainText(centered)).toBe(richTextPlainText(content));
+  // Text keeps its own format, which is its marks (bold here), not alignment.
+  const list = JSON.parse(centered).root.children[2];
+  expect(list.children[1].format).toBe('center');
+  expect(list.children[1].children[0].format).toBe(1);
+
+  const mixed = JSON.parse(centered);
+  mixed.root.children[0].format = 'right';
+  expect(richTextAlign(JSON.stringify(mixed))).toBeUndefined();
 });

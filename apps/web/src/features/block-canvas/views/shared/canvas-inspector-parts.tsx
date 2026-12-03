@@ -24,6 +24,7 @@ import {
   selectionLayoutCommand,
   selectionLayoutInfo,
 } from '../../core/selection-layout';
+import { richTextAlign } from '../../core/text-codec';
 import { useCanvasView } from './canvas-view-parts';
 
 /**
@@ -88,6 +89,13 @@ export function CanvasInspectorSections(sectionProps: {
       : canLabel(item) && item.geometry.label
         ? item.geometry.label
         : state.text.defaults();
+  };
+  /** The selected text, which the panel can align while it is not open. */
+  const alignedText = () => {
+    if (state.text.draft() || state.selection().length !== 1) return;
+    const item = state.document.items[state.selection()[0]!];
+    if (item?.type === 'text') return item.geometry.content;
+    return canLabel(item) ? item.geometry.label?.content : undefined;
   };
   const labelSelection = () => {
     const item = state.document.items[state.selection()[0]!];
@@ -201,6 +209,12 @@ export function CanvasInspectorSections(sectionProps: {
             state.text.isLabel() || (!state.text.draft() && labelSelection())
           }
           geometry={textGeometry()}
+          align={alignedText() ? richTextAlign(alignedText()!) : undefined}
+          onAlign={
+            alignedText()
+              ? (align) => state.text.typography({ align })
+              : undefined
+          }
           onChange={state.text.typography}
           onScrub={() => state.text.scrubFontSize(state.inspector)}
         />

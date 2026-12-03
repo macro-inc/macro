@@ -12,7 +12,10 @@ export {
   validCanvasText,
 } from '@macro-inc/lexical-core/canvas-text';
 
-import { validCanvasText } from '@macro-inc/lexical-core/canvas-text';
+import {
+  type TextAlign,
+  validCanvasText,
+} from '@macro-inc/lexical-core/canvas-text';
 
 /** A pending picker query is ordinary text outside the active editor. */
 export function serializeCanvasTextState(
@@ -38,4 +41,62 @@ export function validCanvasTextDocument(document: GraphicsDocument): boolean {
       validCanvasText(item.geometry.label.content)
     );
   });
+}
+
+type TextNode = { type?: unknown; format?: unknown; children?: unknown };
+
+/**
+ * The blocks an alignment applies to, in the parsed text: the top ones, and
+ * list items, at any depth of nesting. Changing them changes the text.
+ */
+function alignedBlocks(content: RichText): {
+  state: SerializedEditorState;
+  blocks: TextNode[];
+} {
+  const state = JSON.parse(content) as SerializedEditorState;
+  const blocks: TextNode[] = [];
+  const visit = (nodes: unknown) => {
+    if (!Array.isArray(nodes)) return;
+    for (const node of nodes as TextNode[]) {
+      if (!node || typeof node !== 'object' || !Array.isArray(node.children))
+        continue;
+      blocks.push(node);
+      if (node.type === 'list') visit(node.children);
+      else if (node.type === 'listitem')
+        visit(
+          node.children.filter((child: TextNode) => child?.type === 'list')
+        );
+    }
+  };
+  visit(state.root.children);
+  return { state, blocks };
+}
+
+const ALIGN_OF: Record<string, TextAlign> = {
+  '': 'left',
+  left: 'left',
+  start: 'left',
+  center: 'center',
+  right: 'right',
+  end: 'right',
+};
+
+/** How the text is aligned, when every block agrees; else undefined. */
+export function richTextAlign(content: RichText): TextAlign | undefined {
+  const aligns = new Set(
+    alignedBlocks(content).blocks.map((node) =>
+      typeof node.format === 'string' ? ALIGN_OF[node.format] : undefined
+    )
+  );
+  return aligns.size === 1 ? [...aligns][0] : undefined;
+}
+
+/** The text with every block aligned the same way. */
+export function withRichTextAlign(
+  content: RichText,
+  align: TextAlign
+): RichText {
+  const { state, blocks } = alignedBlocks(content);
+  for (const block of blocks) block.format = align;
+  return serializeCanvasTextState(state);
 }

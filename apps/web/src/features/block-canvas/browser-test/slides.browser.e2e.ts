@@ -394,3 +394,40 @@ test.describe('Decks', () => {
     expect(await artifactHtml(page)).toHaveLength(0);
   });
 });
+
+test.describe('Canvas text', () => {
+  test('aligns text from the panel, as one step', async ({ page }) => {
+    await open(page);
+    // A design's title comes in as text on the board.
+    await importProject(page, 'design', syntheticDesign(1).files);
+    await expect
+      .poll(async () => (await artifactHtml(page)).length, { timeout: 60_000 })
+      .toBe(2);
+
+    const id = await page.evaluate(
+      () =>
+        Object.values(window.slidesFixture.editor!.document.items).find(
+          (item) => item.type === 'text'
+        )?.id
+    );
+    expect(id).toBeDefined();
+    await page.evaluate((id) => window.slidesFixture.editor!.select(id!), id);
+
+    const panel = page.getByRole('complementary', { name: 'Canvas inspector' });
+    await expect(
+      panel.getByRole('button', { name: 'Align text left' })
+    ).toHaveAttribute('aria-pressed', 'true');
+    await panel.getByRole('button', { name: 'Align text center' }).click();
+    await expect(
+      panel.getByRole('button', { name: 'Align text center' })
+    ).toHaveAttribute('aria-pressed', 'true');
+    // The text on the board lays out centered.
+    const paragraph = page
+      .locator(`[data-graphics-item="${id}"]`)
+      .getByText('Row 1');
+    await expect(paragraph).toHaveCSS('text-align', 'center');
+
+    await page.evaluate(() => window.slidesFixture.editor!.undo());
+    await expect(paragraph).not.toHaveCSS('text-align', 'center');
+  });
+});

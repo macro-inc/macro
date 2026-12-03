@@ -1,13 +1,30 @@
+import AlignCenter from '@icon/system/regular/text-align-center.svg';
+import AlignLeft from '@icon/system/regular/text-align-left.svg';
+import AlignRight from '@icon/system/regular/text-align-right.svg';
 import Text from '@icon/system/regular/text-t.svg';
 import type { TextGeometry } from '@macro-inc/graphics';
-import { Show } from 'solid-js';
+import { Button } from '@ui';
+import { For, Show } from 'solid-js';
+import { Dynamic } from 'solid-js/web';
+import type { TextAlign } from '../core/text-codec';
 import type { InspectorNumberScrub } from '../primitives/create-inspector-preview';
 import { InspectorField } from './inspector-field';
 import { InspectorNumberField } from './inspector-number-field';
 import { InspectorSection } from './inspector-section';
 import { InspectorSelect } from './inspector-select';
+
+const ALIGNMENTS = [
+  { value: 'left', label: 'Left', icon: AlignLeft },
+  { value: 'center', label: 'Center', icon: AlignCenter },
+  { value: 'right', label: 'Right', icon: AlignRight },
+] as const;
+
 export function TextInspector(props: {
   label?: boolean;
+  /** How the text is aligned; undefined when its blocks differ. */
+  align?: TextAlign;
+  /** Align the whole text; absent where it cannot be aligned from here. */
+  onAlign?: (align: TextAlign) => void;
   onScrub: () => InspectorNumberScrub;
   geometry: Pick<TextGeometry, 'fontSize' | 'fontFamily'> &
     Partial<Pick<TextGeometry, 'autoWidth'>>;
@@ -43,6 +60,30 @@ export function TextInspector(props: {
           />
         </InspectorField>
       </div>
+      <Show when={props.onAlign}>
+        {(onAlign) => (
+          <InspectorField label="Align">
+            <div class="flex gap-1" role="group" aria-label="Text align">
+              <For each={ALIGNMENTS}>
+                {(alignment) => (
+                  <Button
+                    variant={
+                      props.align === alignment.value ? 'primary' : 'ghost'
+                    }
+                    size="icon-xs"
+                    aria-label={`Align text ${alignment.label.toLowerCase()}`}
+                    aria-pressed={props.align === alignment.value}
+                    tooltip={alignment.label}
+                    onClick={() => onAlign()(alignment.value)}
+                  >
+                    <Dynamic component={alignment.icon} class="size-3.5" />
+                  </Button>
+                )}
+              </For>
+            </div>
+          </InspectorField>
+        )}
+      </Show>
       <Show when={!props.label}>
         <button
           type="button"
