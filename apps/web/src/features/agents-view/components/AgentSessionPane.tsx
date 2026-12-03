@@ -128,6 +128,7 @@ function SessionContent(props: {
     session,
     sessionId,
     startupError,
+    retryStartup,
   } = useAgentSession();
   const searchTarget = createAgentRouteTarget();
   const panel = useSplitPanelOrThrow();
@@ -366,6 +367,10 @@ function SessionContent(props: {
                           centered
                           title="The agent could not be started"
                           description={error()}
+                          primaryAction={{
+                            label: 'Retry',
+                            onClick: retryStartup,
+                          }}
                         />
                       )}
                     </Show>
