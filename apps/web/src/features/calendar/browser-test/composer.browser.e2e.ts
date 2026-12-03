@@ -575,3 +575,119 @@ test.describe('a new event started before the first calendar arrives', () => {
     await expect(calendarRow).toHaveText('viewer@example.com');
   });
 });
+
+test.describe("a new event's Task tab", () => {
+  /** A new event on empty grid time; `?plan` gives its popover the Task tab. */
+  async function newEvent(page: Page, query: string) {
+    await answerCalendar(page, { events: [] });
+    await openFixture(page, `/composer.html?grid${query}`);
+    const slot = await emptyTime(page);
+    await page.mouse.click(slot.x, slot.y);
+    const composer = page.getByRole('region', { name: 'Event composer' });
+    await expect(composer.getByLabel('Title')).toBeVisible();
+    const start = await page
+      .getByRole('list', { name: 'New events' })
+      .getByRole('listitem')
+      .textContent();
+    return { composer, start: new Date(start ?? '').toISOString() };
+  }
+
+  const kinds = (composer: Locator) =>
+    composer.getByRole('radiogroup', { name: 'Event type' });
+  const chooseKind = (composer: Locator, name: string) =>
+    kinds(composer).getByText(name, { exact: true }).click();
+  const search = (composer: Locator) =>
+    composer.getByRole('combobox', { name: 'Search tasks' });
+  const tasks = (composer: Locator) =>
+    composer.getByRole('listbox').getByRole('option');
+  const planned = (page: Page) =>
+    page.evaluate(() => window.plannedTasks ?? []);
+
+  test('is offered only where a plan can be made', async ({ page }) => {
+    const { composer } = await newEvent(page, '');
+    await expect(
+      kinds(composer).getByText('Event', { exact: true })
+    ).toBeVisible();
+    await expect(
+      kinds(composer).getByText('Task', { exact: true })
+    ).toHaveCount(0);
+  });
+
+  test('keeps the popover, moves the typed title into the search and back', async ({
+    page,
+  }) => {
+    const { composer } = await newEvent(page, '&plan');
+    await composer.getByLabel('Title').fill('brief');
+    const before = await composer.boundingBox();
+    await chooseKind(composer, 'Task');
+
+    await expect(search(composer)).toHaveValue('brief');
+    await expect(tasks(composer)).toHaveText([
+      'Write the briefJan 4, 2030',
+      'Draft the budget brief',
+    ]);
+    const after = await composer.boundingBox();
+    expect(Math.round(after?.width ?? 0)).toBe(Math.round(before?.width ?? 0));
+    expect(Math.round(after?.height ?? 0)).toBe(
+      Math.round(before?.height ?? 0)
+    );
+
+    await search(composer).fill('zzz');
+    await expect(composer.getByText('No open tasks match')).toBeVisible();
+    await expect(composer.getByRole('button', { name: 'Plan' })).toBeDisabled();
+
+    await search(composer).fill('brief');
+    await chooseKind(composer, 'Event');
+    await expect(composer.getByLabel('Title')).toHaveValue('brief');
+    await expect(composer.getByLabel('Title')).toBeFocused();
+    expect(await planned(page)).toEqual([]);
+  });
+
+  test('plans the slot on the task chosen with the arrow keys and Enter', async ({
+    page,
+  }) => {
+    const { composer, start } = await newEvent(page, '&plan');
+    await chooseKind(composer, 'Task');
+    await expect(search(composer)).toBeFocused();
+    await expect(tasks(composer)).toHaveCount(3);
+    await expect(tasks(composer).first()).toHaveAttribute(
+      'aria-selected',
+      'true'
+    );
+
+    await search(composer).press('ArrowDown');
+    await expect(tasks(composer).nth(1)).toHaveAttribute(
+      'aria-selected',
+      'true'
+    );
+    await search(composer).press('Enter');
+    await expect(composer).toBeHidden();
+    const [plan] = await planned(page);
+    expect(plan?.taskId).toBe('review');
+    expect(plan?.start).toBe(start);
+    expect(Date.parse(plan?.end ?? '')).toBeGreaterThan(Date.parse(start));
+  });
+
+  test('says why a slot cannot be planned, with Plan off', async ({ page }) => {
+    const { composer } = await newEvent(page, '&plan=too-long');
+    await chooseKind(composer, 'Task');
+    await expect(
+      composer.getByText('A session is at most 24 hours')
+    ).toBeVisible();
+    await expect(composer.getByRole('button', { name: 'Plan' })).toBeDisabled();
+    await search(composer).press('Enter');
+    expect(await planned(page)).toEqual([]);
+  });
+
+  test('shows why a plan was refused and keeps the popover open', async ({
+    page,
+  }) => {
+    const { composer } = await newEvent(page, '&plan=refuse');
+    await chooseKind(composer, 'Task');
+    await composer.getByRole('button', { name: 'Plan' }).click();
+    await expect(composer.getByRole('alert')).toHaveText(
+      'You need edit access to plan time on this task'
+    );
+    await expect(search(composer)).toBeFocused();
+  });
+});

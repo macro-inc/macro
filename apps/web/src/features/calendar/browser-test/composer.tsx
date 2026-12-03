@@ -27,7 +27,10 @@ import {
 import { useCalendarSources } from '../hooks/use-calendar-sources';
 import { type CalendarEvent, mapCalendarOccurrence } from '../types';
 import { consumeSuppressedCalendarDateSelection } from '../utils/open-event-outside-press';
+import type { PlanTaskSlot } from '../views/composer/ComposerTaskTab';
 import { VIEWER_ID } from './stubs/user-context';
+
+type PlannedTask = { taskId: string; start: string; end: string };
 
 declare global {
   interface Window {
@@ -35,6 +38,8 @@ declare global {
       /** Hands the app a `refresh_calendar` frame, as its socket does. */
       refreshCalendar: (payload: unknown) => void;
     };
+    /** What a new event's Task tab planned. */
+    plannedTasks?: PlannedTask[];
   }
 }
 window.calendarFixture = { refreshCalendar: handleRefreshCalendar };
@@ -54,7 +59,35 @@ const WEEK = createCalendarOccurrenceQueryRange(
 // `?grid` puts that week beside the composer as a selectable grid: a
 // selection the dismissing press armed is dropped, and any other replaces the
 // open draft with a new event there, as a selection on the calendar page does.
-const showGrid = new URLSearchParams(location.search).has('grid');
+const params = new URLSearchParams(location.search);
+const showGrid = params.has('grid');
+
+// `?plan` gives a new event's popover its Task tab, recording what it plans;
+// `?plan=refuse` refuses every plan, as the server does without edit access,
+// and `?plan=too-long` refuses every slot before it is sent.
+const planMode = params.get('plan');
+const planTask: PlanTaskSlot | undefined =
+  planMode === null
+    ? undefined
+    : {
+        plan: (taskId, slot) => {
+          if (planMode === 'refuse')
+            return Promise.resolve(
+              'You need edit access to plan time on this task'
+            );
+          window.plannedTasks = [
+            ...(window.plannedTasks ?? []),
+            {
+              taskId,
+              start: slot.start.toISOString(),
+              end: slot.end.toISOString(),
+            },
+          ];
+          return Promise.resolve(undefined);
+        },
+        refusal: () =>
+          planMode === 'too-long' ? 'A session is at most 24 hours' : undefined,
+      };
 
 type Draft = {
   event?: CalendarEvent;
@@ -121,6 +154,7 @@ function Fixture() {
               <EventComposerSplit
                 event={draft.event}
                 initialValues={draft.initialValues}
+                planTask={planTask}
                 onSaveSuccess={() => setSaved((count) => count + 1)}
               />
             </SplitPanelContext.Provider>
