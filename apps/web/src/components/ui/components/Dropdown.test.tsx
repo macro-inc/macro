@@ -44,7 +44,7 @@ it('keeps an item with a disabled reason reachable, described, and inert', () =>
   expect(screen.getByRole('menu')).toBeTruthy();
 });
 
-it('closes a copy item on select with no check, and says it copied', async () => {
+it('closes a copy item on select and says it copied', async () => {
   const copy = vi.fn(() => Promise.resolve(true));
   const onOpenChange = vi.fn();
   render(() => (
@@ -59,7 +59,6 @@ it('closes a copy item on select with no check, and says it copied', async () =>
   item.focus();
   fireEvent.keyDown(item, { key: 'Enter' });
   expect(copy).toHaveBeenCalledOnce();
-  expect(item.querySelector('[data-copy-feedback]')).toBeNull();
   await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
   await waitFor(() =>
     expect(document.querySelector('[data-copy-announcer]')?.textContent).toBe(

@@ -117,7 +117,7 @@ export type CrmContext = {
   createContactPhoto?(email: string): Accessor<string | undefined>;
   contactInitials(name: string | null | undefined, email: string): string;
   userEmail(id: string): string;
-  /** Copy links confirm in place; these resolve to whether they copied. */
+  /** Copy links resolve to whether they copied; failures toast. */
   copyViewLink(
     config: import('../core/saved-view').CrmViewConfig
   ): Promise<boolean>;

@@ -27,7 +27,7 @@ export function useDownloadDocumentAsMarkdownText() {
   });
 }
 
-/** Copies the document as Markdown for a copy control that confirms in place. */
+/** Copies the document as Markdown, with no success toast; failures toast. */
 export function useCopyDocumentAsMarkdown() {
   const { state } = useMarkdownDocument();
 

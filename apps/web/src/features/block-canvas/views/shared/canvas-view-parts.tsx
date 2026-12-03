@@ -191,7 +191,8 @@ function createCanvasView(props: CanvasViewProps) {
     selectedImage,
     /**
      * Copy and Save for the one selected image, or undefined without one.
-     * Copy resolves to whether it copied; its controls check in place.
+     * Copy resolves to whether it copied; buttons check in place and menu
+     * rows close.
      */
     imageActions: () =>
       selectedImage()

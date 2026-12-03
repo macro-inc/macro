@@ -161,7 +161,7 @@ export function createChannelMessageActions(
               });
             }
           : undefined,
-      // Copy controls (toolbar, phone drawer) confirm success in place.
+      // The toolbar copy button checks in place; the phone drawer closes.
       onCopyLink: async () => {
         try {
           const parent = message.parent ?? options.parent();

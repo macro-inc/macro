@@ -10,7 +10,7 @@ import { projectRouteId } from '../../projects/core/route';
 
 /**
  * Copy the link to whatever a notification points at, from the notification
- * context menus' copy row, which confirms success in place. Resolves to
+ * context menus' copy row, which closes the menu. Resolves to
  * whether the link reached the clipboard; failures toast.
  *
  * The calendar is a singleton block, so an event has no `/app/calendar_event`

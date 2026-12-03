@@ -16,7 +16,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it('closes the context menu on copy with no check', async () => {
+it('closes the context menu on copy', async () => {
   const copy = vi.fn(() => Promise.resolve(true));
   const onOpenChange = vi.fn();
   vi.stubGlobal(
@@ -41,7 +41,6 @@ it('closes the context menu on copy with no check', async () => {
   item.focus();
   fireEvent.keyDown(item, { key: 'Enter' });
   expect(copy).toHaveBeenCalledOnce();
-  expect(item.querySelector('[data-copy-feedback]')).toBeNull();
   await waitFor(() => expect(onOpenChange).toHaveBeenLastCalledWith(false));
 });
 

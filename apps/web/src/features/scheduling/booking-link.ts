@@ -12,8 +12,9 @@ export function schedulingLink(
 }
 
 /**
- * Copies a booking link. Copy controls that stay on screen pass `silent` and
- * confirm in place; a menu that closes keeps the toast.
+ * Copies a booking link and resolves to whether it copied; failures toast.
+ * `silent` skips the success toast: copy buttons check in place and menu rows
+ * close, so every current caller passes it.
  */
 export async function copyBookingLink(
   profile: Pick<SchedulingProfile, 'id'>,
