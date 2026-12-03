@@ -163,7 +163,15 @@ export const voicePorts = (base: Base, needs: VoiceNeeds): Voice => {
               (await disk.read(config.charter).catch(() => undefined)) ?? '',
           }),
         identity: () => readIdentity(base).catch(() => undefined),
-        briefing: () => briefing({ disk, shell, config, state, join }),
+        briefing: () =>
+          briefing({
+            disk,
+            shell,
+            config,
+            state,
+            join,
+            gitTrust: gitTrustOf(base),
+          }),
         environment: async () =>
           brainEnvironment(process.env, {
             ...(await base.relayed()),

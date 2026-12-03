@@ -80,7 +80,9 @@ in `packages/sdk`:
   computer (`Startup.gitRemote`, from start-agent) the launcher's credential
   helper and remote URL, no proxy or resolve override, `GIT_COMMON_DIR`, no
   global config and only the remote's scheme; `guardRemote` refuses a fetch
-  or push that `insteadOf` would send elsewhere. Run the agent's own git
+  or push that `insteadOf` would send elsewhere, and `guardSubmodules` any
+  `add` while a repository is staged inside the checkout (add would run git
+  in it, with its own config). Run the agent's own git
   through `agentGit`, never `git` by hand. start-agent rewrites
   `.git/config` each boot, so a filter, diff or merge driver can only come
   from a config a script wrote past the sandbox.

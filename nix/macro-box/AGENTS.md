@@ -768,8 +768,10 @@ existing credentials: no new pairing and no Claude login.
   an unreadable one and one without a token.
 - `nix build .#checks.x86_64-linux.macro-box-boot` runs
   `files/test-start-agent.sh`: start-agent's lock adoption, rollback and
-  muppet API check (the code's `muppetApi` against the image's `apiLevel`), and
-  agent-stopped's failure count, against local git repositories.
+  muppet API check (the code's `muppetApi` against the image's `apiLevel`),
+  its rewrite of a hostile `.git/config`, `commondir` and global config (a
+  boot that commits runs none of it), and agent-stopped's failure count,
+  against local git repositories.
 - `tests/runtime-bundles/run.sh [image]` boots a disposable Docker agent
   computer with synthetic input and exercises the systemd update
   transaction, bridge, rollback and recovery.

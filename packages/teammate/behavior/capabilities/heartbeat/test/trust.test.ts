@@ -254,6 +254,55 @@ test("a commondir pointing at a script's own config leaves git unable to sync, n
   ).toBe(true);
 });
 
+test("a repository a script makes inside the checkout runs none of its own config's programs", async () => {
+  const { box, git, ran, marks } = await setup();
+  const sub = `${box.live}/sub`;
+  await output(shell, ['git', 'init', '-q', sub]);
+  await box.write(`${sub}/file`, 'one\n');
+  await box.git(sub, 'add', 'file');
+  await box.git(sub, 'commit', '-qm', 'one');
+  await box.git(box.live, 'add', 'sub');
+  // Then, where git would look into it for a status or diff: a filter.
+  await box.write(
+    `${sub}/.git/config`,
+    `${await box.read(`${sub}/.git/config`)}[filter "x"]\n\tclean = touch ${marks}/submodule\n`
+  );
+  await box.write(`${sub}/.gitattributes`, '* filter=x\n');
+  await box.write(`${sub}/file`, 'two\n');
+
+  for (const args of [
+    ['status', '--porcelain'],
+    ['diff', 'HEAD'],
+    ['diff', '--cached', '--quiet'],
+    ['commit', '-qm', 'with sub'],
+  ])
+    await git(args);
+  // An add would look inside it: refused, with what to do.
+  expect(await git(['add', '-A', '--', 'sub'])).toEqual({
+    code: 128,
+    stdout: '',
+    stderr:
+      'fatal: a repository is staged inside the checkout at sub; nothing is added while one is (git rm --cached it)\n',
+  });
+  expect(await ran()).toEqual([]);
+});
+
+test('a git option before the command hides no fetch or push from the guard', async () => {
+  const { git } = await setup();
+  expect(
+    (
+      await git([
+        '-c',
+        'core.quotePath=false',
+        'push',
+        '-q',
+        'elsewhere',
+        'HEAD',
+      ])
+    ).stderr
+  ).toBe("fatal: git push reaches only the agent's remote, origin\n");
+});
+
 test("git the agent's process runs reaches no remote but its own, by name", async () => {
   const { url, git } = await setup();
   for (const args of [
@@ -291,6 +340,16 @@ test('off a computer, git only refuses to run what the checkout names', () => {
     'merge.verifySignatures=false',
     '-c',
     'log.showSignature=false',
+    '-c',
+    'diff.ignoreSubmodules=all',
+    '-c',
+    'status.submoduleSummary=false',
+    '-c',
+    'submodule.recurse=false',
+    '-c',
+    'fetch.recurseSubmodules=false',
+    '-c',
+    'push.recurseSubmodules=no',
     '-c',
     'branch.autoSetupMerge=false',
     '-C',

@@ -109,6 +109,14 @@ const programPins = [
   'push.gpgSign=false',
   'merge.verifySignatures=false',
   'log.showSignature=false',
+  // A submodule's own config (a repository a script makes inside the
+  // checkout) isn't the checkout's, and git reads it for a status or diff
+  // that looks into one: never look into or recurse into one.
+  'diff.ignoreSubmodules=all',
+  'status.submoduleSummary=false',
+  'submodule.recurse=false',
+  'fetch.recurseSubmodules=false',
+  'push.recurseSubmodules=no',
   // A branch made from a remote one writes no upstream into the config,
   // which is read-only to a script (`hiding`).
   'branch.autoSetupMerge=false',
@@ -173,6 +181,48 @@ export const gitCommand = (
   },
 });
 
+/** Git's own options before the command that take a value (`-c core.x=y`, `-C dir`). */
+const globalOptions: ReadonlySet<string> = new Set(['-c', '-C']);
+
+/** Where the command is in `args`: past git's own options. */
+const commandAt = (args: readonly string[]): number => {
+  let at = 0;
+  while (globalOptions.has(args[at] ?? '')) at += 2;
+  return at;
+};
+
+/** A failure, as git reports one. */
+const refused = (why: string): Ran => ({
+  code: 128,
+  stdout: '',
+  stderr: `fatal: ${why}\n`,
+});
+
+/**
+ * `git` that won't `add` while the index holds a repository (a gitlink): to
+ * see whether one changed, add runs git inside it, with that repository's
+ * own config and attributes (a filter, say), which a script writes and no
+ * pin on this command line reaches. Adding one in the first place only
+ * records its HEAD; it's the next add that would look inside.
+ */
+export const guardSubmodules =
+  (git: Git): Git =>
+  async (args, options) => {
+    if (args[commandAt(args)] !== 'add') return git(args, options);
+    const index = await git(['ls-files', '--stage', '-z'], {
+      ...(options?.cwd === undefined ? {} : { cwd: options.cwd }),
+    });
+    if (index.code !== 0) return index;
+    const gitlink = index.stdout
+      .split('\0')
+      .find((entry) => entry.startsWith('160000 '));
+    if (gitlink !== undefined)
+      return refused(
+        `a repository is staged inside the checkout at ${gitlink.split('\t')[1]}; nothing is added while one is (git rm --cached it)`
+      );
+    return git(args, options);
+  };
+
 /** The git commands that reach a remote, which `guardRemote` checks. */
 const remoteCommands: ReadonlySet<string> = new Set([
   'fetch',
@@ -193,16 +243,13 @@ const remoteCommands: ReadonlySet<string> = new Set([
 export const guardRemote =
   (git: Git, trust: GitTrust): Git =>
   async (args, options) => {
-    if (!remoteCommands.has(args[0] ?? '')) return git(args, options);
-    const refused = (why: string): Ran => ({
-      code: 128,
-      stdout: '',
-      stderr: `fatal: ${why}\n`,
-    });
-    const target = args.slice(1).find((arg) => !arg.startsWith('-'));
+    const at = commandAt(args);
+    const command = args[at] ?? '';
+    if (!remoteCommands.has(command)) return git(args, options);
+    const target = args.slice(at + 1).find((arg) => !arg.startsWith('-'));
     if (target !== trust.name)
       return refused(
-        `git ${args[0]} reaches only the agent's remote, ${trust.name}`
+        `git ${command} reaches only the agent's remote, ${trust.name}`
       );
     for (const push of [false, true]) {
       const urls = await git([
@@ -228,7 +275,8 @@ export const guardRemote =
 /**
  * Git in the live checkout as the agent: its identity from its settings, and
  * on a computer what it trusts pinned (`gitCommand`) and its remote checked
- * (`guardRemote`). The agent's own git, and the git it runs for a script's
+ * (`guardRemote`), never adding while a repository is staged inside it
+ * (`guardSubmodules`). The agent's own git, and the git it runs for a script's
  * relayed fetch or push (`remote.ts`).
  */
 export const agentGit = (context: {
@@ -265,5 +313,6 @@ export const agentGit = (context: {
       },
     });
   };
-  return trust === undefined ? run : guardRemote(run, trust);
+  const git = guardSubmodules(run);
+  return trust === undefined ? git : guardRemote(git, trust);
 };

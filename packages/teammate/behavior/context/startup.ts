@@ -166,7 +166,10 @@ const credentialsDirectory = 'CREDENTIALS_DIRECTORY';
  * checkout's git config and hooks read-only, since git in the agent's
  * process reads them; the rest of the system as it is. The checkout and its
  * `.git` are mount points too, so a child can't move either aside and put
- * its own in their place (a mount point can't be renamed). The pid
+ * its own in their place (a mount point can't be renamed); that holds as
+ * long as the workspace's parent can't be renamed either, as on a
+ * computer, where it is the agent's home, itself a mount point under a
+ * root-owned `/home`. The pid
  * namespace is shared on purpose (calls find their joins by pid): bwrap's
  * own user namespace already keeps a child out of the agent's
  * `/proc/<pid>/environ`, `root` and `mem`, and the agent's environment holds
