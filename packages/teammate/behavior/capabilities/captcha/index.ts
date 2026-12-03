@@ -17,7 +17,7 @@ import handOffText from './hand-off.md' with { type: 'text' };
 import type { Page } from './page.ts';
 import retryText from './retry.md' with { type: 'text' };
 import { findChallenge, type Outcome, solveOnPage } from './solve.ts';
-import { mostTries, pageOf } from './tries.ts';
+import { mostTries, pageOf, type Tries } from './tries.ts';
 import whyGaveUp from './why-gave-up.md' with { type: 'text' };
 import whyNoVerifyButton from './why-no-verify-button.md' with { type: 'text' };
 import whyNotCleared from './why-not-cleared.md' with { type: 'text' };
@@ -128,12 +128,6 @@ const screenLink = async (needs: Needs): Promise<string | undefined> => {
   return `${origin}/app/screen/${harness}?mode=drive`;
 };
 
-/**
- * When nothing more can be done here: a person completes the check in this
- * browser, asked in one message (the agent's blocker or reply) with the
- * screen link. Never retried in the background, and never put as a problem
- * with anyone's Macro sign-in or access: the check is the website's.
- */
 /** Why a check goes to a person, in our own words. */
 const whyOf = (result: HandOffOutcome): string =>
   'why' in result && result.why !== undefined
@@ -148,6 +142,12 @@ const whyOf = (result: HandOffOutcome): string =>
             ]
           );
 
+/**
+ * When nothing more can be done here: a person completes the check in this
+ * browser, asked in one message (the agent's blocker or reply) with the
+ * screen link. Never put as a problem with anyone's Macro sign-in or
+ * access: the check is the website's.
+ */
 const handOff = (result: HandOffOutcome): string =>
   fill(handOffText, { why: whyOf(result) });
 
@@ -222,6 +222,23 @@ export const outcomeLine = (
   if (outcome === 'ownerDriving')
     return `Paused on the human check on ${place} while my owner uses my screen.`;
   return undefined;
+};
+
+/**
+ * How often the solver tried this page lately. A ledger that can't be read
+ * counts as none, said on the span, so a broken file never blocks a solve.
+ */
+const triedAt = async (
+  tries: Tries,
+  page: string,
+  span: TraceSpan
+): Promise<number> => {
+  try {
+    return await tries.count(page);
+  } catch {
+    span.set('captcha.tries_ledger', 'unreadable');
+    return 0;
+  }
 };
 
 /** Says a line to whoever waits on the running task; a line that can't be said never stops the solve. */
@@ -511,11 +528,12 @@ export const solveCaptcha = (
       return given;
     };
 
-    // The solver's own tries at this page are bounded; the owner's ask starts them over.
+    // The solver's own tries at this page are bounded; the owner's ask
+    // starts them over once its run has started. `ownerAsked` is the
+    // agent's word for it: the prompts, not this code, keep it honest.
     const page = pageOf(url);
     const { tries } = needs.captcha;
-    if (ownerAsked) await tries.clear(page);
-    const tried = await tries.count(page);
+    const tried = ownerAsked ? 0 : await triedAt(tries, page, span);
     span.set('captcha.tries_before', tried);
     if (tried >= mostTries) return answered({ outcome: 'tooManyTries' });
     left = mostTries - tried - 1;
@@ -531,7 +549,10 @@ export const solveCaptcha = (
       );
       // A refused start answers at once: nobody waited, so nothing is said.
       if (run.outcome !== 'started') return await answered(run);
-      await tries.record(page);
+      // A try that can't be written still runs: the count only undercounts.
+      await (ownerAsked ? tries.restart(page) : tries.record(page)).catch(() =>
+        span.set('captcha.tries_ledger', 'unwritten')
+      );
 
       // The run blocks for minutes: whoever waits on the task hears so first,
       // and how it went after, from here rather than the agent, whose own
@@ -573,7 +594,10 @@ export const solveCaptcha = (
               : { outcome: 'solverFailed' };
         }
         observed = observedOf(result);
-        if (result.outcome === 'solved') await tries.clear(page);
+        if (result.outcome === 'solved')
+          await tries
+            .clear(page)
+            .catch(() => span.set('captcha.tries_ledger', 'unwritten'));
         const line = outcomeLine(result, place);
         if (line === undefined) span.set('captcha.outcome_line', 'handOff');
         else await tell(needs, span, 'captcha.outcome_line', line);
