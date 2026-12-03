@@ -169,7 +169,7 @@ const methods: Record<string, Partial<Record<SdkVerb, string>>> = {
     read: `
       getAttachment getAttachmentDocumentId messageOperationStatus resolveMessageOperation
       getMessage getMessageEml mailboxSettingsOperations getThread getThreadCalendarInvitations
-      getThreadReadReceipts getAgentMailbox readAgentMailboxMessage
+      getThreadReadReceipts getAgentMailbox readAgentMailboxMessage getAgentMailboxSendCaps
     `,
     listed: `
       listAgentMailboxMessages listAgentMailboxArrivals listContacts listBlockedSenders getScheduledMessages listEmailFilters listLabels listLinks
@@ -192,6 +192,7 @@ const methods: Record<string, Partial<Record<SdkVerb, string>>> = {
     ran: 'threadOperations',
     marked: 'threadSeen',
     copied: 'copyThreadCalendarInvitation',
+    cancelled: 'cancelAgentMailboxQueuedSend',
   },
   notification: {
     removed: 'removeUnsubscribeItem resetChannelNotificationSettings',

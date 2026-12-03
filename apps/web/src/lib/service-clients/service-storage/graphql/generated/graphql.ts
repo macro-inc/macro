@@ -222,6 +222,11 @@ export type ClearNotificationInboxInput = {
 
 /** Confirmation of a reviewed CRM merge. */
 export type CommitCrmMergeInput = {
+  /**
+   * For a company merge whose review listed people merges: one per
+   * group, whole, merged in the same commit.
+   */
+  people?: Array<CommitCrmPeopleMergeInput> | null | undefined;
   /** What type of CRM record to combine. */
   recordType: CrmMergeRecordType;
   /** The same key must be used for every delivery of this confirmation. */
@@ -233,6 +238,23 @@ export type CommitCrmMergeInput = {
   /** The records to merge into the survivor. */
   sourceIds: Array<string | number>;
   /** The record that stays. */
+  survivorId: string | number;
+};
+
+/**
+ * One group of the review's people merges, whole, merged with the companies.
+ * Its people are linked by addresses they share; two of them need not share
+ * one.
+ */
+export type CommitCrmPeopleMergeInput = {
+  /**
+   * What happens to teammates' email sharing rules on the people merged
+   * away.
+   */
+  sharingRules: CrmMergeSharing;
+  /** Everyone else in the group. */
+  sourceIds: Array<string | number>;
+  /** The person kept. */
   survivorId: string | number;
 };
 

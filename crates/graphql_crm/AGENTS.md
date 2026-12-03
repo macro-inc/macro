@@ -21,7 +21,9 @@ composed onto CRM Soup entities.
   client request ID for replay and return primary-backed Soup effects.
 - `src/mutations.rs` and `src/mutations/record_merge.rs`: company rename,
   domain edits, and reviewed merges use the same domain receipts as their
-  REST counterparts. Merges return source tombstones and the survivor.
+  REST counterparts. Merges return source tombstones and the survivor, and,
+  for people merged with a company merge (`people`), the people kept and
+  removed.
 - `src/mutations/mailbox_removal.rs`: `removeCrmMailboxRecords` and
   `restoreCrmTrashRecords` call `crm`'s `MailboxRemovals`; a removal returns
   tombstones for what it took and a restore the records it brought back, so

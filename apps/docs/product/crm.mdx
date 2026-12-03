@@ -51,11 +51,14 @@ Next, choose the record to keep. A company keeps its name, primary domain, and v
 - **Email sync** for the record you keep.
 - **Teammates’ email sharing**, when a teammate shares mail from a record being merged. Choose **Keep sharing the same mail** or **Stop sharing it**. Each of those teammates gets a notification that their CRM email sharing changed, which opens **Settings → CRM**.
 
-A merge can't be undone. Press **Merge 2 companies** (or however many you're merging) to finish. A toast then offers **Open**. Links and @mentions of the merged records open the record that stays, and so do notifications about them. Its **Activity** shows the merge and the values it dropped.
+When the companies have people who share an email address, for example the same person entered under each company, merging the companies merges those people too. The review lists them under **People in more than one of these companies**, one card for each group of people linked by the addresses they share, so a card can cover several addresses. Each card shows who's there, lets you choose the person to keep (by default the one under the company you keep, when the group has someone there), and shows what that merge of people does, as a merge of people would. A teammate's email sharing for those people gets its own **Keep sharing the same mail** or **Stop sharing it**.
+
+A merge can't be undone. Press **Merge 2 companies** (or however many you're merging) to finish. The companies and the people they share merge together, or nothing changes. A toast then offers **Open**. Links and @mentions of the merged records open the record that stays, and so do notifications about them. Its **Activity** shows the merge and the values it dropped.
 
 Some merges can't go ahead, and the review says why:
 
-- Two people under different companies with the same email address block a company merge. Take one of them out of its company, then merge again.
+- People who share an email address can't be merged with their companies when one of them is archived. Restore them first.
+- One merge takes up to 11 people in a group, and up to 50 groups. When the companies have more, the review says so, and lists no cards when there are more than 50 groups. Merging fewer companies at a time can bring a merge within both limits.
 - A person under another company with a work address, or with no address, blocks a merge of people. Merge their companies first.
 - An archived record has to be restored first.
 
