@@ -1,20 +1,26 @@
 import { PortraitPicker } from '@app/features/agent-creator/components/portrait-picker';
-import { randomLook } from '@app/features/agent-creator/core/agent-portrait';
+import {
+  type AgentLook,
+  randomLook,
+} from '@app/features/agent-creator/core/agent-portrait';
 import type { AgentFace } from '@app/features/agent-creator/core/character';
 import { t } from '@app/lib/i18n';
 import XIcon from '@icon/system/regular/x.svg';
 import { Button, Dialog, Panel } from '@ui';
-import { createSignal, Show } from 'solid-js';
+import { createSignal, Show, untrack } from 'solid-js';
 
 /**
  * The creator's portrait editor over the sidebar, for a teammate that already
- * exists: Save stores the face as its picture. It starts on the picture the
- * teammate has, or a fresh portrait when it has none.
+ * exists: Save stores the face as its picture. It starts on the look the
+ * picture was drawn from, else on the picture itself (kept until something
+ * is picked), else on a fresh portrait.
  */
 export function TeammateFaceDialog(props: {
   open: boolean;
   /** The teammate's current picture, if it has one. */
   pictureUrl: string | undefined;
+  /** The look that picture was drawn from, if it was drawn. */
+  portrait: AgentLook | undefined;
   initial: string;
   onClose: () => void;
   onSave: (face: AgentFace) => Promise<void>;
@@ -30,6 +36,7 @@ export function TeammateFaceDialog(props: {
       <Show when={props.open}>
         <FaceEditor
           pictureUrl={props.pictureUrl}
+          portrait={props.portrait}
           initial={props.initial}
           onClose={props.onClose}
           onSave={props.onSave}
@@ -39,22 +46,35 @@ export function TeammateFaceDialog(props: {
   );
 }
 
+/** The face the editor opens on: the teammate's, as it is now. */
+function currentFace(
+  pictureUrl: string | undefined,
+  portrait: AgentLook | undefined
+): AgentFace {
+  if (pictureUrl && portrait) return { kind: 'portrait', look: portrait };
+  if (pictureUrl) return { kind: 'picture', url: pictureUrl };
+  return { kind: 'portrait', look: randomLook() };
+}
+
 function FaceEditor(props: {
   pictureUrl: string | undefined;
+  portrait: AgentLook | undefined;
   initial: string;
   onClose: () => void;
   onSave: (face: AgentFace) => Promise<void>;
 }) {
   // Each opening starts from the teammate's face as it is now.
-  const [face, setFace] = createSignal<AgentFace>(
-    props.pictureUrl
-      ? { kind: 'picture', url: props.pictureUrl }
-      : { kind: 'portrait', look: randomLook() }
-  );
+  const opened = untrack(() => currentFace(props.pictureUrl, props.portrait));
+  const [face, setFace] = createSignal<AgentFace>(opened);
   const [saving, setSaving] = createSignal(false);
   const [failed, setFailed] = createSignal(false);
 
   const save = async () => {
+    // Nothing picked: the picture stays as it is, drawn or uploaded.
+    if (face() === opened && props.pictureUrl) {
+      props.onClose();
+      return;
+    }
     setSaving(true);
     setFailed(false);
     try {

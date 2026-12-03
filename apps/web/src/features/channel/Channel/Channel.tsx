@@ -15,6 +15,7 @@ import {
   TeamAgentDmSetup,
 } from '@app/features/settings/views/team-agent-dm-status';
 import { taskSourceComposerContext } from '@app/features/task-composer/source-context';
+import { useConversationName } from '@app/features/teammate-sidebar/primitives/conversation-name';
 import { t } from '@app/lib/i18n';
 import { beginInteraction, useFlow, usePending } from '@app/observability/flow';
 import { startUiOperation } from '@app/observability/ui-operation';
@@ -57,7 +58,6 @@ import {
   useChannel,
   useChannelDirectory,
   useChannelLastViewed,
-  useChannelName,
   useChannelType,
 } from '@core/context/channels';
 import { useUserId } from '@core/context/user';
@@ -564,7 +564,7 @@ export function Channel(props: ChannelProps) {
     channelId: props.channelId,
   });
 
-  const channelName = useChannelName(props.channelId);
+  const channelName = useConversationName(props.channelId);
   const channelType = useChannelType(props.channelId);
   const { popoverSplit } = useSplitLayout();
 
