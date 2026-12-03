@@ -17,7 +17,12 @@ import { type HotkeyToken, TOKENS } from '@core/hotkey/tokens';
 import type { ValidHotkey } from '@core/hotkey/types';
 import { blockHotkeyScopeSignal } from '@core/signal/blockElement';
 import { fireAndForget } from '@core/util/fireAndForget';
-import { type EntityData, isEmailEntity, isTaskEntity } from '@entity';
+import {
+  type EmailEntity,
+  type EntityData,
+  isEmailEntity,
+  isTaskEntity,
+} from '@entity';
 import { Telemetry } from '@macro-inc/observability';
 import { SYSTEM_PROPERTY_IDS } from '@property/constants';
 import type { Property, PropertyDefinitionDomain } from '@property/types';
@@ -61,6 +66,8 @@ export type UseBlockEntityCommandsOptions = {
   scopeId?: string;
   resolveEntity?: () => EntityData | undefined;
   onDeleted?: () => void;
+  /** The Undo of an email this block moved to Trash. */
+  onTrashUndone?: (emails: EmailEntity[], undone: Promise<void>) => void;
   onEmailReminderSaved?: () => void | Promise<void>;
   /** A second key for Favorite, such as Email's `s` star. */
   extraFavoriteHotkey?: { hotkey: ValidHotkey; hotkeyToken: HotkeyToken };
@@ -97,6 +104,7 @@ export const useBlockEntityCommands = (
     isAdminOfTeammate,
     userId: () => userId(),
     onDeleted: options.onDeleted,
+    onTrashUndone: options.onTrashUndone,
   });
   const renameAction = makeRenameAction({ userId: () => userId() });
   const copyAction = makeCopyAction();

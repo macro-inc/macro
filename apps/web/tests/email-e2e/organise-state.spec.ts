@@ -24,9 +24,21 @@ import {
 } from './harness/states-list';
 import { threadMessages } from './harness/thread';
 import { replyAtGmail } from './harness/ways-list-more';
+import { titleMenu } from './harness/ways-organise';
 import { confirmed, did, saw } from './ledger/record';
 
 const from = 'Grace <grace@example.com>';
+
+/** Whether Mail's list has the keyboard. */
+function listHasKeyboard(page: Page) {
+  return page.evaluate(() => {
+    const active = document.activeElement;
+    return (
+      active?.getAttribute('role') === 'grid' &&
+      active.getAttribute('aria-label') === 'Email'
+    );
+  });
+}
 
 /** The row of a thread in the list. */
 function row(page: Page, threadId: string) {
@@ -135,6 +147,36 @@ async function stayedListed(
   return (
     first >= 0 && sets.slice(first).every((rows) => rows.includes(threadId))
   );
+}
+
+/** Three threads in the inbox, the middle one open in the reading pane, its
+ * reader showing it (the list's row shows the same text). */
+async function openInReadingPane(page: Page, mailbox: Mailbox) {
+  const subjects = ['Agenda', 'Minutes', 'Budget'];
+  for (const subject of subjects)
+    await mailbox.deliver({ from, subject, text: `About ${subject}.` });
+  const ids: string[] = [];
+  for (const subject of subjects) ids.push((await mailbox.synced(subject)).id);
+
+  await mailbox.open();
+  await expect
+    .poll(() => catchUpFinished(page), { timeout: 60_000 })
+    .toBe(true);
+  await page.getByRole('button', { name: 'Show reading pane' }).click();
+  const [above, trashed] = (await rowIds(page)).filter((id) =>
+    ids.includes(id)
+  );
+  const subject = subjects[ids.indexOf(trashed)];
+  await focusRow(page, trashed);
+  await page.keyboard.press('Enter');
+  await expect.poll(() => openThreadId(page)).toBe(trashed);
+  await expect(
+    page
+      .getByRole('region', { name: 'Reading pane' })
+      .getByText(`About ${subject}.`)
+      .first()
+  ).toBeVisible();
+  return { above, trashed, subject };
 }
 
 for (const provider of PROVIDERS) {
@@ -264,6 +306,94 @@ for (const provider of PROVIDERS) {
       await page.keyboard.press('Shift+Digit3');
       await expect(row(page, agenda.id)).toHaveCount(0);
       confirmed('F-083');
+    });
+
+    // When this fails, Undo of a Trash made in the open thread, whose view
+    // the Trash closes, leaves the keyboard on the page or the list's cursor
+    // on another thread, so the list's keys miss the restored one.
+    test('Undo of a Trash from the open thread returns the list to its row', async ({
+      page,
+      mailbox,
+    }) => {
+      await mailbox.deliver({ from, subject: 'Agenda', text: 'About Agenda.' });
+      await mailbox.deliver({ from, subject: 'Minutes', text: 'Attached.' });
+      const agenda = await mailbox.synced('Agenda');
+      await mailbox.synced('Minutes');
+
+      await mailbox.open();
+      await expect
+        .poll(() => catchUpFinished(page), { timeout: 60_000 })
+        .toBe(true);
+      await focusRow(page, agenda.id);
+      await page.keyboard.press('Enter');
+      await expect.poll(() => openThreadId(page)).toBe(agenda.id);
+      await expect(page.getByText('About Agenda.').first()).toBeVisible();
+      await page.keyboard.press('Shift+Digit3');
+      await expect.poll(() => openThreadId(page)).toBeUndefined();
+      await expect(row(page, agenda.id)).toHaveCount(0);
+
+      // Undo from the keyboard: its button takes the focus it presses with.
+      const undo = notice(page, 'Moved to Trash').getByRole('button', {
+        name: 'Undo',
+      });
+      await undo.focus();
+      await page.keyboard.press('Enter');
+      did('AL-414');
+      await expect.poll(() => rowIds(page)).toContain(agenda.id);
+      await expect.poll(() => focusedRowId(page)).toBe(agenda.id);
+      await page.keyboard.press('Shift+Digit3');
+      await expect(row(page, agenda.id)).toHaveCount(0);
+    });
+
+    // When this fails, a Trash from the thread in the reading pane leaves the
+    // keyboard on the page, so the list's keys do nothing until a click, or
+    // its Undo leaves the list's cursor on another thread.
+    test('a Trash from the reading pane leaves the keyboard in the list, and its Undo the cursor on the thread', async ({
+      page,
+      mailbox,
+    }) => {
+      const { above, trashed } = await openInReadingPane(page, mailbox);
+      await page.keyboard.press('Shift+Digit3');
+      await expect.poll(() => openThreadId(page)).toBeUndefined();
+      await expect(row(page, trashed)).toHaveCount(0);
+      await expect.poll(() => listHasKeyboard(page)).toBe(true);
+
+      const moved = notice(page, 'Moved to Trash');
+      await moved.hover();
+      await moved.getByRole('button', { name: 'Undo' }).click();
+      did('AL-414');
+      await expect.poll(() => rowIds(page)).toContain(trashed);
+      await expect.poll(() => focusedRowId(page)).toBe(trashed);
+      await page.keyboard.press('k');
+      await expect.poll(() => focusedRowId(page)).toBe(above);
+    });
+
+    // When this fails, Delete in the menu after the subject of the thread in
+    // the reading pane leaves the keyboard on the page, or its Undo takes the
+    // list's cursor off a thread opened since.
+    test('Delete in the reading pane leaves the keyboard in the list, and its Undo a thread opened since', async ({
+      page,
+      mailbox,
+    }) => {
+      const { above, trashed, subject } = await openInReadingPane(
+        page,
+        mailbox
+      );
+      await titleMenu(page, subject, /^Delete/);
+      await expect.poll(() => openThreadId(page)).toBeUndefined();
+      await expect(row(page, trashed)).toHaveCount(0);
+      await expect.poll(() => listHasKeyboard(page)).toBe(true);
+      await expect.poll(() => focusedRowId(page)).toBeDefined();
+      await page.keyboard.press('k');
+      await expect.poll(() => focusedRowId(page)).toBe(above);
+      await expect.poll(() => openThreadId(page)).toBe(above);
+
+      const moved = notice(page, 'Moved to Trash');
+      await moved.hover();
+      await moved.getByRole('button', { name: 'Undo' }).click();
+      await expect.poll(() => rowIds(page)).toContain(trashed);
+      await expect.poll(() => openThreadId(page)).toBe(above);
+      await expect.poll(() => focusedRowId(page)).toBe(above);
     });
 
     // When this fails, Undo in the "Moved to Trash" notice leaves the thread
