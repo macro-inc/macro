@@ -23,7 +23,7 @@ pub(in crate::outbound) async fn list_team_out_of_office(
         )
         SELECT owner_id AS "owner_id!", event_id AS "event_id!", ical_uid AS "ical_uid!",
             occurrence_key AS "occurrence_key!", title AS "title?", time AS "time!",
-            recurrence_lines AS "recurrence_lines?"
+            recurrence_lines AS "recurrence_lines!"
         FROM (
             SELECT DISTINCT ON (event.owner_id,event.ical_uid,occurrence.value->>'occurrenceKey')
                 event.owner_id, event.id AS event_id, event.ical_uid,
@@ -32,7 +32,7 @@ pub(in crate::outbound) async fn list_team_out_of_office(
                     THEN COALESCE(exception.value->>'title',source.normalized_payload->'event'->>'title')
                 END AS title,
                 occurrence.value->'time' AS time,
-                source.normalized_payload->'event'->'recurrenceLines' AS recurrence_lines
+                event.recurrence_lines
             FROM teammates
             JOIN calendar_accounts account ON account.owner_id=teammates.user_id
                 AND account.sync_status IN ('ready','syncing') AND account.last_sync_error IS NULL
@@ -84,12 +84,7 @@ pub(in crate::outbound) async fn list_team_out_of_office(
                 visibility: EventVisibility::Default,
                 time: serde_json::from_value(row.time)
                     .map_err(|error| rootcause::report!(error))?,
-                recurrence_lines: row
-                    .recurrence_lines
-                    .map(serde_json::from_value)
-                    .transpose()
-                    .map_err(|error| rootcause::report!(error))?
-                    .unwrap_or_default(),
+                recurrence_lines: row.recurrence_lines,
             })
         })
         .collect()
