@@ -697,6 +697,81 @@ it('keeps document metadata in Files and Notes URLs', async () => {
   expect(url()).toBe('/companies/company/acme/document/note-1/md');
 });
 
+const thread = {
+  type: 'email' as const,
+  id: 'thread-1',
+  name: 'Thread',
+  ownerId: 'owner',
+  isRead: true,
+  isDraft: false,
+  isImportant: false,
+  done: false,
+};
+const call = {
+  type: 'call' as const,
+  id: 'call-1',
+  name: 'Call',
+  ownerId: 'owner',
+  isActive: false,
+  status: 'ATTENDED' as const,
+  attended: true,
+  participantIds: [],
+};
+
+it.each([
+  ['an email', thread, '/companies/contact/maya/email/thread-1'],
+  ['a call', call, '/companies/contact/maya/call/call-1'],
+])(
+  'opens %s from the Overview over it and closes back to the Overview',
+  async (_kind, entity, itemUrl) => {
+    const { url, shows, canGo, go } = renderCustomers('/companies');
+    route.open([acme, maya]);
+    await shows(
+      'tab:active section:- records:company:acme:Acme,contact:maya:Maya'
+    );
+    expect(route.openItem(entity)).toBe(true);
+    await vi.waitFor(() => expect(route.item()?.name).toBe(entity.name));
+    expect(url()).toBe(itemUrl);
+    expect(route.item()).toMatchObject({
+      itemType: entity.type,
+      itemId: entity.id,
+    });
+    await shows(
+      'tab:active section:- records:company:acme:Acme,contact:maya:Maya'
+    );
+
+    route.closeItem();
+    await vi.waitFor(() => expect(route.item()).toBeUndefined());
+    expect(url()).toBe('/companies/contact/maya');
+    expect(route.records()).toEqual([acme, maya]);
+    expect(canGo(1)).toBe(true);
+    await go(1);
+    await vi.waitFor(() => expect(route.item()?.name).toBe(entity.name));
+  }
+);
+
+it('reloads an email opened from the Overview with its record', async () => {
+  const { shows } = renderCustomers(
+    '/companies/pipeline/sales/company/acme/email/thread-1'
+  );
+  await shows('tab:pipeline:sales section:- records:company:acme:');
+  expect(route.item()).toMatchObject({ itemType: 'email', itemId: 'thread-1' });
+});
+
+it('brings up the split already showing an email opened from the Overview', async () => {
+  const { activated, paneAt, settled, url } = renderCustomers(
+    '/companies/company/acme/~/companies/email/thread-1'
+  );
+  await vi.waitFor(() => expect(mounted).toHaveLength(2));
+  const before = activated.length;
+
+  expect(mounted[0]!.openItem(thread)).toBe(true);
+  await settled();
+
+  expect(activated.slice(before)).toEqual([paneAt(1)]);
+  expect(url()).toBe('/companies/company/acme/~/companies/email/thread-1');
+});
+
 it('opens a file with no file type as an unknown file, not a note', async () => {
   const { url, shows } = renderCustomers('/companies');
   route.open([acme]);

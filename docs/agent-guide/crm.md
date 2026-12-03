@@ -535,7 +535,8 @@ composer where the sending account can be changed. Ask Macro opens a new agent
 split with the company attached. People are added from the **Team** section.
 Recent emails
 shows up to five threads with the company, collapses, and its View all opens
-the Emails section.
+the Emails section. A thread opens over the Overview; Shift-click opens it in a
+new split, and one already open in another split comes forward.
 Pipelines stacks one full-width card
 per row of a pipeline you can open that references the record. A card's header
 strip names the pipeline (a lock marks a private one); below it, the row's fields
@@ -638,8 +639,10 @@ returns to the captured section and entry state. The item URL is nested under
 `/<record-type>/<record-id>/<tasks-emails-or-calls>/<item-id>`, without
 repeating the item type or a task's `md/task` suffix. Redundant typed URLs for
 these sections do not resolve. Workspace activity retains
-`/<item-type>/<item-id>` and document metadata. Record Files and overview notes
-retain document metadata on routes restricted to those sections.
+`/<item-type>/<item-id>` and document metadata. Record Files and Overview items
+(notes, and threads opened from Recent emails) keep `/<item-type>/<item-id>`,
+with document metadata for documents, on routes restricted to those sections, so
+closing a thread opened from Recent emails returns to the Overview.
 Back and Forward restore the item and source; selecting the source breadcrumb or
 closing the item returns to the source list or record with its entry state.
 Reload keeps the selected item's URL. Shift-click uses the existing separate
