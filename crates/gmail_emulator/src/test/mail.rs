@@ -141,10 +141,7 @@ async fn a_sent_message_is_stored_as_sent_and_arrives_in_the_recipients_mailbox(
         .map(|header| header.value.trim_matches(['<', '>']).to_string())
         .unwrap();
     assert_ne!(message_id, "lunch-1@macro.test");
-    let found = client
-        .find_sent_message(&ada, &message_id)
-        .await
-        .unwrap();
+    let found = client.find_sent_message(&ada, &message_id).await.unwrap();
     assert_eq!(found.unwrap().id, sent.id);
     assert!(
         client

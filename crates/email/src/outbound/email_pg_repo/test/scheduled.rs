@@ -627,6 +627,9 @@ impl crate::domain::scheduled_delivery::ScheduledDeliveryRepo for ClaimRepo {
         .await?;
         Ok(())
     }
+    async fn await_parent(&self, _: &Self::Claim) -> anyhow::Result<()> {
+        panic!("unexpected wait for a parent")
+    }
 }
 
 #[derive(Default)]

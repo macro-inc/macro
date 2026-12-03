@@ -11,6 +11,7 @@ enum Call {
     Reconcile,
     Complete,
     Release,
+    AwaitParent,
     Pause(DeliveryPause),
 }
 
@@ -20,6 +21,7 @@ enum PrepareResult {
     Ready,
     Retry,
     Failed,
+    AwaitingParent,
 }
 
 #[derive(Default, Clone, Copy)]
@@ -94,6 +96,10 @@ impl ScheduledDeliveryRepo for Fake {
         self.record(Call::Release);
         Ok(())
     }
+    async fn await_parent(&self, _: &()) -> anyhow::Result<()> {
+        self.record(Call::AwaitParent);
+        Ok(())
+    }
     async fn pause(&self, _: &(), reason: DeliveryPause) -> anyhow::Result<()> {
         self.record(Call::Pause(reason));
         Ok(())
@@ -111,6 +117,7 @@ impl ScheduledMessageSender<(), ()> for Fake {
             PrepareResult::Failed => Err(PreparationError::Failed(anyhow::anyhow!(
                 "attachment missing"
             ))),
+            PrepareResult::AwaitingParent => Err(PreparationError::AwaitingParent),
         }
     }
     async fn send_prepared(&self, _: &(), _: ()) -> Result<(), SubmissionError> {
@@ -199,6 +206,26 @@ async fn invalid_attachments_pause_for_review_without_submitting() {
             Call::Claim,
             Call::Prepare,
             Call::Pause(DeliveryPause::Failed)
+        ]
+    );
+}
+
+#[tokio::test]
+async fn reply_whose_parent_is_still_being_sent_waits_without_submitting_or_failing() {
+    let fake = Fake {
+        prepare_result: PrepareResult::AwaitingParent,
+        ..Default::default()
+    };
+    deliver_scheduled(&fake, &fake, Uuid::nil(), Uuid::nil())
+        .await
+        .unwrap();
+    assert_eq!(
+        *fake.calls.lock().unwrap(),
+        [
+            Call::Deletion,
+            Call::Claim,
+            Call::Prepare,
+            Call::AwaitParent
         ]
     );
 }
