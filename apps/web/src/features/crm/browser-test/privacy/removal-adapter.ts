@@ -133,7 +133,45 @@ const [mailboxes, setMailboxes] = createSignal<SharedMailbox[]>(
         },
       ]
 );
-const [removals, setRemovals] = createSignal<TrashRemovalDetail[]>([]);
+/** Two earlier removals of the member's mailbox, one day apart. */
+const earlier = (day: string, added: Added): TrashRemovalDetail => ({
+  removal: {
+    id: `removal-${day}`,
+    linkId: OWN_LINK,
+    mailbox: 'member@example.com',
+    mailboxUserId: 'macro|member@example.com',
+    removedBy: 'macro|member@example.com',
+    removedAt: `2026-11-${day}T09:30:00Z`,
+    purgeAfter: `2026-12-${day}T09:30:00Z`,
+    ...total(added),
+  },
+  ...added,
+});
+const person = (id: string, name: string): TrashContact => ({
+  id: `contact-${id}`,
+  name,
+  email: `${id}@solo.example`,
+  hidden: false,
+});
+const [removals, setRemovals] = createSignal<TrashRemovalDetail[]>(
+  params.has('trash-twice')
+    ? [
+        earlier('29', { companies: [], contacts: [person('quinn', 'Quinn')] }),
+        earlier('28', {
+          companies: [
+            {
+              id: 'company-tailspin',
+              name: 'Tailspin Toys',
+              domain: 'tailspin.example',
+              contacts: 2,
+              hidden: false,
+            },
+          ],
+          contacts: [person('sasha', 'Sasha')],
+        }),
+      ]
+    : []
+);
 export const [removalCalls, setRemovalCalls] = createSignal<string[]>([]);
 let staleOnce = params.has('removal-stale');
 /** Each request key's answer, which a retry with that key gets again. */

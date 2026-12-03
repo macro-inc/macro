@@ -422,9 +422,10 @@ export default {
   trashSummary:
     '{{records}} · Removed {{removed}} by {{name}} · Deleted for good {{purge}}',
   trashView: 'View',
-  trashViewLabel: 'View what was removed from {{mailbox}}',
+  trashViewLabel: 'View the {{records}} removed from {{mailbox}} on {{removed}}',
   trashRestoreAll: 'Restore all',
-  trashRestoreAllLabel: 'Restore everything removed from {{mailbox}}',
+  trashRestoreAllLabel:
+    'Restore the {{records}} removed from {{mailbox}} on {{removed}}',
   trashRestore: 'Restore',
   trashRestoreLabel: 'Restore {{name}}',
   trashLoadFailed: 'Couldn’t load the Trash.',

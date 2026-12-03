@@ -9,6 +9,9 @@ import {
 } from '@playwright/test';
 
 // Made-up mailboxes and records from removal-adapter.ts; nothing leaves the page.
+// The Trash names a removal by its time, so the clock and language are fixed.
+test.use({ locale: 'en-US', timezoneId: 'UTC' });
+
 test.beforeEach(async ({ page }) => {
   await page.route('**/*', (route) =>
     ['fetch', 'xhr'].includes(route.request().resourceType())
@@ -88,6 +91,24 @@ test('stopping asks about what only that mailbox added, and Keep removes nothing
   await expect(page.getByRole('heading', { name: 'Trash' })).toHaveCount(0);
 });
 
+test('two removals of one mailbox have buttons that say which each acts on', async ({
+  page,
+}) => {
+  await openSettings(page, 'trash-twice');
+  for (const [records, day] of [
+    ['1 person', 'Nov 29'],
+    ['1 company and 3 people', 'Nov 28'],
+  ])
+    for (const action of ['View', 'Restore'])
+      await expect(
+        page.getByRole('button', {
+          name: new RegExp(
+            `^${action} the ${records} removed from member@example\\.com on ${day}, 2026, 9:30\\sAM$`
+          ),
+        })
+      ).toHaveCount(1);
+});
+
 test('Remove moves the counted records to the Trash, where each comes back', async ({
   page,
 }, testInfo) => {
@@ -110,12 +131,7 @@ test('Remove moves the counted records to the Trash, where each comes back', asy
     page.getByRole('heading', { name: 'Trash', exact: true })
   );
 
-  await page
-    .getByRole('button', {
-      name: 'View what was removed from member@example.com',
-      exact: true,
-    })
-    .click();
+  await viewRemoval(page, 'member@example.com');
   await expect(
     page.getByText('Northwind Traders', { exact: true })
   ).toBeVisible();
@@ -341,11 +357,13 @@ async function removeOwn(page: Page) {
 const leaveRemoval = (page: Page) =>
   page.getByRole('button', { name: 'CRM', exact: true }).last().click();
 
+// The removals made here are all at 15:00 UTC on December 2.
 const viewRemoval = (page: Page, mailbox: string) =>
   page
     .getByRole('button', {
-      name: `View what was removed from ${mailbox}`,
-      exact: true,
+      name: new RegExp(
+        `^View the .+ removed from ${mailbox.replaceAll('.', '\\.')} on Dec 2, 2026, 3:00\\sPM$`
+      ),
     })
     .click();
 
