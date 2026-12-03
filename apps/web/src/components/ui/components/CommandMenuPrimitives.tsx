@@ -355,7 +355,7 @@ export function CommandMenuHotkeyHint(
   return (
     <span
       class={cn(
-        'flex items-center gap-1 shrink-0 whitespace-nowrap',
+        'flex items-center gap-1 shrink-0 whitespace-nowrap h-full',
         props.class
       )}
     >

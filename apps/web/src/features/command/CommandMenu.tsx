@@ -1013,9 +1013,10 @@ function CommandSearchMenu(
         />
       </CommandMenuShell.Body>
 
-      {/* Narrow windows leave out secondary hints so the rest stay on one line. */}
-      <CommandMenuShell.Footer class="bg-transparent">
-        <span class="flex items-center gap-1 shrink-0 whitespace-nowrap">
+      {/* Narrow windows leave out secondary hints, and a hint that still does
+          not fit wraps onto a hidden second row instead of being cut off. */}
+      <CommandMenuShell.Footer class="bg-transparent h-10 py-0 flex-wrap content-start gap-y-0">
+        <span class="flex items-center gap-1 shrink-0 whitespace-nowrap h-full">
           <div class="flex gap-1">
             <div class="flex border border-edge-muted text-xxs rounded-md items-center px-1.5 py-px font-normal">
               <Hotkey shortcut={navUpHotkey.hotkey()} class="space-x-1" />
@@ -1036,6 +1037,7 @@ function CommandSearchMenu(
             <HotkeyHint
               command={backspaceHotkey}
               label={t('commandMenu.hintBack')}
+              class="hidden sm:flex"
             />
           </Match>
           <Match when={selectedIsCommand() || isEntityActionMode()}>
