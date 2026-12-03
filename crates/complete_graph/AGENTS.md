@@ -6,6 +6,7 @@ Part of the web client's shared infrastructure: this crate composes the
 domain GraphQL adapter crates (`graphql_soup`, `graphql_properties`,
 `graphql_notification`, `graphql_email`, `graphql_entity_mutation`,
 `graphql_work_feed`, `graphql_notification_inbox`, `graphql_registered_work`,
+`graphql_ai_usage`,
 with shared plumbing in
 `graphql_common`) into the complete GraphQL schema
 consumed by the client's **normalized cache** (`crates/client`, design doc:

@@ -656,7 +656,11 @@ the shimmer.
   or "Out of AI credits", with **View usage**. It never wraps: where that
   doesn't fit on one line it says **Low usage** or **Out of usage**, and drops
   **View usage** only when even that doesn't fit beside it. Unlimited
-  plans show neither. A session reads usage again when each reply ends.
+  plans show neither. Usage is live: the server pushes the signed-in user's
+  own summary whenever it changes (their own or a teammate's spending on a
+  shared team account, credits, billing settings, plan, the month's reset)
+  over the `aiUsageUpdates` subscription, and the app reads the summary
+  again after the realtime socket reconnects.
 - The agent composer's **+ (Add)** menu offers **Add photos**, **Add files**,
   **Add from library** (`@` references), and **Use a skill** (`/`; sessions show
   **Skills & commands**). Desktop uses a scrollable menu; phones use a bottom

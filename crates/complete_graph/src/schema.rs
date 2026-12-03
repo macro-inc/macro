@@ -24,6 +24,7 @@ use graphql_activity::{
     resolve_activity_feed, resolve_activity_overview, resolve_database_activity,
     resolve_form_activity,
 };
+use graphql_ai_usage::AiUsageSubscriptionRoot;
 use graphql_calendar::{CalendarMutationRoot, GraphqlCalendarQuery};
 use graphql_channel::{
     ChannelActivityAuthorizer, ChannelActivityMutationService, ChannelMutationRoot,
@@ -162,7 +163,7 @@ impl<
 }
 
 /// Root subscription object combining realtime Soup, notification,
-/// activity, work feed and notification inbox adapters.
+/// activity, work feed, notification inbox and AI usage adapters.
 #[derive(MergedSubscription)]
 pub struct CompleteSubscriptionRoot<R, NS, AS, EAS, Auth, St, NR, PR, ER, FR, AR, AcR>(
     SoupSubscriptionRoot<R, EAS, Auth, St, NR, PR, ER, FR, AR, AcR>,
@@ -171,6 +172,7 @@ pub struct CompleteSubscriptionRoot<R, NS, AS, EAS, Auth, St, NR, PR, ER, FR, AR
     WorkFeedSubscriptionRoot<SoupEdges<NR, PR, ER, FR, AR, AcR>>,
     NotificationInboxSubscriptionRoot<SoupEdges<NR, PR, ER, FR, AR, AcR>>,
     RegisteredWorkSubscriptionRoot<SoupEdges<NR, PR, ER, FR, AR, AcR>>,
+    AiUsageSubscriptionRoot,
 )
 where
     R: SoupRealtimeSubscriptionService,
@@ -509,6 +511,7 @@ where
             WorkFeedSubscriptionRoot::default(),
             NotificationInboxSubscriptionRoot::default(),
             RegisteredWorkSubscriptionRoot::default(),
+            AiUsageSubscriptionRoot,
         ),
     )
     .extension(graphql_soup::ShareProvenancePerOperation)

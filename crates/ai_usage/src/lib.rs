@@ -35,8 +35,8 @@ pub use domain::tracking::{
 pub use domain::{
     AiFeature, CompletionUsage, FeatureUsage, FinancialFuture, FinancialRateResolver,
     FinancialUsage, InvocationFunding, ModelPricing, NoOpUsageRecorder, Price, SYSTEM_USER_ID,
-    Usage, UsageAmount, UsageApiParams, UsageContext, UsageEvent, UsageRecorder, UsageRepo,
-    UsageService, UsageSummary, normalize_model_id,
+    Usage, UsageAmount, UsageApiParams, UsageChange, UsageContext, UsageEvent, UsageRecorder,
+    UsageRepo, UsageService, UsageSummary, normalize_model_id,
 };
 
 use macro_uuid::Uuid;

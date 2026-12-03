@@ -12,6 +12,7 @@ pub mod plan_change;
 pub mod policy;
 pub mod ports;
 pub mod pricing;
+pub mod realtime;
 pub mod service;
 pub mod sweep;
 
@@ -47,6 +48,11 @@ pub use ports::{
 pub use pricing::{
     AiPricing, IncludedAllowanceCents, OverageMarkupPercent, PlanAllowances, PricingError,
     cost_cents,
+};
+pub use realtime::{
+    AiUsagePush, AiUsageRealtimeService, AiUsageStream, AiUsageSubscriptionService,
+    NoOpUsageChangePublisher, ReceivedUsageChange, SharedUsageInvalidator, SharedUsageReads,
+    UsageChange, UsageChangePublisher, UsageChangeSource, UsageSnapshotReader,
 };
 pub use service::{BillingServiceImpl, RECONCILED_CLOSED_PERIODS};
 pub use sweep::{RECONCILIATION_LOOKBACK, SettlementSweep, SweepReport};

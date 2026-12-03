@@ -7,6 +7,7 @@ use crate::domain::{
     AiFeature, CompletionUsage, ModelPricing, Price, Result, Usage, UsageAmount, UsageApiParams,
     UsageError, UsageRepo, normalize_model_id,
 };
+use crate::outbound::usage_changes;
 use macro_user_id::user_id::MacroUserIdStr;
 use sqlx::PgPool;
 
@@ -148,6 +149,12 @@ impl UsageRepo for PgUsageRepo {
         )
         .execute(&self.inner)
         .await?;
+
+        if count_usage {
+            // The row committed. The announcement never fails or delays the
+            // write: it is sent off this path, coalesced per seat.
+            usage_changes::announce_counted(&self.inner, usage.user.clone());
+        }
 
         Ok(())
     }

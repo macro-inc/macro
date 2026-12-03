@@ -49,6 +49,10 @@ flexible admin query API.
 
 ## Gotchas
 
+- `PgUsageRepo::insert_usage` announces each counted row on the
+  `ai_usage_changed` NOTIFY channel (`outbound/usage_changes.rs`, with the
+  writer's `traceparent`) for live usage meters; a failed announcement is
+  logged and never fails or retries the write.
 - `UsageRecorder` (analytics) is best-effort and never fails the
   originating call; `FinancialUsage` (billable) is awaited and fail-closed
   — don't conflate the two when adding a new recording path.

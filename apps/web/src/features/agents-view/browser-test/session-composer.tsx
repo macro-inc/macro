@@ -20,6 +20,7 @@ import { createChatUsage } from '../../usage/chat-usage';
 import { ChatSessionInput } from '../components/ChatComposer';
 import { buildAgentRoster } from '../core/roster';
 import { UnifiedModelSelector } from '../model-selector';
+import { startLiveUsage } from './live-usage';
 import { seedAiUsage } from './usage-fixture';
 import '../agents-view.css';
 
@@ -134,6 +135,10 @@ const root = document.getElementById('root');
 if (!root) throw new Error('Fixture root missing');
 client.setDefaultOptions({ queries: { retry: false } });
 seedAiUsage(client, USAGE);
+// `?live=<user>` signs the page in as that teammate on a scripted server that
+// pushes AI usage over the app's realtime subscriptions.
+const LIVE = params.get('live');
+if (LIVE) startLiveUsage(LIVE);
 render(
   () => (
     <QueryClientProvider client={client}>
