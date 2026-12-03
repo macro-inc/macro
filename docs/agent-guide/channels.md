@@ -798,6 +798,16 @@ When the people read fails, the menu reads it again once by itself and shows
 "Couldn't load people" with Retry if that fails too, or if nothing has answered
 by the time the rows stop waiting. People never disappears without a message.
 
+In a channel or DM the `@` menu's People offers the conversation's
+participants only: nobody else can be mentioned there. Until they load,
+People waits with loading rows as above instead of listing no one, and a
+failed read shows "Couldn't load people" with Retry. A typed name no
+participant has shows "Only participants can be mentioned here" under
+People, rather than an empty People beside, say, that person's DM under
+Channels. To check, type the name of a teammate who is not in a channel you
+are in, on desktop and at phone width. The channels end-to-end suite covers
+this as CMP-17 (desktop), CMP-18 (phone) and CMP-19 (members still loading).
+
 The shared `@` menu also offers `Recent agent sessions` after Channels and
 before Companies (the latest 500 accessible sessions, searchable by title or
 persona). These inline chips show the shared

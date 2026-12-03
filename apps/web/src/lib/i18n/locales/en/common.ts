@@ -52,6 +52,7 @@ export default {
   loadingConversation: 'Loading conversation',
   loadingPeople: 'Loading people',
   peopleUnavailable: "Couldn't load people",
+  onlyParticipants: 'Only participants can be mentioned here',
   delete: 'Delete',
   rename: 'Rename',
   search: 'Search',

@@ -949,6 +949,12 @@ even for a matching Macro user.
 Only Macro users and groups participate in mobile People pinning.
 Rank scoped mention people by exact full or first name, prefix, literal match,
 then subsequence before recency and mobile pinning; preserve native directory order.
+A channel composer passes a conversation scope (`ConversationPeople` in
+`useUsersMention`, built by `channelMentionPeople`): only its members, never the
+directory. `members: undefined` while they load makes People wait, never a
+closed empty list; `failed` with `retry` offers Retry. A typed name no member
+has shows the People note (`noMemberMatches`, a bucket's `note`) instead of
+an empty People.
 A personal window ordered by contact list keeps the cache's order, where the list
 group outranks exact over prefix among word-start matches; don't rescore it by name.
 The channel browser suite below also checks project
