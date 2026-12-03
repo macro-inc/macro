@@ -14,7 +14,7 @@ use uuid::Uuid;
 
 use super::super::{ImportEntityDbRow, PgImportRepo};
 use crate::domain::models::{ImportEntity, TEAMMATE_IMPORTED, TEAMMATE_STOPPED, WrittenObject};
-use crate::domain::ports::{HeldClaim, HeldWrite, ImportError, Result, RunLease};
+use crate::domain::ports::{HeldClaim, HeldFinish, HeldWrite, ImportError, Result, RunLease};
 
 /// Begin a ledger transaction; a fenced one is bounded as reviewed approval
 /// is, so it never holds its run row's share lock, which renewal, release,
@@ -176,7 +176,7 @@ impl PgImportRepo {
         entity_type: &str,
         team_id: Option<Uuid>,
         held: Option<HeldClaim>,
-    ) -> Result<HeldWrite<ImportEntity>> {
+    ) -> Result<HeldWrite<HeldFinish>> {
         let mut transaction = begin_held(&self.pool, held.is_some())
             .await
             .map_err(bounded)?;
@@ -221,10 +221,10 @@ impl PgImportRepo {
         // update above waited for their lock on this row. A held (CRM)
         // finish never links its waiters: each goes back to staged to be
         // planned again, and its own write then reads the copy as its user.
-        if held.is_some() {
+        let released = if held.is_some() {
             super::super::release_waiters(&mut transaction, &[id], TEAMMATE_IMPORTED)
                 .await
-                .map_err(bounded)?;
+                .map_err(bounded)?
         } else {
             sqlx::query!(
                 r#"
@@ -240,9 +240,13 @@ impl PgImportRepo {
             .execute(&mut *transaction)
             .await
             .map_err(bounded)?;
-        }
+            Vec::new()
+        };
         transaction.commit().await.map_err(bounded)?;
-        Ok(HeldWrite::Done(ImportEntity::try_from(row)?))
+        Ok(HeldWrite::Done(HeldFinish {
+            row: ImportEntity::try_from(row)?,
+            released,
+        }))
     }
 
     /// Move one `importing` row back to `staged` with `error`, dropping its

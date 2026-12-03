@@ -201,24 +201,25 @@ fn run_status_strings(statuses: &[RunStatus]) -> Vec<String> {
 
 /// Send the rows waiting on `holders`, which stopped being written, back to
 /// staged. Run after the update that moved the holders, as its own
-/// statement, so it sees waiters that committed meanwhile.
+/// statement, so it sees waiters that committed meanwhile. Returns the
+/// users whose rows were released.
 async fn release_waiters(
     transaction: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     holders: &[Uuid],
     message: &str,
-) -> sqlx::Result<u64> {
-    let result = sqlx::query!(
+) -> sqlx::Result<Vec<String>> {
+    sqlx::query_scalar!(
         r#"
         UPDATE import_entity
         SET status = 'staged', waiting_on = NULL, last_error = $2, updated_at = NOW()
         WHERE waiting_on = ANY($1::uuid[]) AND status = 'importing'
+        RETURNING user_id
         "#,
         holders,
         message,
     )
-    .execute(&mut **transaction)
-    .await?;
-    Ok(result.rows_affected())
+    .fetch_all(&mut **transaction)
+    .await
 }
 
 impl ImportRepo for PgImportRepo {
@@ -504,7 +505,7 @@ impl ImportRepo for PgImportRepo {
                 .finish_importing(user, id, entity_id, entity_type, team_id, None)
                 .await?
             {
-                HeldWrite::Done(row) => Some(row),
+                HeldWrite::Done(finish) => Some(finish.row),
                 HeldWrite::Skipped | HeldWrite::LeaseLost => None,
             },
         )

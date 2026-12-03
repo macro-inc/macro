@@ -73,10 +73,19 @@ async fn a_parked_member_is_not_linked_to_a_company_hidden_from_them(pool: PgPoo
         .lock()
         .unwrap()
         .insert(owner.as_ref().to_owned());
+    // Who the teammate's write pushes a progress nudge to.
+    let pushed: Arc<Mutex<Vec<String>>> = Arc::default();
 
     theirs
         .service
         .scoped(ImportSource::Hubspot)
+        .with_notifier(Arc::new({
+            let pushed = Arc::clone(&pushed);
+            move |user| {
+                pushed.lock().unwrap().push(user.as_ref().to_owned());
+                Box::pin(async {})
+            }
+        }))
         .write_hubspot(
             &mate,
             theirs.review,
@@ -91,6 +100,12 @@ async fn a_parked_member_is_not_linked_to_a_company_hidden_from_them(pool: PgPoo
     assert_eq!(row.waiting_on, None);
     assert_eq!(row.entity_id, None, "never linked by the teammate's write");
     assert_eq!(row.last_error.as_deref(), Some(TEAMMATE_IMPORTED));
+    // The member's open review hears that its row was released.
+    assert!(
+        pushed.lock().unwrap().contains(&owner.as_ref().to_owned()),
+        "{:?}",
+        pushed.lock().unwrap()
+    );
 
     // Planned again, the member's own write reads the copy as the member.
     import(

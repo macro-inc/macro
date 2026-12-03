@@ -822,7 +822,7 @@ impl NotionPlanRepo for PgImportRepo {
         entity_id: &str,
         entity_type: &str,
         held: HeldClaim,
-    ) -> Result<HeldWrite<ImportEntity>> {
+    ) -> Result<HeldWrite<crate::domain::ports::HeldFinish>> {
         self.finish_importing(user, id, entity_id, entity_type, held.team, Some(held))
             .await
     }

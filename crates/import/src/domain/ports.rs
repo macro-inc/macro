@@ -935,6 +935,16 @@ pub struct HeldClaim {
     pub lease: RunLease,
 }
 
+/// A row a held (CRM) finish imported, and the users whose rows were waiting
+/// on it and went back to staged, so their reviews can be told.
+#[derive(Debug, Clone, PartialEq)]
+pub struct HeldFinish {
+    /// The finished row.
+    pub row: ImportEntity,
+    /// The users whose waiting rows were released.
+    pub released: Vec<String>,
+}
+
 /// How a fenced ledger write ended.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum HeldWrite<T> {
@@ -1369,7 +1379,7 @@ pub trait NotionPlanRepo: Send + Sync + 'static {
         entity_id: &str,
         entity_type: &str,
         held: HeldClaim,
-    ) -> impl Future<Output = Result<HeldWrite<ImportEntity>>> + Send;
+    ) -> impl Future<Output = Result<HeldWrite<HeldFinish>>> + Send;
 
     /// [`ImportRepo::mark_import_failed`] fenced on `lease`, as
     /// [`Self::record_held_written`] is.
