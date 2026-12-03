@@ -115,7 +115,7 @@ const run = async (): Promise<void> => {
   // Everything the agent needs to run is checked before anything starts,
   // including the files it tells its launcher through (`launcherFiles`): a
   // healthy boot, or a restart onto code it landed.
-  const files = launcherFiles();
+  const files = await launcherFiles();
   // Wakes are traces of their own: the event loop starts in this context,
   // outside the start's span.
   const outsideStart = Telemetry.captureContext();

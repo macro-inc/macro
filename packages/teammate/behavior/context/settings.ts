@@ -34,7 +34,20 @@ export const Settings = z.strictObject({
 });
 export type Settings = Omit<z.infer<typeof Settings>, 'model' | 'thinking'>;
 
-/** The settings in a file's text. Throws, saying how to make the file, if there is none or it is wrong. */
+const parsedJson = (text: string, file: string): unknown => {
+  try {
+    return JSON.parse(text);
+  } catch (cause) {
+    // JSON.parse's own message quotes the file's text: this one names the file alone.
+    throw new Error(`${file} is not valid JSON`, { cause });
+  }
+};
+
+/**
+ * The settings in a file's text. Throws, saying how to make the file, if
+ * there is none or it is wrong; the message names the file and keys, never
+ * a value.
+ */
 export const parseSettings = (
   text: string | undefined,
   file: string,
@@ -42,7 +55,7 @@ export const parseSettings = (
 ): Settings => {
   if (text === undefined)
     throw new Error(`${file} is missing: run bin/setup to create it`);
-  const parsed = Settings.safeParse(JSON.parse(text));
+  const parsed = Settings.safeParse(parsedJson(text, file));
   if (!parsed.success)
     throw new Error(`${file} is not valid: ${parsed.error.message}`);
   const { model, thinking, ...settings } = parsed.data;

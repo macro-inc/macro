@@ -37,6 +37,7 @@ import {
 } from '@opentelemetry/sdk-trace-base';
 import type { Trace, TraceSpan } from '../agent/trace.ts';
 import { maskSecrets } from '../redaction/index.ts';
+import { NotConfigured, startFlushLimitMs } from './startup.ts';
 
 type Environment = Readonly<Record<string, string | undefined>>;
 
@@ -358,6 +359,65 @@ export const startTelemetryAs = async ({
   // A span hands on its trace context only once enablement settles: a wake
   // that started before then would send no traceparent to its model calls.
   await Telemetry.flush();
+};
+
+/** The agent id a start that failed before it knew the agent is recorded under: the export's headers still name the computer. */
+export const unconfiguredAgentId = 'unconfigured';
+
+/** The span a start that can't begin exports, and what it records. */
+export const failedStart = {
+  span: 'agent.start.failed',
+  failure: 'agent.start.failure',
+  message: 'error.message',
+} as const;
+
+/**
+ * Reports a start that its configuration stops before telemetry would begin:
+ * one `agent.start.failed` span, under the computer's setup trace when the
+ * image passes one, exported to the endpoint the agent would use. A start
+ * that fails this early exports nothing else, so without this nobody sees
+ * why without a shell on the computer. `message` names variables, files and
+ * keys (a model setting aside), never a secret, and is masked besides. Never
+ * throws, and waits at most
+ * {@link startFlushLimitMs}: an unreachable collector must not hold up the
+ * exit.
+ */
+export const reportFailedStart = async ({
+  environment,
+  agentId,
+  message,
+  wait,
+}: {
+  readonly environment: Environment;
+  readonly agentId: string;
+  readonly message: string;
+  readonly wait: (ms: number) => Promise<void>;
+}): Promise<void> => {
+  const masked = maskSecrets(message).value;
+  const record = () =>
+    Telemetry.span(failedStart.span, async (span) => {
+      span.setAttr(failedStart.failure, 'configuration');
+      span.setAttr(failedStart.message, masked);
+      span.error(new NotConfigured(masked));
+    });
+  const report = async () => {
+    await startTelemetryAs({ environment, agentId });
+    const traceparent = environment[setupTraceparentVariable];
+    await (traceparent === undefined || traceparent === ''
+      ? record()
+      : Telemetry.remoteContext(traceparent).run(record));
+    await Telemetry.flush();
+  };
+  // Reporting never changes how the start ends: a failure here (e.g. an
+  // endpoint that isn't a URL) is said on stderr, and the exit stays 78.
+  await Promise.race([
+    report().catch((error: unknown) => {
+      console.error(
+        `can't report the failed start: ${error instanceof Error ? error.message : String(error)}`
+      );
+    }),
+    wait(startFlushLimitMs),
+  ]);
 };
 
 /** How many secrets were masked out of a span's own attributes; never which. */

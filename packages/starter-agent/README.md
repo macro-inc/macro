@@ -175,7 +175,12 @@ intake) and `OTEL_DEPLOYMENT_ENVIRONMENT` (its name), which the image exports as
 `MACRO_SETUP_TRACEPARENT` comes from a file of its own, never agent.env.
 
 Exit codes of `run`: `0` stopped; `75` restart after a land; `78` a setting or
-credential is missing or invalid. The launcher (`start-agent`) adds: `78` when
+credential is missing or invalid. A `78` that comes before the agent's own
+telemetry starts still exports one `agent.start.failed` span
+(`agent.start.failure` = `configuration`, `error.message` naming the
+variable, file or key, never a value; `macro.agent.id` = `unconfigured` when
+the agent isn't known yet) to the OTLP endpoint above, under
+`MACRO_SETUP_TRACEPARENT`, waiting at most 2 s for the export. The launcher (`start-agent`) adds: `78` when
 landed code needs a newer muppet than the selected runtime has (`muppetApi` above its
 `apiLevel`) and last-good would run, so it rolls back; and `79` when there
 is nothing that would run to roll back to (a new agent, last-good itself, or a

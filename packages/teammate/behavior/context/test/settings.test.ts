@@ -21,6 +21,20 @@ test('a key the settings do not know stops the agent, naming the file and the ke
   expect(parse).toThrow('unknownKey');
 });
 
+test('a wrong value stops the agent, naming the file and the key but never the value', () => {
+  const parse = () =>
+    parseSettings(JSON.stringify({ ...settings, owner: 'someone' }), file);
+  expect(parse).toThrow('/agent/agent.json is not valid');
+  expect(parse).toThrow('owner');
+  expect(parse).not.toThrow('someone');
+});
+
+test('a file that is not JSON is named, and none of its text is quoted', () => {
+  const parse = () => parseSettings('{"owner": macro|owner@example.com}', file);
+  expect(parse).toThrow('/agent/agent.json is not valid JSON');
+  expect(parse).not.toThrow('macro');
+});
+
 test('deployed model settings are ignored with one warning listing the keys', () => {
   const warnings: (readonly string[])[] = [];
   const parsed = parseSettings(
