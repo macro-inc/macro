@@ -136,7 +136,8 @@ export function holdEmailTrash(
  * commit, or the Trash's own realtime deletion can still leave them out. The
  * hold shows no row by itself: a list keeps whichever of its sources shows a
  * held thread. A failed or refused restore, a queue reset before the answer
- * and a newer Trash end it at once. */
+ * and a newer Trash end it at once, and a restore not answered within a
+ * Trash hold's time ends it then. */
 export function holdEmailRestore(
   uuid: string,
   threadIds: readonly ThreadId[]
@@ -170,8 +171,13 @@ export function holdEmailRestore(
     release,
   });
 
+  // A restore whose answer never reaches this tab (its cache host retired
+  // first) must not hold its threads for good.
+  expiry = setTimeout(release, EMAIL_TRASH_HOLD_MS);
+
   const settle = (committed: readonly ThreadId[]) => {
     if (released) return;
+    const firstAnswer = !answered;
     answered = true;
     const hold = restoreHolds.get(uuid);
     const kept = new Set(committed.map(threadKey));
@@ -182,7 +188,10 @@ export function holdEmailRestore(
     }
     if (keys.length < hold.keys.length)
       restoreHolds.set(uuid, { ...hold, keys });
-    expiry ??= setTimeout(release, EMAIL_TRASH_HOLD_MS);
+    if (firstAnswer) {
+      clearTimeout(expiry);
+      expiry = setTimeout(release, EMAIL_TRASH_HOLD_MS);
+    }
     recheckAll();
   };
   const answer = (committed: readonly ThreadId[]) => {

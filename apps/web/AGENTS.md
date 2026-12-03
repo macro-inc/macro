@@ -1310,7 +1310,9 @@ stays cut off.
 - A restore (Undo or Restore) holds its threads too (`holdEmailRestore`,
   `restoredEmailKeys`) while it is pending and for a Trash hold's 30 seconds
   after it is answered; a failed or refused restore, a queue reset before the
-  answer and a newer Trash end it at once. It shows no row by itself. While it
+  answer and a newer Trash end it at once, and so do 30 seconds without an
+  answer (one can be lost when the cache host retires). It shows no row by
+  itself. While it
   holds a thread, a server page that omits it never takes a cached Mail list
   away from a local evaluation that shows it (`displayLocalProjection` and
   `networkIsAuthoritative` in `create-soup-live-query.ts`); a server page that

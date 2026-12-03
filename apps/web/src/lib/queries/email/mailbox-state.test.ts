@@ -580,6 +580,34 @@ describe('a restore keeps its threads in Mail lists', () => {
     expect(mocks.settled.size).toBe(0);
   });
 
+  it("holds for a Trash hold's time from an answer that comes late", async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    await setEmailMailboxFolderStates(['one'], 'TRASHED', false);
+    vi.advanceTimersByTime(EMAIL_TRASH_HOLD_MS - 1);
+    settle({
+      mutationUuid: uuid(0),
+      transactionId: 'queued',
+      status: 'committed',
+    });
+    vi.advanceTimersByTime(EMAIL_TRASH_HOLD_MS - 1);
+    expect(restored('one')).toBe(true);
+    vi.advanceTimersByTime(1);
+    expect(restored('one')).toBe(false);
+  });
+
+  it("lets its threads go and reads a kept deletion again when no answer comes within a Trash hold's time", async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    await setEmailMailboxFolderStates(['one', 'two'], 'TRASHED', false);
+    const recheck = vi.fn();
+    withoutDeferredEmailDeletions(frame(deletion('one')), recheck);
+    vi.advanceTimersByTime(EMAIL_TRASH_HOLD_MS - 1);
+    expect(restored('one')).toBe(true);
+    expect(recheck).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(restored('one') || restored('two')).toBe(false);
+    expect(recheck.mock.calls).toEqual([['one', deletion('one')]]);
+  });
+
   it("holds a restore answered without the queue for a Trash hold's time", async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     mocks.answers.false = 'answer';
