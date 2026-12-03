@@ -1,5 +1,5 @@
 import { createRoot, createSignal } from 'solid-js';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { CrmViewConfig } from '../core/saved-view';
 import { createDefaultCrmView } from './default-view';
 
@@ -58,7 +58,8 @@ describe('default CRM view', () => {
       const [access, setAccess] = createSignal<
         'pending' | 'allowed' | 'denied' | 'error'
       >('pending');
-      const dispose = createRoot((dispose) => {
+      createRoot((dispose) => {
+        onTestFinished(dispose);
         createDefaultCrmView({
           access,
           personalLoading: () => false,
@@ -67,14 +68,12 @@ describe('default CRM view', () => {
           team: () => undefined,
           apply,
         });
-        return dispose;
       });
       expect(apply).not.toHaveBeenCalled();
       setAccess(proven);
       expect(apply.mock.calls).toEqual(applied.map((view) => [view]));
       setAccess('allowed');
       expect(apply.mock.calls).toEqual(applied.map((view) => [view]));
-      dispose();
     }
   );
 });

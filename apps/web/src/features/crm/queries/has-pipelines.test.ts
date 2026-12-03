@@ -1,12 +1,10 @@
 import type { AccessiblePipeline } from '@service-storage/generated/schemas/accessiblePipeline';
-import {
-  focusManager,
-  QueryClient,
-  QueryObserver,
-} from '@tanstack/solid-query';
+import { focusManager, QueryClient } from '@tanstack/solid-query';
 import { ok } from 'neverthrow';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { watchedPipelinesQueryOptions } from './pipelines';
+import { type Accessor, createRoot, createSignal } from 'solid-js';
+import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest';
+import { crmKeys } from './keys';
+import { createHasPipelines } from './pipelines';
 
 const pipeline: AccessiblePipeline = {
   id: 'pipeline',
@@ -56,16 +54,11 @@ afterEach(() => {
   focusManager.setFocused(undefined);
 });
 
-function watch(teamId: string | undefined) {
-  const observer = new QueryObserver(
-    client,
-    watchedPipelinesQueryOptions({ storage }, teamId)
-  );
-  const unsubscribe = observer.subscribe(() => {});
-  return {
-    names: () => observer.getCurrentResult().data?.map((p) => p.name),
-    unsubscribe,
-  };
+function hasPipelines(teamId: Accessor<string | undefined>) {
+  return createRoot((dispose) => {
+    onTestFinished(dispose);
+    return createHasPipelines({ storage, client }, teamId);
+  });
 }
 
 function returnToApp() {
@@ -73,25 +66,30 @@ function returnToApp() {
   focusManager.setFocused(true);
 }
 
-it('reads nothing until a team is given', () => {
+it('reads nothing until a team is given', async () => {
   shared = [pipeline];
-  const list = watch(undefined);
-  expect(list.names()).toBeUndefined();
+  const [team, setTeam] = createSignal<string>();
+  const has = hasPipelines(team);
+  expect(has()).toBe(false);
   expect(reads).toBe(0);
-  list.unsubscribe();
+  setTeam('team');
+  await vi.waitFor(() => expect(has()).toBe(true));
+  expect(reads).toBe(1);
 });
 
 it('follows a share and an unshare when the app regains focus', async () => {
-  const list = watch('team');
-  await vi.waitFor(() => expect(list.names()).toEqual([]));
+  const has = hasPipelines(() => 'team');
+  await vi.waitFor(() =>
+    expect(client.getQueryData(crmKeys.pipelines('team').queryKey)).toEqual([])
+  );
+  expect(has()).toBe(false);
 
   shared = [pipeline];
   returnToApp();
-  await vi.waitFor(() => expect(list.names()).toEqual(['Example pipeline']));
+  await vi.waitFor(() => expect(has()).toBe(true));
 
   shared = [];
   returnToApp();
-  await vi.waitFor(() => expect(list.names()).toEqual([]));
+  await vi.waitFor(() => expect(has()).toBe(false));
   expect(reads).toBe(3);
-  list.unsubscribe();
 });

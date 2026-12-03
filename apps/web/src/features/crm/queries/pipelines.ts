@@ -3,7 +3,7 @@ import { fireAndForget } from '@core/util/fireAndForget';
 import { throwOnErr } from '@core/util/result';
 import { queryReadyGate } from '@queries/gate';
 import { storageServiceClient } from '@service-storage/client';
-import { queryOptions, useQuery } from '@tanstack/solid-query';
+import { queryOptions, useQuery, useQueryClient } from '@tanstack/solid-query';
 import type { Accessor } from 'solid-js';
 import type { PipelinesSource } from '../context/pipelines';
 import type { Pipeline } from '../core/pipeline';
@@ -30,7 +30,7 @@ function pipelinesQueryOptions(
  * nothing tells this client a pipeline was shared with or unshared from the
  * viewer. A change of CRM access refetches every active query as well.
  */
-export function watchedPipelinesQueryOptions(
+function watchedPipelinesQueryOptions(
   deps: PipelineListDependencies,
   teamId: string | undefined
 ) {
@@ -45,8 +45,19 @@ export function watchedPipelinesQueryOptions(
 export function useHasPipelines(
   teamId: Accessor<string | undefined>
 ): Accessor<boolean> {
-  const query = useQuery(() =>
-    watchedPipelinesQueryOptions({ storage: storageServiceClient }, teamId())
+  return createHasPipelines(
+    { storage: storageServiceClient, client: useQueryClient() },
+    teamId
+  );
+}
+
+export function createHasPipelines(
+  deps: PipelineListDependencies & Pick<CrmQueryDependencies, 'client'>,
+  teamId: Accessor<string | undefined>
+): Accessor<boolean> {
+  const query = useQuery(
+    () => watchedPipelinesQueryOptions(deps, teamId()),
+    () => deps.client
   );
   return () => queryReadyGate(query) && query.data.length > 0;
 }

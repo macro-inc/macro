@@ -1,5 +1,5 @@
-import { createRoot, createSignal } from 'solid-js';
-import { expect, it, vi } from 'vitest';
+import { batch, createRoot, createSignal } from 'solid-js';
+import { expect, it, onTestFinished } from 'vitest';
 import type { Pipeline } from '../core/pipeline';
 import { createSharedPipelineNavigation } from './shared-pipelines';
 
@@ -45,6 +45,7 @@ function customers(setup: Setup) {
   const landed: string[] = [];
   const refreshes = { count: 0 };
   return createRoot((dispose) => {
+    onTestFinished(dispose);
     const navigation = createSharedPipelineNavigation({
       denied,
       onDefaultTab: () => tab() === 'active',
@@ -52,9 +53,9 @@ function customers(setup: Setup) {
       source: {
         pipelines,
         loading,
-        refresh: async () => {
+        refresh: () => {
           refreshes.count += 1;
-          await setup.refresh?.();
+          return setup.refresh?.() ?? Promise.resolve();
         },
       },
       lastOpened: {
@@ -82,7 +83,6 @@ function customers(setup: Setup) {
       setPipelines,
       setLoading,
       setKnown,
-      dispose,
     };
   });
 }
@@ -93,14 +93,12 @@ it('opens Customers on the pipeline a denied member opened last, else the first 
     lastOpened: 'renewals',
   });
   expect(last.landed).toEqual(['renewals']);
-  last.dispose();
 
   const unshared = customers({
     pipelines: [pipeline('sales'), pipeline('renewals')],
     lastOpened: 'unshared',
   });
   expect(unshared.landed).toEqual(['sales']);
-  unshared.dispose();
 });
 
 it('shows the access-denied screen only once a denied member is known to have no pipeline', () => {
@@ -109,13 +107,14 @@ it('shows the access-denied screen only once a denied member is known to have no
   view.setLoading(false);
   expect(view.navigation.landing()).toBe(false);
   expect(view.landed).toEqual([]);
-  view.dispose();
 
   const arriving = customers({ loading: true });
-  arriving.setPipelines([pipeline('sales')]);
-  arriving.setLoading(false);
+  expect(arriving.landed).toEqual([]);
+  batch(() => {
+    arriving.setPipelines([pipeline('sales')]);
+    arriving.setLoading(false);
+  });
   expect(arriving.landed).toEqual(['sales']);
-  arriving.dispose();
 });
 
 it('waits for the signed-in person before choosing the pipeline to land on', () => {
@@ -128,7 +127,6 @@ it('waits for the signed-in person before choosing the pipeline to land on', () 
   expect(view.navigation.landing()).toBe(true);
   view.setKnown(true);
   expect(view.landed).toEqual(['renewals']);
-  view.dispose();
 });
 
 it('lands when access is revoked on the default tab, never on a tab the URL names', () => {
@@ -136,12 +134,10 @@ it('lands when access is revoked on the default tab, never on a tab the URL name
   expect(revoked.landed).toEqual([]);
   revoked.setDenied(true);
   expect(revoked.landed).toEqual(['sales']);
-  revoked.dispose();
 
   const people = customers({ tab: 'people', pipelines: [pipeline('sales')] });
   expect(people.landed).toEqual([]);
   expect(people.navigation.landing()).toBe(false);
-  people.dispose();
 });
 
 it('remembers the pipeline shown, including one opened before the person is known', () => {
@@ -152,7 +148,6 @@ it('remembers the pipeline shown, including one opened before the person is know
     pipelines: [pipeline('sales')],
   });
   expect(shown.remembered).toEqual(['sales']);
-  shown.dispose();
 
   const early = customers({
     denied: false,
@@ -164,7 +159,6 @@ it('remembers the pipeline shown, including one opened before the person is know
   expect(early.remembered).toEqual([]);
   early.setKnown(true);
   expect(early.remembered).toEqual(['sales']);
-  early.dispose();
 });
 
 it('reads the list again, once, before calling a linked pipeline unavailable', async () => {
@@ -178,8 +172,8 @@ it('reads the list again, once, before calling a linked pipeline unavailable', a
   expect(view.refreshes.count).toBe(1);
   expect(view.navigation.lookingUp()).toBe(true);
   reading.resolve();
-  await vi.waitFor(() => expect(view.navigation.lookingUp()).toBe(false));
+  await reading.promise;
+  expect(view.navigation.lookingUp()).toBe(false);
   view.setPipelines([pipeline('sales')]);
   expect(view.refreshes.count).toBe(1);
-  view.dispose();
 });
