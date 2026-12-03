@@ -38,10 +38,16 @@ its editor, and any other document (PDF, image, code, ...) as its preview
 card.
 
 - **Desktop Home**, under the composer (after Today and the priorities):
-  each widget has a header (name; "By <owner>" when it is someone else's;
-  Open, the ↗↙ icon, in the focused split or a new one with Shift; a **…**
-  menu with Move up, Move down and Remove from Home) over the item, at most
-  480px tall. **Add widget** follows the widgets.
+  widgets sit on a four-column grid. Each has a header (name; "By <owner>"
+  when it is someone else's; Open, the ↗↙ icon, in the focused split or a new
+  one with Shift; a **…** menu with Move up, Move down, **Fit to content**
+  once resized, and Remove from Home) over the item. Dragging a header moves
+  the widget: an accent line shows where it lands, beside the widget under
+  the pointer. The corner at the item's bottom right (on hover or focus,
+  "Resize <name>") resizes it in whole cells, 1 to 4 columns and 2 to 12
+  rows of 56px; the arrow keys do the same from the focused corner, and
+  Escape puts a drag back. A widget never resized spans the grid at its
+  content's height, up to 480px. **Add widget** follows the grid.
 - **Touch Home** (Notifications): a **Widgets** section with a caret at the
   top of the Signal tab, only when the person has widgets; folding it is
   remembered. Widgets take no input, stop at 240px, and a tap opens the item.

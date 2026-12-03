@@ -10,13 +10,15 @@ order and how each shows; the web app draws each by its kind.
 `/home-widgets`.
 
 - **Table.** `home_widgets (user_id, document_id, database_id, item_id,
-  position, scene, props, height, added_at)`. Exactly one of `document_id`
+  position, scene, props, height, grid_columns, grid_rows, added_at)`. Exactly one of `document_id`
   (`"Document"`) and `database_id` (`database_entities`) names the item, each
   a foreign key with `ON DELETE CASCADE`, so a widget goes with its item and
   its person. `item_id` is generated from whichever is set; the primary key is
   `(user_id, item_id)`. `scene` and `props` are an artifact's (as a document
   embed keeps them); `height` is the widget's last measured height, so Home
-  reserves its slot while it loads. Replaces `artifact_home_widgets`, whose
+  reserves its slot while it loads. `grid_columns` and `grid_rows` are the
+  cells desktop Home's grid gives it, both or neither (1 to 4 columns, 2 to
+  12 rows, `WidgetSize`); neither until the person resizes it. Replaces `artifact_home_widgets`, whose
   rows the migration copies; that table stays until no deployed code reads it.
 - **Personal.** Every route is for a person in the app (`person_in_app`): a
   scoped credential, an agent run, an internal caller and any program are
@@ -38,7 +40,7 @@ order and how each shows; the web app draws each by its kind.
 | --- | --- | --- |
 | `GET /home-widgets` | a person in the app | The caller's widgets of items they can still open, in order, each with its kind, name, owner, file type and settings. |
 | `POST /home-widgets` | view, a person in the app | Add the body's `entityType` (`document` or `database`) and `entityId` last on the caller's Home with its settings; at most 6, 409 past it; adding one already there changes nothing. 204. |
-| `PATCH /home-widgets/{item_id}` | a person in the app | Replace the settings of the caller's widget; 404 when there is none. 204. |
+| `PATCH /home-widgets/{item_id}` | a person in the app | Replace the settings of the caller's widget (scene, props, height, grid `size`); 404 when there is none. 204. |
 | `DELETE /home-widgets/{item_id}` | a person in the app | Remove it from the caller's Home. 204. |
 | `PUT /home-widgets/order` | a person in the app | Put the caller's widgets in the order given; any not named follow. 204. |
 
@@ -57,12 +59,21 @@ order and how each shows; the web app draws each by its kind.
   preview card (`DocumentPreviewContent`). Each kind's code loads only when a
   widget of that kind shows.
 - **Desktop.** Under Home's composer, after Today and the priorities
-  (`views/home-widgets.tsx`, from `HomeChatStart`): each widget in its own
-  `HomeSectionBoundary`, a header with the name, the owner when it is someone
-  else's (with **Remix to keep your own copy** for an artifact), Open (in the
-  focused split, a new one with Shift) and a menu to move it or remove it,
-  then the item, at most 480px tall. **Add widget** follows them and picks a
-  document or database (`EntityPickerDialog`).
+  (`views/home-widgets.tsx`, from `HomeChatStart`), on a four-column grid
+  (`core/widget-grid.ts`): each widget in its own `HomeSectionBoundary`, a
+  header with the name, the owner when it is someone else's (with **Remix to
+  keep your own copy** for an artifact), Open (in the focused split, a new
+  one with Shift) and a menu to move, fit or remove it, then the item. The
+  grid's rows are an 8px unit: a widget the person sized spans whole 56px
+  rows, and one they haven't spans the grid at its measured height, up to
+  480px of item, so sizes pack without holes from rounding. The header drags
+  the widget (`solid-dnd` through `components/drag-drop`'s `createReorder`,
+  landing before or after the widget nearest the pointer, saved with the
+  order route); the item's corner resizes it in whole cells by pointer or
+  arrow keys, never past the grid's right edge from the column it starts in,
+  saved with the settings route. While either runs, live pages take no
+  pointer, so a frame can't swallow the moves. **Add widget** follows them
+  and picks a document or database (`EntityPickerDialog`).
 - **Touch.** Touch Home is the Notifications list: a compact **Widgets**
   section heads its first tab (`views/mobile/home-widgets.tsx`), folded or
   not as the person last left it. Widgets take no input and stop at 240px; a
@@ -93,5 +104,7 @@ the web app, `home.widgets` covers loading the list (`home.widgets.list`) and
 every widget's `home.widget` flow (item type and id); an artifact page's
 `artifact.view` and `artifact.frame` phases join it. Adding one is a
 `home.widget.add` interaction (an artifact's is `artifact.home_widget.add`,
-which its remix and add requests join), and Open a `home.widget.open`
-interaction.
+which its remix and add requests join), Open a `home.widget.open`
+interaction, a resize a `home.widget.resize` interaction (its columns and
+rows; the settings request joins it), and a drag or menu move a
+`home.widget.reorder` interaction.
