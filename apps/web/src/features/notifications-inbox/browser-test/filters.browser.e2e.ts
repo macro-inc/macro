@@ -9,7 +9,7 @@ test.describe('desktop notification filters', () => {
 
   test('excludes, isolates, restores, and persists None', async ({ page }) => {
     await stayLocal(page);
-    await page.goto(PAGE);
+    await page.goto(PAGE, { waitUntil: 'commit' });
     await expect(page.locator('#dm-ana')).toBeVisible({ timeout: 180_000 });
     await page.getByRole('button', { name: 'Filter notifications' }).click();
     const messages = page.getByRole('menuitemcheckbox', {
@@ -40,7 +40,7 @@ test.describe('desktop notification filters', () => {
     await expect(
       page.getByRole('button', { name: 'Clear notifications' })
     ).toBeDisabled();
-    await page.reload();
+    await page.reload({ waitUntil: 'commit' });
     await expect(
       page.getByRole('button', { name: 'Clear notifications' })
     ).toBeDisabled({ timeout: 180_000 });
@@ -62,7 +62,7 @@ for (const viewport of [
       page,
     }) => {
       await stayLocal(page);
-      await page.goto(PAGE);
+      await page.goto(PAGE, { waitUntil: 'commit' });
       await expect(page.locator('#dm-ana')).toBeVisible({ timeout: 180_000 });
       await page.getByRole('button', { name: 'Filter notifications' }).tap();
       const sheet = page.getByRole('dialog', { name: 'Notification filters' });
