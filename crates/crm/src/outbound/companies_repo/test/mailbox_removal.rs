@@ -4,6 +4,7 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use super::helpers::{insert_company, insert_company_alias};
+use crate::domain::email_rules::{EmailInclusionRule, EmailRuleSet};
 use crate::domain::mailbox_removal::{
     RemovalCommand, RemovalError, RemovalScope, RemovedRecord, SharedMailbox,
     service::MailboxRemovalRepository,
@@ -776,6 +777,93 @@ async fn an_admin_stop_stands_only_until_the_owner_shares_again(pool: PgPool) {
             .unwrap(),
         None
     );
+}
+
+/// What a merge does to a selective sharer whose rules name a merged record,
+/// sharing or not: a new rule revision, one version step, and its history
+/// entry.
+async fn merge_into_kims_rules(pool: &PgPool) {
+    let mut tx = pool.begin().await.unwrap();
+    let revision = CompaniesRepositoryImpl::insert_rule_revision(
+        &mut tx,
+        TEAM,
+        KIM,
+        KIM_MAILBOX,
+        &EmailRuleSet {
+            schema_version: 1,
+            include: vec![EmailInclusionRule::Address {
+                address: "pat@partner.example".into(),
+            }],
+        },
+    )
+    .await
+    .unwrap();
+    sqlx::query!(
+        r#"WITH merged AS (
+               UPDATE crm_email_consent SET active_rule_revision = $3
+               WHERE team_id = $1 AND user_id = $2
+               RETURNING team_id, user_id, link_id, consent_incarnation, policy_version
+           )
+           INSERT INTO crm_email_policy_audit
+               (team_id, user_id, event_id, link_id, consent_incarnation, policy_version,
+                action, actor_kind, next_revision, details)
+           SELECT team_id, user_id, $4, link_id, consent_incarnation, policy_version,
+                  'records_merged', 'system', $3, '{}'::jsonb
+           FROM merged"#,
+        TEAM,
+        KIM,
+        revision,
+        Uuid::now_v7(),
+    )
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+}
+
+/// Kim's selective sharing on or off, as the older toggle does it: no
+/// history entry.
+async fn kim_shares(pool: &PgPool, selected_enabled: bool) {
+    sqlx::query!(
+        "UPDATE crm_email_consent SET selected_enabled = $3 WHERE team_id = $1 AND user_id = $2",
+        TEAM,
+        KIM,
+        selected_enabled,
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures("fixtures/mailbox_removal.sql")
+)]
+async fn a_merge_of_the_owners_rule_records_leaves_an_admin_stop_standing(pool: PgPool) {
+    let repo = CompaniesRepositoryImpl::new(pool.clone());
+    let kims = SharedMailbox {
+        link_id: KIM_MAILBOX,
+        email: "kim@removal.example".into(),
+        user_id: KIM.into(),
+        sharing: true,
+    };
+    kim_shares(&pool, true).await;
+    let stop = repo
+        .stop_sharing(&scope(ADMIN, true), &kims, Uuid::now_v7())
+        .await
+        .unwrap()
+        .expect("Kim was sharing");
+    // Merges between the stop's refused removal and the admin's retry.
+    merge_into_kims_rules(&pool).await;
+    merge_into_kims_rules(&pool).await;
+    assert_eq!(
+        repo.standing_admin_stop(TEAM, &kims).await.unwrap(),
+        Some(stop)
+    );
+    // Sharing again and stopping without a history entry still ends it.
+    kim_shares(&pool, true).await;
+    kim_shares(&pool, false).await;
+    assert_eq!(repo.standing_admin_stop(TEAM, &kims).await.unwrap(), None);
 }
 
 #[sqlx::test(

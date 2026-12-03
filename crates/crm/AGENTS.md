@@ -639,8 +639,9 @@ tools/HTTP/GraphQL surfaces over them.
   stop, removal and notice run in a task the request awaits, so a dropped
   request still finishes them. A counted notice's id comes from the stop's
   history entry: an admin's later removal of a mailbox whose consent version
-  still matches that stop (the retry after the counts changed) sends the
-  stop's counts, and only once. A removal that took
+  still stands at that stop, give or take the merges recorded since (the
+  retry after the counts changed), sends the stop's counts, once while the
+  notification is kept (30 days). A removal that took
   every person a mailbox found leaves it out of `shared_mailbox`, so `remove`
   answers a retry for an unlisted mailbox from its request key
   (`replayed_removal`, for the owner or an admin). Removed rows are deleted

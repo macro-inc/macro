@@ -55,8 +55,9 @@ pub trait MailboxRemovalRepository: CrmMemberAccess + Clone + Send + Sync + 'sta
     ) -> impl Future<Output = Result<Option<Uuid>, RemovalError>> + Send;
 
     /// The sharing history entry of an admin's stop of the mailbox, while its
-    /// owner's sharing has not changed since: a removal after that stop still
-    /// owes the owner word of what it moved to the Trash.
+    /// owner's sharing has not changed since (a merge that rewrites their
+    /// rules is no change): a removal after that stop still owes the owner
+    /// word of what it moved to the Trash.
     fn standing_admin_stop(
         &self,
         team_id: Uuid,
@@ -369,7 +370,7 @@ impl<R: MailboxRemovalRepository> MailboxRemovals for MailboxRemovalService<R> {
                 // What follows a stop goes under the stop's own entry,
                 // whichever removal sends it: the retry after the counts
                 // changed tells the owner once, and a removal after a Restore
-                // tells them nothing again.
+                // tells them nothing again while the first notice is kept.
                 let key = match stop {
                     Some(stop) if counted => Some(stop),
                     Some(_) => Some(command.request_key),

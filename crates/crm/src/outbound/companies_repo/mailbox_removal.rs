@@ -483,9 +483,11 @@ impl MailboxRemovalRepository for CompaniesRepositoryImpl {
         team_id: Uuid,
         mailbox: &SharedMailbox,
     ) -> Result<Option<Uuid>, RemovalError> {
-        // The consent's version moves on every change to its sharing,
-        // including the older Settings toggle that writes no history entry,
-        // so a stop at the current version is the sharing as it stands.
+        // The consent's version moves one step on every change to its
+        // sharing, including the older Settings toggle that writes no history
+        // entry. A merge that rewrites a stopped owner's rules moves it too,
+        // one step with its `records_merged` entry, so the stop stands while
+        // those entries account for every step since it.
         sqlx::query_scalar!(
             r#"SELECT a.event_id
                FROM crm_email_consent c
@@ -493,9 +495,16 @@ impl MailboxRemovalRepository for CompaniesRepositoryImpl {
                  ON a.team_id = c.team_id AND a.user_id = c.user_id
                 AND a.link_id = c.link_id
                 AND a.consent_incarnation IS NOT DISTINCT FROM c.consent_incarnation
-                AND a.policy_version = c.policy_version
                WHERE c.team_id = $1 AND c.user_id = $2 AND c.link_id = $3
                  AND a.action = 'stopped_by_admin'
+                 AND c.policy_version - a.policy_version = (
+                     SELECT count(*)
+                     FROM crm_email_policy_audit m
+                     WHERE m.team_id = c.team_id AND m.user_id = c.user_id
+                       AND m.event_id > a.event_id
+                       AND m.action = 'records_merged'
+                       AND m.consent_incarnation IS NOT DISTINCT FROM c.consent_incarnation
+                 )
                ORDER BY a.event_id DESC
                LIMIT 1"#,
             team_id,
