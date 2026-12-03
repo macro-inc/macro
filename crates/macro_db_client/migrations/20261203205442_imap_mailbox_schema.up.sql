@@ -241,7 +241,7 @@ CREATE TRIGGER email_mailbox_commands_rearm
 -- finds unfinished predecessors on the same message. They are index facts,
 -- not a second authority. Writers lock a command before its targets; this file
 -- already holds the command table's lock from the ALTER above, so it keeps
--- that order while installing the triggers and filling in-flight targets.
+-- that order while installing the triggers.
 ALTER TABLE email_mailbox_command_targets
     ADD COLUMN parent_link_id UUID,
     ADD COLUMN parent_generation BIGINT,
@@ -297,16 +297,9 @@ CREATE TRIGGER email_mailbox_command_targets_follow_parent
             IS DISTINCT FROM (OLD.status IN ('pending', 'running', 'confirming'))
     ) EXECUTE FUNCTION email_follow_mailbox_command_target_parent();
 
--- Fill only in-flight targets; terminal history keeps NULL facts.
-UPDATE email_mailbox_command_targets target
-SET (parent_link_id, parent_generation, parent_accepted_order, parent_unfinished) = (
-    SELECT command.link_id, command.generation, command.accepted_order, true
-    FROM email_mailbox_commands command WHERE command.id = target.command_id
-)
-WHERE target.command_id = ANY(ARRAY(
-    SELECT id FROM email_mailbox_commands
-    WHERE status IN ('pending', 'running', 'confirming')
-));
+-- In-flight targets get their facts from
+-- 20261203205505_backfill_mailbox_command_target_facts, in short batches
+-- outside this file's transaction.
 
 -- Work set aside after a decode or budget failure: identity and a closed
 -- failure class only, never provider or user data.
