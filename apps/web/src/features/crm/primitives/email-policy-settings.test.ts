@@ -151,6 +151,32 @@ describe('email sharing decisions', () => {
     expect(settings.canSave()).toBe(false);
   });
 
+  it('starts a new edit from the current rules after a saved one', async () => {
+    const { settings, setView } = mount();
+    settings.beginEdit();
+    settings.edit('{"schema_version":1,"include":[]}');
+    settings.beginEdit();
+    expect(settings.state.draft).toBe('{"schema_version":1,"include":[]}');
+    expect(await settings.save()).toBe(true);
+    expect(settings.canSave()).toBe(false);
+    const later = {
+      ...INITIAL,
+      include: undefined,
+      rules: {
+        schema_version: 1,
+        include: [{ kind: 'address' as const, address: 'sam@example.com' }],
+      },
+      token: { kind: 'legacy' as const, fingerprint: 'third' },
+    };
+    setView(later);
+    settings.beginEdit();
+    expect(settings.state.draft).toBe(JSON.stringify(later.rules, null, 2));
+    expect(settings.state.saved).toBe(false);
+    expect(settings.stale()).toBe(false);
+    settings.edit('{"schema_version":1,"include":[]}');
+    expect(settings.canSave()).toBe(true);
+  });
+
   it('keeps invalid JSON and never sends it as a policy change', async () => {
     const { settings, validate, change } = mount();
     settings.beginEdit();

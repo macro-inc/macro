@@ -103,7 +103,9 @@ export function createEmailPolicySettings(
   }
 
   function beginEdit() {
-    if (!current() || state.busy || state.editing) return;
+    // A draft survives moving between the editor and its preview; a saved one
+    // is finished, so editing again starts from the current rules and token.
+    if (!current() || state.busy || (state.editing && !state.saved)) return;
     const view = policy();
     if (!view) return;
     setState({
