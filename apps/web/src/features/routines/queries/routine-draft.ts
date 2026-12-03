@@ -211,6 +211,7 @@ export function draftFromTemplateUpdate(args: {
   template: RoutineTemplate;
   previous: RoutineTemplate | null;
   version: number;
+  now: Date;
 }): ScheduleDraft | undefined {
   const fresh = draftFromTemplateDraft(args.opened);
   const current = draftFromSchedule(args.routine);
@@ -222,6 +223,7 @@ export function draftFromTemplateUpdate(args: {
     version: args.version,
     template: args.template,
     previous: args.previous,
+    now: args.now,
   });
 }
 

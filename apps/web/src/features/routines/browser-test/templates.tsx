@@ -409,6 +409,7 @@ function UpdateReview(props: {
     template,
     previous: previous ?? null,
     version: template.version,
+    now: NOW,
   });
   if (!draft) throw new Error('The fixture update has no draft');
   // `?stage=filled`: the values the update couldn't fill in, filled in.

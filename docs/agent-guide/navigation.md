@@ -1898,6 +1898,8 @@ the owner, keeping their values wherever the same slot is still there (a code
 step's knob by step id and knob name, an Ask AI step's agent by position and
 its instructions when the author didn't change them, each trigger the routine
 still has in the owner's order, their time zone and watched items, the name).
+A place the update adds for one of the author's items the owner already picked
+(once, for every place) takes that pick.
 What the new version adds and can't fill in is required as above, under
 **Fill in N values to update it**. **Update routine** accepts that version for
 the existing routine (it never creates one) and returns to the routine page;

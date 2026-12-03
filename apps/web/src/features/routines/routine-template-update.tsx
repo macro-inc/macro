@@ -7,7 +7,11 @@ import type {
 } from '@service-scheduled-action/generated/schemas';
 import { createMemo, Match, Switch, untrack } from 'solid-js';
 import type { ScheduleDraft } from './core/draft';
-import { templateDraftFor } from './core/template-draft';
+import {
+  lookupValue,
+  templateDraftFor,
+  templateOpenState,
+} from './core/template-draft';
 import { draftFromTemplateUpdate } from './queries/routine-draft';
 import { useRoutineQuery } from './queries/routines';
 import { createTemplateUpdateSource } from './queries/template-update';
@@ -52,11 +56,6 @@ function Review(props: {
   const access = useReferenceAccess(() => templateItems(props.update.template));
   const viewer = useViewer();
   const agents = useRunnableAgents();
-  usePending('routine.template.update.load', () => query.isPending);
-  usePending(
-    'routine.template.access',
-    () => access() === undefined || !agents()
-  );
   // Built once, when everything it depends on has answered: a later refetch
   // (the routine's own, or an access check's) must not remount the page.
   const draft = createMemo<
@@ -67,25 +66,41 @@ function Review(props: {
     const known = access();
     const person = viewer();
     const usableAgents = agents();
-    if (!current || !known || !person || !usableAgents) return undefined;
+    if (!current || !known || !person || usableAgents === 'pending')
+      return undefined;
     return untrack(() => {
       const { template, previous } = props.update;
+      const now = new Date();
       const merged = draftFromTemplateUpdate({
         routine: current,
         opened: templateDraftFor({
           template,
           viewer: person,
           access: known,
-          agents: usableAgents === 'unknown' ? undefined : usableAgents,
-          now: new Date(),
+          agents: lookupValue(usableAgents),
+          now,
         }),
         template,
         previous: previous ?? null,
         version: template.version,
+        now,
       });
       return merged && { routine: current, draft: merged };
     });
   });
+  const state = () =>
+    templateOpenState({
+      template: routine(),
+      viewer: viewer(),
+      access: access(),
+      agents: agents(),
+      draft: draft(),
+    });
+  usePending('routine.template.update.load', () => query.isPending);
+  usePending(
+    'routine.template.access',
+    () => Boolean(routine()) && state() === 'loading'
+  );
   return (
     <Switch
       fallback={
@@ -99,11 +114,7 @@ function Review(props: {
           Unable to load this routine. Please try again.
         </div>
       </Match>
-      <Match
-        when={
-          routine() && draft() === undefined && access() && viewer() && agents()
-        }
-      >
+      <Match when={state() === 'cannot_open'}>
         <div class="flex size-full items-center justify-center p-3 text-center text-sm text-ink-muted">
           {t('routineTemplates.cannotOpen')}
         </div>

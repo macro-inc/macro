@@ -247,18 +247,20 @@ for (const device of DEVICES) {
       await page.goto(UPDATE, { waitUntil: 'networkidle' });
       await offer(page).getByRole('button', { name: 'Review update' }).click();
       const missing = page.getByRole('region', {
-        name: 'Fill in 2 values to update it',
+        name: 'Fill in 1 value to update it',
       });
-      await expect(missing.getByRole('button')).toHaveText([
-        'Roadmap',
-        'Missing channel in the instructions',
-      ]);
+      await expect(missing.getByRole('button')).toHaveText(['Roadmap']);
       await expect(
         page.getByRole('button', { name: 'Update routine' })
       ).toBeDisabled();
-      await expect(page.locator('[data-missing-field]')).toHaveCount(2);
+      await expect(page.locator('[data-missing-field]')).toHaveCount(1);
       // The owner's picks and scope stay; the dropped knob is gone.
       const steps = page.getByRole('region', { name: 'Steps' });
+      // The new instructions' channel is the one the owner picked once for
+      // the trigger and the instructions.
+      const ask = page.getByRole('group', { name: 'Ask AI' });
+      await ask.getByRole('button', { expanded: false }).first().click();
+      await expect(ask.getByText('#growth-weekly')).toBeVisible();
       await expect(steps.getByText('Spring launch plan').first()).toBeVisible();
       await expect(page.getByText('Shortest update')).toHaveCount(0);
       await expect(page.getByText('Spring launch').first()).toBeVisible();

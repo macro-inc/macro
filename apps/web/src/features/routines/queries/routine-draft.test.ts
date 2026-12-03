@@ -1153,6 +1153,7 @@ describe('one of the author’s items in several places', () => {
           active_count: 0,
           created_at: '2026-10-20T00:00:00Z',
           updated_at: '2026-10-20T00:00:00Z',
+          version: 1,
           appearance: {},
           trigger: {
             type: 'events',
@@ -1276,6 +1277,7 @@ describe('an item picked for a group of another kind', () => {
           active_count: 0,
           created_at: '2026-10-20T00:00:00Z',
           updated_at: '2026-10-20T00:00:00Z',
+          version: 1,
           appearance: {},
           trigger: { type: 'cron', schedule: '0 0 9 * * 2', timezone: 'UTC' },
           task: {
@@ -1353,6 +1355,7 @@ describe('templates with several one-off times', () => {
           active_count: 0,
           created_at: '2026-10-20T00:00:00Z',
           updated_at: '2026-10-20T00:00:00Z',
+          version: 1,
           appearance: {},
           trigger: {
             type: 'multiple',
@@ -1661,6 +1664,7 @@ describe('a routine brought up to its template’s new version', () => {
       template,
       previous,
       version: 2,
+      now: NOW,
     });
     if (!draft) throw new Error('The update has no draft');
     return draft;
@@ -1716,6 +1720,48 @@ describe('a routine brought up to its template’s new version', () => {
       review?.missing.map((value) => value.reference.at.part).sort()
     ).toEqual(['knob', 'trigger_property']);
     expect(review?.knobs).toEqual(['gather:plan']);
+  });
+
+  it('fills a place the update adds for an item the owner picked once', () => {
+    // The new version also posts in the channel its trigger watches.
+    const announcing: RoutineTemplate = {
+      ...TEMPLATE,
+      task: {
+        steps: [
+          ...('steps' in TEMPLATE.task
+            ? TEMPLATE.task.steps.map((step) =>
+                step.type === 'code'
+                  ? {
+                      ...step,
+                      knobs: [
+                        ...(step.knobs ?? []),
+                        {
+                          type: 'entity' as const,
+                          name: 'announce',
+                          label: 'Announce in',
+                          entity_types: ['channel' as const],
+                          value: {
+                            type: 'channel' as const,
+                            id: AUTHOR_CHANNEL,
+                          },
+                        },
+                      ],
+                    }
+                  : step
+              )
+            : []),
+        ],
+      },
+    };
+    const draft = updated(announcing, PREVIOUS);
+    expect(
+      codeStep(draft).knobs.find((knob) => knob.name === 'announce')?.value
+    ).toEqual({ type: 'channel', id: OWN_CHANNEL });
+    expect(
+      templateReview(draft, NOW)
+        ?.missing.map((value) => value.reference.at.part)
+        .sort()
+    ).toEqual(['knob', 'trigger_property']);
   });
 
   it('takes the new instructions when the author changed them, or nothing says', () => {

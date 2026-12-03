@@ -7,6 +7,7 @@ import { knobValueProblem, withKnobValue } from './knobs';
 import { draftSteps } from './routine-draft';
 import type { StepDraft } from './routine-steps';
 import type { RoutineTriggerDraft } from './routine-triggers';
+import { withPickedItemsShared } from './template-draft';
 
 /** The instructions of the Ask AI step at `index`, as the template wrote them. */
 function agentInstructions(
@@ -138,6 +139,8 @@ export function mergeTemplateUpdate(args: {
   version: number;
   template: RoutineTemplate;
   previous: RoutineTemplate | null;
+  /** For what counts as filled: a one-time trigger already past isn't. */
+  now: Date;
 }): ScheduleDraft {
   const { fresh, current, template, previous } = args;
   const keepsInstructions = (index: number) => {
@@ -160,7 +163,7 @@ export function mergeTemplateUpdate(args: {
   const keepsDescription =
     previous !== null && previous.description === template.description;
   const { appearance: _appearance, ...rest } = withSteps;
-  return {
+  const merged: ScheduleDraft = {
     ...rest,
     id: args.routineId,
     name: current.name,
@@ -170,4 +173,7 @@ export function mergeTemplateUpdate(args: {
     triggers: mergeTriggers(fresh.triggers ?? [], current.triggers ?? []),
     template: fresh.template && { ...fresh.template, version: args.version },
   };
+  // An item the owner picked once for every place of one of the author's
+  // items fills the places of it the update adds, as a pick would.
+  return withPickedItemsShared(fresh, merged, args.now);
 }
