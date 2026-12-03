@@ -1,4 +1,5 @@
 import { useViewTabHotkeys } from '@app/components/view-shell';
+import { useConversationName } from '@app/features/teammate-sidebar/primitives/conversation-name';
 import { TeammateHeaderFace } from '@app/features/teammate-sidebar/views/teammate-header-face';
 import { withChannelTabIcons } from '@channel/Channel/channel-tab-icons';
 import type { ChannelTabId } from '@channel/Channel/channel-tabs';
@@ -15,7 +16,6 @@ import {
   useSplitPanelOrThrow,
 } from '@components/app/split-layout/layoutUtils';
 import { useBlockId } from '@core/block';
-import { useChannelName } from '@core/context/channels';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import type { ChannelParticipant } from '@queries/channel/types';
 import type { ChannelType } from '@service-storage/generated/schemas/channelType';
@@ -39,7 +39,7 @@ type ChannelTopLeftProps = TopProps & {
 export function ChannelTopLeft(props: ChannelTopLeftProps) {
   const panel = useSplitPanelOrThrow();
   const blockId = useBlockId();
-  const channelName = useChannelName(
+  const channelName = useConversationName(
     blockId,
     props.channelName ?? 'New Channel'
   );

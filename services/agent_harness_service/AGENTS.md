@@ -81,8 +81,9 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   the `macro_internal` MCP server in `session/new`/`load`/`resume`:
   `ANTHROPIC_BASE_URL` is its URL with `/mcp/internal` replaced by
   `/anthropic`, and `ANTHROPIC_AUTH_TOKEN` is the session egress token from
-  its `Authorization: Bearer` header (re-minted on every attach, so restart
-  the runtime with the latest one). Only sessions whose bot runs on a live Macro
+  its `Authorization: Bearer` header (re-minted on every attach unless the
+  runtime presents the token its running agent holds, as native Herdr
+  sessions do; otherwise restart the runtime with the latest one). Only sessions whose bot runs on a live Macro
   computer harness (`harnesses.computer_id`) are served; anything else, a
   failed lookup included, is a 403 with nothing forwarded. The
   `enable-macro-computers` rollout is not checked: it limits selling

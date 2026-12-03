@@ -99,6 +99,7 @@ describe('createAgentCreator', () => {
       jobDescription: '',
       personality: '',
       avatarUrl: expect.stringMatching(/\/static\/portrait-/),
+      portrait: { colour: expect.any(String), background: 'waves' },
       purchaseKey: expect.any(String),
     });
     expect(capabilities.openAgent).toHaveBeenCalledWith(ADA);
@@ -137,6 +138,7 @@ describe('createAgentCreator', () => {
       jobDescription: 'Answer support email',
       personality: 'Short and warm.',
       avatarUrl: 'https://macro.com/static/portrait-teal-dunes.png',
+      portrait: { colour: 'teal', background: 'dunes' },
       purchaseKey: expect.any(String),
     });
     expect(attributes.get('agent.face')).toBe('portrait');
@@ -169,7 +171,10 @@ describe('createAgentCreator', () => {
     await nextToConfirm(creator);
 
     await creator.add();
-    expect(create.mock.calls[0]?.[0]).toMatchObject({ avatarUrl: null });
+    expect(create.mock.calls[0]?.[0]).toMatchObject({
+      avatarUrl: null,
+      portrait: null,
+    });
     expect(attributes.get('agent.has_avatar')).toBe(false);
   });
 

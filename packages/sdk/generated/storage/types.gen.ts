@@ -13907,6 +13907,12 @@ export type HarnessSession = {
      */
     owner_id: string;
     /**
+     * The agent the daemon runs for the session still holds a Macro
+     * credential the session has since replaced, so its Macro calls fail
+     * until the daemon relaunches it. Absent from older services.
+     */
+    runtime_credential_stale?: boolean;
+    /**
      * The session id.
      */
     session_id: string;

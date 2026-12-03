@@ -214,7 +214,13 @@ afterEach(() => {
   client.current = undefined;
 });
 
-it("leaves none of a signed-out user's Soup backfill checkpoints or channel and email thread stores", async () => {
+// The first test pays for `signIn`'s imports on freshly reset modules, a few
+// seconds locally and past the 5 s default on loaded CI runners.
+const FIRST_IMPORT_TIMEOUT_MS = 20_000;
+
+it("leaves none of a signed-out user's Soup backfill checkpoints or channel and email thread stores", {
+  timeout: FIRST_IMPORT_TIMEOUT_MS,
+}, async () => {
   const { clearLocalAuthSession, store } = await signIn();
   const backfill = [
     `graphql-soup-backfill:v19:${USER}:core`,
