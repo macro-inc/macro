@@ -2,7 +2,8 @@
  * The agent's entrypoint: builds its real context and its behavior from the
  * environment it was started with (`behavior/context/startup.ts`). `cli.ts`
  * runs it, or calls one of its capabilities from outside the running process.
- * A configuration it can't start with ends the process with exit code 78.
+ * A configuration it can't start with ends the process with exit code 78;
+ * for `run`, after exporting an `agent.start.failed` span saying why.
  */
 // Bun before 1.4.2 has no Temporal: drop the polyfill once the repo's Bun has it.
 import 'temporal-polyfill/global';
@@ -77,9 +78,11 @@ import {
   startup,
 } from './behavior/context/startup.ts';
 import {
+  reportFailedStart,
   telemetryEnvironment,
   trace,
   traceparentVariable,
+  unconfiguredAgentId,
 } from './behavior/context/telemetry.ts';
 import { startToolHost } from './behavior/context/tool-host/index.ts';
 import { transcripts } from './behavior/context/transcripts.ts';
@@ -104,22 +107,36 @@ export const checkedVariable = 'MUPPET_SCRIPT_CHECKED';
 /** The flag that makes `cli.ts exec` print its result for `inSubprocess` to read. */
 export const resultFlag = '--result-line';
 
-/** The value, or the process ends with the configuration exit code, saying what is wrong. */
-const orExit = <Value>(configured: Configured<Value>): Value => {
+const runsTheAgent = process.argv[2] === 'run';
+
+/**
+ * The value, or the process ends with the configuration exit code, saying
+ * what is wrong: on stderr, and, for `run`, in one exported
+ * `agent.start.failed` span, since its start's own telemetry hasn't begun
+ * (for `launcherFiles` it has, so the span carries the agent's own id).
+ */
+const orExit = async <Value>(configured: Configured<Value>): Promise<Value> => {
   if (configured.kind === 'configured') return configured.value;
   console.error(`can't start: ${configured.message}`);
+  if (runsTheAgent)
+    await reportFailedStart({
+      environment: process.env,
+      agentId: unconfiguredAgentId,
+      message: configured.message,
+      wait: (ms) => Bun.sleep(ms),
+    });
   return process.exit(exitCodes.configuration);
 };
 
-const started = orExit(startup(process.env));
+const started = await orExit(startup(process.env));
 /** The stdio MCP servers every wake gets (the desktop server among them). */
 export const mcpServers = started.mcpServers;
 /** The argv prefix every child process runs under on a computer. */
 export const childSandbox = started.sandbox;
-const built = orExit(
+const built = await orExit(
   makeBase(
     started,
-    process.argv[2] === 'run'
+    runsTheAgent
       ? (keys) =>
           console.warn(
             JSON.stringify({ event: 'teammate.settings.legacy_keys', keys })
@@ -131,8 +148,18 @@ const built = orExit(
 export const base = built.base;
 export const wiring = built.wiring;
 
+// A key a newer template added, or a typo: ignored, and said once per start.
+if (runsTheAgent && base.config.unknownSettings.length > 0)
+  console.warn(
+    JSON.stringify({
+      event: 'teammate.settings.unknown_keys',
+      keys: base.config.unknownSettings,
+    })
+  );
+
 /** The files `cli.ts run` tells its launcher through: the last good HEAD, and the restart marker. */
-export const launcherFiles = (): RunFiles => orExit(runFiles(process.env));
+export const launcherFiles = (): Promise<RunFiles> =>
+  orExit(runFiles(process.env));
 
 // A land can happen in any of the agent's processes (a script, `bin/agent`),
 // so asking for a restart only touches the supervisor's marker, whose path
