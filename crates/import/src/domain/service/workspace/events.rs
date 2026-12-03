@@ -53,6 +53,45 @@ where
         error_kind: Option<RunErrorKind>,
         held: Option<RunLease>,
     ) -> Result<bool> {
+        self.settle_write(
+            user,
+            &[RunStatus::Importing, RunStatus::Dismissed],
+            to,
+            error,
+            error_kind,
+            held,
+        )
+        .await
+    }
+
+    /// End a write its owner cancelled: the cancel moved the run to
+    /// `dismissed` and dropped its lease, so this settles only a dismissed
+    /// run (one nobody adopts), with no lease to match, and tells the
+    /// session it was cancelled. Returns whether the run was settled.
+    pub(in crate::domain::service) async fn end_cancelled_write(
+        &self,
+        user: &MacroUserIdStr<'static>,
+    ) -> Result<bool> {
+        self.settle_write(
+            user,
+            &[RunStatus::Dismissed],
+            RunStatus::Dismissed,
+            Some("Cancelled"),
+            None,
+            None,
+        )
+        .await
+    }
+
+    async fn settle_write(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        from: &[RunStatus],
+        to: RunStatus,
+        error: Option<&str>,
+        error_kind: Option<RunErrorKind>,
+        held: Option<RunLease>,
+    ) -> Result<bool> {
         // Read before the run moves: once it has, the rows still claimed go
         // back to staged and no longer say they were part of this write.
         let report = self.report_with_write_counts(user, true).await?;
@@ -60,27 +99,19 @@ where
         let source = self.workspace_source;
         let moved = self
             .repo
-            .transition_reviewed_run(
-                user,
-                &[RunStatus::Importing, RunStatus::Dismissed],
-                to,
-                error,
-                error_kind,
-                held,
-                |run| {
-                    let review = run.review?;
-                    let settlement = settlement(source, &report, root_folder, run, error_kind)?;
-                    produce(ProduceNotification {
-                        session_id: review.session_id,
-                        subject_id: review.review_id.to_string(),
-                        event: NotificationEvent::ReviewSettled(ReviewSettlement::Import {
-                            import: settlement,
-                        }),
-                        dedupe_key: None,
-                        wake: true,
-                    })
-                },
-            )
+            .transition_reviewed_run(user, from, to, error, error_kind, held, |run| {
+                let review = run.review?;
+                let settlement = settlement(source, &report, root_folder, run, error_kind)?;
+                produce(ProduceNotification {
+                    session_id: review.session_id,
+                    subject_id: review.review_id.to_string(),
+                    event: NotificationEvent::ReviewSettled(ReviewSettlement::Import {
+                        import: settlement,
+                    }),
+                    dedupe_key: None,
+                    wake: true,
+                })
+            })
             .await?;
         Ok(moved.is_some())
     }

@@ -605,6 +605,16 @@ where
         if let Some(reason) = control.reason() {
             tracing::Span::current().record("stopped", reason.as_ref());
         }
+        // A cancel moved the run to dismissed and dropped its lease, so a
+        // fenced write may have reported the lease lost: nobody adopts a
+        // dismissed run, so this job settles it, on the cancel's own path.
+        // (A stop for any reason also trips `control.cancel`, so the run's
+        // own state says whether it was the owner's cancel.)
+        let cancelled = control.reason() == Some(Stop::Cancelled) || self.cancelled(user).await;
+        if cancelled {
+            self.end_cancelled(user, &set).await;
+            return;
+        }
         // The rows still `importing` belong to whoever resumes the write.
         if control.handed_over() {
             if control.reason() == Some(Stop::Shutdown) {
@@ -612,43 +622,39 @@ where
             }
             return;
         }
-        let (to, error, kind) = if control.cancel.stopped() || self.cancelled(user).await {
-            (RunStatus::Dismissed, Some("Cancelled".to_owned()), None)
-        } else {
-            match &outcome {
-                Ok(0) => (RunStatus::Completed, None, None),
-                Ok(failed)
-                    if matches!(
-                        self.workspace_source,
-                        ImportSource::Hubspot | ImportSource::Attio
-                    ) =>
-                {
-                    (
-                        RunStatus::Completed,
-                        Some(format!(
-                            "{failed} objects could not be imported. Plan again to retry them."
-                        )),
-                        None,
-                    )
-                }
-                Ok(failed) => (
+        let (to, error, kind) = match &outcome {
+            Ok(0) => (RunStatus::Completed, None, None),
+            Ok(failed)
+                if matches!(
+                    self.workspace_source,
+                    ImportSource::Hubspot | ImportSource::Attio
+                ) =>
+            {
+                (
                     RunStatus::Completed,
-                    Some(report::partial_write_error(*failed)),
+                    Some(format!(
+                        "{failed} objects could not be imported. Plan again to retry them."
+                    )),
                     None,
-                ),
-                Err(error) => {
-                    let kind = failure_kind(error);
-                    tracing::warn!(
-                        retryable = true,
-                        kind = kind.as_ref(),
-                        "notion import write failed; details retained in the report"
-                    );
-                    (
-                        RunStatus::Failed,
-                        Some(failure_text(error, self.workspace_source)),
-                        Some(kind),
-                    )
-                }
+                )
+            }
+            Ok(failed) => (
+                RunStatus::Completed,
+                Some(report::partial_write_error(*failed)),
+                None,
+            ),
+            Err(error) => {
+                let kind = failure_kind(error);
+                tracing::warn!(
+                    retryable = true,
+                    kind = kind.as_ref(),
+                    "notion import write failed; details retained in the report"
+                );
+                (
+                    RunStatus::Failed,
+                    Some(failure_text(error, self.workspace_source)),
+                    Some(kind),
+                )
             }
         };
         // Anything still claimed (a cancel, or a failure part way) goes back
@@ -686,6 +692,32 @@ where
                 .repo
                 .settle_importing(user, "The import stopped before this object finished")
                 .await;
+        }
+        self.notify(user).await;
+    }
+
+    /// Settle a write its owner cancelled: its pending rows go back to
+    /// staged, the dismissed run settles as cancelled and its session hears
+    /// of it. No lease fences this: the cancel dropped it, and a dismissed
+    /// run has no successor.
+    async fn end_cancelled(&self, user: &MacroUserIdStr<'static>, set: &WriteSet) {
+        for item in &set.pending {
+            if let Ok(Some(row)) = self.repo.get(user, item.import_id).await
+                && row.status == ImportStatus::Importing
+                && row.waiting_on.is_none()
+            {
+                let _ = self
+                    .repo
+                    .mark_import_failed(user, item.import_id, "Cancelled")
+                    .await;
+            }
+        }
+        let settled = self.end_cancelled_write(user).await;
+        if let Err(error) = &settled {
+            tracing::warn!(error = ?error, "could not record the cancelled write");
+        }
+        if self.workspace_source != ImportSource::Notion && matches!(settled, Ok(true)) {
+            let _ = self.repo.settle_importing(user, "Cancelled").await;
         }
         self.notify(user).await;
     }

@@ -20,6 +20,7 @@ use crate::domain::ports::{
 };
 use crate::domain::service::WorkspaceImporter;
 
+mod cancel;
 mod contacts;
 mod deals;
 mod handoff;

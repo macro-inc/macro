@@ -699,7 +699,11 @@ lease gone (`HeldWrite::LeaseLost`, adopted or lapsed) stops the job as
 `LeaseLost`: it hands over without cleanup or settlement, and its row
 failures, linked finishes, cancellation cleanup and the run's settlement are
 all fenced on the same lease (`fail_held`, `transition_reviewed_run` with
-the lease), so a superseded job can change nothing of its successor's.
+the lease), so a superseded job can change nothing of its successor's. A
+cancel moves the run to `dismissed` and drops its lease, and nobody adopts a
+dismissed run, so the cancelled job settles it on its own path
+(`end_cancelled_write`, from `dismissed` only): its pending rows go back to
+staged and the session hears `ReviewSettled` as cancelled.
 CRM keeps the receipts forever (`crates/crm/AGENTS.md`). A record recorded
 without a request, a stopped write's `CrmRecord` marker or a teammate's
 linked copy, is read through CRM (`CrmImportWriter::resolve`, the way a
