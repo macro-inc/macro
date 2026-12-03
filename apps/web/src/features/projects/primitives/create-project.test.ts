@@ -434,13 +434,13 @@ it('keeps pending template pages from suspending their consumer', async () => {
     })
   );
 
-  expect(view.container.textContent).toBe('0');
-  expect(suspended).toBe(false);
+  const beforeOpen = view.container.textContent;
   setOpen(true);
   await started.promise;
   expect(source.loading()).toBe(true);
-  expect(view.container.textContent).toBe('0');
   expect(suspended).toBe(false);
+  expect(view.container.textContent).toBe('0');
+  expect(beforeOpen).toBe('0');
   response.resolve(ok([]));
 });
 
