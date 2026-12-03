@@ -79,12 +79,9 @@ export function createTimerActions(capabilities: TimeTrackingCapabilities) {
       ? runningTaskName(local)
       : t('timeTracking.yourRunningTimer');
 
-  const showLogged = (entry: TimeEntryFieldsFragment, name: string) => {
+  const showLogged = (entry: TimeEntryFieldsFragment) => {
     toast.success(
-      t('timeTracking.logged', {
-        length: formatLength(entry.minutes),
-        task: name,
-      }),
+      t('timeTracking.logged', { length: formatLength(entry.minutes) }),
       {
         actionLayout: 'inline',
         actions: [
@@ -128,7 +125,7 @@ export function createTimerActions(capabilities: TimeTrackingCapabilities) {
     }
     const entry =
       stopped.value.kind === 'committed' ? stopped.value.data?.entry : null;
-    if (entry) showLogged(entry, name);
+    if (entry) showLogged(entry);
     return true;
   }
 
@@ -225,7 +222,6 @@ export function createTimerActions(capabilities: TimeTrackingCapabilities) {
       attributes: { 'task.id': timer.taskId },
     });
     try {
-      const name = runningTaskName(timer);
       const stopped = await runningTimer.stop({ timerId: timer.id });
       if (stopped.isErr()) {
         if (stopped.error.kind === 'over-limit') {
@@ -241,9 +237,9 @@ export function createTimerActions(capabilities: TimeTrackingCapabilities) {
       const reply =
         stopped.value.kind === 'committed' ? stopped.value.data : undefined;
       // No reply means the stop landed but its answer was lost: say nothing.
-      if (reply?.entry) showLogged(reply.entry, name);
+      if (reply?.entry) showLogged(reply.entry);
       else if (reply && loggedMinutes(ranSeconds) === 0)
-        toast.alert(t('timeTracking.nothingLogged', { task: name }));
+        toast.alert(t('timeTracking.nothingLogged'));
       else if (reply) toast.alert(t('timeTracking.timerDiscarded'));
     } finally {
       interaction.end();

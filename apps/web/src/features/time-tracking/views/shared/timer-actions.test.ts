@@ -391,7 +391,7 @@ it('confirms a stop with the length and an Edit action', async () => {
   actionsFor(timer).stop();
   await vi.waitFor(() => expect(mocks.success).toHaveBeenCalledOnce());
   const [message, options] = mocks.success.mock.calls[0] ?? [];
-  expect(message).toBe('Logged 1h 12m on Design audit');
+  expect(message).toBe('Logged 1h 12m');
   expect(options.actions[0].label).toBe('Edit');
 });
 
@@ -414,9 +414,7 @@ it('says plainly that a stop under half a minute logged nothing', async () => {
   actionsFor(stoppedWithoutEntry(29)).stop();
 
   await vi.waitFor(() => expect(mocks.alert).toHaveBeenCalledOnce());
-  expect(mocks.alert).toHaveBeenCalledWith(
-    'Nothing logged on Design audit: under 30 seconds'
-  );
+  expect(mocks.alert).toHaveBeenCalledWith('Nothing logged: under 30s');
   expect(mocks.success).not.toHaveBeenCalled();
 });
 
@@ -458,6 +456,12 @@ it('asks what to log for a timer past the limit, then stops it that way', async 
     timerId: DESIGN.id,
     logAll: true,
   });
+  await vi.waitFor(() =>
+    expect(mocks.success).toHaveBeenCalledWith(
+      'Logged 1h 12m',
+      expect.anything()
+    )
+  );
 });
 
 it('says why a timer cannot change offline', async () => {

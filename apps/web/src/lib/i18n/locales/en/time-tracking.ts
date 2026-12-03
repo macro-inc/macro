@@ -50,7 +50,7 @@ export default {
   untitledTask: 'Untitled task',
   yourRunningTimer: 'Your running timer',
   alreadyOpen: 'Content already open',
-  logged: 'Logged {{length}} on {{task}}',
+  logged: 'Logged {{length}}',
   edit: 'Edit',
   switched:
     'Stopped the timer on {{previous}} and logged {{length}}. Now timing {{task}}.',
@@ -59,7 +59,7 @@ export default {
   timerOffline: 'The timer needs a connection',
   timerFailed: 'Could not change the timer. Try again.',
   timerDiscarded: 'This timer was already discarded',
-  nothingLogged: 'Nothing logged on {{task}}: under 30 seconds',
+  nothingLogged: 'Nothing logged: under 30s',
   overLimitTitle: 'This timer ran for {{length}}',
   overLimitStartedToday: '{{task}}, started today at {{time}}.',
   overLimitStartedYesterday: '{{task}}, started yesterday at {{time}}.',
