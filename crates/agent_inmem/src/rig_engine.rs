@@ -1137,11 +1137,11 @@ fn elapsed_ms(since: tokio::time::Instant) -> u64 {
 /// The turn's system prompt, ordered so the longest possible prefix is
 /// cached: the agent-session preamble (which notes that an opening line may
 /// already be out, see [`opener`]; a session whose replies never get one, see
-/// [`opens_replies`], is told otherwise in its own part) and the static Macro prompt (how to use the
-/// product: mentions, tools, terminology), which are the same for every
-/// session of every agent; then the agent's identity, the session's own
-/// instructions when there are any, which session this is, and the owner's
-/// memory when there is any. The SDK documentation picked for a turn is not
+/// [`opens_replies`], is told otherwise in its own part) and the static Macro
+/// prompt (how to use the product: mentions, tools, terminology), which are
+/// the same for every session of every agent; then the agent's identity, the
+/// session's own instructions when there are any, which session this is, and
+/// the owner's memory when there is any. The SDK documentation picked for a turn is not
 /// here: it rides on the turn's request ([`crate::domain::turn_docs`]).
 ///
 /// The prompt is split after the static Macro prompt, so every session reads
@@ -1171,10 +1171,10 @@ fn system_prompt(
             prompt::agent_identity::render(&identity.name, &identity.handle)
         )
     });
+    let opened = opens_replies(delivery, instructions);
     // Blank instructions are "none" stated clumsily. A delimited section with
     // nothing in it is worse than no section: the model has to decide what an
     // empty instruction means.
-    let opened = opens_replies(delivery, instructions);
     let instructions = stated(instructions)
         .map(|text| format!("\n<session_instructions>\n{text}\n</session_instructions>"));
     // A turn nobody watches has neither a conversation to write for nor the
