@@ -514,6 +514,8 @@ export {
   AgentInvocation,
 } from './entities/agent-sessions/activity';
 export type {
+  AgentSessionNotificationKind,
+  AgentSessionNotificationSettings,
   AgentSessionUpdate,
   AgentSessionUpdates,
   ArchiveCause,

@@ -26,6 +26,14 @@ export type AgentSessionMentionedMetadata = AgentSessionNotificationRef & {
 };
 
 /**
+ * An agent session notification a user can turn off for one session.
+ *
+ * Each kind is one notification event type, which is also its wire form.
+ * A ping is a kind here only when it links to the session.
+ */
+export type AgentSessionNotificationKind = 'agent_session_settled' | 'agent_session_waiting_for_input' | 'ping';
+
+/**
  * Flattened into each agent-session kind so the wire keeps these keys at the
  * top level of the metadata, the way [`CommonChannelMetadata`] does.
  */
@@ -63,6 +71,18 @@ export type AgentSessionNotificationRef = {
      * The thread the session was opened from, when it was.
      */
     threadId?: string | null;
+};
+
+/**
+ * One agent session's notification settings for the user.
+ */
+export type AgentSessionNotificationSettingsResponse = {
+    /**
+     * Exactly the kinds the session notifies the user about. A kind
+     * turned off for the whole account stays off whatever this says.
+     */
+    enabled: Array<AgentSessionNotificationKind>;
+    sessionId: string;
 };
 
 /**
@@ -1236,6 +1256,14 @@ export type ItemSharedMetadata = {
     userIds: Array<string>;
 };
 
+export type ListAgentSessionNotificationSettingsResponse = {
+    /**
+     * Every session with any kind turned off; any other session notifies
+     * for every kind.
+     */
+    sessions: Array<AgentSessionNotificationSettingsResponse>;
+};
+
 export type ListChannelNotificationSettingsResponse = {
     /**
      * Every channel with settings; any other channel follows its sections.
@@ -2030,6 +2058,17 @@ export type UnsubscribeItemPathParams = {
 };
 
 /**
+ * The user's new settings for one session, replacing the old ones.
+ */
+export type UpdateAgentSessionNotificationSettingsRequest = {
+    /**
+     * Exactly the kinds the session should notify the user about; the rest
+     * are turned off.
+     */
+    enabled: Array<AgentSessionNotificationKind>;
+};
+
+/**
  * A change to one channel's settings. A channel either follows its sections
  * for every kind or has its own setting for all of them.
  */
@@ -2102,6 +2141,53 @@ export type HealthHandlerResponses = {
 };
 
 export type HealthHandlerResponse = HealthHandlerResponses[keyof HealthHandlerResponses];
+
+export type ListAgentSessionNotificationSettingsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/notification_settings/agent_sessions';
+};
+
+export type ListAgentSessionNotificationSettingsErrors = {
+    401: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type ListAgentSessionNotificationSettingsError = ListAgentSessionNotificationSettingsErrors[keyof ListAgentSessionNotificationSettingsErrors];
+
+export type ListAgentSessionNotificationSettingsResponses = {
+    200: ListAgentSessionNotificationSettingsResponse;
+};
+
+export type ListAgentSessionNotificationSettingsResponse2 = ListAgentSessionNotificationSettingsResponses[keyof ListAgentSessionNotificationSettingsResponses];
+
+export type UpdateAgentSessionNotificationSettingsData = {
+    body: UpdateAgentSessionNotificationSettingsRequest;
+    path: {
+        /**
+         * The agent session the settings apply to.
+         */
+        session_id: string;
+    };
+    query?: never;
+    url: '/notification_settings/agent_sessions/{session_id}';
+};
+
+export type UpdateAgentSessionNotificationSettingsErrors = {
+    400: ErrorResponse;
+    401: ErrorResponse;
+    404: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type UpdateAgentSessionNotificationSettingsError = UpdateAgentSessionNotificationSettingsErrors[keyof UpdateAgentSessionNotificationSettingsErrors];
+
+export type UpdateAgentSessionNotificationSettingsResponses = {
+    200: AgentSessionNotificationSettingsResponse;
+};
+
+export type UpdateAgentSessionNotificationSettingsResponse = UpdateAgentSessionNotificationSettingsResponses[keyof UpdateAgentSessionNotificationSettingsResponses];
 
 export type ListChannelNotificationSettingsData = {
     body?: never;

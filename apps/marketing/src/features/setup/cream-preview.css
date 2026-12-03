@@ -111,20 +111,10 @@ html[data-palette='cream'] .feature-phone-screens li[data-light] .feature-phone-
   box-shadow: 0 0 0 1px #cfc9be, 0 0 0 7px #ebe6dd, 0 0 0 8px #d6d0c5, 0 26px 40px -26px rgb(29 28 26 / 35%);
 }
 
-/* ---- Pills over the homepage's app windows -------------------------------
-   Light glass with ink text, an ink hairline and a soft shadow, so the pair
-   reads over both the pale window and the colored wallpaper. */
+/* Frosted product label over the homepage wallpaper. */
 html[data-palette='cream'] .homepage-screen {
-  --screen-action-fill: color-mix(in srgb, var(--color-surface-2) 90%, transparent);
-  --screen-action-fill-hover: var(--color-surface-4);
-  --screen-action-fill-solid: var(--color-surface-2);
-  --screen-action-edge: color-mix(in srgb, var(--color-ink) 6%, transparent);
-  --screen-action-edge-hover: color-mix(in srgb, var(--color-ink) 12%, transparent);
-  --screen-action-shadow:
-    0 3px 10px color-mix(in srgb, var(--color-ink) 11%, transparent);
-  --screen-action-ink: var(--color-ink);
-  --screen-action-ink-muted: var(--color-ink-muted);
-  --screen-action-icon: var(--color-ink-muted);
+  --screen-label-fill: color-mix(in srgb, var(--color-surface-2) 72%, transparent);
+  --screen-label-ink: var(--color-ink);
 }
 /* Clip the frame as one group. `overflow` clips each layer on its own, so
    along the rounded corners the wallpaper shows as a hairline around a window

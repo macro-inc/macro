@@ -7723,12 +7723,18 @@ export type DocumentChangePublicEvent = {
  * API-visible content lifecycle and location metadata.
  */
 export type DocumentContent = {
+    failure?: null | DocumentContentFailure;
     location?: null | DocumentContentLocation;
     /**
      * The current lifecycle state of the content.
      */
     state: DocumentContentState;
 };
+
+/**
+ * Why a document's content can't be prepared from its stored file.
+ */
+export type DocumentContentFailure = 'password_protected' | 'damaged' | 'not_word_document';
 
 /**
  * Where document content is, or is expected to be, read from.
@@ -7738,7 +7744,7 @@ export type DocumentContentLocation = 'object_storage' | 'sync_service' | 'docx_
 /**
  * API-visible content lifecycle state derived from current document metadata.
  */
-export type DocumentContentState = 'unknown' | 'pending' | 'ready';
+export type DocumentContentState = 'unknown' | 'pending' | 'ready' | 'failed';
 
 /**
  * Metadata for [`DocumentTopicEvent::ContentUploaded`].
