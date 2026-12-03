@@ -41,8 +41,8 @@ import { CallMoreMenu } from './components/CallMoreMenu';
 import { CallReactionLayer } from './components/CallReactionLayer';
 import { CallReactionMenu } from './components/CallReactionMenu';
 import { CallWaveform } from './components/CallWaveform';
+import { RecordingChangeDialog } from './components/RecordingChangeDialog';
 import { RecordingIndicator } from './components/RecordingIndicator';
-import { StopRecordingDialog } from './components/StopRecordingDialog';
 import { callStageGridStyle } from './core/call-layout';
 import { createControlsVisibility } from './create-controls-visibility';
 import type { CallPanelState } from './discussion/CallDiscussionContent';
@@ -52,10 +52,7 @@ import { createCallFullscreen } from './primitives/call-fullscreen';
 import { createCallHotkeys } from './primitives/call-hotkeys';
 import { createCallPanel } from './primitives/create-call-panel';
 import { createCallReactions } from './primitives/create-call-reactions';
-import {
-  createResumeRecording,
-  createStopRecordingConfirm,
-} from './primitives/create-call-recording';
+import { createRecordingChangeConfirm } from './primitives/create-call-recording';
 import { createCallStage } from './primitives/create-call-stage';
 import { useActiveCallTeamShare } from './use-toggle-share-with-team';
 import {
@@ -93,14 +90,14 @@ export function CallOverlay(props: {
   };
 }) {
   const callCtx = useCallContext();
-  const stopRecording = createStopRecordingConfirm({
-    canStop: callCtx.recording.canStop,
-    stop: callCtx.recording.stop,
+  const stopRecording = createRecordingChangeConfirm({
+    allowed: callCtx.recording.canStop,
+    change: callCtx.recording.stop,
     onFailed: () => toast.failure(t('calls.stopRecordingFailed')),
   });
-  const resumeRecording = createResumeRecording({
-    canResume: callCtx.recording.canResume,
-    resume: callCtx.recording.resume,
+  const resumeRecording = createRecordingChangeConfirm({
+    allowed: callCtx.recording.canResume,
+    change: callCtx.recording.resume,
     onFailed: () => toast.failure(t('calls.resumeRecordingFailed')),
   });
   const [callRoot, setCallRoot] = createSignal<HTMLDivElement>();
@@ -470,11 +467,7 @@ export function CallOverlay(props: {
             }
             onResume={
               callCtx.recording.canResume()
-                ? () =>
-                    fireAndForget(
-                      resumeRecording.request(),
-                      'call-resume-recording'
-                    )
+                ? resumeRecording.request
                 : undefined
             }
             resuming={resumeRecording.pending()}
@@ -825,12 +818,7 @@ export function CallOverlay(props: {
                                   callCtx.recording.canResume() &&
                                   !resumeRecording.pending()
                                 }
-                                onSelect={() =>
-                                  fireAndForget(
-                                    resumeRecording.request(),
-                                    'call-resume-recording'
-                                  )
-                                }
+                                onSelect={resumeRecording.request}
                               />
                               <CallMoreMenu.Shortcuts />
                             </Dropdown.Group>
@@ -906,12 +894,22 @@ export function CallOverlay(props: {
             </CallChatPanel>
           </Show>
         </div>
-        <StopRecordingDialog
+        <RecordingChangeDialog
+          change="stop"
           open={stopRecording.open()}
           pending={stopRecording.pending()}
           onOpenChange={stopRecording.setOpen}
           onConfirm={() =>
             fireAndForget(stopRecording.confirm(), 'call-stop-recording')
+          }
+        />
+        <RecordingChangeDialog
+          change="resume"
+          open={resumeRecording.open()}
+          pending={resumeRecording.pending()}
+          onOpenChange={resumeRecording.setOpen}
+          onConfirm={() =>
+            fireAndForget(resumeRecording.confirm(), 'call-resume-recording')
           }
         />
       </div>
