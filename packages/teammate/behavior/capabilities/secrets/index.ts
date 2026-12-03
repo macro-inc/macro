@@ -131,6 +131,12 @@ export const refusal = (
     vault_unavailable: 'the vault is unavailable right now: try again later',
     vault_not_provisioned:
       "your team's vault isn't set up yet: ask your owner to set it up, retrying won't help",
+    vault_setting_up:
+      "your team's vault is being set up: try again in a minute",
+    vault_setup_failed:
+      "your team's vault couldn't be set up: tell your owner, retrying won't help",
+    vault_needs_recovery:
+      "your team's vault needs repair: tell your owner, retrying won't help",
     unexpected: "the vault answered in a way this agent doesn't understand",
     unreachable: "the vault couldn't be reached",
   };

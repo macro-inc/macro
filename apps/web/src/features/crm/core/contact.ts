@@ -64,3 +64,16 @@ export function contactEmails(
   if (contact.emails) return contact.emails;
   return contact.email ? [contact.email] : [];
 }
+
+/**
+ * Who an email to a company's team goes to: each person's primary address
+ * once, trimmed, skipping people without one.
+ */
+export function teamEmailRecipients(
+  people: readonly Pick<CrmContact, 'email'>[]
+): string[] {
+  const addresses = people
+    .map((person) => person.email?.trim() ?? '')
+    .filter((email) => email.length > 0);
+  return [...new Set(addresses)];
+}

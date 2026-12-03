@@ -33,7 +33,8 @@ import BackIcon from '@icon/system/regular/caret-left.svg';
 import CopyIcon from '@icon/system/regular/copy.svg';
 import GearIcon from '@icon/system/regular/gear.svg';
 import PlusIcon from '@icon/system/regular/plus.svg';
-import { Button, Checkbox } from '@ui';
+import { Button, Checkbox, CopyFeedback } from '@ui';
+import { createCopyState } from '@ui/utils/create-copy-state';
 import { batch, createSignal, For, Show } from 'solid-js';
 
 const VIEWS = [
@@ -53,8 +54,8 @@ function MobileBookingLinks() {
   const profile = () => (source.isSuccess ? source.data : undefined);
   const copy = async (slug: string) => {
     const owner = profile();
-    if (!owner?.revision) return;
-    await copyBookingLink(owner, slug);
+    if (!owner?.revision) return false;
+    return copyBookingLink(owner, slug, { silent: true });
   };
   return (
     <section
@@ -131,15 +132,10 @@ function MobileBookingLinks() {
           each={profile()?.eventTypes.filter((event) => event.enabled) ?? []}
         >
           {(event) => (
-            <ViewSidebar.Item
-              onClick={(e) => {
-                e.preventDefault();
-                fireAndForget(copy(event.slug), 'calendar-booking-copy');
-              }}
-            >
-              <span class="min-w-0 flex-1 truncate">{event.title}</span>
-              <CopyIcon class="size-5" />
-            </ViewSidebar.Item>
+            <BookingLinkCopyItem
+              title={event.title}
+              onCopy={() => copy(event.slug)}
+            />
           )}
         </For>
       </Show>
@@ -159,6 +155,27 @@ function MobileBookingLinks() {
         {t('calendar.manageBookingLinks')}
       </ViewSidebar.Item>
     </section>
+  );
+}
+
+/** A booking link row that copies it and turns its icon into a check. */
+function BookingLinkCopyItem(props: {
+  title: string;
+  onCopy: () => Promise<boolean>;
+}) {
+  const { copy, copied } = createCopyState();
+  return (
+    <ViewSidebar.Item
+      onClick={(e) => {
+        e.preventDefault();
+        fireAndForget(copy(props.onCopy), 'calendar-booking-copy');
+      }}
+    >
+      <span class="min-w-0 flex-1 truncate">{props.title}</span>
+      <CopyFeedback copied={copied()}>
+        <CopyIcon class="size-5" />
+      </CopyFeedback>
+    </ViewSidebar.Item>
   );
 }
 

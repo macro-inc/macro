@@ -20,6 +20,7 @@ import common from './en/common';
 import computers from './en/computers';
 import create from './en/create';
 import crm from './en/crm';
+import crmRecord from './en/crm-record';
 import databaseAnswers from './en/database-answers';
 import dictation from './en/dictation';
 import drive from './en/drive';
@@ -90,6 +91,7 @@ export default {
   channelNotificationStacks,
   channelSections,
   commandMenu,
+  crmRecord,
   commands,
   common,
   computers,

@@ -357,7 +357,8 @@ export type AppEvents = {
       | 'left'
       | 'screen_share_toggled'
       | 'recording_consented'
-      | 'recording_declined';
+      | 'recording_declined'
+      | 'recording_consent_asked_again';
     channelId: string;
     callId?: string;
     /** On `left`: seconds since this client joined the call. */

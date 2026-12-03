@@ -58,7 +58,10 @@ import { createCallFullscreen } from './primitives/call-fullscreen';
 import { createCallHotkeys } from './primitives/call-hotkeys';
 import { createCallPanel } from './primitives/create-call-panel';
 import { createCallReactions } from './primitives/create-call-reactions';
-import { createStopRecordingConfirm } from './primitives/create-call-recording';
+import {
+  createResumeRecording,
+  createStopRecordingConfirm,
+} from './primitives/create-call-recording';
 import { createCallStage } from './primitives/create-call-stage';
 import { useActiveCallTeamShare } from './use-toggle-share-with-team';
 import {
@@ -100,6 +103,11 @@ export function CallOverlay(props: {
     canStop: callCtx.recording.canStop,
     stop: callCtx.recording.stop,
     onFailed: () => toast.failure(t('calls.stopRecordingFailed')),
+  });
+  const resumeRecording = createResumeRecording({
+    canResume: callCtx.recording.canResume,
+    resume: callCtx.recording.resume,
+    onFailed: () => toast.failure(t('calls.resumeRecordingFailed')),
   });
   const [callRoot, setCallRoot] = createSignal<HTMLDivElement>();
   const fullscreen =
@@ -503,6 +511,16 @@ export function CallOverlay(props: {
             onStop={
               callCtx.recording.canStop() ? stopRecording.request : undefined
             }
+            onResume={
+              callCtx.recording.canResume()
+                ? () =>
+                    fireAndForget(
+                      resumeRecording.request(),
+                      'call-resume-recording'
+                    )
+                : undefined
+            }
+            resuming={resumeRecording.pending()}
             class="absolute top-2 left-2 z-30"
           />
           <Resize.Zone
@@ -852,6 +870,18 @@ export function CallOverlay(props: {
                               <CallMoreMenu.StopRecording
                                 canStop={callCtx.recording.canStop()}
                                 onSelect={stopRecording.request}
+                              />
+                              <CallMoreMenu.ResumeRecording
+                                canResume={
+                                  callCtx.recording.canResume() &&
+                                  !resumeRecording.pending()
+                                }
+                                onSelect={() =>
+                                  fireAndForget(
+                                    resumeRecording.request(),
+                                    'call-resume-recording'
+                                  )
+                                }
                               />
                               <CallMoreMenu.Shortcuts />
                             </Dropdown.Group>
