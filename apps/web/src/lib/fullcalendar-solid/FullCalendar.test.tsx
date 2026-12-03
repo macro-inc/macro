@@ -18,6 +18,7 @@ import type {
   CalendarEvent,
   CalendarGridPeriodView,
 } from '@app/features/calendar/types';
+import { interfaceLanguage, setInterfaceLanguage } from '@app/lib/i18n';
 import { formatLocalDate } from '@core/util/local-date';
 import {
   Calendar,
@@ -55,6 +56,7 @@ class HostResizeObserver implements ResizeObserver {
   }
 }
 const originalTimeZone = process.env.TZ;
+const originalLanguage = interfaceLanguage();
 beforeEach(() => {
   HostResizeObserver.instances = [];
   vi.stubGlobal('ResizeObserver', HostResizeObserver);
@@ -66,6 +68,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  setInterfaceLanguage(originalLanguage);
   if (originalTimeZone === undefined) delete process.env.TZ;
   else process.env.TZ = originalTimeZone;
   vi.useRealTimers();
@@ -589,6 +592,22 @@ describe('FullCalendar Solid connector', () => {
           ).toEqual([key, key]);
         }
       }
+      setInterfaceLanguage('de');
+      setDate(new Date(2026, 11, 3));
+      setView('dayGridMonth');
+      expect(
+        [...main.querySelectorAll('.fc-col-header-cell')].map((cell) =>
+          cell.textContent?.trim()
+        )
+      ).toEqual(
+        weekStartsOn === 0
+          ? ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa']
+          : ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So']
+      );
+      setView('timeGridDay');
+      expect(
+        main.querySelector('.fc-col-header-cell')!.textContent!.trim()
+      ).toBe('Do 3');
     }
   );
 
