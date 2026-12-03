@@ -633,8 +633,8 @@ pub fn draft_mutation_error(error: &EmailErr) -> async_graphql::Error {
 }
 
 /// Run a write on its own task and wait for it. A request dropped while the
-/// write runs (a closed tab, a lost connection) then cannot stop it between
-/// committing the change and handing it to the provider.
+/// write runs (a closed tab, a lost connection) then cannot cancel it before
+/// it commits, or between committing the change and handing it to the provider.
 async fn run_on_own_task<T: Send + 'static>(
     work: impl Future<Output = T> + Send + 'static,
 ) -> async_graphql::Result<T> {
@@ -1005,24 +1005,25 @@ where
     ) -> async_graphql::Result<DeleteEmailDraftPayload<O>> {
         let user_id = require_authenticated_user(ctx)?;
         let draft_id = parse_id(input.draft_id, "draftId")?;
-        let service = ctx.data::<Arc<S>>()?;
+        let service = Arc::clone(ctx.data::<Arc<S>>()?);
+        let owner = user_id.clone();
+        let expected_generation = input.draft_generation.unwrap_or(0);
 
-        let deleted = service
-            .delete_email_draft(
-                user_id.clone(),
-                draft_id,
-                input.draft_generation.unwrap_or(0),
-            )
-            .await
-            .map_err(|error| {
-                tracing::error!(
-                    error = ?error,
-                    user_id = %user_id,
-                    %draft_id,
-                    "failed to delete email draft"
-                );
-                draft_mutation_error(&error)
-            })?;
+        let deleted = run_on_own_task(async move {
+            service
+                .delete_email_draft(owner, draft_id, expected_generation)
+                .await
+        })
+        .await?
+        .map_err(|error| {
+            tracing::error!(
+                error = ?error,
+                user_id = %user_id,
+                %draft_id,
+                "failed to delete email draft"
+            );
+            draft_mutation_error(&error)
+        })?;
 
         let thread = match deleted.thread_id.filter(|_| !deleted.thread_deleted) {
             Some(id) => O::load_email_thread(ctx, user_id, id)
