@@ -343,27 +343,95 @@ async fn an_adoption_trusts_receipts_only_from_the_lease_it_takes_over(pool: PgP
         "an older build adopted it last"
     );
 
-    // This build releases a fresh take; an older build then holds it at the
-    // marker's own adoption count (as after it restarts the write) and
-    // releases it.
+    // This build releases a fresh take. An older build adopts it, fails it,
+    // retries it (back to adoption count 0, the marker's own) and releases
+    // it: each older step is main's statement as it stands, and the marker
+    // still names this build's release.
     take_fresh_write(&pool, &repo, &alice).await;
+    // The write's review, as its approval records it.
+    let review_id: Uuid = sqlx::query_scalar(
+        "UPDATE import_run SET write_review_id = review_id WHERE user_id = $1 RETURNING review_id",
+    )
+    .bind(alice.as_ref())
+    .fetch_one(&pool)
+    .await
+    .unwrap();
     let released = held_lease(&pool, &alice).await;
     assert!(repo.release_lease(&alice, released).await.unwrap());
-    sqlx::query!(
-        "UPDATE import_run SET lease_owner = $2, lease_expires_at = NOW() + interval '1 minute' WHERE user_id = $1",
-        alice.as_ref(),
-        Uuid::now_v7(),
+    let older = Uuid::now_v7();
+    let adopted = sqlx::query(
+        "UPDATE import_run SET lease_owner = $2, lease_expires_at = NOW() + interval '1 minute',
+             adoptions = adoptions + 1, updated_at = NOW()
+         WHERE user_id = $1 AND source = 'hubspot' AND status IN ('running', 'importing')
+           AND (lease_expires_at < NOW()
+                OR (lease_expires_at IS NULL AND updated_at < NOW() - interval '1 minute'))",
     )
+    .bind(alice.as_ref())
+    .bind(older)
     .execute(&pool)
     .await
     .unwrap();
-    sqlx::query!(
-        "UPDATE import_run SET lease_owner = NULL, lease_expires_at = NOW() - interval '1 second' WHERE user_id = $1",
-        alice.as_ref(),
+    assert_eq!(adopted.rows_affected(), 1, "the older build adopts it");
+    let failed = sqlx::query(
+        "UPDATE import_run
+         SET status = CASE WHEN status = 'dismissed' THEN status ELSE 'failed' END,
+             error = CASE WHEN status = 'dismissed' THEN error ELSE 'The import stopped' END,
+             error_kind = CASE WHEN status = 'dismissed' THEN error_kind ELSE 'interrupted' END,
+             updated_at = NOW(), lease_owner = NULL, lease_expires_at = NULL
+         WHERE user_id = $1 AND source = 'hubspot' AND status::text = ANY('{importing}')
+           AND lease_owner = $2 AND adoptions = 1 AND review_id = $3",
     )
+    .bind(alice.as_ref())
+    .bind(older)
+    .bind(review_id)
     .execute(&pool)
     .await
     .unwrap();
+    assert_eq!(failed.rows_affected(), 1, "the older build fails it");
+    let retried = sqlx::query(
+        "UPDATE import_run AS run
+         SET status = 'importing', error = NULL, error_kind = NULL, updated_at = NOW(),
+             lease_owner = NULL, lease_expires_at = NULL, adoptions = 0,
+             write_review_id = $2
+         FROM import_run AS prior
+         WHERE prior.user_id = run.user_id AND prior.source = run.source
+           AND run.user_id = $1 AND run.source = 'hubspot'
+           AND run.status = 'failed' AND run.write_review_id = $2
+           AND (run.lease_expires_at IS NULL OR run.lease_expires_at < NOW())",
+    )
+    .bind(alice.as_ref())
+    .bind(review_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert_eq!(retried.rows_affected(), 1, "the older build retries it");
+    let retrier = Uuid::now_v7();
+    let taken = sqlx::query(
+        "UPDATE import_run
+         SET lease_owner = $2, lease_expires_at = NOW() + interval '1 minute',
+             scope = NULL, review_id = $3, sharing = NULL, updated_at = NOW()
+         WHERE user_id = $1 AND source = 'hubspot' AND status IN ('running', 'importing')
+           AND lease_owner IS NULL AND lease_expires_at IS NULL",
+    )
+    .bind(alice.as_ref())
+    .bind(retrier)
+    .bind(review_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert_eq!(taken.rows_affected(), 1, "the older build takes its retry");
+    let released = sqlx::query(
+        "UPDATE import_run SET lease_owner = NULL, lease_expires_at = NOW()
+         WHERE user_id = $1 AND source = 'hubspot' AND lease_owner = $2 AND adoptions = 0
+           AND review_id = $3",
+    )
+    .bind(alice.as_ref())
+    .bind(retrier)
+    .bind(review_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert_eq!(released.rows_affected(), 1, "the older build releases it");
     assert!(
         adopt_unreceipted(&pool, &repo, &alice).await,
         "an older build released it last"
