@@ -22,6 +22,7 @@ import {
   type ThreadStop,
   threadStopFromHover,
 } from '../core/thread-stops';
+import { isUnreadMessage } from '../core/thread-window';
 import { openEmailReplyComposerForMessage } from '../primitives/reply-actions';
 import {
   hiddenMessagesControl,
@@ -504,7 +505,7 @@ export function createThreadNavigation(
     return threadMessageIsExpanded({
       shownExpanded: context.messages.shownExpanded(target.message),
       expansionOverride: context.messages.expandedBodyIds[messageId],
-      isUnread: context.messages.shownUnread(target.message),
+      isUnread: isUnreadMessage(target.message),
       hasDraft:
         !isTouchDevice() && !!context.drafts.getDraftForMessage(messageId),
     });

@@ -140,5 +140,13 @@ export function createOptimisticThreadSend(
     };
   };
 
-  return { ...source, thread };
+  // A delivered send leaves the outbox, but its message is still the reader's.
+  const sentIds = createMemo<readonly string[]>((previous) => {
+    const ids = outgoing()
+      .flatMap((send) => send.messageIds)
+      .filter((id) => !previous.includes(id));
+    return ids.length ? [...previous, ...new Set(ids)] : previous;
+  }, []);
+
+  return { ...source, thread, sentIds };
 }

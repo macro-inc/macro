@@ -36,6 +36,8 @@ export interface EmailThreadSource {
   hasMore: Accessor<boolean>;
   fetchOlder(): Promise<void>;
   refresh(): Promise<void>;
+  /** Ids of the messages this device sent while the thread was open. */
+  sentIds?: Accessor<readonly string[]>;
 }
 
 export interface EmailThreadCommands {

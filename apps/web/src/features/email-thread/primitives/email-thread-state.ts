@@ -63,11 +63,12 @@ export type EmailThreadState = {
     /** How many messages of `list`, oldest first, the thread opened with;
      *  later ones arrived while it was open. */
     openedLength: Accessor<number>;
-    /** Unread now, or when the open thread first showed it. Opening the
-     *  thread marks it read; what it showed expanded stays expanded. */
+    /** Unread now, or when the open thread first showed it: opening the
+     *  thread marks it read, and the mail stays what the reader saw. */
     shownUnread: (message: OpenTargetMessage) => boolean;
-    /** The thread's newest message when the open thread first showed it, or
-     *  mail that arrived after the thread opened. */
+    /** The thread's newest message, and one the open thread first showed
+     *  as the newest, unread, or arriving after it opened. A reply the reader
+     *  sends from here folds the ones they saw above it, as it always has. */
     shownExpanded: (message: OpenTargetMessage) => boolean;
     targetMessageId: Accessor<string | undefined>;
     clearTargetMessage: () => void;
@@ -203,6 +204,35 @@ export function createEmailThreadState(
       ],
     };
   });
+  // A reply the reader sends from here folds the cards they had seen above
+  // it, as it always has. Mail shown after the reply, and mail they sent
+  // from elsewhere, keep what the thread showed.
+  const aboveOwnReply = createMemo<readonly string[]>(() => {
+    const shown = firstShown();
+    const sent = threadContext.source.sentIds?.() ?? [];
+    if (!shown || sent.length === 0) return [];
+    const messages = selected()?.filtered ?? [];
+    const replyIndex = messages.findLastIndex(
+      (message) =>
+        !message.is_draft &&
+        sent.includes(message.db_id) &&
+        !shown.opened.includes(message.db_id)
+    );
+    const reply = messages[replyIndex];
+    if (!reply) return [];
+    const shownBy = shown.seen.indexOf(reply.db_id);
+    return messages
+      .slice(0, replyIndex)
+      .filter((message) => {
+        const at = shown.seen.indexOf(message.db_id);
+        return at >= 0 && at <= shownBy;
+      })
+      .map((message) => message.db_id);
+  });
+  const keptFromFirstShown = (
+    ids: readonly string[] | undefined,
+    message: OpenTargetMessage
+  ) => !!message.db_id && !!ids?.includes(message.db_id);
   const [isScrollingToMessage, setIsScrollingToMessage] = createSignal(false);
   const [focusedMessageId, setFocusedMessageId] = createSignal<string>();
   const [hiddenChipFocused, setHiddenChipFocused] = createSignal(false);
@@ -399,9 +429,14 @@ export function createEmailThreadState(
       ),
       shownUnread: (message) =>
         isUnreadMessage(message) ||
-        (!!message.db_id && !!firstShown()?.unread.includes(message.db_id)),
+        keptFromFirstShown(firstShown()?.unread, message),
       shownExpanded: (message) =>
-        !!message.db_id && !!firstShown()?.expanded.includes(message.db_id),
+        (!!message.db_id &&
+          message.db_id === selected()?.filtered.at(-1)?.db_id) ||
+        (!!message.db_id &&
+          !aboveOwnReply().includes(message.db_id) &&
+          (keptFromFirstShown(firstShown()?.expanded, message) ||
+            keptFromFirstShown(firstShown()?.unread, message))),
       unfiltered: createMemo(() => selected()?.messages ?? []),
       // Google's CATEGORY_PERSONAL classification is inconsistent across
       // identical messages, so promote it per-sender across the thread

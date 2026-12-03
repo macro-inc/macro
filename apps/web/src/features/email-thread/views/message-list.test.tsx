@@ -48,11 +48,14 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function renderList(initial: EmailThread) {
+function renderList(
+  initial: EmailThread,
+  sentIds: () => readonly string[] = () => []
+) {
   const [snapshot, setSnapshot] = createSignal<EmailThread | undefined>(
     initial
   );
-  const threadContext = createThreadContext({ thread: snapshot });
+  const threadContext = createThreadContext({ thread: snapshot, sentIds });
   render(() => {
     const state = createEmailThreadState(threadContext);
     const navigation = createThreadNavigation(
@@ -148,7 +151,7 @@ it('opens a thread afresh after another thread started loading in its place', ()
 it('folds the thread again after Mark unread and then Mark read', () => {
   const setSnapshot = renderList(thread(READ));
   const unread = READ.map((m) => ({ ...m, is_read: false }));
-  setSnapshot(thread(unread));
+  setSnapshot(thread(unread, { is_read: false }));
   expect(shownCards()).toEqual(['a', 'b', 'c', 'd', 'e', 'f']);
 
   setSnapshot(thread(READ));
@@ -157,6 +160,7 @@ it('folds the thread again after Mark unread and then Mark read', () => {
 });
 
 it('keeps new mail open when opening the thread marks it read', () => {
+  // Opening a row marks the thread read before its messages first show.
   const unread = ['g', 'h', 'i'].map((id) => message(id, { is_read: false }));
   const setSnapshot = renderList(thread([...READ, ...unread]));
   const opened = ['a…', 'b…', 'c…', 'd…', 'e…', 'f…', 'g', 'h', 'i'];
@@ -165,6 +169,76 @@ it('keeps new mail open when opening the thread marks it read', () => {
   setSnapshot(thread([...READ, ...['g', 'h', 'i'].map((id) => message(id))]));
   expect(shownCards()).toEqual(opened);
   expect(screen.queryByText(/hidden message/)).toBeNull();
+});
+
+it('folds the cards above a reply the reader sends, as before', () => {
+  const [sent, setSent] = createSignal<readonly string[]>([]);
+  const setSnapshot = renderList(
+    thread([message('a'), message('b', { is_read: false })]),
+    sent
+  );
+  const read = [message('a'), message('b'), message('g')];
+  setSnapshot(thread(read));
+  expect(shownCards()).toEqual(['a…', 'b', 'g']);
+
+  // Sent from one of the reader's other addresses.
+  const reply = message('reply', { from: { email: 'alias@example.com' } });
+  setSent(['reply']);
+  setSnapshot(thread([...read, reply]));
+  expect(shownCards()).toEqual(['a…', 'b…', 'g…', 'reply']);
+
+  setSnapshot(thread([...read, reply, message('h')]));
+  expect(shownCards()).toEqual(['a…', 'b…', 'g…', 'reply', 'h']);
+});
+
+it('keeps the cards open for mail the reader sent from somewhere else', () => {
+  const setSnapshot = renderList(
+    thread([message('a'), message('b', { is_read: false })])
+  );
+  const read = [message('a'), message('b'), message('g')];
+  setSnapshot(thread(read));
+  const elsewhere = message('mine', { from: { email: 'viewer@example.com' } });
+  setSnapshot(thread([...read, elsewhere]));
+  expect(shownCards()).toEqual(['a…', 'b', 'g', 'mine']);
+});
+
+it('keeps unread mail above a reply in view, folded', () => {
+  const [sent, setSent] = createSignal<readonly string[]>([]);
+  const withUnread = READ.map((m) =>
+    m.db_id === 'c' ? { ...m, is_read: false } : m
+  );
+  const setSnapshot = renderList(thread(withUnread), sent);
+  const opened = ['a…', 'b…', 'c', 'd…', 'e…', 'f'];
+  expect(shownCards()).toEqual(opened);
+
+  setSnapshot(thread(READ));
+  expect(shownCards()).toEqual(opened);
+
+  setSent(['reply']);
+  setSnapshot(thread([...READ, message('reply')]));
+  expect(shownCards()).toEqual(['a…', 'b…', 'c…', 'd…', 'e…', 'f…', 'reply']);
+});
+
+it('keeps mail shown after the reply open, even when it sorts above it', () => {
+  const [sent, setSent] = createSignal<readonly string[]>([]);
+  const setSnapshot = renderList(thread([message('a'), message('b')]), sent);
+  setSent(['reply']);
+  const reply = message('reply');
+  setSnapshot(thread([message('a'), message('b'), reply]));
+  expect(shownCards()).toEqual(['a…', 'b…', 'reply']);
+
+  setSnapshot(thread([message('a'), message('b'), message('late'), reply]));
+  expect(shownCards()).toEqual(['a…', 'b…', 'late', 'reply']);
+});
+
+it('opens the newest message when a send still being confirmed gives way to its copy', () => {
+  const sent = message('sent');
+  const setSnapshot = renderList(
+    thread([...READ, sent, message('pending')]),
+    () => ['sent', 'pending']
+  );
+  setSnapshot(thread([...READ, sent]));
+  expect(shownCards().at(-1)).toBe('sent');
 });
 
 it('folds a thread opened afterwards from its own newest message', () => {

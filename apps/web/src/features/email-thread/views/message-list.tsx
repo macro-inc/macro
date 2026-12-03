@@ -13,6 +13,7 @@ import {
 import { EmailThreadTitle } from '../components/email-thread-title';
 import { useEmailThreadState } from '../context/email-thread-state-context';
 import { useEmailThreadViewContext } from '../context/email-thread-view-context';
+import { isUnreadMessage } from '../core/thread-window';
 import {
   fetchOlderMessages,
   isTruncatedMiddleMessage,
@@ -194,7 +195,7 @@ export function MessageList(props: MessageListProps) {
                   shownExpanded: context.messages.shownExpanded(message()),
                   expansionOverride:
                     context.messages.expandedBodyIds[messageId],
-                  isUnread: context.messages.shownUnread(message()),
+                  isUnread: isUnreadMessage(message()),
                   hasDraft: hasDraft(),
                 });
               });
