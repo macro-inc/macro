@@ -264,4 +264,17 @@ export default {
   discardBody: 'Closing this event will discard your changes.',
   discard: 'Discard',
   keepEditing: 'Keep editing',
+  tasks: 'Tasks',
+  tasksAssignedToMe: 'Assigned to me',
+  loadingTasks: 'Loading tasks',
+  noOpenTasks: 'No open tasks',
+  retryTasks: 'Couldn’t load tasks. Try again',
+  moreTasks: 'More tasks',
+  untitledTask: 'Untitled task',
+  completeTask: 'Complete {{title}}',
+  taskCompleted: '{{title}}, completed',
+  openTask: 'Open {{title}}',
+  // The flag on a task's chip on its due day.
+  taskDue: 'Due',
+  taskOverdue: 'Overdue',
 };
