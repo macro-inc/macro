@@ -455,24 +455,7 @@ where
     /// for that one. An agent that does not advertise
     /// `sessionCapabilities.list` lists nothing. The caller owns the deadline.
     pub async fn list_sessions(&self) -> Result<Vec<ListedSession>, ListSessionsError> {
-        let mut ready = self.runtime_ready.subscribe();
-        tokio::select! {
-            ready = ready.wait_for(|ready| *ready) => {
-                ready.map_err(|_| ListSessionsError::Closed)?;
-            }
-            () = self.closed.cancelled() => return Err(ListSessionsError::Closed),
-        }
-        let initialized = if self.claim_handshake() {
-            let mut claim = HandshakeClaim {
-                connection: self,
-                held: true,
-            };
-            let initialized = self.initialize().await?;
-            claim.held = false;
-            initialized
-        } else {
-            self.shared_initialize().await?
-        };
+        let initialized = self.ensure_initialized().await?;
         if initialized
             .agent_capabilities
             .session_capabilities
@@ -516,18 +499,18 @@ where
     /// `session` was launched with, while that agent still runs.
     ///
     /// Asked only of a runtime whose `initialize` on this connection
-    /// advertised [`SESSION_CREDENTIAL_CAPABILITY`]. A connection that just
-    /// dialed is initialized by its own `session/list` once the runtime
-    /// reports ready, so this waits for that handshake; a connection whose
-    /// handshake nobody is running answers `Ok(None)` at once, as does any
-    /// other runtime, without a request. The caller owns the deadline. The
-    /// token is a live credential: it is never logged here, and the caller
-    /// must not record it either.
+    /// advertised [`SESSION_CREDENTIAL_CAPABILITY`]. Waits for the runtime to
+    /// report ready and ensures the connection's shared `initialize` has run
+    /// (running it itself if nobody has claimed the handshake yet). The caller
+    /// owns the deadline and must ask before binding an unattached session on
+    /// this connection, so a bound session does not hold the handshake this
+    /// waits on. The token is a live credential: it is never logged here, and
+    /// the caller must not record it either.
     pub async fn session_credential(
         &self,
         session: &SessionId,
     ) -> Result<Option<PresentedCredential>, ListSessionsError> {
-        self.initialized().await?;
+        let _ = self.ensure_initialized().await?;
         if !self.advertises_session_credential() {
             return Ok(None);
         }
@@ -543,25 +526,40 @@ where
         Ok(response.token)
     }
 
-    /// Wait until this connection's handshake is no longer coming: finished,
-    /// or left for a session to run. It is coming while the runtime has not
-    /// reported ready (the connection's own `session/list` runs it then) and
-    /// while someone runs it.
-    async fn initialized(&self) -> Result<(), ListSessionsError> {
-        let mut handshake = self.handshake.subscribe();
+    /// Wait for the runtime to report ready and return this connection's
+    /// shared `initialize` answer, running `initialize` itself if nobody has
+    /// claimed the handshake yet.
+    async fn ensure_initialized(&self) -> Result<InitializeResponse, ListSessionsError> {
         let mut ready = self.runtime_ready.subscribe();
+        tokio::select! {
+            ready = ready.wait_for(|ready| *ready) => {
+                ready.map_err(|_| ListSessionsError::Closed)?;
+            }
+            () = self.closed.cancelled() => return Err(ListSessionsError::Closed),
+        }
+        let mut handshake = self.handshake.subscribe();
         loop {
-            let coming = match &*handshake.borrow_and_update() {
-                HandshakeStatus::InFlight => true,
-                HandshakeStatus::Pending => !*ready.borrow_and_update(),
-                HandshakeStatus::ReadyWithContext { .. } => false,
-            };
-            if !coming {
-                return Ok(());
+            let status = handshake.borrow_and_update().clone();
+            match status {
+                HandshakeStatus::ReadyWithContext { context, .. } => {
+                    return initialize_response_from(&context);
+                }
+                HandshakeStatus::Pending => {
+                    if self.claim_handshake() {
+                        let mut claim = HandshakeClaim {
+                            connection: self,
+                            held: true,
+                        };
+                        let initialized = self.initialize().await?;
+                        claim.held = false;
+                        return Ok(initialized);
+                    }
+                    continue;
+                }
+                HandshakeStatus::InFlight => {}
             }
             tokio::select! {
                 changed = handshake.changed() => changed.map_err(|_| ListSessionsError::Closed)?,
-                changed = ready.changed() => changed.map_err(|_| ListSessionsError::Closed)?,
                 () = self.closed.cancelled() => return Err(ListSessionsError::Closed),
             }
         }
@@ -606,32 +604,6 @@ where
                 }),
             });
         Ok(initialized)
-    }
-
-    /// The `initialize` answer a session on this connection received.
-    async fn shared_initialize(&self) -> Result<InitializeResponse, ListSessionsError> {
-        let mut handshake = self.handshake.subscribe();
-        let context = tokio::select! {
-            status = handshake.wait_for(|status| matches!(status, HandshakeStatus::ReadyWithContext { .. })) => {
-                let status = status.map_err(|_| ListSessionsError::Closed)?;
-                let HandshakeStatus::ReadyWithContext { context, .. } = &*status else {
-                    unreachable!("waited for a ready handshake")
-                };
-                Arc::clone(context)
-            }
-            () = self.closed.cancelled() => return Err(ListSessionsError::Closed),
-        };
-        let ToServerMessage::Acp(AcpMessage(RawJsonRpcMessage::Response(Response::Result {
-            result,
-            ..
-        }))) = &context.response
-        else {
-            return Err(ListSessionsError::Runtime(
-                "the shared handshake has no initialize result".to_owned(),
-            ));
-        };
-        serde_json::from_value::<InitializeResponse>(result.clone())
-            .map_err(|error| ListSessionsError::Runtime(error.to_string()))
     }
 
     /// Send a request of the connection's own and await its result.
@@ -985,6 +957,23 @@ pub enum ModelProbeError {
     /// The runtime safely reported a probe failure.
     #[error("runtime model probe failed: {0}")]
     Runtime(String),
+}
+
+/// Parse the `InitializeResponse` retained in a connection's shared handshake.
+fn initialize_response_from(
+    context: &InitializationContext,
+) -> Result<InitializeResponse, ListSessionsError> {
+    let ToServerMessage::Acp(AcpMessage(RawJsonRpcMessage::Response(Response::Result {
+        result,
+        ..
+    }))) = &context.response
+    else {
+        return Err(ListSessionsError::Runtime(
+            "the shared handshake has no initialize result".to_owned(),
+        ));
+    };
+    serde_json::from_value::<InitializeResponse>(result.clone())
+        .map_err(|error| ListSessionsError::Runtime(error.to_string()))
 }
 
 /// A bound session's queue. Only called just after inserting it.
