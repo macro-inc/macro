@@ -387,7 +387,9 @@ export const browserSession = ({
             message: live.dialog.message(),
             defaultValue: live.dialog.defaultValue(),
           };
-    const base = { url: page.url(), title, ...more };
+    const pages = live.context.pages();
+    const tab = { index: pages.indexOf(page), count: pages.length };
+    const base = { url: page.url(), title, tab, ...more };
     const events = () => ({ events: live.events.splice(0) });
     if (dialog !== undefined) return { ...base, ...events(), dialog };
     if (!snapshot) return { ...base, ...events() };

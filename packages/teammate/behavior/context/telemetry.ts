@@ -87,6 +87,8 @@ const telemetryVariables = [
 
 /** The one export header a script gets: the computer's name, never a credential. */
 const computerHeader = 'x-macro-computer-id';
+/** The resource attribute every span of the agent's carries the computer's id in: the harness's spans' name for it. */
+const computerIdAttribute = 'computer_id';
 
 /**
  * The telemetry settings to hand a child, as they are set here. Of the export
@@ -340,6 +342,9 @@ export const startTelemetryAs = async ({
   readonly ring?: WatchedRing;
 }): Promise<void> => {
   const url = tracesUrl(environment);
+  // The computer's id (a uuid, the one the harness knows it by), so a
+  // computer's spans are found by it, in every process of the agent's.
+  const computer = tracesHeaders(environment)[computerHeader];
   // No sampling: no class is configured, so every span this process makes
   // (the agent's: a wake, a reply run, a task, a script's run; a script's
   // own: its calls) is exported.
@@ -347,7 +352,10 @@ export const startTelemetryAs = async ({
     serviceName,
     environment: environment.OTEL_DEPLOYMENT_ENVIRONMENT ?? 'unset',
     tracesUrl: url,
-    resourceAttributes: { 'macro.agent.id': agentId },
+    resourceAttributes: {
+      'macro.agent.id': agentId,
+      ...(computer === undefined ? {} : { [computerIdAttribute]: computer }),
+    },
     // Spans are made either way: the ring keeps them when nothing exports.
     enabled: async () => url !== undefined || ring !== undefined,
     tracingProvider: agentTracingProvider({
