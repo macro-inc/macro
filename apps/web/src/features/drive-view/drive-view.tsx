@@ -203,6 +203,7 @@ function DriveComposition(props: { route: DriveRouteState }) {
     })
   );
   usePending('drive.items', source.isLoading);
+  const today = startOfDay(new Date());
   // One provenance read serves both Drives. The redesign also lists the
   // viewer's shared folders on Shared with me, so it reads theirs too.
   const shareProvenance = createDriveShareProvenanceSource({
@@ -226,7 +227,7 @@ function DriveComposition(props: { route: DriveRouteState }) {
           myAgentIds: agents.myAgentIds(),
           teamAgentIds: agents.teamAgentIds(),
         },
-        startOfDay(new Date())
+        today
       );
       const listed = folderFilter.excludesFolders
         ? []
@@ -393,6 +394,7 @@ function DriveComposition(props: { route: DriveRouteState }) {
           host,
           agents,
           shareProvenance,
+          today,
           createFolderContents,
           selectedEntities,
           setSelectedEntities,

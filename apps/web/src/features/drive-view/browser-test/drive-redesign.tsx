@@ -39,6 +39,7 @@ import { MemoryRouter, Route } from '@solidjs/router';
 import { QueryClient, QueryClientProvider } from '@tanstack/solid-query';
 import { DragDropProvider, DragDropSensors } from '@thisbeyond/solid-dnd';
 import { ImperativeDialogHost } from '@ui';
+import { startOfDay } from 'date-fns';
 import {
   type Accessor,
   createMemo,
@@ -927,6 +928,7 @@ function DriveRedesignFixture() {
                             undo,
                             trash: trashSource,
                             host,
+                            today: startOfDay(new Date()),
                             agents: {
                               myAgents: () => [
                                 {

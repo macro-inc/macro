@@ -66,11 +66,12 @@ describe('drive-filters', () => {
 });
 
 describe('driveFolderFilter', () => {
-  const TODAY = new Date('2026-06-15T12:00:00Z');
+  // Local times, so the folder and the anchor share a day in any time zone.
+  const TODAY = new Date(2026, 5, 15, 12);
   const FOLDER = {
     name: 'Quarterly Plans',
     userId: 'user-bob',
-    updatedAt: '2026-06-15T09:00:00Z',
+    updatedAt: new Date(2026, 5, 15, 9).toISOString(),
   };
   const filterFor = (
     selection: Partial<{

@@ -74,6 +74,11 @@ export type DriveRedesignContextValue = {
   agents?: DriveAgentsInfo;
   /** Viewer-relative share provenance map for Shared with me grouping & badges. */
   shareProvenance?: DriveShareProvenanceSource;
+  /**
+   * The day Modified presets count from, fixed when Drive mounts, so the list
+   * and the provenance reads it drives agree on which folders match.
+   */
+  today: Date;
   /** Creates a live folder contents source for inline expansion & Miller columns. */
   createFolderContents: (folderId: Accessor<string | null>) => DriveListSource;
   /** Currently selected entities across the active view. */

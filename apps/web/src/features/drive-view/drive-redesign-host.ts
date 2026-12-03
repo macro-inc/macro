@@ -197,11 +197,14 @@ export function createDriveRedesignHost(options: {
   let undoSpan: Span | undefined;
   const runUndo = (run: () => ReturnType<DriveUndoManager['undoLatest']>) =>
     driveOperation('drive.undo', {}, async (span) => {
-      undoSpan = span;
+      // A second Undo while one runs is refused as busy: leave the running
+      // one's span in place.
+      const claimed = undoSpan === undefined;
+      if (claimed) undoSpan = span;
       try {
         reportUndoOutcome(await run());
       } finally {
-        if (undoSpan === span) undoSpan = undefined;
+        if (claimed) undoSpan = undefined;
       }
     });
 
@@ -481,6 +484,9 @@ export function createDriveRedesignHost(options: {
             ...entity,
             name: entity.name || entity.id,
           })),
+          // TanStack admits the mutation after a microtask, outside the
+          // running span: carry it explicitly.
+          parentSpan: span,
         });
       } else {
         await moveEntities(batch, {
@@ -659,7 +665,7 @@ export function createDriveRedesignHost(options: {
 
     if (softTrashable.length > 0) {
       const outcomes = await Promise.allSettled(
-        softTrashable.map(({ ref }) => trashEntity(ref))
+        softTrashable.map(({ ref }) => trashEntity(ref, undefined, span))
       );
       const failedFolders: string[] = [];
       outcomes.forEach((outcome, index) => {

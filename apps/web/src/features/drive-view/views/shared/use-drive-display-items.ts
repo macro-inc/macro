@@ -1,6 +1,5 @@
 import { t } from '@app/lib/i18n';
 import type { EntityData, ProjectEntity } from '@entity';
-import { startOfDay } from 'date-fns';
 import { createMemo } from 'solid-js';
 import type { ActiveFilterChip } from '../../components/redesign/active-filter-chips';
 import { useDriveView } from '../../context/drive-context';
@@ -53,9 +52,8 @@ export function folderToProjectEntity(
  */
 export function useDriveDisplayItems() {
   const { state, source, sidebar, actions } = useDriveView();
-  const { preferences, agents, shareProvenance } = useDriveRedesign();
+  const { preferences, agents, shareProvenance, today } = useDriveRedesign();
   const filters = useDriveFilters();
-  const todayAnchor = startOfDay(new Date());
 
   const shareScope = () =>
     driveShareScopeFromFacet(state.value().facets[DRIVE_SHARE_SOURCE_FACET_ID]);
@@ -113,7 +111,7 @@ export function useDriveDisplayItems() {
         myAgentIds: agents?.myAgentIds(),
         teamAgentIds: agents?.teamAgentIds(),
       },
-      todayAnchor
+      today
     );
     const excludesFoldersByFilter = folderFilter.excludesFolders;
     const creatorFilters = state.value().facets['created-by'] ?? [];
