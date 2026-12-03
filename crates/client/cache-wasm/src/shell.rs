@@ -277,6 +277,11 @@ struct PreparedWrite {
     wal_position: Option<WalPosition>,
     /// The write itself, computed at `wal_position` by `stageWrite`.
     staged: Option<Staged>,
+    /// The write would reset the cache for another account, so its commit
+    /// forgets the salvaged queue of the account before. The prepare leaves
+    /// it: a close or a crash before the commit keeps the account and its
+    /// queue-loss marker.
+    forgets_salvage: bool,
 }
 
 impl PreparedWrite {
@@ -650,18 +655,24 @@ impl CacheState {
     /// Keep stored projection inputs out of writes that will reset the cache
     /// (the hosts' shared rule, `reuses_stored_identity`). The engine still
     /// owns the identity reset and operation invalidation; this host's step
-    /// before it forgets the salvaged queue of the account before this one.
+    /// before it forgets the salvaged queue of the account before this one,
+    /// which a write in slices leaves to its commit (`forgets_salvage`).
     async fn can_reuse_stored_identity(&mut self, identity: Option<&str>) -> Result<bool, JsValue> {
         let result = soup_filter_cache_adapter::host_projections::reuses_stored_identity(
             self.engine_mut()?,
             identity,
         )
         .await;
-        let reuse = self.engine_result(result)?;
-        if !reuse {
+        self.engine_result(result)
+    }
+
+    /// Forgets the salvaged queue of the account before this one, as a write
+    /// that resets the cache for another account does just before it writes.
+    async fn forget_salvage_before_reset(&mut self, forgets: bool) -> Result<(), JsValue> {
+        if forgets {
             salvage::forget(&self.sidecar).await?;
         }
-        Ok(reuse)
+        Ok(())
     }
 
     /// Storage may have changed in a way this connection's WAL position
@@ -683,8 +694,12 @@ impl CacheState {
 
     /// Starts a write's projection passes: the rows its response sets
     /// itself, and whether the passes may reuse what storage holds for the
-    /// identity. Every pass only reads storage.
-    async fn write_passes_for(&mut self, request: &NetworkRequest) -> Result<WritePasses, JsValue> {
+    /// identity, with whether the write resets the cache for another account
+    /// (`forgets_salvage`). Every pass only reads storage.
+    async fn write_passes_for(
+        &mut self,
+        request: &NetworkRequest,
+    ) -> Result<(WritePasses, bool), JsValue> {
         #[cfg(test)]
         {
             self.projection_reads += 1;
@@ -699,7 +714,10 @@ impl CacheState {
         let reuse_stored_identity = self
             .can_reuse_stored_identity(request.identity.as_deref())
             .await?;
-        Ok(WritePasses::new(reuse_stored_identity, projections))
+        Ok((
+            WritePasses::new(reuse_stored_identity, projections),
+            !reuse_stored_identity,
+        ))
     }
 
     /// The projection rows a write's response changes, every pass at once.
@@ -709,7 +727,8 @@ impl CacheState {
         request: &NetworkRequest,
         normalized: Option<&NormalizedResponse>,
     ) -> Result<Vec<ProjectionMutation>, JsValue> {
-        let mut passes = self.write_passes_for(request).await?;
+        let (mut passes, forgets_salvage) = self.write_passes_for(request).await?;
+        self.forget_salvage_before_reset(forgets_salvage).await?;
         let schema = self.engine_mut()?.schema_snapshot();
         // The passes share one normalization of the response.
         let response = write_response(&schema, request, normalized);
@@ -735,7 +754,7 @@ impl CacheState {
         let schema = engine.schema_snapshot();
         // A response that fails to normalize fails the write, which reports it.
         let normalized = engine.normalize_network(None, request.write()).ok();
-        let mut passes = self.write_passes_for(&request).await?;
+        let (mut passes, forgets_salvage) = self.write_passes_for(&request).await?;
         request.scope = match scope {
             Ok(scope) => scope,
             Err(error) => {
@@ -759,6 +778,7 @@ impl CacheState {
             schema,
             wal_position,
             staged: None,
+            forgets_salvage,
         })
     }
 
@@ -781,6 +801,7 @@ impl CacheState {
             schema,
             wal_position,
             staged: None,
+            forgets_salvage: false,
         };
         // One normalization serves the passes and the write. A response that
         // fails it takes the path that normalizes twice, which reports its
@@ -792,7 +813,9 @@ impl CacheState {
             .as_mut()
             .and_then(|engine| engine.normalize_network(registration, write).ok());
         prepared.normalized = normalized;
-        prepared.passes = Some(self.write_passes_for(&prepared.request).await?);
+        let (passes, forgets_salvage) = self.write_passes_for(&prepared.request).await?;
+        prepared.passes = Some(passes);
+        prepared.forgets_salvage = forgets_salvage;
         Ok(prepared)
     }
 
@@ -928,6 +951,8 @@ impl CacheState {
             return Err(err_js("the prepared write is not a hydrate"));
         }
         let (projections_reread, staged) = self.finish_passes(&mut prepared).await?;
+        self.forget_salvage_before_reset(prepared.forgets_salvage)
+            .await?;
         if let Some(Staged::Hydrate(staged)) = staged {
             let result = self
                 .engine_mut()?
@@ -997,6 +1022,8 @@ impl CacheState {
             return Err(err_js("the prepared write is not a query write"));
         };
         let (projections_reread, staged) = self.finish_passes(&mut prepared).await?;
+        self.forget_salvage_before_reset(prepared.forgets_salvage)
+            .await?;
         let result = if let Some(Staged::Query(staged)) = staged {
             let result = self
                 .engine_mut()?
