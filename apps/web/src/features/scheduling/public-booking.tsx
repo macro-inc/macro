@@ -1,10 +1,11 @@
 import { fireAndForget } from '@core/util/fireAndForget';
 import { useLocation, useNavigate } from '@solidjs/router';
 import { Show, Suspense } from 'solid-js';
+import { BookingPageFallback } from './components/booking-page-fallback';
 import {
   createBookingReceiptSource,
   createPublicBookingSource,
-  usePublicProfileQuery,
+  createPublicProfileSource,
 } from './queries/public';
 import { BookingReceiptView } from './views/booking-receipt-view';
 import { PublicBookingView } from './views/public-booking-view';
@@ -20,17 +21,16 @@ const BOOKING_MADE = 'macro:booking-made';
 
 function BookingPageContent(params: BookingPageParams) {
   const navigate = useNavigate();
-  const profile = usePublicProfileQuery(() => params.profile);
+  const { profile, failure } = createPublicProfileSource(() => params.profile);
   const source = createPublicBookingSource();
   return (
     <Show
-      when={profile.isSuccess ? profile.data : undefined}
+      when={profile.isPending ? undefined : profile.data}
       fallback={
-        <div class="p-12 text-center text-ink-muted">
-          {profile.isError
-            ? 'This booking page is unavailable.'
-            : 'Loading booking page…'}
-        </div>
+        <BookingPageFallback
+          failure={failure()}
+          onRetry={() => fireAndForget(profile.refetch(), 'scheduling')}
+        />
       }
     >
       {(p) => (

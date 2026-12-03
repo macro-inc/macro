@@ -745,7 +745,10 @@ booking whose answer is lost shows Finishing your booking and resends the same
 request by itself (Playwright's clock runs the backoff), says it is taking
 longer after four unanswered retries, stops after six until Try again, fits a
 phone, and a receipt still
-processing says the page updates by itself. Its receipt cases: one that can't be
+processing says the page updates by itself. Its booking page cases: a page
+that can't be read offers Try again, which the keyboard reaches, on desktop and
+phone, and a link that names no page says it is unavailable without Try again.
+Its receipt cases: one that can't be
 read offers Try again, one whose link names no booking says it isn't valid
 without Try again, and a cancellation whose answer was lost reads
 Cancelling your booking until the booking reads cancelled, then drops the

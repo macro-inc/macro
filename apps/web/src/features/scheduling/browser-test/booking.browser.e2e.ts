@@ -157,6 +157,50 @@ test('a receipt that could not be read offers Try again', async ({ page }) => {
   ).toBeVisible();
 });
 
+for (const viewport of [
+  { name: 'desktop', width: 1280, height: 820 },
+  { name: 'phone', width: 390, height: 844 },
+]) {
+  test(`a booking page that could not be read offers Try again (${viewport.name})`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(viewport);
+    await page.goto(fixture);
+    await page
+      .getByRole('button', { name: 'Booking page unavailable' })
+      .click();
+    await page.getByRole('button', { name: 'Public booking page' }).click();
+    await expect(
+      page.getByText('We could not load this booking page.')
+    ).toBeVisible();
+    const retry = page.getByRole('button', { name: 'Try again' });
+    const box = await retry.boundingBox();
+    expect(box && box.x >= 0 && box.x + box.width <= viewport.width).toBe(true);
+    await capture(page, `booking-page-unavailable-${viewport.name}`);
+    await retry.focus();
+    await page.keyboard.press('Enter');
+    await expect(
+      page.getByRole('button', { name: /30 minute meeting/ }).first()
+    ).toBeVisible();
+  });
+}
+
+test('a booking page link that names no page says it is unavailable', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await page.goto(fixture);
+  await page
+    .getByRole('button', { name: 'Booking page link not valid' })
+    .click();
+  await page.getByRole('button', { name: 'Public booking page' }).click();
+  await expect(
+    page.getByText('This booking page is unavailable.')
+  ).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Try again' })).toHaveCount(0);
+  await capture(page, 'booking-page-link-invalid');
+});
+
 test('a cancellation whose answer was lost follows the booking', async ({
   page,
 }) => {
