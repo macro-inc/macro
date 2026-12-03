@@ -1,12 +1,12 @@
 import { type DialogHandle, type ManagedDialogProps, openDialog } from '@ui';
 import type { JSX } from 'solid-js';
-import { planErrorText } from './components/plan-text';
 import {
   createPlannedSessionWrites,
   type PlannedSessionSurface,
 } from './primitives/create-planned-sessions';
 import { useTimeTrackingCapabilities } from './time-tracking-provider';
 import { PlanTimeDialog } from './views/plan-time-dialog';
+import { planErrorText } from './views/shared/plan-error';
 
 /** The task that typed time is planned on. */
 export type PlanTimeTask = { id: string; name: string };

@@ -2,11 +2,12 @@ import { createNaturalTime } from '@core/natural-time/create-natural-time';
 import { fireAndForget } from '@core/util/fireAndForget';
 import type { ManagedDialogProps } from '@ui';
 import { createSignal, type JSX } from 'solid-js';
-import { planErrorText, planReasonText } from '../components/plan-text';
+import { planReasonText } from '../components/plan-text';
 import { PlanTimeMenu } from '../components/plan-time-menu';
 import type { PlanOption } from '../core/plan-phrase';
 import { createPlanOptions } from '../primitives/create-plan-options';
 import type { TimeWriteResult } from '../queries/write-result';
+import { planErrorText } from './shared/plan-error';
 
 export type PlanSpan = { start: Date; end: Date };
 

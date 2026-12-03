@@ -43,6 +43,12 @@ export type PlanUnreadReason =
   | 'skipped';
 
 /** The spans a typed phrase plans, or why it plans none. */
+/** What typed text offers to plan, or why it offers nothing. */
+export type PlanChoices = {
+  options: readonly PlanOption[];
+  reason?: PlanUnreadReason | 'unavailable';
+};
+
 export type PlanPhraseReading =
   | { kind: 'read'; options: PlanOption[] }
   | { kind: 'unread'; reason: PlanUnreadReason };

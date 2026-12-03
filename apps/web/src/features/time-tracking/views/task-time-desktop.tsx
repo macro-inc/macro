@@ -15,6 +15,7 @@ import { localDay } from '../core/entry-days';
 import type { TimeEntryValues } from '../core/entry-values';
 import type { PlanOption } from '../core/plan-phrase';
 import { hasStarted } from '../core/planned-days';
+import { planChoicesFor } from '../primitives/create-plan-options';
 import { createTaskPlanning } from '../primitives/create-task-planning';
 import { createTaskTime } from '../primitives/create-task-time';
 import type { PlannedSession } from '../queries/planned-sessions';
@@ -37,7 +38,14 @@ function PanelLogInput(props: {
       today={props.today}
       onLog={props.onLog}
       onCustom={props.onCustom}
-      plan={naturalTime ? { naturalTime, onPlan: props.onPlan } : undefined}
+      plan={
+        naturalTime
+          ? {
+              choices: (text) => planChoicesFor(text, naturalTime()),
+              onPlan: props.onPlan,
+            }
+          : undefined
+      }
     />
   );
 }

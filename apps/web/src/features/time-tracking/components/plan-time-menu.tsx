@@ -135,9 +135,7 @@ export function PlanTimeMenu(props: PlanTimeMenuProps): JSX.Element {
           <span role="status" class="min-w-0 truncate text-center">
             <Show
               when={props.pending}
-              fallback={
-                <span class="touch:hidden">{t('timeTracking.planKeys')}</span>
-              }
+              fallback={<span>{t('timeTracking.planKeys')}</span>}
             >
               {t('timeTracking.planning')}
             </Show>

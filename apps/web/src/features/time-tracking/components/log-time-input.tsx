@@ -1,9 +1,8 @@
 import { formatLocale, t } from '@app/lib/i18n';
-import type { NaturalTimeState } from '@core/natural-time/create-natural-time';
 import { Input } from '@ui/components/Input';
 import { parseISO } from 'date-fns';
 import {
-  type Accessor,
+  createMemo,
   createSignal,
   For,
   type JSX,
@@ -14,9 +13,10 @@ import {
 import { dayBefore } from '../core/entry-days';
 import { formatLength } from '../core/format-length';
 import { MAX_ENTRY_MINUTES, parseLength } from '../core/parse-length';
-import type { PlanOption } from '../core/plan-phrase';
-import { createPlanOptions } from '../primitives/create-plan-options';
+import type { PlanChoices, PlanOption } from '../core/plan-phrase';
 import { formatPlanSpan, planNoteText, planReasonText } from './plan-text';
+
+const NOTHING_TO_PLAN: PlanChoices = { options: [] };
 
 type LogTimeInputProps = {
   /** The device's calendar day, `YYYY-MM-DD`. */
@@ -27,7 +27,8 @@ type LogTimeInputProps = {
   disabled?: boolean;
   /** Also plan time: what isn't a length is read as a span to plan. */
   plan?: {
-    naturalTime: Accessor<NaturalTimeState>;
+    /** What typed text offers to plan. */
+    choices: (text: string) => PlanChoices;
     onPlan: (option: PlanOption) => void;
   };
 };
@@ -84,9 +85,10 @@ export function LogTimeInput(props: LogTimeInputProps): JSX.Element {
     const current = parsed();
     return current.kind === 'length' ? current.minutes : undefined;
   };
-  const planned = createPlanOptions(
-    () => (props.plan && parsed().kind === 'invalid' ? text() : ''),
-    () => props.plan?.naturalTime() ?? { status: 'loading' }
+  const planned = createMemo<PlanChoices>(() =>
+    props.plan && parsed().kind === 'invalid'
+      ? props.plan.choices(text())
+      : NOTHING_TO_PLAN
   );
   const planReason = () => {
     const reason = planned().reason;
