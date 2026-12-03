@@ -104,9 +104,9 @@ alike. Inside a box that scrolls
 within it, keeping the highlighted row in view while the field stays put. The
 Search view lists them above the results, as Mail lists its own
 (`suggestionsHost`, a slot `SoupView` keeps between its header and the list),
-so they move the results down rather than cover them. A press in the results
-takes focus from the field as its button goes down; the rows stay until its
-click is over, so the click lands on the result that was pressed. With
+so they move the results down rather than cover them. A press or tap in the
+results takes focus from the field before its click; the rows stay until that
+click is over, so it lands on the result that was pressed. With
 no row highlighted, Enter and
 Tab write the first row while an operator is still being typed (`assignee:pi`,
 `type:`); a plain word, or an operator typed whole beside a longer one
