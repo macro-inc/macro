@@ -3,6 +3,7 @@
 #[cfg(test)]
 mod tests;
 
+mod macro_agent;
 mod owner_grants;
 mod team_roster;
 
@@ -13,7 +14,7 @@ use crate::domain::{
         BotOwnerProfile, BotProfile, BotToken, BotTokenCandidate, CreateAgentRequest,
         CreateBotRequest, CreateBotTokenRequest, CreateChannelScopedBotRequest,
         DeletedHarnessAgents, HarnessFacts, HarnessId, PatchBotRequest, ReplacedAgent,
-        UpdateAgentRequest,
+        TeamMacroAgent, UpdateAgentRequest,
     },
     ports::{BotRepo, HarnessRemoved},
 };
@@ -1797,6 +1798,25 @@ impl BotRepo for PgBotsRepo {
         .await
         .context("failed to mark bot token used")?;
         Ok(())
+    }
+
+    async fn macro_agent_for_user(
+        &self,
+        user: MacroUserIdStr<'static>,
+    ) -> Result<Option<TeamMacroAgent>, Self::Err> {
+        self.macro_agent_for_user_inner(&user)
+            .await
+            .context("failed to read the team's Macro agent instructions")
+    }
+
+    async fn set_macro_agent_instructions(
+        &self,
+        team_id: Uuid,
+        instructions: Option<String>,
+    ) -> Result<TeamMacroAgent, Self::Err> {
+        self.set_macro_agent_instructions_inner(team_id, instructions)
+            .await
+            .context("failed to store the team's Macro agent instructions")
     }
 }
 

@@ -841,6 +841,8 @@ pub async fn serve(state: Arc<AgentState>, acp: AcpChannel) -> Result<(), AcpErr
                         agent.turn.code_executions = tracing::field::Empty,
                         agent.turn.code_failures = tracing::field::Empty,
                         agent.turn.compaction_wait_ms = tracing::field::Empty,
+                        // `present`, `absent` or `failed` on Macro's turns.
+                        agent.macro.team_instructions = tracing::field::Empty,
                     );
                     genai_telemetry::propagation::set_parent(&span, request.meta.as_ref());
                     // A prompt may ask that its turn record no content on traces.

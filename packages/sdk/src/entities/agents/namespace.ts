@@ -82,6 +82,35 @@ export class AgentNamespace {
   }
 
   /**
+   * The default instructions the user's team gave Macro, the built-in agent
+   * (`@macro`), or `undefined` when the team set none or the user is on no
+   * team. Every Macro conversation of the team's members follows them.
+   *
+   * @readonly
+   */
+  async macroInstructions(): Promise<string | undefined> {
+    const settings = unwrap(await this.client.storage.getMacroAgent());
+    return settings.instructions ?? undefined;
+  }
+
+  /**
+   * Replace the default instructions the user's team gives Macro, the built-in
+   * agent, for everyone on the team, from each conversation's next turn. An
+   * empty string clears them; at most 20,000 characters. Any person on the
+   * team may; a user on no team is refused, and so is every agent: a
+   * program, an agent teammate's own account, and an account manager's or
+   * scoped credential.
+   *
+   * @write
+   * @idempotent
+   */
+  async setMacroInstructions(instructions: string): Promise<void> {
+    unwrap(
+      await this.client.storage.updateMacroAgent({ body: { instructions } }),
+    );
+  }
+
+  /**
    * Create an agent.
    *
    * @write

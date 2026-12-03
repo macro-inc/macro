@@ -5,7 +5,8 @@ use super::models::{
     BotOwnerProfile, BotProfile, BotToken, BotTokenCandidate, CreateAgentRequest, CreateBotRequest,
     CreateBotTokenRequest, CreateBotTokenResponse, CreateChannelScopedBotRequest,
     CreateChannelScopedBotResponse, DeletedHarnessAgents, HarnessFacts, HarnessId,
-    PatchAgentRequest, PatchBotRequest, ReplacedAgent, UpdateAgentRequest,
+    MacroAgentSettings, PatchAgentRequest, PatchBotRequest, ReplacedAgent, TeamMacroAgent,
+    UpdateAgentRequest, UpdateMacroAgentRequest,
 };
 use bot_token::HashedBotToken;
 use entity_access::domain::models::{EntityAccessReceipt, MemberParticipantRole};
@@ -280,6 +281,21 @@ pub trait BotRepo: Send + Sync + 'static {
     /// Mark a token as used.
     fn mark_token_used(&self, token_id: Uuid)
     -> impl Future<Output = Result<(), Self::Err>> + Send;
+
+    /// The user's team and its default instructions for the Macro agent, or
+    /// `None` when the user is on no team.
+    fn macro_agent_for_user(
+        &self,
+        user: MacroUserIdStr<'static>,
+    ) -> impl Future<Output = Result<Option<TeamMacroAgent>, Self::Err>> + Send;
+
+    /// Store a team's default instructions for the Macro agent, or remove
+    /// them with `None`. Returns what is stored now.
+    fn set_macro_agent_instructions(
+        &self,
+        team_id: Uuid,
+        instructions: Option<String>,
+    ) -> impl Future<Output = Result<TeamMacroAgent, Self::Err>> + Send;
 }
 
 /// Eligibility for private conversations with an agent persona.
@@ -470,6 +486,20 @@ pub trait BotService: Send + Sync + 'static {
         channel_id: Uuid,
         token: &str,
     ) -> impl Future<Output = Result<AuthenticatedBot, BotError>> + Send;
+
+    /// The built-in Macro agent as the caller's team configured it.
+    fn macro_agent(
+        &self,
+        caller: MacroUserIdStr<'static>,
+    ) -> impl Future<Output = Result<MacroAgentSettings, BotError>> + Send;
+
+    /// Replace the caller's team's default instructions for the Macro agent.
+    /// Any member of the team may; a caller on no team may not.
+    fn update_macro_agent(
+        &self,
+        caller: MacroUserIdStr<'static>,
+        req: UpdateMacroAgentRequest,
+    ) -> impl Future<Output = Result<MacroAgentSettings, BotError>> + Send;
 }
 
 /// Whether a connector catalog slug is one an agent may pin.
@@ -525,6 +555,10 @@ pub enum BotError {
     /// Unauthorized.
     #[error("unauthorized")]
     Unauthorized,
+    /// The caller is known but this kind of caller may never do it, such as an
+    /// agent changing Macro's team instructions.
+    #[error("{0}")]
+    Forbidden(&'static str),
     /// The harness is an agent teammate's computer. People message the agent;
     /// no other agent runs there.
     #[error("This computer belongs to an agent teammate. Message them instead.")]
@@ -550,6 +584,22 @@ pub trait HarnessAgentDeletion: Send + Sync {
         actor: MacroUserIdStr<'static>,
         harness: HarnessId,
     ) -> impl Future<Output = Result<usize, BotError>> + Send;
+}
+
+/// Trusted read of the default instructions a user's team gave the Macro
+/// agent, for the runtime that runs Macro's turns.
+///
+/// Trusted in-process callers only: it checks no caller and must never back
+/// a route.
+pub trait MacroAgentInstructions: Send + Sync {
+    /// The instructions of `user`'s team, or `None` when the user is on no
+    /// team or the team set none.
+    fn team_instructions(
+        &self,
+        user: MacroUserIdStr<'static>,
+    ) -> impl Future<Output = Result<Option<String>, Self::Err>> + Send;
+    /// Persistence failure.
+    type Err: std::error::Error + Send + Sync + 'static;
 }
 
 /// Trusted runtime-routing lookups for agent harness assignments.

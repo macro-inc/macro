@@ -252,6 +252,7 @@ const methods: Record<string, Partial<Record<SdkVerb, string>>> = {
       passwordsAgentDisclose passwordsAgentFetchCredential passwordsAgentMyRequest passwordsAgentTotpCode
       exportCrmPipelineCsv getBatchCallRecordPreview getCallRecording getCrmPipelineCsv getDatabaseQuery getDocumentMarkdown getInitiativeActivity getInitiativeDescription getSavedViewDefinition readCanvasScene readDesign readIllustratorDocument readPhotoshopDocument readPresentation readSpreadsheet readWordDocument
       getTaskTemplate getProjectTemplate captureProjectTemplate getTimer getTimeSummary exportTime getCrmTrashRemoval
+      getMacroAgent
     `,
     listed: `
       listAccountManagers listAgents listBots listBotChannels listBotTokens listOccurrences
@@ -295,6 +296,7 @@ const methods: Record<string, Partial<Record<SdkVerb, string>>> = {
       createTaskTemplate createProjectTemplate applyProjectTemplate passwordsAgentCreate
     `,
     edited: `
+      updateMacroAgent
       passwordsAgentUpdate passwordsAgentSetTotp
       updateCrmEmailPolicy updateCrmEmailPrivacy
       resetCrmTeamStages updateAgent editAnchor patchBot meetingUpdate editCallRecord

@@ -117,6 +117,15 @@ MCP catalog lacks any `mcp__macro_internal__` code tool fails
 (`code_tools_listed` in `src/rig_engine.rs`). Summaries advertise no tools.
 
 - Owner memory is composed by the memory domain on each read; daily generation is hosted by cognition, not agent turns.
+- Macro's own turns (`identity.bot == MACRO_NEW_BOT_ID`, conversations only,
+  never summaries) read the owner's team's Macro instructions
+  (`domain::team_instructions`, set with `RigTurnEngine::with_team_instructions`)
+  on every turn, alongside memory, so an edit reaches live sessions on their
+  next turn. They go after the identity and before `<session_instructions>`
+  as `<team_instructions>` (`PromptSection::TeamInstructions`), outside the
+  shared cached block, unseen turns included. A failed read runs the turn
+  without them (fail open, like memory) and the turn span's
+  `agent.macro.team_instructions` says `present`, `absent` or `failed`.
 
 ## Checks
 

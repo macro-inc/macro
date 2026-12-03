@@ -18,6 +18,11 @@ for bot mutations that channel bots, agent triggers, and memory build on.
   `PATCH /agents/{id}` and the `ConfigureAgent` tool share `patch_agent`;
   `PUT` replaces the whole agent, ownership included.
 - `src/outbound/pg_bots_repo.rs`: Postgres repository (feature `outbound`).
+- `src/domain/service/macro_agent.rs`, `src/outbound/pg_bots_repo/macro_agent.rs`:
+  the built-in Macro agent's team defaults (`GET`/`PUT /agents/macro`). Macro
+  (a2a2) is a registry bot, not a row; a team's default instructions for it are
+  one `team_macro_agent` row, read through `team_user`, so a member who leaves
+  stops reading them. Saving blank text deletes the row.
 - `src/domain/profile_fanout.rs`, `src/inbound/profile_consumer.rs`,
   `src/outbound/connection_gateway_profiles.rs` (feature `realtime`, run by
   DSS): push each changed bot's current profile to its owner, team and channel
@@ -70,6 +75,15 @@ for bot mutations that channel bots, agent triggers, and memory build on.
   gets `auto_accept_permissions = Some(true)` when the harness allows bypass. The
   `macrod`⇔`harness_id` pairing is checked only for a runtime the request
   chooses; a patch that omits `harness` keeps an unbound agent editable.
+- Any person on a team may change Macro's team instructions (`PUT
+  /agents/macro`, as with editing a team agent); a caller on no team reads a
+  non-editable Macro and is refused (401). Agents are refused (403), since the
+  instructions shape every teammate's Macro: a program (`is_program_run`), an
+  account manager's or scoped credential (`AccountHolderOrInternal`), and an
+  agent teammate's own account (`@agents.macro.invalid`, refused in the
+  service, `BotError::Forbidden`). Nothing
+  can delete Macro: `DELETE /bots/{a1a1|a2a2}` stays refused by
+  `ensure_manageable`'s system-bot check.
 - `POST /bots/{id}/tokens` and `POST /channels/{id}/bots/scoped` refuse an agent's program
   (`macro_authorization::is_program_run`, 403): the response carries the
   secret. Programs present a `botCredential` card instead, which mints from the
@@ -89,3 +103,4 @@ for bot mutations that channel bots, agent triggers, and memory build on.
   in the app and using it from the SDK)
 
 - `HarnessAssignments` exposes trusted agent-config routing reads without reading session or harness tables.
+- `MacroAgentInstructions` is the trusted read of a user's team's Macro instructions for the runtime (no caller check; never a route).

@@ -203,6 +203,7 @@ fn instructions_are_a_delimited_section_after_the_standing_prompt() {
         session,
         ReplyDelivery::Streamed,
         None,
+        None,
         Some("be terse"),
         None,
     )
@@ -244,6 +245,7 @@ fn an_unseen_turn_reads_its_own_short_prompt() {
         session,
         ReplyDelivery::Unseen,
         Some(&identity),
+        None,
         Some("be terse"),
         Some("prefers Rust"),
     );
@@ -271,6 +273,7 @@ fn an_unseen_turn_caches_its_instructions_with_the_shared_block() {
         AgentSessionId::new(),
         ReplyDelivery::Unseen,
         None,
+        None,
         Some("draft routines"),
         Some("prefers Rust"),
     );
@@ -293,6 +296,7 @@ fn an_unseen_turn_caches_its_instructions_with_the_shared_block() {
         &TOOLS,
         AgentSessionId::new(),
         ReplyDelivery::Unseen,
+        None,
         None,
         Some("draft routines"),
         None,
@@ -354,6 +358,7 @@ fn identity_opens_the_session_part_and_does_not_need_instructions() {
         Some(&identity),
         None,
         None,
+        None,
     );
     let identity_section = prompt::agent_identity::render("Grunk", "grunk");
 
@@ -374,6 +379,7 @@ fn memory_follows_instructions_rather_than_preceding_them() {
         &TOOLS,
         session,
         ReplyDelivery::Streamed,
+        None,
         None,
         Some("be terse"),
         Some("prefers Rust"),
@@ -404,6 +410,7 @@ fn sessions_share_everything_before_their_identity() {
         session,
         ReplyDelivery::Streamed,
         Some(&identity),
+        None,
         Some("task A"),
         Some("prefers Rust"),
     );
@@ -411,6 +418,7 @@ fn sessions_share_everything_before_their_identity() {
         &TOOLS,
         session,
         ReplyDelivery::Streamed,
+        None,
         None,
         Some("task B"),
         None,
@@ -449,6 +457,7 @@ fn no_instructions_means_no_section() {
         ReplyDelivery::Streamed,
         None,
         None,
+        None,
         Some("prefers Rust"),
     )
     .to_string();
@@ -467,6 +476,7 @@ fn empty_instructions_add_no_section() {
         session,
         ReplyDelivery::Streamed,
         None,
+        None,
         Some(""),
         None,
     )
@@ -480,12 +490,199 @@ fn empty_instructions_add_no_section() {
 #[test]
 fn a_whole_reply_is_told_no_opening_line_was_shown_without_splitting_the_cache() {
     let session = AgentSessionId::new();
-    let streamed = system_prompt(&TOOLS, session, ReplyDelivery::Streamed, None, None, None);
-    let whole = system_prompt(&TOOLS, session, ReplyDelivery::Whole, None, None, None);
+    let streamed = system_prompt(
+        &TOOLS,
+        session,
+        ReplyDelivery::Streamed,
+        None,
+        None,
+        None,
+        None,
+    );
+    let whole = system_prompt(
+        &TOOLS,
+        session,
+        ReplyDelivery::Whole,
+        None,
+        None,
+        None,
+        None,
+    );
 
     assert_eq!(streamed.shared(), whole.shared());
     assert!(!streamed.to_string().contains(opener::NOT_OPENED));
     assert!(whole.to_string().contains(opener::NOT_OPENED));
+}
+
+fn macro_identity() -> AgentIdentity {
+    AgentIdentity {
+        bot: bot_id::MACRO_NEW_BOT_ID,
+        name: "Macro".to_owned(),
+        handle: "macro".to_owned(),
+    }
+}
+
+/// A team's defaults for Macro follow its identity and come before the
+/// session's own instructions, so a session's more specific word wins; the
+/// block every session shares is untouched.
+#[test]
+fn team_instructions_follow_identity_and_precede_session_instructions() {
+    let session = AgentSessionId::new();
+    let identity = macro_identity();
+    let prompt = system_prompt(
+        &TOOLS,
+        session,
+        ReplyDelivery::Streamed,
+        Some(&identity),
+        Some("Answer in French."),
+        Some("be terse"),
+        None,
+    );
+    let without = system_prompt(
+        &TOOLS,
+        session,
+        ReplyDelivery::Streamed,
+        Some(&identity),
+        None,
+        Some("be terse"),
+        None,
+    );
+
+    assert_eq!(prompt.shared(), without.shared());
+    let rest = prompt.rest();
+    let identity_at = rest
+        .find(&prompt::agent_identity::render("Macro", "macro"))
+        .expect("identity");
+    let team_at = rest
+        .find("<team_instructions>\nAnswer in French.\n</team_instructions>")
+        .expect("team instructions");
+    let session_at = rest.find("<session_instructions>").expect("session");
+    assert!(identity_at < team_at && team_at < session_at);
+    assert!(rest.contains(TEAM_INSTRUCTIONS_LEAD));
+
+    let blank = system_prompt(
+        &TOOLS,
+        session,
+        ReplyDelivery::Streamed,
+        Some(&identity),
+        Some("  "),
+        None,
+        None,
+    );
+    assert!(!blank.to_string().contains("team_instructions"));
+}
+
+/// An unseen turn's shared block is the same for every team: the team's
+/// defaults follow it.
+#[test]
+fn an_unseen_turn_keeps_team_instructions_out_of_the_shared_block() {
+    let identity = macro_identity();
+    let with_team = system_prompt(
+        &TOOLS,
+        AgentSessionId::new(),
+        ReplyDelivery::Unseen,
+        Some(&identity),
+        Some("Answer in French."),
+        Some("draft routines"),
+        None,
+    );
+    let other_team = system_prompt(
+        &TOOLS,
+        AgentSessionId::new(),
+        ReplyDelivery::Unseen,
+        Some(&identity),
+        None,
+        Some("draft routines"),
+        None,
+    );
+
+    assert_eq!(with_team.shared(), other_team.shared());
+    assert!(
+        with_team
+            .rest()
+            .contains("<team_instructions>\nAnswer in French.\n</team_instructions>")
+    );
+}
+
+/// Counts reads and answers each with `answer`.
+struct FakeTeamInstructions {
+    reads: Mutex<usize>,
+    answer: Result<Option<String>, ()>,
+}
+
+impl FakeTeamInstructions {
+    fn new(answer: Result<Option<String>, ()>) -> Self {
+        Self {
+            reads: Mutex::new(0),
+            answer,
+        }
+    }
+}
+
+impl TeamMacroInstructions for FakeTeamInstructions {
+    fn team_instructions<'a>(
+        &'a self,
+        _owner: &'a MacroUserIdStr<'static>,
+    ) -> Pin<
+        Box<
+            dyn Future<
+                    Output = Result<
+                        Option<String>,
+                        crate::domain::team_instructions::TeamInstructionsUnavailable,
+                    >,
+                > + Send
+                + 'a,
+        >,
+    > {
+        *self.reads.lock().unwrap() += 1;
+        let answer = self
+            .answer
+            .clone()
+            .map_err(|()| crate::domain::team_instructions::TeamInstructionsUnavailable);
+        Box::pin(async move { answer })
+    }
+}
+
+/// Only Macro's own turns read the team's defaults: a persisted agent has
+/// its own instructions, and a session with no identity is no agent's.
+#[tokio::test]
+async fn only_macros_turns_read_the_teams_instructions() {
+    let owner = MacroUserIdStr::try_from("macro|member@example.com".to_owned()).unwrap();
+    let source = FakeTeamInstructions::new(Ok(Some("Answer in French.".to_owned())));
+
+    let persisted = AgentIdentity {
+        bot: bot_id::BotId::TEST_A,
+        name: "Grunk".to_owned(),
+        handle: "grunk".to_owned(),
+    };
+    assert_eq!(
+        fetch_team_instructions(&source, Some(&persisted), &owner).await,
+        None
+    );
+    assert_eq!(fetch_team_instructions(&source, None, &owner).await, None);
+    assert_eq!(*source.reads.lock().unwrap(), 0);
+
+    assert_eq!(
+        fetch_team_instructions(&source, Some(&macro_identity()), &owner)
+            .await
+            .as_deref(),
+        Some("Answer in French.")
+    );
+    assert_eq!(*source.reads.lock().unwrap(), 1);
+}
+
+/// A failed read runs the turn without the team's defaults rather than
+/// failing it.
+#[tokio::test]
+async fn a_failed_team_instructions_read_runs_the_turn_without_them() {
+    let owner = MacroUserIdStr::try_from("macro|member@example.com".to_owned()).unwrap();
+    let source = FakeTeamInstructions::new(Err(()));
+
+    assert_eq!(
+        fetch_team_instructions(&source, Some(&macro_identity()), &owner).await,
+        None
+    );
+    assert_eq!(*source.reads.lock().unwrap(), 1);
 }
 
 #[tokio::test]

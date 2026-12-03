@@ -7,7 +7,8 @@ use crate::domain::{
     models::{
         AddChannelBotRequest, Agent, Bot, BotChannel, BotChannelListCaller, BotId, BotOwnerProfile,
         BotToken, CreateAgentRequest, CreateBotRequest, CreateBotTokenRequest,
-        CreateBotTokenResponse, PatchAgentRequest, PatchBotRequest, UpdateAgentRequest,
+        CreateBotTokenResponse, MACRO_INSTRUCTIONS_AGENT_REFUSAL, MacroAgentSettings,
+        PatchAgentRequest, PatchBotRequest, UpdateAgentRequest, UpdateMacroAgentRequest,
     },
     ports::{BotError, BotService},
 };
@@ -151,6 +152,11 @@ where
         .route("/agents", get(list_agents_handler::<S, Svc, Auth>))
         .route("/agents", post(create_agent_handler::<S, Svc, Auth>))
         .route(
+            "/agents/macro",
+            get(get_macro_agent_handler::<S, Svc, Auth>)
+                .put(update_macro_agent_handler::<S, Svc, Auth>),
+        )
+        .route(
             "/agents/{agent_id}",
             put(update_agent_handler::<S, Svc, Auth>).patch(patch_agent_handler::<S, Svc, Auth>),
         )
@@ -253,6 +259,79 @@ pub async fn list_agents_handler<
         state
             .service
             .list_agents(authorization.authorization.user.macro_user_id)
+            .await?,
+    ))
+}
+
+/// Handler for `GET /agents/macro`: the built-in Macro agent as the caller's
+/// team configured it.
+#[utoipa::path(
+    get,
+    tag = "agents",
+    operation_id = "get_macro_agent",
+    path = "/agents/macro",
+    responses(
+        (status = 200, body = MacroAgentSettings),
+        (status = 401, body = ErrorResponse),
+        (status = 500, body = ErrorResponse),
+    )
+)]
+pub async fn get_macro_agent_handler<
+    S: BotService,
+    Svc: EntityAccessService,
+    Auth: MacroAuthorizationService,
+>(
+    State(state): State<BotsRouterState<S, Svc, Auth>>,
+    authorization: MacroAuthorizationExtractor<Auth, UserOrInternal>,
+) -> Result<Json<MacroAgentSettings>, BotsHandlerErr> {
+    Ok(Json(
+        state
+            .service
+            .macro_agent(authorization.authorization.user.macro_user_id)
+            .await?,
+    ))
+}
+
+/// Handler for `PUT /agents/macro`: replace the caller's team's default
+/// instructions for the built-in Macro agent. Any person on the team may; an
+/// agent may not, whether its program, an agent teammate's own account, or an
+/// account manager's or scoped credential (refused by the extractor).
+#[utoipa::path(
+    put,
+    tag = "agents",
+    operation_id = "update_macro_agent",
+    path = "/agents/macro",
+    request_body = UpdateMacroAgentRequest,
+    responses(
+        (status = 200, body = MacroAgentSettings),
+        (status = 400, body = ErrorResponse),
+        (status = 401, body = ErrorResponse),
+        (status = 403, body = ErrorResponse),
+        (status = 500, body = ErrorResponse),
+    )
+)]
+pub async fn update_macro_agent_handler<
+    S: BotService,
+    Svc: EntityAccessService,
+    Auth: MacroAuthorizationService,
+>(
+    State(state): State<BotsRouterState<S, Svc, Auth>>,
+    authorization: MacroAuthorizationExtractor<Auth, AccountHolderOrInternal>,
+    headers: HeaderMap,
+    Json(req): Json<UpdateMacroAgentRequest>,
+) -> Result<Json<MacroAgentSettings>, BotsHandlerErr> {
+    let attribution = authorization.authorization.user.attribution();
+    if is_program_run(attribution, &headers) {
+        tracing::warn!(
+            ?attribution,
+            "refused a Macro instructions change from a program"
+        );
+        return Err(BotsHandlerErr::Forbidden(MACRO_INSTRUCTIONS_AGENT_REFUSAL));
+    }
+    Ok(Json(
+        state
+            .service
+            .update_macro_agent(authorization.authorization.user.macro_user_id, req)
             .await?,
     ))
 }
@@ -880,6 +959,7 @@ impl IntoResponse for BotsHandlerErr {
             Self::Bot(BotError::NotFound(_)) => StatusCode::NOT_FOUND,
             Self::Bot(BotError::AgentTeammateComputer) => StatusCode::CONFLICT,
             Self::Bot(BotError::Unauthorized) => StatusCode::UNAUTHORIZED,
+            Self::Bot(BotError::Forbidden(_)) => StatusCode::FORBIDDEN,
             Self::Bot(BotError::Unavailable(_)) => StatusCode::SERVICE_UNAVAILABLE,
             Self::Bot(BotError::Repo(_)) => StatusCode::INTERNAL_SERVER_ERROR,
         };

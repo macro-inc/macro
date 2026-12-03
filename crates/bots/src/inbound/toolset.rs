@@ -133,6 +133,7 @@ fn bot_tool_error(action: &'static str, error: BotError) -> ToolCallError {
             "you do not have permission to manage this bot or its owning team".to_string()
         }
         BotError::AgentTeammateComputer => error.to_string(),
+        BotError::Forbidden(message) => (*message).to_owned(),
         BotError::Repo(_) => format!("failed to {action}"),
     };
 

@@ -53,6 +53,7 @@ import {
   useUpdateAgentMutation,
 } from '@queries/agents/agents';
 import { useUploadAgentAvatarMutation } from '@queries/agents/avatar';
+import { useMacroAgentQuery } from '@queries/agents/macro-agent';
 import {
   type AgentModelTarget,
   buildAgentModelTargets,
@@ -60,6 +61,7 @@ import {
 } from '@queries/agents/models';
 import { useCursorApiKeyStatusQuery } from '@queries/auth/cursor-api-key';
 import { useConnectors } from '@queries/connectors';
+import { queryReadyGate } from '@queries/gate';
 import { useRunnableHarnessesQuery } from '@queries/harnesses/harnesses';
 import {
   useCurrentTeamQuery,
@@ -108,6 +110,7 @@ import {
   apiKeyProviderName,
   apiKeyProviderOf,
 } from './core/agent-api-key';
+import { MacroAgentEditor } from './MacroAgentEditor';
 import {
   ChoiceRow,
   SettingsCard,
@@ -205,6 +208,7 @@ export function Agents(props: {
     }
   };
   const [editingAgent, setEditingAgent] = createSignal<AgentWithHarnessId>();
+  const [editingMacro, setEditingMacro] = createSignal(false);
   const [deletingAgent, setDeletingAgent] = createSignal<AgentWithHarnessId>();
   const channelDirectory = useChannelDirectory();
   const currentUserId = useUserId();
@@ -323,8 +327,25 @@ export function Agents(props: {
       summarizeAgent(agent, connectedHarnesses(), channelOptions(), catalogFor)
     )
   );
+  // Macro's row shows until its team settings load, then gains Edit for a
+  // team member. It never suspends the list.
+  const macroAgentQuery = useMacroAgentQuery();
+  const macroAgent = (): AgentSummary => {
+    if (!queryReadyGate(macroAgentQuery)) return MACRO_AGENT;
+    return {
+      ...MACRO_AGENT,
+      instructions: macroAgentQuery.data.instructions ?? '',
+      editable: macroAgentQuery.data.editable,
+    };
+  };
+  const editAction = (agent: AgentSummary) => {
+    if (!agent.editable) return undefined;
+    if (agent.id === MACRO_AGENT_BOT_ID) return () => setEditingMacro(true);
+    const persisted = agent.persistedAgent;
+    return persisted ? () => setEditingAgent(persisted) : undefined;
+  };
   const teamAgents = createMemo(() => [
-    MACRO_AGENT,
+    macroAgent(),
     ...agents().filter((agent) => agent.share === 'Team'),
   ]);
   const privateAgents = createMemo(() =>
@@ -335,6 +356,7 @@ export function Agents(props: {
     on(agentSettingsRequest, (request) => {
       if (request?.type !== 'create') return;
       setEditingAgent(undefined);
+      setEditingMacro(false);
       setCreateHarnessId(request.harnessId);
       setCreating(true);
       consumeAgentSettingsRequest(request.id);
@@ -412,7 +434,8 @@ export function Agents(props: {
           !creating() &&
           !creatingFromLink() &&
           !props.createKind &&
-          !editingAgent()
+          !editingAgent() &&
+          !editingMacro()
         }
       >
         <SettingsPage
@@ -457,11 +480,7 @@ export function Agents(props: {
                           : undefined
                       }
                       messagePending={agentDm?.pending()}
-                      onEdit={
-                        agent.editable && agent.persistedAgent
-                          ? () => setEditingAgent(agent.persistedAgent)
-                          : undefined
-                      }
+                      onEdit={editAction(agent)}
                       onDelete={
                         agent.persistedAgent &&
                         canDeleteAgent(agent.persistedAgent)
@@ -520,6 +539,13 @@ export function Agents(props: {
             }
           />
         )}
+      </Show>
+      <Show when={!props.createKind && editingMacro()}>
+        <MacroAgentEditor
+          instructions={macroAgent().instructions}
+          summary={`${MACRO_AGENT.whereItRuns} · ${MACRO_AGENT.defaultModel} · ${MACRO_AGENT.channelSummary}`}
+          onClose={() => setEditingMacro(false)}
+        />
       </Show>
       <Show when={!props.createKind && deletingAgent()} keyed>
         {(agent) => (

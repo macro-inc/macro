@@ -99,6 +99,7 @@ async fn turn(
         agent_session::domain::model::AgentSessionId::new(),
         ReplyDelivery::Streamed,
         Some(&identity),
+        None,
         Some(instructions),
         None,
     );
@@ -296,6 +297,7 @@ async fn measure_turns(model: &str) {
             session_id,
             ReplyDelivery::Streamed,
             Some(&identity),
+            None,
             None,
             None,
         );

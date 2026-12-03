@@ -54,6 +54,7 @@ mod runtime_gauges;
 mod scheduling;
 mod solver_runs;
 mod speech_gateway;
+mod team_macro_instructions;
 mod teammates;
 mod trigger;
 mod voice_gateway;
@@ -1080,8 +1081,14 @@ pub async fn run() -> anyhow::Result<()> {
         Arc::new(McpToolCatalog::new(Arc::clone(&mcp_connector)));
     let sessions = sessions.with_tool_catalog(Arc::clone(&tool_catalog));
 
-    let mut inmem_engine =
-        RigTurnEngine::new(pool.clone(), tool_context.clone()).with_gate(owner_tool_gate);
+    // Macro's turns read the default instructions their owner's team gave it.
+    let mut inmem_engine = RigTurnEngine::new(pool.clone(), tool_context.clone())
+        .with_gate(owner_tool_gate)
+        .with_team_instructions(Arc::new(
+            team_macro_instructions::PgTeamMacroInstructions::new(
+                bots::outbound::pg_bots_repo::PgBotsRepo::new(pool.clone()),
+            ),
+        ));
     let gemini_4_key = config.gemini_4_api_key();
     if let Some(key) = gemini_4_key {
         let carbon_enabled =

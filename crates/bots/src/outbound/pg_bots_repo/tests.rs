@@ -22,6 +22,7 @@ use std::sync::{Arc, Mutex};
 mod agent_dm;
 mod agent_enabled;
 mod channel_announcements;
+mod macro_agent;
 mod profile_fanout;
 
 const USER_OWNER: &str = "macro|bot-owner@example.com";

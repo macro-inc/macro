@@ -549,6 +549,80 @@ export const createAgentBody = zod
   .describe('Request to create a persisted AI agent.');
 
 /**
+ * @summary Handler for `GET /agents/macro`: the built-in Macro agent as the caller's
+team configured it.
+ */
+export const getMacroAgentResponse = zod
+  .object({
+    editable: zod
+      .boolean()
+      .describe(
+        'Whether the caller may change them: any member of a team may.'
+      ),
+    instructions: zod
+      .string()
+      .nullish()
+      .describe(
+        "The team's default instructions for Macro, or `None` when it set none."
+      ),
+    team_id: zod
+      .uuid()
+      .nullish()
+      .describe("The caller's team, or `None` when they are on no team."),
+    updated_at: zod.iso
+      .datetime({})
+      .nullish()
+      .describe('When the instructions were last saved.'),
+  })
+  .describe(
+    "The built-in Macro agent as the caller's team configured it. Macro is the\nregistry's system bot, not a persisted agent: only its default\ninstructions are the team's to set."
+  );
+
+/**
+ * @summary Handler for `PUT /agents/macro`: replace the caller's team's default
+instructions for the built-in Macro agent. Any person on the team may; an
+agent may not, whether its program, an agent teammate's own account, or an
+account manager's or scoped credential (refused by the extractor).
+ */
+export const updateMacroAgentBody = zod
+  .object({
+    instructions: zod
+      .string()
+      .describe(
+        'The new instructions. Empty (or only whitespace) clears them.'
+      ),
+  })
+  .describe(
+    "Request to replace the team's default instructions for the Macro agent."
+  );
+
+export const updateMacroAgentResponse = zod
+  .object({
+    editable: zod
+      .boolean()
+      .describe(
+        'Whether the caller may change them: any member of a team may.'
+      ),
+    instructions: zod
+      .string()
+      .nullish()
+      .describe(
+        "The team's default instructions for Macro, or `None` when it set none."
+      ),
+    team_id: zod
+      .uuid()
+      .nullish()
+      .describe("The caller's team, or `None` when they are on no team."),
+    updated_at: zod.iso
+      .datetime({})
+      .nullish()
+      .describe('When the instructions were last saved.'),
+  })
+  .describe(
+    "The built-in Macro agent as the caller's team configured it. Macro is the\nregistry's system bot, not a persisted agent: only its default\ninstructions are the team's to set."
+  );
+
+/**
  * @summary Handler for `PUT /agents/{agent_id}`.
  */
 export const updateAgentParams = zod.object({

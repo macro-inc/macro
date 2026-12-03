@@ -377,6 +377,21 @@ impl BotService for TestBotService {
             _ => Err(BotError::Unauthorized),
         }
     }
+
+    async fn macro_agent(
+        &self,
+        _caller: MacroUserIdStr<'static>,
+    ) -> Result<crate::domain::models::MacroAgentSettings, BotError> {
+        unimplemented!()
+    }
+
+    async fn update_macro_agent(
+        &self,
+        _caller: MacroUserIdStr<'static>,
+        _req: crate::domain::models::UpdateMacroAgentRequest,
+    ) -> Result<crate::domain::models::MacroAgentSettings, BotError> {
+        unimplemented!()
+    }
 }
 
 #[derive(Clone, Copy)]
