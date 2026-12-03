@@ -1309,14 +1309,18 @@ stays cut off.
   afterwards and would flash the rows back. A failed write, a thread the
   server refused and Restore show the rows again at once, and so does Undo
   for each thread it can predict back. Undo also
-  predicts each thread back as it was: the Trash reads the fields its answer
-  replaces (`EmailTrashRestoreFields`) from the cache before it is sent,
-  and predicts them less what the Mail projection reads as a sort cleared (an
-  empty inbox time, a capsule without an outbound time), which would leave the
-  thread's Mail facts unknown so it lists only while a server page does
+  predicts each thread back as it was: the Trash keeps the fields its answer
+  replaces (`EmailTrashRestoreFields`) before it is sent, and predicts them
+  less what the Mail projection reads as a sort cleared (an empty inbox time,
+  a capsule without an outbound time), which would leave the thread's Mail
+  facts unknown so it lists only while a server page does. It takes them from
+  the row a mounted Mail list renders (`shownRecord` on the list's
+  `registerActiveGraphqlSoupQuery` registration, read before the hold hides
+  the row), so it is sent at once even while the cache is busy writing the
+  first Mail pages; only a thread no list shows is read from the cache
   (giving up after 250 ms; a later answer is not used, since the cache worker
   runs queued writes ahead of reads, so it may already show the Trash's own
-  prediction), and the restore sends them as its optimistic
+  prediction). The restore sends them as its optimistic
   answer. The restore waits only until the Trash is in the cache's queue
   (`onEnqueued`), never for its answer; without the queue it waits for the
   answer. A restore queued behind the Trash is reported done when admitted,

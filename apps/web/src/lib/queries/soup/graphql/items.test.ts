@@ -8026,3 +8026,88 @@ describe('email restore holds', () => {
     }
   });
 });
+
+describe('the record a list renders for a row', () => {
+  const threadKey = (id: string) => `GraphqlSoupEmailThread:${id}`;
+
+  async function list(emailView: SoupInitialInput['emailView']) {
+    queryClient.clear();
+    vi.clearAllMocks();
+    queryClient.setQueryData(authKeys.userInfo.queryKey, {
+      userId: 'viewer',
+      authenticated: true,
+    });
+    graphqlSoupEntityMock.mockImplementation((record) => ({
+      ...record,
+      type: 'email',
+    }));
+    graphqlSoupRecordListedMock.mockImplementation(
+      (record) => (record as { id: string }).id !== 'unlisted'
+    );
+    const fake = makeFakeClient();
+    getGraphqlSoupClientMock.mockReturnValue(fake.client);
+    getGraphqlCacheHostMock.mockReturnValue(undefined);
+    getGraphqlSoupCacheHostMock.mockReturnValue(undefined);
+    const root = createRoot((dispose) => ({
+      dispose,
+      query: createGraphqlSoupItemsQuery(
+        () => ({ emailView, sortMethod: 'UPDATED_AT', limit: 20 }),
+        () => ({ enabled: true })
+      ),
+    }));
+    fake.executions[0].next(
+      graphqlSoupPage({
+        items: ['one', 'unlisted'].map((id) => ({
+          __typename: 'GraphqlSoupEmailThread',
+          id,
+          inboxVisible: true,
+        })),
+        next_cursor: null,
+      }),
+      { source: 'live-network', revision: REVISION_0 }
+    );
+    await vi.waitFor(() =>
+      expect(root.query.holds?.(threadKey('one'))).toBe(true)
+    );
+    return root;
+  }
+
+  it('is the row a Mail list renders, and nothing for a row it leaves out', async () => {
+    const { query, dispose } = await list('INBOX');
+    try {
+      expect(query.shownRecord?.(threadKey('one'))).toMatchObject({
+        __typename: 'GraphqlSoupEmailThread',
+        id: 'one',
+        inboxVisible: true,
+      });
+      expect(query.shownRecord?.(threadKey('unlisted'))).toBeUndefined();
+      expect(query.shownRecord?.(threadKey('missing'))).toBeUndefined();
+    } finally {
+      dispose();
+    }
+  });
+
+  it('is nothing for a row a pending Done hides', async () => {
+    const { query, dispose } = await list('INBOX');
+    const done = hideGraphqlSoupEntitiesAsDone({
+      entityIds: ['one'],
+      notificationIds: [],
+    });
+    try {
+      await vi.waitFor(() => expect(query.data()?.entities).toEqual([]));
+      expect(query.shownRecord?.(threadKey('one'))).toBeUndefined();
+    } finally {
+      done.release();
+      dispose();
+    }
+  });
+
+  it('is nothing for a list outside Mail', async () => {
+    const { query, dispose } = await list(undefined);
+    try {
+      expect(query.shownRecord?.(threadKey('one'))).toBeUndefined();
+    } finally {
+      dispose();
+    }
+  });
+});

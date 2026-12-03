@@ -3,6 +3,13 @@ import {
   withOptimisticMutationDisposition,
 } from '@graphql-cache/exchange/optimistic';
 import type { MutationSettlement } from '@graphql-cache/protocol';
+import { Telemetry } from '@macro-inc/observability';
+import { trace } from '@opentelemetry/api';
+import {
+  BasicTracerProvider,
+  InMemorySpanExporter,
+  SimpleSpanProcessor,
+} from '@opentelemetry/sdk-trace-base';
 import type { EmailTrashAcknowledgement } from '@service-storage/email-mailbox-effects-exchange';
 import { withoutDeferredEmailDeletions } from '@service-storage/email-restore-deletions';
 import {
@@ -19,6 +26,7 @@ import {
 } from '@urql/core';
 import {
   afterEach,
+  beforeAll,
   beforeEach,
   describe,
   expect,
@@ -49,6 +57,8 @@ const mocks = vi.hoisted(() => ({
   generations: new Set<(change: { queue: string }) => void>(),
   acknowledged: new Set<(answer: EmailTrashAcknowledgement) => void>(),
   host: { disabled: false } as { disabled: boolean },
+  /** The records mounted Mail lists render, by key. */
+  shown: new Map<string, object>(),
 }));
 
 vi.mock('@service-storage/graphql-soup', () => ({
@@ -94,9 +104,33 @@ vi.mock('@graphql-cache/exchange/record-selection', () => ({
   readRecordsByKeys: mocks.readRecordsByKeys,
 }));
 
-vi.mock('../soup/graphql/active-queries', () => ({
-  getActiveGraphqlSoupRevalidations: () => [],
-}));
+vi.mock('../soup/graphql/active-queries', async () => {
+  const { pendingEmailTrashKeys } = await import('./trash-visibility');
+  return {
+    getActiveGraphqlSoupRevalidations: () => [],
+    // A list stops rendering a row its Trash holds.
+    shownGraphqlSoupRecord: (key: string) =>
+      pendingEmailTrashKeys().has(key) ? undefined : mocks.shown.get(key),
+  };
+});
+
+const exporter = new InMemorySpanExporter();
+trace.setGlobalTracerProvider(
+  new BasicTracerProvider({
+    spanProcessors: [new SimpleSpanProcessor(exporter)],
+  })
+);
+beforeAll(() =>
+  Telemetry.init({
+    serviceName: 'test',
+    environment: 'test',
+    enabled: async () => true,
+  })
+);
+afterEach(() => {
+  mocks.shown.clear();
+  exporter.reset();
+});
 
 const BEFORE_TRASH = {
   __typename: 'GraphqlSoupEmailThread',
@@ -226,6 +260,83 @@ describe('setEmailMailboxFolderStates', () => {
     });
   });
 
+  it('sends the Trash at once with the threads a Mail list shows, as it shows them', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    mocks.readRecordsByKeys.mockImplementation(() => new Promise(() => {}));
+    mocks.shown.set('GraphqlSoupEmailThread:one', {
+      ...BEFORE_TRASH,
+      cacheProjection: null,
+      subject: 'Shown',
+      // A list's preview selection has no `__typename`.
+      mailAllPreview: { id: 'message', snippet: 'Shown' },
+    });
+    const restorePoint = emailTrashRestorePoint();
+
+    const trashed = setEmailMailboxFolderStates(['one'], 'TRASHED', true, {
+      restorePoint,
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(mocks.events).toEqual(['send true']);
+    await trashed;
+    expect(mocks.readRecordsByKeys).not.toHaveBeenCalled();
+
+    await setEmailMailboxFolderStates(['one'], 'TRASHED', false, {
+      restorePoint,
+    });
+    expect(sentPrediction(1)?.optimisticResponse).toEqual({
+      setEmailThreadFolderStates: [
+        {
+          threadId: 'one',
+          error: null,
+          effect: RESTORED,
+        },
+      ],
+    });
+  });
+
+  it('reads from the cache only the threads no Mail list shows', async () => {
+    mocks.shown.set('GraphqlSoupEmailThread:one', {
+      ...BEFORE_TRASH,
+      cacheProjection: null,
+    });
+    // A row without every restore field is read like one no list shows.
+    const { isSignal: _isSignal, ...partial } = BEFORE_TRASH;
+    mocks.shown.set('GraphqlSoupEmailThread:two', { ...partial, id: 'two' });
+    mocks.readRecordsByKeys.mockImplementation(
+      async (_host, _selection, keys: string[]) => {
+        mocks.events.push(`read ${keys.join(',')}`);
+        return {
+          records: [
+            {
+              recordKey: 'GraphqlSoupEmailThread:two',
+              record: { ...BEFORE_TRASH, id: 'two' },
+            },
+          ],
+        };
+      }
+    );
+    const restorePoint = emailTrashRestorePoint();
+
+    await setEmailMailboxFolderStates(['one', 'two'], 'TRASHED', true, {
+      restorePoint,
+    });
+    expect(mocks.events).toEqual([
+      'read GraphqlSoupEmailThread:two',
+      'send true',
+    ]);
+    expect([...restorePoint.threads.keys()]).toEqual(['one', 'two']);
+    const [span] = exporter
+      .getFinishedSpans()
+      .filter((finished) => finished.name === 'email.trash.restore_point');
+    expect(span.attributes).toMatchObject({
+      'email.thread_count': 2,
+      'email.restore_point.from_list': 1,
+      'email.restore_point.from_cache': 1,
+      'email.restore_point.kept': 2,
+      'email.restore_point.late': false,
+    });
+  });
+
   it('predicts no sort the Mail projection would read as cleared', async () => {
     const received = { ...BEFORE_TRASH, cacheProjection: 'received' };
     const archived = {
@@ -309,6 +420,28 @@ describe('setEmailMailboxFolderStates', () => {
     expect(
       mocks.readRecordsByKeys.mock.calls.map(([, , keys]) => keys.length)
     ).toEqual([32, 8]);
+  });
+
+  it('reads, batch by batch, only the threads no Mail list shows', async () => {
+    mocks.readRecordsByKeys.mockResolvedValue({ records: [] });
+    const ids = Array.from({ length: 40 }, (_, index) => `shown-${index}`);
+    for (const id of ids)
+      if (id !== 'shown-7' && id !== 'shown-33')
+        mocks.shown.set(`GraphqlSoupEmailThread:${id}`, {
+          ...BEFORE_TRASH,
+          id,
+          cacheProjection: null,
+        });
+    const restorePoint = emailTrashRestorePoint();
+
+    await setEmailMailboxFolderStates(ids, 'TRASHED', true, { restorePoint });
+    expect(
+      mocks.readRecordsByKeys.mock.calls.map(([, , keys]) => keys)
+    ).toEqual([
+      ['GraphqlSoupEmailThread:shown-7'],
+      ['GraphqlSoupEmailThread:shown-33'],
+    ]);
+    expect(restorePoint.threads.size).toBe(38);
   });
 
   it('sends a Trash without what it could not read in time, and a plain restore', async () => {
