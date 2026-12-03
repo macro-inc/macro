@@ -47323,6 +47323,50 @@
         ],
         "description": "One effect of `setShapeEffects` (or a text effect of `formatText`): a\npreset name (`\"none\"` removes the effect), or options."
       },
+      "EffectiveTaskStatus": {
+        "type": "object",
+        "description": "Effective metadata for an identified status in an authorized catalog.\nAn unknown ID has no metadata; callers retain its original ID instead.",
+        "required": [
+          "id",
+          "category",
+          "lifecycle",
+          "statusVisible",
+          "categoryVisible",
+          "isSelectable",
+          "isBuiltin"
+        ],
+        "properties": {
+          "category": {
+            "$ref": "#/components/schemas/TaskStatusCategory",
+            "description": "Stable semantic category."
+          },
+          "categoryVisible": {
+            "type": "boolean",
+            "description": "Whether its entire category is enabled for new selections."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The exact selected option ID."
+          },
+          "isBuiltin": {
+            "type": "boolean",
+            "description": "Whether the status has a system option ID."
+          },
+          "isSelectable": {
+            "type": "boolean",
+            "description": "Whether the status accepts new selections."
+          },
+          "lifecycle": {
+            "$ref": "#/components/schemas/TaskStatusLifecycle",
+            "description": "Active or retired lifecycle."
+          },
+          "statusVisible": {
+            "type": "boolean",
+            "description": "Whether this status is shown for new selections."
+          }
+        }
+      },
       "EmailAttachmentsReleasedMetadata": {
         "type": "object",
         "description": "Metadata for [`DocumentTopicEvent::EmailAttachmentsReleased`]: the\ndocuments of one queue batch that lost their last email link.",
@@ -62333,6 +62377,17 @@
             "type": "string",
             "format": "uuid"
           },
+          "status_metadata": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EffectiveTaskStatus",
+                "description": "Authoritative task status metadata, absent for unrelated or unresolved options."
+              }
+            ]
+          },
           "updated_at": {
             "type": "string",
             "format": "date-time"
@@ -69868,6 +69923,23 @@
             "description": "Existing tasks similar to the draft."
           }
         }
+      },
+      "TaskStatusCategory": {
+        "type": "string",
+        "description": "The stable semantic group of a task status, independent of its label or option ID.",
+        "enum": [
+          "backlog",
+          "unstarted",
+          "started",
+          "in_review",
+          "completed",
+          "canceled"
+        ]
+      },
+      "TaskStatusLifecycle": {
+        "type": "string",
+        "description": "Whether a status remains available for new selections.",
+        "enum": ["active", "retired"]
       },
       "TaskTemplate": {
         "type": "object",

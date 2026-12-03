@@ -164,6 +164,41 @@ export type DateRange = {
 };
 
 /**
+ * Effective metadata for an identified status in an authorized catalog.
+ * An unknown ID has no metadata; callers retain its original ID instead.
+ */
+export type EffectiveTaskStatus = {
+    /**
+     * Stable semantic category.
+     */
+    category: TaskStatusCategory;
+    /**
+     * Whether its entire category is enabled for new selections.
+     */
+    categoryVisible: boolean;
+    /**
+     * The exact selected option ID.
+     */
+    id: string;
+    /**
+     * Whether the status has a system option ID.
+     */
+    isBuiltin: boolean;
+    /**
+     * Whether the status accepts new selections.
+     */
+    isSelectable: boolean;
+    /**
+     * Active or retired lifecycle.
+     */
+    lifecycle: TaskStatusLifecycle;
+    /**
+     * Whether this status is shown for new selections.
+     */
+    statusVisible: boolean;
+};
+
+/**
  * Request to provision (get-or-create) the caller's tag set for a scope.
  */
 export type EnsureTagSetRequest = {
@@ -427,6 +462,7 @@ export type PropertyOption = {
     display_order: number;
     id: string;
     property_definition_id: string;
+    status_metadata?: null | EffectiveTaskStatus;
     updated_at: string;
     value: PropertyOptionValue;
 };
@@ -439,6 +475,7 @@ export type PropertyOptionResponse = {
     displayOrder: number;
     id: string;
     propertyDefinitionId: string;
+    statusMetadata?: null | EffectiveTaskStatus;
     value: PropertyOptionValue;
 };
 
@@ -666,6 +703,16 @@ export type TagSetResponse = {
     options: Array<PropertyOptionResponse>;
     scope: TagScope;
 };
+
+/**
+ * The stable semantic group of a task status, independent of its label or option ID.
+ */
+export type TaskStatusCategory = 'backlog' | 'unstarted' | 'started' | 'in_review' | 'completed' | 'canceled';
+
+/**
+ * Whether a status remains available for new selections.
+ */
+export type TaskStatusLifecycle = 'active' | 'retired';
 
 /**
  * Request to update a property option in place. Omitted fields keep their current value.

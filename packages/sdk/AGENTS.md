@@ -287,8 +287,8 @@ the existing gateway prefixes.
 
 - The SDK is a root Bun workspace member: its dependencies resolve from the
   root `bun.lock`, and there is no `bun.lock` here.
-  Remove obsolete package-local `node_modules` before generation so they cannot
-  shadow the patched generators installed at the root.
+  Remove obsolete package-local generator copies before generation so they cannot
+  shadow the patched root generators; keep Bun's workspace-managed dependency versions.
 - Dependency changes require refreshing both platform hashes in
   `nix-support/node_modules-hashes.json`; use
   `tooling/scripts/update-node-modules-hash.sh` on each platform. Nix code-mode
