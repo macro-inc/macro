@@ -4,6 +4,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use agent_credentials::rollout::PgAgentCreators;
+use agent_harness_service_url::AgentHarnessServiceUrl;
 use agent_mailbox::domain::arrivals::MailArrivals;
 use agent_mailbox::domain::models::{WalkOutcome, WalkRound};
 use agent_mailbox::domain::service::AgentMailboxService;
@@ -15,7 +16,6 @@ use agent_mailbox::outbound::deadsimple::{ApiKey, DeadSimple};
 use agent_mailbox::outbound::pg::{PgAgentDirectory, PgAgentMailboxRepository};
 use agent_mailbox::outbound::rollout::CreatorRollout;
 use anyhow::Context;
-use agent_harness_service_url::AgentHarnessServiceUrl;
 use computer_wake_client::ComputerWakeClient;
 use dead_simple_api_url::DeadSimpleApiUrl;
 use email_service_url::EmailServiceUrl;

@@ -45,7 +45,6 @@ use agent_session_core::model::AgentMcpServers;
 use agent_session_core::model::AgentSessionId;
 use agent_session_core::model::ReplicaId;
 use agent_session_core::ports::NoOpAgentSessionNameGenerator;
-use agent_session_core::ports::NoOpRealtime;
 use agent_session_core::ports::NoOpTurnObserver;
 use agent_session_core::ports::OpenExternalAgentSession;
 use agent_session_core::service::AgentSessionServiceImpl;
@@ -404,7 +403,10 @@ impl FollowersAtPublish {
     }
 
     /// Followers of `session` at each of its updates so far, in order.
-    pub fn followers_at_updates(&self, session: AgentSessionId) -> Vec<Vec<MacroUserIdStr<'static>>> {
+    pub fn followers_at_updates(
+        &self,
+        session: AgentSessionId,
+    ) -> Vec<Vec<MacroUserIdStr<'static>>> {
         self.seen
             .lock()
             .expect("published updates lock")

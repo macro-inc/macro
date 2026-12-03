@@ -37,6 +37,7 @@ tracing = { workspace = true }
 uuid = { workspace = true }
 
 [dev-dependencies]
+agent_inmem_core = { workspace = true, features = ["test-utils"] }
 bot_id = { workspace = true, features = ["test-utils"] }
 rmcp = { workspace = true, features = ["client", "transport-streamable-http-client"] }
 agent_session = { workspace = true, default-features = true, features = ["test-utils"] }

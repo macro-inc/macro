@@ -1,6 +1,7 @@
 use super::*;
 use agent_loop::types::{ChatMessage, ChatMessageContent, Role};
-use feature_flags_core::{FlagSnapshot, FlagValue, outbound::fake::FakeFeatureFlags};
+use feature_flags::outbound::fake::FakeFeatureFlags;
+use feature_flags_core::{FlagSnapshot, FlagValue};
 
 fn skill(id: u128) -> LoadedSkill {
     LoadedSkill {

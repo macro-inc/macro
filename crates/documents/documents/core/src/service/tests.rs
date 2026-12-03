@@ -2196,10 +2196,7 @@ async fn moving_a_document_names_the_folder_viewers_it_left_out() {
     let service = DocumentServiceImpl::new(
         repo,
         test_cloudfront_config(),
-        sync_service_client::SyncServiceClient::new(
-            "test-sync-key".to_string(),
-            "http://sync-service.test".to_string(),
-        ),
+        crate::ports::sync::MockDocumentSyncPort::new(),
         TestUploadUrlPort,
         TestTaskPropertiesPort,
         TestConnectionService::default(),

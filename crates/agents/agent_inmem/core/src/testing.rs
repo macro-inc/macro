@@ -33,7 +33,7 @@ pub fn admitting_funding() -> agent_api_keys_core::SessionFunding {
 }
 
 /// What tests' turns run on: Macro usage, admitted by disabled admission.
-pub(crate) fn macro_funding() -> agent_api_keys_core::TurnFunding {
+pub fn macro_funding() -> agent_api_keys_core::TurnFunding {
     let owner = MacroUserIdStr::try_from_email("owner@macro.com").expect("a valid user id");
     futures::executor::block_on(admitting_funding().fund_turn(
         None,

@@ -23,8 +23,8 @@ pub use domain::models::{
     AccessRequest, Action, ActionDecodeError, ActionTag, Activity, ActivityRecord, ActivitySource,
     Actor, AppearanceChange, AppearanceUpdate, Attribution, CallStart, CommonAction,
     DomainActivity, EntityType, Ingest, InitiativeTaskChange, NON_TOUCH_ACTION_TAGS,
-    ParticipantChange, PropertyChange, PurgedActivity, RecordedAction, VIEW_ACTION_TAGS, activity_id,
-    event_time,
+    ParticipantChange, PropertyChange, PurgedActivity, RecordedAction, VIEW_ACTION_TAGS,
+    activity_id, event_time,
 };
 
 pub use domain::overview::{

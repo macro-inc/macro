@@ -29,5 +29,6 @@ tracing = { workspace = true }
 uuid = { workspace = true }
 
 [dev-dependencies]
+attention_feed_core = { workspace = true, default-features = false, features = ["test-utils"] }
 item_filters = { workspace = true, default-features = true }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "test-util"] }

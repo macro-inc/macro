@@ -108,6 +108,9 @@ members = [
   "crates/agents/bots/inbound",
   "crates/agents/bots/outbound",
   "crates/agents/brain_gateway",
+  "crates/agents/brain_gateway/core",
+  "crates/agents/brain_gateway/inbound",
+  "crates/agents/brain_gateway/outbound",
   "crates/agents/claude_fold",
   "crates/agents/code_execution",
   "crates/agents/code_execution/core",
@@ -701,8 +704,8 @@ members = [
   "services/sync_service",
   "services/sync_service/bebop-schema",
   "services/unfurl_service",
-  "services/upload_extractor_service",
   "services/upload_extractor_lambda_trigger_service",
+  "services/upload_extractor_service",
   "services/user_link_cleanup_service",
   "services/whatsapp_session_service",
   "services/worker_trigger_service",
@@ -713,9 +716,6 @@ members = [
   "tooling/teammate_dm_backfill",
   "tooling/xtask",
   "tooling/xtask/crates/*",
-  "crates/agents/brain_gateway/core",
-  "crates/agents/brain_gateway/inbound",
-  "crates/agents/brain_gateway/outbound",
 ]
 
 [workspace.dependencies]

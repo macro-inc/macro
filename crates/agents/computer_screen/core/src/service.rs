@@ -419,6 +419,13 @@ where
         self.live(lease).await
     }
 
+    /// The storage the service writes through, for tests that drive it.
+    #[cfg(any(test, feature = "test-utils"))]
+    #[doc(hidden)]
+    pub fn repo(&self) -> &Repo {
+        &self.repo
+    }
+
     /// Every lease change from now on, on every replica.
     pub fn changes(&self) -> broadcast::Receiver<ComputerId> {
         self.changes.subscribe()

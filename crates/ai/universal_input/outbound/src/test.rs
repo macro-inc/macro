@@ -78,10 +78,10 @@ async fn document_search_reads_its_author() {
 #[tokio::test]
 #[ignore = "requires configured model provider credentials"]
 async fn search_type_reads_documents_written_by_a_person() {
-    use crate::domain::search::{SearchExtractor, SearchType};
+    use universal_input_core::search::{SearchExtractor, SearchType};
     let recorder: Arc<dyn UsageRecorder> = Arc::new(NoOpUsageRecorder);
     // What users get, and each adapter as it answers when it is the one used.
-    let composed = crate::domain::FallbackFieldExtractor::new(
+    let composed = universal_input_core::FallbackFieldExtractor::new(
         ClairicFieldExtractor::from_config(
             &CloudflareAccountId::new().unwrap_or(CloudflareAccountId::Unset),
             &CloudflareApiToken::new().unwrap_or(CloudflareApiToken::Unset),

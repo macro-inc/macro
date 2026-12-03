@@ -51,8 +51,11 @@ uuid = { workspace = true }
 agent_fold = { workspace = true, default-features = true }
 agent_fold_core = { workspace = true }
 bot_id = { workspace = true, features = ["test-utils"] }
+feature_flags = { workspace = true }
 futures = { workspace = true }
+http = { workspace = true }
 jev_classifier = { workspace = true, features = ["outbound"] }
+jev_classifier_core = { workspace = true }
 opentelemetry = { workspace = true, features = ["trace"] }
 opentelemetry_sdk = { workspace = true, features = ["testing", "trace"] }
 rig-agent = { workspace = true }

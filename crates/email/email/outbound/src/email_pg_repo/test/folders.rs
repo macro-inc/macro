@@ -556,7 +556,7 @@ async fn outlook_mailbox_states_report_the_messages_they_change(
 async fn outlook_trash_leaves_search_before_its_projection_runs(
     pool: Pool<Postgres>,
 ) -> anyhow::Result<()> {
-    use crate::domain::models::mailbox_action::MailboxAction;
+    use email_core::models::mailbox_action::MailboxAction;
 
     let service = super::thread_unread::service(pool.clone());
     // `email_all_mail` gives the Outlook inbox this owner.

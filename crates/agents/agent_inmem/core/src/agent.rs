@@ -1342,7 +1342,7 @@ async fn run_turn(
 /// than shown a generic error. The provider's own text names Macro's account
 /// and its billing page, so none of it reaches them.
 fn model_unavailable_notice(
-    error: &agent::AgentError,
+    error: &agent_loop::AgentError,
     model_name: Option<&str>,
 ) -> Option<FailureNotice> {
     let completion = error.completion_error()?;

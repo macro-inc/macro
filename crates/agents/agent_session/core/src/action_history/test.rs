@@ -111,7 +111,7 @@ fn a_resent_prompt_runs_in_its_first_sends_turn() {
         r#"{"direction":"to_server","content":{"type":"event","event":"disconnected"}}"#,
         r#"{"direction":"to_server","content":{"type":"event","event":"acp_ready"}}"#,
     );
-    let entries = agent_fold::testing::parse_log_as(session, &log)
+    let entries = agent_fold_core::testing::parse_log_as(session, &log)
         .into_iter()
         .map(|entry| StoredAgentSessionLog {
             id: macro_uuid::generate_uuid_v7(),

@@ -470,10 +470,8 @@ async fn an_initiative_team_link_reaches_teammates_without_explicit_grants(pool:
     );
     assert_eq!(by_id[private.to_string().as_str()], BTreeSet::from([OWNER]));
 
-    use crate::{
-        domain::{ports::EntityAudienceLookup, service::EntityAccessServiceImpl},
-        outbound::pg_access_repo::PgAccessRepository,
-    };
+    use crate::pg_access_repo::PgAccessRepository;
+    use entity_access_core::{ports::EntityAudienceLookup, service::EntityAccessServiceImpl};
     let access = EntityAccessServiceImpl::new(PgAccessRepository::new(pool));
     let single = access
         .get_entity_audiences(EntityType::Initiative, &[&shared.to_string()])

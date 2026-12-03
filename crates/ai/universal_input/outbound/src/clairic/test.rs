@@ -586,7 +586,7 @@ async fn a_stalled_provider_returns_control_to_the_fallback() {
 
 /// Answers every search type question, standing in for the fallback model.
 struct FallbackStandIn;
-impl crate::domain::search::SearchExtractor for FallbackStandIn {
+impl universal_input_core::search::SearchExtractor for FallbackStandIn {
     async fn select_search_type(
         &self,
         _: &ExtractInputRequest,
@@ -599,15 +599,15 @@ impl crate::domain::search::SearchExtractor for FallbackStandIn {
         _: &ExtractInputRequest,
         _: SearchType,
         _: UsageContext,
-    ) -> Result<crate::domain::search::SearchSuggestions, InputError> {
+    ) -> Result<universal_input_core::search::SearchSuggestions, InputError> {
         Err(InputError::Extraction)
     }
 }
 
 #[tokio::test]
 async fn the_failover_records_why_clairic_was_passed_over() {
-    use crate::domain::search::SearchExtractor;
     use tracing::Instrument;
+    use universal_input_core::search::SearchExtractor;
     universal_input_core::test_spans::install();
     for (reason, answer) in [
         (
@@ -636,13 +636,17 @@ async fn the_failover_records_why_clairic_was_passed_over() {
                 .build()
                 .unwrap();
         }
-        let extractor = crate::domain::FallbackFieldExtractor::new(Some(clairic), FallbackStandIn);
+        let extractor =
+            universal_input_core::FallbackFieldExtractor::new(Some(clairic), FallbackStandIn);
         let search_type = extractor
             .select_search_type(&input(InputIntent::Search, "find launch"), usage())
             .instrument(tracing::info_span!("failover_reason_test"))
             .await;
         assert_eq!(search_type.unwrap(), SearchType::All, "{reason}");
-        let spans = universal_input_core::test_spans::closed("universal_input.failover", "failover_reason_test");
+        let spans = universal_input_core::test_spans::closed(
+            "universal_input.failover",
+            "failover_reason_test",
+        );
         let fields = spans.last().expect("the failover span closed");
         assert_eq!(
             fields.get("input.fallback_reason").map(String::as_str),

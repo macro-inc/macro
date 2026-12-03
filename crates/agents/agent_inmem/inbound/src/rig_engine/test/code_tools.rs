@@ -74,7 +74,7 @@ fn request(mcp_tools: Option<RemoteMcpToolSet>) -> TurnRequest {
         cancel: CancellationToken::new(),
         user_input: None,
         reviewer: None,
-        funding: crate::testing::macro_funding(),
+        funding: agent_inmem_core::testing::macro_funding(),
     }
 }
 

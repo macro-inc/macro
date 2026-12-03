@@ -47,7 +47,7 @@ impl ContactConnections {
 }
 
 /// A change to directed, list-aware directory membership. Each variant names
-/// bounded id lists; [`crate::domain::ports::ContactListIngress`] chunks them.
+/// bounded id lists; [`crate::ports::ContactListIngress`] chunks them.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
 pub enum DirectoryChange {

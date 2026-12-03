@@ -57,7 +57,7 @@ fn image_source_paths() -> [xtask_paths::RepoGlob<'static>; 6] {
     [
         xtask_paths::repo_glob!("crates/agents/agent_harness/container/**"),
         xtask_paths::repo_glob!("crates/agents/agent_harness/justfile"),
-        xtask_paths::repo_glob!("crates/agents/agent_harness/sandbox_sizes.json"),
+        xtask_paths::repo_glob!("crates/agents/agent_harness/core/sandbox_sizes.json"),
         xtask_paths::repo_glob!("nix/cloud-storage.nix"),
         xtask_paths::repo_glob!(
             "tooling/xtask/crates/xtask_workflows/src/workflows/ensure_daytona_snapshot.rs"

@@ -13,17 +13,17 @@ use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 use uuid::Uuid;
 
-use computer_screen_core::service::{
-    HOLD_RECHECK, Hold, MAX_SOCKETS_PER_VIEWER, MAX_TICKETS_PER_WINDOW, ScreenError, ScreenService,
-};
+use crate::lease_changes::PgLeaseChanges;
+use crate::pg::{PgScreenError, PgScreenRepo};
 use computer_screen_core::models::{
     Access, AgentNotPaused, Caller, EndReason, Lease, Mode, NoticeClaim, NoticeName, PendingNotice,
     Person, RedeemedTicket, Release, ScreenGrant, SessionId, Surface, TakeOver, TicketRequest,
     TicketSecret, Transport,
 };
 use computer_screen_core::ports::{DriverSignal, People, ScreenAccess, ScreenRepo, TicketHash};
-use crate::lease_changes::PgLeaseChanges;
-use crate::pg::{PgScreenError, PgScreenRepo};
+use computer_screen_core::service::{
+    HOLD_RECHECK, Hold, MAX_SOCKETS_PER_VIEWER, MAX_TICKETS_PER_WINDOW, ScreenError, ScreenService,
+};
 
 const COMPUTER: ComputerId = ComputerId::new_from_uuid(Uuid::from_u128(0xC0));
 
@@ -547,7 +547,7 @@ async fn the_hold_gives_up_at_its_bound(pool: PgPool) {
 async fn the_hold_gives_up_at_its_bound_while_the_database_stalls(pool: PgPool) {
     let (service, _, _) = service(pool).await;
     service
-        .repo
+        .repo()
         .agent_lease_stalls
         .store(true, Ordering::SeqCst);
 
@@ -588,7 +588,7 @@ async fn a_lapsed_lease_replaced_before_its_release_still_holds_the_agent(pool: 
         TakeOver::Taken(_)
     ));
     // The hold read alice's lapsed lease just before bob took over.
-    *service.repo.earlier_agent_lease.lock().unwrap() = Some(lapsed);
+    *service.repo().earlier_agent_lease.lock().unwrap() = Some(lapsed);
 
     let hold = service
         .hold_agent(&agent(), Duration::from_millis(50))

@@ -28,7 +28,7 @@ pub const WEB_ARTIFACT_PATHS: &[RepoGlob<'static>] = &[
     RepoGlob::new("crates/accounts/password_import_wasm/**"),
     RepoGlob::new("static_assets/schema.graphql"),
     // `apps/web/tsconfig.json` includes it and the app imports it.
-    RepoGlob::new("crates/agents/agent_harness/sandbox_sizes.json"),
+    RepoGlob::new("crates/agents/agent_harness/core/sandbox_sizes.json"),
     RepoGlob::new("Cargo.toml"),
     RepoGlob::new("Cargo.lock"),
     RepoGlob::new("rust-toolchain.toml"),

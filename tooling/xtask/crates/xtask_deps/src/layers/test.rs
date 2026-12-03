@@ -336,7 +336,7 @@ fn a_crate_matched_by_two_layers_is_a_config_error() {
         r#"
         [[layer]]
         name = "types"
-        paths = ["crates/*"]
+        paths = ["crates/email/*"]
         may_depend_on = ["types"]
 
         [[layer]]
@@ -355,7 +355,7 @@ fn a_crate_matched_by_two_layers_is_a_config_error() {
 
     assert_eq!(
         error.to_string(),
-        "crate `email` (crates/email) is in two layers: `types` and `domain`"
+        "crate `email` (crates/email/email) is in two layers: `types` and `domain`"
     );
 }
 

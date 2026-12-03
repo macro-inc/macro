@@ -137,13 +137,9 @@ where
         .collect();
     let entity_ids: Vec<String> = entities.iter().map(|(_, id)| id.clone()).collect();
 
-    let rows = sqlx::query_file!(
-        "src/pg_activity_repo/purge.sql",
-        &entity_types,
-        &entity_ids,
-    )
-    .fetch_all(executor)
-    .await?;
+    let rows = sqlx::query_file!("src/pg_activity_repo/purge.sql", &entity_types, &entity_ids,)
+        .fetch_all(executor)
+        .await?;
 
     // A row with an entity is a subject's; one without is a teammate's.
     for row in rows {

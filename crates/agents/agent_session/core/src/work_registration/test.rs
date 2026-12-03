@@ -345,11 +345,8 @@ async fn list_field_changes_of_any_session_signal_once_and_log_frames_do_not() {
     let session = AgentSessionId::new();
     let signal = RecordingSignal::default();
     let tasks = TaskTracker::new();
-    let realtime = SessionListRealtime::new(
-        crate::domain::ports::NoOpRealtime,
-        signal.clone(),
-        tasks.clone(),
-    );
+    let realtime =
+        SessionListRealtime::new(crate::ports::NoOpRealtime, signal.clone(), tasks.clone());
 
     realtime
         .publish(LogAppended {

@@ -940,7 +940,7 @@ fn static_checks_skip_rust_manifest_changes() {
     for path in [
         "'apps/web/**'",
         "'crates/agents/agent_fold/**'",
-        "'crates/agents/agent_harness/sandbox_sizes.json'",
+        "'crates/agents/agent_harness/core/sandbox_sizes.json'",
         "'packages/sdk/**'",
         "'.github/actions/setup-reqs-web/**'",
     ] {

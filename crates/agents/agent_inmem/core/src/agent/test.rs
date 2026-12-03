@@ -2951,11 +2951,11 @@ impl TurnEngine for SuspendedProviderEngine {
     fn run_turn(
         &self,
         _request: TurnRequest,
-    ) -> tokio::sync::mpsc::Receiver<Result<StreamPart, agent::AgentError>> {
+    ) -> tokio::sync::mpsc::Receiver<Result<StreamPart, agent_loop::AgentError>> {
         let (parts, receiver) = tokio::sync::mpsc::channel(1);
         parts
-            .try_send(Err(agent::AgentError::Streaming(
-                StreamingError::Completion(agent::CompletionError::HttpError(
+            .try_send(Err(agent_loop::AgentError::Streaming(
+                StreamingError::Completion(agent_loop::CompletionError::HttpError(
                     rig_agent::core::http_client::Error::InvalidStatusCodeWithMessage(
                         http::StatusCode::PRECONDITION_FAILED,
                         SUSPENDED_BODY.to_owned(),

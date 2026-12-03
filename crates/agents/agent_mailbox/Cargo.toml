@@ -15,6 +15,7 @@ register-webhook = [
   "dep:dead_simple_api_url",
   "dep:email_service_url",
   "dep:macro_env",
+  "dep:rootcause",
   "dep:tokio",
   "inbound",
   "outbound",
@@ -29,6 +30,7 @@ clap = { workspace = true, optional = true, features = ["derive", "env"] }
 dead_simple_api_url = { workspace = true, optional = true }
 email_service_url = { workspace = true, optional = true }
 macro_env = { workspace = true, optional = true }
+rootcause = { workspace = true, optional = true }
 tokio = { workspace = true, optional = true, features = ["macros", "rt-multi-thread"] }
 
 [dev-dependencies]
