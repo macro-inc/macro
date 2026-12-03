@@ -12,7 +12,7 @@ Task creation also preserves the composer's selected fields as per-task pins.
 - `../templates/components/template-picker.tsx`: searchable desktop dropdown and touch picker sheet.
 - `views/task-template-controls.tsx` and `views/mobile/task-template-controls.tsx`: desktop dropdown and touch picker composition.
 - `views/shared/task-template-controls.tsx`: scoped selection, query, and confirmation lifetimes.
-- `../templates/components/template-name-strip.tsx`: template identity and visibility editing.
+- `../templates/components/template-name-strip.tsx`: template name; `template-ownership-toggle.tsx` owns footer visibility editing.
 - `primitives/template-controls.ts`: selection, permission checks, deletion, and dialog lifetimes.
 - `../task-composer/primitives/template-workflow.ts`: isolated editing, durable creation identities, and field-only updates.
 - `../task-composer/views/task-template-editor-dialog.tsx`: independent template dialog with guarded dismissal and header deletion.
@@ -48,7 +48,7 @@ Task creation also preserves the composer's selected fields as per-task pins.
 - Use the wide shared name Input with maxlength 120, matched text/placeholder sizing, and a persistent bottom border rather than a ring; focus only new names.
 - Keep the name strip to a bare neutral icon and underlined name; keep sharing in the footer only.
 - Keep attachments and Create More hidden in template mode.
-- Preserve template ownership in the saved state independently of the created-task sharing switch in the footer.
+- Use the editor footer switch to set new-template ownership; disable it for existing templates and preserve task-sharing defaults independently.
 - Capture and apply the optional task-sharing default; leave the switch unchanged when absent and ignore it without a team.
 - Include task sharing in changed-field dots, Reset, and Update template; preserve task title and description during those actions.
 - Preserve task sharing through template cancellation and draft recovery; keep template edits out of global sharing defaults.

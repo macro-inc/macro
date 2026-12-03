@@ -2,7 +2,8 @@
 //! names senders and no words finds every message they sent in the channels
 //! asked for, and none of their messages in other channels. Words beside the
 //! senders still have to match. The unified search lists them the same way
-//! over the caller's channels, each message with its text. The messages share
+//! over the caller's channels, each message with its text, and lists every
+//! message but theirs for senders a minus left out. The messages share
 //! one time, so paging one message at a time follows the cursor through a tie
 //! and must still bring each back once.
 
@@ -78,30 +79,49 @@ const MESSAGES: [Message; 5] = [
 
 struct Case {
     senders: &'static [&'static str],
+    /// A minus stood before the senders, which only the unified search
+    /// reads: their messages are left out, not required.
+    left_out: bool,
     terms: &'static [&'static str],
     expected: &'static [u128],
 }
 
-const CASES: [Case; 4] = [
+const CASES: [Case; 6] = [
     Case {
         senders: &[VIEWER],
+        left_out: false,
         terms: &[],
         expected: &[1],
     },
     Case {
         senders: &[TEAMMATE],
+        left_out: false,
         terms: &[],
         expected: &[2, 3],
     },
     Case {
         senders: &[VIEWER, TEAMMATE],
+        left_out: false,
         terms: &[],
         expected: &[1, 2, 3],
     },
     Case {
         senders: &[TEAMMATE],
+        left_out: false,
         terms: &["budget"],
         expected: &[2],
+    },
+    Case {
+        senders: &[VIEWER],
+        left_out: true,
+        terms: &[],
+        expected: &[2, 3],
+    },
+    Case {
+        senders: &[TEAMMATE],
+        left_out: true,
+        terms: &["budget"],
+        expected: &[1],
     },
 ];
 
@@ -168,7 +188,10 @@ async fn seed_and_search(
     refresh(raw, CHANNELS).await?;
 
     let mut failures = Vec::new();
-    for case in &CASES {
+    for case in CASES
+        .iter()
+        .filter(|case| matches!(search, Search::Unified) || !case.left_out)
+    {
         for page_size in [1, 50] {
             let hits = page_through(client, search, case, page_size).await?;
             if case.terms.is_empty()
@@ -185,8 +208,8 @@ async fn seed_and_search(
             let expected: BTreeSet<Uuid> = case.expected.iter().map(|n| message(*n)).collect();
             if distinct != expected || found.len() != distinct.len() {
                 failures.push(format!(
-                    "senders {:?}, terms {:?}, {page_size} a page: expected {expected:?} once each, found {found:?}",
-                    case.senders, case.terms
+                    "senders {:?} (left out: {}), terms {:?}, {page_size} a page: expected {expected:?} once each, found {found:?}",
+                    case.senders, case.left_out, case.terms
                 ));
             }
         }
@@ -234,11 +257,20 @@ async fn page_through(
                         match_type: "partial".to_string(),
                         cursor,
                         search_indices: [OpenSearchEntityType::Channels].into_iter().collect(),
-                        channel_message_search_args: UnifiedChannelMessageSearchArgs {
-                            terms: terms.clone(),
-                            channel_ids: vec![CHANNEL.to_string()],
-                            sender_ids: sender_ids.clone(),
-                            ..Default::default()
+                        channel_message_search_args: if case.left_out {
+                            UnifiedChannelMessageSearchArgs {
+                                terms: terms.clone(),
+                                channel_ids: vec![CHANNEL.to_string()],
+                                excluded_sender_ids: sender_ids.clone(),
+                                ..Default::default()
+                            }
+                        } else {
+                            UnifiedChannelMessageSearchArgs {
+                                terms: terms.clone(),
+                                channel_ids: vec![CHANNEL.to_string()],
+                                sender_ids: sender_ids.clone(),
+                                ..Default::default()
+                            }
                         },
                         ..Default::default()
                     })

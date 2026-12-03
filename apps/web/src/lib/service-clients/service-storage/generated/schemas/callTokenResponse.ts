@@ -15,8 +15,15 @@ export interface CallTokenResponse {
   callId: string;
   /** The channel this call is associated with. */
   channelId?: CallTokenResponseChannelId;
+  /** Whether this participant must agree to be recorded before their
+microphone, camera or screen is published. Only on a recorded call
+whose owner asked for it, and never for the owner. */
+  consentRequired: boolean;
   /** RTC participant identity. */
   participantId: string;
+  /** Whether the call is recorded and transcribed, so the client can say so
+for as long as the participant is in it. */
+  recordingEnabled: boolean;
   /** The RTC room name. */
   roomName: string;
   /** The RTC server URL for the frontend SDK to connect to. */

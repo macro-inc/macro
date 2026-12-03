@@ -95,6 +95,7 @@ fn ended_call(transcript: Vec<CallRecordTranscriptSegment>) -> CallRecord {
         status: None,
         user_access_level: None,
         viewer_has_declined: false,
+        recording_enabled: true,
         participants: vec![CallRecordParticipant {
             user_id: "macro|ana@example.com".into(),
             joined_at: at(0),

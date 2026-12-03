@@ -39,9 +39,35 @@ This is what you have written about yourself, from what your owner told you. It 
 I keep the launch on track."
 `;
 
-exports[`identity sections: introduce 1`] = `"You have just been set up, and this is the first time you have run. DM your owner with dmOwner: say in a line or two that you are their new agent and that you don't yet know what you're here to do, then ask what they'd like you to take on first. Keep it short and warm, and ask nothing else yet."`;
+exports[`identity sections: introduce 1`] = `
+"You have just been set up, and this is the first time you have run. DM your owner: say in a line or two that you are their new agent and that you don't yet know what you're here to do, then ask what they'd like you to take on first. Keep it short and warm, and ask nothing else yet.
 
-exports[`identity sections: introduce, described 1`] = `"You have just been set up, and this is the first time you have run. Your owner described who you are when they invited you; it is in your instructions. DM your owner with dmOwner: say hello in a line or two as their new agent, in your own words from that description, then ask what they'd like you to take on first. Keep it short and warm, and ask nothing else yet."`;
+Send it in one RunCapabilityScript call: this script, with \`HELLO\` replaced by your words as a string. It is all you need, so look nothing up first.
+
+\`\`\`ts
+import { dmOwner } from "@macro-inc/teammate/capabilities/chat";
+import type { Script } from "@macro-inc/teammate/behavior/index.ts";
+
+export async function main({ context, log }: Script) {
+  return dmOwner(context, { text: HELLO });
+}
+\`\`\`"
+`;
+
+exports[`identity sections: introduce, described 1`] = `
+"You have just been set up, and this is the first time you have run. Your owner described who you are when they invited you; it is in your instructions. DM your owner: say hello in a line or two as their new agent, in your own words from that description, then ask what they'd like you to take on first. Keep it short and warm, and ask nothing else yet.
+
+Send it in one RunCapabilityScript call: this script, with \`HELLO\` replaced by your words as a string. It is all you need, so look nothing up first.
+
+\`\`\`ts
+import { dmOwner } from "@macro-inc/teammate/capabilities/chat";
+import type { Script } from "@macro-inc/teammate/behavior/index.ts";
+
+export async function main({ context, log }: Script) {
+  return dmOwner(context, { text: HELLO });
+}
+\`\`\`"
+`;
 
 exports[`wake requests: chat reply 1`] = `
 "Messages in Macro may be for you. They are below, all from one conversation: answer them together.

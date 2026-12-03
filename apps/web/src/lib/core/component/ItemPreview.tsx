@@ -1,8 +1,11 @@
 import { supportsEntityAppearance } from '@app/features/entity-appearance/core/appearance';
+import { globalSplitManager } from '@app/signal/splitLayout';
+import { navigateToChannelMessage } from '@block-channel/utils/link';
 import { useSplitLayout } from '@components/app/split-layout/layout';
 import type { BlockAlias, BlockName } from '@core/block';
 import { fileTypeToBlockName } from '@core/constant/allBlocks';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
+import { fireAndForget } from '@core/util/fireAndForget';
 import { matches } from '@core/util/match';
 import { openInNewSplitForMention } from '@core/util/openInNewSplit';
 import { truncateString } from '@core/util/string';
@@ -316,6 +319,38 @@ function ItemPreviewInner(props: ItemPreviewProps) {
                 const navHandlers =
                   useSplitNavigationHandler<HTMLButtonElement>((e) => {
                     const item = accessibleItem();
+                    const orchestrator =
+                      globalSplitManager()?.getOrchestrator();
+                    // A channel message opens its channel at that message,
+                    // inside its thread when it is a reply.
+                    if (
+                      props.type === 'channel' &&
+                      props.messageId &&
+                      orchestrator
+                    ) {
+                      const threadId =
+                        item.type === 'channel'
+                          ? item.messageContext?.thread_id
+                          : undefined;
+                      fireAndForget(
+                        navigateToChannelMessage(
+                          orchestrator,
+                          props.id,
+                          props.messageId,
+                          threadId && threadId !== props.messageId
+                            ? threadId
+                            : undefined,
+                          {
+                            preferNewSplit: openInNewSplitForMention(
+                              e.shiftKey,
+                              true
+                            ),
+                          }
+                        ),
+                        'item-preview-channel-message'
+                      );
+                      return;
+                    }
                     onPreviewClick(
                       item.type,
                       item.id,

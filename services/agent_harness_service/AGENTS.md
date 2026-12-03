@@ -359,8 +359,13 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   the pool; each step runs even when an earlier one failed (logged with its
   step), and the pool's lock keeps replicas' changes one at a time.
   Operators import proxies, read pool counts, and serve the waiting line
-  with `teammates_admin proxies`, using this service's Doppler config. See
-  `tooling/teammates_admin/AGENTS.md` for the commands.
+  with `teammates_admin proxies`, which calls this service's internal
+  routes (`POST /internal/browser-proxies/import`, `GET .../status`,
+  `POST .../drain`, internal key only,
+  `team_agents::inbound::browser_proxies_router`), so sign-ins are
+  encrypted with this service's KMS grant; answers are counts only and the
+  list is never logged. See `tooling/teammates_admin/AGENTS.md` for the
+  commands.
 - The operator's goldens pass (every 60 s, every environment,
   `computer.goldens.ensure`) builds, on every admitting Firecracker host, the
   goldens of `COMPUTERS_IMAGE` and `COMPUTERS_AGENT_IMAGE` it lacks

@@ -155,7 +155,14 @@ function catalogTrees(
   const { location, scope, facets } = selection;
 
   if (!userId || scope === 'attachments') return {};
-  if (location.kind === 'tab' && location.tab === 'recent') return {};
+  // Starred and Trash read their own sources, not this listing.
+  if (
+    location.kind === 'tab' &&
+    (location.tab === 'recent' ||
+      location.tab === 'starred' ||
+      location.tab === 'trash')
+  )
+    return {};
   if (location.kind === 'folder' && !location.id) return {};
 
   const trees: CatalogTree[] = [literalTree({ include: true })];
