@@ -187,8 +187,9 @@ image with systemd as PID 1 (for the dev-only DockerFleet).
   it), refuses one over 64 KiB whole (macrod refuses to stage one), installs
   it as `/var/lib/macrod/agent.env` (0600, macro) and removes what it
   claimed. The computer's browser network key (`MACRO_BROWSER_NETWORK_KEY`)
-  never goes into agent.env: with `OVERRIDE_AGENT_HARNESS_SERVICE_URL` and
-  `MACRO_GATEWAY` it goes first to `/var/lib/macrod/browser-network.env`
+  never goes into agent.env: with `OVERRIDE_AGENT_HARNESS_SERVICE_URL`,
+  `MACRO_GATEWAY`, `OVERRIDE_AGENT_HARNESS_EGRESS_URL` and `MACRO_API_KEY`
+  (for its usage reports) it goes first to `/var/lib/macrod/browser-network.env`
   (root's, 0600), which only `macro-agent-browser-net` loads; an
   environment without one removes that file. The agent image ships
   `/etc/macro-box/keeps-browser-network-key`, so macrod lists
@@ -332,6 +333,12 @@ image with systemd as PID 1 (for the dev-only DockerFleet).
       127.0.0.1:18118 connects, so the browser never uses an unchecked or
       expired candidate (until then its connections fail). A lease moved
       within the same country only moves gost, not the browser.
+    - `POST <OVERRIDE_AGENT_HARNESS_EGRESS_URL>/brain/proxy/usage` (the
+      agent's brain key) gets `{sessionId, totalBytes}`: gost's running
+      total of bytes both ways for one run (read from its metrics on
+      127.0.0.1:18119), every minute and as the run ends, in the
+      background; telemetry only (`src/proxy_gateway.rs` in
+      agent_harness_service).
     - `POST .../renew` sends `{proxyId, generation, fallback}`: the lease
       held (null while none; kept while falling back from it, so Macro
       keeps it) and, while the browser runs a fallback (its own, or the

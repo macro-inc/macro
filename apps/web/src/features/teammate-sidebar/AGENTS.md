@@ -28,7 +28,10 @@ Costs). Walkthrough: `docs/agent-guide/channels.md` (agent teammates).
   `PortraitPicker` (`views/shared/teammate-face-dialog.tsx`, stored with
   `storeFace` as its picture), the name and the role, all through
   `PATCH /team_agents/{agent}` (`useUpdateTeamAgentMutation`). Everyone else
-  sees them read only.
+  sees them read only. The head's ⋯ (`TeammateIdentity`'s `menu`) holds
+  Remove agent for the same viewers, with Members' confirmation
+  (`features/settings/views/remove-team-agent.tsx`); once removed the
+  teammate is no longer the team's, so the sidebar goes and the DM stays.
 - `views/panes/`: one file per pane.
 
 ## Scope

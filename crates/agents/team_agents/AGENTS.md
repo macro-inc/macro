@@ -170,8 +170,8 @@ twice an interval, run eight at a time, and count only at the generation they
 started. agent_harness_service runs `round` every minute: lapse, stale leases,
 checks, serving the line and gauges are separate steps, and one that fails
 is logged with its step (`agent browser proxy round step failed`) while the
-rest run. Imports (its `agent_browser_proxies` command,
-`services/agent_harness_service/AGENTS.md`) lowercase hosts, refuse a list
+rest run. Imports (`teammates_admin proxies import`, see
+`tooling/teammates_admin/AGENTS.md`) lowercase hosts, refuse a list
 giving one `host:port` two sign-ins, and report `added`, `rotated`,
 `revived` (a bad proxy listed again unchanged is healthy again) and
 `unchanged` from what the store actually wrote.

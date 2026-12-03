@@ -412,19 +412,25 @@ offer none, and the harness's Claude routes (`claude-sign-in`, `-complete`,
 `claude-sign-out`, `claude-mode`) refuse its computer with 400.
 
 A DM with an agent teammate that isn't running says so in its header (a
-short chip) and above the composer; messages still send. **Setting up** (also
+short chip) and above the composer; messages still send, except to a removed
+one. **Setting up** (also
 while the agent is **Starting**): "<name>
 is still being set up. It'll answer once it's ready."; a failed setup:
 "<name> isn't running: setup failed." with **Retry** for owners and admins.
 A powered-off computer, or one that is **Not responding**: "<name> isn't
 running: its computer is offline."; a released one: "<name> isn't running
 right now."; a removed one (its account deactivated: the name data's
-`status` is `deactivated`): a **Removed** chip and "This agent was removed
-from the team. It won't answer messages here." The other states come from
+`status` is `deactivated`): a **Removed** chip, and in place of the composer
+"<name> was removed from the team. You can still read this conversation."
+(the DM is read only, in Chat's detail, the channel split and the Agents
+view's DM pane alike). The other states come from
 the team's agents, the same source as the Members row, so every member sees the same banner.
 
-Owners and admins remove an agent with its trash button and a destructive
-confirmation, **Remove <name>?** ("Its computer, mailbox and workspace are
+Owners and admins remove an agent with **Remove agent** in its Members row's
+⋯, the ⋯ at the top of the teammate sidebar's head beside its DM, its row's ⋯
+in the Agents sidebar (shown on hover or focus, always on touch), or a failed
+setup's **Remove agent**, each with the same destructive confirmation
+(`features/settings/views/remove-team-agent.tsx`), **Remove <name>?** ("Its computer, mailbox and workspace are
 deleted, and its connected apps are disconnected. What it shared stays. This
 can't be undone."), with **Cancel** and
 **Remove**; removing releases its computer, revokes its connections, deletes
@@ -437,7 +443,7 @@ Settings → Runtimes, or teammates' machines; its computer setup offers no
 **Chat with <agent>** or **Add another agent**; and the API refuses saving an agent or
 opening a session on it (409). The DM banner still reads it
 from the full `/harnesses` list. On phones the creator is a page under the
-header, the confirmations are sheets and rows stay touch rows. Backend-free
+header (the floating New button stands down while it shows), the confirmations are sheets and rows stay touch rows. Backend-free
 check (the creator, the new agent's DM setup panel, Members row,
 notifications, and the DM banner):
 `bunx playwright test --config src/features/settings/browser-test/team-agents/playwright.config.ts`

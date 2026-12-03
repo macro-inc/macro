@@ -12,9 +12,12 @@ and kept per agent: `/brain/openai/v1/responses` and
 
 ## How it works
 
-`inbound/src/axum_router.rs` reads the bearer key, `x-macro-agent-loop` and
-`x-macro-invocation` → `core/src/service.rs` authorizes the agent
-(`BrainCallers`), holds the body to `core/src/request.rs`'s policy, puts the
+`inbound/src/axum_router.rs` reads the bearer key, `x-macro-agent-loop`,
+`x-macro-invocation` and the wake (`x-macro-agent-session-id`, a 400 when it
+names no wake) → `core/src/service.rs` authorizes the agent
+(`BrainCallers`), stamps the call on its wake at its start and its answer's
+end (`WakeStamps`, the host's teammate wake ledger), holds the body to
+`core/src/request.rs`'s policy, puts the
 agent's screen notices in a main-loop request (`core/src/notices.rs`,
 `ScreenNotices`), forwards through `ProviderWire` (`outbound/src/openai.rs`,
 `outbound/src/google.rs`), and

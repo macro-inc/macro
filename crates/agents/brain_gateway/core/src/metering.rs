@@ -21,6 +21,7 @@ use chrono::Utc;
 use tracing::Span;
 
 use super::models::{BrainCaller, BrainModel};
+use super::ports::WakeStamps;
 
 /// Delivery tries for one journal observation.
 const TRACKING_TRIES: u8 = 3;
@@ -35,18 +36,28 @@ pub(crate) struct UsageMeter {
     model: BrainModel,
     tracked: Option<(Arc<dyn UsageTracking>, TrackedInvocation)>,
     tasks: tokio_util::task::TaskTracker,
+    /// The call's wake, stamped again when the answer ends.
+    end: Option<EndStamp>,
     /// Kept open until the answer is done.
     span: Span,
 }
 
+/// The stamp a call's wake gets when its answer ends.
+pub(crate) struct EndStamp {
+    pub(crate) wakes: Arc<dyn WakeStamps>,
+    pub(crate) wake: agent_wake::WakeId,
+    pub(crate) caller: BrainCaller,
+}
+
 impl UsageMeter {
     /// Start metering `model` for `caller`, journaling under `run` (the
-    /// brain's invocation, or a fresh run).
+    /// brain's invocation, or a fresh run), and stamping `end` when done.
     pub(crate) async fn begin(
         recorder: Arc<dyn UsageRecorder>,
         caller: &BrainCaller,
         model: BrainModel,
         run: RunId,
+        end: Option<EndStamp>,
         tasks: tokio_util::task::TaskTracker,
         span: Span,
     ) -> Self {
@@ -59,6 +70,7 @@ impl UsageMeter {
             model,
             tracked,
             tasks,
+            end,
             span,
         }
     }
@@ -81,6 +93,17 @@ impl UsageMeter {
 
 impl Drop for UsageMeter {
     fn drop(&mut self) {
+        if let Some(EndStamp {
+            wakes,
+            wake,
+            caller,
+        }) = self.end.take()
+        {
+            self.tasks.spawn(tracing::Instrument::instrument(
+                async move { wakes.stamp(wake, caller).await },
+                self.span.clone(),
+            ));
+        }
         let evidence = self.usage.evidence();
         if let Some(id) = self.usage.request_id() {
             self.span.record("gen_ai.response.id", id.as_str());

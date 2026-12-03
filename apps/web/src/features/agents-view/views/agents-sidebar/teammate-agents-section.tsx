@@ -10,6 +10,10 @@ import {
 } from '@app/features/agent-creator/primitives/agent-drafts';
 import { WorkingDots } from '@app/features/block-agent/ui/WorkingDots';
 import { useCanInviteAgents } from '@app/features/settings/primitives/can-invite-agents';
+import {
+  RemoveTeamAgentDialog,
+  RemoveTeamAgentMenuItem,
+} from '@app/features/settings/views/remove-team-agent';
 import { useFeatureFlag } from '@app/lib/analytics/posthog';
 import { formatLocale, t } from '@app/lib/i18n';
 import { UserIcon } from '@core/component/UserIcon';
@@ -18,12 +22,14 @@ import { useChannelDirectory } from '@core/context/channels';
 import { useUserId } from '@core/context/user';
 import { agentInitial } from '@core/user/agent-initial';
 import CaretDownIcon from '@icon/system/regular/caret-down.svg';
+import DotsThreeIcon from '@icon/system/regular/dots-three.svg';
 import PlusIcon from '@icon/system/regular/plus.svg';
 import { getTypingUsers } from '@queries/messages/typing';
 import { useCurrentTeamQuery, useIsTeamAdmin } from '@queries/team/teams';
 import { useTeamAgentsQuery } from '@queries/team-agents/team-agents';
+import type { TeamAgent } from '@service-auth/team-agents';
 import { Key } from '@solid-primitives/keyed';
-import { cn, pressHandlers } from '@ui';
+import { cn, Dropdown, pressHandlers } from '@ui';
 import {
   createEffect,
   createMemo,
@@ -93,17 +99,48 @@ function PresenceBadge(props: { presence: TeammatePresence }) {
   );
 }
 
+/**
+ * A row's ⋯, in its trailing lane: shown on hover or focus, and always on
+ * touch, as the Chat sidebar's label rows show theirs.
+ */
+function TeammateRowMenu(props: { name: string; onRemove: () => void }) {
+  return (
+    <span class="absolute top-1/2 right-(--sidebar-action-inset) flex -translate-y-1/2">
+      <Dropdown placement="bottom-end">
+        <Dropdown.Trigger
+          as={ViewSidebar.Control}
+          variant="ghost"
+          size="icon-sm"
+          aria-label={t('teamAgents.railActionsFor', { name: props.name })}
+          tooltip={t('teamAgents.railActionsFor', { name: props.name })}
+          class="opacity-0 transition-opacity group-hover/teammate-row:opacity-100 group-focus-within/teammate-row:opacity-100 focus-visible:opacity-100 data-expanded:opacity-100 touch:opacity-100"
+        >
+          <DotsThreeIcon class="size-3.5 touch:size-4" />
+        </Dropdown.Trigger>
+        <Dropdown.Content class="min-w-44">
+          <RemoveTeamAgentMenuItem onSelect={props.onRemove} />
+        </Dropdown.Content>
+      </Dropdown>
+    </span>
+  );
+}
+
 function TeammateAgentRow(props: {
   row: TeammateRow;
   active: boolean;
   onOpen: () => void;
+  /** Owners and admins: asks before removing the teammate. */
+  onRemove?: () => void;
 }) {
   const unavailable = () => teammateUnavailable(props.row.presence);
   return (
     <ViewSidebar.Item
       as="div"
       active={props.active}
-      class="relative h-[58px] items-center gap-3 py-2 text-ink touch:h-16"
+      class={cn(
+        'group/teammate-row relative h-[58px] items-center gap-3 py-2 text-ink touch:h-16',
+        props.onRemove && 'pr-9 touch:pr-12'
+      )}
       data-teammate-agent={props.row.agent.userId}
       data-presence={props.row.presence}
     >
@@ -140,6 +177,11 @@ function TeammateAgentRow(props: {
           {props.row.line}
         </span>
       </span>
+      <Show when={props.onRemove}>
+        {(remove) => (
+          <TeammateRowMenu name={props.row.agent.name} onRemove={remove()} />
+        )}
+      </Show>
     </ViewSidebar.Item>
   );
 }
@@ -243,6 +285,8 @@ export function TeammateAgentsSection(props: TeammateAgentsSectionProps) {
   const canInvite = useCanInviteAgents(() => isAdmin());
   const [open, setOpen] = createSignal(true);
   const [expanded, setExpanded] = createSignal(false);
+  // The teammate whose removal is being confirmed. Its DM, if open, stays.
+  const [toRemove, setToRemove] = createSignal<TeamAgent>();
 
   const teamAgents = () =>
     enabled() && agents.isSuccess ? agents.data.agents : [];
@@ -420,6 +464,11 @@ export function TeammateAgentsSection(props: TeammateAgentsSectionProps) {
                         props.activeChannelId === row().dm?.channelId
                       }
                       onOpen={() => openRow(row())}
+                      onRemove={
+                        isAdmin(row().agent.teamId)
+                          ? () => setToRemove(row().agent)
+                          : undefined
+                      }
                     />
                   )}
                 </Key>
@@ -454,6 +503,10 @@ export function TeammateAgentsSection(props: TeammateAgentsSectionProps) {
           </Show>
         </CollapsibleSection.Content>
       </CollapsibleSection.Root>
+      <RemoveTeamAgentDialog
+        agent={toRemove()}
+        onClose={() => setToRemove(undefined)}
+      />
     </Show>
   );
 }

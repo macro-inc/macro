@@ -153,6 +153,18 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   are recorded once, when the socket closes, as the agent's creator's usage
   (`livekit-inference-deepgram-*` pricing rows). Upstream error details stay
   in logs. Span: `speech_gateway.session`; never record transcripts or text.
+- `src/proxy_gateway.rs`: `POST /brain/proxy/usage` on the egress listener,
+  the telemetry of the bytes an agent teammate's browser moves through its
+  proxy pool. The computer's forwarder reports `{sessionId, totalBytes}` (a
+  running total per forwarder run, both directions) every minute with the
+  brain key (same `BrainAccess` auth as the other `/brain` routes). The
+  route records span attributes (`proxy.session_id`, `proxy.reported_bytes`,
+  agent and team) and adds the growth since the session's last report to the
+  `ahs.proxy.bytes` counter. Never priced, billed or written to `ai_usage`:
+  the pool is flat-rate (static IPs, unmetered). The last total per session
+  is kept in memory, so a restart or another replica can count a session's
+  bytes again; the exact figure is the largest `proxy.reported_bytes` per
+  session on the spans. Span: `proxy_gateway.usage`.
 - `src/solver_runs.rs` + `src/solver_runs/pg.rs`: the budget of an agent
   teammate's CAPTCHA run, in Postgres (`agent_captcha_runs`,
   `agent_captcha_solves`) so it holds across replicas and deploys. A run
@@ -178,8 +190,9 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   (`crates/billing/teammate_billing`) and their work log (`crates/agents/teammate_work_log`).
   The Anthropic gateway stamps each `/brain/anthropic` message on the wake its
   `x-macro-agent-session-id` names (`wakes.rs` `named_wake`, at its start and
-  its answer's end, the end on `brain_tasks`); a message naming none is on no
-  wake, and a header naming no wake is a 400. The runtime calls `POST
+  its answer's end, the end on `brain_tasks`), and the OpenAI and Gemini
+  gateways stamp every call the same way (`brain_gateways.rs` `LedgerWakes`);
+  a call naming none is on no wake, and a header naming no wake is a 400. The runtime calls `POST
   /brain/teammate/wakes/{id}/finish` and `/brain/teammate/work-log` with its
   key (`work_log.rs`; a row's `detail` must be its kind's), and polls `GET
   /brain/teammate/work-log/revert-requests` (pages, `nextCursor`). People on
@@ -323,7 +336,7 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   The Deepgram catalog (Aura-2 only) is cached for a day, and each voice's
   fixed-line WAV sample per process, billed to the admin's team when it is
   synthesized.
-- `src/browser_proxies.rs` + `src/browser_proxies/cli.rs`: the residential
+- `src/browser_proxies.rs`: the residential
   proxy pool agent teammates' browsers lease from
   (`team_agents::domain::browser_proxies`, see `crates/agents/team_agents`).
   `/team_agents` serves `team_agents::inbound::browser_network_router`: the
@@ -344,23 +357,9 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   proxies it claims through Macro's gateway, serve the waiting line, gauge
   the pool; each step runs even when an earlier one failed (logged with its
   step), and the pool's lock keeps replicas' changes one at a time.
-  Operators fill the pool with the `agent_browser_proxies` binary, run with
-  this service's own config (its Doppler config) to reach MacroDB and KMS:
-  - `agent_browser_proxies import <file> --country US [--scheme http|https|socks5] [--expires 2027-01-31]`:
-    one `host:port:username:password` per line (`#` comments and blank
-    lines skipped). Idempotent on `host:port` (host lowercased): a proxy
-    already there gets the list's sign-in, country and expiry and is
-    healthy again at a new generation, and a bad one listed unchanged is
-    revived; many proxies may share one sign-in. A list naming one
-    `host:port` twice with different sign-ins is refused. `--expires` is the
-    last day (UTC) the provider serves them. Prints counts (added, rotated,
-    revived, unchanged, served) only, never hosts or sign-ins, and never
-    echoes the file; a bad line is named by number.
-  - `agent_browser_proxies status`: usable, leased, free, bad, lapsed and
-    waiting (and of those, asking) counts.
-  - `agent_browser_proxies drain`: serve the whole waiting line now.
-    Ending stale leases asks each agent's computer whether it sleeps, so it
-    stays the service's round.
+  Operators import proxies, read pool counts, and serve the waiting line
+  with `teammates_admin proxies`, using this service's Doppler config. See
+  `tooling/teammates_admin/AGENTS.md` for the commands.
 - The operator's goldens pass (every 60 s, every environment,
   `computer.goldens.ensure`) builds, on every admitting Firecracker host, the
   goldens of `COMPUTERS_IMAGE` and `COMPUTERS_AGENT_IMAGE` it lacks

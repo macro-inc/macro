@@ -7,6 +7,7 @@ import WaveformIcon from '@icon/system/regular/waveform.svg';
 import { Dropdown } from '@ui';
 import { For, type JSX, Show } from 'solid-js';
 import { CloneBrainDropdownItem } from '../components/clone-brain-item';
+import { RemoveTeamAgentMenuItem } from './remove-team-agent';
 import {
   ASSIGNABLE_ROLES,
   crmAccessFixed,
@@ -229,13 +230,7 @@ export function TeamAgentMenu(props: TeamAgentMenuProps): JSX.Element {
           <Show when={props.onRemove}>
             {(remove) => (
               <Dropdown.Group>
-                <Dropdown.Item
-                  class="text-failure data-highlighted:bg-failure-bg"
-                  onSelect={() => remove()()}
-                >
-                  <TrashIcon class="size-4" />
-                  {t('teamAgents.remove')}
-                </Dropdown.Item>
+                <RemoveTeamAgentMenuItem onSelect={remove()} />
               </Dropdown.Group>
             )}
           </Show>

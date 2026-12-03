@@ -32,6 +32,9 @@ pub const MAIN_LOOP_HEADER: &str = "x-macro-agent-loop";
 /// usage journal's run.
 pub const INVOCATION_HEADER: &str = "x-macro-invocation";
 const MAIN_LOOP: &str = "main";
+/// What a call whose wake header names no wake is told.
+const BAD_WAKE: &str =
+    "x-macro-agent-session-id names no wake: send a UUIDv7 from the last day, or no header";
 /// The largest request body taken.
 const MAX_REQUEST_BYTES: usize = 32 * 1024 * 1024;
 
@@ -52,6 +55,7 @@ macro_rules! brain_span {
             gen_ai.usage.cache_read.input_tokens = Empty,
             gen_ai.usage.cache_creation.input_tokens = Empty,
             brain.invocation = Empty,
+            agent.wake.id = Empty,
             brain.stream = Empty,
             brain.notices = Empty,
             brain.outcome = Empty,
@@ -176,6 +180,17 @@ where
         let body = to_bytes(body, MAX_REQUEST_BYTES)
             .await
             .map_err(|_| Rejection::invalid("request body is unreadable or too large"))?;
+        let wake = agent_wake::WakeId::from_header(
+            parts
+                .headers
+                .get(agent_wake::WAKE_HEADER)
+                .map(HeaderValue::as_bytes),
+            chrono::Utc::now(),
+        )
+        .map_err(|_| Rejection::invalid(BAD_WAKE))?;
+        if let Some(wake) = wake {
+            span.record("agent.wake.id", tracing::field::display(wake));
+        }
         let invocation = invocation(&parts.headers);
         if let Some(invocation) = invocation {
             span.record("brain.invocation", tracing::field::display(invocation));
@@ -188,6 +203,7 @@ where
                 .map(|bearer| bearer.token().to_owned()),
             main_loop: main_loop(&parts.headers),
             invocation,
+            wake,
             body,
         };
         gateway.call(request, &span).await

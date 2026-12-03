@@ -796,6 +796,80 @@ fn a_boot_after_a_team_retry_pages_the_next_give_up_again() {
 }
 
 #[test]
+fn a_retry_after_the_agent_never_started_hands_it_over_on_the_live_connection() {
+    let state = ComputerState {
+        phase: Phase::Crashed {
+            restarts: 0,
+            retry: None,
+        },
+        power: Power::On,
+        macrod_connected: true,
+        provision_traceparent: None,
+        setup: None,
+        macrod_misses: 0,
+        recent_crashes: vec![],
+        power_on_requested: false,
+        capacity_wait: None,
+        retried_by_team: false,
+        failure: Some(Failure::AgentNotStarted),
+        awaiting_agent: true,
+        first_start_failures: 1,
+        agent_handed_over: true,
+    };
+
+    let (next, effects) = transition(&state, &Event::OperatorRetry, context(true)).unwrap();
+
+    assert_eq!(next.phase, Phase::Running);
+    assert!(next.macrod_connected);
+    assert_eq!(next.failure, None);
+    assert_eq!(next.first_start_failures, 1);
+    assert_eq!(
+        effects,
+        vec![
+            Effect::DeliverAgent,
+            Effect::ScheduleTimer {
+                kind: TimerKind::AgentStartDue,
+                at: now() + AGENT_START_DEADLINE,
+            },
+            Effect::ScheduleTimer {
+                kind: TimerKind::AgentRedeliver,
+                at: now() + AGENT_REDELIVERY,
+            },
+        ]
+    );
+}
+
+#[test]
+fn a_retry_of_a_live_guest_without_an_agent_only_clears_the_give_up() {
+    let state = ComputerState {
+        phase: Phase::Crashed {
+            restarts: 0,
+            retry: None,
+        },
+        power: Power::On,
+        macrod_connected: true,
+        provision_traceparent: None,
+        setup: None,
+        macrod_misses: 2,
+        recent_crashes: vec![],
+        power_on_requested: false,
+        capacity_wait: None,
+        retried_by_team: false,
+        failure: Some(Failure::AgentNotStarted),
+        awaiting_agent: false,
+        first_start_failures: 0,
+        agent_handed_over: false,
+    };
+
+    let (next, effects) = transition(&state, &Event::TeamRetry, context(true)).unwrap();
+
+    assert_eq!(next.phase, Phase::Running);
+    assert_eq!(next.macrod_misses, 0);
+    assert!(next.retried_by_team);
+    assert_eq!(effects, vec![]);
+}
+
+#[test]
 fn an_operator_retry_still_pages_a_later_give_up() {
     let (retried, _) = transition(&gave_up(), &Event::OperatorRetry, context(true)).unwrap();
     assert!(!retried.retried_by_team);

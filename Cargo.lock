@@ -5356,6 +5356,7 @@ name = "brain_gateway_core"
 version = "0.1.0"
 dependencies = [
  "agent_loop",
+ "agent_wake",
  "ai_usage_core",
  "bytes",
  "chrono",
@@ -5378,11 +5379,13 @@ dependencies = [
 name = "brain_gateway_inbound"
 version = "0.1.0"
 dependencies = [
+ "agent_wake",
  "ai_usage_core",
  "axum",
  "axum-extra",
  "brain_gateway_core",
  "brain_gateway_outbound",
+ "chrono",
  "futures",
  "macro_tower_layers",
  "macro_user_id",
@@ -28080,16 +28083,24 @@ version = "0.1.0"
 dependencies = [
  "agent_credentials",
  "agent_mailbox",
+ "aws-sdk-kms",
+ "chrono",
  "clap",
+ "datastore_env_vars",
  "feature_flags",
+ "macro_aws_config",
  "macro_env_var",
  "macro_service_urls",
  "macro_user_id",
  "rootcause",
  "sqlx",
+ "team_agents",
+ "thiserror 2.0.18",
  "tokio",
  "tracing",
+ "uuid",
  "workspace-hack",
+ "zeroize",
 ]
 
 [[package]]
