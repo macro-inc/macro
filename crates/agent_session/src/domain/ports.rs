@@ -842,6 +842,22 @@ pub trait AgentSessionLogRepo: Send + Sync + 'static {
         turn_state: Option<agent_fold::domain::model::TurnState>,
     ) -> impl Future<Output = Result<StoredAgentSessionLog>> + Send;
 
+    /// [`create_projected`](Self::create_projected) for a writer holding no
+    /// claim, whose `turn_state` comes from a fold of the log through
+    /// `folded_through` (its last stored frame; `None` for an empty log).
+    ///
+    /// Stores nothing and answers `None` when another writer stored a frame
+    /// after `folded_through`: the fold no longer describes the session, and
+    /// projecting it could reopen a turn that has since ended. The check and
+    /// the append are one atomic operation against the session's live
+    /// writer, which holds the session row for each of its own appends.
+    fn create_projected_if_current(
+        &self,
+        log: AgentSessionLog,
+        turn_state: agent_fold::domain::model::TurnState,
+        folded_through: Option<Uuid>,
+    ) -> impl Future<Output = Result<Option<StoredAgentSessionLog>>> + Send;
+
     /// Append a log entry and project any system event onto the session status.
     fn create(
         &self,

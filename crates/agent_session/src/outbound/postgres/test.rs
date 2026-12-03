@@ -3136,6 +3136,63 @@ async fn turn_projection_is_atomic_fenced_and_backfill_cannot_overwrite_live_sta
     repo.release(&current).await.unwrap();
 }
 
+/// An unclaimed writer's projection lands only while its fold has seen the
+/// whole log: a frame the live writer stored since leaves both unwritten.
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_checked_projection_is_refused_once_the_log_has_moved(pool: PgPool) {
+    use agent_fold::domain::model::TurnState;
+
+    let repo = test_repo(&pool);
+    let bot_id = create_test_bot(&pool).await;
+    let session = create_session(&repo, new_session(bot_id, None, None)).await;
+    let turn = || async {
+        sqlx::query_scalar!(
+            "SELECT turn_state FROM agent_session WHERE id = $1",
+            session.id.as_uuid()
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap()
+    };
+
+    let first = repo
+        .create_projected_if_current(fenced_log(session.id), TurnState::Blocked, None)
+        .await
+        .unwrap()
+        .expect("an empty log was folded whole");
+    assert_eq!(turn().await.as_deref(), Some("blocked"));
+
+    let replica = ReplicaId::mint();
+    let claim = claimed(repo.claim(session.id, replica).await.unwrap());
+    repo.create_projected(
+        fenced_log(session.id),
+        Some(&claim),
+        None,
+        Some(TurnState::Failed),
+    )
+    .await
+    .unwrap();
+
+    assert!(
+        repo.create_projected_if_current(
+            fenced_log(session.id),
+            TurnState::Running,
+            Some(first.id)
+        )
+        .await
+        .unwrap()
+        .is_none(),
+        "a fold that missed the live writer's frame is stale"
+    );
+    assert_eq!(turn().await.as_deref(), Some("failed"));
+    assert_eq!(
+        repo.list_by_session(session.id).await.unwrap().len(),
+        2,
+        "a refused projection appends nothing"
+    );
+    repo.release(&claim).await.unwrap();
+}
+
 #[test]
 fn log_json_drops_null_bytes_before_it_reaches_postgres() {
     let message = Message::ToServer(ToServerMessage::Acp(AcpMessage(
