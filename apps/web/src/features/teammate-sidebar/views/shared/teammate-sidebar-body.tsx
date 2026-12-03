@@ -205,7 +205,7 @@ function AgentTeammateBody(props: { agent: TeamAgent }) {
       />
       <nav
         aria-label={t('teammateSidebar.panes')}
-        class="flex shrink-0 justify-center border-b border-edge-muted px-3 pb-3"
+        class="flex shrink-0 justify-start border-b border-edge-muted px-3 pb-3"
       >
         <Tabs
           aria-label={t('teammateSidebar.panes')}
