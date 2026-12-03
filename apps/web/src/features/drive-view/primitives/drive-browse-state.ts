@@ -36,8 +36,9 @@ export type DriveBrowseState = ReturnType<typeof createDriveBrowseState>;
  * Focus, selection, and expanded rows for the redesigned list and grid.
  * Everything but focus belongs to one `scope` value, compared by identity,
  * and starts over when it changes. Focus always names a row on screen: the
- * one last focused while it is shown, else the first. Its reads are lazy, so
- * `rows` may read state the view derives from this one (collapsed groups).
+ * one last focused, until it leaves the screen, then the first. Its reads are
+ * lazy, so `rows` may read state the view derives from this one (collapsed
+ * groups).
  */
 export function createDriveBrowseState(options: {
   scope: Accessor<unknown>;
@@ -47,7 +48,8 @@ export function createDriveBrowseState(options: {
     scope: unknown;
     state: ScopedBrowseState;
   }>();
-  const [lastFocusedId, setLastFocusedId] = createSignal<string>();
+  // Each focus() is a new request, so focusing the same row again counts.
+  const [focusRequest, setFocusRequest] = createSignal<{ id: string }>();
 
   const scoped = (): ScopedBrowseState => {
     const current = stored();
@@ -64,25 +66,41 @@ export function createDriveBrowseState(options: {
     });
   };
 
-  const focusedId = createLazyMemo(() => {
+  // Folds focus requests and row changes: a focused row that leaves the
+  // screen hands focus to the first row for good, even if it comes back.
+  let appliedRequest: { id: string } | undefined;
+  const focusedId = createLazyMemo<string | undefined>((previous) => {
     const rows = options.rows();
-    const id = lastFocusedId();
+    const request = focusRequest();
+    let id = previous;
+    if (request !== appliedRequest) {
+      appliedRequest = request;
+      id = request?.id;
+    }
     if (id !== undefined && rows.some((row) => row.id === id)) return id;
     return rows[0]?.id;
   });
 
+  // Lookups for per-row checks, rebuilt from the stored arrays, never mutated.
+  const selectedIdSet = createLazyMemo<ReadonlySet<string>>(
+    () => new Set(scoped().selectedIds)
+  );
+  const expandedIdSet = createLazyMemo<ReadonlySet<string>>(
+    () => new Set(scoped().expandedFolderIds)
+  );
+
   const selectedEntities = createLazyMemo(() => {
-    const ids = scoped().selectedIds;
-    if (ids.length === 0) return [];
+    const ids = selectedIdSet();
+    if (ids.size === 0) return [];
     return options
       .rows()
-      .filter((row) => ids.includes(row.id))
+      .filter((row) => ids.has(row.id))
       .map((row) => row.entity);
   });
 
   return {
     focusedId,
-    focus: (id: string) => setLastFocusedId(id),
+    focus: (id: string) => setFocusRequest({ id }),
     keyboardNav: () => scoped().keyboardNav,
     setKeyboardNav: (keyboardNav: boolean) => {
       if (untrack(scoped).keyboardNav !== keyboardNav)
@@ -90,7 +108,8 @@ export function createDriveBrowseState(options: {
     },
 
     selectedIds: () => scoped().selectedIds,
-    isSelected: (id: string) => scoped().selectedIds.includes(id),
+    selectedIdSet,
+    isSelected: (id: string) => selectedIdSet().has(id),
     hasSelection: () => scoped().selectedIds.length > 0,
     /** The selected rows on screen, in view order. */
     selectedEntities,
@@ -124,8 +143,8 @@ export function createDriveBrowseState(options: {
     clearSelection: () =>
       update(() => ({ selectedIds: [], anchorId: undefined })),
 
-    isExpanded: (id: string) => scoped().expandedFolderIds.includes(id),
-    expandedFolderIds: () => scoped().expandedFolderIds,
+    isExpanded: (id: string) => expandedIdSet().has(id),
+    expandedIdSet,
     toggleExpanded: (id: string) =>
       update((state) => ({
         expandedFolderIds: toggled(state.expandedFolderIds, id),

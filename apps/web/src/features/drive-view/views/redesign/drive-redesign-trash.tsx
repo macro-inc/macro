@@ -65,9 +65,14 @@ export function DriveRedesignTrash() {
 
   const visibleItems = () => hierarchy().topLevel;
 
+  // A lookup for per-row checks, rebuilt from the list, never mutated.
+  const selectedIdSet = createMemo<ReadonlySet<string>>(
+    () => new Set(selectedIds())
+  );
+
   const selectedItems = createMemo(() => {
-    const ids = selectedIds();
-    return visibleItems().filter((item) => ids.includes(item.id));
+    const ids = selectedIdSet();
+    return visibleItems().filter((item) => ids.has(item.id));
   });
 
   const clearSelection = () => setSelectedIds([]);
@@ -323,7 +328,7 @@ export function DriveRedesignTrash() {
                         ? { type: item.subType }
                         : undefined,
                     });
-                  const selected = () => selectedIds().includes(item.id);
+                  const selected = () => selectedIdSet().has(item.id);
 
                   return (
                     <div

@@ -76,6 +76,8 @@ import {
 } from '../shared/use-drive-display-items';
 
 const MAX_INLINE_EXPAND_DEPTH = 3;
+/** Nested folder rows are never selected. */
+const NO_IDS: ReadonlySet<string> = new Set();
 
 function timeBucketLabel(bucket: DriveTimeBucketId): string {
   switch (bucket) {
@@ -114,13 +116,13 @@ function entityTimestamp(
 function InlineExpandedFolderChildren(props: {
   folderId: string;
   depth: number;
-  expandedIds: readonly string[];
+  expandedIds: ReadonlySet<string>;
   onToggleExpand: (folderId: string) => void;
   showLocationColumn: boolean;
   isRecent: boolean;
   sort: DriveSort;
   focusedId: string | undefined;
-  selectedIds: readonly string[];
+  selectedIds: ReadonlySet<string>;
   onFocus: (entity: EntityData) => void;
   onToggleSelect: (id: string, shiftKey: boolean) => void;
   onActivate: (entity: EntityData, event?: MouseEvent) => void;
@@ -208,14 +210,14 @@ function InlineExpandedFolderChildren(props: {
                   row={row()}
                   depth={props.depth}
                   showChevronSlot={childRows().some((child) => child.isFolder)}
-                  hasAnySelection={props.selectedIds.length > 0}
+                  hasAnySelection={props.selectedIds.size > 0}
                   expandedIds={props.expandedIds}
                   onToggleExpand={props.onToggleExpand}
                   showLocationColumn={props.showLocationColumn}
                   isRecent={props.isRecent}
                   sort={props.sort}
                   focused={props.focusedId === row().id}
-                  selected={props.selectedIds.includes(row().id)}
+                  selected={props.selectedIds.has(row().id)}
                   selectedEntities={() => []}
                   onClearSelection={() => {}}
                   onFocus={props.onFocus}
@@ -267,7 +269,7 @@ function DriveListRowItem(props: {
   depth: number;
   showChevronSlot: boolean;
   hasAnySelection: boolean;
-  expandedIds: readonly string[];
+  expandedIds: ReadonlySet<string>;
   onToggleExpand: (folderId: string) => void;
   showLocationColumn: boolean;
   isRecent: boolean;
@@ -299,7 +301,7 @@ function DriveListRowItem(props: {
   const isExpanded = () =>
     props.row.isFolder &&
     !isPendingFolder() &&
-    props.expandedIds.includes(props.row.id);
+    props.expandedIds.has(props.row.id);
   const canExpand = () =>
     props.row.isFolder &&
     !isPendingFolder() &&
@@ -663,7 +665,7 @@ function DriveListRowItem(props: {
           isRecent={props.isRecent}
           sort={props.sort}
           focusedId={props.focused ? props.row.id : undefined}
-          selectedIds={[]}
+          selectedIds={NO_IDS}
           onFocus={props.onFocus}
           onToggleSelect={props.onToggleSelect}
           onActivate={props.onActivate}
@@ -997,7 +999,7 @@ export function DriveRedesignList(props: { onStartInlineFolder: () => void }) {
         depth={0}
         showChevronSlot={showChevronSlot()}
         hasAnySelection={browse.hasSelection()}
-        expandedIds={browse.expandedFolderIds()}
+        expandedIds={browse.expandedIdSet()}
         onToggleExpand={browse.toggleExpanded}
         showLocationColumn={showLocationColumn()}
         isRecent={display.isRecentTab()}
