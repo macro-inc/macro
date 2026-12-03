@@ -247,7 +247,10 @@ export function TrashSection(props: {
                   <Button
                     variant="ghost"
                     size="sm"
-                    aria-label={t('crm.trashViewLabel', removalLabel(removal()))}
+                    aria-label={t(
+                      'crm.trashViewLabel',
+                      removalLabel(removal())
+                    )}
                     onClick={() => props.onView(removal().id)}
                   >
                     {t('crm.trashView')}
