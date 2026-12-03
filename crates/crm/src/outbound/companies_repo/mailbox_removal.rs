@@ -49,11 +49,13 @@ impl CompaniesRepositoryImpl {
         conn: &mut PgConnection,
         team_id: Uuid,
         link_id: Uuid,
+        archived_companies: bool,
     ) -> Result<QualifiedRecords, RemovalError> {
         let rows = sqlx::query_file!(
             "src/outbound/companies_repo/mailbox_removal/qualify.sql",
             team_id,
-            link_id
+            link_id,
+            archived_companies
         )
         .fetch_all(&mut *conn)
         .await
@@ -61,7 +63,10 @@ impl CompaniesRepositoryImpl {
         let mut records = QualifiedRecords::default();
         for row in rows {
             match row.record_type.as_str() {
-                "company" => records.companies.push(row.id),
+                "company" => {
+                    records.companies.push(row.id);
+                    records.archived_companies += usize::from(row.archived);
+                }
                 _ => records.contacts.push(row.id),
             }
         }
@@ -460,13 +465,14 @@ impl MailboxRemovalRepository for CompaniesRepositoryImpl {
         &self,
         team_id: Uuid,
         link_id: Uuid,
+        archived_companies: bool,
     ) -> Result<QualifiedRecords, RemovalError> {
         let mut tx = self.pool.begin().await.map_err(db)?;
         sqlx::query!("SET LOCAL statement_timeout = '60s'")
             .execute(&mut *tx)
             .await
             .map_err(db)?;
-        let records = Self::qualify_in(&mut tx, team_id, link_id).await?;
+        let records = Self::qualify_in(&mut tx, team_id, link_id, archived_companies).await?;
         tx.commit().await.map_err(db)?;
         Ok(records)
     }
@@ -593,10 +599,12 @@ impl MailboxRemovalRepository for CompaniesRepositoryImpl {
             return Ok(replayed);
         }
         let own = mailbox.user_id.eq_ignore_ascii_case(&scope.actor);
-        match Self::lock_actor(&mut tx, scope).await? {
-            Some(actor) if actor.admin || own => {}
+        // The role read under the lock decides whether archived companies go,
+        // so a demotion since the preview changes the set and is re-asked.
+        let admin = match Self::lock_actor(&mut tx, scope).await? {
+            Some(actor) if actor.admin || own => actor.admin,
             _ => return Err(RemovalError::PermissionRequired),
-        }
+        };
         let sharing = sqlx::query_scalar!(
             r#"SELECT link_id = $3 AND (enabled OR selected_enabled) AS "sharing!"
                FROM crm_email_consent WHERE team_id = $1 AND user_id = $2 FOR SHARE"#,
@@ -612,7 +620,7 @@ impl MailboxRemovalRepository for CompaniesRepositoryImpl {
         }
 
         span.record("phase", "qualify");
-        let found = Self::qualify_in(&mut tx, scope.team_id, mailbox.link_id).await?;
+        let found = Self::qualify_in(&mut tx, scope.team_id, mailbox.link_id, admin).await?;
         if found.revision(mailbox.link_id) != command.revision {
             return Self::stale_unless_replayed(&mut tx, scope, command).await;
         }
@@ -643,7 +651,7 @@ impl MailboxRemovalRepository for CompaniesRepositoryImpl {
         .fetch_all(&mut *tx)
         .await
         .map_err(db)?;
-        if Self::qualify_in(&mut tx, scope.team_id, mailbox.link_id).await? != found {
+        if Self::qualify_in(&mut tx, scope.team_id, mailbox.link_id, admin).await? != found {
             return Self::stale_unless_replayed(&mut tx, scope, command).await;
         }
 

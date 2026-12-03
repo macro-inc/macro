@@ -11086,12 +11086,20 @@ export const previewCrmMailboxRemovalBody = zod
   })
   .describe('The mailbox whose records a removal would take.');
 
+export const previewCrmMailboxRemovalResponseArchivedCompaniesMin = 0;
+
 export const previewCrmMailboxRemovalResponseCompaniesMin = 0;
 
 export const previewCrmMailboxRemovalResponseContactsMin = 0;
 
 export const previewCrmMailboxRemovalResponse = zod
   .object({
+    archivedCompanies: zod
+      .number()
+      .min(previewCrmMailboxRemovalResponseArchivedCompaniesMin)
+      .describe(
+        "Archived companies among them. Removing one ends its domains' team\nexclusion until it is restored."
+      ),
     companies: zod
       .number()
       .min(previewCrmMailboxRemovalResponseCompaniesMin)

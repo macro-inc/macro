@@ -68,8 +68,17 @@ fn removable_people() -> Vec<Uuid> {
     ])
 }
 
-async fn command(repo: &CompaniesRepositoryImpl, link_id: Uuid) -> RemovalCommand {
-    let found = repo.qualify(TEAM, link_id).await.unwrap();
+/// What a member's removal takes from Sam's mailbox: the archived company is
+/// the team's exclusion of its domain, so it stays, with its people.
+fn members_removable_people() -> Vec<Uuid> {
+    removable_people()
+        .into_iter()
+        .filter(|id| ![person(1, 1), person(1, 2)].contains(id))
+        .collect()
+}
+
+async fn command(repo: &CompaniesRepositoryImpl, link_id: Uuid, admin: bool) -> RemovalCommand {
+    let found = repo.qualify(TEAM, link_id, admin).await.unwrap();
     RemovalCommand {
         link_id,
         revision: found.revision(link_id),
@@ -120,11 +129,22 @@ async fn existing(pool: &PgPool, ids: &[Uuid]) -> i64 {
 )]
 async fn qualifies_what_only_the_mailbox_added_and_nobody_worked_on(pool: PgPool) {
     let repo = CompaniesRepositoryImpl::new(pool);
-    let found = repo.qualify(TEAM, SAM_MAILBOX).await.unwrap();
+    let found = repo.qualify(TEAM, SAM_MAILBOX, true).await.unwrap();
     assert_eq!(found.companies, [company(1), company(2)]);
     assert_eq!(found.contacts, removable_people());
+    assert_eq!(found.archived_companies, 1);
+    // Only an admin or owner lifts the archived company's exclusion.
+    let members = repo.qualify(TEAM, SAM_MAILBOX, false).await.unwrap();
+    assert_eq!(members.companies, [company(2)]);
+    assert_eq!(members.contacts, members_removable_people());
+    assert_eq!(members.archived_companies, 0);
     // Kim's mailbox found one person, whom Sam's found too.
-    assert!(repo.qualify(TEAM, KIM_MAILBOX).await.unwrap().is_empty());
+    assert!(
+        repo.qualify(TEAM, KIM_MAILBOX, true)
+            .await
+            .unwrap()
+            .is_empty()
+    );
 }
 
 #[sqlx::test(
@@ -145,13 +165,13 @@ async fn a_removal_moves_them_to_the_trash_and_a_restore_puts_them_back_as_they_
         .remove(
             &scope(SAM, false),
             &sams_mailbox(),
-            &command(&repo, SAM_MAILBOX).await,
+            &command(&repo, SAM_MAILBOX, false).await,
         )
         .await
         .unwrap();
     let removal_id = removed.removal_id.unwrap();
-    assert_eq!(removed.companies, [company(1), company(2)]);
-    assert_eq!(removed.contacts, removable_people());
+    assert_eq!(removed.companies, [company(2)]);
+    assert_eq!(removed.contacts, members_removable_people());
     assert!(!removed.replayed);
     let gone: Vec<Uuid> = removed
         .companies
@@ -161,7 +181,7 @@ async fn a_removal_moves_them_to_the_trash_and_a_restore_puts_them_back_as_they_
         .collect();
     assert_eq!(existing(&pool, &gone).await, 0);
     let after: serde_json::Value = records(&pool).await;
-    assert_eq!(after["companies"].as_array().unwrap().len(), 16);
+    assert_eq!(after["companies"].as_array().unwrap().len(), 17);
     assert_eq!(after["blocked"], before["blocked"]);
 
     let trash = repo.removals(TEAM, Some(SAM)).await.unwrap();
@@ -172,7 +192,7 @@ async fn a_removal_moves_them_to_the_trash_and_a_restore_puts_them_back_as_they_
             trash[0].contacts,
             trash[0].removed_by.as_str()
         ),
-        (2, 8, SAM)
+        (1, 6, SAM)
     );
     assert_eq!(trash[0].mailbox, "sam@removal.example");
     assert!(repo.removals(TEAM, Some(KIM)).await.unwrap().is_empty());
@@ -188,13 +208,7 @@ async fn a_removal_moves_them_to_the_trash_and_a_restore_puts_them_back_as_they_
         .iter()
         .map(|c| (c.domain.as_deref(), c.contacts, c.hidden))
         .collect();
-    assert_eq!(
-        companies,
-        [
-            (Some("alpha.example"), 2, true),
-            (Some("beta.example"), 2, false)
-        ]
-    );
+    assert_eq!(companies, [(Some("beta.example"), 2, false)]);
     let people: Vec<_> = detail
         .contacts
         .iter()
@@ -216,7 +230,7 @@ async fn a_removal_moves_them_to_the_trash_and_a_restore_puts_them_back_as_they_
         .await
         .unwrap()
         .unwrap();
-    assert_eq!((sams.removal.companies, sams.removal.contacts), (2, 8));
+    assert_eq!((sams.removal.companies, sams.removal.contacts), (1, 6));
     let listed: Vec<_> = sams.companies.iter().map(|c| c.id).collect();
     assert_eq!(listed, [company(2)]);
     let listed: Vec<_> = sams.contacts.iter().map(|c| c.id).collect();
@@ -226,8 +240,8 @@ async fn a_removal_moves_them_to_the_trash_and_a_restore_puts_them_back_as_they_
         .restore(&scope(SAM, false), removal_id, None)
         .await
         .unwrap();
-    assert_eq!(restored.restored_companies, [company(1), company(2)]);
-    assert_eq!(restored.restored_contacts, removable_people());
+    assert_eq!(restored.restored_companies, [company(2)]);
+    assert_eq!(restored.restored_contacts, members_removable_people());
     assert_eq!(
         (
             restored.skipped_companies,
@@ -251,7 +265,7 @@ async fn a_restore_brings_a_company_with_its_people_and_a_person_with_their_comp
         .remove(
             &scope(ADMIN, true),
             &sams_mailbox(),
-            &command(&repo, SAM_MAILBOX).await,
+            &command(&repo, SAM_MAILBOX, true).await,
         )
         .await
         .unwrap()
@@ -296,9 +310,9 @@ async fn a_restore_leaves_out_what_the_crm_holds_again(pool: PgPool) {
     let repo = CompaniesRepositoryImpl::new(pool.clone());
     let removal_id = repo
         .remove(
-            &scope(SAM, false),
+            &scope(ADMIN, true),
             &sams_mailbox(),
-            &command(&repo, SAM_MAILBOX).await,
+            &command(&repo, SAM_MAILBOX, true).await,
         )
         .await
         .unwrap()
@@ -329,7 +343,7 @@ async fn a_restore_leaves_out_what_the_crm_holds_again(pool: PgPool) {
         .unwrap();
 
     let restored = repo
-        .restore(&scope(SAM, false), removal_id, None)
+        .restore(&scope(ADMIN, true), removal_id, None)
         .await
         .unwrap();
     assert_eq!(restored.restored_companies, [company(1)]);
@@ -381,9 +395,68 @@ async fn a_restore_leaves_out_what_the_crm_holds_again(pool: PgPool) {
     migrator = "MACRO_DB_MIGRATIONS",
     fixtures("fixtures/mailbox_removal.sql")
 )]
+async fn a_members_removal_keeps_an_archived_company_and_an_admins_takes_it(pool: PgPool) {
+    let repo = CompaniesRepositoryImpl::new(pool.clone());
+    let before = records(&pool).await;
+    // Counts an admin was shown are not what a member's removal takes.
+    assert!(matches!(
+        repo.remove(
+            &scope(SAM, false),
+            &sams_mailbox(),
+            &command(&repo, SAM_MAILBOX, true).await
+        )
+        .await,
+        Err(RemovalError::PreviewStale)
+    ));
+    let members = repo
+        .remove(
+            &scope(SAM, false),
+            &sams_mailbox(),
+            &command(&repo, SAM_MAILBOX, false).await,
+        )
+        .await
+        .unwrap();
+    assert_eq!(members.companies, [company(2)]);
+    let alpha = [company(1), person(1, 1), person(1, 2)];
+    assert_eq!(existing(&pool, &alpha).await, 3);
+
+    let admins = repo
+        .remove(
+            &scope(ADMIN, true),
+            &sams_mailbox(),
+            &command(&repo, SAM_MAILBOX, true).await,
+        )
+        .await
+        .unwrap();
+    assert_eq!(admins.companies, [company(1)]);
+    assert_eq!(admins.contacts, [person(1, 1), person(1, 2)]);
+    assert_eq!(existing(&pool, &alpha).await, 0);
+
+    // A restore brings the exclusion back: the company, archived with its
+    // sync off, and its domain.
+    repo.restore(&scope(ADMIN, true), admins.removal_id.unwrap(), None)
+        .await
+        .unwrap();
+    let company = sqlx::query!(
+        r#"SELECT c.hidden, c.email_sync, d.domain FROM crm_companies c
+           JOIN crm_domains d ON d.company_id = c.id WHERE c.id = $1"#,
+        company(1)
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(company.hidden && !company.email_sync);
+    assert_eq!(company.domain, "alpha.example");
+    assert_eq!(records(&pool).await["blocked"], before["blocked"]);
+}
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures("fixtures/mailbox_removal.sql")
+)]
 async fn a_removal_refuses_a_changed_set_and_replays_a_repeated_request(pool: PgPool) {
     let repo = CompaniesRepositoryImpl::new(pool.clone());
-    let stale = command(&repo, SAM_MAILBOX).await;
+    let stale = command(&repo, SAM_MAILBOX, false).await;
     sqlx::query!(
         "INSERT INTO favorite (user_id, entity_type, entity_id) VALUES ($1, 'crm_contact', $2)",
         KIM,
@@ -399,12 +472,12 @@ async fn a_removal_refuses_a_changed_set_and_replays_a_repeated_request(pool: Pg
     ));
     assert_eq!(existing(&pool, &removable_people()).await, 8);
 
-    let fresh = command(&repo, SAM_MAILBOX).await;
+    let fresh = command(&repo, SAM_MAILBOX, false).await;
     let first = repo
         .remove(&scope(SAM, false), &sams_mailbox(), &fresh)
         .await
         .unwrap();
-    assert_eq!(first.contacts.len(), 7);
+    assert_eq!(first.contacts.len(), 5);
     let again = repo
         .remove(&scope(SAM, false), &sams_mailbox(), &fresh)
         .await
@@ -458,7 +531,7 @@ async fn a_removal_refuses_a_changed_set_and_replays_a_repeated_request(pool: Pg
 )]
 async fn only_the_owner_once_stopped_or_an_admin_removes_and_restores(pool: PgPool) {
     let repo = CompaniesRepositoryImpl::new(pool.clone());
-    let request = command(&repo, SAM_MAILBOX).await;
+    let request = command(&repo, SAM_MAILBOX, false).await;
     assert!(matches!(
         repo.remove(&scope(KIM, false), &sams_mailbox(), &request)
             .await,
@@ -512,7 +585,7 @@ async fn only_the_owner_once_stopped_or_an_admin_removes_and_restores(pool: PgPo
         .restore(&scope(ADMIN, true), removal_id, None)
         .await
         .unwrap();
-    assert_eq!(restored.restored_contacts.len(), 8);
+    assert_eq!(restored.restored_contacts.len(), 6);
     assert!(matches!(
         repo.restore(&scope(ADMIN, true), removal_id, None).await,
         Err(RemovalError::RemovalUnavailable)
@@ -629,7 +702,7 @@ async fn the_trash_deletes_a_removal_for_good_once_its_time_is_over(pool: PgPool
         .remove(
             &scope(SAM, false),
             &sams_mailbox(),
-            &command(&repo, SAM_MAILBOX).await,
+            &command(&repo, SAM_MAILBOX, false).await,
         )
         .await
         .unwrap()
@@ -674,7 +747,7 @@ async fn a_renamed_person_is_kept(pool: PgPool) {
     repo.set_contact_name(&TEAM, &friend(1), "Ada", false)
         .await
         .unwrap();
-    let found = repo.qualify(TEAM, SAM_MAILBOX).await.unwrap();
+    let found = repo.qualify(TEAM, SAM_MAILBOX, true).await.unwrap();
     assert!(!found.contacts.contains(&friend(1)));
     assert_eq!(found.contacts.len(), 7);
 }
@@ -692,8 +765,9 @@ async fn a_company_whose_email_sync_was_turned_off_is_kept_with_its_people(pool:
     .execute(&pool)
     .await
     .unwrap();
-    let found = repo.qualify(TEAM, SAM_MAILBOX).await.unwrap();
-    // The archived company's sync is off too, but archiving is not work.
+    let found = repo.qualify(TEAM, SAM_MAILBOX, true).await.unwrap();
+    // The archived company's sync is off too; an admin may still lift its
+    // exclusion.
     assert_eq!(found.companies, [company(1)]);
     assert!(!found.contacts.contains(&person(2, 1)));
     assert!(!found.contacts.contains(&person(2, 2)));
@@ -710,7 +784,7 @@ async fn a_removal_past_its_time_is_gone_before_the_purge_runs(pool: PgPool) {
         .remove(
             &scope(SAM, false),
             &sams_mailbox(),
-            &command(&repo, SAM_MAILBOX).await,
+            &command(&repo, SAM_MAILBOX, false).await,
         )
         .await
         .unwrap()
@@ -734,7 +808,7 @@ async fn a_removal_past_its_time_is_gone_before_the_purge_runs(pool: PgPool) {
         repo.restore(&scope(ADMIN, true), removal_id, None).await,
         Err(RemovalError::RemovalUnavailable)
     ));
-    assert_eq!(existing(&pool, &removable_people()).await, 0);
+    assert_eq!(existing(&pool, &members_removable_people()).await, 0);
 }
 
 #[sqlx::test(
@@ -743,7 +817,7 @@ async fn a_removal_past_its_time_is_gone_before_the_purge_runs(pool: PgPool) {
 )]
 async fn a_retry_that_waited_on_its_first_attempt_returns_that_removal(pool: PgPool) {
     let repo = CompaniesRepositoryImpl::new(pool.clone());
-    let retry = command(&repo, SAM_MAILBOX).await;
+    let retry = command(&repo, SAM_MAILBOX, false).await;
     // Stands in for the first attempt: it holds a person the retry must lock,
     // then commits its removal under the same request key.
     let mut first = pool.begin().await.unwrap();
@@ -847,7 +921,7 @@ async fn a_member_whose_crm_access_was_revoked_removes_and_restores_nothing(pool
         )
         .execute(&pool)
     };
-    let retry = command(&repo, SAM_MAILBOX).await;
+    let retry = command(&repo, SAM_MAILBOX, false).await;
     access(false).await.unwrap();
     assert!(matches!(
         repo.remove(&scope(SAM, false), &sams_mailbox(), &retry)
@@ -873,6 +947,6 @@ async fn a_member_whose_crm_access_was_revoked_removes_and_restores_nothing(pool
             .await
             .unwrap()
             .map(|r| r.removal.companies),
-        Some(2)
+        Some(1)
     );
 }

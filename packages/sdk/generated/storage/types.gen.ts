@@ -19593,6 +19593,11 @@ export type RemovalOutcome = {
  */
 export type RemovalPreview = {
     /**
+     * Archived companies among them. Removing one ends its domains' team
+     * exclusion until it is restored.
+     */
+    archivedCompanies: number;
+    /**
      * Companies that would be removed.
      */
     companies: number;

@@ -4,7 +4,9 @@
 //! A person qualifies when the mailbox is their only source and nobody has
 //! worked on them; a company when it has people, every one of them
 //! qualifies and nobody has worked on it. A company kept because someone
-//! worked on it keeps its people. The repository owns that rule as one query
+//! worked on it keeps its people. An archived company is the team's
+//! exclusion of its domains, which only an admin or owner can lift, so it
+//! qualifies only for their removals. The repository owns that rule as one query
 //! that a preview and a removal share, so the counts a preview shows are what
 //! a removal deletes: the removal reruns it under row locks and refuses with
 //! [`RemovalError::PreviewStale`] when the set changed.
@@ -56,6 +58,8 @@ pub struct QualifiedRecords {
     pub companies: Vec<Uuid>,
     /// People, sorted.
     pub contacts: Vec<Uuid>,
+    /// How many of the companies are archived.
+    pub archived_companies: usize,
 }
 
 impl QualifiedRecords {
@@ -72,6 +76,7 @@ impl QualifiedRecords {
         for id in &self.contacts {
             digest.update(id.as_bytes());
         }
+        digest.update((self.archived_companies as u64).to_be_bytes());
         format!("{:x}", digest.finalize())
     }
 
@@ -91,6 +96,9 @@ pub struct RemovalPreview {
     pub companies: u32,
     /// People that would be removed, those of removed companies included.
     pub contacts: u32,
+    /// Archived companies among them. Removing one ends its domains' team
+    /// exclusion until it is restored.
+    pub archived_companies: u32,
     /// Send it back with the removal; a removal whose records changed since
     /// is refused.
     pub revision: String,
@@ -103,6 +111,7 @@ impl RemovalPreview {
             revision: records.revision(mailbox.link_id),
             companies: u32::try_from(records.companies.len()).unwrap_or(u32::MAX),
             contacts: u32::try_from(records.contacts.len()).unwrap_or(u32::MAX),
+            archived_companies: u32::try_from(records.archived_companies).unwrap_or(u32::MAX),
             mailbox,
         }
     }

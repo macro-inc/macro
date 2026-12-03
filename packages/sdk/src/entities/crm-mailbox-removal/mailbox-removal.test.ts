@@ -32,7 +32,13 @@ function recording() {
       previewCrmMailboxRemoval: async (args: unknown) => {
         calls.push({ name: 'preview', args });
         return {
-          data: { mailbox: MAILBOX, companies: 2, contacts: 5, revision: 'r1' },
+          data: {
+            mailbox: MAILBOX,
+            companies: 2,
+            contacts: 5,
+            archivedCompanies: 1,
+            revision: 'r1',
+          },
         };
       },
       removeCrmMailboxRecords: async (args: unknown) => {
@@ -123,6 +129,7 @@ describe('crm mailbox removal', () => {
     const inbox = Link.byId(client, LINK);
 
     const preview = await mailboxes.previewRemoval(inbox);
+    expect(preview.archivedCompanies).toBe(1);
     const outcome = await mailboxes.removeAddedRecords({
       inbox,
       revision: preview.revision,

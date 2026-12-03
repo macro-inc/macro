@@ -30,10 +30,13 @@ pub trait MailboxRemovalRepository: CrmMemberAccess + Send + Sync + 'static {
     ) -> impl Future<Output = Result<Option<SharedMailbox>, RemovalError>> + Send;
 
     /// What only the mailbox added, read the way a removal reads it.
+    /// `archived_companies` lets archived companies go: only an admin or
+    /// owner can lift their exclusion.
     fn qualify(
         &self,
         team_id: Uuid,
         link_id: Uuid,
+        archived_companies: bool,
     ) -> impl Future<Output = Result<QualifiedRecords, RemovalError>> + Send;
 
     /// Stop the mailbox sharing with the team, on an admin's request, and
@@ -247,7 +250,7 @@ impl<R: MailboxRemovalRepository> MailboxRemovals for MailboxRemovalService<R> {
     #[tracing::instrument(
         name = "crm.mailbox_removal.preview",
         skip_all,
-        fields(team_id = %access.team_id(), link_id = %link_id, companies = tracing::field::Empty, contacts = tracing::field::Empty),
+        fields(team_id = %access.team_id(), link_id = %link_id, companies = tracing::field::Empty, contacts = tracing::field::Empty, archived_companies = tracing::field::Empty),
         err
     )]
     async fn preview(
@@ -257,11 +260,15 @@ impl<R: MailboxRemovalRepository> MailboxRemovals for MailboxRemovalService<R> {
     ) -> Result<RemovalPreview, RemovalError> {
         let scope = self.scope(access).await?;
         let mailbox = self.mailbox(&scope, link_id).await?;
-        let records = self.repository.qualify(scope.team_id, link_id).await?;
+        let records = self
+            .repository
+            .qualify(scope.team_id, link_id, scope.admin)
+            .await?;
         let preview = RemovalPreview::new(mailbox, &records);
         let span = tracing::Span::current();
         span.record("companies", preview.companies);
         span.record("contacts", preview.contacts);
+        span.record("archived_companies", preview.archived_companies);
         Ok(preview)
     }
 

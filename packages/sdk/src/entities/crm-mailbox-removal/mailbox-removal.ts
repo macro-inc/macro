@@ -32,6 +32,11 @@ export type CrmMailboxRemovalPreview = {
   companies: number;
   /** People only this mailbox added, and the people of those companies. */
   contacts: number;
+  /**
+   * Archived companies among the companies. Only a team admin's or owner's
+   * removal takes any; mail from their domains can add them again once removed.
+   */
+  archivedCompanies: number;
   /** Binds `removeAddedRecords` to exactly these records. */
   revision: string;
 };
@@ -256,7 +261,7 @@ export class CrmTrashRemoval extends MacroEntity<RecordRemovalDetail> {
  * @agent
  * ## Removing what a mailbox added
  *
- * Every company and person CRM found in a mailbox's email remembers that mailbox. `previewRemoval` counts what only that mailbox added: people every source of whom is that mailbox, and companies all of whose people are such, leaving anything someone edited, commented on, put in a pipeline or created by hand, and companies someone turned email sync off for. Show the user the counts, then call `removeAddedRecords` with the preview's `revision` once they confirm. A team admin or owner removing for a mailbox that still shares stops its sharing first; a member must stop their own mailbox sharing before removing, or the removal is refused with `mailbox_still_sharing`. Removed records go to the Trash (`crm.trash`) for 30 days and can be restored until then. A person may remove what their own mailbox added; team admins and owners may do it for any mailbox listed by `list`. A refusal's `code` says why: `removal_preview_stale` means the records changed since the preview, so preview again and ask again; `mailbox_unavailable` means the mailbox is gone; `removal_permission_required` means the caller can't remove for that mailbox.
+ * Every company and person CRM found in a mailbox's email remembers that mailbox. `previewRemoval` counts what only that mailbox added: people every source of whom is that mailbox, and companies all of whose people are such, leaving anything someone edited, commented on, put in a pipeline or created by hand, and companies someone turned email sync off for. An archived company is such a company too, except for a team admin or owner: their removal takes it, which lets mail from its domains add it again, so tell them `archivedCompanies` before they confirm; a restore brings it back archived. Show the user the counts, then call `removeAddedRecords` with the preview's `revision` once they confirm. A team admin or owner removing for a mailbox that still shares stops its sharing first; a member must stop their own mailbox sharing before removing, or the removal is refused with `mailbox_still_sharing`. Removed records go to the Trash (`crm.trash`) for 30 days and can be restored until then. A person may remove what their own mailbox added; team admins and owners may do it for any mailbox listed by `list`. A refusal's `code` says why: `removal_preview_stale` means the records changed since the preview, so preview again and ask again; `mailbox_unavailable` means the mailbox is gone; `removal_permission_required` means the caller can't remove for that mailbox.
  *
  * ## The CRM Trash
  *
@@ -294,6 +299,7 @@ export class CrmSharedMailboxNamespace {
       mailbox: sharedMailbox(this.client, preview.mailbox),
       companies: preview.companies,
       contacts: preview.contacts,
+      archivedCompanies: preview.archivedCompanies,
       revision: preview.revision,
     };
   }

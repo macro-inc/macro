@@ -33,6 +33,7 @@ fn records() -> QualifiedRecords {
     QualifiedRecords {
         companies: vec![id(1)],
         contacts: vec![id(2), id(3)],
+        archived_companies: 0,
     }
 }
 
@@ -48,8 +49,15 @@ fn the_revision_changes_with_the_mailbox_and_every_record() {
     let moved = QualifiedRecords {
         companies: vec![],
         contacts: vec![id(1), id(2), id(3)],
+        archived_companies: 0,
     };
     assert_ne!(base, moved.revision(id(7)));
+    // So does a company that was archived since.
+    let archived = QualifiedRecords {
+        archived_companies: 1,
+        ..records()
+    };
+    assert_ne!(base, archived.revision(id(7)));
 }
 
 #[test]
@@ -111,8 +119,17 @@ impl MailboxRemovalRepository for Arc<Repo> {
         Ok(self.mailbox.clone())
     }
 
-    async fn qualify(&self, _: Uuid, _: Uuid) -> Result<QualifiedRecords, RemovalError> {
-        self.log("qualify");
+    async fn qualify(
+        &self,
+        _: Uuid,
+        _: Uuid,
+        archived_companies: bool,
+    ) -> Result<QualifiedRecords, RemovalError> {
+        self.log(if archived_companies {
+            "qualify with archived"
+        } else {
+            "qualify"
+        });
         Ok(records())
     }
 
@@ -384,6 +401,20 @@ async fn a_retry_after_the_mailbox_shared_again_gets_its_removal_and_stops_nothi
         assert_eq!(repo.calls(), [format!("replay as {actor}")]);
     }
     assert!(notices.0.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn only_an_admin_or_owner_counts_archived_companies() {
+    let (repo, _, service) = service(Some(mailbox(MEMBER, false)));
+    service
+        .preview(&receipt(MEMBER, TeamRole::Member), id(7))
+        .await
+        .unwrap();
+    service
+        .preview(&receipt(ADMIN, TeamRole::Owner), id(7))
+        .await
+        .unwrap();
+    assert_eq!(repo.calls(), ["qualify", "qualify with archived"]);
 }
 
 #[tokio::test]

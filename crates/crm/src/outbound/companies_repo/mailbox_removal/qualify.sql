@@ -1,13 +1,16 @@
 -- What one mailbox alone added to a team's CRM and nobody has worked on.
--- $1 team, $2 mailbox (email_links.id). Returns ('company' | 'contact', id).
+-- $1 team, $2 mailbox (email_links.id), $3 whether archived companies may go
+-- (only an admin or owner can lift their exclusion). Returns
+-- ('company' | 'contact', id, archived).
 --
 -- A person qualifies when the mailbox is their only source and nobody made,
 -- edited, noted, favorited, set a reminder on, shared by rule or referenced
 -- them. A company qualifies when it has people, every one qualifies, and
 -- nobody made, renamed, edited, noted, favorited, listed or referenced it, or
 -- turned its email sync off (the team's opt-out, which teardown keeps too). A
--- company kept because someone worked on it keeps its people. Archiving is
--- not work: archived records qualify.
+-- company kept because someone worked on it keeps its people. An archived
+-- company's sync is off too, so it is the same opt-out: it qualifies only
+-- with $3. Archived people qualify.
 --
 -- Every check is an indexed probe per record the mailbox found, starting from
 -- crm_contact_sources_link_id_idx; the reference probes repeat the partial
@@ -76,12 +79,12 @@ listed AS MATERIALIZED (
 -- a filter subplan on the btree over property_definition_id and read every
 -- Companies property row once per company.
 untouched AS MATERIALIZED (
-    SELECT c.id
+    SELECT c.id, c.hidden
     FROM candidates cc
     JOIN crm_companies c ON c.id = cc.id
     WHERE NOT c.manually_created
       AND c.custom_name IS NULL
-      AND (c.email_sync OR c.hidden)
+      AND (c.email_sync OR (c.hidden AND $3::boolean))
       AND NOT EXISTS (SELECT 1 FROM listed l WHERE l.id = c.id::text)
       AND NOT EXISTS (SELECT 1 FROM entity_properties ep
                       WHERE ep.entity_id = c.id::text AND ep.entity_type = 'COMPANY'
@@ -112,13 +115,13 @@ untouched AS MATERIALIZED (
                         AND ep."values"->'value' @> jsonb_build_array(jsonb_build_object('entity_id', c.id::text)))
 ),
 companies AS MATERIALIZED (
-    SELECT u.id
+    SELECT u.id, u.hidden
     FROM untouched u
     WHERE NOT EXISTS (SELECT 1 FROM crm_contacts o
                       WHERE o.company_id = u.id AND o.id NOT IN (SELECT id FROM people))
 )
-SELECT 'company' AS "record_type!", id AS "id!" FROM companies
+SELECT 'company' AS "record_type!", id AS "id!", hidden AS "archived!" FROM companies
 UNION ALL
-SELECT 'contact', p.id
+SELECT 'contact', p.id, FALSE
 FROM people p
 WHERE p.company_id IS NULL OR p.company_id IN (SELECT id FROM untouched)

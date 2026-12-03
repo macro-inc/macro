@@ -11,6 +11,12 @@ import type { SharedMailbox } from './sharedMailbox';
  */
 export interface RemovalPreview {
   /**
+   * Archived companies among them. Removing one ends its domains' team
+exclusion until it is restored.
+   * @minimum 0
+   */
+  archivedCompanies: number;
+  /**
    * Companies that would be removed.
    * @minimum 0
    */

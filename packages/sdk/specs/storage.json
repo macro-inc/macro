@@ -64382,8 +64382,20 @@
       "RemovalPreview": {
         "type": "object",
         "description": "What removing a mailbox's records would take.",
-        "required": ["mailbox", "companies", "contacts", "revision"],
+        "required": [
+          "mailbox",
+          "companies",
+          "contacts",
+          "archivedCompanies",
+          "revision"
+        ],
         "properties": {
+          "archivedCompanies": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Archived companies among them. Removing one ends its domains' team\nexclusion until it is restored.",
+            "minimum": 0
+          },
           "companies": {
             "type": "integer",
             "format": "int32",
