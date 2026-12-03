@@ -1,5 +1,5 @@
 import { openAgentsPage } from '@app/features/agents-view/primitives/open-page';
-import { useDefaultTimeZone } from '@app/features/calendar-time-zone/calendar-time-zone';
+import { useDefaultTimeZoneState } from '@app/features/calendar-time-zone/calendar-time-zone';
 import { useFeatureFlag } from '@app/lib/analytics/posthog';
 import { t } from '@app/lib/i18n';
 import { TraceFlow, usePending } from '@app/observability/flow';
@@ -33,6 +33,7 @@ import {
   untrack,
 } from 'solid-js';
 import { TemplateCard } from './components/template-card';
+import type { ScheduleDraft } from './core/draft';
 import { describeTrigger } from './core/routine-triggers';
 import { type TemplateViewer, templateDraftFor } from './core/template-draft';
 import { draftFromTemplateDraft } from './queries/routine-draft';
@@ -51,15 +52,19 @@ function triggerLines(trigger: ActionTrigger): string[] {
   return (parseRoutineTriggers(trigger) ?? []).map(describeTrigger);
 }
 
-/** Who opens a template; undefined until the account has loaded. */
+/**
+ * Who opens a template; undefined until their account and their time zone
+ * have loaded, since the draft's schedules take that zone.
+ */
 function useViewer(): Accessor<TemplateViewer | undefined> {
   const userId = useUserId();
   const email = useEmail();
-  const defaultTimeZone = useDefaultTimeZone();
+  const zone = useDefaultTimeZoneState();
+  const defaultTimeZone = zone.timeZone;
   return () => {
     const id = userId();
     const address = email();
-    if (!id || !address) return undefined;
+    if (!id || !address || !zone.known()) return undefined;
     return {
       userId: id,
       email: address,
@@ -118,7 +123,10 @@ function EnabledRoutineFromTemplate(props: {
     () => Boolean(template()) && access() === undefined
   );
   // Built once everything it depends on has answered, then left to the page.
-  const draft = createMemo(() => {
+  // Built once, when everything it depends on has answered: a later refetch
+  // (activation's own, or an access check's) must not remount the page.
+  const draft = createMemo<ScheduleDraft | undefined>((built) => {
+    if (built) return built;
     const current = template();
     const known = access();
     const person = viewer();

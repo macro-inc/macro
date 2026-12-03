@@ -38,8 +38,10 @@ type TemplateReferenceState = 'yours' | 'suggested' | 'needs_pick' | 'left_out';
 export type TemplateReferenceAt =
   | { part: 'knob'; step: string; knob: string }
   | { part: 'mention'; step: number; id: string }
-  | { part: 'trigger_scope'; filter: number }
-  | { part: 'trigger_property'; filter: number }
+  // `trigger` is the draft trigger it became, once the draft is built, so
+  // removing another trigger doesn't move it.
+  | { part: 'trigger_scope'; filter: number; trigger?: string }
+  | { part: 'trigger_property'; filter: number; trigger?: string }
   | { part: 'once'; trigger: number }
   | { part: 'time_zone' };
 
@@ -157,6 +159,8 @@ export function templateDraftFor(args: {
     const kind = knob.value?.type ?? knob.entity_types[0] ?? 'item';
     const reference = (state: TemplateReferenceState) =>
       add({ at, kind, label: knob.label, state });
+    // An item the author left unpicked must be picked too: saving refuses an
+    // entity knob with no item (the scheduler's TargetValidation).
     if (!knob.value) {
       reference('needs_pick');
       return knob;
@@ -328,6 +332,36 @@ function eventTriggers(draft: ScheduleDraft) {
   return (draft.triggers ?? []).filter((trigger) => trigger.kind === 'event');
 }
 
+/** The draft trigger an event filter became; none once the viewer removed it. */
+function draftTrigger(
+  draft: ScheduleDraft,
+  at: { filter: number; trigger?: string }
+) {
+  return at.trigger === undefined
+    ? eventTriggers(draft)[at.filter]
+    : draft.triggers?.find((trigger) => trigger.id === at.trigger);
+}
+
+/**
+ * The references with each event filter's tied to the draft trigger it
+ * became, for a draft just built from the template's filters in order.
+ */
+export function withDraftTriggers(
+  draft: ScheduleDraft,
+  references: readonly TemplateReference[]
+): TemplateReference[] {
+  const events = eventTriggers(draft);
+  return references.map((reference) =>
+    reference.at.part === 'trigger_scope' ||
+    reference.at.part === 'trigger_property'
+      ? {
+          ...reference,
+          at: { ...reference.at, trigger: events[reference.at.filter]?.id },
+        }
+      : reference
+  );
+}
+
 /**
  * A value a template draft still needs: one of the author's items the viewer
  * can't use, emptied for them to fill in. `field` is the page's key for the
@@ -351,13 +385,13 @@ function missingFields(
       return current && knobIsEmpty(current) ? [`${at.step}:${at.knob}`] : [];
     })
     .with({ part: 'trigger_scope' }, (at) => {
-      const trigger = eventTriggers(draft)[at.filter];
+      const trigger = draftTrigger(draft, at);
       return trigger?.kind === 'event' && trigger.ids?.length === 0
         ? [trigger.id]
         : [];
     })
     .with({ part: 'trigger_property' }, (at) => {
-      const trigger = eventTriggers(draft)[at.filter];
+      const trigger = draftTrigger(draft, at);
       return trigger?.kind === 'event' &&
         trigger.property &&
         !trigger.property.values.length

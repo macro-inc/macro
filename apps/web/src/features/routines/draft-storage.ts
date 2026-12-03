@@ -6,6 +6,16 @@ import { routineModelSchema, routineTargetSchema } from './core/routine-target';
 import { routineTriggerSchema } from './core/routine-triggers';
 
 const STORAGE_KEY = 'routine-composer-draft';
+
+/**
+ * Where a draft is kept: a new routine's in one place, and a shared
+ * template's opened as a new routine under the template's id, so neither
+ * overwrites the other and a plain new routine never comes back as one made
+ * from a template.
+ */
+function storageKey(templateId: string | undefined) {
+  return templateId ? `${STORAGE_KEY}:template:${templateId}` : STORAGE_KEY;
+}
 // A new routine is built on its own page, which someone may leave and come
 // back to; its draft lasts a day, and logging out clears it.
 const EXPIRY_TIME_MS = 24 * 60 * 60 * 1000;
@@ -38,6 +48,11 @@ const draftFields = {
           z.strictObject({
             at: z.discriminatedUnion('part', [
               z.strictObject({
+                part: z.literal('trigger_property'),
+                filter: z.number(),
+                trigger: z.string().optional(),
+              }),
+              z.strictObject({
                 part: z.literal('knob'),
                 step: z.string(),
                 knob: z.string(),
@@ -50,6 +65,7 @@ const draftFields = {
               z.strictObject({
                 part: z.literal('trigger_scope'),
                 filter: z.number(),
+                trigger: z.string().optional(),
               }),
               z.strictObject({ part: z.literal('once'), trigger: z.number() }),
               z.strictObject({ part: z.literal('time_zone') }),
@@ -113,36 +129,43 @@ const storedDraftSchema = z.object({
 export function saveRoutineComposerDraft(draft: ScheduleDraft): void {
   try {
     const payload = { draft, timestamp: Date.now() };
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+    localStorage.setItem(
+      storageKey(draft.template?.id),
+      JSON.stringify(payload)
+    );
   } catch (error) {
     console.warn('Failed to save routine composer draft:', error);
   }
 }
 
-export function loadRoutineComposerDraft(): ScheduleDraft | null {
+/** A new routine's draft, or with `templateId` the one opened from that template. */
+export function loadRoutineComposerDraft(
+  templateId?: string
+): ScheduleDraft | null {
   try {
-    const stored = localStorage.getItem(STORAGE_KEY);
+    const stored = localStorage.getItem(storageKey(templateId));
     if (!stored) return null;
 
     const payload = storedDraftSchema.safeParse(JSON.parse(stored));
     if (
       !payload.success ||
-      Date.now() - payload.data.timestamp > EXPIRY_TIME_MS
+      Date.now() - payload.data.timestamp > EXPIRY_TIME_MS ||
+      payload.data.draft.template?.id !== templateId
     ) {
-      clearRoutineComposerDraft();
+      clearRoutineComposerDraft(templateId);
       return null;
     }
     return payload.data.draft;
   } catch (error) {
     console.warn('Failed to load routine composer draft:', error);
-    clearRoutineComposerDraft();
+    clearRoutineComposerDraft(templateId);
     return null;
   }
 }
 
-export function clearRoutineComposerDraft(): void {
+export function clearRoutineComposerDraft(templateId?: string): void {
   try {
-    localStorage.removeItem(STORAGE_KEY);
+    localStorage.removeItem(storageKey(templateId));
   } catch (error) {
     console.warn('Failed to clear routine composer draft:', error);
   }

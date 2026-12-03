@@ -223,12 +223,15 @@ function StepCard(props: StepCardProps) {
   const [open, setOpen] = createSignal(
     (steps.steps().length === 1 && steps.steps()[0]?.id === props.step.id) ||
       steps.fresh.has(props.step.id) ||
-      (props.step.kind === 'agent' &&
-        (!props.step.instructions.trim() ||
-          hasMissingMention(props.step.instructions)))
+      (props.step.kind === 'agent' && !props.step.instructions.trim())
   );
   const isCode = () => props.step.kind === 'code';
-  const shown = () => isCode() || open();
+  // An Ask AI step holding a placeholder for an item to pick stays open, so
+  // the placeholder is always on screen.
+  const shown = () =>
+    isCode() ||
+    open() ||
+    (props.step.kind === 'agent' && hasMissingMention(props.step.instructions));
   const headline = () => stepHeadline(props.step);
   let header: HTMLButtonElement | undefined;
   let group: HTMLDivElement | undefined;

@@ -940,11 +940,20 @@ describe('routines opened from a template', () => {
 
   it('carries the template, so creating it activates the template', () => {
     const draft = opened();
-    expect(draft.template).toEqual({
-      id: 'template-1',
-      author: 'macro|eric@macro.com',
-      references: OPENED.references,
-    });
+    expect(draft.template?.id).toBe('template-1');
+    expect(draft.template?.author).toBe('macro|eric@macro.com');
+    // Each event filter's reference is tied to the draft trigger it became.
+    const events = (draft.triggers ?? []).filter(
+      (trigger) => trigger.kind === 'event'
+    );
+    expect(
+      draft.template?.references.flatMap((reference) =>
+        reference.at.part === 'trigger_scope' ||
+        reference.at.part === 'trigger_property'
+          ? [reference.at.trigger]
+          : []
+      )
+    ).toEqual(events.map((trigger) => trigger.id));
     expect(draft.appearance).toEqual({ color: 'blue' });
   });
 
@@ -968,6 +977,21 @@ describe('routines opened from a template', () => {
       ).not.toContain(part);
     });
   }
+
+  it('keeps a project filter required after another trigger is removed', () => {
+    const draft = opened();
+    const withoutScope = {
+      ...draft,
+      triggers: draft.triggers?.filter(
+        (trigger) => trigger.kind !== 'event' || trigger.property
+      ),
+    };
+    expect(
+      templateReview(withoutScope, NOW)?.missing.map(
+        (value) => value.reference.at.part
+      )
+    ).toContain('trigger_property');
+  });
 
   it('can be created once every missing value is filled in', () => {
     const filled = Object.values(FILLS).reduce(

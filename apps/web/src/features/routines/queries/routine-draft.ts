@@ -36,7 +36,7 @@ import {
   routineTargetsEqual,
 } from '../core/routine-target';
 import { hasMissingMention, routineTexts } from '../core/template';
-import type { TemplateDraft } from '../core/template-draft';
+import { type TemplateDraft, withDraftTriggers } from '../core/template-draft';
 import { getCronTrigger } from './triggers';
 
 /** The apps a program requires, stored beside its steps. */
@@ -163,15 +163,22 @@ export function draftFromTemplateDraft(
     updated_at: opened.template.updated_at,
   });
   if (!draft) return undefined;
+  // A single-agent routine's API-written instructions that run first join
+  // its instructions, which a new routine saves on their own.
+  const { basePrompt, ...rest } = draft;
+  const prompt = basePrompt?.trim()
+    ? `${basePrompt.trim()}\n\n${draft.prompt}`
+    : draft.prompt;
   return {
-    ...draft,
+    ...rest,
+    prompt,
     id: undefined,
     enabled: true,
     appearance: opened.template.appearance,
     template: {
       id: opened.template.id,
       author: opened.template.author,
-      references: opened.references,
+      references: withDraftTriggers(draft, opened.references),
     },
   };
 }

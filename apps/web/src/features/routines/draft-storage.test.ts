@@ -46,6 +46,34 @@ describe('routine composer storage', () => {
     expect(loadRoutineComposerDraft()?.created).toEqual(created);
   });
 
+  it('keeps a template’s draft apart from a new routine’s', () => {
+    const template = {
+      id: 'template-1',
+      author: 'macro|eric@macro.com',
+      references: [
+        {
+          at: {
+            part: 'trigger_property' as const,
+            filter: 1,
+            trigger: 'property',
+          },
+          kind: 'property',
+          label: 'Task property',
+          state: 'needs_pick' as const,
+        },
+      ],
+    };
+    saveRoutineComposerDraft(draft);
+    saveRoutineComposerDraft({ ...draft, name: 'From a template', template });
+
+    expect(loadRoutineComposerDraft('template-1')).toMatchObject({
+      name: 'From a template',
+      template,
+    });
+    expect(loadRoutineComposerDraft()).toEqual({ ...draft, apps: [] });
+    expect(loadRoutineComposerDraft('template-2')).toBeNull();
+  });
+
   it('keeps the look AI picked for a drafted routine', () => {
     const appearance = {
       icon: { kind: 'macro', name: 'tag-simple' },

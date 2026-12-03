@@ -25,17 +25,6 @@ import { RoutineTriggers } from './routine-triggers';
 import { MobileRoutineEditorHeader } from './views/mobile/routine-editor-header';
 import { RoutineNewView } from './views/routine-new';
 
-/**
- * The draft a page opened from a template starts from: the one left from
- * reviewing that template before, else the template's own.
- */
-function templateStart(template: ScheduleDraft) {
-  const saved = loadRoutineComposerDraft();
-  return saved && saved.template?.id === template.template?.id
-    ? saved
-    : template;
-}
-
 /** Production composition for a new routine's page, in the routines pane. */
 export function RoutineNew(props: {
   /** A shared template opened as this routine's draft. */
@@ -45,23 +34,32 @@ export function RoutineNew(props: {
 }) {
   const source = createRoutineCreatorSource();
   const hasPaidAccess = useHasPaidAccess();
+  // A template's page starts from what was left there before, else the
+  // template, and keeps its draft apart from a new routine's.
+  const templateId = props.template?.template?.id;
   // Each start remounts the page, so its editors take the new draft.
   const [start, setStart] = createSignal<{ draft?: ScheduleDraft }>(
-    props.template ? { draft: templateStart(props.template) } : {}
+    props.template
+      ? {
+          draft: loadRoutineComposerDraft(templateId) ?? props.template,
+        }
+      : {}
   );
-  onCleanup(onRoutineDraftStarted((draft) => setStart({ draft })));
+  // Starting a new routine elsewhere replaces only a new routine's page.
+  if (!templateId)
+    onCleanup(onRoutineDraftStarted((draft) => setStart({ draft })));
   return (
     <Show when={start()} keyed>
       {(current) => {
         // A page a newer start replaced must not write over that draft.
         const live = () => start() === current;
         const storage: RoutineDraftStorage = {
-          load: () => current.draft ?? loadRoutineComposerDraft(),
+          load: () => current.draft ?? loadRoutineComposerDraft(templateId),
           save: (draft) => {
             if (live()) saveRoutineComposerDraft(draft);
           },
           clear: () => {
-            if (live()) clearRoutineComposerDraft();
+            if (live()) clearRoutineComposerDraft(templateId);
           },
         };
         return (

@@ -1,3 +1,7 @@
+import {
+  enableRoutineSharing,
+  isFeatureEnabled,
+} from '@core/constant/featureFlags';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { thrownResultErrorHasCode } from '@core/util/result';
 import { Telemetry } from '@macro-inc/observability';
@@ -262,8 +266,11 @@ export function createRoutineDetailSource(
 export function createRoutineCreatorSource(): RoutineCreatorSource {
   const mutation = useCreateScheduleMutation();
   const activation = useActivateTemplateMutation();
-  const activate = (draft: ScheduleDraft & { template: DraftTemplate }) =>
-    Telemetry.span('routine.template.activate', async (span) => {
+  const activate = (draft: ScheduleDraft & { template: DraftTemplate }) => {
+    // Templates follow the sharing flag at every entry point.
+    if (!isFeatureEnabled(enableRoutineSharing))
+      return Promise.reject(new Error('Routine sharing is unavailable.'));
+    return Telemetry.span('routine.template.activate', async (span) => {
       span.setAttr('routine.template_id', draft.template.id);
       span.setAttr(
         'routine.template.needs_pick',
@@ -284,6 +291,7 @@ export function createRoutineCreatorSource(): RoutineCreatorSource {
         throw cause;
       }
     });
+  };
   return {
     pending: () => mutation.isPending || activation.isPending,
     async create(draft) {
