@@ -38,6 +38,8 @@ const DUE_FLAG_FACETS: FacetSelection = {
 const WINDOW_PADDING_DAYS = 1;
 /** A window holds a quarter of one person's due dates: one page in practice. */
 const WINDOW_LIMIT = 500;
+/** The side panel shows five rows, then the rest a page at a time. */
+const SIDE_PANEL_PAGE = 20;
 
 const OPEN_TASK_SORT = [{ id: 'due_date_earliest' as const }];
 
@@ -105,7 +107,7 @@ export function useCalendarOpenTasks() {
   const query = useSoupItemsQuery(
     () => {
       const current = context();
-      return current ? soupInput(current) : undefined;
+      return current ? soupInput(current, SIDE_PANEL_PAGE) : undefined;
     },
     () => {
       const current = context();
