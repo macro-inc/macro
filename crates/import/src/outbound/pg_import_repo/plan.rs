@@ -32,6 +32,14 @@ fn is_unique_violation(error: &sqlx::Error) -> bool {
         .is_some_and(|error| error.is_unique_violation())
 }
 
+/// A deadlock victim (40P01): the claim changed nothing and is retried.
+fn is_deadlock(error: &sqlx::Error) -> bool {
+    error
+        .as_database_error()
+        .and_then(|error| error.code())
+        .is_some_and(|code| code == "40P01")
+}
+
 impl NotionPlanRepo for PgImportRepo {
     #[tracing::instrument(skip_all, fields(review_id = %review), err)]
     async fn dependency_ids(
@@ -793,6 +801,11 @@ impl NotionPlanRepo for PgImportRepo {
                     );
                     attempt += 1;
                 }
+                Err(error) if is_deadlock(&error) && attempt < CLAIM_ATTEMPTS => {
+                    tracing::info!(attempt, "a claim lost a deadlock; checking again");
+                    attempt += 1;
+                }
+                Err(error) if is_deadlock(&error) => return Err(ImportError::LedgerBusy),
                 Err(error) => return Err(error.into()),
             }
         }

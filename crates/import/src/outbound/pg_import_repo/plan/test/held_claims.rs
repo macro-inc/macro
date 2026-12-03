@@ -542,3 +542,53 @@ async fn a_fenced_write_gives_up_on_a_held_row_and_frees_its_run(pool: PgPool) {
     let row = repo.get(&ana, anas).await.unwrap().unwrap();
     assert_eq!(row.status, ImportStatus::Importing, "nothing was written");
 }
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn failing_a_holder_and_claiming_its_waiter_never_deadlock(pool: PgPool) {
+    let repo = PgImportRepo::new(pool.clone());
+    let team = Uuid::now_v7();
+    let ana = member(&pool, "order-ana", team).await;
+    let bo = member(&pool, "order-bo", team).await;
+    let anas = roadmap_plan(&repo, &ana).await;
+    let bos = roadmap_plan(&repo, &bo).await;
+    writing_as(&repo, &ana, Uuid::now_v7(), Duration::from_secs(90)).await;
+    repo.claim_importing(&ana, &[anas], &[anas], Some(team))
+        .await
+        .unwrap();
+    repo.claim_importing(&bo, &[bos], &[bos], Some(team))
+        .await
+        .unwrap();
+    assert!(repo.wait_on(&bo, bos, anas).await.unwrap());
+    // Bo's claim takes his own (waiting) row first, as a claim does...
+    let mut claim = pool.begin().await.unwrap();
+    let claim_pid = sqlx::query_scalar!(r#"SELECT pg_backend_pid() AS "pid!""#)
+        .fetch_one(&mut *claim)
+        .await
+        .unwrap();
+    sqlx::query!("SELECT id FROM import_entity WHERE id = $1 FOR UPDATE", bos)
+        .fetch_one(&mut *claim)
+        .await
+        .unwrap();
+    // ...while Ana's row fails, which releases Bo's row too...
+    let failed = tokio::spawn({
+        let repo = repo.clone();
+        let ana = ana.clone();
+        async move { repo.mark_import_failed(&ana, anas, "failed").await }
+    });
+    blocked_by(&pool, claim_pid).await;
+    // ...and the claim then takes the row it waits on.
+    let holder = sqlx::query!(
+        "SELECT id FROM import_entity WHERE id = $1 FOR UPDATE",
+        anas
+    )
+    .fetch_one(&mut *claim)
+    .await;
+    claim.commit().await.unwrap();
+    let failed = failed.await.unwrap();
+
+    assert!(holder.is_ok(), "the claim took Ana's row: {holder:?}");
+    assert!(failed.unwrap(), "Ana's row failed");
+    let bos_row = repo.get(&bo, bos).await.unwrap().unwrap();
+    assert_eq!(bos_row.status, ImportStatus::Staged);
+    assert_eq!(bos_row.waiting_on, None);
+}

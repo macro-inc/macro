@@ -249,6 +249,22 @@ impl PgImportRepo {
         {
             return Ok(HeldWrite::LeaseLost);
         }
+        // Lock the rows waiting on this one before the row itself, in id
+        // order: a teammate's claim locks its own (waiting) row before the
+        // row it waits on, so taking them the other way round could
+        // deadlock with it.
+        sqlx::query_scalar!(
+            r#"
+            SELECT id FROM import_entity
+            WHERE waiting_on = $1 AND status = 'importing'
+            ORDER BY id
+            FOR UPDATE
+            "#,
+            id,
+        )
+        .fetch_all(&mut *transaction)
+        .await
+        .map_err(bounded)?;
         let result = sqlx::query!(
             r#"
             UPDATE import_entity
