@@ -30,7 +30,7 @@ import {
  * author's and they can use it (`suggested`), they can't use it and must pick
  * their own (`needs_pick`), or it was removed (`left_out`).
  */
-export type TemplateReferenceState =
+type TemplateReferenceState =
   | 'yours'
   | 'suggested'
   | 'needs_pick'
@@ -282,7 +282,7 @@ function watchedLabel(kind: string) {
 }
 
 /** A reference's key among a draft's suggestions still to review. */
-export function suggestionKey(at: TemplateReferenceAt): string {
+function suggestionKey(at: TemplateReferenceAt): string {
   return match(at)
     .with({ part: 'knob' }, (knob) => `knob:${knob.step}:${knob.knob}`)
     .with({ part: 'mention' }, (mention) => `mention:${mention.id}`)
