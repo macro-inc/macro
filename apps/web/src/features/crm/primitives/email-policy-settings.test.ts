@@ -177,6 +177,24 @@ describe('email sharing decisions', () => {
     expect(settings.canSave()).toBe(true);
   });
 
+  it('keeps the saved rules while the view still shows what they replaced', async () => {
+    const { settings, setView } = mount();
+    settings.beginEdit();
+    settings.edit('{"schema_version":1,"include":[]}');
+    expect(await settings.save()).toBe(true);
+    const saved = settings.state.draft;
+    settings.beginEdit();
+    expect(settings.state.draft).toBe(saved);
+    expect(settings.state.token).toEqual({
+      kind: 'legacy',
+      fingerprint: 'second',
+    });
+    setView({ ...INITIAL, token: { kind: 'legacy', fingerprint: 'second' } });
+    settings.beginEdit();
+    expect(settings.state.saved).toBe(false);
+    expect(settings.stale()).toBe(false);
+  });
+
   it('keeps invalid JSON and never sends it as a policy change', async () => {
     const { settings, validate, change } = mount();
     settings.beginEdit();
