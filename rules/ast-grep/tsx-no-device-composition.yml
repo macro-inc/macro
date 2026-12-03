@@ -47,6 +47,7 @@ ignores:
   - apps/web/src/features/block-database/database-page-controls.tsx
   - apps/web/src/features/block-database/database-project-picker.tsx
   - apps/web/src/features/block-email/EmailBlockAdapter.tsx
+  - apps/web/src/features/contracts/contracts.tsx
   - apps/web/src/features/block-fig/fig-block.tsx
   - apps/web/src/features/block-form/form-block.tsx
   - apps/web/src/features/block-image/component/Block.tsx

@@ -5802,6 +5802,45 @@ dependencies = [
 ]
 
 [[package]]
+name = "contracts"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "axum",
+ "base64 0.22.1",
+ "bytes",
+ "chrono",
+ "email_validator",
+ "feature_flags",
+ "hex",
+ "html-escape",
+ "ip_extractor",
+ "macro_authorization",
+ "macro_db_client",
+ "macro_db_migrator",
+ "macro_user_id",
+ "rand 0.9.4",
+ "rate_limit",
+ "rootcause",
+ "serde",
+ "serde_json",
+ "ses_client",
+ "sha2 0.10.9",
+ "sqlx",
+ "static_file_service_client",
+ "strum 0.27.2",
+ "thiserror 2.0.18",
+ "tokio",
+ "tokio-util",
+ "tower 0.5.3",
+ "tracing",
+ "urlencoding",
+ "utoipa",
+ "uuid",
+ "workspace-hack",
+]
+
+[[package]]
 name = "convert_case"
 version = "0.10.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -7246,6 +7285,7 @@ dependencies = [
  "aws-sdk-dynamodb",
  "aws-sdk-s3",
  "aws-sdk-secretsmanager",
+ "aws-sdk-sesv2",
  "aws-sdk-sns",
  "aws-sdk-sqs",
  "axum",
@@ -7271,6 +7311,7 @@ dependencies = [
  "connection_gateway_client",
  "connectors",
  "contacts",
+ "contracts",
  "crm",
  "database_webhooks",
  "databases",
@@ -7377,6 +7418,7 @@ dependencies = [
  "secretsmanager_client",
  "serde",
  "serde_json",
+ "ses_client",
  "sha2 0.10.9",
  "slack_integration",
  "soup",

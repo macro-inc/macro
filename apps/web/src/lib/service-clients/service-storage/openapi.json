@@ -8348,6 +8348,1364 @@
         }
       }
     },
+    "/contracts/databases": {
+      "post": {
+        "tags": ["contracts"],
+        "operationId": "create_contract_database",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ContractsNewDatabase"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractDatabase"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractsErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractsErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/contracts/documents": {
+      "post": {
+        "tags": ["contracts"],
+        "operationId": "import_contract_document",
+        "parameters": [
+          {
+            "name": "pageCount",
+            "in": "query",
+            "description": "How many pages it has.",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "source",
+            "in": "query",
+            "description": "Where the sender got it; an upload when left out.",
+            "required": false,
+            "schema": {
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "$ref": "#/components/schemas/ContractDocumentSource"
+                }
+              ]
+            }
+          },
+          {
+            "name": "convertedFrom",
+            "in": "query",
+            "description": "The format it was converted from, if any.",
+            "required": false,
+            "schema": {
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "$ref": "#/components/schemas/ContractConvertedFrom"
+                }
+              ]
+            }
+          },
+          {
+            "name": "x-macro-document-name",
+            "in": "header",
+            "description": "The document's name without an extension, percent-encoded UTF-8",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "The PDF, at most 25 MiB",
+          "content": {
+            "application/pdf": {
+              "schema": {
+                "$ref": "#/components/schemas/ContractPdfBytes"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractPacketDocument"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractsErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractsErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractsErrorResponse"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractsErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/contracts/documents/{document}": {
+      "get": {
+        "tags": ["contracts"],
+        "operationId": "get_contract_document",
+        "parameters": [
+          {
+            "name": "document",
+            "in": "path",
+            "description": "One of the sender's stored documents",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractPdfBytes"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractsErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": ["contracts"],
+        "operationId": "discard_contract_document",
+        "parameters": [
+          {
+            "name": "document",
+            "in": "path",
+            "description": "A stored document no packet holds",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractsErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/contracts/packets": {
+      "get": {
+        "tags": ["contracts"],
+        "operationId": "list_contract_packets",
+        "parameters": [
+          {
+            "name": "before",
+            "in": "query",
+            "description": "The `next` of the page before; left out for the first page.",
+            "required": false,
+            "schema": {
+              "type": ["string", "null"],
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractPacketPage"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractsErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": ["contracts"],
+        "operationId": "create_contract_packet",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ContractNewPacket"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractPacket"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractsErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractsErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/contracts/packets/changes": {
+      "get": {
+        "tags": ["contracts"],
+        "operationId": "list_contract_packet_changes",
+        "parameters": [
+          {
+            "name": "since",
+            "in": "query",
+            "description": "The `asOf` of the workspace or of the poll before.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractPacketChanges"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractsErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/contracts/packets/{packet}": {
+      "get": {
+        "tags": ["contracts"],
+        "operationId": "get_contract_packet",
+        "parameters": [
+          {
+            "name": "packet",
+            "in": "path",
+            "description": "The packet",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractListedPacket"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractsErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": ["contracts"],
+        "operationId": "delete_contract_draft",
+        "parameters": [
+          {
+            "name": "packet",
+            "in": "path",
+            "description": "A packet that was never sent",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractsErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractsErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/contracts/packets/{packet}/audit-check": {
+      "get": {
+        "tags": ["contracts"],
+        "operationId": "check_contract_packet_audit_log",
+        "parameters": [
+          {
+            "name": "packet",
+            "in": "path",
+            "description": "The packet",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractsAuditCheck"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractsErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/contracts/packets/{packet}/documents/{document}/replace": {
+      "post": {
+        "tags": ["contracts"],
+        "operationId": "replace_contract_packet_document",
+        "parameters": [
+          {
+            "name": "packet",
+            "in": "path",
+            "description": "A packet out for signature",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "document",
+            "in": "path",
+            "description": "The document to replace",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ContractsReplaceBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractPacket"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractsErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractsErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractsErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/contracts/packets/{packet}/fields": {
+      "put": {
+        "tags": ["contracts"],
+        "operationId": "save_contract_packet_fields",
+        "parameters": [
+          {
+            "name": "packet",
+            "in": "path",
+            "description": "A draft",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ContractsFieldsBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractPacket"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractsErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractsErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractsErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/contracts/packets/{packet}/merge": {
+      "post": {
+        "tags": ["contracts"],
+        "operationId": "merge_contract_packets",
+        "parameters": [
+          {
+            "name": "packet",
+            "in": "path",
+            "description": "The packet that is kept",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ContractsMergeBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractPacket"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractsErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractsErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractsErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/contracts/packets/{packet}/recipients/{recipient}/signing-link": {
+      "post": {
+        "tags": ["contracts"],
+        "operationId": "create_contract_signing_link",
+        "parameters": [
+          {
+            "name": "packet",
+            "in": "path",
+            "description": "A packet out for signature",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "recipient",
+            "in": "path",
+            "description": "A signer whose turn it is",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractsSigningLink"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractsErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractsErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/contracts/packets/{packet}/remind": {
+      "post": {
+        "tags": ["contracts"],
+        "operationId": "remind_contract_packet_signers",
+        "parameters": [
+          {
+            "name": "packet",
+            "in": "path",
+            "description": "A packet out for signature",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractPacket"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractsErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractsErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractsErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/contracts/packets/{packet}/send": {
+      "post": {
+        "tags": ["contracts"],
+        "operationId": "send_contract_packet",
+        "parameters": [
+          {
+            "name": "packet",
+            "in": "path",
+            "description": "A draft",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractPacket"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractsErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractsErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractsErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/contracts/packets/{packet}/signed-offline": {
+      "post": {
+        "tags": ["contracts"],
+        "operationId": "mark_contract_packet_signed_offline",
+        "parameters": [
+          {
+            "name": "packet",
+            "in": "path",
+            "description": "A packet that was sent",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractPacket"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractsErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractsErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/contracts/packets/{packet}/void": {
+      "post": {
+        "tags": ["contracts"],
+        "operationId": "void_contract_packet",
+        "parameters": [
+          {
+            "name": "packet",
+            "in": "path",
+            "description": "A packet out for signature",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ContractsReasonBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractPacket"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractsErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractsErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/contracts/signing/decline": {
+      "post": {
+        "tags": ["contracts"],
+        "operationId": "decline_contract_packet",
+        "parameters": [
+          {
+            "name": "x-macro-signing-link",
+            "in": "header",
+            "description": "The signing link's secret",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ContractsReasonBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractsErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractsErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractsErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contracts/signing/disclosure": {
+      "post": {
+        "tags": ["contracts"],
+        "operationId": "accept_contract_signing_disclosure",
+        "parameters": [
+          {
+            "name": "x-macro-signing-link",
+            "in": "header",
+            "description": "The signing link's secret",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractsErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractsErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contracts/signing/documents/{document}": {
+      "get": {
+        "tags": ["contracts"],
+        "operationId": "get_contract_signing_document",
+        "parameters": [
+          {
+            "name": "document",
+            "in": "path",
+            "description": "One of the packet's documents",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "x-macro-signing-link",
+            "in": "header",
+            "description": "The signing link's secret",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractPdfBytes"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractsErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contracts/signing/session": {
+      "get": {
+        "tags": ["contracts"],
+        "operationId": "get_contract_signing_session",
+        "parameters": [
+          {
+            "name": "x-macro-signing-link",
+            "in": "header",
+            "description": "The signing link's secret",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractSigningSession"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractsErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contracts/signing/sign": {
+      "post": {
+        "tags": ["contracts"],
+        "operationId": "sign_contract_packet",
+        "parameters": [
+          {
+            "name": "x-macro-signing-link",
+            "in": "header",
+            "description": "The signing link's secret",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ContractSigningInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractSigningSession"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractsErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractsErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractsErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractsErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contracts/signing/view": {
+      "post": {
+        "tags": ["contracts"],
+        "operationId": "record_contract_signing_view",
+        "parameters": [
+          {
+            "name": "x-macro-signing-link",
+            "in": "header",
+            "description": "The signing link's secret",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractsErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractsErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contracts/workspace": {
+      "get": {
+        "tags": ["contracts"],
+        "operationId": "get_contracts_workspace",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractWorkspace"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractsErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/crm/blocked-domains": {
       "get": {
         "tags": ["crm::inbound::axum_router::blocked_domains"],
@@ -40804,6 +42162,1069 @@
           "email": {
             "type": "string",
             "description": "The address to add or remove. An identical retry is accepted."
+          }
+        }
+      },
+      "ContractAccessId": {
+        "type": "string",
+        "format": "uuid",
+        "description": "One grant of signing access to a recipient. It is public: the certificate\nnames it. The secrets that open the packet are stored apart, hashed."
+      },
+      "ContractAdoptedSignature": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "Typed text drawn in a script face.",
+            "required": ["text", "style", "kind"],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": ["typed"]
+              },
+              "style": {
+                "$ref": "#/components/schemas/ContractSignatureStyle",
+                "description": "The face it is drawn in."
+              },
+              "text": {
+                "type": "string",
+                "description": "The text the signer typed."
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Drawn by hand.",
+            "required": ["dataUrl", "kind"],
+            "properties": {
+              "dataUrl": {
+                "type": "string",
+                "description": "The drawing as an image data URL."
+              },
+              "kind": {
+                "type": "string",
+                "enum": ["drawn"]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "An uploaded image.",
+            "required": ["dataUrl", "kind"],
+            "properties": {
+              "dataUrl": {
+                "type": "string",
+                "description": "The image as a data URL."
+              },
+              "kind": {
+                "type": "string",
+                "enum": ["image"]
+              }
+            }
+          }
+        ],
+        "description": "How a recipient chose to render their signature or initials."
+      },
+      "ContractConvertedFrom": {
+        "type": "string",
+        "description": "A format a document was converted from before placement.",
+        "enum": ["docx"]
+      },
+      "ContractDatabase": {
+        "type": "object",
+        "description": "A Contracts database: a named collection of packet records.",
+        "required": ["id", "name", "color"],
+        "properties": {
+          "color": {
+            "$ref": "#/components/schemas/ContractDatabaseColor",
+            "description": "Its accent."
+          },
+          "id": {
+            "$ref": "#/components/schemas/ContractDatabaseId",
+            "description": "The database."
+          },
+          "name": {
+            "type": "string",
+            "description": "Its name."
+          }
+        }
+      },
+      "ContractDatabaseColor": {
+        "type": "string",
+        "description": "Accent a Contracts database shows beside its name.",
+        "enum": ["green", "violet", "amber", "cyan", "blue", "pink"]
+      },
+      "ContractDatabaseId": {
+        "type": "string",
+        "format": "uuid",
+        "description": "A Contracts database: a named collection of packets."
+      },
+      "ContractDocumentId": {
+        "type": "string",
+        "format": "uuid",
+        "description": "A PDF stored for a packet."
+      },
+      "ContractDocumentSource": {
+        "type": "string",
+        "description": "Where the sender got a document.",
+        "enum": ["drive", "upload"]
+      },
+      "ContractDraftRecipient": {
+        "type": "object",
+        "description": "Someone to send a new packet to.",
+        "required": ["id", "name", "email", "role"],
+        "properties": {
+          "email": {
+            "type": "string",
+            "description": "Where their links are sent."
+          },
+          "id": {
+            "$ref": "#/components/schemas/ContractRecipientId",
+            "description": "The id fields will refer to them by."
+          },
+          "isSender": {
+            "type": "boolean",
+            "description": "Ignored. The server marks the recipient whose address is the sender's\nown; a caller cannot choose who that is."
+          },
+          "name": {
+            "type": "string",
+            "description": "Their name."
+          },
+          "role": {
+            "$ref": "#/components/schemas/ContractRecipientRole",
+            "description": "What they do with the packet."
+          }
+        }
+      },
+      "ContractEventId": {
+        "type": "string",
+        "format": "uuid",
+        "description": "One entry of a packet's audit log."
+      },
+      "ContractEventType": {
+        "type": "string",
+        "description": "What happened, for routines and for the audit log.",
+        "enum": [
+          "contract.created",
+          "contract.sent",
+          "contract.viewed",
+          "contract.signed_by_recipient",
+          "contract.completed",
+          "contract.declined",
+          "contract.voided",
+          "contract.expired",
+          "audit.disclosure_accepted",
+          "audit.reminder_sent",
+          "audit.documents_replaced",
+          "audit.packets_merged",
+          "audit.status_overridden",
+          "audit.link_issued",
+          "audit.mail_undelivered"
+        ]
+      },
+      "ContractFieldBox": {
+        "type": "object",
+        "description": "A field's box as fractions of its page.",
+        "required": ["xPct", "yPct", "widthPct", "heightPct"],
+        "properties": {
+          "heightPct": {
+            "type": "number",
+            "format": "double",
+            "description": "Height, from 0 to 1."
+          },
+          "widthPct": {
+            "type": "number",
+            "format": "double",
+            "description": "Width, from 0 to 1."
+          },
+          "xPct": {
+            "type": "number",
+            "format": "double",
+            "description": "Left edge, from 0 to 1."
+          },
+          "yPct": {
+            "type": "number",
+            "format": "double",
+            "description": "Top edge, from 0 to 1."
+          }
+        }
+      },
+      "ContractFieldId": {
+        "type": "string",
+        "format": "uuid",
+        "description": "A field placed on a packet's document."
+      },
+      "ContractFieldKind": {
+        "type": "string",
+        "description": "What a placed field collects.",
+        "enum": [
+          "signature",
+          "initials",
+          "date_signed",
+          "full_name",
+          "email",
+          "text",
+          "checkbox"
+        ]
+      },
+      "ContractFieldValue": {
+        "oneOf": [
+          {
+            "type": "boolean",
+            "description": "A checkbox's state."
+          },
+          {
+            "type": "string",
+            "description": "Text."
+          }
+        ],
+        "description": "What a signer entered in a field: text, or a checkbox's state. The wire\nshape is the bare value, as the web app's packet model has it."
+      },
+      "ContractListedPacket": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/ContractPacket",
+            "description": "The packet."
+          },
+          {
+            "type": "object",
+            "required": ["marksElided"],
+            "properties": {
+              "marksElided": {
+                "type": "boolean",
+                "description": "Whether drawn and uploaded signatures were left out."
+              }
+            }
+          }
+        ],
+        "description": "A packet as a list shows it. Signature images are left out of lists so a\npage of packets stays small; one packet read by its id has them."
+      },
+      "ContractMergedPacket": {
+        "type": "object",
+        "description": "A packet that was merged into another, with the log it had, kept whole.",
+        "required": ["id", "title", "mergedAt", "recipients", "events"],
+        "properties": {
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ContractPacketEvent"
+            },
+            "description": "Its audit log."
+          },
+          "id": {
+            "$ref": "#/components/schemas/ContractPacketId",
+            "description": "The packet that was merged in."
+          },
+          "mergedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When it was merged."
+          },
+          "recipients": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ContractMergedRecipient"
+            },
+            "description": "Who its events refer to."
+          },
+          "title": {
+            "type": "string",
+            "description": "Its title."
+          }
+        }
+      },
+      "ContractMergedRecipient": {
+        "type": "object",
+        "description": "A recipient of a packet that was merged away, kept so its log still reads.",
+        "required": ["id", "name"],
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/ContractRecipientId",
+            "description": "The recipient within the merged packet."
+          },
+          "name": {
+            "type": "string",
+            "description": "Their name."
+          }
+        }
+      },
+      "ContractNewPacket": {
+        "type": "object",
+        "description": "What a sender supplies to start a packet.",
+        "required": [
+          "title",
+          "documents",
+          "recipients",
+          "signingOrder",
+          "databaseIds"
+        ],
+        "properties": {
+          "company": {
+            "type": ["string", "null"],
+            "description": "The company it concerns."
+          },
+          "databaseIds": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ContractDatabaseId"
+            },
+            "description": "The Contracts databases it lives in."
+          },
+          "documents": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ContractDocumentId"
+            },
+            "description": "The stored PDFs to sign, in order."
+          },
+          "expirationDays": {
+            "type": ["integer", "null"],
+            "format": "int32",
+            "description": "Days it stays open for signing once sent. Thirty when left out.",
+            "minimum": 0
+          },
+          "recipients": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ContractDraftRecipient"
+            },
+            "description": "Who it goes to."
+          },
+          "reminderDays": {
+            "type": ["integer", "null"],
+            "format": "int32",
+            "description": "Days between reminders. No reminders when left out.",
+            "minimum": 0
+          },
+          "signingOrder": {
+            "$ref": "#/components/schemas/ContractSigningOrder",
+            "description": "Whether signers are invited together or one after another."
+          },
+          "title": {
+            "type": "string",
+            "description": "The packet's title."
+          }
+        }
+      },
+      "ContractOverrideStatus": {
+        "type": "string",
+        "description": "The status a sender may set by hand.",
+        "enum": ["signed"]
+      },
+      "ContractOverrideTag": {
+        "type": "string",
+        "description": "Why a status was set by hand.",
+        "enum": ["offline"]
+      },
+      "ContractPacket": {
+        "type": "object",
+        "description": "A signing packet: documents, the people they go to, and what has happened.",
+        "required": [
+          "id",
+          "title",
+          "owner",
+          "documents",
+          "recipients",
+          "fields",
+          "signingOrder",
+          "databaseIds",
+          "expirationDays",
+          "createdAt",
+          "events"
+        ],
+        "properties": {
+          "company": {
+            "type": ["string", "null"],
+            "description": "The company it concerns."
+          },
+          "completedAt": {
+            "type": ["string", "null"],
+            "format": "date-time",
+            "description": "When the last signer signed, or it was marked signed."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When it was created."
+          },
+          "databaseIds": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ContractDatabaseId"
+            },
+            "description": "The Contracts databases it lives in; never empty."
+          },
+          "documents": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ContractPacketDocument"
+            },
+            "description": "The PDFs to sign."
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ContractPacketEvent"
+            },
+            "description": "Its audit log, oldest first."
+          },
+          "expirationDays": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Days it stays open for signing once sent.",
+            "minimum": 0
+          },
+          "expiredAt": {
+            "type": ["string", "null"],
+            "format": "date-time",
+            "description": "When its expiry was recorded."
+          },
+          "expiresAt": {
+            "type": ["string", "null"],
+            "format": "date-time",
+            "description": "When its signing window closes."
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ContractPacketField"
+            },
+            "description": "The fields placed on its documents."
+          },
+          "id": {
+            "$ref": "#/components/schemas/ContractPacketId",
+            "description": "The packet."
+          },
+          "lastReminderAt": {
+            "type": ["string", "null"],
+            "format": "date-time",
+            "description": "When pending signers were last reminded."
+          },
+          "merged": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ContractMergedPacket"
+            },
+            "description": "Packets merged into this one, oldest first."
+          },
+          "owner": {
+            "$ref": "#/components/schemas/ContractPacketOwner",
+            "description": "Who sent it."
+          },
+          "recipients": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ContractRecipient"
+            },
+            "description": "Who it goes to. Signers sign in this order when the order is sequential."
+          },
+          "reminderDays": {
+            "type": ["integer", "null"],
+            "format": "int32",
+            "description": "Days between reminders to pending signers, or none.",
+            "minimum": 0
+          },
+          "sentAt": {
+            "type": ["string", "null"],
+            "format": "date-time",
+            "description": "When it was sent."
+          },
+          "signingOrder": {
+            "$ref": "#/components/schemas/ContractSigningOrder",
+            "description": "Whether signers are invited together or one after another."
+          },
+          "statusOverride": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ContractStatusOverride",
+                "description": "A status the sender set by hand."
+              }
+            ]
+          },
+          "title": {
+            "type": "string",
+            "description": "Its title, as recipients see it."
+          },
+          "voidReason": {
+            "type": ["string", "null"],
+            "description": "Why the sender voided it."
+          },
+          "voidedAt": {
+            "type": ["string", "null"],
+            "format": "date-time",
+            "description": "When the sender voided it."
+          }
+        }
+      },
+      "ContractPacketChanges": {
+        "type": "object",
+        "description": "The sender's packets that changed since they last looked.",
+        "required": ["packets", "asOf"],
+        "properties": {
+          "asOf": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Pass this as `since` next time."
+          },
+          "packets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ContractListedPacket"
+            },
+            "description": "The changed packets, oldest change first."
+          }
+        }
+      },
+      "ContractPacketDocument": {
+        "type": "object",
+        "description": "A PDF in a packet.",
+        "required": ["id", "name", "pageCount", "source", "sha256"],
+        "properties": {
+          "convertedFrom": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ContractConvertedFrom",
+                "description": "Set when the PDF was produced from another format before placement."
+              }
+            ]
+          },
+          "id": {
+            "$ref": "#/components/schemas/ContractDocumentId",
+            "description": "The stored document."
+          },
+          "name": {
+            "type": "string",
+            "description": "Its name, as recipients see it."
+          },
+          "pageCount": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How many pages it has.",
+            "minimum": 0
+          },
+          "sha256": {
+            "type": "string",
+            "description": "SHA-256 of the PDF bytes placed and signed, in hex."
+          },
+          "source": {
+            "$ref": "#/components/schemas/ContractDocumentSource",
+            "description": "Where the sender got it."
+          }
+        }
+      },
+      "ContractPacketEvent": {
+        "type": "object",
+        "description": "One entry of a packet's audit log.",
+        "required": ["id", "type", "at", "actor"],
+        "properties": {
+          "actor": {
+            "type": "string",
+            "description": "Display name of the person or system that caused it."
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When it happened."
+          },
+          "hash": {
+            "type": ["string", "null"],
+            "description": "Chained digest of this event and the one before it. Set when sealed."
+          },
+          "id": {
+            "$ref": "#/components/schemas/ContractEventId",
+            "description": "The entry."
+          },
+          "note": {
+            "type": ["string", "null"],
+            "description": "A detail, such as a reason or the id of the access granted."
+          },
+          "recipientId": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ContractRecipientId",
+                "description": "The recipient it concerns."
+              }
+            ]
+          },
+          "stateHash": {
+            "type": ["string", "null"],
+            "description": "Digest of the documents and field values after this event."
+          },
+          "type": {
+            "$ref": "#/components/schemas/ContractEventType",
+            "description": "What happened."
+          }
+        }
+      },
+      "ContractPacketField": {
+        "type": "object",
+        "description": "A field placed on a page for one recipient.",
+        "required": [
+          "id",
+          "documentId",
+          "page",
+          "recipientId",
+          "kind",
+          "required",
+          "box"
+        ],
+        "properties": {
+          "box": {
+            "$ref": "#/components/schemas/ContractFieldBox",
+            "description": "Where it sits on the page."
+          },
+          "documentId": {
+            "$ref": "#/components/schemas/ContractDocumentId",
+            "description": "The document it is on."
+          },
+          "id": {
+            "$ref": "#/components/schemas/ContractFieldId",
+            "description": "The field."
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ContractFieldKind",
+            "description": "What it collects."
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Zero-based page index within the document.",
+            "minimum": 0
+          },
+          "recipientId": {
+            "$ref": "#/components/schemas/ContractRecipientId",
+            "description": "Who completes it."
+          },
+          "required": {
+            "type": "boolean",
+            "description": "Whether signing waits for it."
+          },
+          "value": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ContractFieldValue",
+                "description": "What the signer entered. Signature and initials fields show the\nrecipient's adopted mark instead."
+              }
+            ]
+          }
+        }
+      },
+      "ContractPacketId": {
+        "type": "string",
+        "format": "uuid",
+        "description": "A signing packet."
+      },
+      "ContractPacketOwner": {
+        "type": "object",
+        "description": "Who a packet belongs to.",
+        "required": ["id", "name"],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Their Macro user id."
+          },
+          "name": {
+            "type": "string",
+            "description": "Their display name."
+          }
+        }
+      },
+      "ContractPacketPage": {
+        "type": "object",
+        "description": "A page of packets, newest first.",
+        "required": ["packets"],
+        "properties": {
+          "next": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ContractPacketId",
+                "description": "Pass this as `before` to read the next page; absent on the last one."
+              }
+            ]
+          },
+          "packets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ContractListedPacket"
+            },
+            "description": "The packets."
+          }
+        }
+      },
+      "ContractPdfBytes": {
+        "type": "string",
+        "format": "binary",
+        "description": "A PDF's bytes, as the API document describes them."
+      },
+      "ContractRecipient": {
+        "type": "object",
+        "description": "Someone a packet is sent to.",
+        "required": ["id", "name", "email", "role", "isSender"],
+        "properties": {
+          "access": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ContractRecipientAccess",
+                "description": "Their active signing access, if it is their turn."
+              }
+            ]
+          },
+          "declineReason": {
+            "type": ["string", "null"],
+            "description": "Why they declined, in their words."
+          },
+          "declinedAt": {
+            "type": ["string", "null"],
+            "format": "date-time",
+            "description": "When they declined."
+          },
+          "disclosureAcceptedAt": {
+            "type": ["string", "null"],
+            "format": "date-time",
+            "description": "When they agreed to sign electronically."
+          },
+          "email": {
+            "type": "string",
+            "description": "Where their links are sent."
+          },
+          "id": {
+            "$ref": "#/components/schemas/ContractRecipientId",
+            "description": "The recipient within this packet."
+          },
+          "initials": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ContractAdoptedSignature",
+                "description": "The initials they adopted."
+              }
+            ]
+          },
+          "ipAddress": {
+            "type": ["string", "null"],
+            "description": "The network address they last acted from."
+          },
+          "isSender": {
+            "type": "boolean",
+            "description": "The sender signing their own packet, such as a countersigner."
+          },
+          "name": {
+            "type": "string",
+            "description": "Their name."
+          },
+          "role": {
+            "$ref": "#/components/schemas/ContractRecipientRole",
+            "description": "What they do with the packet."
+          },
+          "signature": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ContractAdoptedSignature",
+                "description": "The signature they adopted."
+              }
+            ]
+          },
+          "signedAt": {
+            "type": ["string", "null"],
+            "format": "date-time",
+            "description": "When they signed."
+          },
+          "userAgent": {
+            "type": ["string", "null"],
+            "description": "The browser they last acted from."
+          },
+          "viewedAt": {
+            "type": ["string", "null"],
+            "format": "date-time",
+            "description": "When they first opened the packet."
+          }
+        }
+      },
+      "ContractRecipientAccess": {
+        "type": "object",
+        "description": "An active grant of signing access. A recipient without one cannot open the packet.",
+        "required": ["tokenId", "issuedAt"],
+        "properties": {
+          "issuedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When it was granted."
+          },
+          "tokenId": {
+            "$ref": "#/components/schemas/ContractAccessId",
+            "description": "The grant's public id."
+          }
+        }
+      },
+      "ContractRecipientId": {
+        "type": "string",
+        "format": "uuid",
+        "description": "A recipient within one packet."
+      },
+      "ContractRecipientRole": {
+        "type": "string",
+        "description": "What a recipient does with the packet.",
+        "enum": ["signer", "copy"]
+      },
+      "ContractSessionMode": {
+        "type": "string",
+        "description": "What a link opens.",
+        "enum": ["sign", "view"]
+      },
+      "ContractSignatureStyle": {
+        "type": "string",
+        "description": "A handwriting face a typed signature is drawn in.",
+        "enum": ["script-1", "script-2", "script-3"]
+      },
+      "ContractSigningInput": {
+        "type": "object",
+        "description": "What a signer submits to sign.",
+        "required": ["signature", "initials", "values"],
+        "properties": {
+          "initials": {
+            "$ref": "#/components/schemas/ContractAdoptedSignature",
+            "description": "The initials they adopt."
+          },
+          "signature": {
+            "$ref": "#/components/schemas/ContractAdoptedSignature",
+            "description": "The signature they adopt."
+          },
+          "values": {
+            "type": "object",
+            "description": "What they entered, keyed by field.",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/ContractFieldValue"
+            },
+            "propertyNames": {
+              "type": "string",
+              "format": "uuid",
+              "description": "A field placed on a packet's document."
+            }
+          }
+        }
+      },
+      "ContractSigningOrder": {
+        "type": "string",
+        "description": "Parallel invites every signer at once; sequential invites them in list order.",
+        "enum": ["parallel", "sequential"]
+      },
+      "ContractSigningSession": {
+        "type": "object",
+        "description": "A packet as the holder of a link sees it.",
+        "required": ["mode", "recipientId", "packet"],
+        "properties": {
+          "mode": {
+            "$ref": "#/components/schemas/ContractSessionMode",
+            "description": "What the link opens."
+          },
+          "packet": {
+            "$ref": "#/components/schemas/ContractPacket",
+            "description": "The packet, with what this reader may not see left out."
+          },
+          "recipientId": {
+            "$ref": "#/components/schemas/ContractRecipientId",
+            "description": "Who the link belongs to."
+          }
+        }
+      },
+      "ContractStatusOverride": {
+        "type": "object",
+        "description": "A status the sender set by hand, recorded with an audit tag.",
+        "required": ["status", "tag", "by", "at"],
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When."
+          },
+          "by": {
+            "type": "string",
+            "description": "Display name of who set it."
+          },
+          "status": {
+            "$ref": "#/components/schemas/ContractOverrideStatus",
+            "description": "The status that was set."
+          },
+          "tag": {
+            "$ref": "#/components/schemas/ContractOverrideTag",
+            "description": "Why."
+          }
+        }
+      },
+      "ContractWorkspace": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/ContractPacketPage",
+            "description": "The first page of their packets."
+          },
+          {
+            "type": "object",
+            "required": ["databases", "asOf"],
+            "properties": {
+              "asOf": {
+                "type": "string",
+                "format": "date-time",
+                "description": "Pass this as `since` to read what changes from now on."
+              },
+              "databases": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ContractDatabase"
+                },
+                "description": "The sender's databases, oldest first."
+              }
+            }
+          }
+        ],
+        "description": "What the Contracts workspace opens with."
+      },
+      "ContractsAuditCheck": {
+        "type": "object",
+        "description": "Whether a packet's audit log is intact.",
+        "required": ["intact"],
+        "properties": {
+          "intact": {
+            "type": "boolean",
+            "description": "Whether every entry follows from the one before it."
+          }
+        }
+      },
+      "ContractsErrorCode": {
+        "type": "string",
+        "description": "Why a request was refused, for a client to branch on.",
+        "enum": [
+          "not_draft",
+          "not_in_flight",
+          "cannot_send",
+          "cannot_merge",
+          "no_database",
+          "not_your_turn",
+          "disclosure_required",
+          "signature_field_lost",
+          "signature_missing",
+          "signature_too_large",
+          "fields_misplaced",
+          "fields_incomplete",
+          "unknown_recipient",
+          "invalid",
+          "not_found",
+          "link_unavailable",
+          "not_pdf",
+          "too_large",
+          "rate_limited",
+          "internal"
+        ]
+      },
+      "ContractsErrorResponse": {
+        "type": "object",
+        "description": "The body of every refusal.",
+        "required": ["code", "message"],
+        "properties": {
+          "code": {
+            "$ref": "#/components/schemas/ContractsErrorCode",
+            "description": "Why, for a client to branch on."
+          },
+          "fieldIds": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ContractFieldId"
+            },
+            "description": "The fields still to complete, when that is why."
+          },
+          "message": {
+            "type": "string",
+            "description": "Why, in words."
+          }
+        }
+      },
+      "ContractsFieldsBody": {
+        "type": "object",
+        "description": "A draft's fields.",
+        "required": ["fields"],
+        "properties": {
+          "fields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ContractPacketField"
+            },
+            "description": "Every field the draft has from now on."
+          }
+        }
+      },
+      "ContractsMergeBody": {
+        "type": "object",
+        "description": "The packet to fold into another.",
+        "required": ["sourceId"],
+        "properties": {
+          "sourceId": {
+            "$ref": "#/components/schemas/ContractPacketId",
+            "description": "The packet that is folded in and removed."
+          }
+        }
+      },
+      "ContractsNewDatabase": {
+        "type": "object",
+        "description": "A new database.",
+        "required": ["name"],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Its name."
+          }
+        }
+      },
+      "ContractsReasonBody": {
+        "type": "object",
+        "description": "Why a packet is withdrawn or declined.",
+        "required": ["reason"],
+        "properties": {
+          "reason": {
+            "type": "string",
+            "description": "The reason, in the writer's words."
+          }
+        }
+      },
+      "ContractsReplaceBody": {
+        "type": "object",
+        "description": "The document that takes another's place.",
+        "required": ["replacementId"],
+        "properties": {
+          "replacementId": {
+            "$ref": "#/components/schemas/ContractDocumentId",
+            "description": "A stored document no packet holds yet."
+          }
+        }
+      },
+      "ContractsSigningLink": {
+        "type": "object",
+        "description": "A signing link's secret.",
+        "required": ["token"],
+        "properties": {
+          "token": {
+            "type": "string",
+            "description": "What the link ends in. Anyone holding it can sign as the recipient."
           }
         }
       },
@@ -75103,6 +77524,10 @@
     {
       "name": "forms",
       "description": "Macro Forms: questionnaires over a database table"
+    },
+    {
+      "name": "contracts",
+      "description": "Signing packets and their signing links"
     }
   ]
 }

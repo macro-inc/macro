@@ -381,6 +381,14 @@ export const storageExcluded = [
   // The company Team tab's paging; SDK callers read a company's whole contact
   // list with listCompanyContacts.
   'listCompanyContactsPage',
+  // The public signing page's routes: a recipient's link secret, not SDK
+  // credentials, authenticates them, and a person signs there.
+  'acceptContractSigningDisclosure',
+  'declineContractPacket',
+  'getContractSigningDocument',
+  'getContractSigningSession',
+  'recordContractSigningView',
+  'signContractPacket',
   // Slack archive imports are browser-admin workflows, not SDK surface in v1.
   'cancelSlackImport',
   'completeSlackImportUploads',

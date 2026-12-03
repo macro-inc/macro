@@ -215,6 +215,36 @@ describe('PostHog flag environment', () => {
   });
 });
 
+describe('a Contracts signing link', () => {
+  it('is never kept or read by PostHog', async () => {
+    window.history.replaceState({}, '', `/app/sign#${'a'.repeat(64)}`);
+    vi.stubEnv('VITE_POSTHOG_API_KEY', 'test-key');
+    await import('./analytics');
+
+    // The address a visitor arrives at is otherwise stored, fragment and
+    // all, and sent with every flags request.
+    expect(mocks.init.mock.calls[0][1]).toMatchObject({
+      persistence: 'memory',
+      disable_capture_url_hashes: true,
+      save_referrer: false,
+      save_campaign_params: false,
+    });
+    const beforeSend = mocks.init.mock.calls[0][1].before_send;
+    expect(beforeSend({ event: '$pageview', properties: {} })).toBeNull();
+  });
+
+  it('leaves every other page as it was', async () => {
+    window.history.replaceState({}, '', '/app/contracts');
+    vi.stubEnv('VITE_POSTHOG_API_KEY', 'test-key');
+    await import('./analytics');
+
+    expect(mocks.init.mock.calls[0][1]).not.toHaveProperty('persistence');
+    expect(mocks.init.mock.calls[0][1]).not.toHaveProperty(
+      'disable_capture_url_hashes'
+    );
+  });
+});
+
 describe('PostHog exception frames', () => {
   it('overwrites persisted document identity on automatic events, including after reset', async () => {
     vi.stubEnv('VITE_POSTHOG_API_KEY', 'test-key');

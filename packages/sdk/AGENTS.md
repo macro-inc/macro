@@ -156,6 +156,23 @@ enforced by the ordinary backend APIs.
 - `src/entities/saved-views/`: `macro.savedViews` over the revision-guarded
   `/saved_views/definitions` routes; `edit` and `remove` send the revision the
   handle last saw. Successful writes clear cached detail so chained writes reload the current revision even when appearance and definition responses arrive out of order. `appearance()` reads shared icon/color overrides; `setAppearance()` updates them without advancing the filter revision, and creation accepts optional initial appearance.
+- `src/entities/contracts/`: `macro.contracts`, signing packets over DSS
+  `/contracts` (`crates/contracts`): `Packet` with `PacketRecipient`,
+  `ContractDocument` and `ContractDatabase` handles. `Packet.status()` runs
+  `status.ts`, a port of the backend's `status::packet_status` (the server
+  stores no status); keep the two in step. `send`, `remind`, `void`, `merge`
+  and `replaceDocument` email people outside the workspace and take the
+  user's quoted `userConfirmation`; the routes carry no such field, so the
+  SDK alone refuses a blank one. Listed packets leave signature images out
+  (`marksElided`); `recipients()` and `fields()` reload such a handle once.
+  `importDocument` sends raw PDF bytes with `bodySerializer: null`, and
+  `ContractDocument.bytes()` reads a Blob, because the spec types both bodies
+  as byte arrays; the document's name goes percent-encoded in the
+  `x-macro-document-name` header. `signingLink` puts the secret in the URL
+  fragment (`/app/sign#<token>`), never the path or query. Field and
+  draft-recipient ids are minted here (UUIDv7) and never exposed; the server
+  decides a recipient's `isSender`. The `/contracts/signing/*` routes, which
+  a recipient's link secret authenticates, stay in coverage exclusions.
 - `src/entities/external-chat/`: added provider chats (`macro.externalChats`, entity type
   `external_chat`) and their message/send/upload/participant handles.
 - `src/entities/connected-apps/`: `macro.connectedApps.list(execution)` returns the

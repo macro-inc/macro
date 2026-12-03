@@ -75,6 +75,12 @@ pub(crate) async fn setup_and_serve(state: ApiContext) -> anyhow::Result<()> {
                 .layer(
                     macro_cors::cors_layer_with_headers(vec![
                         axum::http::HeaderName::from_static("x-macro-passwords"),
+                        axum::http::HeaderName::from_static(
+                            contracts::inbound::router::SIGNING_LINK_HEADER,
+                        ),
+                        axum::http::HeaderName::from_static(
+                            contracts::inbound::router::DOCUMENT_NAME_HEADER,
+                        ),
                         axum::http::HeaderName::from_static(middleware::crm_access::REQUEST_HEADER),
                         axum::http::HeaderName::from_static(
                             complete_graph::MAIL_CACHE_PROFILE_HEADER,
@@ -199,6 +205,15 @@ fn api_router(state: ApiContext) -> Router {
         .nest(
             "/cal",
             cal::inbound::cal_webhook_router::cal_webhook_router(state.cal_webhook_state.clone()),
+        )
+        // A signer has no Macro account: the signing link's secret is the
+        // credential, and every request is counted against its address.
+        .nest(
+            "/contracts/signing",
+            contracts::inbound::router::signing_router(
+                state.contracts_state.service.clone(),
+                state.call_public_rate_limiter.clone(),
+            ),
         );
 
     // Internal call router — agent-authenticated via x-macro-internal-call header.
@@ -533,6 +548,10 @@ fn api_router(state: ApiContext) -> Router {
         .nest("/saved_views", saved_views::router())
         .nest("/task_templates", task_templates::router())
         .nest("/project_templates", project_templates::router())
+        .nest(
+            "/contracts",
+            contracts::inbound::router::router(state.contracts_state.clone()),
+        )
         .nest(
             "/passwords",
             passwords::inbound::router::router(state.passwords_state.clone()).merge(

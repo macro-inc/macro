@@ -26,6 +26,7 @@ verified live against a local stack (`just run_local`, which needs no terminal: 
 | [agent-screen.md](agent-screen.md) | An agent teammate's computer screen: route, entry points, watching, take over and hand back |
 | [crm.md](crm.md) | Customers (CRM) |
 | [passwords.md](passwords.md) | Team vault, inline editing, sharing and recent sign-in |
+| [contracts.md](contracts.md) | Contracts: packet databases, new packet flow, field placement, signing page, certificate |
 | [pull-requests.md](pull-requests.md) | Pull request review |
 | [activity.md](activity.md) | Activity |
 | [notifications.md](notifications.md) | Notifications |

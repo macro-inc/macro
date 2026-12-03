@@ -749,6 +749,54 @@ fails with a 409 conflict instead of being overwritten, and `view.refresh()`
 picks up the current revision. Order is personal; `reorder` sets yours for one
 kind.
 
+### Contracts
+
+`macro.contracts` prepares signing packets and tracks them to completion. A
+packet holds PDFs, the people they go to, and the fields placed on pages for
+them; it is a draft until sent.
+
+```ts
+const stored = await macro.contracts.importDocument({
+  name: 'Mutual NDA',
+  bytes: pdfBytes, // Uint8Array
+  pageCount: 3,
+});
+const [database] = await macro.contracts.databases();
+const packet = await macro.contracts.create({
+  title: 'Mutual NDA',
+  documents: [stored],
+  recipients: [{ name: 'Grace Hopper', email: 'grace@example.com' }],
+  databases: [database],
+});
+const [signer] = await packet.recipients();
+await packet.saveFields([
+  {
+    recipient: signer,
+    document: stored,
+    page: 2,
+    kind: 'signature',
+    box: { xPct: 0.1, yPct: 0.8, widthPct: 0.3, heightPct: 0.05 },
+  },
+]);
+await packet.send({ userConfirmation: 'Yes, send the NDA to Grace.' });
+
+for await (const each of macro.contracts.list()) {
+  console.log(await each.title(), await each.status());
+}
+```
+
+`status()` is derived from the packet (`draft`, `sent`, `partially_signed`,
+`signed`, `declined`, `voided`, `expired`); the server stores none. `send`,
+`remind`, `void`, `merge` and `replaceDocument` email people outside the
+workspace, so each takes the user's own approving reply in `userConfirmation`
+and refuses a blank one. `signingLink(recipient)` returns the public signing
+page URL for a signer whose turn it is; anyone holding it can sign as them.
+`download()` returns each PDF as imported: there is no combined or signed PDF.
+`macro.contracts.changes(since)` returns the packets that changed after a time,
+with the `asOf` mark to pass next.
+The routes act as the authenticated user (bot credentials are refused) and
+need Contracts enabled for that user.
+
 ### CRM email contribution
 
 `macro.crm.emailPrivacy` manages only the authenticated member's contribution,

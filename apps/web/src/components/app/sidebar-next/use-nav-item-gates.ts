@@ -4,6 +4,7 @@ import { useSuggestionsFlag } from '@app/features/suggestions/use-suggestions-fl
 import { useFeatureFlag } from '@app/lib/analytics/posthog';
 import {
   ENABLE_CALLS,
+  enableContracts,
   enablePasswords,
   enableTasksReviews,
   enableWhatsappLinked,
@@ -27,6 +28,7 @@ export function useNavItemGates(): Accessor<NavItemGates> {
   const passwords = useFeatureFlag(enablePasswords);
   const team = useCurrentTeamQuery(() => passwords().enabled);
   const external = useFeatureFlag(enableWhatsappLinked);
+  const contracts = useFeatureFlag(enableContracts);
   const { prefs } = useSidebarPrefs();
 
   return createMemo(() => ({
@@ -40,6 +42,7 @@ export function useNavItemGates(): Accessor<NavItemGates> {
     showPasswords:
       passwords().enabled && team.isSuccess && Boolean(team.data?.team),
     showExternal: external().enabled,
+    showContracts: contracts().enabled,
     prefs: prefs(),
   }));
 }

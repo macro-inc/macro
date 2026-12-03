@@ -69,6 +69,7 @@ impl SesClient {
         self.deliver(
             &invite_email,
             email,
+            None,
             invite_user::INVITE_USER_SUBJECT,
             &html,
         )
@@ -84,7 +85,23 @@ impl SesClient {
         subject: &str,
         content: &str,
     ) -> anyhow::Result<()> {
-        self.deliver(from_email, to_email, subject, content).await
+        self.deliver(from_email, to_email, None, subject, content)
+            .await
+    }
+
+    /// Sends an email whose replies go to `reply_to`. `from_email` may carry
+    /// a display name (`Name <address>`).
+    #[tracing::instrument(skip_all)]
+    pub async fn send_email_with_reply_to(
+        &self,
+        from_email: &str,
+        to_email: &str,
+        reply_to: &str,
+        subject: &str,
+        content: &str,
+    ) -> anyhow::Result<()> {
+        self.deliver(from_email, to_email, Some(reply_to), subject, content)
+            .await
     }
 }
 
@@ -94,16 +111,18 @@ impl SesClient {
         &self,
         from_email: &str,
         to_email: &str,
+        reply_to: Option<&str>,
         subject: &str,
         content: &str,
     ) -> anyhow::Result<()> {
         match &self.transport {
             Transport::Ses(client) => {
-                send_email::send_email(client, from_email, to_email, subject, content).await
+                send_email::send_email(client, from_email, to_email, reply_to, subject, content)
+                    .await
             }
             Transport::Smtp { host, port } => {
                 send_email_smtp::send_email_smtp(
-                    host, *port, from_email, to_email, subject, content,
+                    host, *port, from_email, to_email, reply_to, subject, content,
                 )
                 .await
             }

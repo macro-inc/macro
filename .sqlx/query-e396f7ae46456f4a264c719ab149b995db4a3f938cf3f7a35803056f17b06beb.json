@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        UPDATE contract_documents\n        SET packet_id = $1\n        WHERE id = ANY($2)\n          AND user_id = $3\n          AND (packet_id IS NULL OR packet_id = $1 OR packet_id = ANY($4))\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray",
+        "Text",
+        "UuidArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "e396f7ae46456f4a264c719ab149b995db4a3f938cf3f7a35803056f17b06beb"
+}

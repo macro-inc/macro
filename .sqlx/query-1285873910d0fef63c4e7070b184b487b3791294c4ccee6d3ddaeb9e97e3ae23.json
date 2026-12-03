@@ -1,0 +1,19 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        INSERT INTO contract_signing_tokens\n            (token_hash, packet_id, recipient_id, purpose, access_id, expires_at)\n        SELECT token.hash, $1, token.recipient_id, token.purpose, token.access_id, token.expires_at\n        FROM unnest($2::bytea[], $3::uuid[], $4::text[], $5::uuid[], $6::timestamptz[])\n            AS token(hash, recipient_id, purpose, access_id, expires_at)\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "ByteaArray",
+        "UuidArray",
+        "TextArray",
+        "UuidArray",
+        "TimestamptzArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "1285873910d0fef63c4e7070b184b487b3791294c4ccee6d3ddaeb9e97e3ae23"
+}

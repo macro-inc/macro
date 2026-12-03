@@ -28,6 +28,10 @@ import {
 } from './split-router/app-route-shell';
 
 // Views load as their own chunks the first time a split opens them.
+const ContractsRouteView = lazyNamed(
+  () => import('@app/features/contracts/route-views'),
+  'ContractsRouteView'
+);
 const AgentScreenView = lazyNamed(
   () => import('@app/features/agent-screen/route-views'),
   'AgentScreenView'
@@ -324,6 +328,11 @@ registerComponent('activity', () => <ActivityRouteView />);
 registerComponent(
   'passwords',
   () => <PasswordsRouteView />,
+  () => composableLayout()
+);
+registerComponent(
+  'contracts',
+  () => <ContractsRouteView />,
   () => composableLayout()
 );
 registerComponent(

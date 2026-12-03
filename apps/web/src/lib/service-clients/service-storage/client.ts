@@ -200,6 +200,7 @@ export {
   stringToItemType,
 } from './itemType';
 
+import { contractSigningClient, contractsClient } from './contracts';
 import { databasesClient } from './databases';
 import { formsClient } from './forms';
 import type {
@@ -596,6 +597,10 @@ export const storageServiceClient = {
   databases: databasesClient,
   /** Macro Forms — see `./forms.ts`. */
   forms: formsClient,
+  /** Contracts, as the sender — see `./contracts.ts`. */
+  contracts: contractsClient,
+  /** Contracts, as the holder of a signing link — see `./contracts.ts`. */
+  contractSigning: contractSigningClient,
 
   async createSlackImport(args: {
     body: SlackCreateRequest;

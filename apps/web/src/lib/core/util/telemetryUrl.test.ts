@@ -98,6 +98,30 @@ describe('meeting URL telemetry', () => {
     });
   });
 
+  it('redacts Contracts signing links and leaves sign-up routes alone', () => {
+    const token = 'a'.repeat(64);
+
+    expect(redactPrivatePageTokens(`/app/sign/${token}`)).toBe(
+      '/app/sign/:signingToken'
+    );
+    expect(redactPrivatePageTokens(`/app/sign#${token}`)).toBe(
+      '/app/sign#:signingToken'
+    );
+    // A trailing slash, and the desktop app's hash router, still redact.
+    expect(redactPrivatePageTokens(`/app/sign/#${token}`)).toBe(
+      '/app/sign/#:signingToken'
+    );
+    expect(redactPrivatePageTokens(`/#/sign#${token}`)).toBe(
+      '/#/sign#:signingToken'
+    );
+    expect(
+      redactLinkTokens(`https://macro.com/app/sign/${token}?from=mail`)
+    ).toBe('https://macro.com/app/sign/:signingToken?from=mail');
+    expect(redactPrivatePageTokens('/app/signup/agent')).toBe(
+      '/app/signup/agent'
+    );
+  });
+
   it('keeps unrelated endpoint paths intact', () => {
     expect(telemetryUrl('/call/record/id/link')).toBe('/call/record/id/link');
     expect(telemetryUrl('/calendar/meetings')).toBe('/calendar/meetings');

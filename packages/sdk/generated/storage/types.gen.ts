@@ -4976,6 +4976,756 @@ export type ContactEmailRequest = {
 };
 
 /**
+ * One grant of signing access to a recipient. It is public: the certificate
+ * names it. The secrets that open the packet are stored apart, hashed.
+ */
+export type ContractAccessId = string;
+
+/**
+ * How a recipient chose to render their signature or initials.
+ */
+export type ContractAdoptedSignature = {
+    kind: 'typed';
+    /**
+     * The face it is drawn in.
+     */
+    style: ContractSignatureStyle;
+    /**
+     * The text the signer typed.
+     */
+    text: string;
+} | {
+    /**
+     * The drawing as an image data URL.
+     */
+    dataUrl: string;
+    kind: 'drawn';
+} | {
+    /**
+     * The image as a data URL.
+     */
+    dataUrl: string;
+    kind: 'image';
+};
+
+/**
+ * A format a document was converted from before placement.
+ */
+export type ContractConvertedFrom = 'docx';
+
+/**
+ * A Contracts database: a named collection of packet records.
+ */
+export type ContractDatabase = {
+    /**
+     * Its accent.
+     */
+    color: ContractDatabaseColor;
+    /**
+     * The database.
+     */
+    id: ContractDatabaseId;
+    /**
+     * Its name.
+     */
+    name: string;
+};
+
+/**
+ * Accent a Contracts database shows beside its name.
+ */
+export type ContractDatabaseColor = 'green' | 'violet' | 'amber' | 'cyan' | 'blue' | 'pink';
+
+/**
+ * A Contracts database: a named collection of packets.
+ */
+export type ContractDatabaseId = string;
+
+/**
+ * A PDF stored for a packet.
+ */
+export type ContractDocumentId = string;
+
+/**
+ * Where the sender got a document.
+ */
+export type ContractDocumentSource = 'drive' | 'upload';
+
+/**
+ * Someone to send a new packet to.
+ */
+export type ContractDraftRecipient = {
+    /**
+     * Where their links are sent.
+     */
+    email: string;
+    /**
+     * The id fields will refer to them by.
+     */
+    id: ContractRecipientId;
+    /**
+     * Ignored. The server marks the recipient whose address is the sender's
+     * own; a caller cannot choose who that is.
+     */
+    isSender?: boolean;
+    /**
+     * Their name.
+     */
+    name: string;
+    /**
+     * What they do with the packet.
+     */
+    role: ContractRecipientRole;
+};
+
+/**
+ * One entry of a packet's audit log.
+ */
+export type ContractEventId = string;
+
+/**
+ * What happened, for routines and for the audit log.
+ */
+export type ContractEventType = 'contract.created' | 'contract.sent' | 'contract.viewed' | 'contract.signed_by_recipient' | 'contract.completed' | 'contract.declined' | 'contract.voided' | 'contract.expired' | 'audit.disclosure_accepted' | 'audit.reminder_sent' | 'audit.documents_replaced' | 'audit.packets_merged' | 'audit.status_overridden' | 'audit.link_issued' | 'audit.mail_undelivered';
+
+/**
+ * A field's box as fractions of its page.
+ */
+export type ContractFieldBox = {
+    /**
+     * Height, from 0 to 1.
+     */
+    heightPct: number;
+    /**
+     * Width, from 0 to 1.
+     */
+    widthPct: number;
+    /**
+     * Left edge, from 0 to 1.
+     */
+    xPct: number;
+    /**
+     * Top edge, from 0 to 1.
+     */
+    yPct: number;
+};
+
+/**
+ * A field placed on a packet's document.
+ */
+export type ContractFieldId = string;
+
+/**
+ * What a placed field collects.
+ */
+export type ContractFieldKind = 'signature' | 'initials' | 'date_signed' | 'full_name' | 'email' | 'text' | 'checkbox';
+
+/**
+ * What a signer entered in a field: text, or a checkbox's state. The wire
+ * shape is the bare value, as the web app's packet model has it.
+ */
+export type ContractFieldValue = boolean | string;
+
+/**
+ * A packet as a list shows it. Signature images are left out of lists so a
+ * page of packets stays small; one packet read by its id has them.
+ */
+export type ContractListedPacket = ContractPacket & {
+    /**
+     * Whether drawn and uploaded signatures were left out.
+     */
+    marksElided: boolean;
+};
+
+/**
+ * A packet that was merged into another, with the log it had, kept whole.
+ */
+export type ContractMergedPacket = {
+    /**
+     * Its audit log.
+     */
+    events: Array<ContractPacketEvent>;
+    /**
+     * The packet that was merged in.
+     */
+    id: ContractPacketId;
+    /**
+     * When it was merged.
+     */
+    mergedAt: string;
+    /**
+     * Who its events refer to.
+     */
+    recipients: Array<ContractMergedRecipient>;
+    /**
+     * Its title.
+     */
+    title: string;
+};
+
+/**
+ * A recipient of a packet that was merged away, kept so its log still reads.
+ */
+export type ContractMergedRecipient = {
+    /**
+     * The recipient within the merged packet.
+     */
+    id: ContractRecipientId;
+    /**
+     * Their name.
+     */
+    name: string;
+};
+
+/**
+ * What a sender supplies to start a packet.
+ */
+export type ContractNewPacket = {
+    /**
+     * The company it concerns.
+     */
+    company?: string | null;
+    /**
+     * The Contracts databases it lives in.
+     */
+    databaseIds: Array<ContractDatabaseId>;
+    /**
+     * The stored PDFs to sign, in order.
+     */
+    documents: Array<ContractDocumentId>;
+    /**
+     * Days it stays open for signing once sent. Thirty when left out.
+     */
+    expirationDays?: number | null;
+    /**
+     * Who it goes to.
+     */
+    recipients: Array<ContractDraftRecipient>;
+    /**
+     * Days between reminders. No reminders when left out.
+     */
+    reminderDays?: number | null;
+    /**
+     * Whether signers are invited together or one after another.
+     */
+    signingOrder: ContractSigningOrder;
+    /**
+     * The packet's title.
+     */
+    title: string;
+};
+
+/**
+ * The status a sender may set by hand.
+ */
+export type ContractOverrideStatus = 'signed';
+
+/**
+ * Why a status was set by hand.
+ */
+export type ContractOverrideTag = 'offline';
+
+/**
+ * A signing packet: documents, the people they go to, and what has happened.
+ */
+export type ContractPacket = {
+    /**
+     * The company it concerns.
+     */
+    company?: string | null;
+    /**
+     * When the last signer signed, or it was marked signed.
+     */
+    completedAt?: string | null;
+    /**
+     * When it was created.
+     */
+    createdAt: string;
+    /**
+     * The Contracts databases it lives in; never empty.
+     */
+    databaseIds: Array<ContractDatabaseId>;
+    /**
+     * The PDFs to sign.
+     */
+    documents: Array<ContractPacketDocument>;
+    /**
+     * Its audit log, oldest first.
+     */
+    events: Array<ContractPacketEvent>;
+    /**
+     * Days it stays open for signing once sent.
+     */
+    expirationDays: number;
+    /**
+     * When its expiry was recorded.
+     */
+    expiredAt?: string | null;
+    /**
+     * When its signing window closes.
+     */
+    expiresAt?: string | null;
+    /**
+     * The fields placed on its documents.
+     */
+    fields: Array<ContractPacketField>;
+    /**
+     * The packet.
+     */
+    id: ContractPacketId;
+    /**
+     * When pending signers were last reminded.
+     */
+    lastReminderAt?: string | null;
+    /**
+     * Packets merged into this one, oldest first.
+     */
+    merged?: Array<ContractMergedPacket>;
+    /**
+     * Who sent it.
+     */
+    owner: ContractPacketOwner;
+    /**
+     * Who it goes to. Signers sign in this order when the order is sequential.
+     */
+    recipients: Array<ContractRecipient>;
+    /**
+     * Days between reminders to pending signers, or none.
+     */
+    reminderDays?: number | null;
+    /**
+     * When it was sent.
+     */
+    sentAt?: string | null;
+    /**
+     * Whether signers are invited together or one after another.
+     */
+    signingOrder: ContractSigningOrder;
+    statusOverride?: null | ContractStatusOverride;
+    /**
+     * Its title, as recipients see it.
+     */
+    title: string;
+    /**
+     * Why the sender voided it.
+     */
+    voidReason?: string | null;
+    /**
+     * When the sender voided it.
+     */
+    voidedAt?: string | null;
+};
+
+/**
+ * The sender's packets that changed since they last looked.
+ */
+export type ContractPacketChanges = {
+    /**
+     * Pass this as `since` next time.
+     */
+    asOf: string;
+    /**
+     * The changed packets, oldest change first.
+     */
+    packets: Array<ContractListedPacket>;
+};
+
+/**
+ * A PDF in a packet.
+ */
+export type ContractPacketDocument = {
+    convertedFrom?: null | ContractConvertedFrom;
+    /**
+     * The stored document.
+     */
+    id: ContractDocumentId;
+    /**
+     * Its name, as recipients see it.
+     */
+    name: string;
+    /**
+     * How many pages it has.
+     */
+    pageCount: number;
+    /**
+     * SHA-256 of the PDF bytes placed and signed, in hex.
+     */
+    sha256: string;
+    /**
+     * Where the sender got it.
+     */
+    source: ContractDocumentSource;
+};
+
+/**
+ * One entry of a packet's audit log.
+ */
+export type ContractPacketEvent = {
+    /**
+     * Display name of the person or system that caused it.
+     */
+    actor: string;
+    /**
+     * When it happened.
+     */
+    at: string;
+    /**
+     * Chained digest of this event and the one before it. Set when sealed.
+     */
+    hash?: string | null;
+    /**
+     * The entry.
+     */
+    id: ContractEventId;
+    /**
+     * A detail, such as a reason or the id of the access granted.
+     */
+    note?: string | null;
+    recipientId?: null | ContractRecipientId;
+    /**
+     * Digest of the documents and field values after this event.
+     */
+    stateHash?: string | null;
+    /**
+     * What happened.
+     */
+    type: ContractEventType;
+};
+
+/**
+ * A field placed on a page for one recipient.
+ */
+export type ContractPacketField = {
+    /**
+     * Where it sits on the page.
+     */
+    box: ContractFieldBox;
+    /**
+     * The document it is on.
+     */
+    documentId: ContractDocumentId;
+    /**
+     * The field.
+     */
+    id: ContractFieldId;
+    /**
+     * What it collects.
+     */
+    kind: ContractFieldKind;
+    /**
+     * Zero-based page index within the document.
+     */
+    page: number;
+    /**
+     * Who completes it.
+     */
+    recipientId: ContractRecipientId;
+    /**
+     * Whether signing waits for it.
+     */
+    required: boolean;
+    value?: null | ContractFieldValue;
+};
+
+/**
+ * A signing packet.
+ */
+export type ContractPacketId = string;
+
+/**
+ * Who a packet belongs to.
+ */
+export type ContractPacketOwner = {
+    /**
+     * Their Macro user id.
+     */
+    id: string;
+    /**
+     * Their display name.
+     */
+    name: string;
+};
+
+/**
+ * A page of packets, newest first.
+ */
+export type ContractPacketPage = {
+    next?: null | ContractPacketId;
+    /**
+     * The packets.
+     */
+    packets: Array<ContractListedPacket>;
+};
+
+/**
+ * A PDF's bytes, as the API document describes them.
+ */
+export type ContractPdfBytes = Blob | File;
+
+/**
+ * Someone a packet is sent to.
+ */
+export type ContractRecipient = {
+    access?: null | ContractRecipientAccess;
+    /**
+     * Why they declined, in their words.
+     */
+    declineReason?: string | null;
+    /**
+     * When they declined.
+     */
+    declinedAt?: string | null;
+    /**
+     * When they agreed to sign electronically.
+     */
+    disclosureAcceptedAt?: string | null;
+    /**
+     * Where their links are sent.
+     */
+    email: string;
+    /**
+     * The recipient within this packet.
+     */
+    id: ContractRecipientId;
+    initials?: null | ContractAdoptedSignature;
+    /**
+     * The network address they last acted from.
+     */
+    ipAddress?: string | null;
+    /**
+     * The sender signing their own packet, such as a countersigner.
+     */
+    isSender: boolean;
+    /**
+     * Their name.
+     */
+    name: string;
+    /**
+     * What they do with the packet.
+     */
+    role: ContractRecipientRole;
+    signature?: null | ContractAdoptedSignature;
+    /**
+     * When they signed.
+     */
+    signedAt?: string | null;
+    /**
+     * The browser they last acted from.
+     */
+    userAgent?: string | null;
+    /**
+     * When they first opened the packet.
+     */
+    viewedAt?: string | null;
+};
+
+/**
+ * An active grant of signing access. A recipient without one cannot open the packet.
+ */
+export type ContractRecipientAccess = {
+    /**
+     * When it was granted.
+     */
+    issuedAt: string;
+    /**
+     * The grant's public id.
+     */
+    tokenId: ContractAccessId;
+};
+
+/**
+ * A recipient within one packet.
+ */
+export type ContractRecipientId = string;
+
+/**
+ * What a recipient does with the packet.
+ */
+export type ContractRecipientRole = 'signer' | 'copy';
+
+/**
+ * What a link opens.
+ */
+export type ContractSessionMode = 'sign' | 'view';
+
+/**
+ * A handwriting face a typed signature is drawn in.
+ */
+export type ContractSignatureStyle = 'script-1' | 'script-2' | 'script-3';
+
+/**
+ * What a signer submits to sign.
+ */
+export type ContractSigningInput = {
+    /**
+     * The initials they adopt.
+     */
+    initials: ContractAdoptedSignature;
+    /**
+     * The signature they adopt.
+     */
+    signature: ContractAdoptedSignature;
+    /**
+     * What they entered, keyed by field.
+     */
+    values: {
+        [key: string]: ContractFieldValue;
+    };
+};
+
+/**
+ * Parallel invites every signer at once; sequential invites them in list order.
+ */
+export type ContractSigningOrder = 'parallel' | 'sequential';
+
+/**
+ * A packet as the holder of a link sees it.
+ */
+export type ContractSigningSession = {
+    /**
+     * What the link opens.
+     */
+    mode: ContractSessionMode;
+    /**
+     * The packet, with what this reader may not see left out.
+     */
+    packet: ContractPacket;
+    /**
+     * Who the link belongs to.
+     */
+    recipientId: ContractRecipientId;
+};
+
+/**
+ * A status the sender set by hand, recorded with an audit tag.
+ */
+export type ContractStatusOverride = {
+    /**
+     * When.
+     */
+    at: string;
+    /**
+     * Display name of who set it.
+     */
+    by: string;
+    /**
+     * The status that was set.
+     */
+    status: ContractOverrideStatus;
+    /**
+     * Why.
+     */
+    tag: ContractOverrideTag;
+};
+
+/**
+ * What the Contracts workspace opens with.
+ */
+export type ContractWorkspace = ContractPacketPage & {
+    /**
+     * Pass this as `since` to read what changes from now on.
+     */
+    asOf: string;
+    /**
+     * The sender's databases, oldest first.
+     */
+    databases: Array<ContractDatabase>;
+};
+
+/**
+ * Whether a packet's audit log is intact.
+ */
+export type ContractsAuditCheck = {
+    /**
+     * Whether every entry follows from the one before it.
+     */
+    intact: boolean;
+};
+
+/**
+ * Why a request was refused, for a client to branch on.
+ */
+export type ContractsErrorCode = 'not_draft' | 'not_in_flight' | 'cannot_send' | 'cannot_merge' | 'no_database' | 'not_your_turn' | 'disclosure_required' | 'signature_field_lost' | 'signature_missing' | 'signature_too_large' | 'fields_misplaced' | 'fields_incomplete' | 'unknown_recipient' | 'invalid' | 'not_found' | 'link_unavailable' | 'not_pdf' | 'too_large' | 'rate_limited' | 'internal';
+
+/**
+ * The body of every refusal.
+ */
+export type ContractsErrorResponse = {
+    /**
+     * Why, for a client to branch on.
+     */
+    code: ContractsErrorCode;
+    /**
+     * The fields still to complete, when that is why.
+     */
+    fieldIds?: Array<ContractFieldId>;
+    /**
+     * Why, in words.
+     */
+    message: string;
+};
+
+/**
+ * A draft's fields.
+ */
+export type ContractsFieldsBody = {
+    /**
+     * Every field the draft has from now on.
+     */
+    fields: Array<ContractPacketField>;
+};
+
+/**
+ * The packet to fold into another.
+ */
+export type ContractsMergeBody = {
+    /**
+     * The packet that is folded in and removed.
+     */
+    sourceId: ContractPacketId;
+};
+
+/**
+ * A new database.
+ */
+export type ContractsNewDatabase = {
+    /**
+     * Its name.
+     */
+    name: string;
+};
+
+/**
+ * Why a packet is withdrawn or declined.
+ */
+export type ContractsReasonBody = {
+    /**
+     * The reason, in the writer's words.
+     */
+    reason: string;
+};
+
+/**
+ * The document that takes another's place.
+ */
+export type ContractsReplaceBody = {
+    /**
+     * A stored document no packet holds yet.
+     */
+    replacementId: ContractDocumentId;
+};
+
+/**
+ * A signing link's secret.
+ */
+export type ContractsSigningLink = {
+    /**
+     * What the link ends in. Anyone holding it can sign as the recipient.
+     */
+    token: string;
+};
+
+/**
  * Source Slack conversation ID (C, G or D prefix); unique only within a source.
  */
 export type ConversationId = string;
@@ -30244,6 +30994,659 @@ export type GetChannelsResponses = {
 };
 
 export type GetChannelsResponse = GetChannelsResponses[keyof GetChannelsResponses];
+
+export type CreateContractDatabaseData = {
+    body: ContractsNewDatabase;
+    path?: never;
+    query?: never;
+    url: '/contracts/databases';
+};
+
+export type CreateContractDatabaseErrors = {
+    400: ContractsErrorResponse;
+    404: ContractsErrorResponse;
+};
+
+export type CreateContractDatabaseError = CreateContractDatabaseErrors[keyof CreateContractDatabaseErrors];
+
+export type CreateContractDatabaseResponses = {
+    200: ContractDatabase;
+};
+
+export type CreateContractDatabaseResponse = CreateContractDatabaseResponses[keyof CreateContractDatabaseResponses];
+
+export type ImportContractDocumentData = {
+    /**
+     * The PDF, at most 25 MiB
+     */
+    body: ContractPdfBytes;
+    headers: {
+        /**
+         * The document's name without an extension, percent-encoded UTF-8
+         */
+        'x-macro-document-name': string;
+    };
+    path?: never;
+    query: {
+        /**
+         * How many pages it has.
+         */
+        pageCount: number;
+        /**
+         * Where the sender got it; an upload when left out.
+         */
+        source?: null | ContractDocumentSource;
+        /**
+         * The format it was converted from, if any.
+         */
+        convertedFrom?: null | ContractConvertedFrom;
+    };
+    url: '/contracts/documents';
+};
+
+export type ImportContractDocumentErrors = {
+    400: ContractsErrorResponse;
+    404: ContractsErrorResponse;
+    413: ContractsErrorResponse;
+    415: ContractsErrorResponse;
+};
+
+export type ImportContractDocumentError = ImportContractDocumentErrors[keyof ImportContractDocumentErrors];
+
+export type ImportContractDocumentResponses = {
+    200: ContractPacketDocument;
+};
+
+export type ImportContractDocumentResponse = ImportContractDocumentResponses[keyof ImportContractDocumentResponses];
+
+export type DiscardContractDocumentData = {
+    body?: never;
+    path: {
+        /**
+         * A stored document no packet holds
+         */
+        document: string;
+    };
+    query?: never;
+    url: '/contracts/documents/{document}';
+};
+
+export type DiscardContractDocumentErrors = {
+    404: ContractsErrorResponse;
+};
+
+export type DiscardContractDocumentError = DiscardContractDocumentErrors[keyof DiscardContractDocumentErrors];
+
+export type DiscardContractDocumentResponses = {
+    204: void;
+};
+
+export type DiscardContractDocumentResponse = DiscardContractDocumentResponses[keyof DiscardContractDocumentResponses];
+
+export type GetContractDocumentData = {
+    body?: never;
+    path: {
+        /**
+         * One of the sender's stored documents
+         */
+        document: string;
+    };
+    query?: never;
+    url: '/contracts/documents/{document}';
+};
+
+export type GetContractDocumentErrors = {
+    404: ContractsErrorResponse;
+};
+
+export type GetContractDocumentError = GetContractDocumentErrors[keyof GetContractDocumentErrors];
+
+export type GetContractDocumentResponses = {
+    200: ContractPdfBytes;
+};
+
+export type GetContractDocumentResponse = GetContractDocumentResponses[keyof GetContractDocumentResponses];
+
+export type ListContractPacketsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * The `next` of the page before; left out for the first page.
+         */
+        before?: string | null;
+    };
+    url: '/contracts/packets';
+};
+
+export type ListContractPacketsErrors = {
+    404: ContractsErrorResponse;
+};
+
+export type ListContractPacketsError = ListContractPacketsErrors[keyof ListContractPacketsErrors];
+
+export type ListContractPacketsResponses = {
+    200: ContractPacketPage;
+};
+
+export type ListContractPacketsResponse = ListContractPacketsResponses[keyof ListContractPacketsResponses];
+
+export type CreateContractPacketData = {
+    body: ContractNewPacket;
+    path?: never;
+    query?: never;
+    url: '/contracts/packets';
+};
+
+export type CreateContractPacketErrors = {
+    400: ContractsErrorResponse;
+    404: ContractsErrorResponse;
+};
+
+export type CreateContractPacketError = CreateContractPacketErrors[keyof CreateContractPacketErrors];
+
+export type CreateContractPacketResponses = {
+    200: ContractPacket;
+};
+
+export type CreateContractPacketResponse = CreateContractPacketResponses[keyof CreateContractPacketResponses];
+
+export type ListContractPacketChangesData = {
+    body?: never;
+    path?: never;
+    query: {
+        /**
+         * The `asOf` of the workspace or of the poll before.
+         */
+        since: string;
+    };
+    url: '/contracts/packets/changes';
+};
+
+export type ListContractPacketChangesErrors = {
+    404: ContractsErrorResponse;
+};
+
+export type ListContractPacketChangesError = ListContractPacketChangesErrors[keyof ListContractPacketChangesErrors];
+
+export type ListContractPacketChangesResponses = {
+    200: ContractPacketChanges;
+};
+
+export type ListContractPacketChangesResponse = ListContractPacketChangesResponses[keyof ListContractPacketChangesResponses];
+
+export type DeleteContractDraftData = {
+    body?: never;
+    path: {
+        /**
+         * A packet that was never sent
+         */
+        packet: string;
+    };
+    query?: never;
+    url: '/contracts/packets/{packet}';
+};
+
+export type DeleteContractDraftErrors = {
+    404: ContractsErrorResponse;
+    409: ContractsErrorResponse;
+};
+
+export type DeleteContractDraftError = DeleteContractDraftErrors[keyof DeleteContractDraftErrors];
+
+export type DeleteContractDraftResponses = {
+    204: void;
+};
+
+export type DeleteContractDraftResponse = DeleteContractDraftResponses[keyof DeleteContractDraftResponses];
+
+export type GetContractPacketData = {
+    body?: never;
+    path: {
+        /**
+         * The packet
+         */
+        packet: string;
+    };
+    query?: never;
+    url: '/contracts/packets/{packet}';
+};
+
+export type GetContractPacketErrors = {
+    404: ContractsErrorResponse;
+};
+
+export type GetContractPacketError = GetContractPacketErrors[keyof GetContractPacketErrors];
+
+export type GetContractPacketResponses = {
+    200: ContractListedPacket;
+};
+
+export type GetContractPacketResponse = GetContractPacketResponses[keyof GetContractPacketResponses];
+
+export type CheckContractPacketAuditLogData = {
+    body?: never;
+    path: {
+        /**
+         * The packet
+         */
+        packet: string;
+    };
+    query?: never;
+    url: '/contracts/packets/{packet}/audit-check';
+};
+
+export type CheckContractPacketAuditLogErrors = {
+    404: ContractsErrorResponse;
+};
+
+export type CheckContractPacketAuditLogError = CheckContractPacketAuditLogErrors[keyof CheckContractPacketAuditLogErrors];
+
+export type CheckContractPacketAuditLogResponses = {
+    200: ContractsAuditCheck;
+};
+
+export type CheckContractPacketAuditLogResponse = CheckContractPacketAuditLogResponses[keyof CheckContractPacketAuditLogResponses];
+
+export type ReplaceContractPacketDocumentData = {
+    body: ContractsReplaceBody;
+    path: {
+        /**
+         * A packet out for signature
+         */
+        packet: string;
+        /**
+         * The document to replace
+         */
+        document: string;
+    };
+    query?: never;
+    url: '/contracts/packets/{packet}/documents/{document}/replace';
+};
+
+export type ReplaceContractPacketDocumentErrors = {
+    404: ContractsErrorResponse;
+    409: ContractsErrorResponse;
+    429: ContractsErrorResponse;
+};
+
+export type ReplaceContractPacketDocumentError = ReplaceContractPacketDocumentErrors[keyof ReplaceContractPacketDocumentErrors];
+
+export type ReplaceContractPacketDocumentResponses = {
+    200: ContractPacket;
+};
+
+export type ReplaceContractPacketDocumentResponse = ReplaceContractPacketDocumentResponses[keyof ReplaceContractPacketDocumentResponses];
+
+export type SaveContractPacketFieldsData = {
+    body: ContractsFieldsBody;
+    path: {
+        /**
+         * A draft
+         */
+        packet: string;
+    };
+    query?: never;
+    url: '/contracts/packets/{packet}/fields';
+};
+
+export type SaveContractPacketFieldsErrors = {
+    400: ContractsErrorResponse;
+    404: ContractsErrorResponse;
+    409: ContractsErrorResponse;
+};
+
+export type SaveContractPacketFieldsError = SaveContractPacketFieldsErrors[keyof SaveContractPacketFieldsErrors];
+
+export type SaveContractPacketFieldsResponses = {
+    200: ContractPacket;
+};
+
+export type SaveContractPacketFieldsResponse = SaveContractPacketFieldsResponses[keyof SaveContractPacketFieldsResponses];
+
+export type MergeContractPacketsData = {
+    body: ContractsMergeBody;
+    path: {
+        /**
+         * The packet that is kept
+         */
+        packet: string;
+    };
+    query?: never;
+    url: '/contracts/packets/{packet}/merge';
+};
+
+export type MergeContractPacketsErrors = {
+    404: ContractsErrorResponse;
+    409: ContractsErrorResponse;
+    429: ContractsErrorResponse;
+};
+
+export type MergeContractPacketsError = MergeContractPacketsErrors[keyof MergeContractPacketsErrors];
+
+export type MergeContractPacketsResponses = {
+    200: ContractPacket;
+};
+
+export type MergeContractPacketsResponse = MergeContractPacketsResponses[keyof MergeContractPacketsResponses];
+
+export type CreateContractSigningLinkData = {
+    body?: never;
+    path: {
+        /**
+         * A packet out for signature
+         */
+        packet: string;
+        /**
+         * A signer whose turn it is
+         */
+        recipient: string;
+    };
+    query?: never;
+    url: '/contracts/packets/{packet}/recipients/{recipient}/signing-link';
+};
+
+export type CreateContractSigningLinkErrors = {
+    404: ContractsErrorResponse;
+    409: ContractsErrorResponse;
+};
+
+export type CreateContractSigningLinkError = CreateContractSigningLinkErrors[keyof CreateContractSigningLinkErrors];
+
+export type CreateContractSigningLinkResponses = {
+    200: ContractsSigningLink;
+};
+
+export type CreateContractSigningLinkResponse = CreateContractSigningLinkResponses[keyof CreateContractSigningLinkResponses];
+
+export type RemindContractPacketSignersData = {
+    body?: never;
+    path: {
+        /**
+         * A packet out for signature
+         */
+        packet: string;
+    };
+    query?: never;
+    url: '/contracts/packets/{packet}/remind';
+};
+
+export type RemindContractPacketSignersErrors = {
+    404: ContractsErrorResponse;
+    409: ContractsErrorResponse;
+    429: ContractsErrorResponse;
+};
+
+export type RemindContractPacketSignersError = RemindContractPacketSignersErrors[keyof RemindContractPacketSignersErrors];
+
+export type RemindContractPacketSignersResponses = {
+    200: ContractPacket;
+};
+
+export type RemindContractPacketSignersResponse = RemindContractPacketSignersResponses[keyof RemindContractPacketSignersResponses];
+
+export type SendContractPacketData = {
+    body?: never;
+    path: {
+        /**
+         * A draft
+         */
+        packet: string;
+    };
+    query?: never;
+    url: '/contracts/packets/{packet}/send';
+};
+
+export type SendContractPacketErrors = {
+    404: ContractsErrorResponse;
+    409: ContractsErrorResponse;
+    429: ContractsErrorResponse;
+};
+
+export type SendContractPacketError = SendContractPacketErrors[keyof SendContractPacketErrors];
+
+export type SendContractPacketResponses = {
+    200: ContractPacket;
+};
+
+export type SendContractPacketResponse = SendContractPacketResponses[keyof SendContractPacketResponses];
+
+export type MarkContractPacketSignedOfflineData = {
+    body?: never;
+    path: {
+        /**
+         * A packet that was sent
+         */
+        packet: string;
+    };
+    query?: never;
+    url: '/contracts/packets/{packet}/signed-offline';
+};
+
+export type MarkContractPacketSignedOfflineErrors = {
+    404: ContractsErrorResponse;
+    409: ContractsErrorResponse;
+};
+
+export type MarkContractPacketSignedOfflineError = MarkContractPacketSignedOfflineErrors[keyof MarkContractPacketSignedOfflineErrors];
+
+export type MarkContractPacketSignedOfflineResponses = {
+    200: ContractPacket;
+};
+
+export type MarkContractPacketSignedOfflineResponse = MarkContractPacketSignedOfflineResponses[keyof MarkContractPacketSignedOfflineResponses];
+
+export type VoidContractPacketData = {
+    body: ContractsReasonBody;
+    path: {
+        /**
+         * A packet out for signature
+         */
+        packet: string;
+    };
+    query?: never;
+    url: '/contracts/packets/{packet}/void';
+};
+
+export type VoidContractPacketErrors = {
+    404: ContractsErrorResponse;
+    409: ContractsErrorResponse;
+};
+
+export type VoidContractPacketError = VoidContractPacketErrors[keyof VoidContractPacketErrors];
+
+export type VoidContractPacketResponses = {
+    200: ContractPacket;
+};
+
+export type VoidContractPacketResponse = VoidContractPacketResponses[keyof VoidContractPacketResponses];
+
+export type DeclineContractPacketData = {
+    body: ContractsReasonBody;
+    headers: {
+        /**
+         * The signing link's secret
+         */
+        'x-macro-signing-link': string;
+    };
+    path?: never;
+    query?: never;
+    url: '/contracts/signing/decline';
+};
+
+export type DeclineContractPacketErrors = {
+    400: ContractsErrorResponse;
+    404: ContractsErrorResponse;
+    409: ContractsErrorResponse;
+    429: unknown;
+};
+
+export type DeclineContractPacketError = DeclineContractPacketErrors[keyof DeclineContractPacketErrors];
+
+export type DeclineContractPacketResponses = {
+    204: void;
+};
+
+export type DeclineContractPacketResponse = DeclineContractPacketResponses[keyof DeclineContractPacketResponses];
+
+export type AcceptContractSigningDisclosureData = {
+    body?: never;
+    headers: {
+        /**
+         * The signing link's secret
+         */
+        'x-macro-signing-link': string;
+    };
+    path?: never;
+    query?: never;
+    url: '/contracts/signing/disclosure';
+};
+
+export type AcceptContractSigningDisclosureErrors = {
+    404: ContractsErrorResponse;
+    409: ContractsErrorResponse;
+    429: unknown;
+};
+
+export type AcceptContractSigningDisclosureError = AcceptContractSigningDisclosureErrors[keyof AcceptContractSigningDisclosureErrors];
+
+export type AcceptContractSigningDisclosureResponses = {
+    204: void;
+};
+
+export type AcceptContractSigningDisclosureResponse = AcceptContractSigningDisclosureResponses[keyof AcceptContractSigningDisclosureResponses];
+
+export type GetContractSigningDocumentData = {
+    body?: never;
+    headers: {
+        /**
+         * The signing link's secret
+         */
+        'x-macro-signing-link': string;
+    };
+    path: {
+        /**
+         * One of the packet's documents
+         */
+        document: string;
+    };
+    query?: never;
+    url: '/contracts/signing/documents/{document}';
+};
+
+export type GetContractSigningDocumentErrors = {
+    404: ContractsErrorResponse;
+    429: unknown;
+};
+
+export type GetContractSigningDocumentError = GetContractSigningDocumentErrors[keyof GetContractSigningDocumentErrors];
+
+export type GetContractSigningDocumentResponses = {
+    200: ContractPdfBytes;
+};
+
+export type GetContractSigningDocumentResponse = GetContractSigningDocumentResponses[keyof GetContractSigningDocumentResponses];
+
+export type GetContractSigningSessionData = {
+    body?: never;
+    headers: {
+        /**
+         * The signing link's secret
+         */
+        'x-macro-signing-link': string;
+    };
+    path?: never;
+    query?: never;
+    url: '/contracts/signing/session';
+};
+
+export type GetContractSigningSessionErrors = {
+    404: ContractsErrorResponse;
+    429: unknown;
+};
+
+export type GetContractSigningSessionError = GetContractSigningSessionErrors[keyof GetContractSigningSessionErrors];
+
+export type GetContractSigningSessionResponses = {
+    200: ContractSigningSession;
+};
+
+export type GetContractSigningSessionResponse = GetContractSigningSessionResponses[keyof GetContractSigningSessionResponses];
+
+export type SignContractPacketData = {
+    body: ContractSigningInput;
+    headers: {
+        /**
+         * The signing link's secret
+         */
+        'x-macro-signing-link': string;
+    };
+    path?: never;
+    query?: never;
+    url: '/contracts/signing/sign';
+};
+
+export type SignContractPacketErrors = {
+    400: ContractsErrorResponse;
+    404: ContractsErrorResponse;
+    409: ContractsErrorResponse;
+    413: ContractsErrorResponse;
+    429: unknown;
+};
+
+export type SignContractPacketError = SignContractPacketErrors[keyof SignContractPacketErrors];
+
+export type SignContractPacketResponses = {
+    200: ContractSigningSession;
+};
+
+export type SignContractPacketResponse = SignContractPacketResponses[keyof SignContractPacketResponses];
+
+export type RecordContractSigningViewData = {
+    body?: never;
+    headers: {
+        /**
+         * The signing link's secret
+         */
+        'x-macro-signing-link': string;
+    };
+    path?: never;
+    query?: never;
+    url: '/contracts/signing/view';
+};
+
+export type RecordContractSigningViewErrors = {
+    404: ContractsErrorResponse;
+    409: ContractsErrorResponse;
+    429: unknown;
+};
+
+export type RecordContractSigningViewError = RecordContractSigningViewErrors[keyof RecordContractSigningViewErrors];
+
+export type RecordContractSigningViewResponses = {
+    204: void;
+};
+
+export type RecordContractSigningViewResponse = RecordContractSigningViewResponses[keyof RecordContractSigningViewResponses];
+
+export type GetContractsWorkspaceData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/contracts/workspace';
+};
+
+export type GetContractsWorkspaceErrors = {
+    404: ContractsErrorResponse;
+};
+
+export type GetContractsWorkspaceError = GetContractsWorkspaceErrors[keyof GetContractsWorkspaceErrors];
+
+export type GetContractsWorkspaceResponses = {
+    200: ContractWorkspace;
+};
+
+export type GetContractsWorkspaceResponse = GetContractsWorkspaceResponses[keyof GetContractsWorkspaceResponses];
 
 export type ListCrmBlockedDomainsData = {
     body?: never;

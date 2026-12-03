@@ -20,6 +20,7 @@ import {
   redactLinkTokenProperties,
   redactLinkTokens,
   redactPrivatePageTokens,
+  SIGNING_TOKEN_PLACEHOLDER,
 } from '@core/util/telemetryUrl';
 import { getWebOrigin } from '@core/util/webOrigin';
 import type { Language } from '@service-auth/generated/schemas/language';
@@ -172,6 +173,18 @@ function isPrivateCallPage() {
   return redactPrivatePageTokens(path) !== path;
 }
 
+/**
+ * A Contracts signing link carries its secret in the address's fragment.
+ * PostHog keeps the address a visitor first arrived at, fragment included,
+ * in its own storage and sends it with every flags request, neither of which
+ * passes through `before_send`. On that page it must keep nothing and read
+ * no fragment.
+ */
+function isSigningLinkPage() {
+  const path = window.location.pathname + window.location.hash;
+  return redactPrivatePageTokens(path).includes(SIGNING_TOKEN_PLACEHOLDER);
+}
+
 // `reset()` clears flag person properties, so reapply after it.
 function setFlagEnvironment(
   instance: Pick<PostHog, 'setPersonPropertiesForFlags'>
@@ -187,10 +200,20 @@ const initializePosthog = (instance: PostHog) => {
   const key = import.meta.env.VITE_POSTHOG_API_KEY;
   if (!key) return;
 
+  const signingLinkPage = isSigningLinkPage();
+
   instance.init(key, {
     api_host: 'https://macro-prox.macroverse.workers.dev/i/ph',
     ui_host: 'https://us.posthog.com',
     defaults: '2026-01-30',
+    ...(signingLinkPage
+      ? {
+          persistence: 'memory' as const,
+          disable_capture_url_hashes: true,
+          save_referrer: false,
+          save_campaign_params: false,
+        }
+      : {}),
     // Scroll depth listens to every scroll in the app (capture phase) and
     // reads window geometry, forcing a layout per scroll. The app shell never
     // scrolls the window, so the depth it reports is always zero.

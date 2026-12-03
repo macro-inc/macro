@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        UPDATE contract_packet_entities\n        SET name = $2, state = $3, due_at = $4, updated_at = now()\n        WHERE id = $1\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Jsonb",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "de1148f86e90db284688f565f2c3a65f25380c8c780c26af503f6e9dc9a0c9a4"
+}

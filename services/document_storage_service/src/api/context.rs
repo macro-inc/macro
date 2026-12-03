@@ -1165,6 +1165,9 @@ pub(crate) struct ApiContext {
     pub call_state: DssCallState,
     pub call_webhook_state: DssCallWebhookState,
     pub call_public_rate_limiter: DssWebhookRateLimiter,
+    /// Contracts: the sender's routes authenticate here; the signing routes
+    /// share its service and take a signing link instead of an account.
+    pub contracts_state: contracts::inbound::router::ContractsRouterState<AuthorizationService>,
     /// Redis counters behind each user's streamed sync budget, over one
     /// shared connection: every stream page charges it.
     pub sync_stream_budget: rate_limit::RedisRateLimitAdapter<redis::aio::ConnectionManager>,

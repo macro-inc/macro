@@ -81,6 +81,7 @@ members = [
   "crates/databases_sql",
   "crates/models_databases",
   "crates/forms",
+  "crates/contracts",
   "crates/models_forms",
   "crates/embedding",
   "crates/image_generation",

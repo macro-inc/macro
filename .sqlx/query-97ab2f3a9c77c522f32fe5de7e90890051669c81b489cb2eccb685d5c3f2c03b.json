@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            DELETE FROM contract_documents\n            WHERE id = $1 AND user_id = $2 AND packet_id IS NULL\n            RETURNING file_id\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "file_id",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "97ab2f3a9c77c522f32fe5de7e90890051669c81b489cb2eccb685d5c3f2c03b"
+}

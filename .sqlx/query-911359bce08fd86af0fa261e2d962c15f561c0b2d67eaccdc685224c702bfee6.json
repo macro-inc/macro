@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            DELETE FROM contract_documents\n            WHERE id IN (\n                SELECT id\n                FROM contract_documents\n                WHERE packet_id IS NULL AND created_at < $1\n                ORDER BY created_at\n                LIMIT $2\n                FOR UPDATE SKIP LOCKED\n            )\n            RETURNING file_id\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "file_id",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Timestamptz",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "911359bce08fd86af0fa261e2d962c15f561c0b2d67eaccdc685224c702bfee6"
+}

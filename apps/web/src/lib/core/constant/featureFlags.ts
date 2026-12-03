@@ -502,6 +502,17 @@ export const enableCrmLists = defineFlag({
   default: false,
 });
 
+// Contracts module for senders: packet databases, field placement, and the
+// packet drawer, over the contracts service. On in development; override
+// with VITE_ENABLE_CONTRACTS. The public signing page is not gated: a
+// recipient is nobody the app knows, and the service decides what a link
+// opens.
+export const enableContracts = defineFlag({
+  key: 'enable-contracts',
+  env: 'ENABLE_CONTRACTS',
+  default: onInDev,
+});
+
 /** Prefill the editable Source property from contextual task actions. */
 export const enableTaskSourceProperty = defineFlag({
   key: 'enable-task-source-property',

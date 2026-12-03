@@ -1155,6 +1155,34 @@ async fn run_server() -> anyhow::Result<()> {
             redis: redis_client.clone(),
         },
     };
+    // Contracts needs `enable-contracts` for the sender. A local stack has it
+    // on without a PostHog flag, as Passwords does.
+    let contracts_rollout = match config.environment {
+        Environment::Local => contracts::outbound::accounts::Rollout::Everyone,
+        _ => contracts::outbound::accounts::Rollout::Flagged(flags.clone()),
+    };
+    let contracts_service = Arc::new(contracts::wiring::build_service(
+        db.clone(),
+        static_file_service_client::StaticFileServiceClient::new(
+            config.internal_api_key.to_string(),
+            StaticFileServiceUrl::new()?.to_string(),
+        ),
+        ses_client::Ses::from_env(
+            aws_sdk_sesv2::Client::new(&aws_config),
+            &config.environment.to_string(),
+        ),
+        macro_service_urls::AppServiceUrl::new()?.to_string(),
+        contracts_rollout,
+        call_public_rate_limiter.clone(),
+    ));
+    let contracts_state = contracts::inbound::router::ContractsRouterState {
+        service: contracts_service.clone(),
+        authorization: authorization_state.clone(),
+    };
+    consumer_tracker.spawn(contracts::inbound::worker::run(
+        contracts_service,
+        consumer_cancellation_token.clone(),
+    ));
     let sync_stream_budget = RedisRateLimitAdapter {
         redis: redis_client
             .get_connection_manager_lazy(redis::aio::ConnectionManagerConfig::new())
@@ -3132,6 +3160,7 @@ async fn run_server() -> anyhow::Result<()> {
         call_state,
         call_webhook_state,
         call_public_rate_limiter,
+        contracts_state,
         sync_stream_budget,
         sync_stream_switch,
         webhook_state,

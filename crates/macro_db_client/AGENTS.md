@@ -79,6 +79,15 @@ repo's `.migrations/<NN>/MIGRATION.md` frontmatter (its answers to brain
 migrations), rewritten from the repo after every push. No row means not
 answered. Rows cascade with their `agent_repos` row; nothing else writes them.
 
+`contract_packet_entities`, `contract_databases`, `contract_documents`,
+`contract_signing_tokens`, and `contract_outbox` (migration `20261202161549`)
+belong to `crates/contracts`. A packet is one JSON aggregate in `state`;
+`due_at` only schedules the worker. Deleting a packet cascades its signing
+tokens and unsent mail and detaches its documents, whose rows and files the
+contracts worker then deletes. `contract_documents.user_id` has no foreign key
+for that reason: deleting a user cascades their packets, and the worker removes
+the detached documents with their files.
+
 ## Boundaries
 
 - Depends on: `entity_access_db_utils`, `entity_registry_db_utils`,

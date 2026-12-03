@@ -12,6 +12,7 @@ import { CallRecordNamespace } from './entities/calls/namespace';
 import { ChannelNamespace } from './entities/channels/namespace';
 import { ChatNamespace } from './entities/chats/namespace';
 import { ConnectedAppNamespace } from './entities/connected-apps/namespace';
+import { ContractsNamespace } from './entities/contracts/namespace';
 import { CrmNamespace } from './entities/crm/namespace';
 import { DatabaseNamespace } from './entities/databases/namespace';
 import { DocumentNamespace } from './entities/documents/namespace';
@@ -103,6 +104,22 @@ export {
 } from './entities/connected-apps/connected-app';
 export { Connector } from './entities/connected-apps/connector';
 export { ConnectedAppNamespace } from './entities/connected-apps/namespace';
+export type { ContractDatabase } from './entities/contracts/database';
+export type { ContractDocument } from './entities/contracts/document';
+export type {
+  CreatePacketOptions,
+  ImportDocumentOptions,
+  NewPacketRecipient,
+  PacketChanges,
+} from './entities/contracts/namespace';
+export type {
+  Packet,
+  PacketConfirmation,
+  PacketDownload,
+  PacketField,
+} from './entities/contracts/packet';
+export type { PacketRecipient } from './entities/contracts/recipient';
+export type { PacketStatus } from './entities/contracts/status';
 export type { Company } from './entities/crm/company';
 export type { Contact } from './entities/crm/contact';
 export type {
@@ -289,6 +306,9 @@ export class Macro<T extends MacroOpts = MacroOpts> {
 
   readonly chats: ChatNamespace;
 
+  /** Signing packets: prepare a contract, send it for e-signature and track who signed. */
+  readonly contracts: ContractsNamespace;
+
   readonly crm: CrmNamespace;
 
   readonly databases: DatabaseNamespace;
@@ -401,6 +421,7 @@ export class Macro<T extends MacroOpts = MacroOpts> {
     this.whatsapp = new WhatsAppNamespace(client);
     this.agentMailbox = new AgentMailboxNamespace(client);
     this.chats = new ChatNamespace(client);
+    this.contracts = new ContractsNamespace(client);
     this.crm = new CrmNamespace(client);
     this.databases = new DatabaseNamespace(client);
     this.documents = new DocumentNamespace(client);

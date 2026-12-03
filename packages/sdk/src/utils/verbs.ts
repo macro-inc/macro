@@ -252,6 +252,7 @@ const methods: Record<string, Partial<Record<SdkVerb, string>>> = {
       passwordsAgentDisclose passwordsAgentFetchCredential passwordsAgentMyRequest passwordsAgentTotpCode
       exportCrmPipelineCsv getBatchCallRecordPreview getCallRecording getCrmPipelineCsv getDatabaseQuery getDocumentMarkdown getInitiativeActivity getInitiativeDescription getSavedViewDefinition readCanvasScene readDesign readIllustratorDocument readPhotoshopDocument readPresentation readSpreadsheet readWordDocument
       getTaskTemplate getProjectTemplate captureProjectTemplate getTimer getTimeSummary exportTime
+      getContractPacket getContractDocument
     `,
     listed: `
       listAccountManagers listAgents listBots listBotChannels listBotTokens listOccurrences
@@ -267,6 +268,7 @@ const methods: Record<string, Partial<Record<SdkVerb, string>>> = {
       listWebhooks whatsappChats
       getCallParticipants getLiveCalls listCrmRecordPipelineEntries listHarnessDirectory listHarnessResidents listSavedViewDefinitions pageInitiatives
       listTaskTemplates listProjectTemplates listTimeEntries
+      getContractsWorkspace listContractPackets listContractPacketChanges
     `,
     searched: `
       searchContacts taskSimilaritySearchHandler passwordsAgentSearch
@@ -280,6 +282,7 @@ const methods: Record<string, Partial<Record<SdkVerb, string>>> = {
     checked: `
       inferDatabaseColumnType validateWebhook validateDocumentPermissionsToken
       checkActiveCall getCallRingState getTeamAvailability
+      checkContractPacketAuditLog
     `,
     requested:
       'requestAccountManager requestChannelAccess accessRequestsSubmit passwordsAgentRequestAccess',
@@ -292,6 +295,7 @@ const methods: Record<string, Partial<Record<SdkVerb, string>>> = {
       entityMessageCreate createProjectHandler createUserApiKey createWebhook
       createSavedViewDefinition createSpreadsheet saveDatabaseQuery startCall
       createTaskTemplate createProjectTemplate applyProjectTemplate passwordsAgentCreate
+      createContractDatabase createContractPacket createContractSigningLink
     `,
     edited: `
       passwordsAgentUpdate passwordsAgentSetTotp
@@ -309,6 +313,7 @@ const methods: Record<string, Partial<Record<SdkVerb, string>>> = {
       setDatabaseAppearance setDocumentAppearance setFormAppearance setInitiativeAppearance
       applyCanvasEdits editCanvasWithAi editCrmPipeline editPresentation editSpreadsheet editSpreadsheetWithAi editWordDocument patchAgent addCrmContactEmail removeCrmContactEmail setCrmContactEmail addCrmCompanyDomain removeCrmCompanyDomain updateCrmPipelineEntries updateSavedViewDefinition setSavedViewAppearance writeDocumentMarkdown
       updateTaskTemplate updateProjectTemplate updateTimeEntry commitCrmMerge
+      saveContractPacketFields mergeContractPackets replaceContractPacketDocument
     `,
     renamed: 'renameChannelLabel renameCrmPipeline',
     deleted: `
@@ -320,6 +325,7 @@ const methods: Record<string, Partial<Record<SdkVerb, string>>> = {
       permanentlyDeleteProject deleteUserApiKey deleteWebhook
       deleteSavedViewDefinition
       deleteTaskTemplate deleteProjectTemplate deleteTimeEntry
+      deleteContractDraft discardContractDocument
     `,
     removed: `
       removeBotFromChannelByBot removeParticipants removeFavoriteByEntity removePinHandler
@@ -339,7 +345,7 @@ const methods: Record<string, Partial<Record<SdkVerb, string>>> = {
       importDatabaseTable
       importCrmCompaniesCsv importCrmPipelineCsv
     `,
-    uploaded: 'uploadFile externalChatUpload',
+    uploaded: 'uploadFile externalChatUpload importContractDocument',
     archived: 'trashCrmPipeline',
     restored: 'revertDeleteDocument revertDeleteProject',
     shared: `
@@ -348,8 +354,10 @@ const methods: Record<string, Partial<Record<SdkVerb, string>>> = {
     `,
     unshared: 'revokeAccountManagerGrant',
     invited: 'meetingInvite meetingInviteUsers',
-    cancelled:
-      'meetingCancel cancelChannelAccessRequest accessRequestsCancel discardTimer',
+    cancelled: `
+      meetingCancel cancelChannelAccessRequest accessRequestsCancel discardTimer
+      voidContractPacket
+    `,
     joined: `
       joinChannel
       joinCall meetingGuestJoin meetingJoin
@@ -363,7 +371,10 @@ const methods: Record<string, Partial<Record<SdkVerb, string>>> = {
       approveHarnessPairing claimHarnessPairing
     `,
     submitted: 'submitFormResponse',
-    sent: 'postChannelBotWebhook externalChatSend externalChatSends',
+    sent: `
+      postChannelBotWebhook externalChatSend externalChatSends
+      sendContractPacket remindContractPacketSigners
+    `,
     posted: `
       postActivity entityMessageTyping
       commentOnDocumentText
@@ -379,7 +390,7 @@ const methods: Record<string, Partial<Record<SdkVerb, string>>> = {
       reorderSavedViewDefinitions
     `,
     labeled: 'setChannelLabel',
-    marked: 'setEmailFollowup externalChatRead',
+    marked: 'setEmailFollowup externalChatRead markContractPacketSignedOffline',
     ran: 'claimAccountManagerToken startTimer',
     stopped: 'stopTimer',
   },

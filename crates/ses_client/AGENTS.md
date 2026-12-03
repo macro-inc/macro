@@ -4,7 +4,8 @@
 
 Part of shared infrastructure (transactional email). Outbound email
 delivery: SES in dev/prod, local SMTP (Mailpit) when `SMTP_HOST` is set,
-used by `authentication_service` for invite emails.
+used by `authentication_service` for invite emails and by `contracts` for
+packet mail.
 
 ## Start here
 
@@ -22,12 +23,14 @@ used by `authentication_service` for invite emails.
 ## Boundaries
 
 - Depends on: `macro_env_var` (the `SMTP_HOST`/`SMTP_PORT` escape hatch).
-- Used by: `authentication_service`.
+- Used by: `authentication_service`, `contracts`.
 
 ## Recipes
 
 - Send a new kind of email: build its HTML, call `Ses::send_email` (or
   `invite_user` as a template) — don't add a new transport branch per email kind.
+  When replies should reach a person, call `Ses::send_email_with_reply_to`;
+  its `from_email` may carry a display name (`Name <address>`).
 
 ## Checks
 

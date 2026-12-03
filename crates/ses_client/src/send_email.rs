@@ -5,11 +5,12 @@ use aws_sdk_sesv2::{
 };
 
 /// Sends an email to the user
-#[tracing::instrument(skip(client, content))]
+#[tracing::instrument(skip_all)]
 pub async fn send_email(
     client: &ses::Client,
     from_email: &str,
     to_email: &str,
+    reply_to: Option<&str>,
     subject: &str,
     content: &str,
 ) -> anyhow::Result<()> {
@@ -40,6 +41,7 @@ pub async fn send_email(
     client
         .send_email()
         .from_email_address(from_email)
+        .set_reply_to_addresses(reply_to.map(|address| vec![address.to_string()]))
         .destination(dest)
         .content(email_content)
         .send()

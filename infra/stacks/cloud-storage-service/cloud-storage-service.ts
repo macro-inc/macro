@@ -186,6 +186,28 @@ export class CloudStorageService extends pulumi.ComponentResource {
       { parent: this }
     );
 
+    // Contracts mails recipients from a macro.com address on the sender's behalf.
+    const sesPolicy = new aws.iam.Policy(
+      `${BASE_NAME}-ses-policy`,
+      {
+        name: `${BASE_NAME}-ses-policy-${stack}`,
+        policy: {
+          Version: '2012-10-17',
+          Statement: [
+            {
+              Action: ['ses:SendEmail'],
+              Resource: [
+                'arn:aws:ses:us-east-1:569036502058:identity/macro.com',
+              ],
+              Effect: 'Allow',
+            },
+          ],
+        },
+        tags: this.tags,
+      },
+      { parent: this }
+    );
+
     this.role = new aws.iam.Role(
       `${BASE_NAME}-role`,
       {
@@ -239,6 +261,15 @@ export class CloudStorageService extends pulumi.ComponentResource {
         policyArn: secretsManagerPolicy.arn,
       },
       { parent: this, dependsOn: [secretsManagerPolicy, this.role] }
+    );
+
+    new aws.iam.RolePolicyAttachment(
+      `${BASE_NAME}-role-ses-att-${stack}`,
+      {
+        role: this.role,
+        policyArn: sesPolicy.arn,
+      },
+      { parent: this, dependsOn: [sesPolicy, this.role] }
     );
 
     new aws.iam.RolePolicyAttachment(

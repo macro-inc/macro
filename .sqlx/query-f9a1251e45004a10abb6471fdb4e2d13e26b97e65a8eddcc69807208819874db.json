@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            INSERT INTO contract_databases (id, user_id, name, color)\n            SELECT starter.id, $1, starter.name, starter.color\n            FROM unnest($2::uuid[], $3::text[], $4::text[]) AS starter(id, name, color)\n            WHERE NOT EXISTS (SELECT 1 FROM contract_databases WHERE user_id = $1)\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "UuidArray",
+        "TextArray",
+        "TextArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "f9a1251e45004a10abb6471fdb4e2d13e26b97e65a8eddcc69807208819874db"
+}

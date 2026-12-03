@@ -1,0 +1,44 @@
+[package]
+name = "contracts"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+async-trait = { workspace = true }
+axum = { workspace = true }
+base64 = { workspace = true }
+bytes = { workspace = true }
+chrono = { workspace = true, features = ["serde"] }
+email_validator = { path = "../email_validator" }
+feature_flags = { path = "../feature_flags" }
+hex = { workspace = true }
+html-escape = { workspace = true }
+ip_extractor = { path = "../ip_extractor" }
+macro_authorization = { path = "../macro_authorization", default-features = false, features = ["axum"] }
+macro_db_client = { path = "../macro_db_client" }
+macro_user_id = { path = "../macro_user_id" }
+rand = { workspace = true }
+rate_limit = { path = "../rate_limit", features = ["axum"] }
+rootcause = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+ses_client = { path = "../ses_client" }
+sha2 = { workspace = true }
+sqlx = { workspace = true }
+static_file_service_client = { path = "../static_file_service_client" }
+strum = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true, features = ["sync", "time"] }
+tokio-util = { workspace = true }
+tracing = { workspace = true }
+urlencoding = { workspace = true }
+utoipa = { workspace = true }
+uuid = { workspace = true, features = ["serde", "v7"] }
+workspace-hack = { version = "0.1", path = "../workspace-hack" }
+
+[dev-dependencies]
+macro_db_migrator = { path = "../macro_db_migrator" }
+rate_limit = { path = "../rate_limit", features = ["axum", "testing"] }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "test-util"] }
+tower = { workspace = true }
