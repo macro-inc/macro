@@ -1249,14 +1249,20 @@ impl FromRef<ApiContext> for PropertiesHandlerState {
     }
 }
 
-impl From<&ApiContext> for SearchHandlerState<PgSearchAdapters> {
+pub(crate) type DssSearchAdapters = PgSearchAdapters<
+    AuthorizationService,
+    crm_core::search_service::CrmSearchServiceImpl<
+        crm_outbound::search_repo::CrmSearchRepositoryImpl,
+    >,
+>;
+
+impl From<&ApiContext> for SearchHandlerState<DssSearchAdapters> {
     fn from(ctx: &ApiContext) -> Self {
         let calendar_event_labels = Arc::new(CalendarService::new(PgCalendarRepository::new(
             ctx.readonly_db.0.clone(),
         ))) as Arc<dyn CalendarEventLabelReader>;
         SearchHandlerState {
             db: ctx.readonly_db.clone(),
-            crm_db: ctx.db.clone(),
             channel_names: Arc::new(PgChannelNames::new(ctx.readonly_db.0.clone()))
                 as Arc<dyn ChannelNames<Err = sqlx::Error>>,
             opensearch_client: ctx.opensearch_client.clone(),
@@ -1268,6 +1274,13 @@ impl From<&ApiContext> for SearchHandlerState<PgSearchAdapters> {
             search_lanes: ctx.search_lanes.clone(),
             api_key_search_buckets: ctx.api_key_search_buckets.clone(),
             adapters: PgSearchAdapters {
+                authorization: std::marker::PhantomData,
+                crm: crm_core::search_service::CrmSearchServiceImpl::new(
+                    crm_outbound::search_repo::CrmSearchRepositoryImpl::new(
+                        ctx.readonly_db.0.clone(),
+                    )
+                    .with_access_pool(ctx.db.clone()),
+                ),
                 db: ctx.readonly_db.clone(),
                 opensearch_client: ctx.opensearch_client.clone(),
                 agent_session_search_metadata: Arc::new(AgentSessionSearchMetadataServiceImpl::new(
@@ -1292,7 +1305,7 @@ impl FromRef<ApiContext> for crate::api::saved_views::definitions::SavedViewDefi
     }
 }
 
-impl FromRef<ApiContext> for SearchHandlerState<PgSearchAdapters> {
+impl FromRef<ApiContext> for SearchHandlerState<DssSearchAdapters> {
     fn from_ref(ctx: &ApiContext) -> Self {
         SearchHandlerState::from(ctx)
     }

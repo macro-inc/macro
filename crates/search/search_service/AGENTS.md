@@ -23,8 +23,9 @@ per-entity-type search plus a unified search across them — mounted into
   `core/src/{access,names,content}.rs`; `simple_unified.rs` checks the
   request and wires the state's adapters to it.
 - `inbound/src/api/context.rs`: `SearchHandlerState`, the shared handler state,
-  over the host's `SearchAdapters` (`core/src/adapters.rs`); the outbound
-  `PgSearchAdapters` (`outbound/src/adapters.rs`) is the production set.
+  over the host's `SearchAdapters` (`core/src/adapters.rs`); `document_storage_service`
+  composes `PgSearchAdapters` (`outbound/src/adapters.rs`) with its authorization
+  service and CRM search service.
 - `outbound/src/lib.rs` + `outbound/src/agent_session.rs`: the OpenSearch query
   builders.
 
@@ -58,13 +59,12 @@ per-entity-type search plus a unified search across them — mounted into
 
 ## Checks
 
-- `cargo test -p search_service_core -p search_service_inbound -p search_service_outbound` (`SQLX_OFFLINE` unset).
-- `inbound/tests/delegated_inbox.rs` searches through both routes
-  against Postgres and OpenSearch, so it is ignored: run it with
-  `SEARCH_TEST_OPENSEARCH_URL` set to an OpenSearch with the search indices
-  (set up as `opensearch_client`'s AGENTS.md describes) and `--ignored`. It
-  cleans up the mail it indexes, so the content search tests can run after
-  it on the same node.
+- Run `cargo test -p search_service_core -p search_service_inbound -p search_service_outbound`
+  with `SQLX_OFFLINE` unset and the test database configured.
+- The delegated-inbox integration test lives in
+  `services/document_storage_service/src/api/delegated_search_test.rs`.
+  Run it with `--ignored` and `SEARCH_TEST_OPENSEARCH_URL` set to an OpenSearch
+  instance containing the search indices. It removes its indexed test mail.""".replace('"',''))
 - `SQLX_OFFLINE=true cargo check` (`just check` recipe in `justfile`).
 
 ## Gotchas
@@ -457,4 +457,4 @@ per-entity-type search plus a unified search across them — mounted into
 
 - Rules: `.agents/rules/rust/architecture.md`
 
-- CRM search authorization uses the primary pool (`crm_db`) so member revocation cannot be reversed by replica lag; denied viewers receive no CRM matches or enrichment.
+- CRM search authorization uses the host's primary pool so member revocation cannot be reversed by replica lag; denied viewers receive no CRM matches or enrichment.

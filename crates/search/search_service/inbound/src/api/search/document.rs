@@ -62,26 +62,26 @@ pub(in crate::api::search) async fn enrich_documents<Adapters: SearchAdapters>(
     let viewer_user_id =
         MacroUserIdStr::parse_from_str(user_id).map_err(|_| SearchError::InvalidUserId)?;
     let properties_map = if !entity_refs.is_empty() {
-        properties_outbound::entity_properties_get_query::get_bulk_entity_properties_values_filtered(
-            &ctx.db,
-            &entity_refs,
-            SystemPropertyKey::all_system_property_keys(),
-            Some(&viewer_user_id),
-        )
-        .await
-        .inspect_err(|e| tracing::error!(error=?e, "failed to fetch entity properties"))
-        .unwrap_or_default()
-        .into_iter()
-        .map(|(id, props)| {
-            (
-                id,
-                props
-                    .into_iter()
-                    .map(SoupProperty::from)
-                    .collect::<Vec<_>>(),
+        ctx.adapters
+            .entity_properties(
+                &entity_refs,
+                SystemPropertyKey::all_system_property_keys(),
+                &viewer_user_id,
             )
-        })
-        .collect::<HashMap<_, _>>()
+            .await
+            .inspect_err(|e| tracing::error!(error=?e, "failed to fetch entity properties"))
+            .unwrap_or_default()
+            .into_iter()
+            .map(|(id, props)| {
+                (
+                    id,
+                    props
+                        .into_iter()
+                        .map(SoupProperty::from)
+                        .collect::<Vec<_>>(),
+                )
+            })
+            .collect::<HashMap<_, _>>()
     } else {
         HashMap::new()
     };

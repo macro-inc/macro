@@ -11,14 +11,18 @@ test-utils = []
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
 agent_session_core = { workspace = true }
+anyhow = { workspace = true }
 async-trait = { workspace = true }
+crm_core = { workspace = true, default-features = false, features = ["search"] }
 chrono = { workspace = true }
 entity_access_core = { workspace = true, default-features = false  }
 futures = { workspace = true }
 item_filters = { workspace = true, default-features = false }
+macro_authorization_core = { workspace = true, default-features = false }
 macro_user_id = { workspace = true }
 messages_core = { workspace = true, default-features = false }
 opensearch_types = { workspace = true }
+properties_types = { workspace = true }
 rate_limit_core = { workspace = true }
 rootcause = { workspace = true }
 search_cursor_types = { workspace = true }

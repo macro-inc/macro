@@ -70,12 +70,12 @@ pub(in crate::api::search) async fn enrich_calendar_events<Adapters: SearchAdapt
     // the response. System properties still ride along via the key list.
     let viewer_user_id =
         MacroUserIdStr::parse_from_str(user_id).map_err(|_| SearchError::InvalidUserId)?;
-    let properties_map: HashMap<String, Vec<SoupProperty>> =
-        properties_outbound::entity_properties_get_query::get_bulk_entity_properties_values_filtered(
-            &ctx.db,
+    let properties_map: HashMap<String, Vec<SoupProperty>> = ctx
+        .adapters
+        .entity_properties(
             &entity_refs,
             SystemPropertyKey::all_system_property_keys(),
-            Some(&viewer_user_id),
+            &viewer_user_id,
         )
         .await
         .inspect_err(|e| tracing::error!(error=?e, "failed to fetch calendar event properties"))

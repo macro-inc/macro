@@ -8,6 +8,9 @@ use axum::http::Request;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use opensearch_client::date_format::EpochMillis;
 use opensearch_client::upsert::email::UpsertEmailArgs;
+use search_service_core::adapters::test_support::{
+    InternalSearchAuthorization, UnusedCrmSearch, internal_search_authorization,
+};
 use search_service_outbound::adapters::PgSearchAdapters;
 use search_types::SimpleSearchResponse;
 use search_types::unified::{
@@ -22,6 +25,8 @@ use {
     search_service_core::search_lanes::SearchLanes,
     search_service_inbound::api::context::SearchHandlerState,
 };
+
+type TestPgSearchAdapters = PgSearchAdapters<InternalSearchAuthorization, UnusedCrmSearch>;
 
 const OWNER: &str = "macro|owner@delegation.example";
 const DELEGATE: &str = "macro|delegate@delegation.example";
@@ -190,7 +195,10 @@ impl calendar_events_core::ports::CalendarEventLabelReader for NoLabels {
         Box<
             dyn std::future::Future<
                     Output = Result<
-                        std::collections::HashMap<Uuid, calendar_events_core::labels::EventLabels>,
+                        std::collections::HashMap<
+                            Uuid,
+                            calendar_events_core::labels::EventLabels,
+                        >,
                         rootcause::Report,
                     >,
                 > + Send
@@ -206,7 +214,10 @@ impl calendar_events_core::ports::CalendarEventLabelReader for NoLabels {
     ) -> std::pin::Pin<
         Box<
             dyn std::future::Future<
-                    Output = Result<calendar_events_core::models::OwnOrganizers, rootcause::Report>,
+                    Output = Result<
+                        calendar_events_core::models::OwnOrganizers,
+                        rootcause::Report,
+                    >,
                 > + Send
                 + 'a,
         >,
@@ -246,10 +257,9 @@ impl search_service_core::search_allowance::SearchTokenBuckets for UnusedSearchB
 fn state(
     pool: PgPool,
     index: std::sync::Arc<opensearch_client::OpensearchClient>,
-) -> SearchHandlerState<PgSearchAdapters> {
+) -> SearchHandlerState<TestPgSearchAdapters> {
     SearchHandlerState {
         db: readonly_pool::ReadOnlyPool(pool.clone()),
-        crm_db: pool.clone(),
         channel_names: std::sync::Arc::new(channels_outbound::channel_name::PgChannelNames::new(
             pool.clone(),
         )),
@@ -260,19 +270,7 @@ fn state(
             ),
         ),
         authorization_state: macro_authorization_inbound::MacroAuthorizationState::new(
-            std::sync::Arc::new(
-                macro_authorization_core::service::MacroAuthorizationServiceImpl::new(
-                    macro_authorization_outbound::MacroAuthJwtValidator::new(
-                        macro_auth::middleware::decode_jwt::JwtValidationArgs::new_testing(),
-                    ),
-                    macro_authorization_core::models::InternalAuthConfig {
-                        api_key: INTERNAL_KEY.to_string(),
-                        default_user_id: None,
-                    },
-                    macro_authorization_core::ports::NoBotAuthorizer,
-                    macro_authorization_core::ports::NoUserApiKeyAuthorizer,
-                ),
-            ),
+            std::sync::Arc::new(internal_search_authorization(INTERNAL_KEY)),
         ),
         calendar_search_enabled: false,
         calendar_event_labels: std::sync::Arc::new(NoLabels),
@@ -282,6 +280,8 @@ fn state(
         search_lanes: std::sync::Arc::new(one_at_a_time()),
         api_key_search_buckets: std::sync::Arc::new(UnusedSearchBuckets),
         adapters: PgSearchAdapters {
+            authorization: std::marker::PhantomData,
+            crm: UnusedCrmSearch,
             db: readonly_pool::ReadOnlyPool(pool.clone()),
             opensearch_client: index,
             agent_session_search_metadata: std::sync::Arc::new(NoSessions),
@@ -307,7 +307,7 @@ fn email_search(
 }
 
 async fn post(
-    ctx: &SearchHandlerState<PgSearchAdapters>,
+    ctx: &SearchHandlerState<TestPgSearchAdapters>,
     route: &str,
     user: &str,
     request: &UnifiedSearchRequest,
@@ -317,14 +317,8 @@ async fn post(
         .oneshot(
             Request::post(route)
                 .header("content-type", "application/json")
-                .header(
-                    macro_authorization_inbound::INTERNAL_API_KEY_HEADER,
-                    INTERNAL_KEY,
-                )
-                .header(
-                    macro_authorization_inbound::INTERNAL_MACRO_USER_ID_HEADER,
-                    user,
-                )
+                .header(macro_authorization_inbound::INTERNAL_API_KEY_HEADER, INTERNAL_KEY)
+                .header(macro_authorization_inbound::INTERNAL_MACRO_USER_ID_HEADER, user)
                 .body(Body::from(serde_json::to_vec(request)?))?,
         )
         .await?;
@@ -340,7 +334,7 @@ async fn post(
 
 /// The email threads `/search` returns to `user`.
 async fn unified_threads(
-    ctx: &SearchHandlerState<PgSearchAdapters>,
+    ctx: &SearchHandlerState<TestPgSearchAdapters>,
     user: &str,
     request: &UnifiedSearchRequest,
 ) -> anyhow::Result<BTreeSet<Uuid>> {
@@ -351,7 +345,7 @@ async fn unified_threads(
 
 /// The email threads `/search/simple` returns to `user`.
 async fn simple_threads(
-    ctx: &SearchHandlerState<PgSearchAdapters>,
+    ctx: &SearchHandlerState<TestPgSearchAdapters>,
     user: &str,
     request: &UnifiedSearchRequest,
 ) -> anyhow::Result<BTreeSet<Uuid>> {

@@ -20,7 +20,7 @@ use crate::api::search::search_operators::{
     apply_search_operators, leave_out_names, own_organizer_calendars, reaches_beyond_email,
 };
 use crate::api::{
-    context::{SearchAuthorizationService, SearchHandlerState},
+    context::SearchHandlerState,
     search::{SearchPaginationParams, simple::SearchError},
 };
 use axum::{
@@ -650,7 +650,7 @@ pub async fn handler<
     Adapters: SearchAdapters<IndexError = opensearch_client::error::OpensearchClientError>,
 >(
     State(ctx): State<SearchHandlerState<Adapters>>,
-    authorization: MacroAuthorizationExtractor<SearchAuthorizationService, UserOrInternal>,
+    authorization: MacroAuthorizationExtractor<Adapters::Authorization, UserOrInternal>,
     extract::Query(query_params): extract::Query<SearchPaginationParams>,
     extract::Json(req): extract::Json<UnifiedSearchRequest>,
 ) -> Result<Json<SimpleSearchResponse>, SearchError> {

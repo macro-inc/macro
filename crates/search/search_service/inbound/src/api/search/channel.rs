@@ -7,7 +7,7 @@ use indexmap::IndexMap;
 use search_service_core::adapters::SearchAdapters;
 use std::collections::{HashMap, HashSet};
 
-use crate::api::context::{SearchAuthorizationService, SearchHandlerState};
+use crate::api::context::SearchHandlerState;
 use crate::api::search::SearchPaginationParams;
 use axum::{
     Router,
@@ -341,7 +341,7 @@ pub fn router<Adapters: SearchAdapters>() -> Router<SearchHandlerState<Adapters>
 /// Internal viewer-aware channel name search used by AI NameSearch.
 pub async fn name_handler<Adapters: SearchAdapters>(
     State(ctx): State<SearchHandlerState<Adapters>>,
-    authorization: MacroAuthorizationExtractor<SearchAuthorizationService, InternalOnly>,
+    authorization: MacroAuthorizationExtractor<Adapters::Authorization, InternalOnly>,
     extract::Query(query_params): extract::Query<SearchPaginationParams>,
     extract::Json(req): extract::Json<ChannelNameSearchRequest>,
 ) -> Result<Json<ChannelNameSearchResponse>, SearchError> {
@@ -456,7 +456,7 @@ fn channel_search_terms(
 )]
 pub async fn handler<Adapters: SearchAdapters>(
     State(ctx): State<SearchHandlerState<Adapters>>,
-    authorization: MacroAuthorizationExtractor<SearchAuthorizationService, UserOrInternal>,
+    authorization: MacroAuthorizationExtractor<Adapters::Authorization, UserOrInternal>,
     extract::Query(query_params): extract::Query<SearchPaginationParams>,
     extract::Json(req): extract::Json<ChannelSearchRequest>,
 ) -> Result<Json<ChannelSearchResponse>, SearchError> {

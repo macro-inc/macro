@@ -6,8 +6,9 @@ Part of `search_service` (see [the family's AGENTS.md](../AGENTS.md)): the inbou
 
 ## Boundaries
 
-- Depends on: `search_service_core`.
-- Used by: composition roots.
+- Reads through `search_service_core::adapters::SearchAdapters` for CRM search,
+  property enrichment, and the host's authorization service.
+- Used by `document_storage_service`, which composes the concrete adapters.
 
 ## Checks
 

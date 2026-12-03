@@ -249,9 +249,9 @@ contacts_outbound = {workspace = true, features = ["directory-names", "picture-f
 channel_labels_core = {workspace = true,  default-features = false}
 channel_labels_inbound = {workspace = true,  default-features = false}
 channel_labels_outbound = {workspace = true, features = ["postgres"], default-features = false}
-crm_core = {workspace = true, features = ["call_link"], default-features = true}
+crm_core = {workspace = true, features = ["call_link", "search"], default-features = true}
 crm_inbound = {workspace = true, features = ["ai_tools", "call_link", "merge"], default-features = true}
-crm_outbound = {workspace = true, features = ["ai_tools", "call_link", "lookup", "merge"], default-features = true}
+crm_outbound = {workspace = true, features = ["ai_tools", "call_link", "lookup", "merge", "search"], default-features = true}
 database_sql_runner_core = {workspace = true,  default-features = false}
 database_sql_runner_inbound = {workspace = true,  default-features = false}
 database_webhooks_inbound = {workspace = true,  default-features = false}
@@ -365,6 +365,10 @@ task_dedup_core = {workspace = true, default-features = false}
 task_dedup_outbound = {workspace = true, default-features = false}
 
 [dev-dependencies]
+item_filters = { workspace = true, default-features = true }
+macro_db_migrator = { workspace = true }
+search_service_core = { workspace = true, default-features = false, features = ["test-utils"] }
+search_types = { workspace = true }
 tokio = { workspace = true, features = ["test-util"] }
 bebop = { workspace = true }
 sync_service_bebop_schema = { workspace = true }
