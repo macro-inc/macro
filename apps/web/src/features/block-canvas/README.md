@@ -98,25 +98,34 @@ AI can create and edit artifacts and the library for users with the flag. See
 `artifactKind` sorts a source into one of three kinds, each composed its own way:
 
 - **slide** (`core/slide-document.ts`): one `<section>` laid out at the deck's
-  size (1920×1080, or 1440×1080 for 4:3) under the format's base CSS and the
-  canvas's `deck` style. `core/artifact-runtime/slide-runtime.js` reveals
+  size (1920×1080, or 1440×1080 for 4:3) under the format's base CSS and its
+  deck's library style: `deck`, or the name in the section's `data-deck-style`
+  when a second deck brought its own. `core/artifact-runtime/slide-runtime.js` reveals
   `.fragment`s a step at a time, draws `<x-icon>` and `<x-connector>`, and
   holds speaker notes in `<aside>`, which never shows.
 - **component** (`core/design-component.ts`): a `.dc.html` design component with
   `<x-dc>`, `<helmet>`, `{{holes}}`, `<dc-import>` of other boards by name, and a
   `DCLogic` class whose `renderVals()` fills the holes from its props. An import
   resolves through `ArtifactLibraryContext.component`, the canvas's artifact
-  whose `dc-file` name matches.
+  whose `dc-file` name matches. A link to another artboard stays put: the frame
+  cannot load it.
 - **page**: any other HTML, with the `<macro-style>`/`<macro-component>` library.
+
+Every kind keeps a `<meta http-equiv="refresh">` in place but inert, so editing
+still finds its siblings by position.
 
 **Import** (`views/claude-import-button.tsx`, `primitives/create-artifact-import.ts`)
 reads a Claude project folder or its zip: `deck.json` with `slides/*.html` becomes
-a row of slide artifacts plus the shared `deck` style (only Google Fonts imports
+a row of slide artifacts plus the deck's style (only Google Fonts imports
 kept), and `canvas.json` with `*.dc.html` boards becomes artboards at their
-positions, with notes as headings. Uploaded images (`/_blob/<id>`) are stored
+positions, with notes as headings. A deck whose style differs from one the canvas
+already holds gets the next free name (`deck-2`, …), written on each of its
+slides. The artifacts and the style commit as one history step, so one undo
+removes the import. Uploaded images (`/_blob/<id>`) are stored
 with the static file service and rewritten to `macro-static:<id>`, which composing
 turns into this environment's address. Archives are capped at 25 MB an entry and
-200 MB in all. `core/artifact-import.ts` is pure and unit-tested.
+200 MB in all; an artifact over the canvas's 256,000-character source limit is
+left out and named in an alert. `core/artifact-import.ts` is pure and unit-tested.
 
 **Slides** (`views/slides-view.tsx`, desktop only; touch keeps the canvas) is a
 second view of the same canvas, chosen by the Canvas/Slides tabs: a canvas that
@@ -130,20 +139,30 @@ draw a tile, so a board of a hundred artifacts stays light.
 
 **Editing inside an artifact** (`primitives/create-artifact-editing.ts`): with an
 edit token, `core/artifact-runtime/edit-bridge.js` runs before the artifact's
-scripts, picks the element under the pointer, retypes text, and applies styles
-live. Each change is then written to the source by element path
-(`core/artifact-source-edit.ts`), as one undoable step, and the frame keeps what
-it shows instead of reloading. Messages without the token are ignored, text a
-component's logic writes cannot be retyped, and event-handler attributes are
-refused. `components/element-properties.tsx` and
+scripts and removes itself from the page first, so their code cannot read the
+token. It answers only trusted pointer and key events and messages from the host
+window: an artifact can dispatch either itself. It picks the element under the
+pointer, retypes text, and applies styles live. Each change is then written to the
+source by element path (`core/artifact-source-edit.ts`), as one undoable step, and
+the frame keeps what it shows instead of reloading. Any other change to the
+source, an undo of its own edit included, or a refused edit loads the frame again
+(`inPlace` and `reloads`). On the canvas and the stage a slide is composed
+still, with every fragment shown and nothing animating, so what is picked is what
+the slide ends on. Messages without the token are ignored, text a
+component's logic writes cannot be retyped, event-handler attributes are refused,
+and a page built from library components is not editable. `components/element-properties.tsx` and
 `components/text-format-toolbar.tsx` are the properties panel and the floating
-text toolbar. `InspectorSelect` writes only a value that differs from the one
+text toolbar. An artboard's Edit dialog (`views/artifact-editor.tsx`) has its own
+detached hotkey scope, so undo, Delete and duplicate act on its element, never on
+the canvas behind it. `InspectorSelect` writes only a value that differs from the one
 shown and keeps its options' identity while their contents hold (FE-58).
 
 `browser-test/slides.browser.e2e.ts` imports a generated 24-slide deck and a
 120-board design (`browser-test/claude-projects.ts`) into `slides.html` and drives
-navigation, element restyling and undo, notes, slide add/copy/delete, presenting
-with fragments, and component logic and imports on the canvas.
+navigation, element restyling and undo, the hidden edit token, a second deck in
+its own style undone in one step, notes, slide add/copy/delete, presenting
+with fragments, component logic and imports on the canvas, and Delete inside the
+Edit dialog.
 
 **Present** on a node opens `views/artifact-presentation.tsx`, full screen where the
 browser allows and otherwise covering the window. It steps through artifacts only,
