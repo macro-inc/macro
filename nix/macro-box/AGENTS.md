@@ -434,7 +434,11 @@ image with systemd as PID 1 (for the dev-only DockerFleet).
     `… when the browser is quiet`). By design it switches anyway after
     `BUSY_LIMIT_SECONDS` (1800, journaled): a browser busy that long
     still gets onto the network it should be on, and the use is
-    interrupted. It asks again after `SWITCH_WAIT_SECONDS` (120) if
+    interrupted. From direct onto a residential IP (browsing direct draws
+    human checks) it goes ahead after `BUSY_DIRECT_LIMIT_SECONDS` (300)
+    at the first look no use is in flight: the capability renames a
+    finished use's file to `<name>.linger` for its linger, so only files
+    without the suffix hold it then (`… switching between steps`). It asks again after `SWITCH_WAIT_SECONDS` (120) if
     nothing changed. A use that marks itself after its last look and
     before the restart (under a second) is interrupted.
     `macro-agent-browser-switch.path` (`PathChanged`) starts
@@ -680,7 +684,8 @@ existing credentials: no new pairing and no Claude login.
   log; a lease Macro moves to another proxy in the same country moves gost
   without restarting the browser; one it takes back (`none`) switches to
   direct and stops gost; while direct, a new lease waits for the busy
-  marker to go (renewing meanwhile), then switches; a pool stopped
+  marker to go (renewing meanwhile), and past the direct limit switches
+  as soon as only a finished use's linger file is left; a pool stopped
   mid-session falls back at once even while busy, its `failed …
   probeFailed` report kept in its own file until Macro takes it, the same
   fallback id on every renewal and the report, and is tried again once
