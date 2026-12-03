@@ -292,9 +292,10 @@ function pickADay(failures: ResultError<BaseFetchErrorCode>[]) {
 
 it.each([
   ['a dropped connection', { code: 'NETWORK_ERROR', message: 'Network error' }],
+  ['a server fault', { code: 'SERVER_ERROR', message: 'Internal error' }],
   [
-    'a calendar still syncing',
-    { code: 'HTTP_ERROR', message: 'HTTP error! status: 503' },
+    'a gateway timeout',
+    { code: 'HTTP_ERROR', message: 'HTTP error! status: 504' },
   ],
 ] as [string, ResultError<BaseFetchErrorCode>][])(
   'reads a day’s times again after %s',
@@ -308,21 +309,31 @@ it.each([
   }
 );
 
-it('says at once that a day’s times could not be loaded when the read is refused', async () => {
-  const day = pickADay([
+it.each([
+  [
+    'a host’s calendar is unavailable',
+    { code: 'HTTP_ERROR', message: 'HTTP error! status: 503' },
+  ],
+  [
+    'the read is refused',
     { code: 'HTTP_ERROR', message: 'HTTP error! status: 400' },
-  ]);
-  try {
-    expect(await day.choose()).toEqual({ reads: 1, times: 0, failed: true });
-  } finally {
-    day.done();
+  ],
+] as [string, ResultError<BaseFetchErrorCode>][])(
+  'says at once that a day’s times could not be loaded when %s',
+  async (_, failure) => {
+    const day = pickADay([failure]);
+    try {
+      expect(await day.choose()).toEqual({ reads: 1, times: 0, failed: true });
+    } finally {
+      day.done();
+    }
   }
-});
+);
 
 it('offers Try again once three retries have not reached a day’s times', async () => {
   const outage: ResultError<BaseFetchErrorCode> = {
     code: 'HTTP_ERROR',
-    message: 'HTTP error! status: 503',
+    message: 'HTTP error! status: 504',
   };
   const day = pickADay([outage, outage, outage, outage]);
   try {

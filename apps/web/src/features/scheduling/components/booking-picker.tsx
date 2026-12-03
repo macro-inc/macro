@@ -121,6 +121,7 @@ export function BookingPicker(props: {
           Date.UTC(month().getUTCFullYear(), month().getUTCMonth(), i + 1)
         )
     );
+  let refreshButton: HTMLButtonElement | undefined;
   const choose = (value: string) => {
     setDate(value);
     fireAndForget(flow.chooseDate(event().id, value, zone()), 'scheduling');
@@ -406,6 +407,7 @@ export function BookingPicker(props: {
                     <div class="mb-3 flex items-center justify-between gap-1">
                       <h4 class="text-sm font-medium">Available times</h4>
                       <Button
+                        ref={refreshButton}
                         type="button"
                         size="sm"
                         variant="ghost"
@@ -414,63 +416,66 @@ export function BookingPicker(props: {
                         Refresh
                       </Button>
                     </div>
-                    <Show
-                      when={!flow.loading()}
+                    <Switch
                       fallback={
+                        <div class="grid grid-cols-2 gap-2 @lg/booking-content:grid-cols-1">
+                          <For
+                            each={flow.slots()}
+                            fallback={
+                              <p class="col-span-full text-sm leading-relaxed text-ink-muted">
+                                No times available. Please choose another date.
+                              </p>
+                            }
+                          >
+                            {(slot) => (
+                              <Button
+                                type="button"
+                                variant="secondary"
+                                onClick={() => flow.select(slot.startsAt)}
+                              >
+                                {new Date(slot.startsAt).toLocaleTimeString(
+                                  [],
+                                  {
+                                    timeZone: zone(),
+                                    hour: 'numeric',
+                                    minute: '2-digit',
+                                  }
+                                )}
+                              </Button>
+                            )}
+                          </For>
+                        </div>
+                      }
+                    >
+                      <Match when={flow.loading()}>
                         <p role="status" class="text-sm text-ink-muted">
                           Checking calendars…
                         </p>
-                      }
-                    >
-                      <div class="grid grid-cols-2 gap-2 @lg/booking-content:grid-cols-1">
-                        <For
-                          each={flow.slots()}
-                          fallback={
-                            <Switch
-                              fallback={
-                                <p class="col-span-full text-sm leading-relaxed text-ink-muted">
-                                  No times available. Please choose another
-                                  date.
-                                </p>
-                              }
-                            >
-                              <Match when={flow.timesFailed()}>
-                                <div class="col-span-full flex flex-col items-start gap-3">
-                                  <p
-                                    role="alert"
-                                    class="text-sm leading-relaxed text-ink-muted"
-                                  >
-                                    Availability could not be loaded. Please
-                                    retry or contact the host.
-                                  </p>
-                                  <Button
-                                    type="button"
-                                    variant="secondary"
-                                    onClick={() => choose(date())}
-                                  >
-                                    Try again
-                                  </Button>
-                                </div>
-                              </Match>
-                            </Switch>
-                          }
-                        >
-                          {(slot) => (
-                            <Button
-                              type="button"
-                              variant="secondary"
-                              onClick={() => flow.select(slot.startsAt)}
-                            >
-                              {new Date(slot.startsAt).toLocaleTimeString([], {
-                                timeZone: zone(),
-                                hour: 'numeric',
-                                minute: '2-digit',
-                              })}
-                            </Button>
-                          )}
-                        </For>
-                      </div>
-                    </Show>
+                      </Match>
+                      <Match when={flow.timesFailed()}>
+                        <div class="flex flex-col items-start gap-3">
+                          <p
+                            role="alert"
+                            class="text-sm leading-relaxed text-ink-muted"
+                          >
+                            Availability could not be loaded. Please retry or
+                            contact the host.
+                          </p>
+                          <Button
+                            type="button"
+                            variant="secondary"
+                            onClick={() => {
+                              // Try again unmounts while the day is read again,
+                              // so the keyboard waits on Refresh.
+                              refreshButton?.focus();
+                              choose(date());
+                            }}
+                          >
+                            Try again
+                          </Button>
+                        </div>
+                      </Match>
+                    </Switch>
                   </Show>
                 </div>
               </div>

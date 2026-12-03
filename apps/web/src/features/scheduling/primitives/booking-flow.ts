@@ -19,6 +19,15 @@ export type BookingSource = {
 
 type PendingBooking = { eventId: string; request: BookingRequest };
 
+type Slot = { startsAt: string; endsAt: string };
+
+/** The chosen day's times: none chosen, being read, read, or not readable. */
+type DayTimes =
+  | { status: 'none' }
+  | { status: 'loading' }
+  | { status: 'ready'; slots: Slot[] }
+  | { status: 'failed' };
+
 /**
  * How a booking sent without a definite answer is being finished: resent
  * automatically, resent for long enough to say so, or out of automatic
@@ -36,12 +45,7 @@ const RESEND_DELAYS_MS = [1000, 2000, 4000, 8000, 15000, 15000];
 const SLOW_AFTER_RESENDS = 4;
 
 export function createBookingFlow(source: BookingSource, profileId: string) {
-  const [slots, setSlots] = createSignal<
-    { startsAt: string; endsAt: string }[]
-  >([]);
-  const [loading, setLoading] = createSignal(false);
-  // The chosen day's times could not be read, even after retrying.
-  const [timesFailed, setTimesFailed] = createSignal(false);
+  const [times, setTimes] = createSignal<DayTimes>({ status: 'none' });
   const [submitting, setSubmitting] = createSignal(false);
   // A booking sent without a definite answer (the connection dropped, or the
   // server failed) may already be reserved, so only that same request is sent
@@ -66,18 +70,14 @@ export function createBookingFlow(source: BookingSource, profileId: string) {
     if (submitting() || finishing()) return;
     const current = ++generation;
     setSelected(undefined);
-    setSlots([]);
     setError('');
-    setTimesFailed(false);
-    setLoading(true);
+    setTimes({ status: 'loading' });
     requestId = crypto.randomUUID();
     try {
-      const next = await source.slots(profileId, eventId, date, timeZone);
-      if (current === generation) setSlots(next);
+      const slots = await source.slots(profileId, eventId, date, timeZone);
+      if (current === generation) setTimes({ status: 'ready', slots });
     } catch {
-      if (current === generation) setTimesFailed(true);
-    } finally {
-      if (current === generation) setLoading(false);
+      if (current === generation) setTimes({ status: 'failed' });
     }
   };
   /**
@@ -135,17 +135,18 @@ export function createBookingFlow(source: BookingSource, profileId: string) {
     reset: () => {
       if (submitting() || finishing()) return;
       generation++;
-      setSlots([]);
+      setTimes({ status: 'none' });
       setSelected(undefined);
       setReceipt(undefined);
-      setLoading(false);
-      setTimesFailed(false);
       setError('');
       requestId = crypto.randomUUID();
     },
-    slots,
-    loading,
-    timesFailed,
+    slots: (): Slot[] => {
+      const current = times();
+      return current.status === 'ready' ? current.slots : [];
+    },
+    loading: () => times().status === 'loading',
+    timesFailed: () => times().status === 'failed',
     submitting,
     finishing,
     finishState,

@@ -61,7 +61,7 @@ function slotsQueryOptions(
     queryKey: schedulingKeys.slots(profile, event, `${date}:${timeZone}`)
       .queryKey,
     staleTime: 0,
-    retry: retryLinkRead,
+    retry: retryTimesRead,
     queryFn: async () =>
       (
         await throwOnErr(() =>
@@ -130,6 +130,23 @@ const LINK_READ_RETRIES = 3;
 
 function retryLinkRead(failureCount: number, error: unknown): boolean {
   return failureCount < LINK_READ_RETRIES && isTransientFailure(error);
+}
+
+/**
+ * A day's times answer 503 when a host's calendar cannot vouch for its free
+ * time: it needs reconnecting, or its sync has fallen behind. Seconds rarely
+ * change that, so only the other transient failures are read again.
+ */
+function retryTimesRead(failureCount: number, error: unknown): boolean {
+  return (
+    retryLinkRead(failureCount, error) &&
+    !(
+      error instanceof ThrownResultError &&
+      error.errors.some(
+        (e) => e.code === 'HTTP_ERROR' && /status: 503$/.test(e.message ?? '')
+      )
+    )
+  );
 }
 
 /** Why a link's read failed, once its retries have given up. */

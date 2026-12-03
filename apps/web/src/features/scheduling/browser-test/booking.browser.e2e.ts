@@ -214,14 +214,17 @@ for (const viewport of [
     expect(box && box.x >= 0 && box.x + box.width <= viewport.width).toBe(true);
     await capture(page, `times-unavailable-${viewport.name}`);
 
-    await page.getByRole('button', { name: 'Refresh' }).focus();
+    const refresh = page.getByRole('button', { name: 'Refresh' });
+    await refresh.focus();
     await page.keyboard.press('Tab');
     await expect(retry).toBeFocused();
     await page.keyboard.press('Enter');
-    await expect(
-      page.getByRole('button', { name: /^2:00\sPM$/ })
-    ).toBeVisible();
+    const twoPm = page.getByRole('button', { name: /^2:00\sPM$/ });
+    await expect(twoPm).toBeVisible();
     await expect(page.getByRole('alert')).toHaveCount(0);
+    await expect(refresh).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(twoPm).toBeFocused();
   });
 }
 
@@ -243,10 +246,14 @@ test('Try again reloads the times of the day that failed', async ({ page }) => {
   await day.click();
   const retry = page.getByRole('button', { name: 'Try again' });
   await retry.click();
+  await expect(failTimes).toHaveText('Fail loading times');
   await expect(page.getByRole('alert')).toBeVisible();
   await retry.click();
   await expect(day).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.getByRole('button', { name: /^3:00\sPM$/ })).toBeVisible();
+  await page.getByRole('button', { name: /^3:00\sPM$/ }).click();
+  await expect(
+    page.getByText('Your selected time').locator('..')
+  ).toContainText(/\b15, \d{4} at 3:00\sPM/);
 });
 
 test('a booking page link that names no page says it is unavailable', async ({
