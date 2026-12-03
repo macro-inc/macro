@@ -13,8 +13,8 @@ use contacts::domain::ports::ContactsService;
 use database_sql::resolve::{CompileError, Query};
 use database_sql::run::{OutcomeKind, RunError, RunFailure};
 use databases::domain::models::{
-    DatabaseDetail, DatabaseError, DatabaseId, QueryDefinition, SavedQuery, SavedQueryError, TableId, TableVersion,
-    Viewer,
+    DatabaseDetail, DatabaseError, DatabaseId, QueryDefinition, SavedQuery, SavedQueryError,
+    TableId, TableVersion, Viewer,
 };
 use databases::domain::ports::DatabasesService;
 use databases::domain::receipt::database_receipt;
@@ -418,8 +418,7 @@ where
     }
 
     async fn visible_databases(&self, viewer: &Viewer) -> Result<Vec<DatabaseDetail>, SqlError> {
-        self
-            .databases
+        self.databases
             .database_details(viewer.clone())
             .await
             .map_err(|error| match error {
