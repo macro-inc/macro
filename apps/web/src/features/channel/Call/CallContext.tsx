@@ -15,6 +15,7 @@ import {
   invalidateActiveCallQueries,
   requestCallToken,
   requestStartCallToken,
+  stopCallRecording,
   useLeaveCallMutation,
 } from '@queries/call/call';
 import { makePersisted } from '@solid-primitives/storage';
@@ -67,6 +68,7 @@ import {
 } from './native-call-state';
 import { createCallMediaPermissions } from './primitives/call-media-permissions';
 import { createCallPin } from './primitives/create-call-pin';
+import { createCallRecording } from './primitives/create-call-recording';
 import { createRecordingConsent } from './primitives/create-recording-consent';
 import { ScreenShareError } from './screen-share-error';
 import {
@@ -507,7 +509,14 @@ export type CallState = {
   isSharedWithTeam: () => boolean;
   /** Update the locally-cached team-sharing flag (after a record load, an edit, or a sync event) */
   setSharedWithTeam: (value: boolean) => void;
+  /** The active call's recording, and its owner's stop. */
+  recording: CallRecordingState;
 };
+
+type CallRecordingState = Pick<
+  ReturnType<typeof createCallRecording>,
+  'status' | 'canStop' | 'stop' | 'markStopped'
+>;
 
 const CallContext = createContext<CallState>();
 
@@ -1870,12 +1879,25 @@ function createCallState() {
   // Every surface (channel, meeting, native) joins through here, so what
   // each join answer says about the call's recording is known before any
   // media is set up.
+  const joinWithRecording: CallSessionController['connectWithToken'] = (
+    token,
+    metadata
+  ) => {
+    recordingConsent.connecting(token);
+    return mediaSession.connectWithToken(token, metadata);
+  };
+  // Whether the joined call is still recorded, kept current when its owner
+  // stops it; a stop also lifts the consent gate, since nothing is recorded.
+  const callRecording = createCallRecording({
+    connect: joinWithRecording,
+    activeCallId: currentActiveCallId,
+    room,
+    stopCallRecording,
+    onStopped: recordingConsent.stopped,
+  });
   const callSession: CallSessionController = {
     ...mediaSession,
-    connectWithToken: (token, metadata) => {
-      recordingConsent.connecting(token);
-      return mediaSession.connectWithToken(token, metadata);
-    },
+    connectWithToken: callRecording.connectWithToken,
   };
 
   // When this client joined its current call, for time-in-call analytics.
@@ -2089,6 +2111,12 @@ function createCallState() {
     setBackgroundEffect,
     isSharedWithTeam: () => store.isSharedWithTeam,
     setSharedWithTeam,
+    recording: {
+      status: callRecording.status,
+      canStop: callRecording.canStop,
+      stop: callRecording.stop,
+      markStopped: callRecording.markStopped,
+    },
   };
 
   return state;

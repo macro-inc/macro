@@ -1,5 +1,6 @@
 import type { DateRangeFilter } from '@app/features/soup/filters';
 import { startOfDay, startOfYear, subDays, subYears } from 'date-fns';
+import { DRIVE_SHARE_SOURCE_FACET_ID } from './drive-share-provenance';
 
 export const DRIVE_CREATOR_PRESET_ME = '__me__';
 export const DRIVE_CREATOR_PRESET_MY_AGENTS = '__my_agents__';
@@ -123,4 +124,75 @@ export function matchesDateRange(
   if (range.lte && ms > Date.parse(range.lte)) return false;
   if (range.lt && ms >= Date.parse(range.lt)) return false;
   return true;
+}
+
+/** The Drive selection fields that decide which folders a list can show. */
+export type DriveFolderFilterInput = {
+  scope: string;
+  search: string;
+  facets: Readonly<Record<string, readonly string[] | undefined>>;
+};
+
+/** Which folders a Drive list can show under its search and filters. */
+export type DriveFolderFilter = {
+  /** A Type or Tags filter, or the attachments scope, hides every folder. */
+  excludesFolders: boolean;
+  /** Search, creator, or Modified narrows folders: lists show all depths. */
+  flattens: boolean;
+  matches: (folder: {
+    name: string;
+    userId: string;
+    createdAt?: string;
+    updatedAt?: string;
+  }) => boolean;
+};
+
+/**
+ * One folder eligibility rule for the display model and for the reads that
+ * feed it (share provenance), so neither asks about folders the other hides.
+ * The share-source facet is not a folder filter: it needs provenance first.
+ */
+export function driveFolderFilter(
+  selection: DriveFolderFilterInput,
+  creators: DriveCreatorResolutionContext,
+  today: Date
+): DriveFolderFilter {
+  const facets = selection.facets;
+  const searchTerm = selection.search.trim().toLocaleLowerCase();
+  const creatorFilters = facets['created-by'] ?? [];
+  const allowedCreatorIds =
+    creatorFilters.length > 0
+      ? new Set(
+          creatorFilters.flatMap((id) => resolveCreatorOptionIds(id, creators))
+        )
+      : undefined;
+  const modifiedRanges = (facets.modified ?? [])
+    .filter(isDriveModifiedPreset)
+    .map((preset) => modifiedPresetRange(preset, today));
+
+  return {
+    excludesFolders:
+      (facets.type?.length ?? 0) > 0 ||
+      (facets.tags?.length ?? 0) > 0 ||
+      selection.scope === 'attachments',
+    flattens:
+      searchTerm.length > 0 ||
+      selection.scope !== 'default' ||
+      Object.entries(facets).some(
+        ([facetId, ids]) =>
+          facetId !== DRIVE_SHARE_SOURCE_FACET_ID && (ids?.length ?? 0) > 0
+      ),
+    matches: (folder) => {
+      if (searchTerm && !folder.name.toLocaleLowerCase().includes(searchTerm))
+        return false;
+      if (allowedCreatorIds && !allowedCreatorIds.has(folder.userId))
+        return false;
+      return (
+        modifiedRanges.length === 0 ||
+        modifiedRanges.some((range) =>
+          matchesDateRange(folder.updatedAt ?? folder.createdAt, range)
+        )
+      );
+    },
+  };
 }

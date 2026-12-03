@@ -365,10 +365,14 @@ export const authServiceClient = {
     );
   },
   async logout() {
+    // The server only ends the sign-in it can authenticate, so an expired
+    // access token is refreshed first; otherwise the next native sign-in
+    // would quietly reuse this account's single sign-on session.
+    const result = await fetchWithAuth<EmptyResponse>(`${authHost}/logout`, {
+      method: 'POST',
+    });
     setAccessTokenData(null);
-    return (
-      await authApiFetch<EmptyResponse>(`/logout`, { method: 'POST' })
-    ).map((result) => result);
+    return result;
   },
   async getUserInfo() {
     return (

@@ -59,12 +59,12 @@ use super::meetings::{
 };
 use super::models::{
     ActiveCallsResponse, AddParticipantError, ArchivedCall, Call, CallActiveResponse, CallError,
-    CallPeople, CallRecord, CallRecordTranscriptSegment, CallRecordingSettings, CallTokenResponse,
-    CallTranscriptCustomSpeakerResult, EgressS3Config, EnrichedCallTranscript,
-    GetBatchCallRecordPreviewRequest, GetBatchCallRecordPreviewResponse, GetCallRecordsRequest,
-    JoinCallRequest, LeaveCallResponse, LiveCallKind, LiveCallParticipantsResponse,
-    LiveCallSummary, LiveCallsResponse, OnOtherCall, RingStatus, RingStatusResponse,
-    TranscriptSegmentRequest,
+    CallPeople, CallRecord, CallRecordTranscriptSegment, CallRecordingSettings,
+    CallRecordingStopped, CallTokenResponse, CallTranscriptCustomSpeakerResult, EgressS3Config,
+    EnrichedCallTranscript, GetBatchCallRecordPreviewRequest, GetBatchCallRecordPreviewResponse,
+    GetCallRecordsRequest, JoinCallRequest, LeaveCallResponse, LiveCallKind,
+    LiveCallParticipantsResponse, LiveCallSummary, LiveCallsResponse, OnOtherCall, RingStatus,
+    RingStatusResponse, TranscriptSegmentRequest,
 };
 use super::ports::{
     CallRecordQueryService, CallRecordReader, CallRepository, CallRtcClient, CallService,
@@ -419,6 +419,16 @@ impl<
         self.publish_call_notification(CallNotificationEvent::Ended(
             CallNotificationMetadata::new(archived.call_id, archived.channel_id),
         ));
+        // A recorder that finished while the call went on (its owner stopped
+        // it) stored its file on the live call; the record has it now.
+        if archived.recording_ready {
+            self.publish_call_event(&CallMacroEvent::recording_ready(
+                CallRecordingReadyMetadata {
+                    call_id: archived.call_id,
+                    channel_id: archived.channel_id,
+                },
+            ));
+        }
         if archived.has_recording {
             self.publish_call_notification(CallNotificationEvent::RecordingReady(
                 CallNotificationMetadata::new(archived.call_id, None),
@@ -783,6 +793,14 @@ impl<
             .await
             .map_err(|e| CallError::Internal(e.into()))?;
         Ok(settings)
+    }
+
+    async fn stop_call_recording(
+        &self,
+        actor: MacroUserIdStr<'_>,
+        call_id: Uuid,
+    ) -> Result<CallRecordingStopped, CallError> {
+        self.stop_recording(actor, call_id).await
     }
 
     async fn programmatic_calls_enabled(&self, caller: MacroUserIdStr<'_>) -> bool {
@@ -1191,6 +1209,7 @@ impl<
             server_url: self.server_url.clone(),
             recording_enabled: recording.recording_enabled,
             consent_required: recording.consent_required,
+            can_stop_recording: recording.can_stop,
         })
     }
 
@@ -1442,6 +1461,7 @@ impl<
             server_url: self.server_url.clone(),
             recording_enabled: recording.recording_enabled,
             consent_required: recording.consent_required,
+            can_stop_recording: recording.can_stop,
         })
     }
 
@@ -2183,6 +2203,21 @@ impl<
             .await
             .map_err(|e| CallError::Internal(e.into()))?
             .ok_or_else(|| CallError::NotFound(room_name.to_string()))?;
+
+        // Keep only what was said while the call was recorded: an agent that
+        // outlives its owner's stop, or a segment still in flight, adds
+        // nothing (nor a voice embedding). A segment without an end is taken
+        // to end now.
+        let recording = self
+            .repo
+            .get_call_recording(&call.id)
+            .await
+            .map_err(|e| CallError::Internal(e.into()))?;
+        let ended_at = segment.ended_at.unwrap_or_else(chrono::Utc::now);
+        if !recording.is_some_and(|recording| recording.transcribes(ended_at)) {
+            tracing::info!(call_id = %call.id, "dropped a transcript segment from after the recording stopped");
+            return Ok(());
+        }
 
         // Attach a stable voice id to each transcript row. Reuse an earlier
         // voice id for the same diarized speaker in this call before falling

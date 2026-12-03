@@ -874,6 +874,9 @@ export const browserSession = ({
       await current(live);
       // Its turn has come: who drives may have changed while it waited.
       await ready?.();
+      // The tab the agent works in is the one on its screen, so its owner
+      // watches and can take over the real page, never a background tab.
+      await live.page.bringToFront();
       return work(live);
     };
     const next = queue.then(one, one);

@@ -44,6 +44,9 @@ export default {
   syncFailed: 'Sync failed: {{error}}',
   connectAccount: 'Connect a calendar account',
   connectCalendar: 'Connect calendar',
+  connectYourCalendar: 'Connect your calendar',
+  connectForBookingLink:
+    'Connect a Google or Microsoft account to get your booking link.',
   team: 'Team',
   options: 'Calendar options',
   color: 'Calendar color',
@@ -178,6 +181,7 @@ export default {
   done: 'Done',
   addDescription: 'Add description',
   createEvent: 'Create event',
+  syncingCalendar: 'Syncing your calendar…',
   saveEvent: 'Save',
   thisEvent: 'This event',
   allEvents: 'All events',

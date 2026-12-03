@@ -618,7 +618,7 @@ export class Sdk extends HeyApiClient {
     }
 
     /**
-     * Initiates a passwordless login
+     * Signs this device out and tries to end the user's single sign-on sessions
      */
     public logout<ThrowOnError extends boolean = false>(options?: Options<LogoutData, ThrowOnError>): RequestResult<LogoutResponses, unknown, ThrowOnError> {
         return (options?.client ?? this.client).post<LogoutResponses, unknown, ThrowOnError>({ url: '/logout', ...options });

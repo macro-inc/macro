@@ -150,46 +150,6 @@ let
   # socket in the private directory, which only that user can reach.
   browserForwarderPort = 18118;
   browserForwarderSocket = "${browserNetPrivate}/forwarder.sock";
-  # The first tab of a direct browser, on the agent's screen, one per
-  # reason (files/agent-browser).
-  browsingDirectlyPages = pkgs.linkFarm "browsing-directly" (
-    lib.mapAttrsToList
-      (reason: page: {
-        name = "${reason}.html";
-        path = pkgs.writeText "browsing-directly-${reason}.html" ''
-          <!doctype html>
-          <meta charset="utf-8">
-          <title>Browsing directly: ${page.why}</title>
-          <body style="font: 20px sans-serif; margin: 3em">
-          <h1>Browsing directly</h1>
-          <p>${page.text} So this agent's browser reaches the web from this
-          computer's own address. ${page.next}</p>
-          </body>
-        '';
-      })
-      {
-        noResidentialIp = {
-          why = "no residential IP free";
-          text = "No residential IP is free for this agent.";
-          next = "It moves to a residential IP when one is free.";
-        };
-        unreachable = {
-          why = "Macro unreachable";
-          text = "This computer couldn't reach Macro to learn the browser's network.";
-          next = "It moves to a residential IP once Macro answers.";
-        };
-        probeFailed = {
-          why = "the residential proxy failed";
-          text = "The agent's residential proxy didn't answer.";
-          next = "It tries a residential IP again shortly.";
-        };
-        forwarderExited = {
-          why = "the proxy forwarder stopped";
-          text = "The local forwarder to the agent's residential proxy stopped.";
-          next = "It tries a residential IP again shortly.";
-        };
-      }
-  );
   browserCommon = builtins.readFile ./files/agent-browser-common;
   checkBrowserNetwork = pkgs.writeShellApplication {
     name = "agent-browser-check";
@@ -827,7 +787,6 @@ in
             (lib.getExe startBrowser)
             browserNetworkApplied
             (toString browserForwarderPort)
-            browsingDirectlyPages
             (lib.getExe pkgs.chromium)
             "--user-data-dir=${browserProfile}"
             "--remote-debugging-address=127.0.0.1"

@@ -23,10 +23,15 @@ import {
 } from '../core/booking-change';
 import {
   BookingRejectedError,
-  type ReceiptFailure,
+  type LinkFailure,
   RescheduleRefusedError,
 } from '../core/booking-error';
-import type { Booking, BookingReceipt, BookingRequest } from '../core/types';
+import type {
+  Booking,
+  BookingReceipt,
+  BookingRequest,
+  PublicProfile,
+} from '../core/types';
 import { schedulingKeys } from './keys';
 
 function validateReceipt(receipt: BookingReceipt): BookingReceipt {
@@ -44,19 +49,6 @@ function validateReceipt(receipt: BookingReceipt): BookingReceipt {
     );
   }
   return receipt;
-}
-
-function publicProfileQueryOptions(id: string) {
-  return queryOptions({
-    queryKey: schedulingKeys.publicProfile(id).queryKey,
-    queryFn: async () =>
-      (await throwOnErr(() => schedulingClient.profile(id))).profile,
-    retry: false,
-  });
-}
-
-export function usePublicProfileQuery(id: Accessor<string>) {
-  return useQuery(() => publicProfileQueryOptions(id()));
 }
 
 function slotsQueryOptions(
@@ -118,8 +110,9 @@ function isTransientFailure(error: unknown): boolean {
 }
 
 /**
- * The server refused the link itself: no booking has this id and token, or
- * the id is not one at all. Reading it again cannot help.
+ * The server refused the link itself: no booking page has this id, no booking
+ * has this id and token, or the id is not one at all. Reading it again cannot
+ * help.
  */
 function refusesTheLink(error: unknown): boolean {
   return (
@@ -133,10 +126,39 @@ function refusesTheLink(error: unknown): boolean {
   );
 }
 
-const RECEIPT_READ_RETRIES = 3;
+const LINK_READ_RETRIES = 3;
 
-function retryReceiptRead(failureCount: number, error: unknown): boolean {
-  return failureCount < RECEIPT_READ_RETRIES && isTransientFailure(error);
+function retryLinkRead(failureCount: number, error: unknown): boolean {
+  return failureCount < LINK_READ_RETRIES && isTransientFailure(error);
+}
+
+/** Why a link's read failed, once its retries have given up. */
+function linkFailure(query: {
+  isError: boolean;
+  error: unknown;
+}): LinkFailure | undefined {
+  if (!query.isError) return undefined;
+  return refusesTheLink(query.error) ? 'invalid-link' : 'unreachable';
+}
+
+function publicProfileQueryOptions(id: string) {
+  return queryOptions({
+    queryKey: schedulingKeys.publicProfile(id).queryKey,
+    queryFn: async () =>
+      (await throwOnErr(() => schedulingClient.profile(id))).profile,
+    retry: retryLinkRead,
+  });
+}
+
+export function createPublicProfileSource(id: Accessor<string>) {
+  const query = useQuery(() => publicProfileQueryOptions(id()));
+  return {
+    /** The profile once read, kept on screen through a failed refetch. */
+    profile: (): PublicProfile | undefined =>
+      query.isPending ? undefined : query.data,
+    failure: (): LinkFailure | undefined => linkFailure(query),
+    retry: () => query.refetch(),
+  };
 }
 
 function receiptQueryOptions(
@@ -150,7 +172,7 @@ function receiptQueryOptions(
       validateReceipt(
         await throwOnErr(() => schedulingClient.receipt(id, token))
       ),
-    retry: retryReceiptRead,
+    retry: retryLinkRead,
     gcTime: 0,
     refetchInterval: (query) => receiptRefetchInterval(query, change),
   });
@@ -328,10 +350,7 @@ export function createBookingReceiptSource(
   };
   return {
     receipt,
-    failure: (): ReceiptFailure | undefined => {
-      if (!receipt.isError) return undefined;
-      return refusesTheLink(receipt.error) ? 'invalid-link' : 'unreachable';
-    },
+    failure: (): LinkFailure | undefined => linkFailure(receipt),
     change,
     /** Resolves to the cancelled booking, or nothing when the answer was lost. */
     cancel: async (): Promise<Booking | undefined> => {
