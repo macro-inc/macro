@@ -14,6 +14,7 @@ import {
 import { CompanyDiscussionSection } from '../company-discussion-section';
 import { CrmAccessFallback } from '../components/access-denied';
 import { CrmListSkeleton } from '../components/list-state';
+import { RecordLayout } from '../components/record-layout';
 import { RecordOverview } from '../components/record-overview';
 import { useCrmContext } from '../context/crm-context';
 import type { CrmContact as CompanyContact } from '../core/contact';
@@ -126,12 +127,7 @@ function CompanyContent(props: CompanyProps) {
   );
 
   return (
-    <SidePanel.Layout
-      headerToggle={props.headerToggle}
-      floating
-      besideWhenWide
-      defaultOpen={false}
-    >
+    <RecordLayout headerToggle={props.headerToggle}>
       <div class="flex size-full min-h-0 min-w-0 flex-col">
         <div class="min-h-0 min-w-0 flex-1">
           <Switch>
@@ -229,6 +225,6 @@ function CompanyContent(props: CompanyProps) {
       >
         <RecordReferencesSection scope={scope()} />
       </SidePanel.Section>
-    </SidePanel.Layout>
+    </RecordLayout>
   );
 }
