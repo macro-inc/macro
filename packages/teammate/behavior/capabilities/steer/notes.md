@@ -2,4 +2,4 @@
 
 {{notes}}
 
-These arrived after this run started, so they are newer than anything above. Take them into account in the work you are doing now.
+These reached this task while it was running or waiting, oldest first; a later one wins over an earlier one. Take them into account in the work you are doing now.

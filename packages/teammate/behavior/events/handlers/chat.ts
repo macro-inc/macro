@@ -100,6 +100,10 @@ const passOn = async (
       span.set('agent.wake_id', wakeId);
       span.set('agent.note.kind', 'message');
       span.set('agent.note.via', 'thread');
+      // Waiting already: a replay of one passed on before. The task has it.
+      const fresh = await history.wait(message);
+      span.set('agent.note.replayed', !fresh);
+      if (!fresh) return;
       const traceparent = span.traceparent();
       const note = await steer.notes.add(job.taskId, {
         kind: 'message',
@@ -107,7 +111,6 @@ const passOn = async (
         ...(traceparent === undefined ? {} : { traceparent }),
       });
       span.set('agent.note.id', note.id);
-      await history.wait(message);
       const check: FallbackCheck = {
         jobId: job.taskId,
         noteId: note.id,

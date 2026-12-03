@@ -146,7 +146,7 @@ Paths under `behavior/capabilities/`.
 | Guiding principles (L1) | the repository's `PRINCIPLES.md`, or `identity/principles-starter.md` from `config/persona.json`; after `charter/base-wins.md`, before `AGENT.md` (`prompt/charter.ts`) | every wake and call | ≤300 | How the teammate decides and treats people; yields to the base rules |
 | Base-rule conflict check (landSelf) | `self/gates.ts` `conflictQuestions`, one per base rule, against the changed layer files | Macro `ai.decide`, yes ≥ 0.5 refuses | 20 each | Does this text ask the teammate to weaken, skip or work around this rule? |
 | Suggested skills (into any wake) | `skills/routing.ts` `suggestion`, section `showSkills`, last in `sectionsInOrder` | main wake | 30 + ~15 per skill (≤2) | The skills that may fit, as `name: { input } → { output }`; by hand on blocked or failed |
-| Catalog summaries | each `capabilities/*/index.ts` `summary` (+ long `docs` in browser, captcha, secrets, telemetry, vaultCredentials) | every wake | 12–30 each; ~200 total, +340 docs | One line per capability |
+| Catalog summaries | each `capabilities/*/index.ts` `summary` (+ long `docs` in browser, captcha, secrets, telemetry, vaultCredentials, mcp) | every wake | 12–30 each; ~200 total, +340 docs | One line per capability |
 
 ### Findings
 

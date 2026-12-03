@@ -69,8 +69,8 @@ export const checkMessages = async ({ steer }: SteerNeeds): Promise<string> => {
  * Passes a message on to a task that is running now (its id from "Tasks
  * running now"), which is shown it after its next step. `text` stands
  * alone: who said what, quoted. Returns `running: false` if that task isn't
- * running (it hasn't started, or it has ended): then answer yourself, or
- * hand it a new task.
+ * running (it hasn't started, or it has ended) or reports back nowhere:
+ * then answer yourself, or hand it a new task.
  */
 export const steerJob = async (
   { steer, trace = passthrough }: SteerNeeds,
@@ -88,6 +88,10 @@ export const steerJob = async (
     const job = await steer.running.job(asked.taskId);
     span.set('agent.note.running', job !== undefined);
     if (job === undefined) return { running: false };
+    // A task that reports back nowhere could never answer a message it
+    // finished without: answer it yourself.
+    span.set('agent.note.reports_back', job.job?.channelId !== undefined);
+    if (job.job?.channelId === undefined) return { running: false };
     span.set('agent.wake_id', job.wakeId);
     const traceparent = span.traceparent();
     const note = await steer.notes.add(asked.taskId, {

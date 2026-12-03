@@ -83,7 +83,7 @@ impl CustomerRepositoryImpl {
     ) -> Result<(), CustomerError> {
         let span = tracing::Span::current();
         let id = &subscription.id;
-        let _billing = self.subscription_guard(id, None).await?;
+        let _billing = self.subscription_guard(id).await?;
         // Read it again under the guard: a concurrent join may have ended it
         // (and refunded it) already, or a team may have taken it over.
         let subscription = traced(

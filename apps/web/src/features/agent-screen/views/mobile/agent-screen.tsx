@@ -12,6 +12,7 @@ import { Button } from '@ui/components/Button';
 import { Tabs } from '@ui/components/Tabs';
 import { createSignal, Match, Show, Switch } from 'solid-js';
 import { match } from 'ts-pattern';
+import { ActivityLine } from '../../components/activity-line';
 import { ControlLostBanner } from '../../components/control-lost-banner';
 import { HandBackDialog } from '../../components/hand-back-dialog';
 import { KeyBar } from '../../components/key-bar';
@@ -127,9 +128,20 @@ export function MobileAgentScreen(props: { model: AgentScreenModel }) {
             'border-transparent': !(driver() && live()),
           }}
         >
-          {/* The header names the desktop; this line only says what the agent does. */}
+          {/*
+            The header names the desktop; this line only says what the agent
+            does: while someone drives, that it is held; otherwise its own
+            status line.
+          */}
           <span class="flex min-w-0 grow items-center gap-1.5 text-sm">
-            <Show when={driver() && live()}>
+            <Show
+              when={driver() && live()}
+              fallback={
+                <Show when={session.activity()}>
+                  {(activity) => <ActivityLine activity={activity()} />}
+                </Show>
+              }
+            >
               <CursorIcon class="size-4 shrink-0" />
               <span class="truncate">
                 {agentWhileDriven(

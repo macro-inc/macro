@@ -6,8 +6,9 @@
     "root": "../.."
   },
   "files": {
-    // Generated storage schemas exceed 4 MiB with template dates and agent credentials.
-    "maxSize": 8388608,
+    // orval's storage zod.ts passed 1 MiB with calendar schemas, 2 MiB with databases and Slack imports,
+    // and 4 MiB with the agent credential routes, CRM merges of people, and database and form Soup items
+    "maxSize": 6291456,
     "includes": [
       "**/*.{ts,tsx,js,jsx}",
       "**/openapi.json",

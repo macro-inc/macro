@@ -3,7 +3,6 @@ import type { ComputerStatus } from '@service-auth/computers';
 import type { TeamAgent } from '@service-auth/team-agents';
 import { match } from 'ts-pattern';
 import {
-  BILLING_STEP,
   type SetupStage,
   type SetupStageState,
   setupSettled,
@@ -76,9 +75,9 @@ export type AgentSetupStage = Omit<SetupStage, 'id'> & {
 
 /**
  * The steps from Add agent to the agent's hello, for its DM: the computer's
- * setup stages (billing, creating, starting, connecting; the agent needs no
+ * setup stages (creating, starting, connecting; the agent needs no
  * Claude sign-in) and then the agent saying hello once it is up. Without
- * its computer yet, the purchase is the step under way.
+ * its computer yet, creating it is the step under way.
  */
 export function agentSetupStages(
   agent: Pick<TeamAgent, 'status'>,
@@ -92,8 +91,8 @@ export function agentSetupStages(
       }).filter((stage) => stage.id !== 'sign_in')
     : [
         {
-          id: BILLING_STEP,
-          label: t('computers.stageBilling'),
+          id: 'creating',
+          label: t('computers.stepCreating'),
           state: agent.status === 'failed' ? 'failed' : 'current',
         },
       ];

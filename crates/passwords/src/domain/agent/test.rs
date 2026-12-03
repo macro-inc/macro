@@ -721,6 +721,17 @@ async fn update_replaces_one_slot_and_preserves_everything_else() {
     );
 }
 
+#[test]
+fn a_disclosure_for_a_request_header_is_accepted_beside_copy() {
+    for purpose in ["copy", "request_header"] {
+        let request = serde_json::from_value::<DiscloseRequest>(serde_json::json!({
+            "selector": {"kind": "api", "field": "secret"},
+            "purpose": purpose,
+        }));
+        assert!(request.is_ok(), "{purpose}");
+    }
+}
+
 #[tokio::test]
 async fn closed_wire_shapes_reject_unknown_fields_and_type_purpose() {
     for body in [

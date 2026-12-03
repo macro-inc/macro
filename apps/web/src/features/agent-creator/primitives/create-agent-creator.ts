@@ -1,7 +1,7 @@
 import { fireAndForget } from '@core/util/fireAndForget';
 import { type Span, Telemetry } from '@macro-inc/observability';
 import type { CreateTeamAgent, TeamAgent } from '@service-auth/team-agents';
-import { createSignal, onCleanup } from 'solid-js';
+import { onCleanup } from 'solid-js';
 import { createStore } from 'solid-js/store';
 import { addRefusal } from '../../settings/core/team-agent-add';
 import type { AddState } from '../core/add-state';
@@ -69,7 +69,8 @@ export function createAgentCreator(capabilities: AgentCreatorCapabilities) {
     faceStore: { kind: 'none' },
     add: { kind: 'editing' },
   });
-  const [purchaseKey, setPurchaseKey] = createSignal(crypto.randomUUID());
+  // One key per creator: a retried Add never adds a second agent.
+  const purchaseKey = crypto.randomUUID();
   let disposed = false;
   onCleanup(() => {
     disposed = true;
@@ -82,7 +83,7 @@ export function createAgentCreator(capabilities: AgentCreatorCapabilities) {
     role: state.role,
     personality: state.personality,
     computerOnSale: capabilities.computerOnSale(),
-    purchaseKey: purchaseKey(),
+    purchaseKey,
   });
   const nameProblem = () => {
     const blocker = addBlocker(draft());
@@ -164,7 +165,6 @@ export function createAgentCreator(capabilities: AgentCreatorCapabilities) {
     }
     span.setAttr('add.observed', !disposed);
     if (disposed) return;
-    if (refusal.kind === 'declined') setPurchaseKey(crypto.randomUUID());
     setState('add', refusal);
   };
 
