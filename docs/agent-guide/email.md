@@ -351,6 +351,11 @@ or a soup view) that carry the Draft badge. The thread keeps its row and its
 place, even though its sort time falls back to the last real message, until
 the tab, filters, or sort change; only the badge and preview change back to
 that message. Check it on a reply draft in All: the row must not move.
+On a phone the same trash button sits first in the composer's header (Delete
+draft, or Discard for a reply not saved yet), and a draft row's long-press
+sheet, like the desktop right-click menu, lists Discard draft just above
+Delete. A row in Scheduled offers no Discard draft until its schedule is
+cancelled.
 From the list and from the composer alike, a discarded draft leaves Drafts (or
 drops its badge elsewhere) as the delete is queued, before the server answers;
 check it with a draft written on this device, whose client handle differs from
@@ -1200,7 +1205,9 @@ then Reply all drop to icon-only pills until it fits on one line; check at 320,
 Reply all, in the message header and on touch, shows only when it reaches
 someone Reply doesn't: a To or Cc recipient other than the sender and the
 inbox the reply sends from (with its aliases). A reply to a message that inbox
-sent already goes to everyone, so it has no Reply all; a message from another
+sent already goes to everyone it went to, so it has no Reply all; one the
+inbox sent only to itself goes back to it, as in other mail apps, rather than
+opening with no recipients. A message from another
 of the viewer's inboxes counts as someone else's, as it does in the composer.
 Replies appear inline on desktop and in a full-screen composer on touch devices,
 including tablets. Reply, Reply all, and Forward use the same grouped header

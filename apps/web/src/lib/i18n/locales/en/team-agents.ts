@@ -77,6 +77,7 @@ export default {
   railMore: { one: '{{count}} more', other: '{{count}} more' },
   railFewer: 'Show fewer',
   railDraft: 'Not added yet',
+  railDismissDraft: 'Dismiss {{name}}',
   connectClaudeTitle: 'Connect {{name}} to your Claude plan',
   connectClaudeBody:
     '{{name}} uses your Claude Pro or Max plan instead of Macro credits, starting with its next task.',

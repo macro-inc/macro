@@ -2848,6 +2848,11 @@ export type CallRecord = {
      */
     recordingStartedAt?: string | null;
     /**
+     * When the call's owner stopped its recording partway through, if they
+     * did. The recording and transcript end there.
+     */
+    recordingStoppedAt?: string | null;
+    /**
      * Presigned URL for the call recording, if available.
      */
     recordingUrl?: string | null;
@@ -3044,6 +3049,21 @@ export type CallRecordingSettings = {
 };
 
 /**
+ * The answer to stopping a call's recording.
+ */
+export type CallRecordingStopped = {
+    /**
+     * The call whose recording stopped.
+     */
+    callId: string;
+    /**
+     * When it stopped. The recording, transcript and AI summary cover only
+     * the call before this.
+     */
+    stoppedAt: string;
+};
+
+/**
  * Viewer-relative attendance status for a call record.
  * Serializes as `ATTENDED`, `MISSED`, or `UNATTENDED`.
  */
@@ -3057,6 +3077,11 @@ export type CallTokenResponse = {
      * The call identifier.
      */
     callId: string;
+    /**
+     * Whether this participant may stop the recording: the call's owner,
+     * while the call is recorded.
+     */
+    canStopRecording: boolean;
     /**
      * The channel this call is associated with.
      */
@@ -4394,6 +4419,68 @@ export type ClaimedPairing = {
 export type ClaudeMode = 'macro_credits' | 'own_account';
 
 export type CloudStorageItemType = 'document' | 'chat' | 'project';
+
+/**
+ * An authoritative base-to-tip stack, including the current review's one-based position.
+ */
+export type CodeReviewStack = {
+    /**
+     * Stable opaque provider or derived stack identity.
+     */
+    id: string;
+    /**
+     * Complete ordered members. Providers must reject truncated or inconsistent snapshots.
+     */
+    items: Array<CodeReviewStackItem>;
+    /**
+     * Current review position; one is nearest the base branch.
+     */
+    position: number;
+    /**
+     * Relationship authority.
+     */
+    source: CodeReviewStackSource;
+};
+
+/**
+ * One member of an ordered stack.
+ */
+export type CodeReviewStackItem = {
+    /**
+     * A visible record in the anchor's source; absent for unindexed or inaccessible records.
+     */
+    macroPrId?: string | null;
+    /**
+     * Provider review number.
+     */
+    number: number;
+    /**
+     * Stable opaque provider identity; never use this as a Macro navigation ID.
+     */
+    providerId: string;
+    /**
+     * Normalized review state.
+     */
+    status: CodeReviewStackStatus;
+    /**
+     * Review title.
+     */
+    title: string;
+    /**
+     * Provider URL, including for members without a Macro record.
+     */
+    url: string;
+};
+
+/**
+ * Where the stack relationship comes from.
+ */
+export type CodeReviewStackSource = 'provider_native' | 'derived';
+
+/**
+ * A review's display state, independent of its provider.
+ */
+export type CodeReviewStackStatus = 'open' | 'draft' | 'merged' | 'closed';
 
 /**
  * A collab surface, as returned by the API.
@@ -13273,6 +13360,7 @@ export type GithubPullRequestComment = {
      * Only ever present on `review_comment` sources.
      */
     pullRequestReviewId?: number | null;
+    reviewState?: null | GithubPullRequestReviewState;
     /**
      * The GitHub source for the comment, such as `issue_comment` or `review_comment`.
      */
@@ -17074,7 +17162,7 @@ export type PasswordAgentEditableMetadata = {
 /**
  * Closed, payload-free failure codes of the agent vault API.
  */
-export type PasswordAgentErrorCode = 'unauthorized' | 'invalid_agent' | 'invalid_session_attribution' | 'not_found' | 'not_granted' | 'pending' | 'forbidden' | 'invalid_request' | 'unsupported_kind' | 'field_not_set' | 'version_conflict' | 'vault_busy' | 'rate_limited' | 'vault_unavailable' | 'vault_not_provisioned' | 'credential_use_required';
+export type PasswordAgentErrorCode = 'unauthorized' | 'invalid_agent' | 'invalid_session_attribution' | 'not_found' | 'not_granted' | 'pending' | 'forbidden' | 'invalid_request' | 'unsupported_kind' | 'field_not_set' | 'version_conflict' | 'vault_busy' | 'rate_limited' | 'vault_unavailable' | 'vault_not_provisioned' | 'vault_setting_up' | 'vault_setup_failed' | 'vault_needs_recovery' | 'credential_use_required';
 
 /**
  * Sanitized agent vault failure.
@@ -17394,7 +17482,7 @@ export type PasswordCredentialUse = {
 /**
  * Closed, payload-free failure codes exposed by the human vault API.
  */
-export type PasswordErrorCode = 'not_found' | 'forbidden' | 'invalid_request' | 'version_conflict' | 'vault_busy' | 'folder_missing' | 'vault_unavailable' | 'vault_not_provisioned';
+export type PasswordErrorCode = 'not_found' | 'forbidden' | 'invalid_request' | 'version_conflict' | 'vault_busy' | 'folder_missing' | 'vault_unavailable' | 'vault_not_provisioned' | 'vault_setting_up' | 'vault_setup_failed' | 'vault_needs_recovery';
 
 /**
  * Sanitized vault failure shared with generated HTTP clients.
@@ -17509,7 +17597,7 @@ export type PasswordImportBatchResult = {
 /**
  * Closed, sanitized per-item failure categories.
  */
-export type PasswordImportErrorCode = 'not_found' | 'forbidden' | 'invalid_request' | 'version_conflict' | 'folder_missing' | 'busy' | 'vault_unavailable' | 'vault_not_provisioned';
+export type PasswordImportErrorCode = 'not_found' | 'forbidden' | 'invalid_request' | 'version_conflict' | 'folder_missing' | 'busy' | 'vault_unavailable' | 'vault_not_provisioned' | 'vault_setting_up' | 'vault_setup_failed' | 'vault_needs_recovery';
 
 /**
  * Source folder; parents must precede children in every batch.
@@ -17901,6 +17989,27 @@ export type PasswordUsername = {
      */
     version: number;
 };
+
+/**
+ * Why a team's vault setup failed.
+ */
+export type PasswordVaultFailureReason = 'incompatible' | 'needs_recovery';
+
+/**
+ * A team's vault readiness, as the API reports it.
+ */
+export type PasswordVaultReadiness = {
+    reason?: null | PasswordVaultFailureReason;
+    /**
+     * Setup progress.
+     */
+    state: PasswordVaultReadinessState;
+};
+
+/**
+ * Setup progress of a team's vault.
+ */
+export type PasswordVaultReadinessState = 'not_started' | 'setting_up' | 'ready' | 'failed';
 
 /**
  * Immutable provider version metadata, without historic values.
@@ -24057,11 +24166,20 @@ export type StoredGithubPullRequest = {
      */
     checks: Array<GithubPullRequestCheckRun>;
     /**
+     * When GitHub closed the pull request, including merges.
+     */
+    closedAt?: string | null;
+    closedBy?: null | GithubPullRequestUser;
+    /**
      * Comments from the pull request's conversation, reviews, and review threads.
      * Comment `authorId` intentionally retains the shared numeric GitHub comment contract;
      * convert it to a decimal string before comparing it with `authorGithubUserId`.
      */
     comments: Array<GithubPullRequestComment>;
+    /**
+     * The base repository's default branch, when known.
+     */
+    defaultBranch?: string | null;
     /**
      * Lines deleted across the pull request's changes.
      */
@@ -24074,6 +24192,10 @@ export type StoredGithubPullRequest = {
      * Whether the pull request is a draft.
      */
     draft: boolean;
+    /**
+     * When GitHub opened the pull request; unknown until the next sync for older rows.
+     */
+    githubCreatedAt?: string | null;
     /**
      * The pull request's `owner/repo/pull/number` key.
      */
@@ -24092,6 +24214,17 @@ export type StoredGithubPullRequest = {
      */
     labels: Array<GithubPullRequestLabel>;
     /**
+     * GitHub user ids linked to Macro users within the record's source, resolved at read time.
+     */
+    linkedMacroUsers?: {
+        [key: string]: string;
+    };
+    /**
+     * When GitHub merged the pull request.
+     */
+    mergedAt?: string | null;
+    mergedBy?: null | GithubPullRequestUser;
+    /**
      * The pull request number within its repository.
      */
     number: number;
@@ -24107,11 +24240,16 @@ export type StoredGithubPullRequest = {
      * Stable numeric GitHub user ids of the users asked to review.
      */
     requestedReviewerGithubUserIds: Array<string>;
+    /**
+     * The users asked to review.
+     */
+    requestedReviewers?: Array<GithubPullRequestUser>;
     reviewDecision?: null | GithubPullRequestReviewDecision;
     /**
      * Each reviewer's latest submitted review.
      */
     reviews: Array<GithubPullRequestReview>;
+    stack?: null | CodeReviewStack;
     /**
      * The normalized pull request status.
      */
@@ -28916,6 +29054,43 @@ export type GetCallRecordingResponses = {
 };
 
 export type GetCallRecordingResponse = GetCallRecordingResponses[keyof GetCallRecordingResponses];
+
+export type StopCallRecordingData = {
+    body?: never;
+    path: {
+        /**
+         * The live call
+         */
+        call_id: string;
+    };
+    query?: never;
+    url: '/call/record/{call_id}/recording/stop';
+};
+
+export type StopCallRecordingErrors = {
+    401: ErrorResponse;
+    /**
+     * Not the call's owner, or an agent's program
+     */
+    403: ErrorResponse;
+    /**
+     * No live call with this id
+     */
+    404: ErrorResponse;
+    /**
+     * The call isn't recorded
+     */
+    409: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type StopCallRecordingError = StopCallRecordingErrors[keyof StopCallRecordingErrors];
+
+export type StopCallRecordingResponses = {
+    200: CallRecordingStopped;
+};
+
+export type StopCallRecordingResponse = StopCallRecordingResponses[keyof StopCallRecordingResponses];
 
 export type GetCallRingStateData = {
     body?: never;
@@ -39076,6 +39251,28 @@ export type PasswordsCopyUsernameResponses = {
 };
 
 export type PasswordsCopyUsernameResponse = PasswordsCopyUsernameResponses[keyof PasswordsCopyUsernameResponses];
+
+export type PasswordsVaultReadinessData = {
+    body?: never;
+    path: {
+        team: string;
+    };
+    query?: never;
+    url: '/passwords/teams/{team}/vault';
+};
+
+export type PasswordsVaultReadinessErrors = {
+    403: PasswordFailure;
+    404: PasswordFailure;
+};
+
+export type PasswordsVaultReadinessError = PasswordsVaultReadinessErrors[keyof PasswordsVaultReadinessErrors];
+
+export type PasswordsVaultReadinessResponses = {
+    200: PasswordVaultReadiness;
+};
+
+export type PasswordsVaultReadinessResponse = PasswordsVaultReadinessResponses[keyof PasswordsVaultReadinessResponses];
 
 export type GetPinsHandlerData = {
     body?: never;

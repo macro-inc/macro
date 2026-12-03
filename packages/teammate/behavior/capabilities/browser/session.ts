@@ -387,7 +387,9 @@ export const browserSession = ({
             message: live.dialog.message(),
             defaultValue: live.dialog.defaultValue(),
           };
-    const base = { url: page.url(), title, ...more };
+    const pages = live.context.pages();
+    const tab = { index: pages.indexOf(page), count: pages.length };
+    const base = { url: page.url(), title, tab, ...more };
     const events = () => ({ events: live.events.splice(0) });
     if (dialog !== undefined) return { ...base, ...events(), dialog };
     if (!snapshot) return { ...base, ...events() };
@@ -874,6 +876,9 @@ export const browserSession = ({
       await current(live);
       // Its turn has come: who drives may have changed while it waited.
       await ready?.();
+      // The tab the agent works in is the one on its screen, so its owner
+      // watches and can take over the real page, never a background tab.
+      await live.page.bringToFront();
       return work(live);
     };
     const next = queue.then(one, one);

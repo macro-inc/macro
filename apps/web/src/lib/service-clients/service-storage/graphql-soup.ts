@@ -71,7 +71,7 @@ import {
 import { batch, createSignal, untrack } from 'solid-js';
 import { delegateChannelNotificationRefresh } from '../../queries/channel/notification-refresh';
 import { soupOptimisticResolvers } from '../../queries/optimistic-resolvers';
-import { resolveCrmExternalWriteTypes } from '../../queries/soup/graphql/external-write-scope';
+import { resolveSoupExternalWriteTypes } from '../../queries/soup/graphql/external-write-scope';
 import { forgetSoupNetworkAnswers } from '../../queries/soup/graphql/network-freshness';
 import {
   cacheResponseErrorCode,
@@ -1022,7 +1022,7 @@ export function getGraphqlSoupClient(): Client {
             delegateRevalidation: (client, query, trace, mutation) =>
               emailTrashRereadLeftToRestore(mutation) ||
               delegateChannelNotificationRefresh(client, query, trace),
-            externalWriteTypes: resolveCrmExternalWriteTypes,
+            externalWriteTypes: resolveSoupExternalWriteTypes,
             isUncachedSubscription: isActivityUpdatesSubscription,
             onUpdatesMissed: (refetch) => {
               refetchQueries = refetch;

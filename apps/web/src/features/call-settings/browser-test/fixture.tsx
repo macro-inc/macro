@@ -80,9 +80,9 @@ function Join() {
       >
         {(callId) => (
           <>
-            <Show when={consent.recorded(callId())}>
-              <RecordingIndicator />
-            </Show>
+            <RecordingIndicator
+              status={consent.recorded(callId()) ? 'recording' : 'off'}
+            />
             <p>In the call</p>
             <p>{microphone() ? 'Microphone on' : 'Microphone off'}</p>
             <Button onClick={() => toggleMicrophone(callId())}>

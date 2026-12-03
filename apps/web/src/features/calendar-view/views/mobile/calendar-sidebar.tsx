@@ -7,6 +7,7 @@ import { CalendarColorPicker } from '@app/features/calendar/components/calendar-
 import { CalendarSourceLabel } from '@app/features/calendar/components/SourceControls';
 import { useCalendarNavigation } from '@app/features/calendar/context/calendar-navigation-context';
 import { useSetCalendarColor } from '@app/features/calendar/hooks/use-calendar-color';
+import { useConnectCalendar } from '@app/features/calendar/hooks/use-connect-calendar';
 import { useHasTeammates } from '@app/features/calendar/hooks/use-team-ooo';
 import { TEAM_OOO_SOURCE_ID } from '@app/features/calendar/types';
 import { calendarPeriodLabel } from '@app/features/calendar/utils/calendar-label';
@@ -47,7 +48,7 @@ const VIEWS = [
 function MobileBookingLinks() {
   const user = useUserId();
   const navigate = useNavigate();
-  const connect = useAddInboxFlow();
+  const connectCalendar = useConnectCalendar();
   const personal = usePersonalBookingProfile(() => user() ?? '');
   const source = personal.profile;
   const profile = () => (source.isSuccess ? source.data : undefined);
@@ -117,10 +118,7 @@ function MobileBookingLinks() {
           <ViewSidebar.Item
             onClick={(e) => {
               e.preventDefault();
-              fireAndForget(
-                connect({ scopes: 'gmail_and_calendar' }),
-                'calendar-connect'
-              );
+              fireAndForget(connectCalendar(), 'calendar-connect');
             }}
           >
             <span class="min-w-0 flex-1 truncate">
@@ -242,7 +240,10 @@ export function MobileCalendarSidebar() {
                       aria-label={t('calendar.connectAccount')}
                       onClick={() =>
                         fireAndForget(
-                          connect({ scopes: 'gmail_and_calendar' }),
+                          connect({
+                            scopes: 'gmail_and_calendar',
+                            purpose: 'calendar',
+                          }),
                           'calendar-connect'
                         )
                       }

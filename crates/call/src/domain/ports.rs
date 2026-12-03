@@ -33,12 +33,12 @@ use super::meetings::{
 use super::models::{
     ActiveCallSummary, ActiveCallsResponse, AddParticipantError, ArchivedCall, Call,
     CallActiveResponse, CallError, CallParticipant, CallRecord, CallRecordPreview,
-    CallRecordTranscriptSegment, CallRecordingSettings, CallTokenResponse,
-    CallTranscriptCustomSpeakerResult, CallWebhookEvent, EgressS3Config, EnrichedCallTranscript,
-    GetBatchCallRecordPreviewRequest, GetBatchCallRecordPreviewResponse, GetCallRecordsRequest,
-    JoinCallRequest, LeaveCallResponse, LiveCallParticipant, LiveCallParticipantsResponse,
-    LiveCallsResponse, RingStatusResponse, RtcRoom, TranscriptSegmentRequest, VerifiedRingToken,
-    VoipPushPayloadRequest,
+    CallRecordTranscriptSegment, CallRecordingSettings, CallRecordingState, CallRecordingStopped,
+    CallTokenResponse, CallTranscriptCustomSpeakerResult, CallWebhookEvent, EgressS3Config,
+    EnrichedCallTranscript, GetBatchCallRecordPreviewRequest, GetBatchCallRecordPreviewResponse,
+    GetCallRecordsRequest, JoinCallRequest, LeaveCallResponse, LiveCallParticipant,
+    LiveCallParticipantsResponse, LiveCallsResponse, RingStatusResponse, RtcRoom,
+    StoppedCallRecording, TranscriptSegmentRequest, VerifiedRingToken, VoipPushPayloadRequest,
 };
 
 /// Repository port for persisting call state to the database.
@@ -214,12 +214,20 @@ pub trait CallRepository: Send + Sync + 'static {
         settings: CallRecordingSettings,
     ) -> impl Future<Output = Result<(), Self::Err>> + Send;
 
-    /// The recording choices an active call started with, or `None` when no
-    /// active call has this id.
+    /// The recording choices an active call started with and whether its
+    /// owner stopped it since, or `None` when no active call has this id.
     fn get_call_recording(
         &self,
         call_id: &Uuid,
-    ) -> impl Future<Output = Result<Option<CallRecordingSettings>, Self::Err>> + Send;
+    ) -> impl Future<Output = Result<Option<CallRecordingState>, Self::Err>> + Send;
+
+    /// Mark an active call's recording stopped, keeping the first stop's time
+    /// when it was already stopped. Returns `None` when no active call has
+    /// this id. From then on no recorder is attached to the call.
+    fn mark_recording_stopped(
+        &self,
+        call_id: &Uuid,
+    ) -> impl Future<Output = Result<Option<StoppedCallRecording>, Self::Err>> + Send;
 
     /// Read the persisted RTC room for a particular active call session.
     fn get_call_by_id(
@@ -359,8 +367,9 @@ pub trait CallRepository: Send + Sync + 'static {
     ) -> impl Future<Output = Result<(), Self::Err>> + Send;
 
     /// Attach a recording started asynchronously. Persists on the active call,
-    /// or its archived record if the call ended during startup. Returns whether
-    /// it was attached to an active call; otherwise the caller must stop egress.
+    /// or its archived record if the call ended during startup, unless its
+    /// owner stopped the recording first. Returns whether it was attached to
+    /// an active call; otherwise the caller must stop egress.
     fn attach_meeting_recording(
         &self,
         call_id: &Uuid,
@@ -905,6 +914,21 @@ pub trait CallRtcClient: Send + Sync + 'static {
         &self,
         room_name: &str,
     ) -> impl Future<Output = anyhow::Result<()>> + Send;
+
+    /// Take the transcription agent out of a room for good: cancel its
+    /// dispatch, so it isn't started again, and disconnect the agents it
+    /// started. A room with no agent is already done.
+    fn stop_transcription(
+        &self,
+        room_name: &str,
+    ) -> impl Future<Output = anyhow::Result<()>> + Send;
+
+    /// Tell everyone connected to a room, and whoever connects later, that
+    /// its recording stopped.
+    fn announce_recording_stopped(
+        &self,
+        room_name: &str,
+    ) -> impl Future<Output = anyhow::Result<()>> + Send;
 }
 
 /// Service interface for call operations.
@@ -922,6 +946,14 @@ pub trait CallService: Send + Sync + 'static {
         actor: MacroUserIdStr<'a>,
         settings: CallRecordingSettings,
     ) -> impl Future<Output = Result<CallRecordingSettings, CallError>> + Send;
+    /// Stop recording and transcribing a live call the actor owns, for the
+    /// rest of the call. What was recorded so far is kept. Stopping again
+    /// answers with the first stop.
+    fn stop_call_recording<'a>(
+        &self,
+        actor: MacroUserIdStr<'a>,
+        call_id: Uuid,
+    ) -> impl Future<Output = Result<CallRecordingStopped, CallError>> + Send;
     /// Whether explicit programmatic call routes are enabled for this caller.
     fn programmatic_calls_enabled<'a>(
         &self,

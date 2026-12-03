@@ -33,9 +33,10 @@ in-call chat.
 - `src/outbound/ai_call_summarizer.rs`, `src/outbound/s3_recording_storage.rs`:
   call recording/summarization.
 - `src/domain/service/recording.rs`: the owner's recording settings, the gate
-  on the recorder and transcription agent, and what each join response says
+  on the recorder and transcription agent, what each join response says
   about the recording (`recording_enabled`, and `consent_required`, which is
-  never set for the owner).
+  never set for the owner), and the owner stopping a live call's recording
+  (`stop_recording`).
 - Recording downloads use the call record's view-access receipt and stream S3 chunks through `RecordingStorage`.
 
 ## Scope
@@ -115,6 +116,11 @@ in-call chat.
   of a meeting. Read a live call's choices from that row, never the owner's
   current settings, and gate any new media started for a call (recorder,
   transcription agent, bots that capture audio) on `recording_enabled`.
+- Stopping a recording stores `calls.recording_stopped_at` before it stops
+  anything: `attach_meeting_recording` refuses a recorder after it, and
+  transcript ingest drops segments that end after it, so a late recorder or an
+  agent that outlives the stop never reaches the record. Gate any new capture
+  on `CallRecordingState::is_recording`, not `recording_enabled` alone.
 - `edit_call_record_handler` refuses share permission and team sharing
   changes from a scoped agent session
   (`agent_correlation::context::refuse_sharing`, 403); a new sharing field

@@ -6,6 +6,7 @@ import CornersOut from '@icon/system/regular/corners-out.svg';
 import DotsThree from '@icon/system/regular/dots-three-vertical.svg';
 import Keyboard from '@icon/system/regular/keyboard.svg';
 import LayoutIcon from '@icon/system/regular/sidebar-simple.svg';
+import Stop from '@icon/system/regular/stop.svg';
 import UsersSlash from '@icon/system/regular/users-slash.svg';
 import { Popover } from '@kobalte/core/popover';
 import { createElementSize } from '@solid-primitives/resize-observer';
@@ -378,6 +379,17 @@ function Reactions(props: { onReaction: (emoji: CallReactionEmoji) => void }) {
     </Show>
   );
 }
+/** The call owner's Stop recording, shown only while they may stop it. */
+function StopRecording(props: { canStop: boolean; onSelect: () => void }) {
+  return (
+    <Show when={props.canStop}>
+      <Dropdown.Item onSelect={props.onSelect}>
+        <Stop class="size-4" />
+        <span class="flex-1">{t('calls.stopRecording')}</span>
+      </Dropdown.Item>
+    </Show>
+  );
+}
 export const CallMoreMenu = {
   Root,
   Layout,
@@ -385,4 +397,5 @@ export const CallMoreMenu = {
   Fullscreen,
   Shortcuts,
   Reactions,
+  StopRecording,
 };

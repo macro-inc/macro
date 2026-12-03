@@ -65,13 +65,17 @@ inboxes, and events organized from any of them or that the person made on a
 Google group calendar (a team or other secondary calendar,
 `…@group.calendar.google.com`) one of them can edit; never an event a
 colleague made there, nor a colleague's own calendar shared with edit
-rights). Beside a calendar type
+rights). `me` and addresses joined by `OR` reach mail from any of them,
+beside `type:email` too (`from:bo@example.com OR from:me`); with a name
+among them mail drops out. Beside a calendar type
 (`type:meeting from:me`, `author:me type:event`) `author:` means the
 organizer too, so the field draws both as operators there; with no type
 `author:` still means a task's creator. `in:<name>`
 without a `#` the channel called that and the Mail label, each kind by its
-own filter; `-from:`, Mail's views and the Mail field's own search keep
-Mail's meaning. Find in a channel reads people by
+own filter; Mail's views, the Mail field's own search and a single `-from:`
+beside `type:email` keep Mail's meaning, while a `-from:` joined by `OR`
+there leaves out each of its senders (`type:email -from:bo@example.com OR
+-from:me`). Find in a channel reads people by
 address or `me` only; a name there finds nothing yet. A
 `tag:` or `in:#` value named by an emoji alone (`tag:🔥`) is an operator, and a
 tag or channel name is typed with its own double quotes left out. Pasted
