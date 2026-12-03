@@ -1710,6 +1710,15 @@ async fn run_server() -> anyhow::Result<()> {
             messages::outbound::entity_access_audience::EntityAccessMessageReferences(
                 (*entity_access_service).clone(),
             ),
+        )
+        .with_media_sizes(
+            messages::outbound::static_media_sizes::StaticFileMediaSizes::new(
+                static_file_service_client::StaticFileServiceClient::with_timeout(
+                    config.internal_api_key.to_string(),
+                    StaticFileServiceUrl::new()?.to_string(),
+                    std::time::Duration::from_secs(10),
+                ),
+            ),
         ),
     );
     let message_commands: Arc<dyn messages::domain::api::MessageCommands> = message_service.clone();

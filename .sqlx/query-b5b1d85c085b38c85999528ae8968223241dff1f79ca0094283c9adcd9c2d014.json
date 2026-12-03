@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE calls SET egress_id = $2 WHERE id = $1 AND recording_stopped_at IS NULL\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "b5b1d85c085b38c85999528ae8968223241dff1f79ca0094283c9adcd9c2d014"
+}

@@ -30,6 +30,7 @@ interface ImportMetaEnv {
   readonly VITE_ENABLE_AGENT_NOTIFICATIONS?: string;
   readonly VITE_ENABLE_ROUTINE_SHARING?: string;
   readonly VITE_ENABLE_EVENT_ROUTINES?: string;
+  readonly VITE_ENABLE_DRIVE_REDESIGN?: string;
   readonly VITE_ENABLE_ROUTINE_STARTER_TEMPLATES?: string;
   readonly VITE_ENABLE_ROUTINE_CODE_STEPS?: string;
   readonly VITE_ENABLE_ROUTINE_BACKGROUND_DRAFTS?: string;

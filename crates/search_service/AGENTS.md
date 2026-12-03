@@ -260,8 +260,15 @@ per-entity-type search plus a unified search across them — mounted into
   count. A person is their Macro address. A typed address stays that
   address alone. Each kind keeps its own filter;
   mail meets one sender or one label, so a group of two joined by `OR`
-  leaves email out (`Group::reaches_email`). Elsewhere (Mail's own field,
-  `type:email`, `-in:`) both stay Mail's, which
+  leaves email out (`Group::reaches_email`), except a `-from:`, which
+  leaves out each of its senders, and a `from:` of `me` and addresses
+  (`Group::joins_mail_senders`): mail meets it from any of them.
+  Each such `from:` is one `TypedConditions::mail_from` group, and
+  `simple::filter::mail_senders` turns them into one sender condition once
+  the caller's own inboxes stand in for `me`, every group holding. Beside
+  `type:email` it is read here too, unless the request reaches only email
+  (Mail's own field). Elsewhere (Mail's own field, a single `from:` or
+  `in:` beside `type:email`, `-in:`) both stay Mail's, which
   the email operators read. A sender makes channel and call names stop
   matching (a name says nothing of who posted or spoke). Alone, with no
   word, an `in:` name searches the mail it reaches and channels and calls

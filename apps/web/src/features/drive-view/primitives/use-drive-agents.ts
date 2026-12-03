@@ -26,12 +26,16 @@ export function useDriveAgents(
     redesignEnabled() && Boolean(userId()) && !flag().loading && flag().enabled;
   const team = useCurrentTeamQuery(enabled);
   const agentsQuery = useTeamAgentsQuery(
-    () => (team.isSuccess ? (team.data?.team.id ?? '') : ''),
+    () =>
+      team.isSuccess || team.isRefetchError ? (team.data?.team.id ?? '') : '',
     enabled
   );
 
   const teamAgents = createMemo<TeamAgent[]>(() => {
-    if (!enabled() || !agentsQuery.isSuccess) return [];
+    // Keep the last agents through a failed refetch (FE-48), so an active
+    // "My agents" filter does not go empty on a transient error.
+    const hasData = agentsQuery.isSuccess || agentsQuery.isRefetchError;
+    if (!enabled() || !hasData) return [];
     return agentsQuery.data.agents.filter(
       (agent) => agent.status !== 'released'
     );

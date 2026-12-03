@@ -1,9 +1,11 @@
 import type { BackgroundEffect } from '@core/media/background-effect';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { createClient, fetchExchange } from '@urql/core';
-import { createSignal, type ParentProps } from 'solid-js';
+import { err, ok } from 'neverthrow';
+import { createRoot, createSignal, type ParentProps } from 'solid-js';
 import { createCallMediaPermissions } from '../../primitives/call-media-permissions';
 import { createCallPin } from '../../primitives/create-call-pin';
+import { createCallRecording } from '../../primitives/create-call-recording';
 import { createRecordingConsent } from '../../primitives/create-recording-consent';
 
 const params = new URLSearchParams(location.search);
@@ -218,6 +220,44 @@ recordingConsent.connecting({
 });
 if (!recordingConsent.hasConsent(callId))
   recordingConsent.joined(callId, { microphone: true, camera: false });
+// `recording=owner` joins as the call's owner, who may stop the recording;
+// `recordingStop=fail` refuses the stop, and the `fixture-recording-stopped`
+// event is the owner stopping it from elsewhere.
+const recording = createRoot(() =>
+  createCallRecording({
+    connect: async () => {},
+    activeCallId: () => callId,
+    room: () => null,
+    stopCallRecording: async (id) => {
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      return params.get('recordingStop') === 'fail'
+        ? err([{ code: 'INTERNAL_SERVER_ERROR', message: 'stop failed' }])
+        : ok({ callId: id, stoppedAt: new Date().toISOString() });
+    },
+    onStopped: recordingConsent.stopped,
+  })
+);
+// `recording=stopped` joins a call whose owner already stopped its recording.
+async function joinFixtureCall() {
+  await recording.connectWithToken({
+    started: false,
+    callId,
+    channelId,
+    participantId: 'macro|member@example.com',
+    shareToken: null,
+    token: 'fixture-token',
+    roomName: callId,
+    serverUrl: 'wss://fixture.invalid',
+    recordingEnabled: recorded,
+    consentRequired: recorded && params.get('consent') === 'ask',
+    canStopRecording: recorded && params.get('recording') === 'owner',
+  });
+  if (params.get('recording') === 'stopped') recording.markStopped(callId);
+}
+fireAndForget(joinFixtureCall(), 'call-fixture-recording');
+window.addEventListener('fixture-recording-stopped', () =>
+  recording.markStopped(callId)
+);
 function blockedByRecordingConsent(device?: 'microphone' | 'camera') {
   if (recordingConsent.hasConsent(callId)) return false;
   recordingConsent.attempted(callId, device);
@@ -314,6 +354,12 @@ const call = {
     setBackgroundEffect(effect);
   },
   isSharedWithTeam: () => false,
+  recording: {
+    status: recording.status,
+    canStop: recording.canStop,
+    stop: recording.stop,
+    markStopped: recording.markStopped,
+  },
 };
 export const CallProvider = (props: ParentProps) => props.children;
 export const useCallContext = () => {

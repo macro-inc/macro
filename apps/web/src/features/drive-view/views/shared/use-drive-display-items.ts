@@ -1,17 +1,11 @@
 import { t } from '@app/lib/i18n';
 import type { EntityData, ProjectEntity } from '@entity';
-import { startOfDay } from 'date-fns';
 import { createMemo } from 'solid-js';
 import type { ActiveFilterChip } from '../../components/redesign/active-filter-chips';
 import { useDriveView } from '../../context/drive-context';
 import { useDriveRedesign } from '../../context/drive-redesign-context';
 import type { DriveFolderMetadata } from '../../context/drive-source';
-import {
-  isDriveModifiedPreset,
-  matchesDateRange,
-  modifiedPresetRange,
-  resolveCreatorOptionIds,
-} from '../../core/drive-filters';
+import { driveFolderFilter } from '../../core/drive-filters';
 import {
   countDirectSubfolders,
   filterRootBrowseItems,
@@ -19,6 +13,12 @@ import {
   splitOwnedAndSharedFolders,
   topLevelFolders,
 } from '../../core/drive-items';
+import {
+  DRIVE_SHARE_SOURCE_FACET_ID,
+  driveShareScopeFromFacet,
+  matchesDriveShareScope,
+  partitionSharedByProvenance,
+} from '../../core/drive-share-provenance';
 import { useDriveFilters } from '../../filters/use-drive-filters';
 
 export type DriveDisplayRow = {
@@ -52,9 +52,11 @@ export function folderToProjectEntity(
  */
 export function useDriveDisplayItems() {
   const { state, source, sidebar, actions } = useDriveView();
-  const { preferences, agents } = useDriveRedesign();
+  const { preferences, agents, shareProvenance, today } = useDriveRedesign();
   const filters = useDriveFilters();
-  const todayAnchor = startOfDay(new Date());
+
+  const shareScope = () =>
+    driveShareScopeFromFacet(state.value().facets[DRIVE_SHARE_SOURCE_FACET_ID]);
 
   const foldersById = createMemo(() => {
     const map = new Map<string, DriveFolderMetadata>();
@@ -97,60 +99,29 @@ export function useDriveDisplayItems() {
     const loc = state.value().location;
     const searching = isSearching();
     const filtered = hasFilters();
-    const searchTerm = state.value().search.trim().toLocaleLowerCase();
     const counts = subfolderCounts();
 
     const rawEntities: EntityData[] = source.items().map((row) => row.entity);
     const seen = new Set(rawEntities.map((entity) => entity.id));
 
-    const facets = state.value().facets;
-    const excludesFoldersByFilter =
-      (facets.type?.length ?? 0) > 0 ||
-      (facets.tags?.length ?? 0) > 0 ||
-      state.value().scope === 'attachments';
-
-    const creatorFilters = facets['created-by'] ?? [];
-    const allowedCreatorIds =
-      creatorFilters.length > 0
-        ? new Set(
-            creatorFilters.flatMap((id) =>
-              resolveCreatorOptionIds(id, {
-                userId: actions.userId(),
-                myAgentIds: agents?.myAgentIds(),
-                teamAgentIds: agents?.teamAgentIds(),
-              })
-            )
-          )
-        : undefined;
-    const modifiedFilters = (facets.modified ?? []).filter(
-      isDriveModifiedPreset
+    const folderFilter = driveFolderFilter(
+      state.value(),
+      {
+        userId: actions.userId(),
+        myAgentIds: agents?.myAgentIds(),
+        teamAgentIds: agents?.teamAgentIds(),
+      },
+      today
     );
-    const modifiedRanges = modifiedFilters.map((preset) =>
-      modifiedPresetRange(preset, todayAnchor)
-    );
+    const excludesFoldersByFilter = folderFilter.excludesFolders;
+    const creatorFilters = state.value().facets['created-by'] ?? [];
 
     // Synthesize top-level folders where Soup's legacy tab query omits them.
     const extraFolders: ProjectEntity[] = [];
     const addFolders = (folders: readonly DriveFolderMetadata[]) => {
       for (const folder of folders) {
         if (seen.has(folder.id)) continue;
-        if (
-          searchTerm &&
-          !folder.name.toLocaleLowerCase().includes(searchTerm)
-        ) {
-          continue;
-        }
-        if (allowedCreatorIds && !allowedCreatorIds.has(folder.userId)) {
-          continue;
-        }
-        if (
-          modifiedRanges.length > 0 &&
-          !modifiedRanges.some((range) =>
-            matchesDateRange(folder.updatedAt ?? folder.createdAt, range)
-          )
-        ) {
-          continue;
-        }
+        if (!folderFilter.matches(folder)) continue;
         seen.add(folder.id);
         extraFolders.push(folderToProjectEntity(folder));
       }
@@ -170,11 +141,21 @@ export function useDriveDisplayItems() {
       }
     } else if (loc.kind === 'tab' && loc.tab === 'shared') {
       if (!excludesFoldersByFilter) {
-        const candidates =
-          searching || filtered
-            ? partitionedFolders().shared
-            : topLevelFolders(partitionedFolders().shared);
-        addFolders(candidates);
+        const currentShareScope = shareScope();
+        const candidates = folderFilter.flattens
+          ? partitionedFolders().shared
+          : topLevelFolders(partitionedFolders().shared);
+        addFolders(
+          currentShareScope === 'all'
+            ? candidates
+            : candidates.filter((folder) =>
+                matchesDriveShareScope(
+                  currentShareScope,
+                  shareProvenance?.get({ type: 'project', id: folder.id }),
+                  false
+                )
+              )
+        );
       }
     } else if (loc.kind === 'folder' && loc.id === null) {
       // Replace the flattened all-depth legacy dump with top-level folders only.
@@ -199,6 +180,28 @@ export function useDriveDisplayItems() {
     }
 
     let combined: EntityData[] = [...extraFolders, ...rawEntities];
+
+    if (loc.kind === 'tab' && loc.tab === 'shared') {
+      const currentShareScope = shareScope();
+      if (currentShareScope !== 'all') {
+        combined = combined.filter((entity) => {
+          const provenance = shareProvenance?.get(entity);
+          // Soup's shareSource literal already narrowed the listed documents,
+          // databases and forms. Text search has no share-source filter, so a
+          // searched document, like a folder from the folder graph, waits for
+          // its provenance.
+          const fallback =
+            entity.type === 'database' ||
+            entity.type === 'form' ||
+            (entity.type === 'document' && !searching);
+          return matchesDriveShareScope(
+            currentShareScope,
+            provenance,
+            fallback
+          );
+        });
+      }
+    }
 
     if (loc.kind === 'tab' && loc.tab === 'owned') {
       combined = filterRootBrowseItems(
@@ -293,8 +296,31 @@ export function useDriveDisplayItems() {
     return chips;
   });
 
+  // A scoped Shared with me list hides rows until their provenance arrives,
+  // so it is empty for good only once every read has answered.
+  const isScopedShared = () => isSharedTab() && shareScope() !== 'all';
+  const isAwaitingShareProvenance = () =>
+    isScopedShared() && (shareProvenance?.isLoading() ?? false);
+  const shareProvenanceFailed = () =>
+    isScopedShared() && (shareProvenance?.hasError() ?? false);
+  const refreshShareProvenance = () => shareProvenance?.refresh();
+
+  const sharedGroups = createMemo(() => {
+    if (!isSharedTab() || shareScope() !== 'all') {
+      return { groups: [], hasResolvedProvenance: false };
+    }
+    return partitionSharedByProvenance(items(), (row) =>
+      shareProvenance?.get(row.entity)
+    );
+  });
+
   return {
     items,
+    sharedGroups,
+    shareScope,
+    isAwaitingShareProvenance,
+    shareProvenanceFailed,
+    refreshShareProvenance,
     foldersById,
     subfolderCounts,
     partitionedFolders,

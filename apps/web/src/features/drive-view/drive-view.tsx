@@ -28,6 +28,7 @@ import { markRowNotificationsSeenOnOpen } from '@notifications/mark-row-seen';
 import { useDropDeletedTags } from '@property/tags/drop-deleted-tags';
 import { useTagSets, useTagSetsReady } from '@property/tags/tag-sets-context';
 import { getGraphqlSoupNetworkClient } from '@service-storage/graphql-soup';
+import { startOfDay } from 'date-fns';
 import {
   type Accessor,
   createEffect,
@@ -41,6 +42,12 @@ import {
 } from 'solid-js';
 import { DriveProvider } from './context/drive-context';
 import { DriveRedesignProvider } from './context/drive-redesign-context';
+import { driveFolderFilter, isDriveCreatorPreset } from './core/drive-filters';
+import {
+  splitOwnedAndSharedFolders,
+  topLevelFolders,
+} from './core/drive-items';
+import { DRIVE_SHARE_SOURCE_FACET_ID } from './core/drive-share-provenance';
 import { driveLocationLabel } from './core/location-label';
 import {
   DriveDetailNavigationProvider,
@@ -50,7 +57,6 @@ import { createDriveHostActions } from './drive-host-actions';
 import { DriveRedesignEntry } from './drive-redesign-entry';
 import { createDriveRedesignHost } from './drive-redesign-host';
 import { createDriveInlineEdit } from './primitives/drive-inline-edit';
-import { createDriveInspector } from './primitives/drive-inspector';
 import {
   createDriveList,
   parseDriveListSnapshot,
@@ -101,15 +107,35 @@ function DriveComposition(props: { route: DriveRouteState }) {
   ) =>
     location.kind === 'tab' &&
     (location.tab === 'starred' || location.tab === 'trash');
+  // Flag-off Drive reads the legacy view: no redesign-only tabs, and none of
+  // the redesign's filters a link may carry (Modified, creator presets, the
+  // Shared with me share source), which legacy menus could not clear.
   const viewState = () => {
     const current = view.value();
-    if (!isRedesignEnabled() && isDedicatedRedesignTab(current.location)) {
-      return {
-        ...current,
-        location: { kind: 'tab' as const, tab: 'owned' as const },
-      };
+    if (isRedesignEnabled()) return current;
+    const location = isDedicatedRedesignTab(current.location)
+      ? { kind: 'tab' as const, tab: 'owned' as const }
+      : current.location;
+    const {
+      [DRIVE_SHARE_SOURCE_FACET_ID]: shareSource,
+      modified,
+      ...facets
+    } = current.facets;
+    const creators = facets['created-by'];
+    const legacyCreators = creators?.filter((id) => !isDriveCreatorPreset(id));
+    if (
+      location === current.location &&
+      shareSource === undefined &&
+      modified === undefined &&
+      legacyCreators?.length === creators?.length
+    ) {
+      return current;
     }
-    return current;
+    if (creators) {
+      if (legacyCreators?.length) facets['created-by'] = legacyCreators;
+      else delete facets['created-by'];
+    }
+    return { ...current, location, facets };
   };
   const selectedTags = createMemo(() => viewState().facets.tags ?? [], [], {
     equals: (previous, next) =>
@@ -177,12 +203,44 @@ function DriveComposition(props: { route: DriveRouteState }) {
     })
   );
   usePending('drive.items', source.isLoading);
+  const today = startOfDay(new Date());
+  // One provenance read serves both Drives. The redesign also lists the
+  // viewer's shared folders on Shared with me, so it reads theirs too.
   const shareProvenance = createDriveShareProvenanceSource({
     enabled: () => {
       const location = selection().location;
       return location.kind === 'tab' && location.tab === 'shared';
     },
-    entities: () => source.items().map((row) => row.entity),
+    entities: () => {
+      const rows = source.items().map((row) => row.entity);
+      if (!isRedesignEnabled()) return rows;
+      const shared = splitOwnedAndSharedFolders(
+        sidebar.folders(),
+        userId()
+      ).shared;
+      // Read provenance only for the shared folders the list can show: the
+      // display model applies the same rule before the share-source filter.
+      const folderFilter = driveFolderFilter(
+        selection(),
+        {
+          userId: userId(),
+          myAgentIds: agents.myAgentIds(),
+          teamAgentIds: agents.teamAgentIds(),
+        },
+        today
+      );
+      const listed = folderFilter.excludesFolders
+        ? []
+        : (folderFilter.flattens ? shared : topLevelFolders(shared)).filter(
+            folderFilter.matches
+          );
+      const folders = listed.map((folder) => ({
+        type: 'project' as const,
+        id: folder.id,
+      }));
+      return [...folders, ...rows];
+    },
+    folders: isRedesignEnabled,
     read: graphqlDriveShareProvenanceRead(getGraphqlSoupNetworkClient),
   });
   const actions = createDriveHostActions({
@@ -297,10 +355,6 @@ function DriveComposition(props: { route: DriveRouteState }) {
 
   function DriveRedesignBoundary() {
     const inlineEdit = createDriveInlineEdit();
-    const inspector = createDriveInspector({
-      open: preferences.inspectorOpen,
-      setOpen: preferences.setInspectorOpen,
-    });
     const trash = createDriveTrashSource(() => {
       const loc = selection().location;
       return loc.kind === 'tab' && loc.tab === 'trash';
@@ -313,9 +367,6 @@ function DriveComposition(props: { route: DriveRouteState }) {
       baseActions: actions,
       optimisticFolders,
     });
-    const [inspectedEntity, setInspectedEntity] = createSignal<
-      EntityData | undefined
-    >();
     const [selectedEntities, setSelectedEntities] = createSignal<EntityData[]>(
       []
     );
@@ -338,14 +389,13 @@ function DriveComposition(props: { route: DriveRouteState }) {
         value={{
           preferences,
           inlineEdit,
-          inspector,
           undo,
           trash,
           host,
           agents,
+          shareProvenance,
+          today,
           createFolderContents,
-          inspectedEntity,
-          setInspectedEntity,
           selectedEntities,
           setSelectedEntities,
           clearActiveSelection: () => clearSelectionHandler?.(),

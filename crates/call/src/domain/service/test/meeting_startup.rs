@@ -270,6 +270,7 @@ async fn meeting_allocation_does_not_wait_for_recording_or_transcription() {
         "wss://example.com",
     );
     let service = service.with_egress(test_egress_config());
+    allow_live_recording(&mut background_repo);
     configure_repository_clone(&service.repo, background_repo);
     let prepared = tokio::time::timeout(
         Duration::from_millis(200),

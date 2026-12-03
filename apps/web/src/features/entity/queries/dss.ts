@@ -786,10 +786,15 @@ export function createMoveToProjectDssEntityMutation() {
 }
 
 export function createBulkRemoveFromProjectDssEntityMutation() {
-  return useDssFolderMove(({ entities }: { entities: EntityData[] }) => ({
-    entities,
-    projectId: null,
-  }));
+  return useDssFolderMove(
+    ({
+      entities,
+      parentSpan,
+    }: {
+      entities: EntityData[];
+      parentSpan?: TraceContext;
+    }) => ({ entities, projectId: null, parentSpan })
+  );
 }
 
 export function createBulkMoveToProjectDssEntityMutation() {

@@ -49,10 +49,38 @@ impl PgCallRepo {
     pub(super) async fn read_call_recording(
         &self,
         call_id: &Uuid,
-    ) -> Result<Option<CallRecordingSettings>, sqlx::Error> {
+    ) -> Result<Option<CallRecordingState>, sqlx::Error> {
+        let row = sqlx::query!(
+            "SELECT recording_enabled, require_consent, recording_stopped_at FROM calls WHERE id = $1",
+            call_id,
+        )
+        .fetch_optional(&self.pool)
+        .await?;
+        Ok(row.map(|row| CallRecordingState {
+            settings: CallRecordingSettings {
+                recording_enabled: row.recording_enabled,
+                require_consent: row.require_consent,
+            },
+            stopped_at: row.recording_stopped_at,
+        }))
+    }
+
+    /// Takes the call's row lock, like archival and recorder attachment: a
+    /// recorder attached before this is returned to be stopped, and one
+    /// attached after it is refused.
+    #[tracing::instrument(err, skip(self))]
+    pub(super) async fn write_recording_stopped(
+        &self,
+        call_id: &Uuid,
+    ) -> Result<Option<StoppedCallRecording>, sqlx::Error> {
         sqlx::query_as!(
-            CallRecordingSettings,
-            "SELECT recording_enabled, require_consent FROM calls WHERE id = $1",
+            StoppedCallRecording,
+            r#"
+            UPDATE calls
+               SET recording_stopped_at = COALESCE(recording_stopped_at, now())
+             WHERE id = $1
+            RETURNING recording_stopped_at AS "stopped_at!", egress_id
+            "#,
             call_id,
         )
         .fetch_optional(&self.pool)
