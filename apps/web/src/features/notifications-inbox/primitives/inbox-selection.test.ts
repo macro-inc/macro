@@ -116,6 +116,43 @@ describe('createInboxSelection', () => {
     });
   });
 
+  it('stays as it is when the keyboard follows onto the shown row', () => {
+    createRoot((dispose) => {
+      const { location, writes } = memoryLocation();
+      const selection = createInboxSelection(() => [row('a')], location);
+      selection.select(row('a'));
+      // Home on the first row, already shown, follows that row again.
+      selection.select(row('a'), undefined, {
+        replace: true,
+        followsKeyboard: true,
+      });
+      expect(selection.navigationRequest()).toBe(0);
+      expect(writes).toHaveLength(1);
+      dispose();
+    });
+  });
+
+  it('gives way when the keyboard follows onto another row', () => {
+    createRoot((dispose) => {
+      const { location, writes } = memoryLocation();
+      const selection = createInboxSelection(
+        () => [row('a'), row('b')],
+        location
+      );
+      selection.select(row('a'));
+      selection.select(row('b'), undefined, {
+        replace: true,
+        followsKeyboard: true,
+      });
+      expect(selection.selected()?.id).toBe('b');
+      expect(writes.at(-1)).toEqual({
+        next: { row: 'b', item: '' },
+        replace: true,
+      });
+      dispose();
+    });
+  });
+
   it('moves to the next row that stays when the shown row leaves', () => {
     createRoot((dispose) => {
       const rows = () => [row('a'), row('b'), row('c'), row('d')];

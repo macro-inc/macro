@@ -231,6 +231,10 @@ export type EmailViewContext = {
       >
     ) => void
   ) => void;
+  /** The mounted list gives this the way to take the keyboard. */
+  registerListFocus: (focus: () => void) => void;
+  /** Gives the mounted list the keyboard; nothing while no list is mounted. */
+  focusList: () => void;
   selectedThread: Accessor<EmailThreadTarget | undefined>;
   /** A new email is open in the view (desktop). */
   composing: Accessor<boolean>;
@@ -638,6 +642,13 @@ export const [EmailViewProvider, useEmailView] = createAssertedContextProvider<
     listActivationHandler = handler;
     onCleanup(() => {
       if (listActivationHandler === handler) listActivationHandler = undefined;
+    });
+  };
+  let listFocus: (() => void) | undefined;
+  const registerListFocus = (focus: () => void) => {
+    listFocus = focus;
+    onCleanup(() => {
+      if (listFocus === focus) listFocus = undefined;
     });
   };
 
@@ -1128,6 +1139,8 @@ export const [EmailViewProvider, useEmailView] = createAssertedContextProvider<
     parsedSearch,
     list,
     registerListActivationHandler,
+    registerListFocus,
+    focusList: () => listFocus?.(),
     selectedThread,
     composing,
     openThread,

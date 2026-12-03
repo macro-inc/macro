@@ -8,12 +8,14 @@ use feature_flags::{FlagSnapshot, FlagValue};
 use rootcause::Report;
 
 use super::*;
+use crate::domain::browser_network::{BrowserCountry, ProxyCountry};
 use crate::domain::models::{
-    AgentApiKey, AgentReady, AgentRepo, ComputerDetails, ComputerState, MAX_NAME_CHARS, RepoToken,
-    VoiceModel,
+    AgentApiKey, AgentPortrait, AgentReady, AgentRepo, ComputerDetails, ComputerState,
+    MAX_NAME_CHARS, PortraitBackground, PortraitColour, RepoToken, VoiceModel,
 };
 
 mod finish_removal;
+mod profile;
 
 const ADMIN: &str = "macro|admin@example.com";
 
@@ -35,6 +37,7 @@ fn request() -> CreateTeamAgent {
         job_description: "Runs vendor relations.".to_owned(),
         personality: "Dry, direct, kind.".to_owned(),
         avatar_url: None,
+        portrait: None,
         voice: None,
     }
 }
@@ -97,6 +100,7 @@ impl TeamAgentRepository for FakeRepository {
                 persona_seed: account.persona_seed.clone(),
                 created_at: chrono::DateTime::UNIX_EPOCH,
                 first_online_at: None,
+                browser_country: ProxyCountry::US,
                 activity: None,
             },
             account.purchase_key.clone(),
@@ -140,6 +144,36 @@ impl TeamAgentRepository for FakeRepository {
             .collect())
     }
 
+    async fn update_profile(
+        &self,
+        user_id: &MacroUserIdStr<'_>,
+        team_id: Uuid,
+        change: &crate::domain::models::TeamAgentProfileChange,
+    ) -> Result<bool, FakeError> {
+        let mut agents = self.agents.lock().unwrap();
+        let Some((record, _)) = agents.iter_mut().find(|(agent, _)| {
+            agent.user_id.as_ref() == user_id.as_ref() && agent.team_id == team_id
+        }) else {
+            return Ok(false);
+        };
+        if let Some(name) = &change.name {
+            name.as_str().clone_into(&mut record.persona_seed.name);
+        }
+        if let Some(job_description) = &change.job_description {
+            job_description.clone_into(&mut record.persona_seed.job_description);
+        }
+        if let Some(picture) = &change.picture {
+            record.persona_seed.portrait = picture.portrait;
+        }
+        self.journal.record(format!(
+            "account.update name={:?} picture={:?} job={:?}",
+            change.name.as_ref().map(AgentName::as_str),
+            change.picture.as_ref().map(|picture| &picture.url),
+            change.job_description
+        ));
+        Ok(true)
+    }
+
     async fn mark_online(&self, user_id: &MacroUserIdStr<'_>) -> Result<(), FakeError> {
         self.journal.record("agent.mark_online");
         for agent in self.agents.lock().unwrap().iter_mut() {
@@ -150,6 +184,34 @@ impl TeamAgentRepository for FakeRepository {
                     .get_or_insert(chrono::DateTime::UNIX_EPOCH);
             }
         }
+        Ok(())
+    }
+
+    async fn set_browser_country(
+        &self,
+        user_id: &MacroUserIdStr<'_>,
+        country: ProxyCountry,
+    ) -> Result<(), FakeError> {
+        self.journal
+            .record(format!("agent.set_browser_country {country}"));
+        for agent in self.agents.lock().unwrap().iter_mut() {
+            if agent.0.user_id.as_ref() == user_id.as_ref() {
+                agent.0.browser_country = country;
+            }
+        }
+        Ok(())
+    }
+
+    async fn set_browser_network_key(
+        &self,
+        _: &MacroUserIdStr<'_>,
+        key_hash: Option<crate::domain::browser_network::key::BrowserNetworkKeyHash>,
+    ) -> Result<(), FakeError> {
+        self.journal.record(if key_hash.is_some() {
+            "agent.browser_network_key issued".to_owned()
+        } else {
+            "agent.browser_network_key cleared".to_owned()
+        });
         Ok(())
     }
 }
@@ -294,6 +356,34 @@ impl AgentRepos for FakeRepos {
         assert_eq!(team_id.to_string(), TEAM);
         self.0.record(format!("repo.set_voice {voice}"));
         Ok(())
+    }
+
+    async fn set_profile(
+        &self,
+        _: &MacroUserIdStr<'_>,
+        team_id: Uuid,
+        name: Option<&str>,
+        job_description: Option<&str>,
+    ) -> Result<(), TeamAgentError> {
+        assert_eq!(team_id.to_string(), TEAM);
+        self.0.record(format!(
+            "repo.set_profile name={name:?} job={job_description:?}"
+        ));
+        if name == Some(LOST_REPO_ANSWER) {
+            return Err(TeamAgentError::RepoUnavailable(
+                rootcause::Report::new(std::io::Error::other("answer lost")).into_dynamic(),
+            ));
+        }
+        Ok(())
+    }
+}
+
+/// Records each picture change it is told about.
+struct FakePictureEvents(Journal);
+
+impl AgentPictureEvents for FakePictureEvents {
+    fn picture_changed(&self, _: &MacroUserIdStr<'_>, url: Option<&str>) {
+        self.0.record(format!("picture.changed {url:?}"));
     }
 }
 
@@ -556,6 +646,7 @@ fn service_with_flags(flag: bool, computers: FakeComputers) -> (Service, Journal
             fail: Arc::default(),
         },
         Addresses,
+        FakePictureEvents(journal.clone()),
     );
     (service, journal, flags)
 }
@@ -633,9 +724,11 @@ async fn a_repeated_invite_before_the_first_bought_its_computer_is_refused_and_c
                 job_description: "Runs vendor relations.".to_owned(),
                 personality: "Dry, direct, kind.".to_owned(),
                 voice: None,
+                portrait: None,
             },
             created_at: chrono::DateTime::UNIX_EPOCH,
             first_online_at: None,
+            browser_country: ProxyCountry::US,
             activity: None,
         },
         PurchaseKey::try_new("invite-1".to_owned()).unwrap(),
@@ -682,6 +775,7 @@ async fn a_refused_purchase_takes_back_the_repo_seat_and_account() {
             // Its computer may have been handed the agent before the
             // purchase failed: its key and mailbox go first.
             "api_key.revoke_all".to_owned(),
+            "agent.browser_network_key cleared".to_owned(),
             "mailbox.release".to_owned(),
             "repo.delete".to_owned(),
             "team.undo".to_owned(),
@@ -1027,6 +1121,7 @@ async fn removing_an_agent_deactivates_it_and_keeps_its_account() {
         [
             "computer.release".to_owned(),
             "api_key.revoke_all".to_owned(),
+            "agent.browser_network_key cleared".to_owned(),
             "connections.revoke_all".to_owned(),
             "mailbox.release".to_owned(),
             "repo.delete".to_owned(),
@@ -1060,6 +1155,7 @@ async fn an_undone_invite_takes_the_agent_back_and_again_is_a_no_op() {
         journal.entries()[5..],
         [
             "api_key.revoke_all".to_owned(),
+            "agent.browser_network_key cleared".to_owned(),
             "connections.revoke_all".to_owned(),
             "mailbox.release".to_owned(),
             "repo.delete".to_owned(),
@@ -1073,7 +1169,7 @@ async fn an_undone_invite_takes_the_agent_back_and_again_is_a_no_op() {
         .undo_invite(team_id, &created.user_id)
         .await
         .unwrap();
-    assert_eq!(journal.entries().len(), 11);
+    assert_eq!(journal.entries().len(), 12);
 }
 
 /// A connection that would not go leaves the agent on its team, where its
@@ -1145,6 +1241,33 @@ async fn an_admin_can_remove_an_agent_with_the_rollout_off_so_billing_can_always
         .expect("removal isn't gated");
 
     assert!(journal.entries().contains(&"computer.release".to_owned()));
+}
+
+#[tokio::test]
+async fn an_invite_stores_the_portrait_its_picture_was_drawn_from() {
+    let (service, _journal) = service(true, FakeComputers::default());
+    let magenta_orbit = AgentPortrait {
+        colour: PortraitColour::Magenta,
+        background: PortraitBackground::Orbit,
+    };
+
+    let created = service
+        .create(
+            receipt(),
+            CreateTeamAgent {
+                avatar_url: Some("https://static.example.com/drawn.png".to_owned()),
+                portrait: Some(magenta_orbit),
+                ..request()
+            },
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(created.portrait, Some(magenta_orbit));
+    assert_eq!(
+        service.list(receipt()).await.unwrap().agents[0].portrait,
+        Some(magenta_orbit)
+    );
 }
 
 #[tokio::test]
@@ -1265,10 +1388,23 @@ async fn an_agents_computer_enrolls_with_fresh_credentials_and_its_addresses() {
     assert_eq!(env["MACRO_COMPUTER_ID"], COMPUTER.to_string());
     assert_eq!(env["MACRO_REPO_URL"], "https://git.example.com/ada.git");
     assert!(env["MACRO_REPO_TOKEN"].len() > 20);
+    // The computer's own browser network key, distinct from the agent's,
+    // beside the environment and never in it.
+    assert!(!env.contains_key("MACRO_BROWSER_NETWORK_KEY"));
+    let browser_network_key = crate::domain::browser_network::key::BrowserNetworkKey::parse(
+        enrollment
+            .browser_network_key
+            .as_ref()
+            .expect("a browser network key")
+            .expose(),
+    )
+    .expect("a browser network key's shape");
+    assert_ne!(browser_network_key.expose(), env["MACRO_API_KEY"]);
     assert_eq!(
         journal.entries()[5..],
         [
             "api_key.mint".to_owned(),
+            "agent.browser_network_key issued".to_owned(),
             "repo.create Sam Rivera".to_owned()
         ]
     );
@@ -1324,8 +1460,10 @@ async fn credentials_issued_as_a_removal_releases_the_computer_are_revoked() {
         journal.entries()[before..],
         [
             "api_key.mint".to_owned(),
+            "agent.browser_network_key issued".to_owned(),
             "repo.create Sam Rivera".to_owned(),
             "api_key.revoke_all".to_owned(),
+            "agent.browser_network_key cleared".to_owned(),
             // A fresh token nobody gets voids the one just issued; the
             // repository itself stays.
             "repo.create Sam Rivera".to_owned(),
@@ -1430,9 +1568,11 @@ fn agent_without_a_computer(created_at: chrono::DateTime<chrono::Utc>) -> TeamAg
             job_description: "Runs vendor relations.".to_owned(),
             personality: "Dry, direct, kind.".to_owned(),
             voice: None,
+            portrait: None,
         },
         created_at,
         first_online_at: None,
+        browser_country: ProxyCountry::US,
         activity: None,
     }
 }
@@ -1465,4 +1605,76 @@ async fn an_agent_still_without_a_computer_long_after_its_invite_failed() {
     let listed = service.list(receipt()).await.unwrap();
 
     assert_eq!(listed.agents[0].status, TeamAgentStatus::Failed);
+}
+
+#[tokio::test]
+async fn an_admin_changes_the_country_an_agents_browser_should_exit_in() {
+    let (service, journal) = service(true, FakeComputers::default());
+    let created = service.create(receipt(), request()).await.unwrap();
+    let germany = BrowserCountry {
+        country: ProxyCountry::DE,
+    };
+
+    assert_eq!(
+        service
+            .set_browser_country(receipt(), &created.user_id, germany)
+            .await
+            .unwrap(),
+        germany
+    );
+
+    assert_eq!(
+        service
+            .browser_country(receipt(), &created.user_id)
+            .await
+            .unwrap(),
+        germany
+    );
+    assert_eq!(
+        journal.entries().last().unwrap(),
+        "agent.set_browser_country DE"
+    );
+}
+
+#[tokio::test]
+async fn browser_countries_of_other_teams_agents_or_without_the_rollout_are_refused() {
+    let (service, journal) = service(true, FakeComputers::default());
+    let created = service.create(receipt(), request()).await.unwrap();
+    let other_team = EntityAccessReceipt::dangerously_assert_authenticated_user(
+        user(ADMIN),
+        "0193a1b2-0000-7000-8000-0000000000bb",
+        EntityType::Team,
+    );
+
+    assert!(matches!(
+        service
+            .set_browser_country(
+                other_team,
+                &created.user_id,
+                BrowserCountry {
+                    country: ProxyCountry::DE
+                }
+            )
+            .await,
+        Err(TeamAgentError::NotFound)
+    ));
+    let (closed, _) = self::service(false, FakeComputers::default());
+    assert!(matches!(
+        closed
+            .set_browser_country(
+                receipt(),
+                &created.user_id,
+                BrowserCountry {
+                    country: ProxyCountry::DE
+                }
+            )
+            .await,
+        Err(TeamAgentError::NotEnabled)
+    ));
+    assert!(
+        !journal
+            .entries()
+            .iter()
+            .any(|entry| entry.starts_with("agent.set_browser_country"))
+    );
 }

@@ -108,7 +108,9 @@ export function AgentScreen(props: { model: AgentScreenModel }) {
       <StatusPill
         status={session.store.status}
         driver={driverLabel(
-          session.drivingMe() || session.resumingDrive(),
+          session.drivingMe() ||
+            session.resumingDrive() ||
+            session.drivingInThisTab(),
           session.drivingElsewhere(),
           props.model.driverName()
         )}

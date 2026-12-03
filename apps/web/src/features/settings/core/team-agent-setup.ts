@@ -3,8 +3,10 @@ import type { ComputerStatus } from '@service-auth/computers';
 import type { TeamAgent } from '@service-auth/team-agents';
 import { match } from 'ts-pattern';
 import {
+  failedSetupStage,
   type SetupStage,
   type SetupStageState,
+  setupProblem,
   setupSettled,
   setupStages,
 } from '../computers/core/setup-progress';
@@ -97,6 +99,8 @@ export function agentSetupStages(
         },
       ];
   const computerUp = !!computer && setupSettled(computer);
+  // The computer came up and connected, but the agent never started on it.
+  const agentFailed = !!computer && failedSetupStage(computer) === 'agent';
   const helloState: SetupStageState = match(agent.status)
     .returnType<SetupStageState>()
     .with('running', () => 'done')
@@ -110,6 +114,11 @@ export function agentSetupStages(
     .exhaustive(() => 'upcoming');
   return [
     ...computerStages,
-    { id: 'hello', label: t('teamAgents.setupSaysHello'), state: helloState },
+    {
+      id: 'hello',
+      label: t('teamAgents.setupSaysHello'),
+      state: agentFailed ? 'failed' : helloState,
+      ...(agentFailed && computer ? { detail: setupProblem(computer) } : {}),
+    },
   ];
 }

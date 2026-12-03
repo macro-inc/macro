@@ -90,13 +90,18 @@ row is a history entry and browser or split back returns to the previous one;
 stepping with `j`/`k` and moving on from a done row replace the entry instead.
 On desktop, a new split shows the list beside its empty preview, like any
 split wider than 720px. In splits 720px wide or narrower the list fills the split until a
-row opens, which then fills it with **Back** (left arrow) returning to the list.
+row opens, which then fills it with **Back** (left arrow) returning to the list,
+as does pressing the bell on the app rail again; a calendar event shows Back in
+the Calendar's header. Wide, with the list hidden, the preview's top bar offers
+**Show navigation**.
 Previewing marks the row seen, including
 notifications the row hides, and drops its unread dot. With a preview open, `j`/`k` move it along the
 list and through unfolded notifications; `l` or the right arrow unfolds the focused
 stack and the left arrow folds it from anywhere inside it. Opening a notification
 marks its whole row seen. Each unfolded notification has its own **Mark done** on hover, or `e` while it is focused, or a left swipe on touch: it completes that notification and the ones about the same message, the stack counts one less, and the stack's last one completes the row; a preview of it, and the list's focus, move to the stack's next notification (to the row when one is left). Undo works as for a row. Choosing what's
-shown again re-aims it. A calendar event or join request opens the Calendar
+shown again with a click or Enter re-aims it; Home on the first row or End on the last
+leaves an item's preview as it is, so a key pressed in it next, such as `n` from a
+thread's Reply, stays in it (a calendar event is re-aimed either way, as on Home). A calendar event or join request opens the Calendar
 beside the list at the event, at `/app/notifications/calendar/<period>` with the
 event in `sN.calendar.*`, with the row in the same entry; the list keeps its place.
 A project shows beside the list as well, at the discussion message its

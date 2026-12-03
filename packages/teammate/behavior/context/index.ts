@@ -137,6 +137,8 @@ export type Base = {
   readonly sandbox: readonly string[];
   /** The DevTools endpoint of the agent's browser (`Startup.browserEndpoint`). */
   readonly browserEndpoint: string;
+  /** Where a use of the browser marks it busy (`Startup.browserBusy`). */
+  readonly browserBusy?: string;
   /**
    * Which process this is: the agent's own, which owns the relay and holds
    * the Macro key, or a script's (or a call's), which reaches both through
@@ -437,7 +439,7 @@ export const base = (
   const settings = (() => {
     try {
       return configured({
-        settings: parseSettings(readSettings(file), file, reportLegacySettings),
+        ...parseSettings(readSettings(file), file, reportLegacySettings),
         roles: roles(readSettings(rolesFile), rolesFile),
       });
     } catch (error) {
@@ -458,6 +460,7 @@ export const base = (
     join,
     settings: settings.value.settings,
     roles: settings.value.roles,
+    unknownSettings: settings.value.unknownKeys,
     owner: () => owners?.owner() ?? settings.value.settings.owner,
   });
   const found = source(startup);
@@ -713,6 +716,9 @@ export const base = (
             }),
       sandbox: startup.sandbox,
       browserEndpoint: startup.browserEndpoint,
+      ...(startup.browserBusy === undefined
+        ? {}
+        : { browserBusy: startup.browserBusy }),
       side:
         given === undefined
           ? {

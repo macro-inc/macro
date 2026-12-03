@@ -92,7 +92,8 @@ An agent's program (ExecuteCode, a routine) can't ask, approve or claim: those r
 so an agent account uses its own API key. A person can ask instead, with
 `macro.accountManagers.askToBeManagedBy(agent)`. Only the
 manager can claim, so the agent approves and claims with its own client, using the grant id
-from the card in the DM: `macro.accountManagers.byId(id)`.
+from the card in the DM: `macro.accountManagers.byId(id)`, or the newest grant
+between it and the person, in any status: `macro.accountManagers.between(person)`.
 
 The token is an API key for the managed account, with full access except its
 managers, API keys and other credentials, sign-in, and deleting the account. It

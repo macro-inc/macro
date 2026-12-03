@@ -158,6 +158,9 @@ forms, database rows, initiatives, ...) and get back a single unified, paginated
   thread mention opened stays out until someone follows it. The notified and
   work feeds, and so the ping check, share that rule through
   `notified::agent_session_gate`.
+  Every session row also carries `owner_follows` (the owner has a follower
+  row), the same for every viewer, so a client cache can tell whether a
+  hidden session belongs in its owner's lists from the record alone.
 - A source pinned to the nil id (how CRM tabs, Home, Tasks, and GraphQL
   hydration leave a source out) runs no statement: `exclusions.rs` drops the
   email, channel, channel-thread (by thread or channel id), call, and

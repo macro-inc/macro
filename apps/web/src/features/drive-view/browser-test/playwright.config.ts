@@ -2,7 +2,7 @@ import { fileURLToPath } from 'node:url';
 import { defineConfig } from '@playwright/test';
 
 const webDirectory = fileURLToPath(new URL('../../../../', import.meta.url));
-const port = '3054';
+const port = process.env.DRIVE_BROWSER_PORT ?? '3054';
 
 export default defineConfig({
   testDir: '.',

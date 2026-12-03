@@ -178,8 +178,8 @@ export default defineConfig({
           name: 'forms-editing-worker',
           environment: 'node',
           include: [
-            '../../services/ai-editing-worker/src/forms/**/*.test.ts',
-            '../../services/ai-editing-worker/src/endpoints/forms.test.ts',
+            '../../services/ai_editing_service/src/forms/**/*.test.ts',
+            '../../services/ai_editing_service/src/endpoints/forms.test.ts',
           ],
         },
       },

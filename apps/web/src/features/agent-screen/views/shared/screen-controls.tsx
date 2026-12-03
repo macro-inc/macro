@@ -50,7 +50,9 @@ export function ScreenControls(props: {
               {t('agentScreen.handBack')}
             </Button>
           </Match>
-          <Match when={session().drivingElsewhere()}>
+          <Match
+            when={session().drivingElsewhere() || session().drivingInThisTab()}
+          >
             {/* The harness takes a hand-back from any tab of the driver. */}
             <Show when={props.model.canDrive()}>
               <Button

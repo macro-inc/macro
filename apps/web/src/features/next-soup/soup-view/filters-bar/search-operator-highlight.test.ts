@@ -31,6 +31,20 @@ describe('operatorRanges', () => {
     ]);
   });
 
+  it('marks the organizer an event search names', () => {
+    const marked = (html: string) =>
+      operatorRanges(field(html)).map((range) => range.toString());
+
+    expect(marked('<p><span>type:calendar from:me</span></p>')).toEqual([
+      'type:calendar',
+      'from:me',
+    ]);
+    expect(marked('<p><span>author:me type:event</span></p>')).toEqual([
+      'author:me',
+      'type:event',
+    ]);
+  });
+
   it('never runs an operator into a mention pill', () => {
     const root = field(
       '<p><span>tag:fin</span><span contenteditable="false">ance</span></p>'
