@@ -277,4 +277,19 @@ async fn a_resume_whose_pipeline_stays_locked_is_contended_and_retriable(pool: P
     let error = resumed.unwrap_err();
     assert_eq!(error.import_error_kind(), "contended", "{error:?}");
     assert!(!error.team_changed());
+    // Retried once the lock is gone, the same target resolves.
+    assert_eq!(
+        imports
+            .resolve(
+                &owner,
+                team,
+                ImportTarget::DealEntry {
+                    pipeline,
+                    row: entry,
+                },
+            )
+            .await
+            .unwrap(),
+        Resolved::Live(entry)
+    );
 }

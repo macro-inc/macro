@@ -242,6 +242,10 @@ async fn a_run_its_own_process_adopted_again_fences_out_the_earlier_job(pool: Pg
         .unwrap();
 
     assert!(!renewed, "the earlier job loses its lease");
+    assert!(
+        !repo.release_lease(&ana, earlier).await.unwrap(),
+        "nor can it release the adopter's"
+    );
     assert_eq!(
         journaled,
         HeldWrite::LeaseLost,

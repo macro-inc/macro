@@ -26,6 +26,24 @@ async fn a_member_moved_after_review_has_every_object_refused_and_nothing_claime
     .execute(&pool)
     .await
     .unwrap();
+    // Any team claim the write tried to take fails loudly instead, and the
+    // failure would stay on the row in place of the typed refusal.
+    sqlx::query!(
+        "CREATE FUNCTION refuse_claim() RETURNS trigger LANGUAGE plpgsql AS $$
+         BEGIN
+             RAISE EXCEPTION 'a team claim was taken';
+         END $$"
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query!(
+        "CREATE TRIGGER refuse_claim BEFORE UPDATE OF team_id ON import_entity
+         FOR EACH ROW WHEN (NEW.team_id IS NOT NULL) EXECUTE FUNCTION refuse_claim()"
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
 
     let report = finish(planned, &owner, NotionWriteChoices::default()).await;
 

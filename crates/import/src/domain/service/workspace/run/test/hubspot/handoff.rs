@@ -108,4 +108,16 @@ async fn a_write_adopted_mid_write_hands_everything_to_its_adopter(pool: PgPool)
     assert!(report.failures.is_empty(), "{:?}", report.failures);
     assert_eq!(crm.companies.lock().unwrap().len(), 3);
     assert_eq!(crm.contacts.lock().unwrap().len(), 4);
+    // The earlier job's lease is gone for good: it releases nothing.
+    let earlier = crate::domain::ports::RunLease {
+        owner: earlier.owner,
+        epoch: earlier.adoptions,
+    };
+    assert!(
+        !PgImportRepo::new(pool.clone())
+            .for_source(ImportSource::Hubspot)
+            .release_lease(&owner, earlier)
+            .await
+            .unwrap()
+    );
 }
