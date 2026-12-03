@@ -474,6 +474,14 @@ Keep `KnobEntityValue` an inline grid whose name column can shrink to 0: an
 inline flex row is as wide as its whole name, which pushed the card's edge aside:
 `bunx playwright test --config src/features/routines/browser-test/playwright.config.ts knob-overflow.browser.e2e.ts`.
 
+A shared routine template opened by someone else (the real template card,
+new routine page with its template review, and the created routine's page,
+over a fixture template with private items, the author's person knob and a
+scoped trigger) has a backend-free desktop/phone regression: the card's one
+button, the emptied items blocking Create, suggestions kept from a step's
+editor or all at once, and Create once everything is picked:
+`bunx playwright test --config src/features/routines/browser-test/playwright.config.ts templates.browser.e2e.ts`.
+
 The video review player (the real `VideoReview` over a bundled clip and
 comments kept in memory) has a backend-free desktop and phone regression:
 timeline marks, comments at the playhead and on the whole video, regions
