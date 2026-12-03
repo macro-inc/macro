@@ -1,23 +1,22 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT task_id FROM time_planned_session WHERE id = $1 AND user_id = $2",
+  "query": "DELETE FROM time_planned_session WHERE id = $1 RETURNING user_id",
   "describe": {
     "columns": [
       {
         "ordinal": 0,
-        "name": "task_id",
+        "name": "user_id",
         "type_info": "Text"
       }
     ],
     "parameters": {
       "Left": [
-        "Uuid",
-        "Text"
+        "Uuid"
       ]
     },
     "nullable": [
       false
     ]
   },
-  "hash": "39637f456f952a37b6afc9a228f295bd6045343c956d480b743183b768a52c0d"
+  "hash": "984ee13307ae4cdb66675158ec443d69eaf1e2cfe7a08f740473ee35df659df8"
 }

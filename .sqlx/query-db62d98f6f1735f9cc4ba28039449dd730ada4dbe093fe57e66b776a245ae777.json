@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            UPDATE time_planned_session\n            SET starts_at = $3, ends_at = $4, updated_at = now()\n            WHERE id = $1 AND user_id = $2\n            RETURNING id, task_id, user_id, starts_at, ends_at, created_at, updated_at\n            ",
+  "query": "\n            UPDATE time_planned_session\n            SET starts_at = $2, ends_at = $3, updated_at = now()\n            WHERE id = $1\n            RETURNING id, task_id, user_id, starts_at, ends_at, created_at, updated_at\n            ",
   "describe": {
     "columns": [
       {
@@ -42,7 +42,6 @@
     "parameters": {
       "Left": [
         "Uuid",
-        "Text",
         "Timestamptz",
         "Timestamptz"
       ]
@@ -57,5 +56,5 @@
       false
     ]
   },
-  "hash": "7431ac466df57b309360644c7edfd477c3b7b2d317b485f7871ad784bb0042a6"
+  "hash": "db62d98f6f1735f9cc4ba28039449dd730ada4dbe093fe57e66b776a245ae777"
 }

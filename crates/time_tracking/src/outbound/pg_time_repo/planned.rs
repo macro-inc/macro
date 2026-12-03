@@ -6,6 +6,12 @@
 //!
 //! The lists read one person's rows, so their cost grows with how much that
 //! person planned or logged: each runs under a statement timeout.
+//!
+//! One session is found by its id alone and its owner compared here, never
+//! in SQL: keyed on the person as well, statistics that have not seen how
+//! much a person planned choose the person's index and read all of their
+//! sessions to find one. A write whose returned owner is not the caller
+//! returns before its commit, so it rolls back.
 
 #[cfg(test)]
 mod test;
@@ -128,13 +134,15 @@ async fn session_task<'e, E: sqlx::PgExecutor<'e>>(
     id: Uuid,
     user_id: &MacroUserIdStr<'_>,
 ) -> Result<Option<String>, PgTimeTrackingError> {
-    Ok(sqlx::query_scalar!(
-        "SELECT task_id FROM time_planned_session WHERE id = $1 AND user_id = $2",
+    let session = sqlx::query!(
+        "SELECT task_id, user_id FROM time_planned_session WHERE id = $1",
         id,
-        user_id.as_ref(),
     )
     .fetch_optional(executor)
-    .await?)
+    .await?;
+    Ok(session
+        .filter(|session| session.user_id == user_id.as_ref())
+        .map(|session| session.task_id))
 }
 
 impl PlannedSessionRepository for PgTimeTrackingRepository {
@@ -337,18 +345,17 @@ impl PlannedSessionRepository for PgTimeTrackingRepository {
             SessionRow,
             r#"
             UPDATE time_planned_session
-            SET starts_at = $3, ends_at = $4, updated_at = now()
-            WHERE id = $1 AND user_id = $2
+            SET starts_at = $2, ends_at = $3, updated_at = now()
+            WHERE id = $1
             RETURNING id, task_id, user_id, starts_at, ends_at, created_at, updated_at
             "#,
             id,
-            user_id.as_ref(),
             span.starts_at(),
             span.ends_at(),
         )
         .fetch_optional(&mut *tx)
         .await?;
-        let Some(moved) = moved else {
+        let Some(moved) = moved.filter(|moved| moved.user_id == user_id.as_ref()) else {
             return Ok(MoveSessionOutcome::SessionMissing);
         };
         tx.commit().await?;
@@ -369,14 +376,13 @@ impl PlannedSessionRepository for PgTimeTrackingRepository {
             return Ok(RemoveSessionOutcome::TaskUnavailable);
         }
 
-        let removed = sqlx::query_scalar!(
-            "DELETE FROM time_planned_session WHERE id = $1 AND user_id = $2 RETURNING id",
+        let removed_from = sqlx::query_scalar!(
+            "DELETE FROM time_planned_session WHERE id = $1 RETURNING user_id",
             id,
-            user_id.as_ref(),
         )
         .fetch_optional(&mut *tx)
         .await?;
-        if removed.is_none() {
+        if removed_from.as_deref() != Some(user_id.as_ref()) {
             return Ok(RemoveSessionOutcome::SessionMissing);
         }
         tx.commit().await?;
@@ -400,19 +406,18 @@ impl PlannedSessionRepository for PgTimeTrackingRepository {
         }
 
         lock_task(&mut tx, &session.task_id).await?;
-        let removed = sqlx::query_scalar!(
+        let removed_from = sqlx::query_scalar!(
             r#"
             DELETE FROM time_planned_session
-            WHERE id = $1 AND user_id = $2 AND updated_at = $3
-            RETURNING id
+            WHERE id = $1 AND updated_at = $2
+            RETURNING user_id
             "#,
             session.id,
-            session.user_id.as_ref(),
             session.updated_at,
         )
         .fetch_optional(&mut *tx)
         .await?;
-        if removed.is_none() {
+        if removed_from.as_deref() != Some(session.user_id.as_ref()) {
             let still_there = session_task(&mut *tx, session.id, &session.user_id).await?;
             return Ok(match still_there {
                 Some(_) => LogSessionOutcome::Changed,
