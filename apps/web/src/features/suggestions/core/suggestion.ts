@@ -131,6 +131,8 @@ export function doneWhenTakenUp(suggestion: Suggestion): boolean {
 
 /** Where a saved reply draft came from: its thread, and what else its suggestion cites. */
 export type DraftOrigin = {
+  /** The id of the suggestion the draft was written for. */
+  suggestion: string;
   thread: SuggestionTarget;
   /** The suggestion's other items, without the draft's own thread. */
   sources: SuggestionTarget[];
@@ -151,6 +153,7 @@ export function draftOrigin(
     if (draft?.partId !== draftId) continue;
 
     return {
+      suggestion: suggestion.id,
       thread: { entityType: draft.entityType, entityId: draft.entityId },
       sources: suggestion.about.filter(
         (target) =>

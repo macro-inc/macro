@@ -14,6 +14,7 @@ import { getItemPreview } from '@queries/preview/preview';
 import { isAccessiblePreviewItem } from '@queries/preview/types';
 import type { SuggestionActions } from './context/suggestions-source';
 import type { SuggestionTarget } from './core/suggestion';
+import { forYouSearch } from './for-you-search';
 
 /** The split an suggestion's item opens in, or undefined for items with no view. */
 function targetContent(target: SuggestionTarget): SplitContent | undefined {
@@ -94,6 +95,21 @@ export function createItemOpener(
   };
 
   return openItem;
+}
+
+/** Opens For you with suggestion `id` shown first, whatever list or topic it showed. */
+export function openSuggestion(
+  layout: Pick<SplitManager, 'openWithSplit'>,
+  id: string
+) {
+  layout.openWithSplit(
+    { type: 'component', id: 'for-you' },
+    {
+      activate: true,
+      preferNewSplit: true,
+      search: { [forYouSearch.namespace]: { suggestion: [id] } },
+    }
+  );
 }
 
 /** A card's actions over the app's splits, composer and routine suggestions. */
