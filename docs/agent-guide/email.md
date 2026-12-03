@@ -1551,6 +1551,11 @@ still pending. It stays visible until the thread refresh confirms it, with no
 duplicate message. Failed delivery removes that message and restores the reply
 draft; a successful Undo Send removes it and reopens the draft. This temporary
 thread display uses the existing REST delivery path.
+Until it is delivered, a sent message sorts at the time it goes out, the end of
+its undo window; before the server accepts it, it sorts after everything the
+thread shows. Send two replies a few seconds apart: they stay in send order
+through both deliveries. Mail that arrives during a reply's undo window sorts
+above the reply and stays there once the reply is delivered.
 Sending must leave the new message's reply composer closed. After delivery,
 focus belongs to the sent message card in the same thread pane, even while
 the thread refresh is still pending, unless the reader opened another reply
