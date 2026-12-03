@@ -147,6 +147,57 @@ describe('email soup entities', () => {
     });
   });
 
+  describe('message count', () => {
+    const mailRow = (messageCount: number, draftCount: number) => {
+      const row = record(
+        'GraphqlSoupEmailThread',
+        { attachments: [] },
+        'MailItemFields'
+      ) as Extract<GraphqlSoupItem, { mailDraftState?: unknown }>;
+      const state = row.mailDraftState;
+      if (!state) throw new Error('the Mail row selects its draft state');
+      const baseline = { ...state.baseline, messageCount };
+      return {
+        ...row,
+        mailDraftState: {
+          baseline,
+          drafts: Array.from({ length: draftCount }, (_, index) => ({
+            id: `draft-${index}`,
+            macroDraft: true,
+            facts: { ...baseline, messageCount: 1 },
+          })),
+        },
+      } as GraphqlSoupItem;
+    };
+
+    it.each([
+      [1, 0, 1],
+      [3, 0, 3],
+      [2, 1, 3],
+      [0, 1, 1],
+    ])(
+      'counts %s messages and %s drafts as %s',
+      (messageCount, draftCount, expected) => {
+        expect(entity(mailRow(messageCount, draftCount))).toMatchObject({
+          type: 'email',
+          messageCount: expected,
+        });
+      }
+    );
+
+    it('is unknown when the read does not select the draft state', () => {
+      const { mailDraftState: _, ...row } = mailRow(3, 0) as Extract<
+        GraphqlSoupItem,
+        { mailDraftState?: unknown }
+      >;
+      const mapped = entity(row as GraphqlSoupItem);
+      expect(mapped.type).toBe('email');
+      expect(
+        'messageCount' in mapped ? mapped.messageCount : undefined
+      ).toBeUndefined();
+    });
+  });
+
   it.each([
     [false, false],
     [true, true],

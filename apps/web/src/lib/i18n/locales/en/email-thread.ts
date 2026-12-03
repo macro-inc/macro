@@ -11,4 +11,6 @@ export default {
   // The subject above an open thread, cut to three lines.
   showFullSubject: 'Show full subject',
   showLess: 'Show less',
+  // Beside a list row's senders when its thread holds several messages.
+  messageCount: { one: '{{count}} message', other: '{{count}} messages' },
 };

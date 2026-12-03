@@ -355,6 +355,42 @@ for (const size of SIZES) {
       });
     }
 
+    for (const style of ['minimalist', 'classic']) {
+      test(`${style} rows count a thread's messages beside its sender`, async ({
+        page,
+      }) => {
+        await open(page, style);
+        const counted = page.getByTestId('row-unread-2');
+        const count = counted.getByLabel('3 messages', { exact: true });
+        await expect(count).toHaveText('3');
+        await expect(
+          page.getByTestId('row-read-2').getByLabel('2 messages')
+        ).toHaveText('2');
+        // One message, or a count the read does not know, shows nothing.
+        for (const id of ['unread-3', 'read-1']) {
+          await expect(
+            page.getByTestId(`row-${id}`).getByLabel(/messages?$/)
+          ).toHaveCount(0);
+        }
+
+        // The count follows its sender on one line, unclipped.
+        const sender = counted.getByText('Blair Quinn', { exact: true });
+        const [senderBox, countBox] = await Promise.all([
+          sender.boundingBox(),
+          count.boundingBox(),
+        ]);
+        expect(senderBox && countBox).toBeTruthy();
+        if (!senderBox || !countBox) return;
+        expect(countBox.x).toBeGreaterThan(senderBox.x + senderBox.width);
+        const middle = (box: { y: number; height: number }) =>
+          box.y + box.height / 2;
+        expect(Math.abs(middle(countBox) - middle(senderBox))).toBeLessThan(2);
+        expect(
+          await count.evaluate((node) => node.scrollWidth <= node.clientWidth)
+        ).toBe(true);
+      });
+    }
+
     test('Classic checkboxes select without opening; rows still open', async ({
       page,
     }) => {

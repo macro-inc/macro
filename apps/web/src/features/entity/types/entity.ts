@@ -340,6 +340,9 @@ export type EmailEntity = EntityBase & {
   hasReceivedMail?: boolean;
   projectId?: string;
   participants?: EmailThreadParticipants;
+  /** Messages in the thread, drafts included. Unknown when a read does not
+   * select the thread's Mail draft state. */
+  messageCount?: number;
   senderEmail?: string;
   senderName?: string;
   /** The linked inbox (email_links row) this thread belongs to. */

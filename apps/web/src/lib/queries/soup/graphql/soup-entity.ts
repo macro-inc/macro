@@ -589,6 +589,20 @@ export function graphqlSoupEntity(
     .exhaustive(() => undefined);
 }
 
+/** Thread facts only reads that select the Mail draft state can supply. */
+function mailDraftFacts(record: SoupRecord<'GraphqlSoupEmailThread'>) {
+  const state = 'mailDraftState' in record ? record.mailDraftState : undefined;
+  if (!state) return { hasCalendarInvite: false, messageCount: undefined };
+  return {
+    // Native invitations can arrive as calendar parts without attachments.
+    hasCalendarInvite:
+      state.baseline.hasCalendarAttachment ||
+      state.drafts.some((draft) => draft.facts.hasCalendarAttachment),
+    // Each draft entry is one message.
+    messageCount: state.baseline.messageCount + state.drafts.length,
+  };
+}
+
 function emailEntity(
   record: SoupRecord<'GraphqlSoupEmailThread'>,
   frecencyScore: number,
@@ -602,13 +616,7 @@ function emailEntity(
     sizeBytes: attachment.sizeBytes ?? undefined,
     contentId: attachment.contentId ?? undefined,
   }));
-  // Native invitations can arrive as calendar parts without attachments.
-  const hasCalendarInvite =
-    'mailDraftState' in record &&
-    (record.mailDraftState?.baseline.hasCalendarAttachment === true ||
-      record.mailDraftState?.drafts.some(
-        (draft) => draft.facts.hasCalendarAttachment
-      ) === true);
+  const { hasCalendarInvite, messageCount } = mailDraftFacts(record);
   const labels = record.labels.map((label) => ({
     id: label.id,
     linkId: label.linkId,
@@ -666,6 +674,7 @@ function emailEntity(
       email: participant.email ?? '',
       name: participant.name ?? '',
     })),
+    messageCount,
     hasIcsAttachment:
       hasCalendarInvite || attachments.some(isCalendarAttachment),
     // Inline images (signature logos, pasted screenshots) carry a Content-ID.
