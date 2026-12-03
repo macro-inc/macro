@@ -136,7 +136,10 @@ function Thread(props: { thread: Accessor<EmailThread> } & FixtureOptions) {
     frame?.focus({ preventScroll: true });
   });
   return (
-    <div ref={split} class="flex h-[600px] w-[900px] flex-col bg-surface">
+    <div
+      ref={split}
+      class="flex h-[600px] w-full max-w-[900px] flex-col bg-surface"
+    >
       <EmailThreadSurface
         title="Quarterly update"
         threadId={() => 'thread'}

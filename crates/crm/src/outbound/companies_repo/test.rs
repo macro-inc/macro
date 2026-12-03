@@ -51,6 +51,7 @@ mod selected_email_policy;
 mod set_company_hidden;
 mod set_company_name;
 mod set_contact_hidden;
+mod set_contact_linkedin;
 mod set_contact_name;
 mod set_email_sync;
 mod team_crm_enabled;

@@ -139,6 +139,9 @@ enforced by the ordinary backend APIs.
   contact's addresses; `setCompany(company)` links or switches a contact with a
   personal-provider primary and `unlinkCompany()` removes the link. The server
   refuses to unlink or move a company-domain contact (`companyDomain`).
+  `linkedinUrl` reads the contact's LinkedIn profile; `setLinkedinUrl(url)`
+  stores a profile link in its one form (400 for anything else) and
+  `clearLinkedinUrl()` removes it.
 - `src/entities/databases/saved-query.ts`: `database.saveQuery()` / `table.saveQuery()`
   (or `databases.saveQuery()` for a question that spans databases, sent with no
   `databaseId`) save a checked `SELECT` server-side and return a `SavedQuery` whose `toBlock()` is the

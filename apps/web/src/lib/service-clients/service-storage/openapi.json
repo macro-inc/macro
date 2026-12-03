@@ -10529,6 +10529,146 @@
         }
       }
     },
+    "/crm/contacts/{contact_id}/linkedin": {
+      "put": {
+        "tags": ["crm::inbound::axum_router::contact_linkedin"],
+        "summary": "Set a contact's LinkedIn profile, for anyone who may rename the contact.\nReplaces the profile it had. Idempotent.",
+        "operationId": "set_crm_contact_linkedin",
+        "parameters": [
+          {
+            "name": "contact_id",
+            "in": "path",
+            "description": "The contact to update",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetContactLinkedinRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CrmContactResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": ["crm::inbound::axum_router::contact_linkedin"],
+        "summary": "Remove a contact's LinkedIn profile. Idempotent.",
+        "operationId": "remove_crm_contact_linkedin",
+        "parameters": [
+          {
+            "name": "contact_id",
+            "in": "path",
+            "description": "The contact to update",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CrmContactResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/crm/contacts/{contact_id}/name": {
       "put": {
         "tags": ["crm::inbound::axum_router::set_contact_name"],
@@ -43746,6 +43886,10 @@
             "format": "date-time",
             "description": "Most recent known interaction with this contact."
           },
+          "linkedinUrl": {
+            "type": ["string", "null"],
+            "description": "The person's LinkedIn profile (`https://www.linkedin.com/in/<slug>`),\nnull when unset. Older servers omit it; clients then can't set one."
+          },
           "name": {
             "type": ["string", "null"],
             "description": "Display name observed for the contact, if any."
@@ -45831,6 +45975,22 @@
           "share_permission_updated": {
             "type": "boolean",
             "description": "Whether share permissions were updated."
+          }
+        }
+      },
+      "DroppedLinkedin": {
+        "type": "object",
+        "description": "One LinkedIn profile a merge drops.",
+        "required": ["recordId", "url"],
+        "properties": {
+          "recordId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The person merged away who had it."
+          },
+          "url": {
+            "type": "string",
+            "description": "The profile."
           }
         }
       },
@@ -57059,6 +57219,24 @@
         "description": "Defines who can access an item through its share link.",
         "enum": ["PUBLIC", "TEAM"]
       },
+      "LinkedinConflict": {
+        "type": "object",
+        "description": "People merged together whose LinkedIn profiles differ. As with a\n[`FieldConflict`], the profile of the person who stays is kept (else the\nfirst merged person's, by id); the others are dropped and kept in the\nmerge log.",
+        "required": ["kept", "dropped"],
+        "properties": {
+          "dropped": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DroppedLinkedin"
+            },
+            "description": "The profiles dropped, with the person each came from."
+          },
+          "kept": {
+            "type": "string",
+            "description": "The profile kept."
+          }
+        }
+      },
       "ListDatabaseWebhooksResponse": {
         "type": "object",
         "description": "A database's webhooks.",
@@ -57883,6 +58061,17 @@
               "type": "string"
             },
             "description": "The domains (or addresses) the record that stays has after the merge,\nits own first."
+          },
+          "linkedinConflict": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/LinkedinConflict",
+                "description": "For a people merge, the LinkedIn profiles that differ. Older servers\nomit it."
+              }
+            ]
           },
           "moves": {
             "$ref": "#/components/schemas/MergeMoves",
@@ -62979,6 +63168,17 @@
             },
             "description": "The addresses the person kept has afterwards, its own first."
           },
+          "linkedinConflict": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/LinkedinConflict",
+                "description": "The LinkedIn profiles that differ. Older servers omit it."
+              }
+            ]
+          },
           "moves": {
             "$ref": "#/components/schemas/MergeMoves",
             "description": "What moves to the person kept."
@@ -66707,6 +66907,17 @@
           "hidden": {
             "type": "boolean",
             "description": "New value for `crm_contacts.hidden`. `true` hides the contact\nfrom CRM listings for the team; `false` un-hides it. Display-only\n— does not affect populate/depopulate."
+          }
+        }
+      },
+      "SetContactLinkedinRequest": {
+        "type": "object",
+        "description": "Set a contact's LinkedIn profile.",
+        "required": ["url"],
+        "properties": {
+          "url": {
+            "type": "string",
+            "description": "A LinkedIn profile link, such as `linkedin.com/in/name`, with or\nwithout `https://`. It is stored as `https://www.linkedin.com/in/name`;\nanything else is refused (400)."
           }
         }
       },

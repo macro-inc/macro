@@ -170,8 +170,11 @@ search still finds them. A removed teammate's DM is read only: a note
 takes the composer's place.
 
 A 1:1 DM with an agent teammate (behind `enable-agent-teammates`) has the
-teammate's sidebar, toggled from the header's sidebar button (an island on
-touch): its face, role and status, then one pane at a time picked from
+teammate's sidebar, toggled from the header's sidebar button, its own button
+to the right of Call (an island on touch). While the agent runs, its status
+line follows the Messages / Attachments / Calls tabs on desktop, giving up
+width with an ellipsis as the header narrows (its full text as the tooltip).
+The sidebar shows its face, role and status, then one pane at a time picked from
 **Tasks**, **Computer**, **Mail**, **Access** and **Costs**. For the team's
 owners and admins the head edits in place: the face (and the DM header's
 avatar) opens the creator's portrait editor, whose Save stores it as the
@@ -193,8 +196,11 @@ month's actual model usage at API prices, per day, with the part counted
 against the AI allowance on a line under the total.
 
 A 1:1 DM with an agent teammate (behind `enable-agent-teammates`) has the
-teammate's sidebar, toggled from the header's sidebar button (an island on
-touch): its face, role and status, then one pane at a time picked from
+teammate's sidebar, toggled from the header's sidebar button, its own button
+to the right of Call (an island on touch). While the agent runs, its status
+line follows the Messages / Attachments / Calls tabs on desktop, giving up
+width with an ellipsis as the header narrows (its full text as the tooltip).
+The sidebar shows its face, role and status, then one pane at a time picked from
 **Tasks**, **Computer**, **Mail**, **Access** and **Costs**. On a wide desktop
 pane it docks at the right like the left sidebar, resized by dragging the
 divider; in a narrow pane it starts hidden, and the header's button opens it
