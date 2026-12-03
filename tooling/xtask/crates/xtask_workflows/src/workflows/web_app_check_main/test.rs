@@ -360,202 +360,6 @@ fn should_run_includes_fold_wasm_inputs() {
     );
 }
 
-#[test]
-fn every_step_that_reuses_wasm_packages_shares_them_across_nodes() {
-    let yaml = web_app_check_main().to_string().expect("workflow yaml");
-    let package_cache = format!("WASM_PKG_CACHE_DIR: {}", vars::WASM_PKG_CACHE_DIR);
-    assert!(yaml.contains(&package_cache), "{yaml}");
-    assert_eq!(
-        yaml.matches("WASM_PKG_HTTP_CACHE: '1'").count(),
-        yaml.matches(&package_cache).count(),
-        "{yaml}"
-    );
-}
-
-/// The Test legs, up to the next job.
-fn test_job(yaml: &str) -> &str {
-    let start = yaml
-        .find("name: Test (${{ matrix.shard }}/6)")
-        .expect("Test job");
-    let end = yaml[start..]
-        .find("name: Functional Tests\n")
-        .map_or(yaml.len(), |offset| start + offset);
-    &yaml[start..end]
-}
-
-fn browser_job(yaml: &str) -> &str {
-    let start = yaml
-        .find("name: Browser Tests\n")
-        .expect("Browser Tests job");
-    let end = yaml[start..]
-        .find("\n  ios-native-check:\n")
-        .map_or(yaml.len(), |offset| start + offset);
-    &yaml[start..end]
-}
-
-fn functional_job(yaml: &str) -> &str {
-    let start = yaml
-        .find("name: Functional Tests\n")
-        .expect("Functional Tests job");
-    let end = yaml[start..]
-        .find("name: Browser Tests\n")
-        .map_or(yaml.len(), |offset| start + offset);
-    &yaml[start..end]
-}
-
-#[test]
-fn test_job_shards_vitest_after_building_its_wasm() {
-    let yaml = web_app_check_main().to_string().expect("workflow yaml");
-    let test_job = test_job(&yaml);
-    let vitest = test_job
-        .find(r#"bun run test --shard="${SHARD}/6""#)
-        .expect("vitest step runs one shard");
-    for build in ["just build-agent-fold-wasm", "just build-natural-time-wasm"] {
-        let wasm = test_job
-            .find(build)
-            .unwrap_or_else(|| panic!("{build} runs before the test setup hook"));
-        assert!(wasm < vitest, "cold WASM compilation precedes Vitest");
-    }
-    assert!(
-        test_job.contains("fail-fast: false"),
-        "a failing shard must not hide the others' failures: {test_job}"
-    );
-    assert!(
-        test_job.contains(&format!("WASM_PKG_CACHE_DIR: {}", vars::WASM_PKG_CACHE_DIR)),
-        "unchanged wasm packages are reused: {test_job}"
-    );
-}
-
-#[test]
-fn browser_suites_build_the_wasm_they_load_first() {
-    let yaml = web_app_check_main().to_string().expect("workflow yaml");
-    let functional = functional_job(&yaml);
-    let wasm = functional.find("just build-wasm").expect("wasm packages");
-    let suite = functional
-        .find("bun run test:functional")
-        .expect("functional suite");
-    assert!(
-        wasm < suite,
-        "the bundle imports every package: {functional}"
-    );
-    assert!(
-        functional.contains("playwright: 'true'"),
-        "the job installs Playwright's Chromium: {functional}"
-    );
-
-    let browser = browser_job(&yaml);
-    let wasm = browser
-        .find("just build-agent-fold-wasm")
-        .expect("agent-fold package");
-    for suite in [
-        "just test-signup-browser",
-        "just test-i18n-browser",
-        "just test-database-browser",
-        "just test-calendar-details-browser",
-    ] {
-        let at = browser
-            .find(suite)
-            .unwrap_or_else(|| panic!("{suite} runs: {browser}"));
-        assert!(wasm < at, "{suite} needs the package: {browser}");
-    }
-    assert!(
-        browser.contains("playwright: 'true'"),
-        "the job installs Playwright's Chromium: {browser}"
-    );
-}
-
-/// The event details fixture replaces the calendar query modules with preview
-/// adapters, so a change to those modules runs the suite that would show a
-/// blank page when an adapter export goes missing.
-#[test]
-fn calendar_details_browser_tests_run_when_the_replaced_queries_change() {
-    let yaml = web_app_check_main().to_string().expect("workflow yaml");
-    let filters = yaml
-        .split("filters: |")
-        .nth(1)
-        .and_then(|rest| rest.split("id: filter").next())
-        .expect("path-check filters");
-    let calendar = filters
-        .split("calendar_details_changed:")
-        .nth(1)
-        .expect("calendar_details_changed filter");
-    for path in [
-        "apps/web/src/features/calendar-view/**",
-        "apps/web/src/lib/queries/calendar/**",
-    ] {
-        assert!(calendar.contains(path), "{path} runs the suite: {calendar}");
-    }
-    let step = browser_job(&yaml)
-        .split("- name: Calendar Event Details Browser Tests")
-        .nth(1)
-        .and_then(|rest| rest.split("- name:").next())
-        .expect("calendar details browser step");
-    assert!(
-        step.contains("needs.path-check.outputs.calendar_details_changed == 'true'")
-            && step.contains("just test-calendar-details-browser"),
-        "the step runs the suite when calendar details change: {step}"
-    );
-}
-
-/// The agent screen suite renders the viewer and the agent DM's top bar over
-/// stubs of the channel and team queries, so it runs when any of them change.
-#[test]
-fn agent_screen_browser_tests_run_when_the_viewer_or_dm_header_change() {
-    let yaml = web_app_check_main().to_string().expect("workflow yaml");
-    let filters = yaml
-        .split("filters: |")
-        .nth(1)
-        .and_then(|rest| rest.split("id: filter").next())
-        .expect("path-check filters");
-    let screen = filters
-        .split("agent_screen_changed:")
-        .nth(1)
-        .expect("agent_screen_changed filter");
-    for path in [
-        "apps/web/src/features/agent-screen/**",
-        "apps/web/src/features/channel/Channel/ChannelDetail.tsx",
-        "apps/web/src/features/settings/views/team-agent-dm-status.tsx",
-        "apps/web/src/components/app/split-layout/**",
-        "apps/web/src/components/ui/components/Dialog.tsx",
-        "apps/web/src/lib/core/component/LexicalMarkdown/component/core/LinkWithPreview.tsx",
-        "apps/web/src/lib/core/component/LexicalMarkdown/component/core/app-link-opener.ts",
-        "apps/web/src/lib/core/signal/unfurl.ts",
-        "apps/web/src/lib/core/component/LexicalMarkdown/component/core/StaticMarkdown.tsx",
-        "apps/web/src/lib/core/component/LexicalMarkdown/component/decorator/DocumentMention.tsx",
-        "apps/web/src/lib/core/util/macroAppUrl.ts",
-    ] {
-        assert!(screen.contains(path), "{path} runs the suite: {screen}");
-    }
-    let step = browser_job(&yaml)
-        .split("- name: Agent Screen Browser Tests")
-        .nth(1)
-        .and_then(|rest| rest.split("- name:").next())
-        .expect("agent screen browser step");
-    assert!(
-        step.contains("needs.path-check.outputs.agent_screen_changed == 'true'")
-            && step.contains("just test-agent-screen-browser"),
-        "the step runs the suite when the agent screen changes: {step}"
-    );
-}
-
-#[test]
-fn test_job_keeps_vitest_module_cache_on_the_cache_volume() {
-    let yaml = web_app_check_main().to_string().expect("workflow yaml");
-    let test_job = test_job(&yaml);
-    let mounted = format!("  {}\n", vars::VITEST_MODULE_CACHE_VOLUME_DIR);
-    assert!(
-        test_job.contains(&mounted),
-        "the cache volume mounts the Vitest module cache: {test_job}"
-    );
-    assert!(
-        test_job.contains(&format!(
-            "VITEST_MODULE_CACHE_DIR: {}",
-            vars::VITEST_MODULE_CACHE_VOLUME_DIR
-        )),
-        "vitest writes its module cache to the mounted path: {test_job}"
-    );
-}
-
 /// The iOS native tree exempts desktop-only paths by name, but `desktop_update`
 /// is not cfg(desktop): its commands and Status type compile into mobile, so a
 /// `desktop_` prefix must stay counted while `desktop`, `desktop.*` and
@@ -834,7 +638,7 @@ fn every_former_typecheck_step_still_runs() {
         (
             "Check Functional Test Types",
             "apps/web",
-            "--project tests/functional/tsconfig.json",
+            "bun run type-check:functional",
         ),
         (
             "Check Collaboration Package Types",
@@ -902,10 +706,7 @@ fn web_jobs_restore_the_nix_seed() {
     for (id, next) in [
         ("typescript", "generated-code"),
         ("generated-code", "biome-check"),
-        ("biome-check", "test"),
-        ("test", "functional"),
-        ("functional", "browser"),
-        ("browser", "ios-native-check"),
+        ("biome-check", "ios-native-check"),
     ] {
         let job = job(&yaml, id, next);
         assert!(
@@ -949,15 +750,12 @@ fn static_checks_skip_rust_manifest_changes() {
             "{path}: {static_should_run}"
         );
     }
-    for (id, next) in [("typescript", "generated-code"), ("biome-check", "test")] {
+    for (id, next) in [
+        ("typescript", "generated-code"),
+        ("biome-check", "ios-native-check"),
+    ] {
         assert!(
             job(&yaml, id, next).contains("needs.path-check.outputs.static_should_run == 'true'"),
-            "{id}"
-        );
-    }
-    for (id, next) in [("test", "functional"), ("functional", "browser")] {
-        assert!(
-            job(&yaml, id, next).contains("needs.path-check.outputs.should_run == 'true'"),
             "{id}"
         );
     }

@@ -221,6 +221,16 @@ async fn crm_access_rollout_refusal_is_service_unavailable() {
 }
 
 #[tokio::test]
+async fn a_busy_team_delete_is_retryable() {
+    let (status, body_text, _) = response_parts(DeleteTeamError::TeamError(TeamError::Busy)).await;
+    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(
+        body_text,
+        r#"{"message":"The team is busy; try again shortly"}"#
+    );
+}
+
+#[tokio::test]
 async fn remove_team_owner_validation_response_is_preserved() {
     let (status, body_text, _) = response_parts(RemoveUserFromTeamError::CannotRemoveOwner).await;
 
@@ -491,6 +501,17 @@ impl TeamService for FakeTeamService {
 
     async fn team_bills_per_seat(&self, _team_id: &uuid::Uuid) -> Result<bool, TeamError> {
         panic!("unexpected team_bills_per_seat call")
+    }
+
+    async fn billable_seat_count(&self, _team_id: &uuid::Uuid) -> Result<u64, TeamError> {
+        panic!("unexpected billable_seat_count call")
+    }
+
+    async fn restore_member_seat_roles(
+        &self,
+        _user_id: &MacroUserIdStr<'_>,
+    ) -> Result<(), crate::domain::model::RestorePermissionsForTeamMembersError> {
+        panic!("unexpected restore_member_seat_roles call")
     }
 
     async fn get_team_user_permissions(

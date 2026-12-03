@@ -156,6 +156,30 @@ impl TeamRepositoryImpl {
     }
 }
 
+/// A lock wait past the transaction's `lock_timeout` (55P03), or a deadlock
+/// (40P01), is [`TeamError::Busy`]: the same call succeeds later.
+fn busy_or(error: sqlx::Error) -> TeamError {
+    match &error {
+        sqlx::Error::Database(database)
+            if matches!(database.code().as_deref(), Some("55P03" | "40P01")) =>
+        {
+            TeamError::Busy
+        }
+        _ => error.into(),
+    }
+}
+
+/// [`busy_or`] for the one statement run under a `statement_timeout`: its
+/// deadline (57014) is busy too. Elsewhere 57014 is a cancellation.
+fn busy_or_past_deadline(error: sqlx::Error) -> TeamError {
+    match &error {
+        sqlx::Error::Database(database) if database.code().as_deref() == Some("57014") => {
+            TeamError::Busy
+        }
+        _ => busy_or(error),
+    }
+}
+
 impl From<sqlx::Error> for TeamError {
     fn from(e: sqlx::Error) -> Self {
         match e {
@@ -855,23 +879,47 @@ impl TeamRepository for TeamRepositoryImpl {
     async fn delete_team(&self, cleared: &ClearedTeam) -> Result<(), TeamError> {
         let team_id = cleared.team_id();
         let mut transaction = self.pool.begin().await?;
-        team_share::acquire_guard(&mut transaction).await?;
+        // CRM import writes hold the team row (`FOR KEY SHARE`) for their
+        // transaction, and new ones can keep joining while the delete waits:
+        // give up after a bound and let the owner retry. Every step before
+        // the delete is idempotent, so a retry resumes here.
+        sqlx::query!("SET LOCAL lock_timeout = '5s'")
+            .execute(&mut *transaction)
+            .await?;
+        team_share::acquire_guard(&mut transaction)
+            .await
+            .map_err(busy_or)?;
 
         delete_source_grants(
             &mut *transaction,
             EntityAccessSourceType::Team,
             &Owner::Team(team_id).principal_id(),
         )
-        .await?;
+        .await
+        .map_err(busy_or)?;
         for bot_id in cleared.bot_ids() {
             delete_source_grants(
                 &mut *transaction,
                 EntityAccessSourceType::Bot,
                 &Owner::Bot(*bot_id).principal_id(),
             )
-            .await?;
+            .await
+            .map_err(busy_or)?;
         }
 
+        // The lock timeout bounds each wait, but the delete can wait on one
+        // import after another: bound the delete statement, its cascade
+        // included, and only it.
+        let previous = sqlx::query!(
+            r#"SELECT current_setting('statement_timeout') AS "statement!",
+                      current_setting('lock_timeout') AS "lock!""#
+        )
+        .fetch_one(&mut *transaction)
+        .await?
+        .statement;
+        sqlx::query!("SET LOCAL statement_timeout = '30s'")
+            .execute(&mut *transaction)
+            .await?;
         sqlx::query!(
             r#"
             DELETE FROM team
@@ -880,7 +928,12 @@ impl TeamRepository for TeamRepositoryImpl {
             team_id,
         )
         .execute(&mut *transaction)
-        .await?;
+        .await
+        .map_err(busy_or_past_deadline)?;
+        // Back to the caller's own limit, session-level or not.
+        sqlx::query!("SELECT set_config('statement_timeout', $1, true)", previous)
+            .fetch_one(&mut *transaction)
+            .await?;
 
         sqlx::query!(
             r#"
@@ -891,7 +944,8 @@ impl TeamRepository for TeamRepositoryImpl {
             team_id.to_string(),
         )
         .execute(&mut *transaction)
-        .await?;
+        .await
+        .map_err(busy_or)?;
 
         transaction.commit().await?;
 
@@ -1193,6 +1247,38 @@ impl TeamRepository for TeamRepositoryImpl {
             .collect();
 
         Ok(members)
+    }
+
+    #[tracing::instrument(skip(self), err)]
+    async fn get_billable_team_members(
+        &self,
+        team_id: &uuid::Uuid,
+    ) -> Result<Vec<TeamMember<'static>>, TeamError> {
+        let rows = sqlx::query!(
+            r#"
+            SELECT user_id,
+                team_role as "team_role!: TeamRole",
+                plan as "plan!: SeatPlan"
+            FROM team_user
+            WHERE team_id = $1 AND NOT seat_included
+            "#,
+            team_id,
+        )
+        .fetch_all(&self.pool)
+        .await?;
+
+        rows.into_iter()
+            .map(|row| {
+                Ok(TeamMember {
+                    user_id: MacroUserIdStr::parse_from_str(&row.user_id)
+                        .map_err(|_| anyhow::anyhow!("unable to parse user id"))?
+                        .into_owned(),
+                    role: row.team_role,
+                    plan: row.plan,
+                    team_id: *team_id,
+                })
+            })
+            .collect()
     }
 
     #[tracing::instrument(skip(self), err)]

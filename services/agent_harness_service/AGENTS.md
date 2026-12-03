@@ -102,13 +102,14 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   agent's own account; a deleted creator falls back to the team owner; no
   provider, no one to follow or a failed load refuses with
   403). Agent git and agent MCP keys share the same check.
-  While a person drives the agent's computer, `HeldBrains` (around the one
-  `BrainAuthenticator` every `/brain/*` route shares) holds each request until
-  the hand-back, woken by `computer_screen`'s lease notifications, for at most
-  5 minutes (at once on shutdown), then answers 503 `overloaded_error` with
-  `Retry-After: 10`. The agent is also frozen while a person drives (see
-  `guest_files.rs` below), so the hold matters only to an agent that
-  restarted mid-drive. Take-over and hand-back notices (the driver by name,
+  A take-over pauses only the agent's computer use (see `guest_files.rs`
+  below): `/brain/anthropic` and speech keep answering, so replies and calls
+  go on. While a person drives, `HeldBrains` (around the authenticator of the
+  routes that drive the computer: `/brain/captcha/*` and
+  `/brain/fireworks/*`) holds each of those requests until the hand-back,
+  woken by `computer_screen`'s lease notifications, for at most 5 minutes (at
+  once on shutdown), then answers 503 `overloaded_error` with
+  `Retry-After: 10`. Take-over and hand-back notices (the driver by name,
   never their id) go only to the agent's main loop: a
   `/brain/anthropic/v1/messages` request marked `x-macro-agent-loop: main`
   (the starter agent's `behavior/agent/claude.ts` sets it through
@@ -165,6 +166,21 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   run, kept as `unknown` with the sent kind (letters, digits, `_`, at most
   64) as its evidence; another agent's run changes nothing. `track` delivers `ai_usage` tracking
   observations (begin + finalize, three tries) under the run id.
+- `src/teammates.rs` + `src/teammates/`: agent teammates' wakes
+  (`crates/teammate_billing`) and their work log (`crates/teammate_work_log`).
+  The Anthropic gateway stamps each `/brain/anthropic` message on the wake its
+  `x-macro-agent-session-id` names (`wakes.rs` `named_wake`, at its start and
+  its answer's end, the end on `brain_tasks`); a message naming none is on no
+  wake, and a header naming no wake is a 400. The runtime calls `POST
+  /brain/teammate/wakes/{id}/finish` and `/brain/teammate/work-log` with its
+  key (`work_log.rs`; a row's `detail` must be its kind's), and polls `GET
+  /brain/teammate/work-log/revert-requests` (pages, `nextCursor`). People on
+  the team read `GET /teammates/{agent}/work-log` and ask for a self
+  change's revert with `POST /teammates/{agent}/work-log/{log_id}/revert`
+  (202; a teammate asking is a 403). Teams and roles come from
+  their owners (`teams.rs`: `team_agents`, entity access), never raw SQL
+  here. One worker on `computer_tasks` (`take_overs.rs`), every minute, logs
+  take-overs of agents' computers from the screen audit.
 - `src/captcha_gateway.rs` + `src/captcha_gateway/`: `POST /brain/captcha/runs`
   and `POST /brain/captcha/solve` on the egress listener, for agent
   teammates' `captcha` MCP. Same brain key, `enable-agent-teammates` check and
@@ -218,6 +234,22 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   (`capsolver-recaptcha-classification` / `-vision-engine` /
   `-image-to-text`). Span `captcha_gateway.recognize` (`captcha.kind`,
   `captcha.image_bytes`, never the image or question).
+- `src/brain_status.rs` + `src/brain_status/`: `POST /brain/status` on the
+  egress listener, an agent teammate's live status line
+  (`team_agents::domain::activity`). The brain key through its own
+  `PgBrainAuthenticator`, never the shared `HeldBrains`: a report goes
+  through while a person drives. `enable-agent-teammates` for the creator
+  is checked (`BrainRollout`, 403); admission is not, since a report spends
+  nothing. `{line: string | null, kind: working | idle}` (a trimmed line of
+  1-80 characters without control characters, else 400; `null` writes
+  nothing) answers `{watched, screen, dm}`. An unchanged report within 3 s
+  of one that looked reuses its answer, and an agent's 1:1 DMs are read at
+  most once a minute. `audience.rs` reads `screen` from the agent's
+  computer's fresh sockets or drive (`computers_in_use`), and `dm` from the
+  connection gateway's trackers of its 1:1 DMs (channels' `OneToOneDms`,
+  at most 64, the agent left out), and pushes a changed line to all of them
+  in one `batch_send_unique` as `team_agent_activity`. Span
+  `brain_status.report`: ids, counts and outcomes, never the line.
 - `src/fireworks_gateway.rs` + `src/fireworks_gateway/`:
   `POST /brain/fireworks/v1/chat/completions` (any other path is a 404), the
   OpenAI-compatible passthrough the CAPTCHA run's Kimi K3 calls, on
@@ -243,8 +275,8 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   `:streamGenerateContent` (Gemini 4 Hydrogen on
   `GOOGLE_GENERATIVE_AI_API_KEY`, required; Gemini 4 Neon only where
   `gemini_4_api_key` is set) for agent teammates' brains. Agents go through the same
-  `BrainAccess` (key, `enable-agent-teammates`, admission, `HeldBrains`) as
-  every `/brain/*` route, and a request marked `x-macro-agent-loop: main`
+  key, `enable-agent-teammates` and admission check as `/brain/anthropic`
+  (not held while a person drives: only its computer use pauses), and a request marked `x-macro-agent-loop: main`
   that offers tools takes the agent's screen notices (framed by
   `anthropic_gateway/screen_notices.rs`) as one more user message. Policy,
   metering and the error shapes live in the crate (its `AGENTS.md`).
@@ -373,6 +405,13 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   `handBack` may name its `leaseId`: a tab that missed a newer drive of the
   same person's gets `staleHandBack` and a fresh `state`, and nothing is
   handed back (an idle socket's hand-back names its own drive too).
+  `state.activity` is the agent's status line (`{line, kind, at}` or null),
+  sent again whenever `team_agent_activity_changed` says it changed; a
+  lagging socket, or one told to resync after the listener reconnected,
+  reads it again (keeping the shown line if that read fails), and a change
+  older than the shown line is ignored. Each re-send runs in span
+  `team_agent_activity.show`, under the relay of the report that changed
+  the line.
   `state.driver` is `{name, isYou}`, never a user id; `state.leaseId` is an
   opaque id per drive. A socket with no `visibility` `visible: true` (the
   viewer repeats it) and no input for 10 minutes, or 2 minutes after
@@ -398,14 +437,21 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   32-bit true-colour pixels only (any other SetPixelFormat closes it),
   and fails closed on anything it can't parse; `RfbServerFilter` frames
   Xvnc's side without decoding pixels and drops ServerCutText unless this
-  socket drives (Xvnc runs with `-SendPrimary=0`); typed `input` goes through
+  socket drives (Xvnc runs with `-SendPrimary=0`); a driver's is held whole
+  (at most 1 MiB, longer ones dropped) and passes only once
+  `clipboard_secrets.rs` asked the guest whether a vault secret is on its
+  clipboard (a mark under `/home/macro/agent/state/shared/clipboard-secrets`
+  whose Unix time is still to come, which the teammate's secrets capability
+  writes for the whole time it serves one; a check that fails or takes 3 s,
+  or a mark that isn't a number, counts as a secret), the frames behind it
+  waiting meanwhile (span `computer.screen.clipboard`); typed `input` goes through
   `RfbInjector`'s own RFB connection (handshake and each input bounded to
   10 s; its tunnel opens in a task of its own, bounded by the tunnel's 20 s
   ready timeout, so a connect given up never drops a guest program before
   its reaper exists; a connect is bounded by the lease's end and
   followed by one read of the lease, so input goes in only while it is still
-  this socket's unexpired drive; each send is bounded by the lease's end). A drive that ends in the middle of the guest's
-  clipboard ends the socket rather than pass the rest. Xvnc is reached only by a `socat`
+  this socket's unexpired drive; each send is bounded by the lease's end). A drive that ends while the guest's
+  clipboard is held drops it. Xvnc is reached only by a `socat`
   tunnel over `tunnel.rs` `GuestExec` (the operator's `Fleet::exec`,
   implemented in `computers.rs`). The Bash wrapper marks the helper pid
   before it starts, and maps a refused loopback connection to a reserved
@@ -417,31 +463,24 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   Screens count as in use for hibernation (`in_use.rs`); relief reads that
   before it suspends, with no lock against a screen opening meanwhile, so a
   screen opened in that window sees the computer go off and wakes it when
-  opened again. `guest_files.rs`
-  freezes the agent for a drive before a take-over counts (`freeze <drive>`
-  through `socat` to the guest's root-owned `/run/macro-agent-pause/sock`,
-  `nix/macro-box/files/macro-agent-pause`; `frozen`/`idle` let it start,
-  anything else refuses it with `agentNotPausable`), sends `keep <drive>` on
-  each lease renewal (the guest thaws the agent itself 3 minutes after the
-  last; a keep answering `thawed`, `superseded` or `failed` is reported to
-  `ScreenService::refreeze`, which freezes again only while that drive is
-  live, and otherwise ends it with `agentNotPausable` to the driver;
-  `computers/screen/refreezes.rs` runs each computer's refreezes one at a
-  time in their own task, keeping the latest request that comes meanwhile
-  for right after), and
-  `thaw <drive>` after (the guest never freezes a thawed drive again; a few
-  tries off the request path, then `ScreenService::reap`; `superseded` means
-  a newer drive froze it). A computer that isn't running is never exec'd
-  into. An agent computer whose image has no helper fails a freeze and has
-  nothing to keep or thaw (`idle`). A take-over whose access check fails answers
-  `takeOverUnavailable` and keeps the socket. It
-  keeps `/home/macro/agent/state/screen-driver` (`human` while someone
-  drives; only each computer's latest change, written a few computers at a
-  time by one worker, never on a request path) and `state/harness-id`
+  opened again. Before a take-over counts, `guest_files.rs` tells the agent
+  (`TELL_SCRIPT`): `state/screen-drive.json` (drive id, the driver's display
+  name, when; on hand-back also when and the note) then `state/screen-driver`
+  (`human:<driveId>:<takenAtMs>`). The agent is never frozen: its runtime
+  (`packages/teammate/behavior/capabilities/screen`) refuses its own computer
+  use while a person drives, gets the take-over and hand-back as events, and
+  keeps running; the guest image's display gate holds the display. A tell
+  that fails or takes over 15 s refuses the take-over with
+  `agentNotPausable`; a guest without the agent's state directory (not an
+  agent's computer) has nothing to tell. A take-over whose access check fails
+  answers `takeOverUnavailable` and keeps the socket. The hand-back's files
+  are written off the request path: only each computer's latest change, a
+  few computers at a time by one worker, and never over a newer take-over's
+  files (`RELEASE_SCRIPT` checks the advisory still names its drive). It also keeps `state/harness-id`
   (written from `sign_in_ahead.rs`). Each replica runs `ScreenService::reap`
-  every minute (lapsed leases, owed thaws).
-  Spans: `computer.screen.ticket`/`.session`/`.wake`/`.tunnel`/`.driver_file`/
-  `.freeze`/`.thaw`, and `ScreenService::reap`'s per round.
+  every minute (lapsed leases nobody read).
+  Spans: `computer.screen.ticket`/`.session`/`.wake`/`.tunnel`/`.tell`/
+  `.driver_file`, and `ScreenService::reap`'s per round.
 - `src/computers/claude_expiry.rs`: the notices of the operator's
   `ClaudeSignIns` pass (every 60 s), whose sign-ins come from
   `hosted_runtimes::outbound::pg_sign_ins::PgClaudeSignIns` (active Claude
@@ -499,7 +538,8 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   `integration_connected` / `integration_disconnected` (`connection_type`
   `app` or `mcp_server`) from the `/connectors` routes' and callbacks' hooks
   wired in `src/cognition/server.rs`; removing an agent's connections sends
-  one `integration_disconnected` per connection.
+  one `integration_disconnected` per connection removed, also when another
+  one fails to go.
   `src/cognition/api/confirmed_actions.rs` runs a confirmed tool as the
   caller: `POST /cognition/email/send-confirmed` (`SendConfirmedEmail`, the
   SDK's `email.sendConfirmed` and `EmailMessage.forwardConfirmed`) and
@@ -658,9 +698,9 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
 ## Tool contracts
 
 - Internal session tools require explicit `acting_as`, resolved by the shared gate, plus existing owner/edit authorization. SDK executions choose one account for the whole program; review decisions use the saved acting account. Keep their restricted prompt/stop route separate from human approval controls.
-- An import review's draft is `{source, excluded, shared, personal}` (`source` is `notion`, `linear`, `jira`, `hubspot`, or `asana`): the rows the owner left out and the rows whose sharing they flipped, passed to `start_workspace_write` as `NotionWriteChoices`.
+- An import review's draft is `{source, excluded, shared, personal}` (`source` is `notion`, `linear`, `jira`, `hubspot`, `attio`, or `asana`): the rows the owner left out and the rows whose sharing they flipped, passed to `start_workspace_write` as `NotionWriteChoices`.
 - One `ai_tools::ImportJobs` serves the whole process: session tools, public MCP, and `cognition::build` (the `/import/*` routes and the only stalled workspace-import sweeper, which adopts Notion, Linear, Jira and Asana runs) share it, and `run()` in `lib.rs` hands running imports over on shutdown (`ImportJobs::hand_over`).
-- The import service registers read-only Notion, Linear, Jira, Asana and HubSpot readers over the connectors' API connections, and HubSpot's CRM writer, wherever it is built (`cognition/server.rs` and `ai_tools::build_context`, which public MCP reuses). Authenticated `/import/workspaces/{source}` report and `/cancel` routes serve the shared review card; `/import/notion` remains for existing clients. Workspace tools stage reviewed plans; they never write upstream.
+- The import service registers read-only Notion, Linear, Jira, Asana, HubSpot and Attio readers over the connectors' API connections, and the CRM writer both CRM imports share, wherever it is built (`cognition/server.rs` and `ai_tools::build_context`, which public MCP reuses). Authenticated `/import/workspaces/{source}` report and `/cancel` routes serve the shared review card; `/import/notion` remains for existing clients. Workspace tools stage reviewed plans; they never write upstream.
 - The agent approves a presented review after its account holder says yes in chat by submitting it with `DecideReview`: `Actions::session` reports the turn's prompter from `agent_session.turn_prompter`, and `approvable` refuses an import whose plan is not `ready` for that review.
 - Presenting an import review ties its plan to the review and the session (`attach_workspace_review`); the import then produces `import.planned` and `review.settled` for that session itself, in the run's transaction (`crates/import`). A run that is not planning or ready is refused before the review is saved (`ReviewActions::presentable`, from the run's report) and again when it is attached (`ImportError::RunNotReviewable`, answered as `CodeModeError::Unpresentable`, which dismisses the saved review); the agent is told why instead of an empty card being shown. `start_import` maps the write fence's refusal (`start_reviewed_write`) and a start that failed before anything changed (`ImportError::NotStarted`) to `CodeModeError::NotApprovable`; any later failure may have started the write, so it stays an unknown outcome.
 - The owner connecting an app a session asked for produces an `app.connected` event (`agent_harness::domain::app_connections`).
@@ -675,6 +715,11 @@ every two seconds. It routes delivery and acknowledgments through each
 session's serialized worker. Internal producers use
 `POST /agent-sessions/internal/notifications`; only internal credentials may
 produce events, independently of public session control.
+
+The composition root sets the harness's fan-out slot store (`PgFanoutSlots`,
+`MAX_LIVE_FANOUT`) and runs `wake_waiting_sessions` every five seconds, which
+wakes the sessions in agent teammates' chains that wait for a slot
+(`crates/agent_harness/AGENTS.md`).
 
 ## Canvas media
 

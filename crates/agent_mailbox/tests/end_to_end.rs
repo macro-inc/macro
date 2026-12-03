@@ -5,6 +5,7 @@
 use std::sync::Arc;
 
 use agent_mailbox::domain::models::VendorMode;
+use agent_mailbox::domain::ports::TeammatesRollout;
 use agent_mailbox::domain::service::AgentMailboxService;
 use agent_mailbox::inbound::axum_router::{
     AgentMailboxRouterState, agent_mailbox_router, internal_agent_mailbox_router,
@@ -112,6 +113,16 @@ async fn insert_agent(pool: &PgPool, id: &str, name: &str) {
     .unwrap();
 }
 
+/// Agent teammates on for every agent (the rollout's own tests are in
+/// `agent_credentials`).
+struct RolloutOn;
+
+impl TeammatesRollout for RolloutOn {
+    async fn enabled(&self, _agent: &macro_user_id::user_id::MacroUserIdStr<'_>) -> bool {
+        true
+    }
+}
+
 struct Stack {
     agent_routes: Router,
     internal_routes: Router,
@@ -127,6 +138,7 @@ async fn stack(pool: PgPool) -> Stack {
         PgAgentMailboxRepository::new(pool.clone()),
         DeadSimple::new(&vendor, ApiKey::new(VENDOR_KEY.to_owned())).unwrap(),
         PgAgentDirectory::new(pool),
+        RolloutOn,
         VendorMode::Fake,
     );
     let state = AgentMailboxRouterState {

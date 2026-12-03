@@ -8,7 +8,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium, type Running } from '@macro-inc/muppet/utilities/browser';
-import type { Trace } from '../../../agent/claude.ts';
+import type { Trace } from '../../../agent/trace.ts';
 import { targetIdOf, withCurrentPage, withTargetPage } from '../page.ts';
 import { solveOnPage } from '../solve.ts';
 import { recaptchaTestKey, startFixture, turnstileTestKey } from './fixture.ts';
@@ -424,5 +424,79 @@ test.skipIf(!available)(
       })
     );
     expect(answers).toEqual([token, 'page-own']);
+  }
+);
+
+test.skipIf(!available)(
+  "a page that rewrites its own built-ins so its widget looks gone after the token is still the token's page: injected, never solved",
+  async () => {
+    await open('/recaptcha-fakes-gone');
+    const outcome = await solveOnPage(needs, {
+      solveId: 'solve-fakes-gone',
+      runId: 'run-1',
+    });
+    expect(outcome).toEqual({ outcome: 'injected' });
+  }
+);
+
+test.skipIf(!available)(
+  'a widget its own callback really removes is gone: solved',
+  async () => {
+    await open('/recaptcha-removed-by-callback');
+    const outcome = await solveOnPage(needs, {
+      solveId: 'solve-removed',
+      runId: 'run-1',
+    });
+    expect(outcome).toEqual({ outcome: 'solved', evidence: 'challengeGone' });
+  }
+);
+
+test.skipIf(!available)(
+  "a field that drops every write holds no token, whatever the page's own scripts count: still challenged",
+  async () => {
+    await open('/recaptcha-field-drops-writes');
+    const outcome = await solveOnPage(needs, {
+      solveId: 'solve-drops-writes',
+      runId: 'run-1',
+    });
+    expect(outcome).toEqual({ outcome: 'stillChallenged' });
+  }
+);
+
+test.skipIf(!available)(
+  'each isolated reading of a solve is a span with its time, and the solve counts them',
+  async () => {
+    await open('/recaptcha');
+    const spans: {
+      name: string;
+      attributes: Record<string, string | number | boolean>;
+    }[] = [];
+    const trace: Trace = (name, run) => {
+      const attributes: Record<string, string | number | boolean> = {};
+      const span = { name, attributes };
+      spans.push(span);
+      return run({
+        set: (key, value) => {
+          span.attributes[key] = value;
+        },
+        traceparent: () => undefined,
+      });
+    };
+    const outcome = await solveOnPage(
+      { ...needs, trace },
+      { solveId: 'solve-measured', runId: 'run-1' }
+    );
+    expect(outcome).toEqual({ outcome: 'injected' });
+    const reads = spans.filter(({ name }) => name === 'captcha.read');
+    expect(
+      reads.map(({ attributes }) => attributes['captcha.read_of'])
+    ).toEqual(['find', 'before', 'fields', 'after']);
+    for (const { attributes } of reads)
+      expect(typeof attributes['captcha.read_ms']).toBe('number');
+    expect(
+      spans.find(({ name }) => name === 'captcha.solve')?.attributes[
+        'captcha.reads'
+      ]
+    ).toBe(4);
   }
 );

@@ -5,8 +5,7 @@ use chrono::{DateTime, Utc};
 
 use super::{
     Billing, BillingPolicy, Charger, ComputerState, Context, DeclineSeen, Effect, Event, Failure,
-    HostId, LandedCharge, Phase, Power, Rejected, SetupOutcome, TimerKind, deliver_agent, destroy,
-    gave_up, power_down,
+    HostId, LandedCharge, Phase, Power, Rejected, SetupOutcome, TimerKind, destroy, power_down,
 };
 
 /// Apply a billing or charging event to `next`. [`super::transition`] sends
@@ -171,11 +170,8 @@ pub(super) fn transition(
                 next.billing = Billing::Active {
                     subscription_item: subscription_item.clone(),
                 };
-                // macrod connected before the charge settled: hand the agent
-                // over now.
-                if state.awaiting_agent && state.macrod_connected && !gave_up(&state.phase) {
-                    deliver_agent(effects, now);
-                }
+                // The agent was handed over when macrod connected, whatever
+                // the charge.
             }
         }
 
@@ -202,7 +198,15 @@ pub(super) fn transition(
                 next.awaiting_agent = false;
                 destroy(next, effects, host);
                 match seen {
-                    DeclineSeen::ByBuyer => {}
+                    // The buyer's request undoes the invite; an agent's
+                    // computer also queues the take-back, since the agent may
+                    // already hold its credentials and that request can die
+                    // before it undoes anything. Both are idempotent.
+                    DeclineSeen::ByBuyer => {
+                        if state.awaiting_agent {
+                            effects.push(Effect::UndoAgentInvite);
+                        }
+                    }
                     DeclineSeen::Later => {
                         effects.push(Effect::UndoAgentInvite);
                         effects.push(Effect::NotifySetup {

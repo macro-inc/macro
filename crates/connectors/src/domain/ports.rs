@@ -188,9 +188,7 @@ pub(crate) trait Source: Send + Sync {
         &self,
         user: &MacroUserIdStr<'static>,
         key: &ConnectorKey,
-    ) -> Result<(), rootcause::Report> {
-        self.remove(user, key).await
-    }
+    ) -> Result<(), rootcause::Report>;
 }
 
 /// A connection that serves MCP.

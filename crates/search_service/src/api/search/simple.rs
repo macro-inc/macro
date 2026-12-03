@@ -45,7 +45,7 @@ pub enum SearchError {
     TooManyTerms,
     /// The query's operators leave no word, and a kind it searches needs one
     #[error(
-        "type a word to search for beside the operators; only a search of email alone runs on operators alone"
+        "type a word to search for beside the operators; only a search of email, or of a sender's messages and calls, runs on operators alone"
     )]
     OperatorsNeedAWord,
     /// Too many `in:#` channel names in one query

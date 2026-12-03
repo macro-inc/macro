@@ -7,6 +7,14 @@ import { DmScreenButton, useDmScreenHarnessId } from './dm-screen-button';
 const state = vi.hoisted(() => ({
   participants: [] as string[],
   openWithSplit: vi.fn(),
+  agentTeammates: { enabled: true, loading: false },
+}));
+
+vi.mock('@app/lib/analytics/posthog', () => ({
+  useFeatureFlag: (flag: { key: string }) => () =>
+    flag.key === 'enable-agent-teammates'
+      ? state.agentTeammates
+      : { enabled: false, loading: false },
 }));
 
 vi.mock('@core/context/user', () => ({ useUserId: () => () => 'user-alice' }));
@@ -46,7 +54,10 @@ function DmHeader() {
   );
 }
 
-beforeEach(() => state.openWithSplit.mockClear());
+beforeEach(() => {
+  state.openWithSplit.mockClear();
+  state.agentTeammates = { enabled: true, loading: false };
+});
 
 describe('DM Screen button', () => {
   it('shows in an ordinary DM with a team agent teammate and opens its computer', () => {
@@ -64,6 +75,19 @@ describe('DM Screen button', () => {
       },
       { preferNewSplit: true }
     );
+  });
+
+  it('stays out with agent teammates off, and while the flag loads', () => {
+    state.participants = ['user-alice', 'user-ada-agent'];
+    for (const flag of [
+      { enabled: false, loading: false },
+      { enabled: false, loading: true },
+    ]) {
+      state.agentTeammates = flag;
+      const { unmount } = render(() => <DmHeader />);
+      expect(screen.queryByRole('button', { name: 'Screen' })).toBeNull();
+      unmount();
+    }
   });
 
   it('stays out of a DM with a person', () => {

@@ -129,6 +129,7 @@ fn api_router(api_context: ApiContext) -> Router {
             post(structured_completion::structured_completion),
         )
         .route("/decisions", decisions::route())
+        .route("/decisions/batch", decisions::batch_route())
         .route(
             "/email/send-confirmed",
             post(confirmed_actions::send_confirmed_email),

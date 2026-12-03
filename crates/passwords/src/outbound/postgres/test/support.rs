@@ -42,6 +42,7 @@ pub(crate) async fn folder_fixture(pool: PgPool) -> (PgRepository, Actor, Record
         deleting: false,
         revision: 0,
         totp_key_id: None,
+        credential_use: None,
         metadata: ItemMetadata {
             id: ItemId(Uuid::now_v7()),
             team_id: team,

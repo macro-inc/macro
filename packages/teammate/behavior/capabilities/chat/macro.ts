@@ -4,9 +4,11 @@
  * Macro's SDK.
  */
 import type { Macro } from '@macro-inc/sdk';
-import { passthrough, type Trace } from '../../agent/claude.ts';
+import { passthrough, type Trace } from '../../agent/trace.ts';
 import { pushed } from '../../context/stream.ts';
-import type { Attachment, Incoming } from './entry.ts';
+import type { Fetched } from './attachment.ts';
+import { fetchAttachment } from './attachment-fetch.ts';
+import { type Attachment, type Incoming, Traceparent } from './entry.ts';
 import type { Probabilities } from './listen.ts';
 
 /** A message as the agent reads it back from Macro. */
@@ -41,6 +43,8 @@ export type Chat = {
   readonly send: (channelId: string, text: string) => Promise<Posted>;
   /** Posts in the DM with a user, opening it if needed. */
   readonly dm: (userId: string, text: string) => Promise<Posted>;
+  /** The DM channel with a user, opened if needed. */
+  readonly dmChannel: (userId: string) => Promise<string>;
   /** Replies in the thread of the message `root`. */
   readonly reply: (
     channelId: string,
@@ -65,6 +69,8 @@ export type Chat = {
   ) => Promise<readonly Line[]>;
   /** An email thread attached to a message. */
   readonly email: (threadId: string) => Promise<readonly EmailLine[]>;
+  /** What a message's attachment holds, read as the agent (`attachment-fetch.ts`). */
+  readonly attachment: (attachment: Attachment) => Promise<Fetched>;
   readonly typing: (
     channelId: string,
     action: 'start' | 'stop',
@@ -245,6 +251,18 @@ export const sdkChat = ({
       text: await message.content(),
     };
   };
+  const email = async (threadId: string): Promise<readonly EmailLine[]> => {
+    const macro = await connect();
+    const thread = macro.email.byId(threadId);
+    // Reading a field loads the thread's detail, which holds its messages.
+    await thread.createdAt();
+    return (thread.toJSON().detail?.messages ?? []).map((message) => ({
+      from: message.from?.email ?? undefined,
+      at: message.sent_at ?? undefined,
+      subject: message.subject ?? undefined,
+      text: message.body_text ?? undefined,
+    }));
+  };
   return {
     me: myId,
     channels: async () => {
@@ -275,6 +293,10 @@ export const sdkChat = ({
       const channel = await macro.channels.dm(macro.users.byId(userId));
       const message = await channel.send(text);
       return { channelId: channel.id, messageId: message.id };
+    },
+    dmChannel: async (userId) => {
+      const macro = await connect();
+      return (await macro.channels.dm(macro.users.byId(userId))).id;
     },
     reply: async (channelId, root, text) => {
       const macro = await connect();
@@ -314,18 +336,9 @@ export const sdkChat = ({
         found.push(message);
       return Promise.all(found.reverse().map(line));
     },
-    email: async (threadId) => {
-      const macro = await connect();
-      const thread = macro.email.byId(threadId);
-      // Reading a field loads the thread's detail, which holds its messages.
-      await thread.createdAt();
-      return (thread.toJSON().detail?.messages ?? []).map((message) => ({
-        from: message.from?.email ?? undefined,
-        at: message.sent_at ?? undefined,
-        subject: message.subject ?? undefined,
-        text: message.body_text ?? undefined,
-      }));
-    },
+    email,
+    attachment: async (attachment) =>
+      fetchAttachment(await connect(), attachment, email),
     typing: async (channelId, action, root) => {
       const macro = await connect();
       const channel = macro.channels.byId(channelId);
@@ -403,6 +416,8 @@ export const sdkChat = ({
         const { metadata } = event;
         const facts = await channelFacts(channel);
         const sender = metadata.sender;
+        // The poster's trace, handed on by the stream; its screen continues it.
+        const traceparent = Traceparent.parse(event.traceparent);
         deliver({
           channelId: channel.id,
           channel: facts.name,
@@ -418,6 +433,7 @@ export const sdkChat = ({
             text: metadata.content,
             ...attachmentsOf(metadata.attachments),
           },
+          ...(traceparent === undefined ? {} : { traceparent }),
         });
       });
 

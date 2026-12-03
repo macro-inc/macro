@@ -2,9 +2,7 @@ use super::*;
 
 proptest::proptest! {
     #[test]
-    fn reservations_never_exceed_sold_capacity(
-        purchases in proptest::collection::vec(0_u8..3, 0..24)
-    ) {
+    fn reservations_never_exceed_sold_capacity(purchases in 0_usize..24) {
         let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
         runtime.block_on(async {
             let service = ComputerService::new(
@@ -12,13 +10,12 @@ proptest::proptest! {
                 FakeBilling::default(), FixedClock,
                 StaticFleetAttachment(FleetAttachment::Attached),
             );
-            for (index, size) in purchases.into_iter().enumerate() {
+            for index in 0..purchases {
                 let _ = service.purchase(PurchaseRequest {
                     billing: PurchaseBilling::Comped { reason: "capacity test".to_owned() },
                     purchase_key: key(&format!("buy-dialog-{index}")),
                     team_id: TEAM,
                     created_by: MacroUserIdStr::try_from("macro|owner@example.com".to_owned()).unwrap(),
-                    size: match size { 0 => ComputerSize::Standard, 1 => ComputerSize::Large, _ => ComputerSize::Xl },
                     name: None, extra_items: vec![],
                 }).await;
                 let computers = service.repo.computers.lock().unwrap();
@@ -33,66 +30,15 @@ proptest::proptest! {
 }
 
 #[tokio::test]
-async fn sizes_too_large_to_ever_wake_are_not_offered_or_sold() {
-    // 3 awake units, sold 3x: an XL (4 units) fits the sold capacity but
-    // could never be powered on.
-    let service = ComputerService::new(
-        FakeRepo {
-            sold_units: 9,
-            awake_units: Some(3),
-            ..FakeRepo::default()
-        },
-        FakeBilling::default(),
-        FixedClock,
-        StaticFleetAttachment(FleetAttachment::Attached),
-    )
-    .with_rollout(rollout::enabled_rollout());
-
-    let offers = service
-        .offers(
-            TEAM,
-            MacroUserIdStr::try_from("macro|admin@example.com".to_owned()).unwrap(),
-        )
-        .await
-        .unwrap();
-    assert_eq!(
-        offers
-            .iter()
-            .map(|offer| (offer.size, offer.sold_out))
-            .collect::<Vec<_>>(),
-        vec![
-            (ComputerSize::Standard, false),
-            (ComputerSize::Large, false)
-        ]
-    );
-
-    let xl = service
-        .purchase(PurchaseRequest {
-            size: ComputerSize::Xl,
-            ..standard_purchase("buy-dialog-xl")
-        })
-        .await;
-    assert!(matches!(xl, Err(ComputerError::SoldOut(ComputerSize::Xl))));
-    assert!(service.repo.reservations.lock().unwrap().is_empty());
-    assert!(service.billing.adds.lock().unwrap().is_empty());
-}
-
-#[tokio::test]
-async fn offers_list_runnable_sizes_and_mark_unsellable_ones_sold_out() {
-    use ComputerSize::{Large, Standard, Xl};
-    // (awake units, sold units) → offered sizes with whether each is sold out.
+async fn the_offer_is_sold_out_while_no_host_can_sell_a_computer() {
+    // (awake units, sold units) → whether the computer is sold out.
     let cases = [
-        (
-            (4, 12),
-            vec![(Standard, false), (Large, false), (Xl, false)],
-        ),
-        ((3, 9), vec![(Standard, false), (Large, false)]),
-        ((3, 1), vec![(Standard, false), (Large, true)]),
-        ((1, 3), vec![(Standard, false)]),
-        ((4, 0), vec![(Standard, true), (Large, true), (Xl, true)]),
-        ((0, 0), vec![]),
+        ((4, 12), false),
+        ((1, 1), false),
+        ((4, 0), true),
+        ((0, 0), true),
     ];
-    for ((awake_units, sold_units), expected) in cases {
+    for ((awake_units, sold_units), sold_out) in cases {
         let service = ComputerService::new(
             FakeRepo {
                 sold_units,
@@ -104,20 +50,37 @@ async fn offers_list_runnable_sizes_and_mark_unsellable_ones_sold_out() {
             StaticFleetAttachment(FleetAttachment::Attached),
         )
         .with_rollout(rollout::enabled_rollout());
-        let offers = service
-            .offers(
+        let offer = service
+            .offer_for(
                 TEAM,
                 MacroUserIdStr::try_from("macro|admin@example.com".to_owned()).unwrap(),
             )
             .await
             .unwrap();
         assert_eq!(
-            offers
-                .iter()
-                .map(|offer| (offer.size, offer.sold_out))
-                .collect::<Vec<_>>(),
-            expected,
+            offer.sold_out, sold_out,
             "awake {awake_units}, sold {sold_units}"
         );
+        assert_eq!((offer.vcpus, offer.memory_gb, offer.disk_gb), (4, 8, 100));
     }
+}
+
+#[tokio::test]
+async fn a_host_that_cannot_run_a_computer_awake_sells_none() {
+    let service = ComputerService::new(
+        FakeRepo {
+            sold_units: 9,
+            awake_units: Some(0),
+            ..FakeRepo::default()
+        },
+        FakeBilling::default(),
+        FixedClock,
+        StaticFleetAttachment(FleetAttachment::Attached),
+    )
+    .with_rollout(rollout::enabled_rollout());
+
+    let bought = service.purchase(standard_purchase("buy-dialog-1")).await;
+    assert!(matches!(bought, Err(ComputerError::SoldOut)));
+    assert!(service.repo.reservations.lock().unwrap().is_empty());
+    assert!(service.billing.adds.lock().unwrap().is_empty());
 }

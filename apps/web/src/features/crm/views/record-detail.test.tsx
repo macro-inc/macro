@@ -243,11 +243,11 @@ vi.mock('./record-associations', () => ({
 }));
 
 // Import the real composition once outside the individual behavior-test budget.
-// Its cold dependency graph can exceed five seconds on a busy CI worker.
+// Its dependency graph takes 8 to 30 seconds to load on CI.
 beforeAll(async () => {
   await vi.importActual('./company-detail');
   await vi.importActual('./contact-detail');
-}, 30_000);
+}, 60_000);
 beforeEach(() => {
   taskContext.canAccess = () => true;
   vi.stubGlobal(

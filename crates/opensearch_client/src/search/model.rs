@@ -506,3 +506,16 @@ pub struct SearchHit {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub updated_at: Option<DateTime<Utc>>,
 }
+
+impl SearchHit {
+    /// The message this hit is, where several hits share one entity (a
+    /// channel's messages, an email thread's): the last key a page sorts and
+    /// resumes by. `None` for a hit that is its entity.
+    pub fn hit_id(&self) -> Option<uuid::Uuid> {
+        match &self.goto {
+            Some(SearchGotoContent::Channels(goto)) => Some(goto.channel_message_id),
+            Some(SearchGotoContent::Emails(goto)) => Some(goto.email_message_id),
+            _ => None,
+        }
+    }
+}

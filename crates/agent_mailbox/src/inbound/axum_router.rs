@@ -28,7 +28,7 @@ use serde::Deserialize;
 
 use crate::domain::models::{
     AgentMailboxError, MailMessage, MessageList, MessagePage, OutgoingMessage, ProviderMessageId,
-    ReplyMessage, SentMessage,
+    ReplyMessage, SentMessage, WakeArrivals,
 };
 use crate::domain::service::AgentMailboxUseCases;
 use crate::wire::{
@@ -176,6 +176,7 @@ where
             get(list_messages::<Service, Auth>).post(send_message::<Service, Auth>),
         )
         .route("/messages/{message_id}", get(read_message::<Service, Auth>))
+        .route("/arrivals", get(list_arrivals::<Service, Auth>))
         .route(
             "/messages/{message_id}/reply",
             post(reply_to_message::<Service, Auth>),
@@ -249,6 +250,40 @@ pub async fn list_messages<Service: AgentMailboxUseCases, Auth: MacroAuthorizati
         limit: query.limit,
     };
     Ok(Json(state.service.list_messages(agent, page).await?))
+}
+
+/// Which arrivals to list.
+#[derive(Debug, Deserialize, utoipa::IntoParams)]
+#[serde(rename_all = "camelCase")]
+pub struct ListArrivalsQuery {
+    /// The `eventId` of the last arrival already handled; from the start
+    /// of what is kept when absent.
+    pub after: Option<uuid::Uuid>,
+}
+
+/// The caller's mail that woke it, or will, recorded after `after`, oldest
+/// first: what an agent catches up on after its event stream was down.
+/// Ids only; read each message for its content, which is untrusted mail.
+#[utoipa::path(
+    get,
+    tag = "Agent mailbox",
+    path = "/email/agent-mailbox/arrivals",
+    operation_id = "list_agent_mailbox_arrivals",
+    params(ListArrivalsQuery),
+    responses(
+        (status = 200, body = WakeArrivals),
+        (status = 403, body = AgentMailboxErrorBody),
+        (status = 503, body = AgentMailboxErrorBody, description = "The provider is unavailable; retry"),
+    )
+)]
+#[tracing::instrument(err, skip_all)]
+pub async fn list_arrivals<Service: AgentMailboxUseCases, Auth: MacroAuthorizationService>(
+    authorization: MacroAuthorizationExtractor<Auth, UserOrInternal>,
+    State(state): State<AgentMailboxRouterState<Service, Auth>>,
+    Query(query): Query<ListArrivalsQuery>,
+) -> Result<Json<WakeArrivals>, AgentMailboxHttpError> {
+    let agent = &authorization.authorization.user.macro_user_id;
+    Ok(Json(state.service.wake_arrivals(agent, query.after).await?))
 }
 
 /// One of the caller's messages.

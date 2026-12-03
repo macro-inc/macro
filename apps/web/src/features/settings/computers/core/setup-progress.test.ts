@@ -13,7 +13,6 @@ import {
 const computer: ComputerStatus = {
   id: 'computer-1',
   name: 'Build machine',
-  size: 'standard',
   vcpus: 4,
   memoryGib: 8,
   diskGib: 100,

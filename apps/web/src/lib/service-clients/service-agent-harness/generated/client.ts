@@ -62,6 +62,8 @@ import type {
   ListAgentRepositoryBranchesParams,
   LoadAgentModelsRequest,
   LoadAgentModelsResponse,
+  NextWakeRecorded,
+  NextWakeRequest,
   OpenInApp,
   PresentView,
   PreviewAgentSessionsRequest,
@@ -4429,6 +4431,64 @@ export const listCodingAgents = async (
     status: res.status,
     headers: res.headers,
   } as listCodingAgentsResponse;
+};
+
+/**
+ * @summary Tell Macro when this agent teammate next has something scheduled, so its
+computer is awake for it.
+ */
+export type setAgentNextWakeResponse200 = {
+  data: NextWakeRecorded;
+  status: 200;
+};
+
+export type setAgentNextWakeResponse401 = {
+  data: void;
+  status: 401;
+};
+
+export type setAgentNextWakeResponse503 = {
+  data: void;
+  status: 503;
+};
+
+export type setAgentNextWakeResponseSuccess = setAgentNextWakeResponse200 & {
+  headers: Headers;
+};
+export type setAgentNextWakeResponseError = (
+  | setAgentNextWakeResponse401
+  | setAgentNextWakeResponse503
+) & {
+  headers: Headers;
+};
+
+export type setAgentNextWakeResponse =
+  | setAgentNextWakeResponseSuccess
+  | setAgentNextWakeResponseError;
+
+export const getSetAgentNextWakeUrl = () => {
+  return `/computers/agents/me/next-wake`;
+};
+
+export const setAgentNextWake = async (
+  nextWakeRequest: NextWakeRequest,
+  options?: RequestInit
+): Promise<setAgentNextWakeResponse> => {
+  const res = await fetch(getSetAgentNextWakeUrl(), {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(nextWakeRequest),
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: setAgentNextWakeResponse['data'] = body ? JSON.parse(body) : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as setAgentNextWakeResponse;
 };
 
 /**

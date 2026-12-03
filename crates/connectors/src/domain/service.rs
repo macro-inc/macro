@@ -5,9 +5,9 @@
 
 use crate::domain::catalog::{ConnectSupport, Overlays};
 use crate::domain::models::{
-    AddedBy, ApiHandle, ApiRequest, ApiResponse, ConnectStep, Connector, ConnectorId, ConnectorKey,
-    ConnectorsError, McpConnections, McpHandle, Permitted, Result, ServerUrl, Sought, Status,
-    Surfaces, Upstream, UserMcpTools,
+    AddedBy, AgentAccount, ApiHandle, ApiRequest, ApiResponse, ClosedConnections, ConnectStep,
+    Connector, ConnectorId, ConnectorKey, ConnectorsError, McpConnections, McpHandle, Permitted,
+    Result, ServerUrl, Sought, Status, Surfaces, Upstream, UserMcpTools,
 };
 use crate::domain::ports::{
     MacroConnectEnabledFlagReader, OverlayCatalog, ServerDirectory, Source, SourceConnection,
@@ -136,14 +136,12 @@ pub trait ConnectionManagementService: Send + Sync + 'static {
         key: &ConnectorKey,
     ) -> impl Future<Output = Result<()>> + Send;
 
-    /// Remove every connection the user holds in every source, revoking
-    /// each where its source can, and answer what was removed. Holding none
-    /// is not an error. One that fails to go does not stop the rest; the
-    /// call then fails, and calling again finishes the job.
-    fn remove_all(
-        &self,
-        user: &MacroUserIdStr<'static>,
-    ) -> impl Future<Output = Result<Vec<ConnectorKey>>> + Send;
+    /// Remove every connection an agent account holds in every source,
+    /// revoking each where its source can, and answer what was removed.
+    /// Holding none is not a failure. One that fails to go does not stop the
+    /// rest: the answer carries both what went and the failure, and calling
+    /// again finishes the job.
+    fn remove_all(&self, account: &AgentAccount) -> impl Future<Output = ClosedConnections> + Send;
 }
 
 /// How many users [`ApiConnectionsService::holders`] resolves at once.
@@ -535,7 +533,7 @@ impl Connectors {
                 );
                 let surfaces = match counted {
                     SourceKind::Connect => snapshot.connect.surfaces(app).unwrap_or_default(),
-                    SourceKind::Pipedream => Surfaces::new(true, true),
+                    SourceKind::Pipedream => Surfaces::new(true, true).naming_account(true),
                     SourceKind::Native | SourceKind::GithubLink => Surfaces::new(true, false),
                 };
                 listed.insert(
@@ -876,10 +874,10 @@ impl ConnectionManagementService for Connectors {
     #[tracing::instrument(
         name = "connectors.remove_all",
         skip_all,
-        err,
         fields(removed = tracing::field::Empty, failed = tracing::field::Empty)
     )]
-    async fn remove_all(&self, user: &MacroUserIdStr<'static>) -> Result<Vec<ConnectorKey>> {
+    async fn remove_all(&self, account: &AgentAccount) -> ClosedConnections {
+        let user = account.user();
         // Each source on its own: one that can't list or revoke leaves the
         // rest to be removed, and fails the call at the end.
         let mut removed = Vec::new();
@@ -915,6 +913,6 @@ impl ConnectionManagementService for Connectors {
         tracing::Span::current().record("removed", removed.len());
         tracing::Span::current().record("failed", failed);
 
-        failure.map_or(Ok(removed), Err)
+        ClosedConnections { removed, failure }
     }
 }

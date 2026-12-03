@@ -63,7 +63,7 @@ fn attributes() -> SetupAttributes {
     SetupAttributes {
         computer_id: "00000000-0000-4000-8000-000000000001".to_owned(),
         team_id: "00000000-0000-4000-8000-000000000002".to_owned(),
-        size: "small".to_owned(),
+        catalog_entry: "standard@2026-11".to_owned(),
         host_id: Some("00000000-0000-4000-8000-000000000003".to_owned()),
         generation: 1,
         billing_kind: "stripe",

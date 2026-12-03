@@ -392,11 +392,14 @@ where
     /// The owner a waking batch acts for: only a batch that continues their
     /// own work
     /// ([`continues_for_owner`](crate::domain::app_connections::continues_for_owner)),
-    /// picking up the turn that asked for those apps: the latest one, which
-    /// acted for the owner and ended offering every app's connect button.
+    /// picking up the turns that asked for those apps: the latest turn acted
+    /// for the owner, and every connected app's button was offered by it or
+    /// by an earlier turn with only prompts for the owner since, so the
+    /// owner may have asked something else before connecting.
     /// The owner connecting an app is not their word on what a bot or
-    /// someone else asked for, so continuing anyone else's turn, or an older
-    /// button from one, acts for nobody and its calls wait for the owner.
+    /// someone else asked for, so continuing anyone else's turn, or a button
+    /// with anyone else's turn or a system turn after it, acts for nobody
+    /// and its calls wait for the owner.
     /// A batch sent again after an interruption already opened its turn, so
     /// it keeps the authority that turn was given at dispatch.
     async fn continuing_owner(
@@ -423,21 +426,43 @@ where
         if previous.acting_user() != Some(owner) {
             return Ok(None);
         }
-        let Some(agent_session::domain::action_history::RecordedAction::Finished {
-            last_text: Some(reply),
-            ..
-        }) = self
-            .sessions
-            .recorded_action(session_id, previous.action_id)
-            .await?
-        else {
-            return Ok(None);
-        };
-        let offered = crate::domain::app_connections::connect_buttons(&reply);
-        let asked = notifications
+        let mut unoffered: Vec<&str> = notifications
             .iter()
-            .all(|notification| offered.contains(&notification.subject_id));
-        Ok(asked.then(|| owner.clone()))
+            .map(|notification| notification.subject_id.as_str())
+            .collect();
+        let turns = self
+            .sessions
+            .recorded_turns(session_id, previous.action_id)
+            .await?;
+        // Walks the whole log on purpose: a card offered any number of the
+        // owner's turns ago still continues their own work.
+        let mut decided = "not_offered";
+        for (walked, turn) in turns.iter().rev().enumerate() {
+            // The latest turn's authority is its recorded prompter, checked
+            // above; an older one counts only when it was prompted for the
+            // owner, never a system turn.
+            let latest = turn.action == previous.action_id;
+            if !latest && turn.system {
+                decided = "system_turn";
+                break;
+            }
+            if !latest && turn.actor.as_ref() != Some(owner) {
+                decided = "other_prompter";
+                break;
+            }
+            let offered = turn
+                .last_text
+                .as_deref()
+                .map(crate::domain::app_connections::connect_buttons)
+                .unwrap_or_default();
+            unoffered.retain(|app| !offered.iter().any(|button| button == app));
+            if unoffered.is_empty() {
+                tracing::info!(%session_id, turns_walked = walked + 1, "app.connected continues the owner's turn");
+                return Ok(Some(owner.clone()));
+            }
+        }
+        tracing::info!(%session_id, reason = decided, "app.connected continuation acts for nobody");
+        Ok(None)
     }
 
     /// Attach quiet events, or recover the prior turn before dispatching this

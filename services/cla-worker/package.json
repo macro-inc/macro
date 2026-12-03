@@ -10,7 +10,7 @@
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^4.20250712.0",
-    "typescript": "^5.7.3",
+    "typescript": "7.1.0-beta",
     "wrangler": "^4.25.1"
   }
 }

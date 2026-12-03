@@ -6,6 +6,7 @@
  */
 
 import type { PasswordAgentCreateItemUrl } from './passwordAgentCreateItemUrl';
+import type { PasswordAgentCreateItemUse } from './passwordAgentCreateItemUse';
 import type { PasswordAgentCreateSecret } from './passwordAgentCreateSecret';
 
 /**
@@ -19,4 +20,5 @@ export interface PasswordAgentCreateItem {
   /** Typed values. */
   secret: PasswordAgentCreateSecret;
   url?: PasswordAgentCreateItemUrl;
+  use?: PasswordAgentCreateItemUse;
 }

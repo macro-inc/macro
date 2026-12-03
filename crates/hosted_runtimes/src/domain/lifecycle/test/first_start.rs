@@ -121,6 +121,7 @@ fn a_comped_computer_failing_twice_is_released_with_nothing_to_refund() {
             reason: "design partner".to_owned(),
         },
         first_start_failures: 1,
+        agent_handed_over: false,
         ..setting_up()
     };
 
@@ -139,6 +140,7 @@ fn a_comped_computer_failing_twice_is_released_with_nothing_to_refund() {
 fn a_lost_host_during_the_first_start_is_no_strike_against_the_computer() {
     let struck_once = ComputerState {
         first_start_failures: 1,
+        agent_handed_over: false,
         ..setting_up()
     };
 

@@ -9,7 +9,10 @@ import {
   createChannelNotificationGutter,
 } from '@app/features/channel-notification-stacks/channel-notification-gutter';
 import { openChatWithInput } from '@app/features/chat/ChatWithAgentButton';
-import { TeamAgentDmBanner } from '@app/features/settings/views/team-agent-dm-status';
+import {
+  TeamAgentDmBanner,
+  TeamAgentDmSetup,
+} from '@app/features/settings/views/team-agent-dm-status';
 import { taskSourceComposerContext } from '@app/features/task-composer/source-context';
 import { t } from '@app/lib/i18n';
 import { beginInteraction, useFlow, usePending } from '@app/observability/flow';
@@ -757,6 +760,7 @@ export function Channel(props: ChannelProps) {
   const findBar = createChannelFindBar({
     channelId: () => props.channelId,
     viewerId: userId,
+    members: participants.users,
     goToMessage,
     clearSelection,
     isMessageLoaded: (id) => messageIndex.keys.includes(id),
@@ -991,7 +995,10 @@ export function Channel(props: ChannelProps) {
                         direction="desc"
                       >
                         <FindBar.SubmitButton />
-                        <ChannelFindField />
+                        <ChannelFindField
+                          members={participants.users}
+                          viewerId={userId}
+                        />
                         <FindBar.Count />
                         <FindBar.PreviousButton />
                         <FindBar.NextButton />
@@ -1004,11 +1011,19 @@ export function Channel(props: ChannelProps) {
                         <Show
                           when={
                             messagesQuery.isSuccess &&
-                            channelType() === ChannelTypeEnum.DirectMessage &&
-                            !channel()?.agentDm
+                            channelType() === ChannelTypeEnum.DirectMessage
                           }
                         >
-                          <DirectMessageEmptyState />
+                          {/* A DM with an agent teammate shows its setup
+                              while it is added; other agents show nothing. */}
+                          <TeamAgentDmSetup
+                            channelId={props.channelId}
+                            fallback={
+                              <Show when={!channel()?.agentDm}>
+                                <DirectMessageEmptyState />
+                              </Show>
+                            }
+                          />
                         </Show>
                       }
                     >
@@ -1335,7 +1350,14 @@ export function Channel(props: ChannelProps) {
                           <ActiveCallMessage channelId={props.channelId} />
                         </DebugSuspense>
                         <DebugSuspense name="Channel.agent-status">
-                          <TeamAgentDmBanner channelId={props.channelId} />
+                          <TeamAgentDmBanner
+                            channelId={props.channelId}
+                            setupShown={
+                              messagesQuery.isSuccess &&
+                              channelType() === ChannelTypeEnum.DirectMessage &&
+                              rowKeys().length === 0
+                            }
+                          />
                         </DebugSuspense>
                       </Show>
                       <ChannelInputContainer

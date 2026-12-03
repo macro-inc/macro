@@ -6,7 +6,7 @@
  * connected inboxes of `macro.email`.
  */
 import { AgentMailMessage, type Macro } from '@macro-inc/sdk';
-import type { Trace } from '../../agent/claude.ts';
+import type { Trace } from '../../agent/trace.ts';
 
 /** The mailbox as the agent sees it. */
 export type MailboxInfo = {

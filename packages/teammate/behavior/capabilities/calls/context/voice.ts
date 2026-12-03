@@ -1,5 +1,5 @@
 /**
- * The real ports of one call: the process, the disk worker, the Agent SDK,
+ * The real ports of one call: the process, the disk worker, its Pi session,
  * and LiveKit. The area's context calls `voicePorts` once, and the
  * `joinCall` and `replayCall` capabilities use what it returns as
  * `context.voice`.
@@ -9,22 +9,22 @@
  * process never load its native libraries.
  */
 import { readFile } from 'node:fs/promises';
-import { query } from '@anthropic-ai/claude-agent-sdk';
 import { Telemetry } from '@macro-inc/observability/core';
 import { guards } from '../../../agent/guards/index.ts';
-import { claude } from '../../../context/children.ts';
 import type { Base } from '../../../context/index.ts';
 import type { Work } from '../../../contracts.ts';
 import { charter } from '../../../prompt/charter.ts';
 import { settings } from '../../heartbeat/config.ts';
 import { gitCommand } from '../../heartbeat/repository.ts';
 import { readIdentity } from '../../identity/index.ts';
+import { readPrinciples } from '../../identity/principles.ts';
 import {
   type Brain,
   type BrainNeeds,
   brainEnvironment,
   briefing,
-  claudeBrain,
+  type CallSessions,
+  piBrain,
 } from '../brain.ts';
 import {
   type CallsPaths,
@@ -61,6 +61,8 @@ export type VoiceNeeds = {
   readonly makeShare?: MakeShare;
   readonly work: Work;
   readonly people: CallPeople;
+  /** What a call's Pi session is opened on. */
+  readonly sessions: CallSessions;
 };
 
 export type Voice = {
@@ -131,15 +133,16 @@ export const voicePorts = (base: Base, needs: VoiceNeeds): Voice => {
   };
 
   const brain = (brainNeeds: BrainNeeds) =>
-    claudeBrain(
+    piBrain(
       {
-        query,
-        claude,
+        ...needs.sessions,
         config,
         charter: async () =>
-          charter(
-            (await disk.read(config.charter).catch(() => undefined)) ?? ''
-          ),
+          charter({
+            principles: await readPrinciples(base),
+            standing:
+              (await disk.read(config.charter).catch(() => undefined)) ?? '',
+          }),
         identity: () => readIdentity(base).catch(() => undefined),
         briefing: () => briefing({ disk, shell, config, state, join }),
         environment: async () =>

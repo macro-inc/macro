@@ -6,7 +6,9 @@ use crm::domain::{
     auth::CrmTeamReceipt,
     model::CrmError,
     pipeline_workflows::*,
-    pipelines::{PipelineError, PipelineRecordType, PipelineServiceImpl, PipelineSharing},
+    pipelines::{
+        PipelineError, PipelineRecordType, PipelineService, PipelineServiceImpl, PipelineSharing,
+    },
     service::CrmServiceImpl,
     stages::*,
 };
@@ -20,7 +22,7 @@ use databases::outbound::{
 };
 use databases::wiring::{PgDatabasesService, build_service};
 use entity_access::{
-    domain::{models::*, service::EntityAccessServiceImpl},
+    domain::{models::*, ports::EntityAccessService, service::EntityAccessServiceImpl},
     outbound::PgAccessRepository,
 };
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
@@ -1112,3 +1114,9 @@ mod http;
 
 #[path = "pipeline_workflows/member_access.rs"]
 mod member_access;
+
+#[path = "pipeline_workflows/imports.rs"]
+mod imports;
+
+#[path = "pipeline_workflows/record_imports.rs"]
+mod record_imports;

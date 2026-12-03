@@ -76,8 +76,8 @@ test('the worktree that has a branch out', () => {
 test('lands by fast-forward: same SHA on main, live tree updated, HEAD untouched, GitHub told', async () => {
   const { box, worktree } = await setup();
   const sha = (await box.git(worktree, 'rev-parse', 'HEAD')).trim();
-  // Committed by the flush, like any state.
-  await box.write(`${box.live}/untracked.tmp`, 'keep');
+  // The library's records are committed first, like any state.
+  await box.write(`${box.live}/state/jobs/j1.json`, '{}');
   const landed = await land(
     box.repository(),
     'feat',
@@ -199,32 +199,28 @@ test("a commit racing a landing can't move main: it stays out, and its edit land
   );
 });
 
-test('an uncommitted edit to a file the branch changes stops the fast-forward, then lands on top of it', async () => {
-  const { box, worktree } = await setup();
-  let first = true;
+test("an uncommitted edit to a file the branch changes stops the fast-forward: it is the agent's, never overwritten or committed", async () => {
+  const { box } = await setup();
+  const before = await box.git(box.live, 'rev-parse', 'main');
   const landed = await land(
     box.repository(),
     'feat',
     '',
     box.landDeps({
       ci: async () => {
-        if (first)
-          await box.write(
-            `${box.live}/code.ts`,
-            'ONE\ntwo\nthree\nfour\nfive\n'
-          );
-        first = false;
+        await box.write(`${box.live}/code.ts`, 'ONE\ntwo\nthree\nfour\nfive\n');
         return 'green';
       },
     })
   );
-  expect(landed.status).toBe('landed');
+  expect(landed).toMatchObject({
+    status: 'refused',
+    reason: expect.stringContaining("commit them with git's commit"),
+  });
   expect(await box.read(`${box.live}/code.ts`)).toBe(
-    'ONE\ntwo\nthree\nfour\nFIVE\n'
+    'ONE\ntwo\nthree\nfour\nfive\n'
   );
-  expect(await box.subjects(worktree, 'HEAD')).toStartWith(
-    'feat: change\nland: state before feat\ninit'
-  );
+  expect(await box.git(box.live, 'rev-parse', 'main')).toBe(before);
 });
 
 test('the check red, or never finished: main stays put', async () => {
@@ -297,8 +293,8 @@ test('refuses without a PR, with the wrong base, for main itself, and off main',
 
 test('a conflicting rebase is aborted; branch and main unchanged', async () => {
   const { box, worktree } = await setup();
-  await box.write(`${box.live}/code.ts`, 'one\ntwo\nthree\nfour\nTHEIRS\n');
-  await commit(box.repository(), 'edit', 0);
+  // The owner changed the same line on main: land takes it in, then the rebase conflicts.
+  await box.theirs('code.ts', 'one\ntwo\nthree\nfour\nTHEIRS\n');
   const branch = await box.git(worktree, 'rev-parse', 'HEAD');
   expect(
     await land(box.repository(), 'feat', '', box.landDeps())

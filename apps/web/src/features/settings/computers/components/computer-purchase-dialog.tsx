@@ -1,6 +1,6 @@
 import { t } from '@app/lib/i18n';
 import SpinnerIcon from '@icon/system/regular/spinner.svg';
-import type { SizeOffer } from '@service-auth/computers';
+import type { ComputerOffer } from '@service-auth/computers';
 import { ActionDialogShell, Button, Input } from '@ui';
 import {
   createSignal,
@@ -10,37 +10,33 @@ import {
   Show,
   Switch,
 } from 'solid-js';
+import { formatQuote, type OfferFailure } from '../core/computer-display';
 import {
-  formatQuote,
-  type OffersFailure,
-  sizeLabel,
-} from '../core/computer-display';
-import {
-  ComputerSizePicker,
-  ComputerSizeSkeleton,
-} from './computer-size-picker';
+  ComputerOfferLine,
+  ComputerOfferSkeleton,
+} from './computer-offer-line';
 import { FailureNotice } from './failure-notice';
 
 /**
- * Why the sizes could not load, in place of the size cards. The remedy is in
+ * Why the offer could not load, in place of the computer. The remedy is in
  * the footer, so the alert carries only the message.
  */
-function OffersFailureNotice(props: { failure: OffersFailure }) {
+function OfferFailureNotice(props: { failure: OfferFailure }) {
   return <FailureNotice>{props.failure.message}</FailureNotice>;
 }
 
 /**
- * Guided setup's first step: pick a size and name, and see the exact price,
- * before a computer is added to the subscription. Without `offers` it shows
- * the sizes loading, or `failure` and its remedy.
+ * Guided setup's first step: see the computer and its exact price, and name
+ * it, before it is added to the subscription. Without `offer` it shows the
+ * offer loading, or `failure` and its remedy.
  */
 export function ComputerPurchaseStep(props: {
   /** Guided setup's step header, above the title. */
   header?: JSX.Element;
-  /** Unset while the sizes load or could not load. */
-  offers: readonly SizeOffer[] | undefined;
-  failure?: OffersFailure;
-  /** A retry of the sizes is in flight. */
+  /** Unset while the offer loads or could not load. */
+  offer: ComputerOffer | undefined;
+  failure?: OfferFailure;
+  /** A retry of the offer is in flight. */
   retrying: boolean;
   /** Prefilled, editable: "Maya's Agent Box". */
   defaultName: string;
@@ -48,45 +44,38 @@ export function ComputerPurchaseStep(props: {
   error?: string;
   /** The card was declined: Update card beside the notice, Try again on Buy. */
   declined?: boolean;
-  /** No host has room for this size right now; it reads as sold out. */
-  noRoomSize?: SizeOffer['size'];
+  /** No host had room when Buy was pressed; it reads as sold out. */
+  noRoom?: boolean;
   /** Under Buy: what happens after it. */
   headsUp: string;
-  /** The size or name changed, so an earlier refusal no longer applies. */
+  /** The name changed, so an earlier refusal no longer applies. */
   onEdit?: () => void;
   onClose: () => void;
   onRetry: () => void;
   onBilling: () => void;
-  onConfirm: (offer: SizeOffer, name: string | undefined) => void;
+  onConfirm: (name: string | undefined) => void;
 }) {
   const nameId = createUniqueId();
   const [name, setNameValue] = createSignal(props.defaultName);
-  const [chosenSize, setChosenSize] = createSignal<SizeOffer['size']>();
   const setName = (value: string) => {
     setNameValue(value);
     props.onEdit?.();
   };
-  const setSize = (value: SizeOffer['size']) => {
-    setChosenSize(value);
-    props.onEdit?.();
+  // A purchase refused for room reads as sold out until the offer reloads.
+  const shown = () => {
+    const offer = props.offer;
+    if (!offer || !props.noRoom) return offer;
+    return { ...offer, soldOut: true };
   };
-  const offers = () =>
-    props.offers?.map((offer) =>
-      offer.size === props.noRoomSize ? { ...offer, soldOut: true } : offer
-    );
-  const onSale = (size: SizeOffer['size'] | undefined) =>
-    offers()?.find((item) => item.size === size && !item.soldOut);
-  // Until a size on sale is picked, the first on sale; the sizes may arrive
-  // after the step opened, and the picked one may run out of room.
-  const offer = () =>
-    onSale(chosenSize()) ?? offers()?.find((item) => !item.soldOut);
-  const size = () => offer()?.size;
-  // Sizes no host can run are left out, so the list can be empty: then there
-  // is nothing to name, price or buy.
-  const noSizes = () => props.offers?.length === 0;
+  const onSale = () => {
+    const offer = shown();
+    return offer && !offer.soldOut ? offer : undefined;
+  };
+  // No host can run one: there is nothing to name, price or buy.
+  const soldOut = () => props.offer?.soldOut === true;
 
   const buyLabel = () => {
-    const chosen = offer();
+    const chosen = onSale();
     if (!chosen) return t('computers.buy');
     if (chosen.quote.amount === 0) return t('settingsBilling.buyIncluded');
     const price = formatQuote(chosen.quote);
@@ -95,10 +84,9 @@ export function ComputerPurchaseStep(props: {
   };
 
   const confirm = () => {
-    const chosen = offer();
-    if (props.pending || !chosen) return;
+    if (props.pending || !onSale()) return;
     const trimmed = name().trim();
-    props.onConfirm(chosen, trimmed.length > 0 ? trimmed : undefined);
+    props.onConfirm(trimmed.length > 0 ? trimmed : undefined);
   };
 
   return (
@@ -107,36 +95,32 @@ export function ComputerPurchaseStep(props: {
         {props.header}
         <ActionDialogShell.Header>
           <ActionDialogShell.Title>
-            {t('computers.sizeTitle')}
+            {t('computers.buyTitle')}
           </ActionDialogShell.Title>
           <ActionDialogShell.Description>
             {t('computers.getComputerLine')}
           </ActionDialogShell.Description>
         </ActionDialogShell.Header>
 
-        <Switch fallback={<ComputerSizeSkeleton />}>
+        <Switch fallback={<ComputerOfferSkeleton />}>
           <Match when={props.failure}>
-            {(failure) => <OffersFailureNotice failure={failure()} />}
+            {(failure) => <OfferFailureNotice failure={failure()} />}
           </Match>
-          <Match when={noSizes()}>
+          <Match when={soldOut()}>
             <div
               role="status"
               class="flex flex-col gap-1 rounded-lg border border-edge-muted p-4"
             >
-              <p class="text-sm text-ink">{t('computers.noSizes')}</p>
+              <p class="text-sm text-ink">{t('computers.soldOutTitle')}</p>
               <p class="text-sm text-ink-muted text-pretty">
-                {t('computers.noSizesReason')}
+                {t('computers.soldOutReason')}
               </p>
             </div>
           </Match>
-          <Match when={offers()}>
-            {(available) => (
+          <Match when={shown()}>
+            {(offer) => (
               <>
-                <ComputerSizePicker
-                  offers={available()}
-                  selected={size()}
-                  onSelect={setSize}
-                />
+                <ComputerOfferLine offer={offer()} />
 
                 <div class="flex flex-col gap-2">
                   <label for={nameId} class="text-sm leading-5 text-ink-muted">
@@ -155,7 +139,7 @@ export function ComputerPurchaseStep(props: {
                   />
                 </div>
 
-                {/* The price is on each size and on Buy; one line says how it bills. */}
+                {/* The price is on the computer and on Buy; one line says how it bills. */}
                 <p class="text-xs text-ink-muted">
                   {t('settingsBilling.proration')}
                 </p>
@@ -177,12 +161,8 @@ export function ComputerPurchaseStep(props: {
                       {t('computers.declined')}
                     </FailureNotice>
                   </Match>
-                  <Match when={props.noRoomSize}>
-                    {(full) => (
-                      <FailureNotice>
-                        {t('computers.noRoom', { size: sizeLabel(full()) })}
-                      </FailureNotice>
-                    )}
+                  <Match when={props.noRoom}>
+                    <FailureNotice>{t('computers.noRoom')}</FailureNotice>
                   </Match>
                   <Match when={props.error}>
                     {(error) => (
@@ -205,14 +185,14 @@ export function ComputerPurchaseStep(props: {
           disabled={props.pending}
           onClick={props.onClose}
         >
-          {props.failure || noSizes() ? t('common.close') : t('common.cancel')}
+          {props.failure || soldOut() ? t('common.close') : t('common.cancel')}
         </Button>
         <Switch
           fallback={
             <Button
               type="button"
               variant="primary"
-              disabled={props.pending || !offer()}
+              disabled={props.pending || !onSale()}
               onClick={confirm}
             >
               <Show when={props.pending} fallback={buyLabel()}>
@@ -238,16 +218,16 @@ export function ComputerPurchaseStep(props: {
             </Button>
           </Match>
           <Match when={props.failure?.remedy === 'none'}>{null}</Match>
-          <Match when={noSizes()}>{null}</Match>
+          <Match when={soldOut()}>{null}</Match>
         </Switch>
-        <Show when={!props.failure && !noSizes()}>
+        <Show when={!props.failure && !soldOut()}>
           <p
             role={props.pending ? 'status' : undefined}
             class="basis-full text-right text-xs text-ink-muted text-pretty"
           >
             <Switch fallback={props.headsUp}>
-              <Match when={!props.offers}>
-                {t('computers.buyAfterSizesLoad')}
+              <Match when={!props.offer}>
+                {t('computers.buyAfterOfferLoads')}
               </Match>
               {/* The button says it is getting the computer. */}
               <Match when={props.pending}>{null}</Match>
