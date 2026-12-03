@@ -53,6 +53,19 @@ export function adjacentStop(
   return dir === 'next' ? stops[index + 1] : stops[index - 1];
 }
 
+/** Only the arrow keys stop in an open reply: a letter key would then type
+ * into it instead of moving on. */
+export function stepOverComposer(
+  stops: ThreadStop[],
+  stop: ThreadStop | undefined,
+  dir: NavDirection,
+  key: string | undefined
+): ThreadStop | undefined {
+  if (stop?.kind !== 'composer' || key === 'ArrowDown' || key === 'ArrowUp')
+    return stop;
+  return adjacentStop(stops, stop, dir);
+}
+
 /** First Arrow with no cursor: next lands on the oldest card, prev on the newest. */
 function enterListStop(
   stops: ThreadStop[],

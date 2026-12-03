@@ -139,8 +139,9 @@ card sits above **Settings**, outside the scrolling list.
   (Settings → Team would offer nothing to do).
 - **Calendar**: "Connect more calendars", shown only with multi-inbox enabled.
   While a connected account needs attention the card names it instead, in the
-  calendar view's and the toast's words, and its button reruns that account's
-  consent like the calendar settings menu: **Enable calendar** with **Turn on
+  calendar view's and the toast's words, and its button goes straight to that
+  account's consent at its provider, without the chooser, like the calendar
+  settings menu: **Enable calendar** with **Turn on
   calendar** for calendar access never granted (or turned off), **Calendar
   stopped syncing** with **Reconnect calendar** for one that lost its access
   (shown even after the card was dismissed), and **Reconnect calendar** for an
