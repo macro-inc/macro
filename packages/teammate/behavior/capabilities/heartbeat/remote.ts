@@ -1,0 +1,162 @@
+/**
+ * Git's trips to the agent's remote from a script's process. A script runs
+ * under the sandbox, which hides the enrollment's credentials, so the
+ * launcher's credential helper has nothing to answer with there and every
+ * fetch and push fails to authenticate. They go to the agent's process
+ * instead, over the relay at `/local/git/run`, which runs them in the live
+ * checkout as it runs its own. It runs only a fetch or a push to the agent's
+ * remote, with no option that names a program and no forced move of main.
+ */
+import { z } from 'zod';
+import type { Ran } from '../../context/shell.ts';
+import type { Git } from './repository.ts';
+
+/** The name the agent's process serves its remote's git under (`/local/git`). */
+export const routeName = 'git';
+const runPath = 'run';
+
+/** The git commands that reach the remote, and the options each may take. */
+const allowed: Readonly<Record<string, ReadonlySet<string>>> = {
+  fetch: new Set(['-q', '--quiet']),
+  push: new Set(['-q', '--quiet', '--force', '--delete']),
+};
+
+/** A ref, or `source:destination`; a leading `+` forces it. */
+const refspec = /^(\+?)([\w.][\w./-]*)(?::([\w.][\w./-]*))?$/;
+
+/** Whether git needs the remote, and so the agent's credentials, for `args`. */
+export const reachesRemote = (args: readonly string[]): boolean =>
+  args[0] !== undefined && Object.hasOwn(allowed, args[0]);
+
+/**
+ * Why the agent's process won't run `args` for a script, or undefined if it
+ * will: a fetch or push to `remote`, with only the options above, whose
+ * refspecs are plain refs, and that never forces or deletes `main`.
+ */
+export const refusal = (
+  args: readonly string[],
+  { remote, main }: { readonly remote: string; readonly main: string }
+): string | undefined => {
+  const [command, ...rest] = args;
+  const options = command === undefined ? undefined : allowed[command];
+  if (command === undefined || options === undefined)
+    return 'only a fetch or a push reaches the remote';
+  const flags = rest.filter((arg) => arg.startsWith('-'));
+  const [to, ...refs] = rest.filter((arg) => !arg.startsWith('-'));
+  const unknown = flags.find((flag) => !options.has(flag));
+  if (unknown !== undefined) return `git ${command} can't take ${unknown} here`;
+  if (to !== remote) return `git ${command} goes only to ${remote}`;
+  const mains = new Set([main, `refs/heads/${main}`]);
+  const rewrites =
+    command === 'push' &&
+    flags.some((flag) => flag === '--force' || flag === '--delete');
+  for (const ref of refs) {
+    const parts = refspec.exec(ref);
+    if (parts === null) return `${ref} isn't a ref`;
+    const [, forced, source, destination] = parts;
+    if (command === 'push' && forced === '+')
+      return 'a push is forced with --force, never +';
+    if (rewrites && mains.has(destination ?? source ?? ''))
+      return `${main} is never forced or deleted`;
+  }
+  return undefined;
+};
+
+const RequestSchema = z.object({ args: z.array(z.string()).min(1) });
+
+const AnswerSchema = z.union([
+  z.object({
+    ok: z.literal(true),
+    code: z.number(),
+    stdout: z.string(),
+    stderr: z.string(),
+  }),
+  z.object({ ok: z.literal(false), error: z.string() }),
+]);
+
+const json = (status: number, body: unknown): Response =>
+  Response.json(body, { status });
+
+/** The agent's side: runs a script's fetch or push with `git`, its own, at `/local/git/run`. */
+export const remoteHandler =
+  ({
+    git,
+    remote,
+    main,
+  }: {
+    readonly git: Git;
+    readonly remote: string;
+    readonly main: string;
+  }) =>
+  async (request: Request): Promise<Response> => {
+    const path = new URL(request.url).pathname.split('/').slice(3).join('/');
+    if (path !== runPath)
+      return json(404, { ok: false, error: 'no such git route' });
+    if (request.method !== 'POST')
+      return json(405, { ok: false, error: 'running git takes POST' });
+    const parsed = RequestSchema.safeParse(
+      await request.json().catch(() => undefined)
+    );
+    if (!parsed.success)
+      return json(400, {
+        ok: false,
+        error: `not a git command: ${parsed.error.message}`,
+      });
+    const refused = refusal(parsed.data.args, { remote, main });
+    if (refused !== undefined) return json(400, { ok: false, error: refused });
+    const ran = await git(parsed.data.args);
+    return json(200, { ok: true, ...ran });
+  };
+
+/**
+ * The script's side: git that runs locally, except what reaches the remote,
+ * which the agent's process runs (`remoteHandler`). That always runs in the
+ * live checkout with the agent's environment, so it takes neither a `cwd`
+ * nor an `env`.
+ */
+export const scriptGit = ({
+  local,
+  relay,
+  keyHeader,
+  send,
+}: {
+  /** Git in this process: everything that stays in the checkout. */
+  readonly local: Git;
+  readonly relay: () => Promise<{
+    readonly url: string;
+    readonly token: string;
+  }>;
+  /** The header the relay's capability travels in. */
+  readonly keyHeader: string;
+  readonly send: (request: Request) => Promise<Response>;
+}): Git => {
+  const forward = async (args: readonly string[]): Promise<Ran> => {
+    const { url, token } = await relay();
+    const response = await send(
+      new Request(`${url}/local/${routeName}/${runPath}`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', [keyHeader]: token },
+        body: JSON.stringify({ args }),
+      })
+    );
+    const answer = AnswerSchema.safeParse(
+      await response.json().catch(() => undefined)
+    );
+    if (!answer.success)
+      throw new Error(
+        `your agent's process didn't answer for git ${args[0]} (HTTP ${response.status})`
+      );
+    if (!answer.data.ok)
+      throw new Error(`git ${args[0]}: ${answer.data.error}`);
+    const { code, stdout, stderr } = answer.data;
+    return { code, stdout, stderr };
+  };
+  return async (args, options = {}) => {
+    if (!reachesRemote(args)) return local(args, options);
+    if (options.cwd !== undefined || options.env !== undefined)
+      throw new Error(
+        `git ${args[0]} runs in your agent's process, in the live checkout with its environment`
+      );
+    return forward(args);
+  };
+};
