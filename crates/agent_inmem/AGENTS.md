@@ -30,17 +30,34 @@ milliseconds instead of waiting on container provisioning.
   MCP calls and a failed turn guard it.
 - `src/domain/tool_stream.rs`: throttled, bounded argument previews for pending
   calls; replay ignores previews and retains only calls that began execution.
+  A dropped call (`StreamPart::ToolCallDropped`) closes `failed` at once with
+  `DROPPED_TOOL_CALL`; calls still open when the turn ends close `failed` then.
 - `src/domain/session.rs` / `src/domain/replay.rs`: in-process session state
   and log replay on reconnect.
-- `src/domain/admission.rs` + `src/outbound/approval_gate.rs`: usage/plan
-  admission and tool-approval gating for in-memory sessions. Turns admit and
+- `src/domain/admission.rs` + `src/outbound/approval_gate.rs`: turn funding
+  and tool-approval gating for in-memory sessions. Every turn is funded by
+  `agent_api_keys::domain::SessionFunding::fund_turn` (`fund_turn` here): the
+  agent's own key, or Macro usage admitted against the owner's allowance; a
+  `TurnRequest` carries the `TurnFunding` it returns, and its summaries
+  (`agent/compaction.rs`) run on the same funding, on the session's model
+  when that is the agent's key. Turns admit and
   meter as the session's feature (`AgentState::feature`, from
   `SessionFacts::billing` via `session_feature`): `AgentSession`, or
   `NonBillableAgentSession` when the opener set `SessionBilling::NonBillable`.
   Every usage row a turn records carries the session id
   (`ai_usage.agent_session_id`); its tools record through
   `ai_usage::for_agent_session`.
-- `src/domain/model_access.rs` (`SessionModels`) and `AgentState::turn_agent_key`:
+- `src/rig_engine.rs` `GatedToolSet`: every MCP tool of a server other than
+  `macro_internal` (connected apps, custom servers, previews) is first put to
+  `NativeToolGate::refuse_remote_mcp`; the harness's gate refuses it in every
+  scoped session (suggestion generations and runs that send nothing), since
+  the egress proxy that carries it knows no scope. The internal server is
+  told by the server a tool was registered under
+  (`RemoteMcpToolSet::server_of`), never by the name's server segment, which
+  a custom server's name can mangle to (`macro_internal_`), and
+  `dialable_servers` dials each name once, as its first (the harness's own)
+  entry.
+- `src/domain/model_access.rs` (`SessionModels`) and `AgentState::turn_funding`:
   an agent with its own usable API key (`agent_api_keys`) runs every turn on
   it without admission, and its session offers only that provider's models.
 
@@ -67,6 +84,10 @@ milliseconds instead of waiting on container provisioning.
 
 Native user tools bypass the ordinary gate only when the final-draft review
 finisher is installed; otherwise dispatch must resolve their actor normally.
+Native tools that use nobody's access (`WebSearch`, `WebFetch`,
+`SelfKnowledge`) take no `acting_as` and wait for nobody, but still ask the
+gate: the harness's scoped gate refuses them in suggestion generations and
+runs that send nothing.
 
 Session tool schemas require `acting_as: requester | owner` for tools using
 account access, including deferred tools. The gate resolves the selected account
@@ -109,14 +130,22 @@ MCP catalog lacks any `mcp__macro_internal__` code tool fails
 - Owners with `auto-skills` (`domain::entity_routing`) route SDK entities on
   code-mode turns: the prompt is `routed_prompt` (no area guidance) and the
   entities `select_documentation` picks bring their `@agent` guide with their
-  index into the turn part. Everyone else keeps `prompt`, which inlines every
+  index onto the turn's request. Everyone else keeps `prompt`, which inlines every
   guide. Like skill routing, it ranks on the latest user message and the one
   before it, so a follow-up keeps the previous turn's entities.
 - `auto` is a picker entry, not a routable id: `RigTurnEngine` asks its
   `AutoModelSelector` (Jev through cognition's named decisions, 1 s budget) per turn and runs
-  Opus 5.5 (hard), GPT-6.1 Sol (mid) or Gemini 3.8 Flash (simple, and
+  Opus 5.5 (hard), GPT-6.2 Sol (mid) or Gemini 4 Hydrogen (simple, and
   whenever Jev is unavailable). Capability lookups go through
   `models::resolve`.
+- Gemini 4 Neon and Carbon appear in the paid catalog only when the
+  runtime has a dedicated client.
+- Every Gemini turn, Auto's included, replays the session's private
+  signature state (`domain/gemini_replay.rs`, stored by
+  `outbound/gemini_replay.rs` for 7 days and at most
+  `MAX_GEMINI_SESSION_REPLAY_BYTES` per session). Turns without valid state
+  (older, expired, compacted, another model's, or opened by the opener's line)
+  replay unsigned; nothing refuses a turn for replay.
 - Owners with the `auto-skills` flag route each turn's request to their skills
   (`skills::domain::selection`, Jev, 1 s). Loaded skills are appended to the
   user message that loaded them in the model's copy only, and remembered per
@@ -130,9 +159,16 @@ MCP catalog lacks any `mcp__macro_internal__` code tool fails
   build turn messages with `to_rig_messages_limited`, not `to_rig_messages`.
 - `rig_engine::system_prompt` orders text from most to least stable for the
   prompt cache: the static Macro prompt (the cached shared block, the same for
-  every agent), then the session's part, then the turn's (`with_turn`). Put
-  anything that changes per turn in the turn part, never in the shared block;
-  measure with `measure_prompt_cache_turns`.
+  every agent), then the session's part. Nothing per turn goes in the system
+  prompt: it sits before the history, so changing it misses the cache for the
+  whole conversation. A turn's SDK documentation rides on the request that
+  received it (`domain::turn_docs`, remembered per session in memory like
+  skills) so the history before it stays cached. Never edit or drop an earlier
+  request's documentation: that changes the prompt ahead of the rest of the
+  history and the whole conversation is written to the cache again. A request
+  carries only the catalog and entity sections no earlier request holds; a
+  summary is what forgets them. Measure with `measure_prompt_cache_turns`
+  (Anthropic) and `measure_openai_prompt_cache_turns` (gpt-6.2-sol).
 - Replay tool calls using `_meta.macro.toolName`; ACP titles may be human-readable
   MCP labels, so only use the title for older frames without tool-name metadata.
   An MCP tool's `mcp__<server>__<tool>` name rebuilds as the `McpToolCall` the

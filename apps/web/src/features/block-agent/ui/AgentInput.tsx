@@ -25,6 +25,7 @@ import { Input } from '@channel/Input/Input';
 import type { InputAttachmentData, InputCommands } from '@channel/Input/types';
 import { useMacroMentionLinkResolver } from '@components/app/split-layout/split-router/mention-links';
 import { preloadAgentFold } from '@core/agent-fold/client';
+import { createComposerItemDrop } from '@core/component/AI/primitives/create-composer-item-drop';
 import { buildConfig } from '@core/component/LexicalMarkdown/builder/MarkdownConfigBuilder';
 import { ComposerEditor } from '@core/component/LexicalMarkdown/component/ComposerEditor';
 import {
@@ -92,6 +93,13 @@ export interface AgentInputProps {
   onSend: (markdown: string, attachments: InputAttachmentData[]) => void;
   onStop?: () => void;
   /**
+   * A plain Enter with nothing to send: no text, no attachments, no
+   * modifier, no IME composition. The composer installs it only while a
+   * queued message is there to steer; absent, Enter on an empty draft does
+   * nothing.
+   */
+  onEnterEmpty?: () => void;
+  /**
    * Files attached so far, uploaded or still uploading. Owned by the parent
    * (an `InputAttachmentTracker`), which is what lets the composer clear
    * them after a send.
@@ -100,7 +108,7 @@ export interface AgentInputProps {
   /** Files the user dropped, pasted, or picked. Absent means no attaching. */
   onAttachFiles?: (files: File[]) => void;
   onRemoveAttachment?: (attachment: InputAttachmentData) => void;
-  /** Model control: a pill above the box on desktop, footer-left on touch. */
+  /** Model control in the bottom row, immediately before Send or Stop. */
   modelControl?: JSX.Element;
   /**
    * Ref-style: receives the quote-insert function once the editor mounts
@@ -119,6 +127,20 @@ export interface AgentInputProps {
    *  `undefined` again on unmount. */
   registerFocus?: (focus: (() => void) | undefined) => void;
 }
+
+/**
+ * A fresh Enter with no modifier: not the Enter that confirms an IME
+ * composition, and not a held key's auto-repeat (which would steer one
+ * queued row after another).
+ */
+const isPlainEnter = (event: KeyboardEvent) =>
+  !event.repeat &&
+  !event.altKey &&
+  !event.ctrlKey &&
+  !event.metaKey &&
+  !event.shiftKey &&
+  !event.isComposing &&
+  event.keyCode !== 229;
 
 export function AgentInput(props: AgentInputProps) {
   const imageUnsupportedReason = () =>
@@ -177,6 +199,9 @@ export function AgentInput(props: AgentInputProps) {
     !props.readOnly &&
     !dictation.active();
 
+  const isEmpty = () =>
+    markdown().trim().length === 0 && attachments().length === 0;
+
   // The channel composer's chips, drop zone, and overlay read their state
   // from `Input.Root`'s context; this is that context, over this composer's
   // props. Only attaching and removing do anything - there is no channel
@@ -225,11 +250,18 @@ export function AgentInput(props: AgentInputProps) {
         );
       },
     })
-    .onEnter(() => {
+    .onEnter((event) => {
       // On a virtual keyboard Enter is a newline, as in channels; the send
       // button is the only way to submit.
       if (isTouchDevice()) return false;
       if (canSend()) send();
+      else if (
+        isEmpty() &&
+        isPlainEnter(event) &&
+        !props.readOnly &&
+        !dictation.active()
+      )
+        props.onEnterEmpty?.();
       return true;
     })
     .onFocusLeave({
@@ -243,6 +275,10 @@ export function AgentInput(props: AgentInputProps) {
     })
     .onChange(setMarkdown);
 
+  const itemDrop = createComposerItemDrop({
+    editor: () => editor.lexical,
+    enabled: () => !props.disabled && !props.readOnly && !dictation.active(),
+  });
   // A parent can restore or clear the draft after the editor has mounted.
   createEffect(() => {
     const next = markdown();
@@ -316,13 +352,11 @@ export function AgentInput(props: AgentInputProps) {
         class="flex flex-col gap-1.5"
         classList={{ 'opacity-50': props.readOnly }}
       >
-        {/* Desktop: the model pill sits above the box, as it always has. */}
-        <Show when={!isTouchDevice() && props.modelControl}>
-          <div class="flex items-center px-0.5">{props.modelControl}</div>
-        </Show>
         {/* h-auto beats Surface's size-full so the in-flow controls are not
             clipped over the editor (that was Auto sitting on the placeholder). */}
         <ComposerSurface
+          ref={itemDrop.ref}
+          classList={{ 'outline-2 outline-accent': itemDrop.isDraggedOver() }}
           class="relative h-auto transition-[height] duration-150 ease-out motion-reduce:transition-none"
           style={{
             height: height() === undefined ? undefined : `${height()}px`,
@@ -350,20 +384,19 @@ export function AgentInput(props: AgentInputProps) {
                   exactly as the channel composer lays them out. */}
               <Input.Attachments kind="media" class="pb-0" />
               <Input.Attachments kind="document" class="pb-0" />
-              {/* Desktop: one row, send right of the text. Touch: the text gets
-                  the whole width and the controls drop to a footer row (model
-                  left, send right) — the chat-tall / channel footer shape. */}
+              {/* The editor takes the full width on desktop and touch; controls
+                  sit below it, with add on the left and model beside send. */}
               <div
                 ref={setLayout}
                 data-composer-compact={isCompact()}
-                class="group/composer flex items-end data-[composer-compact=false]:flex-col data-[composer-compact=false]:items-stretch gap-[3.75px] p-[7.5px] min-h-[48.75px] touch:min-h-0 touch:flex-col touch:items-stretch touch:gap-0 touch:p-0"
+                class="flex flex-col items-stretch gap-[3.75px] p-[7.5px] min-h-[48.75px] touch:min-h-0 touch:gap-0 touch:p-0"
                 onPointerDown={focusEditor}
                 onMouseDown={focusEditor}
               >
                 <div
                   id={AGENT_INPUT_TEXT_AREA_ID}
                   data-composer-scroll
-                  class="min-w-0 flex-1 group-data-[composer-compact=false]/composer:flex-none text-base text-ink not-touch:px-[9.375px] not-touch:py-[4.6875px] not-touch:leading-[24.375px] not-touch:min-h-[24.375px] not-touch:text-composer-ink touch:px-3 touch:py-2"
+                  class="min-w-0 flex-1 text-base text-ink not-touch:px-[9.375px] not-touch:py-[4.6875px] not-touch:leading-[24.375px] not-touch:min-h-[24.375px] not-touch:text-composer-ink touch:px-3 touch:py-2"
                   classList={{
                     // While empty only the placeholder renders; keep it to one clipped
                     // line so it doesn't wrap into the single-line height.
@@ -376,6 +409,7 @@ export function AgentInput(props: AgentInputProps) {
                 >
                   <ComposerEditor
                     config={editor}
+                    onConnect={itemDrop.onConnect}
                     initialValue={markdown()}
                     disabled={props.readOnly}
                     placeholder={
@@ -393,9 +427,6 @@ export function AgentInput(props: AgentInputProps) {
 
                 {/* In-flow — never absolute over the text. */}
                 <div class="flex shrink-0 items-center gap-[3.75px] touch:h-8 touch:gap-2 touch:p-2 touch:mb-2">
-                  <Show when={isTouchDevice() && props.modelControl}>
-                    <div class="min-w-0">{props.modelControl}</div>
-                  </Show>
                   <Show when={props.onAttachFiles}>
                     {/* The picker accepts whatever the drop zone does: an
                         agent's reason to attach a file is usually a source
@@ -428,6 +459,9 @@ export function AgentInput(props: AgentInputProps) {
                     />
                   </Show>
                   <div class="ml-auto flex shrink-0 items-center gap-[3.75px]">
+                    <Show when={props.modelControl}>
+                      <div class="min-w-0">{props.modelControl}</div>
+                    </Show>
                     <DictationButton
                       dictation={dictation}
                       disabled={props.disabled || props.readOnly}

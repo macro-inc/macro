@@ -1,17 +1,72 @@
+import { SERVICE_SEARCH_DEBOUNCE_MS } from '@app/features/soup/search/service-debounce';
 import {
   type Bucket,
   type QuickAccessItem,
   useQuickAccess,
 } from '@core/context/quickAccess';
-import { exclude } from '@core/context/quickAccess/types';
+import { filterQuickAccessItems } from '@core/context/quickAccess/entity-search';
+import { type EntityItem, exclude } from '@core/context/quickAccess/types';
 import { useUserId } from '@core/context/user';
+import { debouncedDependent } from '@core/util/debounce';
 import { isTransientRequestError } from '@core/util/request-error';
+import { Telemetry } from '@macro-inc/observability';
 import { useTeamMembers } from '@queries/team/members';
-import { type Accessor, createMemo } from 'solid-js';
+import {
+  type Accessor,
+  createEffect,
+  createMemo,
+  createSignal,
+  on,
+  onCleanup,
+  untrack,
+} from 'solid-js';
 import { contactCommandItems, mergeCommandPeople } from '../contact-items';
-import { rankCommandSearchItems } from '../rank-command-search-items';
+import {
+  listOutsidePeopleLast,
+  rankCommandSearchItems,
+} from '../rank-command-search-items';
 import type { CategoryFilter } from '../types';
 import type { CommandContactSource, CommandMenuItem } from '../useCommandItems';
+
+/**
+ * How long a typed search waits for the local cache before the search service
+ * is asked too. A cache that is starting, busy, or changing owner can hold a
+ * search for many seconds; the `@` menu's people wait as long before they
+ * read the server.
+ */
+export const CACHE_SEARCH_BUDGET_MS = 2_000;
+
+/** The search service's names for a typed search, as Cmd+K rows. */
+export type CommandServiceSearchSource = {
+  items: Accessor<EntityItem[]>;
+  /** Asked for the text: active, the service on, and text it searches. */
+  isAsking: Accessor<boolean>;
+  isLoading: Accessor<boolean>;
+  error: Accessor<unknown>;
+};
+
+/** Searches the search service for a category's names: `text`, narrowed to
+ * the `type:` names given (none for every kind). */
+export type CommandServiceSearch = (
+  search: Accessor<string>,
+  active: Accessor<boolean>,
+  types: Accessor<readonly string[] | undefined>
+) => CommandServiceSearchSource;
+
+/**
+ * The `type:` names a category's service search is narrowed to, so its page
+ * limit counts only the kinds the category lists. All asks for every kind; a
+ * category the service doesn't list (people, projects) isn't asked.
+ */
+const SERVICE_TYPES_BY_CATEGORY: Partial<
+  Record<EntitySearchCategory, readonly string[]>
+> = {
+  channels: ['channel'],
+  dms: ['channel'],
+  documents: ['doc', 'folder'],
+  tasks: ['task'],
+  chats: ['agent'],
+};
 
 export type EntitySearchCategory =
   | Exclude<CategoryFilter, 'commands'>
@@ -25,7 +80,8 @@ const QUICK_ACCESS_BUCKETS_BY_CATEGORY: Partial<
   dms: ['dm'],
   documents: ['note', 'document', 'snippet', 'project', 'database', 'form'],
   tasks: ['task'],
-  chats: ['chat'],
+  // Agent sessions are the Agents tab's rows; legacy AI chats stay listed.
+  chats: ['agent_session', 'chat'],
   projects: ['initiative'],
   people: ['person'],
 };
@@ -59,13 +115,15 @@ export function useEntitySearch(
       search: Accessor<string>,
       active: Accessor<boolean>
     ) => CommandContactSource;
+    /** Names from the search service, asked while the cache isn't answering. */
+    serviceSearch?: CommandServiceSearch;
   }
 ) {
   const quickAccess = useQuickAccess();
   const searchActive = options.enabled;
   const scopedSearchTerm = () => (searchActive() ? query() : '');
   const hasQuery = createMemo(() => scopedSearchTerm().trim().length > 0);
-  const activeList = createMemo(() => {
+  const listBuckets = createMemo((): Bucket[] | undefined => {
     if (!searchActive()) return;
     const category = categoryFilter();
     let buckets =
@@ -82,16 +140,101 @@ export function useEntitySearch(
     if (category === 'all' && hasQuery()) {
       buckets = [...buckets, 'initiative', 'routine'];
     }
+    return options.excludeEmails
+      ? buckets.filter((bucket) => bucket !== 'email')
+      : buckets;
+  });
+  const activeList = createMemo(() => {
+    const buckets = listBuckets();
+    if (!buckets) return;
     return quickAccess.useList({
-      buckets: options.excludeEmails
-        ? buckets.filter((bucket) => bucket !== 'email')
-        : buckets,
+      buckets,
       searchTerm: scopedSearchTerm,
       enabled: searchActive,
       peopleMode: 'command',
       excludeSelf: true,
     });
   });
+  // The cache answers typed searches alone while it can. Once it has failed
+  // one, or not answered it within a short budget (starting, busy, or changing
+  // owner), the search service is asked too, as the people rows read the
+  // server when the cache misses theirs. That holds until the query is
+  // cleared; a late cache answer still joins the rows.
+  const [cacheLate, setCacheLate] = createSignal(false);
+  createEffect(() => {
+    const list = activeList();
+    if (!options.serviceSearch || !list || !hasQuery()) {
+      setCacheLate(false);
+      return;
+    }
+    if (list.error()) {
+      setCacheLate(true);
+      return;
+    }
+    if (untrack(cacheLate) || !list.isSearching?.()) return;
+    const timer = setTimeout(() => setCacheLate(true), CACHE_SEARCH_BUDGET_MS);
+    onCleanup(() => clearTimeout(timer));
+  });
+  const serviceTypes = () => {
+    const picked = categoryFilter();
+    return picked === 'all' || picked === 'commands'
+      ? undefined
+      : SERVICE_TYPES_BY_CATEGORY[picked];
+  };
+  const serviceCovers = () =>
+    categoryFilter() === 'all' || serviceTypes() !== undefined;
+  const serviceActive = () => cacheLate() && hasQuery() && serviceCovers();
+  // The service is asked once typing pauses, as Search asks it, not on every
+  // keystroke; until then its rows are the ones that still match the text.
+  const serviceText = debouncedDependent(
+    () => scopedSearchTerm().trim(),
+    SERVICE_SEARCH_DEBOUNCE_MS
+  );
+  const service = options.serviceSearch?.(
+    serviceText,
+    serviceActive,
+    serviceTypes
+  );
+  const serviceItems = createMemo((): QuickAccessItem[] => {
+    const buckets = new Set(listBuckets() ?? []);
+    const rows = (service?.items() ?? []).filter((item) =>
+      buckets.has(item.bucket)
+    );
+    const text = scopedSearchTerm().trim();
+    return text === serviceText() ? rows : filterQuickAccessItems(rows, text);
+  });
+  const serviceLoading = () => serviceActive() && !!service?.isLoading();
+  // One span per query the search service is asked for: why the cache was
+  // passed over, and how the service answered.
+  createEffect(
+    on([() => !!service?.isAsking(), serviceText], ([asking, term]) => {
+      if (!asking || !service || !term) return;
+      const span = Telemetry.span('command.search_service_fallback');
+      span.setAttr('search.query_length', term.length);
+      span.setAttr(
+        'search.fallback_reason',
+        untrack(() => activeList()?.error()) ? 'cache_error' : 'cache_late'
+      );
+      let ended = false;
+      const end = (outcome: 'answered' | 'error' | 'superseded') => {
+        if (ended) return;
+        ended = true;
+        span.setAttr('search.outcome', outcome);
+        span.end();
+      };
+      createEffect(() => {
+        if (service.isLoading()) return;
+        if (service.error()) {
+          span.error('Cmd+K search service fallback failed');
+          end('error');
+          return;
+        }
+        span.setAttr('search.result_count', untrack(serviceItems).length);
+        end('answered');
+      });
+      onCleanup(() => end('superseded'));
+    })
+  );
   const contactsActive = () =>
     searchActive() && CONTACT_CATEGORIES.has(categoryFilter()) && hasQuery();
   const contacts = options?.contactDiscovery?.(
@@ -123,7 +266,14 @@ export function useEntitySearch(
     undefined,
     { equals: sameIdSet }
   );
-  const cachedItems = (): QuickAccessItem[] => activeList()?.items() ?? [];
+  // The cache's rows, then the search service's that it hasn't listed.
+  const cachedItems = (): QuickAccessItem[] => {
+    const cached = activeList()?.items() ?? [];
+    const fromService = serviceItems();
+    if (fromService.length === 0) return cached;
+    const listed = new Set(cached.map((item) => item.id));
+    return [...cached, ...fromService.filter((item) => !listed.has(item.id))];
+  };
   const withDiscovery = <T extends CommandMenuItem>(
     baseItems: T[]
   ): (T | QuickAccessItem)[] => {
@@ -153,7 +303,11 @@ export function useEntitySearch(
     items: T[],
     queryText: string
   ): T[] => {
-    if (!queryText.trim()) return items.filter(showInRecencyList);
+    if (!queryText.trim())
+      return listOutsidePeopleLast(items.filter(showInRecencyList), {
+        teammateIds: teammateIds(),
+        viewerId: people.viewerId(),
+      });
     return rankCommandSearchItems(items, queryText, {
       preserveAdditionalEntityMatches:
         quickAccess.usesRecordSelection() || quickAccess.usesSearchProjection(),
@@ -170,6 +324,7 @@ export function useEntitySearch(
     rankItems,
     isSettling: () =>
       !!activeList()?.isLoading() ||
+      serviceLoading() ||
       (contactsActive() && (contacts?.isLoading() ?? false)),
     hasError: () =>
       !!activeList()?.error() || (contactsActive() && !!contacts?.error()),
@@ -178,11 +333,16 @@ export function useEntitySearch(
       return !!contactError && !isTransientRequestError(contactError);
     },
     isLoadingEntities: () =>
-      (!!activeList()?.isLoading() && activeList()?.items().length === 0) ||
+      (!!activeList()?.isLoading() && cachedItems().length === 0) ||
+      (serviceLoading() && cachedItems().length === 0) ||
       (contactsActive() && (contacts?.isLoading() ?? false)),
     // Rows from other sources can be listed before the cache has answered a
-    // typed query, so its documents are still to come.
-    isSearchingEntities: () => hasQuery() && !!activeList()?.isSearching?.(),
+    // typed query, so its documents are still to come; once the search
+    // service has answered for a cache that is late, they are listed.
+    isSearchingEntities: () =>
+      hasQuery() &&
+      !!activeList()?.isSearching?.() &&
+      !(service?.isAsking() && !service.isLoading()),
     pagination: {
       windowKey: () => {
         if (

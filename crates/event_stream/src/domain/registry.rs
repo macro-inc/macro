@@ -27,6 +27,19 @@ pub struct Delivery {
     pub cursor: Cursor,
     /// The event.
     pub event: Arc<NormalizedEvent>,
+    /// The trace context the event was fanned out (or replayed) under. A
+    /// delivery to an agent teammate opens its span under it; nobody else
+    /// sees it.
+    pub trace: Option<opentelemetry::Context>,
+}
+
+/// What a stream's buffer holds, in log order.
+#[derive(Debug, Clone)]
+pub enum Fed {
+    /// An event for the stream.
+    Event(Delivery),
+    /// The log is alive: every entry before it was already offered.
+    Heartbeat,
 }
 
 /// What a stream registers.
@@ -40,11 +53,15 @@ pub struct Registration {
     /// Whether the holder has the `public-event-stream` flag: wildcards and
     /// preview events.
     pub preview: bool,
+    /// Whether a full buffer closes the stream as lagged, so its client
+    /// resumes and replays what it missed: flagged streams and streams
+    /// opened with `resume=true`. Any other stream skips and carries on.
+    pub close_when_behind: bool,
 }
 
 struct Entry {
     registration: Registration,
-    sender: mpsc::Sender<Delivery>,
+    sender: mpsc::Sender<Fed>,
     close: Option<oneshot::Sender<CloseReason>>,
 }
 
@@ -52,8 +69,8 @@ struct Entry {
 pub struct Subscription {
     /// The stream's id.
     pub id: StreamId,
-    /// Deliveries for the stream.
-    pub deliveries: mpsc::Receiver<Delivery>,
+    /// Deliveries and heartbeats for the stream.
+    pub deliveries: mpsc::Receiver<Fed>,
     /// Fires once when the server closes the stream.
     pub closed: oneshot::Receiver<CloseReason>,
 }
@@ -230,31 +247,41 @@ impl Registry {
             .collect()
     }
 
-    /// Hand an event to a stream. A full buffer closes the stream as lagged;
-    /// a stream whose task ended is removed.
+    /// Hand an event to a stream. A full buffer closes a stream that can
+    /// resume as lagged; a stream whose task ended is removed.
     pub fn deliver(&self, id: StreamId, delivery: Delivery) -> bool {
         let mut index = self.lock();
         let Some(entry) = index.streams.get_mut(&id) else {
             return false;
         };
-        match entry.sender.try_send(delivery) {
+        match entry.sender.try_send(Fed::Event(delivery)) {
             Ok(()) => true,
-            // A flagged stream closes as lagged and resumes from its cursor.
-            // An unflagged one has no cursor: it skips the event and carries
-            // on, as streams did before.
-            Err(mpsc::error::TrySendError::Full(_)) if entry.registration.preview => {
+            // A flagged or resuming stream closes as lagged and its client
+            // resumes from its cursor. Any other has nothing to resume from:
+            // it skips the event and carries on, as streams did before.
+            Err(mpsc::error::TrySendError::Full(_)) if entry.registration.close_when_behind => {
                 close_entry(entry, CloseReason::Lagged);
                 false
             }
             Err(mpsc::error::TrySendError::Full(_)) => {
                 tracing::warn!(
                     stream.id = id,
-                    "an unflagged event stream is behind; skipping an event"
+                    "a live-only event stream is behind; skipping an event"
                 );
                 false
             }
             Err(mpsc::error::TrySendError::Closed(_)) => false,
         }
+    }
+
+    /// Hand every stream a heartbeat, after what it already holds. A stream
+    /// whose buffer is full misses it: it is behind, not idle.
+    pub fn heartbeat(&self) -> usize {
+        self.lock()
+            .streams
+            .values()
+            .filter(|entry| entry.sender.try_send(Fed::Heartbeat).is_ok())
+            .count()
     }
 
     /// Close one stream.

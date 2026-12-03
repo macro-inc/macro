@@ -1,8 +1,5 @@
 import { useFeatureFlag } from '@app/lib/analytics/posthog';
-import {
-  disableCrmContactSearch,
-  enableCrm,
-} from '@core/constant/featureFlags';
+import { disableCrmContactSearch } from '@core/constant/featureFlags';
 import { useDmActivityByUserId } from '@core/context/channels';
 import type { EntityItem } from '@core/context/quickAccess';
 import { useQuickAccess } from '@core/context/quickAccess/context';
@@ -13,16 +10,25 @@ import { isCrmContactEntity } from '@entity/types/entity';
 import { createContactAliasWindow } from '@queries/contacts/alias-window';
 import { queryReadyGate } from '@queries/gate';
 import { storageServiceClient } from '@service-storage/client';
+import {
+  crmAccessAllowed,
+  crmAccessAuthority,
+} from '@service-storage/crm-access-authority';
 import { useQueryClient } from '@tanstack/solid-query';
+import { errAsync, type ResultAsync } from 'neverthrow';
 import { type Accessor, createMemo } from 'solid-js';
+import type { CrmRecordTarget } from './core/record';
+import {
+  type CrmContactMention,
+  type CrmMentionLookupError,
+  findCrmMentionRecordByAddress,
+} from './mention-record';
 import { createContactDiscovery } from './primitives/contact-discovery';
 import { useSetCompanyHiddenMutation as createHiddenMutation } from './queries/companies';
-import {
-  useQuickAccessCrmContactsQuery as createContactSuggestions,
-  useCrmContactsQuery,
-} from './queries/contact-suggestions';
+import { useCrmContactsQuery } from './queries/contact-suggestions';
 import { useCrmContactByEmailQuery as createContactByEmailQuery } from './queries/contacts';
 import { toCrmContactEntity } from './queries/graphql';
+import { crmMentionLookup } from './queries/mention-lookup';
 
 /** CRM record capabilities used by app-wide entity actions and user cards. */
 export function useSetCompanyHiddenMutation() {
@@ -40,17 +46,22 @@ export function useCrmContactByEmailQuery(
     { storage: storageServiceClient, client: useQueryClient() },
     teamId,
     email,
-    enabled
+    () => enabled() && crmAccessAllowed()
   );
 }
 
-/** Quick Access feed of visible contacts across the viewer's CRM-enabled teams. */
-export function useQuickAccessCrmContactsQuery() {
-  const flag = useFeatureFlag(enableCrm);
-  return createContactSuggestions(
-    { storage: storageServiceClient, client: useQueryClient() },
-    () => flag().enabled
-  );
+/**
+ * A contact chip without a CRM id, resolved against the team's CRM; a member
+ * without CRM access is refused before asking.
+ */
+export function findContactMentionRecord(
+  mention: CrmContactMention
+): ResultAsync<CrmRecordTarget | undefined, CrmMentionLookupError> {
+  if (!crmAccessAllowed()) return errAsync({ kind: 'crm-access-denied' });
+  return findCrmMentionRecordByAddress(
+    mention,
+    crmMentionLookup({ storage: storageServiceClient })
+  ).mapErr(() => ({ kind: 'lookup-failed' }));
 }
 
 export { materializeCachedGraphqlCrmContacts } from './queries/graphql';
@@ -63,11 +74,11 @@ export function useCrmContactMentionSource(
 ) {
   const query = useCrmContactsQuery(
     { client: useQueryClient() },
-    enabled,
+    () => enabled() && crmAccessAllowed(),
     search
   );
   const entities = createMemo<EntityItem[]>(() =>
-    queryReadyGate(query)
+    crmAccessAllowed() && queryReadyGate(query)
       ? query.data.pages.flatMap((page) =>
           page.contacts.map((record) =>
             toCrmContactItem(toCrmContactEntity(record))
@@ -82,7 +93,8 @@ export function useCrmContactMentionSource(
     search,
     enabled,
     resolveUsers,
-    hasMore: () => !!query.hasNextPage,
+    // A failed page ends paging, so a menu reading on scroll cannot repeat it.
+    hasMore: () => !!query.hasNextPage && !query.isFetchNextPageError,
     loadMore: async () => {
       await query.fetchNextPage();
     },
@@ -102,10 +114,64 @@ export function useCrmContactMentionSource(
     isLoading: () => query.isLoading || aliases.loading(),
     isLoadingMore: () => query.isFetchingNextPage || aliases.isLoadingMore(),
     loadMore: aliases.loadMore,
+    error: () => query.error ?? undefined,
+    // A failed later page is the next one to read; a failed first page is
+    // read from the start.
+    retry: async () => {
+      if (query.isFetchNextPageError) await query.fetchNextPage();
+      else await query.refetch();
+    },
   };
 }
 
 const CONTACT_SEARCH_DEBOUNCE_MS = 250;
+
+/**
+ * Every CRM contact the server matches for a typed query, page by page, with
+ * no address deduplication: a merge has to reach each record, even two that
+ * hold one address.
+ */
+export function useCrmContactSearch(search: Accessor<string>) {
+  const contactSearchDisabled = useFeatureFlag(disableCrmContactSearch);
+  const query = debouncedDependent(
+    () => search().trim(),
+    CONTACT_SEARCH_DEBOUNCE_MS
+  );
+  // Records, not an entry point: fetch and list them only while access is
+  // proven, so cached pages don't outlive a lapse in it.
+  const allowed = () => crmAccessAuthority.allowed();
+  const server = useCrmContactsQuery(
+    { client: useQueryClient() },
+    () => allowed() && !contactSearchDisabled().enabled && query().length > 0,
+    query
+  );
+  // Until typing settles, the pages answer an earlier search: list none of
+  // them, and count the wait as loading.
+  const settling = () => search().trim() !== query();
+  return {
+    contacts: () =>
+      allowed() && !settling() && queryReadyGate(server)
+        ? server.data.pages.flatMap((page) =>
+            page.contacts.map(toCrmContactEntity)
+          )
+        : [],
+    isLoading: () =>
+      search().trim().length > 0 &&
+      (!allowed() || settling() || (query().length > 0 && server.isLoading)),
+    hasMore: () => !!server.hasNextPage && !server.isFetchNextPageError,
+    isLoadingMore: () => server.isFetchingNextPage,
+    loadMore: async () => {
+      await server.fetchNextPage();
+    },
+    error: () => server.error ?? undefined,
+    // A failed later page is the next one to read; a failed first page is
+    // read from the start.
+    retry: async () => {
+      if (server.isFetchNextPageError) await server.fetchNextPage();
+      else await server.refetch();
+    },
+  };
+}
 
 /** Contacts matching a typed query: cached matches at once, then authorized
  * server pages across the viewer's CRM-enabled teams beyond the cached rows. */
@@ -113,11 +179,10 @@ export function useCrmContactDiscovery(
   search: Accessor<string>,
   active: Accessor<boolean>
 ) {
-  const flag = useFeatureFlag(enableCrm);
   const contactSearchDisabled = useFeatureFlag(disableCrmContactSearch);
   const query = () => search().trim();
   const enabled = () =>
-    flag().enabled &&
+    crmAccessAllowed() &&
     !contactSearchDisabled().enabled &&
     active() &&
     query().length > 0;

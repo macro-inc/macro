@@ -55,11 +55,15 @@ logically-combinable query form.
 - CRM associations serialize company/contact IDs or the unit string `activity`.
   The CRM service resolves activity scope; clients do not enumerate record IDs.
 
-- Several entity types (initiatives, agent sessions) are opt-in: `include:
+- Several entity types (initiatives, agent sessions, databases, forms) are opt-in: `include:
   false` by default, and asking for specific ids/owners (or, for initiatives,
   notification states) also implicitly opts in — don't assume an empty
   `include` flag means "show everything".
 - `#![deny(missing_docs)]`: every new public field needs a doc comment.
+- `EmailFilters` fields that only search applies (`view`, `exclude_views`,
+  `text_matches`, `label_names`, `favorite`, `has_attachment`, `sent_after`,
+  `sent_before`) make expansion into a list filter an
+  `ExpandErr::SearchOnlyEmailFilter`; add a new one to `search_only_filter`.
 - `EmailLiteral::Subject` holds a `SubjectQuery`: trimmed, 1-200 characters;
   deserialization rejects anything else. `Attachment` kinds serialize as
   `pdf`, `image`, `document`.

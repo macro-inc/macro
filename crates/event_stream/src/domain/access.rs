@@ -375,7 +375,9 @@ where
                 if user == user_id {
                     return Ok(true);
                 }
-                self.is_contact(memo, user_id, user).await
+                // The subscriber sees the event when the user is in the
+                // subscriber's directory, which need not hold the other way.
+                self.is_contact(memo, user, user_id).await
             }
             Audience::Workspace { workspace_id } => {
                 let workspace = self.workspace(candidate).await?;

@@ -20,10 +20,10 @@ use crate::inbound::toolset::{ImportToolContext, notion_import_toolset};
 use agent::types::{ChatMessage, ChatMessageContent, Role};
 use agent::{AgentLoop, PredefinedModel};
 use ai_toolset::{RequestContext, ToolResult, ToolSet, ToolSetError};
+use connectors::{ConnectorKey, McpConnectionsService, UserMcpTools};
 use futures::StreamExt;
 use import_notion::domain::ports::NotionConnections;
 use macro_user_id::user_id::MacroUserIdStr;
-use mcp_select::{ConnectorSelect, UserMcpTools};
 use std::collections::HashSet;
 use std::pin::Pin;
 use std::sync::Arc;
@@ -32,7 +32,12 @@ use std::time::Duration;
 use uuid::Uuid;
 
 mod admission;
+mod attio_workspace;
+mod crm_workspace;
+mod hubspot_workspace;
+pub(crate) mod lifecycle;
 mod notion_workspace;
+pub use notion_workspace::failure_kind;
 mod tracker_workspace;
 mod workspace;
 pub use workspace::WorkspaceImporter;
@@ -316,6 +321,10 @@ pub struct ImportServiceImpl<R, S, C, W = NoSlackSource, N = NoNotionConnections
         ImportSource,
         Arc<dyn import_tracker::domain::model::TrackerConnections>,
     >,
+    hubspot: Option<Arc<dyn import_hubspot::domain::HubspotConnections>>,
+    attio: Option<Arc<dyn import_attio::domain::AttioConnections>>,
+    crm_writer: Option<Arc<dyn crate::domain::ports::CrmImportWriter>>,
+    rollout: Arc<dyn crate::domain::ports::ImportRollout>,
     slack_source: Arc<W>,
     mcp_tools: Arc<S>,
     creator: Arc<C>,
@@ -323,6 +332,16 @@ pub struct ImportServiceImpl<R, S, C, W = NoSlackSource, N = NoNotionConnections
     admission: Arc<dyn ai_billing::AiAdmissionService>,
     notifier: Option<ImportNotify>,
     jobs: WorkspaceJobs,
+    mirror_locks: Arc<PersonalMirrorLocks>,
+    reservation_clock: Arc<dyn Fn() -> chrono::DateTime<chrono::Utc> + Send + Sync>,
+}
+
+/// Weak slots keep in-run mirror exclusion per user without retaining inactive locks.
+#[derive(Default)]
+struct PersonalMirrorLocks {
+    users: tokio::sync::Mutex<
+        std::collections::HashMap<String, std::sync::Weak<tokio::sync::Mutex<()>>>,
+    >,
 }
 
 /// Where this process runs Notion workspace imports: its identity on the
@@ -352,6 +371,10 @@ impl<R: Clone, S, C, W: SlackWorkspaceSource, N> Clone for ImportServiceImpl<R, 
             notion: self.notion.clone(),
             workspace_source: self.workspace_source,
             trackers: self.trackers.clone(),
+            hubspot: self.hubspot.clone(),
+            attio: self.attio.clone(),
+            crm_writer: self.crm_writer.clone(),
+            rollout: self.rollout.clone(),
             slack_source: self.slack_source.clone(),
             mcp_tools: self.mcp_tools.clone(),
             creator: self.creator.clone(),
@@ -359,6 +382,8 @@ impl<R: Clone, S, C, W: SlackWorkspaceSource, N> Clone for ImportServiceImpl<R, 
             admission: self.admission.clone(),
             notifier: self.notifier.clone(),
             jobs: self.jobs.clone(),
+            mirror_locks: self.mirror_locks.clone(),
+            reservation_clock: self.reservation_clock.clone(),
         }
     }
 }
@@ -376,6 +401,10 @@ impl<R, S, C> ImportServiceImpl<R, S, C> {
             notion: Arc::new(NoNotionConnections),
             workspace_source: ImportSource::Notion,
             trackers: Default::default(),
+            hubspot: None,
+            attio: None,
+            crm_writer: None,
+            rollout: Arc::new(crate::domain::ports::ImportsOff),
             slack_source: Arc::new(NoSlackSource),
             mcp_tools,
             creator,
@@ -383,6 +412,8 @@ impl<R, S, C> ImportServiceImpl<R, S, C> {
             admission: Arc::new(ai_billing::DisabledAiAdmissionService),
             notifier: None,
             jobs: WorkspaceJobs::new(),
+            mirror_locks: Arc::new(PersonalMirrorLocks::default()),
+            reservation_clock: Arc::new(chrono::Utc::now),
         }
     }
 }
@@ -398,24 +429,80 @@ impl<R, S, C, W: SlackWorkspaceSource, N: Send + Sync + 'static> ImportServiceIm
             notion: self.notion,
             workspace_source: self.workspace_source,
             trackers: self.trackers,
+            hubspot: self.hubspot,
+            attio: self.attio,
+            crm_writer: self.crm_writer,
+            rollout: self.rollout,
             mcp_tools: self.mcp_tools,
             creator: self.creator,
             recorder: self.recorder,
             admission: self.admission,
             notifier: self.notifier,
             jobs: self.jobs,
+            mirror_locks: self.mirror_locks,
+            reservation_clock: self.reservation_clock,
             slack_source: source,
         }
     }
 
-    /// Register the read-only Linear and Jira adapters supplied by the host.
+    /// Register the read-only Linear, Jira and Asana adapters supplied by
+    /// the host.
     pub fn with_tracker_connections(
         mut self,
         linear: Arc<dyn import_tracker::domain::model::TrackerConnections>,
         jira: Arc<dyn import_tracker::domain::model::TrackerConnections>,
+        asana: Arc<dyn import_tracker::domain::model::TrackerConnections>,
     ) -> Self {
         self.trackers.insert(ImportSource::Linear, linear);
         self.trackers.insert(ImportSource::Jira, jira);
+        self.trackers.insert(ImportSource::Asana, asana);
+        self
+    }
+
+    /// Register the read-only ClickUp adapter supplied by the host. Planning
+    /// also waits on ClickUp's rollout flag (see [`Self::with_import_rollout`]).
+    pub fn with_clickup(
+        mut self,
+        clickup: Arc<dyn import_tracker::domain::model::TrackerConnections>,
+    ) -> Self {
+        self.trackers.insert(ImportSource::Clickup, clickup);
+        self
+    }
+
+    /// Read HubSpot portals through `reader`. Hosts without it report
+    /// HubSpot as unavailable.
+    pub fn with_hubspot(
+        mut self,
+        reader: Arc<dyn import_hubspot::domain::HubspotConnections>,
+    ) -> Self {
+        self.hubspot = Some(reader);
+        self
+    }
+
+    /// Read Attio workspaces through `reader`. Hosts without it report
+    /// Attio as unavailable; its rollout is the host's `ImportRollout`.
+    pub fn with_attio(mut self, reader: Arc<dyn import_attio::domain::AttioConnections>) -> Self {
+        self.attio = Some(reader);
+        self
+    }
+
+    /// Decide which users may plan an import still being rolled out
+    /// through `rollout`. Hosts without it leave every flagged import off.
+    pub fn with_import_rollout(
+        mut self,
+        rollout: Arc<dyn crate::domain::ports::ImportRollout>,
+    ) -> Self {
+        self.rollout = rollout;
+        self
+    }
+
+    /// Write every CRM import (HubSpot, Attio) into the team's CRM through
+    /// `writer`. Hosts without it report CRM imports as unavailable.
+    pub fn with_crm_writer(
+        mut self,
+        writer: Arc<dyn crate::domain::ports::CrmImportWriter>,
+    ) -> Self {
+        self.crm_writer = Some(writer);
         self
     }
 
@@ -450,12 +537,18 @@ impl<R, S, C, W: SlackWorkspaceSource, N: Send + Sync + 'static> ImportServiceIm
             notion: connections,
             workspace_source: self.workspace_source,
             trackers: self.trackers,
+            hubspot: self.hubspot,
+            attio: self.attio,
+            crm_writer: self.crm_writer,
+            rollout: self.rollout,
             mcp_tools: self.mcp_tools,
             creator: self.creator,
             recorder: self.recorder,
             admission: self.admission,
             notifier: self.notifier,
             jobs: self.jobs,
+            mirror_locks: self.mirror_locks,
+            reservation_clock: self.reservation_clock,
             slack_source: self.slack_source,
         }
     }
@@ -465,12 +558,27 @@ impl<R, S, C, W: SlackWorkspaceSource, N: Send + Sync + 'static> ImportServiceIm
             notifier(user.clone()).await;
         }
     }
+
+    /// Nudge the users whose waiting rows a finish or a cancel released, so
+    /// a review of theirs that already stopped polling shows the release.
+    async fn notify_released(&self, released: &[String]) {
+        let users: std::collections::HashSet<&str> = released.iter().map(String::as_str).collect();
+        for user in users {
+            match MacroUserIdStr::parse_from_str(user) {
+                Ok(user) => {
+                    self.notify(&macro_user_id::cowlike::CowLike::into_owned(user))
+                        .await;
+                }
+                Err(_) => tracing::warn!("a released row's user could not be read"),
+            }
+        }
+    }
 }
 
 impl<R, S, C, W: SlackWorkspaceSource, N: Send + Sync + 'static> ImportServiceImpl<R, S, C, W, N>
 where
     R: ImportRepo + CanonicalImportRepo + Clone,
-    S: ConnectorSelect,
+    S: McpConnectionsService,
     C: EntityCreator,
 {
     /// Fail discovery runs that outlived their own timeout: their process died
@@ -618,9 +726,7 @@ where
         user: &MacroUserIdStr<'static>,
         source: ImportSource,
     ) -> anyhow::Result<Arc<UserMcpTools>> {
-        let mcp_tools = self
-            .mcp_tools
-            .connector_toolset(user, source.connector_ref())
+        let mcp_tools = source_tools(self.mcp_tools.as_ref(), user, source)
             .await?
             .ok_or_else(|| anyhow::anyhow!("no {} connection", source.as_ref()))?;
         anyhow::ensure!(
@@ -713,8 +819,15 @@ where
                 }
                 .await
             }
-            // Notion rows go through the agent session, never here.
-            ImportSource::Notion | ImportSource::Jira => return,
+            // Notion rows go through the agent session, never here; Jira,
+            // HubSpot, Attio, Asana and ClickUp rows only through their
+            // reviewed workspace writes.
+            ImportSource::Notion
+            | ImportSource::Jira
+            | ImportSource::Asana
+            | ImportSource::Hubspot
+            | ImportSource::Attio
+            | ImportSource::Clickup => return,
         };
 
         let persisted = match created {
@@ -878,7 +991,7 @@ impl<R, S, C, W: SlackWorkspaceSource, N: Send + Sync + 'static> ImportService
     for ImportServiceImpl<R, S, C, W, N>
 where
     R: ImportRepo + CanonicalImportRepo + Clone,
-    S: ConnectorSelect,
+    S: McpConnectionsService,
     C: EntityCreator,
 {
     #[tracing::instrument(skip(self, user), err)]
@@ -940,7 +1053,11 @@ where
     ) -> Result<RunImportOutcome> {
         for id in &import_ids {
             if let Some(row) = self.repo.get(&user, *id).await?
-                && (row.metadata.get("plan").is_some() || row.source == ImportSource::Jira)
+                && (row.metadata.get("plan").is_some()
+                    || matches!(
+                        row.source,
+                        ImportSource::Jira | ImportSource::Asana | ImportSource::Clickup
+                    ))
             {
                 return Err(ImportError::NotReady(
                     "Workspace plans must be approved through their review.",
@@ -975,7 +1092,7 @@ where
 impl<R, S, C, W: SlackWorkspaceSource, N: Send + Sync + 'static> ImportServiceImpl<R, S, C, W, N>
 where
     R: ImportRepo + CanonicalImportRepo + Clone,
-    S: ConnectorSelect,
+    S: McpConnectionsService,
     C: EntityCreator,
 {
     #[tracing::instrument(skip(self, user, metadata), err)]
@@ -1066,7 +1183,7 @@ impl<R, S, C, W: SlackWorkspaceSource, N: Send + Sync + 'static> ImportStager
     for ImportServiceImpl<R, S, C, W, N>
 where
     R: ImportRepo + CanonicalImportRepo + Clone,
-    S: ConnectorSelect,
+    S: McpConnectionsService,
     C: EntityCreator,
 {
     async fn stage(
@@ -1158,7 +1275,7 @@ impl<R, S, C, W: SlackWorkspaceSource, N: Send + Sync + 'static> NotionPageImpor
     for ImportServiceImpl<R, S, C, W, N>
 where
     R: ImportRepo + CanonicalImportRepo + Clone,
-    S: ConnectorSelect,
+    S: McpConnectionsService,
     C: EntityCreator,
 {
     #[tracing::instrument(skip(self, user), fields(page = page_url_or_id), err)]
@@ -1294,10 +1411,10 @@ impl<R, S, C, W: SlackWorkspaceSource, N: Send + Sync + 'static> ImportFinalizer
     for ImportServiceImpl<R, S, C, W, N>
 where
     R: ImportRepo + CanonicalImportRepo + Clone,
-    S: ConnectorSelect,
+    S: McpConnectionsService,
     C: EntityCreator,
 {
-    #[tracing::instrument(skip(self, user, content_markdown), err)]
+    #[tracing::instrument(skip(self, user, name, content_markdown, properties), fields(properties = properties.values.len(), tags = properties.tags.len()), err)]
     async fn finalize_document(
         &self,
         user: &MacroUserIdStr<'static>,
@@ -1353,6 +1470,26 @@ where
                     "Jira imports require an approved workspace review.",
                 ));
             }
+            ImportSource::Asana => {
+                return Err(ImportError::NotReady(
+                    "Asana imports require an approved workspace review.",
+                ));
+            }
+            ImportSource::Hubspot => {
+                return Err(ImportError::NotReady(
+                    "HubSpot imports require an approved workspace review.",
+                ));
+            }
+            ImportSource::Attio => {
+                return Err(ImportError::NotReady(
+                    "Attio imports require an approved workspace review.",
+                ));
+            }
+            ImportSource::Clickup => {
+                return Err(ImportError::NotReady(
+                    "ClickUp imports require an approved workspace review.",
+                ));
+            }
             ImportSource::Slack => {
                 return Err(ImportError::Other(anyhow::anyhow!(
                     "slack channels are not finalized as documents"
@@ -1377,6 +1514,21 @@ where
 
 /// The mangled name of the connector's Notion fetch tool. Notion exposes this
 /// as `notion-fetch` generally and as `fetch` on OpenAI-compatible surfaces.
+/// The tools of the user's connection to `source`'s app, when the connectors
+/// services count one as usable; `None` otherwise.
+pub(crate) async fn source_tools<S: McpConnectionsService>(
+    service: &S,
+    user: &MacroUserIdStr<'static>,
+    source: ImportSource,
+) -> anyhow::Result<Option<UserMcpTools>> {
+    let app = ConnectorKey::App(source.connector()?);
+    let connections = service.connections(user).await?;
+    let Some(handle) = connections.handles().find(|handle| *handle.key() == app) else {
+        return Ok(None);
+    };
+    Ok(Some(service.toolset(std::slice::from_ref(handle)).await))
+}
+
 fn notion_fetch_tool_name(mcp_tools: &impl ToolSet<()>) -> Option<String> {
     ToolSet::<()>::request_schemas(mcp_tools)?
         .into_iter()

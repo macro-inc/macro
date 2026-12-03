@@ -140,7 +140,7 @@ type MenuItemProps =
   | CheckboxMenuItemProps
   | RadioMenuItemProps;
 
-export const MENU_ITEM_CLASS = `group rounded-lg w-full flex items-center gap-1.5 text-left text-ink font-normal cursor-default outline-none data-[highlighted]:bg-ink/5 data-disabled:opacity-50 data-disabled:cursor-not-allowed ${isMobile() ? 'py-2 px-1.5 text-base' : 'p-1.5 px-2 text-sm'}`;
+export const MENU_ITEM_CLASS = `group menu-row-icon rounded-lg w-full flex items-center gap-2 text-left text-ink font-normal cursor-default outline-none data-[highlighted]:bg-ink/5 data-disabled:opacity-50 data-disabled:cursor-not-allowed ${isMobile() ? 'py-2 px-1.5 text-base' : 'p-1.5 px-2 text-sm'}`;
 
 function MenuItemIcon(props: Pick<BaseMenuItemProps, 'icon' | 'iconClass'>) {
   return (
@@ -328,8 +328,10 @@ export function ContextMenuTrigger(
   props: ComponentProps<typeof ContextMenu.Trigger>
 ) {
   const [local, others] = splitProps(props, ['children']);
+  // Touch opens the menu with a long press, so the trigger is a long-press
+  // element: a row inside it draws no WebKit tap highlight (index.css).
   return (
-    <ContextMenu.Trigger {...others}>
+    <ContextMenu.Trigger data-long-press {...others}>
       <div
         class="contents"
         onContextMenu={ignorePortaledEvents}

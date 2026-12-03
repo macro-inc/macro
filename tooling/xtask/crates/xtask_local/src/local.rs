@@ -14,9 +14,11 @@
 
 use std::path::PathBuf;
 
+pub mod agent_mailbox_fake_vendor;
 pub mod allocator;
 pub mod arch;
 pub mod build;
+pub mod capsolver_emulator;
 pub mod cf_tunnel;
 pub mod cli;
 pub mod computers;
@@ -40,7 +42,9 @@ pub mod local_env;
 pub mod localstack;
 pub mod mailpit;
 pub mod microsoft_emulator;
+pub mod model_emulator;
 pub mod opensearch;
+pub mod passwords_vault;
 pub mod portmap;
 pub mod proxy;
 pub mod resources;
@@ -296,6 +300,26 @@ pub(crate) fn bring_up(
         })
     });
 
+    // The computer images, in the background from here to the end of the
+    // bring-up: only the harness uses them, and only when it creates a
+    // computer, so infra and services start while Nix builds and Docker loads
+    // them. The run is ready once they are. Dry run: synchronously, so the
+    // command preview prints in order.
+    let computers = computers::Computers::new(mode, plan.computers, instance);
+    let no_build = args.build.no_build;
+    let computers_lane = if plan.infra_only {
+        None
+    } else if stage.is_dry_run() {
+        computers.ensure_image(stage, no_build)?;
+        None
+    } else {
+        let computers = computers.clone();
+        let stage = stage.background(telemetry::COMPUTERS_LANE);
+        Some(std::thread::spawn(move || {
+            computers.ensure_image(&stage, no_build)
+        }))
+    };
+
     // Run the teardown in the BACKGROUND: tearing the old stack down is
     // independent of the host-side build, so the two overlap instead of summing
     // (stopping ~20 containers is otherwise the slow part of a re-run).
@@ -528,6 +552,16 @@ pub(crate) fn bring_up(
     }
     if let Some(handle) = frontend_lane {
         join_frontend("Preparing frontend dependencies (background)", handle)?;
+    }
+    if mode.spec().runs_local_infra && !stage.is_dry_run() {
+        passwords_vault::provision_teams(stage, instance)?;
+    }
+    if let Some(handle) = computers_lane {
+        stage.run_step("Building the computer images (background)", move || {
+            handle
+                .join()
+                .map_err(|_| anyhow::anyhow!("computer image build panicked"))?
+        })?;
     }
 
     if !stage.is_dry_run() {
@@ -963,36 +997,11 @@ fn prepare(
     )?;
     stage.note(&format!("env: {}", env_layer::summarize(&env.merged)));
     sandbox_image::ensure(stage, &env.merged, args.build.no_build)?;
-    if !infra_only {
-        computers.ensure_image(stage, args.build.no_build)?;
-    }
 
     // Build the runtime image (idempotent) and the service binaries.
     let target = arch::detect()?;
     build::ensure_runtime_image(stage, target, false)?;
-    let binaries = if infra_only {
-        // Compose still emits `/app/out` mounts, but infra-only never starts
-        // those services. Bake runs this in parallel with the service build.
-        build::BinariesDir::TargetDir(workspace_root().join(target.debug_dir()))
-    } else {
-        let mark = staleness::BuildMark::now(&repo_root());
-        let binaries = build::resolve(
-            stage,
-            target,
-            &build::BuildOptions {
-                no_build: args.build.no_build,
-                binaries_dir: args.build.binaries_dir.clone(),
-                only: None,
-            },
-        )?;
-        if args.build.no_build || args.build.binaries_dir.is_some() {
-            // Not built here, so nothing to compare a later partial rebuild to.
-            staleness::clear(instance);
-        } else {
-            record_builds(stage, instance, mode, mark, None);
-        }
-        binaries
-    };
+    let binaries = build_service_binaries(stage, mode, instance, args, target, infra_only)?;
 
     // Generate the override + the Caddyfile (the frontend reaches the services
     // through the proxy in every mode), and — for the self-contained local
@@ -1029,6 +1038,42 @@ fn prepare(
         pull_app_service_images(stage, instance, &env)?;
     }
     Ok((env, target))
+}
+
+/// The service binaries [`prepare`] hands to compose: the cargo lane, or the
+/// target dir unbuilt for `infra_only`.
+fn build_service_binaries(
+    stage: &Stage,
+    mode: Mode,
+    instance: &Instance,
+    args: &cli::RunArgs,
+    target: arch::Target,
+    infra_only: bool,
+) -> Result<build::BinariesDir> {
+    if infra_only {
+        // Compose still emits `/app/out` mounts, but infra-only never starts
+        // those services. Bake runs this in parallel with the service build.
+        return Ok(build::BinariesDir::TargetDir(
+            workspace_root().join(target.debug_dir()),
+        ));
+    }
+    let mark = staleness::BuildMark::now(&repo_root());
+    let binaries = build::resolve(
+        stage,
+        target,
+        &build::BuildOptions {
+            no_build: args.build.no_build,
+            binaries_dir: args.build.binaries_dir.clone(),
+            only: None,
+        },
+    )?;
+    if args.build.no_build || args.build.binaries_dir.is_some() {
+        // Not built here, so nothing to compare a later partial rebuild to.
+        staleness::clear(instance);
+    } else {
+        record_builds(stage, instance, mode, mark, None);
+    }
+    Ok(binaries)
 }
 
 /// [`prepare`], then make sure the port window survived the build. A tool that
@@ -1869,11 +1914,7 @@ pub fn runtime_image_only(force: bool) -> Result<()> {
 /// `cargo x gen-compose`.
 pub fn gen_compose_only(args: &cli::ComposeArgs) -> Result<()> {
     let instance = Instance::resolve(args.instance.instance.as_deref(), args.instance.port_base)?;
-    let computers = computers::Computers::new(
-        Mode::Local,
-        args.computers.fleet(computers::Fleet::Docker),
-        &instance,
-    );
+    let computers = computers::Computers::new(Mode::Local, args.computers.fleet(), &instance);
     let target = arch::detect()?;
     let binaries = build::BinariesDir::TargetDir(workspace_root().join(target.debug_dir()));
     // No env is resolved here, so the sidecars are those of a stack without

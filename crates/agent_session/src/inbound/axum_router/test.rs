@@ -246,6 +246,7 @@ impl SessionOpener for RecordingOpener {
             acp_session_id: None,
             external: None,
             status: SessionStatus::NoMessages,
+            runtime_credential_stale: false,
             created_at: Utc::now(),
             modified_at: Utc::now(),
             source: crate::domain::model::SessionSource::User,
@@ -287,6 +288,7 @@ impl SessionOpener for RecordingOpener {
             acp_session_id: None,
             external: None,
             status: SessionStatus::NoMessages,
+            runtime_credential_stale: false,
             created_at: Utc::now(),
             modified_at: Utc::now(),
             source: crate::domain::model::SessionSource::User,
@@ -523,6 +525,7 @@ impl ExternalSessionRequester for RecordingRequester {
             acp_session_id: None,
             external: None,
             status: SessionStatus::NoMessages,
+            runtime_credential_stale: false,
             created_at: Utc::now(),
             modified_at: Utc::now(),
             source: crate::domain::model::SessionSource::User,
@@ -584,6 +587,7 @@ impl AgentSessionNotificationRecipient for RecordingControls {
         _: AgentActionId,
         _: String,
         _: Option<MacroUserIdStr<'static>>,
+        _: crate::domain::model::PrompterKind,
     ) -> crate::domain::error::Result<()> {
         unreachable!()
     }
@@ -1758,11 +1762,13 @@ async fn an_external_open_carries_its_instructions() {
 }
 
 mod coding_preferences;
+mod log_credentials;
 mod owned_purge;
 mod read;
 mod task;
 mod updates;
 mod user_cleanup;
+mod workspace;
 
 /// The client speculates under an id it mints and sends it alongside the
 /// action's own flattened fields, which are tagged under `type`.

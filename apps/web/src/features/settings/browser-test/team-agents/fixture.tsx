@@ -1,8 +1,22 @@
 import '@fontsource-variable/inter';
 import '../../../../index.css';
+import { AgentCreatorView } from '@app/features/agent-creator/agent-creator-view';
+import { isAgentDraftId } from '@app/features/agent-creator/primitives/agent-drafts';
+import { parseAgentDmRoute } from '@app/features/agents-view/core/route';
+import { TeammateSidebarFrame } from '@app/features/teammate-sidebar/views/teammate-sidebar';
+import { analytics } from '@app/lib/analytics/analytics';
 import { AnalyticsContextProvider } from '@app/lib/analytics/analytics-context';
 import { PosthogProvider } from '@app/lib/analytics/posthog';
 import { setGlobalSplitManager } from '@app/signal/splitLayout';
+import { FloatRegion } from '@components/app/mobile/float-regions/FloatRegion';
+import { FloatRegionHost } from '@components/app/mobile/float-regions/FloatRegionHost';
+import { HeaderIsland } from '@components/app/split-layout/components/HeaderIsland';
+import {
+  SplitHeaderLeft,
+  SplitHeaderRight,
+} from '@components/app/split-layout/components/SplitHeader';
+import type { SplitPanelContextType } from '@components/app/split-layout/context';
+import { SplitPanelContext } from '@components/app/split-layout/context';
 import type {
   SplitContent,
   SplitManager,
@@ -11,29 +25,85 @@ import { ToastRegion } from '@core/component/Toast/ToastRegion';
 import { EmailLinksContextProvider } from '@core/context/emailLinks';
 import { UserContextProvider } from '@core/context/user';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
+import DotsThreeIcon from '@icon/system/regular/dots-three.svg';
 import { authKeys } from '@queries/auth/keys';
 import { queryClient } from '@queries/client';
 import { teamKeys } from '@queries/team/keys';
 import type { Team } from '@service-auth/generated/schemas/team';
 import type { ComputerSetupMetadata } from '@service-notification/generated/schemas';
 import { QueryClientProvider } from '@tanstack/solid-query';
-import { ImperativeDialogHost } from '@ui';
+import { Dropdown, ImperativeDialogHost } from '@ui';
 import { Layer } from '@ui/components/Layer';
 import { createSignal, Show } from 'solid-js';
 import { render } from 'solid-js/web';
+import { macroDarkTheme } from '../../../theme/themes/macro-dark';
 import { macroLightTheme } from '../../../theme/themes/macro-light';
 import { themeCssVars } from '../../../theme/utils/themeCssVars';
+import { CloneBrainMenuItem } from '../../components/clone-brain-item';
+import { SettingsPage } from '../../primitives';
 import { TeamMembers } from '../../TeamMembers';
+import { CrmMemberAccessSection } from '../../views/crm-member-access';
 import {
+  RemovedTeamAgentGate,
+  TeamAgentSetupPanel,
   TeamAgentStatusBanner,
   TeamAgentStatusChip,
+  useCloneBrainAgent,
 } from '../../views/team-agent-dm-status';
 
-for (const [key, token] of Object.entries(themeCssVars(macroLightTheme)))
+/**
+ * The DM's ⋯ as the channel top bar's ChannelTitleMenu offers it to a team
+ * admin: the same gate and item, without the channel's entity actions.
+ */
+function DmMenu(props: { userId: string }) {
+  const agent = useCloneBrainAgent(() => props.userId);
+  return (
+    <Show when={agent()}>
+      {(current) => (
+        <Dropdown placement="bottom-end">
+          <Dropdown.Trigger
+            variant="ghost"
+            size="icon-sm"
+            aria-label="Channel actions"
+          >
+            <DotsThreeIcon class="size-4" />
+          </Dropdown.Trigger>
+          <Dropdown.Content class="min-w-56">
+            <CloneBrainMenuItem agent={current()} />
+          </Dropdown.Content>
+        </Dropdown>
+      )}
+    </Show>
+  );
+}
+
+// `?dark` renders the page in the dark theme.
+const dark = new URLSearchParams(window.location.search).has('dark');
+for (const [key, token] of Object.entries(
+  themeCssVars(dark ? macroDarkTheme : macroLightTheme)
+))
   document.documentElement.style.setProperty(key, token);
-document.documentElement.dataset.themeLight = 'true';
+document.documentElement.style.colorScheme = dark ? 'dark' : 'light';
+document.documentElement.dataset.themeLight = String(!dark);
 // The fixture uses the same touch variant switch as the app entry point.
 document.documentElement.dataset.touchDevice = String(isTouchDevice());
+
+// Boot the SDK with a local-only flag answer; the production reader still decides visibility.
+analytics.posthog.init('local-browser-fixture', {
+  api_host: location.origin,
+  persistence: 'memory',
+  advanced_disable_flags: true,
+  capture_pageview: false,
+  autocapture: false,
+  disable_session_recording: true,
+  bootstrap: {
+    featureFlags: {
+      'enable-crm-member-access-changes':
+        new URLSearchParams(location.search).get('crmAccessChanges') !== 'off',
+      'fixture-flags-loaded': true,
+    },
+  },
+});
 
 const team: Team = {
   id: 'team-1',
@@ -64,13 +134,26 @@ declare global {
       opened: SplitContent[];
       /** A computer setup notification arriving from the realtime feed. */
       notify: (content: ComputerSetupMetadata) => Promise<void>;
-      /** Shows the DM with `userId`: its header chip and composer banner. */
-      openDm: (userId: string) => void;
+      /**
+       * Shows the DM with `userId`: its header chip and composer banner, and
+       * with `empty`, the setup panel an empty DM shows in their place.
+       */
+      openDm: (userId: string, empty?: boolean) => void;
+      /** Back to Settings → Members, as after Billing. */
+      showMembers: () => void;
+      /** Switches between Members and CRM settings' Who can use CRM, keeping the cache. */
+      showPage: (page: 'members' | 'crm') => void;
     };
   }
 }
 
-const [dmWith, setDmWith] = createSignal<string>();
+type Dm = { userId: string; empty: boolean };
+const [dmWith, setDmWith] = createSignal<Dm>();
+const [creatorOpen, setCreatorOpen] = createSignal<string>();
+// `?crm` opens on CRM settings' Who can use CRM, which shares Members' team reads.
+const [shownPage, setShownPage] = createSignal<'members' | 'crm'>(
+  new URLSearchParams(window.location.search).has('crm') ? 'crm' : 'members'
+);
 
 // Navigation is recorded, not performed: this page is Members alone.
 window.teamAgentsFixture = {
@@ -91,17 +174,61 @@ window.teamAgentsFixture = {
       notification_metadata: { tag: 'computer_setup', content },
     });
   },
-  openDm: setDmWith,
+  openDm: (userId, empty = false) => {
+    setCreatorOpen(undefined);
+    setDmWith({ userId, empty });
+  },
+  showMembers: () => {
+    setCreatorOpen(undefined);
+    setDmWith(undefined);
+  },
+  showPage: setShownPage,
 };
+// Navigation is recorded; the creator and a new agent's DM are shown, as the
+// app shows them in the pane Invite Agent was pressed in.
 setGlobalSplitManager({
+  activeSplitId: () => undefined,
   openWithSplit(content: SplitContent) {
     window.teamAgentsFixture.opened.push(content);
+    // Invite Agent opens the creator in the Agents view.
+    const draftId =
+      content.type === 'component'
+        ? parseAgentDmRoute(content.id)?.channelId
+        : undefined;
+    if (draftId && isAgentDraftId(draftId)) {
+      setDmWith(undefined);
+      setCreatorOpen(draftId);
+    }
+    if (content.type === 'channel' && content.id.startsWith('dm-'))
+      window.teamAgentsFixture.openDm(content.id.slice('dm-'.length), true);
     return { status: 'unavailable' };
   },
 } as SplitManager);
 
+// The one pane the creator and the DM render in, with a header bar for a
+// mobile view's header.
+const [headerLeft, setHeaderLeft] = createSignal<HTMLDivElement>();
+const [headerRight, setHeaderRight] = createSignal<HTMLDivElement>();
+const [displayName, setDisplayName] = createSignal('');
+const panel = {
+  handle: {
+    id: 'fixture-split',
+    content: () => ({ type: 'component', id: 'settings' }),
+    displayName,
+    setDisplayName,
+    isFirst: () => true,
+    isPopover: () => false,
+  },
+  isPanelActive: () => true,
+  mobileHeaderOwner: createSignal<symbol>(),
+  titleFileMenuTrigger: () => undefined,
+  get layoutRefs() {
+    return { headerLeft: headerLeft(), headerRight: headerRight() };
+  },
+} as unknown as SplitPanelContextType;
+
 /** The parts of a DM that say whether its agent teammate is running. */
-function DirectMessage(props: { userId: string }) {
+function DirectMessage(props: { userId: string; empty: boolean }) {
   return (
     <section
       aria-label="Direct message"
@@ -112,15 +239,50 @@ function DirectMessage(props: { userId: string }) {
           Ada
         </span>
         <TeamAgentStatusChip userId={props.userId} />
+        <DmMenu userId={props.userId} />
       </header>
-      <div class="h-40" />
+      <Show when={props.empty} fallback={<div class="h-40" />}>
+        <div class="flex min-h-96 flex-col">
+          <TeamAgentSetupPanel userId={props.userId} />
+        </div>
+      </Show>
       <div class="px-4 pb-4">
-        <TeamAgentStatusBanner userId={props.userId} />
-        <div class="macro-message-width mx-auto rounded-2xl border border-edge-muted px-3 py-2.5 text-sm text-ink-muted">
-          Message Ada
+        <TeamAgentStatusBanner userId={props.userId} setupShown={props.empty} />
+        <div class="flex justify-center">
+          <RemovedTeamAgentGate userId={props.userId}>
+            <div
+              data-dm-composer=""
+              class="macro-message-width mx-auto rounded-2xl border border-edge-muted px-3 py-2.5 text-sm text-ink-muted"
+            >
+              Message Ada
+            </div>
+          </RemovedTeamAgentGate>
         </div>
       </div>
     </section>
+  );
+}
+
+/** Members, or the DM an added agent opened into. */
+function Members() {
+  return (
+    <Show
+      when={dmWith()}
+      fallback={
+        <div class="mx-auto max-w-3xl">
+          <Show
+            when={shownPage() === 'crm'}
+            fallback={<TeamMembers team={team} />}
+          >
+            <SettingsPage title="CRM">
+              <CrmMemberAccessSection />
+            </SettingsPage>
+          </Show>
+        </div>
+      }
+    >
+      {(dm) => <DirectMessage userId={dm().userId} empty={dm().empty} />}
+    </Show>
   );
 }
 
@@ -134,16 +296,61 @@ if (root)
             <UserContextProvider>
               <EmailLinksContextProvider>
                 <Layer>
-                  <Show
-                    when={dmWith()}
-                    fallback={
-                      <div class="mx-auto max-w-3xl">
-                        <TeamMembers team={team} />
+                  <SplitPanelContext.Provider value={panel}>
+                    <div
+                      class="flex h-12 items-center justify-between gap-2 px-2"
+                      classList={{ 'not-touch:hidden': !creatorOpen() }}
+                    >
+                      <div
+                        ref={setHeaderLeft}
+                        class="flex min-w-0 items-center gap-2"
+                      />
+                      <div
+                        ref={setHeaderRight}
+                        class="flex items-center gap-2"
+                      />
+                    </div>
+                    {/* The page's floating New button, as the split's
+                        MobilePageActionRow contributes it on phones. */}
+                    <FloatRegion region="accessory" priority={-1}>
+                      <div class="flex justify-end px-(--mobile-chrome-gutter)">
+                        <button
+                          type="button"
+                          data-page-new=""
+                          class="pointer-events-auto rounded-full bg-accent px-4 py-2 text-sm text-accent-contrast"
+                        >
+                          New
+                        </button>
                       </div>
-                    }
-                  >
-                    {(userId) => <DirectMessage userId={userId()} />}
-                  </Show>
+                    </FloatRegion>
+                    <Show when={creatorOpen()} keyed fallback={<Members />}>
+                      {(draftId) => (
+                        <div class="h-[calc(100dvh-3rem)]">
+                          <AgentCreatorView
+                            draftId={draftId}
+                            // As the app's hosts do: the frame puts the
+                            // teammate sidebar beside the conversation.
+                            host={(parts) => (
+                              <TeammateSidebarFrame>
+                                <SplitHeaderLeft>
+                                  <HeaderIsland class="shrink">
+                                    {parts.title}
+                                  </HeaderIsland>
+                                </SplitHeaderLeft>
+                                <SplitHeaderRight>
+                                  <HeaderIsland class="px-1">
+                                    {parts.actions}
+                                  </HeaderIsland>
+                                </SplitHeaderRight>
+                                {parts.body}
+                              </TeammateSidebarFrame>
+                            )}
+                          />
+                        </div>
+                      )}
+                    </Show>
+                  </SplitPanelContext.Provider>
+                  <FloatRegionHost />
                   <ImperativeDialogHost />
                   <ToastRegion />
                 </Layer>

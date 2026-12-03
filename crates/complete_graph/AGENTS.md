@@ -14,6 +14,9 @@ load-bearing for cache correctness and API consistency. The cache's build
 validates *shapes* but cannot validate *semantics* — that's what schema
 review is for.
 
+The entity mutation extension gives each operation one folder-copy root.
+Keep it in the composed schema so aliased fields share the limit.
+
 ## 1. `id` is a reserved, semantic field name (presence-of-id convention)
 
 Clients key cache records by `__typename:id`. Consequences:
@@ -44,7 +47,11 @@ Clients key cache records by `__typename:id`. Consequences:
   the shared record, because the last view to fetch the thread would win.
   Expose the facts it derives from (`latestInboundMessageTs`,
   `reminderReturnedAt`, `latestOutboundMessageTs`, `latestNonSpamMessageTs`)
-  and let each view recompute its key.
+  and let each view recompute its key. When a view cannot recompute it (the
+  Spam and Trash folder date and message), return it from an embedded field
+  with a cache-key argument naming the list, as
+  `GraphqlSoupEmailThread.pagePreview(page:)` does: the cache stores it per
+  argument inside the thread, so lists never overwrite each other's value.
 - `id` fields must be exactly `ID!` (non-null, non-list); the cache build
   (`crates/client/cache-core/build.rs`) fails otherwise, and fails if
   the query root exposes an `id`.
@@ -74,9 +81,10 @@ account switches).
 ## 3. `GraphqlSoupEntity` owns the shared entity contract
 
 Every field implemented by all concrete Soup entity types belongs on the
-`GraphqlSoupEntity` interface. Today that contract is `id`, `entityType`,
-`displayName`, `metadata`, `properties`, `notifications`, `isFavorited`, and
-`viewerPermission`.
+`GraphqlSoupEntity` interface. Today that contract is `id`, `cacheProjection`,
+`entityType`, `displayName`, `metadata`, `properties`, `notifications`,
+`isFavorited`, `viewerPermission`, `frecencyScore`, `activity`, and
+`shareProvenance`.
 
 `content` is deliberately not part of the interface. Content has different
 domain shapes and loading policies across documents, email threads, channels,
@@ -98,9 +106,22 @@ entities and `SoupPatch::deleted` for explicit deletions. The subscription adapt
 coalesces realtime patches by entity type and ID (last operation wins), preserving
 last-occurrence order. Mutation adapters map their own domain effects directly;
 they must not depend on realtime patch types. Poll hydration futures concurrently
-so the DataLoader can batch them. Missing items are logged and omitted, never inferred
-to be deleted. Hydration service errors remain GraphQL errors. Do not reintroduce
-lazy nullable item lookup inside the update.
+so the DataLoader can batch them. Missing items are logged and omitted, never
+inferred to be deleted. Hydration service errors on `soupUpdates` remain GraphQL
+errors. An entity mutation keeps its committed outcome when its effects fail.
+It reports a hydration error or a changed Soup item that no longer loads at the
+`effects` path and returns the effects it could render, so the client reads its
+lists again. Do not reintroduce lazy nullable item lookup inside the update.
+
+The document and folder composers use `updateSoupEntityPropertyOptions`.
+It applies the same permission-checked option deltas as the property picker
+and hydrates the parent on the primary. The composer selects the preview
+fields without a notification snapshot. The client reads mounted Soup pages
+after commit because the cache cannot admit an unseen row from that reply.
+Composer batches accept up to 100 distinct properties and 500 option IDs per
+property, counting additions and removals together. If parent lookup fails
+after commit, the mutation returns `effect: null` with an error at the `effect`
+path so the client still recovers its mounted lists.
 
 ## Regenerating the SDL
 
@@ -113,7 +134,7 @@ cargo run -p complete_graph --bin graphql_schema -- static_assets/schema.graphql
 The exported `static_assets/schema.graphql` feeds both the client codegen
 (`apps/web && bun gen-graphql`) and the cache metadata codegen. Additive changes
 keep persisted client caches; a change that makes stored records unsafe needs a
-bump of `CACHE_SCHEMA_COMPATIBILITY_EPOCH` in `crates/client/cache-core/src/codec.rs`.
+bump of `CACHE_SCHEMA_COMPATIBILITY_EPOCH` in `crates/client/cache-schema/src/lib.rs`.
 
 Email send admission, cancellation and status are exposed by `graphql_email`;
 `agentSessionActivityAppended` checks session view access as the log subscription does and filters correlated activity rows by the session bound in `agent_correlations`. Its first empty frame confirms listening, so clients refetch REST history to close the handoff gap. A lagging stream errors so clients refetch again.
@@ -125,8 +146,8 @@ deprecation (`Remove after YYYY-MM-DD`, at least 30 days out).
 `cargo x graphql-schema-compat` checks the SDL against `origin/main`, and CI runs
 it; see [step 8 of the field guide](../../docs/guides/add-graphql-field.md#8-compatibility-and-rollout).
 
-Personal contact pages/search and exact ID/email lookups flatten `graphql_contacts`
-under authenticated `GraphqlUser`. Search pages can be empty with a continuation;
+Personal contact pages/search, exact ID/email lookups and the ranked named read
+(`contactsNamedBy`) flatten `graphql_contacts` under authenticated `GraphqlUser`. Search pages can be empty with a continuation;
 only null means exhausted. Optional exact/first-name matching is applied in the
 contacts domain before the page limit; it does not change identity or the search
 work budget, and omitted `matching` retains the deployed subsequence behavior.
@@ -134,7 +155,16 @@ work budget, and omitted `matching` retains the deployed subsequence behavior.
 can differ by viewer. Keep the bounded read context in DSS HTTP and websocket
 request data and run the `contacts` schema tests after changes.
 
-Saved-view definitions live under authenticated `GraphqlUser`; mutations use the authenticated request user and a domain service from request data. Run `cargo test -p complete_graph --lib saved_view_contract` after changing the saved-view contract.
+`GraphqlUser.directMessageChannelId(userId)` and
+`GraphqlUser.channelViewedAt(channelId)` flatten `graphql_channel`'s viewer
+reads, which go through `ChannelQueryContext` in request data; DSS HTTP and
+websocket requests insert it. The DM lookup returns the DM get-or-create would
+reuse while the viewer is still in it, null otherwise, and never creates
+one. `channelViewedAt` is the viewer's own activity
+row, so it answers for channels they left, which the channel list no longer
+holds.
+
+Saved-view definitions live under authenticated `GraphqlUser`; reads include shared appearance and creation accepts optional validated appearance. Mutations use the authenticated request user and a domain service from request data. Run `cargo test -p complete_graph --lib saved_view_contract` after changing the saved-view contract.
 
 - Mail capsule negotiation lives in `mail_cache_profile`: absent/unknown capabilities receive v2; explicit `soup-mail-v5` receives current capsules. Never infer client support from the server version.
 

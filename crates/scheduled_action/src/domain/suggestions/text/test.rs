@@ -18,6 +18,7 @@ fn routine(description: &str, steps: Value) -> ActionConfiguration {
         enabled: false,
         run_visibility: Default::default(),
         description: description.into(),
+        appearance: None,
     }
 }
 
@@ -69,6 +70,7 @@ fn a_drafted_routine_reads_as_its_sentence_with_ai_values_picked() {
                 part("it's about money", true),
                 part(".", false),
             ],
+            appearance: None,
             when: "New email received".into(),
         }
     );

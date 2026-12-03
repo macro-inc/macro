@@ -159,6 +159,8 @@ pub enum PublicEntityType {
     GithubInstallation,
     /// A team vault (password) item.
     PasswordItem,
+    /// A message in an agent teammate's own mailbox.
+    AgentMailMessage,
 }
 
 const BOT_ENTITY_TYPE: &str = "bot";
@@ -169,6 +171,7 @@ const NOTIFICATION_ENTITY_TYPE: &str = "notification";
 const PROPERTY_ENTITY_TYPE: &str = "property";
 const GITHUB_INSTALLATION_ENTITY_TYPE: &str = "github_installation";
 const PASSWORD_ITEM_ENTITY_TYPE: &str = "password_item";
+const AGENT_MAIL_MESSAGE_ENTITY_TYPE: &str = "agent_mail_message";
 
 impl PublicEntityType {
     /// The wire name, such as `document` or `bot`.
@@ -183,6 +186,7 @@ impl PublicEntityType {
             Self::Property => PROPERTY_ENTITY_TYPE,
             Self::GithubInstallation => GITHUB_INSTALLATION_ENTITY_TYPE,
             Self::PasswordItem => PASSWORD_ITEM_ENTITY_TYPE,
+            Self::AgentMailMessage => AGENT_MAIL_MESSAGE_ENTITY_TYPE,
         }
     }
 }
@@ -256,9 +260,10 @@ pub enum Audience {
         /// The user whose teams receive the event.
         user_id: MacroUserIdStr<'static>,
     },
-    /// The user and everyone in their contact graph, decided per subscriber
-    /// with one exact contact lookup. Webhooks cannot enumerate contacts and
-    /// match only the user's own workspaces.
+    /// The user and everyone who has the user in their contact directory,
+    /// decided per subscriber with one exact lookup of the user in the
+    /// subscriber's directory. Webhooks cannot enumerate contacts and match
+    /// only the user's own workspaces.
     ContactsOf {
         /// The user whose contacts (and self) may see the event.
         user_id: MacroUserIdStr<'static>,

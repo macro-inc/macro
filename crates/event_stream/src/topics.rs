@@ -11,6 +11,7 @@ mod test;
 
 use crate::domain::webhook_lifecycle::WebhookMacroEvent;
 use activity::ActivityMacroEvent;
+use agent_mail_events::AgentMailMacroEvent;
 use agent_session::domain::events::AgentSessionLifecycleMacroEvent;
 use agent_trigger::domain::broker_events::AgentSessionMacroEvent;
 use bots::domain::events::BotMacroEvent;
@@ -28,7 +29,8 @@ use github::broker::GithubWebhookMacroEvent;
 use github_pull_requests::broker::GithubPullRequestMacroEvent;
 use initiative::domain::events::InitiativeMacroEvent;
 use macro_event_topics::{
-    MacroAgentSessionLogTopic, MacroExampleTopic, MacroSoupRealtimeTopic, Topic,
+    MacroAgentSessionLogTopic, MacroChannelTimelineTopic, MacroExampleTopic,
+    MacroSoupRealtimeTopic, Topic,
 };
 use messages::outbound::broker::MessageMacroEvent;
 use notification::domain::models::websocket_notification_event::JsonNotificationMacroEvent;
@@ -36,6 +38,7 @@ use password_events::PasswordMacroEvent;
 use projects::domain::events::ProjectMacroEvent;
 use properties::domain::events::PropertyMacroEvent;
 use teams::domain::events::TeamMacroEvent;
+use time_tracking::domain::events::TimeEntryMacroEvent;
 use user_events::UserMacroEvent;
 
 macro_event_broker::declare_topics!(
@@ -64,6 +67,8 @@ macro_event_broker::declare_topics!(
     TeamMacroEvent,
     BotMacroEvent,
     GithubWebhookMacroEvent,
+    AgentMailMacroEvent,
+    TimeEntryMacroEvent,
 );
 
 macro_event_broker::declare_topics!(
@@ -92,6 +97,8 @@ macro_event_broker::declare_topics!(
     TeamMacroEvent,
     BotMacroEvent,
     GithubWebhookMacroEvent,
+    AgentMailMacroEvent,
+    TimeEntryMacroEvent,
 );
 
 /// Internal topics the `public-event-log` writer also reads because their
@@ -113,4 +120,6 @@ pub const INTERNAL_TOPICS: &[&str] = &[
     MacroSoupRealtimeTopic::TOPIC_STR,
     // Retired; no event type exists in this repository any more.
     MacroAgentSessionLogTopic::TOPIC_STR,
+    // Registered ahead of its producer; no event type exists yet.
+    MacroChannelTimelineTopic::TOPIC_STR,
 ];

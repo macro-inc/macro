@@ -61,6 +61,7 @@ fn owner_bearing_events_round_trip_all_owner_kinds_as_strings() {
                 project_id: None,
                 file_type: None,
                 share_permission_updated: false,
+                lost_access: Vec::new(),
             }),
             DocumentTopicEvent::ContentUploaded(DocumentContentUploadedMetadata {
                 document_id: DOCUMENT_ID.to_string(),
@@ -369,6 +370,7 @@ mod access {
             project_id: None,
             file_type: None,
             share_permission_updated: false,
+            lost_access: Vec::new(),
         })
     }
 
@@ -486,11 +488,48 @@ mod access {
     }
 
     #[test]
-    fn purge_stays_internal() {
+    fn purge_and_attachment_release_stay_internal() {
         let event = DocumentTopicEvent::Purged(DocumentPurgedMetadata {
             document_id: DOCUMENT_ID.to_owned(),
         });
         assert!(matches!(event.access().unwrap(), Access::Internal { .. }));
+        let event = DocumentTopicEvent::EmailAttachmentsReleased(
+            crate::domain::events::EmailAttachmentsReleasedMetadata {
+                trashed_document_ids: vec![DOCUMENT_ID.to_owned()],
+                kept_document_ids: Vec::new(),
+            },
+        );
+        assert!(matches!(event.access().unwrap(), Access::Internal { .. }));
+    }
+
+    /// Who a sharing change left out is routing for realtime removals: the
+    /// public body is the one delivered before the field existed.
+    #[test]
+    fn an_unsharing_update_does_not_name_who_lost_access() {
+        let base = match appearance_update() {
+            DocumentTopicEvent::Updated(metadata) => metadata,
+            _ => unreachable!(),
+        };
+        let event = DocumentTopicEvent::Updated(DocumentUpdatedMetadata {
+            appearance_change: None,
+            share_permission_updated: true,
+            lost_access: vec![user("macro|former@example.com")],
+            ..base.clone()
+        });
+        let without = DocumentTopicEvent::Updated(DocumentUpdatedMetadata {
+            appearance_change: None,
+            share_permission_updated: true,
+            ..base
+        });
+        let public = public(&event);
+        assert_eq!(public.name, "document.updated");
+        let body = serde_json::to_value(public.payload.as_ref()).unwrap();
+        assert!(body["metadata"].get("lost_access").is_none());
+        assert_eq!(body["metadata"]["share_permission_updated"], true);
+        assert_eq!(
+            serde_json::to_string(public.payload.as_ref()).unwrap(),
+            serde_json::to_string(&without).unwrap()
+        );
     }
 
     /// A delivered lifecycle event's public body is the broker body, byte

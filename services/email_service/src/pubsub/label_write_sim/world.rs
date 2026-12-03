@@ -264,12 +264,13 @@ impl World {
                 db.clone(),
                 &worker(queue),
                 sqs_client.clone(),
-                Arc::new(contacts::domain::service::SqsContactsIngress {
-                    queue: contacts::outbound::ingress::SqsContactsQueue::new(
-                        sqs_sdk.clone(),
-                        format!("{services_url}/queue/contacts"),
-                    ),
-                }),
+                Arc::new(crate::composition::contacts_producer(
+                    sqs_sdk.clone(),
+                    format!("{services_url}/queue/contacts"),
+                    // No flags: list-aware contacts messages stay off.
+                    macro_env::Environment::Develop,
+                    None,
+                )),
                 email_api.clone(),
                 wiring::redis_client(redis_client.clone()),
                 Arc::new(notification::domain::service::SqsNotificationIngress {
@@ -323,12 +324,13 @@ impl World {
                 db.clone(),
                 &worker(&queues.sync),
                 sqs_client.clone(),
-                Arc::new(contacts::domain::service::SqsContactsIngress {
-                    queue: contacts::outbound::ingress::SqsContactsQueue::new(
-                        sqs_sdk.clone(),
-                        format!("{services_url}/queue/contacts"),
-                    ),
-                }),
+                Arc::new(crate::composition::contacts_producer(
+                    sqs_sdk.clone(),
+                    format!("{services_url}/queue/contacts"),
+                    // No flags: list-aware contacts messages stay off.
+                    macro_env::Environment::Develop,
+                    None,
+                )),
                 email_api.clone(),
                 wiring::redis_client(redis_client.clone()),
                 Arc::new(notification::domain::service::SqsNotificationIngress {
@@ -577,7 +579,7 @@ impl World {
         }
         let threads: Vec<(String, bool, bool, bool, bool)> = sqlx::query_as(
             "SELECT t.provider_id, t.inbox_visible, t.is_read,
-                COALESCE(bool_or((f.in_inbox AND NOT f.in_sent)), false),
+                COALESCE(bool_or(f.in_inbox AND NOT f.in_sent AND NOT f.in_trash AND NOT f.in_junk), false),
                 COALESCE(bool_and(m.is_read), true)
              FROM email_threads t
              JOIN email_messages m ON m.thread_id = t.id

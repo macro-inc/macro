@@ -35,7 +35,18 @@ waiting for local recomputation to succeed. Removing pages from the server basel
 invalidates overlays built from those pages.
 Changing filters or resetting the cache discards prior reconciliation evidence.
 Unsupported filters/sorts and non-cache transports keep their existing
-network behavior.
+network behavior. Mail lists filtered by attachment kind (PDF, image, document)
+evaluate locally from the `mail-attachment` facts the Mail projection reads off a
+thread's attachments, so a pushed thread moves between them. On a host whose engine
+predates these facts (an older desktop or mobile binary, whatever JavaScript it
+runs), whose cache is cold, or whose cache is still writing the facts into threads an
+older build stored (idle work after the first open with this build), mounted lists
+with that filter read the server and still refetch when a pushed thread carries
+attachments, as lists that can contain calls do for calls. A push carrying
+attachments that the cache did not apply refetches every mounted list with that
+filter. After the Soup socket
+reconnects, every mounted list with that filter refetches, maintained or not,
+since nothing replays what it pushed while it was down.
 
 ### Grouped views
 
@@ -113,18 +124,22 @@ activity in a separate channel thread must not. Redo targets the original exact
 notification IDs, not notifications received since the original action. A newer
 Done must win over an older retained overlay. Delay reconciliation past a minute:
 pending/stale state must not simply expire and resurrect the row. Once committed,
-mounted cache readers must acknowledge the intent before its overlay is released.
+mounted cache readers must acknowledge the returned state before its overlay is
+released. With the cache disabled, the same acknowledgement comes from the
+post-write pages published by the network revalidation exchange. Once the write
+settles, the overlay itself issues no requests.
 GraphQL display intents are scoped to the authenticated viewer and login session.
 Login/logout retires old buckets; even same-account native reauthentication must
-not let old overlay Undo/Redo handles or a late refresh republish old intent.
+not let old overlay Undo/Redo handles or a late acknowledgement republish old intent.
 Verify account changes with overlapping entity IDs and a pending/failed refresh.
 After a successful Done, verify that the row stays gone after a reload.
-Test GraphQL list optimism independently of REST: block REST Soup, email-thread,
-and user-notification data endpoints before page initialization, then confirm
+Soup lists read only GraphQL; a list GraphQL cannot translate shows its error
+state. Test GraphQL list optimism without REST data: block the email-thread and
+user-notification data endpoints before page initialization, then confirm
 GraphQL alone populates the list. Hold GraphQL mutation replies while testing
 Done/Undo/Redo and rejection: row feedback must not depend on REST cache reads,
 patches, cancellation, or invalidation. Auth/account metadata is outside this
-row-data boundary. Test the REST path separately, not as a GraphQL fallback.
+row-data boundary.
 Email Reminders contains original email rows: Done archives those conversations,
 with the same immediate GraphQL Undo behavior as the other email tabs.
 In Tasks, Email, Home and Drive, rows keep their DOM when the list updates. A
@@ -171,3 +186,6 @@ Realtime Soup batches coalesce repeated entity IDs (including entity type), keep
 that entity's last operation in the batch. Emitted `SoupUpdated` items are non-null.
 If viewer-scoped hydration finds no item, the backend logs and omits that update;
 it does not imply deletion. Only explicit `GraphqlCacheDeletion` events remove records.
+A deletion also removes the item from cached server search results, which are
+kept per query outside the normalized cache (`dropDeletedSearchResults`), without
+cancelling a search in flight as the app's own delete does.

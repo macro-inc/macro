@@ -20,6 +20,14 @@ link flow, following the hexagonal architecture pattern.
 - `src/broker.rs` + `src/domain/models/webhook_delivery.rs`: every verified
   delivery, whatever its event, published to `macro.github_webhooks` for
   subscribers such as routines.
+- `src/domain/service/pull_request_records.rs`: storing a pull request's
+  record for each source of its installation and pushing it to their members,
+  shared by the webhook and `pull_request_tasks.rs`. A coding session's link
+  stores records a minute later, through the repository's installation, when
+  the session owner has a claim to it (`installation_tokens.rs`'s rule) and
+  neither they nor their teams have one yet, and only for the installation's
+  sources that have none. The wait keeps the webhook's "opened" notification,
+  which only fires on a pull request's first record.
 - `src/outbound/github_sync_client.rs`, `src/outbound/github_auth_client.rs`:
   GitHub's own REST/App API clients.
 - `src/outbound/pg_github_repo.rs`, `src/outbound/pg_github_sync_repo.rs`: the
@@ -69,6 +77,9 @@ link flow, following the hexagonal architecture pattern.
   is gone, using the old owner as a compare-and-swap condition. Hold the user
   guard then the GitHub account guard through OAuth grant writes and DB changes;
   disconnect follows the same order. Cache tokens by identity and GitHub account.
+- A link token GitHub's `/user` accepted is handed out without asking again for
+  60 s (`TOKEN_VALIDATION_WINDOW`, per process); rejected tokens are never
+  remembered. Connected-app calls read the token on every request.
 - Keep lock-pool acquisition and advisory waits bounded at five seconds; only
   the dedicated lock connections use the five-second lock and ten-second
   statement timeouts. Never expire idle transactions while grant writes run.

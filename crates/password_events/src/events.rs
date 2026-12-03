@@ -4,7 +4,10 @@
 #[cfg(test)]
 mod test;
 
-use crate::{AccessRequestResolution, AccessRequestResolvedMetadata, PasswordTopicEvent};
+use crate::{
+    AccessRequestResolution, AccessRequestResolvedMetadata, CredentialChangedMetadata,
+    PasswordTopicEvent,
+};
 use macro_event_broker::access::EventAccess;
 use serde::Serialize;
 use uuid::Uuid;
@@ -39,6 +42,20 @@ impl EventAccess for PasswordTopicEvent {
                 stage: Stage::Stable,
                 payload: Cow::Owned(PasswordPublicEvent::AccessRequestResolved(metadata.into())),
             })),
+            // A hint to drop a cached credential, for the one agent that
+            // may use the item.
+            Self::CredentialChanged(metadata) => Ok(Access::Public(PublicEvent {
+                name: "passwords.credential.changed",
+                entity: EntityRef::new(
+                    PublicEntityType::PasswordItem,
+                    metadata.item_id.to_string(),
+                ),
+                audience: Audience::Recipient {
+                    user_id: metadata.recipient_user_id.clone(),
+                },
+                stage: Stage::Stable,
+                payload: Cow::Owned(PasswordPublicEvent::CredentialChanged(metadata.into())),
+            })),
         }
     }
 }
@@ -54,6 +71,10 @@ pub enum PasswordPublicEvent {
     /// An authorized human resolved, or revoked, an agent's access request.
     #[serde(rename = "passwords.access_request.resolved")]
     AccessRequestResolved(PublicAccessRequestResolved),
+    /// An item the agent may use as a credential changed, or the agent's
+    /// access to it ended.
+    #[serde(rename = "passwords.credential.changed")]
+    CredentialChanged(PublicCredentialChanged),
 }
 
 /// Public body of `passwords.access_request.resolved`.
@@ -79,6 +100,27 @@ impl From<&AccessRequestResolvedMetadata> for PublicAccessRequestResolved {
             item_id: metadata.item_id,
             request_id: metadata.request_id,
             status: metadata.status,
+        }
+    }
+}
+
+/// Public body of `passwords.credential.changed`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "schema", schema(as = CredentialChangedMetadata))]
+pub struct PublicCredentialChanged {
+    /// Team owning the item.
+    pub team_id: Uuid,
+    /// Changed item.
+    pub item_id: Uuid,
+}
+
+impl From<&CredentialChangedMetadata> for PublicCredentialChanged {
+    fn from(metadata: &CredentialChangedMetadata) -> Self {
+        Self {
+            team_id: metadata.team_id,
+            item_id: metadata.item_id,
         }
     }
 }

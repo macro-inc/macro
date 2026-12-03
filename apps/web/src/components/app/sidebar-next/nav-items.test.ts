@@ -7,6 +7,7 @@ import {
   SIDEBAR_NEXT_NAV_ITEMS,
   visibleNavItems,
 } from './nav-items';
+import { railNavFitCount } from './rail-fit';
 import { DEFAULT_HIDDEN_IDS, type SidebarPrefs } from './use-sidebar-prefs';
 
 const defaultPrefs = (overrides: Partial<SidebarPrefs> = {}): SidebarPrefs => ({
@@ -16,11 +17,9 @@ const defaultPrefs = (overrides: Partial<SidebarPrefs> = {}): SidebarPrefs => ({
 });
 
 const defaultGates = (overrides: Partial<NavItemGates> = {}): NavItemGates => ({
+  showCustomers: true,
   showNotifications: true,
   showForYou: false,
-  showCalendar: true,
-  showScheduling: true,
-  showCustomers: true,
   showCalls: true,
   showReviews: true,
   showActivity: true,
@@ -141,22 +140,6 @@ describe('sidebar visibility preferences', () => {
       moreMenuItems(gates).some((item) => item.id === 'booking-links')
     ).toBe(false);
   });
-
-  it('keeps Scheduling absent everywhere when its feature flag is off', () => {
-    for (const hidden of [new Set<string>(), new Set(DEFAULT_HIDDEN_IDS)]) {
-      const gates = defaultGates({
-        showScheduling: false,
-        prefs: defaultPrefs({ hidden }),
-      });
-      for (const items of [
-        customizableNavItems(gates),
-        visibleNavItems(gates),
-        moreMenuItems(gates),
-      ]) {
-        expect(items.some((item) => item.id === 'booking-links')).toBe(false);
-      }
-    }
-  });
 });
 
 describe('External', () => {
@@ -259,5 +242,41 @@ describe('Passwords on the rail', () => {
       (item) => item.id
     );
     expect(ids.filter((id) => id !== 'for-you').slice(0, 5)).toEqual(order);
+  });
+});
+
+it('omits CRM from the rail, More, and customization for a denied member', () => {
+  for (const hidden of [new Set<string>(), new Set(['companies'])]) {
+    const gates = defaultGates({
+      showCustomers: false,
+      prefs: defaultPrefs({ hidden }),
+    });
+    for (const items of [
+      visibleNavItems(gates),
+      moreMenuItems(gates),
+      customizableNavItems(gates),
+    ]) {
+      expect(items.some((item) => item.id === 'companies')).toBe(false);
+    }
+  }
+  expect(
+    customizableNavItems(defaultGates()).some((item) => item.id === 'companies')
+  ).toBe(true);
+});
+
+describe('railNavFitCount', () => {
+  it('counts only whole buttons, never one cut short', () => {
+    // 16px padding + 9 buttons (360px) + 8 gaps (32px) = 408px.
+    expect(railNavFitCount(408)).toBe(9);
+    expect(railNavFitCount(407)).toBe(8);
+    // The navs a 750px and a 700px window left: no sliver of a 10th or 9th.
+    expect(railNavFitCount(432)).toBe(9);
+    expect(railNavFitCount(384)).toBe(8);
+  });
+
+  it('fits nothing when there is no room', () => {
+    expect(railNavFitCount(0)).toBe(0);
+    expect(railNavFitCount(55)).toBe(0);
+    expect(railNavFitCount(56)).toBe(1);
   });
 });

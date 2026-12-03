@@ -152,6 +152,10 @@ pub struct EmailMessageReceived {
     pub is_spam_or_trash: bool,
     /// Provider-reported receive time.
     pub received_at: Option<DateTime<Utc>>,
+    /// Macro's ids of the user labels the message brought to its thread:
+    /// labels none of the thread's other messages carried. Omitted when none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub labels_gained: Vec<Uuid>,
 }
 
 impl From<&MessageReceivedMetadata> for EmailMessageReceived {
@@ -164,6 +168,7 @@ impl From<&MessageReceivedMetadata> for EmailMessageReceived {
             attachment_count: metadata.attachment_count,
             is_spam_or_trash: metadata.is_spam_or_trash,
             received_at: metadata.received_at,
+            labels_gained: metadata.labels_gained.clone(),
         }
     }
 }
@@ -464,6 +469,18 @@ pub struct EmailThreadLabelsUpdated {
     pub removed: Vec<EmailLabel>,
     /// Where the change originated.
     pub origin: EmailEventOrigin,
+    /// The message the labels were seen on; omitted when the whole thread
+    /// was labeled in Macro.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub message_id: Option<Uuid>,
+    /// Macro's ids of the user labels the thread gained: labels none of its
+    /// other messages carried. Omitted when none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub labels_gained: Vec<Uuid>,
+    /// Whether an agent or a routine made the change for `actor`. Omitted
+    /// when false.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub automated: bool,
 }
 
 impl From<&ThreadLabelsUpdatedMetadata> for EmailThreadLabelsUpdated {
@@ -475,6 +492,9 @@ impl From<&ThreadLabelsUpdatedMetadata> for EmailThreadLabelsUpdated {
             added: metadata.added.iter().map(EmailLabel::from).collect(),
             removed: metadata.removed.iter().map(EmailLabel::from).collect(),
             origin: metadata.origin,
+            message_id: metadata.message_id,
+            labels_gained: metadata.labels_gained.clone(),
+            automated: metadata.automated,
         }
     }
 }

@@ -177,7 +177,10 @@ const SAMPLES: &str = include_str!("access_samples.json");
 /// Event types of each union family that are internal on every input, so
 /// they need no sample. Each must stay unregistered under its family.
 const ALWAYS_INTERNAL: &[(&str, &[&str])] = &[
-    ("Document", &["document.purged"]),
+    (
+        "Document",
+        &["document.purged", "document.email_attachments_released"],
+    ),
     (
         "CallRecord",
         &[
@@ -185,6 +188,7 @@ const ALWAYS_INTERNAL: &[(&str, &[&str])] = &[
             "call.record_archived",
             "call.record_summarized",
             "call.recording_ready",
+            "call.list_viewers_updated",
         ],
     ),
     ("Chat", &["chat.permanently_deleted"]),

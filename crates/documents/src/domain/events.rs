@@ -87,6 +87,12 @@ pub struct DocumentUpdatedMetadata {
     pub file_type: Option<FileTypeUpdate>,
     /// Whether share permissions were updated.
     pub share_permission_updated: bool,
+    /// Users whose access the sharing change ended, read before and after
+    /// it. Empty for every other update, and on events published before it
+    /// existed. Internal routing for realtime removals: webhooks drop it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[cfg_attr(feature = "schema", schema(ignore))]
+    pub lost_access: Vec<MacroUserIdStr<'static>>,
 }
 
 /// Metadata for [`DocumentTopicEvent::Deleted`].
@@ -198,6 +204,18 @@ pub struct DocumentPurgedMetadata {
     pub document_id: String,
 }
 
+/// Metadata for [`DocumentTopicEvent::EmailAttachmentsReleased`]: the
+/// documents of one queue batch that lost their last email link.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
+pub struct EmailAttachmentsReleasedMetadata {
+    /// Documents the batch moved to the Trash.
+    pub trashed_document_ids: Vec<String>,
+    /// Documents left as they were: kept by their owner, or already in the
+    /// Trash. They are no longer email attachments either.
+    pub kept_document_ids: Vec<String>,
+}
+
 /// Why a document interaction was reported.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
@@ -280,6 +298,12 @@ pub enum DocumentTopicEvent {
     /// A peer joined, left, or a periodic save occurred.
     #[serde(rename = "document.interaction")]
     Interaction(DocumentInteractionMetadata),
+    /// Documents whose mail is gone stopped being email attachments, in one
+    /// batch: the system moved some to the Trash and left the rest. Like the
+    /// documents in a trashed folder, the trashed ones are removed from open
+    /// lists and trigger nothing per document.
+    #[serde(rename = "document.email_attachments_released")]
+    EmailAttachmentsReleased(EmailAttachmentsReleasedMetadata),
 }
 
 /// An editor of a document content change.
@@ -466,6 +490,11 @@ impl EventAccess for DocumentTopicEvent {
                     reason: "the payload lacks an audience: it carries only the document id, and the document's grants are gone when the event is consumed (it needs the owner and a snapshot of the accessors)",
                 });
             }
+            Self::EmailAttachmentsReleased(_) => {
+                return Ok(Access::Internal {
+                    reason: "a system release of mail's attachments; trashed documents are not delivered",
+                });
+            }
         };
         if uuid::Uuid::parse_str(document_id).is_err() {
             return Err(AccessError::InvalidEntityId {
@@ -475,7 +504,15 @@ impl EventAccess for DocumentTopicEvent {
         }
         let payload = match payload {
             Some(change) => DocumentPublicEvent::Change(change),
-            None => DocumentPublicEvent::Lifecycle(Box::new(self.clone())),
+            None => {
+                let mut lifecycle = self.clone();
+                // Who a sharing change left out routes realtime removals; it
+                // is not part of what a subscriber is told about the document.
+                if let Self::Updated(metadata) = &mut lifecycle {
+                    metadata.lost_access.clear();
+                }
+                DocumentPublicEvent::Lifecycle(Box::new(lifecycle))
+            }
         };
         Ok(Access::Public(PublicEvent {
             name,
@@ -531,6 +568,14 @@ impl DocumentMacroEvent {
     /// Build a purged event keyed by the document id.
     pub fn purged(key: impl Into<String>, metadata: DocumentPurgedMetadata) -> Self {
         Self::new(key, DocumentTopicEvent::Purged(metadata))
+    }
+
+    /// Build an email-attachments-released event, keyed by one of its documents.
+    pub fn email_attachments_released(
+        key: impl Into<String>,
+        metadata: EmailAttachmentsReleasedMetadata,
+    ) -> Self {
+        Self::new(key, DocumentTopicEvent::EmailAttachmentsReleased(metadata))
     }
 
     /// Build a copied event keyed by the new document id.

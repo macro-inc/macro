@@ -3,9 +3,10 @@ use crate::domain::{
     auth::CrmTeamReceipt,
     companies_repo::CompaniesRepository,
     company_metadata_resolver::CompanyMetadataResolver,
+    email_policy_api::EmailPolicyActor,
     email_privacy::{
-        EmailBlockScope, EmailContributionMailbox, EmailPrivacyChange, EmailPrivacyService,
-        EmailPrivacySettings, ExcludedEmailThreads,
+        EmailBlockScope, EmailContributionConsent, EmailContributionMailbox, EmailPrivacyChange,
+        EmailPrivacyService, EmailPrivacySettings, ExcludedEmailThreads,
     },
     model::CrmError,
 };
@@ -15,16 +16,35 @@ impl<CR: CompaniesRepository, R: CompanyMetadataResolver> EmailPrivacyService
     for CrmServiceImpl<CR, R>
 {
     #[tracing::instrument(skip_all, fields(team_id = %access.team_id()), err)]
+    async fn email_consent(
+        &self,
+        access: &CrmTeamReceipt<MemberTeamRole>,
+    ) -> Result<EmailContributionConsent, CrmError> {
+        let user = access.receipt().get_authenticated_user().map_err(|_| {
+            CrmError::InvalidRequest("email consent requires an authenticated user".into())
+        })?;
+        self.companies_repository
+            .email_consent(access.team_id(), user.as_ref())
+            .await
+    }
+
+    #[tracing::instrument(skip_all, fields(team_id = %access.team_id(), thread_id = ?thread_id), err)]
     async fn excluded_email_threads(
         &self,
         access: &CrmTeamReceipt<MemberTeamRole>,
         after: Option<uuid::Uuid>,
+        thread_id: Option<uuid::Uuid>,
     ) -> Result<ExcludedEmailThreads, CrmError> {
         let user = access.receipt().get_authenticated_user().map_err(|_| {
             CrmError::InvalidRequest("email privacy requires an authenticated user".into())
         })?;
+        if after.is_some() && thread_id.is_some() {
+            return Err(CrmError::InvalidRequest(
+                "thread_id cannot be combined with after".into(),
+            ));
+        }
         self.companies_repository
-            .excluded_email_threads(access.team_id(), user.as_ref(), after)
+            .excluded_email_threads(access.team_id(), user.as_ref(), after, thread_id)
             .await
     }
 
@@ -51,7 +71,12 @@ impl<CR: CompaniesRepository, R: CompanyMetadataResolver> EmailPrivacyService
             .companies_repository
             .email_privacy(access.team_id(), user.as_ref())
             .await?;
-        settings.can_remove_team_domains = access.has_admin_role();
+        let admin = access.has_admin_role();
+        settings.can_remove_team_domains = admin;
+        // Archived companies are visible only to team admins and owners.
+        if !admin {
+            settings.archived_team_domains.clear();
+        }
         Ok(settings)
     }
 
@@ -59,6 +84,7 @@ impl<CR: CompaniesRepository, R: CompanyMetadataResolver> EmailPrivacyService
     async fn change_email_privacy(
         &self,
         access: &CrmTeamReceipt<MemberTeamRole>,
+        actor: &EmailPolicyActor,
         mut change: EmailPrivacyChange,
     ) -> Result<EmailPrivacySettings, CrmError> {
         let user = access.receipt().get_authenticated_user().map_err(|_| {
@@ -100,16 +126,24 @@ impl<CR: CompaniesRepository, R: CompanyMetadataResolver> EmailPrivacyService
             EmailPrivacyChange::SetConsent { .. } => {}
         }
         self.companies_repository
-            .change_email_privacy(access.team_id(), user.as_ref(), change)
+            .change_email_privacy(access.team_id(), user.as_ref(), actor, change)
             .await?;
         self.email_privacy(access).await
     }
 }
 
 impl EmailPrivacyService for NoOpCrmService {
+    async fn email_consent(
+        &self,
+        _: &CrmTeamReceipt<MemberTeamRole>,
+    ) -> Result<EmailContributionConsent, CrmError> {
+        unimplemented!("NoOpCrmService.email_consent")
+    }
+
     async fn excluded_email_threads(
         &self,
         _: &CrmTeamReceipt<MemberTeamRole>,
+        _: Option<uuid::Uuid>,
         _: Option<uuid::Uuid>,
     ) -> Result<ExcludedEmailThreads, CrmError> {
         unimplemented!("NoOpCrmService.excluded_email_threads")
@@ -132,6 +166,7 @@ impl EmailPrivacyService for NoOpCrmService {
     async fn change_email_privacy(
         &self,
         _: &CrmTeamReceipt<MemberTeamRole>,
+        _: &EmailPolicyActor,
         _: EmailPrivacyChange,
     ) -> Result<EmailPrivacySettings, CrmError> {
         unimplemented!("NoOpCrmService.change_email_privacy")

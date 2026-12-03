@@ -1,13 +1,27 @@
 import type {
+  BulkUpdateEntityPropertyOptionsResponse,
+  EntityPropertyWithDefinition,
+  PropertyTargetReference,
+  SetPropertyValue,
+} from '../../../generated/properties/types.gen';
+import type {
   CreateInitiativeRequest,
   EntityAppearance,
   InitiativeActivityCursor,
   InitiativeDetail,
 } from '../../../generated/storage/types.gen';
 import type { RichMessage } from '../../mentions';
-import { paginate, unwrap } from '../../utils';
+import { iterate, paginate, unwrap } from '../../utils';
 import type { MacroClient } from '../../utils/client';
-import { MacroEntity } from '../entity';
+import {
+  deleteEntityProperty,
+  MacroEntity,
+  type Propertied,
+  type PropertyOptionDelta,
+  readEntityProperties,
+  setEntityProperty,
+  updateEntityPropertyOptions,
+} from '../entity';
 import {
   DiscussionComment,
   type DiscussionParent,
@@ -20,12 +34,21 @@ import {
   type TimelineOptions,
   timeline,
 } from '../messages/thread';
+import type { PropertyDefinition } from '../properties/property-definition';
 import { EntityAccess } from '../sharing/access';
 import {
   type SharePermissionOptions,
   sharePermissionBody,
 } from '../sharing/permissions';
 import { Task } from '../tasks/task';
+import {
+  readTimeExport,
+  readTimeSummary,
+  type TimeExport,
+  type TimePeriodOptions,
+  type TimeSummary,
+  type TimeSummaryOptions,
+} from '../time/report';
 import { User } from '../users/user';
 
 /** Initiative creation settings. */
@@ -59,7 +82,10 @@ export interface InitiativeActivityEntry {
 }
 
 /** A group of tasks and members working toward an outcome. */
-export class Initiative extends MacroEntity<InitiativeDetail> {
+export class Initiative
+  extends MacroEntity<InitiativeDetail>
+  implements Propertied
+{
   /** How entity-addressed APIs identify this entity's type. */
   readonly entityType = 'initiative';
 
@@ -144,8 +170,8 @@ export class Initiative extends MacroEntity<InitiativeDetail> {
   readonly sharePermissions = this.field('sharePermission');
 
   /**
-   * The description as GitHub-flavored Markdown; empty while no one has opened
-   * or written it.
+   * The description as Macro's lossless Markdown, with chips, tables and other
+   * rich content as `<m-*>` tags; empty while no one has opened or written it.
    *
    * @readonly
    */
@@ -246,7 +272,134 @@ export class Initiative extends MacroEntity<InitiativeDetail> {
   }
 
   /**
-   * This initiative's history, newest first, auto-paginated: creation, edits,
+   * This initiative's reference for bulk property operations.
+   *
+   * @readonly
+   */
+  propertyReference(): PropertyTargetReference {
+    return { entity_type: 'INITIATIVE', entity_id: this.id };
+  }
+
+  /**
+   * The properties set on this initiative (Status, Priority, Assignees, dates,
+   * Companies, Contacts and custom ones), each with its definition, value, and options.
+   *
+   * @readonly
+   */
+  properties(opts?: {
+    includeMetadata?: boolean;
+  }): Promise<EntityPropertyWithDefinition[]> {
+    return readEntityProperties(this.client, this.propertyReference(), opts);
+  }
+
+  /**
+   * Set a property value on this initiative, as on a task, or attach the
+   * property without a value when `value` is omitted.
+   *
+   * Link it to the companies and people it is for through the system
+   * Companies and Contacts properties: a `multi_entity_reference` value of
+   * `COMPANY` or `CONTACT` references, which replaces the whole list.
+   *
+   * @example
+   * ```ts
+   * const definitions = await macro.properties.list({
+   *   scope: 'system',
+   *   forEntityType: 'INITIATIVE',
+   * });
+   * const names = await Promise.all(definitions.map((d) => d.displayName));
+   * await initiative.setProperty(definitions[names.indexOf('Companies')], {
+   *   type: 'multi_entity_reference',
+   *   references: [{ entity_type: 'COMPANY', entity_id: company.id }],
+   * });
+   * ```
+   *
+   * @write
+   * @idempotent
+   */
+  setProperty(
+    property: PropertyDefinition,
+    value?: SetPropertyValue,
+  ): Promise<void> {
+    return setEntityProperty(
+      this.client,
+      this.propertyReference(),
+      property,
+      value,
+    );
+  }
+
+  /**
+   * Apply multi-select option deltas atomically across this initiative's properties.
+   *
+   * @write
+   * @idempotent
+   * @mcp-exclude Takes a handle built from a listing record, which an MCP call can't reference.
+   */
+  updatePropertyOptions(
+    changes: PropertyOptionDelta[],
+  ): Promise<BulkUpdateEntityPropertyOptionsResponse> {
+    return updateEntityPropertyOptions(
+      this.client,
+      this.propertyReference(),
+      changes,
+    );
+  }
+
+  /**
+   * Clear one property's value on this initiative, given its {@link properties}
+   * entry; the initiative itself and the property's definition are kept.
+   *
+   * @destructive
+   * @idempotent
+   */
+  deleteProperty(assignment: EntityPropertyWithDefinition): Promise<void> {
+    return deleteEntityProperty(this.client, assignment);
+  }
+
+  /**
+   * Everyone's time on this project's tasks over a period of at most 366
+   * days, grouped by person, task or day, each group optionally split by
+   * `thenBy`; only tasks you can see count, people who left the team included.
+   *
+   * @example
+   * ```ts
+   * // November by person, each person's time split by task.
+   * const month = await initiative.timeSummary({
+   *   from: '2026-11-01',
+   *   to: '2026-11-30',
+   *   groupBy: 'person',
+   *   thenBy: 'task',
+   * });
+   * ```
+   *
+   * @readonly
+   */
+  timeSummary(opts: TimeSummaryOptions): Promise<TimeSummary> {
+    return readTimeSummary(
+      this.client,
+      'initiative.timeSummary',
+      { scope: 'project', initiative: this },
+      opts,
+    );
+  }
+
+  /**
+   * This project's time entries over a period of at most 366 days as CSV
+   * text for invoicing, at most 10,000 entries; only tasks you can see count.
+   *
+   * @readonly
+   */
+  exportTimeCsv(opts: TimePeriodOptions): Promise<TimeExport> {
+    return readTimeExport(
+      this.client,
+      'initiative.exportTimeCsv',
+      { scope: 'project', initiative: this },
+      opts,
+    );
+  }
+
+  /**
+   * This initiative's history, newest first, auto-paginated (`maxItems` caps the total): creation, edits,
    * property changes and tasks added or removed, optionally within
    * `[after, before)`.
    *
@@ -261,35 +414,45 @@ export class Initiative extends MacroEntity<InitiativeDetail> {
    * @readonly
    */
   activity(
-    window: { after?: Date | string; before?: Date | string } = {},
+    window: {
+      after?: Date | string;
+      before?: Date | string;
+      maxItems?: number;
+    } = {},
   ): AsyncGenerator<InitiativeActivityEntry> {
     const after = timestamp(window.after);
     const before = timestamp(window.before);
-    return paginate<InitiativeActivityEntry, InitiativeActivityCursor>(
-      async (cursor) => {
-        const page = unwrap(
-          await this.client.storage.getInitiativeActivity({
-            path: { initiative_id: this.id },
-            query: {
-              after,
-              before,
-              cursorOccurredAt: cursor?.occurredAt,
-              cursorId: cursor?.id,
-            },
-          }),
-        );
-        return {
-          items: page.records.map((record) => ({
-            id: record.id,
-            actor: User.byId(this.client, record.actorId),
-            subject: User.byId(this.client, record.subjectId),
-            action: record.action,
-            payload: record.actionPayload ?? undefined,
-            occurredAt: record.occurredAt,
-          })),
-          nextCursor: page.nextCursor,
-        };
-      },
+    return iterate(
+      'initiative.activity',
+      window,
+      { after: true, before: true },
+      () =>
+        paginate<InitiativeActivityEntry, InitiativeActivityCursor>(
+          async (cursor) => {
+            const page = unwrap(
+              await this.client.storage.getInitiativeActivity({
+                path: { initiative_id: this.id },
+                query: {
+                  after,
+                  before,
+                  cursorOccurredAt: cursor?.occurredAt,
+                  cursorId: cursor?.id,
+                },
+              }),
+            );
+            return {
+              items: page.records.map((record) => ({
+                id: record.id,
+                actor: User.byId(this.client, record.actorId),
+                subject: User.byId(this.client, record.subjectId),
+                action: record.action,
+                payload: record.actionPayload ?? undefined,
+                occurredAt: record.occurredAt,
+              })),
+              nextCursor: page.nextCursor,
+            };
+          },
+        ),
     );
   }
 

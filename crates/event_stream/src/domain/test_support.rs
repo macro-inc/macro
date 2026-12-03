@@ -513,6 +513,7 @@ pub fn public(event: NormalizedEvent, audience: Audience) -> LogRecord {
             stage: Stage::Stable,
         }),
         invalidations: Vec::new(),
+        heartbeat: false,
     }
 }
 
@@ -544,6 +545,7 @@ impl Opened {
     pub async fn next_event_name(&mut self) -> Option<String> {
         match self.next_now().await? {
             StreamItem::Event { event, .. } => Some(event.event_name.clone()),
+            StreamItem::Heartbeat => Some("heartbeat".to_owned()),
             StreamItem::Control(control) => Some(format!("control:{}", control.name())),
         }
     }

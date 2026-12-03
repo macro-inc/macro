@@ -71,11 +71,15 @@ use crate::{
             GithubPullRequestsResponse, ImportEmailAttachmentRepoArgs, LocationQueryParams,
             NewDocument, TaskBranchName,
         },
-        ports::{DocumentContentEventService, DocumentService, create::DocumentCreationService},
+        ports::{
+            DocumentContentEventService, DocumentService, DocumentUploadReadyService,
+            create::DocumentCreationService,
+        },
         response::{
             CreateDocumentResponseData, DocumentMetadataWithContent, DocumentResponse,
             DocumentResponseMetadataWithContent, GetDocumentResponseData, LocationResponseV3,
         },
+        upload_finalize::UploadReadyOutcome,
     },
     outbound::{
         document_bytes_upload::ReqwestDocumentBytesUploader,
@@ -146,6 +150,9 @@ struct FakeDocumentService {
     import_calls: Mutex<Vec<ImportEmailAttachmentCall>>,
     upload_snapshot_calls: Mutex<Vec<UploadSnapshotCall>>,
     content_uploaded_calls: Mutex<Vec<ContentUploadedCall>>,
+    upload_ready_calls: Mutex<Vec<String>>,
+    /// What marking an upload ready answers; ready when unset.
+    upload_ready_outcome: Mutex<Option<UploadReadyOutcome>>,
     sync_content_calls: Mutex<Vec<SyncContentCall>>,
     internal_get_calls: Mutex<Vec<String>>,
     team_slug_calls: Mutex<Vec<TeamSlugCall>>,
@@ -581,6 +588,23 @@ impl DocumentService for FakeDocumentService {
     }
 }
 
+impl DocumentUploadReadyService for FakeDocumentService {
+    async fn mark_upload_ready(
+        &self,
+        document_id: &str,
+    ) -> Result<UploadReadyOutcome, DocumentError> {
+        self.upload_ready_calls
+            .lock()
+            .unwrap()
+            .push(document_id.to_string());
+        Ok(self
+            .upload_ready_outcome
+            .lock()
+            .unwrap()
+            .unwrap_or(UploadReadyOutcome::Ready))
+    }
+}
+
 impl DocumentContentEventService for FakeDocumentService {
     async fn publish_sync_content_updated(
         &self,
@@ -625,6 +649,27 @@ impl DocumentCreationService for FakeDocumentService {
         DocumentService::create_document(self, principal, document, job_id).await
     }
 
+    async fn existing_task(
+        &self,
+        _: &CreationPrincipal,
+        _: &str,
+    ) -> Result<Option<CreateDocumentResponseData>, DocumentError> {
+        panic!("unexpected existing_task call")
+    }
+
+    async fn task_content_exists(&self, _: &str) -> Result<bool, DocumentError> {
+        panic!("unexpected task_content_exists call")
+    }
+
+    async fn apply_task_properties_strict(
+        &self,
+        _: &CreationPrincipal,
+        _: &str,
+        _: &CreateTaskRequest,
+    ) -> Result<(), DocumentError> {
+        panic!("unexpected apply_task_properties_strict call")
+    }
+
     async fn initialize_canvas(&self, _document_id: &str) -> Result<(), DocumentError> {
         panic!("unexpected Canvas initialization")
     }
@@ -640,6 +685,18 @@ impl DocumentCreationService for FakeDocumentService {
 
     async fn mark_document_uploaded(&self, _document_id: &str) -> Result<(), DocumentError> {
         panic!("unexpected mark_document_uploaded call")
+    }
+
+    async fn ready_imported_document(
+        &self,
+        document_id: &str,
+        _edited_at: chrono::DateTime<chrono::Utc>,
+    ) -> Result<(), DocumentError> {
+        self.set_document_content(
+            document_id,
+            DocumentContent::ready(crate::domain::content::DocumentContentLocation::SyncService),
+        )
+        .await
     }
 
     async fn set_document_content(
@@ -1092,7 +1149,6 @@ fn canvas_routes(worker_url: &str) -> super::CanvasRouteDeps {
         ),
         admission: Arc::new(ai_billing::domain::admission::DisabledAiAdmissionService),
         recorder: Arc::new(ai_usage::NoOpUsageRecorder),
-        artifacts: Arc::new(|_| Box::pin(async { false })),
         images: Arc::new(FakeCanvasImages::default()),
     }
 }
@@ -1242,6 +1298,16 @@ fn router_for(state: TestState) -> Router {
         "/{document_id}/content-uploaded",
         axum::routing::post(
             content_uploaded_handler::<
+                FakeDocumentService,
+                FakeEntityAccessService,
+                FakeAuthorizationService,
+            >,
+        ),
+    )
+    .route(
+        "/{document_id}/upload-ready",
+        axum::routing::post(
+            super::upload_ready::upload_ready_handler::<
                 FakeDocumentService,
                 FakeEntityAccessService,
                 FakeAuthorizationService,
@@ -1548,6 +1614,49 @@ async fn content_uploaded_requires_internal_authentication_and_forwards_request(
 }
 
 #[tokio::test]
+async fn upload_ready_requires_internal_authentication() {
+    let (router, document_service, _access_service, _authorization_service) = test_router();
+
+    let jwt_request = Request::post("/uploaded-document/upload-ready")
+        .header("authorization", format!("Bearer {JWT_TOKEN}"))
+        .body(Body::empty())
+        .expect("request should build");
+    assert_eq!(
+        send_status(&router, jwt_request).await,
+        StatusCode::FORBIDDEN
+    );
+    assert!(
+        document_service
+            .upload_ready_calls
+            .lock()
+            .unwrap()
+            .is_empty()
+    );
+
+    let internal_request = Request::post("/uploaded-document/upload-ready")
+        .header(INTERNAL_API_KEY_HEADER, STANDARD_INTERNAL_KEY)
+        .body(Body::empty())
+        .expect("request should build");
+    assert_eq!(send_status(&router, internal_request).await, StatusCode::OK);
+    assert_eq!(
+        *document_service.upload_ready_calls.lock().unwrap(),
+        ["uploaded-document"]
+    );
+}
+
+#[tokio::test]
+async fn upload_ready_answers_conflict_while_storage_lacks_the_upload() {
+    let (router, document_service, _access_service, _authorization_service) = test_router();
+    *document_service.upload_ready_outcome.lock().unwrap() = Some(UploadReadyOutcome::NotUploaded);
+
+    let request = Request::post("/uploaded-document/upload-ready")
+        .header(INTERNAL_API_KEY_HEADER, STANDARD_INTERNAL_KEY)
+        .body(Body::empty())
+        .expect("request should build");
+    assert_eq!(send_status(&router, request).await, StatusCode::CONFLICT);
+}
+
+#[tokio::test]
 async fn snapshot_upload_requires_internal_api_key() {
     let snapshot = b"snapshot bytes";
     let (router, document_service, _access_service, authorization_service) = test_router();
@@ -1648,8 +1757,11 @@ async fn standard_internal_headers_reach_the_document_service() {
     )));
 }
 
+/// Different internal keys under the standard and legacy headers are two
+/// credentials, and which one the request acts with can't be told: refused
+/// before any is authorized.
 #[tokio::test]
-async fn standard_internal_headers_take_precedence_over_legacy_headers() {
+async fn different_keys_under_the_standard_and_legacy_headers_are_refused() {
     let (router, document_service, _access_service, authorization_service) = test_router();
     let request = finish_request(
         internal_create_request()
@@ -1662,25 +1774,9 @@ async fn standard_internal_headers_take_precedence_over_legacy_headers() {
 
     let (status, _body) = send(&router, request).await;
 
-    assert_eq!(status, StatusCode::OK);
-    assert_eq!(
-        document_service.create_calls(),
-        [CreateDocumentCall {
-            principal: CreationPrincipal::User(user(STANDARD_INTERNAL_USER_ID)),
-        }]
-    );
-    assert!(document_service.import_calls().is_empty());
-    assert!(!authorization_service.calls().is_empty());
-    assert!(authorization_service.calls().iter().all(|call| matches!(
-        call,
-        AuthorizationCall::Internal {
-            provided_key,
-            claims: InternalIdentityClaims {
-                user_id: Some(user_id),
-                ..
-            },
-        } if provided_key == STANDARD_INTERNAL_KEY && user_id == STANDARD_INTERNAL_USER_ID
-    )));
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert!(document_service.create_calls().is_empty());
+    assert!(authorization_service.calls().is_empty());
 }
 
 #[tokio::test]

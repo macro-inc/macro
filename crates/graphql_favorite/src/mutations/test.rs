@@ -46,6 +46,11 @@ impl SoupEntityEdges for TestSoupEdges {
     type CrmRecordEdges = TestEmailEdges;
     type InitiativeEdges = TestEmailEdges;
     type AgentSessionEdges = TestAgentSessionEdges;
+    type DocumentEdges = TestEmailEdges;
+
+    fn document_edges(_document_id: uuid::Uuid, _is_task: bool) -> Self::DocumentEdges {
+        TestEmailEdges { available: true }
+    }
 
     fn from_entity(_entity: Entity<'static>) -> Self {
         Self { available: true }
@@ -99,6 +104,13 @@ impl SoupEntityEdges for TestSoupEdges {
         &self,
         _ctx: &Context<'_>,
     ) -> async_graphql::Result<Option<graphql_permission::GraphqlEntityPermission>> {
+        Ok(None)
+    }
+
+    async fn resolve_share_provenance(
+        &self,
+        _ctx: &Context<'_>,
+    ) -> async_graphql::Result<Option<graphql_soup::GraphqlShareProvenance>> {
         Ok(None)
     }
 

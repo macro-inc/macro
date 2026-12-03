@@ -1,6 +1,7 @@
 //! In-memory fakes of the ports, for domain tests.
 
 use crate::domain::ids::ComputerId;
+use crate::domain::ports::HostScope;
 use bot_id::BotId;
 use harness_id::HarnessId;
 use macro_user_id::user_id::MacroUserIdStr;
@@ -14,31 +15,37 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use uuid::Uuid;
 
 use crate::domain::lifecycle::{
-    Billing, BillingPolicy, Context, Effect, EffectWorker, Event, HostId, provision, transition,
+    Context, Effect, EffectWorker, Event, HostId, provision, transition,
 };
 use crate::domain::models::{
-    Computer, ComputerDisplayMetadata, ComputerRecord, Host, HostAllocation, HostRegistration,
-    NewReservation, PurchaseKey, Reservation, Reserved, SanitizedReason,
+    Computer, ComputerDisplayMetadata, ComputerRecord, Host, HostAllocation, HostRecord,
+    HostRegistration, NewReservation, PurchaseKey, Reservation, Reserved, SanitizedReason,
 };
 use crate::domain::ports::{
     Applied, ComputerRepo, DueTimer, GuestProcess, PendingEffect, ReserveError,
 };
 use crate::domain::service::Clock;
-use crate::domain::size::ComputerResources;
+use crate::domain::spec::ComputerResources;
 
+mod image_upgrades;
+pub use image_upgrades::StoredUpgrade;
+mod moves;
+mod overcommit;
+mod release_channels;
+pub use release_channels::FakeReleaseChannels;
+mod runtime_releases;
+pub use runtime_releases::FakeReleaseCatalog;
+mod runtime_updates;
+pub use runtime_updates::StoredRuntimeUpdate;
 #[cfg(test)]
 mod test;
+mod usage;
 
 pub const TEAM: Uuid = Uuid::from_u128(0x0000_0000_0000_4000_8000_0000_0000_00aa);
 pub const HOST: HostId = HostId::new(Uuid::from_u128(0x0000_0000_0000_4000_8000_0000_0000_0001));
 
 pub fn now() -> DateTime<Utc> {
     Utc.with_ymd_and_hms(2026, 11, 4, 12, 0, 0).unwrap()
-}
-
-/// 14 days of retention, 7 days of past-due grace.
-pub fn policy() -> BillingPolicy {
-    BillingPolicy::from_days(14, 7).unwrap()
 }
 
 pub struct FixedClock;
@@ -100,12 +107,14 @@ pub struct FakeRepo {
     pub heartbeats: Mutex<Vec<(HostId, DateTime<Utc>)>>,
     pub timers: Mutex<Vec<DueTimer>>,
     pub fail_next_apply: AtomicBool,
+    /// While set, converting a reservation fails as storage would, before
+    /// anything is written, so the purchase leaves its reservation.
+    pub convert_fails: AtomicBool,
     /// `get` calls so far.
     pub gets: AtomicUsize,
     /// The 1-based `get` calls that fail as if no connection could be had.
     pub unavailable_gets: Mutex<Vec<usize>>,
     pub enrollment_locks: Mutex<HashMap<ComputerId, Arc<tokio::sync::Mutex<()>>>>,
-    pub billing_locks: Mutex<HashMap<ComputerId, Arc<tokio::sync::Mutex<()>>>>,
     pub effect_run_after: Mutex<HashMap<i64, DateTime<Utc>>>,
     pub computers: Mutex<HashMap<ComputerId, Computer>>,
     pub corrupt_ids: Mutex<Vec<ComputerId>>,
@@ -114,6 +123,28 @@ pub struct FakeRepo {
     pub agent_counts: Mutex<HashMap<ComputerId, u32>>,
     /// The agent teammate each computer was bought for.
     pub agents: Mutex<HashMap<ComputerId, MacroUserIdStr<'static>>>,
+    /// Host rows besides the home host [`HOST`].
+    pub other_hosts: Mutex<Vec<HostRecord>>,
+    /// Hosts besides [`HOST`] that admit purchases, with nothing on them.
+    pub other_admitting: Mutex<Vec<HostId>>,
+    /// Registrations of other hosts, by name.
+    pub registered: Mutex<Vec<crate::domain::models::HostName>>,
+    /// The home host row's `max_concurrent_starts`; one when unset.
+    pub home_max_concurrent_starts: Option<u32>,
+    /// Hosts' overcommit state, hibernations and wake requests.
+    pub overcommit: overcommit::FakeOvercommit,
+    /// Usage readings, each computer's in the order recorded.
+    pub usage: Mutex<HashMap<ComputerId, Vec<crate::domain::usage::StoredSample>>>,
+    /// Moves (`domain::moves`), in the order created.
+    pub moves: Mutex<Vec<crate::domain::moves::ComputerMove>>,
+    /// Image upgrades.
+    pub image_upgrades: Mutex<Vec<StoredUpgrade>>,
+    /// Runtime update requests, in the order recorded.
+    pub runtime_updates: Mutex<Vec<StoredRuntimeUpdate>>,
+    /// While set, runtime update stamps fail as storage would.
+    pub fail_runtime_update_stamps: AtomicBool,
+    /// Notified after each runtime update progress stamp is written.
+    pub runtime_update_stamped: tokio::sync::Notify,
 }
 
 impl crate::domain::agent::ComputerAgents for FakeRepo {
@@ -150,6 +181,20 @@ impl crate::domain::agent::ComputerAgents for FakeRepo {
         agent: &MacroUserIdStr<'_>,
     ) -> Result<bool, Self::Error> {
         Ok(self.computer_for_agent(team_id, agent).await?.is_some())
+    }
+
+    async fn live_computer_of_agent(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+    ) -> Result<Option<ComputerId>, Self::Error> {
+        let computers = self.computers.lock().unwrap();
+        Ok(self
+            .agents
+            .lock()
+            .unwrap()
+            .iter()
+            .find(|(id, linked)| linked.as_ref() == agent.as_ref() && computers.contains_key(id))
+            .map(|(id, _)| *id))
     }
 }
 
@@ -203,6 +248,7 @@ impl FakeRepo {
                 computer_id: computer.id,
                 effect,
                 attempts: 0,
+                queued_at: now,
             });
             self.effect_run_after.lock().unwrap().insert(id, now);
         }
@@ -212,23 +258,6 @@ impl FakeRepo {
 impl ComputerRepo for FakeRepo {
     type Err = FakeError;
     type EnrollmentGuard = tokio::sync::OwnedMutexGuard<()>;
-    type BillingGuard = tokio::sync::OwnedMutexGuard<()>;
-
-    fn policy(&self) -> BillingPolicy {
-        policy()
-    }
-
-    async fn lock_billing(&self, computer_id: ComputerId) -> Result<Self::BillingGuard, FakeError> {
-        let lock = self
-            .billing_locks
-            .lock()
-            .unwrap()
-            .entry(computer_id)
-            .or_default()
-            .clone();
-        Ok(lock.lock_owned().await)
-    }
-
     async fn lock_enrollment(
         &self,
         computer_id: ComputerId,
@@ -275,12 +304,9 @@ impl ComputerRepo for FakeRepo {
             host: HOST,
             purchase_key: reservation.purchase_key,
             name: reservation.name,
-            size: reservation.size,
             resources: reservation.resources,
             catalog_entry: reservation.catalog_entry,
-            funding: reservation.funding,
             created_by: reservation.created_by,
-            extra_items: reservation.extra_items,
             provision_traceparent: reservation.provision_traceparent,
             expires_at,
             created_at: now,
@@ -300,23 +326,24 @@ impl ComputerRepo for FakeRepo {
     async fn convert_reservation(
         &self,
         reservation_id: ComputerId,
-        billing: Billing,
         now: DateTime<Utc>,
     ) -> Result<Option<Computer>, FakeError> {
         self.calls.fetch_add(1, Ordering::SeqCst);
+        if self.convert_fails.load(Ordering::SeqCst) {
+            return Err(FakeError::Storage);
+        }
         let Some(reservation) = self.reservations.lock().unwrap().remove(&reservation_id) else {
             return Ok(None);
         };
         let (mut state, effects) = provision(
-            billing,
             crate::domain::setup::SetupTimeline::started(reservation.created_at),
             reservation.provision_traceparent.clone(),
+            reservation.agent.is_some(),
             Context {
                 host: reservation.host,
                 enrollment_generation: Default::default(),
                 now,
                 host_has_room: true,
-                policy: policy(),
             },
         );
         let phase = state.phase.clone();
@@ -327,16 +354,15 @@ impl ComputerRepo for FakeRepo {
             id: reservation.id,
             team_id: reservation.team_id,
             name: reservation.name,
-            size: reservation.size,
             resources: reservation.resources,
             catalog_entry: reservation.catalog_entry,
-            funding: reservation.funding,
             host: reservation.host,
             state,
             harness_id: None,
             created_by: reservation.created_by,
             created_at: reservation.created_at,
             enrolled_at: None,
+            hibernated_at: None,
             setup_completed_at: None,
             default_agent_id: None,
             image: None,
@@ -420,6 +446,12 @@ impl ComputerRepo for FakeRepo {
             .lock()
             .unwrap()
             .push((computer_id, event.clone()));
+        if matches!(
+            event,
+            Event::MacrodConnected | Event::MacrodConnectedWithoutAgentHandOff
+        ) {
+            self.note_upgrade_reconnect(computer_id, now);
+        }
         let mut computers = self.computers.lock().unwrap();
         let Some(computer) = computers.get_mut(&computer_id) else {
             return Ok(None);
@@ -432,7 +464,6 @@ impl ComputerRepo for FakeRepo {
                 enrollment_generation: computer.enrollment_generation,
                 now,
                 host_has_room: true,
-                policy: policy(),
             },
         );
         let (mut state, effects) = match transitioned {
@@ -445,8 +476,18 @@ impl ComputerRepo for FakeRepo {
             state.macrod_connected,
             state.waiting_for_capacity(),
         );
+        let agent = crate::domain::setup::AgentProgress {
+            reported_online: matches!(event, Event::AgentOnline),
+            delivered: matches!(event, Event::AgentDelivered),
+        };
         if let Some(setup) = state.setup.as_mut() {
             setup.advance(&phase, connected, waiting, now);
+            setup.advance_agent(agent, now);
+        }
+        // Like the Postgres applier: nothing changed, timeline included,
+        // nothing written.
+        if state == computer.state && effects.is_empty() {
+            return Ok(Some(Applied::Changed(Box::new(computer.clone()))));
         }
         computer.state = state;
         self.push_effects(computer, effects, now);
@@ -600,6 +641,7 @@ impl ComputerRepo for FakeRepo {
     async fn lease_effects(
         &self,
         worker: EffectWorker,
+        scope: HostScope,
         limit: u32,
         now: DateTime<Utc>,
         lease_until: DateTime<Utc>,
@@ -607,9 +649,16 @@ impl ComputerRepo for FakeRepo {
         self.calls.fetch_add(1, Ordering::SeqCst);
         let effects = self.effects.lock().unwrap();
         let mut due = self.effect_run_after.lock().unwrap();
+        let computers = self.computers.lock().unwrap();
+        let in_scope = |computer_id: &ComputerId| {
+            computers
+                .get(computer_id)
+                .is_none_or(|computer| scope.includes(computer.host))
+        };
         let selected: Vec<PendingEffect> = effects
             .iter()
             .filter(|pending| pending.effect.worker() == worker)
+            .filter(|pending| in_scope(&pending.computer_id))
             .filter(|pending| due.get(&pending.id).is_none_or(|at| *at <= now))
             .filter(|pending| {
                 !effects.iter().any(|earlier| {
@@ -696,14 +745,25 @@ impl ComputerRepo for FakeRepo {
         Ok(())
     }
 
-    async fn due_timers(&self, now: DateTime<Utc>, limit: u32) -> Result<Vec<DueTimer>, FakeError> {
+    async fn due_timers(
+        &self,
+        scope: HostScope,
+        now: DateTime<Utc>,
+        limit: u32,
+    ) -> Result<Vec<DueTimer>, FakeError> {
         self.calls.fetch_add(1, Ordering::SeqCst);
+        let computers = self.computers.lock().unwrap();
         Ok(self
             .timers
             .lock()
             .unwrap()
             .iter()
             .filter(|timer| timer.fire_at <= now)
+            .filter(|timer| {
+                computers
+                    .get(&timer.computer_id)
+                    .is_none_or(|computer| scope.includes(computer.host))
+            })
             .take(limit as usize)
             .cloned()
             .collect())
@@ -742,10 +802,21 @@ impl ComputerRepo for FakeRepo {
 
     async fn register_host(&self, registration: HostRegistration) -> Result<Host, FakeError> {
         self.calls.fetch_add(1, Ordering::SeqCst);
+        let other = self
+            .other_hosts
+            .lock()
+            .unwrap()
+            .iter()
+            .find(|host| host.name == registration.name)
+            .map(|host| host.id);
+        self.registered
+            .lock()
+            .unwrap()
+            .push(registration.name.clone());
         Ok(Host {
-            id: HOST,
-            awake_capacity_units: registration.awake_capacity_units(),
-            sold_capacity_units: registration.sold_capacity_units(),
+            id: other.unwrap_or(HOST),
+            awake_capacity_units: self.awake_units(),
+            sold_capacity_units: self.sold_units,
             name: registration.name,
         })
     }
@@ -754,6 +825,18 @@ impl ComputerRepo for FakeRepo {
         self.calls.fetch_add(1, Ordering::SeqCst);
         self.heartbeats.lock().unwrap().push((host, now));
         Ok(())
+    }
+
+    async fn hosts(&self) -> Result<Vec<HostRecord>, FakeError> {
+        self.calls.fetch_add(1, Ordering::SeqCst);
+        let mut hosts = vec![HostRecord {
+            id: HOST,
+            name: crate::domain::models::HostName::try_new("runtime-dev-1").unwrap(),
+            connection: None,
+            max_concurrent_starts: self.home_max_concurrent_starts.unwrap_or(1),
+        }];
+        hosts.extend(self.other_hosts.lock().unwrap().iter().cloned());
+        Ok(hosts)
     }
 
     async fn allocation(&self) -> Result<Vec<HostAllocation>, FakeError> {
@@ -770,10 +853,10 @@ impl ComputerRepo for FakeRepo {
                     .map(|reservation| reservation.resources),
             )
             .collect();
-        Ok(vec![HostAllocation {
+        let mut allocation = vec![HostAllocation {
             host: Host {
                 id: HOST,
-                name: "fake".to_owned(),
+                name: crate::domain::models::HostName::try_new("fake").unwrap(),
                 awake_capacity_units: self.awake_units(),
                 sold_capacity_units: self.sold_units,
             },
@@ -784,20 +867,35 @@ impl ComputerRepo for FakeRepo {
                 .map(|resources| resources.memory_gib.get())
                 .sum(),
             disk_gib: held.iter().map(|resources| resources.disk_gib.get()).sum(),
-        }])
+        }];
+        allocation.extend(
+            self.other_admitting
+                .lock()
+                .unwrap()
+                .iter()
+                .map(|id| HostAllocation {
+                    host: Host {
+                        id: *id,
+                        name: crate::domain::models::HostName::try_new("other").unwrap(),
+                        awake_capacity_units: 0,
+                        sold_capacity_units: 0,
+                    },
+                    sold_units: 0,
+                    vcpus: 0,
+                    memory_gib: 0,
+                    disk_gib: 0,
+                }),
+        );
+        Ok(allocation)
     }
 }
 
-/// A comped, powered-on computer state in `phase`, for fixtures.
+/// A powered-on computer state in `phase`, for fixtures.
 pub fn state(phase: crate::domain::lifecycle::Phase) -> crate::domain::lifecycle::ComputerState {
     crate::domain::lifecycle::ComputerState {
         provision_traceparent: None,
         setup: None,
         phase,
-        billing: Billing::Comped {
-            reason: "fixture".to_owned(),
-        },
-        billing_changed_at: now(),
         power: crate::domain::lifecycle::Power::On,
         macrod_connected: false,
         macrod_misses: 0,
@@ -806,6 +904,9 @@ pub fn state(phase: crate::domain::lifecycle::Phase) -> crate::domain::lifecycle
         capacity_wait: None,
         retried_by_team: false,
         failure: None,
+        awaiting_agent: false,
+        first_start_failures: 0,
+        agent_handed_over: false,
     }
 }
 
@@ -816,6 +917,7 @@ pub fn deployment() -> crate::domain::enrollment::Deployment {
         document_storage_url: "http://10.210.0.1:8081".parse().unwrap(),
         app_url: "http://10.210.0.1:3000".parse().unwrap(),
         egress_url: "http://10.210.0.1:41027".parse().unwrap(),
+        telemetry_url: None,
     }
 }
 
@@ -888,12 +990,10 @@ pub fn enrollment(computer_id: ComputerId, agent: bool) -> crate::domain::enroll
         name: crate::domain::models::ComputerName::try_new("Fixture computer").unwrap(),
         deployment: deployment(),
         traceparent: None,
-        agent: agent.then(|| crate::domain::agent::AgentEnrollment {
-            agent_user_id: macro_user_id::user_id::MacroUserIdStr::try_from(
-                "macro|agent@example.com".to_owned(),
-            )
-            .unwrap(),
-            env: crate::domain::agent::AgentEnv::default(),
-        }),
+        role: if agent {
+            crate::domain::enrollment::ComputerRole::Agent
+        } else {
+            crate::domain::enrollment::ComputerRole::Person
+        },
     }
 }

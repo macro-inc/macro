@@ -240,7 +240,12 @@ impl GmailEmulator {
 
     /// Starts an emulator on a given address.
     pub async fn start_on(address: SocketAddr, seed: Seed) -> Result<Self, StartError> {
-        let listener = TcpListener::bind(address).await?;
+        Self::start_with_listener(TcpListener::bind(address).await?, seed)
+    }
+
+    /// Starts an emulator on a listener the caller bound, for a caller that
+    /// picks its own port. Call it inside a Tokio runtime.
+    pub fn start_with_listener(listener: TcpListener, seed: Seed) -> Result<Self, StartError> {
         let address = listener.local_addr()?;
         let mut state = State::default();
         state.apply_seed(&seed)?;
@@ -405,7 +410,9 @@ impl GmailEmulator {
     /// Forgets everything, then applies a seed.
     pub fn reset(&self, seed: &Seed) -> Result<(), SeedError> {
         self.with_state(|state| {
+            let answers_released = state.answers_released;
             *state = State::default();
+            state.answers_released = answers_released;
             state.apply_seed(seed)
         })
     }
@@ -471,6 +478,20 @@ impl GmailEmulator {
         })
     }
 
+    /// Renames a user label, as the mailbox's owner would in Gmail. Gmail
+    /// records no change to any message for it.
+    pub fn rename_label(
+        &self,
+        email: &str,
+        label_id: &str,
+        name: &str,
+    ) -> Result<(), EmulatorError> {
+        self.with_state(|state| {
+            state.mailbox_mut(email)?.rename_label(label_id, name)?;
+            Ok(())
+        })
+    }
+
     /// Deletes a message for good, as the mailbox's owner would in Gmail.
     pub fn delete_message(&self, email: &str, message_id: &str) -> Result<(), EmulatorError> {
         self.with_state(|state| {
@@ -484,6 +505,25 @@ impl GmailEmulator {
     pub fn expire_history(&self, email: &str) -> Result<(), EmulatorError> {
         self.with_state(|state| {
             state.mailbox_mut(email)?.expire_history();
+            Ok(())
+        })
+    }
+
+    /// Sets the HTML signature of a mailbox's primary address, as its owner
+    /// does in Gmail's settings. `settings.sendAs.list` answers it.
+    pub fn set_signature(&self, email: &str, signature: &str) -> Result<(), EmulatorError> {
+        self.with_state(|state| {
+            state.mailbox_mut(email)?.signature = signature.to_string();
+            Ok(())
+        })
+    }
+
+    /// Replaces a mailbox's send-as aliases, as its owner does in Gmail's
+    /// settings (adding, removing or verifying one). `settings.sendAs.list`
+    /// answers the new set after the primary address.
+    pub fn set_send_as(&self, email: &str, aliases: Vec<SeedSendAs>) -> Result<(), EmulatorError> {
+        self.with_state(|state| {
+            state.mailbox_mut(email)?.send_as = aliases;
             Ok(())
         })
     }
@@ -555,6 +595,33 @@ impl GmailEmulator {
     /// Removes every fault.
     pub fn clear_faults(&self) {
         self.with_state(|state| state.faults.clear());
+    }
+
+    /// Sends every answer a `held` fault holds, and stops the faults still
+    /// in force from holding the answers of requests yet to come.
+    pub fn release_held_answers(&self) {
+        self.with_state(|state| {
+            state.answers_released += 1;
+            for (_, fault) in &mut state.faults {
+                fault.held = false;
+            }
+        });
+    }
+
+    /// Waits until the held answers are released after the `released`th
+    /// release, or the emulator shuts down.
+    pub(crate) async fn wait_for_release(&self, released: u64) {
+        let mut changed = self.inner.changed.subscribe();
+        while self.lock().answers_released <= released {
+            tokio::select! {
+                changed = changed.changed() => {
+                    if changed.is_err() {
+                        return;
+                    }
+                }
+                () = self.inner.cancel.cancelled() => return,
+            }
+        }
     }
 
     // -- what the emulator saw and sent --

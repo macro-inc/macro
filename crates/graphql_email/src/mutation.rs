@@ -16,7 +16,9 @@ use graphql_common::{parse_id, require_authenticated_user};
 use macro_user_id::user_id::MacroUserIdStr;
 use uuid::Uuid;
 
+mod folders;
 mod send;
+use folders::{EmailThreadFolderOutcome, SetEmailThreadFolderStatesInput};
 use send::{SendEmailMessageInput, SendEmailMessagePayload};
 
 #[cfg(test)]
@@ -376,7 +378,9 @@ pub struct SaveEmailDraftInput {
     /// Sending inbox. Absent means the caller's primary inbox. Carried as a
     /// variable (not a header) so queued offline saves replay with it.
     pub link_id: Option<ID>,
-    /// Message this draft replies to, when it is a reply.
+    /// Message this draft replies to, when it is a reply: a server ID, or
+    /// the draft handle of a message sent from this client, resolved like
+    /// `draftId`.
     pub replying_to_id: Option<ID>,
     /// Provider-assigned draft ID, when the draft already exists upstream.
     pub provider_id: Option<String>,
@@ -579,6 +583,9 @@ fn saved_draft_message(saved: SavedUserDraft) -> Message {
 /// REST `CreateDraftError` mapping with machine-readable `extensions.code`
 /// values the client can use to offer recovery without blocking its mutation queue.
 pub fn draft_mutation_error(error: &EmailErr) -> async_graphql::Error {
+    if matches!(error, EmailErr::Contended) {
+        return busy_error(error);
+    }
     let (message, code) = match error {
         EmailErr::SendAttemptConflict => (
             "send attempt was reused with different content",
@@ -632,7 +639,19 @@ fn internal_email_error(error: async_graphql::Error) -> async_graphql::Error {
     })
 }
 
+/// The inbox stayed locked past the lock timeout. The write rolled back, so
+/// the client can repeat it once the inbox settles.
+fn busy_error(error: &EmailErr) -> async_graphql::Error {
+    async_graphql::Error::new(error.to_string()).extend_with(|_, extensions| {
+        extensions.set("code", "INBOX_BUSY");
+        extensions.set("retryable", true);
+    })
+}
+
 fn mutation_error(error: &EmailErr) -> async_graphql::Error {
+    if matches!(error, EmailErr::Contended) {
+        return busy_error(error);
+    }
     let message = match error {
         EmailErr::ThreadNotFound | EmailErr::ThreadEmpty => "email thread not found",
         EmailErr::LabelNotFound => "email label not found",
@@ -748,6 +767,17 @@ where
             .await
             .map_err(|e| mutation_error(&e))?;
         reload_thread::<O>(ctx, user, thread).await
+    }
+
+    /// Set folder membership and acknowledge each thread independently of
+    /// loading its updated Mail row.
+    #[tracing::instrument(skip_all, err(Debug))]
+    async fn set_email_thread_folder_states(
+        &self,
+        ctx: &Context<'_>,
+        input: SetEmailThreadFolderStatesInput,
+    ) -> async_graphql::Result<Vec<EmailThreadFolderOutcome<O>>> {
+        folders::set_folder_states::<S, O>(ctx, input).await
     }
 
     /// Resolve an email write conflict and return the current canonical thread.

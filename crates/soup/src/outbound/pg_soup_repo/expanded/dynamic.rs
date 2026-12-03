@@ -4,13 +4,21 @@
 #[cfg(test)]
 mod test;
 
+mod database;
 mod database_row;
 mod document_ids;
+mod feed;
+mod form;
 mod initiative;
 mod property_filter;
 
+use database::{
+    build_database_filter, database_candidates_named, database_opted_in, database_top_clause,
+};
 use database_row::{build_database_row_filter, database_row_opted_in, database_row_top_clause};
 pub(in crate::outbound::pg_soup_repo) use document_ids::DocumentIdArrays;
+use feed::{Feed, FeedArm, FeedReads, OrderedScans};
+use form::{build_form_filter, form_candidates_named, form_opted_in, form_top_clause};
 use initiative::initiative_top_clause;
 pub(in crate::outbound::pg_soup_repo) use initiative::{
     build_initiative_filter, initiative_access_clause, initiative_opted_in,
@@ -31,7 +39,10 @@ use item_filters::ast::{
     document::DocumentLiteral,
     email::Email,
     project::ProjectLiteral,
-    properties::{PropertiesLiteral, PropertyEntityType, PropertyMatchValue},
+    properties::{
+        PropertiesLiteral, PropertyEntityType, PropertyMatchValue,
+        properties_filter_matches_propertyless,
+    },
 };
 use macro_user_id::user_id::MacroUserIdStr;
 use model_owner::Owner;
@@ -39,8 +50,10 @@ use models_pagination::{Query, SimpleSortMethod};
 use models_soup::{
     calendar_event::SoupCalendarEvent,
     chat::SoupChat,
+    database::SoupDatabase,
     database_row::SoupDatabaseRow,
     document::{SoupDocument, SoupDocumentSubType},
+    form::SoupForm,
     initiative::SoupInitiative,
     item::SoupItem,
     project::SoupProject,
@@ -63,7 +76,7 @@ use crate::outbound::pg_soup_repo::grouping::{
     GroupJoinClause, group_join_clause, group_order_expr, group_select_expr,
     property_date_expression, property_value_sql,
 };
-use crate::outbound::pg_soup_repo::type_err;
+use crate::outbound::pg_soup_repo::{parse_folder_id, type_err};
 use models_grouping::{GroupByField, GroupingConfig, date_bucket_sql_order};
 
 fn property_sort_join(enabled: bool, parameter: usize) -> String {
@@ -559,7 +572,8 @@ static DOCUMENT_DETAIL_CLAUSE: &str = r#"
             END as "is_completed",
             d."deletedAt"::timestamptz as "deleted_at",
             NULL::jsonb as "calendar_event",
-            NULL::jsonb as "database_row"
+            NULL::jsonb as "database_row",
+            NULL::jsonb as "drive_fields"
         FROM TopItems t
         INNER JOIN "Document" d ON d.id = t.id
         LEFT JOIN document_sub_type dt ON dt.document_id = d.id
@@ -615,7 +629,8 @@ static CHAT_DETAIL_CLAUSE: &str = r#"
             NULL as "is_completed",
             c."deletedAt"::timestamptz as "deleted_at",
             NULL::jsonb as "calendar_event",
-            NULL::jsonb as "database_row"
+            NULL::jsonb as "database_row",
+            NULL::jsonb as "drive_fields"
         FROM TopItems t
         INNER JOIN "Chat" c ON c.id = t.id
         LEFT JOIN "UserHistory" uh
@@ -651,7 +666,8 @@ static PROJECT_DETAIL_CLAUSE: &str = r#"
             NULL as "is_completed",
             p."deletedAt"::timestamptz as "deleted_at",
             NULL::jsonb as "calendar_event",
-            NULL::jsonb as "database_row"
+            NULL::jsonb as "database_row",
+            NULL::jsonb as "drive_fields"
         FROM TopItems t
         INNER JOIN "Project" p ON p.id = t.id
         LEFT JOIN "UserHistory" uh
@@ -664,6 +680,10 @@ static PROJECT_DETAIL_CLAUSE: &str = r#"
 static INITIATIVE_DETAIL_CLAUSE: &str = include_str!("dynamic/initiative_detail.sql");
 
 static DATABASE_ROW_DETAIL_CLAUSE: &str = include_str!("dynamic/database_row_detail.sql");
+
+static DATABASE_DETAIL_CLAUSE: &str = include_str!("dynamic/database_detail.sql");
+
+static FORM_DETAIL_CLAUSE: &str = include_str!("dynamic/form_detail.sql");
 
 // -- Grouped detail clauses: join from GroupedItems, include group columns --
 
@@ -728,6 +748,7 @@ static GROUPED_DOCUMENT_DETAIL_CLAUSE: &str = r#"
             d."deletedAt"::timestamptz as "deleted_at",
             NULL::jsonb as "calendar_event",
             NULL::jsonb as "database_row",
+            NULL::jsonb as "drive_fields",
             gi.group_key as "group_key",
             gi.group_order as "group_order",
             gi.group_total_count as "group_total_count",
@@ -788,6 +809,7 @@ static GROUPED_CHAT_DETAIL_CLAUSE: &str = r#"
             c."deletedAt"::timestamptz as "deleted_at",
             NULL::jsonb as "calendar_event",
             NULL::jsonb as "database_row",
+            NULL::jsonb as "drive_fields",
             gi.group_key as "group_key",
             gi.group_order as "group_order",
             gi.group_total_count as "group_total_count",
@@ -828,6 +850,7 @@ static GROUPED_PROJECT_DETAIL_CLAUSE: &str = r#"
             p."deletedAt"::timestamptz as "deleted_at",
             NULL::jsonb as "calendar_event",
             NULL::jsonb as "database_row",
+            NULL::jsonb as "drive_fields",
             gi.group_key as "group_key",
             gi.group_order as "group_order",
             gi.group_total_count as "group_total_count",
@@ -843,6 +866,10 @@ static GROUPED_PROJECT_DETAIL_CLAUSE: &str = r#"
 
 static GROUPED_INITIATIVE_DETAIL_CLAUSE: &str =
     include_str!("dynamic/initiative_grouped_detail.sql");
+
+static GROUPED_DATABASE_DETAIL_CLAUSE: &str = include_str!("dynamic/database_grouped_detail.sql");
+
+static GROUPED_FORM_DETAIL_CLAUSE: &str = include_str!("dynamic/form_grouped_detail.sql");
 
 static GROUPED_DATABASE_ROW_DETAIL_CLAUSE: &str =
     include_str!("dynamic/database_row_grouped_detail.sql");
@@ -908,6 +935,7 @@ static GROUPED_CALENDAR_EVENT_DETAIL_CLAUSE: &str = r#"
                 'extra', NULL
             ) as "calendar_event",
             NULL::jsonb as "database_row",
+            NULL::jsonb as "drive_fields",
             gi.group_key as "group_key",
             gi.group_order as "group_order",
             gi.group_total_count as "group_total_count",
@@ -946,6 +974,7 @@ static GROUPED_EMPTY_COMBINED_CLAUSE: &str = r#"
             NULL::timestamptz as "deleted_at",
             NULL::jsonb as "calendar_event",
             NULL::jsonb as "database_row",
+            NULL::jsonb as "drive_fields",
             NULL::text as "group_key",
             NULL::double precision as "group_order",
             NULL::bigint as "group_total_count",
@@ -1255,6 +1284,30 @@ pub(in crate::outbound::pg_soup_repo) fn build_document_filter(
     }
 }
 
+/// The value `document_literal_sql` renders `literal` as when it renders a constant.
+pub(in crate::outbound::pg_soup_repo) fn document_literal_constant(
+    literal: &DocumentLiteral,
+) -> Option<bool> {
+    match literal {
+        DocumentLiteral::IncludeCbmAtmNc(false) => Some(true),
+        DocumentLiteral::CrmAssociated(_) => Some(false),
+        DocumentLiteral::FileType(_)
+        | DocumentLiteral::Id(_)
+        | DocumentLiteral::ProjectId(_)
+        | DocumentLiteral::Owner(_)
+        | DocumentLiteral::Importance(_)
+        | DocumentLiteral::NotificationState(_)
+        | DocumentLiteral::IncludeCbmAtmNc(true)
+        | DocumentLiteral::SubType(_)
+        | DocumentLiteral::IsEmailAttachment(_)
+        | DocumentLiteral::CreatedAt(_)
+        | DocumentLiteral::UpdatedAt(_)
+        | DocumentLiteral::Property(_)
+        | DocumentLiteral::EmailAttachmentParticipant(_)
+        | DocumentLiteral::NameContains(_) => None,
+    }
+}
+
 fn document_literal_sql(literal: DocumentLiteral) -> String {
     match literal {
         DocumentLiteral::FileType(f) => {
@@ -1428,6 +1481,22 @@ fn build_calendar_event_filter(ast: Option<&Expr<CalendarEventLiteral>>) -> Stri
     }
 }
 
+/// The value `build_chat_filter` renders `literal` as when it renders a constant.
+pub(in crate::outbound::pg_soup_repo) fn chat_literal_constant(
+    literal: &ChatLiteral,
+) -> Option<bool> {
+    match literal {
+        ChatLiteral::Role(_) => Some(true),
+        ChatLiteral::Importance(important) => Some(*important),
+        ChatLiteral::ProjectId(_)
+        | ChatLiteral::ChatId(_)
+        | ChatLiteral::Owner(_)
+        | ChatLiteral::NotificationState(_)
+        | ChatLiteral::CreatedAt(_)
+        | ChatLiteral::UpdatedAt(_) => None,
+    }
+}
+
 pub(in crate::outbound::pg_soup_repo) fn build_chat_filter(
     ast: Option<&Expr<ChatLiteral>>,
 ) -> String {
@@ -1468,6 +1537,21 @@ pub(in crate::outbound::pg_soup_repo) fn build_chat_filter(
         String::new()
     } else {
         format!(" AND {}", formatting)
+    }
+}
+
+/// The value `build_project_filter` renders `literal` as when it renders a constant.
+pub(in crate::outbound::pg_soup_repo) fn project_literal_constant(
+    literal: &ProjectLiteral,
+) -> Option<bool> {
+    match literal {
+        ProjectLiteral::Importance(important) => Some(*important),
+        ProjectLiteral::ProjectId(_)
+        | ProjectLiteral::ProjectIdSelf(_)
+        | ProjectLiteral::Owner(_)
+        | ProjectLiteral::NotificationState(_)
+        | ProjectLiteral::CreatedAt(_)
+        | ProjectLiteral::UpdatedAt(_) => None,
     }
 }
 
@@ -1732,6 +1816,8 @@ struct DynamicArms {
     projects: bool,
     initiatives: bool,
     database_rows: bool,
+    databases: bool,
+    forms: bool,
 }
 
 impl DynamicArms {
@@ -1751,6 +1837,29 @@ impl DynamicArms {
                 && properties_filter_can_apply_to(properties, &[PropertyEntityType::Initiative]),
             database_rows: database_row_opted_in(filter_ast.database_row_filter.as_deref())
                 && properties_filter_can_apply_to(properties, &[PropertyEntityType::DatabaseRow]),
+            // Databases and forms carry no properties: a properties filter
+            // keeps them only when an entity with none matches it (a negated
+            // tag), as it keeps channels. Their arms render no property
+            // predicate.
+            databases: database_opted_in(filter_ast.database_filter.as_deref())
+                && properties.is_none_or(properties_filter_matches_propertyless),
+            forms: form_opted_in(filter_ast.form_filter.as_deref())
+                && properties.is_none_or(properties_filter_matches_propertyless),
+        }
+    }
+
+    /// The arms of a grouped query. Its groups rank and count every row an
+    /// arm admits before the group cap applies, so a broad database or form
+    /// arm would window all the viewer's grants on every page. Grouped
+    /// requests list databases and forms only when the filter names them by
+    /// id or folder, until `source_items` holds them.
+    fn grouped(filter_ast: &EntityFilterAst) -> Self {
+        let arms = Self::new(filter_ast);
+        Self {
+            databases: arms.databases
+                && database_candidates_named(filter_ast.database_filter.as_deref()),
+            forms: arms.forms && form_candidates_named(filter_ast.form_filter.as_deref()),
+            ..arms
         }
     }
 
@@ -1767,6 +1876,8 @@ impl DynamicArms {
             || arms.chats
             || arms.initiatives
             || arms.database_rows
+            || arms.databases
+            || arms.forms
             || (arms.projects
                 && !project_filter_never_matches(filter_ast.project_filter.as_deref(), true))
     }
@@ -1839,6 +1950,130 @@ fn bound_access_semi_join(id_sql: &str, entity_type: &str, source_ids: usize) ->
     )
 }
 
+/// The document arm's access gate for a caller whose grants were counted
+/// ([`DocumentGrants::Counted`]): the semi-join over their distinct granted
+/// ids, with the count as its `LIMIT`. Postgres estimates every source it has
+/// no statistics for at the table's average grant count, so a caller with a
+/// few hundred channels looked like a holder of hundreds of thousands of
+/// grants and got a hash join over a scan of every live document. A constant
+/// `LIMIT` is the one estimate Postgres takes as given, so it now plans
+/// with the real number: one index probe per granted document for a broad
+/// list, the list's own index for a selective one. The `LIMIT` never removes
+/// a row: the count read the same grant rows in the same snapshot
+/// ([`begin_dynamic_query`]), and there are no more distinct ids than rows.
+/// The fence reads the grants by source before the `DISTINCT`; without it,
+/// `DISTINCT ... LIMIT` was answered by walking an entity-ordered index over
+/// all of `entity_access`.
+fn counted_document_access_semi_join(source_ids: usize, grants: u32) -> String {
+    format!(
+        r#"d.id IN (
+                    SELECT DISTINCT held.entity_id::text
+                    FROM (
+                        SELECT ea.entity_id
+                        FROM entity_access ea
+                        WHERE ea.source_id = ANY(${source_ids}::text[])
+                            AND ea.entity_type = 'document'
+                        OFFSET 0
+                    ) held
+                    LIMIT {grants}
+                )"#
+    )
+}
+
+/// Callers holding at most this many document grants have them counted for
+/// [`counted_document_access_semi_join`]. At the limit a broad page costs
+/// about half a second warm, one lookup per granted document. Above it, one
+/// scan of the live documents can cost less than that many random reads, and
+/// the statistics list the sources that hold that many, so the planner
+/// chooses. The search lookup (`get_user_accessible_items`) switches at the
+/// same count.
+const COUNTED_DOCUMENT_GRANTS: u32 = 50_000;
+
+/// How many document grants the caller's sources hold, as far as the
+/// document arm's access gate needs to know.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in crate::outbound::pg_soup_repo) enum DocumentGrants {
+    /// Not counted: the document arm does not gate on the count
+    /// ([`document_arm_gates_on_count`]), or the caller holds more than
+    /// [`COUNTED_DOCUMENT_GRANTS`]. Postgres estimates them.
+    Estimated,
+    /// The grant rows the caller's sources hold, counted in the query's
+    /// snapshot.
+    Counted(u32),
+}
+
+impl DocumentGrants {
+    /// Counts the caller's document grants, up to one past
+    /// [`COUNTED_DOCUMENT_GRANTS`], when the document arm gates on the count.
+    async fn count(
+        connection: &mut PgConnection,
+        filter: &EntityFilterAst,
+        source_ids: &[String],
+    ) -> Result<Self, sqlx::Error> {
+        if !document_arm_gates_on_count(filter) {
+            return Ok(Self::Estimated);
+        }
+        let span = tracing::info_span!(
+            "soup.sql.count_document_grants",
+            grants = tracing::field::Empty
+        );
+        let counted = sqlx::query_scalar!(
+            r#"
+            SELECT COUNT(*) AS "count!"
+            FROM (
+                SELECT 1
+                FROM entity_access ea
+                WHERE ea.source_id = ANY($1)
+                    AND ea.entity_type = 'document'
+                LIMIT $2
+            ) held
+            "#,
+            source_ids,
+            i64::from(COUNTED_DOCUMENT_GRANTS) + 1
+        )
+        .persistent(false)
+        .fetch_one(connection)
+        .instrument(span.clone())
+        .await?;
+        span.record("grants", counted);
+        Ok(u32::try_from(counted)
+            .ok()
+            .filter(|&grants| grants <= COUNTED_DOCUMENT_GRANTS)
+            .map_or(Self::Estimated, Self::Counted))
+    }
+}
+
+/// Whether the document arm checks access against the caller's counted
+/// grants. It does not when it can return no document, when it checks its
+/// named documents after its filters ([`DocumentArmAccess::AfterFilters`]),
+/// or when its filter requires a folder or a notification
+/// ([`requires_a_folder_or_notification`]).
+fn document_arm_gates_on_count(filter: &EntityFilterAst) -> bool {
+    let document_filter = filter.document_filter.as_deref();
+    DynamicArms::new(filter).documents
+        && !names_few_documents(document_filter)
+        && !requires_a_folder_or_notification(document_filter)
+}
+
+/// Whether every document the filter admits is in a named folder, or has a
+/// notification for the caller. Postgres reads those few documents by index
+/// first and probes each one's grants, which costs less than reading every
+/// grant the caller holds: a folder's page took under a millisecond with the
+/// grants estimated, and up to a tenth of a second with them counted.
+fn requires_a_folder_or_notification(ast: Option<&Expr<DocumentLiteral>>) -> bool {
+    ast.is_some_and(|expr| {
+        expr.collapse_frames(|frame: filter_ast::ExprFrame<bool, _>| match frame {
+            filter_ast::ExprFrame::And(a, b) => a || b,
+            filter_ast::ExprFrame::Or(a, b) => a && b,
+            filter_ast::ExprFrame::Not(_) => false,
+            filter_ast::ExprFrame::Literal(
+                DocumentLiteral::ProjectId(_) | DocumentLiteral::NotificationState(_),
+            ) => true,
+            filter_ast::ExprFrame::Literal(_) => false,
+        })
+    })
+}
+
 /// The most named ids an arm checks access for after its filters. Each
 /// survivor costs a few index probes, so the per-candidate form grows with
 /// the list while the planned semi-join and property bitmaps do not. CRM
@@ -1881,31 +2116,40 @@ struct FencedPage {
     after_cursor: &'static str,
 }
 
-/// How a document arm gates access. A broad arm keeps the flattenable
-/// [`bound_access_semi_join`], so Postgres can hash the caller's grants. An
-/// arm bounded by at most [`MAX_NAMED_CANDIDATES`] named ids reads its
-/// candidates and their own filters behind an `OFFSET` fence and probes
-/// `entity_access` once per survivor afterwards ([`bounded_access_probe`]):
-/// Postgres otherwise checks access first, on every listed id, and pays a
-/// grant lookup for each document the sub-type, file-type and property
-/// filters then reject.
+/// Whether the filter names at most [`MAX_NAMED_CANDIDATES`] documents, and
+/// admits no other.
+fn names_few_documents(ast: Option<&Expr<DocumentLiteral>>) -> bool {
+    named_document_bound(ast).is_some_and(|bound| bound <= MAX_NAMED_CANDIDATES)
+}
+
+/// How a document arm gates access. A broad arm keeps a flattenable
+/// semi-join: [`counted_document_access_semi_join`] when the caller's grants
+/// were counted, [`bound_access_semi_join`] otherwise, so Postgres can hash
+/// the caller's grants or probe them per candidate. An arm bounded by at
+/// most [`MAX_NAMED_CANDIDATES`] named ids reads its candidates and their
+/// own filters behind an `OFFSET` fence and probes `entity_access` once per
+/// survivor afterwards ([`bounded_access_probe`]): Postgres otherwise checks
+/// access first, on every listed id, and pays a grant lookup for each
+/// document the sub-type, file-type and property filters then reject.
 #[derive(Clone, Copy)]
 enum DocumentArmAccess {
     Joined,
+    Counted(u32),
     AfterFilters,
 }
 
 impl DocumentArmAccess {
-    fn new(document_filter: Option<&Expr<DocumentLiteral>>) -> Self {
-        match named_document_bound(document_filter) {
-            Some(bound) if bound <= MAX_NAMED_CANDIDATES => Self::AfterFilters,
-            _ => Self::Joined,
+    fn new(document_filter: Option<&Expr<DocumentLiteral>>, grants: DocumentGrants) -> Self {
+        match grants {
+            _ if names_few_documents(document_filter) => Self::AfterFilters,
+            DocumentGrants::Counted(grants) => Self::Counted(grants),
+            DocumentGrants::Estimated => Self::Joined,
         }
     }
 
     fn property_probe(self) -> PropertyProbe {
         match self {
-            Self::Joined => PropertyProbe::Planned,
+            Self::Joined | Self::Counted(_) => PropertyProbe::Planned,
             Self::AfterFilters => PropertyProbe::PerCandidate,
         }
     }
@@ -1913,7 +2157,7 @@ impl DocumentArmAccess {
     /// Opens the arm, before its top clause.
     fn open(self) -> &'static str {
         match self {
-            Self::Joined => "",
+            Self::Joined | Self::Counted(_) => "",
             Self::AfterFilters => "SELECT * FROM (",
         }
     }
@@ -1924,7 +2168,7 @@ impl DocumentArmAccess {
     fn close(self, page: Option<&FencedPage>, source_ids: usize) -> String {
         let probe = bounded_access_probe("bounded_documents.id", "document", source_ids);
         match (self, page) {
-            (Self::Joined, _) => String::new(),
+            (Self::Joined | Self::Counted(_), _) => String::new(),
             (Self::AfterFilters, None) => {
                 format!(" {PER_CANDIDATE}) bounded_documents WHERE {probe}\n")
             }
@@ -1981,6 +2225,10 @@ fn document_top_where_clause(
             "\n                AND {}",
             bound_access_semi_join("d.id", "document", source_ids)
         ),
+        DocumentArmAccess::Counted(grants) => format!(
+            "\n                AND {}",
+            counted_document_access_semi_join(source_ids, grants)
+        ),
         DocumentArmAccess::AfterFilters => String::new(),
     };
     format!(
@@ -2007,17 +2255,117 @@ fn project_top_where_clause(source_ids: usize) -> String {
     )
 }
 
+/// Source scans read up to a page from every source the user holds, where the item tables read
+/// each visible item once. Past this many sources × page size the query reads the item tables. A
+/// routing threshold fit to the production-scale benchmark, not a bound on rows read.
+const SOURCE_SCAN_ROWS: i64 = 5_000;
+
+/// Each source also costs an index descent per kind before it yields a row. The benchmark's users
+/// held up to 354 sources; past this many the query reads the item tables.
+const SOURCE_SCAN_SOURCES: i64 = 400;
+
+/// What decides whether a page may read `source_items`: asked once, on the page's connection,
+/// before any page with a projected arm, and never with the projection disabled.
+struct ScanBound {
+    /// How many sources `fetch_user_source_ids` returned for the user.
+    sources: i64,
+    /// Whether the session's time zone is UTC. Projected scans order and bound the stored
+    /// `timestamp` values, which order like the item-table path's `timestamptz` casts only
+    /// where no daylight-saving jump reorders them.
+    utc: bool,
+    /// Whether the table is maintained and was backfilled since (`source_items_exact()`). Without
+    /// it the table can be empty or stale, so the page reads the item tables: a revoked grant
+    /// must not keep listing an item.
+    exact: bool,
+}
+
+impl ScanBound {
+    fn allows(&self, reads: FeedReads, limit: i64) -> bool {
+        self.exact
+            && match reads.ordered {
+                None => true,
+                Some(OrderedScans::Owner) => self.utc,
+                Some(OrderedScans::Sources) => {
+                    self.utc
+                        && self.sources <= SOURCE_SCAN_SOURCES
+                        && self.sources * limit <= SOURCE_SCAN_ROWS
+                }
+            }
+    }
+}
+
+async fn scan_bound(
+    connection: &mut sqlx::PgConnection,
+    source_ids: &[String],
+) -> Result<ScanBound, sqlx::Error> {
+    let sources = i64::try_from(source_ids.len()).unwrap_or(i64::MAX);
+    let span = tracing::info_span!(
+        "soup.source_items.bound",
+        sources,
+        utc = tracing::field::Empty,
+        exact = tracing::field::Empty
+    );
+    let state = sqlx::query!(
+        r#"SELECT current_setting('TimeZone') IN ('UTC', 'Etc/UTC') AS "utc!",
+            source_items_exact() AS "exact!""#
+    )
+    .fetch_one(connection)
+    .instrument(span.clone())
+    .await?;
+    span.record("utc", state.utc);
+    span.record("exact", state.exact);
+    Ok(ScanBound {
+        sources,
+        utc: state.utc,
+        exact: state.exact,
+    })
+}
+
+/// Where `build_query` finds documents, chats and projects.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ItemSource {
+    /// `source_items`, under every sort it can order.
+    SourceItems,
+    /// The item tables, which `CreatedAt` always reads.
+    ItemTables,
+}
+
+/// The flat query over the item tables, as production builds it with the projection disabled.
+#[cfg(test)]
 fn build_query<'a>(
     filter_ast: &'a EntityFilterAst,
     exclude_frecency: bool,
     sort: DynamicSort,
+    document_grants: DocumentGrants,
     document_ids: &mut DocumentIdArrays,
 ) -> QueryBuilder<'a, Postgres> {
+    build_query_from(
+        filter_ast,
+        exclude_frecency,
+        sort,
+        document_grants,
+        ItemSource::ItemTables,
+        "",
+        document_ids,
+    )
+    .0
+}
+
+/// The flat query, reading documents, chats and projects from `item_source` where it can.
+/// Also returns the in-order scans whose bound the caller must check before running it.
+fn build_query_from<'a>(
+    filter_ast: &'a EntityFilterAst,
+    exclude_frecency: bool,
+    sort: DynamicSort,
+    document_grants: DocumentGrants,
+    item_source: ItemSource,
+    viewer: &str,
+    document_ids: &mut DocumentIdArrays,
+) -> (QueryBuilder<'a, Postgres>, Option<FeedReads>) {
     let sort_method = sort.timestamp_method();
     let source_ids = source_ids_slot(sort, false);
     let property_sort = matches!(sort, DynamicSort::Property { .. });
     let name_sort = matches!(sort, DynamicSort::Name { .. });
-    let mut builder = sqlx::QueryBuilder::new(PREFIX);
 
     let DynamicArms {
         documents: include_documents,
@@ -2025,6 +2373,8 @@ fn build_query<'a>(
         projects: include_projects,
         initiatives: include_initiatives,
         database_rows: include_database_rows,
+        databases: include_databases,
+        forms: include_forms,
     } = DynamicArms::new(filter_ast);
 
     let document_notification = filter_ast.document_filter.as_deref().and_then(|expr| {
@@ -2085,6 +2435,57 @@ fn build_query<'a>(
             filter_ast.project_filter.as_deref()
         };
 
+    let properties_filter = filter_ast.properties_filter.as_deref();
+    // An arm comes from source_items when the projection can order this sort and
+    // the arm's filter lets a source scan stop at the page; otherwise it reads its
+    // item table, as every arm does with the projection disabled. Building the
+    // document arm binds its id arrays, so only the arm the query reads is built.
+    let projected = item_source == ItemSource::SourceItems
+        && matches!(sort, DynamicSort::Timestamp(method) if Feed::serves(method));
+    let document_arm = (projected && include_documents)
+        .then(|| {
+            FeedArm::document(
+                document_filter,
+                properties_filter,
+                optimized_notification_predicate.is_some() && document_notification.is_some(),
+                viewer,
+                document_ids,
+            )
+        })
+        .flatten();
+    let chat_arm = (projected && include_chats)
+        .then(|| {
+            FeedArm::chat(
+                chat_filter,
+                properties_filter,
+                optimized_notification_predicate.is_some() && chat_notification.is_some(),
+            )
+        })
+        .flatten();
+    let project_arm = (projected && include_projects)
+        .then(|| {
+            FeedArm::project(
+                project_filter,
+                properties_filter,
+                optimized_notification_predicate.is_some() && project_notification.is_some(),
+            )
+        })
+        .flatten();
+    let documents_from_table = include_documents && document_arm.is_none();
+    let chats_from_table = include_chats && chat_arm.is_none();
+    let projects_from_table = include_projects && project_arm.is_none();
+    let feed = projected
+        .then(|| {
+            Feed::new(
+                sort_method,
+                exclude_frecency,
+                source_ids,
+                [document_arm, chat_arm, project_arm].into_iter().flatten(),
+            )
+        })
+        .flatten();
+
+    let mut builder = sqlx::QueryBuilder::new(PREFIX);
     if let Some(predicate) = optimized_notification_predicate {
         let mut item_types = Vec::with_capacity(3);
         if include_documents && document_notification.is_some() {
@@ -2098,6 +2499,9 @@ fn build_query<'a>(
         }
         build_notification_items_cte(&mut builder, predicate, &item_types);
     }
+    if let Some(feed) = &feed {
+        feed.push_ctes(&mut builder);
+    }
 
     // TopItems CTE: lightweight id + sort_ts with filters, cursor, and limit
     builder.push("TopItems AS (");
@@ -2110,11 +2514,15 @@ fn build_query<'a>(
 
     let mut needs_separator = false;
 
-    if include_documents {
+    if let Some(feed) = &feed {
+        feed.push_members(&mut builder, &mut needs_separator);
+    }
+
+    if documents_from_table {
         push_union_separator(&mut builder, &mut needs_separator);
         // Subtype is needed only for task-property filters or property-sort namespaces.
         let needs_task_property_joins = document_filter_needs_task_property_joins(document_filter);
-        let access = DocumentArmAccess::new(document_filter);
+        let access = DocumentArmAccess::new(document_filter, document_grants);
         builder.push(access.open());
         builder.push(document_top_clause(
             sort_method,
@@ -2140,7 +2548,7 @@ fn build_query<'a>(
         builder.push(access.close(page, source_ids));
     }
 
-    if include_chats {
+    if chats_from_table {
         push_union_separator(&mut builder, &mut needs_separator);
         // Chat top clause (lightweight)
         builder.push(chat_top_clause(sort_method, property_sort, name_sort));
@@ -2155,7 +2563,7 @@ fn build_query<'a>(
         ));
     }
 
-    if include_projects {
+    if projects_from_table {
         push_union_separator(&mut builder, &mut needs_separator);
         // Project top clause (lightweight)
         builder.push(project_top_clause(sort_method, property_sort, name_sort));
@@ -2203,6 +2611,32 @@ fn build_query<'a>(
             filter_ast.properties_filter.as_deref(),
             "r.id::text",
         ));
+    }
+
+    if include_databases {
+        push_union_separator(&mut builder, &mut needs_separator);
+        let filter = filter_ast.database_filter.as_deref();
+        builder.push(database_top_clause(
+            sort_method,
+            false,
+            property_sort,
+            name_sort,
+            filter,
+        ));
+        builder.push(build_database_filter(filter));
+    }
+
+    if include_forms {
+        push_union_separator(&mut builder, &mut needs_separator);
+        let filter = filter_ast.form_filter.as_deref();
+        builder.push(form_top_clause(
+            sort_method,
+            false,
+            property_sort,
+            name_sort,
+            filter,
+        ));
+        builder.push(build_form_filter(filter));
     }
 
     if !needs_separator {
@@ -2306,6 +2740,14 @@ fn build_query<'a>(
         push_union_separator(&mut builder, &mut needs_separator);
         builder.push(DATABASE_ROW_DETAIL_CLAUSE);
     }
+    if include_databases {
+        push_union_separator(&mut builder, &mut needs_separator);
+        builder.push(DATABASE_DETAIL_CLAUSE);
+    }
+    if include_forms {
+        push_union_separator(&mut builder, &mut needs_separator);
+        builder.push(FORM_DETAIL_CLAUSE);
+    }
     if !needs_separator {
         builder.push(
             r#"SELECT
@@ -2335,7 +2777,8 @@ fn build_query<'a>(
                 NULL::boolean as "is_completed",
                 NULL::timestamptz as "deleted_at",
                 NULL::jsonb as "calendar_event",
-                NULL::jsonb as "database_row"
+                NULL::jsonb as "database_row",
+                NULL::jsonb as "drive_fields"
             WHERE false"#,
         );
     }
@@ -2354,7 +2797,7 @@ fn build_query<'a>(
     ));
     builder.push(" LIMIT $3");
 
-    builder
+    (builder, feed.as_ref().map(Feed::reads))
 }
 
 #[derive(Debug, FromRow)]
@@ -2431,6 +2874,51 @@ struct DatabaseRowRow {
     database_row: sqlx::types::Json<DatabaseRowPlacement>,
 }
 
+#[derive(Debug, FromRow)]
+struct DatabaseEntityRow {
+    appearance: Option<sqlx::types::Json<model_entity::EntityAppearance>>,
+    id: String,
+    user_id: String,
+    name: String,
+    project_id: Option<String>,
+    created_at: DateTime<Utc>,
+    updated_at: DateTime<Utc>,
+    deleted_at: Option<DateTime<Utc>>,
+    drive_fields: sqlx::types::Json<DatabaseDriveFields>,
+}
+
+/// The database facts no shared column carries, as the detail clauses build them.
+#[derive(Debug, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct DatabaseDriveFields {
+    is_hidden_in_drive: bool,
+}
+
+#[derive(Debug, FromRow)]
+struct FormRow {
+    appearance: Option<sqlx::types::Json<model_entity::EntityAppearance>>,
+    id: String,
+    user_id: String,
+    name: String,
+    project_id: Option<String>,
+    created_at: DateTime<Utc>,
+    updated_at: DateTime<Utc>,
+    deleted_at: Option<DateTime<Utc>>,
+    drive_fields: sqlx::types::Json<FormDriveFields>,
+}
+
+/// The form facts no shared column carries, as the detail clauses build them.
+#[derive(Debug, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct FormDriveFields {
+    description: String,
+    database_id: Uuid,
+    table_id: Uuid,
+    status: models_soup::form::FormStatus,
+    audience: models_soup::form::Audience,
+    is_hidden_in_drive: bool,
+}
+
 /// Where a row sits, as the detail clauses build it.
 #[derive(Debug, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -2448,6 +2936,8 @@ enum SoupRow {
     Project(ProjectRow),
     Initiative(InitiativeRow),
     DatabaseRow(DatabaseRowRow),
+    Database(DatabaseEntityRow),
+    Form(FormRow),
     CalendarEvent(SoupCalendarEvent<()>),
 }
 
@@ -2460,6 +2950,8 @@ impl<'a> FromRow<'a, PgRow> for SoupRow {
             "project" => Ok(SoupRow::Project(ProjectRow::from_row(row)?)),
             "initiative" => Ok(SoupRow::Initiative(InitiativeRow::from_row(row)?)),
             "database_row" => Ok(SoupRow::DatabaseRow(DatabaseRowRow::from_row(row)?)),
+            "database" => Ok(SoupRow::Database(DatabaseEntityRow::from_row(row)?)),
+            "form" => Ok(SoupRow::Form(FormRow::from_row(row)?)),
             "calendar_event" => {
                 let value: serde_json::Value = row.try_get("calendar_event")?;
                 let event = serde_json::from_value(value)
@@ -2485,6 +2977,8 @@ impl SoupRow {
             | Self::Project(_)
             | Self::Initiative(_)
             | Self::DatabaseRow(_)
+            | Self::Database(_)
+            | Self::Form(_)
             | Self::CalendarEvent(_) => None,
         }
     }
@@ -2626,12 +3120,44 @@ impl SoupRow {
                     extra: (),
                 })
             }
+            SoupRow::Database(row) => SoupItem::Database(SoupDatabase {
+                id: row.id.parse().map_err(type_err)?,
+                name: row.name,
+                appearance: row.appearance.map(|value| value.0),
+                owner_id: Owner::from_principal_str(&row.user_id).map_err(type_err)?,
+                project_id: parse_folder_id(row.project_id)?,
+                is_hidden_in_drive: row.drive_fields.0.is_hidden_in_drive,
+                created_at: row.created_at,
+                updated_at: row.updated_at,
+                trashed_at: row.deleted_at,
+                extra: (),
+            }),
+            SoupRow::Form(row) => {
+                let fields = row.drive_fields.0;
+                SoupItem::Form(SoupForm {
+                    id: row.id.parse().map_err(type_err)?,
+                    name: row.name,
+                    description: fields.description,
+                    appearance: row.appearance.map(|value| value.0),
+                    owner_id: Owner::from_principal_str(&row.user_id).map_err(type_err)?,
+                    database_id: fields.database_id,
+                    table_id: fields.table_id,
+                    status: fields.status,
+                    audience: fields.audience,
+                    is_hidden_in_drive: fields.is_hidden_in_drive,
+                    project_id: parse_folder_id(row.project_id)?,
+                    created_at: row.created_at,
+                    updated_at: row.updated_at,
+                    trashed_at: row.deleted_at,
+                    extra: (),
+                })
+            }
             SoupRow::CalendarEvent(event) => SoupItem::CalendarEvent(event),
         })
     }
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub(crate) struct ExpandedDynamicCursorArgs<'a> {
     /// the user for which we are performing the query
     pub user_id: MacroUserIdStr<'a>,
@@ -2648,9 +3174,11 @@ pub(crate) struct ExpandedDynamicCursorArgs<'a> {
 /// this query tens of milliseconds to start, so at the default
 /// `parallel_setup_cost` callers with a few thousand grants ran twice as slow
 /// in parallel; the raised cost keeps parallel plans for the largest callers.
+/// Its statements read one snapshot, so the grants [`DocumentGrants::count`]
+/// counts are the rows [`counted_document_access_semi_join`] reads.
 async fn begin_dynamic_query(db: &PgPool) -> Result<Transaction<'static, Postgres>, sqlx::Error> {
     let mut transaction = db
-        .begin()
+        .begin_with("BEGIN ISOLATION LEVEL REPEATABLE READ, READ ONLY")
         .instrument(tracing::info_span!(
             "soup.pool.acquire",
             pool_size = db.size(),
@@ -2663,10 +3191,26 @@ async fn begin_dynamic_query(db: &PgPool) -> Result<Transaction<'static, Postgre
     Ok(transaction)
 }
 
+/// The database and form arms read every grant the viewer holds on their
+/// kind before they sort, as `source_items` does not hold them yet, so a
+/// page whose query runs either arm runs under a statement timeout.
+async fn bound_grant_scans(
+    transaction: &mut Transaction<'static, Postgres>,
+    arms: &DynamicArms,
+) -> Result<(), sqlx::Error> {
+    if arms.databases || arms.forms {
+        sqlx::query!("SET LOCAL statement_timeout = '15s'")
+            .execute(&mut **transaction)
+            .await?;
+    }
+    Ok(())
+}
+
 #[tracing::instrument(err, skip_all, fields(limit = i64::from(args.limit), exclude_frecency = args.exclude_frecency))]
 async fn expanded_dynamic_cursor_soup_hydrated(
     db: &PgPool,
     args: ExpandedDynamicCursorArgs<'_>,
+    item_source: ItemSource,
 ) -> Result<Vec<SoupProjectionHydration>, sqlx::Error> {
     let ExpandedDynamicCursorArgs {
         user_id,
@@ -2692,15 +3236,32 @@ async fn expanded_dynamic_cursor_soup_hydrated(
     }
 
     let mut transaction = begin_dynamic_query(db).await?;
+    bound_grant_scans(&mut transaction, &DynamicArms::new(cursor.filter())).await?;
     let source_ids = fetch_user_source_ids(&mut transaction, user_id.as_ref()).await?;
-    let mut document_ids =
-        DocumentIdArrays::starting_at(first_document_id_slot(*cursor.sort_method(), false));
-    let mut builder = build_query(
-        cursor.filter(),
-        exclude_frecency,
-        *cursor.sort_method(),
-        &mut document_ids,
-    );
+    let document_grants =
+        DocumentGrants::count(&mut transaction, cursor.filter(), &source_ids).await?;
+    let first_document_ids = first_document_id_slot(*cursor.sort_method(), false);
+    let mut document_ids = DocumentIdArrays::starting_at(first_document_ids);
+    let build = |item_source, document_ids: &mut DocumentIdArrays| {
+        build_query_from(
+            cursor.filter(),
+            exclude_frecency,
+            *cursor.sort_method(),
+            document_grants,
+            item_source,
+            user_id.as_ref(),
+            document_ids,
+        )
+    };
+    let (mut builder, feed_reads) = build(item_source, &mut document_ids);
+    if let Some(reads) = feed_reads
+        && !scan_bound(&mut transaction, &source_ids)
+            .await?
+            .allows(reads, query_limit)
+    {
+        document_ids = DocumentIdArrays::starting_at(first_document_ids);
+        (builder, _) = build(ItemSource::ItemTables, &mut document_ids);
+    }
     let mut query = builder
         .build()
         .bind(user_id.as_ref())
@@ -2756,19 +3317,56 @@ async fn expanded_dynamic_cursor_soup_hydrated(
 pub(crate) async fn expanded_dynamic_cursor_soup_with_projection(
     db: &PgPool,
     args: ExpandedDynamicCursorArgs<'_>,
+    source_items_enabled: bool,
 ) -> Result<Vec<SoupProjectionHydration>, sqlx::Error> {
-    expanded_dynamic_cursor_soup_hydrated(db, args).await
+    let item_source = if source_items_enabled {
+        ItemSource::SourceItems
+    } else {
+        ItemSource::ItemTables
+    };
+    expanded_dynamic_cursor_soup_hydrated(db, args, item_source).await
 }
 
-/// Execute a flat expanded dynamic query without exposing projection metadata.
+/// Execute a flat expanded dynamic query on both listing paths, require the same
+/// page from each, and return it without projection metadata.
 #[cfg(test)]
 #[tracing::instrument(err, skip_all, fields(limit = i64::from(args.limit), exclude_frecency = args.exclude_frecency))]
 pub(crate) async fn expanded_dynamic_cursor_soup(
     db: &PgPool,
     args: ExpandedDynamicCursorArgs<'_>,
 ) -> Result<Vec<SoupItem<()>>, sqlx::Error> {
-    Ok(expanded_dynamic_cursor_soup_hydrated(db, args)
-        .await?
+    let item_tables =
+        expanded_dynamic_cursor_soup_hydrated(db, args.clone(), ItemSource::ItemTables).await?;
+    // The migrations install no maintenance triggers: turn them on and rebuild the projection
+    // from what the fixtures wrote, so reads trust it; `crates/source_items` tests the triggers.
+    sqlx::query!("SELECT source_items_install_triggers()")
+        .execute(db)
+        .await?;
+    let backfill = source_items::backfill::run(db).await?;
+    assert!(
+        backfill.readable,
+        "the projection was not maintained while backfilled"
+    );
+    let mismatches = source_items::audit::run(db).await?;
+    assert!(
+        mismatches.is_empty(),
+        "source_items drifted: {mismatches:?}"
+    );
+    let source_items =
+        expanded_dynamic_cursor_soup_hydrated(db, args, ItemSource::SourceItems).await?;
+    let shown = |page: &[SoupProjectionHydration]| {
+        page.iter()
+            .map(|hydration| serde_json::to_value(&hydration.item).unwrap())
+            .collect::<Vec<_>>()
+    };
+    // Production reads the item tables unless the projection is enabled, so
+    // every query test checks both listings and asserts on the default one.
+    assert_eq!(
+        shown(&source_items),
+        shown(&item_tables),
+        "source_items and the item tables listed different pages"
+    );
+    Ok(item_tables
         .into_iter()
         .map(|hydration| hydration.item)
         .collect())
@@ -2908,6 +3506,10 @@ fn build_grouped_items_cte(
                 .clamp(1, 500)
                 .to_string(),
         );
+    } else {
+        // One group's next page: the window already ranked it, so cut it here
+        // and hydrate only the page, not every row after the cursor.
+        builder.push(" ORDER BY row_in_group LIMIT $3");
     }
     builder.push("), ");
     bind
@@ -2921,6 +3523,7 @@ fn build_grouped_query<'a>(
     exclude_frecency: bool,
     grouping: &'a GroupingConfig,
     sort: DynamicSort,
+    document_grants: DocumentGrants,
     document_ids: &mut DocumentIdArrays,
 ) -> (QueryBuilder<'a, Postgres>, Option<String>) {
     let sort_method = sort.timestamp_method();
@@ -2935,7 +3538,9 @@ fn build_grouped_query<'a>(
         projects: include_projects,
         initiatives: include_initiatives,
         database_rows: include_database_rows,
-    } = DynamicArms::new(filter_ast);
+        databases: include_databases,
+        forms: include_forms,
+    } = DynamicArms::grouped(filter_ast);
     // Gated like the other three legs. Beyond skipping a union branch that can
     // never match, this keeps the NIL-id exclusion every Soup query now sends
     // from reaching `push_filter` below — see the bind-numbering note there.
@@ -2967,7 +3572,7 @@ fn build_grouped_query<'a>(
         push_union_separator(&mut builder, &mut needs_separator);
         let document_filter = filter_ast.document_filter.as_deref();
         let needs_task_property_joins = document_filter_needs_task_property_joins(document_filter);
-        let access = DocumentArmAccess::new(document_filter);
+        let access = DocumentArmAccess::new(document_filter, document_grants);
         builder.push(access.open());
         builder.push(grouped_document_top_clause(
             sort_method,
@@ -3051,6 +3656,26 @@ fn build_grouped_query<'a>(
             filter_ast.properties_filter.as_deref(),
             "r.id::text",
         ));
+    }
+
+    if include_databases {
+        push_union_separator(&mut builder, &mut needs_separator);
+        let filter = filter_ast.database_filter.as_deref();
+        builder.push(database_top_clause(
+            sort_method,
+            true,
+            false,
+            name_sort,
+            filter,
+        ));
+        builder.push(build_database_filter(filter));
+    }
+
+    if include_forms {
+        push_union_separator(&mut builder, &mut needs_separator);
+        let filter = filter_ast.form_filter.as_deref();
+        builder.push(form_top_clause(sort_method, true, false, name_sort, filter));
+        builder.push(build_form_filter(filter));
     }
 
     // Fallback when all entity types are filtered out
@@ -3143,6 +3768,19 @@ fn build_grouped_query<'a>(
                 .replace("GroupedItems gi", &format!("{} gi", source_table)),
         );
     }
+    if include_databases {
+        push_union_separator(&mut builder, &mut combined_needs_separator);
+        builder.push(
+            GROUPED_DATABASE_DETAIL_CLAUSE
+                .replace("GroupedItems gi", &format!("{} gi", source_table)),
+        );
+    }
+    if include_forms {
+        push_union_separator(&mut builder, &mut combined_needs_separator);
+        builder.push(
+            GROUPED_FORM_DETAIL_CLAUSE.replace("GroupedItems gi", &format!("{} gi", source_table)),
+        );
+    }
     if !combined_needs_separator {
         builder.push(GROUPED_EMPTY_COMBINED_CLAUSE);
     }
@@ -3216,7 +3854,10 @@ pub async fn expanded_dynamic_cursor_soup_grouped(
     let completed_option_id = StatusOption::COMPLETED_UUID.to_string();
 
     let mut transaction = begin_dynamic_query(db).await?;
+    bound_grant_scans(&mut transaction, &DynamicArms::grouped(cursor.filter())).await?;
     let source_ids = fetch_user_source_ids(&mut transaction, user_id.as_ref()).await?;
+    let document_grants =
+        DocumentGrants::count(&mut transaction, cursor.filter(), &source_ids).await?;
     let mut document_ids =
         DocumentIdArrays::starting_at(first_document_id_slot(*cursor.sort_method(), true));
     let (mut query_builder, entity_type_bind) = build_grouped_query(
@@ -3224,6 +3865,7 @@ pub async fn expanded_dynamic_cursor_soup_grouped(
         exclude_frecency,
         &grouping,
         *cursor.sort_method(),
+        document_grants,
         &mut document_ids,
     );
 

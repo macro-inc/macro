@@ -1,3 +1,4 @@
+import { cacheSessionGeneration } from '@graphql-cache/session-generation';
 /**
  * Creating a new Photoshop document: 1920 × 1080 with a white Background,
  * as Photoshop's default "Web" preset is laid out.
@@ -7,7 +8,6 @@ import { analytics } from '@app/lib/analytics';
 import { PsdEngine } from '@core/psd-engine/client';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { contentHash } from '@core/util/hash';
-import { Telemetry } from '@macro-inc/observability';
 import { invalidateUserQuota } from '@queries/auth';
 import { postNewHistoryItem } from '@queries/history/history';
 import { setPreviewOnCreate } from '@queries/preview/preview';
@@ -25,6 +25,7 @@ export async function createPsdDocument(args: {
   /** UI surface the creation originated from, for analytics. */
   source?: string;
 }): Promise<string | undefined> {
+  const generation = cacheSessionGeneration.capture();
   const title = args.title ?? 'Untitled image';
   const bytes = await PsdEngine.blank(
     NEW_DOCUMENT.width,
@@ -54,6 +55,7 @@ export async function createPsdDocument(args: {
     'create-psd-document'
   );
   setPreviewOnCreate({
+    generation,
     itemId: documentId,
     itemType: 'document',
     name: title,
@@ -62,9 +64,7 @@ export async function createPsdDocument(args: {
   refetchSoupEntity(documentId, 'document', {
     ownTouch: true,
     refreshGraphql: true,
-  }).catch((error) =>
-    Telemetry.error(error, { surface: 'create-psd-document' })
-  );
+  });
   analytics.track('create_entity', {
     entityType: 'psd',
     entityId: documentId,

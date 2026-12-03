@@ -34,6 +34,7 @@ claims a credential once. The managed account revokes it from settings.
 
 ## Gotchas
 
+- Asking for, approving (not declining) and claiming a grant refuse an agent's program (`macro_authorization::is_program_run`, 403): approving hands another account a lasting credential, and the claim returns it. An agent account asks and claims with its own API key, which signs no agent; declining and revoking stay open to programs.
 - The manager is always an agent and the managed account is always a person, so
   there are no chains. An agent acts on what it reads, so a message could talk it
   into approving a request and giving up its account. Whichever side didn't ask
@@ -46,6 +47,11 @@ claims a credential once. The managed account revokes it from settings.
   pairing approval, account links and merges, and account deletion. A new route
   that mints a credential that outlives its request, changes who can sign in, or
   deletes the account must use that policy too.
+- `GET /account-managers` lists only approved and active managers of the
+  caller's own account. `GET /account-managers/with/{counterparty_id}` returns
+  the newest grant between the caller and one account, in either direction and
+  any status (`{ grant: null }` when none), for a DM to show where the pair
+  stands. Reads, like `GET /{id}`, stay open to programs.
 - The card only carries the grant id, because anyone can type message markup. It
   reads everything it shows from the server, which answers only the two accounts.
 - Revocation stops the credential immediately. It doesn't undo what the manager

@@ -9,6 +9,7 @@ mod meeting_invites;
 mod meetings;
 mod orphan_rooms;
 mod reconcile;
+mod recording;
 
 use connection::domain::ports::ConnectionService;
 use entity_access::domain::models::{
@@ -40,9 +41,9 @@ use subtle::ConstantTimeEq;
 use uuid::Uuid;
 
 use crate::domain::events::{
-    CallArchiveReason, CallMacroEvent, CallRecordArchivedMetadata, CallRecordDeletedMetadata,
-    CallRecordSummarizedMetadata, CallRecordUpdatedMetadata, CallRecordingReadyMetadata,
-    CallStartedMetadata,
+    CallArchiveReason, CallListChange, CallListViewersUpdatedMetadata, CallMacroEvent,
+    CallRecordArchivedMetadata, CallRecordDeletedMetadata, CallRecordSummarizedMetadata,
+    CallRecordUpdatedMetadata, CallRecordingReadyMetadata, CallStartedMetadata,
 };
 use crate::domain::models::{
     CallRecordPage, EditCallRecordRepoArgs, EditCallRecordRequest, EditCallTranscriptRequest,
@@ -58,7 +59,7 @@ use super::meetings::{
 };
 use super::models::{
     ActiveCallsResponse, AddParticipantError, ArchivedCall, Call, CallActiveResponse, CallError,
-    CallPeople, CallRecord, CallRecordTranscriptSegment, CallTokenResponse,
+    CallPeople, CallRecord, CallRecordTranscriptSegment, CallRecordingSettings, CallTokenResponse,
     CallTranscriptCustomSpeakerResult, EgressS3Config, EnrichedCallTranscript,
     GetBatchCallRecordPreviewRequest, GetBatchCallRecordPreviewResponse, GetCallRecordsRequest,
     JoinCallRequest, LeaveCallResponse, LiveCallKind, LiveCallParticipantsResponse,
@@ -287,6 +288,45 @@ impl<
 
     fn publish_call_event(&self, event: &CallMacroEvent) {
         publish_call_event(&self.event_broker, event);
+    }
+
+    fn publish_call_attendance(&self, call_id: Uuid, viewer: MacroUserIdStr<'_>) {
+        self.publish_call_list_changes(call_id, CallListChange::Updated, &[viewer.into_owned()]);
+    }
+
+    #[tracing::instrument(skip(self, viewers), fields(viewer_count = viewers.len()))]
+    fn publish_call_list_changes(
+        &self,
+        call_id: Uuid,
+        change: CallListChange,
+        viewers: &[MacroUserIdStr<'static>],
+    ) {
+        // Match Soup's delivery batch size and avoid putting the entire team
+        // roster into one Kafka message.
+        const VIEWERS_PER_EVENT: usize = 500;
+        for viewers in viewers.chunks(VIEWERS_PER_EVENT) {
+            self.publish_call_event(&CallMacroEvent::list_viewers_updated(
+                CallListViewersUpdatedMetadata {
+                    call_id,
+                    change,
+                    viewers: viewers.to_vec(),
+                },
+            ));
+        }
+    }
+
+    async fn call_list_viewers_before_write(
+        &self,
+        call_id: &Uuid,
+        channel_id: Option<Uuid>,
+    ) -> Vec<MacroUserIdStr<'static>> {
+        self.entity_access_service
+            .get_call_list_viewers(call_id, channel_id)
+            .await
+            .inspect_err(|_| {
+                tracing::warn!(%call_id, "could not capture call list viewers before a write");
+            })
+            .unwrap_or_default()
     }
 
     fn publish_call_notification(&self, event: CallNotificationEvent) {
@@ -724,6 +764,27 @@ impl<
     B: MacroEventBroker + Clone,
 > CallService for CallServiceImpl<R, C, Cn, E, N, S, Sm, V, Vr, B>
 {
+    #[tracing::instrument(err, skip_all)]
+    async fn get_recording_settings(
+        &self,
+        actor: MacroUserIdStr<'_>,
+    ) -> Result<CallRecordingSettings, CallError> {
+        self.owner_recording_settings(actor.as_ref()).await
+    }
+
+    #[tracing::instrument(err, skip_all, fields(call.recording_enabled = settings.recording_enabled, call.require_consent = settings.require_consent))]
+    async fn set_recording_settings(
+        &self,
+        actor: MacroUserIdStr<'_>,
+        settings: CallRecordingSettings,
+    ) -> Result<CallRecordingSettings, CallError> {
+        self.repo
+            .set_recording_settings(actor.as_ref(), settings)
+            .await
+            .map_err(|e| CallError::Internal(e.into()))?;
+        Ok(settings)
+    }
+
     async fn programmatic_calls_enabled(&self, caller: MacroUserIdStr<'_>) -> bool {
         match &self.programmatic_call_gate {
             Some(gate) => gate.enabled_for(caller).await,
@@ -964,10 +1025,8 @@ impl<
 
                 // Decided before the row exists, so nobody can read this call
                 // and see a discussion it will not keep.
-                let channel_thread = match &self.channel_threads {
-                    Some(channel_threads) => channel_threads.enabled_for(user_id.copied()).await,
-                    None => false,
-                };
+                let channel_thread = self.channel_threads.is_some();
+                let recording = self.owner_recording_settings(user_id.as_ref()).await?;
 
                 // Try to create call record; if another request won the race
                 // the ON CONFLICT returns None — re-read the existing call.
@@ -979,6 +1038,7 @@ impl<
                         &room_name,
                         user_id.copied(),
                         channel_thread,
+                        recording,
                     )
                     .await?
                 {
@@ -1006,7 +1066,7 @@ impl<
                                         channel_id: call.channel_id,
                                         created_by: created_by.into_owned(),
                                         created_at: call.created_at,
-                                        recording_enabled: self.egress_s3_config.is_some(),
+                                        recording_enabled: self.records(recording),
                                     },
                                 ));
                                 let mut metadata =
@@ -1038,6 +1098,7 @@ impl<
                             server_url: self.server_url.clone(),
                             ring_status_base_url: self.ring_status_base_url.clone(),
                             egress_s3_config: self.egress_s3_config.clone(),
+                            recording,
                             event_broker: self.event_broker.clone(),
                         }
                         .spawn(
@@ -1067,6 +1128,12 @@ impl<
             }
         };
 
+        // Read before this join changes anything, so a failed read leaves no
+        // half-joined participant.
+        let recording = self
+            .recording_for_participant(&call, user_id.as_ref())
+            .await?;
+
         // A user is active in one call at a time; joining this one switches
         // them out of any other.
         self.leave_other_active_call(user_id.copied(), call.id)
@@ -1078,7 +1145,7 @@ impl<
         // returns AddParticipantError::UserAlreadyActive, which we translate
         // to a typed CallError::AlreadyInCall.
         match self.repo.add_participant(&call.id, user_id.copied()).await {
-            Ok(_) => {}
+            Ok(_) => self.publish_call_attendance(call.id, user_id.copied()),
             Err(AddParticipantError::UserAlreadyActive) => {
                 let channel = self
                     .repo
@@ -1122,6 +1189,8 @@ impl<
             token,
             room_name: call.room_name,
             server_url: self.server_url.clone(),
+            recording_enabled: recording.recording_enabled,
+            consent_required: recording.consent_required,
         })
     }
 
@@ -1265,6 +1334,9 @@ impl<
                 "not a call participant or invitee".to_string(),
             ));
         }
+        let recording = self
+            .recording_for_participant(&call, user_id.as_ref())
+            .await?;
         if let Some((other_id, _)) = self
             .repo
             .find_active_call_for_user(user_id.copied())
@@ -1301,7 +1373,7 @@ impl<
                 .await
         };
         match add {
-            Ok(_) => {}
+            Ok(_) => self.publish_call_attendance(*call_id, user_id.copied()),
             Err(AddParticipantError::UserAlreadyActive) => return Err(CallError::InOtherCall),
             Err(AddParticipantError::Repository(error)) => return Err(CallError::Internal(error)),
         }
@@ -1368,6 +1440,8 @@ impl<
             token,
             room_name: call.room_name,
             server_url: self.server_url.clone(),
+            recording_enabled: recording.recording_enabled,
+            consent_required: recording.consent_required,
         })
     }
 
@@ -1783,6 +1857,7 @@ impl<
                     .await
                 {
                     Ok(_) => {
+                        self.publish_call_attendance(call.id, participant_identity.copied());
                         tracing::info!(
                             call_id = %call.id,
                             participant = participant_identity.as_ref(),
@@ -2033,6 +2108,14 @@ impl<
             .map_err(|e| CallError::Internal(e.into()))?
             .map(|r| r.channel_id);
 
+        let former_viewers = match channel_id {
+            Some(channel_id) => {
+                self.call_list_viewers_before_write(&call_id, channel_id)
+                    .await
+            }
+            None => Vec::new(),
+        };
+
         let storage_keys = self
             .repo
             .delete_call_record(&call_id)
@@ -2047,6 +2130,7 @@ impl<
                 channel_id,
                 actor_user_id,
             }));
+            self.publish_call_list_changes(call_id, CallListChange::Deleted, &former_viewers);
         }
 
         if let Some(storage_keys) = storage_keys {
@@ -2212,6 +2296,14 @@ impl<
                 .as_ref()
                 .map(|command| command.target().is_some())
         });
+        let previous_viewers = if let Some(record) = &record
+            && (team_share.is_some() || share_permission.is_some())
+        {
+            self.call_list_viewers_before_write(&call_id, record.channel_id)
+                .await
+        } else {
+            Vec::new()
+        };
 
         self.repo
             .patch_call_record(
@@ -2236,6 +2328,7 @@ impl<
             custom_name,
             share_with_team,
         }));
+        self.publish_call_list_changes(call_id, CallListChange::Updated, &previous_viewers);
 
         // Participants of an in-progress call mirror the pending toggle in
         // their call UI; tell them when it changed.

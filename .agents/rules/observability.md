@@ -22,6 +22,10 @@ through them and the per-runtime APIs.
   use `genai_telemetry::propagation`. A new transport (queue message, websocket
   frame, worker call) needs inject on send and extract on receive. If a hop
   can't carry context, record the upstream trace id as a span field.
+- In Rust, set an extracted parent before the span starts: before it is
+  entered, read with `.context()`, or given a child. Build it by hand, set the
+  parent, then `.instrument(span)`. On a started span (`Span::current()` inside
+  `#[tracing::instrument]`), `set_parent` fails and the work starts its own trace.
 - Web and Cloudflare Workers use the `@macro-inc/observability` `Telemetry`
   facade (`Telemetry.span`); don't import OpenTelemetry
   directly and don't add a second telemetry path (ast-grep
@@ -69,7 +73,10 @@ through them and the per-runtime APIs.
 ## Logs
 
 - Logs are events inside spans with structured fields, not a parallel narrative:
-  one `warn!` with fields beats several formatted `debug!`s. Rust specifics are
+  one `warn!` with fields beats several formatted `debug!`s. A web error whose
+  cause is known where it is thrown carries it as an attribute
+  (`AttributedError` from `@macro-inc/observability`), not only in its
+  message, so whoever reports it keeps it. Rust specifics are
   CS-22 in [`rust/code.md`](rust/code.md); GenAI spans follow CS-55.
 
 Check: run the changed flow locally and find its trace in Tempo (see the

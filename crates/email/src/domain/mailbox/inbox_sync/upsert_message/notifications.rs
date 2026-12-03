@@ -1,4 +1,5 @@
 use super::*;
+use crate::domain::mailbox::new_mail::notifies_as_new_mail;
 use crate::domain::models::{PreviewCursorQuery, PreviewView, PreviewViewStandardLabel};
 use email_utils::is_macro_notification_sender;
 use filter_ast::Expr;
@@ -226,9 +227,10 @@ where
 }
 
 /// Loads the newly upserted message, returning `None` for messages that never
-/// notify (sent or draft). Sender- and tier-based gating happens in
-/// `send_notifications`.
-#[tracing::instrument(skip(ctx, link))]
+/// notify: sent mail, drafts, and mail that is not new mail by
+/// `notifies_as_new_mail` (already read, or dated long before it was stored).
+/// Sender- and tier-based gating happens in `send_notifications`.
+#[tracing::instrument(skip(ctx, link), fields(new_mail = tracing::field::Empty))]
 async fn filter_notifiable_message<L, R, G, Q, E>(
     ctx: &InboxSyncService<L, R, G, Q, E>,
     link: &link::Link,
@@ -262,7 +264,13 @@ where
         return Ok(None);
     }
 
-    Ok(Some(new_message))
+    let is_new_mail = notifies_as_new_mail(
+        new_message.is_read,
+        new_message.internal_date_ts,
+        new_message.created_at,
+    );
+    tracing::Span::current().record("new_mail", is_new_mail);
+    Ok(is_new_mail.then_some(new_message))
 }
 /// Select the owner and valid delegated primaries for notification delivery.
 pub fn build_notification_recipients(
@@ -276,10 +284,10 @@ pub fn build_notification_recipients(
             Ok(id) => {
                 recipient_ids.insert(id);
             }
-            Err(e) => {
+            // The parse error quotes its input, an address, so it stays out
+            // of the log.
+            Err(_) => {
                 tracing::warn!(
-                    error=?e,
-                    inbox_owner=%owner,
                     "skipping delegated primary that failed to parse as a macro user id"
                 );
             }

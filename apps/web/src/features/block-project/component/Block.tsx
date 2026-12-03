@@ -7,10 +7,11 @@ import {
   type SoupState,
 } from '@app/features/next-soup/create-soup-state';
 import { defineQueryFilters } from '@app/features/next-soup/filters/filter-store';
-import { soupItemMatchesProjectMembership } from '@app/features/next-soup/filters/query-filters';
+import { entityMatchesProjectMembership } from '@app/features/next-soup/filters/query-filters';
 import { SoupContextProvider } from '@app/features/next-soup/soup-context';
 import { SoupViewList } from '@app/features/next-soup/soup-view/soup-view';
 import { SoupViewContextProvider } from '@app/features/next-soup/soup-view/soup-view-context';
+import type { SoupViewMembership } from '@app/features/next-soup/soup-view/soup-view-item-filter';
 import { getIsSpecialProject } from '@block-project/isSpecial';
 import { SidePanel } from '@components/app/side-panel';
 import { SplitPanelContext } from '@components/app/split-layout/context';
@@ -20,6 +21,7 @@ import { FileDropOverlay } from '@core/component/FileDropOverlay';
 import { toast } from '@core/component/Toast/Toast';
 import { fileFolderDrop } from '@core/directive/fileFolderDrop';
 import { fileSelector } from '@core/directive/fileSelector';
+import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { blockHotkeyScopeSignal } from '@core/signal/blockElement';
 import { fireAndForget } from '@core/util/fireAndForget';
 import {
@@ -27,14 +29,12 @@ import {
   type UploadInput,
   uploadFiles,
 } from '@core/util/upload';
-import { Telemetry } from '@macro-inc/observability';
-import { refetchSoupEntity } from '@queries/soup/cache';
-import type { SoupApiItem } from '@service-storage/generated/schemas';
 import { refetchResources } from '@service-storage/util/refetchResources';
 import { type Component, createSignal, Show } from 'solid-js';
+import { MobileProjectHeader } from '../views/mobile/project-header';
+import { ProjectHeader } from '../views/project-header';
 import { useProjectScopedPanel } from './project-scoped-panel';
 import { ProjectSidePanelSections } from './sidepanel/ProjectSidePanelSections';
-import { TopBar } from './TopBar';
 
 // HACK: prevent lint error on custom directive
 false && fileFolderDrop;
@@ -64,15 +64,7 @@ const Block: Component = () => {
 
       const uploads = results.filter((result) => !result.failed);
 
-      // refetch successfully uploaded documents into soup
       const successfulUploads = uploads.filter((result) => !result.pending);
-      for (const upload of successfulUploads) {
-        if (upload.type === 'document') {
-          refetchSoupEntity(upload.documentId, 'document').catch((error) =>
-            Telemetry.error(error, { surface: 'project-upload' })
-          );
-        }
-      }
       if (successfulUploads.length > 0) {
         refetchResources();
       }
@@ -83,14 +75,7 @@ const Block: Component = () => {
         .filter((result) => result.type === 'folder')
         .map((result) => result.projectId);
       if (pendingFolderUploads.length > 0) {
-        const resolved = await Promise.all(pendingFolderUploads);
-        for (const projectId of resolved) {
-          if (projectId) {
-            refetchSoupEntity(projectId, 'project').catch((error) =>
-              Telemetry.error(error, { surface: 'project-upload' })
-            );
-          }
-        }
+        await Promise.all(pendingFolderUploads);
         refetchResources();
       }
     } catch (error) {
@@ -139,7 +124,9 @@ const Block: Component = () => {
               <ProjectSidePanelSections />
             </Show>
             <div class="flex size-full min-w-0 flex-col overflow-hidden">
-              <TopBar />
+              <Show when={isTouchDevice()} fallback={<ProjectHeader />}>
+                <MobileProjectHeader />
+              </Show>
               <ProjectEntityList
                 projectId={projectId}
                 soup={projectSoup}
@@ -157,9 +144,8 @@ const Block: Component = () => {
 
 // Lands in cached soup query `meta`, so it is built over the plain id rather
 // than the component's props (see "Query callback lifetimes" in AGENTS.md).
-function projectMembershipFilter(projectId: string) {
-  return (item: SoupApiItem) =>
-    soupItemMatchesProjectMembership(item, projectId);
+function projectMembership(projectId: string): SoupViewMembership {
+  return (entity) => entityMatchesProjectMembership(entity, projectId);
 }
 
 type ProjectEntityListProps = {
@@ -182,10 +168,10 @@ const ProjectEntityListContent = (props: ProjectEntityListProps) => {
       <SoupViewContextProvider
         soup={props.soup}
         initialEnabled
-        itemMembershipFilter={
+        membership={
           getIsSpecialProject(props.projectId)
             ? undefined
-            : projectMembershipFilter(props.projectId)
+            : projectMembership(props.projectId)
         }
         initialQuery={defineQueryFilters({
           include: {

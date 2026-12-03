@@ -1,7 +1,6 @@
 const mocks = vi.hoisted(() => ({
   writeText: vi.fn<(text: string) => Promise<void>>(),
   success: vi.fn(),
-  remindersEnabled: true,
 }));
 
 vi.mock('@app/features/calendar-view/copy-event-mention', () => ({
@@ -22,11 +21,6 @@ vi.mock('@service-connection/websocket', () => ({
 }));
 vi.mock('@core/component/Toast/Toast', () => ({
   toast: { success: mocks.success },
-}));
-vi.mock('@core/constant/featureFlags', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@core/constant/featureFlags')>()),
-  enableReminders: { key: 'enable-reminders' },
-  isFeatureEnabled: () => mocks.remindersEnabled,
 }));
 vi.mock('@core/util/webOrigin', () => ({
   getWebOrigin: () => 'https://macro.com',
@@ -74,7 +68,6 @@ const openedRoute = (link: string) => {
 };
 
 beforeEach(() => {
-  mocks.remindersEnabled = true;
   vi.clearAllMocks();
   vi.stubGlobal('navigator', { clipboard: { writeText: mocks.writeText } });
 });

@@ -4,11 +4,10 @@
 //! and writes the new state plus its effects (an outbox) in one transaction.
 //! Effect workers carry the effects out and report back with events.
 //!
-//! A computer's state has two machines side by side: [`Phase`] is the guest
-//! machine, [`Billing`] is what pays for it. Billing events change only
-//! [`Billing`] and emit the machine effects billing calls for (stop at the end
-//! of a paid period, destroy after retention). Both change in the same
-//! transition, inside the same repository lock.
+//! A computer is free: nothing bills it, so its state is the guest machine
+//! ([`Phase`]) and the team's requests. It is released only by its team
+//! ([`Event::ReleaseNow`]), by the removal of the agent teammate it runs, or
+//! after failing its first start.
 
 pub use crate::domain::ids::HostId;
 use chrono::{DateTime, Duration, Utc};
@@ -17,7 +16,7 @@ use serde::{Deserialize, Serialize};
 use crate::domain::enrollment::EnrollmentGeneration;
 
 mod backoff;
-pub use backoff::{BILLING_BACKOFF, Backoff, CAPACITY_BACKOFF, RESTART_BACKOFF, Retry, backoff};
+pub use backoff::{AGENT_UNDO_BACKOFF, Backoff, CAPACITY_BACKOFF, RESTART_BACKOFF, Retry, backoff};
 mod capacity;
 use capacity::{power_on, wait_for_room};
 mod event;
@@ -35,42 +34,17 @@ pub const CRASH_WINDOW: Duration = Duration::minutes(15);
 /// This many crashes inside [`CRASH_WINDOW`] stop automatic restarts.
 pub const MAX_CRASHES: usize = 3;
 
-/// A Stripe subscription item, one per billed computer.
-pub type SubscriptionItemId = stripe::SubscriptionItemId;
-
-/// How long billing waits before acting, from the deployment's configuration.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct BillingPolicy {
-    /// How long a computer whose billing ended keeps its disk before it is destroyed.
-    pub retention: Duration,
-    /// How long a computer runs on an unpaid subscription before it is turned off.
-    pub past_due_grace: Duration,
-}
-
-/// A billing policy with a zero length.
-#[derive(Debug, thiserror::Error)]
-#[error("{0} must be at least one day")]
-pub struct InvalidBillingPolicy(&'static str);
-
-impl BillingPolicy {
-    /// From whole days, as configured (`COMPUTER_RETENTION_DAYS`,
-    /// `COMPUTER_PAST_DUE_GRACE_DAYS`).
-    pub fn from_days(
-        retention_days: u32,
-        past_due_grace_days: u32,
-    ) -> Result<Self, InvalidBillingPolicy> {
-        if retention_days == 0 {
-            return Err(InvalidBillingPolicy("COMPUTER_RETENTION_DAYS"));
-        }
-        if past_due_grace_days == 0 {
-            return Err(InvalidBillingPolicy("COMPUTER_PAST_DUE_GRACE_DAYS"));
-        }
-        Ok(Self {
-            retention: Duration::days(i64::from(retention_days)),
-            past_due_grace: Duration::days(i64::from(past_due_grace_days)),
-        })
-    }
-}
+/// How long an agent teammate has to report itself online after its
+/// computer's macrod connects, before its start counts as failed.
+pub const AGENT_START_DEADLINE: Duration = Duration::minutes(3);
+/// How often an agent's hand-off is sent again while it hasn't reported
+/// online: the runtime bus carries no acknowledgement, so a lost hand-off
+/// must not cost the agent its start.
+pub const AGENT_REDELIVERY: Duration = Duration::seconds(20);
+/// Failed first starts after which a computer is released and the agent
+/// teammate it was bought for taken back: one failure leaves it for the
+/// team to retry.
+pub const MAX_FIRST_START_FAILURES: u8 = 2;
 
 /// What the guest machine is doing, as last observed. The host lives on the
 /// computer; every phase but [`Phase::Destroying`] holds sold capacity on it.
@@ -89,7 +63,8 @@ pub enum Phase {
     Running,
     /// The guest crashed. With a `retry` it restarts when that is due; with
     /// none it gave up (too many crashes, a failed effect or a lost host),
-    /// paged an operator, and waits for an operator retry.
+    /// paged an operator, and waits for a retry, or for a sign of life when
+    /// its cause can pass.
     Crashed {
         /// Crashes inside the current [`CRASH_WINDOW`].
         restarts: u8,
@@ -115,50 +90,6 @@ pub enum Power {
     Off,
 }
 
-/// What pays for the computer. Stored beside [`Phase`] in the state JSON
-/// (`state.billing.billing`).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "billing", rename_all = "snake_case")]
-pub enum Billing {
-    /// The team subscription bills this computer's own item.
-    Active {
-        /// The computer's subscription item.
-        subscription_item: SubscriptionItemId,
-    },
-    /// The subscription is behind on payment since `since`; after the
-    /// configured grace the computer is turned off, never destroyed.
-    PastDue {
-        /// When the lapse was first observed.
-        since: DateTime<Utc>,
-        /// The computer's subscription item.
-        subscription_item: SubscriptionItemId,
-    },
-    /// No longer billed after `at` (the item is already removed): the
-    /// computer stops at `at` and is destroyed after retention.
-    EndsAt {
-        /// End of the period paid for.
-        at: DateTime<Utc>,
-    },
-    /// Provided without a charge.
-    Comped {
-        /// Why the computer is free.
-        reason: String,
-    },
-}
-
-impl Billing {
-    /// The subscription item this computer is billed on, if it is.
-    pub fn subscription_item(&self) -> Option<&SubscriptionItemId> {
-        match self {
-            Self::Active { subscription_item }
-            | Self::PastDue {
-                subscription_item, ..
-            } => Some(subscription_item),
-            Self::EndsAt { .. } | Self::Comped { .. } => None,
-        }
-    }
-}
-
 /// Everything the lifecycle knows about one computer.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ComputerState {
@@ -170,11 +101,6 @@ pub struct ComputerState {
     pub setup: Option<crate::domain::setup::SetupTimeline>,
     /// Last observed guest phase.
     pub phase: Phase,
-    /// What pays for the computer.
-    pub billing: Billing,
-    /// When [`Self::billing`] last changed; a subscription snapshot read
-    /// before it cannot change it again.
-    pub billing_changed_at: DateTime<Utc>,
     /// Requested power state.
     pub power: Power,
     /// Whether macrod is currently connected.
@@ -196,11 +122,25 @@ pub struct ComputerState {
     /// written before it existed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub failure: Option<Failure>,
+    /// Bought for an agent teammate that hasn't reported itself online yet:
+    /// its first start isn't over until it does. Absent in rows written
+    /// before it existed.
+    #[serde(default)]
+    pub awaiting_agent: bool,
+    /// Give-ups during the first start; at [`MAX_FIRST_START_FAILURES`] the
+    /// computer is released.
+    #[serde(default)]
+    pub first_start_failures: u8,
+    /// The agent was handed to macrod during its first start. False in the
+    /// rows of computers made before the field, none of which awaits an agent.
+    #[serde(default)]
+    pub agent_handed_over: bool,
 }
 
 /// Why a computer gave up, in terms the team may see. The full error
 /// stays in the logs and the operator page.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum Failure {
     /// The fleet could not create the guest.
@@ -213,6 +153,12 @@ pub enum Failure {
     HostLost,
     /// No enrollment generation is left to recreate the guest with.
     SetupExhausted,
+    /// The agent teammate didn't report itself online within
+    /// [`AGENT_START_DEADLINE`] of macrod connecting.
+    AgentNotStarted,
+    /// The computer's macrod can't take an agent teammate: its image
+    /// predates agent hand-off.
+    AgentUnsupported,
 }
 
 impl Failure {
@@ -224,18 +170,46 @@ impl Failure {
             Self::KeptCrashing => "The computer kept crashing.",
             Self::HostLost => "The computer's host stopped responding.",
             Self::SetupExhausted => "The computer couldn't be set up again.",
+            Self::AgentNotStarted => "The agent teammate didn't start on its computer.",
+            Self::AgentUnsupported => "The computer's software can't run an agent teammate.",
+        }
+    }
+
+    /// Whether `sign` shows this give-up's cause has passed. A guest that
+    /// kept crashing or that the host couldn't power is running if macrod
+    /// connects; an agent that missed its deadline is running only once it
+    /// reports online, since macrod was already connected when it missed.
+    /// The rest can't pass by themselves and wait for a retry.
+    fn ended_by(self, sign: SignOfLife) -> bool {
+        match self {
+            Self::Power | Self::KeptCrashing => true,
+            Self::AgentNotStarted => sign == SignOfLife::AgentOnline,
+            Self::Create | Self::HostLost | Self::SetupExhausted | Self::AgentUnsupported => false,
         }
     }
 }
 
+/// Evidence that a computer which gave up is running after all.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum SignOfLife {
+    MacrodConnected,
+    AgentOnline,
+}
+
 impl ComputerState {
-    /// The purchase context to parent work under while first setup is running.
-    /// Completed or untimed setups return `None`; their work links instead.
+    /// The purchase context to parent work under during the first start,
+    /// including handing an agent teammate over until it reports online.
+    /// Later work returns `None` and links instead.
     pub fn setup_traceparent(&self) -> Option<&str> {
-        self.setup
-            .as_ref()
-            .filter(|setup| !setup.complete())
-            .and(self.provision_traceparent.as_deref())
+        self.provision_traceparent
+            .as_deref()
+            .filter(|_| self.first_start())
+    }
+
+    /// Whether the computer is still on its first start: setup hasn't
+    /// finished, or the agent teammate it runs hasn't reported online.
+    pub fn first_start(&self) -> bool {
+        self.awaiting_agent || self.setup.as_ref().is_some_and(|setup| !setup.complete())
     }
 
     /// Whether an on request is waiting for host capacity rather than setup.
@@ -262,16 +236,6 @@ impl ComputerState {
             Phase::Stopped | Phase::Destroying => false,
         }
     }
-
-    /// Whether the paid period is over (the computer is in retention).
-    pub fn billing_ended(&self, now: DateTime<Utc>) -> bool {
-        matches!(self.billing, Billing::EndsAt { at } if now >= at)
-    }
-
-    /// Whether the past-due grace is over, so the computer stays off.
-    pub fn past_due_expired(&self, now: DateTime<Utc>, policy: BillingPolicy) -> bool {
-        matches!(self.billing, Billing::PastDue { since, .. } if now >= since + policy.past_due_grace)
-    }
 }
 
 /// Facts the applier gathers under the host lock before a transition.
@@ -285,16 +249,14 @@ pub struct Context {
     pub now: DateTime<Utc>,
     /// Whether the computer's host has awake units free for it to start.
     pub host_has_room: bool,
-    /// The deployment's retention and past-due grace.
-    pub policy: BillingPolicy,
 }
 
-/// The first state of a computer whose purchase was just confirmed, with
-/// the effects that start provisioning it.
+/// The first state of a just-bought computer, with the effects that start
+/// provisioning it.
 pub fn provision(
-    billing: Billing,
     setup: crate::domain::setup::SetupTimeline,
     provision_traceparent: Option<String>,
+    for_agent: bool,
     context: Context,
 ) -> (ComputerState, Vec<Effect>) {
     let start = context.host_has_room;
@@ -302,8 +264,6 @@ pub fn provision(
         provision_traceparent,
         setup: Some(setup),
         phase: Phase::Provisioning { start },
-        billing,
-        billing_changed_at: context.now,
         power: Power::On,
         macrod_connected: false,
         macrod_misses: 0,
@@ -312,6 +272,9 @@ pub fn provision(
         capacity_wait: None,
         retried_by_team: false,
         failure: None,
+        awaiting_agent: for_agent,
+        first_start_failures: 0,
+        agent_handed_over: false,
     };
     let mut effects = Vec::new();
     schedule_create(
@@ -336,7 +299,6 @@ pub fn transition(
     let mut effects = Vec::new();
     let now = context.now;
     let host = context.host;
-    let policy = context.policy;
 
     if state.phase == Phase::Destroying {
         return match event {
@@ -344,9 +306,6 @@ pub fn transition(
             | Event::PowerOff
             | Event::OperatorRetry
             | Event::TeamRetry
-            | Event::CancelAtPeriodEnd { .. }
-            | Event::UndoCancel { .. }
-            | Event::Restore { .. }
             | Event::ReleaseNow => Err(Rejected::Released),
             _ => Ok((next, effects)),
         };
@@ -355,21 +314,16 @@ pub fn transition(
     match event {
         Event::InstanceLost => {
             next.macrod_connected = false;
-            if state.billing_ended(now) {
-                // The fleet still deletes the data volume the lost guest left.
-                destroy(&mut next, &mut effects, host);
-            } else {
-                let start = state.power == Power::On && context.host_has_room;
-                next.phase = Phase::Provisioning { start };
-                next.power_on_requested = state.power == Power::On && !start;
-                schedule_create(
-                    &mut next,
-                    &mut effects,
-                    host,
-                    start,
-                    context.enrollment_generation,
-                );
-            }
+            let start = state.power == Power::On && context.host_has_room;
+            next.phase = Phase::Provisioning { start };
+            next.power_on_requested = state.power == Power::On && !start;
+            schedule_create(
+                &mut next,
+                &mut effects,
+                host,
+                start,
+                context.enrollment_generation,
+            );
         }
 
         Event::InstanceStarted => {
@@ -403,6 +357,16 @@ pub fn transition(
         Event::MacrodConnected => {
             next.macrod_connected = true;
             next.macrod_misses = 0;
+            let recovered = recover(state, &mut next, SignOfLife::MacrodConnected);
+            // An agent's credentials are handed over as soon as macrod is
+            // there. One that gave up waits for a retry or a recovery.
+            if state.awaiting_agent
+                && (recovered || !state.macrod_connected)
+                && !gave_up(&next.phase)
+            {
+                next.agent_handed_over = true;
+                deliver_agent(&mut effects, now);
+            }
             if let Phase::Booting = state.phase {
                 if state.power == Power::On {
                     next.phase = Phase::Running;
@@ -412,6 +376,26 @@ pub fn transition(
                     stop(&mut next, &mut effects, host);
                 }
             }
+        }
+
+        Event::MacrodConnectedWithoutAgentHandOff => {
+            // A give-up this connection would end still can't hand the agent
+            // over: it fails for the macrod instead of recovering.
+            let would_recover = gave_up(&state.phase)
+                && state
+                    .failure
+                    .is_some_and(|failure| failure.ended_by(SignOfLife::MacrodConnected));
+            if !state.awaiting_agent || (gave_up(&state.phase) && !would_recover) {
+                return transition(state, &Event::MacrodConnected, context);
+            }
+            give_up(
+                &mut next,
+                &mut effects,
+                Failure::AgentUnsupported,
+                "macrod on this computer declared no apply-agent capability: its image \
+                 predates agent hand-off"
+                    .to_owned(),
+            );
         }
 
         Event::MacrodDisconnected => {
@@ -490,12 +474,6 @@ pub fn transition(
         }
 
         Event::PowerOn => {
-            if state.billing_ended(now) {
-                return Err(Rejected::BillingEnded);
-            }
-            if state.past_due_expired(now, policy) {
-                return Err(Rejected::PastDue);
-            }
             next.power = Power::On;
             power_on(&mut next, &mut effects, context);
         }
@@ -512,7 +490,23 @@ pub fn transition(
             next.recent_crashes.clear();
             next.failure = None;
             next.retried_by_team = matches!(event, Event::TeamRetry);
-            if state.power == Power::On {
+            if state.power == Power::On
+                && state.macrod_connected
+                && state.failure == Some(Failure::AgentNotStarted)
+            {
+                // Only the agent failed: the guest is up with macrod
+                // connected. Starting it is a no-op on a running guest, and
+                // booting would wait for a reconnection the live macrod never
+                // makes, so retry the hand-off on this connection. Other
+                // give-ups keep `macrod_connected` as last observed, which
+                // says nothing about the guest now: they boot.
+                next.phase = Phase::Running;
+                next.macrod_misses = 0;
+                if state.awaiting_agent {
+                    next.agent_handed_over = true;
+                    deliver_agent(&mut effects, now);
+                }
+            } else if state.power == Power::On {
                 if context.host_has_room {
                     boot(&mut next, &mut effects, now, Some(Effect::Restart { host }));
                 } else {
@@ -528,6 +522,42 @@ pub fn transition(
             }
         }
 
+        Event::AgentOnline => {
+            next.awaiting_agent = false;
+            if recover(state, &mut next, SignOfLife::AgentOnline) && !next.macrod_connected {
+                // Watch for the connection the agent's report implies.
+                effects.push(Effect::ScheduleTimer {
+                    kind: TimerKind::MacrodMissing,
+                    at: now + MACROD_GRACE,
+                });
+            }
+        }
+
+        // Only timed: see `SetupTimeline::advance_agent`.
+        Event::AgentDelivered => {}
+
+        Event::AgentRedeliver => {
+            if state.awaiting_agent && state.macrod_connected && !gave_up(&state.phase) {
+                next.agent_handed_over = true;
+                effects.push(Effect::DeliverAgent);
+                effects.push(Effect::ScheduleTimer {
+                    kind: TimerKind::AgentRedeliver,
+                    at: now + AGENT_REDELIVERY,
+                });
+            }
+        }
+
+        Event::AgentStartDue => {
+            if state.awaiting_agent && state.macrod_connected && !gave_up(&state.phase) {
+                give_up(
+                    &mut next,
+                    &mut effects,
+                    Failure::AgentNotStarted,
+                    "the agent teammate never reported online".to_owned(),
+                );
+            }
+        }
+
         Event::HostLost => {
             if !gave_up(&state.phase) {
                 give_up(
@@ -539,161 +569,80 @@ pub fn transition(
             }
         }
 
+        Event::Moved => match state.phase {
+            // It was stopped for the move: boot it on its new host, which
+            // `host` (the row's host_id) already is, with the idempotent
+            // start a crashed guest gets.
+            Phase::Running | Phase::Booting => {
+                boot(&mut next, &mut effects, now, Some(Effect::Restart { host }));
+            }
+            // A stop in flight completes on the new host.
+            Phase::Stopping => {
+                next.macrod_connected = false;
+                next.macrod_misses = 0;
+                effects.push(Effect::Stop { host });
+            }
+            Phase::Stopped | Phase::Crashed { .. } => {
+                next.macrod_connected = false;
+                next.macrod_misses = 0;
+            }
+            Phase::Provisioning { .. } | Phase::Destroying => return Err(Rejected::NotMovable),
+        },
+
         Event::EffectFailed { failure, reason } => {
             if !gave_up(&state.phase) {
                 give_up(&mut next, &mut effects, *failure, reason.clone());
             }
         }
 
-        Event::CancelAtPeriodEnd { at } => match &state.billing {
-            Billing::Active { subscription_item } => {
-                effects.push(Effect::RemoveBillingItem {
-                    subscription_item: subscription_item.clone(),
-                });
-                if *at > now {
-                    next.billing = Billing::EndsAt { at: *at };
-                    effects.push(Effect::ScheduleTimer {
-                        kind: TimerKind::BillingEnds,
-                        at: *at,
-                    });
-                } else {
-                    end_billing(&mut next, &mut effects, host, now, policy);
-                }
-            }
-            // An unpaid period is not owed any more running time.
-            Billing::PastDue {
-                subscription_item, ..
-            } => {
-                effects.push(Effect::RemoveBillingItem {
-                    subscription_item: subscription_item.clone(),
-                });
-                end_billing(&mut next, &mut effects, host, now, policy);
-            }
-            Billing::Comped { .. } => end_billing(&mut next, &mut effects, host, now, policy),
-            Billing::EndsAt { .. } => return Err(Rejected::AlreadyCanceled),
-        },
-
-        Event::UndoCancel { subscription_item } => {
-            undo_allowed(state, now)?;
-            next.billing = Billing::Active {
-                subscription_item: subscription_item.clone(),
-            };
-        }
-
-        Event::Restore { billing } => {
-            restore_allowed(state, now)?;
-            match billing {
-                Billing::Active { .. } | Billing::Comped { .. } => next.billing = billing.clone(),
-                Billing::PastDue { .. } | Billing::EndsAt { .. } => {
-                    return Err(Rejected::InvalidRestore);
-                }
-            }
-        }
-
-        Event::ReleaseNow => {
-            if let Some(subscription_item) = state.billing.subscription_item() {
-                effects.push(Effect::RemoveBillingItem {
-                    subscription_item: subscription_item.clone(),
-                });
-            }
-            // A released computer is never billed again.
-            if !matches!(state.billing, Billing::EndsAt { at } if at <= now) {
-                next.billing = Billing::EndsAt { at: now };
-            }
-            destroy(&mut next, &mut effects, host);
-        }
-
-        Event::PaymentLapsed { observed_at } => {
-            if let Billing::Active { subscription_item } = &state.billing
-                && *observed_at >= state.billing_changed_at
-            {
-                next.billing = Billing::PastDue {
-                    since: now,
-                    subscription_item: subscription_item.clone(),
-                };
-                effects.push(Effect::ScheduleTimer {
-                    kind: TimerKind::PastDueGrace,
-                    at: now + policy.past_due_grace,
-                });
-            }
-        }
-
-        Event::PaymentRecovered { observed_at } => {
-            if let Billing::PastDue {
-                subscription_item, ..
-            } = &state.billing
-                && *observed_at >= state.billing_changed_at
-            {
-                next.billing = Billing::Active {
-                    subscription_item: subscription_item.clone(),
-                };
-            }
-        }
-
-        Event::BillingItemMissing { observed_at } => {
-            if state.billing.subscription_item().is_some()
-                && *observed_at >= state.billing_changed_at
-            {
-                end_billing(&mut next, &mut effects, host, now, policy);
-            }
-        }
-
-        Event::BillingItemMoved {
-            subscription_item,
-            observed_at,
-        } => {
-            if *observed_at >= state.billing_changed_at {
-                match &state.billing {
-                    Billing::Active { .. } => {
-                        next.billing = Billing::Active {
-                            subscription_item: subscription_item.clone(),
-                        };
-                    }
-                    Billing::PastDue { since, .. } => {
-                        next.billing = Billing::PastDue {
-                            since: *since,
-                            subscription_item: subscription_item.clone(),
-                        };
-                    }
-                    Billing::EndsAt { .. } | Billing::Comped { .. } => {}
-                }
-            }
-        }
-
-        Event::BillingEnds => {
-            if let Billing::EndsAt { at } = state.billing
-                && now >= at
-            {
-                end_billing(&mut next, &mut effects, host, at, policy);
-            }
-        }
-
-        Event::PastDueGrace => {
-            if state.past_due_expired(now, policy) {
-                next.power = Power::Off;
-                power_down(&mut next, &mut effects, host);
-            }
-        }
-
-        Event::RetentionExpired => {
-            if let Billing::EndsAt { at } = state.billing
-                && now >= at + policy.retention
-            {
-                destroy(&mut next, &mut effects, host);
-            }
-        }
+        Event::ReleaseNow => destroy(&mut next, &mut effects, host),
     }
 
     if !next.waiting_for_capacity() {
         next.capacity_wait = None;
     }
-    if next.billing != state.billing {
-        next.billing_changed_at = now;
+    // A host outage is not the computer's failure: counting it would release
+    // every computer that was setting up on the host.
+    if state.first_start()
+        && !gave_up(&state.phase)
+        && gave_up(&next.phase)
+        && next.failure != Some(Failure::HostLost)
+    {
+        next.first_start_failures = state.first_start_failures.saturating_add(1);
+        if next.first_start_failures >= MAX_FIRST_START_FAILURES {
+            release_failed_start(&mut next, &mut effects, host, now);
+            return Ok((next, effects));
+        }
     }
     if let Some(outcome) = setup_outcome(state, &next, now) {
         effects.push(Effect::NotifySetup { outcome });
     }
     Ok((next, effects))
+}
+
+/// A computer that failed its first start [`MAX_FIRST_START_FAILURES`]
+/// times: release it and take back the agent teammate it was bought for, so
+/// nothing set up for it is left behind.
+fn release_failed_start(
+    next: &mut ComputerState,
+    effects: &mut Vec<Effect>,
+    host: HostId,
+    now: DateTime<Utc>,
+) {
+    // The give-up's own page is replaced by the release.
+    effects.retain(|effect| !matches!(effect, Effect::PageOperator { .. }));
+    next.power = Power::Off;
+    next.awaiting_agent = false;
+    destroy(next, effects, host);
+    effects.push(Effect::UndoAgentInvite);
+    if let Some(failure) = next.failure {
+        effects.push(Effect::NotifySetup {
+            outcome: SetupOutcome::Released {
+                failure,
+                failed_at: now,
+            },
+        });
+    }
 }
 
 /// How this transition ended first setup, if it did. The applier latches
@@ -704,8 +653,11 @@ fn setup_outcome(
     next: &ComputerState,
     now: DateTime<Utc>,
 ) -> Option<SetupOutcome> {
-    state.setup.as_ref().filter(|setup| !setup.complete())?;
-    if !state.macrod_connected && next.macrod_connected {
+    if !state.first_start() {
+        return None;
+    }
+    let setting_up = state.setup.as_ref().is_some_and(|setup| !setup.complete());
+    if setting_up && !state.macrod_connected && next.macrod_connected {
         return Some(SetupOutcome::Ready);
     }
     if !gave_up(&state.phase) && gave_up(&next.phase) {
@@ -717,30 +669,18 @@ fn setup_outcome(
     None
 }
 
-/// Whether a cancellation can still be undone at `now`: before its paid
-/// period ends. Callers check this before re-adding a billing item.
-pub fn undo_allowed(state: &ComputerState, now: DateTime<Utc>) -> Result<(), Rejected> {
-    match state.billing {
-        _ if state.phase == Phase::Destroying => Err(Rejected::Released),
-        Billing::EndsAt { at } if now < at => Ok(()),
-        Billing::EndsAt { .. } => Err(Rejected::BillingEnded),
-        Billing::Active { .. } | Billing::PastDue { .. } | Billing::Comped { .. } => {
-            Err(Rejected::NotCanceled)
-        }
-    }
-}
-
-/// Whether the computer can be restored at `now`: its paid period ended and
-/// it is not destroyed yet. Callers check this before re-adding a billing item.
-pub fn restore_allowed(state: &ComputerState, now: DateTime<Utc>) -> Result<(), Rejected> {
-    match state.billing {
-        _ if state.phase == Phase::Destroying => Err(Rejected::Released),
-        Billing::EndsAt { at } if now >= at => Ok(()),
-        Billing::EndsAt { .. } => Err(Rejected::BillingNotEnded),
-        Billing::Active { .. } | Billing::PastDue { .. } | Billing::Comped { .. } => {
-            Err(Rejected::NotCanceled)
-        }
-    }
+/// Hand the agent teammate to the connected macrod and give it
+/// [`AGENT_START_DEADLINE`] to report online.
+fn deliver_agent(effects: &mut Vec<Effect>, now: DateTime<Utc>) {
+    effects.push(Effect::DeliverAgent);
+    effects.push(Effect::ScheduleTimer {
+        kind: TimerKind::AgentStartDue,
+        at: now + AGENT_START_DEADLINE,
+    });
+    effects.push(Effect::ScheduleTimer {
+        kind: TimerKind::AgentRedeliver,
+        at: now + AGENT_REDELIVERY,
+    });
 }
 
 /// Enter Booting, optionally with the effect that starts the VM, and arm the
@@ -795,11 +735,32 @@ fn crash(next: &mut ComputerState, effects: &mut Vec<Effect>, now: DateTime<Utc>
     });
 }
 
-fn gave_up(phase: &Phase) -> bool {
+pub(crate) fn gave_up(phase: &Phase) -> bool {
     matches!(phase, Phase::Crashed { retry: None, .. })
 }
 
-/// Stop restarting and page an operator; [`Event::OperatorRetry`] resumes.
+/// End a give-up that `sign` shows has passed: the guest never stopped
+/// (a give-up stops nothing), so it is running again, and the failure and
+/// crash count are cleared. A computer the team turned off stays as it is.
+/// Returns whether it recovered.
+fn recover(state: &ComputerState, next: &mut ComputerState, sign: SignOfLife) -> bool {
+    let passed = state.failure.is_some_and(|failure| failure.ended_by(sign));
+    if !gave_up(&state.phase) || state.power != Power::On || !passed {
+        return false;
+    }
+    tracing::info!(failure = ?state.failure, sign = ?sign, "a computer that gave up is running again");
+    next.phase = Phase::Running;
+    next.failure = None;
+    next.recent_crashes.clear();
+    next.macrod_misses = 0;
+    next.power_on_requested = false;
+    next.retried_by_team = false;
+    true
+}
+
+/// Stop restarting and page an operator; a retry resumes, and so does a
+/// sign of life when the cause can pass ([`Failure::ended_by`]). Whether
+/// macrod is connected is presence, not lifecycle, and stays as observed.
 fn give_up(next: &mut ComputerState, effects: &mut Vec<Effect>, failure: Failure, reason: String) {
     next.failure = Some(failure);
     next.phase = Phase::Crashed {
@@ -807,7 +768,6 @@ fn give_up(next: &mut ComputerState, effects: &mut Vec<Effect>, failure: Failure
         retry: None,
     };
     next.power_on_requested = false;
-    next.macrod_connected = false;
     if next.retried_by_team {
         tracing::warn!(reason = %reason, "a computer the team retried gave up again; not paging");
     } else {
@@ -820,7 +780,7 @@ fn stop(next: &mut ComputerState, effects: &mut Vec<Effect>, host: HostId) {
     effects.push(Effect::Stop { host });
 }
 
-/// Bring the computer to rest after the team (or billing) turned it off.
+/// Bring the computer to rest after the team turned it off.
 fn power_down(next: &mut ComputerState, effects: &mut Vec<Effect>, host: HostId) {
     next.power_on_requested = false;
     match next.phase {
@@ -834,24 +794,6 @@ fn power_down(next: &mut ComputerState, effects: &mut Vec<Effect>, host: HostId)
         }
         Phase::Provisioning { .. } | Phase::Stopping | Phase::Stopped | Phase::Destroying => {}
     }
-}
-
-/// The paid period ended at `at`: turn off and keep the disk for the
-/// configured retention.
-fn end_billing(
-    next: &mut ComputerState,
-    effects: &mut Vec<Effect>,
-    host: HostId,
-    at: DateTime<Utc>,
-    policy: BillingPolicy,
-) {
-    next.billing = Billing::EndsAt { at };
-    next.power = Power::Off;
-    power_down(next, effects, host);
-    effects.push(Effect::ScheduleTimer {
-        kind: TimerKind::RetentionExpired,
-        at: at + policy.retention,
-    });
 }
 
 fn destroy(next: &mut ComputerState, effects: &mut Vec<Effect>, host: HostId) {

@@ -103,7 +103,6 @@ export default {
     close: 'Tutup',
     delete: 'Hapus',
     rename: 'Ganti nama',
-    more: 'Lainnya',
     search: 'Cari',
     settings: 'Setelan',
   },
@@ -517,6 +516,9 @@ export default {
       other: '{{count}} item dihapus',
     },
     toastDeleteFailed: 'Gagal menghapus',
+    toastPropertySet: {
+      other: '{{property}} disetel untuk {{count}} item',
+    },
     toastAddedToFavorites: 'Ditambahkan ke favorit',
     toastAddedCountToFavorites: {
       other: '{{count}} item ditambahkan ke favorit',
@@ -573,10 +575,6 @@ export default {
       other: '{{accepted}} dari {{count}} item ditandai belum selesai',
     },
     toastMarkNotDoneFailed: 'Gagal menandai belum selesai',
-    toastThreadStaysDone:
-      'Utas ini belum menerima pesan apa pun, jadi tetap selesai',
-    toastThreadsStayDone:
-      'Utas-utas ini belum menerima pesan apa pun, jadi tetap selesai',
     toastCountNotRestored: {
       other: '{{count}} item tidak dapat dipulihkan.',
     },
@@ -669,10 +667,8 @@ export default {
     more: 'Lainnya',
     moreOptions: 'Opsi lainnya',
     create: 'Buat',
-    getMobileApp: 'Dapatkan aplikasi seluler',
+    downloads: 'Unduhan',
     signedInAs: 'Login sebagai {{name}}',
-    commandMenu: 'Menu perintah',
-    searchEverything: 'Cari di mana saja',
     customizeSidebar: 'Sesuaikan sidebar',
     customizeSidebarDescription:
       'Pilih aplikasi yang muncul di sidebar dan seret untuk mengubah urutannya. Beranda selalu berada di urutan pertama.',
@@ -687,10 +683,6 @@ export default {
     updateWebFailedLoadDescription:
       'Sebagian Macro tidak dapat dimuat karena versi baru telah dirilis. Muat ulang halaman untuk menggunakannya.',
     updateReload: 'Muat ulang',
-    updateReadyTitle: 'Update siap',
-    updateBundleDescription:
-      'Versi baru aplikasi desktop Macro sudah didownload. Update untuk mulai menggunakannya.',
-    updateAction: 'Update',
     updateDesktopReadyTitle: 'Update aplikasi desktop siap',
     updateNativeDescription:
       'Mulai ulang Macro untuk menginstalnya, atau lanjutkan bekerja dan update akan diinstal saat Anda keluar.',
@@ -735,8 +727,10 @@ export default {
     tabShortcuts: 'Pintasan keyboard',
     tabUsage: 'Penggunaan',
     tabBilling: 'Penagihan',
+    tabDownloads: 'Unduhan',
+    tabIosApp: 'Aplikasi iOS',
+    tabAndroidApp: 'Aplikasi Android',
     tabDesktopApp: 'Aplikasi desktop',
-    tabMobileApp: 'Aplikasi seluler',
     tabTags: 'Tag',
     tabIntegrations: 'Integrasi',
     tabRuntimes: 'Mesin',
@@ -756,7 +750,6 @@ export default {
       'Setelan tidak ditemukan. Coba “tanda tangan”, “tema”, atau “kalender”.',
     backToSettings: 'Kembali ke setelan',
     closeSettings: 'Tutup setelan',
-    goToTab: 'Buka tab setelan {{number}}',
     editProfile: 'Edit profil',
     logOut: 'Logout',
     yourAccount: 'Akun Anda',

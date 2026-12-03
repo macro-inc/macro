@@ -4,10 +4,7 @@ import {
   ViewShell,
   ViewSidebar,
 } from '@app/components/view-shell';
-import {
-  ListHeader,
-  ListHeaderSearch,
-} from '@app/components/view-shell/ListHeader';
+import { ListHeader } from '@app/components/view-shell/ListHeader';
 import { ViewSkeleton } from '@app/components/view-shell/ViewSkeleton';
 import { t } from '@app/lib/i18n';
 import { usePending } from '@app/observability/flow';
@@ -15,6 +12,7 @@ import { FloatRegion } from '@components/app/mobile/float-regions/FloatRegion';
 import { MobileCreateMenu } from '@components/app/mobile/MobileCreateMenu';
 import { type PillTabItem, PillTabs } from '@components/app/mobile/PillTabs';
 import { useSplitPanel } from '@components/app/split-layout/layoutUtils';
+import { useListReturn } from '@components/app/split-layout/list-return';
 import { toast } from '@core/component/Toast/Toast';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { fireAndForget } from '@core/util/fireAndForget';
@@ -71,6 +69,7 @@ import { createVault, type VaultController } from '../primitives/vault';
 import type { AgentRequestSource } from '../queries/agent-requests';
 import { ImportDialog } from './import-dialog';
 import { ItemAgentRequests } from './item-agent-requests';
+import { VaultSearch } from './vault-search';
 
 type MobileTab = 'all' | 'favorites' | 'recent' | 'shared' | 'folders';
 
@@ -97,6 +96,10 @@ function emptyReason(vault: VaultController): VaultEmptyReason {
 
 function DetailBack(props: { onBack: () => void }) {
   const shell = useViewShell();
+  // An item in place of the list leaves on the rail's second press too.
+  useListReturn(() =>
+    shell.detail.placement() !== 'inline' ? props.onBack : undefined
+  );
   return (
     <Show when={shell.detail.placement() !== 'inline'}>
       <Button
@@ -162,6 +165,7 @@ function ItemPane(props: {
             >
               <FavoriteToggle
                 favorite={props.item.favorite}
+                pending={props.vault.favoritePending(props.item.id)}
                 onToggle={() =>
                   fireAndForget(
                     props.vault.toggleFavorite(props.item),
@@ -256,7 +260,9 @@ function ItemPane(props: {
               <Show
                 when={
                   props.vault.failure() === 'failed' ||
-                  props.vault.failure() === 'unreachable'
+                  props.vault.failure() === 'unreachable' ||
+                  props.vault.failure() === 'serviceUnavailable' ||
+                  props.vault.failure() === 'notProvisioned'
                 }
               >
                 <FailureNotice failure={props.vault.failure()} class="pt-3" />
@@ -288,6 +294,7 @@ function ItemPane(props: {
                   loadCode: () =>
                     fireAndForget(props.vault.loadCode(), 'passwords'),
                   setTotp: props.vault.setTotp,
+                  clearCredentialUse: props.vault.clearCredentialUse,
                   loadHistory: () =>
                     fireAndForget(props.vault.loadHistory(), 'passwords'),
                 }}
@@ -796,12 +803,9 @@ export function VaultView(props: {
                   onCreate={create}
                   onImport={openImport}
                 />
-                <ListHeaderSearch
-                  label={t('passwords.search')}
-                  placeholder={t('passwords.search')}
+                <VaultSearch
                   value={vault.search()}
                   onValueChange={vault.setSearch}
-                  registerFocus={() => {}}
                 />
               </ListHeader>
             }
@@ -816,12 +820,11 @@ export function VaultView(props: {
             <ListChrome>
               <ViewShell.Header>
                 <div class="flex min-w-0 flex-col gap-1">
-                  <div class="h-10 min-w-0 flex-1">
+                  <div class="flex h-10 min-w-0 flex-1 items-center gap-2">
                     <PillTabs
                       scrollable
-                      class="-ml-(--mobile-chrome-gutter) w-[calc(100%+2*var(--mobile-chrome-gutter))] max-w-none flex-none"
+                      class="-ml-(--mobile-chrome-gutter) min-w-0 flex-1"
                       contentClass="px-(--mobile-chrome-gutter)"
-                      leading={<PasswordTypeDrawer {...typeControls()} />}
                       items={mobileTabs()}
                       value={mobileTab()}
                       onChange={(tab) =>
@@ -830,6 +833,7 @@ export function VaultView(props: {
                           : selectFilter(tab)
                       }
                     />
+                    <PasswordTypeDrawer {...typeControls()} />
                   </div>
                 </div>
               </ViewShell.Header>
@@ -872,22 +876,26 @@ export function VaultView(props: {
                   </div>
                 </Match>
                 <Match when={true}>
-                  <Show when={vault.unreachable()}>
-                    <div class="flex items-center gap-2 px-4 py-2">
-                      <p
-                        role="status"
-                        class="min-w-0 flex-1 text-sm text-ink-muted"
-                      >
-                        {t('passwords.unreachable')}
-                      </p>
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        onClick={() => vault.retryConnection()}
-                      >
-                        {t('passwords.retry')}
-                      </Button>
-                    </div>
+                  <Show when={vault.connectionProblem()}>
+                    {(problem) => (
+                      <div class="flex items-center gap-2 px-4 py-2">
+                        <p
+                          role="status"
+                          class="min-w-0 flex-1 text-sm text-ink-muted"
+                        >
+                          {problem() === 'unreachable'
+                            ? t('passwords.unreachable')
+                            : t('passwords.serviceUnavailable')}
+                        </p>
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          onClick={() => vault.retryConnection()}
+                        >
+                          {t('passwords.retry')}
+                        </Button>
+                      </div>
+                    )}
                   </Show>
                   <ItemList
                     items={vault.visibleItems()}

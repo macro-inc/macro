@@ -10,3 +10,6 @@ pub mod s3;
 pub mod soup_favorites_reader;
 
 pub mod saved_views;
+
+pub mod project_templates;
+pub mod task_templates;

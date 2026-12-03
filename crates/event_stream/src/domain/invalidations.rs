@@ -10,6 +10,7 @@ use crate::domain::models::{Invalidation, LogRecord};
 use crate::domain::normalize::{NormalizeError, normalize};
 use crate::topics::LogMacroEvent;
 use bots::domain::events::BotTopicEvent;
+use call::domain::events::CallTopicEvent;
 use channels::domain::broker_events::ChannelTopicEvent;
 use chat::domain::events::ChatTopicEvent;
 use databases::domain::events::DatabaseTopicEvent;
@@ -45,6 +46,7 @@ pub fn invalidations(event: &LogMacroEvent) -> Vec<Invalidation> {
             | DocumentTopicEvent::ContentUploaded(_)
             | DocumentTopicEvent::SyncContentUpdated(_)
             | DocumentTopicEvent::Purged(_)
+            | DocumentTopicEvent::EmailAttachmentsReleased(_)
             | DocumentTopicEvent::Interaction(_) => Vec::new(),
         },
         LogMacroEvent::ProjectMacroEvent(event) => match &event.event().event {
@@ -115,8 +117,10 @@ pub fn invalidations(event: &LogMacroEvent) -> Vec<Invalidation> {
             ChannelTopicEvent::ParticipantAdded(metadata) => channel(metadata.channel_id),
             ChannelTopicEvent::ParticipantRemoved(metadata) => channel(metadata.channel_id),
             ChannelTopicEvent::Deleted(metadata) => channel(metadata.channel_id),
+            // Also published when a channel becomes a team channel, which
+            // changes the team that holds access to it.
+            ChannelTopicEvent::Updated(metadata) => channel(metadata.channel_id),
             ChannelTopicEvent::Created(_)
-            | ChannelTopicEvent::Updated(_)
             | ChannelTopicEvent::PictureChanged(_)
             | ChannelTopicEvent::AccessRequested(_) => Vec::new(),
         },
@@ -144,6 +148,19 @@ pub fn invalidations(event: &LogMacroEvent) -> Vec<Invalidation> {
             | TeamTopicEvent::InviteRevoked(_)
             | TeamTopicEvent::AutoJoinDomainToggled(_) => Vec::new(),
         },
+        LogMacroEvent::CallMacroEvent(event) => match &event.event().event {
+            // An attendance, access or deletion change of the call.
+            CallTopicEvent::ListViewersUpdated(metadata) => {
+                entity(EntityType::Call, metadata.call_id)
+            }
+            CallTopicEvent::Started(_)
+            | CallTopicEvent::RecordArchived(_)
+            | CallTopicEvent::RecordUpdated(_)
+            | CallTopicEvent::RecordDeleted(_)
+            | CallTopicEvent::RecordSummarized(_)
+            | CallTopicEvent::RecordingReady(_)
+            | CallTopicEvent::RecordImported(_) => Vec::new(),
+        },
         LogMacroEvent::BotMacroEvent(event) => match &event.event().event {
             BotTopicEvent::Deleted(metadata) => vec![Invalidation::BotDeleted {
                 bot_id: metadata.bot_id.as_uuid(),
@@ -158,14 +175,15 @@ pub fn invalidations(event: &LogMacroEvent) -> Vec<Invalidation> {
         | LogMacroEvent::UserMacroEvent(_)
         | LogMacroEvent::PasswordMacroEvent(_)
         | LogMacroEvent::PropertyMacroEvent(_)
-        | LogMacroEvent::CallMacroEvent(_)
         | LogMacroEvent::GithubPullRequestMacroEvent(_)
         | LogMacroEvent::EmailMacroEvent(_)
         | LogMacroEvent::CalendarMacroEvent(_)
         | LogMacroEvent::ActivityMacroEvent(_)
         | LogMacroEvent::JsonNotificationMacroEvent(_)
         | LogMacroEvent::MentionMacroEvent(_)
-        | LogMacroEvent::GithubWebhookMacroEvent(_) => Vec::new(),
+        | LogMacroEvent::GithubWebhookMacroEvent(_)
+        | LogMacroEvent::AgentMailMacroEvent(_)
+        | LogMacroEvent::TimeEntryMacroEvent(_) => Vec::new(),
     }
 }
 
@@ -212,6 +230,8 @@ pub fn log_record(event: &LogMacroEvent) -> Result<Option<LogRecord>, NormalizeE
         LogMacroEvent::GithubWebhookMacroEvent(event) => normalize(event.event())?,
         LogMacroEvent::TeamMacroEvent(event) => normalize(event.event())?,
         LogMacroEvent::BotMacroEvent(event) => normalize(event.event())?,
+        LogMacroEvent::AgentMailMacroEvent(event) => normalize(event.event())?,
+        LogMacroEvent::TimeEntryMacroEvent(event) => normalize(event.event())?,
     };
     let invalidations = invalidations(event);
     if public.is_none() && invalidations.is_empty() {
@@ -220,5 +240,6 @@ pub fn log_record(event: &LogMacroEvent) -> Result<Option<LogRecord>, NormalizeE
     Ok(Some(LogRecord {
         event: public,
         invalidations,
+        heartbeat: false,
     }))
 }

@@ -8,6 +8,57 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn manual_contact_replay_stays_scoped_to_its_company(pool: PgPool) -> anyhow::Result<()> {
+    let team_id = Uuid::now_v7();
+    seed_team(&pool, team_id, "macro|owner@example.com").await?;
+    let company = insert_company(&pool, team_id, true, &[]).await?;
+    let other = insert_company(&pool, team_id, true, &[]).await?;
+    let repo = CompaniesRepositoryImpl::new(pool);
+    let id = Uuid::now_v7();
+    let now = Utc::now();
+    let (first, replay) = tokio::try_join!(
+        repo.create_contact_for_company_with_id(
+            &team_id,
+            &company,
+            None,
+            "Contact",
+            now,
+            false,
+            Some(id),
+            None,
+        ),
+        repo.create_contact_for_company_with_id(
+            &team_id,
+            &company,
+            None,
+            "Contact",
+            now,
+            false,
+            Some(id),
+            None,
+        ),
+    )?;
+    assert_eq!(first.id, id);
+    assert_eq!(replay.id, id);
+    assert_eq!(replay.company_id, Some(company));
+    assert!(matches!(
+        repo.create_contact_for_company_with_id(
+            &team_id,
+            &other,
+            None,
+            "Contact",
+            now,
+            false,
+            Some(id),
+            None,
+        )
+        .await,
+        Err(CrmError::ContactAlreadyExistsForCompany)
+    ));
+    Ok(())
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn create_contact_inserts_contact(pool: PgPool) -> anyhow::Result<()> {
     let team_id = Uuid::now_v7();
     seed_team(&pool, team_id, "macro|owner@example.com").await?;
@@ -496,5 +547,70 @@ async fn company_less_address_scope_preserves_visibility_and_duplicate_opt_outs(
             .addresses[0]
             .exists
     );
+    Ok(())
+}
+
+/// A stale writer of a contact whose record was merged away does not bring
+/// the retired id back.
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_stale_import_writer_does_not_remake_a_deleted_contact(
+    pool: PgPool,
+) -> anyhow::Result<()> {
+    use crate::domain::import_requests::{ImportMark, ImportRecordKind, ImportRequest};
+    let team_id = Uuid::now_v7();
+    seed_team(&pool, team_id, "macro|owner@example.com").await?;
+    let repo = CompaniesRepositoryImpl::new(pool.clone());
+    let request = ImportRequest {
+        team_id,
+        id: Uuid::now_v7(),
+    };
+    let reservation = repo
+        .reserve_import_request(&request, ImportRecordKind::Contact)
+        .await?;
+    let mark = Some(ImportMark {
+        request,
+        record_id: reservation.record_id,
+        completed: false,
+        member: None,
+    });
+    let now = Utc::now();
+    repo.create_contact_for_team_with_id(
+        &team_id,
+        None,
+        "Imported",
+        now,
+        Some(reservation.record_id),
+        mark.clone(),
+    )
+    .await?;
+    sqlx::query!(
+        "DELETE FROM crm_contacts WHERE id = $1",
+        reservation.record_id
+    )
+    .execute(&pool)
+    .await?;
+
+    let stale = repo
+        .create_contact_for_team_with_id(
+            &team_id,
+            None,
+            "Imported",
+            now,
+            Some(reservation.record_id),
+            mark,
+        )
+        .await;
+
+    assert!(
+        matches!(stale, Err(CrmError::ImportRequestAlreadyMade)),
+        "{stale:?}"
+    );
+    let contacts = sqlx::query_scalar!(
+        r#"SELECT count(*) AS "n!" FROM crm_contacts WHERE id = $1"#,
+        reservation.record_id
+    )
+    .fetch_one(&pool)
+    .await?;
+    assert_eq!(contacts, 0);
     Ok(())
 }

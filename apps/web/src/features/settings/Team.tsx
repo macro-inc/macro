@@ -1,9 +1,8 @@
 import { ListSkeleton } from '@app/components/view-shell/ListSkeleton';
-import { useFeatureFlag } from '@app/lib/analytics/posthog';
-import { t } from '@app/lib/i18n';
-import { enableAgentTeammates } from '@core/constant/featureFlags';
+import { confirmJoiningTeam } from '@app/features/team-invitations/confirm-join-team';
 import { useUserId } from '@core/context/user';
 import { getDisplayName, tryMacroId } from '@core/user';
+import { fireAndForget } from '@core/util/fireAndForget';
 import EnvelopeIcon from '@icon/system/regular/envelope.svg';
 import PlusIcon from '@icon/system/regular/plus.svg';
 import SpinnerIcon from '@icon/system/regular/spinner.svg';
@@ -22,7 +21,7 @@ import {
 } from '@queries/team/teams';
 import type { Team as TeamSummary } from '@service-auth/generated/schemas/team';
 import type { TeamInviteDetails } from '@service-auth/generated/schemas/teamInviteDetails';
-import { Button, cn, Dialog, Panel, Tabs, Tooltip } from '@ui';
+import { Button, cn, Dialog, Panel, Tooltip } from '@ui';
 import {
   type Accessor,
   createMemo,
@@ -42,13 +41,10 @@ import {
   TeamInviteLinkSection,
 } from './TeamInviteLinkSection';
 import { isTeamAdminOrOwner } from './teamMemberPermissions';
-import { InviteAgentPanel } from './views/invite-agent-panel';
 
 const emailSchema = z.string().email();
 
 type InviteEntry = { email: string };
-
-type InviteKind = 'people' | 'agent';
 
 const EMPTY_INVITE: InviteEntry = { email: '' };
 
@@ -264,10 +260,25 @@ function TeamInvites() {
   const rejectMutation = useRejectInvitationMutation();
 
   const invites = () => userInvitesQuery.data?.invites ?? [];
+  // The invite being confirmed: asking first reads billing and may open a
+  // dialog, and a second click meanwhile (on any invite: one team at a time)
+  // opens no second dialog and sends no second join.
+  const [confirming, setConfirming] = createSignal<string>();
+  const accept = async (teamInviteId: string) => {
+    if (confirming() || joinTeamMutation.isPending) return;
+    setConfirming(teamInviteId);
+    try {
+      if (!(await confirmJoiningTeam())) return;
+      joinTeamMutation.mutate({ teamInviteId });
+    } finally {
+      setConfirming(undefined);
+    }
+  };
 
   const isAccepting = (inviteId: string) =>
-    joinTeamMutation.isPending &&
-    joinTeamMutation.variables?.teamInviteId === inviteId;
+    confirming() === inviteId ||
+    (joinTeamMutation.isPending &&
+      joinTeamMutation.variables?.teamInviteId === inviteId);
   const isDeclining = (inviteId: string) =>
     rejectMutation.isPending &&
     rejectMutation.variables?.teamInviteId === inviteId;
@@ -284,9 +295,7 @@ function TeamInvites() {
               {(invite) => (
                 <UserInviteRow
                   invite={invite}
-                  onAccept={() =>
-                    joinTeamMutation.mutate({ teamInviteId: invite.id })
-                  }
+                  onAccept={() => fireAndForget(accept(invite.id), 'team')}
                   onDecline={() =>
                     rejectMutation.mutate({ teamInviteId: invite.id })
                   }
@@ -461,26 +470,18 @@ export function CreateTeamDialog(props: {
 }
 
 /**
- * Invite people to an existing team by email. After sending, a second step
- * asks the inviter to give the invitees a heads-up with the team's invite
- * link: an email from someone they expect is far more likely to be opened.
+ * Invite people to an existing team by email. After sending invites, a second step asks the
+ * inviter to give the invitees a heads-up with the team's invite link: an
+ * email from someone they expect is far more likely to be opened.
  */
 export function InviteToTeamDialog(props: {
   teamId: string;
   /** Team admins and owners may reset or turn off the invite link. */
   canManageLink: boolean;
-  /** Team admins and owners may invite agent teammates, behind its flag. */
-  canInviteAgents?: boolean;
   open: boolean;
   onClose: () => void;
 }) {
   const inviteToTeamMutation = useInviteToTeamMutation();
-  const agentFlag = useFeatureFlag(enableAgentTeammates);
-  const canInviteAgents = () =>
-    !!props.canInviteAgents && !agentFlag().loading && agentFlag().enabled;
-  const [chosenKind, setChosenKind] = createSignal<InviteKind>('people');
-  // A rollout or role change that revokes agents falls back to people.
-  const kind = (): InviteKind => (canInviteAgents() ? chosenKind() : 'people');
   // The addresses just invited; set once sending succeeds to show the
   // heads-up step.
   const [sent, setSent] = createSignal<string[]>();
@@ -509,7 +510,6 @@ export function InviteToTeamDialog(props: {
     setInvites([EMPTY_INVITE]);
     setInviteErrors([]);
     setSent(undefined);
-    setChosenKind('people');
     submission += 1;
     props.onClose();
   };
@@ -537,26 +537,12 @@ export function InviteToTeamDialog(props: {
     );
   };
 
-  const kindTabs = () => (
-    <Show when={canInviteAgents()}>
-      <Tabs
-        aria-label={t('teamAgents.inviteKind')}
-        touch="segmented"
-        fullWidth
-        options={[
-          { value: 'people', label: t('teamAgents.people') },
-          { value: 'agent', label: t('teamAgents.agent') },
-        ]}
-        value={kind()}
-        onChange={setChosenKind}
-      />
-    </Show>
-  );
-
   return (
     <Dialog open={props.open} onOpenChange={(open) => !open && close()}>
-      <Panel depth={2} class="max-h-[75vh] text-ink rounded-xl">
-        <Panel.Header class="px-3 gap-2">
+      <Panel depth={2} class="max-h-[75vh] w-full text-ink rounded-xl">
+        {/* A phone sheet has no close button, so its title takes the body's
+            inset. */}
+        <Panel.Header class="px-3 gap-2 mobile:px-5">
           <Dialog.CloseButton as={Button} variant="ghost" size="icon-sm">
             <XIcon class="size-4 touch:size-6 shrink-0 pointer-events-none" />
           </Dialog.CloseButton>
@@ -576,18 +562,9 @@ export function InviteToTeamDialog(props: {
             />
           )}
         </Show>
-        <Show when={!sent() && kind() === 'agent'}>
-          <InviteAgentPanel
-            teamId={props.teamId}
-            header={kindTabs()}
-            onCancel={close}
-            onInvited={close}
-          />
-        </Show>
-        <Show when={!sent() && kind() === 'people'}>
+        <Show when={!sent()}>
           <Panel.Body>
             <div class="flex flex-col gap-5 px-5 py-5">
-              {kindTabs()}
               <TeamInviteLinkSection
                 teamId={props.teamId}
                 canManage={props.canManageLink}

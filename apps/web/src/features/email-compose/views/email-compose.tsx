@@ -1,6 +1,10 @@
+import { ListSkeleton } from '@app/components/view-shell/ListSkeleton';
 import { reloadApp } from '@app/observability/reload';
 import { FloatRegion } from '@components/app/mobile/float-regions/FloatRegion';
-import { SplitHeaderLeft } from '@components/app/split-layout/components/SplitHeader';
+import {
+  SplitHeaderLeft,
+  SplitHeaderRight,
+} from '@components/app/split-layout/components/SplitHeader';
 import {
   SplitHeaderBadge,
   StaticSplitLabel,
@@ -9,15 +13,29 @@ import { EmailPermissionsBanner } from '@core/component/EmailPermissionsBanner';
 import { WrapUnlessMobile } from '@core/mobile/WrapUnlessMobile';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { ComposerSurface } from '@ui';
-import { createResource, createSignal, Show } from 'solid-js';
+import { createResource, createSignal, type JSX, Show } from 'solid-js';
 import { MessageOperationRecovery } from '../../email-message/views/message-operation-recovery';
 import { DraftBackMenu } from '../components/draft-back-menu';
+import {
+  DraftLoadError,
+  PendingScheduleControl,
+  ReloadingDraft,
+} from '../components/draft-load-states';
 import { DraftSyncStatus } from '../components/draft-sync-status';
 import { EmailScheduleBar } from '../components/email-schedule-summary';
+import { MobileComposeActions } from '../components/mobile-compose-actions';
 import { SignaturePreview } from '../components/signature-preview';
 import type { EmailComposeContext } from '../context/compose-capabilities';
 import { ComposeProvider } from '../context/compose-context';
+import {
+  EMAIL_COMPOSE_TO_INPUT_SELECTOR,
+  EMAIL_COMPOSE_TO_SUMMARY_SELECTOR,
+} from '../core/constants';
 import type { ComposeContextValue } from '../primitives/compose-view-state';
+import {
+  createDraftLoadRetry,
+  focusOnceEditable,
+} from '../primitives/draft-load-retry';
 import { createDraftSyncStatus } from '../primitives/draft-sync-status';
 import {
   createEmailComposer,
@@ -66,27 +84,35 @@ export function EmailComposeView(props: EmailComposeViewProps) {
       return draft;
     }
   );
+  const retry = createDraftLoadRetry(() =>
+    reloadRequest() ? retryReload() : refetch()
+  );
   return (
     <Show
       when={!saved.loading && !reloaded.loading}
-      fallback={<div role="status">Loading draft…</div>}
+      fallback={
+        <PendingCompose
+          presentation={props.context.presentation}
+          subject={props.draft?.subject}
+        >
+          <ReloadingDraft onMount={retry.holdLoading}>
+            <ComposeDraftSkeleton />
+          </ReloadingDraft>
+        </PendingCompose>
+      }
     >
       <Show
         when={!saved.error && !reloaded.error}
         fallback={
-          <div role="alert">
-            Unable to load this draft.{' '}
-            <button
-              onClick={() =>
-                fireAndForget(
-                  reloadRequest() ? retryReload() : refetch(),
-                  'email-compose'
-                )
-              }
-            >
-              Retry
-            </button>
-          </div>
+          <PendingCompose
+            presentation={props.context.presentation}
+            subject={props.draft?.subject}
+          >
+            <DraftLoadError
+              onRetry={retry.retry}
+              onMountRetry={retry.holdRetry}
+            />
+          </PendingCompose>
         }
       >
         <LoadedEmailComposeView
@@ -98,6 +124,7 @@ export function EmailComposeView(props: EmailComposeViewProps) {
           }
           localDraft={saved()?.local}
           localAttachments={saved()?.attachments}
+          takeRetriedFocus={retry.takeFocus}
         />
       </Show>
     </Show>
@@ -111,6 +138,8 @@ function LoadedEmailComposeView(
       'draftPersistence' | 'localDraft' | 'localAttachments'
     > & {
       onReloadDraft: (draftId: string, threadId: string) => void;
+      /** Whether this composer takes the keyboard after a Retry; asked once, as it mounts. */
+      takeRetriedFocus: () => boolean;
     }
 ) {
   const composeContext = props.context;
@@ -182,13 +211,7 @@ function LoadedEmailComposeView(
     onUpgrade: composeContext.presentation.onUpgrade,
     viewerLoading: composeContext.presentation.viewerLoading,
     signaturePreview: () => (
-      <Show
-        when={
-          composeContext.presentation.signaturesEnabled() &&
-          includeSignature() &&
-          signature()
-        }
-      >
+      <Show when={includeSignature() && signature()}>
         {(html) => (
           <SignaturePreview
             mobile={composeContext.presentation.isMobile()}
@@ -201,6 +224,21 @@ function LoadedEmailComposeView(
       </Show>
     ),
   };
+  let composer: HTMLDivElement | undefined;
+  if (props.takeRetriedFocus()) {
+    focusOnceEditable({
+      editable: () => !ctxValue.disabled(),
+      focus: () =>
+        (
+          composer?.querySelector<HTMLElement>(
+            EMAIL_COMPOSE_TO_INPUT_SELECTOR
+          ) ??
+          composer?.querySelector<HTMLElement>(
+            EMAIL_COMPOSE_TO_SUMMARY_SELECTOR
+          )
+        )?.focus(),
+    });
+  }
   const [draftBackMenuOpen, setDraftBackMenuOpen] = createSignal(false);
   const statusLabel = () => ctxValue.deliveryState?.() ?? 'draft';
   const statusTooltip = () => {
@@ -276,6 +314,7 @@ function LoadedEmailComposeView(
         </SplitHeaderLeft>
       </Show>
       <div
+        ref={composer}
         class="relative flex flex-col size-full min-h-0 overflow-hidden text-sm"
         data-holds-prompts
       >
@@ -291,55 +330,40 @@ function LoadedEmailComposeView(
             />
           )}
         </Show>
-        {/* No overflow clipping on desktop: the card clips its own content, and
-            clipping here would slice the composer shadow flat at the top and
-            bottom while the side padding lets it show. */}
-        <div class="macro-message-width sm:macro-message-padding mx-auto w-full min-h-120 max-h-full my-2 sm:my-12 touch:my-0 px-2 sm:px-4 touch:px-0 touch:overflow-y-auto touch:scrollbar-hidden touch:min-h-full">
-          <WrapUnlessMobile
-            wrapper={(children) => (
-              // The same card as the chat composer and the thread's message
-              // cards, so a fresh draft reads as one of the app's composers.
-              <div class="flex size-full min-h-0 flex-col">
-                <ComposerSurface
-                  as="div"
-                  class="relative z-10 min-h-0 flex-1 overflow-clip touch:rounded-xl touch:border touch:border-edge-muted"
-                >
-                  {children}
-                </ComposerSurface>
-                {/* Tucked under the card so its fill shows through the rounded
-                    corners, like the agent composer's repository drawer. */}
-                <EmailScheduleBar
-                  state={ctxValue.schedule.state()}
-                  operation={ctxValue.schedule.operation()}
-                  onSelectTime={ctxValue.schedule.onSelect}
-                  onCancelSchedule={ctxValue.schedule.onCancel}
-                  onCheckStatus={ctxValue.schedule.onCheckStatus}
-                  class="-mt-6 rounded-b-[20px] border border-t-0 border-edge-muted px-4 pt-8 pb-2"
-                />
-              </div>
-            )}
-          >
-            <ComposeLayout
-              toolbar={<EmailComposeToolbar editor={editor} />}
-              notice={
-                // A missing inbox must not hide a draft that only this
-                // device holds, so both notices can show together.
-                hasInboxError() || sync.state() ? (
-                  <div class="flex flex-col gap-2">
-                    <Show when={hasInboxError()}>
-                      <EmailPermissionsBanner />
-                    </Show>
-                    <SyncStatus />
-                  </div>
-                ) : undefined
-              }
-              // Full-frame mobile/tablet: the surface runs under the floating
-              // chrome while the body, signature and attachment pills rest
-              // above it (ComposeLayout owns the top inset).
-              class="size-full p-4 touch:pb-[calc(var(--mobile-content-inset-bottom,0px)+1rem)] touch:bg-surface max-h-full touch:max-h-none overflow-hidden flex flex-col min-h-0 touch:min-h-full"
+        <ComposeCard
+          footer={
+            // Tucked under the card so its fill shows through the rounded
+            // corners, like the agent composer's repository drawer.
+            <EmailScheduleBar
+              state={ctxValue.schedule.state()}
+              operation={ctxValue.schedule.operation()}
+              onSelectTime={ctxValue.schedule.onSelect}
+              onCancelSchedule={ctxValue.schedule.onCancel}
+              onCheckStatus={ctxValue.schedule.onCheckStatus}
+              class="-mt-6 rounded-b-[20px] border border-t-0 border-edge-muted px-4 pt-8 pb-2"
             />
-          </WrapUnlessMobile>
-        </div>
+          }
+        >
+          <ComposeLayout
+            toolbar={<EmailComposeToolbar editor={editor} />}
+            notice={
+              // A missing inbox must not hide a draft that only this
+              // device holds, so both notices can show together.
+              hasInboxError() || sync.state() ? (
+                <div class="flex flex-col gap-2">
+                  <Show when={hasInboxError()}>
+                    <EmailPermissionsBanner />
+                  </Show>
+                  <SyncStatus />
+                </div>
+              ) : undefined
+            }
+            // Full-frame mobile/tablet: the surface runs under the floating
+            // chrome while the body, signature and attachment pills rest
+            // above it (ComposeLayout owns the top inset).
+            class="size-full p-4 touch:pb-[calc(var(--mobile-content-inset-bottom,0px)+1rem)] touch:bg-surface max-h-full touch:max-h-none overflow-hidden flex flex-col min-h-0 touch:min-h-full"
+          />
+        </ComposeCard>
       </div>
       <Show when={composeContext.presentation.isMobile()}>
         <DraftBackMenu
@@ -358,5 +382,138 @@ function LoadedEmailComposeView(
         />
       </Show>
     </ComposeProvider>
+  );
+}
+
+/**
+ * The composer's card, the chat composer's surface, with `footer` under it.
+ * Phones have no card: the composer fills the frame.
+ */
+function ComposeCard(props: { children: JSX.Element; footer?: JSX.Element }) {
+  return (
+    // No overflow clipping on desktop: the card clips its own content, and
+    // clipping here would slice the composer shadow flat at the top and
+    // bottom while the side padding lets it show.
+    <div class="macro-message-width sm:macro-message-padding mx-auto w-full min-h-120 max-h-full my-2 sm:my-12 touch:my-0 px-2 sm:px-4 touch:px-0 touch:overflow-y-auto touch:scrollbar-hidden touch:min-h-full">
+      <WrapUnlessMobile
+        wrapper={(children) => (
+          // The same card as the chat composer and the thread's message
+          // cards, so a fresh draft reads as one of the app's composers.
+          <div class="flex size-full min-h-0 flex-col">
+            <ComposerSurface
+              as="div"
+              class="relative z-10 min-h-0 flex-1 overflow-clip touch:rounded-xl touch:border touch:border-edge-muted"
+            >
+              {children}
+            </ComposerSurface>
+            {props.footer}
+          </div>
+        )}
+      >
+        {props.children}
+      </WrapUnlessMobile>
+    </div>
+  );
+}
+
+/**
+ * The composer before its saved draft is ready, with the chrome the loaded
+ * composer holds: the page's floating New stays away, the desktop header
+ * names the draft, and phones keep the header's actions, unavailable until
+ * the draft loads.
+ */
+function PendingCompose(props: {
+  presentation: Pick<
+    EmailComposeContext['presentation'],
+    'isMobile' | 'scheduleEnabled'
+  >;
+  /** The draft's subject when the split already knows it. */
+  subject?: string | null;
+  children: JSX.Element;
+}) {
+  return (
+    <>
+      <FloatRegion region="accessory" />
+      <Show
+        when={props.presentation.isMobile()}
+        fallback={
+          <SplitHeaderLeft>
+            <StaticSplitLabel
+              class="ph-no-capture"
+              label={props.subject || 'Draft email'}
+              iconType="email"
+              badges={[
+                <SplitHeaderBadge
+                  text="draft"
+                  tooltip="This is a draft email."
+                />,
+              ]}
+            />
+          </SplitHeaderLeft>
+        }
+      >
+        <SplitHeaderRight>
+          <MobileComposeActions
+            attachRef={() => {}}
+            editingDisabled
+            scheduleControl={
+              <PendingScheduleControl
+                enabled={props.presentation.scheduleEnabled}
+              />
+            }
+            sendLabel="Send"
+            sendDisabled
+            sending={false}
+            onSend={() => {}}
+          />
+        </SplitHeaderRight>
+      </Show>
+      <div
+        class="relative flex size-full min-h-0 flex-col overflow-hidden text-sm"
+        data-holds-prompts
+      >
+        <ComposeCard>
+          <div class="size-full p-4 touch:min-h-full touch:bg-surface touch:pt-[calc(var(--mobile-content-inset-top)+.5rem)]">
+            {props.children}
+          </div>
+        </ComposeCard>
+      </div>
+    </>
+  );
+}
+
+/**
+ * Shimmer where the draft's sender, recipients, subject and text appear once it
+ * loads: From, To and Subject on desktop; To, Cc/Bcc and From, and Subject on
+ * touch devices.
+ */
+function ComposeDraftSkeleton() {
+  return (
+    <ListSkeleton.Root label="Loading draft">
+      <div class="flex flex-col gap-6">
+        <div class="flex flex-col">
+          <div class="flex flex-col touch:gap-2">
+            <div class="flex items-center border-b border-edge-muted py-3 touch:py-1">
+              <div class="flex h-7 items-center touch:h-9">
+                <ListSkeleton.Bar class="h-6 w-40 touch:h-2.5" />
+              </div>
+            </div>
+            <div class="flex items-center border-b border-edge-muted py-3 touch:py-1">
+              <div class="flex h-8 items-center touch:h-9">
+                <ListSkeleton.Bar class="w-48" />
+              </div>
+            </div>
+          </div>
+          <div class="flex items-center border-b border-edge-muted py-3 touch:py-2">
+            <div class="flex h-6 items-center touch:h-7">
+              <ListSkeleton.Bar class="w-56" />
+            </div>
+          </div>
+        </div>
+        <div class="flex h-6 items-center">
+          <ListSkeleton.Bar class="w-2/3" />
+        </div>
+      </div>
+    </ListSkeleton.Root>
   );
 }

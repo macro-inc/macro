@@ -38,9 +38,9 @@ mod recording;
 use crate::domain::meetings::GuestId;
 use crate::domain::models::{
     ActiveCallSummary, AddParticipantError, ArchivedCall, Call, CallError, CallParticipant,
-    CallRecord, CallRecordTranscriptSegment, CallWebhookEvent, DeletedCallRecordStorageKeys,
-    EditCallRecordRequest, EgressS3Config, RingStatus, RtcRoom, VerifiedRingToken,
-    VoipPushPayloadRequest,
+    CallRecord, CallRecordTranscriptSegment, CallRecordingSettings, CallWebhookEvent,
+    DeletedCallRecordStorageKeys, EditCallRecordRequest, EgressS3Config, RingStatus, RtcRoom,
+    VerifiedRingToken, VoipPushPayloadRequest,
 };
 use crate::domain::ports::{
     CallRtcClient, CallService, CallSummarizer, MockCallRepository, MockCallRtcClient,
@@ -512,6 +512,14 @@ fn started_event_call(created_by: &str) -> Call {
     }
 }
 
+/// Answer recording reads as an owner who never changed their settings.
+pub(super) fn allow_default_recording(repo: &mut MockCallRepository) {
+    repo.expect_get_recording_settings()
+        .returning(|_| Box::pin(async { Ok(CallRecordingSettings::default()) }));
+    repo.expect_get_call_recording()
+        .returning(|_| Box::pin(async { Ok(Some(CallRecordingSettings::default())) }));
+}
+
 fn mock_get_or_create_repo(scenario: GetOrCreateScenario, call: Call) -> MockCallRepository {
     mock_get_or_create_repo_storing(scenario, call, Arc::default())
 }
@@ -522,7 +530,27 @@ fn mock_get_or_create_repo_storing(
     call: Call,
     channel_thread_stored: Arc<Mutex<Option<bool>>>,
 ) -> MockCallRepository {
+    mock_get_or_create_repo_for_owner(
+        scenario,
+        call,
+        channel_thread_stored,
+        CallRecordingSettings::default(),
+    )
+}
+
+/// The same scenarios for an owner with these recording settings. A created
+/// call must be stored with them.
+fn mock_get_or_create_repo_for_owner(
+    scenario: GetOrCreateScenario,
+    call: Call,
+    channel_thread_stored: Arc<Mutex<Option<bool>>>,
+    owner_recording: CallRecordingSettings,
+) -> MockCallRepository {
     let mut repo = MockCallRepository::new();
+    repo.expect_get_recording_settings()
+        .returning(move |_| Box::pin(async move { Ok(owner_recording) }));
+    repo.expect_get_call_recording()
+        .returning(move |_| Box::pin(async move { Ok(Some(owner_recording)) }));
 
     match scenario {
         GetOrCreateScenario::CreatorWins => {
@@ -531,7 +559,8 @@ fn mock_get_or_create_repo_storing(
                 .returning(|_| Box::pin(async { Ok(None) }));
 
             repo.expect_create_call().times(1).return_once(
-                move |call_id, channel_id, room_name, _, channel_thread| {
+                move |call_id, channel_id, room_name, _, channel_thread, recording| {
+                    assert_eq!(recording, owner_recording);
                     *channel_thread_stored.lock().unwrap() = Some(channel_thread);
                     assert_eq!(room_name, call_id.to_string());
                     assert_ne!(room_name, channel_id.to_string());
@@ -551,7 +580,7 @@ fn mock_get_or_create_repo_storing(
                 .return_once(move |_| Box::pin(async move { Ok(Some(call)) }));
             repo.expect_create_call()
                 .times(1)
-                .returning(|_, _, _, _, _| Box::pin(async { Ok(None) }));
+                .returning(|_, _, _, _, _, _| Box::pin(async { Ok(None) }));
         }
         GetOrCreateScenario::ExistingCall => {
             repo.expect_get_call_by_channel_id()
@@ -668,19 +697,14 @@ async fn get_or_create_call(
     result
 }
 
-/// Answers the flag with `enabled`, and records and answers root requests.
+/// Records and answers root requests.
 struct FakeChannelThreads {
-    enabled: bool,
     root_fails: bool,
     roots: Arc<Mutex<Vec<Uuid>>>,
 }
 
 #[async_trait::async_trait]
 impl crate::domain::ports::ChannelThreads for FakeChannelThreads {
-    async fn enabled_for(&self, _: MacroUserIdStr<'_>) -> bool {
-        self.enabled
-    }
-
     async fn ensure_root(&self, call_id: Uuid) -> Result<(), rootcause::Report> {
         self.roots.lock().unwrap().push(call_id);
         if self.root_fails {
@@ -691,7 +715,7 @@ impl crate::domain::ports::ChannelThreads for FakeChannelThreads {
 }
 
 /// Start a call as the race winner and report what the repository was asked to store.
-async fn start_flagged_call(enabled: bool, root_fails: bool) -> (Vec<Uuid>, bool) {
+async fn start_channel_call(threads: bool, root_fails: bool) -> (Vec<Uuid>, bool) {
     let stored = Arc::new(Mutex::new(None));
     let repo = mock_get_or_create_repo_storing(
         GetOrCreateScenario::CreatorWins,
@@ -704,12 +728,15 @@ async fn start_flagged_call(enabled: bool, root_fails: bool) -> (Vec<Uuid>, bool
         StubConnectionService,
         RecordingEventBroker::default(),
         false,
-    )
-    .with_channel_threads(Arc::new(FakeChannelThreads {
-        enabled,
-        root_fails,
-        roots: roots.clone(),
-    }));
+    );
+    let service = if threads {
+        service.with_channel_threads(Arc::new(FakeChannelThreads {
+            root_fails,
+            roots: roots.clone(),
+        }))
+    } else {
+        service
+    };
 
     service
         .get_or_create_call(&STARTED_EVENT_CHANNEL_ID, user("requester@example.com"))
@@ -722,16 +749,16 @@ async fn start_flagged_call(enabled: bool, root_fails: bool) -> (Vec<Uuid>, bool
 }
 
 #[tokio::test]
-async fn a_flagged_caller_gets_a_channel_thread_with_its_root() {
-    let (roots, stored) = start_flagged_call(true, false).await;
+async fn a_channel_call_gets_a_thread_with_its_root() {
+    let (roots, stored) = start_channel_call(true, false).await;
 
     assert!(stored);
     assert_eq!(roots, [STARTED_EVENT_CALL_ID]);
 }
 
 #[tokio::test]
-async fn an_unflagged_caller_keeps_the_calls_own_chat() {
-    let (roots, stored) = start_flagged_call(false, false).await;
+async fn a_service_without_channel_threads_keeps_the_calls_own_chat() {
+    let (roots, stored) = start_channel_call(false, false).await;
 
     assert!(!stored);
     assert!(roots.is_empty());
@@ -739,7 +766,7 @@ async fn an_unflagged_caller_keeps_the_calls_own_chat() {
 
 #[tokio::test]
 async fn a_failed_root_never_stops_the_call() {
-    let (roots, stored) = start_flagged_call(true, true).await;
+    let (roots, stored) = start_channel_call(true, true).await;
 
     assert!(stored);
     assert_eq!(roots, [STARTED_EVENT_CALL_ID]);
@@ -762,9 +789,22 @@ async fn get_or_create_call_publishes_started_event() {
 
     assert_eq!(response.call_id, STARTED_EVENT_CALL_ID);
     let events = broker.events();
-    let [published] = events.as_slice() else {
-        panic!("expected exactly one call event")
+    let [published, attendance] = events.as_slice() else {
+        panic!("expected a start and an attendance event")
     };
+    assert_eq!(attendance.key, STARTED_EVENT_CALL_ID.to_string());
+    assert_eq!(
+        attendance.envelope["event_type"],
+        "call.list_viewers_updated"
+    );
+    assert_eq!(
+        attendance.envelope["metadata"],
+        json!({
+            "call_id": STARTED_EVENT_CALL_ID,
+            "change": "updated",
+            "viewers": ["macro|requester@example.com"],
+        })
+    );
     assert_eq!(published.topic, "macro.calls");
     assert_eq!(published.key, STARTED_EVENT_CALL_ID.to_string());
     assert!(!published.key.starts_with("call|"));
@@ -793,7 +833,7 @@ async fn get_or_create_call_publishes_started_event() {
             },
         })
     );
-    // The joining creator also produces call.answered for their own devices.
+    // The requester also produces call.answered for their own devices.
     let notifications = broker.notifications();
     let started: Vec<_> = notifications
         .iter()
@@ -820,7 +860,14 @@ async fn get_or_create_call_race_loser_does_not_publish_started_event() {
     .expect("race loser joins the winning call");
 
     assert!(!response.started);
-    assert!(broker.events().is_empty());
+    let events = broker.events();
+    let [attendance] = events.as_slice() else {
+        panic!("expected only an attendance event")
+    };
+    assert_eq!(
+        attendance.envelope["event_type"],
+        "call.list_viewers_updated"
+    );
 }
 
 #[tokio::test]
@@ -837,7 +884,14 @@ async fn get_or_create_call_existing_call_does_not_publish_started_event() {
     .expect("existing call can be joined");
 
     assert!(!response.started);
-    assert!(broker.events().is_empty());
+    let events = broker.events();
+    let [attendance] = events.as_slice() else {
+        panic!("expected only an attendance event")
+    };
+    assert_eq!(
+        attendance.envelope["event_type"],
+        "call.list_viewers_updated"
+    );
 }
 
 #[tokio::test]
@@ -871,7 +925,14 @@ async fn malformed_stored_creator_skips_only_started_event() {
     .expect("malformed stored creator does not fail call creation");
 
     assert_eq!(response.call_id, STARTED_EVENT_CALL_ID);
-    assert!(broker.events().is_empty());
+    let events = broker.events();
+    let [attendance] = events.as_slice() else {
+        panic!("expected only an attendance event")
+    };
+    assert_eq!(
+        attendance.envelope["event_type"],
+        "call.list_viewers_updated"
+    );
 }
 
 #[tokio::test]
@@ -918,6 +979,7 @@ const SWITCHED_FROM_ROOM: &str = "switched-from-room";
 fn switching_repo(remaining: i64) -> MockCallRepository {
     let call = started_event_call(STARTED_EVENT_CREATOR);
     let mut repo = MockCallRepository::new();
+    allow_default_recording(&mut repo);
     repo.expect_get_call_by_channel_id()
         .times(1)
         .return_once(move |_| Box::pin(async move { Ok(Some(call)) }));
@@ -1790,6 +1852,7 @@ fn call_record_for_mutation() -> CallRecord {
         status: None,
         user_access_level: None,
         viewer_has_declined: false,
+        recording_enabled: true,
         participants: Vec::new(),
         guests: Vec::new(),
         transcript: Vec::new(),
@@ -2937,6 +3000,7 @@ fn summarized_call_record(custom_name: Option<&str>) -> CallRecord {
         status: None,
         user_access_level: None,
         viewer_has_declined: false,
+        recording_enabled: true,
         participants: Vec::new(),
         guests: Vec::new(),
         transcript: vec![CallRecordTranscriptSegment {
@@ -4118,6 +4182,7 @@ async fn guest_join_persists_the_guest_before_minting_a_room_scoped_token() {
 
     let mut seq = mockall::Sequence::new();
     let mut repo = MockCallRepository::new();
+    allow_default_recording(&mut repo);
     repo.expect_get_meeting()
         .times(1)
         .return_once(move |_| Box::pin(async move { Ok(Some(meeting)) }));
@@ -4225,6 +4290,7 @@ async fn token_mint_failure_releases_the_pending_guest_row() {
     active.channel_id = None;
     meeting.call_id = Some(active.id);
     let mut repo = MockCallRepository::new();
+    allow_default_recording(&mut repo);
     repo.expect_get_meeting()
         .times(1)
         .return_once(move |_| Box::pin(async move { Ok(Some(meeting)) }));

@@ -68,6 +68,7 @@ fn message_received_wire_shape() {
             attachment_count: 2,
             is_spam_or_trash: false,
             received_at: Some(timestamp()),
+            labels_gained: Vec::new(),
         }),
     );
 
@@ -288,6 +289,7 @@ fn every_event() -> Vec<(EmailMacroEvent, &'static str)> {
                 attachment_count: 0,
                 is_spam_or_trash: false,
                 received_at: None,
+                labels_gained: Vec::new(),
             }),
             "email.message_received",
         ),
@@ -432,6 +434,9 @@ fn every_event() -> Vec<(EmailMacroEvent, &'static str)> {
                 }],
                 removed: vec![],
                 origin: EmailEventOrigin::ProviderSync,
+                message_id: None,
+                labels_gained: Vec::new(),
+                automated: false,
             }),
             "email.thread_labels_updated",
         ),
@@ -472,7 +477,7 @@ fn system_label(provider_label_id: &str) -> LabelRef {
     }
 }
 
-fn label_change(label: LabelRef, added: bool) -> Option<EmailMacroEvent> {
+fn label_change(label: LabelRef, added: bool) -> EmailMacroEvent {
     EmailMacroEvent::thread_label_change(
         Uuid::nil(),
         user_id("macro|owner@example.com"),
@@ -500,8 +505,7 @@ fn thread_label_change_maps_system_labels_to_semantic_events() {
     ];
 
     for (label, added, expected_type, state_field, expected_state) in cases {
-        let event = label_change(system_label(label), added)
-            .unwrap_or_else(|| panic!("{label} added={added} should map to an event"));
+        let event = label_change(system_label(label), added);
         let value = serde_json::to_value(event.event()).expect("serializable");
         assert_eq!(value["event_type"], expected_type, "{label} added={added}");
         assert_eq!(
@@ -512,22 +516,37 @@ fn thread_label_change_maps_system_labels_to_semantic_events() {
 }
 
 #[test]
-fn thread_label_change_skips_unpublished_system_labels() {
-    for label in ["IMPORTANT", "SENT", "DRAFT"] {
-        assert!(
-            label_change(system_label(label), true).is_none(),
-            "{label} add should not publish"
-        );
-        assert!(
-            label_change(system_label(label), false).is_none(),
-            "{label} remove should not publish"
-        );
+fn thread_label_change_requests_a_reindex_for_labels_without_their_own_event() {
+    for label in [
+        "IMPORTANT",
+        "SENT",
+        "DRAFT",
+        "CATEGORY_PERSONAL",
+        "CATEGORY_PROMOTIONS",
+    ] {
+        for added in [true, false] {
+            let event = label_change(system_label(label), added);
+            let value = serde_json::to_value(event.event()).expect("serializable");
+            assert_eq!(
+                value["event_type"], "email.threads_reindex_requested",
+                "{label} added={added}"
+            );
+            assert_eq!(
+                value["metadata"]["thread_ids"],
+                serde_json::json!([Uuid::nil()]),
+                "{label} added={added}"
+            );
+            assert_eq!(
+                value["metadata"]["reason"], "provider_changed",
+                "{label} added={added}"
+            );
+        }
     }
 }
 
 #[test]
 fn thread_label_change_maps_user_labels_to_diff() {
-    let added_event = label_change(user_label(), true).expect("user label maps to an event");
+    let added_event = label_change(user_label(), true);
     let value = serde_json::to_value(added_event.event()).expect("serializable");
     assert_eq!(value["event_type"], "email.thread_labels_updated");
     assert_eq!(
@@ -536,19 +555,13 @@ fn thread_label_change_maps_user_labels_to_diff() {
     );
     assert_eq!(value["metadata"]["removed"], serde_json::json!([]));
 
-    let removed_event = label_change(user_label(), false).expect("user label maps to an event");
+    let removed_event = label_change(user_label(), false);
     let value = serde_json::to_value(removed_event.event()).expect("serializable");
     assert_eq!(value["metadata"]["added"], serde_json::json!([]));
     assert_eq!(
         value["metadata"]["removed"][0]["provider_label_id"],
         "Label_1"
     );
-}
-
-#[test]
-fn thread_label_change_skips_gmail_category_labels() {
-    assert!(label_change(system_label("CATEGORY_PROMOTIONS"), true).is_none());
-    assert!(label_change(system_label("CATEGORY_SOCIAL"), false).is_none());
 }
 
 const INTERNAL_EVENTS: [&str; 3] = [
@@ -652,6 +665,7 @@ fn message_received_public_body() {
         attachment_count: 2,
         is_spam_or_trash: false,
         received_at: Some(timestamp()),
+        labels_gained: vec![Uuid::nil()],
     });
 
     assert_eq!(
@@ -665,7 +679,8 @@ fn message_received_public_body() {
                 "is_new_thread": true,
                 "attachment_count": 2,
                 "is_spam_or_trash": false,
-                "received_at": "2026-01-02T03:04:05Z"
+                "received_at": "2026-01-02T03:04:05Z",
+                "labels_gained": ["00000000-0000-0000-0000-000000000000"]
             }
         })
     );
@@ -731,6 +746,9 @@ fn thread_labels_updated_public_body() {
         }],
         removed: vec![],
         origin: EmailEventOrigin::UserAction,
+        message_id: Some(Uuid::nil()),
+        labels_gained: vec![Uuid::nil()],
+        automated: true,
     });
 
     assert_eq!(
@@ -747,7 +765,10 @@ fn thread_labels_updated_public_body() {
                     "name": "Receipts"
                 }],
                 "removed": [],
-                "origin": "user_action"
+                "origin": "user_action",
+                "message_id": "00000000-0000-0000-0000-000000000000",
+                "labels_gained": ["00000000-0000-0000-0000-000000000000"],
+                "automated": true
             }
         })
     );

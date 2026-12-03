@@ -8,8 +8,10 @@ use crate::types::StaticPrompt;
 /// Standing instruction for opening a pull request a person can merge.
 pub const READY_PULL_REQUEST: &str = "When you open a pull request, open it ready for review, not as a draft, and get CI passing before you hand it off. A draft, or a pull request whose checks are failing or still running, is not finished. If it was created as a draft, mark it ready for review.";
 
-/// Back-link from a pull request to the session that opened it.
-pub const SESSION_BACKLINK: &str = "macro_internal.set_pull_request returns this session's session_url; link it in the pull request description (for example, \"Macro agent session: <session_url>\") so reviewers can see how the change was made. Edit the description to add it if the pull request already exists.";
+/// Keeps Macro links out of GitHub: registering the pull request already links
+/// it to the session in Macro, and Macro URLs in public-facing GitHub text leak
+/// internal content.
+pub const NO_MACRO_LINKS: &str = "Registering the pull request links it to this session in Macro, so never put the session_url, or any other Macro link (anything on macro.com: tasks, channels, chats, documents, sessions), in the pull request title, description or commit messages. Name a Macro task by its reference (for example MACRO-7029) or in plain words, never by its URL; link GitHub issues if there are any.";
 
 /// The pull-request section of the instructions for external MCP clients,
 /// which may be coding agents. In-app hosts have no repository to work in.
@@ -23,7 +25,7 @@ pub static PROMPT: StaticPrompt<'static> = StaticPrompt::borrowed(
 pub fn internal_mcp_instructions() -> String {
     format!(
         "When you create or start working on a pull request, register its URL with Macro using macro_internal.set_pull_request. \
-         {SESSION_BACKLINK} \
+         {NO_MACRO_LINKS} \
          {READY_PULL_REQUEST} \
          Save any screenshot or screen recording meant for the user into your artifacts directory and refer to it in prose by file name only, never by a sandbox path: Macro re-hosts uploaded artifacts and cannot reach files anywhere else."
     )
@@ -38,7 +40,8 @@ mod tests {
         let instructions = internal_mcp_instructions();
         assert!(instructions.contains("macro_internal.set_pull_request"));
         assert!(instructions.contains("register its URL"));
-        assert!(instructions.contains(SESSION_BACKLINK));
+        assert!(instructions.contains(NO_MACRO_LINKS));
+        assert!(!instructions.contains("link it in the pull request description"));
         assert!(instructions.contains(READY_PULL_REQUEST));
         assert!(instructions.contains("artifacts directory"));
     }

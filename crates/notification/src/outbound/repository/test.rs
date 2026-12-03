@@ -1,3 +1,4 @@
+mod mentions_only;
 mod publication;
 mod state;
 
@@ -127,7 +128,7 @@ async fn test_get_unsubscribed_users(pool: Pool<Postgres>) {
     let other = test_user("other@test.com");
 
     let result = pool
-        .get_unsubscribed_users("item-123", &[unsub.clone(), other])
+        .get_unsubscribed_users("item-123", false, &[unsub.clone(), other])
         .await
         .unwrap();
 
@@ -143,7 +144,7 @@ async fn test_get_unsubscribed_users_different_item(pool: Pool<Postgres>) {
     let unsub = test_user("unsub@test.com");
 
     let result = pool
-        .get_unsubscribed_users("other-item", &[unsub])
+        .get_unsubscribed_users("other-item", false, &[unsub])
         .await
         .unwrap();
 
@@ -242,6 +243,26 @@ async fn a_join_request_for_an_event_that_has_gone_is_nothing_to_deliver(pool: P
             .unwrap()
             .is_none()
     );
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_record_notification_whose_id_is_not_a_uuid_goes_in_as_it_is(pool: Pool<Postgres>) {
+    let request = SendNotificationRequestBuilder {
+        notification_entity: EntityType::CrmCompany.with_entity_str("not-a-uuid"),
+        secondary_notification_entity: None,
+        notification: TaggedContent::new(TestNotification {
+            message: "hello".to_string(),
+        }),
+        sender_id: None,
+        recipient_ids: std::collections::HashSet::from([test_user("recipient@example.com")]),
+    };
+
+    let rows = pool
+        .create_notification(request, Uuid::now_v7(), "test_service", None)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(rows[0].entity.entity_id, "not-a-uuid");
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]

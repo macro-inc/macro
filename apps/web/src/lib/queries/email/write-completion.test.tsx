@@ -1,7 +1,7 @@
+import { Telemetry } from '@macro-inc/observability';
 import { err, ok } from 'neverthrow';
-import { beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { useSaveDraftMutation } from './draft';
-import { clearSavedDraftThreadCache } from './draft-cache';
 import { emailKeys } from './keys';
 import { mountEmailMutation } from './tests/mutation';
 import { useSendMessageMutation, useUnscheduleMessageMutation } from './thread';
@@ -12,7 +12,6 @@ const mocks = vi.hoisted(() => ({
   unschedule: vi.fn(),
   invalidate: vi.fn(),
   remove: vi.fn(),
-  refetch: vi.fn(),
   track: vi.fn(),
   report: vi.fn(),
   failure: vi.fn(),
@@ -30,10 +29,7 @@ vi.mock('../client', () => ({
     removeQueries: mocks.remove,
   },
 }));
-vi.mock('../soup/cache', () => ({
-  refetchSoupEntity: mocks.refetch,
-  optimisticUpdateSoupEntity: vi.fn(),
-}));
+vi.mock('../soup/cache', () => ({ invalidateAllSoup: vi.fn() }));
 vi.mock('../soup/normalized-cache', () => ({ invalidateAllSoup: vi.fn() }));
 vi.mock('../undo', () => ({ useUndoableMutation: vi.fn() }));
 vi.mock('./graphql/thread', () => ({
@@ -45,18 +41,17 @@ vi.mock('@app/lib/analytics/analytics-context', () => ({
   useAnalytics: () => ({ track: mocks.track }),
 }));
 vi.mock('@app/lib/analytics/posthog', () => ({ useFeatureFlag: vi.fn() }));
-vi.mock('@macro-inc/observability', () => ({
-  Telemetry: { error: mocks.report },
-}));
 vi.mock('@core/component/Toast/Toast', () => ({
   toast: { failure: mocks.failure },
 }));
 
 beforeEach(() => {
   vi.resetAllMocks();
+  vi.spyOn(Telemetry, 'error').mockImplementation(mocks.report);
   mocks.invalidate.mockResolvedValue(undefined);
-  mocks.refetch.mockResolvedValue(undefined);
 });
+
+afterEach(() => vi.restoreAllMocks());
 
 it('returns the saved identity when a subsequent cache refresh rejects', async () => {
   const response = {
@@ -64,7 +59,7 @@ it('returns the saved identity when a subsequent cache refresh rejects', async (
   };
   const failure = new Error('Refresh failed');
   mocks.save.mockResolvedValue(ok(response));
-  mocks.refetch.mockRejectedValue(failure);
+  mocks.invalidate.mockRejectedValue(failure);
   const mutation = mountEmailMutation(useSaveDraftMutation);
   await expect(
     mutation.mutateAsync({ draft: { subject: 'Saved' } })
@@ -78,7 +73,7 @@ it('returns the saved identity when a subsequent cache refresh rejects', async (
   expect(mocks.save.mock.calls[0][0]).not.toHaveProperty('send_time');
 });
 
-it('defers saved thread message eviction until leaving the thread', async () => {
+it('refreshes previews after a draft save', async () => {
   mocks.save.mockResolvedValue(
     ok({
       draft: { db_id: 'draft', thread_db_id: 'saved-thread', link_id: 'inbox' },
@@ -89,18 +84,6 @@ it('defers saved thread message eviction until leaving the thread', async () => 
   expect(mocks.invalidate).toHaveBeenCalledExactlyOnceWith({
     queryKey: emailKeys.previews._def,
   });
-  expect(mocks.refetch).toHaveBeenCalledWith('saved-thread', 'emailThread');
-  expect(mocks.remove).toHaveBeenCalledExactlyOnceWith({
-    queryKey: emailKeys.threadMessages('saved-thread').queryKey,
-    type: 'inactive',
-  });
-  mocks.remove.mockClear();
-  clearSavedDraftThreadCache('saved-thread');
-  expect(mocks.remove).toHaveBeenCalledExactlyOnceWith({
-    queryKey: emailKeys.threadMessages('saved-thread').queryKey,
-  });
-  clearSavedDraftThreadCache('saved-thread');
-  expect(mocks.remove).toHaveBeenCalledOnce();
 });
 
 it('keeps send successful and reconciles caches when analytics throws', async () => {
@@ -116,7 +99,6 @@ it('keeps send successful and reconciles caches when analytics throws', async ()
   await expect(
     mutation.mutateAsync({ message: { subject: 'Sent' } })
   ).resolves.toEqual(response);
-  expect(mocks.refetch).toHaveBeenCalledWith('thread', 'emailThread');
   expect(mocks.report).toHaveBeenCalledWith(failure);
   expect(mocks.send).toHaveBeenCalledOnce();
 });
@@ -144,5 +126,5 @@ it('rejects a failed send without running success effects', async () => {
   ).rejects.toThrow();
   expect(mocks.send).toHaveBeenCalledOnce();
   expect(mocks.track).not.toHaveBeenCalled();
-  expect(mocks.refetch).not.toHaveBeenCalled();
+  expect(mocks.invalidate).not.toHaveBeenCalled();
 });

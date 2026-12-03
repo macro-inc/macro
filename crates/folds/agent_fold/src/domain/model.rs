@@ -52,7 +52,7 @@ pub use elicitation::{
     ElicitationProperty, ElicitationPropertySchema, ElicitationRequest, ElicitationRequestId,
     ElicitationSchema, PendingElicitation,
 };
-pub use event::{FoldEvent, OwnedFoldEvent};
+pub use event::{FoldEvent, OwnedFoldEvent, coalesce};
 pub use interaction::{PendingInteraction, PendingPermission, PendingToolApproval};
 pub use metadata::{
     AvailableCommand, Harness, ModelOption, SessionMetadata, SessionNotification, TurnState,
@@ -62,7 +62,7 @@ pub use permission::{PermissionOption, PermissionOptionKind, PermissionOutcome};
 pub use plan::{PlanEntry, PlanEntryPriority, PlanEntryStatus};
 pub use segment::{
     ActivityCard, ActivityRow, ActivityStatus, ProjectedSegment, Segment, SegmentKind, TurnPhase,
-    phase, project, prose_text, segments,
+    UNNAMED_STEP_LABELS, phase, project, prose_text, segments,
 };
 pub use signal::TurnSignal;
 pub use subagent::{SubagentResult, ToolStats};

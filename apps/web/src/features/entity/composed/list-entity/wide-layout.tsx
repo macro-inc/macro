@@ -1,5 +1,6 @@
 import { formatCallDuration } from '@block-call/utils';
-import { EntityRowTags } from '@property/tags';
+import FolderIcon from '@icon/system/regular/folder-simple.svg';
+import { EntityRowTags, type RowLabel } from '@property/tags';
 import { EntityType } from '@service-properties/generated/schemas/entityType';
 import type { SoupProperty } from '@service-storage/generated/schemas/soupProperty';
 import { cn } from '@ui';
@@ -13,6 +14,7 @@ import { GithubLabelPills } from '../../components/GithubLabelPill';
 import { MultiSelectCheckbox } from '../../components/MultiSelectCheckbox';
 import { ProjectBreadCrumb } from '../../components/ProjectBreadCrumb';
 import { UnreadIndicator } from '../../components/UnreadIndicator';
+import { useRootLocation } from '../../context/root-location';
 import { Entity } from '../../entity';
 import {
   isCallEntity,
@@ -45,12 +47,13 @@ import {
 import { RoutineWideContent } from './routine';
 import { RowEnd } from './row-end';
 import { SOUP_ROW_CLASS } from './row-geometry';
-import type { LayoutProps } from './shared';
+import { classicWeight, type LayoutProps } from './shared';
 
 function RowTags(props: {
   entityId: string;
   entityType: EntityType;
   properties: SoupProperty[] | undefined;
+  labels?: readonly RowLabel[];
   onFilterByTag?: (optionId: string) => void;
 }) {
   return (
@@ -58,6 +61,7 @@ function RowTags(props: {
       entityId={props.entityId}
       entityType={props.entityType}
       properties={props.properties}
+      labels={props.labels}
       onFilterByTag={props.onFilterByTag}
     />
   );
@@ -67,6 +71,7 @@ export function WideLayout(props: LayoutProps) {
   // When a thread resolves to one of the user's inboxes the inbox chip already
   // conveys ownership, so the generic "shared" badge would be redundant.
   const owningInbox = useOwningInboxForEntity(() => props.entity);
+  const rootLocation = useRootLocation();
 
   return (
     <Entity.Layout
@@ -101,7 +106,16 @@ export function WideLayout(props: LayoutProps) {
           : '"indicator content meta timestamp"',
       }}
     >
-      <Show when={!props.hideCheckbox}>
+      <Show when={!props.hideCheckbox && props.classic}>
+        <Entity.Slot placement="indicator" class="size-full">
+          <MultiSelectCheckbox
+            checked={props.checked}
+            onChecked={props.onChecked}
+            showBorder
+          />
+        </Entity.Slot>
+      </Show>
+      <Show when={!props.hideCheckbox && !props.classic}>
         <Entity.Slot placement="indicator" class="relative size-full group">
           <div class="absolute inset-0 grid place-items-center group-hover:opacity-0">
             <UnreadIndicator active={props.unread} />
@@ -147,6 +161,9 @@ export function WideLayout(props: LayoutProps) {
             {(entity) => (
               <EmailWideContent
                 entity={entity()}
+                textClass={
+                  props.classic ? classicWeight(props.unread) : undefined
+                }
                 chars={props.chars}
                 showHitSnippet={props.showHitSnippet}
                 setContainerRef={props.setSnippetContainerRef}
@@ -256,6 +273,7 @@ export function WideLayout(props: LayoutProps) {
               entityId={entity().id}
               entityType={EntityType.THREAD}
               properties={entity().properties}
+              labels={props.labels}
               onFilterByTag={props.onFilterByTag}
             />
           )}
@@ -329,6 +347,19 @@ export function WideLayout(props: LayoutProps) {
             </span>
           )}
         </Show>
+        <Show
+          when={
+            !isProjectContainedEntity(props.entity) &&
+            rootLocation?.(props.entity)
+          }
+        >
+          {(label) => (
+            <span class="ph-no-capture flex min-w-0 items-center gap-1 px-2 py-0.5 text-ink-extra-muted text-xs">
+              <FolderIcon class="size-4 shrink-0 mobile:size-5" />
+              <span class="truncate">{label()}</span>
+            </span>
+          )}
+        </Show>
         <Show when={isChannelEntity(props.entity) && props.entity}>
           {(entity) => <ChannelActiveCallBadge channelId={entity().id} />}
         </Show>
@@ -345,7 +376,12 @@ export function WideLayout(props: LayoutProps) {
       </Entity.Slot>
       <Entity.Slot
         placement="timestamp"
-        class="flex items-center justify-end gap-1 text-xs text-right text-ink-extra-muted font-medium"
+        class={cn(
+          'flex items-center justify-end gap-1 text-xs text-right',
+          props.classic ? classicWeight(props.unread) : 'font-medium',
+          // A Classic unread date reads like its sender and subject.
+          props.classic && props.unread ? 'text-ink' : 'text-ink-extra-muted'
+        )}
       >
         {props.scheduleStatus}
         <RowEnd actions={props.actions} leadingAction={props.leadingAction}>

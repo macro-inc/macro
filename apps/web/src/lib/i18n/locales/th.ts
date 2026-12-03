@@ -103,7 +103,6 @@ export default {
     close: 'ปิด',
     delete: 'ลบ',
     rename: 'เปลี่ยนชื่อ',
-    more: 'เพิ่มเติม',
     search: 'ค้นหา',
     settings: 'การตั้งค่า',
   },
@@ -504,6 +503,9 @@ export default {
       other: 'ลบ {{count}} รายการแล้ว',
     },
     toastDeleteFailed: 'ลบไม่สำเร็จ',
+    toastPropertySet: {
+      other: 'ตั้งค่า {{property}} ให้ {{count}} รายการแล้ว',
+    },
     toastAddedToFavorites: 'เพิ่มในรายการโปรดแล้ว',
     toastAddedCountToFavorites: {
       other: 'เพิ่ม {{count}} รายการในรายการโปรดแล้ว',
@@ -562,8 +564,6 @@ export default {
       other: 'ทำเครื่องหมาย {{accepted}} จาก {{count}} รายการว่ายังไม่เสร็จแล้ว',
     },
     toastMarkNotDoneFailed: 'ทำเครื่องหมายว่ายังไม่เสร็จไม่สำเร็จ',
-    toastThreadStaysDone: 'เธรดนี้ไม่มีข้อความที่ได้รับ จึงยังคงสถานะเสร็จแล้ว',
-    toastThreadsStayDone: 'เธรดเหล่านี้ไม่มีข้อความที่ได้รับ จึงยังคงสถานะเสร็จแล้ว',
     toastCountNotRestored: {
       other: 'กู้คืนไม่ได้ {{count}} รายการ',
     },
@@ -655,10 +655,8 @@ export default {
     more: 'เพิ่มเติม',
     moreOptions: 'ตัวเลือกเพิ่มเติม',
     create: 'สร้าง',
-    getMobileApp: 'ดาวน์โหลดแอปบนอุปกรณ์เคลื่อนที่',
+    downloads: 'ดาวน์โหลด',
     signedInAs: 'ลงชื่อเข้าใช้เป็น {{name}}',
-    commandMenu: 'เมนูคำสั่ง',
-    searchEverything: 'ค้นหาทุกอย่าง',
     customizeSidebar: 'ปรับแต่งแถบด้านข้าง',
     customizeSidebarDescription:
       'เลือกแอปที่จะแสดงในแถบด้านข้าง แล้วลากเพื่อจัดลำดับใหม่ หน้าแรกจะอยู่ลำดับแรกเสมอ',
@@ -672,10 +670,6 @@ export default {
     updateWebFailedLoadDescription:
       'Macro บางส่วนโหลดไม่ได้เนื่องจากมีเวอร์ชันใหม่ออกมาแล้ว โหลดหน้านี้ซ้ำเพื่อใช้งาน',
     updateReload: 'โหลดซ้ำ',
-    updateReadyTitle: 'อัปเดตพร้อมแล้ว',
-    updateBundleDescription:
-      'ดาวน์โหลดแอป Macro บนเดสก์ท็อปเวอร์ชันใหม่แล้ว อัปเดตเพื่อเริ่มใช้งาน',
-    updateAction: 'อัปเดต',
     updateDesktopReadyTitle: 'อัปเดตแอปเดสก์ท็อปพร้อมแล้ว',
     updateNativeDescription:
       'รีสตาร์ท Macro เพื่อติดตั้ง หรือทำงานต่อไปแล้วอัปเดตจะติดตั้งเมื่อคุณออกจากแอป',
@@ -720,8 +714,10 @@ export default {
     tabShortcuts: 'แป้นพิมพ์ลัด',
     tabUsage: 'การใช้งาน',
     tabBilling: 'การเรียกเก็บเงิน',
+    tabDownloads: 'ดาวน์โหลด',
+    tabIosApp: 'แอป iOS',
+    tabAndroidApp: 'แอป Android',
     tabDesktopApp: 'แอปเดสก์ท็อป',
-    tabMobileApp: 'แอปบนอุปกรณ์เคลื่อนที่',
     tabTags: 'แท็ก',
     tabIntegrations: 'การผสานรวม',
     tabRuntimes: 'เครื่อง',
@@ -740,7 +736,6 @@ export default {
     searchNoResults: 'ไม่พบการตั้งค่า ลองค้นหา “ลายเซ็น” “ธีม” หรือ “ปฏิทิน”',
     backToSettings: 'กลับไปที่การตั้งค่า',
     closeSettings: 'ปิดการตั้งค่า',
-    goToTab: 'ไปที่แท็บการตั้งค่า {{number}}',
     editProfile: 'แก้ไขโปรไฟล์',
     logOut: 'ออกจากระบบ',
     yourAccount: 'บัญชีของคุณ',

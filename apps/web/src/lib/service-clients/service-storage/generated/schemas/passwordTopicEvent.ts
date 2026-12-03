@@ -5,10 +5,13 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { PasswordTopicEventOneOf } from './passwordTopicEventOneOf';
+import type { PasswordTopicEventOneOfThree } from './passwordTopicEventOneOfThree';
 
 /**
  * The public projection of [`PasswordTopicEvent`], delivered under the same
 event names: the metadata without its routing recipient. Published under
 the topic's schema names, which the public API already uses.
  */
-export type PasswordTopicEvent = PasswordTopicEventOneOf;
+export type PasswordTopicEvent =
+  | PasswordTopicEventOneOf
+  | PasswordTopicEventOneOfThree;

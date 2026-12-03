@@ -47,7 +47,8 @@ and none of the file-type steps. Sections 4 and 5 are one or the other.
 - **`definition.ts` is eager.** The glob puts every definition in the entry
   chunk. Blocks used to import their components statically here, which put
   every block's UI in the startup bundle until a sweep made them lazy. Use
-  `component: lazy(() => import('./<name>-block'))` and dynamic-import query
+  `component: lazy(() => import('./<name>-block'))`, with `lazy` from
+  `@core/util/lazy`, and dynamic-import query
   modules inside `load` (`block-form/definition.ts`). A `loading` placeholder is
   allowed but must be a tiny skeleton with no editor or engine imports. Making a
   block eager is a measured trade (the agent block is eager on purpose, as the
@@ -310,8 +311,9 @@ was moved onto `crates/docx_engine` the next day; start with a crate.
   `<name>NewSplit`.
 - `apps/web/src/features/block-project/component/ProjectCreateMenu.tsx`: a
   spec, plus the flag check in both filters.
-- `apps/web/src/features/command/Launcher.test.ts` and `Launcher.test.tsx`: mock
-  your create module and flag. The test fails on duplicate hotkeys.
+- `apps/web/src/features/command/Launcher.test.ts`: keep pure menu/hotkey
+  invariants (such as duplicate-hotkey checks) in `.test.ts`; do not add
+  module-mocked `.test.tsx` tests (see FE-55 in `.agents/rules/web/testing.md`).
 
 ## 8. Tests
 

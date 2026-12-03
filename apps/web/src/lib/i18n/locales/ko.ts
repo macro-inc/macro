@@ -103,7 +103,6 @@ export default {
     close: '닫기',
     delete: '삭제',
     rename: '이름 바꾸기',
-    more: '더보기',
     search: '검색',
     settings: '설정',
   },
@@ -507,6 +506,9 @@ export default {
       other: '항목 {{count}}개를 삭제했습니다',
     },
     toastDeleteFailed: '삭제하지 못했습니다',
+    toastPropertySet: {
+      other: '{{property}}: 항목 {{count}}개에 설정했습니다',
+    },
     toastAddedToFavorites: '즐겨찾기에 추가했습니다',
     toastAddedCountToFavorites: {
       other: '항목 {{count}}개를 즐겨찾기에 추가했습니다',
@@ -565,10 +567,6 @@ export default {
       other: '항목 {{count}}개 중 {{accepted}}개를 미완료로 표시했습니다',
     },
     toastMarkNotDoneFailed: '미완료로 표시하지 못했습니다',
-    toastThreadStaysDone:
-      '이 스레드에는 받은 메시지가 없어 완료 상태로 유지됩니다',
-    toastThreadsStayDone:
-      '이 스레드들에는 받은 메시지가 없어 완료 상태로 유지됩니다',
     toastCountNotRestored: {
       other: '{{count}}개를 복원하지 못했습니다.',
     },
@@ -660,10 +658,8 @@ export default {
     more: '더보기',
     moreOptions: '옵션 더보기',
     create: '만들기',
-    getMobileApp: '모바일 앱 받기',
+    downloads: '다운로드',
     signedInAs: '{{name}}(으)로 로그인됨',
-    commandMenu: '명령 메뉴',
-    searchEverything: '모든 항목 검색',
     customizeSidebar: '사이드바 맞춤 설정',
     customizeSidebarDescription:
       '사이드바에 표시할 앱을 선택하고 드래그해 순서를 바꾸세요. 홈은 항상 맨 위에 표시됩니다.',
@@ -678,10 +674,6 @@ export default {
     updateWebFailedLoadDescription:
       '새 버전이 출시되어 Macro의 일부를 불러오지 못했습니다. 페이지를 새로고침하면 사용할 수 있습니다.',
     updateReload: '새로고침',
-    updateReadyTitle: '업데이트 준비 완료',
-    updateBundleDescription:
-      'Macro 데스크톱 앱의 새 버전을 다운로드했습니다. 업데이트하면 사용할 수 있습니다.',
-    updateAction: '업데이트',
     updateDesktopReadyTitle: '데스크톱 앱 업데이트 준비 완료',
     updateNativeDescription:
       'Macro를 다시 시작해 설치하거나, 계속 작업하면 종료할 때 설치됩니다.',
@@ -726,8 +718,10 @@ export default {
     tabShortcuts: '키보드 단축키',
     tabUsage: '사용량',
     tabBilling: '결제',
+    tabDownloads: '다운로드',
+    tabIosApp: 'iOS 앱',
+    tabAndroidApp: 'Android 앱',
     tabDesktopApp: '데스크톱 앱',
-    tabMobileApp: '모바일 앱',
     tabTags: '태그',
     tabIntegrations: '통합',
     tabRuntimes: '머신',
@@ -747,7 +741,6 @@ export default {
       '설정을 찾을 수 없습니다. “서명”, “테마”, “캘린더”로 검색해 보세요.',
     backToSettings: '설정으로 돌아가기',
     closeSettings: '설정 닫기',
-    goToTab: '설정 탭 {{number}}(으)로 이동',
     editProfile: '프로필 편집',
     logOut: '로그아웃',
     yourAccount: '내 계정',

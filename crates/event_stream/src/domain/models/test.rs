@@ -19,6 +19,7 @@ fn a_log_record_round_trips_without_empty_fields() {
         invalidations: vec![Invalidation::BotDeleted {
             bot_id: Uuid::from_u128(1),
         }],
+        heartbeat: false,
     };
 
     let wire = serde_json::to_value(&record).unwrap();

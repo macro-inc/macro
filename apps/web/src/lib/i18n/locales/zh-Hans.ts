@@ -103,7 +103,6 @@ export default {
     close: '关闭',
     delete: '删除',
     rename: '重命名',
-    more: '更多',
     search: '搜索',
     settings: '设置',
   },
@@ -494,6 +493,9 @@ export default {
       other: '已删除 {{count}} 项',
     },
     toastDeleteFailed: '删除失败',
+    toastPropertySet: {
+      other: '已为 {{count}} 项设置 {{property}}',
+    },
     toastAddedToFavorites: '已添加到收藏',
     toastAddedCountToFavorites: {
       other: '已将 {{count}} 项添加到收藏',
@@ -549,8 +551,6 @@ export default {
       other: '已将 {{count}} 项中的 {{accepted}} 项标记为未完成',
     },
     toastMarkNotDoneFailed: '标记为未完成失败',
-    toastThreadStaysDone: '此会话没有收到的邮件，因此保持已完成状态',
-    toastThreadsStayDone: '这些会话没有收到的邮件，因此保持已完成状态',
     toastCountNotRestored: {
       other: '{{count}} 项未能恢复。',
     },
@@ -642,10 +642,8 @@ export default {
     more: '更多',
     moreOptions: '更多选项',
     create: '新建',
-    getMobileApp: '获取移动应用',
+    downloads: '下载',
     signedInAs: '已登录为 {{name}}',
-    commandMenu: '命令菜单',
-    searchEverything: '全局搜索',
     customizeSidebar: '自定义侧边栏',
     customizeSidebarDescription:
       '选择要在侧边栏中显示的应用，拖动可调整顺序。首页始终位于最前。',
@@ -659,10 +657,6 @@ export default {
     updateWebFailedLoadDescription:
       '由于新版本已发布，Macro 的部分内容无法加载。重新加载页面即可使用。',
     updateReload: '重新加载',
-    updateReadyTitle: '更新已就绪',
-    updateBundleDescription:
-      'Macro 桌面应用的新版本已下载完成。更新后即可使用。',
-    updateAction: '更新',
     updateDesktopReadyTitle: '桌面应用更新已就绪',
     updateNativeDescription:
       '重启 Macro 以安装更新，或继续工作，退出时将自动安装。',
@@ -707,8 +701,10 @@ export default {
     tabShortcuts: '键盘快捷键',
     tabUsage: '用量',
     tabBilling: '账单',
+    tabDownloads: '下载',
+    tabIosApp: 'iOS 应用',
+    tabAndroidApp: 'Android 应用',
     tabDesktopApp: '桌面应用',
-    tabMobileApp: '移动应用',
     tabTags: '标签',
     tabIntegrations: '集成',
     tabRuntimes: '机器',
@@ -727,7 +723,6 @@ export default {
     searchNoResults: '未找到设置。试试“签名”“主题”或“日历”。',
     backToSettings: '返回设置',
     closeSettings: '关闭设置',
-    goToTab: '前往设置标签页 {{number}}',
     editProfile: '编辑个人资料',
     logOut: '退出登录',
     yourAccount: '我的账号',

@@ -2,6 +2,7 @@ import { syncLoginStorage } from '@core/util/cookies';
 import { createNoopCacheHost } from '@graphql-cache/host/noop-host';
 import { createRetirableCacheHost } from '@graphql-cache/host/retirable-host';
 import type { CacheHost } from '@graphql-cache/host/types';
+import { cacheSessionGeneration } from '@graphql-cache/session-generation';
 import {
   beginCacheWriteSession,
   captureCacheWriteSession,
@@ -19,12 +20,16 @@ const { client, isTauri, soup } = vi.hoisted(() => ({
   isTauri: vi.fn(() => false),
   soup: { client: {}, host: undefined as CacheHost | undefined },
 }));
-vi.mock('@queries/client', () => ({
+vi.mock('@queries/client', async () => ({
   queryPersistence: {
     clear: async () => {
       client.current?.clear();
     },
+    dispose: () => {},
   },
+  queryPersistenceScope: (
+    await import('@graphql-cache/scope')
+  ).getOrCreateCacheScope(),
   get queryClient() {
     return client.current;
   },
@@ -77,6 +82,9 @@ vi.mock('@queries/auth/user-info', () => ({
     aiBillingSummary: { queryKey: ['auth', 'ai-billing-summary'] },
   },
 }));
+vi.mock('@queries/soup/sync/sync-debug', () => ({
+  clearSyncDebug: vi.fn(),
+}));
 vi.mock('@queries/storage/document-cache', () => ({
   clearDocumentQueryCache: vi.fn(),
 }));
@@ -99,6 +107,7 @@ import {
   listLocalDrafts,
 } from '@queries/email/local-drafts';
 import { readEmailSendIntents } from '@queries/email/send-queue';
+import { clearSyncDebug } from '@queries/soup/sync/sync-debug';
 import { authServiceClient } from '@service-auth/client';
 import { setGraphqlSoupSessionActive } from '@service-storage/graphql-soup';
 import { confirmDialog } from '@ui';
@@ -121,6 +130,31 @@ describe('logout GraphQL session teardown', () => {
     await clearLocalAuthSession();
     expect(order).toEqual(['wipe', 'teardown']);
     expect(setGraphqlSoupSessionActive).toHaveBeenCalledWith(false);
+    client.current.clear();
+  });
+});
+
+describe('logout sync debug history', () => {
+  // The debug view records nothing without the login marker, so clearing it
+  // after the marker leaves nothing a sync the wipe restarts could store.
+  it('clears the history once the login marker is gone, before the cache wipe', async () => {
+    client.current = new QueryClient();
+    const order: string[] = [];
+    vi.mocked(syncLoginStorage).mockImplementationOnce(() => {
+      order.push('login cleared');
+    });
+    vi.mocked(clearSyncDebug).mockImplementationOnce(() => {
+      order.push('history cleared');
+    });
+    vi.mocked(clearRegisteredCaches).mockImplementationOnce(
+      async (clearSession) => {
+        await clearSession?.(async () => {
+          order.push('wipe');
+        });
+      }
+    );
+    await clearLocalAuthSession();
+    expect(order).toEqual(['login cleared', 'history cleared', 'wipe']);
     client.current.clear();
   });
 });
@@ -153,7 +187,7 @@ describe('logout notification cache isolation', () => {
   it('cancels an old in-flight snapshot even when its transport ignores abort', async () => {
     const queryClient = new QueryClient();
     client.current = queryClient;
-    const queryKey = notificationKeys.user({ limit: 500 }).queryKey;
+    const queryKey = notificationKeys.unsubscribes.queryKey;
     let resolveTransport!: (value: { owner: string }) => void;
     const transport = new Promise<{ owner: string }>((resolve) => {
       resolveTransport = resolve;
@@ -179,7 +213,6 @@ describe('logout notification cache isolation', () => {
     const queryClient = new QueryClient();
     client.current = queryClient;
     const keys = [
-      notificationKeys.user({ limit: 500 }).queryKey,
       notificationKeys.entity({ eventItemId: 'reminder-1' }).queryKey,
       notificationKeys.unsubscribes.queryKey,
       notificationKeys.preferences.queryKey,
@@ -351,6 +384,7 @@ it('keeps replacement contact writes closed until every logout wipe and teardown
 it('starts local and server sign-out while a write is held, and waits for physical cleanup before reload', async () => {
   client.current = new QueryClient();
   await beginCacheWriteSession(async () => {}).ready;
+  const generation = cacheSessionGeneration.capture();
   isTauri.mockReturnValue(true);
   const held = Promise.withResolvers<void>();
   const writingStarted = Promise.withResolvers<void>();
@@ -366,7 +400,11 @@ it('starts local and server sign-out while a write is held, and waits for physic
       await held.promise;
       stored.add('GraphqlSoupCrmContact:old-contact');
       order.push('write');
-      return createNoopCacheHost().writeQuery({ query: '', data: {} });
+      return createNoopCacheHost().writeQuery({
+        generation,
+        query: '',
+        data: {},
+      });
     },
     clear: async () => {
       stored.clear();
@@ -381,7 +419,7 @@ it('starts local and server sign-out while a write is held, and waits for physic
   const unregister = registerCacheHost(host);
   const writing = captureCacheWriteSession().run(async () => {
     recordSessionCacheWrite(host, 'GraphqlSoupCrmContact:old-contact');
-    await host.writeQuery({ query: '', data: {} });
+    await host.writeQuery({ generation, query: '', data: {} });
   });
   await writingStarted.promise;
   vi.mocked(syncLoginStorage).mockImplementationOnce(() => {

@@ -15,13 +15,12 @@ export type EmailThreadLoadGateProps<Data> = ParentProps<{
   threadId: string;
   /** An account-owned working copy whose thread has never been confirmed. */
   isLocalDraft?: boolean;
-  linkId?: string;
   debounceTime?: number;
   onRetry: () => void;
 }>;
 
 /** Shared load and read-state policy for every mounted email detail host. */
-export function EmailThreadLoadGate<Data>(
+export function EmailThreadLoadGate<Data extends { is_read: boolean }>(
   props: EmailThreadLoadGateProps<Data>
 ) {
   const error = () => {
@@ -51,8 +50,8 @@ export function EmailThreadLoadGate<Data>(
             <EmailReadMarker
               notificationSource={props.notificationSource}
               threadId={threadId}
-              linkId={props.linkId}
               debounceTime={props.debounceTime}
+              unread={() => props.result.data()?.is_read === false}
             />
           )}
         </Show>

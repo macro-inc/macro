@@ -13,7 +13,6 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use ai_billing::{AiAdmissionError, AiAdmissionService};
 use ai_usage::{AiFeature, UsageAmount, UsageContext, UsageRecorder};
 use axum::{
     Router,
@@ -25,7 +24,6 @@ use axum::{
     response::{IntoResponse, Response},
     routing::get,
 };
-use axum_extra::headers::{Authorization, HeaderMapExt, authorization::Bearer};
 use futures::{SinkExt, StreamExt};
 use jsonwebtoken::{Algorithm, EncodingKey, Header};
 use serde::Serialize;
@@ -39,7 +37,9 @@ use tokio_tungstenite::{
 };
 use tracing::{Instrument, Span, field::Empty};
 
-use crate::anthropic_gateway::brain::{BrainAuthenticator, BrainCaller, BrainRollout};
+use brain_gateway::domain::rejection::RefusalCode;
+
+use crate::anthropic_gateway::brain::{BrainAccess, BrainCaller, BrainRefusal};
 use protocol::{ClientEvent, MAX_MESSAGE_BYTES, Operation, STT_BYTES_PER_SECOND, Session};
 
 mod protocol;
@@ -78,11 +78,9 @@ struct ProviderCredentials {
 
 /// The speech proxy and the voice catalog it serves admins from.
 pub(crate) struct SpeechGateway {
-    brains: Arc<dyn BrainAuthenticator>,
-    /// `enable-agent-teammates` for the calling agent's creator; off refuses
-    /// with 403.
-    rollout: BrainRollout,
-    admission: Arc<dyn AiAdmissionService>,
+    /// The agent's key, `enable-agent-teammates` for its creator (off
+    /// refuses with 403) and admission.
+    access: BrainAccess,
     recorder: Arc<dyn UsageRecorder>,
     client: reqwest::Client,
     credentials: ProviderCredentials,
@@ -101,9 +99,7 @@ pub(crate) struct LiveKitKeys<'a> {
 impl SpeechGateway {
     /// Both credentials are required: a gateway without them fails at boot.
     pub(crate) fn new(
-        brains: Arc<dyn BrainAuthenticator>,
-        rollout: BrainRollout,
-        admission: Arc<dyn AiAdmissionService>,
+        access: BrainAccess,
         recorder: Arc<dyn UsageRecorder>,
         keys: LiveKitKeys<'_>,
         upstream_url: &str,
@@ -118,9 +114,7 @@ impl SpeechGateway {
             secret: EncodingKey::from_secret(secret.as_bytes()),
         };
         Ok(Self {
-            brains,
-            rollout,
-            admission,
+            access,
             recorder,
             client: reqwest::Client::builder()
                 .connect_timeout(CONNECT_TIMEOUT)
@@ -135,31 +129,8 @@ impl SpeechGateway {
     }
 
     /// The agent behind the bearer key, admitted to spend Macro credits.
-    async fn authorize(&self, headers: &HeaderMap) -> Result<BrainCaller, StatusCode> {
-        let bearer = headers
-            .typed_get::<Authorization<Bearer>>()
-            .ok_or(StatusCode::UNAUTHORIZED)?;
-        let brain = self
-            .brains
-            .authenticate(bearer.token())
-            .await
-            .map_err(|error| {
-                tracing::error!(error = ?error, "could not authenticate a brain");
-                StatusCode::SERVICE_UNAVAILABLE
-            })?
-            .ok_or(StatusCode::UNAUTHORIZED)?;
-        if !self.rollout.enabled(&brain.user_id).await {
-            return Err(StatusCode::FORBIDDEN);
-        }
-
-        self.admission
-            .admit(&brain.user_id, AiFeature::AgentSession)
-            .await
-            .map_err(|error| match error {
-                AiAdmissionError::Denied(_) => StatusCode::FORBIDDEN,
-                AiAdmissionError::Unavailable => StatusCode::SERVICE_UNAVAILABLE,
-            })?;
-        Ok(brain)
+    async fn authorize(&self, headers: &HeaderMap) -> Result<BrainCaller, BrainRefusal> {
+        self.access.authorize(headers).await
     }
 
     /// `Bearer <JWT>` that only performs inference, valid for a minute.
@@ -256,6 +227,36 @@ async fn tts(
     open(gateway, upgrade, request, Operation::Tts).await
 }
 
+/// The brain check's refusal, recorded on `span`: a bare status, except out
+/// of credits, said in a body like every brain route's, the code first.
+fn brain_refused(span: &Span, refusal: BrainRefusal) -> Response {
+    let status = refusal.status();
+    span.record("http.response.status_code", i64::from(status.as_u16()));
+    if status.is_server_error() {
+        span.record("otel.status_code", "ERROR");
+    }
+    let response = match refusal {
+        BrainRefusal::OutOfAiCredits(reason) => {
+            let code = RefusalCode::OutOfAiCredits.as_str();
+            span.record("speech.outcome", code);
+            let body = serde_json::json!({
+                "error": BrainRefusal::out_of_credits_message(reason),
+                "code": code,
+            });
+            (status, axum::Json(body)).into_response()
+        }
+        BrainRefusal::Held { .. } => {
+            span.record("speech.outcome", "agent_held");
+            status.into_response()
+        }
+        BrainRefusal::Unauthenticated | BrainRefusal::Forbidden | BrainRefusal::Unavailable => {
+            span.record("speech.outcome", "unauthorized");
+            status.into_response()
+        }
+    };
+    refusal.with_headers(response)
+}
+
 async fn open(
     gateway: Arc<SpeechGateway>,
     upgrade: WebSocketUpgrade,
@@ -289,7 +290,7 @@ async fn open(
         .await
     {
         Ok(brain) => brain,
-        Err(status) => return refused(status, "unauthorized"),
+        Err(refusal) => return brain_refused(&span, refusal),
     };
     span.record(
         "agent.user.id",
@@ -307,7 +308,8 @@ async fn open(
 
     let meter = Meter {
         recorder: gateway.recorder.clone(),
-        context: UsageContext::new(AiFeature::AgentSession, brain.user_id),
+        context: UsageContext::new(AiFeature::AgentSession, brain.payer)
+            .with_agent_user(brain.user_id),
         operation,
         audio_bytes: 0,
         characters: 0,

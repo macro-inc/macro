@@ -23,6 +23,7 @@ impl<Teams> TeamsMembership<Teams> {
 }
 
 impl<Teams: TeamService> TeamMembership for TeamsMembership<Teams> {
+    #[tracing::instrument(name = "team_agents.membership.add_agent", skip_all, err)]
     async fn add_agent(
         &self,
         receipt: EntityAccessReceipt<AdminTeamRole>,
@@ -35,6 +36,7 @@ impl<Teams: TeamService> TeamMembership for TeamsMembership<Teams> {
             .map_err(TeamAgentError::internal)
     }
 
+    #[tracing::instrument(name = "team_agents.membership.undo_add_agent", skip_all, err)]
     async fn undo_add_agent(
         &self,
         receipt: EntityAccessReceipt<AdminTeamRole>,
@@ -52,6 +54,22 @@ impl<Teams: TeamService> TeamMembership for TeamsMembership<Teams> {
         agent: &MacroUserIdStr<'_>,
     ) -> Result<(), TeamAgentError> {
         match self.teams.remove_team_agent(receipt, agent).await {
+            Ok(()) | Err(RemoveUserFromTeamError::UserNotInTeam) => Ok(()),
+            Err(error) => Err(TeamAgentError::internal(error)),
+        }
+    }
+
+    async fn take_back_agent(
+        &self,
+        team_id: uuid::Uuid,
+        agent: &MacroUserIdStr<'_>,
+        removed_by: MacroUserIdStr<'static>,
+    ) -> Result<(), TeamAgentError> {
+        match self
+            .teams
+            .take_back_team_agent(team_id, agent, removed_by)
+            .await
+        {
             Ok(()) | Err(RemoveUserFromTeamError::UserNotInTeam) => Ok(()),
             Err(error) => Err(TeamAgentError::internal(error)),
         }

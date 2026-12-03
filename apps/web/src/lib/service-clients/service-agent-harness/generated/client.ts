@@ -6,6 +6,7 @@
  */
 import type {
   AgentActivityPage,
+  AgentBrowserNetwork,
   AgentConversationsDto,
   AgentModeChoiceRequest,
   AgentModeChoiceResponse,
@@ -24,12 +25,14 @@ import type {
   AppConnectedRequest,
   AutoArchiveOverridesBody,
   AutoArchivePreferencesBody,
+  BrowserNetworkEvents,
   CallConnectedTool,
   ClassifyInputRequest,
   ClassifyInputResponse,
   ClaudeModeResponse,
   ClaudeSignedIn,
   ClaudeSignInComplete,
+  ClaudeSignInError,
   ClaudeSignInStarted,
   CodingAgentsResponse,
   CodingPreferencesBody,
@@ -56,25 +59,34 @@ import type {
   ExtractInputRequest,
   ExtractInputResponse,
   GetAgentSessionActivityParams,
+  LeaseRenewed,
   LinkedTaskResponse,
   LinkTaskRequest,
   ListAgentRepositoryBranchesParams,
+  ListTeamAgentBrowserNetworkEventsParams,
   LoadAgentModelsRequest,
   LoadAgentModelsResponse,
+  NextWakeRecorded,
+  NextWakeRequest,
   OpenInApp,
   PresentView,
   PreviewAgentSessionsRequest,
   PreviewAgentSessionsResponse,
+  ProxyFailed,
   PullRequestSessionsResponse,
   PullRequestsSessionsResponse,
   PullRequestUrl,
   PullRequestUrls,
   RenameAgentSessionRequest,
+  RenewLease,
   RetryAgentConversationTurnRequest,
   ReviewDecision,
   ReviewRecord,
   SandboxSizeBody,
+  ScreenTicket,
+  ScreenTicketRequest,
   SearchConnectedAppToolsParams,
+  SearchOwnConnectedAppToolsParams,
   SessionAutoArchiveResponse,
   SessionPullRequestsResponse,
   SetAgentSessionArchivedRequest,
@@ -1566,7 +1578,7 @@ export const deleteAgentSession = async (
 };
 
 /**
- * @summary Read activity using the same visibility capability as the session transcript.
+ * @summary Read session-visible activity after filtering CRM rows for the requester.
  */
 export type getAgentSessionActivityResponse200 = {
   data: AgentActivityPage;
@@ -4429,6 +4441,137 @@ export const listCodingAgents = async (
 };
 
 /**
+ * @summary Tell Macro when this agent teammate next has something scheduled, so its
+computer is awake for it.
+ */
+export type setAgentNextWakeResponse200 = {
+  data: NextWakeRecorded;
+  status: 200;
+};
+
+export type setAgentNextWakeResponse401 = {
+  data: void;
+  status: 401;
+};
+
+export type setAgentNextWakeResponse503 = {
+  data: void;
+  status: 503;
+};
+
+export type setAgentNextWakeResponseSuccess = setAgentNextWakeResponse200 & {
+  headers: Headers;
+};
+export type setAgentNextWakeResponseError = (
+  | setAgentNextWakeResponse401
+  | setAgentNextWakeResponse503
+) & {
+  headers: Headers;
+};
+
+export type setAgentNextWakeResponse =
+  | setAgentNextWakeResponseSuccess
+  | setAgentNextWakeResponseError;
+
+export const getSetAgentNextWakeUrl = () => {
+  return `/computers/agents/me/next-wake`;
+};
+
+export const setAgentNextWake = async (
+  nextWakeRequest: NextWakeRequest,
+  options?: RequestInit
+): Promise<setAgentNextWakeResponse> => {
+  const res = await fetch(getSetAgentNextWakeUrl(), {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(nextWakeRequest),
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: setAgentNextWakeResponse['data'] = body ? JSON.parse(body) : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as setAgentNextWakeResponse;
+};
+
+/**
+ * @summary Issue a ticket to watch, or drive, a computer's screen.
+ */
+export type createComputerScreenTicketResponse200 = {
+  data: ScreenTicket;
+  status: 200;
+};
+
+export type createComputerScreenTicketResponse400 = {
+  data: void;
+  status: 400;
+};
+
+export type createComputerScreenTicketResponse403 = {
+  data: void;
+  status: 403;
+};
+
+export type createComputerScreenTicketResponse404 = {
+  data: void;
+  status: 404;
+};
+
+export type createComputerScreenTicketResponse429 = {
+  data: void;
+  status: 429;
+};
+
+export type createComputerScreenTicketResponseSuccess =
+  createComputerScreenTicketResponse200 & {
+    headers: Headers;
+  };
+export type createComputerScreenTicketResponseError = (
+  | createComputerScreenTicketResponse400
+  | createComputerScreenTicketResponse403
+  | createComputerScreenTicketResponse404
+  | createComputerScreenTicketResponse429
+) & {
+  headers: Headers;
+};
+
+export type createComputerScreenTicketResponse =
+  | createComputerScreenTicketResponseSuccess
+  | createComputerScreenTicketResponseError;
+
+export const getCreateComputerScreenTicketUrl = (harnessId: string) => {
+  return `/computers/${harnessId}/screen/tickets`;
+};
+
+export const createComputerScreenTicket = async (
+  harnessId: string,
+  screenTicketRequest: ScreenTicketRequest,
+  options?: RequestInit
+): Promise<createComputerScreenTicketResponse> => {
+  const res = await fetch(getCreateComputerScreenTicketUrl(harnessId), {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(screenTicketRequest),
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: createComputerScreenTicketResponse['data'] = body
+    ? JSON.parse(body)
+    : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as createComputerScreenTicketResponse;
+};
+
+/**
  * @summary How Claude Code on the computer is paid for.
  */
 export type getClaudeModeResponse200 = {
@@ -4498,37 +4641,42 @@ export type startClaudeSignInResponse200 = {
 };
 
 export type startClaudeSignInResponse400 = {
-  data: void;
+  data: ClaudeSignInError;
   status: 400;
 };
 
 export type startClaudeSignInResponse403 = {
-  data: void;
+  data: ClaudeSignInError;
   status: 403;
 };
 
 export type startClaudeSignInResponse404 = {
-  data: void;
+  data: ClaudeSignInError;
   status: 404;
 };
 
 export type startClaudeSignInResponse409 = {
-  data: void;
+  data: ClaudeSignInError;
   status: 409;
 };
 
+export type startClaudeSignInResponse410 = {
+  data: ClaudeSignInError;
+  status: 410;
+};
+
 export type startClaudeSignInResponse422 = {
-  data: void;
+  data: ClaudeSignInError;
   status: 422;
 };
 
 export type startClaudeSignInResponse503 = {
-  data: void;
+  data: ClaudeSignInError;
   status: 503;
 };
 
 export type startClaudeSignInResponse504 = {
-  data: void;
+  data: ClaudeSignInError;
   status: 504;
 };
 
@@ -4540,6 +4688,7 @@ export type startClaudeSignInResponseError = (
   | startClaudeSignInResponse403
   | startClaudeSignInResponse404
   | startClaudeSignInResponse409
+  | startClaudeSignInResponse410
   | startClaudeSignInResponse422
   | startClaudeSignInResponse503
   | startClaudeSignInResponse504
@@ -4583,37 +4732,42 @@ export type completeClaudeSignInResponse200 = {
 };
 
 export type completeClaudeSignInResponse400 = {
-  data: void;
+  data: ClaudeSignInError;
   status: 400;
 };
 
 export type completeClaudeSignInResponse403 = {
-  data: void;
+  data: ClaudeSignInError;
   status: 403;
 };
 
 export type completeClaudeSignInResponse404 = {
-  data: void;
+  data: ClaudeSignInError;
   status: 404;
 };
 
 export type completeClaudeSignInResponse409 = {
-  data: void;
+  data: ClaudeSignInError;
   status: 409;
 };
 
+export type completeClaudeSignInResponse410 = {
+  data: ClaudeSignInError;
+  status: 410;
+};
+
 export type completeClaudeSignInResponse422 = {
-  data: void;
+  data: ClaudeSignInError;
   status: 422;
 };
 
 export type completeClaudeSignInResponse503 = {
-  data: void;
+  data: ClaudeSignInError;
   status: 503;
 };
 
 export type completeClaudeSignInResponse504 = {
-  data: void;
+  data: ClaudeSignInError;
   status: 504;
 };
 
@@ -4626,6 +4780,7 @@ export type completeClaudeSignInResponseError = (
   | completeClaudeSignInResponse403
   | completeClaudeSignInResponse404
   | completeClaudeSignInResponse409
+  | completeClaudeSignInResponse410
   | completeClaudeSignInResponse422
   | completeClaudeSignInResponse503
   | completeClaudeSignInResponse504
@@ -4742,6 +4897,636 @@ export const claudeSignOut = async (
     status: res.status,
     headers: res.headers,
   } as claudeSignOutResponse;
+};
+
+/**
+ * @summary The calling computer's browser network, with the computer's browser
+network key (403 for any other credential): the residential proxy its
+agent leases (taken now when one is free), with its sign-in, or direct
+while the pool has none free. Never cached. 404 for an agent without a
+live computer.
+ */
+export type getOwnTeamAgentBrowserNetworkResponse200 = {
+  data: AgentBrowserNetwork;
+  status: 200;
+};
+
+export type getOwnTeamAgentBrowserNetworkResponse401 = {
+  data: ErrorResponse;
+  status: 401;
+};
+
+export type getOwnTeamAgentBrowserNetworkResponse403 = {
+  data: ErrorResponse;
+  status: 403;
+};
+
+export type getOwnTeamAgentBrowserNetworkResponse404 = {
+  data: ErrorResponse;
+  status: 404;
+};
+
+export type getOwnTeamAgentBrowserNetworkResponse500 = {
+  data: ErrorResponse;
+  status: 500;
+};
+
+export type getOwnTeamAgentBrowserNetworkResponseSuccess =
+  getOwnTeamAgentBrowserNetworkResponse200 & {
+    headers: Headers;
+  };
+export type getOwnTeamAgentBrowserNetworkResponseError = (
+  | getOwnTeamAgentBrowserNetworkResponse401
+  | getOwnTeamAgentBrowserNetworkResponse403
+  | getOwnTeamAgentBrowserNetworkResponse404
+  | getOwnTeamAgentBrowserNetworkResponse500
+) & {
+  headers: Headers;
+};
+
+export type getOwnTeamAgentBrowserNetworkResponse =
+  | getOwnTeamAgentBrowserNetworkResponseSuccess
+  | getOwnTeamAgentBrowserNetworkResponseError;
+
+export const getGetOwnTeamAgentBrowserNetworkUrl = () => {
+  return `/team_agents/me/browser_network`;
+};
+
+export const getOwnTeamAgentBrowserNetwork = async (
+  options?: RequestInit
+): Promise<getOwnTeamAgentBrowserNetworkResponse> => {
+  const res = await fetch(getGetOwnTeamAgentBrowserNetworkUrl(), {
+    ...options,
+    method: 'GET',
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: getOwnTeamAgentBrowserNetworkResponse['data'] = body
+    ? JSON.parse(body)
+    : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as getOwnTeamAgentBrowserNetworkResponse;
+};
+
+/**
+ * @summary The computer reports its proxy failing, at the generation it ran on.
+Macro checks it at once; a failed check makes it bad and moves the agent
+to another proxy, which its next renewal sees. A report for a lease the
+agent no longer holds is ignored.
+ */
+export type reportOwnTeamAgentBrowserProxyFailedResponse202 = {
+  data: void;
+  status: 202;
+};
+
+export type reportOwnTeamAgentBrowserProxyFailedResponse401 = {
+  data: ErrorResponse;
+  status: 401;
+};
+
+export type reportOwnTeamAgentBrowserProxyFailedResponse403 = {
+  data: ErrorResponse;
+  status: 403;
+};
+
+export type reportOwnTeamAgentBrowserProxyFailedResponse404 = {
+  data: ErrorResponse;
+  status: 404;
+};
+
+export type reportOwnTeamAgentBrowserProxyFailedResponse500 = {
+  data: ErrorResponse;
+  status: 500;
+};
+
+export type reportOwnTeamAgentBrowserProxyFailedResponseSuccess =
+  reportOwnTeamAgentBrowserProxyFailedResponse202 & {
+    headers: Headers;
+  };
+export type reportOwnTeamAgentBrowserProxyFailedResponseError = (
+  | reportOwnTeamAgentBrowserProxyFailedResponse401
+  | reportOwnTeamAgentBrowserProxyFailedResponse403
+  | reportOwnTeamAgentBrowserProxyFailedResponse404
+  | reportOwnTeamAgentBrowserProxyFailedResponse500
+) & {
+  headers: Headers;
+};
+
+export type reportOwnTeamAgentBrowserProxyFailedResponse =
+  | reportOwnTeamAgentBrowserProxyFailedResponseSuccess
+  | reportOwnTeamAgentBrowserProxyFailedResponseError;
+
+export const getReportOwnTeamAgentBrowserProxyFailedUrl = () => {
+  return `/team_agents/me/browser_network/failed`;
+};
+
+export const reportOwnTeamAgentBrowserProxyFailed = async (
+  proxyFailed: ProxyFailed,
+  options?: RequestInit
+): Promise<reportOwnTeamAgentBrowserProxyFailedResponse> => {
+  const res = await fetch(getReportOwnTeamAgentBrowserProxyFailedUrl(), {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(proxyFailed),
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: reportOwnTeamAgentBrowserProxyFailedResponse['data'] = body
+    ? JSON.parse(body)
+    : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as reportOwnTeamAgentBrowserProxyFailedResponse;
+};
+
+/**
+ * @summary The computer renews the lease its browser runs on (the proxy and its
+generation), every few minutes while it runs, or asks, browsing directly,
+whether a proxy freed up. `kept` only when both match the agent's lease;
+`changed` means read the network again and restart the browser on it.
+ */
+export type renewOwnTeamAgentBrowserProxyResponse200 = {
+  data: LeaseRenewed;
+  status: 200;
+};
+
+export type renewOwnTeamAgentBrowserProxyResponse401 = {
+  data: ErrorResponse;
+  status: 401;
+};
+
+export type renewOwnTeamAgentBrowserProxyResponse403 = {
+  data: ErrorResponse;
+  status: 403;
+};
+
+export type renewOwnTeamAgentBrowserProxyResponse404 = {
+  data: ErrorResponse;
+  status: 404;
+};
+
+export type renewOwnTeamAgentBrowserProxyResponse500 = {
+  data: ErrorResponse;
+  status: 500;
+};
+
+export type renewOwnTeamAgentBrowserProxyResponseSuccess =
+  renewOwnTeamAgentBrowserProxyResponse200 & {
+    headers: Headers;
+  };
+export type renewOwnTeamAgentBrowserProxyResponseError = (
+  | renewOwnTeamAgentBrowserProxyResponse401
+  | renewOwnTeamAgentBrowserProxyResponse403
+  | renewOwnTeamAgentBrowserProxyResponse404
+  | renewOwnTeamAgentBrowserProxyResponse500
+) & {
+  headers: Headers;
+};
+
+export type renewOwnTeamAgentBrowserProxyResponse =
+  | renewOwnTeamAgentBrowserProxyResponseSuccess
+  | renewOwnTeamAgentBrowserProxyResponseError;
+
+export const getRenewOwnTeamAgentBrowserProxyUrl = () => {
+  return `/team_agents/me/browser_network/renew`;
+};
+
+export const renewOwnTeamAgentBrowserProxy = async (
+  renewLease: RenewLease,
+  options?: RequestInit
+): Promise<renewOwnTeamAgentBrowserProxyResponse> => {
+  const res = await fetch(getRenewOwnTeamAgentBrowserProxyUrl(), {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(renewLease),
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: renewOwnTeamAgentBrowserProxyResponse['data'] = body
+    ? JSON.parse(body)
+    : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as renewOwnTeamAgentBrowserProxyResponse;
+};
+
+/**
+ * @summary An agent's browser network events, newest first: when it leased a
+residential IP, moved to another, lost one, or browsed directly for
+want of one. Requires a team admin or owner of the agent's team.
+ */
+export type listTeamAgentBrowserNetworkEventsResponse200 = {
+  data: BrowserNetworkEvents;
+  status: 200;
+};
+
+export type listTeamAgentBrowserNetworkEventsResponse400 = {
+  data: ErrorResponse;
+  status: 400;
+};
+
+export type listTeamAgentBrowserNetworkEventsResponse401 = {
+  data: ErrorResponse;
+  status: 401;
+};
+
+export type listTeamAgentBrowserNetworkEventsResponse403 = {
+  data: ErrorResponse;
+  status: 403;
+};
+
+export type listTeamAgentBrowserNetworkEventsResponse404 = {
+  data: ErrorResponse;
+  status: 404;
+};
+
+export type listTeamAgentBrowserNetworkEventsResponse500 = {
+  data: ErrorResponse;
+  status: 500;
+};
+
+export type listTeamAgentBrowserNetworkEventsResponseSuccess =
+  listTeamAgentBrowserNetworkEventsResponse200 & {
+    headers: Headers;
+  };
+export type listTeamAgentBrowserNetworkEventsResponseError = (
+  | listTeamAgentBrowserNetworkEventsResponse400
+  | listTeamAgentBrowserNetworkEventsResponse401
+  | listTeamAgentBrowserNetworkEventsResponse403
+  | listTeamAgentBrowserNetworkEventsResponse404
+  | listTeamAgentBrowserNetworkEventsResponse500
+) & {
+  headers: Headers;
+};
+
+export type listTeamAgentBrowserNetworkEventsResponse =
+  | listTeamAgentBrowserNetworkEventsResponseSuccess
+  | listTeamAgentBrowserNetworkEventsResponseError;
+
+export const getListTeamAgentBrowserNetworkEventsUrl = (
+  agentUserId: string,
+  params?: ListTeamAgentBrowserNetworkEventsParams
+) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : value.toString());
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/team_agents/${agentUserId}/browser_network/events?${stringifiedParams}`
+    : `/team_agents/${agentUserId}/browser_network/events`;
+};
+
+export const listTeamAgentBrowserNetworkEvents = async (
+  agentUserId: string,
+  params?: ListTeamAgentBrowserNetworkEventsParams,
+  options?: RequestInit
+): Promise<listTeamAgentBrowserNetworkEventsResponse> => {
+  const res = await fetch(
+    getListTeamAgentBrowserNetworkEventsUrl(agentUserId, params),
+    {
+      ...options,
+      method: 'GET',
+    }
+  );
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: listTeamAgentBrowserNetworkEventsResponse['data'] = body
+    ? JSON.parse(body)
+    : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as listTeamAgentBrowserNetworkEventsResponse;
+};
+
+/**
+ * @summary The connected apps and custom MCP servers the calling teammate has.
+ */
+export type listOwnConnectedAppsResponse200 = {
+  data: ConnectedApp[];
+  status: 200;
+};
+
+export type listOwnConnectedAppsResponse401 = {
+  data: void;
+  status: 401;
+};
+
+export type listOwnConnectedAppsResponse403 = {
+  data: ErrorResponse;
+  status: 403;
+};
+
+export type listOwnConnectedAppsResponse503 = {
+  data: ErrorResponse;
+  status: 503;
+};
+
+export type listOwnConnectedAppsResponseSuccess =
+  listOwnConnectedAppsResponse200 & {
+    headers: Headers;
+  };
+export type listOwnConnectedAppsResponseError = (
+  | listOwnConnectedAppsResponse401
+  | listOwnConnectedAppsResponse403
+  | listOwnConnectedAppsResponse503
+) & {
+  headers: Headers;
+};
+
+export type listOwnConnectedAppsResponse =
+  | listOwnConnectedAppsResponseSuccess
+  | listOwnConnectedAppsResponseError;
+
+export const getListOwnConnectedAppsUrl = () => {
+  return `/teammates/me/connected-apps`;
+};
+
+export const listOwnConnectedApps = async (
+  options?: RequestInit
+): Promise<listOwnConnectedAppsResponse> => {
+  const res = await fetch(getListOwnConnectedAppsUrl(), {
+    ...options,
+    method: 'GET',
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: listOwnConnectedAppsResponse['data'] = body
+    ? JSON.parse(body)
+    : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as listOwnConnectedAppsResponse;
+};
+
+/**
+ * @summary Find tools across the calling teammate's connected apps by keywords.
+ */
+export type searchOwnConnectedAppToolsResponse200 = {
+  data: ConnectedToolSearch;
+  status: 200;
+};
+
+export type searchOwnConnectedAppToolsResponse401 = {
+  data: void;
+  status: 401;
+};
+
+export type searchOwnConnectedAppToolsResponse403 = {
+  data: ErrorResponse;
+  status: 403;
+};
+
+export type searchOwnConnectedAppToolsResponse503 = {
+  data: ErrorResponse;
+  status: 503;
+};
+
+export type searchOwnConnectedAppToolsResponseSuccess =
+  searchOwnConnectedAppToolsResponse200 & {
+    headers: Headers;
+  };
+export type searchOwnConnectedAppToolsResponseError = (
+  | searchOwnConnectedAppToolsResponse401
+  | searchOwnConnectedAppToolsResponse403
+  | searchOwnConnectedAppToolsResponse503
+) & {
+  headers: Headers;
+};
+
+export type searchOwnConnectedAppToolsResponse =
+  | searchOwnConnectedAppToolsResponseSuccess
+  | searchOwnConnectedAppToolsResponseError;
+
+export const getSearchOwnConnectedAppToolsUrl = (
+  params: SearchOwnConnectedAppToolsParams
+) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : value.toString());
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/teammates/me/connected-apps/tools?${stringifiedParams}`
+    : `/teammates/me/connected-apps/tools`;
+};
+
+export const searchOwnConnectedAppTools = async (
+  params: SearchOwnConnectedAppToolsParams,
+  options?: RequestInit
+): Promise<searchOwnConnectedAppToolsResponse> => {
+  const res = await fetch(getSearchOwnConnectedAppToolsUrl(params), {
+    ...options,
+    method: 'GET',
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: searchOwnConnectedAppToolsResponse['data'] = body
+    ? JSON.parse(body)
+    : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as searchOwnConnectedAppToolsResponse;
+};
+
+/**
+ * @summary Call one tool of the calling teammate's connected app, as the teammate.
+ */
+export type callOwnConnectedAppToolResponse200 = {
+  data: ConnectedToolResult;
+  status: 200;
+};
+
+export type callOwnConnectedAppToolResponse400 = {
+  data: ErrorResponse;
+  status: 400;
+};
+
+export type callOwnConnectedAppToolResponse401 = {
+  data: void;
+  status: 401;
+};
+
+export type callOwnConnectedAppToolResponse403 = {
+  data: ErrorResponse;
+  status: 403;
+};
+
+export type callOwnConnectedAppToolResponse404 = {
+  data: ErrorResponse;
+  status: 404;
+};
+
+export type callOwnConnectedAppToolResponse429 = {
+  data: ErrorResponse;
+  status: 429;
+};
+
+export type callOwnConnectedAppToolResponse502 = {
+  data: ErrorResponse;
+  status: 502;
+};
+
+export type callOwnConnectedAppToolResponse503 = {
+  data: ErrorResponse;
+  status: 503;
+};
+
+export type callOwnConnectedAppToolResponseSuccess =
+  callOwnConnectedAppToolResponse200 & {
+    headers: Headers;
+  };
+export type callOwnConnectedAppToolResponseError = (
+  | callOwnConnectedAppToolResponse400
+  | callOwnConnectedAppToolResponse401
+  | callOwnConnectedAppToolResponse403
+  | callOwnConnectedAppToolResponse404
+  | callOwnConnectedAppToolResponse429
+  | callOwnConnectedAppToolResponse502
+  | callOwnConnectedAppToolResponse503
+) & {
+  headers: Headers;
+};
+
+export type callOwnConnectedAppToolResponse =
+  | callOwnConnectedAppToolResponseSuccess
+  | callOwnConnectedAppToolResponseError;
+
+export const getCallOwnConnectedAppToolUrl = (
+  kind: ConnectedAppKind,
+  key: string
+) => {
+  return `/teammates/me/connected-apps/${kind}/${key}/calls`;
+};
+
+export const callOwnConnectedAppTool = async (
+  kind: ConnectedAppKind,
+  key: string,
+  callConnectedTool: CallConnectedTool,
+  options?: RequestInit
+): Promise<callOwnConnectedAppToolResponse> => {
+  const res = await fetch(getCallOwnConnectedAppToolUrl(kind, key), {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(callConnectedTool),
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: callOwnConnectedAppToolResponse['data'] = body
+    ? JSON.parse(body)
+    : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as callOwnConnectedAppToolResponse;
+};
+
+/**
+ * @summary The tools one of the calling teammate's connected apps serves.
+ */
+export type listOwnConnectedAppToolsResponse200 = {
+  data: ConnectedTool[];
+  status: 200;
+};
+
+export type listOwnConnectedAppToolsResponse401 = {
+  data: void;
+  status: 401;
+};
+
+export type listOwnConnectedAppToolsResponse403 = {
+  data: ErrorResponse;
+  status: 403;
+};
+
+export type listOwnConnectedAppToolsResponse404 = {
+  data: ErrorResponse;
+  status: 404;
+};
+
+export type listOwnConnectedAppToolsResponse503 = {
+  data: ErrorResponse;
+  status: 503;
+};
+
+export type listOwnConnectedAppToolsResponseSuccess =
+  listOwnConnectedAppToolsResponse200 & {
+    headers: Headers;
+  };
+export type listOwnConnectedAppToolsResponseError = (
+  | listOwnConnectedAppToolsResponse401
+  | listOwnConnectedAppToolsResponse403
+  | listOwnConnectedAppToolsResponse404
+  | listOwnConnectedAppToolsResponse503
+) & {
+  headers: Headers;
+};
+
+export type listOwnConnectedAppToolsResponse =
+  | listOwnConnectedAppToolsResponseSuccess
+  | listOwnConnectedAppToolsResponseError;
+
+export const getListOwnConnectedAppToolsUrl = (
+  kind: ConnectedAppKind,
+  key: string
+) => {
+  return `/teammates/me/connected-apps/${kind}/${key}/tools`;
+};
+
+export const listOwnConnectedAppTools = async (
+  kind: ConnectedAppKind,
+  key: string,
+  options?: RequestInit
+): Promise<listOwnConnectedAppToolsResponse> => {
+  const res = await fetch(getListOwnConnectedAppToolsUrl(kind, key), {
+    ...options,
+    method: 'GET',
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: listOwnConnectedAppToolsResponse['data'] = body
+    ? JSON.parse(body)
+    : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as listOwnConnectedAppToolsResponse;
 };
 
 /**

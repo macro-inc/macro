@@ -105,7 +105,6 @@ export default {
     close: 'Schließen',
     delete: 'Löschen',
     rename: 'Umbenennen',
-    more: 'Mehr',
     search: 'Suchen',
     settings: 'Einstellungen',
   },
@@ -528,6 +527,10 @@ export default {
       other: '{{count}} Elemente gelöscht',
     },
     toastDeleteFailed: 'Löschen fehlgeschlagen',
+    toastPropertySet: {
+      one: '{{property}} festgelegt',
+      other: '{{property}} für {{count}} Elemente festgelegt',
+    },
     toastAddedToFavorites: 'Zu Favoriten hinzugefügt',
     toastAddedCountToFavorites: {
       one: '{{count}} Element zu Favoriten hinzugefügt',
@@ -599,10 +602,6 @@ export default {
       other: '{{accepted}} von {{count}} Elementen als nicht erledigt markiert',
     },
     toastMarkNotDoneFailed: 'Konnte nicht als nicht erledigt markiert werden',
-    toastThreadStaysDone:
-      'Dieser Thread enthält keine empfangenen Nachrichten und bleibt daher erledigt',
-    toastThreadsStayDone:
-      'Diese Threads enthalten keine empfangenen Nachrichten und bleiben daher erledigt',
     toastCountNotRestored: {
       one: '{{count}} konnte nicht wiederhergestellt werden.',
       other: '{{count}} konnten nicht wiederhergestellt werden.',
@@ -701,10 +700,8 @@ export default {
     more: 'Mehr',
     moreOptions: 'Weitere Optionen',
     create: 'Erstellen',
-    getMobileApp: 'Mobile App herunterladen',
+    downloads: 'Downloads',
     signedInAs: 'Angemeldet als {{name}}',
-    commandMenu: 'Befehlsmenü',
-    searchEverything: 'Alles durchsuchen',
     customizeSidebar: 'Seitenleiste anpassen',
     customizeSidebarDescription:
       'Auswählen, welche Apps in der Seitenleiste erscheinen, und per Drag & Drop neu anordnen. Start bleibt immer an erster Stelle.',
@@ -719,10 +716,6 @@ export default {
     updateWebFailedLoadDescription:
       'Ein Teil von Macro konnte nicht geladen werden, da eine neue Version verfügbar ist. Seite neu laden, um sie zu verwenden.',
     updateReload: 'Neu laden',
-    updateReadyTitle: 'Update bereit',
-    updateBundleDescription:
-      'Eine neue Version der Macro-Desktop-App wurde heruntergeladen. Jetzt aktualisieren, um sie zu verwenden.',
-    updateAction: 'Aktualisieren',
     updateDesktopReadyTitle: 'Desktop-App-Update bereit',
     updateNativeDescription:
       'Macro neu starten, um es zu installieren – oder weiterarbeiten, dann wird es beim Beenden installiert.',
@@ -767,8 +760,10 @@ export default {
     tabShortcuts: 'Tastenkürzel',
     tabUsage: 'Nutzung',
     tabBilling: 'Abrechnung',
+    tabDownloads: 'Downloads',
+    tabIosApp: 'iOS-App',
+    tabAndroidApp: 'Android-App',
     tabDesktopApp: 'Desktop-App',
-    tabMobileApp: 'Mobile App',
     tabTags: 'Tags',
     tabIntegrations: 'Integrationen',
     tabRuntimes: 'Rechner',
@@ -789,7 +784,6 @@ export default {
       'Keine Einstellungen gefunden. Versuchen Sie „Signatur“, „Design“ oder „Kalender“.',
     backToSettings: 'Zurück zu den Einstellungen',
     closeSettings: 'Einstellungen schließen',
-    goToTab: 'Zu Einstellungs-Tab {{number}} wechseln',
     editProfile: 'Profil bearbeiten',
     logOut: 'Abmelden',
     yourAccount: 'Ihr Konto',

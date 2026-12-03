@@ -29,6 +29,8 @@ type WaitForDocumentLocationOptions = {
   initialDelayMs?: number;
   maxDelayMs?: number;
   isReady: (location: DocumentLocation) => boolean;
+  /** Called before each location request, the first and every retry. */
+  onAttempt?: () => void;
 };
 
 const DEFAULT_TIMEOUT_MS = 15_000;
@@ -113,6 +115,7 @@ async function waitForDocumentLocation(
         timeoutMs
       ).queryKey,
       queryFn: async () => {
+        options.onAttempt?.();
         await invalidateDocumentLocation(args);
         const location = await requestDocumentLocation(args);
         lastLocation = location;
@@ -199,15 +202,18 @@ export function waitForDocumentPresignedUrlReady(
     timeoutMs?: number;
     initialDelayMs?: number;
     maxDelayMs?: number;
+    onAttempt?: () => void;
   }
 ): Promise<DocumentLocation> {
-  const { timeoutMs, initialDelayMs, maxDelayMs, ...locationArgs } = args;
+  const { timeoutMs, initialDelayMs, maxDelayMs, onAttempt, ...locationArgs } =
+    args;
   return waitForDocumentLocation(locationArgs, {
     target: 'presigned-url-ready',
     fallbackOnRequestError: true,
     timeoutMs,
     initialDelayMs,
     maxDelayMs,
+    onAttempt,
     isReady: (location) =>
       location.content.state === DocumentContentState.ready &&
       location.type === 'presignedUrl',

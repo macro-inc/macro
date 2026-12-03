@@ -167,6 +167,8 @@ function ChannelCallsList(props: { channelId: string }) {
       .flatMap((row) => (row.kind === 'entity' ? [row.entity] : []))
   );
 
+  const restoreListFocus = () => grid()?.focus();
+
   const actionState = toEntityActionListState({
     controller: list,
     getEntity: (row) => (row.kind === 'entity' ? row.entity : undefined),
@@ -176,6 +178,7 @@ function ChannelCallsList(props: { channelId: string }) {
       }
       grid()?.focus();
     },
+    restoreFocus: restoreListFocus,
   });
 
   const entityActionViewContext = () =>
@@ -213,7 +216,7 @@ function ChannelCallsList(props: { channelId: string }) {
       const item = list.focus.item();
       return item?.kind === 'entity' ? item.entity : undefined;
     },
-    restoreFocus: () => grid()?.focus(),
+    restoreFocus: restoreListFocus,
     viewContext: entityActionViewContext,
     splitHandle: panel.handle,
     condition: panel.isPanelActive,

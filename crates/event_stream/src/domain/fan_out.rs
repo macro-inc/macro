@@ -4,6 +4,11 @@
 //! Per entry: evict what it invalidates, find the streams whose filters
 //! accept it (one hash lookup when none do), resolve its audience once for
 //! all of them, and hand it to each admitted stream's buffer.
+//!
+//! A writer heartbeat entry becomes a heartbeat in every stream's buffer,
+//! after the events before it, at most once per half interval however many
+//! writers append them. While no writer is making progress, or this process
+//! cannot read the log, streams hear none and their clients can reconnect.
 
 #[cfg(test)]
 mod bench;
@@ -11,23 +16,32 @@ mod bench;
 mod test;
 
 use crate::domain::access::{AudienceResolver, Candidate, audience_class};
+use crate::domain::models::STREAM_HEARTBEAT_INTERVAL;
 use crate::domain::models::{CloseReason, Invalidation, LogEntry};
 use crate::domain::ports::{
     AccessDirectory, ContactDirectory, GithubClaims, LogTail, TailItem, TeamDirectory,
 };
 use crate::domain::registry::{Delivery, Registry};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
+use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 use tracing::Instrument as _;
+use tracing_opentelemetry::OpenTelemetrySpanExt as _;
 
 /// Delay before re-reading the log after a failed read.
 const TAIL_RETRY_DELAY: Duration = Duration::from_secs(1);
+
+/// The shortest gap between two heartbeats sent to streams: several writers
+/// each append one per interval.
+const MIN_HEARTBEAT_GAP: Duration = Duration::from_secs(STREAM_HEARTBEAT_INTERVAL.as_secs() / 2);
 
 /// Fans log entries out to the registry's streams.
 pub struct FanOut<A, T, C, G> {
     registry: Arc<Registry>,
     resolver: Arc<AudienceResolver<A, T, C, G>>,
+    /// When streams last heard a heartbeat.
+    last_heartbeat: Arc<Mutex<Option<Instant>>>,
 }
 
 impl<A, T, C, G> Clone for FanOut<A, T, C, G> {
@@ -35,6 +49,7 @@ impl<A, T, C, G> Clone for FanOut<A, T, C, G> {
         Self {
             registry: self.registry.clone(),
             resolver: self.resolver.clone(),
+            last_heartbeat: self.last_heartbeat.clone(),
         }
     }
 }
@@ -48,7 +63,27 @@ where
 {
     /// Fan out to `registry`, resolving audiences with `resolver`.
     pub fn new(registry: Arc<Registry>, resolver: Arc<AudienceResolver<A, T, C, G>>) -> Self {
-        Self { registry, resolver }
+        Self {
+            registry,
+            resolver,
+            last_heartbeat: Arc::new(Mutex::new(None)),
+        }
+    }
+
+    /// Pass a writer heartbeat on to every stream, unless one went out
+    /// within [`MIN_HEARTBEAT_GAP`].
+    fn heartbeat(&self) {
+        let now = Instant::now();
+        let mut last = self
+            .last_heartbeat
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        if last.is_some_and(|last| now.duration_since(last) < MIN_HEARTBEAT_GAP) {
+            return;
+        }
+        *last = Some(now);
+        drop(last);
+        self.registry.heartbeat();
     }
 
     /// Tail the log until `shutdown`, then close every stream.
@@ -90,6 +125,9 @@ where
             span,
         } = entry;
 
+        if record.heartbeat {
+            self.heartbeat();
+        }
         for invalidation in &record.invalidations {
             self.resolver.caches().invalidate(invalidation);
             if let Invalidation::BotDeleted { bot_id } = invalidation {
@@ -159,6 +197,8 @@ where
             };
 
             let event = Arc::new(public.event);
+            // Only an agent teammate's delivery opens a span under it.
+            let trace = Some(span.context());
             let mut delivered = 0_usize;
             for (matched, admitted) in matches.iter().zip(admitted) {
                 if !admitted {
@@ -167,6 +207,7 @@ where
                 let delivery = Delivery {
                     cursor,
                     event: event.clone(),
+                    trace: trace.clone(),
                 };
                 if self.registry.deliver(matched.id, delivery) {
                     delivered += 1;

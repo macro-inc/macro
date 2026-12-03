@@ -12,7 +12,6 @@ outbound = [
   "dep:rate_limit",
   "dep:redis",
   "dep:sqlx",
-  "dep:tracing-opentelemetry",
 ]
 schema = [
   "dep:utoipa",
@@ -35,6 +34,8 @@ schema = [
   "teams/schema",
   "user_events/schema",
   "password_events/schema",
+  "agent_mail_events/schema",
+  "time_tracking/schema",
 ]
 
 consumer = [
@@ -104,8 +105,10 @@ tokio = { workspace = true, features = ["macros", "rt", "sync", "time"] }
 tokio-stream = { workspace = true }
 tokio-util = { workspace = true }
 tracing = { workspace = true }
-tracing-opentelemetry = { workspace = true, optional = true }
+tracing-opentelemetry = { workspace = true }
 password_events = { path = "../password_events" }
+agent_mail_events = { path = "../agent_mail_events" }
+time_tracking = { path = "../time_tracking", default-features = false }
 user_events = { path = "../user_events" }
 utoipa = { workspace = true, optional = true }
 uuid = { workspace = true }

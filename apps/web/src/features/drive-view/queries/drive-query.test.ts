@@ -1,7 +1,16 @@
 import { NIL_UUID, type TagFacetContext } from '@app/features/soup/filters';
+import {
+  firstPageRecord,
+  recordedFirstPage,
+} from '@queries/soup/graphql/first-page-golden';
 import { describe, expect, it } from 'vitest';
 import type { DriveSelection } from '../context/drive-source';
-import { buildDriveQuery } from './drive-query';
+import { driveInputCases } from './drive-input-cases.fixtures';
+import {
+  buildDriveCatalogSearchInput,
+  buildDriveSidebarDatabasesInput,
+  buildDriveSoupInput,
+} from './drive-query';
 
 const facetContext: TagFacetContext = {
   tagPropertyDefinitionByOptionId: new Map([['urgent', 'tag-definition']]),
@@ -15,57 +24,177 @@ const selection: DriveSelection = {
   facets: {},
 };
 
+type Tree = Record<string, unknown>;
+const lit = (literal: Record<string, unknown>): Tree => ({ literal });
+const and = (...trees: Tree[]) =>
+  trees.reduce((left, right) => ({ and: { left, right } }));
+const not = (tree: Tree): Tree => ({ not: tree });
+const NOT_TASK = not(lit({ subType: 'TASK' }));
+
 function request(
   selected: DriveSelection = selection,
-  userId: string | undefined = 'me'
+  userId: string | null = 'me'
 ) {
-  return buildDriveQuery({
+  return buildDriveSoupInput({
     selection: selected,
-    userId,
+    userId: userId ?? undefined,
     facetContext,
-    snippetsEnabled: true,
   });
 }
 
-describe('buildDriveQuery', () => {
-  it('builds the owned/default document scope and request params', () => {
-    const result = request();
-
-    expect(result.params).toEqual({
-      expand: true,
-      limit: 100,
-      sort_method: 'updated_at',
-      sort_direction: 'desc',
-    });
-    expect(result.body.df).toEqual({
-      '&': [
-        {
-          '&': [{ '!': { l: { dst: 'task' } } }, { l: { iea: false } }],
-        },
-        { l: { o: 'me' } },
-      ],
-    });
-    expect(result.body.ef).toEqual({ l: { ThreadId: NIL_UUID } });
-    expect(result.body.cf).toEqual({ l: { cid: NIL_UUID } });
-    expect(result.body.pf).toEqual({ l: { pid: NIL_UUID } });
+describe('buildDriveSoupInput', () => {
+  it('sends the first page and input key each Drive list sent before, beside its databases and forms', () => {
+    const cases = Object.entries(driveInputCases());
+    expect(cases.length).toBeGreaterThan(100);
+    for (const [name, options] of cases) {
+      // The recorded pages predate Drive reading databases and forms from
+      // Soup; every other target must still match them.
+      const {
+        databaseFilter: _databases,
+        formFilter: _forms,
+        ...filters
+      } = buildDriveSoupInput(options).filters ?? {};
+      const input = { ...buildDriveSoupInput(options), filters };
+      expect(firstPageRecord(input), name).toEqual(recordedFirstPage(name));
+    }
   });
 
-  it('excludes disabled snippets before paginating the list', () => {
-    const result = buildDriveQuery({ selection, userId: 'me', facetContext });
-    expect(JSON.stringify(result.body.df)).toContain(
-      '"!":{"l":{"dst":"snippet"}}'
+  describe('databases and forms', () => {
+    const INCLUDE = lit({ include: true });
+    const catalog = (
+      selected: DriveSelection,
+      userId: string | null = 'me'
+    ) => {
+      const { filters } = request(selected, userId);
+      return {
+        databases: filters?.databaseFilter,
+        forms: filters?.formFilter,
+      };
+    };
+
+    it("lists the viewer's own in My files and every one under All", () => {
+      const owned = and(INCLUDE, lit({ owner: 'me' }));
+      expect(catalog(selection)).toEqual({ databases: owned, forms: owned });
+      expect(catalog({ ...selection, scope: 'all' })).toEqual({
+        databases: INCLUDE,
+        forms: INCLUDE,
+      });
+    });
+
+    it("lists others' in Shared with me and a folder's own in a folder", () => {
+      const shared = and(INCLUDE, not(lit({ owner: 'me' })));
+      expect(
+        catalog({ ...selection, location: { kind: 'tab', tab: 'shared' } })
+      ).toEqual({ databases: shared, forms: shared });
+
+      const filed = and(INCLUDE, lit({ projectId: 'folder' }));
+      expect(
+        catalog({ ...selection, location: { kind: 'folder', id: 'folder' } })
+      ).toEqual({ databases: filed, forms: filed });
+    });
+
+    it('lists none in Recent, attachments, the root, or signed out', () => {
+      const none = { databases: undefined, forms: undefined };
+      expect(
+        catalog({ ...selection, location: { kind: 'tab', tab: 'recent' } })
+      ).toEqual(none);
+      expect(catalog({ ...selection, scope: 'attachments' })).toEqual(none);
+      expect(
+        catalog({ ...selection, location: { kind: 'folder', id: null } })
+      ).toEqual(none);
+      expect(catalog(selection, null)).toEqual(none);
+    });
+
+    it('follows the type and creator facets', () => {
+      expect(catalog({ ...selection, facets: { type: ['database'] } })).toEqual(
+        { databases: and(INCLUDE, lit({ owner: 'me' })), forms: undefined }
+      );
+      expect(
+        catalog({ ...selection, facets: { type: ['doc-markdown'] } })
+      ).toEqual({ databases: undefined, forms: undefined });
+
+      const byCreators = catalog({
+        ...selection,
+        scope: 'all',
+        facets: { 'created-by': ['ann', 'bo'] },
+      });
+      expect(byCreators.databases).toEqual({
+        and: {
+          left: INCLUDE,
+          right: {
+            or: { left: lit({ owner: 'ann' }), right: lit({ owner: 'bo' }) },
+          },
+        },
+      });
+    });
+
+    it("reads a location's databases and forms A to Z for search", () => {
+      const folder: DriveSelection = {
+        ...selection,
+        search: 'board',
+        location: { kind: 'folder', id: 'folder' },
+      };
+      const input = buildDriveCatalogSearchInput({
+        selection: folder,
+        userId: 'me',
+        facetContext,
+      });
+      const filed = and(INCLUDE, lit({ projectId: 'folder' }));
+      expect(input?.sortMethod).toBe('NAME');
+      expect(input?.limit).toBe(500);
+      expect(input?.filters?.databaseFilter).toEqual(filed);
+      expect(input?.filters?.formFilter).toEqual(filed);
+      expect(input?.filters?.documentFilter).toEqual(lit({ id: NIL_UUID }));
+      expect(
+        buildDriveCatalogSearchInput({
+          selection: { ...selection, location: { kind: 'tab', tab: 'recent' } },
+          userId: 'me',
+          facetContext,
+        })
+      ).toBeUndefined();
+    });
+
+    it('lists every database A to Z for the sidebar, and nothing else', () => {
+      const { filters, ...page } = buildDriveSidebarDatabasesInput();
+      expect(page).toEqual({
+        limit: 500,
+        expand: true,
+        sortMethod: 'NAME',
+        sortDirection: 'ASC',
+      });
+      expect(filters?.databaseFilter).toEqual(INCLUDE);
+      expect(filters?.formFilter).toBeUndefined();
+      expect(filters?.documentFilter).toEqual(lit({ id: NIL_UUID }));
+    });
+  });
+
+  it('builds the owned/default document scope and page order', () => {
+    const { filters, ...page } = request();
+
+    expect(page).toEqual({
+      limit: 100,
+      expand: true,
+      sortMethod: 'UPDATED_AT',
+      sortDirection: 'DESC',
+    });
+    expect(filters?.documentFilter).toEqual(
+      and(NOT_TASK, lit({ isEmailAttachment: false }), lit({ owner: 'me' }))
     );
-    expect(JSON.stringify(request().body.df)).not.toContain('snippet');
+    expect(filters?.emailFilter).toEqual({
+      tree: lit({ threadId: NIL_UUID }),
+    });
+    expect(filters?.chatFilter).toEqual(lit({ chatId: NIL_UUID }));
+    expect(filters?.projectFilter).toEqual(lit({ projectId: NIL_UUID }));
   });
 
   it('drops owned scoping outside default and maps attachment scope', () => {
     const all = request({ ...selection, scope: 'all' });
-    expect(all.body.df).toEqual({ '!': { l: { dst: 'task' } } });
+    expect(all.filters?.documentFilter).toEqual(NOT_TASK);
 
     const attachments = request({ ...selection, scope: 'attachments' });
-    expect(attachments.body.df).toEqual({
-      '&': [{ '!': { l: { dst: 'task' } } }, { l: { iea: true } }],
-    });
+    expect(attachments.filters?.documentFilter).toEqual(
+      and(NOT_TASK, lit({ isEmailAttachment: true }))
+    );
   });
 
   it('keeps shared exclusion when a creator facet is selected', () => {
@@ -75,50 +204,39 @@ describe('buildDriveQuery', () => {
       facets: { 'created-by': ['creator-1'] },
     });
 
-    expect(shared.body.df).toEqual({
-      '&': [
-        {
-          '&': [
-            {
-              '&': [{ '!': { l: { dst: 'task' } } }, { l: { iea: false } }],
-            },
-            { '!': { l: { o: 'me' } } },
-          ],
-        },
-        { l: { o: 'creator-1' } },
-      ],
-    });
+    expect(shared.filters?.documentFilter).toEqual(
+      and(
+        NOT_TASK,
+        lit({ isEmailAttachment: false }),
+        not(lit({ owner: 'me' })),
+        lit({ owner: 'creator-1' })
+      )
+    );
   });
 
   it('matches nothing for an owner-dependent tab without a user', () => {
-    const owned = buildDriveQuery({
-      selection,
-      userId: undefined,
-      facetContext,
-    });
-    expect(owned.body.df).toEqual({ l: { id: NIL_UUID } });
-
-    const shared = buildDriveQuery({
-      selection: {
-        ...selection,
-        location: { kind: 'tab', tab: 'shared' },
-      },
-      userId: undefined,
-      facetContext,
-    });
-    expect(shared.body.df).toEqual({ l: { id: NIL_UUID } });
+    expect(request(selection, null).filters?.documentFilter).toEqual(
+      lit({ id: NIL_UUID })
+    );
+    const shared = request(
+      { ...selection, location: { kind: 'tab', tab: 'shared' } },
+      null
+    );
+    expect(shared.filters?.documentFilter).toEqual(lit({ id: NIL_UUID }));
   });
 
   it('allows only projects at the Drive root', () => {
-    const root = request({
+    const { filters } = request({
       ...selection,
       location: { kind: 'folder', id: null },
     });
 
-    expect(root.body.pf).toBeUndefined();
-    expect(root.body.df).toEqual({ l: { id: NIL_UUID } });
-    expect(root.body.cf).toEqual({ l: { cid: NIL_UUID } });
-    expect(root.body.ef).toEqual({ l: { ThreadId: NIL_UUID } });
+    expect(filters?.projectFilter).toBeUndefined();
+    expect(filters?.documentFilter).toEqual(lit({ id: NIL_UUID }));
+    expect(filters?.chatFilter).toEqual(lit({ chatId: NIL_UUID }));
+    expect(filters?.emailFilter).toEqual({
+      tree: lit({ threadId: NIL_UUID }),
+    });
   });
 
   it('scopes every supported folder entity type to its parent', () => {
@@ -126,37 +244,45 @@ describe('buildDriveQuery', () => {
       ...selection,
       location: { kind: 'folder', id: 'folder-1' },
     });
+    const { filters } = folder;
 
-    expect(folder.body.df).toEqual({
-      '&': [{ l: { pid: 'folder-1' } }, { l: { iea: false } }],
+    expect(filters?.documentFilter).toEqual(
+      and(lit({ projectId: 'folder-1' }), lit({ isEmailAttachment: false }))
+    );
+    expect(filters?.chatFilter).toEqual(lit({ projectId: 'folder-1' }));
+    expect(filters?.projectFilter).toEqual(lit({ projectId: 'folder-1' }));
+    expect(filters?.emailFilter).toEqual({
+      tree: lit({ projectId: 'folder-1' }),
     });
-    expect(folder.body.cf).toEqual({ l: { pid: 'folder-1' } });
-    expect(folder.body.pf).toEqual({ l: { pid: 'folder-1' } });
-    expect(folder.body.ef).toEqual({ l: { ProjectId: 'folder-1' } });
-    expect(folder.body.emailView).toBe('all');
-    expect(folder.body.chanf).toEqual({ l: { ChannelId: NIL_UUID } });
+    expect(folder.emailView).toBe('ALL');
+    expect(filters?.channelFilter).toEqual(lit({ channelId: NIL_UUID }));
   });
 
   it('combines type and tag facets with the base scope', () => {
-    const filtered = request({
+    const { filters } = request({
       ...selection,
       facets: { type: ['file-pdf'], tags: ['urgent'] },
     });
 
-    expect(JSON.stringify(filtered.body.df)).toContain('"ft":"pdf"');
-    expect(filtered.body.propf).toEqual({
-      l: { pd: 'tag-definition', v: { so: 'urgent' } },
-    });
+    expect(JSON.stringify(filters?.documentFilter)).toContain(
+      '"fileType":"pdf"'
+    );
+    expect(filters?.propertiesFilter).toEqual(
+      lit({
+        propertyDefinitionId: 'tag-definition',
+        value: { selectOption: 'urgent' },
+      })
+    );
   });
 
   it('orders names ascending and every other sort newest first', () => {
-    expect(request({ ...selection, sort: 'name' }).params).toMatchObject({
-      sort_method: 'name',
-      sort_direction: 'asc',
+    expect(request({ ...selection, sort: 'name' })).toMatchObject({
+      sortMethod: 'NAME',
+      sortDirection: 'ASC',
     });
-    expect(request({ ...selection, sort: 'created_at' }).params).toMatchObject({
-      sort_method: 'created_at',
-      sort_direction: 'desc',
+    expect(request({ ...selection, sort: 'created_at' })).toMatchObject({
+      sortMethod: 'CREATED_AT',
+      sortDirection: 'DESC',
     });
   });
 
@@ -166,25 +292,129 @@ describe('buildDriveQuery', () => {
       location: { kind: 'folder', id: 'folder' },
     } satisfies DriveSelection;
 
-    expect(request(folder).body.ef).toEqual({ l: { ProjectId: 'folder' } });
+    expect(request(folder).filters?.emailFilter).toEqual({
+      tree: lit({ projectId: 'folder' }),
+    });
 
     const byName = request({ ...folder, sort: 'name' });
-    expect(byName.body.ef).toBeUndefined();
-    expect(byName.body.emailView).toBeUndefined();
-    expect(byName.body.pf).toEqual({ l: { pid: 'folder' } });
-    expect(byName.body.cf).toEqual({ l: { pid: 'folder' } });
+    expect(byName.filters?.emailFilter).toBeUndefined();
+    expect(byName.emailView).toBeUndefined();
+    expect(byName.filters?.projectFilter).toEqual(lit({ projectId: 'folder' }));
+    expect(byName.filters?.chatFilter).toEqual(lit({ projectId: 'folder' }));
   });
 
-  it('uses touched_by_me for Recent without unsupported email/channel trees', () => {
+  it('sorts Recent by touch without email or channel trees', () => {
     const recent = request({
       ...selection,
       location: { kind: 'tab', tab: 'recent' },
       facets: { type: ['file-pdf'] },
     });
 
-    expect(recent.params.sort_method).toBe('touched_by_me');
-    expect(recent.body.ef).toBeUndefined();
-    expect(recent.body.chanf).toBeUndefined();
-    expect(JSON.stringify(recent.body.df)).toContain('"ft":"pdf"');
+    expect(recent.sortMethod).toBe('TOUCHED_BY_ME');
+    expect(recent.filters?.emailFilter).toBeUndefined();
+    expect(recent.filters?.channelFilter).toBeUndefined();
+    expect(JSON.stringify(recent.filters?.documentFilter)).toContain(
+      '"fileType":"pdf"'
+    );
+  });
+
+  it('expands agent creator presets on My files across owners only in the redesign', () => {
+    const agentSelection: DriveSelection = {
+      ...selection,
+      facets: { 'created-by': ['__my_agents__'] },
+    };
+    const agentContext = {
+      ...facetContext,
+      userId: 'macro|alice@example.com',
+      myAgentIds: ['macro|agent-a@example.com', 'macro|agent-b@example.com'],
+    };
+    const redesign = buildDriveSoupInput({
+      selection: agentSelection,
+      userId: 'macro|alice@example.com',
+      allowCrossOwnerCreatorFilter: true,
+      facetContext: agentContext,
+    }).filters;
+
+    for (const tree of [
+      redesign?.documentFilter,
+      redesign?.databaseFilter,
+      redesign?.formFilter,
+    ]) {
+      const json = JSON.stringify(tree);
+      expect(json).toContain('macro|agent-a@example.com');
+      expect(json).toContain('macro|agent-b@example.com');
+      expect(json).not.toContain('macro|alice@example.com');
+    }
+
+    // Legacy Drive keeps My files to the viewer's own items.
+    const legacy = buildDriveSoupInput({
+      selection: { ...selection, facets: { 'created-by': ['creator-1'] } },
+      userId: 'macro|alice@example.com',
+      facetContext,
+    }).filters;
+    for (const tree of [legacy?.documentFilter, legacy?.databaseFilter]) {
+      const json = JSON.stringify(tree);
+      expect(json).toContain('macro|alice@example.com');
+      expect(json).toContain('creator-1');
+    }
+  });
+
+  it('matches no databases or forms when a creator preset names nobody', () => {
+    const { filters } = buildDriveSoupInput({
+      selection: { ...selection, facets: { 'created-by': ['__my_agents__'] } },
+      userId: 'me',
+      allowCrossOwnerCreatorFilter: true,
+      facetContext: { ...facetContext, userId: 'me', myAgentIds: [] },
+    });
+
+    expect(JSON.stringify(filters?.databaseFilter)).toContain(NIL_UUID);
+    expect(JSON.stringify(filters?.formFilter)).toContain(NIL_UUID);
+  });
+
+  it('compiles Modified presets into Soup updatedAt ranges', () => {
+    const { filters } = buildDriveSoupInput({
+      selection: { ...selection, facets: { modified: ['last-7-days'] } },
+      userId: 'me',
+      facetContext: {
+        ...facetContext,
+        now: new Date('2026-06-15T00:00:00.000Z'),
+      },
+    });
+
+    expect(JSON.stringify(filters?.documentFilter)).toContain('"updatedAt":');
+  });
+
+  it('lists no databases or forms in Starred or Trash', () => {
+    for (const tab of ['starred', 'trash'] as const) {
+      const { filters } = request({
+        ...selection,
+        location: { kind: 'tab', tab },
+      });
+      expect(filters?.databaseFilter).toBeUndefined();
+      expect(filters?.formFilter).toBeUndefined();
+    }
+  });
+});
+
+describe('buildDriveSoupInput sort direction', () => {
+  it('reads names in the redesign direction and timestamps newest first', () => {
+    const byName: DriveSelection = { ...selection, sort: 'name' };
+    expect(request(byName).sortDirection).toBe('ASC');
+    expect(
+      buildDriveSoupInput({
+        selection: byName,
+        userId: 'me',
+        facetContext,
+        nameSortDirection: 'desc',
+      }).sortDirection
+    ).toBe('DESC');
+    expect(
+      buildDriveSoupInput({
+        selection,
+        userId: 'me',
+        facetContext,
+        nameSortDirection: 'asc',
+      }).sortDirection
+    ).toBe('DESC');
   });
 });

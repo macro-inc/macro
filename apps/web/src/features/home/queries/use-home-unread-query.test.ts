@@ -1,7 +1,12 @@
-import { disposeChannelNotificationRefresh } from '@queries/channel/notification-refresh';
+import { revalidateActivityQueries } from '@queries/activity/push-registry';
+import {
+  channelNotificationRefresh,
+  disposeChannelNotificationRefresh,
+} from '@queries/channel/notification-refresh';
 import { revalidateNotificationReaders } from '@queries/notification/revalidation';
 import { getActiveGraphqlSoupRevalidations } from '@queries/soup/graphql/active-queries';
 import { HomeUnreadPresenceDocument } from '@service-storage/graphql/generated/graphql';
+import type { GraphqlNotificationPatch } from '@service-storage/graphql-soup-websocket';
 import {
   CombinedError,
   createClient,
@@ -67,12 +72,13 @@ function setup(initialNotifiedSort = false) {
   mocks.client.mockReturnValue(client);
   const root = createRoot((dispose) => {
     cleanups.push(dispose, () => disposeChannelNotificationRefresh(client));
-    const [enabled, setEnabled] = createSignal(false);
     const [notifiedSort, setNotifiedSort] = createSignal(initialNotifiedSort);
     mocks.notifiedSort.mockImplementation(notifiedSort);
     const [state, setState] = createSignal<'unseen' | 'seen' | 'done'>();
     const [pending, setPending] = createSignal(false);
-    const [userId, setUserId] = createSignal<string | undefined>('viewer');
+    const [userId, setUserId] = createSignal<string | undefined>();
+    // GraphQL reads Home for a signed-in viewer; signed out, the REST list.
+    const setEnabled = (on: boolean) => setUserId(on ? 'viewer' : undefined);
     mocks.userId.mockImplementation(userId);
     mocks.legacyUnread.mockReturnValue(true);
     mocks.legacy.mockReturnValue({
@@ -83,7 +89,7 @@ function setup(initialNotifiedSort = false) {
         },
         get data() {
           if (pending()) throw new Error('Read paused initial Soup query');
-          if (enabled()) throw new Error('Read inactive full Soup query');
+          if (userId()) throw new Error('Read inactive full Soup query');
           return { entities: [] };
         },
       },
@@ -107,7 +113,7 @@ function setup(initialNotifiedSort = false) {
         },
       }),
     });
-    const unread = useHomeUnreadQuery(enabled);
+    const unread = useHomeUnreadQuery();
     return {
       unread,
       setEnabled,
@@ -118,9 +124,13 @@ function setup(initialNotifiedSort = false) {
     };
   });
   const queries = () => operations.filter((op) => op.kind === 'query');
-  const respond = (state: 'UNSEEN' | 'SEEN', error?: CombinedError) =>
+  const respond = (
+    state: 'UNSEEN' | 'SEEN',
+    error?: CombinedError,
+    operation = queries().at(-1)!
+  ) =>
     network.next({
-      operation: queries().at(-1)!,
+      operation,
       stale: false,
       hasNext: false,
       error,
@@ -187,7 +197,7 @@ describe('Home unread presence query', () => {
     expect(print(HomeUnreadPresenceDocument)).not.toContain('SoupItemFields');
   });
 
-  it('switches rollout paths without enabling or reading full GraphQL Soup', async () => {
+  it('switches between REST signed out and GraphQL signed in without reading full GraphQL Soup', async () => {
     const f = setup();
     expect(f.unread()).toBe(true);
     expect(f.queries()).toHaveLength(0);
@@ -219,10 +229,8 @@ describe('Home unread presence query', () => {
 
   it('waits for the viewer before querying GraphQL', async () => {
     const f = setup();
-    f.setUserId(undefined);
     // The legacy query waits for the viewer too, so it has no page yet.
     f.setPending(true);
-    f.setEnabled(true);
     expect(f.unread()).toBe(false);
     expect(f.queries()).toHaveLength(0);
     f.setPending(false);
@@ -233,7 +241,7 @@ describe('Home unread presence query', () => {
     );
   });
 
-  it('reads the updated-at GraphQL witness under notified-at sorting, and REST only without GraphQL', async () => {
+  it('reads the updated-at GraphQL witness under notified-at sorting, and REST only when signed out', async () => {
     const f = setup(true);
     expect(f.unread()).toBe(true);
     expect(mocks.legacyUnread).toHaveBeenCalledOnce();
@@ -302,6 +310,62 @@ describe('Home unread presence query', () => {
     expect(f.unread()).toBe(false);
     cleanups.splice(0).forEach((fn) => fn());
     expect(getActiveGraphqlSoupRevalidations(f.client)).toEqual([]);
+  });
+
+  it('reads nothing for activity about any entity, however often it arrives', async () => {
+    vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
+    const f = setup();
+    f.setEnabled(true);
+    await vi.waitFor(() => expect(f.queries()).toHaveLength(1));
+    f.respond('UNSEEN');
+    const query = vi.spyOn(f.client, 'query');
+
+    // An activity push names entities; reconnect and purge send null.
+    await revalidateActivityQueries(f.client, new Set(['document', 'channel']));
+    await revalidateActivityQueries(f.client, null);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    expect(query).not.toHaveBeenCalled();
+    expect(f.queries()).toHaveLength(1);
+  });
+
+  it('reads again for a notification patch and a socket reconnect', async () => {
+    vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
+    const f = setup();
+    f.setEnabled(true);
+    await vi.waitFor(() => expect(f.queries()).toHaveLength(1));
+    f.respond('UNSEEN');
+    const query = vi.spyOn(f.client, 'query');
+    const coordinator = channelNotificationRefresh(f.client);
+
+    coordinator.onPatch(
+      {
+        __typename: 'GraphqlNewNotification',
+        notification: {
+          id: 'mention',
+          entityType: 'DOCUMENT',
+          entityId: 'document',
+        },
+      } as GraphqlNotificationPatch,
+      true
+    );
+    await vi.waitFor(() => expect(query).toHaveBeenCalledOnce());
+    expect(query).toHaveBeenLastCalledWith(
+      HomeUnreadPresenceDocument,
+      f.queries()[0].variables,
+      { requestPolicy: 'network-only' }
+    );
+    // Answer the read again itself, and the live query it re-executes.
+    let answered = 1;
+    while (answered < f.queries().length) {
+      f.respond('SEEN', undefined, f.queries()[answered]);
+      answered += 1;
+      await Promise.resolve();
+    }
+    expect(f.unread()).toBe(false);
+
+    coordinator.reconnect();
+    await vi.waitFor(() => expect(query).toHaveBeenCalledTimes(2));
   });
 
   it('retains cached evidence if a background refresh fails', async () => {

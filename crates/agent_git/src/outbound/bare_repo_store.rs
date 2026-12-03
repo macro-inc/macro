@@ -5,9 +5,14 @@ use std::path::{Path, PathBuf};
 
 use macro_user_id::user_id::MacroUserIdStr;
 use tokio::io::AsyncWriteExt;
+use tracing::Instrument as _;
 use uuid::Uuid;
 
-use crate::domain::ports::RepoStore;
+use crate::domain::jobs::{JOB_FILE_SUFFIX, JOBS_DIRECTORY, JobFile, JobListing, is_job_id};
+use crate::domain::migrations::{
+    MANIFEST_FILE, MIGRATIONS_DIRECTORY, ManifestFile, ManifestListing, MigrationNumber,
+};
+use crate::domain::ports::{MigrationStore, RepoStore};
 use crate::domain::template::RenderedFile;
 use crate::outbound::repo_directories::{RepoDirectories, git_command};
 
@@ -69,6 +74,28 @@ impl BareRepoStore {
     }
 }
 
+/// One git subprocess, by subcommand, so a slow repo operation shows which
+/// git call (or the filesystem under it) took the time.
+fn git_span(command: &'static str) -> tracing::Span {
+    tracing::info_span!(
+        "agent_git.git",
+        git.command = command,
+        git.exit_code = tracing::field::Empty,
+        otel.status_code = tracing::field::Empty,
+    )
+}
+
+/// Record git's exit code on `span` (absent when a signal killed it), and
+/// mark the span failed unless git succeeded.
+fn record_git_exit(span: &tracing::Span, status: std::process::ExitStatus) {
+    if let Some(code) = status.code() {
+        span.record("git.exit_code", i64::from(code));
+    }
+    if !status.success() {
+        span.record("otel.status_code", "ERROR");
+    }
+}
+
 async fn run_git(
     command: &'static str,
     build: impl FnOnce(&mut tokio::process::Command),
@@ -76,15 +103,21 @@ async fn run_git(
     let mut git = git_command();
     build(&mut git);
 
+    let span = git_span(command);
     let output = git
         .output()
+        .instrument(span.clone())
         .await
-        .map_err(|source| BareRepoStoreError::Io {
-            action: "run git",
-            path: PathBuf::from(command),
-            source,
+        .map_err(|source| {
+            span.record("otel.status_code", "ERROR");
+            BareRepoStoreError::Io {
+                action: "run git",
+                path: PathBuf::from(command),
+                source,
+            }
         })?;
 
+    record_git_exit(&span, output.status);
     if !output.status.success() {
         return Err(BareRepoStoreError::Git {
             command,
@@ -116,12 +149,21 @@ async fn git_stdout(
         path: PathBuf::from(command),
         source,
     };
-    let mut child = git.spawn().map_err(io)?;
-    if let (Some(input), Some(mut pipe)) = (stdin, child.stdin.take()) {
-        pipe.write_all(input).await.map_err(io)?;
+    let span = git_span(command);
+    let output = async {
+        let mut child = git.spawn().map_err(io)?;
+        if let (Some(input), Some(mut pipe)) = (stdin, child.stdin.take()) {
+            pipe.write_all(input).await.map_err(io)?;
+        }
+        child.wait_with_output().await.map_err(io)
     }
-    let output = child.wait_with_output().await.map_err(io)?;
+    .instrument(span.clone())
+    .await
+    .inspect_err(|_| {
+        span.record("otel.status_code", "ERROR");
+    })?;
 
+    record_git_exit(&span, output.status);
     if !output.status.success() {
         return Err(BareRepoStoreError::Git {
             command,
@@ -148,12 +190,8 @@ const COMMIT_ATTEMPTS: usize = 3;
 /// Mode of a template file git records as executable.
 const EXECUTABLE_MODE: u32 = 0o755;
 
-/// Write `files` into `work_tree` and commit them into `git_dir`.
-async fn commit_template(
-    git_dir: &Path,
-    work_tree: &Path,
-    files: &[RenderedFile],
-) -> Result<(), BareRepoStoreError> {
+/// Write the template's files into the scratch work tree.
+async fn write_files(work_tree: &Path, files: &[RenderedFile]) -> Result<(), BareRepoStoreError> {
     for file in files {
         let path = work_tree.join(file.path);
 
@@ -172,6 +210,23 @@ async fn commit_template(
                 .map_err(io_error("mark template file executable", &path))?;
         }
     }
+
+    Ok(())
+}
+
+/// Write `files` into `work_tree` and commit them into `git_dir`.
+async fn commit_template(
+    git_dir: &Path,
+    work_tree: &Path,
+    files: &[RenderedFile],
+) -> Result<(), BareRepoStoreError> {
+    let bytes: usize = files.iter().map(|file| file.contents.len()).sum();
+    let write_span = tracing::info_span!(
+        "agent_git.repo.write_files",
+        files = i64::try_from(files.len()).unwrap_or(i64::MAX),
+        bytes = i64::try_from(bytes).unwrap_or(i64::MAX),
+    );
+    write_files(work_tree, files).instrument(write_span).await?;
 
     run_git("add", |git| {
         git.arg("--git-dir")
@@ -194,6 +249,97 @@ async fn commit_template(
     .await
 }
 
+/// Files the work-tree commit leaves in the git dir that a served bare repo
+/// never reads.
+const WORK_TREE_LEFTOVERS: [&str; 2] = ["index", "COMMIT_EDITMSG"];
+
+/// Pack every object into one pack and drop what only the build used, so the
+/// repo is a handful of files to publish.
+async fn pack(git_dir: &Path) -> Result<(), BareRepoStoreError> {
+    run_git("repack", |git| {
+        git.arg("--git-dir")
+            .arg(git_dir)
+            .args(["repack", "-a", "-d", "--quiet"]);
+    })
+    .await?;
+    for leftover in WORK_TREE_LEFTOVERS {
+        let path = git_dir.join(leftover);
+        match tokio::fs::remove_file(&path).await {
+            Ok(()) => {}
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(source) => {
+                return Err(BareRepoStoreError::Io {
+                    action: "remove build leftover",
+                    path,
+                    source,
+                });
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Copy one scratch file onto the volume with its mode, synced before close:
+/// on NFS a failed write can surface only at close, whose error is otherwise
+/// lost, and a truncated pack renamed into place would never be rebuilt.
+/// Read and written whole (the pack is about a megabyte): `fs::copy`
+/// offloads to `copy_file_range`, which some filesystems serve far slower.
+async fn publish_file(source: &Path, destination: &Path) -> Result<(), BareRepoStoreError> {
+    let contents = tokio::fs::read(source)
+        .await
+        .map_err(io_error("read scratch file", source))?;
+    let mode = tokio::fs::metadata(source)
+        .await
+        .map_err(io_error("read scratch file", source))?
+        .permissions()
+        .mode();
+    let mut file = tokio::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(mode)
+        .open(destination)
+        .await
+        .map_err(io_error("publish repo file", destination))?;
+    file.write_all(&contents)
+        .await
+        .map_err(io_error("publish repo file", destination))?;
+    file.sync_all()
+        .await
+        .map_err(io_error("publish repo file", destination))
+}
+
+/// Copy the directory tree `from` to `to`, which must not exist. Files keep
+/// their permissions (packs are read-only).
+async fn copy_tree(from: &Path, to: &Path) -> Result<(), BareRepoStoreError> {
+    let mut pending = vec![(from.to_path_buf(), to.to_path_buf())];
+    while let Some((source, target)) = pending.pop() {
+        tokio::fs::create_dir_all(&target)
+            .await
+            .map_err(io_error("create published directory", &target))?;
+        let mut entries = tokio::fs::read_dir(&source)
+            .await
+            .map_err(io_error("read scratch directory", &source))?;
+        while let Some(entry) = entries
+            .next_entry()
+            .await
+            .map_err(io_error("read scratch directory", &source))?
+        {
+            let path = entry.path();
+            let destination = target.join(entry.file_name());
+            let kind = entry
+                .file_type()
+                .await
+                .map_err(io_error("read scratch entry", &path))?;
+            if kind.is_dir() {
+                pending.push((path, destination));
+            } else {
+                publish_file(&path, &destination).await?;
+            }
+        }
+    }
+    Ok(())
+}
+
 fn directory_size_bytes(path: &Path) -> std::io::Result<u64> {
     let mut total = 0;
 
@@ -214,68 +360,119 @@ fn directory_size_bytes(path: &Path) -> std::io::Result<u64> {
 impl RepoStore for BareRepoStore {
     type Err = BareRepoStoreError;
 
-    #[tracing::instrument(skip_all, err)]
+    /// Builds the repo on local scratch disk and publishes it to the storage
+    /// volume as one pack: on EFS every file create, rename and unlink is a
+    /// network round trip, and a work tree plus a loose object per template
+    /// file cost thousands of them. Each phase is a child span
+    /// (`agent_git.repo.staging`, `.init`, `.template`, `.pack`, `.publish`,
+    /// `.cleanup`), each git call under it an `agent_git.git`, so a slow
+    /// create shows which step, and which git call, took the time.
+    #[tracing::instrument(name = "agent_git.repo.create", skip_all, fields(created = tracing::field::Empty), err)]
     async fn create_repo(
         &self,
         agent_user_id: &MacroUserIdStr<'_>,
         files: &[RenderedFile],
-    ) -> Result<(), BareRepoStoreError> {
+    ) -> Result<bool, BareRepoStoreError> {
         let repo_path = self.directories.repo_path(agent_user_id);
 
         if tokio::fs::try_exists(&repo_path)
             .await
             .map_err(io_error("check repo", &repo_path))?
         {
-            return Ok(());
+            tracing::Span::current().record("created", false);
+            return Ok(false);
         }
 
-        // Build under a scratch name and rename into place, so a half-built
-        // repo is never served and a retry starts clean.
+        // Built on local disk, then copied under a scratch name on the volume
+        // and renamed into place, so a half-built repo is never served and a
+        // retry starts clean.
+        let scratch = tempfile::Builder::new()
+            .prefix("agent-git-")
+            .tempdir()
+            .map_err(io_error("create scratch directory", &std::env::temp_dir()))?;
+        let git_dir = scratch.path().join("repo.git");
+        let work_tree = scratch.path().join("work");
         let staging = self
             .directories
             .root()
             .join(format!(".staging-{}", Uuid::now_v7()));
-        let git_dir = staging.join("repo.git");
-        let work_tree = staging.join("work");
 
         tokio::fs::create_dir_all(&work_tree)
+            .instrument(tracing::info_span!("agent_git.repo.staging"))
             .await
-            .map_err(io_error("create staging directory", &work_tree))?;
+            .map_err(io_error("create scratch work tree", &work_tree))?;
 
         let built = async {
             run_git("init", |git| {
+                // No sample hooks or other template files: the repo is only
+                // served, and each file is another write on the volume.
                 git.args([
                     "init",
                     "--quiet",
                     "--bare",
+                    "--template=",
                     "--initial-branch",
                     INITIAL_BRANCH,
                 ])
                 .arg(&git_dir);
             })
+            .instrument(tracing::info_span!("agent_git.repo.init"))
             .await?;
 
-            commit_template(&git_dir, &work_tree, files).await?;
+            commit_template(&git_dir, &work_tree, files)
+                .instrument(tracing::info_span!("agent_git.repo.template"))
+                .await?;
 
-            match tokio::fs::rename(&git_dir, &repo_path).await {
-                Ok(()) => Ok(()),
-                // A concurrent create won the rename; its repo stands.
-                Err(_) if tokio::fs::try_exists(&repo_path).await.unwrap_or(false) => Ok(()),
-                Err(source) => Err(BareRepoStoreError::Io {
-                    action: "move repo into place",
-                    path: repo_path.clone(),
-                    source,
-                }),
+            pack(&git_dir)
+                .instrument(tracing::info_span!("agent_git.repo.pack"))
+                .await?;
+
+            async {
+                let published = staging.join("repo.git");
+                copy_tree(&git_dir, &published).await?;
+                match tokio::fs::rename(&published, &repo_path).await {
+                    Ok(()) => Ok(true),
+                    // A concurrent create won the rename; its repo stands.
+                    Err(_) if tokio::fs::try_exists(&repo_path).await.unwrap_or(false) => Ok(false),
+                    Err(source) => Err(BareRepoStoreError::Io {
+                        action: "move repo into place",
+                        path: repo_path.clone(),
+                        source,
+                    }),
+                }
             }
+            .instrument(tracing::info_span!("agent_git.repo.publish"))
+            .await
         }
         .await;
 
-        let cleaned = tokio::fs::remove_dir_all(&staging)
-            .await
-            .map_err(io_error("remove staging directory", &staging));
+        let cleaned = async {
+            let volume = match tokio::fs::remove_dir_all(&staging).await {
+                Ok(()) => Ok(()),
+                // A build that failed before publishing made nothing there.
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+                Err(source) => Err(BareRepoStoreError::Io {
+                    action: "remove staging directory",
+                    path: staging.clone(),
+                    source,
+                }),
+            };
+            let local = tokio::fs::remove_dir_all(scratch.path())
+                .await
+                .map_err(io_error("remove scratch directory", scratch.path()));
+            volume.and(local)
+        }
+        .instrument(tracing::info_span!("agent_git.repo.cleanup"))
+        .await;
 
-        built?;
-        cleaned
+        let created = built?;
+        // The repo is in place: a leftover scratch or staging directory is
+        // never served, and failing here would leave the repo without its row.
+        if let Err(error) = cleaned {
+            tracing::warn!(error = %error, "repo published, but its build directories remain");
+        }
+        tracing::Span::current().record("created", created);
+        Ok(created)
     }
 
     #[tracing::instrument(skip_all, err)]
@@ -349,6 +546,55 @@ impl RepoStore for BareRepoStore {
         }
 
         Ok(Some(output.stdout))
+    }
+
+    #[tracing::instrument(name = "agent_git.job_files", skip_all, fields(files = tracing::field::Empty), err)]
+    async fn job_files(
+        &self,
+        agent_user_id: &MacroUserIdStr<'_>,
+    ) -> Result<Option<JobListing>, BareRepoStoreError> {
+        let repo = self.directories.repo_path(agent_user_id);
+        // A repo with no main yet has nothing to index.
+        let Ok(commit_sha) = main_commit(&repo).await else {
+            return Ok(None);
+        };
+        // Read at that commit, so the listing and its sha agree even if a
+        // push lands meanwhile.
+        let listed = git_stdout("ls-tree", None, |git| {
+            git.arg("--git-dir").arg(&repo).args([
+                "ls-tree",
+                "--full-tree",
+                &commit_sha,
+                "--",
+                &format!("{JOBS_DIRECTORY}/"),
+            ]);
+        })
+        .await?;
+        let files = job_files_in(&listed);
+        tracing::Span::current().record("files", files.len());
+        Ok(Some(JobListing { commit_sha, files }))
+    }
+
+    async fn read_blob(
+        &self,
+        agent_user_id: &MacroUserIdStr<'_>,
+        blob_sha: &str,
+    ) -> Result<Vec<u8>, BareRepoStoreError> {
+        let repo = self.directories.repo_path(agent_user_id);
+        let output = git_command()
+            .arg("--git-dir")
+            .arg(&repo)
+            .args(["cat-file", "blob", blob_sha])
+            .output()
+            .await
+            .map_err(io_error("read blob", &repo))?;
+        if !output.status.success() {
+            return Err(BareRepoStoreError::Git {
+                command: "cat-file",
+                stderr: String::from_utf8_lossy(&output.stderr).into_owned(),
+            });
+        }
+        Ok(output.stdout)
     }
 
     /// Builds the commit with plumbing on a private index, never a work
@@ -474,6 +720,33 @@ struct TreeEntry {
 
 /// The entry at `path` on `main`, if any; a symlinked parent directory is
 /// not followed, so its children are missing.
+/// The job files in `ls-tree` output of `.jobs/`: regular files named
+/// `<job id>.md` directly in it, nothing nested and nothing else.
+fn job_files_in(listed: &str) -> Vec<JobFile> {
+    let prefix = format!("{JOBS_DIRECTORY}/");
+    listed
+        .lines()
+        .filter_map(|line| {
+            // `<mode> <type> <object>\t<path>`
+            let (meta, path) = line.split_once('\t')?;
+            let mut fields = meta.split(' ');
+            let (Some(mode), Some("blob"), Some(object)) =
+                (fields.next(), fields.next(), fields.next())
+            else {
+                return None;
+            };
+            if mode != REGULAR_FILE_MODE {
+                return None;
+            }
+            let job_id = path.strip_prefix(&prefix)?.strip_suffix(JOB_FILE_SUFFIX)?;
+            is_job_id(job_id).then(|| JobFile {
+                job_id: job_id.to_owned(),
+                blob_sha: object.to_owned(),
+            })
+        })
+        .collect()
+}
+
 async fn tree_entry(repo: &Path, path: &str) -> Result<Option<TreeEntry>, BareRepoStoreError> {
     let listed = git_stdout("ls-tree", None, |git| {
         git.arg("--git-dir").arg(repo).args([
@@ -498,4 +771,73 @@ async fn tree_entry(repo: &Path, path: &str) -> Result<Option<TreeEntry>, BareRe
         })),
         _ => Ok(None),
     }
+}
+
+impl MigrationStore for BareRepoStore {
+    type Err = BareRepoStoreError;
+
+    #[tracing::instrument(name = "agent_git.migration_manifests", skip_all, fields(files = tracing::field::Empty), err)]
+    async fn migration_manifests(
+        &self,
+        agent_user_id: &MacroUserIdStr<'_>,
+    ) -> Result<Option<ManifestListing>, BareRepoStoreError> {
+        let repo = self.directories.repo_path(agent_user_id);
+        // A repo with no main yet has nothing to index.
+        let Ok(commit_sha) = main_commit(&repo).await else {
+            return Ok(None);
+        };
+        // Read at that commit, so the listing and its sha agree even if a
+        // push lands meanwhile.
+        let listed = git_stdout("ls-tree", None, |git| {
+            git.arg("--git-dir").arg(&repo).args([
+                "ls-tree",
+                "-r",
+                "--full-tree",
+                &commit_sha,
+                "--",
+                &format!("{MIGRATIONS_DIRECTORY}/"),
+            ]);
+        })
+        .await?;
+        let files = manifest_files(&listed);
+        tracing::Span::current().record("files", files.len());
+        Ok(Some(ManifestListing { commit_sha, files }))
+    }
+
+    async fn read_blob(
+        &self,
+        agent_user_id: &MacroUserIdStr<'_>,
+        blob_sha: &str,
+    ) -> Result<Vec<u8>, BareRepoStoreError> {
+        RepoStore::read_blob(self, agent_user_id, blob_sha).await
+    }
+}
+
+/// The records in `ls-tree -r` output of `.migrations/`: regular files at
+/// `.migrations/<NN>/MIGRATION.md` whose folder is a migration number.
+fn manifest_files(listed: &str) -> Vec<ManifestFile> {
+    let prefix = format!("{MIGRATIONS_DIRECTORY}/");
+    let suffix = format!("/{MANIFEST_FILE}");
+    listed
+        .lines()
+        .filter_map(|line| {
+            // `<mode> <type> <object>\t<path>`
+            let (meta, path) = line.split_once('\t')?;
+            let mut fields = meta.split(' ');
+            let (Some(mode), Some("blob"), Some(object)) =
+                (fields.next(), fields.next(), fields.next())
+            else {
+                return None;
+            };
+            if mode != REGULAR_FILE_MODE {
+                return None;
+            }
+            let folder = path.strip_prefix(&prefix)?.strip_suffix(&suffix)?;
+            let number = MigrationNumber::from_folder(folder).ok()?;
+            Some(ManifestFile {
+                number,
+                blob_sha: object.to_owned(),
+            })
+        })
+        .collect()
 }

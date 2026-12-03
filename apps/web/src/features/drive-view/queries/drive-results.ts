@@ -1,5 +1,4 @@
 import { compareSoupNames } from '@app/features/soup/collection/transforms';
-import { enableSnippets, isFeatureEnabled } from '@core/constant/featureFlags';
 import { compareDateDesc } from '@core/util/date';
 import type { DocumentEntity, EntityData } from '@entity';
 import type { DriveSelection } from '../context/drive-source';
@@ -9,13 +8,14 @@ function documentMatchesTab(
   entity: DocumentEntity,
   tab: DriveTab,
   scope: DriveScope,
-  userId: string | undefined
+  userId: string | undefined,
+  hasExplicitCreatorFilter: boolean
 ): boolean {
   if (entity.subType?.type === 'task') return false;
-  if (entity.subType?.type === 'snippet' && !isFeatureEnabled(enableSnippets))
-    return false;
   if (tab === 'shared') return Boolean(userId) && entity.ownerId !== userId;
-  if (tab === 'owned' && scope === 'default') return entity.ownerId === userId;
+  if (tab === 'owned' && scope === 'default' && !hasExplicitCreatorFilter) {
+    return entity.ownerId === userId;
+  }
 
   return true;
 }
@@ -46,7 +46,10 @@ export function driveEntityMatchesLocation(
   entity: EntityData,
   selection: DriveSelection,
   userId: string | undefined,
-  options: { trustFolderMembership?: boolean } = {}
+  options: {
+    trustFolderMembership?: boolean;
+    allowCrossOwnerCreatorFilter?: boolean;
+  } = {}
 ): boolean {
   const { location } = selection;
 
@@ -60,20 +63,36 @@ export function driveEntityMatchesLocation(
     );
   }
 
+  const hasExplicitCreatorFilter =
+    Boolean(options.allowCrossOwnerCreatorFilter) &&
+    (selection.facets['created-by']?.length ?? 0) > 0;
+
   if (entity.type === 'database' || entity.type === 'form') {
     if (
       !userId ||
       location.tab === 'recent' ||
+      location.tab === 'starred' ||
+      location.tab === 'trash' ||
       selection.scope === 'attachments'
     )
       return false;
     if (location.tab === 'shared') return entity.ownerId !== userId;
-    return selection.scope === 'all' || entity.ownerId === userId;
+    return (
+      selection.scope === 'all' ||
+      hasExplicitCreatorFilter ||
+      entity.ownerId === userId
+    );
   }
 
   if (entity.type !== 'document') return false;
 
-  return documentMatchesTab(entity, location.tab, selection.scope, userId);
+  return documentMatchesTab(
+    entity,
+    location.tab,
+    selection.scope,
+    userId,
+    hasExplicitCreatorFilter
+  );
 }
 
 /** Matches the server's `name` order, then newest update and descending ID. */
@@ -100,8 +119,6 @@ export function orderDriveEntities(
     return [...entities];
 
   const timestamp = (entity: EntityData) => {
-    if (entity.type === 'database' || entity.type === 'form')
-      return entity.createdAt;
     if (sort === 'created_at') return entity.sortTs ?? entity.createdAt;
     if (sort === 'viewed_at') return entity.sortTs ?? entity.viewedAt;
 

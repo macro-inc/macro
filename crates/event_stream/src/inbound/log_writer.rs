@@ -8,18 +8,36 @@
 //! access is logged and committed, so one bad record never stalls a
 //! partition. An append that keeps failing exits without committing, and the
 //! supervisor's restart redelivers it.
+//!
+//! Every [`STREAM_HEARTBEAT_INTERVAL`] it also appends a heartbeat, but only
+//! while its consumer is making progress by its librdkafka statistics
+//! ([`kafka_util::progress`]): polled within the last 30 s, every assigned
+//! partition's broker connected, and each partition caught up or advancing.
+//! Readers pass heartbeats on to every stream, so a writer that hangs, loses
+//! its brokers or stops advancing stops them, and clients reconnect.
+
+#[cfg(test)]
+mod test;
 
 use crate::domain::log_writer::{LogWriter, WriteOutcome, WriterSwitches};
+use crate::domain::models::STREAM_HEARTBEAT_INTERVAL;
 use crate::domain::ports::EventLog;
 use crate::topics::LogMacroEvent;
-use kafka_util::{GroupName, InitialOffset, KafkaEventConsumer, consumer_span, record_span_error};
+use kafka_util::progress::{Progress, ProgressSample, assess};
+use kafka_util::{
+    ConsumerStatistics, GroupName, InitialOffset, KafkaEventConsumer, Prefetch, consumer_span,
+    record_span_error,
+};
 use macro_event_broker::{
     KafkaConsumerAdapter, MacroEventCollection as _, MacroEventConsumerService,
 };
 use rdkafka::consumer::CommitMode;
 use rdkafka::message::{BorrowedMessage, Message as _};
 use std::future::Future;
-use std::time::Duration;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+use tokio::sync::watch;
+use tokio::time::MissedTickBehavior;
 use tracing::Instrument as _;
 
 /// The writer's consumer group.
@@ -30,6 +48,14 @@ impl GroupName for PublicEventLogGroup {
     // Deliberate: a new group, or a topic newly added to it, starts at its
     // head. The log keeps an hour; older records would be trimmed at once.
     const INITIAL_OFFSET: InitialOffset = InitialOffset::Latest;
+    // The group reads every public topic, `macro.email` among them, whose
+    // backlogs reach a million records: with librdkafka's defaults a backlog
+    // would fill memory and starve the other topics behind 100,000 queued
+    // records. Appends take about a millisecond each.
+    const PREFETCH: Prefetch = Prefetch::Bounded {
+        records: 1_000,
+        partition_bytes: 256 * 1024,
+    };
 }
 
 type LogKafkaAdapter = KafkaConsumerAdapter<PublicEventLogGroup, LogMacroEvent>;
@@ -64,8 +90,10 @@ where
     L: EventLog,
     S: WriterSwitches,
 {
-    let consumer = KafkaEventConsumer::<PublicEventLogGroup>::from_env(brokers)
-        .map_err(|error| rootcause::report!(error))?;
+    let (observer, progress) = ProgressCheck::start();
+    let consumer =
+        KafkaEventConsumer::<PublicEventLogGroup>::from_env_with_statistics(brokers, observer)
+            .map_err(|error| rootcause::report!(error))?;
     let consumer = KafkaConsumerAdapter::<PublicEventLogGroup, ()>::new(consumer)
         .subscribe::<LogMacroEvent>()
         .map_err(|error| {
@@ -78,11 +106,22 @@ where
         "public event log writer listening"
     );
 
+    let mut heartbeat = WriterHeartbeat::new(progress);
+    let mut ticks = tokio::time::interval(STREAM_HEARTBEAT_INTERVAL);
+    ticks.set_missed_tick_behavior(MissedTickBehavior::Skip);
     let mut shutdown = std::pin::pin!(shutdown);
     loop {
         let message = tokio::select! {
             biased;
             () = &mut shutdown => return Ok(()),
+            _ = ticks.tick() => {
+                if heartbeat.beat() == Progress::Progressing
+                    && let Err(error) = writer.heartbeat().await
+                {
+                    tracing::warn!(error = ?error, "failed to append a public event log heartbeat");
+                }
+                continue;
+            }
             message = consumer.recv() => message,
         };
         let message = match message {
@@ -148,5 +187,81 @@ async fn append_with_retry<L: EventLog, S: WriterSwitches>(
                 return Err(error);
             }
         }
+    }
+}
+
+/// Judges the consumer's progress from the statistics samples it delivers.
+struct ProgressCheck {
+    samples: watch::Receiver<Option<Arc<ProgressSample>>>,
+    /// The sample the previous check judged, to see partitions advance.
+    previous: Option<Arc<ProgressSample>>,
+    latest: Option<Arc<ProgressSample>>,
+}
+
+impl ProgressCheck {
+    /// A check, and the statistics observer that feeds it.
+    fn start() -> (ConsumerStatistics, Self) {
+        let (sender, samples) = watch::channel(None);
+        let observer: ConsumerStatistics = Arc::new(move |stats| {
+            sender.send_replace(Some(Arc::new(ProgressSample::new(stats, Instant::now()))));
+        });
+        (observer, Self::new(samples))
+    }
+
+    fn new(samples: watch::Receiver<Option<Arc<ProgressSample>>>) -> Self {
+        Self {
+            samples,
+            previous: None,
+            latest: None,
+        }
+    }
+
+    fn check(&mut self) -> Progress {
+        if self.samples.has_changed().unwrap_or(false) {
+            self.previous = self.latest.take();
+            self.latest = self.samples.borrow_and_update().clone();
+        }
+        assess(
+            self.previous.as_deref(),
+            self.latest.as_deref(),
+            Instant::now(),
+            chrono::Utc::now().timestamp(),
+        )
+    }
+}
+
+/// One heartbeat decision per interval, logging each change in progress.
+struct WriterHeartbeat {
+    progress: ProgressCheck,
+    last: Option<Progress>,
+}
+
+impl WriterHeartbeat {
+    fn new(progress: ProgressCheck) -> Self {
+        Self {
+            progress,
+            last: None,
+        }
+    }
+
+    /// The consumer's progress now: a heartbeat is due when it is
+    /// `Progressing`.
+    fn beat(&mut self) -> Progress {
+        let current = self.progress.check();
+        if self.last != Some(current) {
+            if self.last == Some(Progress::Progressing) {
+                tracing::warn!(
+                    progress = current.as_ref(),
+                    "public event log writer stopped progressing; heartbeats paused"
+                );
+            } else {
+                tracing::info!(
+                    progress = current.as_ref(),
+                    "public event log writer progress changed"
+                );
+            }
+            self.last = Some(current);
+        }
+        current
     }
 }

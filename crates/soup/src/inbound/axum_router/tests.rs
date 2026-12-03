@@ -439,7 +439,8 @@ impl EmailService for MockEmail {
         &self,
         _link: &email::domain::models::Link,
         _input: email::domain::models::UpsertEmailFilterInput,
-    ) -> Result<email::domain::models::EmailFilter, EmailErr> {
+    ) -> Result<email::domain::models::EmailFilterWrite<email::domain::models::EmailFilter>, EmailErr>
+    {
         Err(EmailErr::RepoErr(anyhow::anyhow!("Not implemented")))
     }
 
@@ -457,7 +458,7 @@ impl EmailService for MockEmail {
         &self,
         _link: &email::domain::models::Link,
         _filter_id: Uuid,
-    ) -> Result<bool, EmailErr> {
+    ) -> Result<email::domain::models::EmailFilterWrite<bool>, EmailErr> {
         Err(EmailErr::RepoErr(anyhow::anyhow!("Not implemented")))
     }
 
@@ -942,7 +943,8 @@ impl EmailService for MockEmailLinkResult {
         &self,
         _link: &email::domain::models::Link,
         _input: email::domain::models::UpsertEmailFilterInput,
-    ) -> Result<email::domain::models::EmailFilter, EmailErr> {
+    ) -> Result<email::domain::models::EmailFilterWrite<email::domain::models::EmailFilter>, EmailErr>
+    {
         Err(EmailErr::RepoErr(anyhow::anyhow!("Not implemented")))
     }
 
@@ -960,7 +962,7 @@ impl EmailService for MockEmailLinkResult {
         &self,
         _link: &email::domain::models::Link,
         _filter_id: Uuid,
-    ) -> Result<bool, EmailErr> {
+    ) -> Result<email::domain::models::EmailFilterWrite<bool>, EmailErr> {
         Err(EmailErr::RepoErr(anyhow::anyhow!("Not implemented")))
     }
 
@@ -2493,4 +2495,26 @@ async fn invalid_date_buckets_are_rejected_before_the_service_runs() {
         let (status, _) = send_json(mock_router(), request).await;
         assert_eq!(status, StatusCode::BAD_REQUEST);
     }
+}
+
+#[tokio::test]
+async fn email_rule_resource_failure_is_not_an_empty_soup_page_or_an_opaque_error() {
+    use axum::response::IntoResponse;
+    use crm::domain::email_rule_discovery::{EmailRuleLimitExceeded, EmailRuleWorkLimit};
+    let error =
+        super::SoupErr::EmailErr(EmailErr::EmailRuleLimitExceeded(EmailRuleLimitExceeded {
+            limit: EmailRuleWorkLimit::SourceAddresses,
+            maximum: 50_000,
+            observed: 123_456,
+        }));
+    let response = super::SoupHandlerErr::from(error).into_response();
+    assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
+    let bytes = axum::body::to_bytes(response.into_body(), 1024)
+        .await
+        .unwrap();
+    let body: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(
+        body,
+        json!({"message":"email sharing rules exceed the source_addresses limit (50000)"})
+    );
 }

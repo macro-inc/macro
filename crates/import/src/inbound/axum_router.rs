@@ -1,6 +1,6 @@
 //! HTTP surface for the import pipeline.
 
-use crate::domain::models::{ImportSource, ImportState, NotionImportReport};
+use crate::domain::models::{CANCEL_BUSY, ImportSource, ImportState, NotionImportReport};
 use crate::domain::ports::ImportError;
 use crate::domain::service::{
     ImportService, ImportStager, NotionPageImporter, NotionWorkspaceImporter, RunImportOutcome,
@@ -122,7 +122,7 @@ where
     ),
     tag = "import"
 )]
-#[tracing::instrument(skip(service, user), fields(user_id = %user.authorization.user.macro_user_id))]
+#[tracing::instrument(skip(service, user), fields(fusionauth_user_id = %user.authorization.user.user_context.fusion_user_id))]
 pub async fn notion_report_handler<T: NotionWorkspaceImporter, Auth: MacroAuthorizationService>(
     State(service): State<Arc<T>>,
     user: MacroAuthorizationExtractor<Auth, UserOrInternal>,
@@ -147,14 +147,14 @@ pub async fn notion_report_handler<T: NotionWorkspaceImporter, Auth: MacroAuthor
     ),
     tag = "import"
 )]
-#[tracing::instrument(skip(service, user), fields(user_id = %user.authorization.user.macro_user_id))]
+#[tracing::instrument(skip(service, user), fields(fusionauth_user_id = %user.authorization.user.user_context.fusion_user_id))]
 pub async fn cancel_notion_handler<T: NotionWorkspaceImporter, Auth: MacroAuthorizationService>(
     State(service): State<Arc<T>>,
     user: MacroAuthorizationExtractor<Auth, UserOrInternal>,
 ) -> Response {
     let user = user.authorization.user.macro_user_id;
     if let Err(e) = service.cancel_notion_import(&user).await {
-        return error_response(e);
+        return cancel_error_response(e);
     }
     match service.notion_import_report(&user).await {
         Ok(report) => Json(report).into_response(),
@@ -164,7 +164,7 @@ pub async fn cancel_notion_handler<T: NotionWorkspaceImporter, Auth: MacroAuthor
 
 /// Report progress for one reviewed workspace source.
 #[utoipa::path(get, path = "/import/workspaces/{source}", params(("source" = ImportSource, Path)), responses((status = 200, body = NotionImportReport)), tag = "import")]
-#[tracing::instrument(skip(service, user), fields(user_id = %user.authorization.user.macro_user_id))]
+#[tracing::instrument(skip(service, user), fields(fusionauth_user_id = %user.authorization.user.user_context.fusion_user_id))]
 pub async fn workspace_report_handler<T: WorkspaceImporter, Auth: MacroAuthorizationService>(
     State(service): State<Arc<T>>,
     user: MacroAuthorizationExtractor<Auth, UserOrInternal>,
@@ -184,7 +184,7 @@ pub async fn workspace_report_handler<T: WorkspaceImporter, Auth: MacroAuthoriza
 
 /// Cancel this source's plan or write, keeping completed entities.
 #[utoipa::path(post, path = "/import/workspaces/{source}/cancel", params(("source" = ImportSource, Path)), responses((status = 200, body = NotionImportReport)), tag = "import")]
-#[tracing::instrument(skip(service, user), fields(user_id = %user.authorization.user.macro_user_id))]
+#[tracing::instrument(skip(service, user), fields(fusionauth_user_id = %user.authorization.user.user_context.fusion_user_id))]
 pub async fn cancel_workspace_handler<T: WorkspaceImporter, Auth: MacroAuthorizationService>(
     State(service): State<Arc<T>>,
     user: MacroAuthorizationExtractor<Auth, UserOrInternal>,
@@ -195,7 +195,7 @@ pub async fn cancel_workspace_handler<T: WorkspaceImporter, Auth: MacroAuthoriza
     };
     let user = user.authorization.user.macro_user_id;
     if let Err(error) = service.cancel_workspace_import(&user, source).await {
-        return error_response(error);
+        return cancel_error_response(error);
     }
     match service.workspace_import_report(&user, source).await {
         Ok(report) => Json(report).into_response(),
@@ -204,11 +204,24 @@ pub async fn cancel_workspace_handler<T: WorkspaceImporter, Auth: MacroAuthoriza
 }
 
 fn error_response(e: ImportError) -> Response {
-    if let ImportError::Admission(error) = e {
-        return error.into_response();
+    match e {
+        ImportError::Admission(error) => error.into_response(),
+        // Nothing changed, and a retry can succeed.
+        ImportError::LedgerBusy => (StatusCode::SERVICE_UNAVAILABLE, e.to_string()).into_response(),
+        e => {
+            tracing::error!(error = ?e, "import request failed");
+            StatusCode::INTERNAL_SERVER_ERROR.into_response()
+        }
     }
-    tracing::error!(error = ?e, "import request failed");
-    StatusCode::INTERNAL_SERVER_ERROR.into_response()
+}
+
+/// [`error_response`] for a cancel, whose busy ledger is retried by
+/// cancelling again.
+fn cancel_error_response(e: ImportError) -> Response {
+    match e {
+        ImportError::LedgerBusy => (StatusCode::SERVICE_UNAVAILABLE, CANCEL_BUSY).into_response(),
+        e => error_response(e),
+    }
 }
 
 fn unknown_source_response(source: &str) -> Response {
@@ -230,7 +243,7 @@ fn unknown_source_response(source: &str) -> Response {
     ),
     tag = "import"
 )]
-#[tracing::instrument(skip(service, user), fields(user_id = %user.authorization.user.macro_user_id))]
+#[tracing::instrument(skip(service, user), fields(fusionauth_user_id = %user.authorization.user.user_context.fusion_user_id))]
 pub async fn get_state_handler<T: ImportService, Auth: MacroAuthorizationService>(
     State(service): State<Arc<T>>,
     user: MacroAuthorizationExtractor<Auth, UserOrInternal>,
@@ -252,7 +265,7 @@ pub async fn get_state_handler<T: ImportService, Auth: MacroAuthorizationService
     ),
     tag = "import"
 )]
-#[tracing::instrument(skip(service, user, body), fields(user_id = %user.authorization.user.macro_user_id))]
+#[tracing::instrument(skip(service, user, body), fields(fusionauth_user_id = %user.authorization.user.user_context.fusion_user_id))]
 pub async fn run_import_handler<T: ImportService, Auth: MacroAuthorizationService>(
     State(service): State<Arc<T>>,
     user: MacroAuthorizationExtractor<Auth, UserOrInternal>,
@@ -283,7 +296,7 @@ pub async fn run_import_handler<T: ImportService, Auth: MacroAuthorizationServic
     ),
     tag = "import"
 )]
-#[tracing::instrument(skip(service, user), fields(user_id = %user.authorization.user.macro_user_id))]
+#[tracing::instrument(skip(service, user), fields(fusionauth_user_id = %user.authorization.user.user_context.fusion_user_id))]
 pub async fn discover_handler<T: ImportService, Auth: MacroAuthorizationService>(
     State(service): State<Arc<T>>,
     user: MacroAuthorizationExtractor<Auth, UserOrInternal>,

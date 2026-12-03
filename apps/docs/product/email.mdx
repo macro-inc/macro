@@ -61,13 +61,45 @@ Macro supports multiple email accounts in a single inbox. Instead of switching b
 
 To connect another account, open **Settings → Email**, click **Add account**, and choose **Gmail** or **Outlook / Microsoft 365**. When you draft an email, you choose which connected address it sends from.
 
+In the desktop app, the sign-in opens in your browser. When you finish it, the browser shows a Macro page and opens the app, which completes the connection. If the app doesn't open, click **Return to Macro** on that page.
+
+If you close the sign-in page before you finish, click **Add account** again to start over.
+
+### Keeping email unread
+
+Opening an email marks it read. Messages that were unread when you opened the thread stay expanded, so you can read them in place. New mail that arrives while the thread is open appears below what you're reading, and is marked read once it's on your screen, unless you marked the thread unread while it was open.
+
+To keep emails unread until you mark them read yourself, open **Settings → Email** and turn off **Mark as read when opened**. The setting applies on the device where you change it, and also keeps new mail unread in threads you open after changing it.
+
+With it off, mark an open thread read with **Mark Read** or <kbd>Shift</kbd> + <kbd>u</kbd>.
+
 ### Signal vs Noise
 
 Macro splits email into Signal and Noise tabs. Signal is where your high-priority emails go, like team member updates and customer feedback. Noise is for emails that aren't crucial to your workflow, such as newsletters and promotions.
 
 To move a sender, right-click a thread and choose **Sender → Signal** or **Sender → Noise**. The same menu has **Block Sender**.
 
-The email sidebar also has **Favorites**, **Sent**, **Scheduled**, **Drafts**, **Shared**, **Archived**, and **All**.
+The email sidebar also has **Favorites**, **Drafts**, **Sent**, **Scheduled**, and **Reminders**, and a **Library** section with **All mail**, **Archived**, **Shared**, **Spam**, and **Trash**.
+
+### Snooze
+
+Snooze an email to clear it from your inbox until you need it. Select or open the email and press <kbd>h</kbd>. You can also right-click it and choose **Remind me**. On a computer, an open email also has a bell in its header. On a phone, long-press an email and tap **Remind me**.
+
+Choose **In 30m**, **Later today** (5 PM), **Tomorrow** (9 AM), or **Next week** (Monday, 9 AM). **Later today** appears only before 5 PM. You can also type a time such as `tomorrow 9am` or `next friday at 3`. Click a time or press <kbd>Enter</kbd> to snooze.
+
+When the time comes, the email returns to the top of your inbox. Home also shows a notification on it.
+
+By default the reminder is **If no reply**. A reply from the other side cancels it. Choose **Regardless** to bring the email back even after a reply.
+
+To change a snooze, press <kbd>h</kbd> on the email again and pick a new time. **Remove reminder** returns it to your inbox now.
+
+### Reminders
+
+**Reminders** in the email sidebar lists the emails you've snoozed, ordered by when they come back. Click or tap an email's clock to change or remove its reminder. On a phone, tap the sidebar button to find **Reminders**.
+
+### New mail notifications
+
+Macro notifies you when new Signal mail arrives unread in your inbox. Mail that is already read when Macro gets it doesn't notify you, such as mail you read in another app first. Neither does mail dated more than a week before it reached Macro, such as old mail you import or move into your inbox.
 
 ### Sharing
 
@@ -90,6 +122,8 @@ There are several ways to share in an email.
 ### Reading pane
 
 **Show reading pane** opens the selected thread beside the list, so the inbox stays on screen while you read. **Hide reading pane** returns to the list. This view is on desktop.
+
+To mark another thread done while you keep reading the open one, right-click it and choose **Mark Done**. Your selection stays unless that thread is part of it.
 
 <div className="mail-pane" role="img" aria-label="Inbox with the reading pane open on Invoice question">
   <div className="mail-pane-list">

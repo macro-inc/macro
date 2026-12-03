@@ -1,6 +1,9 @@
 import { t } from '@app/lib/i18n';
+import { useUserId } from '@core/context/user';
+import { peopleBeforeAgents } from '@core/user/people-before-agents';
 import type { ListNavActions } from '@core/util/useListKeyBindings';
 import CircleDashedEmpty from '@icon/system/regular/circle-dashed.svg';
+import { copyEntityReferences } from '@property/utils/copy-entity-references';
 import { usePinnedContactUsers } from '@queries/contacts/use-directory';
 import { useTeamMembers } from '@queries/team/members';
 import type { EntityReference } from '@service-properties/generated/schemas/entityReference';
@@ -20,6 +23,7 @@ import {
   Show,
   Switch,
 } from 'solid-js';
+import { match } from 'ts-pattern';
 import { SYSTEM_PROPERTY_IDS } from '../constants';
 import { useMaybePropertiesContext } from '../context/PropertiesContext';
 import {
@@ -36,7 +40,9 @@ import type {
   PropertyApiValues,
   PropertyDefinitionDomain,
 } from '../types';
+import { createGuardedHighlight } from './guarded-highlight';
 import { useEntitiesForProperty } from './hooks/useEntitiesForProperty';
+import { type SavedValueState, SavedValueStatus } from './saved-value-status';
 
 type EntityPropertyRow =
   | { type: 'clear'; separatorBefore: boolean }
@@ -50,7 +56,7 @@ function selectedEntityRefs(
   property: Property | PropertyDefinitionDomain
 ): EntityReference[] {
   if (!('value' in property) || property.valueType !== 'ENTITY') return [];
-  return property.value ?? [];
+  return copyEntityReferences(property.value ?? []);
 }
 
 export function EntityPropertyEditor(props: {
@@ -66,6 +72,7 @@ export function EntityPropertyEditor(props: {
   setKeybindings: (binding: ListNavActions) => void;
   setPlaceholder: Setter<string>;
   selectedEntityCount: number;
+  savedValueState: SavedValueState;
 }) {
   const propertiesContext = useMaybePropertiesContext();
   const definitionId = () => {
@@ -149,6 +156,11 @@ export function EntityPropertyEditor(props: {
     return 'value' in props.property;
   };
 
+  // Adding to references that haven't been read would save only the new one
+  // and drop the rest; a single reference is replaced either way.
+  const waitsForSavedValue = () =>
+    Boolean(props.property?.isMultiSelect) && props.savedValueState !== 'known';
+
   const localSelectedIds = createMemo(() =>
     localSelectedRefs().map((ref) => ref.entity_id)
   );
@@ -160,21 +172,27 @@ export function EntityPropertyEditor(props: {
     propertiesContext?.retainedAssigneeIds ?? (() => []),
     isAssignees
   );
+  const viewerId = useUserId();
   const users = createMemo(() => {
     if (!isCompanyOwner() && !isAssignees()) return undefined;
-    const pool = [...agents(), ...team.users()];
+    const pool = [...team.users(), ...agents()];
     if (!isAssignees()) return pool;
-    return scopedUserOptions(
-      pool,
-      people(),
-      propertiesContext?.retainedAssigneeIds() ?? []
+    return peopleBeforeAgents(
+      scopedUserOptions(
+        pool,
+        people(),
+        propertiesContext?.retainedAssigneeIds() ?? [],
+        viewerId()
+      ),
+      (user) => user.id
     );
   });
-  const { entities } = useEntitiesForProperty(
+  const { entities, typedAddress } = useEntitiesForProperty(
     () => props.property,
     props.searchValue,
     {
       users,
+      addressLookup: isAssignees,
       selectedUserIds: localSelectedIds,
       selectedIds: () => {
         if (!isAssignees()) return undefined;
@@ -198,6 +216,22 @@ export function EntityPropertyEditor(props: {
     return [...selected, ...remaining];
   });
 
+  // What an empty list says about a whole typed address nobody listed.
+  const addressStatus = () => {
+    const typed = typedAddress();
+    if (!typed) return undefined;
+    return match(typed)
+      .with({ t: 'pending' }, () => t('common.loadingOptions'))
+      .with({ t: 'no-account' }, ({ address }) =>
+        t('viewMenus.addressWithoutAccountDescription', { email: address })
+      )
+      .with({ t: 'failed' }, ({ address }) =>
+        t('viewMenus.addressLookupFailed', { email: address })
+      )
+      .with({ t: 'account' }, () => undefined)
+      .exhaustive();
+  };
+
   const searchQuery = () => props.searchValue().trim();
   const showClearAllRow = () =>
     canGroupMultiValues() && orderedSelectedIds().length > 0;
@@ -206,6 +240,7 @@ export function EntityPropertyEditor(props: {
 
   const rows = createMemo(() => {
     const nextRows: EntityPropertyRow[] = [];
+    if (waitsForSavedValue()) return nextRows;
 
     if (showClearAllAtTop()) {
       nextRows.push({ type: 'clear', separatorBefore: false });
@@ -289,18 +324,21 @@ export function EntityPropertyEditor(props: {
     selectedIndex: props.selectedIndex,
     setSelectedIndex: props.setSelectedIndex,
   });
+  const highlight = createGuardedHighlight({
+    rows,
+    guarded: () => rows()[0]?.type === 'clear',
+    searchValue: props.searchValue,
+    selectedIndex: props.selectedIndex,
+    listController,
+  });
 
   props.setKeybindings({
     select: (event) => {
-      const row = rows()[props.selectedIndex()];
+      const row = rows()[highlight.highlightedIndex()];
       if (row) selectRow(row, event);
     },
-    next: () => {
-      listController.selectNext();
-    },
-    previous: () => {
-      listController.selectPrevious();
-    },
+    next: highlight.selectNext,
+    previous: highlight.selectPrevious,
   });
 
   const listId = createUniqueId();
@@ -309,22 +347,35 @@ export function EntityPropertyEditor(props: {
       <Show
         when={rows().length > 0}
         fallback={
-          <CommandMenuEmptyState>
-            <Switch
-              fallback={
-                props.searchValue().trim()
-                  ? 'No matching entities found'
-                  : 'No entities available'
+          <Show
+            when={waitsForSavedValue()}
+            fallback={
+              <CommandMenuEmptyState>
+                <Switch
+                  fallback={
+                    props.searchValue().trim()
+                      ? 'No matching entities found'
+                      : 'No entities available'
+                  }
+                >
+                  <Match when={isAssignees() && team.isLoading()}>
+                    {t('viewMenus.loadingTeamMembers')}
+                  </Match>
+                  <Match when={isAssignees() && team.isError()}>
+                    {t('viewMenus.teamMembersUnavailable')}
+                  </Match>
+                  <Match when={addressStatus()}>{addressStatus()}</Match>
+                </Switch>
+              </CommandMenuEmptyState>
+            }
+          >
+            <SavedValueStatus
+              state={props.savedValueState}
+              valuesLabel={
+                props.property?.displayName.toLowerCase() ?? 'values'
               }
-            >
-              <Match when={isAssignees() && team.isLoading()}>
-                {t('viewMenus.loadingTeamMembers')}
-              </Match>
-              <Match when={isAssignees() && team.isError()}>
-                {t('viewMenus.teamMembersUnavailable')}
-              </Match>
-            </Switch>
-          </CommandMenuEmptyState>
+            />
+          </Show>
         }
       >
         <Show when={isAssignees() && (team.isLoading() || team.isError())}>
@@ -334,9 +385,17 @@ export function EntityPropertyEditor(props: {
               : t('viewMenus.teamMembersUnavailable')}
           </div>
         </Show>
+        {/* Only Clear all is left, so the typed address needs its answer. */}
+        <Show when={orderedEntities().length === 0 && addressStatus()}>
+          {(status) => (
+            <div role="status" class="px-3 py-2 text-sm text-ink-muted">
+              {status()}
+            </div>
+          )}
+        </Show>
         <CommandMenuList
           items={rows()}
-          selectedIndex={props.selectedIndex()}
+          selectedIndex={highlight.highlightedIndex()}
           scrollSelectedIntoView={listController.shouldScrollSelectedIntoView()}
           itemId={(_, index) => `${listId}-entity-option-${index}`}
           beforeItem={(row) =>
@@ -345,9 +404,7 @@ export function EntityPropertyEditor(props: {
             ) : null
           }
           onSelect={(row, _, event) => selectRow(row, event)}
-          onItemMouseMove={(index) =>
-            listController.setSelectedIndexFromPointer(index)
-          }
+          onItemMouseMove={highlight.selectFromPointer}
         >
           {(row) => (
             <Switch>

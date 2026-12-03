@@ -69,6 +69,7 @@ mod access {
                 on_behalf_of: None,
             }),
             occurred_at: "2026-11-13T00:00:00Z".parse().unwrap(),
+            lost_access: vec![user("macro|former@example.com")],
         }
     }
 

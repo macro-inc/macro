@@ -104,7 +104,6 @@ export default {
     close: 'Fechar',
     delete: 'Eliminar',
     rename: 'Mudar o nome',
-    more: 'Mais',
     search: 'Pesquisar',
     settings: 'Definições',
   },
@@ -528,6 +527,11 @@ export default {
       other: '{{count}} itens eliminados',
     },
     toastDeleteFailed: 'Não foi possível eliminar',
+    toastPropertySet: {
+      one: '{{property}}: valor definido',
+      many: '{{property}}: valor definido em {{count}} de itens',
+      other: '{{property}}: valor definido em {{count}} itens',
+    },
     toastAddedToFavorites: 'Adicionado aos favoritos',
     toastAddedCountToFavorites: {
       one: '{{count}} item adicionado aos favoritos',
@@ -612,10 +616,6 @@ export default {
       other: '{{accepted}} de {{count}} itens marcados como não concluídos',
     },
     toastMarkNotDoneFailed: 'Não foi possível marcar como não concluído',
-    toastThreadStaysDone:
-      'Esta conversa não tem mensagens recebidas, por isso continua concluída',
-    toastThreadsStayDone:
-      'Estas conversas não têm mensagens recebidas, por isso continuam concluídas',
     toastCountNotRestored: {
       one: 'Não foi possível restaurar {{count}} item.',
       many: 'Não foi possível restaurar {{count}} de itens.',
@@ -720,10 +720,8 @@ export default {
     more: 'Mais',
     moreOptions: 'Mais opções',
     create: 'Criar',
-    getMobileApp: 'Obter a app para dispositivos móveis',
+    downloads: 'Transferências',
     signedInAs: 'Sessão iniciada como {{name}}',
-    commandMenu: 'Menu de comandos',
-    searchEverything: 'Pesquisar tudo',
     customizeSidebar: 'Personalizar barra lateral',
     customizeSidebarDescription:
       'Escolha as apps que aparecem na barra lateral e arraste para as reordenar. Início fica sempre em primeiro.',
@@ -738,10 +736,6 @@ export default {
     updateWebFailedLoadDescription:
       'Não foi possível carregar parte do Macro porque saiu uma nova versão. Recarregue a página para a usar.',
     updateReload: 'Recarregar',
-    updateReadyTitle: 'Atualização pronta',
-    updateBundleDescription:
-      'Foi transferida uma nova versão da app de computador do Macro. Atualize para começar a usá-la.',
-    updateAction: 'Atualizar',
     updateDesktopReadyTitle: 'Atualização da app de computador pronta',
     updateNativeDescription:
       'Reinicie o Macro para a instalar, ou continue a trabalhar e será instalada quando sair.',
@@ -787,8 +781,10 @@ export default {
     tabShortcuts: 'Atalhos de teclado',
     tabUsage: 'Utilização',
     tabBilling: 'Faturação',
+    tabDownloads: 'Transferências',
+    tabIosApp: 'App para iOS',
+    tabAndroidApp: 'App para Android',
     tabDesktopApp: 'App de computador',
-    tabMobileApp: 'App móvel',
     tabTags: 'Etiquetas',
     tabIntegrations: 'Integrações',
     tabRuntimes: 'Máquinas',
@@ -810,7 +806,6 @@ export default {
       'Nenhuma definição encontrada. Experimente «assinatura», «tema» ou «calendário».',
     backToSettings: 'Voltar às definições',
     closeSettings: 'Fechar definições',
-    goToTab: 'Ir para o separador de definições {{number}}',
     editProfile: 'Editar perfil',
     logOut: 'Terminar sessão',
     yourAccount: 'A sua conta',

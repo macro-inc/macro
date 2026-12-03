@@ -1,9 +1,11 @@
 import { useFeatureFlag } from '@app/lib/analytics/posthog';
 import {
+  enableEmailLabeledTrigger,
   enableEventRoutines,
-  enableRoutineConditions,
+  enableTaskDateTriggers,
 } from '@core/constant/featureFlags';
-import { Show, Suspense } from 'solid-js';
+import { useStartDateEnabled } from '@property/hooks/useStartDateEnabled';
+import { createMemo, Show, Suspense } from 'solid-js';
 import { RoutineEventCondition } from './components/routine-event-condition';
 import { RoutineGithubConnect } from './components/routine-github-connect';
 import { RoutineGithubSettings } from './components/routine-github-settings';
@@ -12,12 +14,21 @@ import { RoutineTriggers as TriggerList } from './components/routine-triggers';
 import {
   type EventTriggerDraft,
   eventScopeKind,
+  type RoutineEventName,
   type RoutineTriggerDraft,
   taskTriggerProperty,
   withPropertyValues,
 } from './core/routine-triggers';
 import { createGithubConnection } from './queries/github-link';
 import { createGithubRepositoryOptions } from './queries/github-repositories';
+import {
+  RoutineEmailLabels,
+  RoutineEmailLabelsLabel,
+} from './routine-email-labels';
+import {
+  RoutineInboxesLabel,
+  RoutineInboxPicker,
+} from './routine-event-inboxes';
 import {
   RoutineEventPropertyValues,
   RoutineEventValueLabel,
@@ -43,13 +54,26 @@ function RepositoryScopeLabel(props: { trigger: EventTriggerDraft }) {
   return <span title={label()}>{label()}</span>;
 }
 
+const EMAIL_LABELED: RoutineEventName[] = ['email.labeled'];
+const TASK_DATES: RoutineEventName[] = ['task.due', 'task.starting'];
+const TASK_STARTING: RoutineEventName[] = ['task.starting'];
+
 export function RoutineTriggers(props: {
   triggers: RoutineTriggerDraft[];
   onChange: (triggers: RoutineTriggerDraft[]) => void;
   layout?: 'rows' | 'add' | 'inline';
 }) {
-  const conditions = useFeatureFlag(enableRoutineConditions);
   const eventRoutines = useFeatureFlag(enableEventRoutines);
+  const emailLabels = useFeatureFlag(enableEmailLabeledTrigger);
+  const taskDates = useFeatureFlag(enableTaskDateTriggers);
+  const startDates = useStartDateEnabled();
+  // "Task starts" also waits for start dates, which people can't set without
+  // their flag.
+  const hiddenEvents = createMemo(() => [
+    ...(emailLabels().enabled ? [] : EMAIL_LABELED),
+    ...(taskDates().enabled ? [] : TASK_DATES),
+    ...(taskDates().enabled && !startDates() ? TASK_STARTING : []),
+  ]);
   const github = createGithubConnection();
   const repositories = createGithubRepositoryOptions(
     () =>
@@ -85,6 +109,7 @@ export function RoutineTriggers(props: {
         onChange={props.onChange}
         layout={props.layout === 'add' ? 'add' : 'rows'}
         offerEvents={eventRoutines().enabled}
+        hiddenEvents={hiddenEvents()}
         renderEventGroup={(group, options) => (
           <Show
             when={group !== 'GitHub' || github().linked !== false}
@@ -95,18 +120,25 @@ export function RoutineTriggers(props: {
             {options()}
           </Show>
         )}
-        renderEventCondition={
-          conditions().enabled
-            ? (trigger, onChange) => (
-                <RoutineEventCondition
-                  trigger={trigger()}
-                  onChange={onChange}
-                />
-              )
-            : undefined
-        }
+        renderEventCondition={(trigger, onChange) => (
+          <RoutineEventCondition trigger={trigger()} onChange={onChange} />
+        )}
+        renderInboxPicker={(inboxes, onChange) => (
+          <RoutineInboxPicker inboxes={inboxes} onChange={onChange} />
+        )}
+        renderInboxesLabel={(inboxes) => (
+          <RoutineInboxesLabel inboxes={inboxes} />
+        )}
         renderEventSettings={(trigger, onChange) => (
           <>
+            <Show when={trigger().events.includes('email.labeled')}>
+              <RoutineEmailLabels
+                labels={trigger().labels ?? []}
+                onChange={(labels) =>
+                  onChange({ labels: labels.length ? labels : undefined })
+                }
+              />
+            </Show>
             <Show when={taskTriggerProperty(trigger())}>
               {(property) => (
                 <RoutineEventPropertyValues
@@ -148,26 +180,33 @@ export function RoutineTriggers(props: {
         )}
         renderEventLabel={(trigger) => (
           <Show
-            when={entityKind(trigger())}
-            fallback={<RepositoryScopeLabel trigger={trigger()} />}
+            when={!trigger().events.includes('email.labeled')}
+            fallback={
+              <RoutineEmailLabelsLabel labels={trigger().labels ?? []} />
+            }
           >
-            {(kind) => (
-              <Suspense fallback={<span>Selected items</span>}>
-                <Show when={taskTriggerProperty(trigger())}>
-                  {(property) => (
-                    <RoutineEventValueLabel
-                      property={property()}
-                      values={trigger().property?.values ?? []}
-                    />
-                  )}
-                </Show>
-                <RoutineEventScopeLabel
-                  kind={kind()}
-                  ids={trigger().ids}
-                  events={trigger().events}
-                />
-              </Suspense>
-            )}
+            <Show
+              when={entityKind(trigger())}
+              fallback={<RepositoryScopeLabel trigger={trigger()} />}
+            >
+              {(kind) => (
+                <Suspense fallback={<span>Selected items</span>}>
+                  <Show when={taskTriggerProperty(trigger())}>
+                    {(property) => (
+                      <RoutineEventValueLabel
+                        property={property()}
+                        values={trigger().property?.values ?? []}
+                      />
+                    )}
+                  </Show>
+                  <RoutineEventScopeLabel
+                    kind={kind()}
+                    ids={trigger().ids}
+                    events={trigger().events}
+                  />
+                </Suspense>
+              )}
+            </Show>
           </Show>
         )}
         renderEventScope={(trigger, onChange) => (

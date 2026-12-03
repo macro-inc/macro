@@ -175,6 +175,17 @@ fn recorded_activity_reaches_only_its_recipient_without_action_payloads() {
 }
 
 #[test]
+#[test]
+fn a_purge_is_a_new_kind_on_the_same_schema_so_recorded_frames_cross_versions() {
+    // Consumers drop a frame whose schema version they don't know, so a bump
+    // would also drop every recorded frame between versions mid-deploy.
+    assert_eq!(
+        <ActivityTopicEvent as macro_event_broker::TopicEvent>::SCHEMA_VERSION,
+        2
+    );
+}
+
+#[test]
 fn a_malformed_recipient_is_rejected() {
     let event = ActivityTopicEvent::Recorded {
         recipient_id: "bot|1".to_owned(),
@@ -184,7 +195,7 @@ fn a_malformed_recipient_is_rejected() {
 }
 
 #[test]
-fn session_rows_and_invalidations_stay_internal() {
+fn session_rows_purges_and_invalidations_stay_internal() {
     use macro_event_broker::access::Access;
 
     for event in [
@@ -192,7 +203,21 @@ fn session_rows_and_invalidations_stay_internal() {
             activities: vec![wire_row()],
         },
         ActivityTopicEvent::Invalidated,
+        ActivityTopicEvent::Purged {
+            recipients: vec![PurgeRecipient {
+                user_id: "macro|reader@example.com".to_owned(),
+                entity_ids: vec!["doc-1".to_owned()],
+            }],
+        },
     ] {
         assert!(matches!(event.access(), Ok(Access::Internal { .. })));
     }
+}
+
+#[test]
+fn a_legacy_invalidation_still_decodes() {
+    let event: ActivityTopicEvent =
+        serde_json::from_value(serde_json::json!({ "event_type": "activity.invalidated" }))
+            .expect("an older producer's frame decodes");
+    assert_eq!(event, ActivityTopicEvent::Invalidated);
 }

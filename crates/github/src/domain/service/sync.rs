@@ -9,7 +9,6 @@ mod handle_pr;
 mod notify_pr;
 mod notify_pr_activity;
 mod notify_pr_checks;
-mod realtime;
 
 use crate::domain::{
     models::{
@@ -28,10 +27,7 @@ use crate::domain::{
 };
 use documents::domain::{models::DocumentError, ports::DocumentService};
 use entity_access::domain::models::{EditAccessLevel, ViewAccessLevel};
-use foreign_entity::domain::models::SourceId;
-use github_pull_requests::domain::{
-    models::UpsertGithubPullRequest, ports::GithubPullRequestService,
-};
+use github_pull_requests::domain::ports::GithubPullRequestService;
 use hmac::{Hmac, Mac};
 use macro_env_var::maybe_env_vars;
 use notification::domain::service::NotificationIngress;
@@ -41,6 +37,8 @@ use std::{
     sync::Arc,
 };
 use subtle::ConstantTimeEq;
+
+use super::pull_request_records::{PullRequestForeignEntityUpsert, store_pull_request_records};
 
 type HmacSha256 = Hmac<Sha256>;
 
@@ -156,21 +154,6 @@ struct ResolvedTasks {
     task_links: Vec<String>,
     /// Task IDs that were validated as actual task documents.
     validated_task_ids: Vec<MacroTaskId>,
-}
-
-/// Result of creating or refreshing one source-scoped PR foreign entity row.
-#[derive(Debug, Clone)]
-struct PullRequestForeignEntityUpsert {
-    /// The installation source this foreign entity is scoped to.
-    source: GithubAppInstallationSource,
-    /// The internal source-specific foreign entity row ID.
-    foreign_entity_id: uuid::Uuid,
-    /// The previously persisted normalized PR status for this source, when known.
-    previous_status: Option<GithubPullRequestStatus>,
-    /// The newly persisted normalized PR status for this source, when known.
-    status: Option<GithubPullRequestStatus>,
-    /// Stable numeric GitHub user IDs for PR participants after metadata merge.
-    participant_github_user_ids: Vec<String>,
 }
 
 impl<
@@ -589,9 +572,15 @@ impl<
         };
 
         if stored_for_sources.is_empty() {
-            tracing::trace!(
+            tracing::warn!(
                 installation_id,
-                "no GitHub App installation sources found for PR foreign entity upsert"
+                repository_id = event
+                    .payload
+                    .get("repository")
+                    .and_then(|repository| repository.get("id"))
+                    .and_then(|value| value.as_u64()),
+                pull_number = event.pull_number(),
+                "no Macro team or user is associated with this GitHub App installation, so this event does not store its pull request"
             );
             return None;
         }
@@ -619,47 +608,14 @@ impl<
         pull_request: EnrichedGithubPullRequest,
         stored_for_sources: &[GithubAppInstallationSource],
     ) -> Vec<PullRequestForeignEntityUpsert> {
-        let mut upserts = Vec::new();
-        let mut seen_sources = HashSet::new();
-        for source in stored_for_sources {
-            let stored_for = SourceId::new(source.source_id(), source.source_type());
-            if !seen_sources.insert(stored_for.clone()) {
-                continue;
-            }
-
-            let upserted = match self
-                .pull_request_service
-                .upsert_pull_request(UpsertGithubPullRequest {
-                    pull_request: pull_request.clone(),
-                    stored_for,
-                })
-                .await
-            {
-                Ok(upserted) => upserted,
-                Err(error) => {
-                    tracing::error!(
-                        error=?error,
-                        source_id=%source.source_id(),
-                        source_type=%source.source_type(),
-                        "failed to store PR foreign entity"
-                    );
-                    continue;
-                }
-            };
-
-            self.publish_pull_request(source, &upserted.foreign_entity)
-                .await;
-
-            upserts.push(PullRequestForeignEntityUpsert {
-                source: source.clone(),
-                foreign_entity_id: upserted.foreign_entity.id,
-                previous_status: upserted.previous_status,
-                status: pull_request.status,
-                participant_github_user_ids: upserted.participant_github_user_ids,
-            });
-        }
-
-        upserts
+        store_pull_request_records(
+            &self.repo,
+            self.pull_request_service.as_ref(),
+            &self.realtime,
+            pull_request,
+            stored_for_sources,
+        )
+        .await
     }
 
     /// Extract both legacy `MACRO-{short_uuid}` IDs and team-scoped

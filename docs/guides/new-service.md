@@ -13,9 +13,9 @@ and needed a follow-up fix; those misses are called out inline.
 | Building | Copy | Why |
 | --- | --- | --- |
 | HTTP service behind the gateway | `services/calendar_service` + `infra/stacks/calendar-service` | Newest full example: own stack, gateway route, local stack, OpenAPI, web and SDK clients |
-| SQS worker, no port | `services/slack_import_worker` | No router, opt-in locally, deployed inside an existing stack |
+| SQS worker, no port | `services/slack_import_service` | No router, opt-in locally, deployed inside an existing stack |
 | Kafka consumer | `services/agent_trigger_service` | `KafkaConsumerAdapter` with explicit offset commits |
-| Cloudflare Worker | `services/cla-worker` | Wrangler, generated deploy workflow; none of the Rust, ECS, or Doppler steps apply |
+| Cloudflare Worker | `services/cla_service` | Wrangler, generated deploy workflow; none of the Rust, ECS, or Doppler steps apply |
 
 Names: the crate is `snake_case` (`calendar_service`); everything else uses the
 kebab-case name (`calendar-service`) and it must be **identical** across
@@ -25,7 +25,8 @@ cautionary example.
 
 ## 1. The crate
 
-- Create `services/<snake_name>/` and add it to `members` in the root
+- Create `services/<snake_name>_service/` (`checks/service_dir_names.py`
+  enforces the suffix) and add it to `members` in the root
   `Cargo.toml`. Third-party dependencies use `{ workspace = true }`; add
   `workspace-hack = { version = "0.1", path = "../../crates/workspace-hack" }`.
 - Run `just hakari` (`cargo x deps`) and commit the regenerated
@@ -72,9 +73,10 @@ Listen on `8080` by default; the Dockerfile sets `PORT=8080`.
   runs locally. *Missed by both calendar and the Slack import worker;* the deploy
   fails at `nix build .#deploy-service-binaries-<name>`. Files you `include_str!`
   must also match the nix `assetFilter`.
-- **`.github/workflows/deploy-service-generic.yml`:** add the name to the dispatch
-  list. It's hand-maintained and was forgotten twice.
-- If you changed a workflow generator, run `cargo x workflows`.
+- **`SERVICES` in `tooling/xtask/crates/xtask_workflows/src/workflows/deploy_service_generic.rs`:**
+  add the name to the dispatch list, then run `cargo x workflows`. It was
+  forgotten twice.
+- If you changed another workflow generator, run `cargo x workflows`.
 
 ## 3. Infrastructure
 

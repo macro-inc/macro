@@ -104,7 +104,6 @@ export default {
     close: 'Stäng',
     delete: 'Ta bort',
     rename: 'Byt namn',
-    more: 'Mer',
     search: 'Sök',
     settings: 'Inställningar',
   },
@@ -518,6 +517,10 @@ export default {
       other: '{{count}} objekt borttagna',
     },
     toastDeleteFailed: 'Det gick inte att ta bort',
+    toastPropertySet: {
+      one: '{{property}} har angetts',
+      other: '{{property}} har angetts för {{count}} objekt',
+    },
     toastAddedToFavorites: 'Tillagt i favoriter',
     toastAddedCountToFavorites: {
       one: '{{count}} objekt tillagt i favoriter',
@@ -589,10 +592,6 @@ export default {
       other: '{{accepted}} av {{count}} objekt markerade som inte klara',
     },
     toastMarkNotDoneFailed: 'Det gick inte att markera som inte klart',
-    toastThreadStaysDone:
-      'Tråden har inga mottagna meddelanden, så den förblir klar',
-    toastThreadsStayDone:
-      'Trådarna har inga mottagna meddelanden, så de förblir klara',
     toastCountNotRestored: {
       one: '{{count}} kunde inte återställas.',
       other: '{{count}} kunde inte återställas.',
@@ -690,10 +689,8 @@ export default {
     more: 'Mer',
     moreOptions: 'Fler alternativ',
     create: 'Skapa',
-    getMobileApp: 'Hämta mobilappen',
+    downloads: 'Nedladdningar',
     signedInAs: 'Inloggad som {{name}}',
-    commandMenu: 'Kommandomeny',
-    searchEverything: 'Sök i allt',
     customizeSidebar: 'Anpassa sidofältet',
     customizeSidebarDescription:
       'Välj vilka appar som visas i sidofältet och dra för att ändra ordningen. Hem ligger alltid först.',
@@ -708,10 +705,6 @@ export default {
     updateWebFailedLoadDescription:
       'En del av Macro kunde inte läsas in eftersom en ny version har släppts. Läs in sidan igen för att använda den.',
     updateReload: 'Läs in igen',
-    updateReadyTitle: 'Uppdateringen är klar',
-    updateBundleDescription:
-      'En ny version av Macros skrivbordsapp har laddats ned. Uppdatera för att börja använda den.',
-    updateAction: 'Uppdatera',
     updateDesktopReadyTitle: 'Uppdatering av skrivbordsappen klar',
     updateNativeDescription:
       'Starta om Macro för att installera den, eller fortsätt arbeta så installeras den när du avslutar.',
@@ -757,8 +750,10 @@ export default {
     tabShortcuts: 'Kortkommandon',
     tabUsage: 'Användning',
     tabBilling: 'Fakturering',
+    tabDownloads: 'Nedladdningar',
+    tabIosApp: 'iOS-app',
+    tabAndroidApp: 'Android-app',
     tabDesktopApp: 'Skrivbordsapp',
-    tabMobileApp: 'Mobilapp',
     tabTags: 'Taggar',
     tabIntegrations: 'Integrationer',
     tabRuntimes: 'Maskiner',
@@ -779,7 +774,6 @@ export default {
       'Inga inställningar hittades. Prova ”signatur”, ”tema” eller ”kalender”.',
     backToSettings: 'Tillbaka till inställningar',
     closeSettings: 'Stäng inställningar',
-    goToTab: 'Gå till inställningsflik {{number}}',
     editProfile: 'Redigera profil',
     logOut: 'Logga ut',
     yourAccount: 'Ditt konto',

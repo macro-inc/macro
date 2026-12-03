@@ -1,7 +1,7 @@
 import type { FacetSelection } from '@app/features/soup/filters/facets/types';
 import { t } from '@app/lib/i18n';
 
-export type DriveTab = 'owned' | 'recent' | 'shared';
+export type DriveTab = 'owned' | 'recent' | 'shared' | 'starred' | 'trash';
 export type DriveScope = 'default' | 'all' | 'attachments';
 export type DriveSort = 'updated_at' | 'created_at' | 'viewed_at' | 'name';
 
@@ -46,23 +46,3 @@ export const DRIVE_SORT_OPTIONS = [
     },
   },
 ] satisfies { id: DriveSort; label: string }[];
-
-/** The touch header's pills: the tabs plus the folder overview. */
-export type DriveMobileTab = DriveTab | 'folders';
-
-/**
- * Pill order for the touch header; the first entry is the default location
- * on touch devices. DRIVE_TABS keeps the desktop sidebar order.
- */
-export const DRIVE_MOBILE_TABS = [
-  { id: 'recent', label: 'Recent' },
-  { id: 'owned', label: 'My Files' },
-  { id: 'shared', label: 'Shared with me' },
-  { id: 'folders', label: 'Folders' },
-] satisfies { id: DriveMobileTab; label: string }[];
-
-export function driveMobileTabLocation(tab: DriveMobileTab): DriveLocation {
-  return tab === 'folders'
-    ? { kind: 'folder', id: null }
-    : { kind: 'tab', tab };
-}

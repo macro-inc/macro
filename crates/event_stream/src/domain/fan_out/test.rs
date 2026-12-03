@@ -106,6 +106,7 @@ async fn a_revoked_accessor_stops_receiving_once_the_revocation_is_logged() {
                 entity_type: EntityType::Channel,
                 entity_id: CHANNEL.to_owned(),
             }],
+            heartbeat: false,
         })
         .await;
     harness
@@ -366,6 +367,7 @@ async fn a_member_removed_from_a_team_stops_receiving_its_events() {
                 team_id: TEAM,
                 user_id: Some(member.clone()),
             }],
+            heartbeat: false,
         })
         .await;
     harness
@@ -428,7 +430,10 @@ async fn a_contacts_of_event_reaches_the_user_and_their_contacts_only() {
     let subject = user("subject@example.com");
     let contact = user("contact@example.com");
     let stranger = user("stranger@example.com");
-    harness.contacts.connect(&subject, &contact);
+    // Directories are directed: the contact has the subject in theirs; the
+    // subject has the stranger in theirs, which admits nobody.
+    harness.contacts.connect(&contact, &subject);
+    harness.contacts.connect(&subject, &stranger);
     let audience = Audience::ContactsOf {
         user_id: subject.clone(),
     };
@@ -759,6 +764,7 @@ async fn a_deleted_bot_loses_its_streams() {
         .publish(LogRecord {
             event: None,
             invalidations: vec![Invalidation::BotDeleted { bot_id: BOT }],
+            heartbeat: false,
         })
         .await;
 

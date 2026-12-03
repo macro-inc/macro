@@ -1,18 +1,18 @@
-import { QUERY_FILTERS_BASE } from '@app/features/next-soup/filters/query-filters';
-import { enableCrm, isFeatureEnabled } from '@core/constant/featureFlags';
-import { throwOnErr } from '@core/util/result';
-import { storageServiceClient } from '@service-storage/client';
+import {
+  defineQueryFilters,
+  soupInputFromQuery,
+} from '@app/features/next-soup/filters/filter-store';
 import {
   keepPreviousData,
   queryOptions,
   useQuery,
 } from '@tanstack/solid-query';
 import { queryClient } from '../client';
-import type { SoupItemsQueryArgs } from './items';
+import { fetchGraphqlSoupPage } from './graphql/fetch-page';
+import { graphqlSoupEntity } from './graphql/soup-entity';
 import { soupKeys } from './keys';
 
-// NOTE: we only use this for merging viewedAt into history items.
-// This narrower type makes optimistic updates simpler if the item is not already in the normy cache.
+// Only the fields needed to merge viewedAt into history items.
 type RecentlyViewedItem = {
   id: string;
   viewedAt: string | undefined;
@@ -22,74 +22,58 @@ const RECENTLY_VIEWED_LIMIT = 50;
 const RECENTLY_VIEWED_STALE_TIME = 5 * 60 * 1000; // 5 minutes
 const RECENTLY_VIEWED_GC_TIME = 10 * 60 * 1000; // 10 minutes
 
-// Built at call time (not module load) so the CRM flag is read after PostHog
-// has hydrated. The flag is stable within a session, so the derived query key
-// is stable too — the hook and `updateRecentlyViewedItem` agree on it.
-function buildRecentlyViewedArgs(): SoupItemsQueryArgs {
-  return {
-    params: { sort_method: 'viewed_at', limit: RECENTLY_VIEWED_LIMIT },
-    body: {
-      ...QUERY_FILTERS_BASE,
-      channel_filters: undefined,
-      chat_filters: undefined,
-      agent_session_filters: { include: true },
-      document_filters: undefined,
-      email_filters: undefined,
-      project_filters: undefined,
-      // CRM companies only surface in recently-viewed when the feature is enabled.
-      ...(isFeatureEnabled(enableCrm)
-        ? { crm_company_filters: undefined }
-        : {}),
-    },
-  };
-}
+/**
+ * Channels, chats, agent sessions, documents, email, folders and CRM
+ * companies, most recently viewed first.
+ */
+export const RECENTLY_VIEWED_INPUT = soupInputFromQuery(
+  defineQueryFilters(
+    { include: { includeAgentSessions: true } },
+    { skipTargets: ['chanf', 'cf', 'df', 'ef', 'pf', 'ccf'] }
+  ),
+  { limit: RECENTLY_VIEWED_LIMIT, sort: { method: 'VIEWED_AT' } }
+);
 
 function recentlyViewedQueryKey() {
-  return soupKeys.items(buildRecentlyViewedArgs()).queryKey;
+  return soupKeys.recentlyViewed(RECENTLY_VIEWED_INPUT.initial).queryKey;
 }
 
-async function fetchRecentlyViewed(
-  args: SoupItemsQueryArgs
-): Promise<RecentlyViewedItem[]> {
-  const page = await throwOnErr(() =>
-    storageServiceClient.getSoupItems({
-      params: {},
-      body: {
-        ...args.body,
-        ...args.params,
-      },
-    })
-  );
-  return page.items.flatMap((item): RecentlyViewedItem[] => {
-    // Reminders have no `viewedAt` — they are never "viewed", only fired.
+/** The viewed time of each recently viewed item, newest first. */
+export async function fetchRecentlyViewed(): Promise<RecentlyViewedItem[]> {
+  const page = await fetchGraphqlSoupPage(RECENTLY_VIEWED_INPUT, {
+    requestPolicy: 'network-only',
+  });
+  return page.items.flatMap((record): RecentlyViewedItem[] => {
+    const entity = graphqlSoupEntity(record);
+    if (!entity) return [];
+    // Joined, fired or listed, but never opened as a viewed item.
     if (
-      item.tag === 'call' ||
-      item.tag === 'foreignEntity' ||
-      item.tag === 'channelThread' ||
-      item.tag === 'calendarEvent' ||
-      item.tag === 'databaseRow' ||
-      item.tag === 'harness' ||
-      item.tag === 'team'
-    ) {
+      entity.type === 'call' ||
+      entity.type === 'foreign' ||
+      entity.type === 'channel_thread' ||
+      entity.type === 'calendar_event' ||
+      entity.type === 'harness' ||
+      entity.type === 'team'
+    )
       return [];
-    }
-
+    const viewedAt = 'viewedAt' in entity ? entity.viewedAt : undefined;
     return [
       {
-        id: item.tag === 'channel' ? item.data.channel.id : item.data.id,
+        id: entity.id,
         viewedAt:
-          (item.tag === 'channel' ? item.data.viewed_at : item.data.viewedAt) ??
-          undefined,
+          viewedAt instanceof Date
+            ? viewedAt.toISOString()
+            : (viewedAt ?? undefined),
       },
     ];
   });
 }
 
 // Cached callbacks outlive the caller; only the plain request enters here.
-function recentlyViewedQueryOptions(args: SoupItemsQueryArgs) {
+function recentlyViewedQueryOptions() {
   return queryOptions({
-    queryKey: soupKeys.items(args).queryKey,
-    queryFn: () => fetchRecentlyViewed(args),
+    queryKey: recentlyViewedQueryKey(),
+    queryFn: () => fetchRecentlyViewed(),
     staleTime: RECENTLY_VIEWED_STALE_TIME,
     gcTime: RECENTLY_VIEWED_GC_TIME,
     placeholderData: keepPreviousData,
@@ -97,7 +81,7 @@ function recentlyViewedQueryOptions(args: SoupItemsQueryArgs) {
 }
 
 export function useRecentlyViewedSoupQuery() {
-  return useQuery(() => recentlyViewedQueryOptions(buildRecentlyViewedArgs()));
+  return useQuery(() => recentlyViewedQueryOptions());
 }
 
 export function updateRecentlyViewedItem(itemId: string, viewedAt?: string) {

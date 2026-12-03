@@ -2,9 +2,9 @@
 
 ## Calls — `/app/calls`
 
-The Calls list starts with the Calls `TutorialRow` (from `features/video-tutorials`) once that video is in its catalog; it sits outside the virtualized rows.
+The Calls list starts with the Calls `TutorialRow` (from `features/video-tutorials`) once that video is in its catalog; it sits outside the virtualized rows. Its buttons carry `data-owns-enter`, as every tutorial entry's do, so Enter on one plays or dismisses the tutorial instead of opening the selected call.
 
-On desktop a collapsible sidebar starts with the shared outlined `New` button;
+Above 720px on desktop, a collapsible sidebar starts with the shared outlined `New` button;
 `Search calls` is in the list header. The sidebar also holds
 the views `All` / `Missed` / `Unattended`, a `Type` section (`Internal` /
 `External`; External means at least one guest without a Macro account joined),
@@ -13,10 +13,11 @@ a type, channel, or tag shows only that one; choosing it again clears it. These
 refinements carry across the three views. The desktop header uses one row:
 title, an outlined filter group, a view-options group, `New`, and an expandable
 Search icon. Command-F expands and focuses search; Close or Escape clears it
-and restores the icon. Phones keep pill tabs and the header search.
-With `enable-quick-calls` enabled, `New call` opens a menu with `Start an instant
-call`, `Call a channel or contact`, and `Manage call links`; without the flag it
-opens the recipient picker directly. `Start an instant call` opens `/app/meet/new`
+and restores the icon. Touch keeps pill tabs and the header search. Above 720px on touch, the Calls
+list stays left of an empty or selected call preview, and Show sidebar opens
+view/filter navigation in a sheet. Ordinary selections remain in the preview.
+`New call` opens a menu with `Start an instant
+call`, `Call a channel or contact`, and `Manage call links`. `Start an instant call` opens `/app/meet/new`
 without creating a meeting, the same setup reached from `New Call` beside
 Calendar's `New event` or `Create` → `Call` (`C C`). Scheduled calls are created
 through Calendar and can be shared with people who do not have a Macro account.
@@ -36,9 +37,16 @@ Check a stale incoming notification and a disconnect during permission setup:
 neither may create or join a replacement call. These joins work for signed-in
 human sessions with `enable-programmatic-calls` off as well as on.
 
-Channel navigation carries `join_call=<callId>` for a selected call,
+Channel navigation uses `open_call_tab=<callId>` to show a selected call's
+waiting room without joining, and `open_call_tab=true` to return to its call tab.
+The waiting room retains that session across channel history restoration and
+failed joins, including on native. A failure stays with its selected session;
+opening another waiting room does not show the earlier failure. An already-joined
+return keeps the native live-surface behavior.
+A refused Join distinguishes another connecting or active call from an ended session.
+Explicit Join uses `join_call=<callId>` for a selected call,
 `join_call=true` to look up a live session without creating one, and
-`join_call=start` only for an explicit new-call action. Each intent is consumed
+`join_call=start` only for an explicit new-call action. Each join intent is consumed
 once. A retry retains the original call ID, including after a Start request
 allocated a session but media connection failed. If Start timed out before its
 response arrived, Retry waits for that request instead of sending another Start.
@@ -47,6 +55,9 @@ Native token skipping also requires the selected session to match the native cal
 The `call.join` trace records the intent, source, session ID, and outcome.
 Its `call.lookup` and `call.token` phases share the trace with the HTTP request;
 media connection also runs in that trace. No RTC tokens are recorded.
+The desktop Chat sidebar also lists active channel/DM and quick calls above
+its conversation sections; see [Chat's Live section](channels.md#live-calls-above-the-desktop-sections)
+for joining, dismissing rings, ordering, and touch behavior.
 Recordings, transcriptions
 and summaries appear here; empty state notes "Calls are available to agents."
 
@@ -59,12 +70,41 @@ in a second Calls view. Old copied `/app/call/<callId>` links redirect to the Ca
 detail without losing the transcript target. Existing `/app/drive/call/<callId>`
 links still work. A failed load shows Retry.
 
+The phone floating call pill returns to the media owner's call surface, even
+when its channel is already open. Browser calls select the live `Call` tab
+without joining again; native iOS and Android calls expand their native call
+drawer. The phone pill stays hidden on its own channel, where the composer
+banner offers `Return to call`. Away from that channel, its left action fills
+the pill's inner height with equal top and bottom insets.
+
+### Playback and audio settings
+
+Open **Audio settings** with the caret beside the microphone on desktop or
+phone. The phone opens the shared drawer with microphone selection, noise
+suppression, and Speaker selection only when `HTMLMediaElement.setSinkId` is
+available. iOS Safari/WebKit does not expose that output-routing API: use the
+device's system sound controls instead. Native channel calls use their own
+Speaker/output controls in the call drawer.
+
+For per-person playback volume, use the speaker button on a remote participant's
+tile. Desktop opens the existing vertical slider; supported phone browsers open
+a horizontal slider in a drawer. Moving it changes only local playback, never
+the participant's microphone. iOS Safari ignores media-element volume writes,
+and native calls own their audio, so neither shows this browser slider. Check
+0%, an intermediate value, and 100%, plus closing/reopening and leaving the call.
+
+Call join/leave chimes are separate: **Settings → Notifications → Sounds → Call
+sounds** remains available on phones and desktop. These cues are supported in
+browser calls, not native CallKit sessions, as described below.
+
 ### Join and leave sounds
 
 Browser calls play a clear two-note ascending chime when you or another
 participant joins, and a descending chime when someone deliberately leaves.
 Both last under half a second. Joining an occupied call plays only your own
 join chime. Reconnects and recovery rejoins stay silent.
+Cues arriving within 1.5 seconds share one sound, including rapid leave/rejoin
+cycles. Suppressed announcements are remembered, not queued for later playback.
 
 **Settings → Notifications → Sounds → Call sounds** is on by default, independent
 of the notification-sounds switch. Join and Leave preview buttons play the fixed
@@ -72,10 +112,17 @@ cues. The shared volume slider and quiet-hours schedule apply. Guest browser
 calls use the default settings because they have no signed-in device profile.
 
 Call cues follow the speaker selected in the call controls; notification sounds
-and settings previews still use the system-default output. Mouse, touch, Enter,
-and Space activation unlock audio, including when enabling sounds. A browser
-that cannot resume audio promptly drops the cue rather than replaying it on a
-later click.
+and settings previews still use the system-default output. Outside a call, or
+with no speaker selected, cues play without taking the device's audio session,
+so music or podcasts from other apps keep playing on iPhone. Mouse, touch, Enter,
+and Space activation unlock call audio only while a browser call is starting
+or running and Call sounds is on; the Join or Start tap itself unlocks it. When
+the call ends, audio suspends after the leave chime, and it also suspends while
+the page is hidden, resuming for the next cue or tap. The player lives in the
+call provider rather than around each call: the leave chime plays as the call
+state clears, and the player holds no audio context until a call unlocks it. A
+browser that cannot resume audio promptly drops the cue rather than replaying
+it on a later click.
 
 `Call/primitives/call-sounds.ts` exchanges explicit visit announcements over the
 room's reliable data channel; RTC roster changes never make sounds. Announcements
@@ -83,6 +130,21 @@ are best-effort: crashes, abrupt tab closure, legacy clients, and native CallKit
 sessions do not announce departures or joins. Native channel calls need a bridge
 extension before they can send or play these cues. Do not infer a leave from a
 missing participant, because recovery uses the same RTC removal events.
+
+Incoming channel-call ringing keeps its original 30-second deadline when duplicate
+start events arrive. Expiry, answer, decline, and end resolutions silence every
+tab and prevent delayed starts from restarting that ring, including answers on
+another device. Resolved calls also reject late system notifications, including
+notifications waiting for a caller name. Late starts cannot restore an ended call
+to the active-call cache; answered or declined calls can still remain active.
+Ring coordination owns the deadline and joined-state checks;
+the audio loop only repeats the phrase while that ownership remains active.
+`call.sound.play` traces record the cue kind and count; incoming rings also carry
+the opaque call ID, a scheduled outcome, and the audio-context state. Scheduling
+a ring does not prove audible playback, especially while the context is suspended.
+Remote participation playback nests `call.sound.play` and
+`audio.cue.play` under the presence receive span. The audio span distinguishes
+scheduled playback from audio that was not ready.
 
 To verify, join one browser call from two participants. Check each self join,
 the first participant hearing the second join, and both sides of a deliberate
@@ -199,13 +261,22 @@ contain only the call ID and tab kind, never transcript or message contents.
 
 ### Imported Granola meetings
 
-Adding Granola in **Settings → Agent connections** (Pipedream Connect, Granola
-Business or Enterprise API key) is the only setup; there are no sync controls.
+Adding Granola in **Settings → Integrations** (Granola Business or Enterprise
+API key) is the only setup; there are no sync controls. Sync needs a
+connection that provides Granola's API; one that does not (Macro Connect holds
+Granola as tools only) reads **Connected · Meetings don't sync**.
 Within about 30 seconds the backend registers a Granola webhook at the widest
 scope the key allows, and removing or disabling the connection stops sync. Notes
 whose first summary is generated, edited, or shared after that are imported as
 private calls about a minute after Granola finishes the summary, and appear in
-Soup lists without a refresh; history is not backfilled. Imported calls appear
+Soup lists without a refresh. For users the backend flag
+`enable-granola-backfill` opts in (off by default), earlier notes the key can
+see are imported too once the webhook is registered, newest first, 10 notes at
+a time, with up to 4,096 continuation pages per traversal. Deleted notes are
+skipped, and a note already imported by a webhook
+updates the same call rather than adding one. Connecting Granola again repeats
+that backfill without duplicating calls. A meeting without a transcript is
+dated by its calendar event, else by when its note was created. Imported calls appear
 in `All` and `Attended`, never in a channel's `Calls` tab, and open in the
 normal call detail with title, summary, attendees
 (shown as guests), and transcript but no recording. Rename and delete do not
@@ -252,11 +323,44 @@ rather than collapsing to a thin row. Channel and standalone
 calls navigate and leave through their existing session owner; standalone calls
 do not depend on the quick-call feed loading first.
 
-The desktop Chat sidebar has no separate Live section. Live calls are marked
-on their conversation rows with a waveform and elapsed time. Your current call
-uses the waveform as its channel icon and shows live participant avatars.
+The desktop Chat sidebar also marks live calls on their conversation rows
+with a waveform and elapsed time, in addition to its separate Live section.
+Your current call uses the waveform as its channel icon and shows live
+participant avatars.
 Ringing conversations keep their existing Answer and Decline actions; these
 use the real incoming-call signal rather than treating every active call as ringing.
+
+### Incoming call banners
+
+On desktop, a ringing channel or DM call also appears as a rounded card centered
+at the top of the window on every page of the app's split layout (not a meeting page, where
+Join could not open the channel), so it can be answered without opening Chat. It
+shows the caller's profile picture (initials when there is none, `?` when the
+caller is unknown) and name, one line saying where they are calling
+(`Calling you` for a DM, a group chat or a meeting invitation, `Calling you in
+#channel` for a channel), and `Decline` and `Join`. The 30-second countdown is a
+bar along the card's top edge. These run the same actions as the Chat sidebar
+row: `Join` opens the channel and joins that call ID, and `Decline` stops the
+ring on the user's other tabs and devices.
+
+Several ringing calls (channel calls and meeting invitations alike) stack like
+notifications: the newest in front, two older ones peeking out underneath, only
+the front card's buttons usable. Clicking the stack (or the `Show all N
+incoming calls` strip under it, which is the keyboard path) fans every call out
+below with its own buttons, under an `N incoming calls` label and `Show less`;
+the stack folds back by itself once the calls it was opened with are gone.
+A call in a conversation that is open on screen (a split, a popover or an
+inline preview such as Chat's; not a background desktop tab) is left out of the
+stack, since that conversation has its own call controls; it comes back as
+soon as the conversation is closed or navigated away from while it still rings.
+Cards sit below the macOS title bar, take no focus, and put the buttons below
+the caller in a narrow window. Phones and tablets (touch) don't show the stack:
+they answer channel calls from Chat and the native call screens, and meeting
+invitations keep their own card at the bottom left.
+Ring one locally with `window.macroDebugIncomingCall({ channelId, createdBy })`
+in a dev build (`macroClearDebugIncomingCalls()` clears them), and a meeting
+invitation with `window.macroDebugMeetingInvitation({ createdBy })`. A new call
+is announced to screen readers; an open stack taller than the screen scrolls.
 
 Only the current call's desktop Chat sidebar row, channel-header duration pill
 and app-rail item use live waveforms; all other call and phone surfaces use the
@@ -426,7 +530,10 @@ Channel-linked calls require sign-in. While authentication is loading or the
 viewer is signed out, setup must not request microphone or camera access; the
 guest name form is available only for standalone meetings.
 
-The call page shows a recording/transcription notice. It uses the normal call controls
+The call page shows a recording/transcription notice under Join and, when the
+call's owner asks, asks for consent after joining (see
+[Recording consent](#recording-consent)).
+It uses the normal call controls
 for audio, video, device selection, screen sharing, and effects. `Leave call` uses
 the destinations above after the server confirms whether the call ended.
 Check channel, scheduled, and instant calls with another participant remaining
@@ -699,6 +806,67 @@ and macOS shows its prompt; the user reopens Macro after allowing it. A refused
 or failed capture shows its reason under the call controls. Browsers
 and older desktop builds keep the browser's own picker. Verify on a Mac by
 sharing a display and a window, stopping, and cancelling the picker.
+
+### Call recording settings
+
+A call's owner decides whether it is recorded: the person who starts a channel
+call, or the organizer of a meeting (`calls.created_by` in both cases). When a
+call starts, it copies its owner's Settings › Calls choices onto its `calls`
+row, so changing them mid-call never affects a call in progress. With
+**Record calls** off, neither the recorder (egress) nor the transcription agent
+starts, so the call has no recording, transcript or AI summary; the call
+record carries `recordingEnabled: false` (kept when the call is archived), its
+page shows the title, people and chat, and its Transcript says the call wasn't
+recorded. `call.started` reports `recording_enabled: false`.
+
+Every join response (channel calls, meetings and guests) carries
+`recordingEnabled`, the call's own flag, and `consentRequired`: true only when
+the call is recorded, its owner turned on **Ask people to agree before they’re
+recorded**, and the person joining is not the owner (they set the policy, so
+they are never asked). Settings are read and saved through
+`GET`/`PUT /call/settings`; programs may not change them.
+
+Verify on a local stack with Doppler (real LiveKit): with recording off, a new
+call's `calls.egress_id` stays empty and no transcript arrives; with it on, the
+egress id is set. Join as a second person to see the consent notice.
+
+### Recording consent
+
+`CallContext` reads both flags from the join response before any media is set
+up (`Call/primitives/create-recording-consent.ts`). A **Recording** pill with a
+red dot stays at the top left of the call stage on every width whenever the
+call is recorded (`recordingEnabled`), and never on a call that isn't. With
+`consentRequired` off, media publishes as it always did and no notice shows.
+
+With `consentRequired` on, in browser call sessions (web, the desktop app,
+phone browsers, and meeting links for members and guests on every platform), a
+person joins with the microphone, camera and screen share off and sees **This
+call is recorded and transcribed** (a centered dialog; a bottom sheet on
+phones) with **Agree** and **Stay muted**. The notice opens with focus on
+itself, not on a button, so a stray Space picks neither. Agreeing publishes
+their own defaults: the microphone unless setup left it off, and the camera if
+setup turned it on. Stay muted, Escape, the backdrop or the sheet's close keep
+them listening; Leave is one step away (dismiss the notice first). Until they
+agree, turning on the microphone, camera or screen share (buttons, ⌘D, ⇧⌘E,
+permission recovery) shows the notice again and publishes nothing; holding
+Space opens it when the key is released. Agreeing then turns on the
+microphone or camera they tried (Stay muted forgets those attempts and the
+join defaults), and screen share waits for the next click. A browser full
+screen exits so the notice is visible. Consent lasts for that call in this app
+session: rejoining or recovering the same call publishes as before, another
+call that asks asks again, and a reload asks again. Stay muted also lasts for
+the call: a reconnect or restored visit keeps the person listening without
+reopening the notice, while a new join or turning something on asks again.
+`call_action` records `recording_consented` and `recording_declined`.
+
+Native CallKit/Telecom sessions (the iOS app, and Android 8+ apps with native
+calling) capture media natively and are not gated yet: they show the pill but
+not the notice. A call answered from the native call screen (VoIP push) joins
+with a token minted for the push, which never passes through the web join
+response, so it shows neither. Agents and programs joining through the SDK are
+unaffected. Check that nothing is published before consent with
+`chrome://webrtc-internals` or the participant list's microphone state on a
+second client.
 
 ### Programs in calls
 

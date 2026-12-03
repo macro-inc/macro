@@ -20,7 +20,10 @@ const ImportJobsTray = lazyNamed(
   'ImportJobsTray'
 );
 
-/** A column centered above the mobile dock, `lift` higher than its usual spot. */
+/**
+ * A column centered above the mobile dock, `lift` higher than its usual spot,
+ * within the horizontal safe area so it stays clear of system control columns.
+ */
 function MobileToastStack(props: {
   ref?: (element: HTMLDivElement) => void;
   class: string;
@@ -31,7 +34,7 @@ function MobileToastStack(props: {
     <div
       ref={props.ref}
       class={cn(
-        'fixed left-1/2 -translate-x-1/2 w-full max-w-lg px-(--mobile-chrome-gutter) pointer-events-none flex flex-col gap-5',
+        'fixed left-(--safe-left) right-(--safe-right) mx-auto max-w-lg px-(--mobile-chrome-gutter) pointer-events-none flex flex-col gap-5',
         props.class
       )}
       style={{
@@ -54,8 +57,10 @@ export function ToastRegion() {
       {/*
         Desktop stack, bottom-right. Persistent prompts get their own region
         capped at one visible card. Ordinary notices form an expandable three-card stack. Background imports, upload progress, then background work, sit nearest the corner.
+        Tablets get this stack too; it stays above their floating bottom
+        chrome (a thread's reply and navigation bar), as the phone stack does.
       */}
-      <div class="fixed bottom-5 right-5 m-0 w-[380px] max-w-[calc(100vw-32px)] list-none outline-none pointer-events-none z-toast-region flex flex-col items-stretch gap-4">
+      <div class="fixed bottom-5 touch:bottom-[max(1.25rem,calc(var(--mobile-content-inset-bottom,0px)+12px))] right-5 m-0 w-[380px] max-w-[calc(100vw-32px)] list-none outline-none pointer-events-none z-toast-region flex flex-col items-stretch gap-4">
         <Toast.Region
           class="macro-toast-region"
           regionId="reminder-region"

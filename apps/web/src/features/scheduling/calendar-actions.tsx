@@ -1,33 +1,32 @@
 import { ViewSidebar } from '@app/components/view-shell';
-import { ShowFeatureFlag } from '@app/lib/analytics/posthog';
+import { closeMenuWithoutCreatingEvent } from '@app/features/calendar/utils/open-event-outside-press';
+import { t } from '@app/lib/i18n';
 import { useNavigate } from '@app/lib/split-router';
 import { bookingLinksRoute } from '@app/routes/routes';
-import { toast } from '@core/component/Toast/Toast';
-import { enableCalendarScheduling } from '@core/constant/featureFlags';
 import { useUserId } from '@core/context/user';
-import { writeClipboardData } from '@core/util/dataTransfer';
+import { useAddInboxFlow } from '@core/email-link';
 import { fireAndForget } from '@core/util/fireAndForget';
-import { getWebOrigin } from '@core/util/webOrigin';
 import ArrowSquareOutIcon from '@icon/system/regular/arrow-square-out.svg';
 import CaretDownIcon from '@icon/system/regular/caret-down.svg';
 import LinkIcon from '@icon/system/regular/link.svg';
+import PlusIcon from '@icon/system/regular/plus.svg';
 import { Dropdown } from '@ui';
-import { For, Show, Suspense } from 'solid-js';
+import { createSignal, For, Match, Show, Suspense, Switch } from 'solid-js';
+import { copyBookingLink } from './booking-link';
 import type { EventType } from './core/types';
-import { useSchedulingProfileWithAutoSetupQuery } from './queries/source';
+import { usePersonalBookingProfile } from './queries/source';
 
-function Actions(props: { sidebar?: boolean; compact?: boolean }) {
+function Actions(props: {
+  sidebar?: boolean;
+  compact?: boolean;
+  iconOnly?: boolean;
+}) {
   const user = useUserId();
   const navigate = useNavigate();
-  const source = useSchedulingProfileWithAutoSetupQuery(
-    () => ({
-      id: user() ?? 'me',
-      name: 'Personal',
-      canEdit: true,
-      canManageBookings: true,
-    }),
-    () => user() ?? ''
-  );
+  const startAddInbox = useAddInboxFlow();
+  const personal = usePersonalBookingProfile(() => user() ?? '');
+  const source = personal.profile;
+  const [open, setOpen] = createSignal(false);
 
   const enabledLinks = () => {
     const profile = source.isSuccess ? source.data : undefined;
@@ -42,23 +41,26 @@ function Actions(props: { sidebar?: boolean; compact?: boolean }) {
       return;
     }
 
-    const slug = event?.slug;
-    const url = slug
-      ? `${getWebOrigin()}/app/book/${encodeURIComponent(profile.id)}/${encodeURIComponent(slug)}`
-      : `${getWebOrigin()}/app/book/${encodeURIComponent(profile.id)}`;
-
-    if (await writeClipboardData({ 'text/plain': url }))
-      toast.success('Booking link copied');
-    else toast.failure('Could not copy booking link');
+    await copyBookingLink(profile, event?.slug);
   };
 
   return (
-    <Dropdown placement={props.sidebar ? 'bottom-start' : 'bottom-end'}>
+    <Dropdown
+      open={open()}
+      onOpenChange={setOpen}
+      placement={props.sidebar ? 'bottom-start' : 'bottom-end'}
+    >
       <Dropdown.Trigger
-        aria-label="Booking links"
-        tooltip="Booking links"
+        aria-label={t('calendar.bookingLinks')}
+        tooltip={{ content: t('calendar.bookingLinks'), disabled: open() }}
         variant={props.compact ? 'secondary' : 'ghost'}
-        size={props.sidebar || props.compact ? 'md' : 'lg'}
+        size={
+          props.iconOnly
+            ? 'icon-md'
+            : props.sidebar || props.compact
+              ? 'md'
+              : 'lg'
+        }
         class={
           props.sidebar
             ? 'h-(--sidebar-row-height) w-full justify-start gap-(--sidebar-label-gap) rounded-lg px-(--sidebar-item-inset) text-left font-normal touch:h-11'
@@ -76,13 +78,24 @@ function Actions(props: { sidebar?: boolean; compact?: boolean }) {
           </ViewSidebar.Icon>
         </Show>
         <span
-          class={props.sidebar ? 'min-w-0 flex-1 truncate' : 'hidden lg:inline'}
+          class={
+            props.sidebar
+              ? 'min-w-0 flex-1 truncate'
+              : props.compact
+                ? props.iconOnly
+                  ? 'sr-only'
+                  : 'inline'
+                : 'hidden lg:inline'
+          }
         >
-          Booking links
+          {t('calendar.bookingLinks')}
         </span>
-        <CaretDownIcon class="size-4 shrink-0" />
+        <Show when={!props.iconOnly}>
+          <CaretDownIcon class="size-4 shrink-0" />
+        </Show>
       </Dropdown.Trigger>
       <Dropdown.Content
+        onPointerDownOutside={closeMenuWithoutCreatingEvent}
         class={
           props.sidebar
             ? 'w-[var(--kb-popper-anchor-width)] max-w-[calc(100vw-1rem)]'
@@ -90,33 +103,49 @@ function Actions(props: { sidebar?: boolean; compact?: boolean }) {
         }
       >
         <Dropdown.Group class="max-h-64 overflow-y-auto">
-          <Show
-            when={enabledLinks().length > 0}
+          <Switch
             fallback={
               <p class="px-2 py-1.5 text-ink-muted">
                 {source.isPending
-                  ? 'Loading booking links…'
-                  : 'No active booking links'}
+                  ? t('calendar.loadingBookingLinks')
+                  : t('calendar.noActiveBookingLinks')}
               </p>
             }
           >
-            <For each={enabledLinks()}>
-              {(event) => (
-                <Dropdown.Item
-                  onSelect={() => fireAndForget(copyLink(event), 'scheduling')}
-                >
-                  <span class="min-w-0 truncate">{event.title}</span>
-                </Dropdown.Item>
-              )}
-            </For>
-          </Show>
+            <Match when={personal.canTakeBookings() === false}>
+              <Dropdown.Item
+                onSelect={() =>
+                  fireAndForget(
+                    startAddInbox({ scopes: 'gmail_and_calendar' }),
+                    'scheduling'
+                  )
+                }
+              >
+                <PlusIcon class="size-4 shrink-0" />
+                {t('calendar.connectCalendar')}
+              </Dropdown.Item>
+            </Match>
+            <Match when={enabledLinks().length > 0}>
+              <For each={enabledLinks()}>
+                {(event) => (
+                  <Dropdown.Item
+                    onSelect={() =>
+                      fireAndForget(copyLink(event), 'scheduling')
+                    }
+                  >
+                    <span class="min-w-0 truncate">{event.title}</span>
+                  </Dropdown.Item>
+                )}
+              </For>
+            </Match>
+          </Switch>
         </Dropdown.Group>
         <Dropdown.Group>
           <Dropdown.Item
             onSelect={() => navigate({ route: bookingLinksRoute })}
           >
             <ArrowSquareOutIcon class="size-4 shrink-0" />
-            Manage booking links
+            {t('calendar.manageBookingLinks')}
           </Dropdown.Item>
         </Dropdown.Group>
       </Dropdown.Content>
@@ -126,12 +155,15 @@ function Actions(props: { sidebar?: boolean; compact?: boolean }) {
 export function CalendarSchedulingActions(props: {
   sidebar?: boolean;
   compact?: boolean;
+  iconOnly?: boolean;
 }) {
   return (
-    <ShowFeatureFlag flag={enableCalendarScheduling}>
-      <Suspense>
-        <Actions sidebar={props.sidebar} compact={props.compact} />
-      </Suspense>
-    </ShowFeatureFlag>
+    <Suspense>
+      <Actions
+        sidebar={props.sidebar}
+        compact={props.compact}
+        iconOnly={props.iconOnly}
+      />
+    </Suspense>
   );
 }

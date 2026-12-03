@@ -470,20 +470,98 @@ where
             }
         }
 
-        let channel_name = req.channel_name.clone();
-        self.repo
+        // The stored name after the patch: it keeps the old one unless renamed.
+        let channel_name = req.channel_name.clone().or_else(|| info.name.clone());
+        let auto_joined = self
+            .repo
             .patch_channel(channel_id, actor.as_ref().to_string(), team_id, req)
             .await
             .map_err(|e| ChannelMutationErr::Repo(e.into()))?;
-        if channel_name.is_some() {
-            self.events.dispatch(ChannelEvent::ChannelUpdated {
-                channel_id,
-                actor,
-                previous_name: info.name,
-                channel_name,
-            });
-        }
+        self.dispatch_members_auto_joined(
+            channel_id,
+            auto_joined
+                .into_iter()
+                .filter_map(|id| MacroUserIdStr::try_from(id).ok())
+                .collect(),
+        )
+        .await;
+        // Every patch is announced, not only renames, so members' cached copies
+        // follow a conversion or an auto-join change. An unchanged name tells
+        // consumers it was not a rename.
+        self.events.dispatch(ChannelEvent::ChannelUpdated {
+            channel_id,
+            actor,
+            previous_name: info.name,
+            channel_name,
+        });
         Ok(())
+    }
+
+    async fn can_admin_delete_channel(
+        &self,
+        actor: &MacroUserIdStr<'_>,
+        channel_id: Uuid,
+        participants: &[ChannelParticipant],
+    ) -> Result<bool, ChannelMutationErr> {
+        let info = self
+            .repo
+            .get_channel_info(channel_id)
+            .await
+            .map_err(|e| ChannelMutationErr::Repo(e.into()))?;
+
+        match info.channel_type {
+            ChannelType::DirectMessage => Ok(false),
+            ChannelType::Team => {
+                let Some(team_id) = info.team_id else {
+                    return Ok(false);
+                };
+                self.repo
+                    .user_is_team_admin(actor, team_id)
+                    .await
+                    .map_err(|e| ChannelMutationErr::Repo(e.into()))
+            }
+            ChannelType::Private | ChannelType::Public => {
+                let is_participant = participants
+                    .iter()
+                    .any(|participant| participant.user_id == actor.as_ref());
+                if !is_participant {
+                    return Ok(false);
+                }
+
+                let direct_agent = self
+                    .repo
+                    .is_direct_agent_conversation(channel_id)
+                    .await
+                    .map_err(|e| ChannelMutationErr::Repo(e.into()))?;
+                if direct_agent {
+                    return Ok(false);
+                }
+
+                let Some(owner_id) = participants
+                    .iter()
+                    .find(|participant| participant.role == ParticipantRole::Owner)
+                    .and_then(|participant| {
+                        MacroUserIdStr::try_from(participant.user_id.as_str()).ok()
+                    })
+                else {
+                    return Ok(false);
+                };
+
+                let Some(owner_team_id) = self
+                    .repo
+                    .get_user_team_id(&owner_id)
+                    .await
+                    .map_err(|e| ChannelMutationErr::Repo(e.into()))?
+                else {
+                    return Ok(false);
+                };
+
+                self.repo
+                    .user_is_team_admin(actor, owner_team_id)
+                    .await
+                    .map_err(|e| ChannelMutationErr::Repo(e.into()))
+            }
+        }
     }
 
     #[tracing::instrument(err, skip(self, actor))]
@@ -501,28 +579,18 @@ where
         let is_owner = participants.iter().any(|participant| {
             participant.user_id == actor.as_ref() && participant.role == ParticipantRole::Owner
         });
-        if !is_owner {
-            let info = self
-                .repo
-                .get_channel_info(channel_id)
-                .await
-                .map_err(|e| ChannelMutationErr::Repo(e.into()))?;
-            let is_team_admin =
-                if let (ChannelType::Team, Some(team_id)) = (info.channel_type, info.team_id) {
-                    self.repo
-                        .user_is_team_admin(&actor, team_id)
-                        .await
-                        .map_err(|e| ChannelMutationErr::Repo(e.into()))?
-                } else {
-                    false
-                };
-            if !is_team_admin {
-                return Err(ChannelMutationErr::Forbidden(
-                    "only the channel owner or an admin of the channel's team can delete it"
-                        .to_string(),
-                ));
-            }
+        if !is_owner
+            && !self
+                .can_admin_delete_channel(&actor, channel_id, &participants)
+                .await?
+        {
+            return Err(ChannelMutationErr::Forbidden(
+                "only the channel owner, an admin of its team, or a participating workspace admin of its owner's team can delete this channel"
+                    .to_string(),
+            ));
         }
+        // Read before the delete: the memberships go with the channel.
+        let participant_user_ids = participant_ids(&participants);
         self.repo
             .delete_channel(channel_id)
             .await
@@ -530,7 +598,7 @@ where
         self.events.dispatch(ChannelEvent::ChannelDeleted {
             channel_id,
             actor: Sender::new_from_user(actor),
-            participant_user_ids: participant_ids(&participants),
+            participant_user_ids,
         });
         Ok(())
     }
@@ -827,6 +895,37 @@ where
             channel_id: ensured.id.to_string(),
             action,
         })
+    }
+
+    /// Tell contacts that team auto-join added these members to a channel.
+    /// The memberships are already stored, so a failed participant read is
+    /// logged rather than failing the mutation; the contacts backfill repairs
+    /// the missed pairs.
+    async fn dispatch_members_auto_joined(
+        &self,
+        channel_id: Uuid,
+        added_user_ids: Vec<MacroUserIdStr<'static>>,
+    ) {
+        if added_user_ids.is_empty() {
+            return;
+        }
+        let participants = match self.repo.get_participants(channel_id).await {
+            Ok(participants) => participants,
+            Err(error) => {
+                let error: anyhow::Error = error.into();
+                tracing::error!(
+                    error=?error,
+                    %channel_id,
+                    "unable to read participants after team auto-join"
+                );
+                return;
+            }
+        };
+        self.events.dispatch(ChannelEvent::MembersAutoJoined {
+            channel_id,
+            added_user_ids,
+            active_participant_user_ids: participant_ids(&participants),
+        });
     }
 
     async fn create_channel_record<'a>(
@@ -1209,10 +1308,16 @@ where
         team_id: &Uuid,
         user_id: &MacroUserIdStr<'_>,
     ) -> Result<(), ChannelMutationErr> {
-        self.repo
+        let channel_ids = self
+            .repo
             .auto_join_by_team_id(team_id, user_id)
             .await
-            .map_err(|e| ChannelMutationErr::Repo(e.into()))
+            .map_err(|e| ChannelMutationErr::Repo(e.into()))?;
+        for channel_id in channel_ids {
+            self.dispatch_members_auto_joined(channel_id, vec![user_id.clone().into_owned()])
+                .await;
+        }
+        Ok(())
     }
 
     #[tracing::instrument(err, skip(self, user_id))]
@@ -1249,6 +1354,40 @@ where
         req: GetOrCreateDmRequest,
     ) -> Result<GetOrCreateChannelResponse, ChannelMutationErr> {
         ChannelServiceImpl::get_or_create_dm(self, actor, req).await
+    }
+
+    #[tracing::instrument(err, skip_all, fields(found = tracing::field::Empty))]
+    async fn find_direct_message(
+        &self,
+        user_id: MacroUserIdStr<'static>,
+        recipient_id: MacroUserIdStr<'static>,
+    ) -> Result<Option<Uuid>, ChannelMessagesErr> {
+        // There is no DM with yourself; get-or-create refuses to make one.
+        if user_id == recipient_id {
+            return Ok(None);
+        }
+        let channel_id = self
+            .repo
+            .maybe_get_dm(user_id, recipient_id)
+            .await
+            .map_err(anyhow::Error::from)?;
+        tracing::Span::current().record("found", channel_id.is_some());
+        Ok(channel_id)
+    }
+
+    #[tracing::instrument(err, skip_all, fields(channel_id = %channel_id, viewed = tracing::field::Empty))]
+    async fn channel_viewed_at(
+        &self,
+        user_id: MacroUserIdStr<'static>,
+        channel_id: Uuid,
+    ) -> Result<Option<chrono::DateTime<chrono::Utc>>, ChannelMessagesErr> {
+        let viewed_at = self
+            .repo
+            .get_viewed_at(user_id, channel_id)
+            .await
+            .map_err(anyhow::Error::from)?;
+        tracing::Span::current().record("viewed", viewed_at.is_some());
+        Ok(viewed_at)
     }
 
     async fn get_or_create_private(

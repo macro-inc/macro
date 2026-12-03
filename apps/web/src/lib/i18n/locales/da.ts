@@ -104,7 +104,6 @@ export default {
     close: 'Luk',
     delete: 'Slet',
     rename: 'Omdøb',
-    more: 'Mere',
     search: 'Søg',
     settings: 'Indstillinger',
   },
@@ -519,6 +518,10 @@ export default {
       other: '{{count}} elementer slettet',
     },
     toastDeleteFailed: 'Kunne ikke slette',
+    toastPropertySet: {
+      one: '{{property}} angivet',
+      other: '{{property}} angivet for {{count}} elementer',
+    },
     toastAddedToFavorites: 'Føjet til favoritter',
     toastAddedCountToFavorites: {
       one: '{{count}} element føjet til favoritter',
@@ -590,10 +593,6 @@ export default {
       other: '{{accepted}} af {{count}} elementer markeret som ikke færdige',
     },
     toastMarkNotDoneFailed: 'Kunne ikke markere som ikke færdig',
-    toastThreadStaysDone:
-      'Denne tråd har ingen modtagne beskeder, så den forbliver færdig',
-    toastThreadsStayDone:
-      'Disse tråde har ingen modtagne beskeder, så de forbliver færdige',
     toastCountNotRestored: {
       one: '{{count}} kunne ikke gendannes.',
       other: '{{count}} kunne ikke gendannes.',
@@ -691,10 +690,8 @@ export default {
     more: 'Mere',
     moreOptions: 'Flere muligheder',
     create: 'Opret',
-    getMobileApp: 'Hent mobilappen',
+    downloads: 'Downloads',
     signedInAs: 'Logget ind som {{name}}',
-    commandMenu: 'Kommandomenu',
-    searchEverything: 'Søg i alt',
     customizeSidebar: 'Tilpas sidepanelet',
     customizeSidebarDescription:
       'Vælg, hvilke apps der vises i sidepanelet, og træk for at ændre rækkefølgen. Hjem er altid først.',
@@ -709,10 +706,6 @@ export default {
     updateWebFailedLoadDescription:
       'En del af Macro kunne ikke indlæses, fordi der er kommet en ny version. Genindlæs siden for at bruge den.',
     updateReload: 'Genindlæs',
-    updateReadyTitle: 'Opdatering klar',
-    updateBundleDescription:
-      'En ny version af Macros skrivebordsapp er downloadet. Opdater for at begynde at bruge den.',
-    updateAction: 'Opdater',
     updateDesktopReadyTitle: 'Opdatering af skrivebordsappen er klar',
     updateNativeDescription:
       'Genstart Macro for at installere den, eller arbejd videre, så installeres den, når du lukker.',
@@ -757,8 +750,10 @@ export default {
     tabShortcuts: 'Tastaturgenveje',
     tabUsage: 'Forbrug',
     tabBilling: 'Fakturering',
+    tabDownloads: 'Downloads',
+    tabIosApp: 'iOS-app',
+    tabAndroidApp: 'Android-app',
     tabDesktopApp: 'Skrivebordsapp',
-    tabMobileApp: 'Mobilapp',
     tabTags: 'Tags',
     tabIntegrations: 'Integrationer',
     tabRuntimes: 'Maskiner',
@@ -779,7 +774,6 @@ export default {
       'Ingen indstillinger fundet. Prøv »signatur«, »tema« eller »kalender«.',
     backToSettings: 'Tilbage til indstillinger',
     closeSettings: 'Luk indstillinger',
-    goToTab: 'Gå til indstillingsfane {{number}}',
     editProfile: 'Rediger profil',
     logOut: 'Log ud',
     yourAccount: 'Din konto',

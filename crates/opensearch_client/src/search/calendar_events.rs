@@ -21,6 +21,45 @@ impl SearchQueryConfig for CalendarEventSearchConfig {
 /// Index field holding the title of every provider copy of the event.
 const SOURCE_NAMES_KEY: &str = "source_names";
 
+/// Index field holding the event's organizer, lowercased.
+const ORGANIZER_KEY: &str = "organizer_email";
+
+/// Index field holding who made the event, lowercased.
+const CREATOR_KEY: &str = "creator_email";
+
+/// Calendars whose events count as organized by the people who made them
+/// there. Google names a group calendar as the organizer of every event made
+/// on it, whoever made it, so on those events the creator names the person.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct OrganizerCalendars {
+    /// The calendars, as Google names them as an event's organizer.
+    pub calendars: Vec<String>,
+    /// The people whose events on `calendars` count, by address.
+    pub creators: Vec<String>,
+}
+
+impl OrganizerCalendars {
+    /// Whether no event can count: no calendar, or nobody who made one.
+    pub fn is_empty(&self) -> bool {
+        self.calendars.is_empty() || self.creators.is_empty()
+    }
+
+    /// The same calendars and creators, lowercased as they are indexed.
+    fn lowercased(self) -> Self {
+        Self {
+            calendars: lowercased(self.calendars),
+            creators: lowercased(self.creators),
+        }
+    }
+}
+
+fn lowercased(addresses: Vec<String>) -> Vec<String> {
+    addresses
+        .into_iter()
+        .map(|address| address.to_lowercase())
+        .collect()
+}
+
 /// Query builder for the flat calendar events index.
 ///
 /// One doc per **series master**: recurring instances are query projections
@@ -38,24 +77,35 @@ const SOURCE_NAMES_KEY: &str = "source_names";
 /// channels arrive as an explicit `ids_only` set instead.
 pub(crate) struct CalendarEventQueryBuilder {
     inner: SearchQueryBuilder<CalendarEventSearchConfig>,
+    /// No words to match: only the filters choose events.
+    no_terms: bool,
+    /// Whether a search of organizers alone, with no words, lists their
+    /// events instead of failing for want of a title to match.
+    lists_organizers_alone: bool,
     link_ids: Vec<String>,
     statuses: Vec<String>,
     organizer_emails: Vec<String>,
+    organizer_calendars: OrganizerCalendars,
+    excluded_organizer_emails: Vec<String>,
+    excluded_organizer_calendars: OrganizerCalendars,
     attendee_emails: Vec<String>,
-    tag_option_ids: Vec<String>,
-    match_all_tags: bool,
+    tag_groups: Vec<Vec<String>>,
 }
 
 impl CalendarEventQueryBuilder {
     pub fn new(terms: Vec<String>) -> Self {
         Self {
+            no_terms: terms.is_empty(),
+            lists_organizers_alone: false,
             inner: SearchQueryBuilder::new(terms),
             link_ids: Vec::new(),
             statuses: Vec::new(),
             organizer_emails: Vec::new(),
+            organizer_calendars: OrganizerCalendars::default(),
+            excluded_organizer_emails: Vec::new(),
+            excluded_organizer_calendars: OrganizerCalendars::default(),
             attendee_emails: Vec::new(),
-            tag_option_ids: Vec::new(),
-            match_all_tags: false,
+            tag_groups: Vec::new(),
         }
     }
 
@@ -72,8 +122,33 @@ impl CalendarEventQueryBuilder {
         self
     }
 
+    /// Narrows to these organizers, compared lowercased as they are indexed.
     pub fn organizer_emails(mut self, organizer_emails: Vec<String>) -> Self {
-        self.organizer_emails = organizer_emails;
+        self.organizer_emails = lowercased(organizer_emails);
+        self
+    }
+
+    /// Also counts as organized by those people the events they made on
+    /// these calendars, compared lowercased as they are indexed.
+    pub fn organizer_calendars(mut self, organizer_calendars: OrganizerCalendars) -> Self {
+        self.organizer_calendars = organizer_calendars.lowercased();
+        self
+    }
+
+    /// Leaves out the events these organizers organized, compared
+    /// lowercased as they are indexed.
+    pub fn excluded_organizer_emails(mut self, excluded_organizer_emails: Vec<String>) -> Self {
+        self.excluded_organizer_emails = lowercased(excluded_organizer_emails);
+        self
+    }
+
+    /// Also leaves out the events made on these calendars by one of their
+    /// creators, which count as organized by them.
+    pub fn excluded_organizer_calendars(
+        mut self,
+        excluded_organizer_calendars: OrganizerCalendars,
+    ) -> Self {
+        self.excluded_organizer_calendars = excluded_organizer_calendars.lowercased();
         self
     }
 
@@ -82,13 +157,16 @@ impl CalendarEventQueryBuilder {
         self
     }
 
-    pub fn tag_option_ids(mut self, tag_option_ids: Vec<String>) -> Self {
-        self.tag_option_ids = tag_option_ids;
+    /// Lists the organizers' events when there are no words, as `from:`
+    /// alone lists a sender's channel messages.
+    pub fn lists_organizers_alone(mut self) -> Self {
+        self.lists_organizers_alone = true;
         self
     }
 
-    pub fn match_all_tags(mut self, match_all_tags: bool) -> Self {
-        self.match_all_tags = match_all_tags;
+    /// Tag groups every hit must meet, each by any one of its option ids.
+    pub fn tag_groups(mut self, tag_groups: Vec<Vec<String>>) -> Self {
+        self.tag_groups = tag_groups;
         self
     }
 
@@ -101,6 +179,7 @@ impl CalendarEventQueryBuilder {
         fn collapse(collapse: bool) -> Self;
         fn ids(ids: Vec<String>) -> Self;
         fn ids_only(ids_only: bool) -> Self;
+        fn excluded_terms(excluded_terms: Vec<String>) -> Self;
     }
 
     pub fn build_bool_query<'a>(&'a self) -> Result<BoolQueryBuilder<'a>> {
@@ -150,11 +229,15 @@ impl CalendarEventQueryBuilder {
             bool_query.filter(QueryType::terms("status", self.statuses.clone()));
         }
 
-        if !self.organizer_emails.is_empty() {
-            bool_query.filter(QueryType::terms(
-                "organizer_email",
-                self.organizer_emails.clone(),
-            ));
+        if let Some(organizers) = organizer_query(&self.organizer_emails, &self.organizer_calendars)
+        {
+            bool_query.filter(organizers);
+        }
+        if let Some(organizers) = organizer_query(
+            &self.excluded_organizer_emails,
+            &self.excluded_organizer_calendars,
+        ) {
+            bool_query.must_not(organizers);
         }
 
         if !self.attendee_emails.is_empty() {
@@ -166,20 +249,62 @@ impl CalendarEventQueryBuilder {
 
         // Tag filter: nested clause(s) matching the option ids in
         // `properties.values`, with no definition_id constraint.
-        if let Some(nested) = build_tag_filter(&self.tag_option_ids, self.match_all_tags) {
+        if let Some(nested) = build_tag_filter(&self.tag_groups) {
             bool_query.filter(nested);
         }
 
         // Title match: every term must match the canonical title or one
         // copy's title.
-        let mut titles = BoolQueryBuilder::new();
-        titles.minimum_should_match(1);
-        titles.should(self.inner.build_title_term_query()?);
-        titles.should(self.inner.build_field_term_query(SOURCE_NAMES_KEY)?);
-        bool_query.must(titles.build().into());
+        let organizers_alone =
+            self.lists_organizers_alone && self.no_terms && self.names_organizers();
+        if !organizers_alone {
+            let mut titles = BoolQueryBuilder::new();
+            titles.minimum_should_match(1);
+            titles.should(self.inner.build_title_term_query()?);
+            titles.should(self.inner.build_field_term_query(SOURCE_NAMES_KEY)?);
+            bool_query.must(titles.build().into());
+        }
+
+        // A term a minus left out drops every event whose title or a copy's
+        // title it would match.
+        let excluded = [
+            self.inner
+                .excluded_field_queries(CalendarEventSearchConfig::TITLE_KEY)?,
+            self.inner.excluded_field_queries(SOURCE_NAMES_KEY)?,
+        ];
+        for query in excluded.into_iter().flatten() {
+            bool_query.must_not(query);
+        }
 
         Ok(bool_query)
     }
+
+    /// Whether the search names any organizer, to require or to leave out.
+    fn names_organizers(&self) -> bool {
+        !self.organizer_emails.is_empty()
+            || !self.organizer_calendars.is_empty()
+            || !self.excluded_organizer_emails.is_empty()
+            || !self.excluded_organizer_calendars.is_empty()
+    }
+}
+
+/// The events organized from one of `emails`, or made on one of `calendars`
+/// by one of its creators.
+fn organizer_query<'a>(emails: &[String], calendars: &OrganizerCalendars) -> Option<QueryType<'a>> {
+    let by_address = (!emails.is_empty()).then(|| QueryType::terms(ORGANIZER_KEY, emails.to_vec()));
+    if calendars.is_empty() {
+        return by_address;
+    }
+    let mut made_on = BoolQueryBuilder::new();
+    made_on.filter(QueryType::terms(ORGANIZER_KEY, calendars.calendars.clone()));
+    made_on.filter(QueryType::terms(CREATOR_KEY, calendars.creators.clone()));
+    let mut either = BoolQueryBuilder::new();
+    either.minimum_should_match(1);
+    if let Some(by_address) = by_address {
+        either.should(by_address);
+    }
+    either.should(made_on.build().into());
+    Some(either.build().into())
 }
 
 /// The `_source` fields of a calendar event doc as returned by search.
@@ -222,14 +347,19 @@ pub struct CalendarEventSearchArgs {
     pub link_ids: Vec<String>,
     pub statuses: Vec<String>,
     pub organizer_emails: Vec<String>,
+    pub organizer_calendars: OrganizerCalendars,
+    /// Organizers whose events are left out.
+    pub excluded_organizer_emails: Vec<String>,
+    /// Calendars whose events made there by one of their creators are left
+    /// out too.
+    pub excluded_organizer_calendars: OrganizerCalendars,
     pub attendee_emails: Vec<String>,
     pub page: u32,
     pub page_size: u32,
     pub match_type: String,
     pub collapse: bool,
     pub ids_only: bool,
-    pub tag_option_ids: Vec<String>,
-    pub match_all_tags: bool,
+    pub tag_groups: Vec<Vec<String>>,
 }
 
 impl From<CalendarEventSearchArgs> for CalendarEventQueryBuilder {
@@ -243,11 +373,13 @@ impl From<CalendarEventSearchArgs> for CalendarEventQueryBuilder {
             .link_ids(args.link_ids)
             .statuses(args.statuses)
             .organizer_emails(args.organizer_emails)
+            .organizer_calendars(args.organizer_calendars)
+            .excluded_organizer_emails(args.excluded_organizer_emails)
+            .excluded_organizer_calendars(args.excluded_organizer_calendars)
             .attendee_emails(args.attendee_emails)
             .collapse(args.collapse)
             .ids_only(args.ids_only)
-            .tag_option_ids(args.tag_option_ids)
-            .match_all_tags(args.match_all_tags)
+            .tag_groups(args.tag_groups)
     }
 }
 

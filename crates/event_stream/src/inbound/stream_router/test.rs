@@ -47,6 +47,7 @@ fn events_and_control_events_encode() {
         sse_event(StreamItem::Event {
             id: "1-0".to_owned(),
             event: Arc::new(event),
+            traceparent: None,
         })
         .is_some()
     );
@@ -225,6 +226,7 @@ mod principals {
             Ok(Box::pin(futures::stream::iter([StreamItem::Event {
                 id: event.event_id.clone(),
                 event: Arc::new(event),
+                traceparent: None,
             }])))
         }
 

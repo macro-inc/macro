@@ -30,7 +30,8 @@ use sqlx::{Executor, PgConnection, Postgres, QueryBuilder, Transaction};
 ///
 /// A scope that may not share writes only a user's or bot's owner grant
 /// (see [`scoped_grants`]).
-#[tracing::instrument(skip(transaction), err)]
+/// The source id is never recorded: a user source's id is an email.
+#[tracing::instrument(skip(transaction, source_id), err)]
 pub async fn insert_entity_access_row(
     transaction: &mut Transaction<'_, Postgres>,
     entity_id: &macro_uuid::Uuid,
@@ -87,7 +88,8 @@ impl OwnerGrantSource {
 /// Does not authorize and does not commit.
 ///
 /// A no-op still holds the conflicting row lock until the caller commits.
-#[tracing::instrument(skip(transaction), err)]
+/// The owner is never recorded: a user owner's id is an email.
+#[tracing::instrument(skip(transaction, owner), err)]
 pub async fn upsert_owner_grant(
     transaction: &mut Transaction<'_, Postgres>,
     entity_id: &macro_uuid::Uuid,
@@ -323,7 +325,8 @@ pub async fn ensure_call_participant_comment_access(
 /// An owner row is never rewritten: the guard sits on the `DO UPDATE`, where
 /// it filters the conflicting row, not on the conflict target, where it would
 /// only steer index inference.
-#[tracing::instrument(skip(connection), err)]
+/// User ids are emails: only their count is recorded.
+#[tracing::instrument(skip(connection, user_ids), fields(user_count = user_ids.len()), err)]
 pub async fn upsert_user_entity_access_bulk(
     connection: &mut PgConnection,
     user_ids: &[MacroUserIdStr<'_>],

@@ -1,7 +1,6 @@
 import type { ComposeTaskSuccess } from '@app/features/task-composer/core/types';
 import { globalSplitManager } from '@app/signal/splitLayout';
 import { toast } from '@core/component/Toast/Toast';
-import { enableDatabases, isFeatureEnabled } from '@core/constant/featureFlags';
 import { trackMention } from '@core/signal/mention';
 import CheckSquare from '@icon/system/regular/check-square.svg';
 import CodeBlock from '@icon/system/regular/code-block.svg';
@@ -17,6 +16,7 @@ import ListChecks from '@icon/system/regular/list-checks.svg';
 import ListNumbers from '@icon/system/regular/list-numbers.svg';
 import Minus from '@icon/system/regular/minus.svg';
 import Quote from '@icon/system/regular/quotes.svg';
+import TerminalIcon from '@icon/system/regular/terminal.svg';
 import TextH1 from '@icon/system/regular/text-h-one.svg';
 import TextH3 from '@icon/system/regular/text-h-three.svg';
 import TextH2 from '@icon/system/regular/text-h-two.svg';
@@ -45,11 +45,13 @@ import GifIcon from '@phosphor/gif.svg';
 import type { LexicalEditor, NodeKey } from 'lexical';
 import { $getNodeByKey, $insertNodes } from 'lexical';
 import { nanoid } from 'nanoid';
+import { openDraftQuestionOnMount } from '../../component/decorator/draft-question-open';
 import { INSERT_HORIZONTAL_RULE_COMMAND } from '..';
 import {
   INSERT_AWAIT_NODE_COMMAND,
   REPLACE_AWAIT_NODE_COMMAND,
 } from '../await';
+import { $setSelectionToPromptBlock } from '../code/prompt-blocks';
 import { TRY_INSERT_GIF_COMMAND } from '../gif';
 import { TRY_INSERT_EQUATION_COMMAND } from '../katex';
 import { TRY_INSERT_LINK_COMMAND } from '../links';
@@ -201,6 +203,17 @@ export const ACTIONS: Action[] = [
     shortcut: '```',
     action: (editor: LexicalEditor) => {
       editor.dispatchCommand(NODE_TRANSFORM, 'code');
+    },
+    dependencies: [CustomCodeNode],
+  },
+  {
+    id: 'prompt',
+    name: 'Prompt',
+    keywords: ['prompt', 'ai', 'agent', 'run', 'executable'],
+    category: ActionCategory.ELEMENT,
+    icon: TerminalIcon,
+    action: (editor: LexicalEditor) => {
+      editor.update($setSelectionToPromptBlock);
     },
     dependencies: [CustomCodeNode],
   },
@@ -367,16 +380,15 @@ export const ACTIONS: Action[] = [
     icon: LightningIcon,
     dependencies: [DatabaseQueryNode],
     action: (editor) => {
-      if (!isFeatureEnabled(enableDatabases)) return;
       queueMicrotask(() =>
         editor.update(() => {
-          $insertNodes([
-            $createDatabaseQueryNode({
-              queryId: '',
-              prompt: '',
-              displayMode: 'scalar',
-            }),
-          ]);
+          const question = $createDatabaseQueryNode({
+            queryId: '',
+            prompt: '',
+            displayMode: 'scalar',
+          });
+          $insertNodes([question]);
+          openDraftQuestionOnMount(editor, question.getKey());
         })
       );
     },
@@ -389,7 +401,6 @@ export const ACTIONS: Action[] = [
     icon: TableIcon,
     dependencies: [AwaitNode, DocumentMentionNode, DocumentCardNode],
     action: (editor, context) => {
-      if (!isFeatureEnabled(enableDatabases)) return;
       queueMicrotask(async () => {
         let placeholderKey: NodeKey | undefined;
         try {

@@ -22,6 +22,7 @@ import {
   eventEmailRecipients,
   guestEmails,
 } from '@app/features/calendar/utils/guest-emails';
+import { closeMenuWithoutCreatingEvent } from '@app/features/calendar/utils/open-event-outside-press';
 import { useOpenEventEmail } from '@app/features/calendar-view/components/use-open-event-email';
 import { copyGuestEmails } from '@app/features/calendar-view/copy-guest-emails';
 import { isMobile } from '@core/mobile/isMobile';
@@ -241,6 +242,8 @@ function GuestEditorAction(props: {
   icon: JSX.Element;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  showLabel?: boolean;
+  disabled?: boolean;
   children: JSX.Element;
 }) {
   return (
@@ -266,14 +269,19 @@ function GuestEditorAction(props: {
             tooltip={props.label}
             as={Button}
             variant="ghost"
-            size="icon-sm"
+            size={props.showLabel ? 'sm' : 'icon-sm'}
+            disabled={props.disabled}
             class="text-ink-muted"
           >
             {props.icon}
+            <Show when={props.showLabel}>{props.label}</Show>
           </Popover.Trigger>
           <EventComposerPopoverPortal>
             <Layer depth={3}>
-              <Popover.Content class="menu-surface z-action-menu flex max-h-[min(30rem,var(--kb-popper-content-available-height,30rem))] w-80 max-w-[calc(100vw-1rem)] flex-col overflow-hidden text-sm menu-open-animation">
+              <Popover.Content
+                class="menu-surface z-action-menu flex max-h-[min(30rem,var(--kb-popper-content-available-height,30rem))] w-80 max-w-[calc(100vw-1rem)] flex-col overflow-hidden text-sm menu-open-animation"
+                onPointerDownOutside={closeMenuWithoutCreatingEvent}
+              >
                 <Popover.Title class="sr-only">{props.label}</Popover.Title>
                 {props.children}
               </Popover.Content>
@@ -286,11 +294,13 @@ function GuestEditorAction(props: {
         aria-label={props.label}
         tooltip={props.label}
         variant="ghost"
-        size="icon-sm"
+        size={props.showLabel ? 'sm' : 'icon-sm'}
+        disabled={props.disabled}
         class="text-ink-muted"
         onClick={() => props.onOpenChange(true)}
       >
         {props.icon}
+        <Show when={props.showLabel}>{props.label}</Show>
       </Button>
       <Dialog open={props.open} onOpenChange={props.onOpenChange}>
         <Dialog.Title class="px-4 pb-2 text-base font-semibold text-ink">
@@ -330,6 +340,8 @@ function EventInviteGuestsAction(props: {
 export function EventForwardInvitationAction(props: {
   event: CalendarEvent;
   invites: GuestInviteController;
+  showLabel?: boolean;
+  disabled?: boolean;
 }) {
   return (
     <GuestEditorAction
@@ -337,6 +349,8 @@ export function EventForwardInvitationAction(props: {
       icon={<PaperPlaneTiltIcon class="size-4 shrink-0" />}
       open={props.invites.forwardEditorOpen()}
       onOpenChange={props.invites.setForwardEditorOpen}
+      showLabel={props.showLabel}
+      disabled={props.disabled}
     >
       <ForwardInvitationForm
         event={props.event}

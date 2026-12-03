@@ -97,6 +97,22 @@ async fn the_control_api_seeds_delivers_injects_and_reports() {
     assert_eq!(statuses, vec![200, 503]);
     assert_eq!(requests[0].mailbox.as_deref(), Some(ADA));
 
+    let held = http
+        .post(format!("{control}/faults"))
+        .json(&serde_json::json!({ "route": "messages.get", "held": true, "times": 1 }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(held.status().as_u16(), 200);
+    let released = http
+        .post(format!("{control}/faults/release"))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(released.status().as_u16(), 204);
+    assert!(client.get_message(ada, &receipts[0]).await.is_ok());
+    assert!(emulator.faults().is_empty());
+
     let unknown = http
         .post(format!("{control}/mailboxes/nobody@example.com/messages"))
         .json(&serde_json::json!({ "subject": "x" }))
@@ -308,4 +324,69 @@ mailboxes:
         .await
         .unwrap();
     assert_eq!(expired.status().as_u16(), 200);
+}
+
+#[tokio::test]
+async fn the_control_api_sets_a_mailbox_signature() {
+    let emulator = GmailEmulator::start(Seed::default()).await.unwrap();
+    let http = reqwest::Client::new();
+    let control = format!("{}/_emulator", emulator.base_url());
+    let seeded = http
+        .post(format!("{control}/seed"))
+        .body(SEED)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(seeded.status().as_u16(), 200);
+
+    let set = http
+        .put(format!("{control}/mailboxes/ada@example.com/signature"))
+        .json(&serde_json::json!({ "signature": "<div>Ada</div>" }))
+        .send()
+        .await
+        .unwrap();
+    assert!(set.status().is_success(), "{}", set.status());
+
+    let token: serde_json::Value = http
+        .post(format!("{control}/mailboxes/ada@example.com/access-tokens"))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let ada = token["access_token"].as_str().unwrap();
+    let aliases = client(&emulator)
+        .list_send_as(ada)
+        .await
+        .unwrap()
+        .send_as
+        .unwrap();
+    assert_eq!(aliases[0].is_primary, Some(true));
+    assert_eq!(aliases[0].signature.as_deref(), Some("<div>Ada</div>"));
+
+    // The other mailbox keeps its own, and an unknown mailbox is refused.
+    let token: serde_json::Value = http
+        .post(format!("{control}/mailboxes/bob@example.com/access-tokens"))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let bob = token["access_token"].as_str().unwrap();
+    let untouched = client(&emulator)
+        .list_send_as(bob)
+        .await
+        .unwrap()
+        .send_as
+        .unwrap();
+    assert_eq!(untouched[0].signature.as_deref(), Some(""));
+    let unknown = http
+        .put(format!("{control}/mailboxes/nobody@example.com/signature"))
+        .json(&serde_json::json!({ "signature": "<div>Nobody</div>" }))
+        .send()
+        .await
+        .unwrap();
+    assert!(unknown.status().is_client_error(), "{}", unknown.status());
 }

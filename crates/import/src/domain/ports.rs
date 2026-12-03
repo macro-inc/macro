@@ -1,10 +1,11 @@
 //! Ports (traits) the import domain depends on.
 
 use super::models::{
-    AdoptedRun, ImportEntity, ImportKind, ImportRun, ImportSource, ImportSourceBinding,
-    ImportStatus, ImportTargetKey, ImportTargetKind, ImportTargetReservation, Initiator, NotionJob,
-    ReviewedRun, RunStatus, ScanCounts, SlackConversationId, SlackConversationPage,
-    SlackMemberPage, SlackUserPage, SlackWorkspaceId, TeamClaim, WrittenObject,
+    AdoptedRun, CancelledRun, ImportEntity, ImportKind, ImportRun, ImportSource,
+    ImportSourceBinding, ImportStatus, ImportTargetKey, ImportTargetKind, ImportTargetReservation,
+    Initiator, NotionJob, ReviewedRun, RunErrorKind, RunStatus, ScanCounts, SlackConversationId,
+    SlackConversationPage, SlackMemberPage, SlackUserPage, SlackWorkspaceId, TeamClaim,
+    WrittenObject,
 };
 use agent_session::domain::model::AgentSessionId;
 use agent_session::domain::notifications::PendingNotification;
@@ -15,12 +16,79 @@ use std::time::Duration;
 use thiserror::Error;
 use uuid::Uuid;
 
+/// Host database failures classified without exposing provider details.
+#[derive(Debug, Clone, Copy, Error)]
+pub enum DatabaseWriteFailure {
+    /// A source-specific validation failure.
+    #[error("the source schema was rejected")]
+    InvalidSchema,
+    /// A source destination no longer exists.
+    #[error("the source database destination was not found")]
+    NotFound,
+    /// The owner cannot access this source destination.
+    #[error("the source database destination is not permitted")]
+    PermissionDenied,
+    /// The original starter table was removed from a reserved database.
+    #[error("the reserved database starter table is missing")]
+    MissingStarterTable,
+    /// The original title column was removed from a reserved database.
+    #[error("the reserved database title column is missing")]
+    MissingTitleColumn,
+    /// Filing folder access must be checked again on the next run.
+    #[error("the import folder is inaccessible; retry the import")]
+    FolderUnavailable,
+    /// A source version changed during its reservation.
+    #[error("the source database changed during reservation")]
+    Conflict,
+    /// Service authentication failed for the entire request.
+    #[error("database service authentication is unavailable; retry the import")]
+    Authentication,
+    /// Storage or the database service is unavailable for the run.
+    #[error("the database service is unavailable; retry the import")]
+    Unavailable,
+}
+
+impl DatabaseWriteFailure {
+    /// Untyped Macro service errors are run-wide; explicit destination errors retain scope.
+    pub fn from_backend(error: anyhow::Error) -> Self {
+        error.downcast::<Self>().unwrap_or(Self::Unavailable)
+    }
+}
+
 /// Errors surfaced by the import service and repository.
 #[derive(Debug, Error)]
 pub enum ImportError {
     /// Connected issue tracker read failed.
     #[error(transparent)]
     Tracker(#[from] import_tracker::domain::model::TrackerError),
+    /// The connected HubSpot portal could not be read.
+    #[error(transparent)]
+    Hubspot(#[from] import_hubspot::domain::HubspotError),
+    /// The source's import is still being rolled out and is not turned on
+    /// for this user (see [`ImportRollout`]).
+    #[error("the {} import is not turned on for this account yet", .0.label())]
+    NotRolledOut(crate::domain::models::ImportSource),
+    /// The connected Attio workspace could not be read.
+    #[error(transparent)]
+    Attio(#[from] import_attio::domain::AttioError),
+    /// A CRM import needs a team whose CRM the user may use.
+    #[error("importing into the CRM needs a team with CRM access")]
+    CrmAccessRequired,
+    /// The user's team is no longer the one the reviewed plan was staged for
+    /// (the team every request, lookup and resolve of the write names).
+    #[error("your team changed since this import was planned; plan it again")]
+    CrmTeamChanged,
+    /// The CRM record an earlier write of this object made was deleted in
+    /// Macro since, or the user can no longer see it; it is not made again.
+    #[error(
+        "an earlier import made this record, and it was deleted in Macro since or you can no longer see it, so it is not made again"
+    )]
+    CrmRecordUnavailable,
+    /// A fenced ledger write could not take its rows within its lock or
+    /// statement bound, or lost a deadlock: nothing was written, and the
+    /// object can be retried.
+    #[error("the import was busy with this object; plan again to retry it")]
+    LedgerBusy,
     /// AI work was refused or usage validation is temporarily unavailable.
     #[error(transparent)]
     Admission(#[from] ai_billing::AiAdmissionError),
@@ -67,9 +135,93 @@ pub enum ImportError {
     /// The entity-access check itself failed, so access is unknown.
     #[error("could not check access to the entity")]
     AccessCheck(#[source] anyhow::Error),
+    /// A review was presented for a plan that cannot be approved: the run
+    /// failed, finished, or never started.
+    #[error(transparent)]
+    RunNotReviewable(#[from] UnreviewableRun),
+    /// An approved write failed before anything about the plan changed (or
+    /// after it was put back as it was), so approving again is safe.
+    #[error("the import did not start: {0}")]
+    NotStarted(Box<ImportError>),
     /// Anything else.
     #[error(transparent)]
     Other(#[from] anyhow::Error),
+}
+
+/// Why a workspace import run cannot take a review. Only a run that is
+/// planning or has a ready plan can.
+#[derive(Debug, Clone, PartialEq, Eq, Error)]
+pub enum UnreviewableRun {
+    /// No plan was ever started for this source.
+    #[error("there is no import plan to review; plan the import first")]
+    Missing,
+    /// Planning failed; `error_kind` says why (e.g. the grant lost access).
+    /// Never carries the raw error, which can hold provider detail.
+    #[error("the import plan failed; nothing can be reviewed until it is planned again")]
+    Failed {
+        /// Why the run failed, when it was recorded.
+        error_kind: Option<RunErrorKind>,
+    },
+    /// The plan is already being written.
+    #[error("this import is already being written; there is no plan left to review")]
+    Importing,
+    /// The plan was written; plan again to import more.
+    #[error("this import already finished; plan it again to review a new plan")]
+    Completed,
+    /// The import was cancelled; plan again to review a new plan.
+    #[error("this import was cancelled; plan it again to review a new plan")]
+    Dismissed,
+    /// The plan is still being made, so it cannot be written yet.
+    #[error("this import plan is still being made; it can be approved once it is ready")]
+    StillPlanning,
+    /// Another review presents this plan; only that review can approve it.
+    #[error("another review presents this import plan; approve that one instead")]
+    PresentedElsewhere,
+    /// The review's plan has no rows left to write.
+    #[error("this import plan has nothing left to import")]
+    NothingLeft,
+}
+
+impl UnreviewableRun {
+    /// The refusal in a sentence for the agent: a failed plan says why from
+    /// its kind, for `source`.
+    pub fn describe(&self, source: ImportSource) -> String {
+        match self {
+            Self::Failed { error_kind } => format!(
+                "the import plan failed ({}); nothing can be reviewed until it is planned again",
+                super::models::explain_failure(*error_kind, source)
+            ),
+            Self::Missing
+            | Self::Importing
+            | Self::Completed
+            | Self::Dismissed
+            | Self::StillPlanning
+            | Self::PresentedElsewhere
+            | Self::NothingLeft => self.to_string(),
+        }
+    }
+
+    /// Why a run in `status` cannot take a review, or `None` when it can.
+    pub fn of(status: RunStatus, error_kind: Option<RunErrorKind>) -> Option<Self> {
+        match status {
+            RunStatus::Running | RunStatus::Ready => None,
+            RunStatus::Failed => Some(Self::Failed { error_kind }),
+            RunStatus::Importing => Some(Self::Importing),
+            RunStatus::Completed => Some(Self::Completed),
+            RunStatus::Dismissed => Some(Self::Dismissed),
+        }
+    }
+}
+
+impl ImportError {
+    /// The same error, marked as one that left the plan as it was. A
+    /// refusal already says that.
+    pub fn not_started(self) -> Self {
+        match self {
+            refusal @ (Self::RunNotReviewable(_) | Self::NotStarted(_)) => refusal,
+            error => Self::NotStarted(Box::new(error)),
+        }
+    }
 }
 
 /// Result alias for import operations.
@@ -484,10 +636,95 @@ pub enum ImportedDocumentPropertyValue {
 /// with live mentions instead of links back to Notion.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct NotionLinks {
+    /// Page-local database placements, counted per container.
+    pub databases: Vec<NotionDatabaseOccurrence>,
     /// Notion page → the Macro document it becomes.
     pub pages: HashMap<NotionId, NotionPageLink>,
     /// Notion person → the Macro user they are.
     pub users: HashMap<NotionId, NotionUserLink>,
+}
+
+/// A reference parsed from an imported body.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct NotionLinkReference {
+    /// Exact Notion page or database container.
+    pub id: NotionId,
+    /// The selected view, when one was specified.
+    pub view_id: Option<NotionId>,
+}
+
+/// A currently available, confirmed import destination.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum NotionLinkDestination {
+    /// Imported page identity.
+    Page(Uuid),
+    /// Imported database, starter table and optional saved view.
+    Database {
+        /// Database identity.
+        database: Uuid,
+        /// Recorded table identity.
+        table: models_databases::TableId,
+        /// Selected existing view.
+        view: Option<models_databases::views::ViewId>,
+    },
+}
+
+/// A Notion body read at its import-produced revision.
+pub struct ImportedLinkBody {
+    /// The collaborative state used to prepare a delta.
+    pub snapshot: Vec<u8>,
+    /// The expected version vector for compare-and-set.
+    pub revision: Vec<u8>,
+    /// Exact references represented by owned hyperlink nodes.
+    pub references: Vec<NotionLinkReference>,
+}
+
+/// Output of a workspace body write, including an optional deferred-link receipt.
+pub struct CreatedImportDocument {
+    /// Destination document identifier.
+    pub id: String,
+    /// Fingerprint of the initial body revision, minted only on creation.
+    pub link_revision: Option<Uuid>,
+}
+
+/// A resolved or unavailable database placement in one body.
+#[derive(Debug, Clone, PartialEq)]
+pub struct NotionDatabaseOccurrence {
+    /// Container id from the URL pathname.
+    pub container_id: NotionId,
+    /// Zero-based ordinal for that container in this body.
+    pub ordinal: usize,
+    /// The destination or explicit fallback.
+    pub target: NotionDatabaseTarget,
+}
+
+/// Database cards require an existing destination and a translated selected view.
+#[derive(Debug, Clone, PartialEq)]
+pub enum NotionDatabaseTarget {
+    /// An editable database card.
+    Resolved {
+        /// Destination database.
+        database_id: Uuid,
+        /// Destination table.
+        table_id: models_databases::TableId,
+        /// Translated saved view, when available.
+        view_id: Option<models_databases::views::ViewId>,
+    },
+    /// A named source link with a typed reason.
+    Fallback(NotionDatabaseFallback),
+}
+
+/// Why a placement cannot become a card.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NotionDatabaseFallback {
+    /// Connection lacks permission.
+    NoAccess,
+    /// Source or container does not exist.
+    NotFound,
+    /// Review excluded the source or selected another representation.
+    NotImported,
+    /// Identity or selected view cannot be resolved.
+    Unresolved,
 }
 
 /// The Macro document a Notion page becomes.
@@ -572,6 +809,28 @@ pub struct NewDatabase {
     pub title_column: models_databases::ColumnId,
 }
 
+/// The source holder's durable table identity and fidelity report.
+#[derive(Debug, Clone)]
+pub struct RecordedDatabaseMapping {
+    /// The exact imported table, regardless of its current UI tab position.
+    pub table: models_databases::TableId,
+    /// Exact saved view receipt, if a Notion view was requested.
+    pub view: Option<models_databases::views::ViewId>,
+    /// Losses from the copy being reused.
+    pub warnings: Vec<crate::domain::models::FidelityWarning>,
+}
+
+/// An accessible destination, including the saved views that actually exist.
+#[derive(Debug, Clone)]
+pub struct ImportedDatabase {
+    /// Starter table identity.
+    pub database_id: Uuid,
+    /// The exact table recorded by the source's holder.
+    pub table: models_databases::TableId,
+    /// Existing views of that table.
+    pub views: Vec<models_databases::views::ViewId>,
+}
+
 /// Something a workspace import shares with the user's team.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SharedEntity {
@@ -592,13 +851,158 @@ pub struct TeamMember {
     pub email: String,
 }
 
-/// Creates the Macro side of a workspace import: folders mirroring the
-/// source's tree, documents and tasks inside them, and databases.
-///
-/// Every entity is created as `user`, through the same services the app
-/// uses, so permissions, search and sync behave as for anything the user
-/// made by hand.
-pub trait WorkspaceWriter: Send + Sync + 'static {
+/// Approved visibility of an entity written by a reviewed workspace import.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ImportVisibility {
+    /// Disable link sharing and omit explicit team grants.
+    Personal,
+    /// Retain entity/team link defaults and allow explicit team sharing.
+    Shared,
+}
+
+impl ImportVisibility {
+    /// Convert the reviewed sharing decision into the writer's visibility contract.
+    pub fn from_shared(shared: bool) -> Self {
+        match shared {
+            true => Self::Shared,
+            false => Self::Personal,
+        }
+    }
+}
+
+pub use super::models::{TaskImportNotice, TaskImportNoticeCount, TaskImportNoticeReason};
+
+/// The task created by the writer and any permission-preserving omission.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CreatedImportTask {
+    /// The created or resumed document's id.
+    pub id: String,
+    /// A notice the import must persist before recording the task as complete.
+    pub notice: Option<TaskImportNoticeReason>,
+}
+
+/// Why a new structural folder is separate from an existing branch.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum FolderSeparation {
+    /// Keep Personal contents apart from a Shared branch.
+    #[serde(rename = "shared_branch")]
+    PersonalFromShared,
+    /// Avoid granting access to earlier Personal contents.
+    #[serde(rename = "personal_contents")]
+    SharedFromPersonal,
+    /// Preserve the user's removal of a Shared branch's team grant.
+    #[serde(rename = "sharing_removed")]
+    SharedAfterGrantRemoval,
+}
+
+impl ImportVisibility {
+    /// Assignment grants are allowed only by a Shared verdict or to the owner.
+    pub fn task_assignee_notice(
+        self,
+        owner: &MacroUserIdStr<'_>,
+        assignee: &MacroUserIdStr<'_>,
+    ) -> Option<TaskImportNoticeReason> {
+        match self {
+            Self::Personal if owner != assignee => {
+                Some(TaskImportNoticeReason::PersonalAssigneeOmitted)
+            }
+            _ => None,
+        }
+    }
+}
+
+/// One job's hold on a run's lease: the worker that took it, the run's
+/// adoption count when it did, and the review a write job writes. Every
+/// adoption bumps the count, so a job whose run was adopted again, even by
+/// its own process, no longer matches and is fenced out; a write job whose
+/// review was cancelled and replaced (the count starts again) no longer
+/// matches the new review's run.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RunLease {
+    /// The worker holding the run's lease.
+    pub owner: Uuid,
+    /// `import_run.adoptions` as this job took the lease.
+    pub epoch: i16,
+    /// `import_run.review_id` a write job writes. A planning job has none:
+    /// its run is presented (given a review) while it plans.
+    pub review: Option<Uuid>,
+}
+
+/// What a write holds over one ledger row: the run's lease as the write
+/// took it and, for a team object, the team claim. A teammate taking the
+/// claim over, or the run's lease lapsing or being adopted again, fences
+/// that write out of the row's ledger.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct HeldClaim {
+    /// The team whose claim the row must still hold; `None` for a row that
+    /// links a teammate's copy and holds no claim.
+    pub team: Option<Uuid>,
+    /// The write's lease on its run.
+    pub lease: RunLease,
+}
+
+/// A row a held (CRM) finish imported, and the users whose rows were waiting
+/// on it and went back to staged, so their reviews can be told.
+#[derive(Debug, Clone, PartialEq)]
+pub struct HeldFinish {
+    /// The finished row.
+    pub row: ImportEntity,
+    /// The users whose waiting rows were released.
+    pub released: Vec<String>,
+}
+
+/// How a fenced ledger write ended.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum HeldWrite<T> {
+    /// Written.
+    Done(T),
+    /// The row left `importing` or lost its team claim: not this write's.
+    Skipped,
+    /// The write's lease no longer holds the run: its job must stop and
+    /// leave the run to the job holding it.
+    LeaseLost,
+}
+
+/// The physical app entity recorded by an import generation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ImportedTarget {
+    /// A folder outside trash.
+    Folder(Uuid),
+    /// A document or task outside trash.
+    Document(Uuid),
+    /// A database app entity outside trash.
+    Database(Uuid),
+    /// A tracker project; initiatives support permanent deletion.
+    Initiative(Uuid),
+}
+
+impl ImportedTarget {
+    /// Interpret a recognized ledger entity type and validated UUID.
+    pub fn from_entity(id: &str, kind: &str) -> Option<Self> {
+        let id = id.parse().ok()?;
+        match kind {
+            "md" | "task" => Some(Self::Document(id)),
+            "project" => Some(Self::Folder(id)),
+            "database" => Some(Self::Database(id)),
+            "initiative" => Some(Self::Initiative(id)),
+            _ => None,
+        }
+    }
+}
+
+/// Reads lifecycle state through the imported entity's owning domain.
+pub trait ImportedTargetReader: Send + Sync + 'static {
+    /// Whether an imported target exists outside trash, independently of
+    /// viewer permissions. Transient read failures must be returned.
+    fn target_exists(
+        &self,
+        target: ImportedTarget,
+    ) -> impl Future<Output = anyhow::Result<bool>> + Send;
+}
+
+/// Creates workspace folders, documents, tasks and databases through their
+/// owning services, with the same permissions, search and sync as ordinary writes.
+pub trait WorkspaceWriter: ImportedTargetReader {
     /// Idempotently create a Macro project (initiative) with the ledger's
     /// stable id and the approved visibility, using attributed creation.
     fn create_tracker_project(
@@ -607,11 +1011,18 @@ pub trait WorkspaceWriter: Send + Sync + 'static {
         id: Uuid,
         name: &str,
         markdown: &str,
-        shared: bool,
+        visibility: ImportVisibility,
     ) -> impl Future<Output = anyhow::Result<Uuid>> + Send;
 
     /// Idempotently create a task from ordinary markdown, applying normalized
-    /// task properties and approved visibility. Never uses Notion conversion.
+    /// task properties and approved visibility. Explicit team grants are deferred
+    /// until relationship enrichment succeeds. Persist any returned omission notice.
+    /// Created and updated with the source's `dates` where it has them, so an
+    /// import of old work stays out of Home. Never uses Notion conversion.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "a task carries its id, content, properties, dates and visibility"
+    )]
     fn create_tracker_task(
         &self,
         user: &MacroUserIdStr<'static>,
@@ -619,8 +1030,9 @@ pub trait WorkspaceWriter: Send + Sync + 'static {
         name: &str,
         markdown: &str,
         properties: &ImportedTaskProperties,
-        shared: bool,
-    ) -> impl Future<Output = anyhow::Result<String>> + Send;
+        dates: Option<SourceDates>,
+        visibility: ImportVisibility,
+    ) -> impl Future<Output = anyhow::Result<CreatedImportTask>> + Send;
 
     /// Apply project, parent/subtask relationships and labels after all tasks
     /// exist. Safe to repeat; never points at a failed or excluded row.
@@ -638,7 +1050,23 @@ pub trait WorkspaceWriter: Send + Sync + 'static {
         user: &MacroUserIdStr<'static>,
         name: &str,
         parent: Option<Uuid>,
+        visibility: ImportVisibility,
     ) -> impl Future<Output = anyhow::Result<Uuid>> + Send;
+
+    /// Whether `folder` or an ancestor has an explicit grant beyond its owner.
+    /// Link permissions alone do not grant access to descendants.
+    fn folder_has_explicit_grant(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        folder: Uuid,
+    ) -> impl Future<Output = anyhow::Result<bool>> + Send;
+
+    /// Whether the owner's current team already has a direct explicit Edit grant.
+    fn folder_has_team_edit_grant(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        folder: Uuid,
+    ) -> impl Future<Output = anyhow::Result<bool>> + Send;
 
     /// Whether `folder` still exists and `user` can create inside it.
     fn folder_exists(
@@ -664,12 +1092,48 @@ pub trait WorkspaceWriter: Send + Sync + 'static {
         properties: &ImportedDocumentProperties,
         folder: Option<Uuid>,
         dates: Option<SourceDates>,
-    ) -> impl Future<Output = anyhow::Result<String>> + Send;
+        visibility: ImportVisibility,
+    ) -> impl Future<Output = anyhow::Result<CreatedImportDocument>> + Send;
+
+    /// Verify the actual owner of a personal link destination. An owned
+    /// ledger row can point at a teammate's copy the user adopted earlier.
+    fn owns_notion_link_target(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        target: ImportedTarget,
+    ) -> impl Future<Output = anyhow::Result<bool>> + Send;
+
+    /// Read link candidates only if the owner and the import-produced revision still match.
+    fn inspect_import_links(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        document: Uuid,
+        receipt: Uuid,
+    ) -> impl Future<Output = anyhow::Result<Option<ImportedLinkBody>>> + Send;
+
+    /// Apply only the resolved hyperlink replacements at the inspected revision.
+    fn rewrite_import_links(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        document: Uuid,
+        body: ImportedLinkBody,
+        links: &[(NotionLinkReference, NotionLinkDestination)],
+    ) -> impl Future<Output = anyhow::Result<usize>> + Send;
+
+    /// Reapply a marked task's assignee under its current reviewed visibility.
+    /// Preserve its content and other properties; return property-write failures.
+    fn reapply_task_assignee(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        id: Uuid,
+        email: &str,
+        visibility: ImportVisibility,
+    ) -> impl Future<Output = anyhow::Result<Option<TaskImportNoticeReason>>> + Send;
 
     /// Create task `id` from a Notion page (as for [`Self::create_document`],
     /// and as safe to repeat) inside `folder` when given, applying
     /// `properties` best-effort and keeping the page's `dates`. Returns the
-    /// task id.
+    /// task and any omission notice, which the caller must persist.
     #[expect(
         clippy::too_many_arguments,
         reason = "a task carries its id, content, links, properties, folder and dates"
@@ -684,13 +1148,41 @@ pub trait WorkspaceWriter: Send + Sync + 'static {
         properties: &ImportedTaskProperties,
         folder: Option<Uuid>,
         dates: Option<SourceDates>,
-    ) -> impl Future<Output = anyhow::Result<String>> + Send;
+        visibility: ImportVisibility,
+    ) -> impl Future<Output = anyhow::Result<CreatedImportTask>> + Send;
 
-    /// Create an empty database named `name`.
+    /// Check current view access before reading another holder's table marker.
+    fn database_access(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        id: Uuid,
+    ) -> impl Future<Output = anyhow::Result<bool>> + Send;
+
+    /// Verify the recorded table belongs to an accessible database and read its views.
+    fn database(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        id: Uuid,
+        table: models_databases::TableId,
+    ) -> impl Future<Output = anyhow::Result<ImportedDatabase>> + Send;
+
+    /// Create a deterministic saved view once, reusing it after a lost marker.
+    fn ensure_database_view(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        database: Uuid,
+        table: models_databases::TableId,
+        id: models_databases::views::ViewId,
+        view: models_databases::views::NewView,
+    ) -> impl Future<Output = anyhow::Result<()>> + Send;
+
+    /// Create owner-only database `id` atomically in the reviewed folder.
     fn create_database(
         &self,
         user: &MacroUserIdStr<'static>,
+        id: Uuid,
         name: &str,
+        folder: Option<Uuid>,
     ) -> impl Future<Output = anyhow::Result<NewDatabase>> + Send;
 
     /// Apply `ops` to a database `user` created, in one transaction. Ops may
@@ -743,8 +1235,58 @@ pub struct PlanRow {
     pub metadata: serde_json::Value,
 }
 
+/// What an owner's approval of a reviewed plan decides, row by row.
+#[derive(Debug, Default)]
+pub struct ReviewedApproval {
+    /// Rows the owner chose to share with the team.
+    pub shared: Vec<Uuid>,
+    /// Rows the owner chose to keep personal.
+    pub personal: Vec<Uuid>,
+    /// Rows left out: excluded by the owner or planned as skip.
+    pub discard: Vec<Uuid>,
+    /// Rows to write.
+    pub claim: Vec<Uuid>,
+}
+
 /// Ledger operations a workspace import needs beyond single-row staging.
 pub trait NotionPlanRepo: Send + Sync + 'static {
+    /// Stop a writing object whose reviewed link no longer determines its
+    /// shape. Leave it staged for a fresh plan, releasing its claim/waiters.
+    fn require_replan(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        import_id: Uuid,
+        reason: &str,
+    ) -> impl Future<Output = Result<bool>> + Send;
+
+    /// Before writing a replacement, remove a reviewed link's obsolete target
+    /// without changing its reviewed verdict. CAS on the writing row.
+    fn clear_stale_link(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        import_id: Uuid,
+    ) -> impl Future<Output = Result<bool>> + Send;
+
+    /// Replace a finished, deleted target's ledger generation after the domain
+    /// checked its liveness. CAS on the row and target id; never reset an
+    /// importing row. Preserve children; clear old written markers, claims
+    /// and obsolete reviewed link pointers.
+    /// The caller must own the row or belong to the holder's team. Recheck
+    /// physical deletion through `still_deleted` after locking that generation.
+    /// A restored target or transient read error preserves it. `reason` reports
+    /// a deleted finished object skipped while the rest of a write continues.
+    fn renew_deleted_copy<F, Fut>(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        import_id: Uuid,
+        entity_id: &str,
+        reason: Option<&str>,
+        still_deleted: F,
+    ) -> impl Future<Output = Result<bool>> + Send
+    where
+        F: FnOnce() -> Fut + Send,
+        Fut: Future<Output = Result<bool>> + Send;
+
     /// Replace `user`'s current plan for `source`: drop the staged rows of the
     /// previous plan, then stage `rows` in order (parents before children),
     /// linking each to its parent row and to the review the `running` run
@@ -766,6 +1308,13 @@ pub trait NotionPlanRepo: Send + Sync + 'static {
         source: ImportSource,
         rows: &[PlanRow],
     ) -> impl Future<Output = Result<u64>> + Send;
+
+    /// External dependency ids in this owner's exact staged Notion review.
+    fn dependency_ids(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        review: Uuid,
+    ) -> impl Future<Output = Result<Vec<Uuid>>> + Send;
 
     /// Teammates' rows for the Notion objects `foreign_ids` that hold the
     /// user's team's claim (`importing` or `imported`, shared with the team).
@@ -798,10 +1347,29 @@ pub trait NotionPlanRepo: Send + Sync + 'static {
         team_id: Option<Uuid>,
     ) -> impl Future<Output = Result<Vec<ImportEntity>>> + Send;
 
+    /// [`Self::claim_importing`] for an approved write of `review_id`, in
+    /// one transaction that first share-locks the user's `source` run and
+    /// finds it still writing that review. A run a cancel (or anything else)
+    /// moved meanwhile claims nothing and returns `None`, and the cancel,
+    /// which locks the run before the rows, sees either no claim or every
+    /// claimed row. The run's `review_id` is set when the write takes its
+    /// lease (`hold_new_run`), so this is called after that. Bounded like a
+    /// fenced write: [`ImportError::LedgerBusy`] when the rows stay locked.
+    fn claim_reviewed(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        source: ImportSource,
+        review_id: Uuid,
+        ids: &[Uuid],
+        shared: &[Uuid],
+        team_id: Option<Uuid>,
+    ) -> impl Future<Output = Result<Option<Vec<ImportEntity>>>> + Send;
+
     /// Who writes the object of the user's `importing` row `import_id` for
     /// `team_id`. With `claim` set the row takes the claim when nobody holds
     /// it, or when its holder's import stopped (no live lease on a writing
-    /// run); otherwise it writes a copy of its own.
+    /// run); otherwise it writes a copy of its own. Bounded like a fenced
+    /// write: [`ImportError::LedgerBusy`] when the rows stay locked.
     fn claim_team_object(
         &self,
         user: &MacroUserIdStr<'static>,
@@ -809,6 +1377,44 @@ pub trait NotionPlanRepo: Send + Sync + 'static {
         team_id: Uuid,
         claim: bool,
     ) -> impl Future<Output = Result<TeamClaim>> + Send;
+
+    /// [`WrittenObjects::record_written`] for one object of a row whose team
+    /// claim `held` names: recorded only while the row is still `importing`,
+    /// still holds that claim, and the writer's run still holds a live lease
+    /// for `held.worker`, all in one statement. Returns whether the claim
+    /// held; a writer whose claim was taken over, or whose lease lapsed,
+    /// records nothing.
+    fn record_held_written(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        object: &WrittenObject,
+        held: HeldClaim,
+    ) -> impl Future<Output = Result<HeldWrite<()>>> + Send;
+
+    /// [`ImportRepo::mark_imported`] for a row `held` names, fenced as
+    /// [`Self::record_held_written`] is: the team claim is kept, never
+    /// restored. Unlike `mark_imported`, the rows waiting on it are not
+    /// linked to it: they go back to `staged` with
+    /// [`crate::domain::models::TEAMMATE_IMPORTED`], so each is planned again
+    /// and links the copy as its own user.
+    fn mark_held_imported(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        id: Uuid,
+        entity_id: &str,
+        entity_type: &str,
+        held: HeldClaim,
+    ) -> impl Future<Output = Result<HeldWrite<HeldFinish>>> + Send;
+
+    /// [`ImportRepo::mark_import_failed`] fenced on `lease`, as
+    /// [`Self::record_held_written`] is.
+    fn fail_held(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        id: Uuid,
+        error: &str,
+        lease: RunLease,
+    ) -> impl Future<Output = Result<HeldWrite<()>>> + Send;
 
     /// Make the user's `importing` row `import_id` wait on the teammate's row
     /// `holder`, which links it once `holder` is imported. Returns `false`
@@ -824,7 +1430,10 @@ pub trait NotionPlanRepo: Send + Sync + 'static {
     /// staged rows, and the run while it is still planning (`running`), so
     /// rows staged later are tied too. The first review presenting a plan
     /// keeps its session, which hears when the plan is ready and when its
-    /// write ends. Returns how many rows it tied.
+    /// write ends. A ready run takes the review too when it has none yet.
+    /// Returns how many rows it tied, or [`ImportError::RunNotReviewable`]
+    /// when the run is not planning or ready (failed, finished, or missing)
+    /// or another review already holds it, changing nothing.
     fn attach_review(
         &self,
         user: &MacroUserIdStr<'static>,
@@ -832,6 +1441,50 @@ pub trait NotionPlanRepo: Send + Sync + 'static {
         review_id: Uuid,
         session_id: AgentSessionId,
     ) -> impl Future<Output = Result<u64>> + Send;
+
+    /// Release `review_id`'s hold on the plan (`import_run.review_id`) and
+    /// untie the staged rows it holds, so the next review can present the
+    /// plan. Rows already being written and finished runs keep it.
+    fn release_review(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        source: ImportSource,
+        review_id: Uuid,
+    ) -> impl Future<Output = Result<()>> + Send;
+
+    /// Start writing the plan `review_id` presents: move the run from
+    /// `ready` to `importing` in one statement, only while that review holds
+    /// it (`import_run.review_id`, or, for a plan presented before the run
+    /// recorded its review, staged rows tied to it). Otherwise change nothing
+    /// and refuse with [`ImportError::RunNotReviewable`]: still planning,
+    /// another review's plan, or a failed, finished, cancelled or missing run
+    /// (except below). The first start records the review it admitted
+    /// (`import_run.write_review_id`, cleared by a new plan); a write that
+    /// then failed may be started again by that review alone, once no
+    /// earlier writer's lease is live, with its adoptions reset. Returns the
+    /// status the write started from (`ready` or `failed`).
+    fn start_reviewed_write(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        source: ImportSource,
+        review_id: Uuid,
+    ) -> impl Future<Output = Result<RunStatus>> + Send;
+
+    /// Approve the plan `review_id` presents in one transaction: the same
+    /// fence as [`Self::start_reviewed_write`], the owner's sharing choices,
+    /// the rows it leaves out (`discard`) and the rows it writes (`claim`,
+    /// moved to `importing`), all scoped to that review's staged rows. A
+    /// process that stops at any point leaves either the plan untouched or
+    /// the whole approval recorded, so an adopted write resumes from exactly
+    /// the claimed rows. Refuses like `start_reviewed_write`; returns the
+    /// status the write started from.
+    fn approve_reviewed_write(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        source: ImportSource,
+        review_id: Uuid,
+        approval: &ReviewedApproval,
+    ) -> impl Future<Output = Result<RunStatus>> + Send;
 
     /// Move `user`'s run for `source` to `to` when it is in one of `from`,
     /// dropping any lease on it. Returns whether the run moved.
@@ -852,6 +1505,16 @@ pub trait NotionPlanRepo: Send + Sync + 'static {
         source: ImportSource,
         scanned: ScanCounts,
     ) -> impl Future<Output = Result<bool>> + Send;
+
+    /// Keep what the source's inventory warned about on `user`'s `running`
+    /// run for `source`, replacing what an earlier plan kept. Returns whether
+    /// the run was still running.
+    fn set_plan_warnings(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        source: ImportSource,
+        warnings: &[String],
+    ) -> impl Future<Output = Result<bool>> + Send;
 }
 
 /// Who holds the user's Notion run, so an import outlives the process running
@@ -868,30 +1531,32 @@ pub trait NotionRunRepo: Send + Sync + 'static {
 
     /// Take the user's Notion run for `owner` until `lease` from now and
     /// record `job` on it. Only a run that just started (`running` or
-    /// `importing`, held by nobody) can be taken. Returns whether it was.
+    /// `importing`, held by nobody) can be taken. Returns the lease it
+    /// took, if it did.
     fn take_run(
         &self,
         user: &MacroUserIdStr<'static>,
         owner: Uuid,
         lease: Duration,
         job: &NotionJob,
-    ) -> impl Future<Output = Result<bool>> + Send;
+    ) -> impl Future<Output = Result<Option<RunLease>>> + Send;
 
-    /// Extend `owner`'s lease on the user's Notion run to `lease` from now.
-    /// Returns `false` once the run stopped or another process holds it.
+    /// Extend `held` on the user's Notion run to `lease` from now. Returns
+    /// `false` once the run stopped, or another job (another process, or
+    /// this one after adopting the run again) holds it.
     fn renew_lease(
         &self,
         user: &MacroUserIdStr<'static>,
-        owner: Uuid,
+        held: RunLease,
         lease: Duration,
     ) -> impl Future<Output = Result<bool>> + Send;
 
-    /// Give up `owner`'s lease, so another process adopts the run at once.
-    /// Returns whether `owner` held it.
+    /// Give up `held`, so another process adopts the run at once. Returns
+    /// whether it was still held.
     fn release_lease(
         &self,
         user: &MacroUserIdStr<'static>,
-        owner: Uuid,
+        held: RunLease,
     ) -> impl Future<Output = Result<bool>> + Send;
 
     /// Adopt up to `limit` Notion runs (only `user`'s, when given) still
@@ -908,28 +1573,107 @@ pub trait NotionRunRepo: Send + Sync + 'static {
         limit: u16,
     ) -> impl Future<Output = Result<Vec<AdoptedRun>>> + Send;
 
-    /// Move the user's Notion run to `to` with `error` when it is in one of
-    /// `from`, dropping any lease on it; a run cancelled meanwhile stays
+    /// Move the user's Notion run to `to` with `error` and its `error_kind`
+    /// when it is in one of `from`, dropping any lease on it; a run cancelled meanwhile stays
     /// `dismissed` with its own error. In the same transaction, produce the
     /// system event `event` makes of the moved run, so the session presenting
-    /// its review hears of the change exactly when it happens. Returns the
-    /// moved run, or `None` when it was in none of `from`.
+    /// its review hears of the change exactly when it happens. With `held`,
+    /// only a run that lease still holds moves. Returns the moved run, or
+    /// `None` when it was in none of `from` or `held` no longer holds it.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "the transition's fields and its fence"
+    )]
     fn transition_reviewed_run<Event>(
         &self,
         user: &MacroUserIdStr<'static>,
         from: &[RunStatus],
         to: RunStatus,
         error: Option<&str>,
+        error_kind: Option<RunErrorKind>,
+        held: Option<RunLease>,
         event: Event,
     ) -> impl Future<Output = Result<Option<ReviewedRun>>> + Send
     where
         Event: FnOnce(&ReviewedRun) -> Option<PendingNotification> + Send;
+
+    /// Cancel the user's run while it plans or writes: move it to
+    /// `dismissed` ("Cancelled"), dropping its lease. A write's review settles
+    /// in the same transaction: its rows still `importing`, parked ones too,
+    /// go back to staged as cancelled, teammates' rows waiting on them are
+    /// released, and the event `event` makes of the cancelled run is
+    /// produced. Bounded like a fenced write: [`ImportError::LedgerBusy`]
+    /// when the rows stay locked, and then nothing changed; a lost deadlock
+    /// is tried again, a few times, as a fresh transaction (so `event` may
+    /// run more than once, its event produced only by the attempt that
+    /// commits). Returns the cancelled run, or `None` when nothing was
+    /// planning or writing.
+    fn cancel_reviewed_run<Event>(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        event: Event,
+    ) -> impl Future<Output = Result<Option<CancelledRun>>> + Send
+    where
+        Event: Fn(&ReviewedRun) -> Option<PendingNotification> + Send + Sync;
 
     /// The user's "Notion" folder, once an import has made one.
     fn root_folder(
         &self,
         user: &MacroUserIdStr<'static>,
     ) -> impl Future<Output = Result<Option<Uuid>>> + Send;
+
+    /// The user's persistent owner-only mirror root.
+    fn personal_root_folder(
+        &self,
+        user: &MacroUserIdStr<'static>,
+    ) -> impl Future<Output = Result<Option<Uuid>>> + Send;
+
+    /// Replace the mirror root and clear its old path identities.
+    fn set_personal_root_folder(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        folder: Uuid,
+    ) -> impl Future<Output = Result<()>> + Send;
+
+    /// The folder recorded for a source path in the current personal mirror.
+    fn personal_folder(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        path: &[String],
+    ) -> impl Future<Output = Result<Option<Uuid>>> + Send;
+
+    /// Record a personal subfolder's path identity.
+    fn set_personal_folder(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        path: &[String],
+        folder: Uuid,
+    ) -> impl Future<Output = Result<()>> + Send;
+
+    /// Record a destination relocation for the item's import report.
+    fn record_personal_relocation(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        import_id: Uuid,
+        folder: Uuid,
+    ) -> impl Future<Output = Result<()>> + Send;
+
+    /// Persist a newly created shared branch, replacing an unshared old branch's pointer.
+    fn set_shared_folder(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        import_id: Uuid,
+        folder: Uuid,
+    ) -> impl Future<Output = Result<()>> + Send;
+
+    /// Explain a new folder kept separate from an existing visibility branch.
+    fn record_separate_folder(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        import_id: Uuid,
+        folder: Uuid,
+        reason: FolderSeparation,
+    ) -> impl Future<Output = Result<()>> + Send;
 
     /// Record `folder` as the user's "Notion" folder.
     fn set_root_folder(
@@ -952,6 +1696,82 @@ pub trait NotionRunRepo: Send + Sync + 'static {
 /// What workspace writes created for each ledger row, recorded as they go so
 /// a resumed write reuses it instead of creating it again.
 pub trait WrittenObjects: Send + Sync + 'static {
+    /// Count durable output markers for completed, caller-owned Notion rows.
+    fn confirmed_notion_writes(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        import_ids: &[Uuid],
+    ) -> impl Future<Output = Result<crate::domain::models::ConfirmedNotionWrites>> + Send;
+
+    /// Clear only this owned source's consecutive reservation failure receipts.
+    fn clear_database_reservation_failures(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        import_id: Uuid,
+    ) -> impl Future<Output = Result<()>> + Send;
+
+    /// Atomically replace only this active source review's outage snapshot.
+    /// The expected payload fences stale reads; output/ordinary/terminal facts survive.
+    fn replace_database_outage(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        import_id: Uuid,
+        review_id: Uuid,
+        expected: Option<&str>,
+        facts: &[WrittenObject],
+    ) -> impl Future<Output = Result<()>> + Send;
+
+    /// Replace only this owned review's dependency consent. The selected ids
+    /// must be a subset of its staged source ids; created-object markers stay immutable.
+    fn replace_dependency_inclusions(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        review: Uuid,
+        import_ids: &[Uuid],
+        included: &[Uuid],
+    ) -> impl Future<Output = Result<()>> + Send;
+
+    /// Persist a task notice once by task id, so resumed writes do not inflate report counts.
+    fn record_task_notice(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        import_id: Uuid,
+        task_id: Uuid,
+        reason: TaskImportNoticeReason,
+    ) -> impl Future<Output = Result<()>> + Send;
+
+    /// Count valid typed notices only for these owned ledger items; malformed payloads fail.
+    fn task_notice_counts(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        import_ids: &[Uuid],
+    ) -> impl Future<Output = Result<Vec<TaskImportNoticeCount>>> + Send;
+
+    /// Clear only this owned source's notice records after a Shared re-review.
+    fn clear_task_notices(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        import_id: Uuid,
+    ) -> impl Future<Output = Result<()>> + Send;
+
+    /// Read the imported source holder's exact table marker, scoped to this user
+    /// or team. The caller must first verify current database view access.
+    fn database_mapping(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        source: &NotionId,
+        database: Uuid,
+        view: Option<&NotionId>,
+    ) -> impl Future<Output = Result<Option<RecordedDatabaseMapping>>> + Send;
+
+    /// Retain distinct fidelity losses on a plan row across attempts.
+    fn record_warnings(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        import_id: Uuid,
+        warnings: &[crate::domain::models::FidelityWarning],
+    ) -> impl Future<Output = Result<()>> + Send;
+
     /// Everything recorded for the user's ledger rows `import_ids`.
     fn written(
         &self,
@@ -968,3 +1788,336 @@ pub trait WrittenObjects: Send + Sync + 'static {
         objects: &[WrittenObject],
     ) -> impl Future<Output = Result<Vec<WrittenObject>>> + Send;
 }
+
+/// Whether a source's import is rolled out to a user. Object-safe
+/// (`#[async_trait]`) so the import service holds it without a type
+/// parameter.
+#[async_trait::async_trait]
+pub trait ImportRollout: Send + Sync + 'static {
+    /// Whether `user` may plan an import from `source`.
+    async fn enabled_for(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        source: crate::domain::models::ImportSource,
+    ) -> bool;
+}
+
+/// The rollout of a host with no feature flag client: imports waiting on a
+/// flag ([`ImportSource::rollout_flag`]) are off for everyone, every other
+/// import is on.
+///
+/// [`ImportSource::rollout_flag`]: crate::domain::models::ImportSource::rollout_flag
+pub struct ImportsOff;
+
+#[async_trait::async_trait]
+impl ImportRollout for ImportsOff {
+    async fn enabled_for(
+        &self,
+        _user: &MacroUserIdStr<'static>,
+        source: crate::domain::models::ImportSource,
+    ) -> bool {
+        source.rollout_flag().is_none()
+    }
+}
+
+/// What makes one CRM create safe to repeat: the same source object, created
+/// for the same team, carries the same request, so a retry after a create whose
+/// answer was lost, or a teammate taking over a stopped write, gets back the
+/// record the first create made instead of a second one. CRM keeps a receipt
+/// per request (`crm_import_requests`) and refuses a request whose team is not
+/// the caller's current team.
+///
+/// Its id is `UUIDv5(namespace: team id, name: "<source>:<ledger key>")`,
+/// for example `hubspot:248109388:pipeline:default`. Changing the source's
+/// serialized name, its ledger key format or this derivation strands every
+/// receipt made before.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct CrmCreateRequest {
+    team: Uuid,
+    id: Uuid,
+}
+
+impl CrmCreateRequest {
+    /// The request for the source object `key` (its ledger key) of `source`,
+    /// written into `team`'s CRM.
+    pub fn for_object(team: Uuid, source: crate::domain::models::ImportSource, key: &str) -> Self {
+        Self {
+            team,
+            id: Uuid::new_v5(&team, format!("{}:{key}", source.as_ref()).as_bytes()),
+        }
+    }
+
+    /// The team whose CRM the request writes.
+    pub fn team(self) -> Uuid {
+        self.team
+    }
+
+    /// The request id CRM keys the create by.
+    pub fn as_uuid(self) -> Uuid {
+        self.id
+    }
+}
+
+/// What kind of CRM record a request is looked up for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CrmRecordKind {
+    /// A company.
+    Company,
+    /// A contact.
+    Contact,
+    /// A deal's pipeline entry.
+    DealEntry,
+}
+
+/// What a CRM create request made before, read ahead of any natural key.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CrmRequested {
+    /// Nothing yet: look for an existing record, then create.
+    Fresh,
+    /// A contact whose further addresses were not all added: create again to
+    /// finish it.
+    Unfinished(Uuid),
+    /// The record it made, as it is now (its merge survivor).
+    Made(Uuid),
+    /// The record it made was deleted since, or the user can no longer see
+    /// it; it is not made again.
+    Unavailable,
+    /// The user's team is not the one the request was planned for: their
+    /// membership changed since. Nothing was read or written.
+    TeamChanged,
+}
+
+/// What a natural-key lookup (a company's domain, a contact's primary
+/// address) found in the team an import is written for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CrmMatch {
+    /// The team's record holding the key.
+    Existing(Uuid),
+    /// No record of the team holds it.
+    Missing,
+    /// The user's team is not the one the import is written for: nothing
+    /// was looked up.
+    TeamChanged,
+}
+
+/// A CRM record an import recorded: the marker a stopped write journaled,
+/// or the copy a teammate's write linked.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CrmTarget {
+    /// A company.
+    Company(Uuid),
+    /// A contact.
+    Contact(Uuid),
+    /// A pipeline.
+    Pipeline(Uuid),
+    /// A deal's entry of `pipeline`.
+    DealEntry {
+        /// The pipeline holding the entry.
+        pipeline: Uuid,
+        /// The entry's row.
+        entry: Uuid,
+    },
+}
+
+/// What a recorded CRM record is now, read through CRM the way a receipt's
+/// replay reads it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CrmResolved {
+    /// The record as it is now: a company or contact merged away is its
+    /// survivor.
+    Live(Uuid),
+    /// Deleted, trashed, or no longer visible to the user; it is reported
+    /// unavailable, never made again.
+    Unavailable,
+    /// The user's team is not the one the import is written for.
+    TeamChanged,
+}
+
+/// What a CRM create got.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CrmCreated {
+    /// The record this call made.
+    Created(Uuid),
+    /// The record the request made before, as it is now (its merge
+    /// survivor).
+    Replayed(Uuid),
+    /// The contact the request made before but did not finish, finished now.
+    Resumed(Uuid),
+    /// A company: the one already holding its domain.
+    Matched(Uuid),
+    /// The record the request made before was deleted since, or the user can
+    /// no longer see it; it is not made again.
+    Unavailable,
+    /// The user's team is not the one the request was planned for: their
+    /// membership changed since. Nothing was written.
+    TeamChanged,
+}
+
+/// CRM held a record the import needed past its lock timeout, or lost a
+/// deadlock: retry later. The CRM writer returns it in place of CRM's own
+/// error so the import can tell contention from other CRM failures.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+#[error("crm records are busy; retry later")]
+pub struct CrmContended;
+
+/// A team's CRM as a CRM import writes it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CrmTeam {
+    /// The team whose CRM receives the records.
+    pub team_id: Uuid,
+    /// Its members, for matching source owners.
+    pub members: Vec<CrmMember>,
+}
+
+/// A team member source owners are matched against.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CrmMember {
+    /// Login email, lowercased; matched against the owner's email.
+    pub email: String,
+    /// The Macro user id the matched owner is stored as.
+    pub user_id: String,
+}
+
+/// A contact to create in the team's CRM.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NewCrmContact {
+    /// Display name.
+    pub name: String,
+    /// Email addresses, primary first; may be empty.
+    pub emails: Vec<String>,
+    /// The CRM company to file it under, when its source company was imported.
+    pub company: Option<Uuid>,
+}
+
+/// Where a deal stands, as a Sales pipeline's Outcome records it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DealOutcome {
+    /// Still open.
+    Open,
+    /// Closed won.
+    Won,
+    /// Closed lost.
+    Lost,
+}
+
+/// A deal to add as an entry of an imported pipeline.
+#[derive(Debug, Clone, PartialEq)]
+pub struct NewDealEntry {
+    /// The CRM company the entry tracks.
+    pub company: Uuid,
+    /// The deal's name.
+    pub name: String,
+    /// Stage label, one of the pipeline's stages.
+    pub stage: Option<String>,
+    /// Outcome.
+    pub outcome: DealOutcome,
+    /// Amount.
+    pub amount: Option<f64>,
+    /// ISO 4217 code Macro supports, for `amount`.
+    pub currency: Option<String>,
+    /// Close date, `YYYY-MM-DD`.
+    pub close_date: Option<String>,
+    /// The owning team member's Macro user id.
+    pub owner: Option<String>,
+    /// The deal's URL in its source; unique per deal, so it is the entry's
+    /// identity on resume.
+    pub link: String,
+}
+
+/// Writes a CRM import (HubSpot, Attio) into the team's CRM through the CRM services,
+/// with the importing user's permissions. Object-safe so the import service
+/// holds it without a type parameter.
+#[async_trait::async_trait]
+pub trait CrmImportWriter: Send + Sync + 'static {
+    /// The user's team, when they may use its CRM.
+    async fn crm_team(&self, user: &MacroUserIdStr<'static>) -> anyhow::Result<Option<CrmTeam>>;
+    /// The domain CRM keys a company by, or `None` when CRM would not
+    /// accept `raw` as a company domain (a personal email provider, not a domain).
+    fn company_domain(&self, raw: &str) -> Option<String>;
+    /// Whether a Sales pipeline amount may carry this currency code.
+    fn supports_currency(&self, code: &str) -> bool;
+    /// `team`'s company for `domain`, including hidden ones, looked up only
+    /// while `team` is still the user's.
+    async fn company_by_domain(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        team: Uuid,
+        domain: &str,
+    ) -> anyhow::Result<CrmMatch>;
+    /// Create a company; `domain` was accepted by [`Self::company_domain`].
+    /// A repeated `request` returns the company the first one made.
+    async fn create_company(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        name: &str,
+        domain: Option<&str>,
+        request: CrmCreateRequest,
+    ) -> anyhow::Result<CrmCreated>;
+    /// `team`'s contact holding `email` as any of its addresses, looked up
+    /// only while `team` is still the user's.
+    async fn contact_by_email(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        team: Uuid,
+        email: &str,
+    ) -> anyhow::Result<CrmMatch>;
+    /// Create a contact with every address it can take. A repeated `request`
+    /// returns the contact the first one made.
+    async fn create_contact(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        contact: &NewCrmContact,
+        request: CrmCreateRequest,
+    ) -> anyhow::Result<CrmCreated>;
+    /// Create a company-tracking pipeline with these stages, in order, and
+    /// the fields deal entries fill. A repeated `request` returns the pipeline
+    /// the first one made, with what it did not get to set.
+    async fn create_deal_pipeline(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        name: &str,
+        stages: &[String],
+        request: CrmCreateRequest,
+    ) -> anyhow::Result<CrmCreated>;
+    /// The entries of `pipeline` tracking `company`, by the deal link each
+    /// carries: deals a stopped write already added. Read once per company
+    /// and pipeline per write.
+    async fn deal_entries(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        pipeline: Uuid,
+        company: Uuid,
+    ) -> anyhow::Result<HashMap<String, Uuid>>;
+    /// Add a deal as a pipeline entry. A repeated `request` returns the entry
+    /// the first one added.
+    async fn add_deal_entry(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        pipeline: Uuid,
+        deal: &NewDealEntry,
+        request: CrmCreateRequest,
+    ) -> anyhow::Result<CrmCreated>;
+    /// What `request` made before, if anything (a deal entry's in
+    /// `pipeline`); looked up before any natural key.
+    async fn requested(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        kind: CrmRecordKind,
+        request: CrmCreateRequest,
+        pipeline: Option<Uuid>,
+    ) -> anyhow::Result<CrmRequested>;
+    /// What `target`, recorded for `team` by a stopped write or a
+    /// teammate's link, is now. Asked before such a record is reused, so a
+    /// trashed pipeline, a deleted record or a merged company is never
+    /// filed as live.
+    async fn resolve(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        team: Uuid,
+        target: CrmTarget,
+    ) -> anyhow::Result<CrmResolved>;
+}
+
+#[cfg(test)]
+mod test;

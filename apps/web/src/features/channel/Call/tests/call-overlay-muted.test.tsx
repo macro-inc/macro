@@ -44,10 +44,6 @@ const registeredWork = vi.hoisted(() => ({
 
 vi.mock('@core/component/UserGroup', () => ({ UserGroup: () => null }));
 
-vi.mock('@app/features/agent-work/views/use-work-client', () => ({
-  useWorkClient: () => () => undefined,
-}));
-
 vi.mock('@app/features/agent-work/primitives/create-registered-work', () => ({
   createRegisteredWork: () => ({
     loaded: () => registeredWork.loaded?.() ?? false,
@@ -67,6 +63,11 @@ vi.mock('@core/component/UserIcon', () => ({
 vi.mock('@core/context/user', () => ({
   useAuthor: () => () => 'Current User',
   useUserId: () => () => 'current-user',
+}));
+
+// An agent's tag names its owner from the team, which this test doesn't load.
+vi.mock('@queries/team-agents/agent-owner', () => ({
+  useAgentOwnerId: () => () => undefined,
 }));
 
 vi.mock('@core/signal/profilePicture', () => ({
@@ -218,6 +219,7 @@ function setUpCallState(
     isScreenSharing: screenSharing,
     toggleScreenShare: vi.fn(),
     isSharedWithTeam: () => false,
+    isRecorded: () => true,
     isVideoMuted: () => false,
     remoteParticipants: participants,
     room: () => ({

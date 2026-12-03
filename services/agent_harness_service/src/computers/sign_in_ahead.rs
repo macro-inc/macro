@@ -9,6 +9,7 @@ use chrono::{DateTime, Utc};
 use harness_id::HarnessId;
 use harnessd_protocol::{AgentProvider, ClaudeAccount, Request, Response};
 use harnesses::domain::ports::HarnessService;
+use hosted_runtimes::domain::operator::ComputerSetup;
 
 use super::Operator;
 use super::harnessd::Harnessd;
@@ -56,9 +57,16 @@ impl<Harnesses: HarnessService> SignInAhead<Harnesses> {
                 return;
             }
         };
-        let setup_completed = match self.operator.setup_completed(harness).await {
-            Ok(Some(completed)) => completed,
-            Ok(None) => return,
+        // The agent reads its harness id from its home; written only when
+        // it changed.
+        super::screen::guest_files::record_harness(self.operator.as_ref(), computer_id, harness)
+            .await;
+        let setup_completed = match self.operator.computer_setup(harness).await {
+            Ok(Some(ComputerSetup::Completed)) => true,
+            Ok(Some(ComputerSetup::Unfinished)) => false,
+            // An agent teammate runs on Macro's model access; no one signs
+            // its computer in to Claude.
+            Ok(Some(ComputerSetup::AgentTeammate) | None) => return,
             Err(error) => {
                 tracing::warn!(error = ?error, "could not read the computer's setup");
                 return;

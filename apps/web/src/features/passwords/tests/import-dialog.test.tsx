@@ -1,4 +1,5 @@
 import type { ParsedImport, ParseReply } from '@core/password-import/types';
+import { hasAutomaticReloadHolds } from '@core/util/reloadForNewerBuild';
 import {
   cleanup,
   fireEvent,
@@ -106,6 +107,7 @@ const EXISTING: PasswordItem = {
   sharedWithTeam: true,
   canManage: true,
   canEdit: true,
+  credentialUse: null,
   createdAt: '2026-11-01T00:00:00Z',
   updatedAt: '2026-11-01T00:00:00Z',
   lastUsedAt: null,
@@ -163,10 +165,13 @@ it('previews an export, skips what the vault already has, and imports the rest',
   ]);
   const { onOpenFolder } = mount(source, PARSED);
   chooseFileOnClick(new File(['{}'], 'export.json'));
+  expect(hasAutomaticReloadHolds()).toBe(false);
 
   fireEvent.click(screen.getByRole('button', { name: 'Choose file' }));
 
   await screen.findByText('Bitwarden JSON');
+  // The parsed export lives only in memory: no automatic reload drops it.
+  expect(hasAutomaticReloadHolds()).toBe(true);
   expect(screen.getByText('Work')).toBeTruthy();
   expect(screen.getAllByText('In the trash').length).toBeGreaterThan(0);
   expect(screen.getByText('Old login')).toBeTruthy();
@@ -178,6 +183,7 @@ it('previews an export, skips what the vault already has, and imports the rest',
   fireEvent.click(screen.getByRole('button', { name: 'Import 2 items' }));
 
   await screen.findByText('Import finished');
+  expect(hasAutomaticReloadHolds()).toBe(false);
   expect(screen.getByText('2 imported')).toBeTruthy();
   // One duplicate left out by choice, one trashed in the source.
   expect(screen.getByText('2 skipped')).toBeTruthy();
@@ -756,6 +762,20 @@ it('says the server could not be reached when no batch got through', async () =>
   fireEvent.click(screen.getByRole('button', { name: 'Import 2 items' }));
   await screen.findByText('2 failed', undefined, { timeout: 5000 });
   expect(screen.getByText("Couldn't reach the server (2)")).toBeTruthy();
+});
+
+it("groups the failures of a team whose vault isn't set up under that reason", async () => {
+  const source = createFakePasswordSource([], { notProvisioned: true });
+  mount(source, PARSED, createMemoryImportResume());
+  chooseFileOnClick(new File(['{}'], 'export.json'));
+  fireEvent.click(screen.getByRole('button', { name: 'Choose file' }));
+  await screen.findByText('Bitwarden JSON');
+  fireEvent.click(screen.getByRole('button', { name: 'Import 2 items' }));
+  await screen.findByText('2 failed', undefined, { timeout: 5000 });
+  expect(
+    screen.getByText("This team's vault isn't set up yet (2)")
+  ).toBeTruthy();
+  expect(screen.queryByText(/couldn't save to the vault/)).toBeNull();
 });
 
 it('puts skipped file items and dropped attachments on one Not carried over line', async () => {

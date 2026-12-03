@@ -17,7 +17,7 @@ vi.mock('@app/features/calendar-view/calendar-navigation', () => ({
 vi.mock('@app/features/chat/ChatWithAgentButton', () => ({
   openChatWithInput: vi.fn(),
 }));
-vi.mock('@app/features/projects/open-project', () => ({
+vi.mock('@app/features/projects/project-content', () => ({
   projectHostedContent: vi.fn(),
 }));
 

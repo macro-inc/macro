@@ -104,7 +104,6 @@ export default {
     close: 'Chiudi',
     delete: 'Elimina',
     rename: 'Rinomina',
-    more: 'Altro',
     search: 'Cerca',
     settings: 'Impostazioni',
   },
@@ -526,6 +525,11 @@ export default {
       other: '{{count}} elementi eliminati',
     },
     toastDeleteFailed: 'Impossibile eliminare',
+    toastPropertySet: {
+      one: '{{property}}: valore impostato',
+      many: '{{property}}: valore impostato per {{count}} di elementi',
+      other: '{{property}}: valore impostato per {{count}} elementi',
+    },
     toastAddedToFavorites: 'Aggiunto ai preferiti',
     toastAddedCountToFavorites: {
       one: '{{count}} elemento aggiunto ai preferiti',
@@ -610,10 +614,6 @@ export default {
       other: '{{accepted}} su {{count}} elementi segnati come non completati',
     },
     toastMarkNotDoneFailed: 'Impossibile segnare come non completato',
-    toastThreadStaysDone:
-      'Questo thread non ha messaggi ricevuti, quindi resta completato',
-    toastThreadsStayDone:
-      'Questi thread non hanno messaggi ricevuti, quindi restano completati',
     toastCountNotRestored: {
       one: 'Impossibile ripristinare {{count}} elemento.',
       many: 'Impossibile ripristinare {{count}} di elementi.',
@@ -717,10 +717,8 @@ export default {
     more: 'Altro',
     moreOptions: 'Altre opzioni',
     create: 'Crea',
-    getMobileApp: 'Scarica l’app mobile',
+    downloads: 'Download',
     signedInAs: 'Accesso effettuato come {{name}}',
-    commandMenu: 'Menu comandi',
-    searchEverything: 'Cerca ovunque',
     customizeSidebar: 'Personalizza barra laterale',
     customizeSidebarDescription:
       'Scegli quali app mostrare nella barra laterale e trascinale per riordinarle. Home resta sempre al primo posto.',
@@ -735,10 +733,6 @@ export default {
     updateWebFailedLoadDescription:
       'Una parte di Macro non è stata caricata perché è disponibile una nuova versione. Ricarica la pagina per usarla.',
     updateReload: 'Ricarica',
-    updateReadyTitle: 'Aggiornamento pronto',
-    updateBundleDescription:
-      'È stata scaricata una nuova versione dell’app desktop di Macro. Aggiorna per iniziare a usarla.',
-    updateAction: 'Aggiorna',
     updateDesktopReadyTitle: 'Aggiornamento dell’app desktop pronto',
     updateNativeDescription:
       'Riavvia Macro per installarlo, oppure continua a lavorare e verrà installato alla chiusura.',
@@ -784,8 +778,10 @@ export default {
     tabShortcuts: 'Scorciatoie da tastiera',
     tabUsage: 'Utilizzo',
     tabBilling: 'Fatturazione',
+    tabDownloads: 'Download',
+    tabIosApp: 'App iOS',
+    tabAndroidApp: 'App Android',
     tabDesktopApp: 'App desktop',
-    tabMobileApp: 'App mobile',
     tabTags: 'Tag',
     tabIntegrations: 'Integrazioni',
     tabRuntimes: 'Macchine',
@@ -807,7 +803,6 @@ export default {
       'Nessuna impostazione trovata. Prova «firma», «tema» o «calendario».',
     backToSettings: 'Torna alle impostazioni',
     closeSettings: 'Chiudi impostazioni',
-    goToTab: 'Vai alla scheda impostazioni {{number}}',
     editProfile: 'Modifica profilo',
     logOut: 'Esci',
     yourAccount: 'Il tuo account',

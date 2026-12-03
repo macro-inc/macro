@@ -27,6 +27,8 @@ const token: CallTokenResponse = {
   participantId: 'macro|test@example.com',
   started: false,
   shareToken: null,
+  recordingEnabled: true,
+  consentRequired: false,
 } satisfies CallTokenResponse;
 const cleanups: (() => void)[] = [];
 
@@ -272,9 +274,9 @@ describe('shared call lifecycle', () => {
     const { lifecycle, ports } = setup();
     const first = lifecycle.join(call.channelId);
     expect(lifecycle.join(call.channelId)).toBe(first);
-    await expect(lifecycle.join('channel-2')).rejects.toThrow(
-      'Already joining'
-    );
+    await expect(lifecycle.join('channel-2')).rejects.toMatchObject({
+      errors: [{ code: 'CALL_JOIN_PENDING' }],
+    });
     expect(ports.requestToken).toHaveBeenCalledTimes(1);
     await vi.advanceTimersByTimeAsync(300);
     await first;
@@ -407,9 +409,10 @@ describe('shared call lifecycle', () => {
         kind: 'join',
         callId: 'ended-call',
       })
-    ).rejects.toThrow('The call has ended');
+    ).rejects.toMatchObject({ errors: [{ code: 'CONFLICT' }] });
     expect(open).not.toHaveBeenCalled();
     expect(ports.connect).toHaveBeenCalledOnce();
+    expect(ports.requestToken).toHaveBeenCalledOnce();
     expect(lifecycle.getState()).toEqual({ t: 'active', call });
   });
 
@@ -520,6 +523,18 @@ describe('shared call lifecycle', () => {
       error: new Error('Network unavailable'),
       message: 'Unable to join the call. Please check your connection.',
     },
+    {
+      error: new ThrownResultError([
+        { code: 'NETWORK_ERROR', message: 'Network error occurred' },
+      ]),
+      message: 'Unable to join the call. Please check your connection.',
+    },
+    {
+      error: new ThrownResultError([
+        { code: 'SERVER_ERROR', message: 'Server error' },
+      ]),
+      message: "Couldn't join the call. Try again.",
+    },
   ])(
     'preserves join failures and displays $message',
     async ({ error, message }) => {
@@ -535,6 +550,20 @@ describe('shared call lifecycle', () => {
       expect(ports.setError).toHaveBeenLastCalledWith(message);
     }
   );
+
+  it('does not blame the connection when the server fails to start a call', async () => {
+    const { lifecycle, ports } = setup({ currentCall: () => undefined });
+    const error = new ThrownResultError([
+      { code: 'SERVER_ERROR', message: 'Server error' },
+    ]);
+    ports.startCall.mockRejectedValueOnce(error);
+    await expect(
+      lifecycle.join(call.channelId, undefined, 'user', { kind: 'start' })
+    ).rejects.toBe(error);
+    expect(ports.setError).toHaveBeenLastCalledWith(
+      "Couldn't start the call. Try again."
+    );
+  });
 
   it('reports a microphone denial before requesting a token', async () => {
     const denial = 'Microphone permission is required for calls';

@@ -18,12 +18,13 @@ use axum::{
 };
 use macro_authorization::{
     CredentialAttribution, MacroAuthorizationExtractor, MacroAuthorizationService,
-    MacroAuthorizationState, UserOrInternal, is_agent_run,
+    MacroAuthorizationState, UserOrInternal, is_agent_run, is_program_run,
 };
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::domain::{
+    calendar_color::CalendarColor,
     copies::{CopyChange, CopyRefusal},
     join_requests::CalendarJoinRequest,
     meeting_links::{
@@ -96,6 +97,10 @@ where
 {
     Router::new()
         .route("/calendars", get(list_calendars::<S, L, Auth>))
+        .route(
+            "/calendars/{calendar_id}/color",
+            put(set_calendar_color::<S, L, Auth>),
+        )
         .route("/events", post(create_calendar_event::<S, L, Auth>))
         .route(
             "/events/{event_id}",
@@ -491,19 +496,20 @@ fn refuse_program_create(
     Ok(())
 }
 
-/// Make an agent run name the copy it changes when the meeting is on several
-/// of the requester's inboxes. The web picks a copy by opening it, so a
-/// request that is not an agent run and names no `inbox` is not checked; a
+/// Make a program name the copy it changes when the meeting is on several of
+/// the requester's inboxes; an owner routine step too, since it cannot open a
+/// copy and a wrong guess changes another inbox's. The web picks a copy by
+/// opening it, so a person's request that names no `inbox` is not checked; a
 /// request naming `inbox` is checked whoever sends it.
 async fn confirm_copy<S: CalendarCopyConfirmation>(
     service: &S,
     requester_id: &str,
-    is_agent_run: bool,
+    is_program_run: bool,
     event_id: Uuid,
     inbox: Option<&str>,
     change: CopyChange,
 ) -> Result<(), CalendarMutationApiError> {
-    if !is_agent_run && inbox.is_none() {
+    if !is_program_run && inbox.is_none() {
         return Ok(());
     }
     match service
@@ -757,6 +763,60 @@ where
     Ok(Json(ListCalendarsResponse { calendars }))
 }
 
+/// The requester's own color for one of their calendars.
+#[derive(Debug, Deserialize, utoipa::ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct SetCalendarColorBody {
+    /// `#rrggbb`, or `null` to show the provider's color again.
+    #[schema(pattern = "^#[0-9a-fA-F]{6}$")]
+    pub color: Option<String>,
+}
+
+/// Set the requester's own color for one of their calendars, or clear it to
+/// show the provider's color again. Macro keeps it; the provider never sees it.
+#[tracing::instrument(skip_all, fields(calendar_id = %calendar_id), err)]
+#[utoipa::path(
+    put,
+    path = "/calendars/{calendar_id}/color",
+    tag = "calendar_events",
+    params(("calendar_id" = Uuid, Path, description = "Calendar id")),
+    request_body = SetCalendarColorBody,
+    responses(
+        (status = 204, description = "The color was saved"),
+        (status = 400, description = "The color is not #rrggbb", body = CalendarMutationApiError),
+        (status = 401, description = "Authentication required"),
+        (status = 404, description = "Calendar not found", body = CalendarMutationApiError),
+        (status = 503, description = "Transient failure", body = CalendarMutationApiError),
+    )
+)]
+pub async fn set_calendar_color<S, L, Auth>(
+    State(state): State<CalendarMutationRouterState<S, L, Auth>>,
+    user: MacroAuthorizationExtractor<Auth, UserOrInternal>,
+    Path(calendar_id): Path<Uuid>,
+    Json(body): Json<SetCalendarColorBody>,
+) -> Result<StatusCode, CalendarMutationApiError>
+where
+    S: CalendarMutationService,
+    L: MeetingLinkProvider,
+    Auth: MacroAuthorizationService,
+{
+    let color = body
+        .color
+        .as_deref()
+        .map(CalendarColor::parse)
+        .transpose()
+        .map_err(|error| CalendarMutationError::InvalidInput(error.to_string()))?;
+    state
+        .service
+        .set_calendar_color(
+            user.authorization.user.macro_user_id.as_ref(),
+            calendar_id,
+            color,
+        )
+        .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
 /// Resolve an update's scope from its transport pair. An omitted scope
 /// defers to `recurrenceId`; contradictory pairs are rejected so a
 /// one-occurrence intent is never silently widened to the series and a
@@ -836,7 +896,7 @@ where
         confirm_copy(
             &*state.service,
             requester_id,
-            is_agent_run(user.authorization.user.attribution(), &headers),
+            is_program_run(user.authorization.user.attribution(), &headers),
             event_id,
             request.inbox.as_deref(),
             CopyChange::Update {
@@ -916,7 +976,7 @@ where
     confirm_copy(
         &*state.service,
         requester_id,
-        is_agent_run(user.authorization.user.attribution(), &headers),
+        is_program_run(user.authorization.user.attribution(), &headers),
         event_id,
         query.inbox.as_deref(),
         CopyChange::Delete,
@@ -1031,7 +1091,7 @@ where
     confirm_copy(
         &*state.service,
         requester_id,
-        is_agent_run(user.authorization.user.attribution(), &headers),
+        is_program_run(user.authorization.user.attribution(), &headers),
         event_id,
         request.inbox.as_deref(),
         CopyChange::InviteGuests,

@@ -1,15 +1,13 @@
 import { ListSkeleton } from '@app/components/view-shell/ListSkeleton';
 import { SearchBar } from '@app/components/view-shell/SearchBar';
+import { agentCreatorContent } from '@app/features/agent-creator/agent-creator-content';
+import { isUpgrade } from '@app/features/paywall/plans';
 import { useFeatureFlag } from '@app/lib/analytics/posthog';
 import { t } from '@app/lib/i18n';
-import { AgentTag } from '@core/component/AgentTag';
-import { toast } from '@core/component/Toast/Toast';
-import { UserIcon } from '@core/component/UserIcon';
-import {
-  enableAgentTeammates,
-  enableAiUsageBilling,
-} from '@core/constant/featureFlags';
+import { useSplitLayout } from '@components/app/split-layout/layout';
+import { enableCrmMemberAccessChanges } from '@core/constant/featureFlags';
 import { useUserId } from '@core/context/user';
+import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import {
   getDisplayName,
   isAgentAccount,
@@ -19,14 +17,13 @@ import {
 import { debouncedDependent } from '@core/util/debounce';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { fuzzyFilter } from '@core/util/fuzzy';
-import CaretDownIcon from '@icon/system/regular/caret-down.svg';
-import CheckIcon from '@icon/system/regular/check.svg';
 import PlusIcon from '@icon/system/regular/plus.svg';
-import TrashIcon from '@icon/system/regular/trash.svg';
-import type { CollectionNode } from '@kobalte/core';
-import { Select } from '@kobalte/core/select';
-import { useAiBillingSummaryQuery } from '@queries/auth';
+import {
+  useAiBillingSummaryQuery,
+  useSubscriptionStatusQuery,
+} from '@queries/auth';
 import { useComputersQuery } from '@queries/computers/computers';
+import { queryReadyGate } from '@queries/gate';
 import {
   useDeleteTeamInviteMutation,
   useResendTeamInviteMutation,
@@ -41,17 +38,15 @@ import {
   useToggleAutoJoinDomainMutation,
   useToggleNonAdminInvitesMutation,
 } from '@queries/team/teams';
-import {
-  useRemoveTeamAgentMutation,
-  useTeamAgentsQuery,
-} from '@queries/team-agents/team-agents';
 import type { PaidPlan } from '@service-auth/ai-billing-types';
 import type { Team as TeamSummary } from '@service-auth/generated/schemas/team';
 import type { TeamInviteDetails } from '@service-auth/generated/schemas/teamInviteDetails';
 import type { TeamMember } from '@service-auth/generated/schemas/teamMember';
 import { TeamRole } from '@service-auth/generated/schemas/teamRole';
 import type { TeamAgent } from '@service-auth/team-agents';
-import { Button, ConfirmDialog, ToggleSwitch, Tooltip } from '@ui';
+import { Key } from '@solid-primitives/keyed';
+import { Button, ConfirmDialog, confirmDialog, ToggleSwitch } from '@ui';
+import { ResultAsync } from 'neverthrow';
 import {
   createEffect,
   createMemo,
@@ -60,18 +55,28 @@ import {
   mapArray,
   Show,
 } from 'solid-js';
+import { AgentConnectionsDialog } from './components/agent-connections-dialog';
 import { AgentVoiceDialog } from './components/agent-voice-dialog';
 import { TeamAgentRow } from './components/team-agent-row';
 import { TeamInviteRow } from './components/team-invite-row';
-import { TeamSeatPlanSelect } from './components/team-seat-plan-select';
+import { TeamMemberRow } from './components/team-member-row';
 import { teamAgentComputer, teamAgentSetupStep } from './core/team-agent-setup';
+import { raiseEndsTrial, seatRaiseConfirmation } from './plan-raise';
 import {
   SettingsCard,
   SettingsPage,
   SettingsRow,
   SettingsSection,
 } from './primitives';
+import { useCanInviteAgents } from './primitives/can-invite-agents';
 import { useRetryTeamAgentSetup } from './primitives/team-agent-status';
+import {
+  hasCrmAccess,
+  memberEmail,
+  memberName,
+  sortTeamMembers,
+  useTeamAgents,
+} from './primitives/team-roster';
 import { InviteToTeamDialog, useTeamViewer } from './Team';
 import { CopyTeamInviteLinkButton } from './TeamInviteLinkSection';
 import {
@@ -79,196 +84,233 @@ import {
   canRemoveTeamMember,
   isTeamAdminOrOwner,
 } from './teamMemberPermissions';
-import { TeamAgentClaude } from './views/team-agent-claude';
-
-const roleOrder: Record<string, number> = {
-  [TeamRole.owner]: 0,
-  [TeamRole.admin]: 1,
-  [TeamRole.member]: 2,
-};
-
-type RoleOption = { value: TeamRole; label: string };
-
-const roleOptions: RoleOption[] = [
-  { value: TeamRole.member, label: 'Member' },
-  { value: TeamRole.admin, label: 'Admin' },
-];
-
-function RoleSelect(props: {
-  value: TeamRole;
-  onChange: (role: TeamRole) => void;
-  disabled?: boolean;
-}) {
-  const selectedOption = () =>
-    roleOptions.find((o) => o.value === props.value) ?? roleOptions[0];
-
-  return (
-    <Select<RoleOption>
-      options={roleOptions}
-      value={selectedOption()}
-      onChange={(opt) => opt && props.onChange(opt.value)}
-      optionValue="value"
-      optionTextValue="label"
-      gutter={4}
-      placement="bottom-end"
-      disabled={props.disabled}
-      itemComponent={(itemProps: { item: CollectionNode<RoleOption> }) => (
-        <Select.Item
-          item={itemProps.item}
-          class="flex items-center justify-between gap-2 px-2 py-1.5 text-sm rounded-xs hover:bg-hover outline-none data-highlighted:bg-hover"
-        >
-          <Select.ItemLabel>{itemProps.item.rawValue.label}</Select.ItemLabel>
-          <Select.ItemIndicator>
-            <CheckIcon class="size-3" />
-          </Select.ItemIndicator>
-        </Select.Item>
-      )}
-    >
-      <Select.Trigger
-        variant="ghost"
-        as={Button}
-        class="rounded-xs px-1 py-0.5 text-xs -ml-1 data-expanded:bg-ink/10"
-        disabled={props.disabled}
-      >
-        <Select.Value<RoleOption>>
-          {(state) => state.selectedOption().label}
-        </Select.Value>
-        <CaretDownIcon class="size-3 text-ink-muted shrink-0" />
-      </Select.Trigger>
-      <Select.Portal>
-        <Select.Content class="menu-surface z-action-menu min-w-25 p-1">
-          <Select.Listbox />
-        </Select.Content>
-      </Select.Portal>
-    </Select>
-  );
-}
+import {
+  TeamAgentMenu as MobileTeamAgentMenu,
+  TeamMemberMenu as MobileTeamMemberMenu,
+} from './views/mobile/team-member-menu';
+import { RemoveTeamAgentDialog } from './views/remove-team-agent';
+import {
+  type RemovalLock,
+  type RoleLock,
+  roleName,
+  seatPlanName,
+  type TeamAgentMenuProps,
+  type TeamMemberMenuProps,
+} from './views/shared/team-member-menu';
+import { TeamAgentMenu, TeamMemberMenu } from './views/team-member-menu';
 
 /**
  * The plan a member's seat is billed at. Until the generated `TeamMember`
  * schema carries `plan`, read it defensively; every seat starts on Pro.
  */
 function memberPlan(member: TeamMember): PaidPlan {
-  const plan = (member as TeamMember & { plan?: PaidPlan }).plan;
-  return plan === 'max' ? 'max' : 'premium';
+  return (member as TeamMember & { plan?: PaidPlan }).plan ?? 'premium';
 }
 
-function MemberRow(props: {
-  member: TeamMember;
-  isOwner: boolean;
-  isCurrentUser: boolean;
-  canManageRemovals: boolean;
-  canRemove: boolean;
-  /** Whether seat plans apply (paid team) and the viewer may change them. */
-  showPlan: boolean;
-  canEditPlan: boolean;
-  planPending: boolean;
-  pendingDowngrade: boolean;
-  onRemove: () => void;
-  onRoleChange: (role: TeamRole) => void;
-  onPlanChange: (plan: PaidPlan) => void;
-}) {
-  const aiUsageBilling = useFeatureFlag(enableAiUsageBilling);
-  const displayName = () => getDisplayName(tryMacroId(props.member.user_id));
-  const isMemberOwner = () => props.member.role === TeamRole.owner;
-  const email = () => {
-    const id = tryMacroId(props.member.user_id);
-    return id ? macroIdToEmail(id) : undefined;
-  };
-  const showEmail = () => {
-    const e = email();
-    return e && e !== displayName();
-  };
-
+/** A person's ⋯: a menu on desktop, a sheet on touch, as Machines does. */
+function MemberMenu(props: TeamMemberMenuProps) {
   return (
-    <div class="flex items-center justify-between gap-2 px-4 py-4">
-      <div class="flex items-center gap-3 min-w-0 flex-1">
-        <div class="shrink-0">
-          <UserIcon id={props.member.user_id} isDeleted={false} size="lg" />
-        </div>
-        <div class="min-w-0 flex-1">
-          <div class="flex items-center gap-1.5 min-w-0">
-            <div class="text-sm font-medium text-ink truncate">
-              {displayName()}
-              {props.isCurrentUser && (
-                <span class="text-ink-muted font-normal"> (you)</span>
-              )}
-            </div>
-            <Show when={isAgentAccount(tryMacroId(props.member.user_id))}>
-              <AgentTag />
-            </Show>
-          </div>
-          <Show when={showEmail()}>
-            <div class="text-xs text-ink-muted truncate">{email()}</div>
-          </Show>
-        </div>
-      </div>
-      <div class="flex items-center gap-2 shrink-0">
-        <Show when={props.showPlan}>
-          <Show
-            when={props.canEditPlan}
-            fallback={
-              <span class="text-xs text-ink-muted capitalize">
-                {memberPlan(props.member)}
-              </span>
-            }
-          >
-            <TeamSeatPlanSelect
-              value={memberPlan(props.member)}
-              onChange={props.onPlanChange}
-              disabled={props.planPending}
-              aiUsageBilling={aiUsageBilling().enabled}
-              pendingDowngrade={props.pendingDowngrade}
-            />
-          </Show>
-        </Show>
-        <Show
-          when={props.isOwner && !isMemberOwner()}
-          fallback={
-            <span class="text-xs text-ink-muted capitalize">
-              {props.member.role}
-            </span>
-          }
-        >
-          <RoleSelect value={props.member.role} onChange={props.onRoleChange} />
-        </Show>
-        <Show when={props.canManageRemovals}>
-          <Show
-            when={props.canRemove}
-            fallback={
-              <Tooltip
-                label={
-                  isMemberOwner()
-                    ? 'Cannot remove team owner'
-                    : 'Cannot remove yourself'
-                }
-              >
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  disabled
-                  class="opacity-50 cursor-not-allowed"
-                >
-                  <TrashIcon class="size-4" />
-                </Button>
-              </Tooltip>
-            }
-          >
-            <Tooltip label="Remove member">
-              <Button variant="ghost" size="sm" onClick={props.onRemove}>
-                <TrashIcon class="size-4" />
-              </Button>
-            </Tooltip>
-          </Show>
-        </Show>
-      </div>
-    </div>
+    <Show when={isTouchDevice()} fallback={<TeamMemberMenu {...props} />}>
+      <MobileTeamMemberMenu {...props} />
+    </Show>
+  );
+}
+
+function AgentMenu(props: TeamAgentMenuProps) {
+  return (
+    <Show when={isTouchDevice()} fallback={<TeamAgentMenu {...props} />}>
+      <MobileTeamAgentMenu {...props} />
+    </Show>
   );
 }
 
 function MemberName(props: { memberId: string }) {
   const displayName = () => getDisplayName(tryMacroId(props.memberId));
   return <span class="font-medium">{displayName()}</span>;
+}
+
+/** What seats a roster shows, on teams billed per seat. */
+export type TeamRosterSeats = {
+  /** The team bills annually, where Pro isn't sold. */
+  annual: boolean;
+  /** Pending seat changes by member, as the team read returns them. */
+  scheduled: Record<string, { plan: PaidPlan }> | null | undefined;
+  /** A seat move is in flight; every plan menu waits for it. */
+  pending: boolean;
+  /** The subscription's next renewal, when known. */
+  renewalDate?: string;
+  /** The subscription is in its free trial, which its first seat above Pro
+   * ends. */
+  trialing: boolean;
+  /** Every seat's plan on the team, including rows a filter hides. */
+  seatPlans: readonly PaidPlan[];
+  /** Applies a move the viewer has confirmed. */
+  onChange: (member: TeamMember, plan: PaidPlan) => void;
+};
+
+/**
+ * Members' person rows: each person's summary line and the ⋯ the viewer can
+ * change them from, with the confirmation before a removal. The live page
+ * wires it to the team's queries; Billing Lab drives it with fixtures.
+ */
+export function TeamMemberRoster(props: {
+  /** People to list, in order, already filtered. */
+  members: TeamMember[];
+  viewerId: string | undefined;
+  viewerRole: TeamRole | undefined;
+  isOwner: boolean;
+  /** Seat plans, on teams billed per seat; absent on a free team. */
+  seats?: TeamRosterSeats;
+  onRoleChange: (member: TeamMember, role: TeamRole) => void;
+  crm: {
+    manage: boolean;
+    access: Record<string, boolean> | undefined;
+    pending: boolean;
+    onChange: (member: TeamMember, enabled: boolean) => void;
+  };
+  /** Removes a confirmed member; the dialog closes once it succeeds. */
+  remove: { pending: boolean; run: (member: TeamMember) => Promise<void> };
+}) {
+  const [toRemove, setToRemove] = createSignal<TeamMember | null>(null);
+  const isAdminOrOwner = () => isTeamAdminOrOwner(props.viewerRole);
+
+  const crmAccessOf = (member: TeamMember) =>
+    hasCrmAccess(member, props.crm.access);
+  // The cheaper plan a seat moves to at renewal, if one is scheduled.
+  const pendingDowngradeOf = (member: TeamMember): PaidPlan | undefined => {
+    const scheduled = props.seats?.scheduled?.[member.user_id]?.plan;
+    if (!scheduled || !isUpgrade(scheduled, memberPlan(member))) return;
+    return scheduled;
+  };
+
+  // One muted line under the name: role, seat plan, and only what differs
+  // from the usual (a Max seat dropping to Pro, CRM access turned off).
+  const memberSummary = (member: TeamMember) => {
+    const plan = memberPlan(member);
+    return [
+      roleName(member.role),
+      props.seats && seatPlanName(plan),
+      isAdminOrOwner() &&
+        pendingDowngradeOf(member) &&
+        t('teamMembers.planAtRenewal', {
+          plan: seatPlanName(pendingDowngradeOf(member) ?? plan),
+        }),
+      props.crm.manage && !crmAccessOf(member) && t('crm.memberAccessOff'),
+    ]
+      .filter(Boolean)
+      .join(' · ');
+  };
+
+  const roleLockOf = (member: TeamMember): RoleLock | undefined => {
+    if (member.role === TeamRole.owner) return 'owner';
+    return props.isOwner ? undefined : 'not-owner';
+  };
+  const removalLockOf = (member: TeamMember): RemovalLock | undefined => {
+    if (canRemoveTeamMember(props.viewerId, props.viewerRole, member)) return;
+    return member.role === TeamRole.owner ? 'owner' : 'self';
+  };
+
+  // Raising a seat charges the team's card at once, so it asks first; a
+  // lower plan waits for renewal and shows as pending with Keep, so it
+  // doesn't.
+  const changeSeat = async (member: TeamMember, plan: PaidPlan) => {
+    const seats = props.seats;
+    if (!seats) return;
+
+    const from = memberPlan(member);
+    if (isUpgrade(from, plan)) {
+      const confirmed = await confirmDialog(
+        seatRaiseConfirmation({
+          name: memberName(member),
+          self: member.user_id === props.viewerId,
+          from,
+          to: plan,
+          interval: seats.annual ? 'year' : 'month',
+          renewalDate: seats.renewalDate,
+          endsTrial: raiseEndsTrial({
+            trialing: seats.trialing,
+            to: plan,
+            seatPlans: seats.seatPlans,
+          }),
+        })
+      );
+      if (!confirmed) return;
+    }
+
+    seats.onChange(member, plan);
+  };
+
+  const confirmRemoval = async () => {
+    const member = toRemove();
+    if (!member) return;
+    const removed = await ResultAsync.fromPromise(
+      props.remove.run(member),
+      (error) => error
+    );
+    if (removed.isOk()) setToRemove(null);
+  };
+
+  return (
+    <>
+      {/* Keyed by person, so a refetch keeps each row and a ⋯ open on it. */}
+      <Key each={props.members} by="user_id">
+        {(member) => (
+          <TeamMemberRow
+            userId={member().user_id}
+            name={memberName(member())}
+            email={memberEmail(member())}
+            isCurrentUser={member().user_id === props.viewerId}
+            isAgent={isAgentAccount(tryMacroId(member().user_id))}
+            summary={memberSummary(member())}
+            menu={
+              <Show when={isAdminOrOwner()}>
+                <MemberMenu
+                  name={memberName(member())}
+                  email={memberEmail(member())}
+                  plan={props.seats ? memberPlan(member()) : undefined}
+                  annual={props.seats?.annual ?? false}
+                  pendingDowngrade={pendingDowngradeOf(member()) !== undefined}
+                  planPending={props.seats?.pending ?? false}
+                  onPlanChange={(plan) =>
+                    fireAndForget(changeSeat(member(), plan), 'team-settings')
+                  }
+                  role={member().role}
+                  roleLock={roleLockOf(member())}
+                  onRoleChange={(role) => props.onRoleChange(member(), role)}
+                  manageCrm={props.crm.manage}
+                  crmAccess={crmAccessOf(member())}
+                  crmPending={props.crm.pending}
+                  onCrmAccessChange={(enabled) =>
+                    props.crm.onChange(member(), enabled)
+                  }
+                  removalLock={removalLockOf(member())}
+                  onRemove={() => setToRemove(member())}
+                />
+              </Show>
+            }
+          />
+        )}
+      </Key>
+      <ConfirmDialog
+        open={!!toRemove()}
+        onOpenChange={(open) => !open && setToRemove(null)}
+        title="Remove Member"
+        tone="danger"
+        confirmLabel="Remove"
+        pending={props.remove.pending}
+        onConfirm={() => fireAndForget(confirmRemoval(), 'team-settings')}
+        body={
+          <>
+            Are you sure you want to remove{' '}
+            <Show when={toRemove()}>
+              {(member) => <MemberName memberId={member().user_id} />}
+            </Show>{' '}
+            from the team?
+          </>
+        }
+      />
+    </>
+  );
 }
 
 /** Team › Members: the roster, roles and seats, and how people join. */
@@ -287,27 +329,22 @@ export function TeamMembers(props: { team: TeamSummary }) {
   const resendInviteMutation = useResendTeamInviteMutation();
   const removeUserMutation = useRemoveUserFromTeamMutation();
   const patchTeamMutation = usePatchTeamMutation();
+  const crmAccessMutation = usePatchTeamMutation();
+  const crmAccessChanges = useFeatureFlag(enableCrmMemberAccessChanges);
+  const canManageCrm = () => isAdminOrOwner() && crmAccessChanges().enabled;
   const toggleAutoJoinMutation = useToggleAutoJoinDomainMutation();
   const toggleNonAdminInvitesMutation = useToggleNonAdminInvitesMutation();
 
-  const [showRemoveModal, setShowRemoveModal] = createSignal<TeamMember | null>(
-    null
-  );
   const [showCancelInviteModal, setShowCancelInviteModal] =
     createSignal<TeamInviteDetails | null>(null);
   const [showInviteModal, setShowInviteModal] = createSignal(false);
-  const [agentToRemove, setAgentToRemove] = createSignal<TeamAgent | null>(
-    null
-  );
+  const layout = useSplitLayout();
+  const [agentToRemove, setAgentToRemove] = createSignal<TeamAgent>();
 
   // Agent teammates: listed with their status once the flag is on. Loading
   // is not on, and off leaves the roster exactly as it was.
-  const agentFlag = useFeatureFlag(enableAgentTeammates);
-  const agentsOn = () => !agentFlag().loading && agentFlag().enabled;
-  const agentsQuery = useTeamAgentsQuery(() => props.team.id, agentsOn);
-  const removeAgentMutation = useRemoveTeamAgentMutation();
-  const agents = () =>
-    agentsOn() && agentsQuery.isSuccess ? agentsQuery.data.agents : [];
+  const canInviteAgents = useCanInviteAgents(isAdminOrOwner);
+  const { enabled: agentsOn, agents } = useTeamAgents(() => props.team.id);
   const agentUserIds = () => agents().map((agent) => agent.userId);
   // The step a new agent's computer is on, read while one is being set up
   // or has failed; any member can read the team's computers.
@@ -333,15 +370,20 @@ export function TeamMembers(props: { team: TeamSummary }) {
   createEffect(() => {
     if (!canChangeVoice()) setVoiceAgent(undefined);
   });
+  // An agent's connections are managed by the person who invited it; the
+  // server enforces it and answers 404 to anyone else.
+  const canManageConnections = (agent: TeamAgent) =>
+    agentsOn() && !!agent.createdBy && agent.createdBy === userId();
+  const [connectionsAgent, setConnectionsAgent] = createSignal<TeamAgent>();
+  // The dialog shows only while the viewer still manages the agent.
+  const managedConnectionsAgent = () => {
+    const agent = connectionsAgent();
+    return agent && canManageConnections(agent) ? agent : undefined;
+  };
 
-  const members = createMemo(() => {
-    const unsorted = teamQuery.data?.members ?? [];
-    return [...unsorted].sort((a, b) => {
-      const roleCompare = (roleOrder[a.role] ?? 3) - (roleOrder[b.role] ?? 3);
-      if (roleCompare !== 0) return roleCompare;
-      return a.user_id.localeCompare(b.user_id);
-    });
-  });
+  const members = createMemo(() =>
+    sortTeamMembers(teamQuery.data?.members ?? [])
+  );
 
   const [memberQuery, setMemberQuery] = createSignal('');
   // The input stays live (`memberQuery`); filtering reads this debounced view so
@@ -388,8 +430,6 @@ export function TeamMembers(props: { team: TeamSummary }) {
     );
   });
 
-  const canManageMemberRemovals = () => isAdminOrOwner();
-
   // The team's auto-join domain doubles as the toggle state: a string means
   // auto-join is on for that domain, null/undefined means it's off.
   const autoJoinDomain = () => teamQuery.data?.team.auto_join_domain ?? null;
@@ -430,33 +470,45 @@ export function TeamMembers(props: { team: TeamSummary }) {
       billingSummary.data.seats > 1
     );
   };
+  // An annual team has no Pro seats. Admins read how it bills from the
+  // subscription status; until that answers, every plan is listed and the
+  // server refuses one that isn't sold.
+  const subscriptionStatus = useSubscriptionStatusQuery({
+    enabled: () => showSeatPlans() && isAdminOrOwner(),
+  });
+  const annualTeam = () =>
+    queryReadyGate(subscriptionStatus)
+      ? subscriptionStatus.data.interval === 'year'
+      : false;
   const setMemberPlanMutation = useSetTeamMemberPlanMutation();
   // Seat moves read and rewrite the subscription's item quantities, so only
   // one may be in flight per team: every plan menu waits while one runs.
   const planMovePending = () => setMemberPlanMutation.isPending;
-
-  const handleRemoveMember = () => {
-    const member = showRemoveModal();
-    if (!props.team.id || !member) return;
-
-    removeUserMutation.mutate(
-      { teamId: props.team.id, userId: member.user_id },
-      { onSuccess: () => setShowRemoveModal(null) }
-    );
-  };
-
-  const handleRemoveAgent = () => {
-    const agent = agentToRemove();
-    if (!props.team.id || !agent) return;
-
-    removeAgentMutation.mutate(
-      { teamId: props.team.id, userId: agent.userId },
-      {
-        onSuccess: () => setAgentToRemove(null),
-        onError: () =>
-          toast.failure(t('teamAgents.removeFailed', { name: agent.name })),
-      }
-    );
+  const rosterSeats = (): TeamRosterSeats | undefined => {
+    if (!showSeatPlans()) return;
+    return {
+      annual: annualTeam(),
+      scheduled: teamQuery.data?.scheduled_seat_plans,
+      // The confirmation before a raise names the renewal and whether it
+      // ends a trial, so plans wait for the subscription status.
+      pending: planMovePending() || subscriptionStatus.isLoading,
+      renewalDate: queryReadyGate(subscriptionStatus)
+        ? (subscriptionStatus.data.renewalDate ?? undefined)
+        : undefined,
+      trialing: queryReadyGate(subscriptionStatus)
+        ? !!subscriptionStatus.data.trialEnd
+        : false,
+      seatPlans: members().map(memberPlan),
+      onChange: (member, plan) => {
+        if (!props.team.id) return;
+        setMemberPlanMutation.mutate({
+          teamId: props.team.id,
+          userId: member.user_id,
+          plan,
+          from: memberPlan(member),
+        });
+      },
+    };
   };
 
   const handleCancelInvite = () => {
@@ -480,23 +532,38 @@ export function TeamMembers(props: { team: TeamSummary }) {
           <Show
             when={canInviteToTeam(currentUserRole(), allowNonAdminInvites())}
           >
-            <div class="flex items-center gap-2">
+            {/* A narrow page wraps the invite buttons, as a pair, onto
+                their own line. */}
+            <div class="flex flex-wrap items-center gap-2">
               {/* A link someone sends themselves gets opened; keep it one
                   click from the page alongside the email invite. */}
               <CopyTeamInviteLinkButton
                 teamId={props.team.id}
                 class="text-[15px]"
               />
-              {/* Inverted (black on light, white on dark) so inviting is the
-                  page's primary action. */}
-              <Button
-                variant="primary"
-                class="text-[15px]"
-                onClick={() => setShowInviteModal(true)}
-              >
-                <PlusIcon class="size-4" />
-                Invite
-              </Button>
+              {/* One button per kind of invite, each opening its flow. */}
+              <div class="flex items-center gap-2">
+                <Button
+                  variant="secondary"
+                  class="text-[15px]"
+                  onClick={() => setShowInviteModal(true)}
+                >
+                  <PlusIcon class="size-4" />
+                  Invite Human
+                </Button>
+                <Show when={canInviteAgents()}>
+                  <Button
+                    variant="secondary"
+                    class="text-[15px]"
+                    onClick={() =>
+                      layout.replaceOrInsertSplit(agentCreatorContent())
+                    }
+                  >
+                    <PlusIcon class="size-4" />
+                    Invite Agent
+                  </Button>
+                </Show>
+              </div>
             </div>
           </Show>
         }
@@ -560,57 +627,78 @@ export function TeamMembers(props: { team: TeamSummary }) {
                   below stay in reach. The height cuts a row in half so the
                   list visibly continues. */}
               <SettingsCard class="max-h-[418px] overflow-y-auto! overscroll-contain">
-                <For each={filteredPeople()}>
-                  {(member) => (
-                    <MemberRow
-                      member={member}
-                      isOwner={isOwner()}
-                      isCurrentUser={member.user_id === userId()}
-                      canManageRemovals={canManageMemberRemovals()}
-                      canRemove={canRemoveTeamMember(
-                        userId(),
-                        currentUserRole(),
-                        member
-                      )}
-                      showPlan={showSeatPlans()}
-                      canEditPlan={isAdminOrOwner()}
-                      planPending={planMovePending()}
-                      pendingDowngrade={
-                        teamQuery.data?.scheduled_seat_plans?.[member.user_id]
-                          ?.plan === 'premium'
-                      }
-                      onPlanChange={(plan) => {
-                        if (!props.team.id) return;
-                        setMemberPlanMutation.mutate({
-                          teamId: props.team.id,
-                          userId: member.user_id,
-                          plan,
-                        });
-                      }}
-                      onRemove={() => setShowRemoveModal(member)}
-                      onRoleChange={(newRole) => {
-                        if (!props.team.id) return;
-                        patchTeamMutation.mutate({
-                          teamId: props.team.id,
-                          request: {
-                            user_role_updates: [
-                              {
-                                team_user_id: member.user_id,
-                                role: newRole,
-                              },
-                            ],
+                <TeamMemberRoster
+                  members={filteredPeople()}
+                  viewerId={userId()}
+                  viewerRole={currentUserRole()}
+                  isOwner={isOwner()}
+                  seats={rosterSeats()}
+                  onRoleChange={(member, role) => {
+                    if (!props.team.id) return;
+                    patchTeamMutation.mutate({
+                      teamId: props.team.id,
+                      request: {
+                        user_role_updates: [
+                          { team_user_id: member.user_id, role },
+                        ],
+                      },
+                    });
+                  }}
+                  crm={{
+                    manage: canManageCrm(),
+                    access: teamQuery.data?.crm_member_access,
+                    pending: crmAccessMutation.isPending,
+                    onChange: (member, enabled) => {
+                      crmAccessMutation.mutate({
+                        teamId: props.team.id,
+                        request: {
+                          member_crm_access: {
+                            user_id: member.user_id,
+                            enabled,
                           },
-                        });
-                      }}
-                    />
-                  )}
-                </For>
+                        },
+                      });
+                    },
+                  }}
+                  remove={{
+                    pending: removeUserMutation.isPending,
+                    run: async (member) => {
+                      await removeUserMutation.mutateAsync({
+                        teamId: props.team.id,
+                        userId: member.user_id,
+                      });
+                    },
+                  }}
+                />
                 <For each={filteredAgents()}>
                   {(agent) => (
                     <TeamAgentRow
                       agent={agent}
-                      canRemove={isAdminOrOwner()}
-                      onRemove={() => setAgentToRemove(agent)}
+                      menu={
+                        <AgentMenu
+                          name={agent.name}
+                          onChangeVoice={
+                            canChangeVoice()
+                              ? () => setVoiceAgent(agent)
+                              : undefined
+                          }
+                          cloneBrain={
+                            isAdminOrOwner()
+                              ? { userId: agent.userId, name: agent.name }
+                              : undefined
+                          }
+                          onConnections={
+                            canManageConnections(agent)
+                              ? () => setConnectionsAgent(agent)
+                              : undefined
+                          }
+                          onRemove={
+                            isAdminOrOwner()
+                              ? () => setAgentToRemove(agent)
+                              : undefined
+                          }
+                        />
+                      }
                       setupStep={agentSetupStep(agent)}
                       onRetry={
                         isAdminOrOwner() &&
@@ -624,21 +712,14 @@ export function TeamMembers(props: { team: TeamSummary }) {
                           : undefined
                       }
                       retrying={retryAgent.pending()}
-                      claude={
-                        isAdminOrOwner() ? (
-                          <TeamAgentClaude agent={agent} />
-                        ) : undefined
-                      }
-                      onChangeVoice={
-                        canChangeVoice()
-                          ? () => setVoiceAgent(agent)
-                          : undefined
-                      }
                     />
                   )}
                 </For>
               </SettingsCard>
             </Show>
+          </Show>
+          <Show when={canManageCrm()}>
+            <p class="text-xs text-ink-muted">{t('crm.memberAccessAlways')}</p>
           </Show>
         </SettingsSection>
 
@@ -712,35 +793,9 @@ export function TeamMembers(props: { team: TeamSummary }) {
         </Show>
       </SettingsPage>
 
-      <ConfirmDialog
-        open={!!showRemoveModal()}
-        onOpenChange={(open) => !open && setShowRemoveModal(null)}
-        title="Remove Member"
-        tone="danger"
-        confirmLabel="Remove"
-        pending={removeUserMutation.isPending}
-        onConfirm={handleRemoveMember}
-        body={
-          <>
-            Are you sure you want to remove{' '}
-            <Show when={showRemoveModal()}>
-              {(member) => <MemberName memberId={member().user_id} />}
-            </Show>{' '}
-            from the team?
-          </>
-        }
-      />
-      <ConfirmDialog
-        open={!!agentToRemove()}
-        onOpenChange={(open) => !open && setAgentToRemove(null)}
-        title={t('teamAgents.removeTitle', {
-          name: agentToRemove()?.name ?? '',
-        })}
-        tone="danger"
-        confirmLabel={t('teamAgents.removeConfirm')}
-        pending={removeAgentMutation.isPending}
-        onConfirm={handleRemoveAgent}
-        body={t('teamAgents.removeBody')}
+      <RemoveTeamAgentDialog
+        agent={agentToRemove()}
+        onClose={() => setAgentToRemove(undefined)}
       />
       <ConfirmDialog
         open={!!showCancelInviteModal()}
@@ -764,10 +819,13 @@ export function TeamMembers(props: { team: TeamSummary }) {
         agent={canChangeVoice() ? voiceAgent() : undefined}
         onClose={() => setVoiceAgent(undefined)}
       />
+      <AgentConnectionsDialog
+        agent={managedConnectionsAgent()}
+        onClose={() => setConnectionsAgent(undefined)}
+      />
       <InviteToTeamDialog
         teamId={props.team.id}
         canManageLink={isAdminOrOwner()}
-        canInviteAgents={isAdminOrOwner()}
         open={showInviteModal()}
         onClose={() => setShowInviteModal(false)}
       />

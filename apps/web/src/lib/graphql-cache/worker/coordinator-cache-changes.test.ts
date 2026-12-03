@@ -25,6 +25,7 @@ function ready(
       ? 'wiped-before-open'
       : 'opened-existing',
     openOutcome,
+    queue: openOutcome === 'opened-existing' ? 'preserved' : 'reset',
   });
 }
 
@@ -33,6 +34,7 @@ function resume(requests: CacheRequest[]) {
   core.registerTab('a');
   ready(core, 'a', 1);
   core.setTabVisibility('a', false);
+  core.drainHiddenOwner(1);
   core.engineDrained('a', 1);
   expect(core.state.kind).toBe('parked');
   for (const request of requests)
@@ -345,6 +347,43 @@ it('flushes when the last waiting caller leaves without waiting for its discarde
   expect(core.snapshot().inFlightRequestCount).toBe(0);
 });
 
+it('stops the sync run of a tab that is lost', () => {
+  const { core, routes } = resume([]);
+  core.registerTab('b');
+  const start = core
+    .request('b', {
+      id: 7,
+      kind: 'sync-start',
+      args: {
+        url: 'https://dss.example/items/soup/graphql/stream',
+        headers: {},
+        pass: 'first',
+        queries: {},
+      },
+    })
+    .find((action) => action.kind === 'route-request');
+  if (start?.kind !== 'route-request') throw new Error('no start routed');
+  expect(routes).toEqual([]);
+  const stop = core
+    .tabLost('b')
+    .find((action) => action.kind === 'route-request');
+  // It names the lost tab's run, so it cannot stop a run started since.
+  expect(stop).toMatchObject({
+    kind: 'route-request',
+    ownerTabId: 'a',
+    request: { kind: 'sync-stop', run: start.routeId },
+  });
+  if (stop?.kind !== 'route-request') throw new Error('no stop routed');
+  // Its reply reaches no tab.
+  expect(
+    core.engineResponse(2, stop.routeId, {
+      id: stop.routeId,
+      ok: true,
+      result: null,
+    })
+  ).toEqual([]);
+});
+
 it('keeps ordinary single-request updates immediate', () => {
   const { push } = resume([
     { id: 1, kind: 'write', query: '{ value }', data: { value: 1 } },
@@ -355,3 +394,158 @@ it('keeps ordinary single-request updates immediate', () => {
     { kind: 'broadcast-push', push: { kind: 'cache-changed', revision: '1' } },
   ]);
 });
+
+it('never holds hydration hints behind a streamed sync run that stays in flight', () => {
+  const { push, reply } = resume([
+    {
+      id: 1,
+      kind: 'sync-start',
+      args: {
+        url: 'https://api.example.test/stream',
+        headers: {},
+        pass: 'first',
+        queries: {},
+      },
+    },
+    { id: 2, kind: 'read', query: 'query Viewer { user { id } }' },
+  ]);
+  // Only the read is a reply that ends cache work, so each page's hint flushes.
+  expect(
+    push({ kind: 'cache-hydrated', revision: parseCacheRevision('1') })
+  ).toEqual([
+    {
+      kind: 'broadcast-push',
+      push: { kind: 'cache-hydrated', revision: '1' },
+    },
+  ]);
+  expect(reply(1)).toHaveLength(1);
+  expect(
+    push({ kind: 'cache-hydrated', revision: parseCacheRevision('2') })
+  ).toEqual([
+    {
+      kind: 'broadcast-push',
+      push: { kind: 'cache-hydrated', revision: '2' },
+    },
+  ]);
+  expect(reply(0)).toHaveLength(1);
+});
+
+it('flushes a held hint when the last read replies while a sync run stays in flight', () => {
+  const { push, reply } = resume([
+    {
+      id: 1,
+      kind: 'sync-start',
+      args: {
+        url: 'https://api.example.test/stream',
+        headers: {},
+        pass: 'first',
+        queries: {},
+      },
+    },
+    { id: 2, kind: 'read', query: 'query Viewer { user { id } }' },
+    { id: 3, kind: 'read', query: 'query Viewer { user { id } }' },
+  ]);
+  // Two reads remain, so the page's hint waits for them.
+  expect(
+    push({ kind: 'cache-hydrated', revision: parseCacheRevision('1') })
+  ).toEqual([]);
+  expect(reply(1)).toEqual([
+    {
+      kind: 'deliver-response',
+      tabId: 'a',
+      response: { id: 2, ok: true, result: null },
+    },
+  ]);
+  // The run's own request never counts as work still to reply.
+  expect(reply(2)).toEqual([
+    {
+      kind: 'broadcast-push',
+      push: { kind: 'cache-hydrated', revision: '1' },
+    },
+    {
+      kind: 'deliver-response',
+      tabId: 'a',
+      response: { id: 3, ok: true, result: null },
+    },
+  ]);
+});
+
+it.each([
+  [['a', 'b'], ['b', 'c'], ['b']],
+  [['a'], undefined, undefined],
+  [undefined, ['a'], undefined],
+] as const)(
+  'intersects unchangedViews across coalesced pushes (%j + %j -> %j)',
+  (first, second, expected) => {
+    const { push, reply } = resume([
+      { id: 1, kind: 'write', query: '{ a }', data: { a: 1 } },
+      { id: 2, kind: 'write', query: '{ b }', data: { b: 2 } },
+    ]);
+    push({
+      kind: 'cache-hydrated',
+      revision: parseCacheRevision('1'),
+      ...(first === undefined ? {} : { unchangedViews: [...first] }),
+    });
+    reply(0);
+    expect(
+      push({
+        kind: 'cache-hydrated',
+        revision: parseCacheRevision('2'),
+        ...(second === undefined ? {} : { unchangedViews: [...second] }),
+      })
+    ).toEqual([
+      {
+        kind: 'broadcast-push',
+        push: {
+          kind: 'cache-hydrated',
+          revision: '2',
+          ...(expected === undefined ? {} : { unchangedViews: [...expected] }),
+        },
+        coalescedCount: 2,
+      },
+    ]);
+  }
+);
+
+it.each([
+  ['cache-changed', 'g1', 'g1', 'g1'],
+  ['cache-changed', 'g1', 'g2', undefined],
+  ['cache-changed', 'g1', undefined, undefined],
+  ['cache-changed', undefined, 'g1', undefined],
+  ['cache-hydrated', 'g1', 'g1', 'g1'],
+  ['cache-hydrated', 'g1', 'g2', undefined],
+] as const)(
+  'keeps a shared authority generation on a coalesced %s push (%s + %s -> %s)',
+  (kind, first, second, expected) => {
+    const { push, reply } = resume([
+      { id: 1, kind: 'write', query: '{ a }', data: { a: 1 } },
+      { id: 2, kind: 'write', query: '{ b }', data: { b: 2 } },
+    ]);
+    push({
+      ...(first === undefined ? {} : { authorityGeneration: first }),
+      kind,
+      revision: parseCacheRevision('1'),
+      unchangedViews: ['a'],
+    });
+    reply(0);
+    expect(
+      push({
+        ...(second === undefined ? {} : { authorityGeneration: second }),
+        kind,
+        revision: parseCacheRevision('2'),
+        unchangedViews: ['a'],
+      })
+    ).toEqual([
+      {
+        kind: 'broadcast-push',
+        push: {
+          ...(expected === undefined ? {} : { authorityGeneration: expected }),
+          kind,
+          revision: '2',
+          unchangedViews: ['a'],
+        },
+        coalescedCount: 2,
+      },
+    ]);
+  }
+);

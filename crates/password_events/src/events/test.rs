@@ -72,3 +72,43 @@ fn the_public_body_drops_only_the_recipient() {
         legacy
     );
 }
+
+/// A credential hint reaches only its agent, and its body is main's wire body:
+/// the metadata without the routing recipient.
+#[test]
+fn a_credential_change_is_for_its_agent_alone() {
+    let event = PasswordTopicEvent::CredentialChanged(CredentialChangedMetadata {
+        recipient_user_id: MacroUserIdStr::try_from(AGENT.to_owned()).unwrap(),
+        team_id: Uuid::from_u128(1),
+        item_id: Uuid::from_u128(2),
+    });
+    let Access::Public(public) = event.access().unwrap() else {
+        panic!("a credential change is public");
+    };
+
+    assert_eq!(public.name, "passwords.credential.changed");
+    assert_eq!(public.stage, Stage::Stable);
+    assert_eq!(
+        public.entity,
+        EntityRef::new(
+            PublicEntityType::PasswordItem,
+            "00000000-0000-0000-0000-000000000002"
+        )
+    );
+    assert_eq!(
+        public.audience,
+        Audience::Recipient {
+            user_id: MacroUserIdStr::try_from(AGENT.to_owned()).unwrap(),
+        }
+    );
+    assert_eq!(
+        serde_json::to_value(public.payload.as_ref()).unwrap(),
+        serde_json::json!({
+            "event_type": "passwords.credential.changed",
+            "metadata": {
+                "teamId": "00000000-0000-0000-0000-000000000001",
+                "itemId": "00000000-0000-0000-0000-000000000002",
+            }
+        })
+    );
+}

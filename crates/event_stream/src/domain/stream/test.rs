@@ -27,6 +27,7 @@ fn preview_event(name: &str) -> LogRecord {
             stage: Stage::Preview,
         }),
         invalidations: Vec::new(),
+        heartbeat: false,
     }
 }
 
@@ -44,6 +45,7 @@ fn flagged() -> (Harness, macro_user_id::user_id::MacroUserIdStr<'static>) {
 async fn next_id(stream: &mut Opened) -> Option<String> {
     match stream.next_now().await? {
         StreamItem::Event { id, .. } => Some(id),
+        StreamItem::Heartbeat => Some("heartbeat".to_owned()),
         StreamItem::Control(control) => Some(format!("control:{}", control.name())),
     }
 }
@@ -185,6 +187,7 @@ async fn a_stream_that_falls_behind_is_closed_with_its_cursor() {
     let control = loop {
         match stream.next_now().await {
             Some(StreamItem::Event { id, .. }) => last_event = id.parse().unwrap(),
+            Some(StreamItem::Heartbeat) => {}
             Some(StreamItem::Control(control)) => break control,
             None => panic!("the stream ended without a control event"),
         }
@@ -594,6 +597,7 @@ mod unflagged {
         while let Some(item) = stream.next_now().await {
             match item {
                 StreamItem::Event { .. } => received += 1,
+                StreamItem::Heartbeat => {}
                 StreamItem::Control(control) => panic!("unexpected control event {control:?}"),
             }
         }

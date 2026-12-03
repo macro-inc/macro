@@ -1,13 +1,13 @@
-// Macro computers: billing and fleet failures that need a person.
+// Macro computers: fleet and agent take-back failures that need a person.
 //
 // New monitors, not adopted. Each reads an error-level log event with a fixed
 // message, written by crates/hosted_runtimes, so these strings are their
 // contract (see crates/hosted_runtimes/AGENTS.md):
 //
-// - `computer billing item removal abandoned`, from authentication-service:
-//   removing a computer's Stripe subscription item failed for its whole
-//   attempt cap and stopped retrying, so the team may still be billed for a
-//   computer it no longer has. Fields: `computer_id`, `effect_id`, `attempts`.
+// - `agent invite undo abandoned`, from authentication-service: a computer
+//   bought for an agent teammate was released after failing its first start,
+//   and taking the agent back failed for its whole attempt cap. Fields:
+//   `computer_id`, `effect_id`, `attempts`.
 // - `computer needs an operator`, from agent-harness-service: a computer gave
 //   up restarting, a fleet effect failed for good, or its resources drifted.
 //   Fields: `computer_id`, `reason`.
@@ -19,19 +19,19 @@ for (const environment of ['dev', 'prod'] as const) {
   const env = `env:${environment}`;
 
   new datadog.Monitor(
-    `computer-billing-removal-abandoned-${environment}`,
+    `computer-agent-invite-undo-abandoned-${environment}`,
     {
-      name: `[${environment.toUpperCase()}] Computers: billing item removal abandoned for {{computer_id.name}}`,
+      name: `[${environment.toUpperCase()}] Computers: agent not taken back for {{computer_id.name}}`,
       type: 'log alert',
-      query: `logs("service:authentication-service status:error \\"computer billing item removal abandoned\\" ${env}").index("*").rollup("count").by("@computer_id").last("1h") > 0`,
-      message: `Removing the Stripe subscription item of computer {{computer_id.name}} failed for its whole retry budget and stopped. The team may still be billed for a computer that was canceled or released.
+      query: `logs("service:authentication-service status:error \\"agent invite undo abandoned\\" ${env}").index("*").rollup("count").by("@computer_id").last("1h") > 0`,
+      message: `Computer {{computer_id.name}} was released after failing its first start, and taking back the agent teammate it was bought for failed for its whole retry budget. The agent may still hold its seat, membership, keys and repository with no computer.
 
-Find the item carrying metadata computer_id={{computer_id.name}} on the team subscription and remove it without proration, or confirm it is gone. Search @computer_id:{{computer_id.name}} "billing effect failed" for the errors. See crates/hosted_runtimes/AGENTS.md.
+Remove the agent from the team's Members settings, or find it by hosted_runtime.agent_user_id for this computer. Search @computer_id:{{computer_id.name}} "agent effect failed" for the errors. See crates/hosted_runtimes/AGENTS.md.
 
-${notify({ pages: environment === 'prod', environment })}`,
+${notify({ pages: false, environment })}`,
       monitorThresholds: { critical: '0' },
       tags: [env, 'service:authentication-service'],
-      priority: environment === 'prod' ? '2' : '3',
+      priority: '3',
       includeTags: true,
       requireFullWindow: false,
       renotifyInterval: RENOTIFY_MINUTES,

@@ -1,12 +1,12 @@
 use crate::domain::models::{
     Attachment, AttachmentDraft, AttachmentForwarded, Contact, ContactInfo, CreateDraftInput,
-    CreatedDraft, DeletedUserDraft, DraftDeletion, EmailErr, EmailFilter, EmailInboxDetails,
-    EmailThreadMailProjection, EmailThreadMetadata, EmailThreadPreview, EnrichedEmailThreadPreview,
-    GetEmailsRequest, Label, Link, LinkLabel, Message, MessageAttachment, MessageLabel, MessageRow,
-    MessageTimestamps, ParsedAddresses, ParsedMessage, ParsedThread, PreviewCursorQuery,
-    RecipientType, ResolvedDraftInput, ResolvedSendingInbox, SavedUserDraft, SenderPolicy,
-    SendingInboxRequest, SetThreadsArchivedResult, SettledDraftIds, SimpleMessage,
-    SimpleMessageInfo, SourcedAttachment, StagedLabelChange, Thread, ThreadRow,
+    CreatedDraft, DeletedUserDraft, DraftDeletion, EmailErr, EmailFilter, EmailFilterWrite,
+    EmailInboxDetails, EmailThreadMailProjection, EmailThreadMetadata, EmailThreadPreview,
+    EnrichedEmailThreadPreview, GetEmailsRequest, Label, Link, LinkLabel, Message,
+    MessageAttachment, MessageLabel, MessageRow, MessageTimestamps, ParsedAddresses, ParsedMessage,
+    ParsedThread, PreviewCursorQuery, RecipientType, ResolvedDraftInput, ResolvedSendingInbox,
+    SavedUserDraft, SenderPolicy, SendingInboxRequest, SetThreadsArchivedResult, SettledDraftIds,
+    SimpleMessage, SimpleMessageInfo, SourcedAttachment, StagedLabelChange, Thread, ThreadRow,
     UpdateThreadLabelsResult, UpsertEmailFilterInput, UpsertedContacts, UserEmailLink,
     UserProvider,
 };
@@ -123,7 +123,7 @@ pub trait EmailRepo: Send + Sync + 'static {
         sender: &str,
         blocked: bool,
         important: Option<bool>,
-    ) -> impl Future<Output = Result<(), Self::Err>> + Send;
+    ) -> impl Future<Output = Result<(), EmailErr>> + Send;
 
     /// Revalidate actor and expected facts while committing a user-directed resolution.
     fn commit_message_resolution(
@@ -160,12 +160,19 @@ pub trait EmailRepo: Send + Sync + 'static {
         actor: MacroUserIdStr<'_>,
         action: &crate::domain::models::mailbox_action::MailboxAction,
         targets: &[crate::domain::models::mailbox_action::MailboxActionTarget],
-    ) -> impl Future<Output = Result<Uuid, Self::Err>> + Send;
+    ) -> impl Future<Output = Result<Uuid, EmailErr>> + Send;
     fn previews_for_view_cursor(
         &self,
         query: PreviewCursorQuery,
         user_id: MacroUserIdStr<'static>,
-    ) -> impl Future<Output = Result<Vec<EmailThreadPreview>, Self::Err>> + Send;
+    ) -> impl Future<Output = Result<Vec<EmailThreadPreview>, EmailErr>> + Send;
+
+    /// [`Self::previews_for_view_cursor`] with where a short page goes on.
+    fn previews_page_for_view_cursor(
+        &self,
+        query: PreviewCursorQuery,
+        user_id: MacroUserIdStr<'static>,
+    ) -> impl Future<Output = Result<crate::domain::models::PreviewCursorPage, EmailErr>> + Send;
 
     fn attachments_by_thread_ids(
         &self,
@@ -177,9 +184,15 @@ pub trait EmailRepo: Send + Sync + 'static {
         thread_ids: &[Uuid],
     ) -> impl Future<Output = Result<Vec<Contact>, Self::Err>> + Send;
 
+    /// The labels on each thread, as `reader` may see them: system labels,
+    /// which say what state a message is in, and the labels people made in
+    /// the inboxes `reader` owns or manages. Labels people make are theirs, so
+    /// no one else reading the thread gets them; `None` (a bot, a signed-out
+    /// reader or an internal caller) gets system labels alone.
     fn labels_by_thread_ids(
         &self,
         thread_ids: &[Uuid],
+        reader: Option<&MacroUserIdStr<'_>>,
     ) -> impl Future<Output = Result<Vec<Label>, Self::Err>> + Send;
 
     fn link_by_fusionauth_and_macro_id(
@@ -203,6 +216,16 @@ pub trait EmailRepo: Send + Sync + 'static {
         &self,
         macro_id: MacroUserIdStr<'_>,
     ) -> impl Future<Output = Result<Vec<Link>, Self::Err>> + Send;
+
+    /// Which of `ids` are among the inboxes [`Self::inboxes_for_macro_id`]
+    /// returns for `macro_id`, read by those ids alone, so the cost follows
+    /// `ids` and not how many inboxes the account reaches. The caller bounds
+    /// `ids`.
+    fn inbox_ids_among(
+        &self,
+        macro_id: MacroUserIdStr<'_>,
+        ids: &[Uuid],
+    ) -> impl Future<Output = Result<Vec<Uuid>, Self::Err>> + Send;
 
     /// Fetch a thread by its database ID (without messages).
     fn thread_by_id(
@@ -259,10 +282,12 @@ pub trait EmailRepo: Send + Sync + 'static {
         message_ids: &[Uuid],
     ) -> impl Future<Output = Result<RecipientsByMessageId, Self::Err>> + Send;
 
-    /// Fetch labels for a set of message IDs, keyed by message ID.
+    /// Fetch labels for a set of message IDs, keyed by message ID, as `reader`
+    /// may see them (see [`Self::labels_by_thread_ids`]).
     fn labels_by_message_ids(
         &self,
         message_ids: &[Uuid],
+        reader: Option<&MacroUserIdStr<'_>>,
     ) -> impl Future<Output = Result<HashMap<Uuid, Vec<MessageLabel>>, Self::Err>> + Send;
 
     /// Fetch saved calendar invitation components, keyed by message ID.
@@ -349,6 +374,14 @@ pub trait EmailRepo: Send + Sync + 'static {
         replying_to_id: Uuid,
     ) -> impl Future<Output = Result<Option<SimpleMessageInfo>, Self::Err>> + Send;
 
+    /// Whether an authorized draft is bound and the requested handle does not name it in this inbox.
+    fn draft_bound_to_another_handle(
+        &self,
+        draft_id: Uuid,
+        link_id: Uuid,
+        client_id: Uuid,
+    ) -> impl Future<Output = Result<bool, Self::Err>> + Send;
+
     /// Delete a draft message and its thread if the thread is left empty.
     /// A surviving thread gets its denormalized metadata (inbox visibility,
     /// latest timestamps, is_signal) recomputed, since drafts count toward
@@ -367,7 +400,7 @@ pub trait EmailRepo: Send + Sync + 'static {
         actor: Option<&str>,
 
         expected_generation: i32,
-    ) -> impl Future<Output = Result<Option<DraftDeletion>, Self::Err>> + Send;
+    ) -> impl Future<Output = Result<Option<DraftDeletion>, EmailErr>> + Send;
 
     /// Upsert contacts from the parsed addresses. Must be called outside a transaction
     /// to avoid deadlocks (contacts are shared across messages).
@@ -527,19 +560,23 @@ pub trait EmailRepo: Send + Sync + 'static {
         project_id: &str,
     ) -> impl Future<Output = Result<(), Self::Err>> + Send;
 
-    /// Upsert an email filter (by address or domain) for a link.
+    /// Upsert an email filter and report changed thread IDs after committing.
     fn upsert_email_filter(
         &self,
         link_id: Uuid,
         input: UpsertEmailFilterInput,
-    ) -> impl Future<Output = Result<EmailFilter, Self::Err>> + Send;
+    ) -> impl Future<
+        Output = Result<super::models::email_filter::EmailFilterChange<EmailFilter>, Self::Err>,
+    > + Send;
 
-    /// Delete an email filter by its ID, scoped to a link.
+    /// Delete a link's filter and report changed thread IDs after committing.
     fn delete_email_filter(
         &self,
         filter_id: Uuid,
         link_id: Uuid,
-    ) -> impl Future<Output = Result<bool, Self::Err>> + Send;
+    ) -> impl Future<
+        Output = Result<super::models::email_filter::EmailFilterChange<bool>, Self::Err>,
+    > + Send;
 
     /// List all email filters for a link.
     fn list_email_filters(
@@ -958,7 +995,7 @@ pub trait EmailService: Send + Sync + 'static {
         &self,
         link: &Link,
         input: UpsertEmailFilterInput,
-    ) -> impl Future<Output = Result<EmailFilter, EmailErr>> + Send;
+    ) -> impl Future<Output = Result<EmailFilterWrite<EmailFilter>, EmailErr>> + Send;
 
     /// Set where future mail from a sender lands for the given inbox.
     ///
@@ -977,7 +1014,7 @@ pub trait EmailService: Send + Sync + 'static {
         &self,
         link: &Link,
         filter_id: Uuid,
-    ) -> impl Future<Output = Result<bool, EmailErr>> + Send;
+    ) -> impl Future<Output = Result<EmailFilterWrite<bool>, EmailErr>> + Send;
 
     /// List all email filters for the given link.
     fn list_email_filters(
@@ -1471,7 +1508,7 @@ impl EmailService for NoOpEmailService {
         &self,
         _link: &Link,
         _input: UpsertEmailFilterInput,
-    ) -> Result<EmailFilter, EmailErr> {
+    ) -> Result<EmailFilterWrite<EmailFilter>, EmailErr> {
         Err(no_op_email_err())
     }
 
@@ -1485,7 +1522,11 @@ impl EmailService for NoOpEmailService {
         Err(no_op_email_err())
     }
 
-    async fn delete_email_filter(&self, _link: &Link, _filter_id: Uuid) -> Result<bool, EmailErr> {
+    async fn delete_email_filter(
+        &self,
+        _link: &Link,
+        _filter_id: Uuid,
+    ) -> Result<EmailFilterWrite<bool>, EmailErr> {
         Err(no_op_email_err())
     }
 

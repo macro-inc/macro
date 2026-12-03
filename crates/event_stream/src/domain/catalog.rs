@@ -10,6 +10,8 @@
 mod test;
 
 use activity::domain::events::{ActivityPublicEvent, ActivityTopicEvent};
+use agent_mail_events::AgentMailTopicEvent;
+use agent_mail_events::events::AgentMailPublicEvent;
 use agent_session::domain::events::AgentSessionLifecycleEvent;
 use bots::domain::events::{BotPublicEvent, BotTopicEvent};
 use calendar_events::domain::events::{CalendarPublicEvent, CalendarTopicEvent};
@@ -38,6 +40,7 @@ use projects::domain::events::{ProjectPublicEvent, ProjectTopicEvent};
 use properties::domain::events::{PropertyPublicEvent, PropertyTopicEvent};
 use serde::Serialize;
 use teams::domain::events::{TeamPublicEvent, TeamTopicEvent};
+use time_tracking::domain::events::{TimeEntryPublicEvent, TimeEntryTopicEvent};
 use user_events::UserTopicEvent;
 
 /// The class of rule that decides who receives an event.
@@ -226,7 +229,6 @@ public_event_registry! {
             "agent_session.settled": ["agent_session"], [Entity], Stable;
             "agent_session.waiting_for_input": ["agent_session"], [Entity], Stable;
             "agent_session.input_received": ["agent_session"], [Entity], Stable;
-            "agent_session.mentioned": ["agent_session"], [Entity], Stable;
             "agent_session.stopped": ["agent_session"], [Entity], Stable;
             "agent_session.renamed": ["agent_session"], [Entity], Stable;
             "agent_session.deleted": ["agent_session"], [Owner, Workspace, Entity], Stable;
@@ -238,6 +240,12 @@ public_event_registry! {
         /// Vault facts addressed to one account from the `macro.passwords` topic.
         Password(PasswordTopicEvent => PasswordPublicEvent) {
             "passwords.access_request.resolved": ["password_item"], [Recipient], Stable;
+            "passwords.credential.changed": ["password_item"], [Recipient], Stable;
+        }
+        /// Facts about an agent teammate's own mailbox from the `macro.agent_mail`
+        /// topic, addressed to that agent.
+        AgentMail(AgentMailTopicEvent => AgentMailPublicEvent) {
+            "mail.received": ["agent_mail_message"], [Recipient], Stable;
         }
         /// Project lifecycle events from the `macro.projects` topic.
         Project(ProjectTopicEvent => ProjectPublicEvent) {
@@ -362,6 +370,12 @@ public_event_registry! {
             "bot.created": ["bot"], [Recipient, Team], Preview;
             "bot.updated": ["bot"], [Recipient, Team], Preview;
             "bot.deleted": ["bot"], [Recipient, Team], Preview;
+        }
+        /// Time logged on tasks from the `macro.time_entries` topic.
+        TimeEntry(TimeEntryTopicEvent => TimeEntryPublicEvent) {
+            "time_entry.logged": ["document"], [Entity], Preview;
+            "time_entry.updated": ["document"], [Entity], Preview;
+            "time_entry.deleted": ["document"], [Entity], Preview;
         }
         /// GitHub App deliveries from the `macro.github_webhooks` topic.
         GithubWebhook(GithubWebhookTopicEvent => GithubWebhookPublicEvent) {

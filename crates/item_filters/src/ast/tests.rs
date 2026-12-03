@@ -266,6 +266,168 @@ fn it_expands_email_thread_ids() {
 }
 
 #[test]
+fn it_expands_email_done_to_inbox_visibility() {
+    for (done, inbox_visible) in [(true, false), (false, true)] {
+        let f = EntityFilters {
+            email_filters: crate::EmailFilters {
+                done: Some(done),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+
+        let ast = Arc::into_inner(
+            EntityFilterAst::new_from_filters(f)
+                .unwrap()
+                .unwrap()
+                .email_filter
+                .tree
+                .unwrap(),
+        )
+        .unwrap();
+
+        assert_eq!(
+            serde_json::to_value(ast).unwrap(),
+            json!({ "l": { "InboxVisible": inbox_visible } })
+        );
+    }
+}
+
+#[test]
+fn email_filters_without_done_are_empty() {
+    assert!(crate::EmailFilters::default().is_empty());
+    assert!(
+        !crate::EmailFilters {
+            done: Some(false),
+            ..Default::default()
+        }
+        .is_empty()
+    );
+}
+
+#[test]
+fn it_expands_email_attachments_to_any_of_the_kinds() {
+    use crate::ast::email::AttachmentKind;
+    let f = EntityFilters {
+        email_filters: crate::EmailFilters {
+            attachments: vec![
+                AttachmentKind::Pdf,
+                AttachmentKind::Image,
+                AttachmentKind::Pdf,
+            ],
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+
+    let ast = Arc::into_inner(
+        EntityFilterAst::new_from_filters(f)
+            .unwrap()
+            .unwrap()
+            .email_filter
+            .tree
+            .unwrap(),
+    )
+    .unwrap();
+
+    assert_eq!(
+        serde_json::to_value(ast).unwrap(),
+        serde_json::to_value(Expr::or(
+            Expr::Literal(email::EmailLiteral::Attachment(AttachmentKind::Pdf)),
+            Expr::Literal(email::EmailLiteral::Attachment(AttachmentKind::Image)),
+        ))
+        .unwrap()
+    );
+}
+
+#[test]
+fn expanding_an_email_view_into_a_list_filter_is_an_error() {
+    for view in [crate::EmailSearchView::Sent, crate::EmailSearchView::Drafts] {
+        let f = EntityFilters {
+            email_filters: crate::EmailFilters {
+                view: Some(view),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+
+        assert!(matches!(
+            EntityFilterAst::new_from_filters(f),
+            Err(ExpandErr::SearchOnlyEmailFilter("view"))
+        ));
+    }
+}
+
+#[test]
+fn expanding_a_typed_search_condition_into_a_list_filter_is_an_error() {
+    let conditions = [
+        (
+            "text_matches",
+            crate::EmailFilters {
+                text_matches: vec![crate::EmailTextMatch {
+                    part: crate::EmailTextPart::Subject,
+                    text: "lunch".to_string(),
+                    exclude: false,
+                }],
+                ..Default::default()
+            },
+        ),
+        (
+            "exclude_views",
+            crate::EmailFilters {
+                exclude_views: vec![crate::EmailSearchView::Sent],
+                ..Default::default()
+            },
+        ),
+        (
+            "favorite",
+            crate::EmailFilters {
+                favorite: Some(false),
+                ..Default::default()
+            },
+        ),
+        (
+            "sent_before",
+            crate::EmailFilters {
+                sent_before: Some(chrono::DateTime::UNIX_EPOCH),
+                ..Default::default()
+            },
+        ),
+    ];
+
+    for (name, email_filters) in conditions {
+        assert!(!email_filters.is_empty());
+        let f = EntityFilters {
+            email_filters,
+            ..Default::default()
+        };
+
+        assert!(matches!(
+            EntityFilterAst::new_from_filters(f),
+            Err(ExpandErr::SearchOnlyEmailFilter(filter)) if filter == name
+        ));
+    }
+}
+
+#[test]
+fn email_filters_with_a_view_or_attachments_are_not_empty() {
+    assert!(
+        !crate::EmailFilters {
+            view: Some(crate::EmailSearchView::Drafts),
+            ..Default::default()
+        }
+        .is_empty()
+    );
+    assert!(
+        !crate::EmailFilters {
+            attachments: vec![crate::ast::email::AttachmentKind::Document],
+            ..Default::default()
+        }
+        .is_empty()
+    );
+}
+
+#[test]
 fn it_expands_email_thread_ids_with_sender() {
     let thread_id = Uuid::new_v4();
     let f = EntityFilters {
@@ -1368,6 +1530,79 @@ fn crm_addresses_expand_to_any_direction_or() {
     assert!(s.contains("Sender"));
     assert!(s.contains("Recipient"));
     assert!(s.contains("alice@acme.com"));
+}
+
+fn crm_ast(email_filters: crate::EmailFilters) -> EntityFilterAst {
+    EntityFilterAst::new_from_filters(EntityFilters {
+        email_filters,
+        ..Default::default()
+    })
+    .unwrap()
+    .unwrap()
+}
+
+#[test]
+fn a_scope_requires_its_tree_once() {
+    let typed = crm_ast(crate::EmailFilters {
+        crm_domains: vec!["Acme.com".to_string()],
+        senders: vec!["sender@example.com".to_string()],
+        ..Default::default()
+    });
+    let scope = typed.email_filter.crm_scope.clone().unwrap();
+    let tree = typed.email_filter.tree.clone();
+    let json = |tree: &LiteralTree<EmailLiteral>| serde_json::to_value(tree).unwrap();
+
+    // The typed filters' tree already has the scope: it is left as it is.
+    let kept = email::require_crm_scope(tree.clone(), &scope).unwrap();
+    assert!(Arc::ptr_eq(kept.as_ref().unwrap(), tree.as_ref().unwrap()));
+
+    // The tag alone reads the scope's records.
+    let scope_only = crm_ast(crate::EmailFilters {
+        crm_domains: vec!["acme.com".to_string()],
+        ..Default::default()
+    })
+    .email_filter
+    .tree;
+    assert_eq!(
+        json(&email::require_crm_scope(None, &scope).unwrap()),
+        json(&scope_only)
+    );
+
+    // Another tree beside the tag gets the scope ANDed in, and only once.
+    let other = crm_ast(crate::EmailFilters {
+        senders: vec!["sender@example.com".to_string()],
+        ..Default::default()
+    })
+    .email_filter
+    .tree;
+    let required = email::require_crm_scope(other.clone(), &scope).unwrap();
+    assert_eq!(json(&required), json(&tree));
+    let again = email::require_crm_scope(required.clone(), &scope).unwrap();
+    assert!(Arc::ptr_eq(
+        again.as_ref().unwrap(),
+        required.as_ref().unwrap()
+    ));
+
+    // A scope for other records is not taken for this one.
+    let other_scope = CrmScope::Domains(vec!["other.com".to_string()]);
+    assert_ne!(
+        json(&email::require_crm_scope(tree.clone(), &other_scope).unwrap()),
+        json(&tree)
+    );
+}
+
+#[test]
+fn a_scope_that_names_no_valid_record_is_rejected() {
+    let domain = CrmScope::Domains(vec!["not a domain".to_string()]);
+    assert_matches!(
+        email::require_crm_scope(None, &domain),
+        Err(ExpandErr::InvalidCrmDomain(_))
+    );
+    let address = CrmScope::Addresses(vec!["not-an-address".to_string()]);
+    assert_matches!(
+        email::require_crm_scope(None, &address),
+        Err(ExpandErr::InvalidCrmAddress(_))
+    );
 }
 
 #[test]

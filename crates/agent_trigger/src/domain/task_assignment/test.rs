@@ -12,6 +12,7 @@ fn brief() -> TaskBrief {
         markdown: "Include archived rows in CSV exports.".to_owned(),
         status: None,
         priority: None,
+        start: None,
         due: None,
         assignee_ids: Vec::new(),
         project: None,
@@ -38,7 +39,7 @@ fn task_references_preserve_identity_without_allowing_markup_injection() {
 
 #[test]
 fn assignments_without_a_project_keep_only_the_original_task_reference() {
-    let assignment = TaskAssignment::from_update(Uuid::now_v7(), &update()).unwrap();
+    let assignment = TaskAssignment::from_update(Uuid::now_v7(), &update(), None).unwrap();
     let prompt = assignment_prompt(&assignment, &brief());
     assert_eq!(prompt.matches("<m-document-mention>").count(), 1);
     assert!(!prompt.contains("Project: "));
@@ -74,7 +75,7 @@ fn update() -> EntityPropertyUpdatedMetadata {
 fn creation_and_new_assignments_include_only_added_agents() {
     let mut updated = update();
     let event_id = Uuid::now_v7();
-    let assignment = TaskAssignment::from_update(event_id, &updated).unwrap();
+    let assignment = TaskAssignment::from_update(event_id, &updated, None).unwrap();
     assert_eq!(assignment.event_id, event_id);
     assert_eq!(
         assignment.parent,
@@ -90,7 +91,7 @@ fn creation_and_new_assignments_include_only_added_agents() {
         "bot|00000000-0000-0000-0000-00000000b07b",
     ]);
     assert_eq!(
-        TaskAssignment::from_update(event_id, &updated)
+        TaskAssignment::from_update(event_id, &updated, None)
             .unwrap()
             .bots,
         vec![BotId::TEST_B]
@@ -101,29 +102,29 @@ fn creation_and_new_assignments_include_only_added_agents() {
 fn unchanged_saves_removals_and_human_only_assignments_do_not_start_work() {
     let mut updated = update();
     updated.previous_value = updated.value.clone();
-    assert!(TaskAssignment::from_update(Uuid::now_v7(), &updated).is_none());
+    assert!(TaskAssignment::from_update(Uuid::now_v7(), &updated, None).is_none());
     updated.value = None;
-    assert!(TaskAssignment::from_update(Uuid::now_v7(), &updated).is_none());
+    assert!(TaskAssignment::from_update(Uuid::now_v7(), &updated, None).is_none());
     updated.value = value(&["macro|human@example.com", "bot|invalid"]);
-    assert!(TaskAssignment::from_update(Uuid::now_v7(), &updated).is_none());
+    assert!(TaskAssignment::from_update(Uuid::now_v7(), &updated, None).is_none());
     updated.previous_value = None;
-    assert!(TaskAssignment::from_update(Uuid::now_v7(), &updated).is_none());
+    assert!(TaskAssignment::from_update(Uuid::now_v7(), &updated, None).is_none());
 }
 
 #[test]
 fn only_task_assignees_with_an_invoking_user_trigger() {
     let mut updated = update();
     updated.entity_type = EntityType::Document;
-    assert!(TaskAssignment::from_update(Uuid::now_v7(), &updated).is_none());
+    assert!(TaskAssignment::from_update(Uuid::now_v7(), &updated, None).is_none());
     updated = update();
     updated.property_definition_id = SystemPropertyKey::Status.uuid();
-    assert!(TaskAssignment::from_update(Uuid::now_v7(), &updated).is_none());
+    assert!(TaskAssignment::from_update(Uuid::now_v7(), &updated, None).is_none());
     updated = update();
     updated.actor_user_id = None;
-    assert!(TaskAssignment::from_update(Uuid::now_v7(), &updated).is_none());
+    assert!(TaskAssignment::from_update(Uuid::now_v7(), &updated, None).is_none());
     updated.on_behalf_of = Some(MacroUserIdStr::try_from_email("delegator@example.com").unwrap());
     assert_eq!(
-        TaskAssignment::from_update(Uuid::now_v7(), &updated)
+        TaskAssignment::from_update(Uuid::now_v7(), &updated, None)
             .unwrap()
             .actor,
         updated.on_behalf_of.unwrap()
@@ -175,7 +176,7 @@ fn discussion(assignment: &TaskAssignment) -> messages::domain::models::Message 
 #[tokio::test]
 async fn opens_one_bot_response_without_the_private_prompt() {
     use messages::domain::api::MockMessageCommands;
-    let assignment = TaskAssignment::from_update(Uuid::now_v7(), &update()).unwrap();
+    let assignment = TaskAssignment::from_update(Uuid::now_v7(), &update(), None).unwrap();
     let event_id = discussion_id(assignment.event_id, BotId::TEST_A);
     let mut commands = MockMessageCommands::new();
     let message = discussion(&assignment);
@@ -200,6 +201,7 @@ async fn opens_one_bot_response_without_the_private_prompt() {
         discussion_id(assignment.event_id, BotId::TEST_A),
         access(&assignment),
         &commands,
+        "Working on this task…".to_owned(),
     )
     .await
     .unwrap()
@@ -212,7 +214,7 @@ async fn opens_one_bot_response_without_the_private_prompt() {
 #[tokio::test]
 async fn a_replayed_assignment_reuses_its_persisted_discussion() {
     use messages::domain::api::MockMessageCommands;
-    let assignment = TaskAssignment::from_update(Uuid::now_v7(), &update()).unwrap();
+    let assignment = TaskAssignment::from_update(Uuid::now_v7(), &update(), None).unwrap();
     let message = discussion(&assignment);
     let mut commands = MockMessageCommands::new();
     commands
@@ -225,6 +227,7 @@ async fn a_replayed_assignment_reuses_its_persisted_discussion() {
         discussion_id(assignment.event_id, BotId::TEST_A),
         access(&assignment),
         &commands,
+        "Working on this task…".to_owned(),
     )
     .await
     .unwrap()
@@ -235,7 +238,7 @@ async fn a_replayed_assignment_reuses_its_persisted_discussion() {
 #[tokio::test]
 async fn deleted_or_unrelated_discussions_cannot_start_a_session() {
     use messages::domain::api::MockMessageCommands;
-    let assignment = TaskAssignment::from_update(Uuid::now_v7(), &update()).unwrap();
+    let assignment = TaskAssignment::from_update(Uuid::now_v7(), &update(), None).unwrap();
     for variant in 0..4 {
         let mut message = discussion(&assignment);
         match variant {
@@ -259,7 +262,8 @@ async fn deleted_or_unrelated_discussions_cannot_start_a_session() {
                 BotId::TEST_A,
                 discussion_id(assignment.event_id, BotId::TEST_A),
                 access(&assignment),
-                &commands
+                &commands,
+                "Working on this task…".to_owned(),
             )
             .await
             .unwrap()
@@ -271,7 +275,7 @@ async fn deleted_or_unrelated_discussions_cannot_start_a_session() {
 #[tokio::test]
 async fn a_discussion_failure_does_not_yield_an_opening_message() {
     use messages::domain::api::MockMessageCommands;
-    let assignment = TaskAssignment::from_update(Uuid::now_v7(), &update()).unwrap();
+    let assignment = TaskAssignment::from_update(Uuid::now_v7(), &update(), None).unwrap();
     let mut commands = MockMessageCommands::new();
     commands
         .expect_post_from_event()
@@ -283,7 +287,8 @@ async fn a_discussion_failure_does_not_yield_an_opening_message() {
             BotId::TEST_A,
             discussion_id(assignment.event_id, BotId::TEST_A),
             access(&assignment),
-            &commands
+            &commands,
+            "Working on this task…".to_owned(),
         )
         .await,
         Err(ProcessMessageEventError::Discussion(
@@ -294,8 +299,8 @@ async fn a_discussion_failure_does_not_yield_an_opening_message() {
 
 #[test]
 fn removing_then_reassigning_starts_a_new_assignment() {
-    let first = TaskAssignment::from_update(Uuid::now_v7(), &update()).unwrap();
-    let second = TaskAssignment::from_update(Uuid::now_v7(), &update()).unwrap();
+    let first = TaskAssignment::from_update(Uuid::now_v7(), &update(), None).unwrap();
+    let second = TaskAssignment::from_update(Uuid::now_v7(), &update(), None).unwrap();
     assert_ne!(first.event_id, second.event_id);
     assert_eq!(first.bots, second.bots);
 }
@@ -316,6 +321,32 @@ fn the_trigger_source_also_decodes_task_assignments() {
     assert!(MessageTriggerEvents::topics().contains(&"macro.properties"));
     assert!(message.posted.is_none());
     assert_eq!(message.assignment.unwrap().event_id, event_id);
+}
+
+fn guard(
+    lineage: agent_session::domain::lineage::MockSessionLineageRepo,
+) -> crate::domain::fanout::FanoutGuard<agent_session::domain::lineage::MockSessionLineageRepo> {
+    guard_with(crate::domain::fanout::test::Invocations::default(), lineage)
+}
+
+/// A lineage store that knows no teammates: every chain is a person's.
+fn not_a_teammate() -> agent_session::domain::lineage::MockSessionLineageRepo {
+    let mut lineage = agent_session::domain::lineage::MockSessionLineageRepo::new();
+    lineage
+        .expect_is_teammate()
+        .returning(|_| Box::pin(async { Ok(false) }));
+    lineage
+}
+
+fn guard_with(
+    invocations: crate::domain::fanout::test::Invocations,
+    lineage: agent_session::domain::lineage::MockSessionLineageRepo,
+) -> crate::domain::fanout::FanoutGuard<agent_session::domain::lineage::MockSessionLineageRepo> {
+    crate::domain::fanout::FanoutGuard::new(
+        std::sync::Arc::new(invocations),
+        lineage,
+        crate::domain::fanout::MaxFanoutDepth::new(std::num::NonZeroU8::new(2).unwrap()),
+    )
 }
 
 #[derive(Default)]
@@ -343,7 +374,7 @@ async fn authorized_assignment_publishes_the_task_brief_for_toolless_runtimes() 
     use agent_session::domain::{model::ThreadSession, ports::MockAgentSessionRepo};
     use messages::domain::api::MockMessageCommands;
 
-    let mut assignment = TaskAssignment::from_update(Uuid::now_v7(), &update()).unwrap();
+    let mut assignment = TaskAssignment::from_update(Uuid::now_v7(), &update(), None).unwrap();
     assignment.bots = vec![bot_id::CODEX_BOT_ID];
     let mut bots = MockAgentBotLookup::new();
     bots.expect_get_agent()
@@ -423,9 +454,17 @@ async fn authorized_assignment_publishes_the_task_brief_for_toolless_runtimes() 
         })
     });
     let broker = RecordedEvents::default();
-    process_task_assignment(&trigger, &broker, &commands, &context, &people, &assignment)
-        .await
-        .unwrap();
+    process_task_assignment(
+        &trigger,
+        &broker,
+        &commands,
+        &context,
+        &people,
+        &guard(not_a_teammate()),
+        &assignment,
+    )
+    .await
+    .unwrap();
     let events = broker.0.lock().unwrap();
     assert_eq!(events.len(), 1);
     let metadata = &events[0]["metadata"];
@@ -479,7 +518,7 @@ fn assignment_response_ids_are_stable_distinct_uuid_v7s() {
 
 #[test]
 fn an_assignment_made_by_a_person_is_theirs() {
-    let assignment = TaskAssignment::from_update(Uuid::now_v7(), &update()).unwrap();
+    let assignment = TaskAssignment::from_update(Uuid::now_v7(), &update(), None).unwrap();
 
     assert_eq!(
         assignment.origin,
@@ -502,7 +541,7 @@ fn an_assignment_an_agent_made_for_a_person_names_the_agent() {
         ..update()
     };
 
-    let assignment = TaskAssignment::from_update(Uuid::now_v7(), &updated).unwrap();
+    let assignment = TaskAssignment::from_update(Uuid::now_v7(), &updated, None).unwrap();
 
     assert_eq!(assignment.actor, user);
     assert_eq!(
@@ -526,7 +565,7 @@ fn agents_a_task_inherits_from_its_project_say_so() {
         ..update()
     };
 
-    let assignment = TaskAssignment::from_update(Uuid::now_v7(), &updated).unwrap();
+    let assignment = TaskAssignment::from_update(Uuid::now_v7(), &updated, None).unwrap();
 
     assert_eq!(
         assignment.origin,
@@ -538,4 +577,108 @@ fn agents_a_task_inherits_from_its_project_say_so() {
             project,
         }
     );
+}
+
+#[tokio::test]
+async fn an_agent_s_assignment_too_deep_in_a_teammate_s_chain_is_declined_in_the_task_discussion() {
+    use crate::domain::service::*;
+    use agent_session::domain::lineage::{ActingSession, MockSessionLineageRepo};
+    use agent_session::domain::{model::ThreadSession, ports::MockAgentSessionRepo};
+    use messages::domain::api::MockMessageCommands;
+    use trigger_context::origin::Root;
+
+    let user = MacroUserIdStr::try_from_email("assigner@example.com").unwrap();
+    let correlation = Uuid::now_v7();
+    let updated = EntityPropertyUpdatedMetadata {
+        actor_user_id: None,
+        actor: Some(channel_sender::ChannelSender::new_from_bot(BotId::TEST_B)),
+        on_behalf_of: Some(user.clone()),
+        ..update()
+    };
+    let mut assignment =
+        TaskAssignment::from_update(Uuid::now_v7(), &updated, Some(correlation)).unwrap();
+    assignment.bots = vec![bot_id::CODEX_BOT_ID];
+    let mut bots = MockAgentBotLookup::new();
+    bots.expect_get_agent()
+        .once()
+        .returning(|_| Box::pin(async { Ok(None) }));
+    bots.expect_get_bot().once().returning(|id| {
+        Box::pin(async move {
+            Ok(Some(bots::domain::models::Bot::system(
+                bot_id::system_bot(id).unwrap(),
+            )))
+        })
+    });
+    let mut history = MockThreadHistory::new();
+    let receipt = access(&assignment);
+    history
+        .expect_authorize_invocation()
+        .once()
+        .returning(move |_, _, root| {
+            let invocation = AuthorizedInvocation::new(receipt.clone(), root);
+            Box::pin(async { Ok(Some(invocation)) })
+        });
+    let mut sessions = MockAgentSessionRepo::new();
+    sessions
+        .expect_find_for_thread()
+        .once()
+        .returning(|_, _| Box::pin(async { Ok(ThreadSession::None) }));
+    let trigger = AgentTriggerService::new(
+        sessions,
+        bots,
+        MockTeamMembershipLookup::new(),
+        MockChannelParticipationLookup::new(),
+        MockExplicitReplyExtractor::new(),
+        MockImplicitTriggerJudge::new(),
+        history,
+    );
+    // The acting session is already two agent runs from the teammate that
+    // started the chain.
+    let acting = Uuid::now_v7();
+    let invocations = crate::domain::fanout::test::Invocations::of(correlation, acting);
+    let mut lineage = MockSessionLineageRepo::new();
+    lineage
+        .expect_acting_session()
+        .once()
+        .withf(move |id| *id == acting)
+        .returning(move |_| {
+            let user = MacroUserIdStr::try_from_email("assigner@example.com").unwrap();
+            Box::pin(async move {
+                Ok(Some(ActingSession {
+                    session: acting,
+                    root: Root::Person { user },
+                    depth: 2,
+                }))
+            })
+        });
+    lineage
+        .expect_is_teammate()
+        .once()
+        .returning(|_| Box::pin(async { Ok(true) }));
+    let mut commands = MockMessageCommands::new();
+    let mut message = discussion(&assignment);
+    message.sender_id = channel_sender::ChannelSender::new_from_bot(bot_id::CODEX_BOT_ID);
+    commands
+        .expect_post_from_event()
+        .once()
+        .withf(|_, _, input| input.content.starts_with("I didn't start on this task"))
+        .return_once(move |_, _, input| {
+            message.content = input.content;
+            Ok(message)
+        });
+    let broker = RecordedEvents::default();
+
+    process_task_assignment(
+        &trigger,
+        &broker,
+        &commands,
+        &MockTaskAssignmentContext::new(),
+        &crate::domain::context::MockPeopleDirectory::new(),
+        &guard_with(invocations, lineage),
+        &assignment,
+    )
+    .await
+    .unwrap();
+
+    assert!(broker.0.lock().unwrap().is_empty());
 }

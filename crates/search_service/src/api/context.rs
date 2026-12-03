@@ -44,9 +44,49 @@ pub struct SearchHandlerState {
     pub calendar_event_labels: Arc<dyn CalendarEventLabelReader>,
     /// Which callers get dynamic multi-term matching on document content.
     pub term_matching_rollout: Arc<dyn crate::TermMatchingRollout>,
+    /// How many unified searches each caller runs at once in this process.
+    /// One instance per process, shared by every router that mounts search.
+    pub search_lanes: Arc<crate::SearchLanes>,
+    /// The search allowance each account's user API keys share, counted in
+    /// buckets every process reads.
+    pub api_key_search_buckets: Arc<dyn crate::SearchTokenBuckets>,
+    /// The people a name after `from:`, `assignee:` or `author:` names in the
+    /// caller's directory.
+    pub people_names: Arc<dyn crate::SearchPeopleNames>,
 }
 
 impl SearchHandlerState {
+    /// Assemble the email search scoping use case from read-only adapters.
+    pub(crate) fn email_search(
+        &self,
+    ) -> crate::domain::email_search::EmailSearchService<
+        crate::outbound::email_search::EmailSearchPgSource,
+    > {
+        crate::domain::email_search::EmailSearchService(
+            crate::outbound::email_search::EmailSearchPgSource {
+                db: self.db.clone(),
+                favorites: favorites::outbound::pg_favorites_repo::PgFavoritesRepo::new(
+                    (*self.db).clone(),
+                ),
+            },
+        )
+    }
+
+    /// Assemble the lookup of the names typed into search operators.
+    pub(crate) fn operator_names(
+        &self,
+    ) -> crate::domain::operator_names::OperatorNamesService<
+        crate::outbound::operator_names::OperatorNamesPgSource,
+    > {
+        crate::domain::operator_names::OperatorNamesService(
+            crate::outbound::operator_names::OperatorNamesPgSource {
+                db: self.db.clone(),
+                people: self.people_names.clone(),
+                calendar: self.calendar_event_labels.clone(),
+            },
+        )
+    }
+
     /// Assemble the agent-session search use case from read-only adapters.
     pub(crate) fn agent_session_search(
         &self,

@@ -12,9 +12,13 @@ pub mod outbound;
 // Re-export key types at crate root for convenience.
 pub use domain::models::{
     ConcurrencyLease, ConcurrencyLimitConfig, RateLimitConfig, RateLimitExceeded, RateLimitKey,
-    RateLimitKeyBuilder, RateLimitResult,
+    RateLimitKeyBuilder, RateLimitResult, TokenBucketConfig, TokenBucketResult,
 };
-pub use domain::ports::{ConcurrencyLimitPort, RateLimitPort, RateLimitService};
+pub use domain::ports::{
+    ConcurrencyLimitPort, RateBudgetPort, RateLimitPort, RateLimitService, TokenBucketPort,
+};
 pub use domain::service::RateLimitServiceImpl;
-pub use outbound::redis::{RedisRateLimitAdapter, RedisRateLimitOps};
+pub use outbound::redis::{
+    RedisRateBudgetOps, RedisRateLimitAdapter, RedisRateLimitOps, RedisTokenBucketOps,
+};
 pub use outbound::redis_concurrency::RedisConcurrencyLimitAdapter;

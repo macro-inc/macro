@@ -78,7 +78,8 @@ bookkeeping (including success/failure timestamp updates) do not produce them.
 The `webhook-event-ingestion` Kafka consumer reads every topic with public
 events: today `macro.documents`, `macro.channels`, `macro.messages`,
 `macro.webhooks`, `macro.agent_sessions`, `macro.agent_session_lifecycle`,
-`macro.users`, and `macro.call_notifications` (declared once in
+`macro.users`, `macro.call_notifications`, `macro.passwords` and
+`macro.agent_mail` among them (declared once in
 `crates/event_stream/src/topics.rs`, shared with the live stream's log; every
 other topic is listed there as internal). The group starts at `Latest` on a
 partition it has never committed, so a topic added to it does not replay its
@@ -117,14 +118,22 @@ feature flag. Live streams (`GET /events/stream`) live in
 - Agent sessions: `agent_session.opened`, `agent_session.turn_started`,
   `agent_session.turn_ended`, `agent_session.settled`,
   `agent_session.waiting_for_input`, `agent_session.input_received`,
-  `agent_session.command_rejected`, `agent_session.mentioned`,
+  `agent_session.command_rejected`,
   `agent_session.stopped`, `agent_session.renamed`, and
   `agent_session.deleted`.
 - Users: `user.picture_changed` (`entity_type = "user"`, entity and ordering key
   are the user id; `file_id` and `url` are both null when the picture was
   removed). Persisted webhooks go only to the changed user's personal
-  workspace. The live stream also reaches the user's contacts (user
-  scope only) and the team-scoped streams of the user's teams.
+  workspace. The live stream also reaches everyone who has the user in their
+  contact directory (user scope only) and the team-scoped streams of the
+  user's teams.
+- Passwords: `passwords.access_request.resolved` and
+  `passwords.credential.changed` (`entity_type = "password_item"`, entity is
+  the vault item), addressed to the agent account.
+- Agent mail: `mail.received` (`entity_type = "agent_mail_message"`, entity is
+  the mailbox message id; metadata `messageId`, `receivedAt`, `injectionRisk`,
+  and an optional `traceparent`), addressed to the agent whose mailbox
+  received it.
 - Calls: `call.started`, `call.ended`, `call.participant_joined`,
   `call.participant_left`, `call.recording_ready`, `call.summarized`,
   `call.ringing`, `call.answered`, `call.declined`, and `call.invited`.
@@ -136,6 +145,10 @@ streaming to a subscriber. Ringing,
 answered, declined, and invited events address one user: only that user's
 personal webhook workspace and personal event stream may receive them. The
 broker's recipient routing field is removed from delivered metadata.
+
+Password and agent mail events reach only the addressed account's personal
+webhook workspace and personal event stream; the broker's `recipientUserId`
+routing field is removed from delivered metadata.
 
 For entity audiences (document, channel, message and every other entity
 family), ingestion asks `entity_access`, uncached, so a grant or revocation
@@ -260,6 +273,68 @@ transient: the consumer makes up to five in-process attempts with 1, 2, 4, and
 the service supervisor restarts it and Kafka redelivers the event. Invalid
 entity IDs, invalid broker contracts, empty Kafka payloads, and undecodable
 Kafka messages are traced and skipped so they do not block a partition.
+
+## Live event stream and resuming
+
+`GET /webhook/events/stream` is ephemeral: each process consumes every event
+from the moment it starts and fans it out to its open streams. Each SSE event's
+`id` is the broker event id (a UUIDv7), and its `data` is the envelope persisted
+webhooks deliver. The process also keeps the last two minutes of events, up to
+4,096 (`StreamFeed`). A client that opens the stream
+with `resume=true` and the standard SSE `Last-Event-ID` header first receives the retained events
+minted from five seconds before it on (except the cursor's own event), through
+the same filters and access checks, then live events. Replicas consume the
+topics in their own order, so replay goes by when an event was minted rather
+than where it sits in this replica's feed, and the lookback repeats some events
+the client saw: the client drops repeats by id (macrod remembers its last 4,096, as many as the service retains).
+A cursor minted from a timestamp works the same way. A `Last-Event-ID` that is not
+a UUIDv7 is ignored and the stream opens live, never refused. Events older than the
+retention, or published while the process was not consuming, are still missed.
+macrod sends its last seen id on every reconnect, and a floor minted when it
+started on its first open, so a session requested before its stream covered a
+newly bound agent still reaches it. That floor uses macrod's clock against the
+service's, so it assumes the two agree to within the seconds between macrod
+starting and the first request. The header is the standard SSE one and is not
+listed in the OpenAPI spec, and without `resume=true` it is ignored: a browser
+`EventSource` reconnecting or an SDK listener gets exactly the live stream it
+always got.
+
+Every stream starts with an `: open` comment, written as soon as it opens. The
+gateway forwards a response's headers only with its first body bytes, so without
+it a quiet stream's headers would wait for the first keep-alive, 20 s later,
+past the 10 s macrod gave them before v2026.12. SSE clients ignore comments.
+
+When the subscriber is an agent teammate (it has a `team_agents` row, looked up
+once when the stream opens) and the broker record carried W3C trace headers,
+each event it is sent opens a `webhook.stream.deliver` span under the
+publisher's context (event id, event name and entity id only), and the `data`
+adds that span's `traceparent` as a top-level key. The agent's answer then
+continues the sender's trace (the teammate's `chat.screen` does). Nobody else
+gets it: people's clients and third-party listeners would otherwise learn the
+sender's trace and span ids, which the connection gateway also clears before
+anything reaches a client. The consumer hands the record's context on without
+a span of its own, because every replica reads every record and most reach no
+stream. Persisted webhook deliveries never carry a `traceparent`.
+
+The `: keep-alive` comments every 20 s come from the HTTP layer's timer and say
+nothing about the event source. So the response also carries
+`x-macro-stream-heartbeat: 20`, and every 20 s the stream sends `event:
+heartbeat` with data `{}` and no `id`, but only while the process's Kafka
+consumer is making progress by its librdkafka statistics
+(`kafka_util::progress`): a sample from the last 30 s (samples arrive only while
+the consumer is polled), every assigned partition's broker connected, and each
+partition caught up or advancing. A heartbeat reaches every open stream
+whatever its filters, after the events already queued for it, and is never
+replayed. A client that misses three heartbeats in a row, hearing no event
+either, can reconnect and resume; macrod does after 70 s, and only when the
+header is present, so it never reconnects in a loop to an older server. SDK
+listeners skip the heartbeat, which has no `event_type`.
+
+A resuming stream (`resume=true` with a readable `Last-Event-ID`) that falls
+more than 1,024 events behind its process's feed ends rather than skipping what
+it missed, so its client reopens it and replays them from the retained events.
+Any other stream skips them and continues, as before: its client could not
+replay them, and the SDK's listener does not reopen a stream that ends.
 
 ## Queue contract, deduplication, and ordering
 

@@ -103,7 +103,6 @@ export default {
     close: 'Закрыть',
     delete: 'Удалить',
     rename: 'Переименовать',
-    more: 'Ещё',
     search: 'Поиск',
     settings: 'Настройки',
   },
@@ -533,6 +532,12 @@ export default {
       other: 'Удалено {{count}} элемента',
     },
     toastDeleteFailed: 'Не удалось удалить',
+    toastPropertySet: {
+      one: '{{property}}: задано для {{count}} элемента',
+      few: '{{property}}: задано для {{count}} элементов',
+      many: '{{property}}: задано для {{count}} элементов',
+      other: '{{property}}: задано для {{count}} элемента',
+    },
     toastAddedToFavorites: 'Добавлено в избранное',
     toastAddedCountToFavorites: {
       one: 'Добавлен в избранное {{count}} элемент',
@@ -630,10 +635,6 @@ export default {
       other: 'Отмечено как невыполненные {{accepted}} из {{count}} элемента',
     },
     toastMarkNotDoneFailed: 'Не удалось отметить как невыполненное',
-    toastThreadStaysDone:
-      'В этой ветке нет полученных сообщений, поэтому она остаётся выполненной',
-    toastThreadsStayDone:
-      'В этих ветках нет полученных сообщений, поэтому они остаются выполненными',
     toastCountNotRestored: {
       one: 'Не удалось восстановить {{count}} элемент.',
       few: 'Не удалось восстановить {{count}} элемента.',
@@ -744,10 +745,8 @@ export default {
     more: 'Ещё',
     moreOptions: 'Другие параметры',
     create: 'Создать',
-    getMobileApp: 'Скачать мобильное приложение',
+    downloads: 'Загрузки',
     signedInAs: 'Вы вошли как {{name}}',
-    commandMenu: 'Меню команд',
-    searchEverything: 'Искать везде',
     customizeSidebar: 'Настроить боковую панель',
     customizeSidebarDescription:
       'Выберите приложения для боковой панели и перетащите их, чтобы изменить порядок. Главная всегда остаётся первой.',
@@ -762,10 +761,6 @@ export default {
     updateWebFailedLoadDescription:
       'Часть Macro не загрузилась, так как вышла новая версия. Перезагрузите страницу, чтобы начать ею пользоваться.',
     updateReload: 'Перезагрузить',
-    updateReadyTitle: 'Обновление готово',
-    updateBundleDescription:
-      'Новая версия приложения Macro для компьютера загружена. Обновите, чтобы начать ею пользоваться.',
-    updateAction: 'Обновить',
     updateDesktopReadyTitle: 'Обновление приложения для компьютера готово',
     updateNativeDescription:
       'Перезапустите Macro, чтобы установить его, или продолжайте работать — оно установится при выходе.',
@@ -811,8 +806,10 @@ export default {
     tabShortcuts: 'Сочетания клавиш',
     tabUsage: 'Использование',
     tabBilling: 'Оплата',
+    tabDownloads: 'Загрузки',
+    tabIosApp: 'Приложение для iOS',
+    tabAndroidApp: 'Приложение для Android',
     tabDesktopApp: 'Приложение для ПК',
-    tabMobileApp: 'Мобильное приложение',
     tabTags: 'Теги',
     tabIntegrations: 'Интеграции',
     tabRuntimes: 'Компьютеры',
@@ -835,7 +832,6 @@ export default {
       'Настройки не найдены. Попробуйте «подпись», «тема» или «календарь».',
     backToSettings: 'Назад к настройкам',
     closeSettings: 'Закрыть настройки',
-    goToTab: 'Перейти на вкладку настроек {{number}}',
     editProfile: 'Изменить профиль',
     logOut: 'Выйти',
     yourAccount: 'Ваш аккаунт',

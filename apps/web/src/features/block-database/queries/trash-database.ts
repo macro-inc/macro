@@ -1,4 +1,5 @@
 import { queryClient } from '@queries/client';
+import { refreshCatalogSoupLists } from '@queries/soup/graphql/catalog-refresh';
 import { databasesKeys } from '@queries/storage/keys';
 import type { ListedDatabase } from '@service-storage/generated/schemas/listedDatabase';
 import {
@@ -52,6 +53,7 @@ export function trashDatabase(
         queryClient.invalidateQueries({
           queryKey: databasesKeys.list.queryKey,
         });
+        refreshCatalogSoupLists('database-trash');
         queryClient.invalidateQueries({
           queryKey: databasesKeys.detail(databaseId).queryKey,
           refetchType: 'none',

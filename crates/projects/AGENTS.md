@@ -15,6 +15,9 @@ soft delete/restore/purge, and bulk upload into a project tree.
   Soft delete trashes a folder's documents and chats; its databases and forms
   return to the root through the `FiledItemsUnfiler` port, which DSS
   implements over the databases and forms repositories.
+- `src/domain/service/lifecycle.rs`: `ProjectLifecycleReads` supplies physical
+  folder existence/trash facts independently of viewer permissions; read
+  failures propagate through the owning repository capability.
 - `src/domain/events.rs`: the `ProjectMacroEvent` variants published to the
   event broker.
 - `src/domain/duplicate.rs`: folder duplication (`ProjectDuplicator`, the
@@ -37,7 +40,7 @@ soft delete/restore/purge, and bulk upload into a project tree.
 - Depends on: `entity_access`, `entity_access_management`, `entity_mutation`,
   `macro_event_broker`, `model_owner`, `models_permissions`.
 - Used by: `ai_tools` (project tools), `soup_realtime`,
-  `services/deleted_item_poller`, `services/search_processing_service`.
+  `services/deleted_item_poller_service`, `services/search_processing_service`.
 
 ## Recipes
 
@@ -48,7 +51,12 @@ soft delete/restore/purge, and bulk upload into a project tree.
 - Copy a folder tree in from elsewhere (an import): create each folder with
   `ProjectService::create_project_dated_by_contents`. It starts never edited
   and leaves its parent alone; documents created in it with their own dates
-  date it and the folders above it.
+  date it and the folders above it. Pass an exact initial link-share override
+  for personal imports; `InitialLinkShare::EntityDefault` retains defaults.
+  `folder_has_explicit_grant` reads the explicit grants a child would inherit
+  from the folder and its ancestors; the caller holds an Edit receipt.
+  `folder_has_team_edit_grant` checks the actual owner's current team's direct
+  Edit grant, including legacy grants so imports can reuse legacy shared folders without adding access.
 
 ## Tool contracts
 
@@ -58,6 +66,7 @@ soft delete/restore/purge, and bulk upload into a project tree.
 
 - Folder duplication copies at most `MAX_PROJECT_DUPLICATE_ENTRIES` subfolders,
   documents, and chats, and discards the whole copy if any part fails.
+  It returns the root first, followed by effects for each copied descendant.
   Email threads are filed by a link on the thread, not owned by the folder,
   so they stay with the source.
 - The bulk-upload extractor registers a whole folder in one request through

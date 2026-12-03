@@ -20,6 +20,7 @@ import { queryOptions, useQuery } from '@tanstack/solid-query';
 import { resetTeamCalendarSession } from '../calendar/team-cache';
 import { queryClient, queryPersistence } from '../client';
 import { resetGraphqlSoupDoneSession } from '../soup/graphql/done-session';
+import { resetSoupFeedInserts } from '../soup/graphql/feed-inserts';
 import {
   queryAccountSessionPending,
   resetQueryAccountSession,
@@ -105,6 +106,7 @@ export function invalidateAllAfterLogin() {
       // Login may replace a session without visiting logout (including native auth).
       // Invalidate old display-intent handles before refetching the new identity.
       resetGraphqlSoupDoneSession();
+      resetSoupFeedInserts();
       resetGraphqlPresenceRequests();
       resetTeamCalendarSession();
       await span.span('auth.reset_account_sources', resetQueryAccountSession);
@@ -171,11 +173,12 @@ export async function prefetchUserInfo() {
 }
 
 /** Fetch user info and return the data. Use when you need the result. */
-export async function fetchUserInfo() {
+export async function fetchUserInfo(options?: { fresh?: boolean }) {
   return queryClient.fetchQuery({
     queryKey: authKeys.userInfo.queryKey,
     queryFn: fetchLegacyUserPermissions,
     networkMode: 'always',
+    ...(options?.fresh ? { staleTime: 0 } : {}),
   });
 }
 

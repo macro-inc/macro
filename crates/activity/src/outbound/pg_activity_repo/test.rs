@@ -9,6 +9,7 @@ use crate::domain::ports::EntityActivityReads;
 
 mod teammate_feed;
 mod transaction;
+mod user_activity;
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn sdk_verb_survives_activity_storage_and_read(pool: PgPool) {
@@ -219,6 +220,94 @@ async fn purge_removes_only_that_entitys_activities(pool: PgPool) {
         .await
         .unwrap();
     assert_eq!(remaining, vec!["doc-kept".to_string()]);
+}
+
+/// Adds `email` as a Macro user in `team`.
+async fn join_team(pool: &PgPool, team: Uuid, email: &str) {
+    let macro_user_id = Uuid::now_v7();
+    let user_id = format!("macro|{email}");
+    sqlx::query!(
+        "INSERT INTO macro_user (id, username, email, stripe_customer_id) VALUES ($1, $2, $2, $2)",
+        macro_user_id,
+        email,
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+    sqlx::query!(
+        r#"INSERT INTO "User" (id, email, macro_user_id) VALUES ($1, $2, $3)"#,
+        user_id,
+        email,
+        macro_user_id,
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+    sqlx::query!(
+        "INSERT INTO team (id, name, owner_id) VALUES ($1, 'Team', $2) ON CONFLICT (id) DO NOTHING",
+        team,
+        user_id,
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+    sqlx::query!(
+        "INSERT INTO team_user (user_id, team_id, team_role) VALUES ($1, $2, 'member')",
+        user_id,
+        team,
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn purge_returns_the_removed_rows_subjects_and_their_teammates(pool: PgPool) {
+    let actors_team = Uuid::now_v7();
+    let other_team = Uuid::now_v7();
+    join_team(&pool, actors_team, "actor@example.com").await;
+    join_team(&pool, actors_team, "teammate@example.com").await;
+    join_team(&pool, other_team, "outsider@example.com").await;
+    let repo = PgActivityRepo::new(pool.clone());
+    repo.insert_activities(&[
+        seed(3, CommonAction::Created, "doc-purged"),
+        seed(4, CommonAction::Edited, "doc-purged"),
+        seed(5, CommonAction::Created, "doc-kept"),
+    ])
+    .await
+    .unwrap();
+
+    let purged = repo
+        .purge_entities(&[(model_entity::EntityType::Document, "doc-purged".to_string())])
+        .await
+        .unwrap();
+
+    assert_eq!(
+        purged.subjects,
+        [(
+            "macro|actor@example.com".to_owned(),
+            [(model_entity::EntityType::Document, "doc-purged".to_owned())].into(),
+        )]
+        .into()
+    );
+    assert_eq!(
+        purged.teammates,
+        [
+            "macro|actor@example.com".to_owned(),
+            "macro|teammate@example.com".to_owned(),
+        ]
+        .into()
+    );
+
+    let replayed = repo
+        .purge_entities(&[(model_entity::EntityType::Document, "doc-purged".to_string())])
+        .await
+        .unwrap();
+    assert_eq!(
+        replayed,
+        PurgedActivity::default(),
+        "a replay finds no rows left"
+    );
 }
 
 fn seed_at(

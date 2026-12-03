@@ -113,19 +113,40 @@ pub enum ActivityTopicEvent {
         /// Rows with a signed agent correlation.
         activities: Vec<ActivityWireRow>,
     },
-    /// Stored activity changed after a purge. Contains no entity or user data:
-    /// even former viewers must refresh through authorized read paths.
+    /// Stored activity changed after a purge, for everyone. Producers before
+    /// `activity.purged` sent it; consumers still read it during a rolling
+    /// deployment. Nothing publishes it now.
     #[serde(rename = "activity.invalidated")]
     Invalidated,
+    /// Activity rows were purged with their entities. Names only the users
+    /// who may still show those rows; each refreshes through authorized reads.
+    /// A consumer that predates it fails to decode it and drops it.
+    #[serde(rename = "activity.purged")]
+    Purged {
+        /// Who to tell, each once.
+        recipients: Vec<PurgeRecipient>,
+    },
+}
+
+/// One user to tell about a purge.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PurgeRecipient {
+    /// The user to tell (a `macro|…` principal).
+    pub user_id: String,
+    /// The purged entities this user already knew by id, so their reads of
+    /// those entities refresh too. Empty when the user may never have seen
+    /// them: then only their feeds refresh.
+    pub entity_ids: Vec<String>,
 }
 
 impl ActivityTopicEvent {
-    /// The partition key for addressed updates or global invalidation.
+    /// The partition key for addressed updates, session rows, or a purge.
     pub fn key(&self) -> &str {
         match self {
             Self::Recorded { recipient_id, .. } => recipient_id,
             Self::SessionRecorded { .. } => "activity-session-recorded",
             Self::Invalidated => "activity-invalidated",
+            Self::Purged { .. } => "activity-purged",
         }
     }
 }
@@ -134,6 +155,8 @@ impl TopicEvent for ActivityTopicEvent {
     type Topic = MacroActivityTopic;
 
     // Older consumers skip the new session event during rolling deployment.
+    // `activity.purged` is a new kind, not a new shape, so recorded frames
+    // keep flowing between versions.
     const SCHEMA_VERSION: u8 = 2;
 }
 
@@ -168,9 +191,11 @@ impl EventAccess for ActivityTopicEvent {
                     })),
                 }))
             }
-            Self::SessionRecorded { .. } | Self::Invalidated => Ok(Access::Internal {
-                reason: "session-viewer rows and global invalidations are app cache signals",
-            }),
+            Self::SessionRecorded { .. } | Self::Invalidated | Self::Purged { .. } => {
+                Ok(Access::Internal {
+                    reason: "session-viewer rows, purges and global invalidations are app cache signals",
+                })
+            }
         }
     }
 }

@@ -125,9 +125,10 @@ pub trait TeamDirectory: Send + Sync + 'static {
     ) -> impl Future<Output = Result<Vec<(Uuid, TeamRole)>, Report>> + Send;
 }
 
-/// Exact contact-graph membership.
+/// Exact contact-directory membership.
 pub trait ContactDirectory: Send + Sync + 'static {
-    /// Whether `other` is a contact of `user`: one bounded point lookup.
+    /// Whether `other` is in `user`'s directory: one bounded point lookup.
+    /// Directories are directed; it need not hold the other way.
     fn is_contact(
         &self,
         user: &MacroUserIdStr<'static>,
@@ -202,6 +203,29 @@ pub trait CredentialCheck: Send + Sync + 'static {
     /// Whether the credential still authenticates the same principal.
     /// `Err` means the check could not run (try again later), not revoked.
     fn still_valid(&self) -> futures::future::BoxFuture<'_, Result<bool, Report>>;
+}
+
+/// Whether a stream's user is an agent teammate, the accounts that answer
+/// messages: decided once per stream, so its deliveries carry the
+/// publisher's trace.
+pub trait TeamAgentDirectory: Send + Sync + 'static {
+    /// Whether `user` is an agent teammate: one point lookup.
+    fn is_team_agent<'a>(
+        &'a self,
+        user: &'a MacroUserIdStr<'static>,
+    ) -> futures::future::BoxFuture<'a, Result<bool, Report>>;
+}
+
+/// A directory with no agent teammates: no stream gets a trace.
+pub struct NoTeamAgents;
+
+impl TeamAgentDirectory for NoTeamAgents {
+    fn is_team_agent<'a>(
+        &'a self,
+        _user: &'a MacroUserIdStr<'static>,
+    ) -> futures::future::BoxFuture<'a, Result<bool, Report>> {
+        Box::pin(async { Ok(false) })
+    }
 }
 
 /// The Macro owners of a GitHub App installation.

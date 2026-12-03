@@ -70,8 +70,8 @@ name = "email_service_doppler_config"
 path = "src/doppler_config.rs"
 
 
-# Built only by the `build-service-bins` CI job, which needs the real binaries;
-# `test = false` keeps it out of the test job.
+# Built only by the email end-to-end suite's build, which needs the real
+# binaries; `test = false` keeps it out of the test job.
 [[test]]
 name = "service_binary_builds"
 path = "tests/service_binary_builds.rs"
@@ -97,7 +97,10 @@ sfs_delete = []
 
 [dependencies]
 agent_correlation = { path = "../../crates/agent_correlation", features = ["http", "postgres"] }
-calendar_events = { path = "../../crates/calendar_events", features = ["google", "inbound", "postgres", "schema"] }
+agent_credentials = { path = "../../crates/agent_credentials", features = ["postgres"] }
+agent_mailbox = { path = "../../crates/agent_mailbox", features = ["inbound", "outbound"] }
+calendar_events = { path = "../../crates/calendar_events", features = ["gateway-refresh", "google", "inbound", "postgres", "schema"] }
+computer_wake_client = { path = "../../crates/computer_wake_client" }
 anyhow = { workspace = true }
 authentication_service_client = { path = "../../crates/authentication_service_client" }
 macro_aws_config = { path = "../../crates/macro_aws_config", features = ["s3", "sqs"] }
@@ -122,6 +125,7 @@ entity_access_management = { path = "../../crates/entity_access_management" }
 email_api_client = { path = "../../crates/email_api_client", features = ["ports", "outbound-gmail", "outbound-outlook", "microsoft-gate"] }
 email_db_client = { path = "../../crates/email_db_client" }
 email_utils = { path = "../../crates/email_utils" }
+feature_flags = { path = "../../crates/feature_flags" }
 frecency = { path = "../../crates/frecency", features = ["postgres"] }
 futures = { workspace = true }
 gmail_client = { path = "../../crates/gmail_client" }
@@ -148,6 +152,7 @@ notification = { path = "../../crates/notification" }
 macro_user_id = { path = "../../crates/macro_user_id" }
 macro_uuid = { path = "../../crates/macro_uuid" }
 mime_guess = "2.0.5"
+nom = { workspace = true }
 channels = { path = "../../crates/channels", features = ["outbound"] }
 contacts = { path = "../../crates/contacts" }
 generic_email_domains = { path = "../../crates/generic_email_domains" }
@@ -177,11 +182,13 @@ sqlx-core = { workspace = true }
 sqs_client = { path = "../../crates/sqs_client", default-features = false, features = [
   "email",
   "gmail",
+  "search",
   "sfs_delete",
   "sfs_uploader"
 ] }
 sqs_worker = { path = "../../crates/sqs_worker" }
 static_file_service_client = { path = "../../crates/static_file_service_client" }
+strum = { workspace = true }
 strum_macros = { workspace = true }
 system_properties = { path = "../../crates/system_properties" }
 thiserror = { workspace = true }
@@ -210,3 +217,4 @@ tracing-opentelemetry = { workspace = true }
 tracing-subscriber = { workspace = true }
 macro_auth = { path = "../../crates/macro_auth", features = ["testing"] }
 macro_db_migrator = { path = "../../crates/macro_db_migrator" }
+wiremock = { workspace = true }

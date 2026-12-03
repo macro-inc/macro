@@ -40,6 +40,7 @@ fn record(entity_id: &str) -> LogRecord {
             entity_type: EntityType::Channel,
             entity_id: entity_id.to_owned(),
         }],
+        heartbeat: false,
     }
 }
 

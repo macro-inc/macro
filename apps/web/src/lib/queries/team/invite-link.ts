@@ -8,7 +8,7 @@ import type { Accessor } from 'solid-js';
 import { queryClient } from '../client';
 import { type MutationCallbacks, withCallbacks } from '../utils';
 import { teamKeys } from './keys';
-import { invalidateUserTeams } from './teams';
+import { invalidateAfterJoiningTeam } from './teams';
 
 function fetchTeamInviteLink() {
   return throwOnErr(() => authServiceClient.getTeamInviteLink());
@@ -126,7 +126,7 @@ export function useJoinTeamByInviteLinkMutation(
       throwOnErr(() => authServiceClient.joinTeamByInviteLink(token)),
 
     ...withCallbacks<JoinTeamByInviteLinkResponse, Error, { token: string }>(
-      { onSuccess: () => invalidateUserTeams() },
+      { onSuccess: () => invalidateAfterJoiningTeam() },
       callbacks
     ),
   }));

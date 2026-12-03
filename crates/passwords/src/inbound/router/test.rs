@@ -127,6 +127,8 @@ fn routes() -> Vec<(&'static str, String, serde_json::Value)> {
         ),
         ("GET", item.clone(), serde_json::json!({})),
         ("GET", format!("{item}/username"), serde_json::json!({})),
+        ("PUT", format!("{item}/favorite"), serde_json::json!({})),
+        ("DELETE", format!("{item}/favorite"), serde_json::json!({})),
         (
             "POST",
             format!("{item}/username/copy"),
@@ -164,6 +166,11 @@ fn routes() -> Vec<(&'static str, String, serde_json::Value)> {
         ),
         ("DELETE", format!("{item}/totp"), serde_json::json!({})),
         ("POST", format!("{item}/totp/code"), serde_json::json!({})),
+        (
+            "DELETE",
+            format!("{item}/credential-use"),
+            serde_json::json!({}),
+        ),
         (
             "GET",
             format!("/teams/{team}/folders"),
@@ -369,6 +376,8 @@ async fn live_metadata_routes_and_share_reject_cross_team_access(pool: sqlx::PgP
         deleting: false,
 
         totp_key_id: None,
+
+        credential_use: None,
         revision: 0,
         metadata: ItemMetadata {
             id: ItemId(Uuid::now_v7()),
@@ -690,6 +699,11 @@ async fn access_and_lease_contention_have_distinct_typed_failures() {
             Error::Unavailable,
             StatusCode::SERVICE_UNAVAILABLE,
             FailureCode::VaultUnavailable,
+        ),
+        (
+            Error::NotProvisioned,
+            StatusCode::CONFLICT,
+            FailureCode::VaultNotProvisioned,
         ),
     ] {
         let response = ApiError(error).into_response();

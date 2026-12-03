@@ -6,6 +6,8 @@ import {
   SplitRouter,
   type SplitRouterMiddleware,
   type SplitRoutes,
+  usePane,
+  useSplitRouter,
 } from '@app/lib/split-router';
 import { SplitRouterProvider } from '@app/lib/split-router/solid/context';
 import { paneRoute } from '@app/routes/app-route';
@@ -20,8 +22,11 @@ import {
   driveTabRoute,
   homeSplitRoute,
   notFoundRoute,
+  projectDetailRoute,
+  projectTaskRoute,
   searchRoute,
   taskDetailRoute,
+  tasksProjectsRoute,
   tasksSplitRoute,
 } from '@app/routes/routes';
 import type { BlockOrchestrator } from '@core/orchestrator';
@@ -30,13 +35,19 @@ import { createSignal, For, type Setter, Show } from 'solid-js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SplitLayoutContext } from '../context';
 import { useEntryState } from '../entry-state';
-import { createSplitLayout, type SplitManager } from '../layoutManager';
+import {
+  createSplitLayout,
+  SplitEvent,
+  type SplitManager,
+} from '../layoutManager';
+import { useSplitPanelOrThrow } from '../layoutUtils';
 import { createAppPanePolicy } from '../split-router/app-pane-policy';
 import {
   resolveContentLocation,
   splitContentFromLocation,
 } from '../split-router/legacy-route';
 import { useViewRestoration } from '../view-restoration';
+import { viewRestorationKey } from '../view-restoration-key';
 
 const mocks = vi.hoisted(() => ({
   manager: undefined as SplitManager | undefined,
@@ -44,6 +55,7 @@ const mocks = vi.hoisted(() => ({
   selection: (): string[] => [],
   setSelection: undefined as Setter<string[]> | undefined,
   retaining: (): boolean => true,
+  mountCauses: [] as string[],
 }));
 
 vi.mock('../layoutUtils', async () => {
@@ -79,14 +91,32 @@ vi.mock('@service-connection/websocket', () => ({
   createConnectionWebsocketEffect: vi.fn(),
 }));
 
-function RememberedView() {
-  useViewRestoration();
+function EntrySelection() {
+  const { handle } = useSplitPanelOrThrow();
+  mocks.mountCauses.push(handle.lastNavigationCause());
   const [selection, setSelection] = useEntryState<string[]>('view.selection', {
     default: [],
   });
   mocks.selection = selection;
   mocks.setSelection = setSelection;
   return null;
+}
+
+function RememberedView() {
+  useViewRestoration();
+  const pane = usePane();
+  const router = useSplitRouter();
+  const key = () => {
+    const location = router.entry(pane())!.location;
+    return viewRestorationKey(splitContentFromLocation(location).id, location);
+  };
+  // Like the Tasks route, keep retention mounted while each destination owns
+  // a fresh stateful subtree when switching between Tasks and Projects.
+  return (
+    <Show keyed when={key()}>
+      {(_key) => <EntrySelection />}
+    </Show>
+  );
 }
 
 function AuthenticatedView() {
@@ -141,7 +171,14 @@ function setup(
             {
               ...tasksSplitRoute,
               component: AuthenticatedView,
-              children: [taskDetailRoute],
+              children: [
+                taskDetailRoute,
+                tasksProjectsRoute,
+                {
+                  ...projectDetailRoute,
+                  children: [projectTaskRoute],
+                },
+              ],
             },
             { ...searchRoute, component: AuthenticatedView },
             notFoundRoute,
@@ -191,6 +228,21 @@ afterEach(() => {
   cleanup();
   mocks.manager = undefined;
   mocks.setSelection = undefined;
+  mocks.mountCauses = [];
+});
+
+describe('navigation cause', () => {
+  it('is already the history step when a view mounts on Back and Forward', async () => {
+    const { router } = setup();
+    const pane = router.panes()[0]!;
+    await router.navigatePane(pane, '/search');
+    mocks.mountCauses = [];
+
+    await router.navigatePane(pane, -1);
+    await router.navigatePane(pane, 1);
+
+    expect(mocks.mountCauses).toEqual(['history-back', 'history-forward']);
+  });
 });
 
 describe('opt-in view restoration', () => {
@@ -269,6 +321,64 @@ describe('opt-in view restoration', () => {
     unregister();
   });
 
+  it('finds the pane holding a hosted detail and brings it up with the keyboard when the list opens it again', async () => {
+    const { router, manager } = setup('/home/~/channels/channel-one');
+    const [, holderPane] = router.panes();
+    const [list, holder] = manager.splits();
+    const unregister = router.claims.register(() => [
+      {
+        owner: holderPane!,
+        pane: holderPane!,
+        claim: 'block:channel:channel-one',
+        activate: () => manager.activateSplit(holder!.id),
+      },
+    ]);
+    // The channel as Channels hosts it, as a hosted detail opens.
+    const channel = {
+      type: 'component',
+      id: 'channels',
+      entryMetadata: {
+        route: paneRoute(
+          { id: channelsSplitRoute.id, params: {} },
+          { id: channelDetailRoute.id, params: { channelId: 'channel-one' } }
+        ),
+      },
+    } as const;
+    expect(manager.paneShowing(channel, list!.id)?.id).toBe(holder!.id);
+    expect(manager.paneShowing(channel, holder!.id)).toBeUndefined();
+    manager.activateSplit(list!.id);
+
+    // An open that doesn't ask for the keyboard brings the split up only.
+    manager.openWithSplit(channel, {
+      activate: true,
+      handle: manager.getSplit(list!.id),
+      allowDuplicate: false,
+      search: {},
+    });
+    await router.settled();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(manager.activeSplitId()).toBe(holder!.id);
+    expect(manager.events()?.type).not.toBe(SplitEvent.ReturnFocus);
+
+    // A Shift open from the list: no duplicate, so the claim yields, and the
+    // split it brings up takes the keyboard.
+    manager.activateSplit(list!.id);
+    manager.openWithSplit(channel, {
+      activate: true,
+      handle: manager.getSplit(list!.id),
+      allowDuplicate: false,
+      focusShownPane: true,
+      search: {},
+    });
+    await router.settled();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+
+    expect(router.panes()).toHaveLength(2);
+    expect(manager.activeSplitId()).toBe(holder!.id);
+    expect(manager.events()?.type).toBe(SplitEvent.ReturnFocus);
+    unregister();
+  });
+
   it('restores nested location, search, and UI state through existing layout navigation', async () => {
     const { router, manager } = setup();
     const pane = router.panes()[0]!;
@@ -306,6 +416,111 @@ describe('opt-in view restoration', () => {
     expect(router.entry(pane)?.location.route.matches.at(-1)?.id).toBe(
       'view-channels'
     );
+  });
+
+  it('restores Tasks and Projects to their own dock destinations', async () => {
+    const { router, manager } = setup('/tasks/task-one');
+    const pane = router.panes()[0]!;
+    mocks.setSelection?.(['task-selection']);
+    await router.navigatePane(pane, '/tasks/projects');
+    expect(
+      manager.viewState.get('tasks')?.location.route.matches.at(-1)?.id
+    ).toBe('tasks-task');
+    mocks.setSelection?.(['project-selection']);
+    await router.navigatePane(pane, '/home');
+
+    manager.openWithSplit({ type: 'component', id: 'tasks' }, { resume: true });
+    await router.settled();
+    expect(router.entry(pane)?.location.route.matches.at(-1)).toMatchObject({
+      id: 'tasks-task',
+      params: { taskId: 'task-one' },
+    });
+    expect(mocks.selection()).toEqual(['task-selection']);
+    await router.navigatePane(pane, '/home');
+    expect(
+      manager.viewState.get('projects')?.location.route.matches.at(-1)?.id
+    ).toBe('tasks-projects');
+
+    manager.openWithSplit(
+      {
+        type: 'component',
+        id: 'tasks',
+        entryMetadata: {
+          route: {
+            matches: [
+              { id: 'view-tasks', params: {} },
+              { id: 'tasks-projects', params: { projectsTab: 'projects' } },
+            ],
+          },
+          search: { tasks: { tab: ['projects'] } },
+        },
+      },
+      { resume: true }
+    );
+    await router.settled();
+    expect(router.entry(pane)?.location.route.matches.at(-1)?.id).toBe(
+      'tasks-projects'
+    );
+    expect(mocks.selection()).toEqual(['project-selection']);
+  });
+
+  it('keeps native Projects and Tasks dock restoration independent', async () => {
+    const { router, manager } = setup('/tasks/projects', { stacked: true });
+    mocks.setSelection?.(['project-selection']);
+    manager.replaceAllSplits(
+      { type: 'component', id: 'tasks' },
+      { resume: true }
+    );
+    await router.settled();
+    expect(
+      router.entry(router.panes()[0]!)?.location.route.matches.at(-1)?.id
+    ).toBe('view-tasks');
+    expect(mocks.selection()).toEqual([]);
+    expect(
+      manager.viewState.get('projects')?.entryState?.['view.selection']
+    ).toEqual(['project-selection']);
+    mocks.setSelection?.(['task-selection']);
+    manager.replaceAllSplits(
+      {
+        type: 'component',
+        id: 'tasks',
+        entryMetadata: {
+          route: paneRoute(
+            { id: 'view-tasks', params: {} },
+            { id: 'tasks-projects', params: { projectsTab: 'projects' } }
+          ),
+          search: { tasks: { tab: ['projects'] } },
+        },
+      },
+      { resume: true }
+    );
+    await router.settled();
+    expect(
+      router.entry(router.panes()[0]!)?.location.route.matches.at(-1)?.id
+    ).toBe('tasks-projects');
+    expect(mocks.selection()).toEqual(['project-selection']);
+    manager.replaceAllSplits(
+      { type: 'component', id: 'tasks' },
+      { resume: true }
+    );
+    await router.settled();
+    expect(
+      router.entry(router.panes()[0]!)?.location.route.matches.at(-1)?.id
+    ).toBe('view-tasks');
+    expect(mocks.selection()).toEqual(['task-selection']);
+  });
+
+  it('does not retain a blocked switch from Tasks to Projects', async () => {
+    const { router, manager, setRetaining } = setup('/tasks/task-one');
+    const pane = router.panes()[0]!;
+    mocks.setSelection?.(['task-selection']);
+    router.registerGuard(pane, Number.MAX_SAFE_INTEGER, () => false);
+    const before = router.entry(pane);
+    await router.navigatePane(pane, '/tasks/projects');
+    expect(router.entry(pane)).toBe(before);
+    setRetaining(false);
+    expect(manager.viewState.get('tasks')).toBeUndefined();
+    expect(manager.viewState.get('projects')).toBeUndefined();
   });
 
   it('captures direct departures but keeps explicit links and new splits fresh', async () => {

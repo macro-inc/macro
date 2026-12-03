@@ -103,7 +103,6 @@ export default {
     close: 'Sulje',
     delete: 'Poista',
     rename: 'Nimeä uudelleen',
-    more: 'Lisää',
     search: 'Hae',
     settings: 'Asetukset',
   },
@@ -519,6 +518,10 @@ export default {
       other: '{{count}} kohdetta poistettu',
     },
     toastDeleteFailed: 'Poisto epäonnistui',
+    toastPropertySet: {
+      one: '{{property}} asetettu',
+      other: '{{property}} asetettu {{count}} kohteelle',
+    },
     toastAddedToFavorites: 'Lisätty suosikkeihin',
     toastAddedCountToFavorites: {
       one: '{{count}} kohde lisätty suosikkeihin',
@@ -590,10 +593,6 @@ export default {
       other: '{{accepted}}/{{count}} kohdetta merkitty keskeneräisiksi',
     },
     toastMarkNotDoneFailed: 'Keskeneräiseksi merkitseminen epäonnistui',
-    toastThreadStaysDone:
-      'Tässä ketjussa ei ole vastaanotettuja viestejä, joten se pysyy valmiina',
-    toastThreadsStayDone:
-      'Näissä ketjuissa ei ole vastaanotettuja viestejä, joten ne pysyvät valmiina',
     toastCountNotRestored: {
       one: '{{count}} kohdetta ei voitu palauttaa.',
       other: '{{count}} kohdetta ei voitu palauttaa.',
@@ -691,10 +690,8 @@ export default {
     more: 'Lisää',
     moreOptions: 'Lisää vaihtoehtoja',
     create: 'Luo',
-    getMobileApp: 'Hanki mobiilisovellus',
+    downloads: 'Lataukset',
     signedInAs: 'Kirjautuneena: {{name}}',
-    commandMenu: 'Komentovalikko',
-    searchEverything: 'Hae kaikkialta',
     customizeSidebar: 'Mukauta sivupalkkia',
     customizeSidebarDescription:
       'Valitse, mitkä sovellukset näkyvät sivupalkissa, ja muuta järjestystä vetämällä. Etusivu on aina ensimmäisenä.',
@@ -709,10 +706,6 @@ export default {
     updateWebFailedLoadDescription:
       'Osaa Macrosta ei voitu ladata, koska uusi versio on julkaistu. Lataa sivu uudelleen ottaaksesi sen käyttöön.',
     updateReload: 'Lataa uudelleen',
-    updateReadyTitle: 'Päivitys valmis',
-    updateBundleDescription:
-      'Macron työpöytäsovelluksen uusi versio on ladattu. Päivitä ottaaksesi sen käyttöön.',
-    updateAction: 'Päivitä',
     updateDesktopReadyTitle: 'Työpöytäsovelluksen päivitys valmis',
     updateNativeDescription:
       'Käynnistä Macro uudelleen asentaaksesi päivityksen, tai jatka työskentelyä, niin se asennetaan, kun suljet sovelluksen.',
@@ -758,8 +751,10 @@ export default {
     tabShortcuts: 'Pikanäppäimet',
     tabUsage: 'Käyttö',
     tabBilling: 'Laskutus',
+    tabDownloads: 'Lataukset',
+    tabIosApp: 'iOS-sovellus',
+    tabAndroidApp: 'Android-sovellus',
     tabDesktopApp: 'Työpöytäsovellus',
-    tabMobileApp: 'Mobiilisovellus',
     tabTags: 'Tunnisteet',
     tabIntegrations: 'Integraatiot',
     tabRuntimes: 'Koneet',
@@ -780,7 +775,6 @@ export default {
       'Asetuksia ei löytynyt. Kokeile hakusanoja ”allekirjoitus”, ”teema” tai ”kalenteri”.',
     backToSettings: 'Takaisin asetuksiin',
     closeSettings: 'Sulje asetukset',
-    goToTab: 'Siirry asetusvälilehteen {{number}}',
     editProfile: 'Muokkaa profiilia',
     logOut: 'Kirjaudu ulos',
     yourAccount: 'Oma tili',

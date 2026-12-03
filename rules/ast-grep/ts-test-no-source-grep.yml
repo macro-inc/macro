@@ -1,0 +1,60 @@
+id: ts-test-no-source-grep
+language: ts
+# Twin of tsx-test-no-source-grep — ast-grep rules are single-language.
+severity: warning
+message: Do not read .ts, .tsx, or .css source files inside src/ unit tests. Write a structural rule in rules/ast-grep/ instead.
+note: |-
+  Rule FE-77 in .agents/rules/web/testing.md and .agents/rules/checks.md. Reading
+  fixture data (.json, .xlsx, .md, .html) is fine, but grepping source code with
+  readFileSync belongs in rules/ast-grep/ so Conventions and CodeRabbit enforce it
+  without Vitest overhead.
+files:
+  - apps/web/src/**/*.test.ts
+  - packages/*/src/**/*.test.ts
+rule:
+  any:
+    - all:
+        - any:
+            - pattern: readFileSync($LEAF, $$$)
+            - pattern: readFile($LEAF, $$$)
+            - pattern: fs.readFileSync($LEAF, $$$)
+            - pattern: fs.readFile($LEAF, $$$)
+            - pattern: fs.promises.readFile($LEAF, $$$)
+        - has:
+            field: arguments
+            has:
+              any:
+                - kind: string
+                  regex: \.(tsx?|css)['"`]$
+                - kind: template_string
+                  regex: \.(tsx?|css)`$
+    - all:
+        - any:
+            - pattern: readFileSync($$$)
+            - pattern: readFile($$$)
+            - pattern: fs.readFileSync($$$)
+            - pattern: fs.readFile($$$)
+            - pattern: fs.promises.readFile($$$)
+        - has:
+            field: arguments
+            has:
+              kind: call_expression
+              any:
+                - pattern: join($$$)
+                - pattern: resolve($$$)
+                - pattern: path.join($$$)
+                - pattern: path.resolve($$$)
+              has:
+                field: arguments
+                has:
+                  any:
+                    - kind: string
+                      regex: \.(tsx?|css)['"`]$
+                    - kind: template_string
+                      regex: \.(tsx?|css)`$
+                  not:
+                    precedes:
+                      stopBy: end
+                      any:
+                        - kind: string
+                        - kind: template_string

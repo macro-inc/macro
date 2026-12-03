@@ -42,6 +42,11 @@ pub struct InitiativeChange {
     pub attribution: Option<InitiativeEventActor>,
     /// Time reported by the committed operation.
     pub occurred_at: DateTime<Utc>,
+    /// Users whose access the change ended: removed members and people an
+    /// unshare left out, read before and after it. Empty for every change
+    /// that cannot narrow access, and on events published before it existed.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub lost_access: Vec<MacroUserIdStr<'static>>,
 }
 
 /// Events owned by initiatives. Property changes use the property domain's topic.

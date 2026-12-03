@@ -2,12 +2,12 @@ use super::*;
 use crate::domain::models::{
     ActorInboxes, AppliedGoogleGrant, CalendarAttendee, CalendarAttendeeInput,
     CalendarBackfillJobKey, CalendarCreationTarget, CalendarEventOverride, CalendarEventSource,
-    CalendarLinkTokenIdentity, CalendarOccurrenceCursor, CalendarSyncFailure, CalendarSyncStatus,
-    CalendarWatchRelease, ConferenceChange, DisconnectedCalendar, EventDetails, EventStart,
-    EventStatus, EventTransparency, EventType, EventVisibility, GoogleCalendarSyncSnapshot,
-    GoogleWatchChannel, GuestPolicy, OutOfOfficeAutoDeclineMode, OutOfOfficeProperties, OwnedInbox,
-    ProviderCalendar, ProviderCalendarTarget, ProviderEventSource, StoredGoogleCalendar,
-    ViewerCapabilities, VisibleCalendar,
+    CalendarLinkTokenIdentity, CalendarOccurrenceCursor, CalendarProvider, CalendarSyncFailure,
+    CalendarSyncStatus, CalendarWatchRelease, ConferenceChange, DisconnectedCalendar, EventDetails,
+    EventStart, EventStatus, EventTransparency, EventType, EventVisibility,
+    GoogleCalendarSyncSnapshot, GoogleWatchChannel, GuestPolicy, OutOfOfficeAutoDeclineMode,
+    OutOfOfficeProperties, OwnedInbox, ProviderCalendar, ProviderCalendarTarget,
+    ProviderEventSource, StoredGoogleCalendar, ViewerCapabilities, VisibleCalendar,
 };
 use crate::domain::ports::RetiredCalendarEvent;
 use chrono::{Duration, TimeZone};
@@ -185,6 +185,8 @@ struct FakeRepo {
     retired_events: Vec<RetiredCalendarEvent>,
     disconnected: Option<DisconnectedCalendar>,
     disconnect_requests: Arc<Mutex<Vec<(String, Uuid)>>>,
+    /// What storing a calendar color reports.
+    calendar_color_write: crate::domain::calendar_color::CalendarColorWrite,
     visible_calendars: Vec<VisibleCalendar>,
     fail_list_visible: bool,
     fail_owned_inboxes: bool,
@@ -228,6 +230,7 @@ impl Default for FakeRepo {
             fail_list_visible: false,
             fail_owned_inboxes: false,
             fail_remove_source: false,
+            calendar_color_write: crate::domain::calendar_color::CalendarColorWrite::NotVisible,
             recorded_guest_policies: Default::default(),
             event_details: None,
             details_requests: Default::default(),
@@ -591,11 +594,28 @@ impl CalendarRepository for FakeRepo {
         Ok(self.visible_calendars.clone())
     }
 
-    async fn primary_time_zone(
+    async fn set_calendar_color(
         &self,
         _requester_id: &str,
-    ) -> Result<Option<String>, rootcause::Report> {
-        Ok(None)
+        _calendar_id: Uuid,
+        _color: Option<&crate::domain::calendar_color::CalendarColor>,
+    ) -> Result<crate::domain::calendar_color::CalendarColorWrite, rootcause::Report> {
+        Ok(self.calendar_color_write)
+    }
+
+    async fn time_zone_facts(
+        &self,
+        _requester_id: &str,
+    ) -> Result<crate::domain::time_zone::TimeZoneFacts, rootcause::Report> {
+        Ok(crate::domain::time_zone::TimeZoneFacts::default())
+    }
+
+    async fn set_time_zone_settings(
+        &self,
+        _requester_id: &str,
+        _change: crate::domain::time_zone::TimeZoneSettingsChange,
+    ) -> Result<(), rootcause::Report> {
+        unreachable!("mutations never change time zone settings")
     }
 
     async fn event_copies(
@@ -699,6 +719,13 @@ impl FakeProvider {
 
     fn echo(&self, target: &ProviderCalendarTarget) -> CalendarEventUpsert {
         let mut upsert = echo_upsert(&target.owner_id);
+        if target.provider == CalendarProvider::Outlook {
+            upsert.source = match upsert.source {
+                CalendarEventSource::Google(source) | CalendarEventSource::Outlook(source) => {
+                    CalendarEventSource::Outlook(source)
+                }
+            };
+        }
         upsert.source.details_mut().email_link_id = target.email_link_id;
         upsert.source.details_mut().calendar_id = target.calendar_id;
         upsert.event.attendees = self.echo_attendees.clone();
@@ -1440,6 +1467,82 @@ async fn deleting_clears_team_ooo_rows_only_for_an_out_of_office_event() {
         assert_eq!(notified.len(), 1);
         assert_eq!(notified[0].2, out_of_office);
     }
+}
+
+/// An Outlook copy's write is announced by the projection relay, which
+/// publishes the outbox row the write queued a relay round later, to the
+/// calendar topic and to the inbox's viewers. Fails while the mutation path
+/// publishes or nudges too, which reached each of them twice. The guest copies
+/// a write aligns are Google copies, which no relay announces, so they still
+/// hear it from here.
+#[tokio::test]
+async fn an_outlook_write_leaves_its_announcements_to_the_projection_relay() {
+    let guest_link = Uuid::now_v7();
+    let mut creation = creation_target(false);
+    creation.token_identity.provider = CalendarProvider::Outlook;
+    let repo = FakeRepo {
+        creation_target: Some(creation),
+        write_change: CalendarEventChange::Updated,
+        aligned_copies: vec![crate::domain::models::AlignedGuestCopy {
+            event_id: Uuid::now_v7(),
+            owner_id: "macro|guest@example.com".into(),
+            email_link_id: guest_link,
+        }],
+        ..FakeRepo::default()
+    };
+    let broker = RecordingEventBroker::default();
+    let refresh = RecordingRefreshNotifier::default();
+    CalendarMutationServiceImpl::new(
+        repo,
+        FakeProvider::new(FakeProviderBehavior::Echo),
+        FakeTokens::ok(),
+        broker.clone(),
+        refresh.clone(),
+    )
+    .create_event("macro|user", None, None, draft())
+    .await
+    .unwrap();
+
+    assert_eq!(
+        refresh.notified.lock().expect("notifier lock").clone(),
+        vec![("macro|guest@example.com".to_string(), guest_link, false)]
+    );
+    assert!(broker.published().is_empty(), "{:?}", broker.published());
+}
+
+/// Deleting an Outlook event queues its outbox row, so the relay publishes
+/// the deletion and refreshes its viewers; the mutation path stays quiet.
+/// Fails while it publishes or nudges too.
+#[tokio::test]
+async fn deleting_an_outlook_event_leaves_its_announcements_to_the_projection_relay() {
+    let event_id = Uuid::now_v7();
+    let mut target = mutation_target(false);
+    target.token_identity.provider = CalendarProvider::Outlook;
+    let repo = FakeRepo {
+        mutation_target: Some(target),
+        retired_events: vec![RetiredCalendarEvent {
+            event_id,
+            owner_id: "macro|owner".to_string(),
+            deleted: true,
+            team_ooo_changed: true,
+        }],
+        ..FakeRepo::default()
+    };
+    let broker = RecordingEventBroker::default();
+    let refresh = RecordingRefreshNotifier::default();
+    CalendarMutationServiceImpl::new(
+        repo,
+        FakeProvider::new(FakeProviderBehavior::Echo),
+        FakeTokens::ok(),
+        broker.clone(),
+        refresh.clone(),
+    )
+    .delete_event("macro|user", event_id, None, CalendarDeletionScope::All)
+    .await
+    .unwrap();
+
+    assert!(refresh.notified.lock().expect("notifier lock").is_empty());
+    assert!(broker.published().is_empty(), "{:?}", broker.published());
 }
 
 #[tokio::test]
@@ -3312,3 +3415,75 @@ mod invite;
 mod join;
 mod organizer_copy;
 mod replacement;
+
+#[test]
+fn a_refused_change_shows_its_message_without_the_request_prefix() {
+    let refused = provider_error(CalendarProviderError::refused("Edit it in Outlook."));
+    let failed = provider_error(CalendarProviderError::new(
+        CalendarProviderErrorKind::Permanent,
+        "Outlook refused the change",
+    ));
+
+    assert!(
+        matches!(refused, CalendarMutationError::ProviderRejected(m) if m == "Edit it in Outlook.")
+    );
+    assert!(matches!(
+        failed,
+        CalendarMutationError::ProviderRejected(m)
+            if m == "Calendar provider request failed: Outlook refused the change"
+    ));
+}
+
+#[tokio::test]
+async fn a_changed_calendar_color_nudges_its_inbox_viewers_and_an_unchanged_one_does_not() {
+    use crate::domain::calendar_color::{CalendarColor, CalendarColorWrite};
+
+    let link_id = Uuid::now_v7();
+    let calendar_id = Uuid::now_v7();
+    for (write, expected) in [
+        (
+            CalendarColorWrite::Changed {
+                email_link_id: link_id,
+            },
+            vec![("macro|user".to_string(), link_id, false)],
+        ),
+        (CalendarColorWrite::Unchanged, Vec::new()),
+    ] {
+        let refresh = RecordingRefreshNotifier::default();
+        service_with_refresh(
+            FakeRepo {
+                calendar_color_write: write,
+                ..FakeRepo::default()
+            },
+            FakeProvider::new(FakeProviderBehavior::Echo),
+            FakeTokens::ok(),
+            refresh.clone(),
+        )
+        .set_calendar_color(
+            "macro|user",
+            calendar_id,
+            Some(CalendarColor::parse("#5c8aee").unwrap()),
+        )
+        .await
+        .unwrap();
+
+        assert_eq!(
+            *refresh.notified.lock().expect("notifier lock"),
+            expected,
+            "{write:?}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_calendar_the_requester_cannot_see_is_not_found() {
+    let result = service(
+        FakeRepo::default(),
+        FakeProvider::new(FakeProviderBehavior::Echo),
+        FakeTokens::ok(),
+    )
+    .set_calendar_color("macro|user", Uuid::now_v7(), None)
+    .await;
+
+    assert!(matches!(result, Err(CalendarMutationError::NotFound)));
+}

@@ -9,10 +9,13 @@ use thiserror::Error;
 /// For queue-backed backfills, completion means source publication only, not
 /// consumption, indexing, or OpenSearch refresh. Failed/stale jobs can be retried
 /// with the same scope; search upserts are idempotent.
-#[derive(Debug, Clone, Copy, Serialize)]
+#[derive(Debug, Clone, Copy, Default, Serialize)]
 pub struct BackfillReceipt {
     /// Total number of source rows the backfill processed.
     pub enqueued: usize,
+    /// Messages the search event queue would not take, after resends. A job
+    /// with any is not complete.
+    pub not_queued: usize,
 }
 
 /// One page of work produced by a [`super::ports`] source. Holding the
@@ -39,16 +42,17 @@ impl SourcePage {
 /// One page of entities whose denormalized properties must be reindexed.
 ///
 /// A page has one entity type so the source parses and validates that type
-/// once, while the indexer receives typed work items. `rows_consumed` stays
-/// separate from the number of IDs so offset pagination follows source rows.
+/// once, while the indexer receives typed work items. Its ids are distinct and
+/// in id order, and the next page starts after the last one.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PropertySourcePage {
     /// IDs of the entities to reindex.
     pub entity_ids: Vec<String>,
     /// Property entity type shared by every ID in this page.
     pub entity_type: EntityType,
-    /// Number of source rows covered by this page.
-    pub rows_consumed: usize,
+    /// The source has nothing after this page (it came back short), so the
+    /// backfill ends without reading the source again.
+    pub last: bool,
 }
 
 impl PropertySourcePage {
@@ -57,7 +61,7 @@ impl PropertySourcePage {
         Self {
             entity_ids: Vec::new(),
             entity_type,
-            rows_consumed: 0,
+            last: true,
         }
     }
 }
@@ -70,6 +74,17 @@ pub enum BackfillError {
     Publish(#[source] anyhow::Error),
     #[error("failed reindexing entity properties")]
     Reindex(#[source] anyhow::Error),
+    #[error("failed updating the search index")]
+    Index(#[source] anyhow::Error),
+    #[error("failed reading or writing the backfill pause switch")]
+    Control(#[source] anyhow::Error),
+    /// The search index refused writes, so the job stopped instead of
+    /// retrying. `cursor` is the last key it finished, to resume after.
+    #[error("stopped because the search index refused writes: {reason}")]
+    Stopped {
+        reason: String,
+        cursor: Option<String>,
+    },
 }
 
 #[derive(Debug, Clone, Copy, Default, Deserialize, PartialEq, Eq)]
@@ -266,9 +281,43 @@ pub struct EmailBackfillRequest {
 
 /// Property-only backfill: directly reindex every entity of one type that has
 /// property rows, refreshing the denormalized `properties` field without
-/// re-extracting content. Used after adding the field to an index's mapping.
+/// re-extracting content. Used after adding the field to an index's mapping,
+/// and with a time window under about a day old after an outage lost
+/// property events (README "Properties" says what older windows cost).
 #[derive(Debug, Clone, Deserialize)]
+#[serde(try_from = "PropertiesBackfillBody")]
 pub struct PropertiesBackfillRequest {
     /// The property entity type to backfill (e.g. "thread").
     pub entity_type: String,
+    /// Only entities with a property row written at or after this instant.
+    pub updated_after: Option<DateTime<Utc>>,
+    /// Only entities with a property row written before this instant.
+    /// Requires `updated_after`.
+    pub updated_before: Option<DateTime<Utc>>,
+}
+
+#[derive(Deserialize)]
+struct PropertiesBackfillBody {
+    entity_type: String,
+    #[serde(default)]
+    updated_after: Option<DateTime<Utc>>,
+    #[serde(default)]
+    updated_before: Option<DateTime<Utc>>,
+}
+
+impl TryFrom<PropertiesBackfillBody> for PropertiesBackfillRequest {
+    type Error = &'static str;
+
+    fn try_from(body: PropertiesBackfillBody) -> Result<Self, Self::Error> {
+        // The block-range index narrows a window by its start, so a window
+        // with only an end reads the whole table on every page.
+        if body.updated_before.is_some() && body.updated_after.is_none() {
+            return Err("updated_before requires updated_after");
+        }
+        Ok(Self {
+            entity_type: body.entity_type,
+            updated_after: body.updated_after,
+            updated_before: body.updated_before,
+        })
+    }
 }

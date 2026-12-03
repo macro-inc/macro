@@ -22,7 +22,7 @@ use channels::domain::{
 use chrono::{DateTime, Utc};
 use documents::domain::events::{
     DocumentCopiedMetadata, DocumentCreatedMetadata, DocumentDeletedMetadata,
-    DocumentPurgedMetadata, DocumentUpdatedMetadata,
+    DocumentPurgedMetadata, DocumentUpdatedMetadata, EmailAttachmentsReleasedMetadata,
 };
 use entity_access::domain::models::{
     AccessLevel, BotAccessScope, BotId, CallChannelInfo, EntityAccessReceipt, EntityPermission,
@@ -687,6 +687,7 @@ fn document_event_cases() -> Vec<EventCase> {
                     project_id: None,
                     file_type: None,
                     share_permission_updated: false,
+                    lost_access: Vec::new(),
                 }),
                 2,
             )),
@@ -737,14 +738,27 @@ fn document_event_cases() -> Vec<EventCase> {
 }
 
 /// Document events that stay internal: the content events became preview
-/// public events (`document.content_changed`), a purge has no audience left.
+/// public events (`document.content_changed`), a purge has no audience left,
+/// and a system release of mail's attachments is delivered no more than the
+/// documents of a trashed folder are.
 fn internal_document_event_cases() -> Vec<(&'static str, Event<DocumentTopicEvent>)> {
-    vec![(
-        "document.purged",
-        Event::new(DocumentTopicEvent::Purged(DocumentPurgedMetadata {
-            document_id: DOCUMENT_ID.to_string(),
-        })),
-    )]
+    vec![
+        (
+            "document.purged",
+            Event::new(DocumentTopicEvent::Purged(DocumentPurgedMetadata {
+                document_id: DOCUMENT_ID.to_string(),
+            })),
+        ),
+        (
+            "document.email_attachments_released",
+            Event::new(DocumentTopicEvent::EmailAttachmentsReleased(
+                EmailAttachmentsReleasedMetadata {
+                    trashed_document_ids: vec![DOCUMENT_ID.to_string()],
+                    kept_document_ids: Vec::new(),
+                },
+            )),
+        ),
+    ]
 }
 
 fn channel_event_cases() -> Vec<EventCase> {
@@ -1416,6 +1430,37 @@ async fn fans_out_exact_envelope_once_per_personal_and_team_webhook() {
         assert_eq!(message.event.broker_envelope, expected_envelope);
         assert_eq!(message.event.entity_id, COPIED_DOCUMENT_ID);
     }
+}
+
+#[tokio::test]
+async fn an_unshared_document_update_does_not_tell_subscribers_who_was_left_out() {
+    let event = Event::new(DocumentTopicEvent::Updated(DocumentUpdatedMetadata {
+        appearance_change: None,
+        document_id: DOCUMENT_ID.to_string(),
+        owner: Owner::User(user_id("macro|owner@example.com")),
+        actor_user_id: Some(user_id("macro|owner@example.com")),
+        actor: None,
+        on_behalf_of: None,
+        document_name: None,
+        previous_project_id: None,
+        project_id: None,
+        file_type: None,
+        share_permission_updated: true,
+        lost_access: vec![user_id("macro|former@example.com")],
+    }));
+    let access = MockAccessService::with_users(vec![user_id(PERSONAL_WORKSPACE_ID)]);
+    let repository = MockRepository::new(vec![webhook("wh_personal", PERSONAL_WORKSPACE_ID)]);
+    let enqueuer = MockEnqueuer::default();
+
+    service(access, repository, enqueuer.clone())
+        .ingest_document_event(event)
+        .await
+        .expect("fan-out succeeds");
+
+    let messages = lock(&enqueuer.state);
+    let metadata = &messages.attempted_messages[0].event.broker_envelope["metadata"];
+    assert_eq!(metadata["share_permission_updated"], true);
+    assert!(metadata.get("lost_access").is_none());
 }
 
 #[tokio::test]
@@ -2778,6 +2823,7 @@ async fn a_revocation_just_before_an_event_excludes_the_user_from_matching() {
         project_id: None,
         file_type: None,
         share_permission_updated: true,
+        lost_access: Vec::new(),
     }));
 
     service.ingest_document_event(event).await.unwrap();
@@ -2815,6 +2861,7 @@ async fn an_event_no_webhook_names_resolves_no_audience() {
         project_id: None,
         file_type: None,
         share_permission_updated: false,
+        lost_access: Vec::new(),
     }));
 
     service.ingest_document_event(event).await.unwrap();
@@ -3076,6 +3123,63 @@ async fn a_resolved_password_request_reaches_only_the_requesting_agent() {
             "itemId": "00000000-0000-0000-0000-000000000002",
             "requestId": "00000000-0000-0000-0000-000000000003",
             "status": "approved",
+        }),
+    );
+}
+
+/// Received agent mail is a private wake-up for the addressed agent: durable
+/// webhooks match only the agent's own workspace, and the delivered payload
+/// drops the routing field but keeps the `traceparent` the agent uses to join
+/// the delivery's trace. (The stream half, `Recipient`, is checked with the
+/// event's access in `agent_mail_events`.)
+#[tokio::test]
+async fn received_agent_mail_reaches_only_the_addressed_agent() {
+    use agent_mail_events::{AgentMailTopicEvent, InjectionRisk, MailReceivedMetadata};
+
+    let agent = "macro|agent@example.com";
+    let traceparent = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01";
+    let event = Event::new(AgentMailTopicEvent::Received(MailReceivedMetadata {
+        recipient_user_id: user_id(agent),
+        message_id: "msg-1".to_owned(),
+        received_at: "2026-12-01T10:00:00Z".parse().expect("valid timestamp"),
+        injection_risk: InjectionRisk::Medium,
+        traceparent: Some(traceparent.to_owned()),
+    }));
+    let access = MockAccessService::with_users(vec![user_id("macro|teammate@example.com")])
+        .with_teams(vec![Uuid::parse_str(TEAM_WORKSPACE_ID).unwrap()]);
+    let repository = MockRepository::new(vec![webhook("wh_agent", agent)]);
+    let enqueuer = MockEnqueuer::default();
+    let service = service(access.clone(), repository.clone(), enqueuer.clone());
+
+    service
+        .ingest_public_event(event)
+        .await
+        .expect("received mail is ingested");
+
+    // No entity access is resolved, so teammates' workspaces are never consulted.
+    assert!(lock(&access.calls).is_empty());
+    assert!(lock(&access.team_calls).is_empty());
+    assert_eq!(
+        lock(&repository.state).match_calls,
+        vec![MatchCall {
+            workspace_ids: vec![agent.to_string()],
+            event_name: "mail.received".to_string(),
+            entity_id: "msg-1".to_string(),
+        }]
+    );
+    let enqueuer_state = lock(&enqueuer.state);
+    assert_eq!(enqueuer_state.attempted_messages.len(), 1);
+    let delivered = &enqueuer_state.attempted_messages[0].event;
+    assert_eq!(delivered.event_name, "mail.received");
+    assert_eq!(delivered.entity_type, "agent_mail_message");
+    assert_eq!(delivered.entity_id, "msg-1");
+    assert_eq!(
+        delivered.broker_envelope["metadata"],
+        serde_json::json!({
+            "messageId": "msg-1",
+            "receivedAt": "2026-12-01T10:00:00Z",
+            "injectionRisk": "medium",
+            "traceparent": traceparent,
         }),
     );
 }

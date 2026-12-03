@@ -28,7 +28,7 @@ export interface UpdateMeOptions {
 /**
  * The authenticated user's own profile.
  *
- * @routing Use when changing the user's own name or profile picture; not looking up other people (`macro.users`).
+ * @routing Use when reading who the user is or changing their own name or profile picture; not looking up other people (`macro.users`).
  */
 export class MeNamespace {
   constructor(private readonly client: MacroClient) {}
@@ -116,5 +116,27 @@ export class MeNamespace {
         }),
       );
     }
+  }
+
+  /**
+   * Called only by an agent teammate's own runtime, from its scheduler; a
+   * program never needs it (schedules report themselves). Says when the
+   * agent next has something scheduled (a reminder, a 9:00 wake), or
+   * `undefined` when nothing is, so the Macro computer it runs on is awake
+   * for it instead of hibernated. A time more than an hour past is ignored.
+   * Returns false when no Macro computer runs the caller (an agent on a
+   * computer of its own, or a person).
+   *
+   * @write
+   * @idempotent
+   * @mcp-exclude Called only by an agent teammate's own runtime, from its scheduler.
+   */
+  async setNextScheduledWake(at: Date | undefined): Promise<boolean> {
+    const recorded = unwrap(
+      await this.client.agentHarness.setAgentNextWake({
+        body: { at: at === undefined ? null : at.toISOString() },
+      }),
+    );
+    return recorded.recorded;
   }
 }

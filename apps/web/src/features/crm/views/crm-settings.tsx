@@ -1,6 +1,8 @@
 import type { ItemDragOverlayData } from '@app/components/app/ItemDragAndDrop';
 import { ListSkeleton } from '@app/components/view-shell/ListSkeleton';
+import { t } from '@app/lib/i18n';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
+import { fireAndForget } from '@core/util/fireAndForget';
 import CaretDownIcon from '@icon/system/regular/caret-down.svg';
 import CaretUpIcon from '@icon/system/regular/caret-up.svg';
 import CheckIcon from '@icon/system/regular/check.svg';
@@ -17,14 +19,27 @@ import {
   useSortableContext,
 } from '@thisbeyond/solid-dnd';
 import { Button, ConfirmDialog, cn, Tooltip } from '@ui';
-import { For, type JSX, Match, Show, Suspense, Switch } from 'solid-js';
+import {
+  createSignal,
+  For,
+  type JSX,
+  Match,
+  Show,
+  Suspense,
+  Switch,
+} from 'solid-js';
 import {
   SettingsCard,
   SettingsPage,
+  SettingsRow,
   SettingsSection,
 } from '../../settings/primitives';
 import { CrmStageIcon } from '../components/stage-icon';
 import { useCrmContext } from '../context/crm-context';
+import {
+  MailboxRemovalSettings,
+  TrashRemovalSettings,
+} from '../mailbox-removal-settings';
 import { createStageEditor } from '../primitives/stage-editor';
 import { CrmEmailPrivacySettings } from './email-privacy';
 import { EmailSyncSection } from './email-sync-settings';
@@ -498,27 +513,72 @@ function NoTeamState() {
   );
 }
 
-function CrmContent() {
+function CrmContent(props: { onOpenThread?: () => void }) {
+  const { accessState, retryAccess, MemberAccess } = useCrmContext();
   const teamQuery = useCurrentTeamQuery();
+  const [trashRemoval, setTrashRemoval] = createSignal<string>();
 
   return (
     <Show when={teamQuery.data} fallback={<NoTeamState />}>
-      <SettingsPage
-        title="CRM"
-        description="Manage email sharing and shape your team’s deal pipeline."
-      >
-        <CrmEmailPrivacySettings />
-        <StagesSection />
-        <EmailSyncSection />
-      </SettingsPage>
+      <Show when={accessState() !== 'denied' ? trashRemoval() : undefined}>
+        {(removalId) => (
+          <TrashRemovalSettings
+            removalId={removalId()}
+            onBack={() => setTrashRemoval(undefined)}
+          />
+        )}
+      </Show>
+      <Show when={!trashRemoval() || accessState() === 'denied'}>
+        <CrmEmailPrivacySettings
+          onOpenThread={props.onOpenThread}
+          renderOverview={(content) => (
+            <SettingsPage
+              title="CRM"
+              description={t('crm.policySettingsDescription')}
+            >
+              <Suspense>
+                <MemberAccess />
+              </Suspense>
+              {content}
+              <Show when={accessState() === 'error'}>
+                <SettingsSection>
+                  <SettingsCard>
+                    <SettingsRow
+                      label={
+                        <span role="alert" class="text-failure">
+                          {t('crm.accessCheckFailed')}
+                        </span>
+                      }
+                    >
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => fireAndForget(retryAccess(), 'crm')}
+                      >
+                        {t('crm.tryAgain')}
+                      </Button>
+                    </SettingsRow>
+                  </SettingsCard>
+                </SettingsSection>
+              </Show>
+              {/* Only a proven denial removes them; the server decides the rest. */}
+              <Show when={accessState() !== 'denied'}>
+                <MailboxRemovalSettings onViewRemoval={setTrashRemoval} />
+                <StagesSection />
+                <EmailSyncSection />
+              </Show>
+            </SettingsPage>
+          )}
+        />
+      </Show>
     </Show>
   );
 }
 
-export function Crm() {
+export function Crm(props: { onOpenThread?: () => void }) {
   return (
     <Suspense fallback={<ListSkeleton.Bar class="m-6 h-4 w-32" />}>
-      <CrmContent />
+      <CrmContent onOpenThread={props.onOpenThread} />
     </Suspense>
   );
 }

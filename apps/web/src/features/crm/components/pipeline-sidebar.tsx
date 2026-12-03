@@ -17,16 +17,24 @@ export function PipelineSidebar(props: {
 }) {
   const [open, setOpen] = createSignal(true);
   return (
-    <CollapsibleSection.Root open={open()} onOpenChange={setOpen}>
-      <CollapsibleSection.Trigger>
-        <span>{t('crm.pipelines')}</span>
-        <CollapsibleSection.Indicator />
-      </CollapsibleSection.Trigger>
+    <CollapsibleSection.Root
+      sectionId="pipelines"
+      sectionLabel={t('crm.pipelines')}
+      open={open()}
+      onOpenChange={setOpen}
+    >
+      <CollapsibleSection.Header>
+        <CollapsibleSection.Trigger data-owns-enter>
+          <span>{t('crm.pipelines')}</span>
+          <CollapsibleSection.Indicator />
+        </CollapsibleSection.Trigger>
+      </CollapsibleSection.Header>
       <CollapsibleSection.Content>
         <ViewSidebar.Nav aria-label={t('crm.pipelinesNavigation')}>
           <For each={props.pipelines}>
             {(pipeline) => (
               <ViewSidebar.Item
+                data-owns-enter
                 active={props.activeId === pipeline.id}
                 title={pipeline.name}
                 onClick={() => props.onSelect(pipeline.id)}
@@ -49,11 +57,12 @@ export function PipelineSidebar(props: {
             </p>
           </Show>
           <Show when={props.error}>
-            <ViewSidebar.Item onClick={props.onRetry}>
+            <ViewSidebar.Item data-owns-enter onClick={props.onRetry}>
               {t('crm.pipelinesLoadFailed')}
             </ViewSidebar.Item>
           </Show>
           <ViewSidebar.Item
+            data-owns-enter
             disabled={!props.canCreate}
             onClick={props.onCreate}
           >

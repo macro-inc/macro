@@ -5558,6 +5558,7 @@ async fn projection_hydration_carries_viewer_relative_facts_from_flat_and_by_id_
             ),
             exclude_frecency: false,
         },
+        true,
     )
     .await?;
 
@@ -5704,6 +5705,7 @@ async fn projection_status_extraction_treats_non_array_values_as_empty(
             ),
             exclude_frecency: false,
         },
+        true,
     )
     .await?;
 
@@ -5948,6 +5950,8 @@ fn mock_empty_ast() -> EntityFilterAst {
         agent_session_filter: None,
         initiative_filter: None,
         database_row_filter: None,
+        database_filter: None,
+        form_filter: None,
         properties_filter: None,
         favorites_only: None,
     }

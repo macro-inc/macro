@@ -184,6 +184,12 @@ async fn ingest_with_retry<S: WebhookEventIngestionService>(
                     DeclaredMacroEvent::GithubWebhookMacroEvent(event) => {
                         service.ingest_public_event(event.event().clone()).await
                     }
+                    DeclaredMacroEvent::AgentMailMacroEvent(event) => {
+                        service.ingest_public_event(event.event().clone()).await
+                    }
+                    DeclaredMacroEvent::TimeEntryMacroEvent(event) => {
+                        service.ingest_public_event(event.event().clone()).await
+                    }
                 };
 
                 match &result {

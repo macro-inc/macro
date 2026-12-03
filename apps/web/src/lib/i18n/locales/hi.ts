@@ -103,7 +103,6 @@ export default {
     close: 'बंद करें',
     delete: 'मिटाएं',
     rename: 'नाम बदलें',
-    more: 'और',
     search: 'खोजें',
     settings: 'सेटिंग',
   },
@@ -509,6 +508,10 @@ export default {
       other: '{{count}} आइटम मिटाए गए',
     },
     toastDeleteFailed: 'मिटाया नहीं जा सका',
+    toastPropertySet: {
+      one: '{{property}} सेट किया गया',
+      other: '{{count}} आइटम के लिए {{property}} सेट किया गया',
+    },
     toastAddedToFavorites: 'पसंदीदा में जोड़ा गया',
     toastAddedCountToFavorites: {
       one: '{{count}} आइटम पसंदीदा में जोड़ा गया',
@@ -580,8 +583,6 @@ export default {
       other: '{{count}} में से {{accepted}} आइटम अधूरे मार्क किए गए',
     },
     toastMarkNotDoneFailed: 'अधूरा मार्क नहीं किया जा सका',
-    toastThreadStaysDone: 'इस थ्रेड में कोई मैसेज नहीं आया है, इसलिए यह पूरा हुआ ही रहेगा',
-    toastThreadsStayDone: 'इन थ्रेड में कोई मैसेज नहीं आया है, इसलिए ये पूरे हुए ही रहेंगे',
     toastCountNotRestored: {
       one: '{{count}} आइटम वापस नहीं लाया जा सका।',
       other: '{{count}} आइटम वापस नहीं लाए जा सके।',
@@ -679,10 +680,8 @@ export default {
     more: 'और',
     moreOptions: 'ज़्यादा विकल्प',
     create: 'बनाएं',
-    getMobileApp: 'मोबाइल ऐप पाएं',
+    downloads: 'डाउनलोड',
     signedInAs: '{{name}} के रूप में साइन इन किया है',
-    commandMenu: 'कमांड मेन्यू',
-    searchEverything: 'हर जगह खोजें',
     customizeSidebar: 'साइडबार को पसंद के मुताबिक बनाएं',
     customizeSidebarDescription:
       'चुनें कि साइडबार में कौन-से ऐप दिखें, और उनका क्रम बदलने के लिए उन्हें खींचें। होम हमेशा सबसे ऊपर रहता है।',
@@ -697,10 +696,6 @@ export default {
     updateWebFailedLoadDescription:
       'नया वर्शन आने की वजह से Macro का कुछ हिस्सा लोड नहीं हो सका। इसका इस्तेमाल करने के लिए पेज रीलोड करें।',
     updateReload: 'रीलोड करें',
-    updateReadyTitle: 'अपडेट तैयार है',
-    updateBundleDescription:
-      'Macro डेस्कटॉप ऐप का नया वर्शन डाउनलोड हो गया है। इसका इस्तेमाल शुरू करने के लिए अपडेट करें।',
-    updateAction: 'अपडेट करें',
     updateDesktopReadyTitle: 'डेस्कटॉप ऐप का अपडेट तैयार है',
     updateNativeDescription:
       'इसे इंस्टॉल करने के लिए Macro रीस्टार्ट करें या काम जारी रखें, ऐप बंद करने पर यह इंस्टॉल हो जाएगा।',
@@ -745,8 +740,10 @@ export default {
     tabShortcuts: 'कीबोर्ड शॉर्टकट',
     tabUsage: 'इस्तेमाल',
     tabBilling: 'बिलिंग',
+    tabDownloads: 'डाउनलोड',
+    tabIosApp: 'iOS ऐप',
+    tabAndroidApp: 'Android ऐप',
     tabDesktopApp: 'डेस्कटॉप ऐप',
-    tabMobileApp: 'मोबाइल ऐप',
     tabTags: 'टैग',
     tabIntegrations: 'इंटीग्रेशन',
     tabRuntimes: 'मशीनें',
@@ -766,7 +763,6 @@ export default {
     searchNoResults: 'कोई सेटिंग नहीं मिली। “हस्ताक्षर”, “थीम” या “कैलेंडर” खोजकर देखें।',
     backToSettings: 'सेटिंग पर वापस जाएं',
     closeSettings: 'सेटिंग बंद करें',
-    goToTab: 'सेटिंग टैब {{number}} पर जाएं',
     editProfile: 'प्रोफ़ाइल में बदलाव करें',
     logOut: 'लॉग आउट करें',
     yourAccount: 'आपका खाता',

@@ -1,50 +1,82 @@
 import {
-  compileToAst,
   defineQueryFilters,
-  queryStateFrom,
+  soupInputFromQuery,
 } from '@app/features/next-soup/filters/filter-store';
-import { useUserId } from '@core/context/user';
-import { arrayEquals } from '@core/util/compareUtils';
 import { fireAndForget } from '@core/util/fireAndForget';
-import { type ChannelEntity, isChannelEntity } from '@entity';
+import { isChannelEntity } from '@entity';
+import type { QueryRevalidation } from '@graphql-cache/exchange/optimistic';
+import type { SoupInitialInput } from '@service-storage/graphql/generated/graphql';
 import { getGraphqlSoupClient } from '@service-storage/graphql-soup';
-import { type Accessor, createEffect, createMemo, untrack } from 'solid-js';
-import { queryReadyGate } from '../gate';
+import { createRequest } from '@urql/core';
 import {
-  type SoupAstItemsQuery,
-  type SoupAstItemsQueryArgs,
-  useSoupAstItemsQuery,
-} from '../soup/items';
+  type Accessor,
+  createEffect,
+  createMemo,
+  on,
+  onCleanup,
+} from 'solid-js';
+import { type SoupItemsQuery, useSoupItemsQuery } from '../soup/items';
+import { channelNotificationRefresh } from './notification-refresh';
 import { registerChannelNotificationRefresh } from './register-notification-refresh';
 
 const BATCH_SIZE = 500;
 
-export function channelsByIdsQueryArgs(
+/** When live updates read a list's later pages again. */
+export type LaterPageReads = {
+  /** Live updates read the later pages again only while this holds. */
+  read: Accessor<boolean>;
+  /** How long a later page may miss live updates before it is read again. */
+  freshMs: number;
+};
+
+/** A later page that has missed live updates since `since`. */
+type MissedPage = { query: QueryRevalidation; since: number };
+
+/**
+ * The Soup input for one batch of channel IDs, or none for an empty batch,
+ * which loads nothing.
+ */
+export function channelsByIdsSoupInput(
   channelIds: readonly string[]
-): SoupAstItemsQueryArgs {
-  return {
-    params: {
-      limit: Math.min(BATCH_SIZE, Math.max(1, channelIds.length)),
-      sort_method: 'created_at',
-    },
-    body: compileToAst(
-      queryStateFrom(
-        defineQueryFilters({ include: { channelId: [...channelIds] } })
-      )
-    ),
-  };
+): SoupInitialInput | undefined {
+  if (channelIds.length === 0) return undefined;
+  return soupInputFromQuery(
+    defineQueryFilters({ include: { channelId: [...channelIds] } }),
+    {
+      // One more than the IDs asked: Soup ends a page that holds every ID
+      // without a next cursor, so a full answer is not followed by a read of
+      // an empty page.
+      limit: Math.min(BATCH_SIZE, channelIds.length + 1),
+      sort: { method: 'CREATED_AT' },
+    }
+  ).initial;
 }
 
-/** Keep each channel list's bounded unread and mention projections current, including cached rows. */
+/**
+ * Keep each channel list's bounded unread and mention projections current,
+ * including cached rows. A list given `channelTypes` also waits for a new
+ * channel of those types to reach its first page. With `laterPages`, live
+ * updates read only the first page while its `read` is false, and each later
+ * page is read once more after it has missed them for `freshMs`, while
+ * `read` holds.
+ */
 export function registerChannelListNotificationRefresh(
-  query: SoupAstItemsQuery
+  query: SoupItemsQuery,
+  channelTypes?: readonly string[],
+  channelIds?: Accessor<ReadonlySet<string>>,
+  laterPages?: LaterPageReads
 ) {
-  return registerChannelNotificationRefresh(() => ({
+  // The first page comes first (its cursor is null).
+  const pages = () => query.revalidationQueries ?? [];
+  if (laterPages) catchUpLaterPages(pages, laterPages);
+  registerChannelNotificationRefresh(() => ({
     client: getGraphqlSoupClient(),
-    queries: query.revalidationQueries ?? [],
+    queries: pages().slice(0, (laterPages?.read() ?? true) ? undefined : 1),
     reader: {
-      enabled: query.transport === 'graphql' && query.isEnabled,
+      enabled: query.isEnabled,
       fetching: query.isFetching,
+      channelTypes,
+      channelIds: channelIds?.(),
       filtered: true,
       notificationIds: query.isPending
         ? []
@@ -60,23 +92,127 @@ export function registerChannelListNotificationRefresh(
   }));
 }
 
+/**
+ * Later pages miss live updates while they are not read: from when reads
+ * stop, or from when a page lands while they are stopped. Once one has missed
+ * them for `freshMs`, it is read again while reads hold, in the refresh
+ * queue's turn; a page the queue does not read, because reads stopped first,
+ * keeps its deadline for when they resume, or for when its dropped read
+ * settles if they resumed before it did. A page whose read fails while reads
+ * hold waits for the next time they resume.
+ */
+function catchUpLaterPages(
+  pages: Accessor<readonly QueryRevalidation[]>,
+  { read, freshMs }: LaterPageReads
+) {
+  const missed = new Map<number, MissedPage>();
+  const queued = new Set<number>();
+  // How many times reads have stopped, so a read can tell whether they
+  // stopped and resumed while it waited in the queue.
+  let stops = 0;
+  // Pages whose read failed in the current cycle, cleared as it ends.
+  const failed = new Set<number>();
+  // The current read cycle's deadline, while reads hold.
+  let rearm: (() => void) | undefined;
+  const readable = (key: number) => !queued.has(key) && !failed.has(key);
+  const readAgain = async (key: number, page: MissedPage) => {
+    queued.add(key);
+    const cycle = stops;
+    const landed = await channelNotificationRefresh(
+      getGraphqlSoupClient()
+    ).readAgain(page.query, page.since);
+    queued.delete(key);
+    if (landed && missed.get(key) === page) missed.delete(key);
+    // One that failed within its own cycle waits for the next, as a dropped
+    // one does, even when another page's turn comes first.
+    if (!landed && cycle === stops && missed.get(key) === page) failed.add(key);
+    // A read the queue dropped because reads stopped, settling after they
+    // resumed, was skipped by the new cycle's deadline as still queued.
+    if (cycle !== stops) rearm?.();
+  };
+  createEffect(
+    on([read, pages], ([reads, all]) => {
+      const later = new Map(
+        all
+          .slice(1)
+          .map((page) => [
+            createRequest(page.document, page.variables).key,
+            page,
+          ])
+      );
+      for (const key of [...missed.keys()])
+        if (!later.has(key)) {
+          missed.delete(key);
+          failed.delete(key);
+        }
+      if (!reads) {
+        stops += 1;
+        failed.clear();
+        const now = Date.now();
+        for (const [key, query] of later)
+          if (!missed.has(key)) missed.set(key, { query, since: now });
+        return;
+      }
+      // A deadline, not a debounce: each page waits out its own.
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const wait = () => {
+        clearTimeout(timer);
+        const waiting = [...missed].filter(([key]) => readable(key));
+        if (waiting.length === 0) return;
+        const due = Math.min(...waiting.map(([, page]) => page.since));
+        timer = setTimeout(
+          () => {
+            for (const [key, page] of missed)
+              if (readable(key) && page.since + freshMs <= Date.now())
+                fireAndForget(readAgain(key, page), 'channel-list-later-pages');
+            wait();
+          },
+          Math.max(0, due + freshMs - Date.now())
+        );
+      };
+      rearm = wait;
+      wait();
+      onCleanup(() => {
+        rearm = undefined;
+        clearTimeout(timer);
+      });
+    })
+  );
+}
+
 /** One Soup owner supplies local rows, missing-record fetches, and unread updates. */
 export function useChannelsByIdsQuery(
   channelIds: Accessor<readonly string[]>,
   options: Accessor<{ cacheFirst?: boolean }> = () => ({})
 ) {
   // Soup reads its arguments from multiple reactive computations. Compile the
-  // ID filter once per membership change, not again for every status update.
-  const args = createMemo(() => channelsByIdsQueryArgs(channelIds()));
-  const query = useSoupAstItemsQuery(args, () => ({
-    enabled: channelIds().length > 0,
-    staleTime: 30_000,
-    graphqlProjection: 'channel-list',
-    graphqlCacheFirstEntities: options().cacheFirst
-      ? channelIds().map((entityId) => ({ entityType: 'CHANNEL', entityId }))
-      : undefined,
-  }));
-  registerChannelListNotificationRefresh(query);
+  // ID filter and membership set once per membership change.
+  const membership = createMemo(() => {
+    const ids = channelIds();
+    return {
+      ids,
+      idSet: new Set(ids),
+      input: channelsByIdsSoupInput(ids),
+    };
+  });
+  const query = useSoupItemsQuery(
+    () => membership().input,
+    () => {
+      const ids = membership().ids;
+      return {
+        staleTime: 30_000,
+        graphqlProjection: 'channel-list',
+        graphqlCacheFirstEntities: options().cacheFirst
+          ? ids.map((entityId) => ({ entityType: 'CHANNEL', entityId }))
+          : undefined,
+      };
+    }
+  );
+  registerChannelListNotificationRefresh(
+    query,
+    undefined,
+    () => membership().idSet
+  );
   createEffect(() => {
     if (
       !query.isEnabled ||
@@ -90,68 +226,4 @@ export function useChannelsByIdsQuery(
     fireAndForget(query.fetchNextPage(), 'channels-by-id');
   });
   return query;
-}
-
-/** Resolve an authoritative ID set without loading unrelated list pages. */
-export function useCachedChannelsByIds(
-  ids: Accessor<readonly string[]>,
-  enabled: Accessor<boolean>
-) {
-  const userId = useUserId();
-  const memberIds = createMemo(() => [...new Set(ids())].sort(), [], {
-    equals: arrayEquals,
-  });
-  const source = createMemo(() => {
-    const members = memberIds();
-    if (!enabled() || !userId()) return [];
-    return untrack(() => {
-      const batches = [];
-      for (let offset = 0; offset < members.length; offset += BATCH_SIZE) {
-        const batchIds = members.slice(offset, offset + BATCH_SIZE);
-        const query = useChannelsByIdsQuery(
-          () => batchIds,
-          () => ({ cacheFirst: true })
-        );
-        // A refresh must not empty sections that already resolved their members.
-        // Each batch owns its snapshot, so changed IDs or accounts start fresh.
-        const channels = createMemo<ChannelEntity[]>((previous) => {
-          if (!queryReadyGate(query)) return previous;
-          return query.data.entities.filter(isChannelEntity);
-        }, []);
-        const unresolved = () => {
-          const loaded = new Set(channels().map((channel) => channel.id));
-          return batchIds.filter((id) => !loaded.has(id));
-        };
-        const error = () => query.fetchError ?? query.error;
-        const loading = () =>
-          !error() &&
-          (query.isPending || query.isFetching || query.hasNextPage);
-        batches.push({ query, channels, unresolved, error, loading });
-      }
-      return batches;
-    });
-  });
-  return {
-    channels: () => source().flatMap((batch) => batch.channels()),
-    pendingIds: () =>
-      new Set(
-        source().flatMap((batch) => (batch.loading() ? batch.unresolved() : []))
-      ),
-    failedIds: () =>
-      new Set(
-        source().flatMap((batch) => (batch.error() ? batch.unresolved() : []))
-      ),
-    isLoading: () => source().some((batch) => batch.loading()),
-    error: () =>
-      source()
-        .find((batch) => batch.error() && batch.unresolved().length)
-        ?.error(),
-    retry: async () => {
-      await Promise.all(
-        source()
-          .filter((batch) => batch.error() && batch.unresolved().length)
-          .map((batch) => batch.query.refresh())
-      );
-    },
-  };
 }

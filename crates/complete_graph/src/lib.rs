@@ -9,6 +9,8 @@
 
 /// Cross-domain fields composed onto Soup entities.
 mod edges;
+/// Property mutations whose normalized reply spans the Soup and properties adapters.
+mod entity_property_effects;
 mod mail_cache_profile;
 mod realtime;
 mod saved_view;
@@ -30,22 +32,22 @@ pub use graphql_activity::{
 };
 pub use graphql_channel::{
     ChannelActivityAuthorizer, ChannelActivityMutationService, ChannelMutationRoot,
-    GraphqlChannelActivity, GraphqlChannelActivityType, NoOpChannelActivityMutationService,
-    RecordChannelActivityInput,
+    ChannelQueryContext, ChannelUserReads, GraphqlChannelActivity, GraphqlChannelActivityType,
+    GraphqlChannelUserQuery, NoOpChannelActivityMutationService, RecordChannelActivityInput,
 };
 pub use graphql_common::GraphqlRequestParts;
 pub use graphql_email::{
-    DeleteEmailDraftInput, DeleteEmailDraftPayload, EmailContentKey, EmailContentLoad,
-    EmailContentLoader, EmailFocusContext, EmailFocusReader, EmailMutationService,
-    EmailServiceEmailContentReader, EmailThreadFocusLoader, EmailThreadMailProjectionLoad,
-    EmailThreadMailProjectionLoader, EmailThreadMetadataLoad, EmailThreadMetadataLoader,
-    EmailThreadUnavailable, GraphqlEmailLabel, GraphqlEmailLink, GraphqlEmailLinkSettings,
-    GraphqlEmailMutation, GraphqlEmailProvider, GraphqlEmailQuery, GraphqlEmailSyncStatus,
-    MarkEmailThreadSeenInput, NoOpSoupEmailContentEdgeReader, SaveEmailDraftContactInput,
-    SaveEmailDraftInput, SaveEmailDraftPayload, SoupEmailContentEdgeReader, SoupEmailEdgeReader,
-    SoupEmailThreadMailProjectionEdgeReader, SoupEmailThreadMetadataEdgeReader,
-    UpdateEmailThreadLabelInput, email_content_loader, email_thread_focus_loader,
-    email_thread_mail_projection_loader, email_thread_metadata_loader,
+    DeleteEmailDraftInput, DeleteEmailDraftPayload, EmailContentKey, EmailContentLimits,
+    EmailContentLoad, EmailContentLoader, EmailFocusContext, EmailFocusReader,
+    EmailMutationService, EmailServiceEmailContentReader, EmailThreadFocusLoader,
+    EmailThreadMailProjectionLoad, EmailThreadMailProjectionLoader, EmailThreadMetadataLoad,
+    EmailThreadMetadataLoader, EmailThreadUnavailable, GraphqlEmailLabel, GraphqlEmailLink,
+    GraphqlEmailLinkSettings, GraphqlEmailMutation, GraphqlEmailProvider, GraphqlEmailQuery,
+    GraphqlEmailSyncStatus, MarkEmailThreadSeenInput, NoOpSoupEmailContentEdgeReader,
+    SaveEmailDraftContactInput, SaveEmailDraftInput, SaveEmailDraftPayload,
+    SoupEmailContentEdgeReader, SoupEmailEdgeReader, SoupEmailThreadMailProjectionEdgeReader,
+    SoupEmailThreadMetadataEdgeReader, UpdateEmailThreadLabelInput, email_content_loader,
+    email_thread_focus_loader, email_thread_mail_projection_loader, email_thread_metadata_loader,
 };
 pub use graphql_entity_mutation::{
     ChannelSharePolicyInput, DuplicateEntityInput, EntityMutationPayload, EntityMutationRoot,
@@ -88,6 +90,6 @@ pub use realtime::{
 };
 pub use schema::{
     EmailThreadInput, SchemaOnlySoupSchema, SchemaOnlyState, SharedSoupSchema, SoupQueryRoot,
-    SoupSchema, SoupSubscriptionRoot, build_schema, build_schema_from_arc, build_schema_from_arcs,
-    build_schema_with_service, build_schema_with_services,
+    SoupSchema, SoupSchemaService, SoupSubscriptionRoot, build_schema, build_schema_from_arc,
+    build_schema_from_arcs, build_schema_with_service, build_schema_with_services,
 };

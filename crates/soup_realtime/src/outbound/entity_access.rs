@@ -4,6 +4,7 @@
 mod test;
 
 use entity_access::domain::ports::EntityAudienceLookup;
+use macro_user_id::user_id::MacroUserIdStr;
 use model_entity::{Entity, EntityType};
 use rootcause::prelude::{Report, ResultExt as _};
 
@@ -71,5 +72,21 @@ where
             }));
         }
         Ok(shared_access)
+    }
+
+    #[tracing::instrument(
+        skip_all,
+        fields(entity_type = %entity.entity_type, entity_id = %entity.entity_id),
+        err
+    )]
+    async fn current_accessors(
+        &self,
+        entity: &Entity<'static>,
+    ) -> Result<Vec<MacroUserIdStr<'static>>, Report> {
+        self.service
+            .get_current_entity_users(entity.entity_type, entity.entity_id.as_ref())
+            .await
+            .context("failed to read current entity accessors")
+            .map_err(Report::into_dynamic)
     }
 }

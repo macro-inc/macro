@@ -2,10 +2,6 @@
 
 use super::*;
 
-/// How long a pending item change may still be in flight at the provider
-/// (well past its client timeout) before another guard holder settles it.
-pub(super) const PENDING_SETTLE_AFTER: std::time::Duration = std::time::Duration::from_secs(5 * 60);
-
 impl CustomerRepositoryImpl {
     pub(super) async fn billing_guard(
         locks: &sqlx::PgPool,
@@ -22,46 +18,16 @@ impl CustomerRepositoryImpl {
         Ok(guard)
     }
 
-    /// Serialize a mutation of subscription `id` with every other one. A
-    /// change an earlier holder left pending (its outcome never learned) is
-    /// finished first, so it can never wedge the subscription. Its sender no
-    /// longer holds the guard, but its request may outlive it (a dropped
-    /// request future, or a sender that died mid-send), so a change younger
-    /// than [`PENDING_SETTLE_AFTER`] is not abandoned: its exact request is
-    /// sent again under its own `Idempotency-Key` (see
-    /// [`Self::finish_in_flight_locked`]). An older one is settled by the
-    /// provider's marker. `operation` is the caller's own change, which it
-    /// replays.
+    /// Serialize a mutation of subscription `id` with every other one.
     pub(super) async fn subscription_guard(
         &self,
         id: &stripe::SubscriptionId,
-        operation: Option<&str>,
     ) -> Result<sqlx::Transaction<'static, sqlx::Postgres>, CustomerError> {
-        let guard = Self::billing_guard(
+        Self::billing_guard(
             &self.subscription_locks,
             &format!("subscription-billing:{id}"),
         )
-        .await?;
-        let pending = sqlx::query!(
-            "SELECT idempotency_key, created_at > now() - make_interval(secs => $2) AS \"in_flight!\" FROM subscription_item_change WHERE subscription_id = $1 AND outcome = 'pending'",
-            id.as_str(),
-            PENDING_SETTLE_AFTER.as_secs_f64(),
-        ).fetch_all(&self.pool).await.map_err(|error| CustomerError::StorageLayerError(error.into()))?;
-        for row in pending {
-            let key = row.idempotency_key;
-            if Some(key.as_str()) == operation {
-                continue;
-            }
-            let Some(change) = self.item_change(&key).await? else {
-                continue;
-            };
-            if row.in_flight {
-                self.finish_in_flight_locked(&key, change).await?;
-            } else {
-                self.settle_pending_locked(&key, change).await?;
-            }
-        }
-        Ok(guard)
+        .await
     }
 
     pub(super) async fn read_pending(
@@ -124,7 +90,10 @@ impl CustomerRepositoryImpl {
         Ok(changes
             .members
             .into_iter()
-            .map(|(user, plan)| (user, ScheduledSeatPlan { plan, effective_at }))
+            .map(|(user, seat)| {
+                let plan = seat.downgrade().to;
+                (user, ScheduledSeatPlan { plan, effective_at })
+            })
             .collect())
     }
 
@@ -146,7 +115,6 @@ impl CustomerRepositoryImpl {
         mut current: serde_json::Value,
         pending: PendingChanges,
         proration: &str,
-        idempotency_key: Option<&str>,
     ) -> Result<(), CustomerError> {
         current["end_date"] = pending.at.into();
         let mut next = current.clone();
@@ -157,37 +125,60 @@ impl CustomerRepositoryImpl {
         next["iterations"] = 1.into();
         next["proration_behavior"] = "none".into();
         let mut quantities = phase_quantities(&current)?;
-        let max = self.seat_prices.price_id(SeatPlan::Max)?.to_string();
-        let pro = self.seat_prices.price_id(SeatPlan::Premium)?.to_string();
-        let count = pending.members.len() as u64;
-        let source = quantities.get(&max).copied().unwrap_or(0);
-        if source < count {
-            return Err(CustomerError::StorageLayerError(anyhow::anyhow!(
-                "scheduled downgrades exceed active Max seats"
-            )));
+        let cadence = subscription_terms::terms_of(subscription)?.interval;
+        // Count the seats on each move. A BTreeMap keeps the request's order
+        // stable.
+        let mut moves: std::collections::BTreeMap<SeatDowngrade, u64> = Default::default();
+        for seat in pending.members.values() {
+            *moves.entry(seat.downgrade()).or_default() += 1;
         }
-        // A new lower-price item retains the seat's item-level tax and billing
-        // settings as well as the phase-wide settings copied above.
-        let source_item = next["items"]
-            .as_array()
-            .and_then(|items| {
+        for (downgrade, count) in moves {
+            // The seats leave the item billing their current plan, whatever
+            // price it is at (a legacy price included).
+            let source_price = self
+                .phase_price(&quantities, downgrade.from)
+                .with_context(|| format!("no active {} seats to downgrade", downgrade.from))?;
+            let source = quantities.get(&source_price).copied().unwrap_or(0);
+            if source < count {
+                return Err(CustomerError::StorageLayerError(anyhow::anyhow!(
+                    "scheduled downgrades exceed active {} seats",
+                    downgrade.from
+                )));
+            }
+            // They join the target plan's existing item, else a new one at
+            // the price sold for the subscription's interval.
+            let target_price = match self.phase_price(&quantities, downgrade.to) {
+                Some(price) => price,
+                None => self
+                    .seat_prices
+                    .price_id(downgrade.to, cadence)?
+                    .to_string(),
+            };
+            // A new lower-price item retains the seat's item-level tax and
+            // billing settings as well as the phase-wide settings copied above.
+            let source_item = next["items"]
+                .as_array()
+                .and_then(|items| {
+                    items
+                        .iter()
+                        .find(|item| item["price"].as_str() == Some(source_price.as_str()))
+                })
+                .cloned();
+            let has_target_item = next["items"].as_array().is_some_and(|items| {
                 items
                     .iter()
-                    .find(|item| item["price"].as_str() == Some(max.as_str()))
-            })
-            .cloned();
-        if let Some(mut item) = source_item
-            && !next["items"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .any(|item| item["price"].as_str() == Some(pro.as_str()))
-        {
-            item["price"] = pro.clone().into();
-            next["items"].as_array_mut().unwrap().push(item);
+                    .any(|item| item["price"].as_str() == Some(target_price.as_str()))
+            });
+            if let Some(mut item) = source_item
+                && !has_target_item
+                && let Some(items) = next["items"].as_array_mut()
+            {
+                item["price"] = target_price.clone().into();
+                items.push(item);
+            }
+            quantities.insert(source_price, source - count);
+            *quantities.entry(target_price).or_default() += count;
         }
-        quantities.insert(max, source - count);
-        *quantities.entry(pro).or_default() += count;
         replace_quantities(&mut next, &quantities);
         if next.get("metadata").is_none() {
             next["metadata"] = serde_json::json!({});
@@ -200,7 +191,7 @@ impl CustomerRepositoryImpl {
         sqlx::query!("INSERT INTO subscription_plan_schedule (id, subscription_id, effective_at, member_plans) VALUES ($1, $2, $3, $4)", record_id, subscription.id.as_str(), effective_at, members).execute(&self.pool).await.map_err(|e| CustomerError::StorageLayerError(e.into()))?;
         let encoded = record_id.to_string();
         next["metadata"][APPLIED_KEY] = encoded.clone().into();
-        let mut request = ScheduleUpdate {
+        let request = ScheduleUpdate {
             phases: vec![current, next],
             proration_behavior: proration,
             end_behavior: "release",
@@ -209,21 +200,6 @@ impl CustomerRepositoryImpl {
                 (PENDING_KEY.to_string(), encoded),
             ]),
         };
-        if let Some(key) = idempotency_key {
-            request
-                .metadata
-                .insert(ITEM_CHANGE_KEY.to_owned(), key.to_owned());
-            let request = serde_json::to_value(request)
-                .map_err(|error| CustomerError::StorageLayerError(error.into()))?;
-            return self
-                .send_item_change(
-                    &subscription.id,
-                    key,
-                    format!("/subscription_schedules/{}", schedule.id),
-                    request,
-                )
-                .await;
-        }
         self.client
             .post_form::<stripe::SubscriptionSchedule, _>(
                 &format!("/subscription_schedules/{}", schedule.id),
@@ -261,11 +237,25 @@ impl CustomerRepositoryImpl {
         }
     }
 
-    /// The active subscription's seat items, keyed by plan.
+    /// The price in a schedule phase's `quantities` that bills `plan`, if any
+    /// of its seats are in the phase.
+    fn phase_price(&self, quantities: &HashMap<String, u64>, plan: SeatPlan) -> Option<String> {
+        let mut prices: Vec<&String> = quantities
+            .iter()
+            .filter(|(price, quantity)| {
+                **quantity > 0 && self.seat_prices.plan_for_price(price) == Some(plan)
+            })
+            .map(|(price, _)| price)
+            .collect();
+        prices.sort();
+        prices.first().map(|price| (*price).clone())
+    }
+
+    /// The active subscription's seat items, keyed by plan, and its interval.
     pub(super) async fn get_seat_items(
         &self,
         subscription_id: &stripe::SubscriptionId,
-    ) -> Result<HashMap<SeatPlan, SeatItem>, CustomerError> {
+    ) -> Result<SeatItems, CustomerError> {
         let subscription = stripe::Subscription::retrieve(&self.client, subscription_id, &[])
             .await
             .map_err(|e| CustomerError::StorageLayerError(e.into()))?;
@@ -276,6 +266,7 @@ impl CustomerRepositoryImpl {
             return Err(CustomerError::SubscriptionNotActive);
         }
 
+        let cadence = subscription_terms::terms_of(&subscription)?.interval;
         let items: HashMap<SeatPlan, SeatItem> = subscription
             .items
             .data
@@ -297,16 +288,22 @@ impl CustomerRepositoryImpl {
             return Err(CustomerError::NoMatchingLineItem);
         }
 
-        Ok(items)
+        Ok(SeatItems {
+            by_plan: items,
+            cadence,
+        })
     }
 
     /// The item update that leaves `plan` with `quantity` seats: a new item
-    /// when the plan had none, a deletion when it drops to zero.
+    /// when the plan had none, at the price sold for `cadence`; a deletion
+    /// when it drops to zero. An existing item keeps its price, so a seat
+    /// added to a plan billed at a legacy price is billed at it too.
     pub(super) fn seat_item_update(
         &self,
         plan: SeatPlan,
         existing: Option<&SeatItem>,
         quantity: u64,
+        cadence: BillingCadence,
     ) -> Result<UpdateSubscriptionItems, CustomerError> {
         Ok(match existing {
             Some(item) if quantity == 0 => UpdateSubscriptionItems {
@@ -320,7 +317,7 @@ impl CustomerRepositoryImpl {
                 ..Default::default()
             },
             None => UpdateSubscriptionItems {
-                price: Some(self.seat_prices.price_id(plan)?.to_string()),
+                price: Some(self.seat_prices.price_id(plan, cadence)?.to_string()),
                 quantity: Some(quantity),
                 ..Default::default()
             },
@@ -331,32 +328,36 @@ impl CustomerRepositoryImpl {
         &self,
         subscription_id: &stripe::SubscriptionId,
         items: Vec<UpdateSubscriptionItems>,
-        options: ItemUpdateOptions<'_>,
     ) -> Result<(), CustomerError> {
-        let subscription = stripe::Subscription::retrieve(&self.client, subscription_id, &[])
-            .await
-            .map_err(storage)?;
-        self.update_retrieved_items(subscription, items, options)
-            .await
+        let subscription = traced(
+            stripe_span!("stripe.subscription.retrieve", subscription_id = %subscription_id),
+            stripe::Subscription::retrieve(&self.client, subscription_id, &[]),
+        )
+        .await
+        .map_err(storage)?;
+        self.update_retrieved_items(subscription, items).await
     }
 
     pub(super) async fn update_retrieved_items(
         &self,
         subscription: stripe::Subscription,
         items: Vec<UpdateSubscriptionItems>,
-        options: ItemUpdateOptions<'_>,
     ) -> Result<(), CustomerError> {
         let subscription_id = &subscription.id;
         let end_trial = subscription.status == stripe::SubscriptionStatus::Trialing
-            && self.adds_first_max_seat(&subscription, &items)?;
+            && self.adds_first_upgraded_seat(&subscription, &items);
         if let Some(schedule_id) = subscription.schedule.as_ref().map(|s| s.id()) {
-            let schedule = stripe::SubscriptionSchedule::retrieve(&self.client, &schedule_id, &[])
-                .await
-                .map_err(storage)?;
+            let schedule = traced(
+                stripe_span!("stripe.subscription_schedule.retrieve", subscription_schedule_id = %schedule_id),
+                stripe::SubscriptionSchedule::retrieve(&self.client, &schedule_id, &[]),
+            )
+            .await
+            .map_err(storage)?;
             require_owned_schedule(&schedule)?;
             let pending = self.pending_changes(&schedule, &subscription).await?;
-            // A Pro trial gaining Max ends now. With no Max seat before, no seat
-            // is waiting to downgrade, so release the schedule and bill directly.
+            // A Pro trial gaining a pricier seat ends now. With no such seat
+            // before, no seat is waiting to downgrade, so release the schedule
+            // and bill directly.
             if !end_trial && pending.at > subscription.current_period_start {
                 let current = current_phase(&schedule, &subscription)?;
                 let mut phase = phase_parameters(current)?;
@@ -391,18 +392,8 @@ impl CustomerRepositoryImpl {
                     }
                 }
                 replace_quantities(&mut phase, &quantities);
-                self.write_schedule(
-                    &schedule,
-                    &subscription,
-                    phase,
-                    pending,
-                    match options.proration {
-                        ItemProration::InvoiceNow => "always_invoice",
-                        ItemProration::NoProration => "none",
-                    },
-                    options.idempotency_key,
-                )
-                .await?;
+                self.write_schedule(&schedule, &subscription, phase, pending, "always_invoice")
+                    .await?;
                 return Ok(());
             }
             // The scheduled phase already became effective. Release it before
@@ -411,81 +402,62 @@ impl CustomerRepositoryImpl {
         }
         let mut update_params = UpdateSubscription {
             items: Some(items),
-            proration_behavior: Some(match options.proration {
-                ItemProration::InvoiceNow => {
-                    stripe::generated::billing::subscription::SubscriptionProrationBehavior::AlwaysInvoice
-                }
-                ItemProration::NoProration => {
-                    stripe::generated::billing::subscription::SubscriptionProrationBehavior::None
-                }
-            }),
+            proration_behavior: Some(
+                stripe::generated::billing::subscription::SubscriptionProrationBehavior::AlwaysInvoice,
+            ),
             ..Default::default()
         };
         if end_trial {
-            // A trial has no paid remainder to prorate. Reset the cycle so Max
-            // bills a full period today instead of inheriting the trial end.
+            // A trial has no paid remainder to prorate. Reset the cycle so the
+            // pricier plan bills a full period today instead of inheriting the
+            // trial end.
             update_params.trial_end = Some(stripe::Scheduled::now());
             update_params.billing_cycle_anchor = Some(stripe::SubscriptionBillingCycleAnchor::Now);
         }
-        if options.error_if_incomplete {
-            update_params.payment_behavior =
-                Some(stripe::generated::billing::subscription::SubscriptionPaymentBehavior::ErrorIfIncomplete);
-        }
-        if let Some(key) = options.idempotency_key {
-            update_params.metadata = Some(HashMap::from([(
-                ITEM_CHANGE_KEY.to_owned(),
-                key.to_owned(),
-            )]));
-            let request = serde_json::to_value(update_params)
-                .map_err(|error| CustomerError::StorageLayerError(error.into()))?;
-            return self
-                .send_item_change(
-                    subscription_id,
-                    key,
-                    format!("/subscriptions/{subscription_id}"),
-                    request,
-                )
-                .await;
-        }
-
-        stripe::Subscription::update(&self.client, subscription_id, update_params)
-            .await
-            .map_err(|error| update_error(error, options.error_if_incomplete))?;
+        traced(
+            stripe_span!("stripe.subscription.update", subscription_id = %subscription_id),
+            stripe::Subscription::update(&self.client, subscription_id, update_params),
+        )
+        .await
+        .map_err(storage)?;
 
         Ok(())
     }
 
-    /// Whether the seat update gives a subscription without Max seats its first
-    /// one. A subscription already trialing on Max keeps its trial terms, and
-    /// its scheduled downgrades, through other seat changes.
-    fn adds_first_max_seat(
+    /// Whether the seat update gives a subscription with only Premium seats
+    /// its first seat on a pricier plan (Business or Max). A subscription
+    /// already trialing on one keeps its trial terms, and its scheduled
+    /// downgrades, through other seat changes.
+    fn adds_first_upgraded_seat(
         &self,
         subscription: &stripe::Subscription,
         items: &[UpdateSubscriptionItems],
-    ) -> Result<bool, CustomerError> {
-        let Ok(max) = self.seat_prices.price_id(SeatPlan::Max) else {
-            return Ok(false);
+    ) -> bool {
+        let upgraded = |price: &str| {
+            self.seat_prices
+                .plan_for_price(price)
+                .is_some_and(|plan| plan > SeatPlan::Premium)
         };
-        let max_items: Vec<_> = subscription
+        let upgraded_items: Vec<_> = subscription
             .items
             .data
             .iter()
             .filter(|item| {
                 item.price
                     .as_ref()
-                    .is_some_and(|price| price.id.as_str() == max.as_str())
+                    .is_some_and(|price| upgraded(price.id.as_str()))
             })
             .collect();
-        let mut quantity = max_items
+        let mut quantity = upgraded_items
             .iter()
             .map(|item| item.quantity.unwrap_or(1))
             .sum::<u64>();
         if quantity > 0 {
-            return Ok(false);
+            return false;
         }
         for update in items {
             if let Some(price) = &update.price {
-                if price.as_str() == max.as_str() {
+                if upgraded(price) {
                     quantity = quantity.saturating_add(update.quantity.unwrap_or(1));
                 }
                 continue;
@@ -493,7 +465,7 @@ impl CustomerRepositoryImpl {
             let Some(id) = &update.id else {
                 continue;
             };
-            let Some(existing) = max_items.iter().find(|item| item.id.as_str() == id) else {
+            let Some(existing) = upgraded_items.iter().find(|item| item.id.as_str() == id) else {
                 continue;
             };
             quantity = quantity.saturating_sub(existing.quantity.unwrap_or(1));
@@ -505,6 +477,6 @@ impl CustomerRepositoryImpl {
                 );
             }
         }
-        Ok(quantity > 0)
+        quantity > 0
     }
 }

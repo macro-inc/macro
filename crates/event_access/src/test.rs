@@ -25,6 +25,10 @@ fn public_entity_types_use_entity_wire_names() {
         "github_installation"
     );
     assert_eq!(PublicEntityType::PasswordItem.as_str(), "password_item");
+    assert_eq!(
+        PublicEntityType::AgentMailMessage.as_str(),
+        "agent_mail_message"
+    );
 }
 
 #[test]

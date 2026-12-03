@@ -1,0 +1,27 @@
+import { ThrownResultError } from '@core/util/result';
+import { describe, expect, it } from 'vitest';
+import { addRefusal } from './team-agent-add';
+
+describe('addRefusal', () => {
+  const refused = (code: string) =>
+    addRefusal(new ThrownResultError([{ code, message: code }]));
+
+  it('reads no room as its own state', () => {
+    expect(refused('NO_ROOM')).toEqual({ kind: 'no_room' });
+  });
+
+  it('names the other refusals, and anything else as unknown', () => {
+    expect(refused('INVITE_IN_PROGRESS')).toEqual({
+      kind: 'refused',
+      reason: 'in_progress',
+    });
+    expect(refused('SOMETHING_NEW')).toEqual({
+      kind: 'refused',
+      reason: 'unknown',
+    });
+    expect(addRefusal(new Error('network'))).toEqual({
+      kind: 'refused',
+      reason: 'unknown',
+    });
+  });
+});

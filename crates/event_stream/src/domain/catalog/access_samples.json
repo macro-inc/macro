@@ -282,6 +282,19 @@
     },
     {
       "event_type": "activity.invalidated"
+    },
+    {
+      "event_type": "activity.purged",
+      "metadata": {
+        "recipients": [
+          {
+            "user_id": "macro|reader@example.com",
+            "entity_ids": [
+              "doc-1"
+            ]
+          }
+        ]
+      }
     }
   ],
   "Notification": [
@@ -1232,37 +1245,6 @@
       }
     },
     {
-      "event_type": "agent_session.mentioned",
-      "metadata": {
-        "identity": {
-          "session_id": "00000000-0000-0000-0000-00000000000a",
-          "session_name": "Fix the flaky test",
-          "bot_id": "00000000-0000-0000-0000-00000000b07a",
-          "bot_name": "Macro Coder",
-          "owner_id": "macro|owner@example.com",
-          "origin": {
-            "parent": {
-              "type": "channel",
-              "id": "00000000-0000-0000-0000-000000000001"
-            },
-            "channel_id": "00000000-0000-0000-0000-000000000001",
-            "thread_id": "00000000-0000-0000-0000-000000000002",
-            "originating_message_id": "00000000-0000-0000-0000-000000000003"
-          },
-          "audience": [
-            "macro|owner@example.com"
-          ],
-          "source": "user"
-        },
-        "action_id": "01a1d41c-c725-7a27-bfc6-57852e8b79f6",
-        "mentioned_by": "macro|owner@example.com",
-        "mentioned": [
-          "macro|reviewer@example.com"
-        ],
-        "origin_message_id": null
-      }
-    },
-    {
       "event_type": "agent_session.stopped",
       "metadata": {
         "identity": {
@@ -1376,6 +1358,14 @@
         "itemId": "00000000-0000-0000-0000-000000000002",
         "requestId": "00000000-0000-0000-0000-000000000003",
         "status": "approved"
+      }
+    },
+    {
+      "event_type": "passwords.credential.changed",
+      "metadata": {
+        "recipientUserId": "macro|agent@example.com",
+        "teamId": "00000000-0000-0000-0000-000000000001",
+        "itemId": "00000000-0000-0000-0000-000000000002"
       }
     }
   ],
@@ -2318,6 +2308,56 @@
       "metadata": {
         "github_key": "macro-inc/macro/pull/2",
         "foreign_entity_ids": []
+      }
+    }
+  ],
+  "AgentMail": [
+    {
+      "event_type": "mail.received",
+      "metadata": {
+        "recipientUserId": "macro|agent@example.com",
+        "messageId": "msg-1",
+        "receivedAt": "2026-12-01T10:00:00Z",
+        "injectionRisk": "medium",
+        "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
+      }
+    }
+  ],
+  "TimeEntry": [
+    {
+      "event_type": "time_entry.logged",
+      "metadata": {
+        "entry_id": "00000000-0000-0000-0000-000000000001",
+        "task_id": "00000000-0000-0000-0000-000000000002",
+        "user_id": "macro|logger@example.com",
+        "minutes": 45,
+        "entry_date": "2026-12-01",
+        "source": "timer",
+        "total_minutes": 90
+      }
+    },
+    {
+      "event_type": "time_entry.updated",
+      "metadata": {
+        "entry_id": "00000000-0000-0000-0000-000000000001",
+        "task_id": "00000000-0000-0000-0000-000000000002",
+        "user_id": "macro|logger@example.com",
+        "minutes": 45,
+        "entry_date": "2026-12-01",
+        "source": "timer",
+        "total_minutes": 90
+      }
+    },
+    {
+      "event_type": "time_entry.deleted",
+      "metadata": {
+        "entry_id": "00000000-0000-0000-0000-000000000001",
+        "task_id": "00000000-0000-0000-0000-000000000002",
+        "user_id": "macro|logger@example.com",
+        "minutes": 45,
+        "entry_date": "2026-12-01",
+        "source": "timer",
+        "total_minutes": 90
       }
     }
   ]

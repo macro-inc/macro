@@ -41,6 +41,15 @@ export function useHoldParentHoverCardOpen(active: Accessor<boolean>) {
   });
 }
 
+/**
+ * Returns a closer for the nearest parent hover card, for content that hands
+ * off to a surface drawn below the card, such as a dialog; a no-op outside one.
+ */
+export function useCloseParentHoverCard(): () => void {
+  const parentContext = useContext(HoverCardPortalNestedPreviewOpenContext);
+  return () => parentContext?.entry.close();
+}
+
 /** Returns whether the calling component is rendered inside a hover card. */
 export function useIsInsideHoverCard() {
   return useContext(HoverCardPortalNestedPreviewOpenContext) !== undefined;
@@ -98,6 +107,8 @@ export type HoverCardComponentProps = {
   triggerAriaLabel?: string;
   /** Click action for a button trigger that also opens a hover preview. */
   triggerOnClick?: JSX.EventHandler<HTMLElement, MouseEvent>;
+  /** Keyboard action for a standalone interactive trigger. */
+  triggerOnKeyDown?: JSX.EventHandler<HTMLElement, KeyboardEvent>;
   /** Class applied to the underlying trigger element. */
   triggerClass?: string;
   /** Receives the underlying Kobalte trigger element. */
@@ -399,8 +410,12 @@ export function HoverCard(props: HoverCardComponentProps) {
           ? { type: 'button', role: 'button' }
           : {})}
         onClick={props.triggerOnClick}
+        on:keydown={props.triggerOnKeyDown}
         class={props.triggerClass}
-        disabled={isDisabled()}
+        // Touch disables the preview, but standalone keyboard actions stay usable.
+        disabled={
+          props.disabled || (isTouchDevice() && !props.triggerOnKeyDown)
+        }
         tabIndex={props.triggerTabIndex}
       >
         {props.trigger}

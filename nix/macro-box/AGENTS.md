@@ -3,9 +3,9 @@
 ## What it is
 
 The Macro computer guest: a NixOS configuration with macrod, harnessd, Claude Code,
-herdr, Chromium on Xvnc + Openbox, Docker and nix-ld. It ships as an Incus
-VM image (for the computers IncusFleet) and a Docker image with systemd as
-PID 1 (for the dev-only DockerFleet).
+herdr, Chromium on Xvnc + Openbox, Docker and nix-ld. It ships as a
+Firecracker microVM image (restored from a golden snapshot) and a Docker
+image with systemd as PID 1 (for the dev-only DockerFleet).
 
 ## How it works
 
@@ -14,32 +14,65 @@ PID 1 (for the dev-only DockerFleet).
   packages, Docker, nix-ld and envfs. Options under `macro.box` take macrod
   and harnessd (required), Claude Code, the ACP adapter, chrome-devtools-mcp and the
   enrollment source.
-- `_image.nix` adds nixpkgs' `virtualisation/incus-virtual-machine.nix`:
-  `make-disk-image` builds an EFI qcow2 (systemd-boot, ext4 root by label,
-  grown to the disk at boot by `boot.growPartition`), `lxc-image-metadata`
-  builds the metadata tarball, and `virtualisation.incus.agent` runs
-  incus-agent. It also turns off that module's interactive defaults (empty
-  root password, sshd, the nixpkgs channel copy, documentation).
 - `_container.nix` is the same guest with `boot.isContainer`, enrollment
   from `file:/run/macro/enrollment.json`, and no networkd or resolved (Docker
   owns the network); `dockerTools.buildLayeredImage` packs it with the system's
   `init` as the entrypoint.
-- `macro-box.nix` is the flake-parts module: `nixosConfigurations.macro-box`,
-  the packages below, and the checks.
+- `_firecracker.nix` is the guest as a Firecracker microVM: a kernel with
+  everything built in and no modules (`kernel/firecracker-x86_64.config`:
+  Firecracker's CI microVM config plus `kernel/macro-box.fragment` for
+  Docker, the nix sandbox, envfs and the firewall), booted as `vmlinux` with
+  no initrd (stage 2 remounts `/dev/vda`
+  read-write), and `make-disk-image` with no partition table for the root.
+  `_firecracker-restore.nix` is its restore contract, below; it is separate
+  so the NixOS test runs it in QEMU.
+- `macro-box.nix` is the flake-parts module: `nixosConfigurations.macro-box`
+  (the container guest), the packages below, and the checks.
 - `_claude-agent-acp.nix` builds the Claude Code ACP adapter from
   `claude-agent-acp/package-lock.json` (without the SDK's per-platform Claude
   binaries); tmpfiles link it where macrod installs adapters,
   `~macro/.macrod/adapters/<package>@<version>`, so macrod never runs npm.
+- `_agent-inbox.nix` (imported by `_guest.nix`, option `macro.box.role`) is
+  how an agent's environment reaches every backend's guest: the inbox
+  `/run/macro-agent-inbox` and `macro-agent-apply.path`/`.service`, below.
 - `_agent.nix` (imported by `_guest.nix`, options `macro.box.agent.*`) runs
-  the agent teammate: `packages/starter-agent` on `packages/muppet`.
-  `_agent-runtime.nix` builds its `node_modules` from the starter agent's own
-  `bun.lock` (one fixed-output fetch), with `@macro-inc/muppet` and
-  `@macro-inc/observability` (TypeScript source) and `@macro-inc/sdk` (built
-  against those packages) beside them.
+  the agent teammate: `packages/starter-agent`, which imports
+  `@macro-inc/teammate`, on `packages/muppet`.
+  `_agent-runtime.nix` builds its `node_modules` from `packages/teammate`'s
+  own `bun.lock` (one fixed-output fetch), with `@macro-inc/teammate`,
+  `@macro-inc/muppet` and `@macro-inc/observability` (TypeScript source) and
+  `@macro-inc/sdk` (built against those packages) beside them. Evaluation
+  fails when the teammate's `muppetApi` exceeds muppet's `apiLevel`; that
+  is the teammate's compatibility check, since both ship in one runtime.
+  `start-agent`'s and the updater's `muppetApi` checks read the agent
+  repository's own `package.json`, which the thin starter leaves without
+  one (level 0); checking the repository's `teammate` version against the
+  runtime's is the semver rollout's job. The runtime also supplies the starter
+  dependency manifest for service-only compatibility checks. The
+  `macro-agent-runtime-update` root helper stages immutable bundles and
+  keeps the atomic selection and recovery journal in `/home/.macro-agent-runtime`.
+  The ordered boot unit reconciles interruptions before the agent starts
+  and resets the selection when the system image changes. Inspection uses
+  the running agent's mount namespace and a root-owned Git metadata view
+  with isolated configuration. The controller checks the guest journal
+  before accepting a terminal result. The updater prints
+  `macro-agent-runtime-from=<version|image>` and
+  `macro-agent-runtime-phase=<phase>:start|end` lines for the controller's
+  phase spans; its `macro-agent-runtime-result=` line stays last.
+  The launcher preloads Muppet's `host/maintenance.ts` when present in the
+  selected runtime. The starter's optional bridge calls into it after
+  `markHealthy` and registers detached work. Earlier images and agent repos
+  can still boot, and the updater requires the current invocation's
+  bridge receipt before it sets a fence.
+  See the [rollout runbook](../../docs/runbooks/firecracker-computers-rollout.md).
   `_computer-use-linux.nix` builds computer-use-linux (MIT) from source at a
   pinned release.
 - `files/` holds the enrollment probe script, the agent's `start-agent`,
-  `agent-stopped` and `git-credential-agent`, the VM test's git server and
+  `agent-stopped`, `git-credential-agent`, the browser network's
+  `agent-browser-net`, `agent-browser`, `agent-browser-check`,
+  `agent-browser-switch`, `agent-browser-apply`, `agent-browser-common`
+  (their shared writes, failure categories and jq definitions) and
+  `agent-browser-probe`, the VM test's git server and
   computer-use client, and `/etc/claude-code/CLAUDE.md`;
   `skills/` is copied into `/etc/skel/.claude/skills` and macro's home.
 - herdr is built from the `herdr` flake input (`github:herdrdev/herdr/v<version>`)
@@ -52,33 +85,55 @@ PID 1 (for the dev-only DockerFleet).
 
 ## Outputs
 
-- `nix build .#macro-box-incus` → `result/{metadata.tar.xz,disk.qcow2}`.
-- `nix build .#macro-box-docker` → `docker load < result` → `macro-box:latest`.
-- `nix build .#macro-box-agent` and `.#macro-box-agent-docker`
-  (`macro-box-agent:latest`): an agent teammate's computer, the same guest
-  with `macro.box.agentMode = true` (macro has no sudo and no docker). The
-  fleet picks them for a computer with an agent. Import the Incus one as
-  `macro-box-agent/<date>`.
+- `.#macro-box-docker` is a `streamLayeredImage` script:
+  `$(nix build --no-link --print-out-paths .#macro-box-docker) | docker load`
+  → `macro-box:latest`.
+- `.#macro-box-agent-docker` streams `macro-box-agent:latest` the same way: an agent
+  teammate's computer, the same guest with `macro.box.agentMode = true`
+  (macro has no sudo and no docker). The fleet picks it for a computer with
+  an agent.
+- Every image takes macrod and harnessd from `.#macro-box-macrod` and
+  `.#macro-box-harnessd` (`nix/cloud-storage.nix`): release builds in a
+  workspace pruned to their closure in `.github/workspace-dep-closures.json`
+  (`nix-support/pruned-cargo-workspace.nix`: those members without
+  dev-dependencies, the Cargo.lock packages they reach, workspace-hack cut to
+  those packages). Their third-party deps rebuild only when a guest manifest,
+  a package they lock, or workspace-hack's features for one of those packages
+  change, so dependency bumps elsewhere (and web changes) reuse them. A new
+  workspace crate in the closure must be in the closure map, or evaluation
+  fails naming it. The desktop app's sidecar keeps `.#macrod` (`tauri-desktop.nix`).
+  A local stack builds both Docker images only with `run_local --computers docker`.
+- `nix build .#macro-box-firecracker` → `result/{vmlinux,rootfs.ext4,boot_args}`
+  (`nixosConfigurations.macro-box-firecracker`). `boot_args` has no `root=`:
+  the rootfs is the read-write root drive (`is_root_device`), copied per VM.
+  `boot_args` turns the serial port off (`8250.nr_uarts=0`: a guest could
+  flood the host's log); `macro.box.firecracker.serialConsole = true` gives a
+  console on ttyS0 for debugging an image by hand.
 - `nix build .#macro-box-claude-code` → the pinned model-compatible Claude Code.
-- `nix build .#harnessd` → the harnessd binary.
+- `nix build .#macro-box-harnessd` → the harnessd binary (and
+  `.#macro-box-macrod` → macrod) the images bake in.
 - `nix build .#macro-box-claude-agent-acp` → the ACP adapter npm prefix.
-- `nix build .#macro-agent-runtime` → the agent's `node_modules` and the
-  `bun.lock` it was installed from.
+- `nix build .#macro-agent-runtime` → the agent's `node_modules`, the
+  `bun.lock` it was installed from, and `transpiler-cache`: Bun's output for
+  the large files the runtime's start (and its script checker's TypeScript)
+  loads, built with the agent's Bun (`_agent-bun.nix`) by loading the start,
+  which must stop at exit 78 without a workspace. `start-agent` points
+  `BUN_RUNTIME_TRANSPILER_CACHE_PATH` at the selected runtime's, so a first
+  start doesn't transpile them, and exits 78 if the runtime has none.
 - `nix build .#macro-box-computer-use-linux` → the computer-use MCP server.
 - `nix build .#nixosConfigurations.macro-box.config.system.build.toplevel` →
-  the system closure, without packing the disk.
+  the system closure, without packing the image.
 
 ## Contract with macrod and the computers control plane
 
 - `macrod-enroll.service` (oneshot, root, `Before=macrod.service`) runs on
   every boot: `macrod enroll --from $MACRO_ENROLL_FROM --config
   /home/macro/.macrod/macrod.toml`. `macro.box.enrollFrom` sets the source
-  (`incus`, or `file:<path>`). The marker `/var/lib/macrod/enrolled` holds
+  (`mmds` or `file:<path>`; no default). The marker `/var/lib/macrod/enrolled` holds
   `<computer id>\n<generation>`; a newer generation re-enrolls, and no source
   with a marker means already enrolled. `check-enrollment-source` runs first:
-  it waits up to 60 s (`MACRO_INCUS_SOCKET_WAIT`) for `/dev/incus/sock`,
-  which incus-agent creates a few seconds after it starts, then fails with a
-  reason when there is no source and no marker, and passes when the marker
+  it fails with a reason when there is no source and no marker, and passes
+  when the marker
   exists, leaving the decision to `macrod enroll`. Enroll
   writes only `macrod.toml` (owned by `macro`), the credential and the
   marker; it installs no units (`/etc/systemd/system` is read-only on
@@ -92,20 +147,62 @@ PID 1 (for the dev-only DockerFleet).
   attempt does not fail it) and whose marker it needs
   (`ConditionPathExists`). It restarts after 1 s, backing off to 30 s, and
   never hits a start limit.
-- One agent per computer. With an agent, `macrod enroll` writes
+- One agent per computer. With an agent, `macro-agent-apply` installs
   `/var/lib/macrod/agent.env` (KEY=VALUE, one line each, 0600, owned by
-  `macro`) and rewrites it on re-enrollment; without one the file is absent.
+  `macro`) from what macrod received over its socket, and rewrites it when a
+  new one arrives; without one the file is absent.
   `macro-agent.path` (`PathChanged` on it and on the runtime's restart
   marker `~macro/agent/.restart`) restarts `macro-agent.service`, so
   writing, rewriting or removing the file starts, restarts or stops the
-  agent (`ConditionPathExists`).
+  agent (`ConditionPathExists`). `start-agent` exports the file's
+  `OTEL_EXPORTER_OTLP_ENDPOINT` (telemetry, not a credential) to the runtime,
+  with `OTEL_EXPORTER_OTLP_HEADERS=x-macro-computer-id=<MACRO_COMPUTER_ID>`
+  (unauthenticated, so the analytics proxy ignores it until the id is signed),
+  and with it the file's `OTEL_DEPLOYMENT_ENVIRONMENT` (`[a-z]{1,16}`, else
+  left out); everything else stays a credential. `macro-agent-apply` also installs the
+  setup traceparent macrod staged (`setup-traceparent` in the inbox) once, as
+  `/run/macrod/agent-traceparent` (root, 0644, at most 128 bytes; a failure
+  never stops the environment's install), and `start-agent` exports it as
+  `MACRO_SETUP_TRACEPARENT` for the first start only (it records the one used
+  in `~macro/agent/state/setup-traceparent`). It times its own steps and
+  passes them as `MACRO_LAUNCH_TIMINGS`, which the runtime exports as
+  `agent.launch.*` spans (the script has no exporter).
+- `macrod.service` loads `/var/lib/macrod/telemetry.env` (written by
+  `macrod enroll` from the enrollment's telemetry intake) when present, so
+  macrod's setup spans export there.
 - The agent's units exist only with `macro.box.agentMode` (the
   `macro-box-agent` images), where macro has no sudo or docker.
-- `macro-agent.service` is a system unit running as `macro`, the user
-  harnessd keeps Claude's sign-in for. It binds that sign-in
-  (`macro.box.harnessd.stateDirectory` + `/claude`) read-only and names it
-  in `HARNESSD_STATE_DIRECTORY`; the image's `claude` wrapper reads it.
-  `KillMode=process`: calls outlive a restart.
+- `macro.box.role` says whom an image's computers are for: `agent` by
+  default with `agentMode` (the Docker agent image: DockerFleet starts it
+  only for an agent's computer), else `person`; null (Firecracker) leaves it
+  to `macro-restore`, which writes `/run/macro/role`. An `agent` image makes
+  `/run/macro-agent-inbox` (macro, 0700) with tmpfiles at boot and starts
+  `macro-agent.target` from `multi-user.target`; a restore does both for an
+  agent's identity. macrod stages an `ApplyAgent` environment at
+  `/run/macro-agent-inbox/agent.env` (it refuses without the directory, so a
+  person's computer refuses); `macro-agent-apply.path` (wanted by
+  `macro-agent.target`) starts a root unit that refuses unless the role is
+  `agent`, claims the staged file by renaming it and reads it only as macro
+  (`setpriv`; a symlink macro plants can't make root read or write through
+  it), refuses one over 64 KiB whole (macrod refuses to stage one), installs
+  it as `/var/lib/macrod/agent.env` (0600, macro) and removes what it
+  claimed. The computer's browser network key (`MACRO_BROWSER_NETWORK_KEY`)
+  never goes into agent.env: with `OVERRIDE_AGENT_HARNESS_SERVICE_URL`,
+  `MACRO_GATEWAY`, `OVERRIDE_AGENT_HARNESS_EGRESS_URL` and `MACRO_API_KEY`
+  (for its usage reports) it goes first to `/var/lib/macrod/browser-network.env`
+  (root's, 0600), which only `macro-agent-browser-net` loads; an
+  environment without one removes that file. The agent image ships
+  `/etc/macro-box/keeps-browser-network-key`, so macrod lists
+  `browser-network-key` when it dials and only then does Macro send the key;
+  an older image is sent none. The agent's sandbox masks the
+  inbox, where the staged environment holds the key until it is installed; one staged meanwhile keeps the inbox's name and is installed
+  next (the path unit watches `PathChanged` and `PathExists`, so one staged
+  after the last claim still starts it; the unit times out after 30 s, so a
+  FIFO can't hold it). The agent's own path unit then starts it.
+- `macro-agent.service` runs as `macro`. Pi reaches the model gateways using
+  enrollment credentials. The agent sandbox masks harnessd's state, and
+  the agent's home is provisioned without Claude onboarding settings.
+  `KillMode=process` lets calls outlive a restart.
 - The agent and every unit of its desktop share one sandbox, in
   `macro-agent.slice`: user `macro` with group `macro-agent`,
   `ProtectHome=tmpfs` with only `/home/macro/agent` (its `HOME`) bound,
@@ -115,14 +212,38 @@ PID 1 (for the dev-only DockerFleet).
   `/tmp` (`JoinsNamespaceOf` the display), which holds only `:1`'s socket.
   They keep user namespaces (Chromium's sandbox) and W+X memory (JITs). The
   firewall rejects group `macro-agent` on 127.0.0.1:5900 and :9222 (macro's
-  own VNC and DevTools), and neither Xvnc listens on an abstract socket.
+  own VNC and DevTools) and on its own display's VNC (5901) and X port
+  (6011), and neither Xvnc listens on an abstract socket.
+- A person's take-over of the agent's screen pauses only its computer use;
+  nothing freezes the agent. Its runtime refuses its own desktop and browser
+  steps while `~macro/agent/state/screen-driver` says a person drives, and
+  keeps running. The enforcement is the display: `macro-agent-xgate`
+  (`files/macro-agent-xgate.py`, its own user `macro-agent-xgate`) is the
+  only thing on `:1`'s socket and relays to Xvnc on loopback TCP `:11`,
+  turning XTEST FakeInput, the core SendEvent and WarpPointer, and XInput's
+  SendExtensionEvent and XIWarpPointer into NoOperation of the same length
+  while `/run/macro-agent-screen/driver` exists (written by the harness, as
+  macro, before a take-over counts, which is refused when it can't be, and
+  removed on the hand-back; hidden from the agent with `InaccessiblePaths`),
+  so not even a Bash `xdotool` reaches the screen. It fails closed: a
+  missing or unreadable `/run/macro-agent-screen` holds the input too. It
+  logs each change of state and each such error to the journal.
+  Screenshots, accessibility and the clipboard still pass. The agent's Xvnc
+  runs with `-SendPrimary=0`. `checks.macro-box-agent-xgate` tests its
+  framing and the driver state.
+- `macro-agent-restart` (from `macro-agent.path`) and the runtime updater's
+  switch take one lock, `/run/macro-agent-restart/lock` (root only), so a
+  restart never lands mid-switch. No CI job builds the macro-box checks
+  (`macro-box-agent-xgate`, `macro-box-boot`): run
+  `nix build .#checks.x86_64-linux.<check>` by hand when you change
+  `nix/macro-box`.
 - agent.env is a systemd credential (`LoadCredential`), never process
   environment: the runtime reads `MUPPET_CREDENTIALS_FILE`
   (`/run/credentials/macro-agent.service/agent.env`). The runtime contract
   (env, exit codes, last-good) is in `packages/muppet`'s docs; the unit sets
   `AGENT_WORKSPACE=/home/macro/agent/workspace`, `MUPPET_LAST_GOOD_FILE`,
   `MUPPET_RESTART_FILE`, `MUPPET_MCP_SERVERS_JSON` (computer-use-linux on the
-  agent's display), `MUPPET_BROWSER_CDP_URL`, `DISPLAY`, the agent's bus,
+  agent's display), `MUPPET_BROWSER_CDP_URL`, `MUPPET_BROWSER_BUSY_DIRECTORY`, `DISPLAY`, the agent's bus,
   `PULSE_SERVER`, LiveKit's ffmpeg and the libstdc++ path. A call shares `:1`
   (`ffmpeg-x11grab`) and records the default sink's monitor (`parec`).
 - `start-agent run` reads `MACRO_REPO_URL` (HTTP(S), no credentials),
@@ -134,25 +255,200 @@ PID 1 (for the dev-only DockerFleet).
   image's `node_modules` (a `bun.lock` that differs from the image's is
   adopted and committed, unless the agent changed `package.json` from the
   template's first commit; then the boot fails: new packages need a new
-  image), then execs `bun cli.ts run`. Exit 0 (stop) and 75 (restart after a
+  image), then execs `bun cli.ts run` (with muppet's `host/maintenance.ts`
+  preloaded when the runtime has it). Exit 0 (stop) and 75 (restart after a
   land) are not failures; 78 counts unless the boot was on last-good.
   `agent-stopped` (`ExecStopPost`) counts
   any other exit before the runtime wrote `~/agent/state/last-good` for that
   boot's HEAD, and after 3 the next start
   rolls back with a commit of last-good's tree on top of the broken head,
   which the runtime's next sync pushes, so a pull can't undo it.
-- The agent's desktop is five system units in that sandbox, none in
-  macro's session: `macro-agent-display` (Xvnc `:1`, VNC 127.0.0.1:5901),
+- The guest runtime updater inspects the checkout in a transient systemd
+  unit. It reuses the agent sandbox and disables network and namespaces for
+  inspection. Chromium retains its user namespaces. Boot-time pruning
+  requires an empty agent cgroup because children can survive a restart.
+- The agent's desktop is five system units in that sandbox, and the display
+  gate beside it, none in macro's session, wanted by
+  `macro-agent-desktop.target`: `macro-agent-display` (Xvnc `:11` on
+  loopback TCP 6011, reached as `:1` through `macro-agent-xgate`; VNC
+  127.0.0.1:5901),
   `macro-agent-openbox` (what its menu starts stays in the sandbox),
   `macro-agent-bus` (a session bus at `/run/macro-agent/bus` that activates
   only AT-SPI), `macro-agent-sound` (PulseAudio at
   `/run/macro-agent/pulse/native` with the default null sink `agent`, whose
   monitor a call records) and `macro-agent-browser` (Chromium with forced
   accessibility, profile `~macro/agent/browser`, DevTools on 127.0.0.1:9223
-  as `MUPPET_BROWSER_CDP_URL`). They and computer-use-linux get
+  as `MUPPET_BROWSER_CDP_URL`). The agent unit neither wants nor is ordered
+  after them; `JoinsNamespaceOf` is symmetric, so whichever starts first
+  makes the shared `/tmp`. They and computer-use-linux get
   `GSETTINGS_SCHEMA_DIR` with GNOME's `toolkit-accessibility` on by default
   (there is no dconf), which computer-use-linux needs before it reads a tree.
   `xclip` is on the unit's PATH for the clipboard.
+- The agent's browser network (`crates/team_agents/AGENTS.md`): every
+  agent's browser egresses through a residential proxy Macro leases it from
+  its pool, or directly while the pool has none free. The browser always
+  starts: whenever residential isn't working (Macro unreachable, a
+  setting it can't use, a failed probe, gost exiting, the lease moved or
+  expired) it browses directly from the computer's own address, journals
+  why, says so in its first tab, tells Macro, and goes back to residential
+  at a quiet point. Four parts:
+  - `macro-agent-browser-net` (`files/agent-browser-net`, long-running,
+    `Type=notify`) runs as the system user `macro-browser-net`, not the
+    agent's and not in its group, with `/var/lib/macrod/browser-network.env`
+    as its only credential (the computer's browser network key, sent as
+    `x-macro-browser-network-key` from a header file; the routes refuse the
+    agent's own Macro key, and the unit doesn't start without one), so the
+    proxy's credentials stay out of the agent's reach: the leased setting,
+    gost's config and socket and unsent failure reports are in
+    `/run/macro-browser-net` (0700, that user's), and gost (`pkgs.gost`,
+    log level `fatal`, output discarded, config never in argv) runs as
+    that user on the unix socket `/run/macro-browser-net/forwarder.sock`.
+    It publishes only what the browser starts with to
+    `/run/macro-browser-net-public/browser.json` (0644, a directory only
+    that user writes): `{mode: "residential", country, timeZone, locale,
+    bypass}` or `{mode: "direct", reason, failure, fallback}`
+    (`browser_part` in `files/agent-browser-common`), `fallback` being
+    null or `{id, proxyId, generation}` (a UUID made when it falls back,
+    kept while that fallback lasts, also across its own restart while the
+    browser still runs it, and the lease it fell back from), rewritten
+    only when it changes and removed when the unit stops
+    (`ExecStopPost`). Against the agent harness service
+    (`OVERRIDE_AGENT_HARNESS_SERVICE_URL`):
+    - `GET /team_agents/me/browser_network` gives a candidate, validated
+      whole (`setting_valid`: `proxyId` of `[A-Za-z0-9-]`, integer
+      `generation`, `country`, `timeZone`, `locale`, upstream
+      `scheme`/`host`/`port`/`username`/`password`, a `bypass` array of
+      host patterns, an integer `validForSeconds` when present), fetched
+      at start, on `changed`, on any answer after an `unreachable`
+      fallback, and when a fallback's retry is due. A fetch that fails, or
+      a candidate that can't be used (or whose `validForSeconds` is 0),
+      changes nothing but `changed` (below) and is fetched again with a
+      backoff (from `DIRECT_SECONDS`, doubling to `FETCH_BACKOFF_SECONDS`,
+      600), however often renewals answer. A residential candidate's gost listens
+      on staging sockets in its private directory (HTTP for the browser,
+      SOCKS for the probe), guarded by the deadline watchdog from its start,
+      and is used only once a probe through it reaches `MACRO_GATEWAY` with
+      its deadline not passed: then its socket moves to
+      `/run/macro-browser-net/forwarder.sock`, where Chromium's relay on
+      127.0.0.1:18118 connects, so the browser never uses an unchecked or
+      expired candidate (until then its connections fail). A lease moved
+      within the same country only moves gost, not the browser.
+    - `POST <OVERRIDE_AGENT_HARNESS_EGRESS_URL>/brain/proxy/usage` (the
+      agent's brain key) gets `{sessionId, totalBytes}`: gost's running
+      total of bytes both ways for one run (read from its metrics on
+      127.0.0.1:18119), every minute and as the run ends, in the
+      background; telemetry only (`src/proxy_gateway.rs` in
+      agent_harness_service).
+    - `POST .../renew` sends `{proxyId, generation, fallback}`: the lease
+      held (null while none; kept while falling back from it, so Macro
+      keeps it) and, while the browser runs a fallback (its own, or the
+      one in root's snapshot until a switch away from it is applied),
+      `{reason, id, proxyId, generation}`, else null; the same id on
+      every renewal while that fallback lasts. It renews every
+      `RESIDENTIAL_SECONDS` (300) while root's snapshot (what Chromium
+      runs) is residential, else every `DIRECT_SECONDS` (60), and at once
+      whenever the snapshot changes. An answer counts only with `lease`
+      kept, changed or none. `changed` stops gost at once (Macro may have
+      given that proxy to someone else), then fetches the replacement
+      unless the backoff is running; without one that fetches and probes,
+      the browser falls back to direct (`unreachable`), once: later
+      `changed` answers only wait for the backoff. `none` while holding a
+      lease goes direct (no residential IP).
+    - `POST .../failed` sends `{proxyId, generation, reason, fallbackId}`,
+      only after the fallback is published and gost stopped, so a report
+      never delays it; each is kept as
+      `/run/macro-browser-net/failed-<proxyId>-<generation>.json` and sent
+      every round until Macro answers 202, or dropped after an hour, from
+      a process of its own, so a slow Macro never holds the loop.
+    It falls back to direct, keeping the lease and stopping gost at once,
+    on: a failed probe at the start or in a residential round
+    (`probeFailed`); gost exiting outside its own stop, whatever its
+    status (`forwarderExited`); the provider's validity ending
+    (`validForSeconds` from the GET or a kept renewal, counted from when
+    the request was sent, checked every `POLL_SECONDS` whatever the
+    network does) or no valid renewal past `LEASE_EXPIRY_SECONDS` (600;
+    Macro releases after 15 min) on a residential IP (both `unreachable`,
+    `failure: expired`); both hold whatever the loop is waiting on (a
+    renewal or a probe can take 30 s): a watchdog process stops gost the
+    moment the nearer one passes, and a candidate whose validity ran out
+    while it was probed is never published. Times are `/proc/uptime` (boot time: counts a
+    suspend, never steps back with the wall clock). Each fallback journals
+    one line, `browser network: direct fallback reason=<reason>
+    failure=<category> id=<id>`; a first fetch that fails is an
+    `unreachable` fallback with the fetch's category. `probeFailed` and
+    `forwarderExited` are tried again (a fetch and a probe, never a
+    browser restart unless it passes) after `RESIDENTIAL_RETRY_SECONDS`
+    (600). It is ready once its first fetch is acted on
+    (`TimeoutStartSec` 150), so a browser starting with it starts on that;
+    78 (agent.env lacks the harness URL, key or `MACRO_GATEWAY`) stops it,
+    and the browser browses directly.
+  - `macro-agent-browser-forwarder.socket` holds 127.0.0.1:18118 from boot
+    until shutdown, whether or not gost runs, and
+    `macro-agent-browser-forwarder` (`systemd-socket-proxyd` as
+    `macro-browser-net`, `PrivateNetwork`) relays it to gost's socket.
+    Chromium talks only to that port, without credentials. Nothing else
+    can listen there (PID 1 owns it), so the agent can't impersonate the
+    forwarder while gost is down or moving, and a connection then fails
+    rather than going elsewhere; the agent can still use the port, but
+    can't read the upstream password or reach gost's socket.
+  - `macro-agent-browser` first runs `files/agent-browser-check` as root
+    (`ExecStartPre=+`), which never refuses: it snapshots the published
+    file into `/run/macro-agent-browser-applied.json` (root, 0644; neither
+    the agent nor `macro-browser-net` writes it): `{"agent": false}`
+    without `agent.env`, else the published browser part with `"agent":
+    true`, read once with a bound and `dd iflag=nofollow` and only if it is
+    a regular file owned by `macro-browser-net` and valid
+    (`browser_valid`); anything else is `{mode: "direct", reason:
+    "unreachable", failure: "setting"}`. `files/agent-browser` follows the
+    snapshot: plain Chromium without an agent; residential with
+    `--proxy-server=http://127.0.0.1:18118`, the bypass list,
+    `--disable-quic`,
+    `--force-webrtc-ip-handling-policy=disable_non_proxied_udp`,
+    `--lang`/`--accept-lang` and `TZ` (journal `browser network:
+    residential (<country>)`); direct with no proxy flags,
+    `--lang=en-US --accept-lang=en-US,en`, the computer's time zone and a
+    first tab from `browsingDirectlyPages` titled `Browsing directly:
+    <why>` (`no residential IP free`, `Macro unreachable`, `the
+    residential proxy failed`, `the proxy forwarder stopped`; journal
+    `browser network: direct (no residential IP)` or `browsing directly
+    (<reason>)`).
+  - `macro-agent-browser-switch` (`files/agent-browser-switch`, in the
+    agent's sandbox) compares the published file with root's snapshot
+    (`browser_key`; a missing or invalid published file is direct, Macro
+    unreachable) and, when they differ, writes
+    `/run/macro-agent/browser-network-switch`, journaling `browser
+    network: switching to residential` / `to direct (no residential IP)` /
+    `to direct (<reason>)`. From residential it asks at once: to direct
+    (gost is gone) and to another country (gost already exits there, so
+    the time zone and locale must follow now). Every other switch, so
+    every one onto a residential IP from direct, waits for a quiet point: no file in `/run/macro-agent/browser-busy`
+    (the teammate's busy marker, `MUPPET_BROWSER_BUSY_DIRECTORY`,
+    `packages/teammate`'s `browser/busy.ts`) fresher than
+    `BUSY_STALE_SECONDS` (120), looking every `BUSY_POLL_SECONDS` (10;
+    `… when the browser is quiet`). By design it switches anyway after
+    `BUSY_LIMIT_SECONDS` (1800, journaled): a browser busy that long
+    still gets onto the network it should be on, and the use is
+    interrupted. It asks again after `SWITCH_WAIT_SECONDS` (120) if
+    nothing changed. A use that marks itself after its last look and
+    before the restart (under a second) is interrupted.
+    `macro-agent-browser-switch.path` (`PathChanged`) starts
+    `macro-agent-browser-restart` (root: `systemctl restart
+    macro-agent-browser.service`, `Restart=on-failure`, 60 s). The request
+    is only a signal: root reads nothing from it and never writes, renames
+    or removes anything in `/run/macro-agent`, so the agent can only
+    restart its own browser.
+  `macro-agent-browser-network.path` (`PathChanged` on `agent.env`) starts
+  `macro-agent-browser-network-restart` (root, `files/agent-browser-apply`,
+  `Restart=on-failure`, 60 s): with an agent it restarts the browser
+  network and the switcher (not the browser: the switcher restarts it if
+  what it runs on changes, so an apply that keeps failing never restarts
+  Chromium); without one it stops both, removes the published file and the
+  private ones (directories only `macro-browser-net` writes), and restarts
+  the browser plain. Failures are fixed categories
+  (`files/agent-browser-common` and `-probe`: `connect`, `timeout`,
+  `auth`, `tunnel_refused`, `forwarder`, `exited`, `status`, `invalid`,
+  `setting`, `expired`, `config`), never curl's or gost's words, which name
+  hosts.
 - `harnessd.service` runs `harnessd serve` as `macro` (socket
   `/run/harnessd/harnessd.sock`, RuntimeDirectory 0700; restarts always) with
   the unwrapped pinned Claude Code. The control plane execs `harnessd` (the
@@ -173,10 +469,134 @@ PID 1 (for the dev-only DockerFleet).
   find the same tools as a login shell.
 - New users get `/etc/skel`: the default skills and the chrome-devtools MCP
   entry in `~/.claude.json`, as real files; macro's home is seeded from it.
+  `~/.claude.json` also carries the settings Claude Code's first start writes
+  (`_claude-first-run.nix` runs the pinned Claude Code once at build time
+  against the stand-in model in `files/warmup-turn.mjs`), only booleans and
+  `migrationVersion`, never a per-install id: without them a computer's
+  first session spends 0.3-1.3 s more in `session/new`.
 - User services for `macro` (lingering, `ConditionUser=macro`):
   `macro-display` (Xvnc `:0`, VNC 127.0.0.1:5900, no auth, no
   readiness-probe blacklist), `macro-openbox`, `macro-chromium` (profile
-  `~/.config/chromium`, CDP 127.0.0.1:9222).
+  `~/.config/chromium`, CDP 127.0.0.1:9222), and
+  `macro-chrome-devtools-mcp.socket` (`files/mcp-spare.mjs`): socket
+  activation on `~/.cache/macro-mcp/chrome-devtools.sock`, so nothing runs
+  until a computer's first session connects; that session's chrome-devtools
+  MCP server starts then, and after it answers one more is started and kept
+  loaded for the next session. skel's MCP entry is `socat` to that socket,
+  so every session after the first gets a server that answers in
+  milliseconds instead of loading for ~0.6 s before the first turn (Claude
+  Code waits for it). Each session still gets its own server process. The
+  socket is in macro's home, out of the agent sandbox's reach.
+  chrome-devtools-mcp preloads `files/cdp-wait.mjs`: its lookup of
+  Chromium's DevTools endpoint retries a refused connection for up to 10 s,
+  so a browser call made right after a restore, before Chromium listens on
+  9222, waits instead of failing.
+
+## Firecracker computers
+
+The host boots `macro-box-firecracker` once with no identity, snapshots it,
+and restores every computer from that snapshot. Contract with the host:
+
+- Drives: the rootfs first (`/dev/vda`), the computer's volume second
+  (`/dev/vdb`). The golden boot has a placeholder under 64 MiB there and never
+  mounts it; the host points the drive at the computer's volume, an ext4
+  filesystem, before resuming.
+- MMDS v2 on the one NIC (`eth0`, static `169.254.0.2/16` from the image).
+  The golden VM has MMDS but no `macro.identity` (404 → nothing happens; an
+  unreachable MMDS fails `macro-restore`). Before resuming a restore, or
+  starting a computer from its own disk, the host puts
+  `{"macro": {"identity": {"id", "time_unix_ms", "network": {"address",
+  "gateway", "dns" (at least one resolver), "mac"?}}, "enrollment":
+  <Enrollment>}}` and removes
+  `macro.enrollment` once macrod connects.
+- `macro-restore.service` (oneshot; restarts after 50 ms on failure, a
+  safety net: the failing command is in the journal) runs at every boot, and the
+  host starts it after every restore and wake through its guest agent
+  (`systemctl start macro-restore.service`; its exit status is the result,
+  and it logs each step's milliseconds and writes them to
+  `/run/macro-restore/timings.json`). The guest cannot see a restore itself: the
+  6.18 vmgenid driver reseeds the kernel RNG and sends no uevent. It steps the
+  clock forward to `time_unix_ms` when the guest is behind (never back).
+  A wake (same `id` as last applied, `/home` mounted) stops there. Otherwise,
+  for a new `id` it writes a new `/etc/machine-id` (boot_id stays the
+  golden's: set once per boot, nothing keys on it); it sets the address,
+  default route and DNS with `ip`/`resolvectl` (the guest keeps the golden's
+  MAC: each computer has its own netns, and changing it takes eth0 down) and writes the same in
+  the drop-in `/run/systemd/network/10-eth0.network.d/identity.conf` (a
+  `/run` file named like the image's `/etc` one would lose to it; static, no
+  DHCP or router advertisements, so no DUID); waits for the volume's new
+  size, drops the placeholder's block cache, requires an ext4 filesystem
+  (the host attaches the volume formatted: no mkfs or resize on this path)
+  and lets systemd mount `/home` on the way to macrod (`home.mount`, no fsck,
+  asserts `/run/macro/home-ready`, so nothing mounts the placeholder). It
+  starts, without waiting,
+  `macro-home.target` (`macro-home-setup`: macro's home, tmpfiles for
+  `/home` and lingering for the desktop; then macrod-enroll, macrod,
+  harnessd) and `macro-restore-settle` (networkd reads the drop-in;
+  journald and systemd-random-seed restart for a new identity; timesyncd
+  restarts).
+- The host sizes the rootfs before the golden boot (systemd-growfs grows it
+  then). It may grow either drive later (patch it to a larger file); the
+  kernel's `RESIZE=1` uevent starts the `macro-grow@` instance for it, which
+  runs `systemd-growfs` on the drive's mount point (`resize2fs /dev/vda`
+  fails: /proc/mounts names the kernel-mounted root `/dev/root`).
+- No systemd unit has a watchdog (`WatchdogSec=0` drop-ins for every
+  systemd daemon that ships one): a resume advances the clocks by the
+  golden's age or the hibernation's length (kvm-clock with the host's
+  `clock_realtime`), which would fire every watchdog at once and kill
+  networkd, resolved and journald. macro-restore also retries `resolvectl`
+  for a second while resolved starts.
+- Until then nothing that needs `/home` runs: those units are wanted by
+  `macro-home.target`, Docker starts only from its socket and requires
+  `home.mount`, and macro does not linger. `macro-prewarm` reads their
+  programs into the page cache so the snapshot holds them, and loads the
+  agent runtime's start once (as nobody, no environment, exit 78) so Bun
+  and the files it reads are cached too; any other exit fails the unit, and
+  so the golden boot.
+- `firecracker-guest-agent.service` (root, from boot, also in the golden
+  boot) runs the host's programs over vsock port 1024
+  (`services/firecracker_guest_agent_service`). The host snapshots the golden boot once
+  `systemctl is-system-running --wait` answers through it: `macro-prewarm`
+  is a oneshot of `multi-user.target`, so that waits for it too.
+- Only root reaches MMDS, which holds the enrollment until it is claimed:
+  the firewall rejects other users' packets to 169.254.169.254 and drops
+  forwarded ones (Docker containers).
+- Nothing that makes a long-lived secret runs before a restore: every
+  computer can read the golden snapshot's memory.
+- Enrollment reads `macro.enrollment` from MMDS (`macro.box.enrollFrom =
+  "mmds"`); no credential is in the image or the snapshot.
+- One image and one golden for a person's computer and an agent teammate's.
+  The Firecracker image is built with `agentMode` (macro has no sudo rule or
+  docker group in /etc; the agent's units exist). `macro-restore` reads
+  `macro.identity.role` (required: the host always sends it) once per identity, before
+  anything of macro's runs, and writes it to `/run/macro/role`: `person` →
+  `/run/sudoers.d/macro` (NOPASSWD, sudo's `@includedir /run/sudoers.d`) and
+  an ACL `user:macro:rw` on `/run/docker.sock`; `agent` → no sudo or Docker,
+  `/run/macro-agent-inbox` (macro, 0700) and `macro-agent.target`, which
+  alone wants the agent, its path unit and `macro-agent-apply.path`
+  (`macro.box.role` is null; the inbox contract is above). Its desktops
+  wait for the agent, so two Chromiums and two Xvncs don't compete with
+  macrod's enrollment and the agent's start on the way to its online report:
+  `macro-agent-desktop.path` starts `macro-agent-desktop.target` when the
+  runtime writes last-good (a healthy boot, as it reports online), and
+  `macro-agent-desktop.timer` 30 s after the agent's target if it hasn't.
+  The target also wants `macro-desktop`: `macro-home-setup` writes
+  `/run/macro/desktop-deferred` on an agent's computer before lingering,
+  macro's `macro-display`, `macro-openbox` and `macro-chromium` skip their
+  start while it exists (`ConditionPathExists=!`), and `macro-desktop`
+  removes it and starts them in macro's manager. A cold boot finds lingering
+  already on the root disk, so `macro-desktop-defer` (before logind) writes
+  the marker from the role `macro-restore` keeps in
+  `/var/lib/macro-restore/role`. The agent's wakes can start before its
+  healthy boot: its browser, captcha solving, clipboard and call sharing
+  wait up to 45 s for DevTools, `:1` or PulseAudio, then fail naming the
+  one that didn't come up
+  (`packages/teammate/behavior/context/desktop-ready.ts`), and
+  `computer-use-linux` starts through a wrapper that waits up to 45 s for
+  `:1` and the agent's bus. A screen viewer retries for about 25 s. macro's
+  sessions' browser calls wait only 10 s for 9222 (`cdp-wait.mjs`), so one
+  made in the first 30 s on an agent's computer can fail. A person's
+  computer starts both as before.
 
 ## Running the Docker image
 
@@ -189,72 +609,21 @@ docker run -d --privileged --cgroupns=private --tmpfs /run --tmpfs /run/lock \
 enrollment bind mount. Without the mount, `macrod-enroll` fails with the
 missing-file message (`docker exec <id> journalctl -u macrod-enroll`).
 
-## Importing into an Incus host (runtime-dev-1)
-
-`root@runtime-dev-1` goes over IAP; pass the SSH options from the Deploy
-section of `nix/hosts/README.md` to `scp` and `ssh`.
-
-```sh
-nix build .#macro-box-incus
-scp -L result/metadata.tar.xz result/disk.qcow2 root@runtime-dev-1:/tmp/
-ssh root@runtime-dev-1 \
-  'incus image import /tmp/metadata.tar.xz /tmp/disk.qcow2 --alias macro-box/<date> && rm /tmp/metadata.tar.xz /tmp/disk.qcow2'
-ssh root@runtime-dev-1 \
-  'incus init macro-box/<date> warm-<date> --vm --profile macro-box --storage default -c migration.stateful=false && incus delete warm-<date>'
-```
-
-The second command warms the image: Incus unpacks a new image into a cached
-volume on the pool (~30s) on first use, so no customer's computer waits for it.
-Use `init`, never `launch`, so the throwaway never boots or enrolls.
-
-Smoke test: `incus storage volume create default t-data --type=block size=10GiB`,
-`incus init macro-box/<date> t --vm --profile macro-box`,
-`incus storage volume attach default t-data t data`, `incus start t`, then
-`incus exec t -- systemctl is-system-running` and
-`incus exec t -- curl -s --unix-socket /dev/incus/sock http://custom.socket/1.0/config`.
-
 ## Data disk and image updates
 
 A running computer is updated by replacing its root disk with a new image,
 never by `nixos-rebuild` inside the guest. Everything that must survive lives
-on the data disk: an Incus custom block volume attached as disk device `data`
-(`/dev/disk/by-id/scsi-0QEMU_QEMU_HARDDISK_incus_data`, `macro.box.dataDisk`),
-formatted ext4 on first boot, grown with the volume, and mounted at `/home` in
-the initrd. It holds every home (`~macro/work`, `~/.claude`, `~/.macrod`
-with `macrod.toml`, the Chromium profile) and `/home/.system/macrod`, which
-`/var/lib/macrod` links to (the enrollment marker), and Docker's data root `/home/.system/docker`. The root disk,
-`/etc/passwd` included, comes from the image: users created at runtime and
-`nix profile` installs do not survive. Size the volume for Docker images too.
-
-The control plane, per computer:
-
-1. Once: `create_block_volume(pool, "<instance>-data", size)` and
-   `attach_volume(instance, "data", pool, volume)` (or put the device in the
-   instance's create request) before its first start. Without it the guest
-   does not boot.
-2. Build and import the new image under a new alias (below), e.g.
-   `macro-box/<date>`, and keep the old alias for rollback.
-3. Update: `stop` → `rebuild(instance, new alias)` → `start`. Rebuild keeps
-   config (`user.macro.enrollment`), profiles and the data volume.
-   `macrod-enroll` runs, finds the marker on the data disk and no newer
-   generation, and keeps the enrollment; macrod reconnects with its existing
-   credentials: no new pairing and no Claude login.
-4. Rollback: the same steps with the old alias.
-5. On deletion, `delete` the instance, then `delete_volume`; Incus does not
-   delete attached custom volumes with the instance.
-
-## Boot path
-
-- OVMF → systemd-boot (timeout 0) → kernel + initrd; Secure Boot is off in
-  the `macro-box` profile, so nothing is signed.
-- `systemd-networkd-wait-online` waits for any link (30 s cap), not all.
-- The kernel command line has `quiet`; `ttyS0` stays the recovery console.
-- `check-enrollment-source` waits up to 60 s for the Incus socket to appear,
-  then gives the request 2 s.
-- To measure, boot `disk.qcow2` under QEMU with OVMF and read
-  `systemd-analyze` from the serial console.
-- Not done: a UKI as `\EFI\BOOT\BOOTX64.EFI` (skips systemd-boot) or
-  `raw.qemu` direct kernel boot. Both mean leaving nixpkgs' image module.
+on the data disk: the block device `macro.box.dataDisk` (null keeps state on
+the root disk, as Docker guests do), formatted ext4 on first boot, grown with
+the volume, and mounted at `/home` in the initrd. It holds every home
+(`~macro/work`, `~/.claude`, `~/.macrod` with `macrod.toml`, the Chromium
+profile) and `/home/.system/macrod`, which `/var/lib/macrod` links to (the
+enrollment marker), and Docker's data root `/home/.system/docker`. The root
+disk, `/etc/passwd` included, comes from the image: users created at runtime
+and `nix profile` installs do not survive. Size the volume for Docker images
+too. After an update, `macrod-enroll` finds the marker on the data disk and no
+newer generation, and keeps the enrollment; macrod reconnects with its
+existing credentials: no new pairing and no Claude login.
 
 ## Checks
 
@@ -263,37 +632,140 @@ The control plane, per computer:
   late enrollment still starts macrod,
   `macrod detect-agents` reports Claude Code with nothing to install, the
   tools are on macro's PATH, a downloaded glibc binary runs through nix-ld,
-  and Xvnc and Chromium's CDP port come up. A second image then boots from
+  and Xvnc and Chromium's CDP port come up, and the chrome-devtools MCP
+  connector in `~/.claude.json` reaches a server that answers `initialize`
+  (socket-activated: nothing runs before the first connection), and a
+  browser call made while Chromium is still starting succeeds. A second image then boots from
   the first one's data disk and keeps the home files, Claude credentials and
   enrollment marker; enrollment runs and its check passes without a source.
+  The first VM (a person's image) has no inbox or apply unit.
   A third VM boots the guest in agent mode: macro has no sudo or docker
-  group; the agent stays down without `agent.env`; its Chromium serves
+  group; the inbox exists from boot (macro, 0700); the agent stays down
+  without `agent.env`; its Chromium serves
   DevTools on loopback only with a profile under its home; the `agent` sink
   and its monitor exist; the clipboard round-trips on `:1`; AT-SPI reports
   `IsEnabled`; computer-use-linux lists Chromium's
   window, reads its AT-SPI tree and returns a screenshot PNG; the agent rejects a credentialed repo URL without
-  contacting the repo; a rewritten file restarts it, and it clones from an
+  contacting the repo; an environment macro stages in the inbox is installed
+  (0600 macro, inbox's file removed) and restarts it, and it clones from an
   in-VM git server, links the image's packages and runs, without its
   credentials in its environment or the rest of macro's home in its view;
   neither the agent's unit nor Openbox can reach `systemd-run --user`,
   macro's session bus, its files, `:0`, 5900 or 9222, and the agent's
   browser can't open macro's files or DevTools;
-  `claude` in its unit keeps the gateway environment without a sign-in and
-  gets `CLAUDE_CODE_OAUTH_TOKEN` from a (fake) `credential.json`, which it
-  cannot write;
+  the teammate unit has no Claude sign-in environment or onboarding file
+  and cannot read the harnessd credential fixture;
   three failed boots of a broken commit roll the workspace back to last-good;
-  the restart marker restarts it; removing the file stops it.
-- After `packages/starter-agent/bun.lock` changes, update `outputHash` in
+  the restart marker restarts it; against a stand-in Macro (the agent
+  harness service's browser network GET, renew and failed, answering
+  renewals from the lease they name, logging each renewal's lease and
+  fallback id and each failure's reason and fallback id, with outages of
+  all three, the GET only or `failed` only, and a provider validity) and
+  pools (`files/test-browser-network.py`, timers shortened in the test),
+  where every direct case checks the browser is up, its first tab says
+  why, it has no proxy, and a site loads without a pool: Macro's `direct`
+  starts the browser direct in `en-US` with no gost; a residential lease
+  reaches a site through gost and the pool in the country's time zone
+  while Macro's host bypasses it, renewing with its generation, with gost
+  running as `macro-browser-net` on its unix socket, 127.0.0.1:18118 held
+  by PID 1, the agent unable to read its private directory, gost's
+  environment or the pool's password anywhere it can read, or to write
+  the published file or root's snapshot, and the password in no argv or
+  log; a lease Macro moves to another proxy in the same country moves gost
+  without restarting the browser; one it takes back (`none`) switches to
+  direct and stops gost; while direct, a new lease waits for the busy
+  marker to go (renewing meanwhile), then switches; a pool stopped
+  mid-session falls back at once even while busy, its `failed …
+  probeFailed` report kept in its own file until Macro takes it, the same
+  fallback id on every renewal and the report, and is tried again once
+  back; a leased pool that is unreachable keeps the browser direct and
+  Macro's next lease brings it back; gost stopped by SIGTERM falls back
+  (`forwarderExited` reported and renewed) and is tried again; a lease
+  Macro moves while its GET fails stops gost on the old proxy at once and
+  switches to direct once (the agent can't listen on 18118 meanwhile),
+  later renewals and a setting missing its bypass list switching nothing,
+  and the good setting brings it back; a provider validity running out
+  falls back on time; Macro unreachable when the browser network starts
+  starts the browser direct (`failure=status`) and the first renewal that
+  gets through carries the `unreachable` fallback; the browser network's
+  process killed leaves the browser direct until it is back; a browser
+  network that can't start (its credential fails) leaves the browser
+  direct while the apply is retried; a link the agent plants at the
+  switch request restarts its browser and nothing else (root never
+  follows or removes it); root's check snapshots direct, Macro
+  unreachable, for a published file that is missing, linked, someone
+  else's or invalid; a lease Macro can't renew past the (shortened) local
+  expiry falls back to direct, renews naming the lease with its
+  `unreachable` fallback, and goes back to it when Macro answers; the wall
+  clock stepping back and forward expires nothing and restarts nothing;
+  removing the file stops the agent, the browser network and the
+  switcher, the browser runs plain again with no published or private
+  files or gost, and no browser network journal names Macro's hosts or a
+  pool.
+  A fourth VM enrolls from a file against `files/test-fake-macro.py` on
+  loopback while `network-online.target` never comes: the claim and macrod's
+  runtime connection still go through, and neither unit is ordered after it.
+  The fake Macro sends this person's computer an `ApplyAgent`, which macrod
+  refuses: no inbox, no `agent.env`.
+- The agent runtime (`packages/teammate`, `packages/muppet` and their packages)
+  ships with the image. A compatible dev teammate can select a versioned
+  runtime bundle. A harness deploy changes only the seeded starter agent
+  (`docs/runbooks/firecracker-computers-rollout.md`).
+- `main` releases each new `.#macro-agent-runtime` derivation at the next
+  patch of `packages/teammate`'s major.minor; a change to the starter's
+  dependency fields or the teammate's `muppetApi` needs a new major (PR
+  check `teammate runtime version`). `docNames` in `_agent-runtime.nix`
+  keeps package docs out of the runtime. Keep the release workflow's
+  `PATHS` (`tooling/xtask/crates/xtask_workflows/src/workflows/teammate_runtime_release.rs`)
+  in step with its filesets and `docNames`.
+  Never delete or edit a release record or `contracts/<major>.json` in the
+  bucket: the release's patch search assumes contiguous patches, and S3
+  can't tell a missing key from a denied one without list permission.
+- After `packages/teammate/bun.lock` changes, update `outputHash` in
   `_agent-runtime.nix` from the fetch derivation's reported `got:` hash.
 - To upgrade computer-use-linux, change `version` in
   `_computer-use-linux.nix` and take `hash`, then `cargoHash`, from the
-  build's `got:` lines.
+  build's `got:` lines, then run `checks.x86_64-linux.macro-box-desktop`.
+- `nix build .#checks.x86_64-linux.macro-box-desktop` boots an agent
+  computer and drives its desktop as the agent would: computer-use-linux
+  from the agent's MCP config, under the same bubblewrap prefix as the
+  agent's tools (`files/test-desktop-drive.py`). The server's `doctor` must report
+  no blockers. It types a URL into Chromium's
+  address bar, opens the system file picker from a page's file input,
+  picks a file by keys (Chromium's GTK picker has no accessibility tree;
+  Ctrl+L, the path, Alt+O: Enter doesn't confirm it), checking each step
+  through DevTools. Last it opens Mousepad (the image's text editor) with
+  only the environment the agent gives its children, finds it in the
+  accessibility tree, types into it and saves with Ctrl+S
+  (`files/test-desktop-app.py`).
+- `nix build .#checks.x86_64-linux.macro-box-firecracker-restore` boots the
+  guest with `_firecracker-restore.nix` in QEMU (stock kernel and disks),
+  a stand-in MMDS (`files/test-mmds.py`): the
+  golden boot leaves `/home`, macrod, harnessd, Docker and macro's session
+  down; the host's `systemctl start macro-restore` after writing an identity
+  steps the clock, sets a
+  new machine id, the address and MAC, mounts the (host-formatted) `/home` and starts
+  harnessd and macro's session, and enrollment fails with the MMDS reason;
+  `block_resize` of the volume grows the mounted `/home`; a
+  repeat with the same id is a wake and keeps the machine id and files, another id changes
+  it, and a cold boot mounts `/home` at boot. The first identity is a
+  person's (macro has sudo and the Docker socket, no agent units, its
+  desktop up, and `macro-agent-apply` refuses even an inbox made by hand);
+  the second an agent's (no sudo; the desktops wait until last-good is
+  written; an environment macro puts
+  in the inbox is installed as `/var/lib/macrod/agent.env`, 0600 macro).
+  The cold boot, as an agent that never starts, gets both desktops from
+  the timer, not before.
 - `nix build .#checks.x86_64-linux.macro-box-claude-wrapper` runs
   `files/claude-wrapper` against a fake claude: no credential, a credential,
   an unreadable one and one without a token.
 - `nix build .#checks.x86_64-linux.macro-box-boot` runs
-  `files/test-start-agent.sh`: start-agent's lock adoption and rollback, and
+  `files/test-start-agent.sh`: start-agent's lock adoption, rollback and
+  muppet API check (the code's `muppetApi` against the image's `apiLevel`), and
   agent-stopped's failure count, against local git repositories.
+- `tests/runtime-bundles/run.sh [image]` boots a disposable Docker agent
+  computer with synthetic input and exercises the systemd update
+  transaction, bridge, rollback and recovery.
 - `nix build .#checks.x86_64-linux.macro-box-claude-agent-acp` runs ACP
   `initialize` against the adapter. Evaluation fails when its version differs
   from macrod's pin in `crates/coding_agent_worker/src/tui/agent_catalog/claude_code.rs`;
@@ -303,8 +775,21 @@ The control plane, per computer:
   the models computers default to. Regenerate its hash from that version's
   upstream `https://downloads.claude.ai/claude-code-releases/<version>/manifest.json`
   (`platforms.linux-x64.checksum`) when upgrading.
-- `nix build .#macro-box-incus` before importing; `nix build .#macro-box-docker`
+- `$(nix build --no-link --print-out-paths .#macro-box-docker) | docker load`
   and the Docker smoke test above.
+- `files/test-docker-agent-inbox.sh <agent image> <person image>` (its
+  header has the commands; needs Docker and skopeo) runs both locally built
+  Docker images as DockerFleet does against `files/test-fake-macro.py` on
+  each container's loopback: the agent's macrod stages the `ApplyAgent`
+  environment, it is installed as `agent.env` and `macro-agent` starts; the
+  person's macrod refuses it. Images load under a throwaway tag, never
+  `:latest`.
+
+- `nix/macro-box/kernel/update.sh` regenerates the Firecracker kernel config
+  after a change to the fragment, the pinned Firecracker revision or nixpkgs'
+  6.18 kernel; it fails when a fragment line does not survive
+  `olddefconfig` (an unmet dependency). A module the guest needs must go in
+  the fragment: the kernel loads none.
 
 ## Gotchas
 
@@ -322,7 +807,7 @@ The control plane, per computer:
   `mode`, or they are symlinks into the store.
 - DockerFleet enforces recorded vCPU and memory limits through cgroups without
   CPU pinning; dev-only Docker guests still see host totals in `/proc` and
-  `nproc`. Do not add lxcfs; Incus VMs see their real CPU and memory limits.
+  `nproc`. Do not add lxcfs.
 - No managed `managed-mcp.json`: it takes exclusive control of MCP servers and
   would block the Macro servers macrod forwards; chrome-devtools is
   registered in user scope instead.

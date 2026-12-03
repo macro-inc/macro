@@ -1,7 +1,6 @@
 /** Short labels keyed to heading IDs, or step text when the ID is generated. */
 export const pageOutlineLabels: Record<string, string> = {
   'email-accounts-title': 'Unified Inbox',
-  'email-providers-title': 'Google and Outlook',
   'auto-tags-title': 'Email tags',
   'email-routines-title': 'Email routines',
   'email-sharing-title': 'Collaboration',
@@ -106,7 +105,6 @@ export const pageOutlineLabels: Record<string, string> = {
   'managing-your-subscription': 'Subscriptions',
   'run-a-cursor-agent': 'Cursor agents',
   'see-macros-sessions-in-cursor': 'Macro sessions',
-  'on-the-macro-desktop-app': 'Desktop app',
   'create-an-agent-that-uses-your-runtime': 'Runtime agents',
   'keep-your-runtime-connected': 'Runtime connection',
   'keep-the-context-and-permissions': 'Context & permissions',

@@ -5,6 +5,7 @@ import type { Favorite } from '@service-storage/generated/schemas/favorite';
 import { type Accessor, createContext, useContext } from 'solid-js';
 import type { DriveListState } from '../primitives/drive-list';
 import type { createDriveState } from '../primitives/drive-state';
+import type { DriveShareProvenanceSource } from '../queries/drive-share-provenance';
 import type { DriveListSource, DriveSidebarSource } from './drive-source';
 
 export type DriveHostActions = {
@@ -16,6 +17,8 @@ export type DriveHostActions = {
     location?: SearchLocation,
     newSplit?: boolean
   ) => void;
+  /** Opens a sidebar shortcut at My Files, naming no location. */
+  openShortcut: (entity: EntityData, event: MouseEvent) => void;
   openFavorite: (favorite: Favorite, name: string, event: MouseEvent) => void;
   openCreated: OpenCreatedItem;
   openFolderInNewSplit: (folder: ProjectEntity) => void;
@@ -33,9 +36,13 @@ export type DriveContext = {
   source: DriveListSource;
   list: DriveListState;
   sidebar: DriveSidebarSource;
+  /** How Shared with me rows reached the viewer; absent outside the app. */
+  shareProvenance?: DriveShareProvenanceSource;
   actions: DriveHostActions;
   /** The Block tutorials Drive's sidebar offers: Docs, plus rolled-out Blocks listed in Drive. */
   tutorials: Accessor<readonly TutorialId[]>;
+  /** Whether the redesigned Drive workspace flag is enabled. */
+  redesignEnabled?: Accessor<boolean>;
 };
 
 const Context = createContext<DriveContext>();

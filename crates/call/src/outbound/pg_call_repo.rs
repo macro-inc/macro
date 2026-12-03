@@ -7,6 +7,7 @@ mod lifecycle;
 mod meetings;
 mod preparations;
 mod property_clauses;
+mod recording;
 mod team_share;
 
 #[cfg(test)]
@@ -35,9 +36,9 @@ use crate::domain::meetings::{
 use crate::domain::models::{
     ActiveCallSummary, AddParticipantError, ArchivedCall, Call, CallError, CallParticipant,
     CallPeople, CallRecord, CallRecordGuest, CallRecordPage, CallRecordParticipant,
-    CallRecordPreview, CallRecordPreviewData, CallRecordTranscriptSegment, CustomSpeakerAssignment,
-    DeletedCallRecordStorageKeys, EditCallRecordRepoArgs, EnrichedCallTranscript,
-    TranscriptSegmentRequest, WithCallId,
+    CallRecordPreview, CallRecordPreviewData, CallRecordTranscriptSegment, CallRecordingSettings,
+    CustomSpeakerAssignment, DeletedCallRecordStorageKeys, EditCallRecordRepoArgs,
+    EnrichedCallTranscript, TranscriptSegmentRequest, WithCallId,
 };
 use crate::domain::ports::CallRepository;
 
@@ -415,9 +416,29 @@ impl CallRepository for PgCallRepo {
         &self,
         meeting_id: &Uuid,
         candidate_call_id: &Uuid,
+        recording: CallRecordingSettings,
     ) -> Result<(Call, bool), CallError> {
-        self.allocate_meeting_call(meeting_id, candidate_call_id)
+        self.allocate_meeting_call(meeting_id, candidate_call_id, recording)
             .await
+    }
+    async fn get_recording_settings(
+        &self,
+        user_id: &str,
+    ) -> Result<CallRecordingSettings, Self::Err> {
+        self.read_recording_settings(user_id).await
+    }
+    async fn set_recording_settings(
+        &self,
+        user_id: &str,
+        settings: CallRecordingSettings,
+    ) -> Result<(), Self::Err> {
+        self.write_recording_settings(user_id, settings).await
+    }
+    async fn get_call_recording(
+        &self,
+        call_id: &Uuid,
+    ) -> Result<Option<CallRecordingSettings>, Self::Err> {
+        self.read_call_recording(call_id).await
     }
     async fn add_guest(
         &self,
@@ -444,6 +465,7 @@ impl CallRepository for PgCallRepo {
         room_name: &str,
         created_by: MacroUserIdStr<'_>,
         channel_thread: bool,
+        recording: CallRecordingSettings,
     ) -> Result<Option<Call>, CallError> {
         let mut tx = self.pool.begin().await?;
 
@@ -507,10 +529,11 @@ impl CallRepository for PgCallRepo {
         // team and public channels start shared.
         let row = sqlx::query!(
             r#"
-            INSERT INTO calls (id, channel_id, room_name, created_by, share_permission_id, share_with_team)
+            INSERT INTO calls (id, channel_id, room_name, created_by, share_permission_id, share_with_team, recording_enabled, require_consent)
             VALUES (
                 $1, $2, $3, $4, $5,
-                (SELECT c.channel_type NOT IN ('direct_message', 'private') FROM comms_channels c WHERE c.id = $2)
+                (SELECT c.channel_type NOT IN ('direct_message', 'private') FROM comms_channels c WHERE c.id = $2),
+                $6, $7
             )
             ON CONFLICT (channel_id) DO NOTHING
             RETURNING id, channel_id, room_name, created_by, created_at, egress_id
@@ -520,6 +543,8 @@ impl CallRepository for PgCallRepo {
             room_name,
             created_by.as_ref(),
             share_permission_id,
+            recording.recording_enabled,
+            recording.require_consent,
         )
         .fetch_optional(tx.as_mut())
         .await?;
@@ -1371,7 +1396,7 @@ impl CallRepository for PgCallRepo {
         // Try active `calls` first.
         if let Some(active) = sqlx::query!(
             r#"
-            SELECT c.id, c.channel_id, c.room_name, c.created_by, c.created_at, c.egress_id, c.recording_key, c.preview_url, c.recording_started_at,
+            SELECT c.id, c.channel_id, c.room_name, c.created_by, c.created_at, c.egress_id, c.recording_key, c.preview_url, c.recording_started_at, c.recording_enabled,
                    (SELECT title FROM call_meetings WHERE id = c.meeting_id) AS custom_name,
                    c.share_with_team,
                    ce.discussion,
@@ -1473,6 +1498,7 @@ impl CallRepository for PgCallRepo {
                 channel_name: None,
                 custom_name: active.custom_name,
                 summary: None,
+                recording_enabled: active.recording_enabled,
                 // Live calls report the pending toggle; canonical state is
                 // written when the call is archived.
                 share_with_team: active.share_with_team,
@@ -1490,7 +1516,7 @@ impl CallRepository for PgCallRepo {
         // Fall back to archived `call_records`.
         let Some(archived) = sqlx::query!(
             r#"
-            SELECT cr.id, cr.channel_id, cr.room_name, cr.created_by, cr.started_at, cr.ended_at, cr.duration_ms, cr.egress_id, cr.recording_key, cr.preview_url, cr.recording_started_at, cr.custom_name, cr.summary,
+            SELECT cr.id, cr.channel_id, cr.room_name, cr.created_by, cr.started_at, cr.ended_at, cr.duration_ms, cr.egress_id, cr.recording_key, cr.preview_url, cr.recording_started_at, cr.recording_enabled, cr.custom_name, cr.summary,
                    ce.discussion,
                    sp.team_share_access_level AS "team_share_access_level?: AccessLevel"
             FROM call_records cr
@@ -1596,6 +1622,7 @@ impl CallRepository for PgCallRepo {
             channel_name: None,
             custom_name: archived.custom_name,
             summary: archived.summary,
+            recording_enabled: archived.recording_enabled,
             share_with_team: archived.team_share_access_level.is_some(),
             team_share_access_level: archived.team_share_access_level,
             is_active: false,

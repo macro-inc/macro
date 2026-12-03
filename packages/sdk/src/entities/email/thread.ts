@@ -1,6 +1,7 @@
 import type {
   ApiContactInfo,
   ApiDraftContactInfo,
+  ApiThreadPreviewCursorInner,
   CalendarInvitation,
   GetThreadResponses,
   MailboxOperation,
@@ -237,6 +238,23 @@ export class EmailThread extends PropertiedEntity<ThreadDetail> {
     return new EmailThread(client, id);
   }
 
+  /**
+   * A handle seeded from an inbox preview with the thread columns it carries.
+   * Its subject is the latest message's and its times are inbox sort times,
+   * so `subject()` and the timestamps still read the thread.
+   */
+  static fromPreview(
+    client: MacroClient,
+    preview: ApiThreadPreviewCursorInner,
+  ): EmailThread {
+    return new EmailThread(client, preview.id).withListed({
+      is_read: preview.isRead,
+      inbox_visible: preview.inboxVisible,
+      link_id: preview.linkId,
+      provider_id: preview.providerId,
+    });
+  }
+
   /** When the thread was created. */
   readonly createdAt = this.field('created_at');
 
@@ -303,7 +321,8 @@ export class EmailThread extends PropertiedEntity<ThreadDetail> {
   }
 
   /**
-   * The messages in this thread, pre-seeded from the list endpoint.
+   * The thread's messages, newest first. Returns the newest 5 unless `limit`
+   * (at most 100) says otherwise.
    *
    * @readonly
    */
@@ -504,7 +523,7 @@ export class EmailThread extends PropertiedEntity<ThreadDetail> {
     );
   }
 
-  /** Search email threads by subject and content, most relevant first, auto-paginated. */
+  /** Search email threads by subject and content, most relevant first, auto-paginated; `maxItems` caps the total. */
   static search = entitySearch({
     filters: { email_filters: {} },
     type: 'email',

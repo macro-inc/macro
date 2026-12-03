@@ -105,3 +105,44 @@ pub(super) fn add_field(
         },
     })
 }
+
+/// The column `field` is when a pipeline is made with it, in the same
+/// transaction (an imported pipeline). Only single-value fields: a cell
+/// holding several values is set through [`add_field`] afterwards.
+pub(super) fn provisioned_field(
+    field: &NewField,
+) -> Result<databases::domain::provisioning::ProvisionedColumn, WorkflowError> {
+    if !field.options.is_empty() && !field.kind.takes_options() {
+        return Err(WorkflowError::Invalid(format!(
+            "\"{}\" is not a select field, so it takes no options.",
+            field.name
+        )));
+    }
+    let kind = databases::domain::catalog::PropertyType::from_column_kind(field.kind.column_kind());
+    if kind.is_multi_select || kind.relation {
+        return Err(WorkflowError::Invalid(format!(
+            "\"{}\" holds several values; a pipeline is made with single-value fields only.",
+            field.name
+        )));
+    }
+    Ok(databases::domain::provisioning::ProvisionedColumn {
+        id: databases::domain::models::ColumnId::new(),
+        name: field.name.trim().to_owned(),
+        data_type: kind.data_type,
+        entity_type: kind.specific_entity_type,
+        options: field
+            .options
+            .iter()
+            .map(|label| {
+                (
+                    macro_uuid::generate_uuid_v7(),
+                    models_properties::service::property_option::PropertyOptionValue::String(
+                        label.trim().to_owned(),
+                    ),
+                )
+            })
+            .collect(),
+        nullable: true,
+        protections: vec![],
+    })
+}

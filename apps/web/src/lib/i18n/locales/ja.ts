@@ -103,7 +103,6 @@ export default {
     close: '閉じる',
     delete: '削除',
     rename: '名前を変更',
-    more: 'その他',
     search: '検索',
     settings: '設定',
   },
@@ -509,6 +508,9 @@ export default {
       other: '{{count}}件の項目を削除しました',
     },
     toastDeleteFailed: '削除できませんでした',
+    toastPropertySet: {
+      other: '{{count}}件の項目に{{property}}を設定しました',
+    },
     toastAddedToFavorites: 'お気に入りに追加しました',
     toastAddedCountToFavorites: {
       other: '{{count}}件の項目をお気に入りに追加しました',
@@ -567,10 +569,6 @@ export default {
       other: '{{count}}件中{{accepted}}件を未完了にしました',
     },
     toastMarkNotDoneFailed: '未完了にできませんでした',
-    toastThreadStaysDone:
-      'このスレッドには受信したメッセージがないため、完了のままになります',
-    toastThreadsStayDone:
-      'これらのスレッドには受信したメッセージがないため、完了のままになります',
     toastCountNotRestored: {
       other: '{{count}}件を復元できませんでした。',
     },
@@ -662,10 +660,8 @@ export default {
     more: 'その他',
     moreOptions: 'その他のオプション',
     create: '作成',
-    getMobileApp: 'モバイルアプリを入手',
+    downloads: 'ダウンロード',
     signedInAs: '{{name}}としてログイン中',
-    commandMenu: 'コマンドメニュー',
-    searchEverything: 'すべてを検索',
     customizeSidebar: 'サイドバーをカスタマイズ',
     customizeSidebarDescription:
       'サイドバーに表示するアプリを選択し、ドラッグして並べ替えます。ホームは常に先頭に表示されます。',
@@ -680,10 +676,6 @@ export default {
     updateWebFailedLoadDescription:
       '新しいバージョンが公開されたため、Macroの一部を読み込めませんでした。ページを再読み込みすると利用できます。',
     updateReload: '再読み込み',
-    updateReadyTitle: 'アップデートの準備完了',
-    updateBundleDescription:
-      'Macroデスクトップアプリの新しいバージョンをダウンロードしました。アップデートすると利用できます。',
-    updateAction: 'アップデート',
     updateDesktopReadyTitle: 'デスクトップアプリのアップデートの準備完了',
     updateNativeDescription:
       'Macroを再起動してインストールするか、このまま作業を続けて終了時にインストールします。',
@@ -729,8 +721,10 @@ export default {
     tabShortcuts: 'キーボードショートカット',
     tabUsage: '使用状況',
     tabBilling: '請求',
+    tabDownloads: 'ダウンロード',
+    tabIosApp: 'iOSアプリ',
+    tabAndroidApp: 'Androidアプリ',
     tabDesktopApp: 'デスクトップアプリ',
-    tabMobileApp: 'モバイルアプリ',
     tabTags: 'タグ',
     tabIntegrations: '連携',
     tabRuntimes: 'マシン',
@@ -750,7 +744,6 @@ export default {
       '設定が見つかりません。「署名」「テーマ」「カレンダー」などで検索してください。',
     backToSettings: '設定に戻る',
     closeSettings: '設定を閉じる',
-    goToTab: '設定タブ{{number}}に移動',
     editProfile: 'プロフィールを編集',
     logOut: 'ログアウト',
     yourAccount: 'アカウント',

@@ -10,7 +10,21 @@ use serde::{Deserialize, Serialize};
 use std::fmt;
 use std::str::FromStr;
 use std::sync::Arc;
+use std::time::Duration;
 use uuid::Uuid;
+
+/// How often a live event stream sends a heartbeat while the public event
+/// log is being written and read.
+pub const STREAM_HEARTBEAT_INTERVAL: Duration = Duration::from_secs(20);
+
+/// Response header every live event stream sets: the heartbeat interval in
+/// whole seconds. A client may treat several missed intervals as a dead
+/// stream only when this is present; older servers send none.
+pub const STREAM_HEARTBEAT_HEADER: &str = "x-macro-stream-heartbeat";
+
+/// SSE `event` name of a heartbeat. Its data is `{}` and it has no `id`, so it
+/// never moves a client's resume cursor.
+pub const STREAM_HEARTBEAT_EVENT: &str = "heartbeat";
 
 /// A public event normalized for filter matching and delivery.
 ///
@@ -91,6 +105,22 @@ pub struct LogRecord {
     /// Access facts to evict before delivering `event`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub invalidations: Vec<Invalidation>,
+    /// A writer's sign of life, appended every [`STREAM_HEARTBEAT_INTERVAL`]
+    /// while its broker consumer is making progress: readers pass it on to
+    /// their streams as a heartbeat, after every entry before it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub heartbeat: bool,
+}
+
+impl LogRecord {
+    /// A writer heartbeat: no event, no invalidation.
+    pub fn heartbeat() -> Self {
+        Self {
+            event: None,
+            invalidations: Vec::new(),
+            heartbeat: true,
+        }
+    }
 }
 
 /// Position in the public event log: the Redis stream entry id
@@ -337,7 +367,14 @@ pub enum StreamItem {
         id: String,
         /// The event.
         event: Arc<NormalizedEvent>,
+        /// The W3C `traceparent` of this delivery's `webhook.stream.deliver`
+        /// span, only for a stream held by an agent teammate, so the agent's
+        /// answer joins the publisher's trace. Nobody else gets one.
+        traceparent: Option<String>,
     },
+    /// The log is being written and read: every event appended before it was
+    /// already considered for this stream.
+    Heartbeat,
     /// The last item before the server closes the stream.
     Control(ControlEvent),
 }

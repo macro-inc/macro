@@ -10,7 +10,7 @@ use std::time::Duration;
 use axum::extract::{Path, Query, State as AxumState};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use axum::routing::{delete, get, post};
+use axum::routing::{delete, get, post, put};
 use axum::{Json, Router};
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
@@ -113,6 +113,7 @@ pub(crate) fn router() -> Router<GmailEmulator> {
         .route("/mailboxes/{email}/access-tokens", post(access_token))
         .route("/mailboxes/{email}/revoke", post(revoke_grant))
         .route("/mailboxes/{email}/history/expire", post(expire_history))
+        .route("/mailboxes/{email}/signature", put(set_signature))
         .route("/mailboxes/{email}/push", post(push_now))
         .route("/mailboxes/{email}/contacts", post(upsert_contact))
         .route(
@@ -127,6 +128,7 @@ pub(crate) fn router() -> Router<GmailEmulator> {
             "/faults",
             get(faults).post(inject_fault).delete(clear_faults),
         )
+        .route("/faults/release", post(release_held_answers))
         .route("/faults/{id}", delete(remove_fault))
         .route("/clock", get(clock))
         .route("/clock/advance", post(advance_clock))
@@ -243,6 +245,19 @@ async fn expire_history(AxumState(emulator): Emulator, Path(email): Path<String>
     done(emulator.expire_history(&email))
 }
 
+#[derive(Deserialize)]
+struct Signature {
+    signature: String,
+}
+
+async fn set_signature(
+    AxumState(emulator): Emulator,
+    Path(email): Path<String>,
+    Json(body): Json<Signature>,
+) -> Response {
+    done(emulator.set_signature(&email, &body.signature))
+}
+
 async fn push_now(AxumState(emulator): Emulator, Path(email): Path<String>) -> Response {
     done(emulator.push_now(&email))
 }
@@ -299,6 +314,11 @@ async fn inject_fault(AxumState(emulator): Emulator, Json(fault): Json<Fault>) -
 
 async fn clear_faults(AxumState(emulator): Emulator) -> StatusCode {
     emulator.clear_faults();
+    StatusCode::NO_CONTENT
+}
+
+async fn release_held_answers(AxumState(emulator): Emulator) -> StatusCode {
+    emulator.release_held_answers();
     StatusCode::NO_CONTENT
 }
 

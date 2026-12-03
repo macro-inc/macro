@@ -158,13 +158,38 @@ async fn save_record(
     let metadata = serde_json::to_value(&record.metadata).map_err(|_| Error::Invalid)?;
     let grants = serde_json::to_value(&record.grants).map_err(|_| Error::Invalid)?;
     let totp_key_id = record.totp_key_id.map(|key| key.0);
+    let credential_use = record
+        .credential_use
+        .as_ref()
+        .map(serde_json::to_value)
+        .transpose()
+        .map_err(|_| Error::Invalid)?;
     let changed=if let Some(expected_version)=expected_version {
-        sqlx::query!("UPDATE password_item_entities SET metadata=$3,version=$4,grants=$5,deleting=$7,revision=revision+1,totp_key_id=$8,cleanup_due_at=CASE WHEN $7 THEN COALESCE(cleanup_due_at,now()+interval '180 seconds') ELSE cleanup_due_at END WHERE team_id=$1 AND id=$2 AND version=$6 AND revision=$9 AND deleted_at IS NULL",record.metadata.team_id.0,record.metadata.id.0,metadata,record.metadata.version,grants,expected_version,record.deleting,totp_key_id,record.revision).execute(&mut **transaction).await
+        sqlx::query_file!("src/outbound/postgres/update_record.sql",record.metadata.team_id.0,record.metadata.id.0,metadata,record.metadata.version,grants,expected_version,record.deleting,totp_key_id,record.revision,credential_use).execute(&mut **transaction).await
     }else{
-        sqlx::query!("INSERT INTO password_item_entities(team_id,id,user_id,metadata,version,grants,deleting,totp_key_id,cleanup_due_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,CASE WHEN $7 THEN now()+interval '180 seconds' ELSE NULL END) ON CONFLICT(team_id,id) DO NOTHING",record.metadata.team_id.0,record.metadata.id.0,record.user_id.as_ref(),metadata,record.metadata.version,grants,record.deleting,totp_key_id).execute(&mut **transaction).await
+        sqlx::query!("INSERT INTO password_item_entities(team_id,id,user_id,metadata,version,grants,deleting,totp_key_id,cleanup_due_at,credential_use) VALUES($1,$2,$3,$4,$5,$6,$7,$8,CASE WHEN $7 THEN now()+interval '180 seconds' ELSE NULL END,$9) ON CONFLICT(team_id,id) DO NOTHING",record.metadata.team_id.0,record.metadata.id.0,record.user_id.as_ref(),metadata,record.metadata.version,grants,record.deleting,totp_key_id,credential_use).execute(&mut **transaction).await
     }.map_err(|_|Error::Unavailable)?;
     if changed.rows_affected() != 1 {
         return Err(Error::Conflict);
+    }
+    // Any change to an existing item, its deletion fence included, tells each
+    // agent holding a grant on it to drop a value its runtime may have cached.
+    let agents: Vec<&str> = record
+        .grants
+        .iter()
+        .filter(|grant| matches!(grant.kind, GranteeKind::Agent))
+        .map(|grant| grant.id.as_str())
+        .collect();
+    if expected_version.is_some() && !agents.is_empty() {
+        sqlx::query!(
+            "INSERT INTO password_agent_credential_events(id,team_id,item_id,agent_user_id) SELECT gen_random_uuid(),$1,$2,agent FROM UNNEST($3::text[]) agent",
+            record.metadata.team_id.0,
+            record.metadata.id.0,
+            &agents as &[&str]
+        )
+        .execute(&mut **transaction)
+        .await
+        .map_err(database_error)?;
     }
     Ok(())
 }
@@ -197,6 +222,7 @@ fn decode(
     deleting: bool,
     revision: i64,
     totp_key_id: Option<Uuid>,
+    credential_use: Option<serde_json::Value>,
 ) -> Result<Record, Error> {
     Ok(Record {
         metadata: serde_json::from_value(metadata).map_err(|_| Error::Unavailable)?,
@@ -207,6 +233,10 @@ fn decode(
         deleting,
         revision,
         totp_key_id: totp_key_id.map(TotpKeyId),
+        credential_use: credential_use
+            .map(serde_json::from_value)
+            .transpose()
+            .map_err(|_| Error::Unavailable)?,
     })
 }
 // `list` and `matching` spell their row cap (500) as a literal, which sqlx
@@ -549,7 +579,7 @@ impl Repository for PgRepository {
                 .replace('%', "\\%")
                 .replace('_', "\\_")
         );
-        let rows=sqlx::query!(r#"SELECT metadata,user_id,grants,deleting,revision,totp_key_id FROM password_item_entities WHERE team_id=$1 AND deleted_at IS NULL AND NOT deleting AND EXISTS(SELECT 1 FROM team_user membership JOIN "User" profile ON profile.id=membership.user_id WHERE membership.team_id=$1 AND membership.user_id=$3 AND NOT profile."isAgent") AND (user_id=$3 OR grants @> $4 OR grants @> $5 OR EXISTS(SELECT 1 FROM team_user WHERE team_id=$1 AND user_id=$3 AND team_role IN ('owner','admin'))) AND (lower(metadata->>'name') || ' ' || lower(COALESCE(metadata->>'url',''))) LIKE lower($2) ESCAPE '\' ORDER BY id DESC LIMIT 500"#,team.0,pattern,actor.user_id.as_ref(),user_grant,team_grant).fetch_all(&mut *transaction).await.map_err(database_error)?;
+        let rows=sqlx::query!(r#"SELECT metadata,user_id,grants,deleting,revision,totp_key_id,credential_use FROM password_item_entities WHERE team_id=$1 AND deleted_at IS NULL AND NOT deleting AND EXISTS(SELECT 1 FROM team_user membership JOIN "User" profile ON profile.id=membership.user_id WHERE membership.team_id=$1 AND membership.user_id=$3 AND NOT profile."isAgent") AND (user_id=$3 OR grants @> $4 OR grants @> $5 OR EXISTS(SELECT 1 FROM team_user WHERE team_id=$1 AND user_id=$3 AND team_role IN ('owner','admin'))) AND (lower(metadata->>'name') || ' ' || lower(COALESCE(metadata->>'url',''))) LIKE lower($2) ESCAPE '\' ORDER BY id DESC LIMIT 500"#,team.0,pattern,actor.user_id.as_ref(),user_grant,team_grant).fetch_all(&mut *transaction).await.map_err(database_error)?;
         transaction.commit().await.map_err(database_error)?;
         rows.into_iter()
             .map(|row| {
@@ -560,6 +590,7 @@ impl Repository for PgRepository {
                     row.deleting,
                     row.revision,
                     row.totp_key_id,
+                    row.credential_use,
                 )
             })
             .collect()
@@ -573,7 +604,7 @@ impl Repository for PgRepository {
         let mut transaction = self.bounded_transaction().await?;
         let user_grant = serde_json::json!([{"kind":"user","id":actor.user_id.as_ref()}]);
         let team_grant = serde_json::json!([{"kind":"team","id":team.0.to_string()}]);
-        let rows=sqlx::query!(r#"SELECT metadata,user_id,grants,deleting,revision,totp_key_id FROM password_item_entities WHERE team_id=$1 AND deleted_at IS NULL AND NOT deleting AND EXISTS(SELECT 1 FROM team_user membership JOIN "User" profile ON profile.id=membership.user_id WHERE membership.team_id=$1 AND membership.user_id=$3 AND NOT profile."isAgent") AND (user_id=$3 OR grants @> $4 OR grants @> $5 OR EXISTS(SELECT 1 FROM team_user WHERE team_id=$1 AND user_id=$3 AND team_role IN ('owner','admin'))) AND lower(metadata->>'name') = ANY($2::text[]) ORDER BY id DESC LIMIT 500"#,team.0,names,actor.user_id.as_ref(),user_grant,team_grant).fetch_all(&mut *transaction).await.map_err(database_error)?;
+        let rows=sqlx::query!(r#"SELECT metadata,user_id,grants,deleting,revision,totp_key_id,credential_use FROM password_item_entities WHERE team_id=$1 AND deleted_at IS NULL AND NOT deleting AND EXISTS(SELECT 1 FROM team_user membership JOIN "User" profile ON profile.id=membership.user_id WHERE membership.team_id=$1 AND membership.user_id=$3 AND NOT profile."isAgent") AND (user_id=$3 OR grants @> $4 OR grants @> $5 OR EXISTS(SELECT 1 FROM team_user WHERE team_id=$1 AND user_id=$3 AND team_role IN ('owner','admin'))) AND lower(metadata->>'name') = ANY($2::text[]) ORDER BY id DESC LIMIT 500"#,team.0,names,actor.user_id.as_ref(),user_grant,team_grant).fetch_all(&mut *transaction).await.map_err(database_error)?;
         transaction.commit().await.map_err(database_error)?;
         rows.into_iter()
             .map(|row| {
@@ -584,12 +615,30 @@ impl Repository for PgRepository {
                     row.deleting,
                     row.revision,
                     row.totp_key_id,
+                    row.credential_use,
                 )
             })
             .collect()
     }
+    async fn favorites(
+        &self,
+        actor: &Actor,
+        team: TeamId,
+        items: &[ItemId],
+    ) -> Result<Vec<ItemId>, Error> {
+        self.list_favorites(actor, team, items).await
+    }
+    async fn set_favorite(
+        &self,
+        actor: &Actor,
+        team: TeamId,
+        item: ItemId,
+        favorite: bool,
+    ) -> Result<(), Error> {
+        self.store_favorite(actor, team, item, favorite).await
+    }
     async fn get(&self, team: TeamId, item: ItemId) -> Result<Record, Error> {
-        let row=sqlx::query!(r#"SELECT metadata,user_id,grants,(deleting OR deleted_at IS NOT NULL) AS "deleting!",revision,totp_key_id FROM password_item_entities WHERE team_id=$1 AND id=$2"#,team.0,item.0).fetch_optional(&self.pool).await.map_err(|_|Error::Unavailable)?.ok_or(Error::NotFound)?;
+        let row=sqlx::query!(r#"SELECT metadata,user_id,grants,(deleting OR deleted_at IS NOT NULL) AS "deleting!",revision,totp_key_id,credential_use FROM password_item_entities WHERE team_id=$1 AND id=$2"#,team.0,item.0).fetch_optional(&self.pool).await.map_err(|_|Error::Unavailable)?.ok_or(Error::NotFound)?;
         decode(
             row.metadata,
             row.user_id,
@@ -597,6 +646,7 @@ impl Repository for PgRepository {
             row.deleting,
             row.revision,
             row.totp_key_id,
+            row.credential_use,
         )
     }
     async fn save(&self, record: &Record, expected_version: Option<i32>) -> Result<(), Error> {
@@ -605,15 +655,16 @@ impl Repository for PgRepository {
         transaction.commit().await.map_err(database_error)
     }
     async fn delete(&self, team: TeamId, item: ItemId) -> Result<(), Error> {
+        let mut transaction = self.bounded_transaction().await?;
         sqlx::query!(
             "UPDATE password_item_entities SET deleted_at=COALESCE(deleted_at,now()),cleanup_due_at=now()+interval '1 hour' WHERE team_id=$1 AND id=$2",
             team.0,
             item.0
         )
-        .execute(&self.pool)
+        .execute(&mut *transaction)
         .await
         .map_err(|_| Error::Unavailable)?;
-        Ok(())
+        transaction.commit().await.map_err(database_error)
     }
     #[tracing::instrument(skip_all,err,name="passwords.audit",fields(team_id=%team.0,item_id=%item.0,event_id=%id))]
     async fn audit(
@@ -700,3 +751,5 @@ mod cleanup;
 mod folders;
 
 mod import;
+
+mod favorites;

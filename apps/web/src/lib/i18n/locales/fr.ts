@@ -104,7 +104,6 @@ export default {
     close: 'Fermer',
     delete: 'Supprimer',
     rename: 'Renommer',
-    more: 'Plus',
     search: 'Rechercher',
     settings: 'Paramètres',
   },
@@ -529,6 +528,11 @@ export default {
       other: '{{count}} éléments supprimés',
     },
     toastDeleteFailed: 'Impossible de supprimer',
+    toastPropertySet: {
+      one: '{{property}} : valeur définie',
+      many: '{{property}} : valeur définie pour {{count}} d’éléments',
+      other: '{{property}} : valeur définie pour {{count}} éléments',
+    },
     toastAddedToFavorites: 'Ajouté aux favoris',
     toastAddedCountToFavorites: {
       one: '{{count}} élément ajouté aux favoris',
@@ -613,10 +617,6 @@ export default {
       other: '{{accepted}} sur {{count}} éléments marqués comme non terminés',
     },
     toastMarkNotDoneFailed: 'Impossible de marquer comme non terminé',
-    toastThreadStaysDone:
-      'Ce fil ne contient aucun message reçu, il reste donc terminé',
-    toastThreadsStayDone:
-      'Ces fils ne contiennent aucun message reçu, ils restent donc terminés',
     toastCountNotRestored: {
       one: '{{count}} élément n’a pas pu être restauré.',
       many: '{{count}} d’éléments n’ont pas pu être restaurés.',
@@ -721,10 +721,8 @@ export default {
     more: 'Plus',
     moreOptions: 'Plus d’options',
     create: 'Créer',
-    getMobileApp: 'Obtenir l’app mobile',
+    downloads: 'Téléchargements',
     signedInAs: 'Connecté en tant que {{name}}',
-    commandMenu: 'Menu des commandes',
-    searchEverything: 'Tout rechercher',
     customizeSidebar: 'Personnaliser la barre latérale',
     customizeSidebarDescription:
       'Choisissez les apps affichées dans la barre latérale et faites-les glisser pour les réorganiser. Accueil reste toujours en premier.',
@@ -739,10 +737,6 @@ export default {
     updateWebFailedLoadDescription:
       'Une partie de Macro n’a pas pu se charger car une nouvelle version est disponible. Rechargez la page pour l’utiliser.',
     updateReload: 'Recharger',
-    updateReadyTitle: 'Mise à jour prête',
-    updateBundleDescription:
-      'Une nouvelle version de l’app de bureau Macro a été téléchargée. Mettez à jour pour l’utiliser.',
-    updateAction: 'Mettre à jour',
     updateDesktopReadyTitle: 'Mise à jour de l’app de bureau prête',
     updateNativeDescription:
       'Redémarrez Macro pour l’installer, ou continuez à travailler : elle s’installera à la fermeture.',
@@ -789,8 +783,10 @@ export default {
     tabShortcuts: 'Raccourcis clavier',
     tabUsage: 'Utilisation',
     tabBilling: 'Facturation',
+    tabDownloads: 'Téléchargements',
+    tabIosApp: 'App iOS',
+    tabAndroidApp: 'App Android',
     tabDesktopApp: 'App de bureau',
-    tabMobileApp: 'App mobile',
     tabTags: 'Tags',
     tabIntegrations: 'Intégrations',
     tabRuntimes: 'Machines',
@@ -812,7 +808,6 @@ export default {
       'Aucun paramètre trouvé. Essayez « signature », « thème » ou « agenda ».',
     backToSettings: 'Retour aux paramètres',
     closeSettings: 'Fermer les paramètres',
-    goToTab: 'Aller à l’onglet de paramètres {{number}}',
     editProfile: 'Modifier le profil',
     logOut: 'Se déconnecter',
     yourAccount: 'Votre compte',

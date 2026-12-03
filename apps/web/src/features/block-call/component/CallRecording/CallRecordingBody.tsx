@@ -370,6 +370,11 @@ export function CallRecordingBody(props: {
                                 transcriptPanel() ? undefined : scrollRef()
                               }
                               follow={transcriptFollow}
+                              emptyText={
+                                record().recordingEnabled
+                                  ? undefined
+                                  : t('calls.detailNotRecorded')
+                              }
                             >
                               <CallTranscript.ScrollArea>
                                 <Show when={transcriptPanel()}>

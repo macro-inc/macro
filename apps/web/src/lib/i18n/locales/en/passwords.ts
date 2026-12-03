@@ -40,6 +40,9 @@ export default {
   loading: 'Loading passwords…',
   failed: 'Could not complete this action. Please try again.',
   unreachable: "Can't reach Macro. Check your connection.",
+  serviceUnavailable:
+    'Passwords is temporarily unavailable. Try again in a minute.',
+  vaultNotProvisioned: "This team's vault isn't set up yet.",
   retry: 'Retry',
   name: 'Name',
   kind: 'Type',
@@ -208,6 +211,13 @@ export default {
   agentRevokeGrant: 'Remove access',
   agentStale: 'This request changed. Showing the latest.',
   agentActionFailed: 'That did not go through. Try again.',
+  credentialUse: 'Agent use',
+  credentialUseHosts: 'Agents may send this to: {{hosts}} ({{scheme}})',
+  credentialSchemeBearer: 'Bearer',
+  credentialUseClear: 'Clear',
+  credentialUseClearLabel: 'Clear agent hosts',
+  credentialUseClearHint:
+    'Stop agents sending this to these hosts. The next agent to use it pins new hosts.',
   import: 'Import…',
   importTitle: 'Import passwords',
   importIntro:
@@ -306,6 +316,7 @@ export default {
   importFailureBusy: 'The vault was busy ({{count}})',
   importFailureFolderMissing:
     'Their folder was deleted during the import ({{count}})',
+  importFailureNotProvisioned: "This team's vault isn't set up yet ({{count}})",
   importFailureInvalid: "The vault didn't accept them ({{count}})",
   importFailureRefused: 'Not allowed in this vault ({{count}})',
   importFailureNoAnswer: 'No answer from the server ({{count}})',

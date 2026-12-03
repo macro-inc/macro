@@ -8,6 +8,23 @@
 //! cursor (with the `public-event-stream` flag) or the broker event id.
 //! Control events (`lagged`, `revoked`, `reset`) precede a server close.
 //!
+//! A client that asks to `resume=true` with the standard SSE `Last-Event-ID`
+//! first receives the retained events after it (see `domain::stream`), on
+//! any stream; without `resume=true` a `Last-Event-ID` resumes only a
+//! flagged stream's cursor. For a stream held by an agent teammate, an
+//! event's `data` adds a top-level W3C `traceparent` so the agent's answer
+//! continues the publisher's trace.
+//!
+//! Every response carries `x-macro-stream-heartbeat` (the interval in
+//! seconds) and sends `event: heartbeat` (data `{}`, no id) while the public
+//! event log is written and read: a client that hears neither an event nor a
+//! heartbeat for several intervals can reconnect and resume. Every stream
+//! opens with an `: open` comment, written at once, because the gateway
+//! forwards the headers only with the first body bytes. The `: keep-alive`
+//! comments only keep idle proxies from closing the connection. Like
+//! `resume`, the header and the heartbeat event are left out of the OpenAPI
+//! spec.
+//!
 //! A bot listens as the user it acts for: a credential with no acting user
 //! is refused (401), as are internal credentials (403). A harness runtime
 //! streams as the user it acts for.
@@ -17,7 +34,10 @@ mod test;
 
 use crate::domain::catalog::{self, CatalogEntry};
 use crate::domain::filters::WebhookFilters;
-use crate::domain::models::{PrincipalKind, StreamItem, StreamPrincipal, WebhookScope};
+use crate::domain::models::{
+    PrincipalKind, STREAM_HEARTBEAT_EVENT, STREAM_HEARTBEAT_HEADER, STREAM_HEARTBEAT_INTERVAL,
+    StreamItem, StreamPrincipal, WebhookScope,
+};
 use crate::domain::ports::CredentialCheck;
 use crate::domain::stream::{EventStreamService, OpenStream, Resume, StreamError};
 use axum::extract::{FromRef, FromRequestParts, Query, State};
@@ -42,6 +62,12 @@ use uuid::Uuid;
 /// Interval between SSE comment keep-alives; well under every load
 /// balancer idle timeout on the path.
 const KEEP_ALIVE_INTERVAL: Duration = Duration::from_secs(20);
+
+/// The SSE comment every stream opens with, so its headers leave at once.
+const OPENING_COMMENT: &str = "open";
+
+/// The SSE header a reconnecting client names its last seen event with.
+const LAST_EVENT_ID_HEADER: &str = "last-event-id";
 
 /// Whether a bot's owner is a given user.
 pub trait BotOwners: Clone + Send + Sync + 'static {
@@ -119,6 +145,38 @@ pub struct StreamEventsQuery {
     /// are sent. Requires the `public-event-stream` feature; ignored without
     /// it.
     pub cursor: Option<String>,
+}
+
+/// Asks for the retained events after `Last-Event-ID` before live ones, on
+/// any stream.
+///
+/// Kept out of the documented parameters: its clients opt in on their own
+/// (macrod, and the SDK's `listen({ resume })`). Without it a stream without
+/// the flag is exactly what it was before resuming existed, so a browser
+/// `EventSource` reconnecting never replays.
+#[derive(Debug, serde::Deserialize)]
+pub struct ResumeQuery {
+    /// `true` replays the retained events after `Last-Event-ID` first. Kept
+    /// as text so any other value means no, rather than refusing the client.
+    #[serde(default)]
+    pub resume: Option<String>,
+}
+
+/// Where the request asks to resume.
+fn requested_resume(
+    headers: &HeaderMap,
+    resume: &ResumeQuery,
+    cursor: Option<String>,
+) -> Option<Resume> {
+    let last_event_id = headers
+        .get(LAST_EVENT_ID_HEADER)
+        .and_then(|value| value.to_str().ok())
+        .map(|value| value.trim().to_owned());
+    match last_event_id {
+        Some(id) if resume.resume.as_deref() == Some("true") => Some(Resume::Requested(id)),
+        Some(id) => Some(Resume::LastEventId(id)),
+        None => cursor.map(Resume::Cursor),
+    }
 }
 
 /// The stream principal for an authenticated caller.
@@ -229,10 +287,19 @@ fn parse_filters(filters: Option<String>) -> Result<WebhookFilters, StreamHandle
 
 fn sse_event(item: StreamItem) -> Option<Event> {
     let encoded = match &item {
-        StreamItem::Event { id, event } => Event::default()
+        StreamItem::Event {
+            id,
+            event,
+            traceparent,
+        } => Event::default()
             .id(id)
             .event(&event.event_name)
-            .json_data(&event.broker_envelope),
+            .json_data(StreamEventData {
+                envelope: &event.broker_envelope,
+                traceparent: traceparent.as_deref(),
+            }),
+        // `{}`, not empty: SDK listeners JSON-parse every data line.
+        StreamItem::Heartbeat => Ok(Event::default().event(STREAM_HEARTBEAT_EVENT).data("{}")),
         StreamItem::Control(control) => Event::default().event(control.name()).json_data(control),
     };
     match encoded {
@@ -243,6 +310,21 @@ fn sse_event(item: StreamItem) -> Option<Event> {
             None
         }
     }
+}
+
+/// One event's SSE `data`: the envelope persisted webhooks deliver, plus, on
+/// an agent teammate's stream only, the `traceparent` of its delivery span.
+///
+/// A top-level JSON field rather than an SSE field: SSE carries only `id`,
+/// `event`, `data` and `retry`, and clients that read the envelope ignore a
+/// key they don't know.
+#[derive(serde::Serialize)]
+struct StreamEventData<'a> {
+    // Always a JSON object, with no `traceparent` key of its own.
+    #[serde(flatten)]
+    envelope: &'a serde_json::Value,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    traceparent: Option<&'a str>,
 }
 
 /// Stream matching public events to the caller over Server-Sent Events.
@@ -267,7 +349,14 @@ pub async fn stream_events<St, B, Auth>(
     headers: HeaderMap,
     uri: Uri,
     Query(query): Query<StreamEventsQuery>,
-) -> Result<Sse<impl Stream<Item = Result<Event, Infallible>> + Send + 'static>, StreamHandlerError>
+    Query(resume): Query<ResumeQuery>,
+) -> Result<
+    (
+        [(&'static str, String); 1],
+        Sse<impl Stream<Item = Result<Event, Infallible>> + Send + 'static>,
+    ),
+    StreamHandlerError,
+>
 where
     St: EventStreamService,
     B: BotOwners,
@@ -282,11 +371,7 @@ where
         &state.bot_owners,
     )
     .await?;
-    let resume = headers
-        .get("last-event-id")
-        .and_then(|value| value.to_str().ok())
-        .map(|value| Resume::LastEventId(value.to_owned()))
-        .or(query.cursor.map(Resume::Cursor));
+    let resume = requested_resume(&headers, &resume, query.cursor);
     let credential = Arc::new(RequestCredential {
         headers,
         uri,
@@ -305,11 +390,24 @@ where
         })
         .await?;
     let events = items.filter_map(|item| async move { sse_event(item).map(Ok) });
+    // Written before any event: the gateway forwards a response's headers only
+    // with its first body bytes, and a quiet stream's are otherwise its first
+    // keep-alive, 20 s away, past older daemons' deadline for the headers. SSE
+    // clients ignore comments, so it moves no cursor and is no heartbeat.
+    let events = futures::stream::once(async { Ok(Event::default().comment(OPENING_COMMENT)) })
+        .chain(events);
 
-    Ok(Sse::new(events).keep_alive(
-        KeepAlive::new()
-            .interval(KEEP_ALIVE_INTERVAL)
-            .text("keep-alive"),
+    let heartbeat = [(
+        STREAM_HEARTBEAT_HEADER,
+        STREAM_HEARTBEAT_INTERVAL.as_secs().to_string(),
+    )];
+    Ok((
+        heartbeat,
+        Sse::new(events).keep_alive(
+            KeepAlive::new()
+                .interval(KEEP_ALIVE_INTERVAL)
+                .text("keep-alive"),
+        ),
     ))
 }
 

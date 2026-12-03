@@ -13,7 +13,6 @@ import {
   ListFilterDropdown,
   type ListFilterGroup,
 } from '@app/components/view-shell';
-import { combine, literal, NIL_UUID } from '@app/features/soup/filters/facets';
 import { UserIcon } from '@core/component/UserIcon';
 import {
   isTaskEntity,
@@ -28,7 +27,7 @@ import {
 import CalendarBlank from '@icon/system/regular/calendar-blank.svg';
 import Flag from '@icon/system/regular/flag.svg';
 import { PropertyValueIcon } from '@property/component/propertyValue/PropertyValueIcon';
-import { useSoupAstItemsQuery } from '@queries/soup/items';
+import { useSoupItemsQuery } from '@queries/soup/items';
 import { cn } from '@ui';
 import type { LexicalEditor, NodeKey } from 'lexical';
 import {
@@ -68,19 +67,7 @@ import {
   type TaskInfo,
 } from '../../plugins/checklist-controls/model';
 import { useTaskListAssigneeNames } from './task-list-assignee-names';
-
-/** Pin every non-document soup target so the query returns tasks only. */
-const NON_TASK_TARGETS = {
-  calf: literal('id', NIL_UUID),
-  callf: literal('CallId', NIL_UUID),
-  ccf: literal('id', NIL_UUID),
-  cf: literal('cid', NIL_UUID),
-  chanf: literal('ChannelId', NIL_UUID),
-  cthf: literal('ThreadId', NIL_UUID),
-  ef: literal('ThreadId', NIL_UUID),
-  fef: literal('id', NIL_UUID),
-  pf: literal('pid', NIL_UUID),
-};
+import { taskListSoupInput } from './task-list-input';
 
 export function TaskListControlsRenderer(props: {
   editor: LexicalEditor;
@@ -97,23 +84,8 @@ export function TaskListControlsRenderer(props: {
   });
 
   // One soup query covers every task the document mentions.
-  const tasksQuery = useSoupAstItemsQuery(
-    () => ({
-      params: {
-        expand: true,
-        limit: 200,
-        sort_method: 'updated_at',
-        sort_direction: 'desc',
-      },
-      body: {
-        ...NON_TASK_TARGETS,
-        df:
-          combine(
-            '|',
-            taskIds().map((id) => literal('id', id))
-          ) ?? literal('id', NIL_UUID),
-      },
-    }),
+  const tasksQuery = useSoupItemsQuery(
+    () => taskListSoupInput(taskIds()),
     () => ({ enabled: taskIds().length > 0 })
   );
 
@@ -365,7 +337,7 @@ export function TaskListBar(props: {
       <Show when={props.hasTasks()}>
         <div
           class={cn(
-            'relative shrink-0 transition-opacity duration-150',
+            'shrink-0 transition-opacity duration-150',
             filterVisible() ? 'opacity-100' : 'pointer-events-none opacity-0'
           )}
         >
@@ -387,16 +359,15 @@ export function TaskListBar(props: {
                 filters: { status: [], priority: [], assignees: [], due: [] },
               })
             }
+            size={activeFilterCount() > 0 ? 'xs' : undefined}
+            activeCount={activeFilterCount()}
             class={cn(
-              'size-6 shrink-0 p-1',
-              activeFilterCount() > 0 ? 'text-accent' : 'text-ink-extra-muted'
+              'shrink-0',
+              activeFilterCount() > 0
+                ? 'text-accent'
+                : 'size-6 p-1 text-ink-extra-muted'
             )}
           />
-          <Show when={activeFilterCount() > 0}>
-            <span class="pointer-events-none absolute -top-0.5 right-0 z-10 flex size-3.5 translate-x-1/2 items-center justify-center rounded-full bg-accent text-xxs font-medium leading-none text-surface">
-              {activeFilterCount()}
-            </span>
-          </Show>
         </div>
       </Show>
     </div>

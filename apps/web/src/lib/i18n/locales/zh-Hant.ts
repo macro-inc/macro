@@ -103,7 +103,6 @@ export default {
     close: '關閉',
     delete: '刪除',
     rename: '重新命名',
-    more: '更多',
     search: '搜尋',
     settings: '設定',
   },
@@ -499,6 +498,9 @@ export default {
       other: '已刪除 {{count}} 個項目',
     },
     toastDeleteFailed: '無法刪除',
+    toastPropertySet: {
+      other: '已為 {{count}} 個項目設定 {{property}}',
+    },
     toastAddedToFavorites: '已加入我的最愛',
     toastAddedCountToFavorites: {
       other: '已將 {{count}} 個項目加入我的最愛',
@@ -556,8 +558,6 @@ export default {
       other: '已將 {{count}} 個項目中的 {{accepted}} 個標示為未完成',
     },
     toastMarkNotDoneFailed: '無法標示為未完成',
-    toastThreadStaysDone: '這個郵件串沒有收到的郵件，因此會維持完成狀態',
-    toastThreadsStayDone: '這些郵件串沒有收到的郵件，因此會維持完成狀態',
     toastCountNotRestored: {
       other: '有 {{count}} 個項目無法還原。',
     },
@@ -649,10 +649,8 @@ export default {
     more: '更多',
     moreOptions: '更多選項',
     create: '建立',
-    getMobileApp: '取得行動應用程式',
+    downloads: '下載',
     signedInAs: '已登入為 {{name}}',
-    commandMenu: '指令選單',
-    searchEverything: '搜尋全部內容',
     customizeSidebar: '自訂側邊欄',
     customizeSidebarDescription:
       '選擇要顯示在側邊欄中的應用程式，並拖曳調整順序。首頁一律排在最前面。',
@@ -666,10 +664,6 @@ export default {
     updateWebFailedLoadDescription:
       '由於新版本已推出，Macro 的部分內容無法載入。重新載入頁面即可使用。',
     updateReload: '重新載入',
-    updateReadyTitle: '更新已就緒',
-    updateBundleDescription:
-      'Macro 桌面應用程式的新版本已下載完成。更新後即可開始使用。',
-    updateAction: '更新',
     updateDesktopReadyTitle: '桌面應用程式更新已就緒',
     updateNativeDescription:
       '重新啟動 Macro 以安裝更新，或繼續工作，結束時會自動安裝。',
@@ -714,8 +708,10 @@ export default {
     tabShortcuts: '鍵盤快速鍵',
     tabUsage: '用量',
     tabBilling: '帳單',
+    tabDownloads: '下載',
+    tabIosApp: 'iOS 應用程式',
+    tabAndroidApp: 'Android 應用程式',
     tabDesktopApp: '桌面應用程式',
-    tabMobileApp: '行動應用程式',
     tabTags: '標籤',
     tabIntegrations: '整合',
     tabRuntimes: '機器',
@@ -734,7 +730,6 @@ export default {
     searchNoResults: '找不到設定。試試「簽名」、「主題」或「行事曆」。',
     backToSettings: '返回設定',
     closeSettings: '關閉設定',
-    goToTab: '前往設定分頁 {{number}}',
     editProfile: '編輯個人資料',
     logOut: '登出',
     yourAccount: '我的帳號',

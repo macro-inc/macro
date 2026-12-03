@@ -1,30 +1,28 @@
-import {
-  enableGraphqlSoup,
-  isFeatureEnabled,
-} from '@core/constant/featureFlags';
+import { fireAndForget } from '@core/util/fireAndForget';
+import type { DatabaseEntity } from '@entity';
 import { useFavoritesData } from '@queries/favorites/favorites';
-import { useDatabasesQuery } from '@queries/storage/databases';
-import { useFormsQuery } from '@queries/storage/forms';
+import {
+  QUICK_ACCESS_FEED_OPTIONS,
+  useSoupItemsQuery,
+} from '@queries/soup/items';
 import { createGraphqlFoldersQuery } from '@queries/storage/graphql-folders';
-import { useProjectsQuery } from '@queries/storage/projects';
-import { type Accessor, createMemo } from 'solid-js';
+import { createEffect, createMemo } from 'solid-js';
 import type { DriveSidebarSource } from '../context/drive-source';
-import { selectSidebarDatabases } from './drive-databases';
-import { hiddenFormDatabases } from './drive-forms';
+import { buildDriveSidebarDatabasesInput } from './drive-query';
 
-type DriveSidebarOptions = {
-  databasesEnabled: Accessor<boolean>;
-  formsEnabled: Accessor<boolean>;
-};
+export function createDriveSidebarSource(): DriveSidebarSource {
+  const folders = createGraphqlFoldersQuery();
 
-export function createDriveSidebarSource(
-  options: DriveSidebarOptions
-): DriveSidebarSource {
-  if (isFeatureEnabled(enableGraphqlSoup)) {
-    return createGraphqlDriveSidebarSource(options);
-  }
-
-  return createRestDriveSidebarSource(options);
+  return {
+    folders: () => folders.data ?? [],
+    foldersLoading: () => folders.isPending && !folders.data,
+    foldersError: () => folders.isError && !folders.data,
+    retryFolders: async () => {
+      await folders.refetch({ requestPolicy: 'network-only' });
+    },
+    favorites: createSidebarFavorites(),
+    ...createSidebarDatabases(),
+  };
 }
 
 function createSidebarFavorites() {
@@ -43,60 +41,38 @@ function createSidebarFavorites() {
   );
 }
 
-function createSidebarDatabases(options: DriveSidebarOptions) {
-  const databases = useDatabasesQuery();
-  const forms = useFormsQuery();
-  return createMemo(() => {
-    if (!options.databasesEnabled() || databases.isPending) return [];
-    // The forms list names the databases made for polls; without it, show none.
-    const formsEnabled = options.formsEnabled();
-    if (formsEnabled && forms.isPending) return [];
-    const listedForms = formsEnabled ? forms.data : [];
-    if (!listedForms) return [];
-    return selectSidebarDatabases(
-      databases.data ?? [],
-      hiddenFormDatabases(listedForms)
-    );
+function createSidebarDatabases() {
+  const query = useSoupItemsQuery(buildDriveSidebarDatabasesInput, () => ({
+    ...QUICK_ACCESS_FEED_OPTIONS,
+    meta: { itemFilter: (entity) => entity.type === 'database' },
+  }));
+  // The sidebar lists every database, as its REST list did: read on past
+  // the first page until the last one.
+  createEffect(() => {
+    if (
+      query.hasNextPage &&
+      !query.isFetching &&
+      !query.isPlaceholderData &&
+      !query.error
+    )
+      fireAndForget(query.fetchNextPage(), 'drive-sidebar-databases');
   });
-}
-
-function createGraphqlDriveSidebarSource(
-  options: DriveSidebarOptions
-): DriveSidebarSource {
-  const folders = createGraphqlFoldersQuery();
-
+  const databases = createMemo(() =>
+    query.isPending || query.isPlaceholderData
+      ? []
+      : (query.data?.entities ?? []).filter(
+          (entity): entity is DatabaseEntity => entity.type === 'database'
+        )
+  );
   return {
-    folders: () => folders.data ?? [],
-    foldersLoading: () => folders.isPending && !folders.data,
-    foldersError: () => folders.isError && !folders.data,
-    retryFolders: async () => {
-      await folders.refetch({ requestPolicy: 'network-only' });
+    databases,
+    databasesError: () => Boolean(query.error),
+    // A failed later page is asked again; any other failure refreshes.
+    retryDatabases: async () => {
+      // One retry at a time: a second press would refresh every page.
+      if (query.isFetching) return;
+      if (query.isFetchNextPageError) await query.fetchNextPage();
+      else await query.refresh();
     },
-    favorites: createSidebarFavorites(),
-    databases: createSidebarDatabases(options),
-  };
-}
-
-function createRestDriveSidebarSource(
-  options: DriveSidebarOptions
-): DriveSidebarSource {
-  const projects = useProjectsQuery();
-
-  return {
-    folders: () =>
-      projects.isSuccess
-        ? projects.data.filter((folder) => !folder.deletedAt)
-        : [],
-
-    foldersLoading: () => projects.isPending,
-
-    foldersError: () => projects.isError,
-
-    retryFolders: async () => {
-      await projects.refetch();
-    },
-
-    favorites: createSidebarFavorites(),
-    databases: createSidebarDatabases(options),
   };
 }

@@ -114,4 +114,19 @@ impl<L: EventLog, S: WriterSwitches> LogWriter<L, S> {
 
         Ok(WriteOutcome::Appended(self.log.append(&record).await?))
     }
+
+    /// Append a heartbeat: the writer's broker consumer is making progress,
+    /// so events published now will reach the log. Nothing while the kill
+    /// switch is on: no event reaches a stream then either.
+    #[tracing::instrument(name = "events.log.heartbeat", skip_all, err)]
+    pub async fn heartbeat(&self) -> Result<WriteOutcome, Report> {
+        if !self.switches.writer_enabled().await {
+            return Ok(WriteOutcome::Skipped("killed"));
+        }
+        Ok(WriteOutcome::Appended(
+            self.log
+                .append(&crate::domain::models::LogRecord::heartbeat())
+                .await?,
+        ))
+    }
 }

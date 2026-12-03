@@ -1,9 +1,11 @@
 import { supportsEntityAppearance } from '@app/features/entity-appearance/core/appearance';
-import { useFeatureFlag } from '@app/lib/analytics/posthog';
+import { globalSplitManager } from '@app/signal/splitLayout';
+import { navigateToChannelMessage } from '@block-channel/utils/link';
 import { useSplitLayout } from '@components/app/split-layout/layout';
 import type { BlockAlias, BlockName } from '@core/block';
 import { fileTypeToBlockName } from '@core/constant/allBlocks';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
+import { fireAndForget } from '@core/util/fireAndForget';
 import { matches } from '@core/util/match';
 import { openInNewSplitForMention } from '@core/util/openInNewSplit';
 import { truncateString } from '@core/util/string';
@@ -14,10 +16,10 @@ import LoadingSpinner from '@icon/system/regular/spinner.svg';
 import TrashSimple from '@icon/system/regular/trash-simple.svg';
 import { SYSTEM_PROPERTY_IDS } from '@property/identifiers';
 import {
-  BULK_DOCUMENT_WAKEUP_FEATURE_FLAG,
   enqueuePreviewWakeup,
   type ItemEntity,
   isAccessiblePreviewItem,
+  type PreviewItem,
   useItemPreview,
 } from '@queries/preview';
 import type { ItemType } from '@service-storage/client';
@@ -41,13 +43,16 @@ import {
 import { HoverCard } from './HoverCard';
 import { TaskStatusIcon } from './TaskStatusIcon';
 
-export function useItemPreviewData(entity: Accessor<ItemEntity>) {
-  const [item, { documentProperties }] = useItemPreview(entity);
-  const bulkWakeupEnabled = useFeatureFlag(BULK_DOCUMENT_WAKEUP_FEATURE_FLAG);
+export function useItemPreviewData(
+  entity: Accessor<ItemEntity>,
+  suppliedPreview?: Accessor<PreviewItem>
+) {
+  // A host may already have authorized display data; do not fetch it again.
+  const [item, { documentProperties }] = suppliedPreview
+    ? ([suppliedPreview, { documentProperties: () => undefined }] as const)
+    : useItemPreview(entity);
 
   createEffect(() => {
-    if (!bulkWakeupEnabled().enabled) return;
-
     enqueuePreviewWakeup(item());
   });
 
@@ -314,6 +319,38 @@ function ItemPreviewInner(props: ItemPreviewProps) {
                 const navHandlers =
                   useSplitNavigationHandler<HTMLButtonElement>((e) => {
                     const item = accessibleItem();
+                    const orchestrator =
+                      globalSplitManager()?.getOrchestrator();
+                    // A channel message opens its channel at that message,
+                    // inside its thread when it is a reply.
+                    if (
+                      props.type === 'channel' &&
+                      props.messageId &&
+                      orchestrator
+                    ) {
+                      const threadId =
+                        item.type === 'channel'
+                          ? item.messageContext?.thread_id
+                          : undefined;
+                      fireAndForget(
+                        navigateToChannelMessage(
+                          orchestrator,
+                          props.id,
+                          props.messageId,
+                          threadId && threadId !== props.messageId
+                            ? threadId
+                            : undefined,
+                          {
+                            preferNewSplit: openInNewSplitForMention(
+                              e.shiftKey,
+                              true
+                            ),
+                          }
+                        ),
+                        'item-preview-channel-message'
+                      );
+                      return;
+                    }
                     onPreviewClick(
                       item.type,
                       item.id,
