@@ -969,6 +969,8 @@ async fn an_event_stream_answered_with_a_page_is_refused_as_not_offered() {
     for content_type in [
         Some("text/html; charset=utf-8"),
         Some("text/event-streaming"),
+        Some("text/event-stream-ish; charset=utf-8"),
+        Some("text/event-stream, text/html"),
         None,
     ] {
         let headers: Vec<(&str, &str)> = content_type
@@ -1014,6 +1016,7 @@ async fn a_real_event_stream_and_other_requests_pass_through() {
         (Method::GET, "text/event-stream"),
         (Method::GET, "text/event-stream; charset=utf-8"),
         (Method::GET, "Text/Event-Stream; charset=utf-8"),
+        (Method::GET, " text/event-stream ;charset=utf-8"),
         (Method::POST, "text/html; charset=utf-8"),
         (Method::DELETE, "text/html; charset=utf-8"),
     ] {
