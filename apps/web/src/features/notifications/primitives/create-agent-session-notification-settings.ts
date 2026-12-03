@@ -17,6 +17,7 @@ import {
   AGENT_SESSION_NOTIFICATION_KINDS,
   AGENT_SESSION_PRESET_KINDS,
   agentSessionPresetFor,
+  shouldLoadAgentSessionSettings,
 } from '../core/agent-session-notification-settings';
 import type { NotificationPreset } from '../core/channel-notification-settings';
 
@@ -50,8 +51,12 @@ export function createAgentSessionNotificationSettings(
   const authenticated = useIsAuthenticated();
   // The settings are the account's own: signed out, there are none to show.
   const enabled = () => flag().enabled && authenticated() === true;
-  const query = useAgentSessionNotificationSettingsQuery(
-    () => enabled() && (options.active?.() ?? true)
+  const query = useAgentSessionNotificationSettingsQuery(() =>
+    shouldLoadAgentSessionSettings({
+      flagEnabled: flag().enabled,
+      authenticated: authenticated(),
+      active: options.active?.() ?? true,
+    })
   );
   const mutation = useAgentSessionNotificationSettingsMutation();
   const writes = useAgentSessionNotificationSettingsWrites();

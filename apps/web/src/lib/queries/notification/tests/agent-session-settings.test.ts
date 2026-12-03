@@ -1,5 +1,3 @@
-import { cleanup, render, waitFor } from '@solidjs/testing-library';
-import { QueryClientProvider } from '@tanstack/solid-query';
 import { err, ok, type Result } from 'neverthrow';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { queryClient } from '../../client';
@@ -8,6 +6,7 @@ import {
   useAgentSessionNotificationSettingsWrites,
 } from '../agent-session-settings';
 import { notificationKeys } from '../keys';
+import { mountQueryHooks } from './mount';
 
 const client = vi.hoisted(() => ({
   updateAgentSessionNotificationSettings: vi.fn(),
@@ -48,29 +47,18 @@ function heldServer() {
 
 /** Two menus, each with its own mutation, as remounted menus have. */
 function setup() {
-  let first!: ReturnType<typeof useAgentSessionNotificationSettingsMutation>;
-  let second!: ReturnType<typeof useAgentSessionNotificationSettingsMutation>;
-  let writes!: ReturnType<typeof useAgentSessionNotificationSettingsWrites>;
-  function Test() {
-    first = useAgentSessionNotificationSettingsMutation();
-    second = useAgentSessionNotificationSettingsMutation();
-    writes = useAgentSessionNotificationSettingsWrites();
-    return null;
-  }
-  render(() => (
-    <QueryClientProvider client={queryClient}>
-      <Test />
-    </QueryClientProvider>
-  ));
+  const hooks = mountQueryHooks(queryClient, () => ({
+    first: useAgentSessionNotificationSettingsMutation(),
+    second: useAgentSessionNotificationSettingsMutation(),
+    writes: useAgentSessionNotificationSettingsWrites(),
+  }));
   queryClient.setQueryData(key, []);
-  return { first, second, writes };
+  return hooks;
 }
 
 const cached = () => queryClient.getQueryData(key);
 
 afterEach(() => {
-  cleanup();
-  queryClient.clear();
   vi.clearAllMocks();
 });
 
@@ -81,7 +69,7 @@ describe('agent session settings writes', () => {
 
     const nothing = first.mutateAsync(NOTHING);
     const whenNeeded = second.mutateAsync(WHEN_NEEDED);
-    await waitFor(() => expect(server.sent()).toBe(1));
+    await vi.waitFor(() => expect(server.sent()).toBe(1));
     // Every menu sees a write on its way, not just the one that started it.
     expect(writes()).toBe(2);
     expect(cached()).toEqual([WHEN_NEEDED]);
@@ -91,7 +79,7 @@ describe('agent session settings writes', () => {
     server.answer(ok(NOTHING));
     await nothing;
     expect(cached()).toEqual([WHEN_NEEDED]);
-    await waitFor(() => expect(server.sent()).toBe(2));
+    await vi.waitFor(() => expect(server.sent()).toBe(2));
     expect(
       client.updateAgentSessionNotificationSettings.mock.calls.map(
         ([, change]) => change
@@ -110,12 +98,12 @@ describe('agent session settings writes', () => {
 
     const nothing = first.mutateAsync(NOTHING);
     const whenNeeded = second.mutateAsync(WHEN_NEEDED);
-    await waitFor(() => expect(server.sent()).toBe(1));
+    await vi.waitFor(() => expect(server.sent()).toBe(1));
     server.answer(err([{ code: 'HTTP_ERROR', message: 'failed' }]));
     await expect(nothing).rejects.toBeDefined();
     expect(cached()).toEqual([WHEN_NEEDED]);
 
-    await waitFor(() => expect(server.sent()).toBe(2));
+    await vi.waitFor(() => expect(server.sent()).toBe(2));
     server.answer(ok(WHEN_NEEDED));
     await whenNeeded;
     expect(cached()).toEqual([WHEN_NEEDED]);
@@ -127,7 +115,7 @@ describe('agent session settings writes', () => {
     queryClient.setQueryData(key, [WHEN_NEEDED]);
 
     const nothing = first.mutateAsync(NOTHING);
-    await waitFor(() => expect(server.sent()).toBe(1));
+    await vi.waitFor(() => expect(server.sent()).toBe(1));
     expect(cached()).toEqual([NOTHING]);
     server.answer(err([{ code: 'HTTP_ERROR', message: 'failed' }]));
     await expect(nothing).rejects.toBeDefined();
@@ -148,7 +136,7 @@ describe('agent session settings writes', () => {
     };
 
     const write = first.mutateAsync(everything);
-    await waitFor(() => expect(server.sent()).toBe(1));
+    await vi.waitFor(() => expect(server.sent()).toBe(1));
     expect(cached()).toEqual([]);
     server.answer(ok(everything));
     await write;

@@ -1,8 +1,10 @@
 import type { EntityData } from '@entity';
 import type { AgentSessionNotificationSettingsState } from '@notifications/primitives/create-agent-session-notification-settings';
-import type { ChannelNotificationSettingsState } from '@notifications/primitives/create-channel-notification-settings';
 import { describe, expect, it, vi } from 'vitest';
-import { notificationSettingsMenuFor } from './make-notification-settings-action';
+import {
+  type ChannelMenuSettings,
+  notificationSettingsMenuFor,
+} from './make-notification-settings-action';
 
 const session = {
   type: 'agent_session',
@@ -10,10 +12,17 @@ const session = {
   name: 'Fix flaky tests',
 } as EntityData;
 
-// The channel settings are never read for a session.
+// A session's menu never reads a channel's settings.
 const channelSettings = {
   enabled: () => true,
-} as unknown as ChannelNotificationSettingsState;
+  pending: () => false,
+  channel: () => {
+    throw new Error('a session has no channel settings');
+  },
+  setChannelPreset: vi.fn(async () => true),
+  setChannelKinds: vi.fn(async () => true),
+  followSectionSettings: vi.fn(async () => true),
+} satisfies ChannelMenuSettings;
 
 function sessionSettings(enabled = true, loaded = true) {
   return {

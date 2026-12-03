@@ -39,3 +39,16 @@ export function agentSessionPresetFor(
   }
   return 'custom';
 }
+
+/**
+ * Whether to load the viewer's session settings. They are the account's own,
+ * so not while signed out or while sign-in is still unknown, and only while a
+ * caller can show them.
+ */
+export function shouldLoadAgentSessionSettings(state: {
+  flagEnabled: boolean;
+  authenticated: boolean | undefined;
+  active: boolean;
+}): boolean {
+  return state.flagEnabled && state.authenticated === true && state.active;
+}

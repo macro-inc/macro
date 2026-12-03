@@ -10,12 +10,23 @@ import { presetSummary } from '@notifications/components/notification-settings-l
 import type { AgentSessionNotificationSettingsState } from '@notifications/primitives/create-agent-session-notification-settings';
 import type { ChannelNotificationSettingsState } from '@notifications/primitives/create-channel-notification-settings';
 
+/** What a channel's Notification Settings read and write. */
+export type ChannelMenuSettings = Pick<
+  ChannelNotificationSettingsState,
+  | 'enabled'
+  | 'channel'
+  | 'pending'
+  | 'setChannelPreset'
+  | 'setChannelKinds'
+  | 'followSectionSettings'
+>;
+
 /**
  * Notification Settings for one channel or one agent session, or nothing
  * for any other selection.
  */
 export function notificationSettingsMenuFor(
-  settings: ChannelNotificationSettingsState,
+  settings: ChannelMenuSettings,
   entities: EntityData[],
   agentSessionSettings?: AgentSessionNotificationSettingsState
 ): NotificationSettingsMenuProps | undefined {
@@ -60,7 +71,7 @@ function agentSessionMenu(
  * every kind; Use section default hands them all back to its sections.
  */
 function channelMenu(
-  settings: ChannelNotificationSettingsState,
+  settings: ChannelMenuSettings,
   entities: EntityData[]
 ): ChannelSettingsMenuProps | undefined {
   const [entity] = entities;
