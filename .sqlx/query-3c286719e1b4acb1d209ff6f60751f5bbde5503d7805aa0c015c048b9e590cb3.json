@@ -1,0 +1,59 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT source.id, source.normalized_payload AS \"snapshot!\",\n                   calendar.name AS \"calendar_name!\", calendar.id AS \"calendar_id!\",\n                   calendar.time_zone,\n                   COALESCE(account.sync_status IN ('ready', 'syncing')\n                     AND account.last_sync_error IS NULL\n                     AND account.last_synced_at > now() - interval '15 minutes'\n                     AND calendar.synced_at IS NOT NULL\n                     AND calendar.last_sync_error IS NULL\n                     AND calendar.snapshot_normalization_version >= 1, false) AS \"ready!\",\n                   source.provider_access_role IS NOT NULL\n                     AND source.provider_access_role IS NOT DISTINCT FROM calendar.access_role AS \"verified!\"\n            FROM unnest($1::uuid[]) requested(id)\n            CROSS JOIN LATERAL (\n                SELECT id, normalized_payload, account_id, calendar_id, provider_access_role\n                FROM calendar_event_sources WHERE id = requested.id OFFSET 0\n            ) source\n            CROSS JOIN LATERAL (\n                SELECT account.id, account.sync_status, account.last_sync_error, account.last_synced_at\n                FROM (\n                    SELECT id, owner_id, email_link_id, sync_status, last_sync_error, last_synced_at\n                    FROM calendar_accounts WHERE id = source.account_id FOR SHARE OFFSET 0\n                ) account\n                WHERE account.sync_status <> 'disabled'\n                  AND (account.owner_id = $2 OR EXISTS (\n                      SELECT 1 FROM macro_user_links link\n                      WHERE link.link_id = account.email_link_id AND link.primary_macro_id = $2\n                      FOR SHARE OF link\n                  ))\n                OFFSET 0\n            ) account\n            CROSS JOIN LATERAL (\n                SELECT calendar.id, calendar.name, calendar.time_zone, calendar.synced_at,\n                       calendar.last_sync_error, calendar.snapshot_normalization_version, calendar.access_role\n                FROM (\n                    SELECT id, account_id, is_deleted, name, time_zone, synced_at,\n                           last_sync_error, snapshot_normalization_version, access_role\n                    FROM calendars WHERE id = source.calendar_id FOR SHARE OFFSET 0\n                ) calendar\n                WHERE calendar.account_id = account.id AND NOT calendar.is_deleted\n                OFFSET 0\n            ) calendar\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "snapshot!",
+        "type_info": "Jsonb"
+      },
+      {
+        "ordinal": 2,
+        "name": "calendar_name!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "calendar_id!",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 4,
+        "name": "time_zone",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 5,
+        "name": "ready!",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 6,
+        "name": "verified!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      true,
+      null,
+      null
+    ]
+  },
+  "hash": "3c286719e1b4acb1d209ff6f60751f5bbde5503d7805aa0c015c048b9e590cb3"
+}

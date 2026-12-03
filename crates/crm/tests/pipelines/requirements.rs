@@ -811,7 +811,7 @@ async fn contended_pipeline_guards_release_pool_connections(pool: PgPool) {
         bounded.clone(),
         PgCellStore::new(bounded.clone(), PropertiesPgRepo::new(bounded.clone())),
     );
-    let holder = repo.lock_write(pipeline.id).await.unwrap().unwrap();
+    let (holder, _) = repo.lock_write(pipeline.id).await.unwrap().unwrap();
 
     // The waiter uses the only remaining connection. It must release that
     // connection while the holder still owns the row lock, so storage can run.
@@ -820,7 +820,9 @@ async fn contended_pipeline_guards_release_pool_connections(pool: PgPool) {
             if reader {
                 repo.lock_live(pipeline.id).await
             } else {
-                repo.lock_write(pipeline.id).await
+                repo.lock_write(pipeline.id)
+                    .await
+                    .map(|locked| locked.map(|(guard, _)| guard))
             }
         };
         let failure = tokio::time::timeout(Duration::from_secs(10), waiting)
@@ -842,4 +844,42 @@ async fn contended_pipeline_guards_release_pool_connections(pool: PgPool) {
     }
     holder.rollback().await.unwrap();
     assert!(repo.lock_write(pipeline.id).await.unwrap().is_some());
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn write_guard_reads_current_metadata_on_its_own_connection(pool: PgPool) {
+    use sqlx::postgres::PgPoolOptions;
+    use std::time::Duration;
+
+    let (service, _, _, team, _) = fixture(&pool).await;
+    let pipeline = service
+        .create(
+            team_receipt(team, OWNER),
+            CreatePipeline {
+                name: "Generic pipeline".to_owned(),
+                record_type: None,
+                sharing: PipelineSharing::Team,
+            },
+        )
+        .await
+        .unwrap();
+    let bounded = PgPoolOptions::new()
+        .max_connections(1)
+        .acquire_timeout(Duration::from_millis(200))
+        .connect_with(pool.connect_options().as_ref().clone())
+        .await
+        .unwrap();
+    let repo = PgPipelineRepo::new(
+        bounded.clone(),
+        PgCellStore::new(pool.clone(), PropertiesPgRepo::new(pool.clone())),
+    );
+    let (guard, current) = repo
+        .lock_write(pipeline.pipeline.id)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(current.id, pipeline.pipeline.id);
+    assert_eq!(current.sharing, PipelineSharing::Team);
+    assert!(bounded.try_acquire().is_none());
+    guard.rollback().await.unwrap();
 }

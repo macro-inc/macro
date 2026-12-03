@@ -94,6 +94,19 @@ pub trait SystemPropertiesService: Clone + Send + Sync + 'static {
     ) -> impl Future<Output = Result<HashMap<String, Uuid>, SystemPropertyError>> + Send;
 }
 
+/// System-managed links written in the calling domain's transaction.
+pub trait SystemPropertiesTransactions: SystemPropertiesService {
+    /// Transaction supplied by the repository adapter.
+    type Transaction: Send;
+
+    /// Preserve existing values and return only the newly linked records.
+    fn link_crm_records_in(
+        &self,
+        transaction: &mut Self::Transaction,
+        link: CrmRecordLink,
+    ) -> impl Future<Output = Result<CrmRecordLink, SystemPropertyError>> + Send;
+}
+
 /// Implementation of SystemPropertiesService using a repository.
 #[derive(Debug, Clone)]
 pub struct SystemPropertiesServiceImpl<R>
@@ -110,6 +123,37 @@ where
     /// Create a new SystemPropertiesService.
     pub fn new(repository: R) -> Self {
         Self { repository }
+    }
+}
+
+impl<R> SystemPropertiesTransactions for SystemPropertiesServiceImpl<R>
+where
+    R: crate::domain::port::SystemPropertiesRepositoryTransactions,
+{
+    type Transaction = R::Transaction;
+
+    async fn link_crm_records_in(
+        &self,
+        transaction: &mut Self::Transaction,
+        mut link: CrmRecordLink,
+    ) -> Result<CrmRecordLink, SystemPropertyError> {
+        let inserted = self
+            .repository
+            .bulk_insert_properties_if_absent_in(transaction, collect_crm_record_rows(link.clone()))
+            .await?;
+        if !inserted
+            .iter()
+            .any(|row| row.property_definition_id() == SystemPropertyKey::Companies.uuid())
+        {
+            link.company_ids.clear();
+        }
+        if !inserted
+            .iter()
+            .any(|row| row.property_definition_id() == SystemPropertyKey::Contacts.uuid())
+        {
+            link.contact_ids.clear();
+        }
+        Ok(link)
     }
 }
 

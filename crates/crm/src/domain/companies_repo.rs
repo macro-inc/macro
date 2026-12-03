@@ -56,8 +56,59 @@ pub struct CrmCompanySoupCursor {
     pub last_name: Option<String>,
 }
 
-/// The CompaniesRepository defines persistence operations for CRM
-/// companies and their associated domains.
+/// A manual company name override, with the previous team-owned name.
+#[cfg(feature = "outbound")]
+pub(crate) struct CompanyRenamed {
+    pub(crate) id: String,
+    pub(crate) change: activity::domain::models::NameChange,
+}
+
+#[cfg(feature = "outbound")]
+impl activity::DomainActivity for CompanyRenamed {
+    const ENTITY_TYPE: activity::EntityType = activity::EntityType::CrmCompany;
+
+    fn entity_id(&self) -> &str {
+        &self.id
+    }
+
+    fn into_action(self) -> activity::Action {
+        activity::Action::Renamed(self.change)
+    }
+}
+
+/// A manual contact name change.
+#[cfg(feature = "outbound")]
+pub(crate) struct ContactRenamed {
+    pub(crate) id: String,
+    pub(crate) change: activity::domain::models::NameChange,
+}
+
+#[cfg(feature = "outbound")]
+impl activity::DomainActivity for ContactRenamed {
+    const ENTITY_TYPE: activity::EntityType = activity::EntityType::CrmContact;
+
+    fn entity_id(&self) -> &str {
+        &self.id
+    }
+
+    fn into_action(self) -> activity::Action {
+        activity::Action::Renamed(self.change)
+    }
+}
+
+/// Inputs shared by manual company and contact creation, including request replay.
+pub struct CrmCreationContext {
+    /// Timestamp used to seed the record's interactions and creation activity.
+    pub now: DateTime<Utc>,
+    /// Record ID to reuse on a replay, when supplied.
+    pub id: Option<uuid::Uuid>,
+    /// Actor responsible for the creation activity.
+    pub attribution: activity::Attribution,
+    /// Import receipt to stamp in the creation transaction, when present.
+    pub import: Option<ImportMark>,
+}
+
+/// Persistence operations for CRM companies and their associated domains.
 pub trait CompaniesRepository:
     super::email_privacy::EmailPrivacyRepository + super::auth::CrmMemberAccess
 {
@@ -204,19 +255,29 @@ pub trait CompaniesRepository:
         name: &str,
         now: DateTime<Utc>,
     ) -> impl Future<Output = Result<CrmContact, CrmError>> + Send {
-        self.create_contact_for_team_with_id(team_id, email, name, now, None, None)
+        self.create_contact_for_team_with_id(
+            team_id,
+            email,
+            name,
+            CrmCreationContext {
+                now,
+                id: None,
+                attribution: activity::Attribution::direct(activity::Actor::new_from_bot(
+                    bot_id::MACRO_SYSTEM_BOT_ID,
+                )),
+                import: None,
+            },
+        )
     }
 
     /// Create a manual record, reusing the same ID on replay when supplied.
-    /// `import` stamps an import request's receipt in the same transaction.
+    /// `context.import` stamps an import request's receipt in the same transaction.
     fn create_contact_for_team_with_id(
         &self,
         team_id: &uuid::Uuid,
         email: Option<&str>,
         name: &str,
-        now: DateTime<Utc>,
-        id: Option<uuid::Uuid>,
-        import: Option<ImportMark>,
+        context: CrmCreationContext,
     ) -> impl Future<Output = Result<CrmContact, CrmError>> + Send;
 
     /// [`Self::create_contact_for_team`] for an address on a company domain:
@@ -236,19 +297,29 @@ pub trait CompaniesRepository:
         name: &str,
         now: DateTime<Utc>,
     ) -> impl Future<Output = Result<CrmContact, CrmError>> + Send {
-        self.create_contact_for_email_domain_with_id(team_id, email, name, now, None, None)
+        self.create_contact_for_email_domain_with_id(
+            team_id,
+            email,
+            name,
+            CrmCreationContext {
+                now,
+                id: None,
+                attribution: activity::Attribution::direct(activity::Actor::new_from_bot(
+                    bot_id::MACRO_SYSTEM_BOT_ID,
+                )),
+                import: None,
+            },
+        )
     }
 
     /// Create a manual record, reusing the same ID on replay when supplied.
-    /// `import` stamps an import request's receipt in the same transaction.
+    /// `context.import` stamps an import request's receipt in the same transaction.
     fn create_contact_for_email_domain_with_id(
         &self,
         team_id: &uuid::Uuid,
         email: &str,
         name: &str,
-        now: DateTime<Utc>,
-        id: Option<uuid::Uuid>,
-        import: Option<ImportMark>,
+        context: CrmCreationContext,
     ) -> impl Future<Output = Result<CrmContact, CrmError>> + Send;
 
     /// The domains `team_id` keeps out of email sync, alphabetically.
@@ -292,19 +363,29 @@ pub trait CompaniesRepository:
         name: &str,
         now: DateTime<Utc>,
     ) -> impl Future<Output = Result<CrmCompanyWithContacts, CrmError>> + Send {
-        self.create_company_for_team_with_id(team_id, domain, name, now, None, None)
+        self.create_company_for_team_with_id(
+            team_id,
+            domain,
+            name,
+            CrmCreationContext {
+                now,
+                id: None,
+                attribution: activity::Attribution::direct(activity::Actor::new_from_bot(
+                    bot_id::MACRO_SYSTEM_BOT_ID,
+                )),
+                import: None,
+            },
+        )
     }
 
     /// Create a manual record, reusing the same ID on replay when supplied.
-    /// `import` stamps an import request's receipt in the same transaction.
+    /// `context.import` stamps an import request's receipt in the same transaction.
     fn create_company_for_team_with_id(
         &self,
         team_id: &uuid::Uuid,
         domain: Option<&str>,
         name: &str,
-        now: DateTime<Utc>,
-        id: Option<uuid::Uuid>,
-        import: Option<ImportMark>,
+        context: CrmCreationContext,
     ) -> impl Future<Output = Result<CrmCompanyWithContacts, CrmError>> + Send;
 
     /// Manually creates a contact under `company_id` (scoped to
@@ -351,26 +432,28 @@ pub trait CompaniesRepository:
             company_id,
             email,
             name,
-            now,
             include_hidden,
-            None,
-            None,
+            CrmCreationContext {
+                now,
+                id: None,
+                attribution: activity::Attribution::direct(activity::Actor::new_from_bot(
+                    bot_id::MACRO_SYSTEM_BOT_ID,
+                )),
+                import: None,
+            },
         )
     }
 
     /// Create a manual record, reusing the same ID on replay when supplied.
-    /// `import` stamps an import request's receipt in the same transaction.
-    #[allow(clippy::too_many_arguments)]
+    /// `context.import` stamps an import request's receipt in the same transaction.
     fn create_contact_for_company_with_id(
         &self,
         team_id: &uuid::Uuid,
         company_id: &uuid::Uuid,
         email: Option<&str>,
         name: &str,
-        now: DateTime<Utc>,
         include_hidden: bool,
-        id: Option<uuid::Uuid>,
-        import: Option<ImportMark>,
+        context: CrmCreationContext,
     ) -> impl Future<Output = Result<CrmContact, CrmError>> + Send;
 
     /// Reserve `request` for a record of `kind`, or read its receipt when it
@@ -589,6 +672,7 @@ pub trait CompaniesRepository:
         team_id: &uuid::Uuid,
         company_id: &uuid::Uuid,
         email_sync: bool,
+        attribution: activity::Attribution,
     ) -> impl Future<Output = Result<(), CrmError>> + Send;
 
     /// Toggle `crm_companies.hidden` for `(company_id, team_id)`. The
@@ -623,6 +707,15 @@ pub trait CompaniesRepository:
         hidden: bool,
     ) -> impl Future<Output = Result<(), CrmError>> + Send;
 
+    /// Write the same mutation with verified caller attribution in its transaction.
+    fn set_company_hidden_attributed(
+        &self,
+        team_id: &uuid::Uuid,
+        company_id: &uuid::Uuid,
+        hidden: bool,
+        attribution: activity::Attribution,
+    ) -> impl Future<Output = Result<(), CrmError>> + Send;
+
     /// Set the team-scoped display-name override
     /// (`crm_companies.custom_name`) for `(company_id, team_id)`. Read
     /// paths COALESCE the override over the global
@@ -641,6 +734,16 @@ pub trait CompaniesRepository:
         include_hidden: bool,
     ) -> impl Future<Output = Result<(), CrmError>> + Send;
 
+    /// Write the same mutation with verified caller attribution in its transaction.
+    fn set_company_custom_name_attributed(
+        &self,
+        team_id: &uuid::Uuid,
+        company_id: &uuid::Uuid,
+        name: &str,
+        include_hidden: bool,
+        attribution: activity::Attribution,
+    ) -> impl Future<Output = Result<(), CrmError>> + Send;
+
     /// Toggle `crm_contacts.hidden` for `contact_id`, scoped to
     /// `team_id` via the contact's company. Returns
     /// [`CrmError::ContactNotFoundForTeam`] when the contact does not
@@ -650,6 +753,15 @@ pub trait CompaniesRepository:
         team_id: &uuid::Uuid,
         contact_id: &uuid::Uuid,
         hidden: bool,
+    ) -> impl Future<Output = Result<(), CrmError>> + Send;
+
+    /// Write the same mutation with verified caller attribution in its transaction.
+    fn set_contact_hidden_attributed(
+        &self,
+        team_id: &uuid::Uuid,
+        contact_id: &uuid::Uuid,
+        hidden: bool,
+        attribution: activity::Attribution,
     ) -> impl Future<Output = Result<(), CrmError>> + Send;
 
     /// Set `crm_contacts.name` for `contact_id`, scoped to `team_id`
@@ -671,6 +783,16 @@ pub trait CompaniesRepository:
         include_hidden: bool,
     ) -> impl Future<Output = Result<(), CrmError>> + Send;
 
+    /// Write the same mutation with verified caller attribution in its transaction.
+    fn set_contact_name_attributed(
+        &self,
+        team_id: &uuid::Uuid,
+        contact_id: &uuid::Uuid,
+        name: &str,
+        include_hidden: bool,
+        attribution: activity::Attribution,
+    ) -> impl Future<Output = Result<(), CrmError>> + Send;
+
     /// Add, remove or choose the primary of a contact's addresses, link or
     /// switch a personal-provider contact's company, or unlink a company.
     /// Validate the domain command against the locked current record.
@@ -682,6 +804,26 @@ pub trait CompaniesRepository:
         team_id: &uuid::Uuid,
         contact_id: &uuid::Uuid,
         update: &super::contact_update::ContactFieldUpdate,
+        include_hidden: bool,
+    ) -> impl Future<Output = Result<CrmContact, CrmError>> + Send;
+
+    /// Write the same mutation with verified caller attribution in its transaction.
+    fn update_contact_attributed(
+        &self,
+        team_id: &uuid::Uuid,
+        contact_id: &uuid::Uuid,
+        update: &super::contact_update::ContactFieldUpdate,
+        include_hidden: bool,
+        attribution: activity::Attribution,
+    ) -> impl Future<Output = Result<CrmContact, CrmError>> + Send;
+
+    /// Initialize a further address on an imported contact without a second
+    /// activity row; retain the normal contact locks, validation, and ownership checks.
+    fn add_imported_contact_email(
+        &self,
+        team_id: &uuid::Uuid,
+        contact_id: &uuid::Uuid,
+        email: String,
         include_hidden: bool,
     ) -> impl Future<Output = Result<CrmContact, CrmError>> + Send;
 
@@ -703,6 +845,16 @@ pub trait CompaniesRepository:
         company_id: &uuid::Uuid,
         update: &super::company_domains::CompanyDomainUpdate,
         editor: super::company_domains::CompanyDomainEditor,
+    ) -> impl Future<Output = Result<CrmCompanyWithContacts, CrmError>> + Send;
+
+    /// Write the same mutation with verified caller attribution in its transaction.
+    fn update_company_domains_attributed(
+        &self,
+        team_id: &uuid::Uuid,
+        company_id: &uuid::Uuid,
+        update: &super::company_domains::CompanyDomainUpdate,
+        editor: super::company_domains::CompanyDomainEditor,
+        attribution: activity::Attribution,
     ) -> impl Future<Output = Result<CrmCompanyWithContacts, CrmError>> + Send;
 
     /// Batched authorization probe for a CRM-scoped email query. Returns

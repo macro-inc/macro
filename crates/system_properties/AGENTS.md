@@ -12,7 +12,7 @@ for their fixed property catalogs.
 
 - `src/domain/service.rs`: `SystemPropertiesServiceImpl`, the entry point for
   setting/reading system property values.
-- `src/domain/port.rs`: the repository port.
+- `src/domain/port.rs`: repository and opaque transaction ports; `SystemPropertiesTransactions` adds transaction-scoped CRM links without exposing property storage to CRM.
 - `src/outbound/pgpool.rs`: the Postgres adapter.
 
 ## Scope
@@ -46,6 +46,7 @@ for their fixed property catalogs.
   in its own transaction, under the task's advisory lock, with no property
   event. The properties service refuses every other write of it, and
   `copy_task_properties` leaves it off the copy, as it does Project.
+- Use `SystemPropertiesTransactions::link_crm_records_in` when CRM links and caller-owned history must commit together; it preserves manual assignments and returns only newly inserted associations.
 
 ## Checks
 

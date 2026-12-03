@@ -2,6 +2,19 @@
 
 ## Settings — `/app/settings/<section>`
 
+### Local activity inspection
+
+In a Vite development session, open **Settings → Debug → Activity inspector**.
+Point the app at a local debug build of the storage service; deployed or release
+services deliberately omit `POST /debug/activity`. Select a company, contact,
+pipeline, task or document and enter its ID. Tasks use document history.
+**Inspect** shows authorized stored columns and payload JSON, newest first.
+**Next page** follows the raw cursor, including after an empty visible page.
+Private definitions and inaccessible entity references omit the entire row.
+The inspector stores no payloads persistently and cannot impersonate another
+member; use a separate signed-in account to compare visibility.
+Browser and narrow-screen checks remain manual.
+
 ### Slack archive import
 
 Temporary message storage recovers closed IndexedDB connections without restarting

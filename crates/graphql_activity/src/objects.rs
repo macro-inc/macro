@@ -298,7 +298,8 @@ impl From<RecordedAction> for GraphqlActivityAction {
             RecordedAction::Known(Action::TimeLogged(log)) => Self::TimeLogged(log.into()),
             RecordedAction::Known(Action::RecordMerged(merge)) => Self::RecordMerged(merge.into()),
             RecordedAction::Known(
-                action @ (Action::Renamed(_)
+                action @ (Action::CallLinked(_)
+                | Action::Renamed(_)
                 | Action::AppearanceChanged(_)
                 | Action::PictureChanged
                 | Action::CallEnded(_)

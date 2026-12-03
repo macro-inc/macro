@@ -1,0 +1,68 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            WITH due AS (\n                SELECT event_id FROM crm_calendar_activity_pending\n                WHERE ready_at <= now() ORDER BY ready_at, event_id\n                LIMIT 1 FOR UPDATE SKIP LOCKED\n            )\n            UPDATE crm_calendar_activity_pending job\n            SET ready_at = clock_timestamp() + interval '30 seconds', attempts = attempts + 1\n            FROM due WHERE job.event_id = due.event_id\n            RETURNING job.event_id, job.owner_id, job.attempts, job.ready_at,\n                job.team_cursor, job.kind_cursor, job.record_cursor, job.attendee_cursor, job.traceparent\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "event_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "owner_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "attempts",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 3,
+        "name": "ready_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 4,
+        "name": "team_cursor",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 5,
+        "name": "kind_cursor",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 6,
+        "name": "record_cursor",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 7,
+        "name": "attendee_cursor",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 8,
+        "name": "traceparent",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "36304348f08f3cc731195befb2c21074464ff88e0db788b4bb203240e7276759"
+}

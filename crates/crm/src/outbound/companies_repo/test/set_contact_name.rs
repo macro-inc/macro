@@ -151,3 +151,30 @@ async fn service_set_contact_name_trims_and_persists(pool: PgPool) -> anyhow::Re
     );
     Ok(())
 }
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn contact_rename_emits_only_a_changed_name(pool: PgPool) -> anyhow::Result<()> {
+    let team = Uuid::now_v7();
+    seed_team(&pool, team, &format!("macro|owner@{}", "test.com")).await?;
+    let company = insert_company(&pool, team, true, &["example.test"]).await?;
+    let contact = insert_contact(&pool, company, &format!("person@{}", "example.test")).await?;
+    let service = CrmServiceImpl::new(
+        CompaniesRepositoryImpl::new(pool.clone()),
+        NoOpCompanyMetadataResolver,
+    );
+    let access = CrmContactReceipt::<ViewAccessLevel>::dangerously_internal(contact, team);
+    service.set_contact_name(&access, "New name").await?;
+    service.set_contact_name(&access, "New name").await?;
+    let actions: Vec<String> = sqlx::query_scalar(
+        "SELECT action FROM activity_events WHERE entity_type = 'crm_contact' AND entity_id = $1",
+    )
+    .bind(contact.to_string())
+    .fetch_all(&pool)
+    .await?;
+    assert_eq!(actions, ["renamed"]);
+    let payload: serde_json::Value = sqlx::query_scalar(
+        "SELECT action_payload FROM activity_events WHERE entity_type = 'crm_contact' AND entity_id = $1"
+    ).bind(contact.to_string()).fetch_one(&pool).await?;
+    assert_eq!(payload, serde_json::json!({"from": null, "to": "New name"}));
+    Ok(())
+}

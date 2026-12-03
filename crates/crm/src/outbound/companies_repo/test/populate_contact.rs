@@ -31,6 +31,154 @@ async fn deliver(
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn population_summarizes_shared_email_activity_per_record_day(
+    pool: PgPool,
+) -> anyhow::Result<()> {
+    let team = Uuid::now_v7();
+    let owner = "macro|owner@ours.example.com";
+    seed_team(&pool, team, owner).await?;
+    enable_crm_for_team(&pool, team).await?;
+    let link = insert_email_link(&pool, owner, "owner@ours.example.com").await?;
+    consent_to_mailbox(&pool, team, link).await?;
+    let service = CrmServiceImpl::new(
+        CompaniesRepositoryImpl::new(pool.clone()),
+        NoOpCompanyMetadataResolver,
+    );
+    let at =
+        chrono::DateTime::parse_from_rfc3339("2026-11-20T12:00:00Z")?.with_timezone(&chrono::Utc);
+    deliver(
+        &pool,
+        &service,
+        &team,
+        &link,
+        "owner@ours.example.com",
+        "ada@acme.example.com",
+        None,
+        at,
+        at,
+        true,
+    )
+    .await?;
+    deliver(
+        &pool,
+        &service,
+        &team,
+        &link,
+        "owner@ours.example.com",
+        "ada@acme.example.com",
+        None,
+        at,
+        at,
+        true,
+    )
+    .await?;
+
+    let company: Uuid = sqlx::query_scalar("SELECT id FROM crm_companies WHERE team_id = $1")
+        .bind(team)
+        .fetch_one(&pool)
+        .await?;
+    let contact: Uuid = sqlx::query_scalar("SELECT id FROM crm_contacts WHERE company_id = $1")
+        .bind(company)
+        .fetch_one(&pool)
+        .await?;
+    for (kind, id) in [("crm_company", company), ("crm_contact", contact)] {
+        let rows: Vec<(String, String, Option<serde_json::Value>)> = sqlx::query_as(
+            "SELECT actor_id, action, action_payload FROM activity_events WHERE entity_type = $1 AND entity_id = $2",
+        ).bind(kind).bind(id.to_string()).fetch_all(&pool).await?;
+        assert_eq!(
+            rows,
+            vec![(
+                bot_id::MACRO_SYSTEM_BOT_ID.into_storage_id().to_string(),
+                "edited".to_owned(),
+                None
+            )]
+        );
+    }
+    for (time, sent) in [
+        (at + chrono::Duration::hours(1), true),
+        (at + chrono::Duration::days(1), false),
+    ] {
+        deliver(
+            &pool,
+            &service,
+            &team,
+            &link,
+            "owner@ours.example.com",
+            "ada@acme.example.com",
+            None,
+            time,
+            time,
+            sent,
+        )
+        .await?;
+    }
+    for (kind, id) in [("crm_company", company), ("crm_contact", contact)] {
+        assert_eq!(
+            sqlx::query_scalar!(
+                "SELECT count(*) FROM activity_events WHERE entity_type = $1 AND entity_id = $2",
+                kind,
+                id.to_string(),
+            )
+            .fetch_one(&pool)
+            .await?,
+            Some(2)
+        );
+    }
+    Ok(())
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn unfiled_manual_contact_keeps_its_company_daily_summary(
+    pool: PgPool,
+) -> anyhow::Result<()> {
+    let team = Uuid::now_v7();
+    let owner = "macro|owner@ours.example.com";
+    seed_team(&pool, team, owner).await?;
+    enable_crm_for_team(&pool, team).await?;
+    let link = insert_email_link(&pool, owner, "owner@ours.example.com").await?;
+    consent_to_mailbox(&pool, team, link).await?;
+    let repo = CompaniesRepositoryImpl::new(pool.clone());
+    let contact = repo
+        .create_contact_for_team(
+            &team,
+            Some("person@summary.example.com"),
+            "Manual",
+            chrono::Utc::now(),
+        )
+        .await?;
+    let company = insert_company(&pool, team, true, &["summary.example.com"]).await?;
+    let service = CrmServiceImpl::new(repo.clone(), NoOpCompanyMetadataResolver);
+    let at = chrono::Utc::now();
+    for _ in 0..2 {
+        deliver(
+            &pool,
+            &service,
+            &team,
+            &link,
+            "owner@ours.example.com",
+            "person@summary.example.com",
+            None,
+            at,
+            at,
+            true,
+        )
+        .await?;
+    }
+    assert!(
+        repo.get_contact_for_team(&team, &contact.id, false)
+            .await?
+            .unwrap()
+            .company_id
+            .is_none()
+    );
+    let count: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM activity_events WHERE entity_type = 'crm_company' AND entity_id = $1 AND action = 'edited'",
+    ).bind(company.to_string()).fetch_one(&pool).await?;
+    assert_eq!(count, 1);
+    Ok(())
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn service_populate_contact_skips_when_domain_matches_user_domain(
     pool: PgPool,
 ) -> anyhow::Result<()> {
@@ -968,7 +1116,13 @@ async fn email_sync_disable_then_re_enable_requires_eligible_backfill(
     assert_eq!(count_contacts(&pool, company_id).await?, 1);
 
     // Phase 2: admin disables sync. Existing data stays put.
-    repo.set_email_sync(&team_id, &company_id, false).await?;
+    repo.set_email_sync(
+        &team_id,
+        &company_id,
+        false,
+        activity::Attribution::direct(activity::Actor::new_from_bot(bot_id::MACRO_SYSTEM_BOT_ID)),
+    )
+    .await?;
     assert_eq!(count_contacts(&pool, company_id).await?, 1);
     assert_eq!(count_sources_for_company(&pool, company_id).await?, 1);
 
@@ -992,7 +1146,13 @@ async fn email_sync_disable_then_re_enable_requires_eligible_backfill(
     assert_eq!(fetch_email_sync(&pool, company_id).await?, Some(false));
 
     // Phase 4: unblocking schedules backfill without fabricating contact rows.
-    repo.set_email_sync(&team_id, &company_id, true).await?;
+    repo.set_email_sync(
+        &team_id,
+        &company_id,
+        true,
+        activity::Attribution::direct(activity::Actor::new_from_bot(bot_id::MACRO_SYSTEM_BOT_ID)),
+    )
+    .await?;
     assert_eq!(fetch_email_sync(&pool, company_id).await?, Some(true));
     assert_eq!(count_contacts(&pool, company_id).await?, 1);
     assert_eq!(count_sources_for_company(&pool, company_id).await?, 1);

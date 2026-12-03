@@ -420,3 +420,53 @@ async fn concurrent_additions_reject_duplicates_and_apply_each_edit_whole(
     );
     Ok(())
 }
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn manual_contact_edits_emit_only_real_transitions(pool: PgPool) -> anyhow::Result<()> {
+    let team = Uuid::now_v7();
+    seed_team(&pool, team, &format!("macro|owner@{}", "example.com")).await?;
+    enable_crm_for_team(&pool, team).await?;
+    let first = insert_company(&pool, team, true, &["example.com"]).await?;
+    let second = insert_company(&pool, team, true, &["example.org"]).await?;
+    let repo = CompaniesRepositoryImpl::new(pool.clone());
+    let contact = repo
+        .create_contact_for_team(&team, None, "Person", chrono::Utc::now())
+        .await?;
+    let access = CrmContactReceipt::<EditAccessLevel>::dangerously_internal(contact.id, team);
+    let service = CrmServiceImpl::new(repo, NoOpCompanyMetadataResolver);
+
+    service
+        .set_contact_email(&access, &format!("one@{}", "gmail.com"))
+        .await?;
+    service
+        .set_contact_email(&access, &format!("one@{}", "gmail.com"))
+        .await?;
+    service
+        .add_contact_email(&access, &format!("two@{}", "gmail.com"))
+        .await?;
+    service
+        .add_contact_email(&access, &format!("two@{}", "gmail.com"))
+        .await?;
+    service
+        .remove_contact_email(&access, &format!("two@{}", "gmail.com"))
+        .await?;
+    service
+        .remove_contact_email(&access, &format!("two@{}", "gmail.com"))
+        .await?;
+    service.set_contact_company(&access, first).await?;
+    service.set_contact_company(&access, first).await?;
+    service.set_contact_company(&access, second).await?;
+    service.unlink_contact_company(&access).await?;
+    service.unlink_contact_company(&access).await?;
+
+    let actions: Vec<String> = sqlx::query_scalar(
+        "SELECT action FROM activity_events WHERE entity_type = 'crm_contact' AND entity_id = $1 ORDER BY occurred_at, id"
+    ).bind(contact.id.to_string()).fetch_all(&pool).await?;
+    assert_eq!(
+        actions,
+        [
+            "created", "edited", "edited", "edited", "edited", "edited", "edited"
+        ]
+    );
+    Ok(())
+}

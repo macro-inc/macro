@@ -28,6 +28,8 @@ pub(crate) mod util;
 mod middleware;
 
 // Routes
+#[cfg(debug_assertions)]
+mod activity_debug;
 mod annotations;
 mod documents;
 mod folders_query;
@@ -206,7 +208,11 @@ fn api_router(state: ApiContext) -> Router {
         call::inbound::axum_router::internal_call_router(state.call_internal_state.clone()),
     );
 
+    let debug_router = Router::new();
+    #[cfg(debug_assertions)]
+    let debug_router = debug_router.merge(activity_debug::router(&state));
     let internal_router = Router::new()
+        .merge(debug_router)
         .merge(sync::router())
         .nest(
             "/dictation",

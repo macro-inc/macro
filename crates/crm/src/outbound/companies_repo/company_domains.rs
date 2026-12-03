@@ -21,6 +21,7 @@ impl CompaniesRepositoryImpl {
         company_id: &Uuid,
         update: &CompanyDomainUpdate,
         editor: CompanyDomainEditor,
+        attribution: activity::Attribution,
     ) -> Result<CrmCompanyWithContacts, CrmError> {
         let include_hidden = editor == CompanyDomainEditor::Admin;
         let domain = update.domain();
@@ -166,6 +167,15 @@ impl CompaniesRepositoryImpl {
             .await
             .map_err(|e| CrmError::StorageLayerError(e.into()))?;
             Self::record_company_matching_change(&mut tx, *team_id, *company_id).await?;
+            Self::record_manual_activity(
+                &mut tx,
+                activity::EntityType::CrmCompany,
+                *company_id,
+                activity::CommonAction::Edited,
+                attribution,
+                chrono::Utc::now(),
+            )
+            .await?;
         }
 
         // Mail from the domain may sync again, so earlier mail is gathered as

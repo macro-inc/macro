@@ -18,6 +18,7 @@ tools/HTTP/GraphQL surfaces over them.
 - `src/domain/pipelines/requirements.rs`: stage-entry rules keyed by column and
   option IDs. `apply_ops` validates every pipeline write under the pipeline write
   guard; agent/CSV workflows use the same service. Deletions cascade rules.
+- `src/outbound/pipelines/activity_events.rs` commits storage and history under one write guard; `domain/pipelines/writes.rs` reads fresh metadata on that guard's connection. Only currently team-shared pipelines emit content-free `edited` events on records owned by that team; private or narrower-shared history stays on the pipeline. Import entry initialization skips per-row history but retains all validation.
 - `src/domain/pipeline_workflows/`: pipeline entry/field/record ops built on
   the shared `databases` engine (Sales pipelines are a `databases` consumer).
 - `src/domain/crm_csv.rs`, `src/domain/crm_transfer.rs`: CSV import/export for
@@ -125,6 +126,19 @@ tools/HTTP/GraphQL surfaces over them.
   `crm.pipelines.listWithFields()`.
 - `src/inbound/toolset.rs` (+ `toolset/*.rs`): AI tool definitions.
 - `src/outbound/companies_repo.rs`: the Postgres adapter for companies/contacts.
+  Manual company/contact creates, including team-level and domain-filed contacts,
+  add one `created` activity in the mutation transaction; request-ID replays do not repeat it.
+  The receipt preserves direct users and delegated bots, including import viewers.
+  Keep creation timestamps, replay IDs, actor attribution, and import receipts together in `CrmCreationContext`.
+  Imports keep creation summaries and suppress supplementary address and pipeline-row
+  initialization events. Internal callers use the system bot. Manual rename emits
+  `renamed` with previous/new team-owned names; email/domain edits and company
+  links emit `edited`; hide emits `deleted` and unhide emits `edited`.
+  Each event shares the mutation transaction and unchanged retries emit none.
+  Company hide/unhide cascades contact visibility but records only the company
+  action, not one activity per cascaded contact.
+- `src/domain/enrichment_activity.rs` owns directory-resolution fan-out; `src/outbound/enrichment_activity.rs` atomically advances activity and keyset cursors. Positive first-write-wins metadata queues work; raw-only/negative/no-op results do not. Separate 30-second retry leases prevent one failed domain from starving others; each data transaction emits at most 251 rows.
+- Timestamp enrichment activity when the bounded projection runs; live recipient cursors can visit records created after the directory resolution, so never backdate their history to the queued resolution.
 - `SALES_BACKFILL.md`: how the legacy-CRM-to-Sales migration behaves.
 
 ## Scope
@@ -239,8 +253,10 @@ tools/HTTP/GraphQL surfaces over them.
   writer order, recomputes the review and refuses a changed one
   (`merge_preview_stale`). Every owner moves its own rows through a function
   that runs on the merge's connection (properties, the databases ops path for
-  pipeline cells, messages, favorites, notifications, saved_views, activity),
-  and every changed row goes to `crm_merge_changes` with its value before.
+  pipeline cells, messages, favorites, notifications, saved_views), and every
+  changed row goes to `crm_merge_changes` with its value before. Activity remains
+  under original record IDs; the survivor receives the `record_merged` summary.
+  Do not rewrite unbounded old history or fan a timeline over unlimited aliases.
   Notifications filed under a merged record go to the one that stays: the
   notifications inbox admits only records that exist, so left on the old id
   they would never be listed. One delivered later, or while the merge commits,
@@ -254,6 +270,7 @@ tools/HTTP/GraphQL surfaces over them.
   one step for every record type (`move_owned_rows`); each type brings its
   own records' locks, state and fold (`companies_repo/merge.rs`,
   `companies_repo/contact_merge.rs`).
+- Keep a delegated merge's bot in `MergeScope::acting_bot`; record the bot actor and delegating user together, including database-cell rewrites.
 - A contact merge locks every address's domain, keeps the survivor's name,
   company and primary address (one without a primary takes its oldest after
   the merged contacts are deleted), adds the others' addresses after its own
@@ -338,10 +355,29 @@ tools/HTTP/GraphQL surfaces over them.
   is at, and separately to every visible contact of the team holding the
   address as any of its addresses, with or without a company, together with
   that contact's company (`src/outbound/call_link.rs`). A contact under a
-  hidden company links neither, and a team's own members never match its CRM. Calendar events and
-  bookings have no link by attendee address: they reach a record only through
-  a Companies or Contacts property someone set, a reference, or the call held
-  for them.
+  hidden company links neither, and a team's own members never match its CRM.
+  Calendar events and bookings have no Companies or Contacts property link by
+  attendee address: they reach a record only through an explicit property, a
+  reference, or the call held for them. Call linking uses `SystemPropertiesTransactions`
+  to commit new associations and `call_linked` history together, preserves manual
+  assignments, and records the system bot. Every activity read rechecks source-call
+  visibility; inaccessible or revoked calls hide the entire event.
+- Shared-calendar activity consumes `macro.calendar` through the domain storage port.
+  Compose `SharedCalendarMeetingSource` on the primary; keep source membership,
+  sharing, provider and delegation locks in the activity transaction. First-sync
+  readiness stays durable in `crm_calendar_activity_pending`. Match one attendee
+  at a time with at most 126 raw email IDs before ownership filtering; page
+  attendees by opaque UUIDv5 keys of normalized addresses, not filtered-list
+  positions; reuse the contact cursor only for that attendee identity. Advance raw
+  cursors even across hidden/foreign matches and emit at most 251 content-free rows.
+  The ordered `(email, contact_id)` and `(event_id, id)` indexes prevent pre-limit
+  scans/sorts. Never store canonical attendees, titles, addresses or private counts.
+  Oversized sources/occurrence sets/attendee lists defer with warnings, not truncation;
+  deletion does not retract already shared immutable history.
+- Persist W3C traceparent with calendar and enrichment jobs, adopt it before entering each claimed-job span, and preserve the known parent on untraced replays; idle polling emits no job span.
+- Email population records at most one content-free system event per CRM record
+  and UTC interaction day across sent/received mail and mailboxes. Retain the
+  existing consent, exclusion, source and membership checks in that transaction.
 
 - Manual companies require a name and accept an optional domain; explicit
   contact creation accepts any valid email, including personal providers.
@@ -454,6 +490,9 @@ tools/HTTP/GraphQL surfaces over them.
   consent or enable sync. Assigned personal contacts under disabled parent sync
   retain their identity/company but receive no email-derived source/history writes.
   Legacy enable is a compatibility no-op; disable/purge is retired.
+  The legacy company `set_email_sync` write stores one attributed `edited`
+  activity event per actual flag transition inside its privacy transaction;
+  repeated writes keep the existing flag and add no history row.
 - Bound pipeline read- and write-guard waits, and contact population lock waits,
   with a transaction-local five-second timeout so waiters release pool
   connections needed by the holder's work.

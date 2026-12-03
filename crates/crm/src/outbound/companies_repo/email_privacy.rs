@@ -8,10 +8,8 @@ use crate::domain::{
     model::CrmError,
 };
 use chrono::{DateTime, Utc};
-use opentelemetry::trace::TraceContextExt as _;
 use sqlx::PgConnection;
 use tracing::Instrument as _;
-use tracing_opentelemetry::OpenTelemetrySpanExt as _;
 use uuid::Uuid;
 
 pub(super) struct EligibleInteractions {
@@ -160,19 +158,6 @@ impl CompaniesRepositoryImpl {
             mailbox_link_id: mailbox.as_ref().map(|m| m.id),
             mailbox_email: mailbox.map(|m| m.email_address),
         })
-    }
-
-    // Persist only W3C context, never request data, across the outbox hop.
-    pub(super) fn current_traceparent() -> Option<String> {
-        let context = tracing::Span::current().context();
-        if !context.span().span_context().is_valid() {
-            return None;
-        }
-        let mut carrier = std::collections::HashMap::new();
-        opentelemetry::global::get_text_map_propagator(|propagator| {
-            propagator.inject_context(&context, &mut carrier);
-        });
-        carrier.remove("traceparent")
     }
 
     /// Writers take a shared lock; privacy changes take the exclusive lock.

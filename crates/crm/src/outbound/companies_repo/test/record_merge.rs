@@ -151,6 +151,7 @@ impl World {
         MergeScope {
             team_id: self.team,
             actor: user(OWNER),
+            acting_bot: None,
         }
     }
 
@@ -2536,4 +2537,67 @@ async fn a_mention_delivered_while_a_merge_holds_its_record_waits_for_the_merge(
         .await
         .unwrap();
     assert_eq!(delivered, vec![record.to_string()]);
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn an_agent_merge_keeps_the_bot_actor_and_the_delegating_user(pool: PgPool) {
+    use crate::domain::record_merge::service::{MergeGate, RecordMergeService, RecordMerges};
+    use bot_id::BotId;
+    use entity_access::domain::models::{
+        BotReceiptScope, Entity, EntityAccessReceipt, EntityPermission, MemberTeamRole, TeamRole,
+    };
+
+    #[derive(Debug)]
+    struct Enabled;
+    #[async_trait::async_trait]
+    impl MergeGate for Enabled {
+        async fn enabled_for(&self, _: MacroUserIdStr<'_>) -> Result<bool, MergeError> {
+            Ok(true)
+        }
+    }
+
+    let world = World::new(pool.clone()).await;
+    let survivor = world
+        .company("Survivor", true, &["survivor.example.com"])
+        .await;
+    let source = world.company("Source", true, &["source.example.com"]).await;
+    let bot = BotId::new_from_uuid(Uuid::from_u128(77));
+    let access = CrmTeamReceipt::from_team_receipt(
+        EntityAccessReceipt::<MemberTeamRole>::try_new_bot(
+            bot.into_storage_id(),
+            BotReceiptScope::User {
+                acting_user: user(OWNER),
+            },
+            Entity {
+                entity_id: world.team.to_string(),
+                entity_type: EntityType::Team,
+            },
+            EntityPermission::TeamRole {
+                role: TeamRole::Admin,
+            },
+        )
+        .unwrap(),
+    )
+    .unwrap();
+    let service = RecordMergeService::new(world.merges).with_gate(Arc::new(Enabled));
+    let targets = MergeTargets::new(MergeRecordType::Company, survivor, [source]).unwrap();
+    let preview = service.preview(&access, &targets).await.unwrap();
+    let command = MergeCommand {
+        targets,
+        revision: preview.revision,
+        request_key: Uuid::now_v7(),
+        sharing_rules: SharingRulesChoice::Keep,
+    };
+    service.commit(&access, &command).await.unwrap();
+
+    let row: (String, String) = sqlx::query_as(
+        "SELECT actor_id, subject_id FROM activity_events WHERE entity_type = 'crm_company' AND entity_id = $1 AND action = 'record_merged'",
+    ).bind(survivor.to_string()).fetch_one(&pool).await.unwrap();
+    assert_eq!(
+        row,
+        (
+            bot.into_storage_id().as_ref().to_string(),
+            OWNER.to_string()
+        )
+    );
 }

@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use databases::domain::models::Viewer;
 use entity_access::domain::{
-    models::{AccessError, Entity, EntityAccessReceipt, EntityPermission, EntityType},
+    models::{AccessError, Entity, EntityPermission, EntityType},
     ports::EntityAccessService,
 };
 use uuid::Uuid;
@@ -45,8 +45,8 @@ impl<Crm: CrmService, Access: EntityAccessService> CrmTransferRecords<Crm, Acces
             .ok_or_else(|| {
                 TransferError::Invalid("The user is not in a team, so they have no CRM.".into())
             })?;
-        let receipt = EntityAccessReceipt::try_new_authenticated_user(
-            viewer.user_id.clone(),
+        let receipt = crate::domain::auth::receipt_for_viewer(
+            viewer,
             Entity {
                 entity_id: team.team_id.to_string(),
                 entity_type: EntityType::Team,
@@ -166,8 +166,8 @@ impl<Crm: CrmService, Access: EntityAccessService> TransferRecords
                 "its company is not visible to the user".into(),
             ));
         }
-        let receipt = EntityAccessReceipt::try_new_authenticated_user(
-            viewer.user_id.clone(),
+        let receipt = crate::domain::auth::receipt_for_viewer(
+            viewer,
             Entity {
                 entity_id: company.to_string(),
                 entity_type: EntityType::CrmCompany,

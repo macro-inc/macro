@@ -879,6 +879,28 @@ async fn pipelines_are_created_with_stages_and_edited_by_name(pool: PgPool) {
     assert_eq!(options(&hiring, "Stage"), ["Sourced", "Interview", "Hired"]);
     assert_eq!(options(&hiring, "Priority"), ["High", "Low"]);
 
+    workflows
+        .edit(
+            &owner,
+            id,
+            PipelineEdit {
+                name: Some("Hiring updated".into()),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+    let rename_actor: (String, String) = sqlx::query_as(
+        "SELECT actor_id, subject_id FROM activity_events WHERE entity_type = 'crm_pipeline' AND entity_id = $1 AND action = 'renamed'",
+    ).bind(id.to_string()).fetch_one(&pool).await.unwrap();
+    assert_eq!(
+        rename_actor,
+        (
+            bot_id::MACRO_AI_BOT_ID.into_storage_id().to_string(),
+            OWNER.to_owned()
+        )
+    );
+
     let edited = workflows
         .edit(
             &owner,
@@ -1120,3 +1142,106 @@ mod imports;
 
 #[path = "pipeline_workflows/record_imports.rs"]
 mod record_imports;
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn imported_entries_do_not_add_per_row_history_but_manual_entries_do(pool: PgPool) {
+    let Fixture {
+        workflows,
+        acme,
+        globex,
+        ..
+    } = fixture(&pool).await;
+    let owner = viewer(OWNER);
+    let pipeline = sales(&workflows, PipelineSharing::Team)
+        .await
+        .pipeline
+        .pipeline
+        .id;
+    let before: i64 = sqlx::query_scalar("SELECT count(*) FROM activity_events")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let imported = workflows
+        .add_imported(
+            &owner,
+            pipeline,
+            vec![EntryAddition {
+                record: Some(RecordTarget::Id(acme)),
+                set: Vec::new(),
+            }],
+            false,
+        )
+        .await
+        .unwrap();
+    assert_eq!(imported.added.len(), 1);
+    assert_eq!(
+        sqlx::query_scalar::<_, i64>("SELECT count(*) FROM activity_events")
+            .fetch_one(&pool)
+            .await
+            .unwrap(),
+        before
+    );
+    workflows
+        .add(
+            &owner,
+            pipeline,
+            vec![EntryAddition {
+                record: Some(RecordTarget::Id(globex)),
+                set: Vec::new(),
+            }],
+            false,
+        )
+        .await
+        .unwrap();
+    assert!(
+        sqlx::query_scalar::<_, i64>("SELECT count(*) FROM activity_events")
+            .fetch_one(&pool)
+            .await
+            .unwrap()
+            > before
+    );
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn contact_import_keeps_the_bot_actor_and_one_creation_summary(pool: PgPool) {
+    let Fixture {
+        workflows,
+        crm,
+        access,
+        acme,
+        ..
+    } = fixture(&pool).await;
+    let owner = viewer(OWNER);
+    let team = access.get_user_team(&owner.user_id).await.unwrap().unwrap();
+    let request = crm::domain::import_requests::ImportRequest {
+        team_id: team.team_id,
+        id: Uuid::now_v7(),
+    };
+    let imports =
+        crm::domain::record_import::CrmRecordImports::new(crm, access, Arc::new(workflows));
+    let contact = imports
+        .create_contact(
+            &viewer(OWNER),
+            "Imported contact",
+            &[
+                "primary@example.com".to_owned(),
+                "secondary@example.com".to_owned(),
+            ],
+            Some(acme),
+            request,
+        )
+        .await
+        .unwrap();
+    let contact = contact.record().expect("the import creates its contact");
+    let events: Vec<(String, String, String)> = sqlx::query_as(
+        "SELECT actor_id, subject_id, action FROM activity_events WHERE entity_type = 'crm_contact' AND entity_id = $1",
+    ).bind(contact.to_string()).fetch_all(&pool).await.unwrap();
+    assert_eq!(
+        events,
+        vec![(
+            bot_id::MACRO_AI_BOT_ID.into_storage_id().to_string(),
+            OWNER.to_owned(),
+            "created".to_owned()
+        )]
+    );
+}

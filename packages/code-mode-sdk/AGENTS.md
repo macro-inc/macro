@@ -53,9 +53,10 @@ HTML worker belong to `packages/sdk-docs`.
 - `bun run type-check` and `bun run test` (generates into ignored `dist/` first).
 - `cargo test -p code_execution -- --include-ignored` runs the bundle in Deno.
 
-Run from this directory after installing the root workspace and the standalone
-`packages/sdk` dependencies with `bun install --frozen-lockfile`, as CI does;
-the generator refuses to run without `packages/sdk/node_modules`.
+Run from this directory after installing root workspace dependencies with
+`bun install --frozen-lockfile`; `packages/sdk` is a workspace member. If stale
+package-local TypeDoc peers shadow the root installation after a dependency
+change, refresh them with `bun install --force --frozen-lockfile`.
 
 ## Gotchas
 

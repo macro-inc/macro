@@ -62,6 +62,9 @@ distribution.
   `email_focus_worker` asks `UserActivity` over 7 days before working an
   inbox.
 
+- CRM pipeline lifecycle and row changes write activity in their owning transaction; pipeline events participate in subject ranking. Only records owned by the pipeline's currently shared team receive content-free `edited` summaries; private or narrower-shared pipeline activity stays on the pipeline.
+- Keep `call_linked` source call IDs in the pinned codec; the shared payload policy must authorize each source call before exposing the company/contact event, including after access revocation.
+- Derive client entity-type fields from `ActivityWireRow`; its persisted `entity_type` is a string, and trusted GraphQL entity enums use the same lowercase wire values.
 - `record_merged` is written by the CRM merge inside its own transaction (`insert_activities`), with only the values the team can see; GraphQL serves it as `GraphqlActivityRecordMerged` (the merged records' ids and names, and the dropped values), shown in a company's Activity section.
 
 ## Recipes
@@ -72,6 +75,7 @@ distribution.
   out of the team feed until `team_feed.sql` gets a visibility case for it.
 - Add a feed/timeline query: `src/domain/timeline.rs` or
   `src/domain/overview.rs` → `src/domain/ports.rs` → `src/outbound/pg_activity_repo.rs`.
+- `domain/inspector.rs` reads one receipt-authorized CRM record, pipeline, document or task for local diagnostics; apply the shared payload filter and retain raw cursors even for empty visible pages.
 
 ## Checks
 
@@ -91,3 +95,6 @@ distribution.
 - A purge is announced only to the people who may still show its activity, read in the statement that deletes it (`pg_activity_repo/purge.sql`): each removed row's subject, with the purged ids of kinds that need no current-visibility check, and everyone sharing a team with one, with none. The entity's grants are gone by then, so its former audience can't be read. A purge is split into events of at most 2,000 ids (`MAX_PURGE_EVENT_IDS`), under the broker's message size limit. Subscribers get `Invalidated { entity_ids: Some(..) }` through a shared purge channel, apart from their bounded update queue, so a full queue never drops a purge; `None` means refresh everything (a lagged subscriber or an older producer's invalidation). A replayed purge removes nothing and announces to no one.
 
 - `domain/visible_reads.rs` owns current project and CRM visibility for personal/team/range reads and overview references. Compose it with the primary-backed `outbound/entity_access_audience` adapter. Keep raw cursors when filtering denied rows; subscription adapters also recheck retained events before emission.
+- `ActivityPayloadVisibility` is a feature-independent, object-safe port for current property and embedded-reference authorization on read-side records. The properties domain supplies `PropertiesActivityPayloadVisibility`; compose it at read boundaries before exposing payloads. Unknown and malformed actions are dropped rather than exposed.
+
+- VisibleActivityReads filters personal and team feeds through `ActivityPayloadVisibility` with the human viewer; preserve raw page cursors when filtering rows.

@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT calendar_meeting_uid(event.ical_uid) AS \"meeting_uid!\"\n            FROM (\n                SELECT id, owner_id, ical_uid FROM calendar_events\n                WHERE id = $1 FOR SHARE OFFSET 0\n            ) event\n            CROSS JOIN LATERAL (\n                SELECT user_id, team_id FROM team_user\n                WHERE user_id = event.owner_id FOR SHARE OFFSET 0\n            ) member\n            CROSS JOIN LATERAL (\n                SELECT sharing FROM calendar_team_sharing\n                WHERE user_id = member.user_id FOR SHARE OFFSET 0\n            ) policy\n            WHERE event.owner_id = $2 AND member.team_id = $3 AND policy.sharing = 'all'\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "meeting_uid!",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "102483027a2733c43796db934bcbed07505a5bce5217a1aada4db4330771f313"
+}

@@ -246,7 +246,15 @@ async fn mailbox_domain_guard_covers_privacy_sdk_and_existing_entries(
     // Company exclusions use the same veto, including the archive operation.
     let company = insert_company(&pool, team, true, &["example.com"]).await?;
     for result in [
-        repo.set_email_sync(&team, &company, false).await,
+        repo.set_email_sync(
+            &team,
+            &company,
+            false,
+            activity::Attribution::direct(activity::Actor::new_from_bot(
+                bot_id::MACRO_SYSTEM_BOT_ID,
+            )),
+        )
+        .await,
         repo.set_company_hidden(&team, &company, true).await,
     ] {
         assert!(matches!(

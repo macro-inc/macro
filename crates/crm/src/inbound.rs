@@ -1,5 +1,9 @@
 //! Inbound adapters for the CRM domain.
 
+/// Calendar topic consumer for source-certified shared meeting activity.
+#[cfg(feature = "calendar_activity")]
+pub mod calendar_activity;
+
 #[cfg(feature = "axum")]
 pub mod axum_extractors;
 #[cfg(feature = "axum")]

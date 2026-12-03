@@ -594,7 +594,7 @@ where
         for (batch, batch_keys) in additions.chunks(BATCH).zip(keys.chunks(BATCH)) {
             match self
                 .workflows
-                .add(viewer, pipeline, batch.to_vec(), true)
+                .add_imported(viewer, pipeline, batch.to_vec(), true)
                 .await
             {
                 Ok(result) => added += result.added.len(),
@@ -602,7 +602,7 @@ where
                     for (addition, key) in batch.iter().zip(batch_keys) {
                         match self
                             .workflows
-                            .add(viewer, pipeline, vec![addition.clone()], true)
+                            .add_imported(viewer, pipeline, vec![addition.clone()], true)
                             .await
                         {
                             Ok(result) => added += result.added.len(),

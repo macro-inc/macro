@@ -276,7 +276,7 @@ impl EmailPolicyTransaction for PgEmailPolicyTransaction {
         {
             return Ok(());
         }
-        let current_trace = super::CompaniesRepositoryImpl::current_traceparent();
+        let current_trace = crate::outbound::trace_context::current_traceparent();
         let traceparent = traceparent.or(current_trace.as_deref());
         sqlx::query!(
             r#"INSERT INTO crm_email_policy_work

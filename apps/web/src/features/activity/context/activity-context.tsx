@@ -9,6 +9,7 @@ import {
   firstPartyBotName,
   getBotDisplayName,
 } from '@queries/messages/message-sender';
+import { isAccessiblePreviewItem, useItemPreview } from '@queries/preview';
 import { useDatabasesQuery } from '@queries/storage/databases';
 import { useFormDetailQuery } from '@queries/storage/forms';
 import { getGraphqlSoupClient } from '@service-storage/graphql-soup';
@@ -131,6 +132,7 @@ function appActivityContext(): ActivityContext {
         return databaseEntityDisplay(entityId, databasesQuery);
       }
       if (type === 'FORM') return formEntityDisplay(entityId);
+      if (type === 'CRM_PIPELINE') return pipelineEntityDisplay(entityId);
       return usePropertyEntityDisplay(entityId, () => type);
     },
     propertyDefinition: (propertyId) => {
@@ -178,6 +180,25 @@ function databaseEntityDisplay(
     icon: () => <CoreEntityIcon targetType="database" size="xs" />,
     isLoading,
     blockOrFileType: () => 'database',
+    linkParams: () => undefined,
+  };
+}
+
+/** Reuse the permission-checked pipeline preview rather than loading its rows. */
+function pipelineEntityDisplay(entityId: Accessor<string>): EntityDisplay {
+  const [preview] = useItemPreview(() => ({
+    id: entityId(),
+    type: 'crm_pipeline',
+  }));
+  const readable = () => {
+    const item = preview();
+    return item && isAccessiblePreviewItem(item) ? item : undefined;
+  };
+  return {
+    name: () => readable()?.name ?? 'Pipeline unavailable',
+    icon: () => <CoreEntityIcon targetType="crm_pipeline" size="xs" />,
+    isLoading: () => preview()?.loading ?? true,
+    blockOrFileType: () => (readable() ? 'crm_pipeline' : null),
     linkParams: () => undefined,
   };
 }

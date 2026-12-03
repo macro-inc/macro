@@ -139,6 +139,15 @@ pub trait PropertiesService: Send + Sync + 'static {
         team: Option<&TeamReceipt>,
     ) -> impl Future<Output = Result<PropertyDefinition, PropertiesErr>> + Send;
 
+    /// Read up to 256 definition IDs under the same rule as
+    /// `get_property_definition`, without reading options or other definitions.
+    fn get_readable_property_definitions_batch(
+        &self,
+        ids: &[Uuid],
+        user: &MacroUserIdStr<'_>,
+        team: Option<&TeamReceipt>,
+    ) -> impl Future<Output = Result<std::collections::HashSet<Uuid>, PropertiesErr>> + Send;
+
     /// Apply a complete tag-picker selection across one or more of an entity's
     /// multi-select properties in a single transaction, returning each
     /// property's final option ids for cache reconciliation.

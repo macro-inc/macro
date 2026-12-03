@@ -1,5 +1,5 @@
 use super::helpers::*;
-use crate::domain::companies_repo::CompaniesRepository;
+use crate::domain::companies_repo::{CompaniesRepository, CrmCreationContext};
 use crate::domain::model::CrmError;
 use crate::outbound::companies_repo::CompaniesRepositoryImpl;
 use chrono::Utc;
@@ -11,7 +11,7 @@ use uuid::Uuid;
 async fn manual_company_replays_by_record_id(pool: PgPool) -> anyhow::Result<()> {
     let team_id = Uuid::now_v7();
     seed_team(&pool, team_id, "macro|owner@example.com").await?;
-    let repo = CompaniesRepositoryImpl::new(pool);
+    let repo = CompaniesRepositoryImpl::new(pool.clone());
     let id = Uuid::now_v7();
     let now = Utc::now();
     let (first, replay) = tokio::try_join!(
@@ -19,22 +19,39 @@ async fn manual_company_replays_by_record_id(pool: PgPool) -> anyhow::Result<()>
             &team_id,
             Some("example.com"),
             "Company",
-            now,
-            Some(id),
-            None,
+            CrmCreationContext {
+                now,
+                id: Some(id),
+                attribution: activity::Attribution::direct(activity::Actor::new_from_bot(
+                    bot_id::MACRO_SYSTEM_BOT_ID,
+                )),
+                import: None,
+            },
         ),
         repo.create_company_for_team_with_id(
             &team_id,
             Some("example.com"),
             "Company",
-            now,
-            Some(id),
-            None,
+            CrmCreationContext {
+                now,
+                id: Some(id),
+                attribution: activity::Attribution::direct(activity::Actor::new_from_bot(
+                    bot_id::MACRO_SYSTEM_BOT_ID,
+                )),
+                import: None,
+            },
         ),
     )?;
     assert_eq!(first.company.id, id);
     assert_eq!(replay.company.id, id);
     assert_eq!(replay.company.domains.len(), 1);
+    let events: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM activity_events WHERE entity_type = 'crm_company' AND entity_id = $1 AND action = 'created'",
+    )
+    .bind(id.to_string())
+    .fetch_one(&pool)
+    .await?;
+    assert_eq!(events, 1);
     assert!(matches!(
         repo.create_company_for_team(&team_id, Some("example.com"), "Company", now)
             .await,
@@ -379,9 +396,14 @@ async fn a_stale_import_writer_does_not_remake_a_deleted_record(
         &team_id,
         None,
         "Imported",
-        now,
-        Some(reservation.record_id),
-        mark.clone(),
+        CrmCreationContext {
+            now,
+            id: Some(reservation.record_id),
+            attribution: activity::Attribution::direct(activity::Actor::new_from_bot(
+                bot_id::MACRO_SYSTEM_BOT_ID,
+            )),
+            import: mark.clone(),
+        },
     )
     .await?;
     sqlx::query!(
@@ -396,9 +418,14 @@ async fn a_stale_import_writer_does_not_remake_a_deleted_record(
             &team_id,
             None,
             "Imported",
-            now,
-            Some(reservation.record_id),
-            mark,
+            CrmCreationContext {
+                now,
+                id: Some(reservation.record_id),
+                attribution: activity::Attribution::direct(activity::Actor::new_from_bot(
+                    bot_id::MACRO_SYSTEM_BOT_ID,
+                )),
+                import: mark,
+            },
         )
         .await;
 

@@ -1,9 +1,11 @@
 //! Company/contact pipelines: CRM policy over reusable database storage.
 
+pub(crate) mod activity_events;
 mod columns;
 pub mod records;
 mod references;
 mod sharing;
+mod writes;
 use columns::{generic_columns, tracked_columns};
 use sharing::{requested_channel_grants, share_permission};
 pub mod requirements;
@@ -35,8 +37,8 @@ use databases::domain::{
 };
 use entity_access::domain::{
     models::{
-        AccessLevel, EditAccessLevel, EntityAccessAuth, EntityAccessReceipt, EntityType,
-        MemberTeamRole, OwnerAccessLevel, RequiredPermission, ViewAccessLevel,
+        AccessLevel, EditAccessLevel, EntityAccessReceipt, EntityType, MemberTeamRole,
+        OwnerAccessLevel, RequiredPermission, ViewAccessLevel,
     },
     ports::{AccessiblePipelines, EntityAccessService},
     telemetry::span_count,
@@ -417,7 +419,7 @@ pub trait PipelineRepo: Send + Sync + 'static + super::auth::CrmMemberAccess {
     fn lock_write(
         &self,
         id: Uuid,
-    ) -> impl Future<Output = Result<Option<Self::Guard>, Self::Error>> + Send;
+    ) -> impl Future<Output = Result<Option<(Self::Guard, Pipeline)>, Self::Error>> + Send;
     /// Read stage rules, keyed by stable column and option identities.
     fn stage_requirements(
         &self,
@@ -430,12 +432,18 @@ pub trait PipelineRepo: Send + Sync + 'static + super::auth::CrmMemberAccess {
         rule: &StageRequirement,
     ) -> impl Future<Output = Result<(), Self::Error>> + Send;
     /// Rename pipeline metadata.
-    fn rename(&self, id: Uuid, name: &str) -> impl Future<Output = Result<(), Self::Error>> + Send;
+    fn rename(
+        &self,
+        id: Uuid,
+        name: &str,
+        attribution: activity::Attribution,
+    ) -> impl Future<Output = Result<(), Self::Error>> + Send;
     /// Update pipeline lifecycle metadata.
     fn set_trashed(
         &self,
         id: Uuid,
         trashed: bool,
+        attribution: activity::Attribution,
     ) -> impl Future<Output = Result<(), Self::Error>> + Send;
     /// Facts used by creation policy.
     fn crm_enabled(&self, team: Uuid) -> impl Future<Output = Result<bool, Self::Error>> + Send;
@@ -486,6 +494,7 @@ pub trait PipelineRepo: Send + Sync + 'static + super::auth::CrmMemberAccess {
     fn create(
         &self,
         blueprint: &PipelineBlueprint,
+        attribution: activity::Attribution,
     ) -> impl Future<Output = Result<PipelineCreated, Self::Error>> + Send;
     /// Reserve an import `request` for a record of `kind` (a pipeline or a
     /// pipeline entry), or read the receipt it was reserved with before.
@@ -543,6 +552,16 @@ pub trait PipelineRepo: Send + Sync + 'static + super::auth::CrmMemberAccess {
         id: Uuid,
         grants: &[UpdateChannelSharePermission],
     ) -> impl Future<Output = Result<bool, Self::Error>> + Send;
+    /// Commit storage operations and attributed history through the held write transaction.
+    fn apply_ops<'a, D: DatabaseStorageTransactions<Transaction = Self::Guard>>(
+        &'a self,
+        transaction: Self::Guard,
+        databases: &'a D,
+        pipeline: &'a Pipeline,
+        viewer: Viewer,
+        batch: OpBatch,
+        attribution: Option<activity::Attribution>,
+    ) -> futures::future::BoxFuture<'a, Result<AppliedOps, PipelineError>>;
 }
 
 /// Pipeline use cases for HTTP and other driving adapters.
@@ -747,6 +766,14 @@ pub trait PipelineService: Send + Sync + 'static {
         acting_bot: Option<BotId>,
         batch: OpBatch,
     ) -> impl Future<Output = Result<AppliedOps, PipelineError>> + Send;
+    /// Import entries with the same authorization and validation, without
+    /// per-row history; newly created CRM records already carry a summary.
+    fn apply_import_ops(
+        &self,
+        receipt: EntityAccessReceipt<EditAccessLevel>,
+        acting_bot: Option<BotId>,
+        batch: OpBatch,
+    ) -> impl Future<Output = Result<AppliedOps, PipelineError>> + Send;
     /// Read the rules visible to anyone with pipeline read access.
     fn stage_requirements(
         &self,
@@ -817,17 +844,17 @@ pub(crate) async fn provisioned<R: PipelineRepo>(
     })
 }
 
-fn storage(error: impl std::error::Error + Send + Sync + 'static) -> PipelineError {
+pub(crate) fn storage(error: impl std::error::Error + Send + Sync + 'static) -> PipelineError {
     PipelineError::Storage(rootcause::Report::new(error).into_dynamic())
 }
 
 fn actor<T: RequiredPermission>(
     receipt: &EntityAccessReceipt<T>,
 ) -> Result<MacroUserIdStr<'static>, PipelineError> {
-    match receipt.auth() {
-        EntityAccessAuth::Authenticated(user) => Ok(user.clone()),
-        _ => Err(PipelineError::Invalid("An authenticated user is required")),
-    }
+    receipt
+        .acting_user_id()
+        .cloned()
+        .ok_or(PipelineError::Invalid("An authenticated user is required"))
 }
 
 fn name(input: &str) -> Result<String, PipelineError> {
@@ -1085,21 +1112,6 @@ where
     A: EntityAccessService + AccessiblePipelines,
     S: StageDefinitionStore,
 {
-    /// Check a row or schema batch against `receipt`'s pipeline, take the
-    /// pipeline's write lock, and fill the batch's defaults and stage rules:
-    /// everything before the batch is applied, which the caller does while
-    /// holding the returned guard.
-    async fn prepare_write(
-        &self,
-        receipt: EntityAccessReceipt<EditAccessLevel>,
-        acting_bot: Option<BotId>,
-        batch: OpBatch,
-    ) -> Result<(Pipeline, Viewer, R::Guard, OpBatch), PipelineError> {
-        let (pipeline, viewer, guard) = self.guard_write(receipt, acting_bot, &batch, None).await?;
-        let batch = self.complete_batch(&pipeline, batch).await?;
-        Ok((pipeline, viewer, guard, batch))
-    }
-
     /// Check a row or schema batch against `receipt`'s pipeline and the
     /// records it references, then take the pipeline's write lock.
     async fn guard_write(
@@ -1151,12 +1163,14 @@ where
             }
         }
         let guard = match import_team {
-            None => self
-                .repo
-                .lock_write(pipeline.id)
-                .await
-                .map_err(storage)?
-                .ok_or(PipelineError::NotFound)?,
+            None => {
+                self.repo
+                    .lock_write(pipeline.id)
+                    .await
+                    .map_err(storage)?
+                    .ok_or(PipelineError::NotFound)?
+                    .0
+            }
             Some(team) => match self
                 .repo
                 .lock_import_write(pipeline.id, team)
@@ -1196,7 +1210,6 @@ where
         Ok(batch)
     }
 }
-
 impl<R, D, A, S> PipelineService for PipelineServiceImpl<R, D, A, S>
 where
     R: PipelineRepo,
@@ -1248,7 +1261,16 @@ where
             labels,
         );
         let id = blueprint.id;
-        if self.repo.create(&blueprint).await.map_err(storage)? != PipelineCreated::Created {
+        if self
+            .repo
+            .create(
+                &blueprint,
+                super::auth::activity_attribution(team.receipt())?,
+            )
+            .await
+            .map_err(storage)?
+            != PipelineCreated::Created
+        {
             return Err(PipelineError::Invalid("The pipeline was not created."));
         }
         let pipeline = self
@@ -1469,7 +1491,14 @@ where
                     member: team.member_user().map(str::to_owned),
                 },
             );
-            let refusal = match self.repo.create(&blueprint).await {
+            let refusal = match self
+                .repo
+                .create(
+                    &blueprint,
+                    super::auth::activity_attribution(team.receipt())?,
+                )
+                .await
+            {
                 Ok(PipelineCreated::Created) => None,
                 Ok(PipelineCreated::Refused(refusal)) => Some(Ok(refusal)),
                 Err(error) => Some(Err(error)),
@@ -1793,7 +1822,14 @@ where
         if pipeline.trashed_at.is_some() {
             return Err(PipelineError::NotFound);
         }
-        self.repo.rename(pipeline.id, &name).await.map_err(storage)
+        self.repo
+            .rename(
+                pipeline.id,
+                &name,
+                super::auth::activity_attribution(&receipt)?,
+            )
+            .await
+            .map_err(storage)
     }
 
     async fn share(
@@ -1850,7 +1886,11 @@ where
     ) -> Result<(), PipelineError> {
         let pipeline = self.pipeline(&receipt).await?;
         self.repo
-            .set_trashed(pipeline.id, trashed)
+            .set_trashed(
+                pipeline.id,
+                trashed,
+                super::auth::activity_attribution(&receipt)?,
+            )
             .await
             .map_err(storage)
     }
@@ -2062,11 +2102,17 @@ where
         acting_bot: Option<BotId>,
         batch: OpBatch,
     ) -> Result<AppliedOps, PipelineError> {
-        let (pipeline, viewer, _guard, batch) =
-            self.prepare_write(receipt, acting_bot, batch).await?;
-        Ok(self
-            .databases
-            .apply_storage_ops(pipeline.database_id, viewer, batch)
-            .await?)
+        self.apply_ops_with_activity(receipt, acting_bot, batch, true)
+            .await
+    }
+
+    async fn apply_import_ops(
+        &self,
+        receipt: EntityAccessReceipt<EditAccessLevel>,
+        acting_bot: Option<BotId>,
+        batch: OpBatch,
+    ) -> Result<AppliedOps, PipelineError> {
+        self.apply_ops_with_activity(receipt, acting_bot, batch, false)
+            .await
     }
 }

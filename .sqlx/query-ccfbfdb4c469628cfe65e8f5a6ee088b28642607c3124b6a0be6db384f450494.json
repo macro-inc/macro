@@ -1,0 +1,25 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            WITH previous AS MATERIALIZED (\n                SELECT ct.id, ct.name FROM (\n                    SELECT id, team_id, name, hidden, company_id FROM crm_contacts\n                    WHERE id = $1 OFFSET 0 FOR UPDATE\n                ) ct WHERE ct.team_id = $2\n                  AND ($4 OR (ct.hidden = FALSE AND NOT EXISTS (\n                      SELECT 1 FROM crm_companies co WHERE co.id = ct.company_id AND co.hidden\n                  )))\n            ), changed AS (\n                UPDATE crm_contacts ct SET name = $3\n                FROM previous p WHERE ct.id = p.id AND p.name IS DISTINCT FROM $3\n                RETURNING p.name\n            ) SELECT name FROM changed\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "name",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Bool"
+      ]
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "ccfbfdb4c469628cfe65e8f5a6ee088b28642607c3124b6a0be6db384f450494"
+}

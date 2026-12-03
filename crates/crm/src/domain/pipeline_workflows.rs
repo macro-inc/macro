@@ -7,6 +7,7 @@
 //! access, policy and the shared database operations stay the only path to
 //! its storage.
 
+mod add;
 mod entries;
 mod fields;
 mod models;
@@ -26,6 +27,7 @@ use entity_access::domain::{
     },
     ports::EntityAccessService,
 };
+use futures::FutureExt;
 use models_databases::{
     CellValue, CellWrite, ColumnChange, DatabaseOp, EntityRef, OpResult, RowChange, RowChanges,
     RowsChange, RowsResult,
@@ -94,6 +96,15 @@ pub trait PipelineWorkflowService: Send + Sync + 'static {
     /// when `allow_duplicates`. A generic pipeline's entries name no record,
     /// so each is a new row.
     fn add(
+        &self,
+        viewer: &Viewer,
+        pipeline: Uuid,
+        additions: Vec<EntryAddition>,
+        allow_duplicates: bool,
+    ) -> impl Future<Output = Result<AddedEntries, WorkflowError>> + Send;
+    /// Add imported entries without per-row activity. Record creation, when
+    /// needed, is the import summary; authorization and validation are unchanged.
+    fn add_imported(
         &self,
         viewer: &Viewer,
         pipeline: Uuid,
@@ -460,7 +471,7 @@ where
             };
             let batch = OpBatch::from(vec![op]);
             let (results, version) = match import {
-                None => self.apply(receipt, viewer, batch).await?,
+                None => self.apply(receipt, viewer, batch, true).await?,
                 Some((request, row)) => {
                     // The import reports its reserved row, so nothing is read
                     // back: once committed, its team (and the pipeline) may
@@ -514,7 +525,8 @@ where
         viewer: &Viewer,
         pipeline: Uuid,
     ) -> Result<EntityAccessReceipt<T>, WorkflowError> {
-        Ok(self
+        // Resolve live permission before preserving the verified acting bot.
+        let authorized = self
             .access
             .generate_entity_access_receipt::<T>(
                 &viewer.user_id,
@@ -522,7 +534,12 @@ where
                 &pipeline.to_string(),
                 EntityType::CrmPipeline,
             )
-            .await?)
+            .await?;
+        Ok(crate::domain::auth::receipt_for_viewer(
+            viewer,
+            authorized.entity().clone(),
+            *authorized.entity_permission(),
+        )?)
     }
 
     /// The viewer's team CRM, `None` for a user in no team.
@@ -533,8 +550,8 @@ where
         let Some(team) = self.access.get_user_team(&viewer.user_id).await? else {
             return Ok(None);
         };
-        let receipt = EntityAccessReceipt::try_new_authenticated_user(
-            viewer.user_id.clone(),
+        let receipt = crate::domain::auth::receipt_for_viewer(
+            viewer,
             Entity {
                 entity_id: team.team_id.to_string(),
                 entity_type: EntityType::Team,
@@ -811,6 +828,7 @@ where
         let written = self
             .pipelines
             .apply_import_entry(receipt, viewer.acting_bot, batch, request, row)
+            .boxed()
             .await
             .map_err(refused_rows)?;
         let applied = match written {
@@ -831,12 +849,20 @@ where
         receipt: EntityAccessReceipt<EditAccessLevel>,
         viewer: &Viewer,
         batch: OpBatch,
+        record_activity: bool,
     ) -> Result<(Vec<OpResult>, Option<TableVersion>), WorkflowError> {
-        let applied = self
-            .pipelines
-            .apply_ops(receipt, viewer.acting_bot, batch)
-            .await
-            .map_err(refused_rows)?;
+        let applied = if record_activity {
+            self.pipelines
+                .apply_ops(receipt, viewer.acting_bot, batch)
+                .boxed()
+                .await
+        } else {
+            self.pipelines
+                .apply_import_ops(receipt, viewer.acting_bot, batch)
+                .boxed()
+                .await
+        }
+        .map_err(refused_rows)?;
         let version = applied
             .results
             .iter()
@@ -1129,6 +1155,18 @@ where
             .ok_or_else(|| WorkflowError::Invalid("No entry was added.".into()))
     }
 
+    #[tracing::instrument(skip_all, fields(pipeline = %pipeline), err)]
+    async fn add_imported(
+        &self,
+        viewer: &Viewer,
+        pipeline: Uuid,
+        additions: Vec<EntryAddition>,
+        allow_duplicates: bool,
+    ) -> Result<AddedEntries, WorkflowError> {
+        self.add_with_activity(viewer, pipeline, additions, allow_duplicates, false)
+            .await
+    }
+
     #[tracing::instrument(name = "crm.import.pipeline_lookup", skip_all, fields(request_id = %request.id, outcome = tracing::field::Empty))]
     async fn imported_pipeline(
         &self,
@@ -1353,7 +1391,7 @@ where
                 .map(|version| HashMap::from([(table, version)]))
                 .unwrap_or_default(),
         };
-        let (_, version) = self.apply(receipt, viewer, batch).await?;
+        let (_, version) = self.apply(receipt, viewer, batch, true).await?;
         let after = self.pipelines.read_rows(view.clone(), &rows).await?;
         let references: Vec<&StorageRow> = after.iter().collect();
         let records = self.records(&view, &references).await?;
@@ -1438,7 +1476,9 @@ where
             table: overview.pipeline.pipeline.table_id,
             change: RowsChange::Delete { rows },
         };
-        let (_, version) = self.apply(receipt, viewer, OpBatch::from(vec![op])).await?;
+        let (_, version) = self
+            .apply(receipt, viewer, OpBatch::from(vec![op]), true)
+            .await?;
         Ok(RemovedEntries {
             removed: before
                 .iter()
@@ -1483,7 +1523,7 @@ where
         };
         let ops = schema_ops(&overview, &input).map_err(created)?;
         let receipt = self.receipt::<EditAccessLevel>(viewer, id).await?;
-        self.apply(receipt, viewer, OpBatch::from(ops))
+        self.apply(receipt, viewer, OpBatch::from(ops), true)
             .await
             .map_err(created)?;
         self.overview(&view).await
@@ -1578,7 +1618,7 @@ where
             None => None,
         };
         if !ops.is_empty() {
-            self.apply(receipt.clone(), viewer, OpBatch::from(ops))
+            self.apply(receipt.clone(), viewer, OpBatch::from(ops), true)
                 .await?;
         }
         if let Some(name) = edit.name {

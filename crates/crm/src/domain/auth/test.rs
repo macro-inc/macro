@@ -198,3 +198,28 @@ async fn acting_user_bots_follow_current_member_access_without_changing_team_bot
     }
     assert_eq!(membership.reads.load(Ordering::Relaxed), 4);
 }
+
+#[test]
+fn import_receipts_preserve_the_acting_bot_and_user() {
+    let user = MacroUserIdStr::parse_from_str("macro|user@example.com").unwrap();
+    let bot = bot_id::MACRO_AI_BOT_ID;
+    let viewer = databases::domain::models::Viewer {
+        user_id: user.clone(),
+        acting_bot: Some(bot),
+    };
+    let receipt = receipt_for_viewer::<entity_access::domain::models::MemberTeamRole>(
+        &viewer,
+        Entity {
+            entity_id: team_uuid().to_string(),
+            entity_type: EntityType::Team,
+        },
+        EntityPermission::TeamRole {
+            role: TeamRole::Member,
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        activity_attribution(&receipt).unwrap(),
+        activity::Attribution::delegated(activity::Actor::new_from_bot(bot), user)
+    );
+}

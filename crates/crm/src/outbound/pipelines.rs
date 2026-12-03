@@ -1,5 +1,6 @@
 //! Pipeline metadata and grants, composed with the database domain's writer.
 
+mod activity_events;
 use crate::domain::import_requests::{ImportMark, ImportReceipt, ImportRecordKind, ImportRequest};
 use crate::domain::pipeline_commercial::CommercialFields;
 use crate::domain::pipelines::requirements::StageRequirement;
@@ -194,6 +195,31 @@ where
     Database: DatabaseStorageProvisioner<Transaction = Transaction<'static, Postgres>>,
 {
     type Error = PipelineRepoError;
+
+    fn apply_ops<
+        'a,
+        D: databases::domain::storage::DatabaseStorageTransactions<Transaction = Self::Guard>,
+    >(
+        &'a self,
+        transaction: Self::Guard,
+        databases: &'a D,
+        pipeline: &'a Pipeline,
+        viewer: databases::domain::models::Viewer,
+        batch: databases::domain::models::OpBatch,
+        attribution: Option<activity::Attribution>,
+    ) -> futures::future::BoxFuture<
+        'a,
+        Result<databases::domain::models::AppliedOps, crate::domain::pipelines::PipelineError>,
+    > {
+        Box::pin(self.apply_with_activity(
+            transaction,
+            databases,
+            pipeline,
+            viewer,
+            batch,
+            attribution,
+        ))
+    }
 
     async fn crm_enabled(&self, team: Uuid) -> Result<bool, Self::Error> {
         Ok(
@@ -557,7 +583,7 @@ where
         })
     }
 
-    async fn lock_write(&self, id: Uuid) -> Result<Option<Self::Guard>, Self::Error> {
+    async fn lock_write(&self, id: Uuid) -> Result<Option<(Self::Guard, Pipeline)>, Self::Error> {
         let mut tx = self.pool.begin().await?;
         // Queued writers must release connections so the holder can use storage.
         sqlx::query!("SET LOCAL lock_timeout = '5s'")
@@ -565,8 +591,29 @@ where
             .await?;
         // Allows foreign-key checks from the storage transaction while serializing
         // all pipeline writers and holding the pipeline against trash/deletion.
-        let row = sqlx::query!("SELECT id FROM crm_pipeline_entities WHERE id = $1 AND trashed_at IS NULL FOR NO KEY UPDATE", id).fetch_optional(&mut *tx).await?;
-        Ok(row.map(|_| tx))
+        if sqlx::query_scalar!("SELECT id FROM crm_pipeline_entities WHERE id = $1 AND trashed_at IS NULL FOR NO KEY UPDATE", id)
+            .fetch_optional(&mut *tx).await?.is_none()
+        {
+            return Ok(None);
+        }
+        // Use a new statement snapshot after any lock wait. A sharing writer
+        // can change grants without changing the pipeline row's tuple.
+        let row = sqlx::query_as!(
+            PipelineRow,
+            r#"SELECT p.id, p.team_id, p.record_type, p.database_id, p.table_id,
+                      p.name, p.user_id, p.created_at, p.trashed_at, p.primary_column_id,
+                      p.commercial_fields AS "commercial_fields!: sqlx::types::Json<CommercialFields>",
+                      EXISTS (SELECT 1 FROM entity_access ea WHERE ea.entity_id = p.id
+                        AND ea.entity_type = 'crm_pipeline' AND ea.source_type = 'team'
+                        AND ea.source_id = p.team_id::text) AS "team_shared!"
+               FROM crm_pipeline_entities p
+               WHERE p.id = $1 AND p.trashed_at IS NULL"#,
+            id,
+        ).fetch_optional(&mut *tx).await?;
+        Ok(row
+            .map(Pipeline::try_from)
+            .transpose()?
+            .map(|pipeline| (tx, pipeline)))
     }
 
     async fn stage_requirements(&self, id: Uuid) -> Result<Vec<StageRequirement>, Self::Error> {
@@ -604,15 +651,86 @@ where
         Ok(())
     }
 
-    async fn rename(&self, id: Uuid, name: &str) -> Result<(), Self::Error> {
+    #[tracing::instrument(name = "crm.pipeline.rename", skip_all, fields(pipeline_id = %id), err)]
+    async fn rename(
+        &self,
+        id: Uuid,
+        name: &str,
+        attribution: activity::Attribution,
+    ) -> Result<(), Self::Error> {
+        let mut tx = self.pool.begin().await?;
+        sqlx::query!("SET LOCAL lock_timeout = '5s'")
+            .execute(&mut *tx)
+            .await?;
+        let previous = sqlx::query_scalar!(
+            "SELECT name FROM crm_pipeline_entities WHERE id = $1 AND trashed_at IS NULL FOR NO KEY UPDATE",
+            id,
+        ).fetch_optional(&mut *tx).await?;
+        let Some(previous) = previous else {
+            return Ok(());
+        };
+        if previous == name {
+            return Ok(());
+        }
         sqlx::query!("UPDATE crm_pipeline_entities SET name = $2, updated_at = now() WHERE id = $1 AND trashed_at IS NULL", id, name)
-            .execute(&self.pool).await?;
+            .execute(&mut *tx).await?;
+        let event = activity::Activity::from_domain(
+            Uuid::now_v7(),
+            0,
+            attribution.actor(),
+            attribution.on_behalf_of(),
+            crate::domain::pipelines::activity_events::PipelineRenamed {
+                id: id.to_string(),
+                change: activity::domain::models::NameChange {
+                    from: Some(previous),
+                    to: Some(name.to_owned()),
+                },
+            },
+            Utc::now(),
+        );
+        activity::outbound::pg_activity_repo::insert_activities(&mut *tx, &[event]).await?;
+        tx.commit().await?;
         Ok(())
     }
 
-    async fn set_trashed(&self, id: Uuid, trashed: bool) -> Result<(), Self::Error> {
+    #[tracing::instrument(name = "crm.pipeline.trash", skip_all, fields(pipeline_id = %id, trashed), err)]
+    async fn set_trashed(
+        &self,
+        id: Uuid,
+        trashed: bool,
+        attribution: activity::Attribution,
+    ) -> Result<(), Self::Error> {
+        let mut tx = self.pool.begin().await?;
+        sqlx::query!("SET LOCAL lock_timeout = '5s'")
+            .execute(&mut *tx)
+            .await?;
+        let previous = sqlx::query_scalar!(
+            "SELECT trashed_at IS NOT NULL AS \"trashed!\" FROM crm_pipeline_entities WHERE id = $1 FOR NO KEY UPDATE",
+            id,
+        ).fetch_optional(&mut *tx).await?;
+        let Some(previous) = previous else {
+            return Ok(());
+        };
+        if previous == trashed {
+            return Ok(());
+        }
         sqlx::query!("UPDATE crm_pipeline_entities SET trashed_at = CASE WHEN $2 THEN now() ELSE NULL END, updated_at = now() WHERE id = $1", id, trashed)
-            .execute(&self.pool).await?;
+            .execute(&mut *tx).await?;
+        let event = activity::Activity::attributed(
+            Uuid::now_v7(),
+            0,
+            attribution,
+            activity::EntityType::CrmPipeline,
+            id.to_string(),
+            if trashed {
+                activity::CommonAction::Deleted
+            } else {
+                activity::CommonAction::Edited
+            },
+            Utc::now(),
+        );
+        activity::outbound::pg_activity_repo::insert_activities(&mut *tx, &[event]).await?;
+        tx.commit().await?;
         Ok(())
     }
 
@@ -689,12 +807,27 @@ where
     }
 
     #[tracing::instrument(skip_all, err)]
-    async fn create(&self, blueprint: &PipelineBlueprint) -> Result<PipelineCreated, Self::Error> {
+    async fn create(
+        &self,
+        blueprint: &PipelineBlueprint,
+        attribution: activity::Attribution,
+    ) -> Result<PipelineCreated, Self::Error> {
         let mut transaction = self.pool.begin().await?;
         entity_access_db_utils::team_share::acquire_guard(&mut transaction).await?;
         let created = self.create_in(&mut transaction, blueprint).await?;
         // A refused import rolls back with the dropped transaction.
         if created == PipelineCreated::Created {
+            let event = activity::Activity::attributed(
+                Uuid::now_v7(),
+                0,
+                attribution,
+                activity::EntityType::CrmPipeline,
+                blueprint.id.to_string(),
+                activity::CommonAction::Created,
+                Utc::now(),
+            );
+            activity::outbound::pg_activity_repo::insert_activities(&mut *transaction, &[event])
+                .await?;
             transaction.commit().await?;
         }
         Ok(created)

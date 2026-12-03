@@ -6,11 +6,13 @@
 //! access is revoked and keeps raw cursors stable when rows are filtered.
 
 use super::ports::ActivityAudienceExpander;
-use crate::domain::ports::{ActivityFeedPage, ActivityRange, ActivityReads, EntityActivityMap};
+use crate::domain::ports::{
+    ActivityFeedPage, ActivityPayloadVisibility, ActivityRange, ActivityReads, EntityActivityMap,
+};
 use crate::{ActivityOverview, ActivityRecord, ActivityWindow, EntityType};
 use chrono::{DateTime, Utc};
 use macro_user_id::user_id::MacroUserIdStr;
-use std::{collections::HashSet, num::NonZeroU32};
+use std::{collections::HashSet, num::NonZeroU32, sync::Arc};
 use uuid::Uuid;
 
 #[cfg(test)]
@@ -28,6 +30,9 @@ pub enum VisibleActivityError {
     /// Current entity permissions could not be resolved.
     #[error("activity access lookup failed")]
     Access(#[source] Box<dyn std::error::Error + Send + Sync>),
+    /// Property definitions or payload references could not be authorized.
+    #[error("activity payload lookup failed")]
+    Payload(#[source] Box<dyn std::error::Error + Send + Sync>),
 }
 
 /// Whether a retained activity row requires a fresh entity permission check.
@@ -45,12 +50,17 @@ pub fn requires_current_visibility(kind: EntityType) -> bool {
 pub struct VisibleActivityReads<R, A> {
     reads: R,
     access: A,
+    payloads: Arc<dyn ActivityPayloadVisibility>,
 }
 
 impl<R, A> VisibleActivityReads<R, A> {
     /// Compose using the owning activity reader and access service.
-    pub fn new(reads: R, access: A) -> Self {
-        Self { reads, access }
+    pub fn new(reads: R, access: A, payloads: Arc<dyn ActivityPayloadVisibility>) -> Self {
+        Self {
+            reads,
+            access,
+            payloads,
+        }
     }
 }
 
@@ -78,7 +88,7 @@ impl<R, A: ActivityAudienceExpander> VisibleActivityReads<R, A> {
         records: Vec<ActivityRecord>,
         needs_check: fn(EntityType) -> bool,
     ) -> Result<Vec<ActivityRecord>, VisibleActivityError> {
-        let viewer = MacroUserIdStr::parse_from_str(subject)
+        let viewer = MacroUserIdStr::try_from(subject.to_owned())
             .map_err(|_| VisibleActivityError::InvalidViewer)?;
         let visible = self
             .visible_keys(
@@ -90,13 +100,17 @@ impl<R, A: ActivityAudienceExpander> VisibleActivityReads<R, A> {
                     .collect(),
             )
             .await?;
-        Ok(records
+        let records = records
             .into_iter()
             .filter(|record| {
                 !needs_check(record.entity_type)
                     || visible.contains(&(record.entity_type, record.entity_id.clone()))
             })
-            .collect())
+            .collect();
+        self.payloads
+            .filter_payloads(Some(viewer), records)
+            .await
+            .map_err(VisibleActivityError::Payload)
     }
 }
 

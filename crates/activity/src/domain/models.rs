@@ -111,6 +111,8 @@ static ACTIVITY_ID_NAMESPACE: LazyLock<Uuid> =
 /// Actions valid on every entity kind.
 #[derive(Debug, Clone, PartialEq)]
 pub enum CommonAction {
+    /// A call was linked to the entity; readers must authorize the call.
+    CallLinked(CallLink),
     /// The entity was created.
     Created,
     /// The entity's content or metadata was edited.
@@ -191,6 +193,13 @@ pub struct PropertyChange {
 pub struct ParticipantChange {
     /// The (un)added principal.
     pub participant: Actor<'static>,
+}
+
+/// Reference carried by [`Action::CallLinked`].
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct CallLink {
+    /// Linked call; authorize access before exposing this reference.
+    pub call_id: String,
 }
 
 /// Payload of [`Action::CallStarted`].
@@ -300,6 +309,8 @@ pub struct InitiativeTaskChange {
     doc = "selecting which actions a read returns."
 )]
 pub enum Action {
+    /// A call was linked to the entity; readers must authorize the call.
+    CallLinked(CallLink),
     /// The entity was created.
     Created,
     /// The entity's content or metadata was edited.
@@ -364,6 +375,7 @@ pub struct CallEnd {
 impl From<CommonAction> for Action {
     fn from(action: CommonAction) -> Self {
         match action {
+            CommonAction::CallLinked(link) => Action::CallLinked(link),
             CommonAction::Created => Action::Created,
             CommonAction::Edited => Action::Edited,
             CommonAction::Opened => Action::Opened,
@@ -411,6 +423,7 @@ impl Action {
             | Action::Sent
             | Action::PictureChanged
             | Action::Responded => None,
+            Action::CallLinked(link) => payload(link),
             Action::PropertyChanged(change) => payload(change),
             Action::ParticipantAdded(change) | Action::ParticipantRemoved(change) => {
                 payload(change)
@@ -450,6 +463,7 @@ impl Action {
             .parse::<ActionTag>()
             .map_err(|_| ActionDecodeError::UnknownTag)?;
         match tag {
+            ActionTag::CallLinked => Ok(Action::CallLinked(parsed(payload)?)),
             ActionTag::Created => Ok(Action::Created),
             ActionTag::Edited => Ok(Action::Edited),
             ActionTag::Opened => Ok(Action::Opened),

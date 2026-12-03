@@ -639,6 +639,7 @@ fn rankable_entity_types() -> Vec<String> {
         EntityType::StaticFile,
         EntityType::CrmCompany,
         EntityType::CrmContact,
+        EntityType::CrmPipeline,
         EntityType::Reminder,
         EntityType::Skill,
         EntityType::AgentSession,

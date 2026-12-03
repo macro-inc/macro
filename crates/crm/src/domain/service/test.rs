@@ -26,6 +26,7 @@ struct StubRepo {
     company_searches: Arc<Mutex<Vec<Option<String>>>>,
     association_calls: Arc<Mutex<Vec<Option<(uuid::Uuid, bool)>>>>,
     association: Option<crate::domain::association::CrmRecordAssociation>,
+    sync_attributions: Arc<Mutex<Vec<activity::Attribution>>>,
     created_contact_emails: Arc<Mutex<Vec<String>>>,
     contact_detail_calls: Arc<Mutex<Vec<(uuid::Uuid, uuid::Uuid, bool)>>>,
 }
@@ -201,9 +202,7 @@ impl CompaniesRepository for StubRepo {
         _team_id: &uuid::Uuid,
         _domain: Option<&str>,
         _name: &str,
-        _now: DateTime<Utc>,
-        _id: Option<uuid::Uuid>,
-        _import: Option<crate::domain::import_requests::ImportMark>,
+        _context: CrmCreationContext,
     ) -> Result<CrmCompanyWithContacts, CrmError> {
         unimplemented!()
     }
@@ -214,10 +213,8 @@ impl CompaniesRepository for StubRepo {
         _company_id: &uuid::Uuid,
         email: Option<&str>,
         _name: &str,
-        _now: DateTime<Utc>,
         _include_hidden: bool,
-        _id: Option<uuid::Uuid>,
-        _import: Option<crate::domain::import_requests::ImportMark>,
+        _context: CrmCreationContext,
     ) -> Result<CrmContact, CrmError> {
         self.created_contact_emails
             .lock()
@@ -278,9 +275,7 @@ impl CompaniesRepository for StubRepo {
         _team_id: &uuid::Uuid,
         _email: Option<&str>,
         _name: &str,
-        _now: DateTime<Utc>,
-        _id: Option<uuid::Uuid>,
-        _import: Option<crate::domain::import_requests::ImportMark>,
+        _context: CrmCreationContext,
     ) -> Result<CrmContact, CrmError> {
         unimplemented!()
     }
@@ -290,9 +285,7 @@ impl CompaniesRepository for StubRepo {
         _team_id: &uuid::Uuid,
         _email: &str,
         _name: &str,
-        _now: DateTime<Utc>,
-        _id: Option<uuid::Uuid>,
-        _import: Option<crate::domain::import_requests::ImportMark>,
+        _context: CrmCreationContext,
     ) -> Result<CrmContact, CrmError> {
         unimplemented!()
     }
@@ -383,7 +376,9 @@ impl CompaniesRepository for StubRepo {
         _team_id: &uuid::Uuid,
         _company_id: &uuid::Uuid,
         _email_sync: bool,
+        attribution: activity::Attribution,
     ) -> Result<(), CrmError> {
+        self.sync_attributions.lock().unwrap().push(attribution);
         Ok(())
     }
 
@@ -396,6 +391,18 @@ impl CompaniesRepository for StubRepo {
         Ok(())
     }
 
+    async fn set_company_hidden_attributed(
+        &self,
+        _team_id: &uuid::Uuid,
+        _company_id: &uuid::Uuid,
+        _hidden: bool,
+        _attribution: activity::Attribution,
+    ) -> Result<(), CrmError> {
+        self.sync_attributions.lock().unwrap().push(_attribution);
+        self.set_company_hidden(_team_id, _company_id, _hidden)
+            .await
+    }
+
     async fn set_company_custom_name(
         &self,
         _team_id: &uuid::Uuid,
@@ -404,6 +411,18 @@ impl CompaniesRepository for StubRepo {
         _include_hidden: bool,
     ) -> Result<(), CrmError> {
         unimplemented!()
+    }
+
+    async fn set_company_custom_name_attributed(
+        &self,
+        _team_id: &uuid::Uuid,
+        _company_id: &uuid::Uuid,
+        _name: &str,
+        _include_hidden: bool,
+        _attribution: activity::Attribution,
+    ) -> Result<(), CrmError> {
+        self.sync_attributions.lock().unwrap().push(_attribution);
+        Ok(())
     }
 
     async fn set_contact_name(
@@ -416,6 +435,18 @@ impl CompaniesRepository for StubRepo {
         unimplemented!()
     }
 
+    async fn set_contact_name_attributed(
+        &self,
+        _team_id: &uuid::Uuid,
+        _contact_id: &uuid::Uuid,
+        _name: &str,
+        _include_hidden: bool,
+        _attribution: activity::Attribution,
+    ) -> Result<(), CrmError> {
+        self.sync_attributions.lock().unwrap().push(_attribution);
+        Ok(())
+    }
+
     async fn update_contact(
         &self,
         _team_id: &uuid::Uuid,
@@ -424,6 +455,35 @@ impl CompaniesRepository for StubRepo {
         _include_hidden: bool,
     ) -> Result<CrmContact, CrmError> {
         Err(CrmError::ContactNotFoundForTeam)
+    }
+
+    async fn update_contact_attributed(
+        &self,
+        _team_id: &uuid::Uuid,
+        _contact_id: &uuid::Uuid,
+        _update: &crate::domain::contact_update::ContactFieldUpdate,
+        _include_hidden: bool,
+        _attribution: activity::Attribution,
+    ) -> Result<CrmContact, CrmError> {
+        self.sync_attributions.lock().unwrap().push(_attribution);
+        self.update_contact(_team_id, _contact_id, _update, _include_hidden)
+            .await
+    }
+
+    async fn add_imported_contact_email(
+        &self,
+        team_id: &uuid::Uuid,
+        contact_id: &uuid::Uuid,
+        email: String,
+        include_hidden: bool,
+    ) -> Result<CrmContact, CrmError> {
+        self.update_contact(
+            team_id,
+            contact_id,
+            &crate::domain::contact_update::ContactFieldUpdate::AddEmail(email),
+            include_hidden,
+        )
+        .await
     }
 
     async fn update_company_domains(
@@ -436,6 +496,19 @@ impl CompaniesRepository for StubRepo {
         Err(CrmError::CompanyNotFoundForTeam)
     }
 
+    async fn update_company_domains_attributed(
+        &self,
+        _team_id: &uuid::Uuid,
+        _company_id: &uuid::Uuid,
+        _update: &crate::domain::company_domains::CompanyDomainUpdate,
+        _editor: crate::domain::company_domains::CompanyDomainEditor,
+        _attribution: activity::Attribution,
+    ) -> Result<CrmCompanyWithContacts, CrmError> {
+        self.sync_attributions.lock().unwrap().push(_attribution);
+        self.update_company_domains(_team_id, _company_id, _update, _editor)
+            .await
+    }
+
     async fn set_contact_hidden(
         &self,
         _team_id: &uuid::Uuid,
@@ -443,6 +516,18 @@ impl CompaniesRepository for StubRepo {
         _hidden: bool,
     ) -> Result<(), CrmError> {
         Ok(())
+    }
+
+    async fn set_contact_hidden_attributed(
+        &self,
+        _team_id: &uuid::Uuid,
+        _contact_id: &uuid::Uuid,
+        _hidden: bool,
+        _attribution: activity::Attribution,
+    ) -> Result<(), CrmError> {
+        self.sync_attributions.lock().unwrap().push(_attribution);
+        self.set_contact_hidden(_team_id, _contact_id, _hidden)
+            .await
     }
 
     async fn crm_scope_precheck(
@@ -1287,6 +1372,47 @@ async fn set_email_sync_requires_admin_role() {
 }
 
 #[tokio::test]
+async fn email_sync_preserves_bot_delegation() {
+    let service = service();
+    let team_id = uuid::Uuid::now_v7();
+    let acting_user = MacroUserIdStr::parse_from_str("macro|user@example.com")
+        .unwrap()
+        .into_owned();
+    let bot = BotId::new_from_uuid(uuid::Uuid::from_u128(123));
+    let receipt = CrmCompanyReceipt::new(
+        EntityAccessReceipt::try_new_bot(
+            bot.into_storage_id(),
+            BotReceiptScope::User {
+                acting_user: acting_user.clone(),
+            },
+            Entity {
+                entity_id: uuid::Uuid::now_v7().to_string(),
+                entity_type: EntityType::CrmCompany,
+            },
+            EntityPermission::AccessLevel {
+                access_level: entity_access::domain::models::AccessLevel::Edit,
+            },
+        )
+        .unwrap(),
+        team_id,
+        TeamRole::Admin,
+    );
+
+    service.set_email_sync(&receipt, false).await.unwrap();
+    assert_eq!(
+        *service
+            .companies_repository
+            .sync_attributions
+            .lock()
+            .unwrap(),
+        vec![activity::Attribution::delegated(
+            activity::Actor::new_from_bot(bot),
+            acting_user,
+        )]
+    );
+}
+
+#[tokio::test]
 async fn set_company_hidden_requires_admin_role() {
     let err = service()
         .set_company_hidden(&company_edit_receipt_with_role(TeamRole::Member), true)
@@ -1472,4 +1598,138 @@ async fn company_search_matches_a_website_address_by_its_host() {
             .map(|(_, matched)| matched.map(str::to_owned))
             .collect::<Vec<_>>()
     );
+}
+
+#[tokio::test]
+async fn manual_edits_forward_verified_bot_attribution() {
+    let service = service();
+    let team = uuid::Uuid::now_v7();
+    let actor = MacroUserIdStr::parse_from_str("macro|user@example.com")
+        .unwrap()
+        .into_owned();
+    let bot = BotId::new_from_uuid(uuid::Uuid::from_u128(123));
+    let company_id = uuid::Uuid::now_v7();
+    let contact_id = uuid::Uuid::now_v7();
+    let company = CrmCompanyReceipt::new(
+        EntityAccessReceipt::try_new_bot(
+            bot.into_storage_id(),
+            BotReceiptScope::User {
+                acting_user: actor.clone(),
+            },
+            Entity {
+                entity_id: company_id.to_string(),
+                entity_type: EntityType::CrmCompany,
+            },
+            EntityPermission::AccessLevel {
+                access_level: entity_access::domain::models::AccessLevel::Edit,
+            },
+        )
+        .unwrap(),
+        team,
+        TeamRole::Admin,
+    );
+    let contact = CrmContactReceipt::new(
+        EntityAccessReceipt::try_new_bot(
+            bot.into_storage_id(),
+            BotReceiptScope::User {
+                acting_user: actor.clone(),
+            },
+            Entity {
+                entity_id: contact_id.to_string(),
+                entity_type: EntityType::CrmContact,
+            },
+            EntityPermission::AccessLevel {
+                access_level: entity_access::domain::models::AccessLevel::Edit,
+            },
+        )
+        .unwrap(),
+        team,
+        TeamRole::Admin,
+    );
+
+    service.set_company_hidden(&company, true).await.unwrap();
+    service.set_contact_hidden(&contact, true).await.unwrap();
+    let company_name = CrmCompanyReceipt::new(
+        EntityAccessReceipt::try_new_bot(
+            bot.into_storage_id(),
+            BotReceiptScope::User {
+                acting_user: actor.clone(),
+            },
+            Entity {
+                entity_id: company_id.to_string(),
+                entity_type: EntityType::CrmCompany,
+            },
+            EntityPermission::AccessLevel {
+                access_level: entity_access::domain::models::AccessLevel::View,
+            },
+        )
+        .unwrap(),
+        team,
+        TeamRole::Admin,
+    );
+    let contact_name = CrmContactReceipt::new(
+        EntityAccessReceipt::try_new_bot(
+            bot.into_storage_id(),
+            BotReceiptScope::User {
+                acting_user: actor.clone(),
+            },
+            Entity {
+                entity_id: contact_id.to_string(),
+                entity_type: EntityType::CrmContact,
+            },
+            EntityPermission::AccessLevel {
+                access_level: entity_access::domain::models::AccessLevel::View,
+            },
+        )
+        .unwrap(),
+        team,
+        TeamRole::Admin,
+    );
+    service
+        .set_company_name(&company_name, "Name")
+        .await
+        .unwrap();
+    service
+        .set_contact_name(&contact_name, "Name")
+        .await
+        .unwrap();
+    assert!(matches!(
+        service
+            .set_contact_email(&contact, "person@example.com")
+            .await,
+        Err(CrmError::ContactNotFoundForTeam)
+    ));
+    assert!(matches!(
+        service
+            .add_contact_email(&contact, "second@example.com")
+            .await,
+        Err(CrmError::ContactNotFoundForTeam)
+    ));
+    assert!(matches!(
+        service
+            .remove_contact_email(&contact, "person@example.com")
+            .await,
+        Err(CrmError::ContactNotFoundForTeam)
+    ));
+    assert!(matches!(
+        service.set_contact_company(&contact, company_id).await,
+        Err(CrmError::ContactNotFoundForTeam)
+    ));
+    assert!(matches!(
+        service.unlink_contact_company(&contact).await,
+        Err(CrmError::ContactNotFoundForTeam)
+    ));
+    assert!(matches!(
+        service.remove_company_domain(&company, "example.com").await,
+        Err(CrmError::CompanyNotFoundForTeam)
+    ));
+
+    let attributions = service
+        .companies_repository
+        .sync_attributions
+        .lock()
+        .unwrap();
+    assert_eq!(attributions.len(), 10);
+    assert!(attributions.iter().all(|attribution| *attribution
+        == activity::Attribution::delegated(activity::Actor::new_from_bot(bot), actor.clone())));
 }

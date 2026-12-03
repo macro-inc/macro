@@ -6,7 +6,6 @@
  */
 import type { ActivityWireRowAgentCorrelationId } from './activityWireRowAgentCorrelationId';
 import type { ActivityWireRowAgentVerb } from './activityWireRowAgentVerb';
-import type { EntityType } from './entityType';
 
 /**
  * One activity row on the wire — the realtime projection of an inserted
@@ -26,7 +25,7 @@ export interface ActivityWireRow {
   /** The entity acted on. */
   entity_id: string;
   /** The kind of entity acted on. */
-  entity_type: EntityType;
+  entity_type: string;
   /** The stored activity id. */
   id: string;
   /** When it happened. */

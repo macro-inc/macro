@@ -14145,6 +14145,46 @@
         }
       }
     },
+    "/debug/activity": {
+      "post": {
+        "tags": ["debug"],
+        "operationId": "inspect_activity",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InspectActivityRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InspectActivityResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": ""
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          },
+          "500": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/dictation/transcribe": {
       "post": {
         "tags": ["dictation"],
@@ -33315,10 +33355,82 @@
           }
         }
       },
+      "ActivityDebugCursor": {
+        "type": "object",
+        "description": "Stable raw-row boundary, preserved even when a page contains no visible rows.",
+        "required": ["occurredAt", "id"],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "occurredAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
       "ActivityType": {
         "type": "string",
         "description": "The kind of activity a user performs in a channel.",
         "enum": ["view", "interact"]
+      },
+      "ActivityWireRow": {
+        "type": "object",
+        "description": "One activity row on the wire — the realtime projection of an inserted\n`activity_events` row.",
+        "required": [
+          "id",
+          "actor_id",
+          "subject_id",
+          "entity_type",
+          "entity_id",
+          "action",
+          "occurred_at"
+        ],
+        "properties": {
+          "action": {
+            "type": "string",
+            "description": "The stored action tag."
+          },
+          "action_payload": {
+            "description": "The stored action payload, if any."
+          },
+          "actor_id": {
+            "type": "string",
+            "description": "Who mechanically acted, as a principal string (`macro|…` / `bot|…`)."
+          },
+          "agent_correlation_id": {
+            "type": ["string", "null"],
+            "format": "uuid",
+            "description": "Originating code-mode invocation, absent on older events."
+          },
+          "agent_verb": {
+            "type": ["string", "null"],
+            "description": "SDK display verb, absent on older events."
+          },
+          "entity_id": {
+            "type": "string",
+            "description": "The entity acted on."
+          },
+          "entity_type": {
+            "type": "string",
+            "description": "The kind of entity acted on."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The stored activity id."
+          },
+          "occurred_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When it happened."
+          },
+          "subject_id": {
+            "type": "string",
+            "description": "Whose activity this is (a principal string)."
+          }
+        }
       },
       "AddChannelBotRequest": {
         "type": "object",
@@ -55053,6 +55165,58 @@
             "format": "int32",
             "description": "The turn that was asking.",
             "minimum": 0
+          }
+        }
+      },
+      "InspectActivityRequest": {
+        "type": "object",
+        "description": "One authorized entity and an optional continuation from its previous page.",
+        "required": ["entityType", "entityId"],
+        "properties": {
+          "cursor": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ActivityDebugCursor"
+              }
+            ]
+          },
+          "entityId": {
+            "type": "string"
+          },
+          "entityType": {
+            "type": "string"
+          },
+          "limit": {
+            "type": ["integer", "null"],
+            "format": "int32",
+            "maximum": 100,
+            "minimum": 1
+          }
+        }
+      },
+      "InspectActivityResponse": {
+        "type": "object",
+        "description": "Stored activity columns after current property/reference authorization.",
+        "required": ["records"],
+        "properties": {
+          "nextCursor": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ActivityDebugCursor"
+              }
+            ]
+          },
+          "records": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ActivityWireRow"
+            }
           }
         }
       },

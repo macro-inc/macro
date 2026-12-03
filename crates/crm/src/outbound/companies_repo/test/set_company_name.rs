@@ -136,3 +136,34 @@ async fn service_set_company_name_trims_and_persists(pool: PgPool) -> anyhow::Re
     );
     Ok(())
 }
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn rename_emits_only_a_changed_name(pool: PgPool) -> anyhow::Result<()> {
+    let team = Uuid::now_v7();
+    seed_team(&pool, team, &format!("macro|owner@{}", "test.com")).await?;
+    let company = insert_company(&pool, team, true, &["example.test"]).await?;
+    let service = CrmServiceImpl::new(
+        CompaniesRepositoryImpl::new(pool.clone()),
+        NoOpCompanyMetadataResolver,
+    );
+    let access = CrmCompanyReceipt::<ViewAccessLevel>::dangerously_internal(company, team);
+    service.set_company_name(&access, "New name").await?;
+    service.set_company_name(&access, "New name").await?;
+    let actions: Vec<String> = sqlx::query_scalar(
+        "SELECT action FROM activity_events WHERE entity_type = 'crm_company' AND entity_id = $1",
+    )
+    .bind(company.to_string())
+    .fetch_all(&pool)
+    .await?;
+    assert_eq!(actions, ["renamed"]);
+    let event = sqlx::query(
+        "SELECT action_payload, actor_id, subject_id FROM activity_events WHERE entity_type = 'crm_company' AND entity_id = $1"
+    ).bind(company.to_string()).fetch_one(&pool).await?;
+    use sqlx::Row;
+    let payload: serde_json::Value = event.try_get("action_payload")?;
+    assert_eq!(payload, serde_json::json!({"from": null, "to": "New name"}));
+    let system = activity::Actor::new_from_bot(bot_id::MACRO_SYSTEM_BOT_ID);
+    assert_eq!(event.try_get::<String, _>("actor_id")?, system.as_ref());
+    assert_eq!(event.try_get::<String, _>("subject_id")?, system.as_ref());
+    Ok(())
+}

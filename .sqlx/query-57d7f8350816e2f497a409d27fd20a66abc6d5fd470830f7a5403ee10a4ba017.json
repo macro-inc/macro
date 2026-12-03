@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT EXISTS(SELECT 1 FROM (SELECT id, team_id, hidden FROM crm_companies WHERE id = $1 OFFSET 0) scoped WHERE team_id = $2 AND (NOT hidden OR $3))",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "exists",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Bool"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "57d7f8350816e2f497a409d27fd20a66abc6d5fd470830f7a5403ee10a4ba017"
+}

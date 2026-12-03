@@ -155,3 +155,35 @@ async fn service_set_company_hidden_false_does_not_re_enable_email_sync(
     assert_eq!(fetch_email_sync(&pool, company_id).await?, Some(false));
     Ok(())
 }
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn archive_and_restore_emit_only_transitions(pool: PgPool) -> anyhow::Result<()> {
+    let team = Uuid::now_v7();
+    seed_team(&pool, team, &format!("macro|owner@{}", "test.com")).await?;
+    let company = insert_company(&pool, team, true, &["example.test"]).await?;
+    let contact = insert_contact(&pool, company, &format!("person@{}", "example.test")).await?;
+    let service = CrmServiceImpl::new(
+        CompaniesRepositoryImpl::new(pool.clone()),
+        NoOpCompanyMetadataResolver,
+    );
+    let company_access = CrmCompanyReceipt::<EditAccessLevel>::dangerously_internal(company, team);
+    let contact_access =
+        crate::domain::auth::CrmContactReceipt::<EditAccessLevel>::dangerously_internal(
+            contact, team,
+        );
+    service.set_contact_hidden(&contact_access, true).await?;
+    service.set_contact_hidden(&contact_access, true).await?;
+    service.set_contact_hidden(&contact_access, false).await?;
+    service.set_company_hidden(&company_access, true).await?;
+    service.set_company_hidden(&company_access, true).await?;
+    service.set_company_hidden(&company_access, false).await?;
+    let company_actions: Vec<String> = sqlx::query_scalar(
+        "SELECT action FROM activity_events WHERE entity_type = 'crm_company' AND entity_id = $1 ORDER BY occurred_at, id"
+    ).bind(company.to_string()).fetch_all(&pool).await?;
+    let contact_actions: Vec<String> = sqlx::query_scalar(
+        "SELECT action FROM activity_events WHERE entity_type = 'crm_contact' AND entity_id = $1 ORDER BY occurred_at, id"
+    ).bind(contact.to_string()).fetch_all(&pool).await?;
+    assert_eq!(company_actions, ["deleted", "edited"]);
+    assert_eq!(contact_actions, ["deleted", "edited"]);
+    Ok(())
+}

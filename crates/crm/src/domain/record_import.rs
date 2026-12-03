@@ -51,8 +51,8 @@ fn team_receipt(
     viewer: &Viewer,
     team: entity_access::domain::models::UserTeamInfo,
 ) -> Result<CrmTeamReceipt<MemberTeamRole>, TransferError> {
-    let receipt = EntityAccessReceipt::try_new_authenticated_user(
-        viewer.user_id.clone(),
+    let receipt = crate::domain::auth::receipt_for_viewer(
+        viewer,
         Entity {
             entity_id: team.team_id.to_string(),
             entity_type: EntityType::Team,
@@ -509,8 +509,8 @@ where
         if !permission.satisfies::<ViewAccessLevel>() {
             return Ok(None);
         }
-        let receipt = EntityAccessReceipt::try_new_authenticated_user(
-            viewer.user_id.clone(),
+        let receipt = crate::domain::auth::receipt_for_viewer(
+            viewer,
             Entity {
                 entity_id: id.to_string(),
                 entity_type,
@@ -692,7 +692,7 @@ where
         };
         let receipt = CrmContactReceipt::new(receipt, team_id, team_role);
         for email in further {
-            match self.crm.add_contact_email(&receipt, email).await {
+            match self.crm.add_imported_contact_email(&receipt, email).await {
                 Ok(_) => {}
                 // Held by another contact, already on this one (an earlier
                 // call added it before stopping), or not an address.

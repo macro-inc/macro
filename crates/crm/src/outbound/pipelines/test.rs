@@ -81,7 +81,14 @@ async fn a_stale_import_writer_does_not_remake_a_removed_pipeline(pool: PgPool) 
         )
     };
     assert_eq!(
-        repo.create(&blueprint()).await.unwrap(),
+        repo.create(
+            &blueprint(),
+            activity::Attribution::direct(activity::Actor::new_from_bot(
+                bot_id::MACRO_SYSTEM_BOT_ID
+            ))
+        )
+        .await
+        .unwrap(),
         PipelineCreated::Created
     );
     sqlx::query!(
@@ -92,7 +99,14 @@ async fn a_stale_import_writer_does_not_remake_a_removed_pipeline(pool: PgPool) 
     .await
     .unwrap();
 
-    let stale = repo.create(&blueprint()).await;
+    let stale = repo
+        .create(
+            &blueprint(),
+            activity::Attribution::direct(activity::Actor::new_from_bot(
+                bot_id::MACRO_SYSTEM_BOT_ID,
+            )),
+        )
+        .await;
 
     assert!(
         matches!(
@@ -142,7 +156,14 @@ async fn provision(repo: &PgPipelineRepo<PgCellStore<PropertiesPgRepo>>, team: U
         },
     );
     assert_eq!(
-        repo.create(&blueprint).await.unwrap(),
+        repo.create(
+            &blueprint,
+            activity::Attribution::direct(activity::Actor::new_from_bot(
+                bot_id::MACRO_SYSTEM_BOT_ID
+            ))
+        )
+        .await
+        .unwrap(),
         PipelineCreated::Created
     );
     blueprint.id

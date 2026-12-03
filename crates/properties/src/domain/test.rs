@@ -7,6 +7,117 @@ mod project_agents;
 mod start_and_due;
 mod time_logged;
 
+#[test]
+fn activity_property_values_reject_bad_json_and_normalize_accepted_values() {
+    use super::activity_visibility::decode_value;
+    use serde_json::json;
+
+    assert!(decode_value(&json!({"type": "bogus", "value": "private"})).is_none());
+    let (value, refs) = decode_value(&json!({"type": "Number", "value": 3})).unwrap();
+    assert_eq!(value, json!({"type": "Number", "value": 3.0}));
+    assert!(refs.is_empty());
+    let (_, refs) = decode_value(&json!({"type": "EntityReference", "value": [
+        {"entity_id": "secret", "entity_type": "DOCUMENT"}
+    ]}))
+    .unwrap();
+    assert_eq!(refs[0].entity_id, "secret");
+}
+
+#[test]
+fn activity_payload_preparation_drops_malformed_and_unknown_rows() {
+    use activity::{Action, ActivityRecord, Actor, PropertyChange, RecordedAction};
+    use entity_access::domain::models::EntityType;
+    use serde_json::json;
+
+    let user = ["macro|viewer", "test.invalid"].join("@");
+    let base = ActivityRecord {
+        agent_correlation_id: None,
+        agent_verb: None,
+        id: Uuid::nil(),
+        actor: Actor::new_from_user(MacroUserIdStr::try_from(user.clone()).unwrap()),
+        subject_id: user,
+        entity_type: EntityType::Document,
+        entity_id: "doc".into(),
+        action: RecordedAction::Known(Action::Created),
+        occurred_at: chrono::Utc::now(),
+    };
+    assert!(super::activity_visibility::prepare(base.clone()).is_some());
+    assert!(
+        super::activity_visibility::prepare(ActivityRecord {
+            action: RecordedAction::Unknown {
+                tag: "future".into(),
+                payload: Some(json!({"secret": 1}))
+            },
+            ..base.clone()
+        })
+        .is_none()
+    );
+    assert!(
+        super::activity_visibility::prepare(ActivityRecord {
+            action: RecordedAction::Known(Action::PropertyChanged(PropertyChange {
+                property: Uuid::new_v4().to_string(),
+                from: Some(json!({"type":"String","value":"previous"})),
+                to: Some(json!({"type":"broken","value":"private"})),
+            })),
+            ..base
+        })
+        .is_none()
+    );
+}
+
+#[tokio::test]
+async fn activity_visibility_preserves_payload_free_and_denies_properties_without_viewer() {
+    use activity::{
+        Action, ActivityPayloadVisibility, ActivityRecord, Actor, PropertyChange, RecordedAction,
+    };
+    use entity_access::domain::models::EntityType;
+    use entity_access::domain::ports::NoOpEntityAccessService;
+    use serde_json::json;
+
+    let service = PropertiesServiceImpl::new(
+        MockPropertiesRepo::new(),
+        None::<MockPermissionService>,
+        None::<MockNotificationService>,
+    );
+    let filter = super::activity_visibility::PropertiesActivityPayloadVisibility::new(
+        std::sync::Arc::new(service),
+        std::sync::Arc::new(NoOpEntityAccessService),
+    );
+    let user = ["macro|viewer", "test.invalid"].join("@");
+    let base = ActivityRecord {
+        agent_correlation_id: None,
+        agent_verb: None,
+        id: Uuid::nil(),
+        actor: Actor::new_from_user(MacroUserIdStr::try_from(user.clone()).unwrap()),
+        subject_id: user.clone(),
+        entity_type: EntityType::Document,
+        entity_id: "doc".into(),
+        action: RecordedAction::Known(Action::Created),
+        occurred_at: chrono::Utc::now(),
+    };
+    let property = ActivityRecord {
+        action: RecordedAction::Known(Action::PropertyChanged(PropertyChange {
+            property: Uuid::new_v4().to_string(),
+            from: None,
+            to: Some(json!({"type":"String","value":"private"})),
+        })),
+        ..base.clone()
+    };
+    let retained = filter
+        .filter_payloads(None, vec![property, base.clone()])
+        .await
+        .unwrap();
+    assert_eq!(retained, vec![base.clone()]);
+    let viewer = MacroUserIdStr::try_from(user).unwrap();
+    assert_eq!(
+        filter
+            .filter_payloads(Some(viewer), vec![base.clone()])
+            .await
+            .unwrap(),
+        vec![base]
+    );
+}
+
 use super::service_impl::PropertiesServiceImpl;
 use crate::domain::error::PropertiesErr;
 use crate::domain::model::{
@@ -1408,12 +1519,20 @@ async fn entity_property_event_set_failures_do_not_publish_before_commit() {
 }
 
 #[tokio::test]
-async fn entity_property_event_attributes_team_bot_but_not_system_access() {
+async fn entity_property_event_attributes_internal_and_bot_writes_without_impersonating_users() {
     let bot_id = BotId::new_from_uuid(uuid::uuid!("00000000-0000-0000-0000-000000000123"));
     let bot_access = EditReceipt::dangerously_assert_bot(
         bot_id.into_storage_id(),
         BotReceiptScope::Team {
             team_id: Uuid::new_v4(),
+        },
+        "doc1",
+        AccessEntityType::Document,
+    );
+    let channel_bot_access = EditReceipt::dangerously_assert_bot(
+        bot_id.into_storage_id(),
+        BotReceiptScope::Channel {
+            channel_id: Uuid::from_u128(0xC4),
         },
         "doc1",
         AccessEntityType::Document,
@@ -1435,7 +1554,14 @@ async fn entity_property_event_attributes_team_bot_but_not_system_access() {
     for (access, expected_actor) in [
         (bot_access, Some(bot_id.into_storage_id().to_string())),
         (unauthenticated_access, None),
-        (internal_access, None),
+        (
+            internal_access,
+            Some(bot_id::MACRO_SYSTEM_BOT_ID.into_storage_id().to_string()),
+        ),
+        (
+            channel_bot_access,
+            Some(bot_id.into_storage_id().to_string()),
+        ),
     ] {
         let property_definition_id = Uuid::from_u128(0xE704);
         let assignment = entity_property_for_event(
@@ -3567,15 +3693,24 @@ async fn entity_properties_cleared_event_publishes_once_for_authenticated_and_in
     let cases = [
         (
             edit_receipt("doc1", EntityType::Document),
-            serde_json::json!(caller_user_id()),
+            serde_json::json!({
+                "entity_id": "doc1",
+                "entity_type": "DOCUMENT",
+                "actor_user_id": caller_user_id(),
+            }),
         ),
         (
             EditReceipt::dangerously_assert_internal_user("doc1", AccessEntityType::Document),
-            serde_json::Value::Null,
+            serde_json::json!({
+                "entity_id": "doc1",
+                "entity_type": "DOCUMENT",
+                "actor_user_id": null,
+                "actor": "bot|00000000-0000-0000-0000-000000005759",
+            }),
         ),
     ];
 
-    for (access, expected_actor) in cases {
+    for (access, expected_metadata) in cases {
         let mut repo = MockPropertiesRepo::new();
         repo.expect_delete_entity_properties()
             .withf(|entity| {
@@ -3594,14 +3729,7 @@ async fn entity_properties_cleared_event_publishes_once_for_authenticated_and_in
             published.envelope["event_type"],
             "entity_properties.cleared"
         );
-        assert_eq!(
-            published.envelope["metadata"],
-            serde_json::json!({
-                "entity_id": "doc1",
-                "entity_type": "DOCUMENT",
-                "actor_user_id": expected_actor,
-            })
-        );
+        assert_eq!(published.envelope["metadata"], expected_metadata);
     }
 }
 

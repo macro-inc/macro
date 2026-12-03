@@ -196,6 +196,12 @@ fn insert_graphql_context_data(
     stream_page: Option<PageBudget>,
 ) {
     data.insert(state.clone());
+    let activity_payloads: std::sync::Arc<dyn activity::ActivityPayloadVisibility> =
+        std::sync::Arc::new(properties::PropertiesActivityPayloadVisibility::new(
+            state.properties_service.clone(),
+            state.entity_access_service.clone(),
+        ));
+    data.insert(activity_payloads.clone());
     let saved_views: std::sync::Arc<dyn saved_views::domain::SavedViewApi> =
         state.saved_views.clone();
     data.insert(saved_views);
@@ -359,7 +365,7 @@ fn insert_graphql_context_data(
     ));
     data.insert(property_writer);
     data.insert(complete_graph::entity_notifications_loader(
-        macro_user_id,
+        macro_user_id.clone(),
         state.graphql_notification_reader.clone(),
     ));
     // The feed resolver reads the reader directly; the edge goes through
@@ -367,6 +373,8 @@ fn insert_graphql_context_data(
     data.insert(state.activity_reader.clone());
     data.insert(complete_graph::entity_activity_loader(
         state.activity_reader.clone(),
+        Some(macro_user_id),
+        activity_payloads,
     ));
 }
 

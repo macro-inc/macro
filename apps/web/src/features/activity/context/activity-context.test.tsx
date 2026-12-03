@@ -1,9 +1,11 @@
 import { MACRO_SYSTEM_BOT_ID } from '@core/constant/macroSystem';
+import type { PreviewItem } from '@queries/preview';
 import { createRoot } from 'solid-js';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const useBotsQuery = vi.fn();
 const useDatabasesQuery = vi.fn();
+const useItemPreview = vi.fn();
 const usePropertyEntityDisplay = vi.fn(
   (_entityId: () => string, _entityType: () => string) => ({})
 );
@@ -27,6 +29,11 @@ vi.mock('@property/hooks', () => ({
 }));
 vi.mock('@queries/storage/databases', () => ({
   useDatabasesQuery: () => useDatabasesQuery(),
+}));
+vi.mock('@queries/preview', () => ({
+  useItemPreview: () => useItemPreview(),
+  isAccessiblePreviewItem: (item: PreviewItem) =>
+    !item.loading && item.access === 'access',
 }));
 vi.mock('@core/component/EntityIcon', () => ({
   EntityIcon: () => null,
@@ -108,6 +115,7 @@ describe('appActivityContext.entityDisplay', () => {
   beforeEach(() => {
     useDatabasesQuery.mockReset();
     usePropertyEntityDisplay.mockClear();
+    useItemPreview.mockReset();
   });
 
   it('names databases from one list subscription and opens them as database blocks', () => {
@@ -211,6 +219,30 @@ describe('appActivityContext.entityDisplay', () => {
       expect(display.name()).toBe('Database unavailable');
       dispose();
     });
+  });
+
+  it('names pipelines from their authorized preview and never opens denied previews', () => {
+    for (const allowed of [true, false]) {
+      useItemPreview.mockReturnValue([
+        () => ({
+          id: 'pipeline-1',
+          type: 'crm_pipeline',
+          loading: false,
+          access: allowed ? 'access' : 'no_access',
+          name: 'Sales',
+        }),
+      ]);
+      createRoot((dispose) => {
+        const display = useActivityContext().entityDisplay(
+          () => 'pipeline-1',
+          () => 'CRM_PIPELINE'
+        );
+        expect(display.name()).toBe(allowed ? 'Sales' : 'Pipeline unavailable');
+        expect(display.blockOrFileType()).toBe(allowed ? 'crm_pipeline' : null);
+        expect(display.isLoading()).toBe(false);
+        dispose();
+      });
+    }
   });
 
   it('resolves every other entity kind through the property display', () => {

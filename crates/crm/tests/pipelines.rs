@@ -405,7 +405,38 @@ async fn private_defaults_team_sharing_and_revocation_cover_database_and_rows(po
 async fn primary_record_is_required_and_protected_but_can_repeat(pool: PgPool) {
     let (s, _db, a, team, company) = fixture(&pool).await;
     let p = create(&s, team, PipelineRecordType::Company).await;
-    let row = inserted(&write(&s, &a, &p, vec![insert(&p, company)]).await.unwrap());
+    s.share(
+        access(&a, p.id, EntityType::CrmPipeline, OWNER).await,
+        PipelineSharing::Team,
+    )
+    .await
+    .unwrap();
+    let row = inserted(
+        &s.apply_ops(
+            access(&a, p.id, EntityType::CrmPipeline, OWNER).await,
+            Some(bot_id::CODEX_BOT_ID),
+            vec![insert(&p, company)].into(),
+        )
+        .await
+        .unwrap()
+        .results,
+    );
+    let acting_bot_id = bot_id::CODEX_BOT_ID.into_storage_id();
+    assert_eq!(sqlx::query_scalar!(
+        "SELECT count(*) FROM activity_events WHERE entity_type = 'crm_company' AND entity_id = $1 AND action = 'edited' AND actor_id = $2 AND subject_id = $3",
+        company.to_string(), acting_bot_id.as_ref(), OWNER,
+    ).fetch_one(&pool).await.unwrap(), Some(1));
+    let unchanged = serde_json::from_value(json!({"kind":"rows", "table":p.table_id,
+    "change":{"kind":"update", "changes":{"kind":"uniform", "rows":[row],
+    "cells":[{"column":p.primary_column_id, "value":{"type":"entities", "value":[
+        {"entityType":"COMPANY", "entityId":company.to_string()}
+    ]}}]}}}))
+    .unwrap();
+    write(&s, &a, &p, vec![unchanged]).await.unwrap();
+    assert_eq!(sqlx::query_scalar!(
+        "SELECT count(*) FROM activity_events WHERE entity_type = 'crm_company' AND entity_id = $1 AND action = 'edited'",
+        company.to_string(),
+    ).fetch_one(&pool).await.unwrap(), Some(1));
     let duplicate = inserted(&write(&s, &a, &p, vec![insert(&p, company)]).await.unwrap());
     assert_ne!(row, duplicate);
     let blank = serde_json::from_value(
@@ -481,6 +512,10 @@ async fn primary_record_is_required_and_protected_but_can_repeat(pool: PgPool) {
         change: RowsChange::Delete { rows: vec![row] },
     };
     write(&s, &a, &p, vec![remove]).await.unwrap();
+    assert_eq!(sqlx::query_scalar!(
+        "SELECT count(*) FROM activity_events WHERE entity_type = 'crm_company' AND entity_id = $1 AND action = 'edited'",
+        company.to_string(),
+    ).fetch_one(&pool).await.unwrap(), Some(3));
     let remaining = s
         .rows(access(&a, p.id, EntityType::CrmPipeline, OWNER).await, None)
         .await
@@ -683,6 +718,11 @@ async fn contact_pipelines_and_lifecycle_preserve_crm_records(pool: PgPool) {
     let contact = Uuid::now_v7();
     sqlx::query!(r#"INSERT INTO crm_contacts (id,company_id,email,first_interaction,last_interaction) VALUES ($1,$2,'person@example.com',now(),now())"#, contact, company).execute(&pool).await.unwrap();
     let p = create(&s, team, PipelineRecordType::Contact).await;
+    let created = sqlx::query_scalar!(
+        "SELECT count(*) FROM activity_events WHERE entity_type = 'crm_pipeline' AND entity_id = $1 AND action = 'created' AND actor_id = $2 AND subject_id = $2",
+        p.id.to_string(), OWNER,
+    ).fetch_one(&pool).await.unwrap();
+    assert_eq!(created, Some(1));
     let row = inserted(&write(&s, &a, &p, vec![insert(&p, contact)]).await.unwrap());
     let duplicate = inserted(&write(&s, &a, &p, vec![insert(&p, contact)]).await.unwrap());
     assert_ne!(row, duplicate);
@@ -706,9 +746,26 @@ async fn contact_pipelines_and_lifecycle_preserve_crm_records(pool: PgPool) {
             .name,
         "Hiring"
     );
+    s.rename(
+        access(&a, p.id, EntityType::CrmPipeline, OWNER).await,
+        "Hiring".into(),
+    )
+    .await
+    .unwrap();
+    assert_eq!(sqlx::query_scalar!(
+        "SELECT count(*) FROM activity_events WHERE entity_type = 'crm_pipeline' AND entity_id = $1 AND action = 'renamed'",
+        p.id.to_string(),
+    ).fetch_one(&pool).await.unwrap(), Some(1));
     s.set_trashed(access(&a, p.id, EntityType::CrmPipeline, OWNER).await, true)
         .await
         .unwrap();
+    s.set_trashed(access(&a, p.id, EntityType::CrmPipeline, OWNER).await, true)
+        .await
+        .unwrap();
+    assert_eq!(sqlx::query_scalar!(
+        "SELECT count(*) FROM activity_events WHERE entity_type = 'crm_pipeline' AND entity_id = $1 AND action = 'deleted'",
+        p.id.to_string(),
+    ).fetch_one(&pool).await.unwrap(), Some(1));
     assert!(s.list(team_receipt(team, OWNER)).await.unwrap().is_empty());
     assert!(write(&s, &a, &p, vec![insert(&p, contact)]).await.is_err());
     s.set_trashed(
@@ -1445,6 +1502,102 @@ async fn board_positions_survive_reads_and_stay_with_the_authorized_pipeline(poo
         s.view_positions(receipt, board).await,
         Err(PipelineError::NotFound)
     ));
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_pipeline_activity_failure_rolls_back_its_storage_write(pool: PgPool) {
+    let (service, _, access_service, team, company) = fixture(&pool).await;
+    let pipeline = create(&service, team, PipelineRecordType::Company).await;
+    service
+        .share(
+            access(&access_service, pipeline.id, EntityType::CrmPipeline, OWNER).await,
+            PipelineSharing::Team,
+        )
+        .await
+        .unwrap();
+    sqlx::query!("ALTER TABLE activity_events ADD CONSTRAINT reject_record_activity CHECK (entity_type <> 'crm_company')")
+        .execute(&pool).await.unwrap();
+    let failure = write(
+        &service,
+        &access_service,
+        &pipeline,
+        vec![insert(&pipeline, company)],
+    )
+    .await
+    .unwrap_err();
+    assert!(
+        format!("{failure:?}").contains("reject_record_activity"),
+        "{failure:?}"
+    );
+    let rows = service
+        .rows(
+            access(&access_service, pipeline.id, EntityType::CrmPipeline, OWNER).await,
+            None,
+        )
+        .await
+        .unwrap();
+    assert!(rows.rows.is_empty());
+    assert_eq!(sqlx::query_scalar!(
+        "SELECT count(*) FROM activity_events WHERE entity_type = 'crm_pipeline' AND entity_id = $1",
+        pipeline.id.to_string(),
+    ).fetch_one(&pool).await.unwrap(), Some(1));
+    sqlx::query!("ALTER TABLE activity_events DROP CONSTRAINT reject_record_activity")
+        .execute(&pool)
+        .await
+        .unwrap();
+    write(
+        &service,
+        &access_service,
+        &pipeline,
+        vec![insert(&pipeline, company)],
+    )
+    .await
+    .unwrap();
+    let rows = service
+        .rows(
+            access(&access_service, pipeline.id, EntityType::CrmPipeline, OWNER).await,
+            None,
+        )
+        .await
+        .unwrap();
+    assert_eq!(rows.rows.len(), 1);
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn private_pipeline_changes_do_not_enter_shared_record_history(pool: PgPool) {
+    let (service, _, access_service, team, company) = fixture(&pool).await;
+    let pipeline = create(&service, team, PipelineRecordType::Company).await;
+    write(
+        &service,
+        &access_service,
+        &pipeline,
+        vec![insert(&pipeline, company)],
+    )
+    .await
+    .unwrap();
+    assert_eq!(sqlx::query_scalar!(
+        "SELECT count(*) FROM activity_events WHERE entity_type = 'crm_company' AND entity_id = $1 AND action = 'edited'",
+        company.to_string(),
+    ).fetch_one(&pool).await.unwrap(), Some(0));
+    service
+        .share(
+            access(&access_service, pipeline.id, EntityType::CrmPipeline, OWNER).await,
+            PipelineSharing::Team,
+        )
+        .await
+        .unwrap();
+    write(
+        &service,
+        &access_service,
+        &pipeline,
+        vec![insert(&pipeline, company)],
+    )
+    .await
+    .unwrap();
+    assert_eq!(sqlx::query_scalar!(
+        "SELECT count(*) FROM activity_events WHERE entity_type = 'crm_company' AND entity_id = $1 AND action = 'edited'",
+        company.to_string(),
+    ).fetch_one(&pool).await.unwrap(), Some(1));
 }
 
 #[path = "pipelines/member_access.rs"]

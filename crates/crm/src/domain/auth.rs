@@ -28,6 +28,56 @@ use uuid::Uuid;
 
 use crate::domain::model::{CrmError, CrmPermissionRole};
 
+/// Retain the viewer's verified acting bot when wrapping resolved permissions.
+/// Call only after resolving `permission` for this viewer and entity.
+pub(crate) fn receipt_for_viewer<T: RequiredPermission>(
+    viewer: &databases::domain::models::Viewer,
+    entity: Entity,
+    permission: EntityPermission,
+) -> Result<EntityAccessReceipt<T>, AccessError> {
+    match viewer.acting_bot {
+        Some(bot) => EntityAccessReceipt::try_new_bot(
+            bot.into_storage_id(),
+            entity_access::domain::models::BotReceiptScope::User {
+                acting_user: viewer.user_id.clone(),
+            },
+            entity,
+            permission,
+        ),
+        None => EntityAccessReceipt::try_new_authenticated_user(
+            viewer.user_id.clone(),
+            entity,
+            permission,
+        ),
+    }
+}
+
+/// Resolve the verified writer principal for activity recorded in a CRM transaction.
+pub(crate) fn activity_attribution<T: RequiredPermission>(
+    receipt: &EntityAccessReceipt<T>,
+) -> Result<activity::Attribution, CrmError> {
+    use entity_access::domain::models::{BotReceiptScope, EntityAccessAuth};
+
+    match receipt.auth() {
+        EntityAccessAuth::Authenticated(user) => Ok(activity::Attribution::direct(
+            activity::Actor::new_from_user(user.clone()),
+        )),
+        EntityAccessAuth::Bot(bot) => {
+            let actor = activity::Actor::new_from_bot(bot.bot_id());
+            match bot.scope() {
+                BotReceiptScope::User { acting_user } => {
+                    Ok(activity::Attribution::delegated(actor, acting_user.clone()))
+                }
+                _ => Ok(activity::Attribution::direct(actor)),
+            }
+        }
+        EntityAccessAuth::Internal => Ok(activity::Attribution::direct(
+            activity::Actor::new_from_bot(bot_id::MACRO_SYSTEM_BOT_ID),
+        )),
+        EntityAccessAuth::Unauthenticated => Err(CrmError::AccessDenied),
+    }
+}
+
 /// Current CRM access, read without a permission cache from the primary database.
 /// Contribution consent is deliberately outside this contract.
 pub trait CrmMemberAccess: Send + Sync {

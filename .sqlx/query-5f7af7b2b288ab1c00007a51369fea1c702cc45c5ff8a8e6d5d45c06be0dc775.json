@@ -1,0 +1,62 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH ready AS (\n                   SELECT id FROM crm_enrichment_activity_outbox\n                   WHERE ready_at <= now()\n                   ORDER BY ready_at, id LIMIT 1 FOR UPDATE SKIP LOCKED\n               )\n               UPDATE crm_enrichment_activity_outbox job\n               SET ready_at = clock_timestamp() + interval '30 seconds'\n               FROM ready WHERE job.id = ready.id\n               RETURNING job.id, job.domain, job.occurred_at, job.company_cursor,\n                         job.current_company, job.contact_cursor, job.ready_at, job.traceparent",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "domain",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "occurred_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 3,
+        "name": "company_cursor",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 4,
+        "name": "current_company",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 5,
+        "name": "contact_cursor",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 6,
+        "name": "ready_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 7,
+        "name": "traceparent",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "5f7af7b2b288ab1c00007a51369fea1c702cc45c5ff8a8e6d5d45c06be0dc775"
+}

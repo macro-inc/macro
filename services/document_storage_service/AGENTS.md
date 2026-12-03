@@ -17,6 +17,7 @@ threads, pins, recents, notifications, folders, activity.
   `folders_query`, `graphql_soup`, `threads`, `annotations`, `history`,
   `pins`, `recents`, `notification`, `instructions`, `internal`.
 - `/databases/query` mounts the `databases_sql` HTTP adapter, sharing the database/access services and the primary Soup reader; SQL authorization stays in its domain service. Browser people SQL executes separately in local Turso; there is no dedicated `/databases/read` endpoint or deployment prerequisite for browser execution.
+- Debug builds alone mount `POST /debug/activity` and its OpenAPI entry (`src/api/activity_debug.rs`); compose primary-backed payload authorization and pass the ordinary entity-view receipt to `ActivityInspector`. Release builds contain neither route nor schema entry.
 - `src/service/task_templates.rs`: composes task-template policy with primary-backed Teams roles; `src/api/task_templates.rs` exposes versioned REST routes, including replay-safe client creation IDs. See `docs/guides/task-templates.md`.
 - `/channel-labels` retains legacy participant-only label semantics; additive `/channel-sections` mounts `channel_labels` with `for_sections` services for exclusive manual or name-rule membership and visible unjoined team channels.
 - `src/service/saved_views.rs`: composes saved-view storage with the primary-backed Teams repository, reusing `get_user_teams` and `get_all_team_members`. REST and GraphQL share its owner-only domain policy. `PUT /saved_views/definitions/{id}/appearance` changes shared icon/color metadata without advancing the filter revision or timestamp, and creation accepts optional initial appearance. `src/api/saved_views/definitions.rs` is the SDK's REST adapter over the same `SavedViewApi` as GraphQL (kinds, revisions, sharing, order); the legacy `/saved_views` routes beside it share the CRM configuration-kind permission gate. All three use the one `ApiContext::saved_views` service built in `server.rs`, whose `outbound/saved_view_changes.rs` notifier pushes `saved_views_changed` through the gateway on `event_broker_tracker`, resolving team members off the request path.
@@ -60,6 +61,10 @@ threads, pins, recents, notifications, folders, activity.
   page that timed out or lost its client frees its slot, and its statement
   would otherwise run on. Lanes, planning,
   lane loop, turns and wire format: `crates/soup_sync_stream`.
+- `src/server.rs` hosts CRM's `macro.calendar` consumer on the consumer tracker,
+  composing its domain storage port and primary-backed `SharedCalendarMeetingSource`.
+  Durable receipts retain first-sync work; source authorization and history commit together.
+- `src/server.rs` runs CRM directory-enrichment activity fan-out on the consumer tracker every two seconds, up to 32 transactions per turn. CRM owns the worker policy, PostgreSQL cursor and activity transaction.
 - `src/server.rs`: composition root, including access-request routes and the
   tracked delivery dispatcher; `src/outbound/access_requests.rs` composes the
   notification/withdrawal/realtime ports. Policy lives in `crates/access_requests`.
@@ -278,3 +283,5 @@ RPC only on authoritative empty metadata rechecked under the existing team lease
 the returned guard stays in the deletion proof through team-row deletion. Retained
 state requires acknowledged purge before ordinary cleanup; release the guard before RPC.
 - The Soup GraphQL request context supplies session activity subscriptions with the realtime activity consumer and a primary-backed correlation repository; GraphQL checks session visibility before streaming.
+
+- GraphQL requests and subscriptions inject the shared property payload filter; activity feeds, initiative history, and entity timelines use primary-backed authorization.

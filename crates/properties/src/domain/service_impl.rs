@@ -90,18 +90,20 @@ fn published_event_actors(access: &EditReceipt) -> PublishedEventActors {
                 on_behalf_of: Some(acting_user.clone()),
                 actor_user_id: None,
             },
-            BotReceiptScope::Team { .. } => PublishedEventActors {
-                actor: Some(Actor::new_from_bot(bot.bot_id())),
-                on_behalf_of: None,
-                actor_user_id: None,
-            },
-            BotReceiptScope::Channel { .. } => PublishedEventActors {
-                actor: None,
-                on_behalf_of: None,
-                actor_user_id: None,
-            },
+            BotReceiptScope::Team { .. } | BotReceiptScope::Channel { .. } => {
+                PublishedEventActors {
+                    actor: Some(Actor::new_from_bot(bot.bot_id())),
+                    on_behalf_of: None,
+                    actor_user_id: None,
+                }
+            }
         },
-        EntityAccessAuth::Unauthenticated | EntityAccessAuth::Internal => PublishedEventActors {
+        EntityAccessAuth::Internal => PublishedEventActors {
+            actor: Some(Actor::new_from_bot(bot_id::MACRO_SYSTEM_BOT_ID)),
+            on_behalf_of: None,
+            actor_user_id: None,
+        },
+        EntityAccessAuth::Unauthenticated => PublishedEventActors {
             actor: None,
             on_behalf_of: None,
             actor_user_id: None,
@@ -1295,6 +1297,24 @@ where
         }
 
         Ok(definition)
+    }
+
+    async fn get_readable_property_definitions_batch(
+        &self,
+        ids: &[Uuid],
+        user: &MacroUserIdStr<'_>,
+        team: Option<&TeamReceipt>,
+    ) -> Result<HashSet<Uuid>, PropertiesErr> {
+        if ids.len() > 256 {
+            return Err(PropertiesErr::Validation(
+                "Too many property definitions".into(),
+            ));
+        }
+        self.repository
+            .get_readable_property_definitions_batch(ids, user, team_id_from_receipt(team))
+            .await
+            .map_err(anyhow::Error::from)
+            .map_err(PropertiesErr::from)
     }
 
     #[tracing::instrument(skip(self, team, user_id), err)]

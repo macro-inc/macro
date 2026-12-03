@@ -256,9 +256,64 @@ export type ActiveMeetingsResponse = {
 };
 
 /**
+ * Stable raw-row boundary, preserved even when a page contains no visible rows.
+ */
+export type ActivityDebugCursor = {
+    id: string;
+    occurredAt: string;
+};
+
+/**
  * The kind of activity a user performs in a channel.
  */
 export type ActivityType = 'view' | 'interact';
+
+/**
+ * One activity row on the wire — the realtime projection of an inserted
+ * `activity_events` row.
+ */
+export type ActivityWireRow = {
+    /**
+     * The stored action tag.
+     */
+    action: string;
+    /**
+     * The stored action payload, if any.
+     */
+    action_payload?: unknown;
+    /**
+     * Who mechanically acted, as a principal string (`macro|…` / `bot|…`).
+     */
+    actor_id: string;
+    /**
+     * Originating code-mode invocation, absent on older events.
+     */
+    agent_correlation_id?: string | null;
+    /**
+     * SDK display verb, absent on older events.
+     */
+    agent_verb?: string | null;
+    /**
+     * The entity acted on.
+     */
+    entity_id: string;
+    /**
+     * The kind of entity acted on.
+     */
+    entity_type: string;
+    /**
+     * The stored activity id.
+     */
+    id: string;
+    /**
+     * When it happened.
+     */
+    occurred_at: string;
+    /**
+     * Whose activity this is (a principal string).
+     */
+    subject_id: string;
+};
 
 /**
  * Request to add a bot to a channel.
@@ -14277,6 +14332,24 @@ export type InputReceivedMetadata = {
      * The turn that was asking.
      */
     turn: number;
+};
+
+/**
+ * One authorized entity and an optional continuation from its previous page.
+ */
+export type InspectActivityRequest = {
+    cursor?: null | ActivityDebugCursor;
+    entityId: string;
+    entityType: string;
+    limit?: number | null;
+};
+
+/**
+ * Stored activity columns after current property/reference authorization.
+ */
+export type InspectActivityResponse = {
+    nextCursor?: null | ActivityDebugCursor;
+    records: Array<ActivityWireRow>;
 };
 
 /**
@@ -32029,6 +32102,26 @@ export type DeleteDatabaseWebhookResponses = {
 };
 
 export type DeleteDatabaseWebhookResponse = DeleteDatabaseWebhookResponses[keyof DeleteDatabaseWebhookResponses];
+
+export type InspectActivityData = {
+    body: InspectActivityRequest;
+    path?: never;
+    query?: never;
+    url: '/debug/activity';
+};
+
+export type InspectActivityErrors = {
+    400: unknown;
+    401: unknown;
+    403: unknown;
+    500: unknown;
+};
+
+export type InspectActivityResponses = {
+    200: InspectActivityResponse;
+};
+
+export type InspectActivityResponse2 = InspectActivityResponses[keyof InspectActivityResponses];
 
 export type TranscribeDictationData = {
     /**

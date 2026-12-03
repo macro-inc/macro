@@ -147,6 +147,8 @@ pub struct MergeScope {
     pub team_id: Uuid,
     /// The admin or owner merging.
     pub actor: MacroUserIdStr<'static>,
+    /// The bot performing a delegated merge; authorization remains scoped to `actor`.
+    pub acting_bot: Option<bot_id::BotId>,
 }
 
 /// A record as the review names it.

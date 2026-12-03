@@ -86,3 +86,5 @@ ledger-derived id, complete source markdown and the canonical
 It checks attribution and owner before reusing an existing project, and repairs
 property initialization on replay.
 Interactive creation keeps its existing generated ids and description limits.
+
+- Initiative history filters property payloads for the receipt acting user before task visibility checks and retains raw cursors.

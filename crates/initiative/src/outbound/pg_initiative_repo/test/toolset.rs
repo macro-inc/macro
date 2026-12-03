@@ -109,6 +109,7 @@ fn context_with_resources(
         history: Arc::new(InitiativeHistory::new(
             PgActivityRepo::new(pool),
             access.clone(),
+            Arc::new(super::PassThroughActivityPayloads),
         )),
         access,
         resources,

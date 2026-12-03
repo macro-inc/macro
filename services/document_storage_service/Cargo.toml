@@ -58,7 +58,7 @@ dictation = { path = "../../crates/dictation", features = ["inbound", "outbound"
 initiative_description = { path = "../../crates/initiative_description" }
 agent_session = { path = "../../crates/agent_session", features = ["outbound"] }
 agent_session_realtime = { path = "../../crates/agent_session_realtime" }
-activity = { path = "../../crates/activity" }
+activity = { path = "../../crates/activity", features = ["schema"] }
 ai_tools = { path = "../../crates/ai_tools" }
 ai_usage = { path = "../../crates/ai_usage" }
 analytics_client = { path = "../../crates/analytics_client" }

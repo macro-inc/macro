@@ -732,3 +732,41 @@ async fn an_unfiled_primary_holder_does_not_hide_a_further_address_holder(
     assert_eq!(team_contact_count(&pool, team).await?, 2);
     Ok(())
 }
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn import_addresses_keep_one_creation_summary_but_manual_edits_are_recorded(
+    pool: PgPool,
+) -> anyhow::Result<()> {
+    let (team, _, service) = team_with_mailbox(&pool).await?;
+    let team_access = crate::domain::auth::CrmTeamReceipt::dangerously_internal(team);
+    let contact = service
+        .create_team_contact(
+            &team_access,
+            "Imported contact",
+            Some("primary@contacts.example.com"),
+        )
+        .await?;
+    let access = CrmContactReceipt::<EditAccessLevel>::dangerously_internal(contact.id, team);
+    for email in ["second@contacts.example.com", "third@contacts.example.com"] {
+        service.add_imported_contact_email(&access, email).await?;
+    }
+    let events: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM activity_events WHERE entity_type = 'crm_contact' AND entity_id = $1",
+    )
+    .bind(contact.id.to_string())
+    .fetch_one(&pool)
+    .await?;
+    assert_eq!(events, 1, "the creation summarizes the imported record");
+    let edited = service
+        .add_contact_email(&access, "manual@contacts.example.com")
+        .await?;
+    assert_eq!(edited.emails.len(), 4);
+    let events: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM activity_events WHERE entity_type = 'crm_contact' AND entity_id = $1",
+    )
+    .bind(contact.id.to_string())
+    .fetch_one(&pool)
+    .await?;
+    assert_eq!(events, 2, "normal manual changes remain recorded");
+    Ok(())
+}

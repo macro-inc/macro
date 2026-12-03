@@ -150,6 +150,41 @@ pub struct DomainMetadata {
     pub raw: Option<Value>,
 }
 
+impl DomainMetadata {
+    /// True when a resolved profile has modeled metadata visible to CRM.
+    /// Provider-only raw payload never counts as a positive resolution.
+    pub fn is_positive(&self) -> bool {
+        self.name.is_some()
+            || self.description.is_some()
+            || self.icon_url.is_some()
+            || self.apollo_organization_id.is_some()
+            || self.website_url.is_some()
+            || self.linkedin_url.is_some()
+            || self.twitter_url.is_some()
+            || self.facebook_url.is_some()
+            || self.industry.is_some()
+            || !self.keywords.is_empty()
+            || !self.technologies.is_empty()
+            || self.estimated_num_employees.is_some()
+            || self.annual_revenue.is_some()
+            || self.annual_revenue_printed.is_some()
+            || self.total_funding.is_some()
+            || self.total_funding_printed.is_some()
+            || self.latest_funding_stage.is_some()
+            || self.latest_funding_round_date.is_some()
+            || self.founded_year.is_some()
+            || self.publicly_traded_symbol.is_some()
+            || self.publicly_traded_exchange.is_some()
+            || self.phone.is_some()
+            || self.raw_address.is_some()
+            || self.street_address.is_some()
+            || self.city.is_some()
+            || self.state.is_some()
+            || self.postal_code.is_some()
+            || self.country.is_some()
+    }
+}
+
 /// A domain (e.g. "acme.com") associated with a [`CrmCompany`]. A company
 /// may have many domains.
 #[derive(Debug, Clone, serde::Serialize)]

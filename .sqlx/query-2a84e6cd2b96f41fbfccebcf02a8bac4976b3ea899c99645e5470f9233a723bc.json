@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n                            UPDATE crm_calendar_activity_pending\n                            SET team_cursor = $2, kind_cursor = $3,\n                                record_cursor = $4, attendee_cursor = $5, ready_at = now()\n                            WHERE event_id = $1\n                        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "2a84e6cd2b96f41fbfccebcf02a8bac4976b3ea899c99645e5470f9233a723bc"
+}

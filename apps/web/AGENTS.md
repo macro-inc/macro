@@ -1125,6 +1125,7 @@ Route database row rename and delete through `renameDatabase` and
 Shared diff and Changes views expand files with at most 40 additions + deletions
 by default; keep saved per-capture choices and explicit toggles authoritative.
 Use `/app/debug/diff-view-ui` to exercise the 40/41-line boundary.
+- Settings → Debug includes an activity inspector only under `import.meta.env.DEV`; it requires a local debug storage service, uses current-user permissions, and never persists payloads or impersonates another member.
 
 Project grouping in Soup and its live cache projection uses the system Project
 property (initiative membership), with an empty key labeled No Project. The
@@ -1216,6 +1217,7 @@ once, which records the account if the flow made one.
 ### General
 
 - Reuse `InlineTitleEditor` for borderless entity renames; use a bare shared `Input` with focus styling for borderless draft names.
+- Decode CRM company/contact/pipeline activity as named entity kinds; resolve pipeline labels through the existing permission-checked item preview, not pipeline rows.
 - Keep contact removal and restoration beside Copy contact link in both record
   headers; keep company actions on Overview. Reuse the hidden mutations and
   confirm company contact/email-sync effects.

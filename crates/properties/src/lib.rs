@@ -17,6 +17,7 @@ pub mod inbound;
 pub mod outbound;
 pub mod tag_color;
 
+pub use domain::activity_visibility::PropertiesActivityPayloadVisibility;
 pub use domain::error::PropertiesErr;
 pub use domain::managed::ManagedTeamDefinitions;
 pub use domain::model::{

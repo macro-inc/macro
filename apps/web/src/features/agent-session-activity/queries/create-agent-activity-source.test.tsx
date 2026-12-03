@@ -138,8 +138,8 @@ describe('createAgentActivitySource', () => {
           },
           {
             id: 'newer',
-            entityType: 'DOCUMENT',
-            entityId: 'doc-2',
+            entityType: 'CRM_PIPELINE',
+            entityId: 'pipeline-1',
             actionTag: 'created',
             agentVerb: 'created',
             occurredAt: '2026-11-05T12:01:00Z',
@@ -160,6 +160,7 @@ describe('createAgentActivitySource', () => {
       'older',
     ]);
     expect(mounted.source.rows()[1]?.verb).toBe('renamed');
+    expect(mounted.source.rows()[0]?.entityType).toBe('crm_pipeline');
     mounted.dispose();
   });
 

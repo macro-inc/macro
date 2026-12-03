@@ -1,5 +1,7 @@
 /// Event-to-activity mappings for this domain.
 pub mod activity;
+/// Enforces current visibility of historical activity property payloads.
+pub mod activity_visibility;
 pub mod error;
 pub mod events;
 pub mod managed;

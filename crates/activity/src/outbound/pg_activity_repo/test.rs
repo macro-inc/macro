@@ -767,6 +767,16 @@ async fn subject_overview_filters_subject_and_window_and_orders_sparse_aggregate
         "doc-other-subject",
         start + chrono::Duration::days(1),
     ));
+    activities.push(Activity::common(
+        Uuid::from_u128(source + 3),
+        0,
+        Actor::new_from_user(user(subject)),
+        None,
+        EntityType::CrmPipeline,
+        "pipeline",
+        CommonAction::Edited,
+        start + chrono::Duration::days(1),
+    ));
     repo.insert_activities(&activities).await.unwrap();
     sqlx::query!(
         r#"
@@ -800,18 +810,18 @@ async fn subject_overview_filters_subject_and_window_and_orders_sparse_aggregate
             .collect::<Vec<_>>(),
         vec![
             ("2026-08-01".to_owned(), 2),
-            ("2026-08-02".to_owned(), 4),
+            ("2026-08-02".to_owned(), 5),
             ("2026-08-03".to_owned(), 2),
         ]
     );
-    assert_eq!(overview.total(), 8);
+    assert_eq!(overview.total(), 9);
     assert_eq!(
         overview
             .top_entities
             .iter()
             .map(|rank| (rank.entity_id.as_str(), rank.count.get()))
             .collect::<Vec<_>>(),
-        vec![("doc-c", 3), ("doc-a", 2), ("doc-b", 2)]
+        vec![("doc-c", 3), ("doc-a", 2), ("doc-b", 2), ("pipeline", 1)]
     );
 
     let empty = repo

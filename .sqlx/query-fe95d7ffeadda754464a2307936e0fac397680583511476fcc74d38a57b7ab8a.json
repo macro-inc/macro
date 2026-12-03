@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        INSERT INTO entity_properties (id, entity_id, entity_type, property_definition_id, values)\n        SELECT u.id, u.entity_id, u.entity_type::property_entity_type,\n               u.property_definition_id, u.values\n        FROM UNNEST($1::UUID[], $2::TEXT[], $3::TEXT[], $4::UUID[], $5::JSONB[])\n            AS u(id, entity_id, entity_type, property_definition_id, values)\n        ON CONFLICT (entity_id, entity_type, property_definition_id) DO NOTHING\n        RETURNING id\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "TextArray",
+        "TextArray",
+        "UuidArray",
+        "JsonbArray"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "fe95d7ffeadda754464a2307936e0fac397680583511476fcc74d38a57b7ab8a"
+}

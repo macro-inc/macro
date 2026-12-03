@@ -43,6 +43,7 @@ events to the `macro.properties` Kafka topic.
 - Add a property event: `src/domain/events.rs` → emit it in
   `src/domain/service_impl.rs` after the write succeeds → document it in
   `README.md`'s event table.
+- Attribute internal entity mutations to `bot_id::MACRO_SYSTEM_BOT_ID`; preserve channel/team bots directly and user-scoped bots as delegated actors. Unauthenticated writes remain unattributed.
 - Add a query: `src/outbound/<concern>_queries.rs` → its sibling `_test.rs`.
 
 ## Tool contracts
@@ -85,6 +86,8 @@ events to the `macro.properties` Kafka topic.
   calls `reject_derived_property` first and answers a validation error, for
   internal callers too; a new value mutator calls it as well. Deleting all of
   an entity's properties (`delete_entity_properties`) still removes it.
+
+- Compose `PropertiesActivityPayloadVisibility` with shared primary-backed services. It drops private-definition events, inaccessible entity references, and `call_linked` events whose source call is not currently visible; it preserves valid human/bot assignee references and rejects malformed principals. Definition and deduplicated reference reads use batches of at most 256; definition SQL fences requested IDs before ownership filters.
 
 ## Related
 

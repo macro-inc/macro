@@ -19,8 +19,7 @@ DataLoader) — plus database/form timelines and a realtime subscription.
   teammates' (`TEAM`). `TEAM` rows are filtered to entities shared with the
   viewer in storage (`activity`'s `teammate_feed`); its pages can come up
   short, or empty, with a cursor, and clients keep paging.
-- `src/timeline.rs`: by-id, access-checked timelines for databases/forms
-  (not Soup items, so not loader-batched).
+- `src/timeline.rs`: by-id, access-checked timelines for databases/forms; authorized keys share the entity activity DataLoader.
 - `src/subscriptions.rs`: the realtime `activityUpdates` subscription.
 - `src/objects.rs`: `GraphqlActivityEvent` exposes the signed invocation correlation and stored action tag for session activity consumers, plus the optional display verb.
 
@@ -48,4 +47,6 @@ DataLoader) — plus database/form timelines and a realtime subscription.
 
 - Rules: `.agents/rules/rust/architecture.md`
 
-- Realtime `activityUpdates` rechecks current access for project and CRM records immediately before yielding a queued event; use the activity domain visibility policy and fail closed on permission lookup errors.
+- Realtime `activityUpdates` filters payloads first, then rechecks current access for project and CRM records on the retained record immediately before yielding it; use the activity domain visibility policy and terminate the stream on permission or payload lookup errors without awaiting the subscription forwarder.
+
+- Entity activity DataLoader batches share one request-viewer `ActivityPayloadVisibility` check after deduplicating event IDs across aliases; restore each edge's order from the filtered rows. Realtime updates use the same policy before serialization. Unavailable authorization fails closed.

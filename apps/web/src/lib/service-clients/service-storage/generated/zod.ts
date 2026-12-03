@@ -25874,6 +25874,86 @@ export const deleteDatabaseWebhookParams = zod.object({
   webhook_id: zod.uuid().describe('Webhook id'),
 });
 
+export const inspectActivityBodyLimitMax = 100;
+
+export const inspectActivityBody = zod
+  .object({
+    cursor: zod
+      .union([
+        zod.null(),
+        zod
+          .object({
+            id: zod.uuid(),
+            occurredAt: zod.iso.datetime({}),
+          })
+          .describe(
+            'Stable raw-row boundary, preserved even when a page contains no visible rows.'
+          ),
+      ])
+      .optional(),
+    entityId: zod.string(),
+    entityType: zod.string(),
+    limit: zod.number().min(1).max(inspectActivityBodyLimitMax).nullish(),
+  })
+  .describe(
+    'One authorized entity and an optional continuation from its previous page.'
+  );
+
+export const inspectActivityResponse = zod
+  .object({
+    nextCursor: zod
+      .union([
+        zod.null(),
+        zod
+          .object({
+            id: zod.uuid(),
+            occurredAt: zod.iso.datetime({}),
+          })
+          .describe(
+            'Stable raw-row boundary, preserved even when a page contains no visible rows.'
+          ),
+      ])
+      .optional(),
+    records: zod.array(
+      zod
+        .object({
+          action: zod.string().describe('The stored action tag.'),
+          action_payload: zod
+            .unknown()
+            .optional()
+            .describe('The stored action payload, if any.'),
+          actor_id: zod
+            .string()
+            .describe(
+              'Who mechanically acted, as a principal string (`macro|…` \/ `bot|…`).'
+            ),
+          agent_correlation_id: zod
+            .uuid()
+            .nullish()
+            .describe(
+              'Originating code-mode invocation, absent on older events.'
+            ),
+          agent_verb: zod
+            .string()
+            .nullish()
+            .describe('SDK display verb, absent on older events.'),
+          entity_id: zod.string().describe('The entity acted on.'),
+          entity_type: zod.string().describe('The kind of entity acted on.'),
+          id: zod.uuid().describe('The stored activity id.'),
+          occurred_at: zod.iso.datetime({}).describe('When it happened.'),
+          subject_id: zod
+            .string()
+            .describe('Whose activity this is (a principal string).'),
+        })
+        .describe(
+          'One activity row on the wire — the realtime projection of an inserted\n`activity_events` row.'
+        )
+    ),
+  })
+  .describe(
+    'Stored activity columns after current property\/reference authorization.'
+  );
+
 /**
  * Available to every signed-in user on every plan; does not consume chat
 credits. Audio and transcripts are never persisted.

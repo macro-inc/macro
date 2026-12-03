@@ -147,3 +147,5 @@ CRM's `ImportRequest`, and CRM's `Imported`/`Requested` to the port's
 `CrmCreated`/`CrmRequested`. Every host that builds the import service registers it
 with the `import_hubspot` and `import_attio` readers.
 
+
+- The activity tool reader and initiative history compose the shared property payload policy with primary-backed entity access.

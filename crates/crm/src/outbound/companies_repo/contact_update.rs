@@ -6,13 +6,31 @@ use crate::domain::{
 use uuid::Uuid;
 
 impl CompaniesRepositoryImpl {
-    #[tracing::instrument(skip_all, fields(%team_id, %contact_id), err)]
     pub(super) async fn update_contact_details(
         &self,
         team_id: &Uuid,
         contact_id: &Uuid,
         update: &ContactFieldUpdate,
         include_hidden: bool,
+    ) -> Result<CrmContact, CrmError> {
+        self.update_contact_details_with_activity(
+            team_id,
+            contact_id,
+            update,
+            include_hidden,
+            Some(Self::system_attribution()),
+        )
+        .await
+    }
+
+    #[tracing::instrument(skip_all, fields(%team_id, %contact_id), err)]
+    pub(super) async fn update_contact_details_with_activity(
+        &self,
+        team_id: &Uuid,
+        contact_id: &Uuid,
+        update: &ContactFieldUpdate,
+        include_hidden: bool,
+        attribution: Option<activity::Attribution>,
     ) -> Result<CrmContact, CrmError> {
         let mut tx = self
             .pool
@@ -221,6 +239,17 @@ impl CompaniesRepositoryImpl {
         let contact = Self::read_contact(&mut *tx, team_id, contact_id, true)
             .await?
             .ok_or(CrmError::ContactNotFoundForTeam)?;
+        if let Some(attribution) = attribution {
+            Self::record_manual_activity(
+                &mut tx,
+                activity::EntityType::CrmContact,
+                *contact_id,
+                activity::CommonAction::Edited,
+                attribution,
+                chrono::Utc::now(),
+            )
+            .await?;
+        }
         tx.commit()
             .await
             .map_err(|e| CrmError::StorageLayerError(e.into()))?;
