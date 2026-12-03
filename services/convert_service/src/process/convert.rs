@@ -212,6 +212,11 @@ pub(super) fn lok_user_installation(job_folder: &Path) -> anyhow::Result<String>
         .map_err(|()| anyhow::anyhow!("job folder must be an absolute path"))
 }
 
+/// Milliseconds since `start`, as a number the JSON log keeps numeric.
+fn elapsed_ms(start: Instant) -> u64 {
+    u64::try_from(start.elapsed().as_millis()).unwrap_or(u64::MAX)
+}
+
 /// Converts `in_file_path` to `out_file_path` with LibreOfficeKit in a forked
 /// child process, killing it after `max_wait`.
 ///
@@ -233,6 +238,7 @@ pub(crate) fn run_lok_conversion(
         .map(std::path::absolute)
         .context("input file should be inside a job folder")?
         .context("unable to resolve job folder")?;
+    let user_installation = lok_user_installation(&job_folder)?;
 
     let mut child_pids = vec![];
     match unsafe { fork() } {
@@ -248,27 +254,27 @@ pub(crate) fn run_lok_conversion(
                 // teardown, which a child killed at its timeout, crashed, or
                 // ended with `_exit` below never runs.
                 std::env::set_var("TMPDIR", &job_folder);
-                std::env::set_var("UserInstallation", lok_user_installation(&job_folder)?);
+                std::env::set_var("UserInstallation", &user_installation);
 
                 let started = Instant::now();
                 let office = Office::new(office_path)
                     .map_err(|e| anyhow::anyhow!(e))
                     .context("unable to initialize lok")?;
-                tracing::info!(job_id=%job_id, init_ms=started.elapsed().as_millis(), "child process: lok initialized");
+                tracing::info!(job_id=%job_id, init_ms=elapsed_ms(started), "child process: lok initialized");
 
                 let loading = Instant::now();
                 let document = office
                     .load_document(in_file_path)
                     .map_err(|e| anyhow::anyhow!(e))
                     .context("unable to load document")?;
-                tracing::info!(job_id=%job_id, load_ms=loading.elapsed().as_millis(), "child process: document loaded");
+                tracing::info!(job_id=%job_id, load_ms=elapsed_ms(loading), "child process: document loaded");
 
                 let saving = Instant::now();
                 document
                     .save_as(out_file_path, to_format, filter)
                     .map_err(|e| anyhow::anyhow!(e))
                     .context("unable to save document")?;
-                tracing::info!(job_id=%job_id, save_ms=saving.elapsed().as_millis(), "child process: document saved");
+                tracing::info!(job_id=%job_id, save_ms=elapsed_ms(saving), "child process: document saved");
 
                 // The child exits right after this, so skip LibreOffice's
                 // teardown: Writer can crash while destroying a document it
@@ -298,13 +304,15 @@ pub(crate) fn run_lok_conversion(
     // Assume failure
     let mut status_code = 1;
     let start_time = Instant::now();
+    let mut killed = false;
     loop {
         if child_pids.is_empty() {
             break;
         }
 
         // Check if we've exceeded the timeout
-        if start_time.elapsed() > max_wait {
+        if !killed && start_time.elapsed() > max_wait {
+            killed = true;
             // Kill any remaining child processes
             for &pid in &child_pids {
                 tracing::error!(job_id=%job_id, wait_sites=%wait_sites::describe(pid), "conversion timed out");

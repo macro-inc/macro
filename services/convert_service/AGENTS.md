@@ -52,8 +52,9 @@ synchronously via HTTP or asynchronously via SQS.
   "Unspecified Application Error" on stderr).
 - A conversion's steps are logged from the child (`lok initialized`,
   `document loaded`, `document saved`, with durations); a timeout logs
-  `wait_sites`, the child's threads and kernel wait channels read from
-  `/proc` just before it is killed, so a hang shows which step it stopped in.
+  `wait_sites`, the child's threads with their kernel wait channels and the
+  system calls they are blocked in, read from `/proc` just before it is
+  killed, so a hang shows which step it stopped in and what it waits on.
 - Any `tracing::error!` inside `process_message` errors its span and counts
   toward the internal span error monitor; log expected outcomes (such as a
   job folder that is already gone) below `error`, and let the returned error

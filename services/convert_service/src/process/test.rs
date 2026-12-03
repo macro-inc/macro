@@ -372,7 +372,7 @@ mod legacy_upgrade {
 
     #[test]
     #[ignore = "needs LibreOfficeKit; see module docs"]
-    fn a_timed_out_conversion_logs_where_it_was_waiting() {
+    fn a_timeout_logs_the_child_threads_before_killing_it() {
         let logs = std::sync::Arc::new(std::sync::Mutex::new(Vec::<u8>::new()));
         let writer = {
             let logs = logs.clone();
@@ -403,9 +403,12 @@ mod legacy_upgrade {
             .find(|line| line.contains("conversion timed out"))
             .unwrap_or_else(|| panic!("no timeout logged: {logs}"));
         let (_, sites) = line
-            .split_once("wait_sites=threads: ")
+            .split_once("wait_sites=")
             .unwrap_or_else(|| panic!("no wait sites: {line}"));
-        assert!(sites.contains(&format!("{} ", thread.trim())), "{line}");
+        assert!(
+            sites.contains(&format!("{} wchan=", thread.trim())),
+            "{line}"
+        );
     }
 
     struct LogWriter(std::sync::Arc<std::sync::Mutex<Vec<u8>>>);
@@ -459,6 +462,7 @@ mod lok_profile {
     }
 }
 
+#[cfg(target_os = "linux")]
 mod wait_sites {
     use nix::unistd::Pid;
 
@@ -470,10 +474,12 @@ mod wait_sites {
 
         let sites = describe(Pid::this());
 
-        assert!(sites.starts_with("threads: "), "{sites}");
-        // This thread is running, so the kernel reports no wait channel.
-        assert!(sites.contains(&format!("{} 0 x", thread.trim())), "{sites}");
-        assert!(sites.contains("; main thread kernel stack: "), "{sites}");
+        // This thread is running its read of its own `syscall` file (read is
+        // system call 0 on x86-64 and aarch64), so it has no wait channel.
+        assert!(
+            sites.contains(&format!("{} wchan=0 syscall=0 x", thread.trim())),
+            "{sites}"
+        );
     }
 
     #[test]
