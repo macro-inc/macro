@@ -1347,7 +1347,7 @@ in place until the result arrives.
 
 ## Chat navigation rail
 
-With no conversation open, the desktop **Select a conversation** pane shows the Chat `TutorialPill` (from `features/video-tutorials`) once that video is in its catalog; touch devices show no tutorials.
+With no conversation open, the desktop **Select a conversation** pane shows the Chat `TutorialPill` (from `features/video-tutorials`) once that video is in its catalog; touch devices show no tutorials. Enter on it plays or dismisses the tutorial instead of acting on the sidebar's highlighted row (a section heading toggles on Enter); any other button or link outside the sidebar's rows (the conversation header's **Call**, **Search conversations**, the create menu) also does what a click does, and the arrow keys bring the keyboard back into the sidebar (the list controller's `element` option).
 
 Following a channel mention or browser notification for the conversation already
 shown in Chat activates that workspace and jumps to the targeted message or reply.
