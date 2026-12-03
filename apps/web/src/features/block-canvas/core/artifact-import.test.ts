@@ -246,6 +246,11 @@ describe('placeDeckStyle', () => {
     for (const artifact of placed.value.artifacts)
       expect(artifact.html).toContain('data-deck-style="deck-2"');
   });
+
+  it('keeps clear of slides added by hand, which name the deck style', () => {
+    const placed = placeDeckStyle(deck(), {}, ['deck']);
+    expect(placed.style?.name).toBe('deck-2');
+  });
 });
 
 describe('withinCanvasLimits', () => {
@@ -269,6 +274,27 @@ describe('withinCanvasLimits', () => {
       'intro',
     ]);
     expect(limited.leftOut).toEqual(['plan']);
+  });
+
+  it('stores only the images of what it keeps', () => {
+    const kept = 'a'.repeat(32);
+    const dropped = 'b'.repeat(32);
+    const value = deck();
+    const limited = withinCanvasLimits({
+      ...value,
+      artifacts: [
+        {
+          ...value.artifacts[0]!,
+          html: `<section><img src="/_blob/${kept}"></section>`,
+        },
+        {
+          ...value.artifacts[1]!,
+          html: `<section><img src="/_blob/${dropped}">${'x'.repeat(ARTIFACT_HTML_MAX_LENGTH)}</section>`,
+        },
+      ],
+      imageIds: [kept, dropped],
+    })._unsafeUnwrap();
+    expect(limited.value.imageIds).toEqual([kept]);
   });
 
   it('refuses a deck whose style is too long for the library', () => {

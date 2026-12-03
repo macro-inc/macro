@@ -271,13 +271,15 @@ export function withImportedImages(
 }
 
 /**
- * A deck placed on a canvas whose library holds `styles`. Its style goes under
- * a name of its own when the canvas already has a deck that looks different,
- * and its slides name that style, so the slides already there keep their look.
+ * A deck placed on a canvas whose library holds `styles` and whose slides name
+ * the deck styles in `used`. Its style goes under a name of its own when the
+ * canvas already has a deck that looks different, and its slides name that
+ * style, so the slides already there keep their look.
  */
 export function placeDeckStyle(
   value: ArtifactImport,
-  styles: Readonly<Record<string, string>>
+  styles: Readonly<Record<string, string>>,
+  used: readonly string[] = []
 ): {
   value: ArtifactImport;
   style: { name: string; source: string } | undefined;
@@ -285,7 +287,7 @@ export function placeDeckStyle(
   const source = value.deckStyle;
   if (source === undefined) return { value, style: undefined };
 
-  const name = deckStyleName(styles, source);
+  const name = deckStyleName(styles, source, used);
   return {
     value: {
       ...value,
@@ -314,8 +316,16 @@ export function withinCanvasLimits(
   );
   if (!artifacts.length)
     return err({ kind: 'too-large', name: 'Every slide or artboard' });
+  const kept = artifacts.map((artifact) => artifact.html);
   return ok({
-    value: { ...value, artifacts },
+    value: {
+      ...value,
+      artifacts,
+      // Only what is kept needs its images stored.
+      imageIds: imageIds(
+        value.deckStyle === undefined ? kept : [value.deckStyle, ...kept]
+      ),
+    },
     leftOut: value.artifacts
       .filter((artifact) => artifact.html.length > ARTIFACT_HTML_MAX_LENGTH)
       .map((artifact) => artifact.title),

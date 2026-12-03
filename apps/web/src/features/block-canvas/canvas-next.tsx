@@ -177,7 +177,13 @@ export function CanvasNextEditor(props: {
             change: () => void
           ) => {
             staged = edits;
-            change();
+            try {
+              change();
+            } catch (error) {
+              // A failed change takes its edits with it.
+              staged = [];
+              throw error;
+            }
             // The change committed nothing: the edits stand on their own.
             for (const edit of staged) backend.artifactLibrary.edit(edit);
             staged = [];

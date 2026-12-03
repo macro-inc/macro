@@ -13,7 +13,7 @@ import type {
 import type { Span } from '@macro-inc/observability';
 import { err, ok, type Result, ResultAsync } from 'neverthrow';
 import { createSignal } from 'solid-js';
-import { staticImageReference } from '../core/artifact-document';
+import { artifactKind, staticImageReference } from '../core/artifact-document';
 import {
   type ArtifactImport,
   type ArtifactImportError,
@@ -22,6 +22,7 @@ import {
   withImportedImages,
   withinCanvasLimits,
 } from '../core/artifact-import';
+import { slideDeckStyle } from '../core/slide-document';
 import { plainRichText } from '../core/text-codec';
 import type { CanvasState } from './create-canvas-state';
 
@@ -199,6 +200,14 @@ function importOffset(document: GraphicsDocument, value: ArtifactImport) {
   };
 }
 
+/** The deck styles the canvas's slides name, held in the library or not. */
+const deckStylesInUse = (document: GraphicsDocument) =>
+  Object.values(document.items).flatMap((item) =>
+    item.type === 'artifact' && artifactKind(item.geometry.html) === 'slide'
+      ? [slideDeckStyle(item.geometry.html)]
+      : []
+  );
+
 /**
  * Brings a slide deck or a design canvas, picked as its project files, onto
  * the canvas: each slide or artboard as an artifact, with the deck's style,
@@ -266,7 +275,6 @@ export function createArtifactImport(
       point: { x: artifact.x + offset.x, y: artifact.y + offset.y },
     }));
 
-    state.chooseTool('select');
     state.editor.execute(insertShapesCommand, [...headings, ...artifacts]);
     state.editor.selectMany(artifacts.map(({ item }) => item.id));
   }
@@ -291,28 +299,34 @@ export function createArtifactImport(
         (span) => readProject(files, span)
       );
       if (read.isErr()) return fail(read.error);
+      // What the canvas cannot take is refused before its images are stored.
+      const fitting = withinCanvasLimits(read.value.value);
+      if (fitting.isErr()) return fail(fitting.error);
 
       const references = await interaction.span.span(
         'canvas.artifact.import.upload_images',
         async (span) => {
-          span.setAttr('import.image_count', read.value.value.imageIds.length);
-          const stored = await uploadImages(
-            read.value.entries,
-            read.value.value.imageIds
-          );
+          const ids = fitting.value.value.imageIds;
+          span.setAttr('import.image_count', ids.length);
+          const stored = await uploadImages(read.value.entries, ids);
           span.setAttr('import.stored_image_count', stored.size);
           return stored;
         }
       );
       const placed = placeDeckStyle(
-        withImportedImages(read.value.value, (id) => references.get(id)),
-        source.library().styles
+        withImportedImages(fitting.value.value, (id) => references.get(id)),
+        source.library().styles,
+        deckStylesInUse(state.editor.document)
       );
+      // Stored images and the deck's name make sources a little longer.
       const limited = withinCanvasLimits(placed.value);
       if (limited.isErr()) return fail(limited.error);
 
-      const { value, leftOut } = limited.value;
+      const { value } = limited.value;
+      const leftOut = [...fitting.value.leftOut, ...limited.value.leftOut];
       const style = placed.style;
+      // Before the import's step: ending a text edit commits a step of its own.
+      state.chooseTool('select');
       editWith(
         style
           ? [{ kind: 'styles', name: style.name, source: style.source }]
@@ -324,7 +338,7 @@ export function createArtifactImport(
       interaction.span.setAttr('import.kind', value.kind);
       interaction.span.setAttr('import.artifact_count', value.artifacts.length);
       interaction.span.setAttr('import.left_out_count', leftOut.length);
-      return ok(limited.value);
+      return ok({ value, leftOut });
     } finally {
       setBusy(false);
       interaction.end();

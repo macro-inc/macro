@@ -119,8 +119,8 @@ reads a Claude project folder or its zip: `deck.json` with `slides/*.html` becom
 a row of slide artifacts plus the deck's style (only Google Fonts imports
 kept), and `canvas.json` with `*.dc.html` boards becomes artboards at their
 positions, with notes as headings. A deck whose style differs from one the canvas
-already holds gets the next free name (`deck-2`, …), written on each of its
-slides. The artifacts and the style commit as one history step, so one undo
+already holds, or that its slides name, gets the next free name (`deck-2`, …),
+written on each of its slides. The artifacts and the style commit as one history step, so one undo
 removes the import. Uploaded images (`/_blob/<id>`) are stored
 with the static file service and rewritten to `macro-static:<id>`, which composing
 turns into this environment's address. Archives are capped at 25 MB an entry and
@@ -140,8 +140,9 @@ draw a tile, so a board of a hundred artifacts stays light.
 **Editing inside an artifact** (`primitives/create-artifact-editing.ts`): with an
 edit token, `core/artifact-runtime/edit-bridge.js` runs before the artifact's
 scripts and removes itself from the page first, so their code cannot read the
-token. It answers only trusted pointer and key events and messages from the host
-window: an artifact can dispatch either itself. It picks the element under the
+token. It picks, retypes and moves only on clicks, keys and pointer moves the
+person made, and takes commands only from the host window: an artifact can
+dispatch events and messages itself. It picks the element under the
 pointer, retypes text, and applies styles live. Each change is then written to the
 source by element path (`core/artifact-source-edit.ts`), as one undoable step, and
 the frame keeps what it shows instead of reloading. Any other change to the

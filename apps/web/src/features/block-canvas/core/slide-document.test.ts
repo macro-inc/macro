@@ -79,6 +79,11 @@ describe('slide documents', () => {
     expect(deckStyleName({ deck: 'a', 'deck-2': 'b' }, 'b')).toBe('deck-2');
   });
 
+  it('keeps clear of a name slides use without a library style', () => {
+    expect(deckStyleName({}, 'a', ['deck'])).toBe('deck-2');
+    expect(deckStyleName({ deck: 'a' }, 'a', ['deck'])).toBe(DECK_STYLE);
+  });
+
   it('names the deck style a slide uses', () => {
     expect(slideDeckStyle(SLIDE)).toBe(DECK_STYLE);
     const second = withDeckStyle(SLIDE, 'deck-2');

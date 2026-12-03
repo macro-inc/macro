@@ -183,16 +183,18 @@ export function withDeckStyle(html: string, name: string): string {
 }
 
 /**
- * The name a deck imported onto a canvas keeps its style under: the canvas's
- * deck style when it is the same, else a name no other deck's style holds, so
- * the slides already there keep their look.
+ * The name a deck imported onto a canvas keeps its style under: a style there
+ * that reads the same, else a name no style holds and no slide in `used` names,
+ * so the slides already there keep their look. A slide names its deck style
+ * whether or not the library holds it: slides added by hand name `deck`.
  */
 export function deckStyleName(
   styles: Readonly<Record<string, string>>,
-  style: string
+  style: string,
+  used: readonly string[] = []
 ): string {
   const free = (name: string) =>
-    !Object.hasOwn(styles, name) || styles[name] === style;
+    Object.hasOwn(styles, name) ? styles[name] === style : !used.includes(name);
   if (free(DECK_STYLE)) return DECK_STYLE;
   let count = 2;
   while (!free(`${DECK_STYLE}-${count}`)) count += 1;
