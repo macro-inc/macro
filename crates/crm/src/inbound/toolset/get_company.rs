@@ -24,7 +24,7 @@ use crate::domain::{
 };
 
 use super::{
-    CrmToolContext, ToolCompanyStage, company_view_receipt, crm_error, extract_company_crm_props,
+    CrmToolContext, ToolCompanyStage, company_receipt, crm_error, extract_company_crm_props,
     load_stage_option_catalog,
 };
 
@@ -38,6 +38,8 @@ pub struct CompanyContactItem {
     pub email: Option<String>,
     /// The contact's display name, when known.
     pub name: Option<String>,
+    /// The contact's LinkedIn profile link, when one was set.
+    pub linkedin_url: Option<String>,
     /// Most recent known interaction with this contact.
     pub last_interaction: DateTime<Utc>,
 }
@@ -48,6 +50,7 @@ impl From<CrmContact> for CompanyContactItem {
             id: contact.id,
             email: contact.email,
             name: contact.name,
+            linkedin_url: contact.linkedin_url,
             last_interaction: contact.last_interaction,
         }
     }
@@ -156,9 +159,7 @@ where
     ) -> ToolResult<Self::Output> {
         tracing::info!(params=?self, "Get CRM company");
 
-        let company_id = self.company_id.to_string();
-
-        let (receipt, team_id) = company_view_receipt(
+        let (receipt, team_id) = company_receipt::<ViewAccessLevel, _>(
             &*service_context.entity_access_service,
             &request_context,
             self.company_id,
@@ -167,17 +168,17 @@ where
 
         let record = service_context
             .service
-            .get_company_for_team(&receipt)
+            .get_company_for_team(&receipt, true)
             .await
             .map_err(crm_error)?
             .ok_or_else(|| crm_error(CrmError::CompanyNotFoundForTeam))?;
 
-        // Asserted rather than minted: view access to this company was just
-        // verified by `company_view_receipt`.
+        // Asserted rather than minted: view access to this company, the one the
+        // argument names now, was just verified by `company_receipt`.
         let properties_access =
             EntityAccessReceipt::<ViewAccessLevel>::dangerously_assert_authenticated_user(
                 request_context.user_id.clone(),
-                &company_id,
+                &record.company.id.to_string(),
                 EntityType::CrmCompany,
             );
         let properties = service_context
@@ -189,7 +190,7 @@ where
                 internal_error: e.into(),
             })?;
 
-        // `company_view_receipt` resolved `team_id` from the
+        // `company_receipt` resolved `team_id` from the
         // ownership row that granted access, so the caller's membership of
         // that team is proven; Member is the floor every member satisfies.
         let team_receipt = EntityAccessReceipt::try_new_authenticated_user(

@@ -8,6 +8,10 @@ import {
   DatabaseTextEditor,
   DatabaseTextValue,
 } from '../block-database/database-mentions';
+import {
+  createDatabaseProjectNavigation,
+  refreshReferencedProjects,
+} from '../block-database/navigation-adapter';
 import { GridCell } from '../database/components/grid-cell';
 import type { DatabaseCellValue } from '../database/core/database-view';
 import { databaseWriteMessage } from '../database/core/write-failure';
@@ -29,6 +33,7 @@ export function createCrmPipelineEntries(
 ): PipelineEntriesView {
   return (props) => {
     const query = createPipelineEntriesQuery(deps.graphql, () => props.record);
+    const openProjectMention = createDatabaseProjectNavigation();
     // A saved value shows until the refetched row replaces it.
     const [pending, setPending] = createSignal<
       Record<string, DatabaseCellValue>
@@ -63,6 +68,8 @@ export function createCrmPipelineEntries(
         toast.failure(databaseWriteMessage(saved.error));
         return false;
       }
+      if (cell.column.specificEntityType === 'INITIATIVE')
+        refreshReferencedProjects();
       await query.refetch();
       settle(key);
       return true;
@@ -72,14 +79,24 @@ export function createCrmPipelineEntries(
         <PipelineEntryCards
           entries={query.entries()}
           onOpenPipeline={props.onOpenPipeline}
-          renderCell={(entry, cell, wrap) => (
+          renderCell={(entry, cell, display) => (
             <GridCell
               column={cell().column}
+              rowCells={Object.fromEntries(
+                entry().cells.map((item) => [
+                  item.column.id,
+                  shownValue(entry(), item),
+                ])
+              )}
               value={shownValue(entry(), cell())}
-              wrap={wrap()}
+              wrap={display.fit !== 'line'}
+              emptyLabel={display.emptyLabel}
               canEdit={entry().pipeline.canEdit}
+              layout="property"
               renderTextEditor={(editor) => <DatabaseTextEditor {...editor} />}
-              renderTextValue={(value) => <DatabaseTextValue value={value} />}
+              renderTextValue={(value) => (
+                <DatabaseTextValue value={value} fit={display.fit} />
+              )}
               renderLinkValue={(url) => <DatabaseLinkValue url={url} />}
               renderMentionPicker={(picker) => (
                 <DatabaseMentionPicker {...picker} />
@@ -87,6 +104,11 @@ export function createCrmPipelineEntries(
               renderMentionValue={(id, entityType) => (
                 <DatabaseMentionValue id={id} entityType={entityType} />
               )}
+              onOpenMention={
+                cell().column.specificEntityType === 'INITIATIVE'
+                  ? openProjectMention
+                  : undefined
+              }
               onMention={(mention) => write(entry(), cell(), mention.id)}
               onWrite={(value) => write(entry(), cell(), value)}
               onAddOption={(label, value) =>

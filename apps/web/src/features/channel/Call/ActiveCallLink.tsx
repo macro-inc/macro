@@ -1,12 +1,10 @@
 import { t } from '@app/lib/i18n';
 import { toast } from '@core/component/Toast/Toast';
-import { fireAndForget } from '@core/util/fireAndForget';
 import LinkIcon from '@icon/system/regular/link.svg';
 import { useCallLinkQuery } from '@queries/call/meetings';
 import { Dropdown } from '@ui';
 import { Show, Suspense } from 'solid-js';
 import { MeetingCopyButton } from '../../meetings/components/meeting-copy-button';
-import { useQuickCallsFlag } from '../../meetings/use-quick-calls-flag';
 import { useCallContext } from './CallContext';
 import { getMeetingUrl } from './call-link';
 
@@ -28,12 +26,15 @@ function ActiveCallLinkContent(props: {
     await navigator.clipboard.writeText(getMeetingUrl(result.data.shareToken));
   }
 
+  /** The menu row copies and the menu closes; failures toast. */
   async function copyFromMenu() {
+    if (!call.activeCallId()) return false;
     try {
       await copy();
-      toast.success(t('calls.linkCopied'));
+      return true;
     } catch {
       toast.failure(t('calls.linkCopyFailed'));
+      return false;
     }
   }
 
@@ -49,13 +50,13 @@ function ActiveCallLinkContent(props: {
         />
       }
     >
-      <Dropdown.Item
+      <Dropdown.CopyItem
         disabled={!call.activeCallId() || link.isFetching}
-        onSelect={() => fireAndForget(copyFromMenu(), 'call-link')}
+        icon={<LinkIcon class="size-4 shrink-0" />}
+        onCopy={copyFromMenu}
       >
-        <LinkIcon class="size-4 shrink-0" />
         <span class="flex-1 truncate">{t('calls.copyLink')}</span>
-      </Dropdown.Item>
+      </Dropdown.CopyItem>
     </Show>
   );
 }
@@ -64,15 +65,12 @@ export function ActiveCallLink(props: {
   compact?: boolean;
   menuItem?: boolean;
 }) {
-  const flag = useQuickCallsFlag();
   return (
-    <Show when={!flag().loading && flag().enabled}>
-      <Suspense>
-        <ActiveCallLinkContent
-          compact={props.compact}
-          menuItem={props.menuItem}
-        />
-      </Suspense>
-    </Show>
+    <Suspense>
+      <ActiveCallLinkContent
+        compact={props.compact}
+        menuItem={props.menuItem}
+      />
+    </Suspense>
   );
 }

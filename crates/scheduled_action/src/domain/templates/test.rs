@@ -1,6 +1,6 @@
 use super::*;
 use crate::domain::service::test::{
-    TestService, USER, configuration, service, stored_actions, user,
+    TestService, USER, configuration, inbox_service, service, stored_actions, user,
 };
 use entity_access::domain::models::EntityType;
 use feature_flags::{FlagSnapshot, FlagValue, outbound::fake::FakeFeatureFlags};
@@ -27,6 +27,7 @@ impl RoutineTemplateRepo for FakeTemplates {
             active_count: 0,
             created_at: now,
             updated_at: now,
+            appearance: snapshot.appearance,
         };
         self.templates
             .lock()
@@ -102,6 +103,16 @@ async fn sharing_snapshots_the_routine_and_activation_points_back_at_it() {
     let actions = service(false);
     let templates = templates(&actions);
     let id = create_routine(&actions).await;
+    let appearance = EntityAppearance {
+        icon: Some(model_entity::AppearanceIcon::Emoji {
+            value: "🌿".into()
+        }),
+        color: Some(model_entity::AppearanceColor::Green),
+    };
+    actions
+        .set_appearance(owner_receipt(user(), id), appearance.clone())
+        .await
+        .unwrap();
 
     let shared = templates
         .share_template(owner_receipt(user(), id), share_input())
@@ -111,6 +122,11 @@ async fn sharing_snapshots_the_routine_and_activation_points_back_at_it() {
     assert_eq!(shared.name, "routine");
     assert_eq!(shared.description, "Summarizes the week");
     assert_eq!(shared.task, configuration(false).task);
+    assert_eq!(shared.appearance, appearance);
+    actions
+        .set_appearance(owner_receipt(user(), id), EntityAppearance::default())
+        .await
+        .unwrap();
     assert_eq!(
         templates.get_template(&other_user(), id).await.unwrap().id,
         id
@@ -121,11 +137,26 @@ async fn sharing_snapshots_the_routine_and_activation_points_back_at_it() {
             &CreationPrincipal::User(other_user()),
             id,
             configuration(false),
+            Requester::Person,
         )
         .await
         .unwrap();
     assert_eq!(activated.template_id, Some(id));
     assert!(activated.owner.is_user(&other_user()));
+    assert_eq!(activated.appearance, appearance);
+    assert_eq!(
+        actions
+            .get_action(&owner_receipt(other_user(), activated.id.unwrap()))
+            .await
+            .unwrap()
+            .appearance,
+        appearance
+    );
+    assert_eq!(
+        activated.configuration_revision,
+        crate::domain::event_runs::ConfigurationRevision::INITIAL
+    );
+    assert_eq!(activated.created_at, activated.updated_at);
 }
 
 #[tokio::test]
@@ -138,9 +169,19 @@ async fn a_shared_routine_never_operates_as_whoever_activates_it() {
         "dangerously_operate_as_user": true,
     });
     let id = actions
-        .create_action(&CreationPrincipal::User(user()), routine)
+        .create_action_from(
+            &CreationPrincipal::User(user()),
+            routine,
+            crate::domain::models::RunCaller {
+                routine: None,
+                correlation: None,
+                requester: Requester::Person,
+            },
+            None,
+        )
         .await
         .unwrap()
+        .into_action()
         .id
         .unwrap();
 
@@ -206,6 +247,7 @@ async fn activating_an_unshared_routine_creates_nothing() {
             &CreationPrincipal::User(other_user()),
             id,
             configuration(false),
+            Requester::Person,
         )
         .await
         .unwrap_err();
@@ -261,6 +303,7 @@ async fn disabled_missing_or_failed_flags_block_templates_but_preserve_routines_
                 &CreationPrincipal::User(other_user()),
                 id,
                 configuration(false),
+                Requester::Person,
             )
             .await
             .unwrap();
@@ -284,6 +327,7 @@ async fn disabled_missing_or_failed_flags_block_templates_but_preserve_routines_
                     &CreationPrincipal::User(other_user()),
                     id,
                     configuration(false),
+                    Requester::Person,
                 )
                 .await
                 .unwrap_err(),
@@ -360,6 +404,7 @@ async fn templates_use_the_viewer_and_activating_users_rollout() {
                 },
                 id,
                 configuration(false),
+                Requester::Person,
             )
             .await
             .is_err()
@@ -367,4 +412,70 @@ async fn templates_use_the_viewer_and_activating_users_rollout() {
     let stored = stored_actions(&actions);
     assert_eq!(stored.len(), 1);
     assert_eq!(stored[0].id, Some(id));
+}
+
+/// The publisher's inbox, which nobody else receives mail in.
+struct PublisherInbox;
+
+const PUBLISHER_INBOX: &str = "01900000-0000-7000-8000-0000000000b1";
+
+#[async_trait::async_trait]
+impl crate::domain::ports::OwnerInboxes for PublisherInbox {
+    async fn among(
+        &self,
+        owner: &MacroUserIdStr<'_>,
+        inboxes: &[Uuid],
+    ) -> std::result::Result<Vec<Uuid>, crate::domain::ports::OwnerInboxesError> {
+        let publisher_inbox: Uuid = PUBLISHER_INBOX.parse().unwrap();
+        Ok(inboxes
+            .iter()
+            .copied()
+            .filter(|inbox| owner.as_ref() == user().as_ref() && *inbox == publisher_inbox)
+            .collect())
+    }
+}
+
+#[tokio::test]
+async fn a_shared_routine_watches_every_inbox_of_whoever_activates_it() {
+    let actions = inbox_service(Arc::new(PublisherInbox));
+    let templates = templates(&actions);
+    let picking = ActionConfiguration {
+        trigger: serde_json::from_value(serde_json::json!({
+            "type": "events",
+            "filters": [{"events": ["email.message_received"], "inboxes": [PUBLISHER_INBOX]}]
+        }))
+        .unwrap(),
+        ..configuration(true)
+    };
+    let id = actions
+        .create_action(&CreationPrincipal::User(user()), picking)
+        .await
+        .unwrap()
+        .id
+        .unwrap();
+
+    let shared = templates
+        .share_template(owner_receipt(user(), id), share_input())
+        .await
+        .unwrap();
+    let every_inbox: ActionTrigger = serde_json::from_value(serde_json::json!({
+        "type": "events",
+        "filters": [{"events": ["email.message_received"]}]
+    }))
+    .unwrap();
+    assert_eq!(shared.trigger, every_inbox);
+
+    let activated = templates
+        .activate_template(
+            &CreationPrincipal::User(other_user()),
+            id,
+            ActionConfiguration {
+                trigger: shared.trigger,
+                ..configuration(true)
+            },
+            Requester::Person,
+        )
+        .await
+        .unwrap();
+    assert_eq!(activated.trigger, every_inbox);
 }

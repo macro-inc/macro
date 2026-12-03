@@ -1,5 +1,5 @@
 WITH candidates AS (
-    SELECT ct.id, ct.company_id, ct.email, ct.name,
+    SELECT ct.id, ct.company_id, ct.email, ct.name, ct.linkedin_url,
            (ct.hidden OR co.hidden IS TRUE) AS hidden,
            ct.first_interaction, ct.last_interaction, ct.created_at, ct.updated_at,
            ct.team_id,
@@ -20,7 +20,3 @@ WITH candidates AS (
         ORDER BY d.created_at, d.id
         LIMIT 1
     ) primary_domain ON TRUE
-    LEFT JOIN crm_domain_directory dd ON dd.domain = LOWER(primary_domain.domain)
-    LEFT JOIN "UserHistory" uh
-        ON uh."itemId" = ct.id::text AND uh."itemType" = 'crm_contact'
-       AND uh."userId" =

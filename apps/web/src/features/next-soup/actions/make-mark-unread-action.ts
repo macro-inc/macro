@@ -1,12 +1,10 @@
 import { t } from '@app/lib/i18n';
 import { toast } from '@core/component/Toast/Toast';
 import type { EntityData } from '@entity';
-import { useNonPrimaryEmailLinkIdHeader } from '@queries/email/link';
 import {
   useMarkThreadAsSeenMutation,
   useMarkThreadAsUnreadMutation,
 } from '@queries/email/thread';
-import { refetchSoupEntity } from '@queries/soup/cache';
 import type { EntityActionListState } from './entity-action-context';
 
 /**
@@ -25,18 +23,13 @@ export const makeMarkUnreadAction = () => {
 
     const results = await Promise.allSettled(
       targets.map((entity) =>
-        markUnreadMutation.mutateAsync({
-          threadId: entity.id,
-          linkId: entity.type === 'email' ? entity.linkId : undefined,
-        })
+        markUnreadMutation.mutateAsync({ threadId: entity.id })
       )
     );
 
     const failed = targets.filter((_, i) => results[i]?.status === 'rejected');
     if (failed.length > 0) {
       toast.failure(t('entityActions.toastMarkUnreadFailed'));
-      // Restore the optimistically-flipped rows to the server's state.
-      failed.forEach((entity) => refetchSoupEntity(entity.id, 'emailThread'));
       return;
     }
 
@@ -66,7 +59,6 @@ export const makeMarkUnreadAction = () => {
  */
 export const makeMarkReadAction = () => {
   const markSeenMutation = useMarkThreadAsSeenMutation();
-  const toHeaderLinkId = useNonPrimaryEmailLinkIdHeader();
 
   const canExecute = (entity: EntityData): boolean =>
     entity.type === 'email' && entity.isRead === false;
@@ -77,19 +69,13 @@ export const makeMarkReadAction = () => {
 
     const results = await Promise.allSettled(
       targets.map((entity) =>
-        markSeenMutation.mutateAsync({
-          threadId: entity.id,
-          linkId: toHeaderLinkId(
-            entity.type === 'email' ? entity.linkId : undefined
-          ),
-        })
+        markSeenMutation.mutateAsync({ threadId: entity.id, unread: true })
       )
     );
 
     const failed = targets.filter((_, i) => results[i]?.status === 'rejected');
     if (failed.length > 0) {
       toast.failure(t('entityActions.toastMarkReadFailed'));
-      failed.forEach((entity) => refetchSoupEntity(entity.id, 'emailThread'));
       return;
     }
 

@@ -54,6 +54,7 @@ ports = [
 ]
 
 [dependencies]
+strum = { workspace = true }
 # Core
 ai_toolset = { path = "../ai_toolset", optional = true }
 anyhow = { workspace = true }

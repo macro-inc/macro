@@ -11,6 +11,7 @@ import EnvelopeFillIcon from '@icon/system/fill/envelope-fill.svg';
 import FolderSimpleFillIcon from '@icon/system/fill/folder-simple-fill.svg';
 import GitPullRequestFillIcon from '@icon/system/fill/git-pull-request-fill.svg';
 import HouseFillIcon from '@icon/system/fill/house-fill.svg';
+import LightbulbFillIcon from '@icon/system/fill/lightbulb-fill.svg';
 import ListChecksFillIcon from '@icon/system/fill/list-checks-fill.svg';
 import LockFillIcon from '@icon/system/fill/lock-fill.svg';
 import PhoneCallFillIcon from '@icon/system/fill/phone-call-fill.svg';
@@ -25,6 +26,7 @@ import EnvelopeIcon from '@icon/system/regular/envelope.svg';
 import FolderSimpleIcon from '@icon/system/regular/folder-simple.svg';
 import GitPullRequestIcon from '@icon/system/regular/git-pull-request.svg';
 import HouseIcon from '@icon/system/regular/house.svg';
+import LightbulbIcon from '@icon/system/regular/lightbulb.svg';
 import ListChecksIcon from '@icon/system/regular/list-checks.svg';
 import PasswordIcon from '@icon/system/regular/lock.svg';
 import PhoneCallIcon from '@icon/system/regular/phone-call.svg';
@@ -75,6 +77,15 @@ export const SIDEBAR_NEXT_NAV_ITEMS = [
     iconActive: HouseFillIcon,
     hotkey: 'h',
     hotkeyToken: TOKENS.sidebar.goTo.home,
+  },
+  {
+    id: 'for-you',
+    get label() {
+      return t('nav.forYou');
+    },
+    href: '/for-you',
+    icon: LightbulbIcon,
+    iconActive: LightbulbFillIcon,
   },
   {
     id: 'notifications',
@@ -226,11 +237,10 @@ export const SIDEBAR_NEXT_NAV_ITEMS = [
   },
 ] satisfies SidebarNextNavItem[];
 
-/** Feature flag gates for sidebar destinations. */
+/** Availability gates for sidebar destinations. */
 export type NavItemGates = {
   showNotifications: boolean;
-  showCalendar: boolean;
-  showScheduling: boolean;
+  showForYou: boolean;
   showCustomers: boolean;
   showCalls: boolean;
   showReviews: boolean;
@@ -247,8 +257,7 @@ export const isNavItemAvailable = (
   gates: NavItemGates
 ): boolean => {
   if (item.id === 'notifications') return gates.showNotifications;
-  if (item.id === 'calendar') return gates.showCalendar;
-  if (item.id === 'booking-links') return gates.showScheduling;
+  if (item.id === 'for-you') return gates.showForYou;
   if (item.id === 'companies') return gates.showCustomers;
   if (item.id === 'calls') return gates.showCalls;
   if (item.id === 'reviews') return gates.showReviews;
@@ -294,6 +303,13 @@ export const orderNavItems = (
     used.add('home');
   }
 
+  // For you sits under Home until the person gives it a place of its own.
+  const forYou = byId.get('for-you');
+  if (forYou && !order.includes('for-you')) {
+    result.push(forYou);
+    used.add('for-you');
+  }
+
   for (const id of withPasswords(order)) {
     if (id === 'home' || used.has(id)) continue;
     const item = byId.get(id);
@@ -331,9 +347,8 @@ export const moreMenuItems = (gates: NavItemGates): SidebarNextMenuItem[] =>
 /**
  * The nav buttons currently on the outer rail.
  *
- * Gates are passed in rather than read here: both are PostHog-backed, and the
- * imperative `ENABLE_CRM()` / `ENABLE_CALENDAR_UI()` readers call
- * `isFeatureEnabled` without tracking it, so a flag that resolves after mount
+ * Gates are passed in rather than read here: they are PostHog-backed, and
+ * `isFeatureEnabled` does not track them, so a flag that resolves after mount
  * would never reach the rendered list. Callers subscribe with `useFeatureFlag`.
  */
 export const visibleNavItems = (gates: NavItemGates): SidebarNextNavItem[] =>

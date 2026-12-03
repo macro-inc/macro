@@ -1,3 +1,4 @@
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use bot_id::{BotId, NonSystemBotId};
@@ -9,13 +10,15 @@ use super::{
     DocumentCreator, MarkdownSubtype, NewDocumentMetadata, NewMarkdownTextDocument,
     NewNotionDocument, NewPlainTextDocument, RepoDocumentKind, RepoDocumentSubtype, file_shas,
 };
-use crate::domain::content::DocumentContent;
+use crate::domain::content::{DocumentContent, DocumentContentLocation, DocumentContentState};
 use crate::domain::models::{CreateTaskRequest, DocumentError, InitialLinkShare, NewDocument};
 use crate::domain::notion_markdown::NotionMarkdown;
 use crate::domain::ports::create::{
     DocumentBytesUpload, DocumentBytesUploadPort, DocumentCreationService,
 };
-use crate::domain::ports::markdown::{MarkdownInitializationPort, MarkdownSnapshot};
+use crate::domain::ports::markdown::{
+    MarkdownInitializationOptions, MarkdownInitializationPort, MarkdownSnapshot,
+};
 use crate::domain::ports::mentions::DocumentMentionTrackingPort;
 use crate::domain::response::{
     CreateDocumentResponseData, DocumentResponse, DocumentResponseMetadataWithContent,
@@ -41,7 +44,49 @@ struct FakeCreationService {
     calls: Mutex<Vec<(CreationPrincipal, NewDocument)>>,
     task_principals: Mutex<Vec<CreationPrincipal>>,
     lifecycle: Arc<Mutex<Vec<&'static str>>>,
-    fail_content_update: bool,
+    fail_content_update: Arc<AtomicBool>,
+    fail_task_properties: Arc<AtomicBool>,
+    content_ready: Mutex<bool>,
+    snapshot_exists: Mutex<bool>,
+}
+
+fn fake_response(
+    principal: &CreationPrincipal,
+    id: &str,
+    file_type: Option<String>,
+    ready: bool,
+) -> CreateDocumentResponseData {
+    CreateDocumentResponseData {
+        document_response: DocumentResponse {
+            document_metadata: DocumentResponseMetadataWithContent::new(
+                DocumentResponseMetadata {
+                    appearance: None,
+                    document_id: id.to_string(),
+                    document_version_id: 1,
+                    owner: principal.owner(),
+                    document_name: "task".to_string(),
+                    file_type: file_type.clone(),
+                    sha: None,
+                    branched_from_id: None,
+                    branched_from_version_id: None,
+                    document_family_id: None,
+                    document_bom: None,
+                    modification_data: None,
+                    created_at: None,
+                    updated_at: None,
+                    sub_type: Some(document_sub_type::DocumentSubType::Task),
+                },
+                if ready {
+                    DocumentContent::ready(DocumentContentLocation::SyncService)
+                } else {
+                    DocumentContent::pending()
+                },
+            ),
+            presigned_url: None,
+        },
+        content_type: "text/markdown".to_string(),
+        file_type,
+    }
 }
 
 impl DocumentCreationService for FakeCreationService {
@@ -52,42 +97,68 @@ impl DocumentCreationService for FakeCreationService {
         _job_id: Option<String>,
     ) -> Result<CreateDocumentResponseData, DocumentError> {
         let file_type = document.file_type.map(|kind| kind.to_string());
+        let id = document
+            .id
+            .map(|id| id.to_string())
+            .unwrap_or_else(|| DOCUMENT_ID.to_string());
         self.lifecycle.lock().unwrap().push("create");
         self.calls
             .lock()
             .unwrap()
             .push((principal.clone(), document));
-        Ok(CreateDocumentResponseData {
-            document_response: DocumentResponse {
-                document_metadata: DocumentResponseMetadataWithContent::new(
-                    DocumentResponseMetadata {
-                        document_id: DOCUMENT_ID.to_string(),
-                        document_version_id: 1,
-                        owner: principal.owner(),
-                        document_name: "task".to_string(),
-                        file_type: file_type.clone(),
-                        sha: None,
-                        branched_from_id: None,
-                        branched_from_version_id: None,
-                        document_family_id: None,
-                        document_bom: None,
-                        modification_data: None,
-                        created_at: None,
-                        updated_at: None,
-                        sub_type: None,
-                    },
-                    DocumentContent::pending(),
-                ),
-                presigned_url: None,
-            },
-            content_type: "text/markdown".to_string(),
-            file_type: file_type.clone(),
-        })
+        Ok(fake_response(principal, &id, file_type, false))
+    }
+
+    async fn existing_task(
+        &self,
+        principal: &CreationPrincipal,
+        document_id: &str,
+    ) -> Result<Option<CreateDocumentResponseData>, DocumentError> {
+        let calls = self.calls.lock().unwrap();
+        let Some((original_principal, original)) = calls.first() else {
+            return Ok(None);
+        };
+        if original.id.map(|id| id.to_string()).as_deref() != Some(document_id) {
+            return Ok(None);
+        }
+        if original_principal.owner() != principal.owner()
+            || original.sub_type != Some(document_sub_type::DocumentSubType::Task)
+        {
+            return Err(DocumentError::Conflict(
+                "task ownership or subtype mismatch".to_string(),
+            ));
+        }
+        Ok(Some(fake_response(
+            original_principal,
+            document_id,
+            original.file_type.map(|type_| type_.to_string()),
+            *self.content_ready.lock().unwrap(),
+        )))
+    }
+
+    async fn task_content_exists(&self, _: &str) -> Result<bool, DocumentError> {
+        Ok(*self.snapshot_exists.lock().unwrap())
+    }
+
+    async fn apply_task_properties_strict(
+        &self,
+        principal: &CreationPrincipal,
+        _: &str,
+        _: &CreateTaskRequest,
+    ) -> Result<(), DocumentError> {
+        self.lifecycle.lock().unwrap().push("strict_properties");
+        self.task_principals.lock().unwrap().push(principal.clone());
+        if self.fail_task_properties.load(Ordering::SeqCst) {
+            return Err(DocumentError::Internal(anyhow::anyhow!(
+                "property write failed"
+            )));
+        }
+        Ok(())
     }
 
     async fn initialize_canvas(&self, _document_id: &str) -> Result<(), DocumentError> {
         self.lifecycle.lock().unwrap().push("canvas_ready");
-        if self.fail_content_update {
+        if self.fail_content_update.load(Ordering::SeqCst) {
             return Err(DocumentError::Internal(anyhow::anyhow!(
                 "Canvas initialization failed"
             )));
@@ -110,17 +181,30 @@ impl DocumentCreationService for FakeCreationService {
         panic!("unexpected mark_document_uploaded call")
     }
 
+    async fn ready_imported_document(
+        &self,
+        document_id: &str,
+        _edited_at: chrono::DateTime<chrono::Utc>,
+    ) -> Result<(), DocumentError> {
+        self.set_document_content(
+            document_id,
+            DocumentContent::ready(crate::domain::content::DocumentContentLocation::SyncService),
+        )
+        .await
+    }
+
     async fn set_document_content(
         &self,
         _document_id: &str,
-        _content: DocumentContent,
+        content: DocumentContent,
     ) -> Result<(), DocumentError> {
         self.lifecycle.lock().unwrap().push("content_ready");
-        if self.fail_content_update {
+        if self.fail_content_update.load(Ordering::SeqCst) {
             return Err(DocumentError::Internal(anyhow::anyhow!(
                 "content update failed"
             )));
         }
+        *self.content_ready.lock().unwrap() = content.state == DocumentContentState::Ready;
         Ok(())
     }
 
@@ -136,6 +220,7 @@ impl MarkdownInitializationPort for FakeMarkdownInitializer {
         &self,
         _document_id: &str,
         _markdown: &str,
+        _options: MarkdownInitializationOptions,
     ) -> Result<Vec<u8>, DocumentError> {
         Ok(vec![1, 2, 3])
     }
@@ -154,6 +239,7 @@ impl MarkdownInitializationPort for FakeMarkdownInitializer {
 
 struct RecordingMarkdownInitializer {
     lifecycle: Arc<Mutex<Vec<&'static str>>>,
+    received_pins: Arc<Mutex<Vec<Option<Vec<String>>>>>,
     fail: bool,
 }
 
@@ -162,8 +248,13 @@ impl MarkdownInitializationPort for RecordingMarkdownInitializer {
         &self,
         _document_id: &str,
         _markdown: &str,
+        options: MarkdownInitializationOptions,
     ) -> Result<Vec<u8>, DocumentError> {
         self.lifecycle.lock().unwrap().push("initialize");
+        self.received_pins
+            .lock()
+            .unwrap()
+            .push(options.initial_pins);
         if self.fail {
             return Err(DocumentError::Internal(anyhow::anyhow!(
                 "initialization failed"
@@ -236,6 +327,7 @@ fn task_document(markdown: &str) -> NewMarkdownTextDocument {
         markdown: markdown.to_string(),
         subtype: MarkdownSubtype::Task {
             property_values: None,
+            pinned_property_definition_ids: None,
             share_with_team: false,
             team_id: None,
         },
@@ -253,6 +345,7 @@ async fn task_assignments_are_applied_only_after_content_is_readable() {
         },
         RecordingMarkdownInitializer {
             lifecycle: lifecycle.clone(),
+            received_pins: Arc::new(Mutex::new(Vec::new())),
             fail: false,
         },
         FakeBytesUploader,
@@ -274,6 +367,42 @@ async fn task_assignments_are_applied_only_after_content_is_readable() {
 }
 
 #[tokio::test]
+async fn task_creation_forwards_empty_field_pins_to_the_first_snapshot() {
+    let lifecycle = Arc::new(Mutex::new(Vec::new()));
+    let received_pins = Arc::new(Mutex::new(Vec::new()));
+    let tracker = RecordingMentionTracker::default();
+    let creator = DocumentCreator::new(
+        FakeCreationService {
+            lifecycle: lifecycle.clone(),
+            ..Default::default()
+        },
+        RecordingMarkdownInitializer {
+            lifecycle,
+            received_pins: received_pins.clone(),
+            fail: false,
+        },
+        FakeBytesUploader,
+        &tracker,
+    );
+    let mut task = task_document("");
+    if let MarkdownSubtype::Task {
+        pinned_property_definition_ids,
+        ..
+    } = &mut task.subtype
+    {
+        *pinned_property_definition_ids = Some(vec!["empty-field".to_owned()]);
+    }
+    creator
+        .create_markdown_text(&CreationPrincipal::User(owner()), task)
+        .await
+        .unwrap();
+    assert_eq!(
+        *received_pins.lock().unwrap(),
+        [Some(vec!["empty-field".to_owned()])]
+    );
+}
+
+#[tokio::test]
 async fn failed_task_content_never_applies_assignments() {
     for fail_initialization in [true, false] {
         let lifecycle = Arc::new(Mutex::new(Vec::new()));
@@ -281,11 +410,12 @@ async fn failed_task_content_never_applies_assignments() {
         let creator = DocumentCreator::new(
             FakeCreationService {
                 lifecycle: lifecycle.clone(),
-                fail_content_update: !fail_initialization,
+                fail_content_update: Arc::new(AtomicBool::new(!fail_initialization)),
                 ..Default::default()
             },
             RecordingMarkdownInitializer {
                 lifecycle: lifecycle.clone(),
+                received_pins: Arc::new(Mutex::new(Vec::new())),
                 fail: fail_initialization,
             },
             FakeBytesUploader,
@@ -559,6 +689,7 @@ fn task_flag_shares_only_when_a_team_was_resolved() {
             share_with_team,
             team_id: numbering_team,
             property_values,
+            pinned_property_definition_ids,
         } = MarkdownSubtype::from_task_flag(true, resolved_team)
         else {
             panic!("a task flag builds a task subtype");
@@ -566,11 +697,44 @@ fn task_flag_shares_only_when_a_team_was_resolved() {
         assert_eq!(share_with_team, expected_share);
         assert_eq!(numbering_team, resolved_team);
         assert!(property_values.is_none());
+        assert!(pinned_property_definition_ids.is_none());
     }
     assert!(matches!(
         MarkdownSubtype::from_task_flag(false, Some(team_id)),
         MarkdownSubtype::Note
     ));
+}
+
+/// A session that may not share numbers a task in its team without sharing
+/// it, and a create request that omits `shareWithTeam` defaults to private.
+#[tokio::test]
+async fn a_session_that_may_not_share_makes_private_tasks() {
+    use agent_correlation::context::{Attribution, scope_attribution};
+    use agent_correlation::scope::SessionScope;
+
+    let team_id = uuid::Uuid::from_u128(7);
+    let parse = || -> CreateTaskRequest {
+        serde_json::from_value(serde_json::json!({ "taskName": "task" })).unwrap()
+    };
+    assert!(parse().share_with_team);
+    let no_send = Attribution {
+        scope: Some(SessionScope::NoSend),
+        ..Attribution::default()
+    };
+    scope_attribution(no_send, async {
+        assert!(!parse().share_with_team);
+        let MarkdownSubtype::Task {
+            share_with_team,
+            team_id: numbering_team,
+            ..
+        } = MarkdownSubtype::from_task_flag(true, Some(team_id))
+        else {
+            panic!("a task flag builds a task subtype");
+        };
+        assert!(!share_with_team);
+        assert_eq!(numbering_team, Some(team_id));
+    })
+    .await;
 }
 
 #[test]
@@ -626,7 +790,7 @@ async fn failed_native_canvas_creation_removes_its_metadata() {
     let lifecycle = Arc::new(Mutex::new(Vec::new()));
     let creator = DocumentCreator::new(
         FakeCreationService {
-            fail_content_update: true,
+            fail_content_update: Arc::new(AtomicBool::new(true)),
             lifecycle: lifecycle.clone(),
             ..Default::default()
         },
@@ -645,4 +809,151 @@ async fn failed_native_canvas_creation_removes_its_metadata() {
         *lifecycle.lock().unwrap(),
         vec!["create", "canvas_ready", "cleanup"]
     );
+}
+
+#[tokio::test]
+async fn replay_safe_task_creates_once_and_keeps_acknowledged_edits() {
+    let id = uuid::Uuid::now_v7();
+    let lifecycle = Arc::new(Mutex::new(Vec::new()));
+    let tracker = RecordingMentionTracker::default();
+    let creator = DocumentCreator::new(
+        FakeCreationService {
+            lifecycle: lifecycle.clone(),
+            ..Default::default()
+        },
+        RecordingMarkdownInitializer {
+            lifecycle: lifecycle.clone(),
+            received_pins: Arc::new(Mutex::new(Vec::new())),
+            fail: false,
+        },
+        FakeBytesUploader,
+        &tracker,
+    );
+    let principal = CreationPrincipal::User(owner());
+    let mut task = task_document("Original");
+    task.metadata = NewDocumentMetadata::builder("task").id(id).build();
+    let created = creator
+        .create_task_replay_safe(&principal, task.clone())
+        .await
+        .unwrap();
+    assert_eq!(created.document_id(), id.to_string());
+    assert_eq!(created.initial_snapshot(), Some([1, 2, 3].as_slice()));
+    task.markdown = "Edited later".to_string();
+    let replay = creator
+        .create_task_replay_safe(&principal, task)
+        .await
+        .unwrap();
+    assert_eq!(replay.document_id(), id.to_string());
+    assert_eq!(replay.initial_snapshot(), None);
+    assert_eq!(
+        *lifecycle.lock().unwrap(),
+        ["create", "initialize", "strict_properties", "content_ready"]
+    );
+    assert_eq!(creator.document_service.calls.lock().unwrap().len(), 1);
+    assert_eq!(tracker.calls().len(), 1);
+}
+
+#[tokio::test]
+async fn replay_safe_task_refuses_another_owner_or_subtype() {
+    let id = uuid::Uuid::now_v7();
+    let tracker = RecordingMentionTracker::default();
+    let creator = creator(&tracker);
+    let mut task = task_document("Original");
+    task.metadata = NewDocumentMetadata::builder("task").id(id).build();
+    creator
+        .create_task_replay_safe(&CreationPrincipal::User(owner()), task.clone())
+        .await
+        .unwrap();
+    assert!(matches!(
+        creator
+            .create_task_replay_safe(&team_bot(), task.clone())
+            .await,
+        Err(DocumentError::Conflict(_))
+    ));
+    creator.document_service.calls.lock().unwrap()[0].1.sub_type = None;
+    assert!(matches!(
+        creator
+            .create_task_replay_safe(&CreationPrincipal::User(owner()), task)
+            .await,
+        Err(DocumentError::Conflict(_))
+    ));
+}
+
+#[tokio::test]
+async fn replay_safe_task_resumes_after_interrupted_initialization() {
+    let id = uuid::Uuid::now_v7();
+    let lifecycle = Arc::new(Mutex::new(Vec::new()));
+    let tracker = RecordingMentionTracker::default();
+    let creator = DocumentCreator::new(
+        FakeCreationService {
+            lifecycle: lifecycle.clone(),
+            fail_content_update: Arc::new(AtomicBool::new(true)),
+            ..Default::default()
+        },
+        RecordingMarkdownInitializer {
+            lifecycle: lifecycle.clone(),
+            received_pins: Arc::new(Mutex::new(Vec::new())),
+            fail: false,
+        },
+        FakeBytesUploader,
+        &tracker,
+    );
+    let principal = CreationPrincipal::User(owner());
+    let mut task = task_document("Original");
+    task.metadata = NewDocumentMetadata::builder("task").id(id).build();
+    assert!(
+        creator
+            .create_task_replay_safe(&principal, task.clone())
+            .await
+            .is_err()
+    );
+    *creator.document_service.snapshot_exists.lock().unwrap() = true;
+    // A failed content transition leaves the task pending, including its prior snapshot.
+    creator
+        .document_service
+        .fail_content_update
+        .store(false, Ordering::SeqCst);
+    assert!(
+        creator
+            .create_task_replay_safe(&principal, task)
+            .await
+            .is_ok()
+    );
+    assert_eq!(creator.document_service.calls.lock().unwrap().len(), 1);
+    assert_eq!(
+        *lifecycle.lock().unwrap(),
+        [
+            "create",
+            "initialize",
+            "strict_properties",
+            "content_ready",
+            "strict_properties",
+            "content_ready"
+        ]
+    );
+}
+
+#[tokio::test]
+async fn replay_safe_task_does_not_acknowledge_failed_properties() {
+    let id = uuid::Uuid::now_v7();
+    let tracker = RecordingMentionTracker::default();
+    let creator = DocumentCreator::new(
+        FakeCreationService {
+            fail_task_properties: Arc::new(AtomicBool::new(true)),
+            ..Default::default()
+        },
+        FakeMarkdownInitializer,
+        FakeBytesUploader,
+        &tracker,
+    );
+    let mut task = task_document("Original");
+    task.metadata = NewDocumentMetadata::builder("task").id(id).build();
+    assert!(
+        creator
+            .create_task_replay_safe(&CreationPrincipal::User(owner()), task)
+            .await
+            .is_err()
+    );
+    assert!(!*creator.document_service.content_ready.lock().unwrap());
+    assert_eq!(creator.document_service.calls.lock().unwrap().len(), 1);
 }

@@ -5,6 +5,8 @@ use async_trait::async_trait;
 #[async_trait]
 /// Metadata storage and cross-replica serialization. Object-safe for composition.
 pub trait Repository: Send + Sync {
+    /// Item futures that fit alongside the batch's independently held lease connection.
+    fn import_capacity(&self) -> std::num::NonZeroUsize;
     /// Current authoritative account classification; missing accounts are not humans.
     async fn is_human(
         &self,
@@ -19,6 +21,24 @@ pub trait Repository: Send + Sync {
     /// Any retained item, intent, enrollment or namespace closure identity, including tombstones.
     async fn has_team_data(&self, team: TeamId) -> Result<bool, Error>;
 
+    /// Any item (tombstones included), write intent or TOTP enrollment: proof the
+    /// team's namespace existed, so a missing one is drift, never a first setup.
+    async fn has_vault_values(&self, team: TeamId) -> Result<bool, Error>;
+    /// The team's automatic vault setup state; `None` before the first request.
+    async fn vault_setup(&self, team: TeamId) -> Result<Option<VaultSetupState>, Error>;
+    /// Record a setup request with the current trace id; false when one already exists.
+    async fn request_vault_setup(&self, team: TeamId) -> Result<bool, Error>;
+    /// Record a setup outcome. `SettingUp` counts a failed attempt and schedules
+    /// the next one with backoff; the other states are final for the worker.
+    async fn record_vault_setup(&self, team: TeamId, state: VaultSetupState) -> Result<(), Error>;
+    /// A bounded batch of live, unclosed teams whose setup attempt is due.
+    async fn vault_setup_due(&self) -> Result<Vec<DueVaultSetup>, Error>;
+    /// Request setup for up to `limit` live, unclosed teams that have no setup
+    /// row and no vault values (a team with values already has its vault):
+    /// teams created since the last pass, and every older team once. Returns
+    /// how many it requested.
+    async fn request_missing_vault_setups(&self, limit: i64) -> Result<u64, Error>;
+
     /// Durably close a team vault before provider deletion; future human admissions fail.
     async fn close_team(&self, team: TeamId) -> Result<(), Error>;
     /// Remove team vault metadata only after acknowledged namespace erasure.
@@ -29,6 +49,7 @@ pub trait Repository: Send + Sync {
     /// Persist a unique pending enrollment before any provider mutation.
     async fn stage_totp(&self, team: TeamId, item: ItemId, key: TotpKeyId) -> Result<(), Error>;
     /// Select a successful enrollment only while its authorized metadata revision remains current.
+    /// An agent identity retained on the enrollment is audited in the same transaction.
     async fn activate_totp(
         &self,
         team: TeamId,
@@ -61,6 +82,13 @@ pub trait Repository: Send + Sync {
         record: &Record,
         publisher: &macro_user_id::user_id::MacroUserIdStr<'_>,
     ) -> Result<(), Error>;
+    /// Who published the intent of this team, item and operation, if one exists.
+    async fn intent_origin(
+        &self,
+        team: TeamId,
+        item: ItemId,
+        operation: uuid::Uuid,
+    ) -> Result<Option<IntentOrigin>, Error>;
     /// Load the metadata intent belonging to this team, item, and operation.
     async fn staged(
         &self,
@@ -68,14 +96,47 @@ pub trait Repository: Send + Sync {
         item: ItemId,
         operation: uuid::Uuid,
     ) -> Result<Record, Error>;
-    /// Retire a reconciled metadata intent.
-    async fn finish(&self, operation: uuid::Uuid) -> Result<(), Error>;
+    /// Commit a reconciled intent's metadata with its version guard, record the
+    /// agent audit retained on the intent and mark the intent complete, in one
+    /// transaction. Initial publication seeds the creator's favorite as in `save`.
+    /// A live record's folder is share-locked as in `save`.
+    async fn save_reconciled(
+        &self,
+        record: &Record,
+        expected_version: Option<i32>,
+        operation: uuid::Uuid,
+    ) -> Result<(), Error>;
     /// Return current memberships from the authoritative team store.
     async fn teams(&self, actor: &Actor) -> Result<Vec<TeamId>, Error>;
     /// Search metadata visible to the actor within the team.
     async fn list(&self, actor: &Actor, team: TeamId, search: &str) -> Result<Vec<Record>, Error>;
+    /// Metadata visible to the actor whose lower-cased name is one of `names`
+    /// (which callers send trimmed and lower case); at most 500 records.
+    async fn matching(
+        &self,
+        actor: &Actor,
+        team: TeamId,
+        names: &[String],
+    ) -> Result<Vec<Record>, Error>;
+    /// Personal favorites among at most MAX_LIST_ITEMS supplied item identities.
+    async fn favorites(
+        &self,
+        actor: &Actor,
+        team: TeamId,
+        items: &[ItemId],
+    ) -> Result<Vec<ItemId>, Error>;
+    /// Set a personal preference without a credential lease or item revision change.
+    async fn set_favorite(
+        &self,
+        actor: &Actor,
+        team: TeamId,
+        item: ItemId,
+        favorite: bool,
+    ) -> Result<(), Error>;
     /// Load an item and its authorization facts without resolving secret values.
     async fn get(&self, team: TeamId, item: ItemId) -> Result<Record, Error>;
+    /// Initial publication atomically seeds the creator's preference from the
+    /// supplied initial favorite flag; later saves never change personal favorites.
     /// Commit metadata with its observed version guard. A live record's folder is
     /// share-locked in the same transaction; a deleted one fails with `FolderMissing`.
     async fn save(&self, record: &Record, expected_version: Option<i32>) -> Result<(), Error>;
@@ -97,6 +158,23 @@ pub trait Repository: Send + Sync {
     /// Create a new folder (insert only, never an upsert) under its parent.
     /// Rejects a missing parent, the team folder cap, and trees deeper than the limit.
     async fn save_folder(&self, folder: &Folder) -> Result<(), Error>;
+    /// Insert a folder if absent; an existing team folder is never moved or renamed.
+    async fn ensure_folder(
+        &self,
+        team: TeamId,
+        id: uuid::Uuid,
+        name: &str,
+        parent_id: Option<uuid::Uuid>,
+    ) -> Result<Folder, Error>;
+    /// Record only source format and counts for one batch attempt, even when no item succeeded.
+    async fn audit_import(
+        &self,
+        team: TeamId,
+        import_id: uuid::Uuid,
+        actor: &Actor,
+        format: ImportFormat,
+        counts: ImportCounts,
+    ) -> Result<(), Error>;
     /// Rename an existing folder (update only); `NotFound` when it no longer exists.
     async fn rename_folder(
         &self,
@@ -160,14 +238,69 @@ pub trait SecretProvider: Send + Sync {
     async fn totp(&self, team: TeamId, key_id: TotpKeyId) -> Result<TotpCode, Error>;
 }
 
-/// A scope-bound team-vault lock; releasing the guard releases its lease.
-pub trait ItemLock: Send + Sync {}
+/// Creates a team's vault when it is missing. DSS is its only caller, after
+/// admission, the closed-team fence check and under the team lease.
+#[async_trait]
+pub trait VaultSetup: Send + Sync {
+    /// Without a provisioner a missing namespace stays `NotProvisioned`.
+    fn configured(&self) -> bool;
+    /// Create whatever of the team's vault is missing and verify the rest; never
+    /// overwrite an existing piece. Gives up within `deadline`.
+    async fn provision(
+        &self,
+        team: TeamId,
+        deadline: std::time::Duration,
+    ) -> Result<Provisioned, SetupError>;
+    /// Read-only: whether any of the team's namespace exists. Purge uses it to
+    /// skip erasing a namespace a setup never created.
+    async fn namespace_exists(&self, team: TeamId) -> Result<bool, SetupError>;
+}
 
-/// Global service rollout is checked in the domain at every entry point.
+/// A vault the provisioner confirmed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Provisioned {
+    /// Whether this call created anything.
+    pub created: bool,
+}
+
+/// Why provisioning did not confirm the vault.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
+pub enum SetupError {
+    /// Part of the vault exists with a configuration setup must not change.
+    #[error("team vault configuration is incompatible")]
+    Incompatible,
+    /// The provisioner failed, timed out or is unreachable; retrying may help.
+    #[error("team vault provisioner unavailable")]
+    Unavailable,
+}
+
+/// A scope-bound team-vault lock; releasing the guard releases its lease.
+#[async_trait]
+pub trait ItemLock: Send + Sync {
+    /// Await release before the next batch step, instead of relying on asynchronous Drop cleanup.
+    async fn release(self: Box<Self>) -> Result<(), Error>;
+}
+
+/// Human rollout and provider readiness are independent of maintenance.
 #[async_trait]
 pub trait Availability: Send + Sync {
-    /// Fail closed unless service authority, actor targeting and provider configuration permit access.
+    /// Fail closed unless this actor's rollout and provider configuration permit access.
     async fn require_enabled(&self, actor: &Actor) -> Result<(), Error>;
-    /// The same authoritative global decision for jobs and trusted lifecycle callers.
-    async fn require_service_enabled(&self) -> Result<(), Error>;
+    /// Require provider configuration before lifecycle side effects, without evaluating flags.
+    fn require_provider(&self) -> Result<(), Error>;
+}
+
+/// Who published a write intent. Human intents name no publisher, only that no
+/// agent published them.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum IntentOrigin {
+    /// A human's create or update.
+    Human,
+    /// An agent's write, with its stored action.
+    Agent {
+        /// The publishing agent account.
+        agent: macro_user_id::user_id::MacroUserIdStr<'static>,
+        /// The action it staged.
+        action: super::agent::AgentAction,
+    },
 }

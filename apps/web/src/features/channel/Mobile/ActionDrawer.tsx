@@ -9,13 +9,14 @@ import type {
 } from '@core/messages/types';
 import { fireAndForget } from '@core/util/fireAndForget';
 import ReplyIcon from '@icon/system/regular/arrow-bend-up-left.svg';
-import CheckSquareIcon from '@icon/system/regular/check-square.svg';
 import CopyIcon from '@icon/system/regular/copy.svg';
 import LinkIcon from '@icon/system/regular/link.svg';
-import PencilIcon from '@icon/system/regular/pencil.svg';
+import TaskIcon from '@icon/system/regular/list-checks.svg';
+import PencilIcon from '@icon/system/regular/pencil-simple.svg';
 import SmileyIcon from '@icon/system/regular/smiley.svg';
 import SparkleIcon from '@icon/system/regular/sparkle.svg';
 import TrashIcon from '@icon/system/regular/trash.svg';
+import { copyFromMenu } from '@ui';
 import {
   type Component,
   createSignal,
@@ -26,6 +27,12 @@ import {
 } from 'solid-js';
 import { renderIcon } from '../Message/render-icon';
 import { useMessageActionDrawer } from './message-action-drawer-context';
+
+/** Copy actions close the drawer like the rest, with no check or toast. */
+const COPY_ACTION_IDS: ReadonlySet<string> = new Set([
+  'copy-link',
+  'copy-message-text',
+]);
 
 const QUICK_REACTION_EMOJIS = ['❤️', '👍', '👎', '😂', '😡'] as const;
 
@@ -82,7 +89,7 @@ function buildActionItems(
     {
       id: 'create-task',
       label: 'Create task',
-      icon: CheckSquareIcon,
+      icon: TaskIcon,
       onClick: actions?.onCreateTask,
     },
     {
@@ -182,13 +189,14 @@ export function ActionDrawer() {
   };
 
   const handleAction = (
-    handler: MessageActionHandler | undefined,
+    action: Pick<ActionItem, 'id' | 'onClick'>,
     event: MouseEvent
   ) => {
     const msg = message();
     if (!msg) return;
+    const run = () => action.onClick?.({ message: msg, event });
     fireAndForget(
-      handler?.({ message: msg, event }),
+      COPY_ACTION_IDS.has(action.id) ? copyFromMenu(run) : run(),
       'channel-message-actions'
     );
     drawerState.close();
@@ -279,7 +287,7 @@ export function ActionDrawer() {
                           const getTarget = action.getFocusTarget;
                           if (getTarget) focusInput(el, () => ({ getTarget }));
                         }}
-                        onClick={(event) => handleAction(action.onClick, event)}
+                        onClick={(event) => handleAction(action, event)}
                       >
                         <span class="size-5 flex items-center justify-center shrink-0">
                           {renderIcon(action.icon)}
@@ -304,7 +312,7 @@ export function ActionDrawer() {
                           const getTarget = action.getFocusTarget;
                           if (getTarget) focusInput(el, () => ({ getTarget }));
                         }}
-                        onClick={(event) => handleAction(action.onClick, event)}
+                        onClick={(event) => handleAction(action, event)}
                       >
                         <span class="size-5 flex items-center justify-center shrink-0">
                           {renderIcon(action.icon)}

@@ -76,6 +76,7 @@ where
             ManagedPersonaError::Forbidden | ManagedPersonaError::OwnerNotUser(_) => {
                 RoutineSessionError::Forbidden
             }
+            ManagedPersonaError::TeamAgentComputer => RoutineSessionError::TeamAgentComputer,
             ManagedPersonaError::Lookup(error) => session_error(error),
             ManagedPersonaError::Unknown
             | ManagedPersonaError::NotAgent
@@ -98,19 +99,20 @@ where
         if matches!(persona, SelectedPersona::External { .. }) {
             return Err(RoutineSessionError::AppsUnsupported);
         }
-        let connected = self
-            .apps
-            .connected_app_slugs(&selection.owner)
-            .await
-            .map_err(|error| {
-                tracing::warn!(error = ?error, "could not list a routine owner's connected apps");
-                RoutineSessionError::OperationFailed
-            })?;
-        if selection
+        let required: Vec<&str> = selection
             .mcp_servers
             .iter()
-            .all(|server| connected.contains(&server.app_slug))
-        {
+            .map(|server| server.app_slug.as_str())
+            .collect();
+        let connected = self
+            .apps
+            .all_connected(&selection.owner, &required)
+            .await
+            .map_err(|error| {
+                tracing::warn!(error = ?error, "could not read a routine owner's connected apps");
+                RoutineSessionError::OperationFailed
+            })?;
+        if connected {
             Ok(())
         } else {
             Err(RoutineSessionError::AppNotConnected)
@@ -181,7 +183,7 @@ where
                         owner: owner.clone(),
                         prompt: None,
                         profile: Some(profile),
-                        instructions: None,
+                        instructions: command.instructions,
                         model: selection.model.clone(),
                         source: command.source,
                         visibility: command.visibility,
@@ -256,6 +258,10 @@ where
         {
             return Err(RoutineSessionError::Conflict);
         }
+        let mut prompt = AgentAction::prompt(command.prompt);
+        if let AgentAction::Prompt(prompt) = &mut prompt {
+            prompt.withhold_content = command.withhold_content;
+        }
         // A history check is a guard against known replays, not an exactly-once
         // transaction. Never retry this call after a lost or failed response.
         let accepted = self
@@ -263,11 +269,13 @@ where
             .control_event(
                 action.session_id,
                 ControlEvent {
-                    action: AgentAction::prompt(command.prompt),
+                    action: prompt,
                     action_id: Some(action.action_id),
                     actor: Some(action.owner),
                     context: command.context,
                     client: None,
+                    // A routine's step has no person behind its words.
+                    prompter: crate::domain::model::PrompterKind::Program,
                 },
             )
             .await
@@ -310,6 +318,8 @@ where
                     actor: Some(command.owner),
                     context: None,
                     client: None,
+                    // A routine's step has no person behind its words.
+                    prompter: crate::domain::model::PrompterKind::Program,
                 },
             )
             .await
@@ -410,6 +420,7 @@ fn session_error(error: AgentSessionError) -> RoutineSessionError {
         | AgentSessionError::UnknownOwner
         | AgentSessionError::OwnerNotUser(_) => RoutineSessionError::Forbidden,
         AgentSessionError::SessionIdTaken(_) => RoutineSessionError::Conflict,
+        AgentSessionError::TeamAgentComputer => RoutineSessionError::TeamAgentComputer,
         AgentSessionError::RuntimeUnavailable(_) | AgentSessionError::Disconnected(_) => {
             RoutineSessionError::RuntimeUnavailable
         }

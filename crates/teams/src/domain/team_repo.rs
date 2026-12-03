@@ -12,15 +12,30 @@ use crate::domain::model::{
     InviteUsersToTeamError, JoinTeamByInviteLinkError, JoinTeamByInviteLinkOutcome,
     JoinTeamDirectlyError, JoinTeamError, ManageTeamInviteLinkError, PatchTeamCrmSettingsResponse,
     PatchTeamRequest, RemoveTeamInviteError, RemoveUserFromAllTeamsError, RemoveUserFromTeamError,
-    RestorePermissionsForTeamMembersError, RevokePermissionsForTeamMembersError, SeatPlan,
-    SetTeamMemberPlanError, Team, TeamError, TeamInvite, TeamInviteDetails, TeamInviteLinkTeam,
-    TeamInviteLinkToken, TeamMember, TeamMembers, TeamPlan, TeamRole, TeamWithMembers,
-    ToggleAutoJoinDomainError,
+    RemovedTeamMember, RestorePermissionsForTeamMembersError, RevokePermissionsForTeamMembersError,
+    SeatPlan, SetTeamMemberPlanError, Team, TeamError, TeamInvite, TeamInviteDetails,
+    TeamInviteLinkTeam, TeamInviteLinkToken, TeamMember, TeamMembers, TeamPlan, TeamRole,
+    TeamWithMembers, ToggleAutoJoinDomainError, UserTeamSeat,
 };
 use crate::domain::owned_entity_cleanup::ClearedTeam;
 
 /// The TeamRepository defines a set of actions to perform on teams data
 pub trait TeamRepository: Clone + Send + Sync + 'static {
+    /// Whether the user's membership on the team is an included seat, one the
+    /// team subscription never bills. False when the user is not a member.
+    fn is_seat_included(
+        &self,
+        team_id: &uuid::Uuid,
+        user_id: &MacroUserIdStr<'_>,
+    ) -> impl Future<Output = Result<bool, TeamError>> + Send;
+
+    /// The user's seat on a team that bills seats (enterprise, or paying with
+    /// an active subscription), without loading the rest of the team's roster.
+    fn get_user_billed_seat(
+        &self,
+        user_id: &MacroUserIdStr<'_>,
+    ) -> impl Future<Output = Result<Option<UserTeamSeat>, TeamError>> + Send;
+
     /// Gets the stripe customer id for a user
     fn get_stripe_customer_id(
         &self,
@@ -116,7 +131,7 @@ pub trait TeamRepository: Clone + Send + Sync + 'static {
         &self,
         team_id: &uuid::Uuid,
         user_id: &MacroUserIdStr<'_>,
-    ) -> impl Future<Output = Result<TeamMember<'static>, RemoveUserFromTeamError>> + Send;
+    ) -> impl Future<Output = Result<RemovedTeamMember<'static>, RemoveUserFromTeamError>> + Send;
 
     ///Gets a team invite by id
     fn get_team_invite_by_id(
@@ -174,10 +189,12 @@ pub trait TeamRepository: Clone + Send + Sync + 'static {
         accepted_invite: &AcceptedTeamInvite<'_>,
     ) -> impl Future<Output = Result<(), TeamError>> + Send;
 
-    /// Rolls back a previously removed team member.
+    /// Rolls back a previously removed team member, restoring whether its
+    /// seat was included and its stored CRM preference.
     fn rollback_remove_user_from_team(
         &self,
-        removed_member: &TeamMember<'_>,
+        removed_member: &RemovedTeamMember<'_>,
+        seat_included: bool,
     ) -> impl Future<Output = Result<(), TeamError>> + Send;
 
     /// Checks if a user is a member (not owner) of any team
@@ -192,6 +209,13 @@ pub trait TeamRepository: Clone + Send + Sync + 'static {
         &self,
         team_id: &uuid::Uuid,
     ) -> impl Future<Output = Result<Vec<TeamMember<'_>>, TeamError>> + Send;
+
+    /// The members a paying team bills a seat for: everyone, owner included,
+    /// except members whose seat is included (agent teammates).
+    fn get_billable_team_members(
+        &self,
+        team_id: &uuid::Uuid,
+    ) -> impl Future<Output = Result<Vec<TeamMember<'static>>, TeamError>> + Send;
 
     /// Checks if a list of users are members of any team that is not in the
     /// provided list of ignore_team_ids.
@@ -258,6 +282,16 @@ pub trait TeamRepository: Clone + Send + Sync + 'static {
         team_id: &uuid::Uuid,
         user_id: &MacroUserIdStr<'_>,
     ) -> impl Future<Output = Result<TeamMember<'_>, TeamError>> + Send;
+
+    /// Atomically recheck the administrator and target's current roles while
+    /// changing only the target's CRM access. Refuse denying admins or owners.
+    fn set_member_crm_access(
+        &self,
+        team_id: uuid::Uuid,
+        actor: &MacroUserIdStr<'_>,
+        member: &MacroUserIdStr<'_>,
+        enabled: bool,
+    ) -> impl Future<Output = Result<(), TeamError>> + Send;
 
     /// Patches the role of the provided user id for the team
     fn patch_team_user_role(
@@ -338,10 +372,13 @@ pub trait TeamRepository: Clone + Send + Sync + 'static {
     /// NOTE: this only touches team membership — billing, roles, and
     /// channel membership are handled by the service (see
     /// `TeamService::try_join_team_by_domain`).
+    ///
+    /// `seat_included` records a seat the team subscription never bills.
     fn add_user_to_team(
         &self,
         team_id: &uuid::Uuid,
         user_id: &MacroUserIdStr<'_>,
+        seat_included: bool,
     ) -> impl Future<Output = Result<Option<TeamMember<'static>>, TeamError>> + Send;
 
     /// Return team ids after `after_team_id`, ordered by id, limited to `limit`.
@@ -496,6 +533,17 @@ pub trait TeamService: Clone + Send + Sync + 'static {
         started: Option<super::open_seat_release::SubscriptionStart>,
     ) -> impl Future<Output = Result<(), RestorePermissionsForTeamMembersError>> + Send;
 
+    /// Stamps the roles of the user's team seat again, if a paying or
+    /// enterprise team covers it. A personal plan's revoke removes the tier
+    /// role it granted, which can be the same tier the user's team seat
+    /// grants; the Stripe consumer calls this after every personal revoke so
+    /// joining a team (which ends the personal plan) keeps the seat's roles.
+    /// NOTE: this is not exposed via axum and is meant for internal usage within stripe webhook only.
+    fn restore_member_seat_roles(
+        &self,
+        user_id: &MacroUserIdStr<'_>,
+    ) -> impl Future<Output = Result<(), RestorePermissionsForTeamMembersError>> + Send;
+
     /// Moves a member's seat to `plan`: swaps the seat between the team
     /// subscription's per-plan items (invoicing the proration now), records
     /// the plan on the membership, and re-stamps the member's tier role.
@@ -515,6 +563,21 @@ pub trait TeamService: Clone + Send + Sync + 'static {
         &self,
         team_id: &uuid::Uuid,
     ) -> impl Future<Output = Result<bool, TeamError>> + Send;
+
+    /// How many seats the team pays for once it pays: one per member, owner
+    /// included, except included seats (agent teammates). A free team that
+    /// upgrades buys this many seats.
+    fn billable_seat_count(
+        &self,
+        team_id: &uuid::Uuid,
+    ) -> impl Future<Output = Result<u64, TeamError>> + Send;
+
+    /// The team's current subscription id.
+    /// NOTE: this is not exposed via axum and is meant for internal usage within stripe webhook only.
+    fn team_subscription_id(
+        &self,
+        team_id: &uuid::Uuid,
+    ) -> impl Future<Output = Result<Option<stripe::SubscriptionId>, TeamError>> + Send;
 
     /// Patches the team subscription id
     /// NOTE: this is not exposed via axum and is meant for internal usage within stripe webhook only.
@@ -614,6 +677,46 @@ pub trait TeamService: Clone + Send + Sync + 'static {
         &self,
         user_id: &MacroUserIdStr<'_>,
     ) -> impl Future<Output = Result<Option<TeamMember<'static>>, JoinTeamDirectlyError>> + Send;
+
+    /// Adds a team agent's account to the receipt's team with the same roles,
+    /// channels, and `team.member_joined` event as any direct join. Its seat is
+    /// included: the join never reads or changes the team subscription, and
+    /// removing it later never decrements one.
+    fn add_team_agent(
+        &self,
+        entity_access_receipt: EntityAccessReceipt<AdminTeamRole>,
+        agent_user_id: &MacroUserIdStr<'_>,
+    ) -> impl Future<Output = Result<TeamMember<'static>, JoinTeamDirectlyError>> + Send;
+
+    /// Takes back an [`Self::add_team_agent`] membership, for when creating the
+    /// agent fails after the join. Removes only the membership; deleting the
+    /// account clears its roles and channels. Refuses a billed membership.
+    fn undo_team_agent_join(
+        &self,
+        entity_access_receipt: EntityAccessReceipt<AdminTeamRole>,
+        agent_user_id: &MacroUserIdStr<'_>,
+    ) -> impl Future<Output = Result<(), RemoveUserFromTeamError>> + Send;
+
+    /// Removes an agent teammate from the team, as [`Self::remove_user_from_team`]
+    /// does a person. Only the agent teammates domain calls it: the members
+    /// API refuses agents, so their computer and keys go with them.
+    fn remove_team_agent(
+        &self,
+        entity_access_receipt: EntityAccessReceipt<AdminTeamRole>,
+        agent_user_id: &MacroUserIdStr<'_>,
+    ) -> impl Future<Output = Result<(), RemoveUserFromTeamError>> + Send;
+
+    /// [`Self::remove_team_agent`] without an admin's receipt, for the agent
+    /// teammates domain taking back an agent whose computer was released
+    /// after failing its first start, or finishing a removal for an
+    /// operator. `removed_by` is who invited it, or the agent itself when
+    /// nobody is left to name.
+    fn take_back_team_agent(
+        &self,
+        team_id: uuid::Uuid,
+        agent_user_id: &MacroUserIdStr<'_>,
+        removed_by: MacroUserIdStr<'static>,
+    ) -> impl Future<Output = Result<(), RemoveUserFromTeamError>> + Send;
 }
 
 /// Manages a team's shareable invite link and joins users through it.

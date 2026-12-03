@@ -13,7 +13,7 @@ import {
   Show,
 } from 'solid-js';
 
-export type CallPanelTab = 'chat' | 'participants' | 'work';
+export type CallPanelTab = 'chat' | 'participants';
 
 /** Keep the desktop panel attached while its reserved column changes size. */
 export function CallChatPanel(props: {
@@ -26,14 +26,12 @@ export function CallChatPanel(props: {
   chatAvailable: boolean;
   participantCount: number;
   participants: JSX.Element;
-  /** Present while someone in the call has work the viewer can see. */
-  work?: JSX.Element;
-  /** Marks the Work tab while the viewer is elsewhere. */
-  workDot?: boolean;
   children: JSX.Element;
   sidebarMount?: HTMLElement;
   overlayMount?: HTMLElement;
   returnFocus?: HTMLButtonElement;
+  /** The viewer focused or pressed something inside the panel. */
+  onInteract?: () => void;
 }) {
   const sidebarSize = createElementSize(() => props.sidebarMount);
   const [sidebarBody, setSidebarBody] = createSignal<HTMLDivElement>();
@@ -123,6 +121,8 @@ export function CallChatPanel(props: {
         ref={body}
         class="flex min-h-0 flex-1 flex-col"
         onKeyDown={closeOnEscape}
+        onFocusIn={() => props.onInteract?.()}
+        onPointerDown={() => props.onInteract?.()}
       >
         <div class="flex h-12 shrink-0 items-center justify-between gap-2 px-3">
           <Tabs<CallPanelTab>
@@ -144,15 +144,6 @@ export function CallChatPanel(props: {
                   ? props.participantCount.toLocaleString(formatLocale())
                   : undefined,
               },
-              ...(props.work
-                ? [
-                    {
-                      value: 'work' as const,
-                      label: t('agentWork.title'),
-                      dot: props.workDot,
-                    },
-                  ]
-                : []),
             ]}
           />
           <Show when={!isMobile()}>
@@ -188,17 +179,6 @@ export function CallChatPanel(props: {
           )}
         >
           {props.participants}
-        </section>
-        <section
-          aria-label={t('agentWork.title')}
-          hidden={props.activeTab !== 'work'}
-          inert={props.activeTab !== 'work'}
-          class={cn(
-            'flex min-h-0 flex-1 flex-col',
-            props.activeTab !== 'work' && 'hidden'
-          )}
-        >
-          {props.work}
         </section>
       </div>
     </MobileDrawer>

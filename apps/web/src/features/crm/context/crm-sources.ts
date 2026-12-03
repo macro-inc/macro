@@ -2,6 +2,16 @@ import type { Property } from '@property/types';
 import type { Accessor } from 'solid-js';
 import type { CrmCompany } from '../core/company';
 import type { CrmContact } from '../core/contact';
+import type {
+  RemovalDone,
+  RemovalPreview,
+  RemovalResult,
+  RestoreDone,
+  SharedMailbox,
+  TrashRecord,
+  TrashRemoval,
+  TrashRemovalDetail,
+} from '../core/mailbox-removal';
 import type { CrmListConfig } from '../core/navigation';
 import type { CrmViewConfig } from '../core/saved-view';
 import type {
@@ -46,7 +56,35 @@ export type CrmMutation<Input, Output = unknown> = {
 export type CompanySource = {
   query: CrmQuery<unknown>;
   company: Accessor<CrmCompany | undefined>;
-  contacts: Accessor<CrmContact[]>;
+};
+/** Which of a company's contacts its Team list shows. */
+export type CompanyContactsFilter = {
+  companyId: string;
+  archived: boolean;
+  /** Trimmed search text; empty lists every contact. */
+  search: string;
+};
+/** A company's Team list, read a page at a time. */
+export type CompanyContactsSource = {
+  /** The loaded rows, in the server's order, each contact once. */
+  readonly contacts: CrmContact[];
+  /**
+   * The search the loaded rows answer; a placeholder's rows answer an
+   * earlier one. `undefined` while nothing is loaded.
+   */
+  readonly loadedSearch: string | undefined;
+  /** True until the first page of the filter is readable. */
+  readonly isPending: boolean;
+  /** Rows of the previous search stay on screen while this one loads. */
+  readonly isSearching: boolean;
+  /** The first page or a refetch failed; a failed continuation is not one. */
+  readonly isError: boolean;
+  readonly hasNextPage: boolean;
+  readonly isFetchingNextPage: boolean;
+  /** A continuation page failed; the loaded pages remain current. */
+  readonly isFetchNextPageError: boolean;
+  fetchNextPage(): Promise<unknown>;
+  refetch(): Promise<unknown>;
 };
 export type ContactSource = CrmQuery<CrmContact>;
 export type TeamSource = CrmQuery<{
@@ -65,6 +103,31 @@ export type BlockedDomainsSource = {
   isPending: Accessor<boolean>;
   isError: Accessor<boolean>;
   setBlocked: CrmMutation<{ domain: string; blocked: boolean }>;
+};
+/**
+ * Removing what only one mailbox added, and the Trash it goes to. Each
+ * `create*` read runs only while its `enabled` is true.
+ */
+export type MailboxRemovalSource = {
+  /** Every mailbox that shares or has shared with the team; admins only. */
+  createSharedMailboxes(enabled: Accessor<boolean>): CrmQuery<SharedMailbox[]>;
+  /** Every removal for an admin, the caller's own for a member. */
+  createTrash(enabled: Accessor<boolean>): CrmQuery<TrashRemoval[]>;
+  /** `null` once the removal is gone: restored, deleted, or not the caller's. */
+  createTrashRemoval(
+    removalId: Accessor<string | undefined>
+  ): CrmQuery<TrashRemovalDetail | null>;
+  preview(linkId: string): Promise<RemovalResult<RemovalPreview>>;
+  /** Removes what `preview` counted; `requestKey` stays the same for retries. */
+  remove(input: {
+    preview: RemovalPreview;
+    requestKey: string;
+  }): Promise<RemovalResult<RemovalDone>>;
+  /** Restores the records named, or every record of the removal. */
+  restore(input: {
+    removalId: string;
+    records?: TrashRecord[];
+  }): Promise<RemovalResult<RestoreDone>>;
 };
 export type CrmCapabilities = {
   role: Accessor<CrmTeamRole | undefined>;

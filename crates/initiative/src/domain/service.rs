@@ -12,12 +12,14 @@ use std::collections::HashSet;
 use std::str::FromStr;
 use std::sync::Arc;
 
+mod lifecycle;
 mod reads;
 
 use entity_access::domain::models::{
     AccessLevel, EditAccessLevel, EntityAccessAuth, EntityAccessReceipt, EntityPermission,
     EntityType, OwnerAccessLevel, ViewAccessLevel,
 };
+use entity_access::domain::telemetry::{SOURCE_ID_COUNT_FIELD, observe_source_ids, span_count};
 use macro_user_id::cowlike::CowLike;
 use macro_user_id::user_id::MacroUserIdStr;
 use models_permissions::share_permission::SharePermissionV2;
@@ -75,7 +77,8 @@ where
 
     /// Create a project for a reviewed import using a stable ledger-derived
     /// identity. A replay may reuse only an existing project with this owner;
-    /// attribution is checked before either creation or reuse.
+    /// attribution is checked before either creation or reuse. An exact
+    /// `initial_link_share` overrides entity/team defaults only on creation.
     #[tracing::instrument(skip_all, fields(%id), err)]
     pub async fn create_imported(
         &self,
@@ -83,8 +86,9 @@ where
         request: CreateInitiativeRequest,
         attribution: activity::Attribution,
         id: InitiativeId,
+        initial_link_share: models_permissions::share_permission::InitialLinkShare,
     ) -> Result<InitiativeDetail, InitiativeError> {
-        self.create_with_id(user_id, request, attribution, id, true)
+        self.create_with_id(user_id, request, attribution, id, true, initial_link_share)
             .await
     }
 
@@ -104,6 +108,38 @@ where
         }
     }
 
+    async fn replay_imported(
+        &self,
+        owner: &MacroUserIdStr<'_>,
+        detail: InitiativeDetail,
+        values: &[crate::domain::models::InitialPropertyValue],
+    ) -> Result<InitiativeDetail, InitiativeError> {
+        if !values.is_empty() {
+            let stored = self
+                .resources
+                .initial_property_values(
+                    owner.clone().into_owned(),
+                    detail.id,
+                    values
+                        .iter()
+                        .map(|value| value.property_definition_id)
+                        .collect(),
+                )
+                .await?;
+            if !values.iter().all(|value| {
+                stored
+                    .get(&value.property_definition_id)
+                    .is_some_and(|stored| initial_value_matches(stored, &value.value))
+            }) {
+                return Err(InitiativeError::Conflict(
+                    "cannot verify imported project's initial properties".into(),
+                ));
+            }
+        }
+        self.resources.initialize(detail.id).await?;
+        Ok(detail)
+    }
+
     async fn create_with_id(
         &self,
         user_id: &MacroUserIdStr<'_>,
@@ -111,6 +147,7 @@ where
         attribution: activity::Attribution,
         id: InitiativeId,
         reuse: bool,
+        initial_link_share: models_permissions::share_permission::InitialLinkShare,
     ) -> Result<InitiativeDetail, InitiativeError> {
         let authorized = match &attribution {
             activity::Attribution::Direct { actor } => {
@@ -123,9 +160,11 @@ where
         if !authorized {
             return Err(InitiativeError::Unauthorized);
         }
+        let property_values = validate_initial_properties(request.property_values)?;
         if reuse && let Some(detail) = self.imported_existing(user_id, id).await? {
-            self.resources.initialize(id).await?;
-            return Ok(detail);
+            return self
+                .replay_imported(user_id, detail, &property_values)
+                .await;
         }
         let name = normalize_name(&request.name)?;
         // Imports carry the complete source description. The 2,000-grapheme
@@ -138,13 +177,19 @@ where
         };
         let owner_id = user_id.clone().into_owned();
         let member_ids = parse_member_ids(request.member_ids.unwrap_or_default(), &owner_id)?;
-        let property_values = validate_initial_properties(request.property_values)?;
         let team_default = self
             .repo
             .get_team_default_link_share(&owner_id)
             .await
             .map_err(Into::into)?;
-        let share_permission = SharePermissionV2::new_initiative_share_permission(team_default);
+        let share_permission = match initial_link_share {
+            models_permissions::share_permission::InitialLinkShare::Exact(state) => {
+                SharePermissionV2::from_link_share_state(state)
+            }
+            models_permissions::share_permission::InitialLinkShare::EntityDefault => {
+                SharePermissionV2::new_initiative_share_permission(team_default)
+            }
+        };
         let team_share = if request.share_with_team.unwrap_or(true) {
             TeamShareCreation::Initiative
         } else {
@@ -176,8 +221,9 @@ where
             Ok(detail) => detail,
             Err(error) => {
                 if reuse && let Some(detail) = self.imported_existing(user_id, id).await? {
-                    self.resources.initialize(id).await?;
-                    return Ok(detail);
+                    return self
+                        .replay_imported(user_id, detail, &property_values)
+                        .await;
                 }
                 if seeded {
                     self.retire_description(id).await;
@@ -212,6 +258,7 @@ where
         self.publish(
             id,
             InitiativeTopicEvent::Created(InitiativeChange {
+                lost_access: Vec::new(),
                 initiative_id: id,
                 attribution: Some(attribution.into()),
                 occurred_at: Utc::now(),
@@ -230,6 +277,19 @@ where
             // The write has committed. Returning an error would invite a duplicate mutation.
             tracing::error!(?error, %id, "failed to publish committed initiative event");
         }
+    }
+
+    /// The users who can see the initiative now, or `None` when they cannot be
+    /// read: the write goes ahead, and only its unshared viewers' realtime
+    /// removal is lost, so they keep a stale row until their lists reload.
+    async fn audience(&self, id: InitiativeId) -> Option<Vec<MacroUserIdStr<'static>>> {
+        self.resources
+            .audience(id)
+            .await
+            .inspect_err(|error| {
+                tracing::warn!(?error, %id, "failed to read initiative audience");
+            })
+            .ok()
     }
 
     /// Retire the description surface of an initiative that never came to exist.
@@ -286,7 +346,17 @@ where
         self.summarize(&read).await
     }
 
-    #[tracing::instrument(err, skip_all)]
+    #[tracing::instrument(
+        name = "initiative.read",
+        err,
+        skip_all,
+        fields(
+            initiative_id = %receipt.entity().entity_id,
+            task_count = tracing::field::Empty,
+            visible_task_count = tracing::field::Empty,
+            source_id_count = tracing::field::Empty,
+        )
+    )]
     async fn read(
         &self,
         receipt: EntityAccessReceipt<ViewAccessLevel>,
@@ -299,9 +369,18 @@ where
             .map_err(Into::into)?
             .ok_or(InitiativeError::NotFound)?;
         detail.user_access_level = receipt_access_level(&receipt)?;
-        let tasks = self
-            .visible_tasks(receipt.auth(), self.resources.project_tasks(id).await?)
-            .await?;
+        let task_ids = self.resources.project_tasks(id).await?;
+        let span = tracing::Span::current();
+        span.record("task_count", span_count(task_ids.len()));
+        // Each task's check binds the viewer's source ids, so their count
+        // predicts what this read costs.
+        let (tasks, source_ids) =
+            observe_source_ids(self.visible_tasks(receipt.auth(), task_ids)).await;
+        if let Some(count) = source_ids {
+            span.record(SOURCE_ID_COUNT_FIELD, span_count(count));
+        }
+        let tasks = tasks?;
+        span.record("visible_task_count", span_count(tasks.len()));
         Ok(InitiativeRead::new(receipt, detail, tasks))
     }
 
@@ -359,6 +438,7 @@ where
             attribution,
             InitiativeId::generate(),
             false,
+            models_permissions::share_permission::InitialLinkShare::EntityDefault,
         )
         .await
     }
@@ -411,6 +491,49 @@ where
             .map_err(Into::into)
     }
 
+    #[tracing::instrument(skip_all, fields(initiative_id = %receipt.entity().entity_id), err)]
+    async fn set_appearance(
+        &self,
+        receipt: EntityAccessReceipt<EditAccessLevel>,
+        appearance: model_entity::EntityAppearance,
+    ) -> Result<model_entity::EntityAppearance, InitiativeError> {
+        let id = initiative_id_from_receipt(&receipt)?;
+        appearance.validate().map_err(InitiativeError::BadRequest)?;
+        let attribution = receipt_attribution(&receipt);
+        let update = activity::AppearanceUpdate {
+            appearance: appearance.clone(),
+            attribution: attribution
+                .clone()
+                .map(|actor| activity::Attribution::new(actor.actor, actor.on_behalf_of)),
+            event_id: uuid::Uuid::now_v7(),
+            occurred_at: Utc::now(),
+        };
+        if let Some(previous) = self
+            .repo
+            .set_appearance(id, &update)
+            .await
+            .map_err(Into::into)?
+        {
+            self.publish(
+                id,
+                InitiativeTopicEvent::AppearanceChanged {
+                    change: InitiativeChange {
+                        lost_access: Vec::new(),
+                        initiative_id: id,
+                        attribution,
+                        occurred_at: update.occurred_at,
+                    },
+                    appearance: activity::AppearanceChange {
+                        from: (!previous.is_default()).then_some(previous),
+                        to: (!appearance.is_default()).then(|| appearance.clone()),
+                    },
+                },
+            )
+            .await;
+        }
+        Ok(appearance)
+    }
+
     #[tracing::instrument(err, skip_all)]
     async fn update(
         &self,
@@ -452,6 +575,15 @@ where
             None
         };
 
+        // Removing members or changing sharing can leave people out; they are
+        // named on the event, since current access no longer reaches them.
+        let audience_before =
+            if !member_ids_removed.is_empty() || request.share_permission.is_some() {
+                self.audience(id).await
+            } else {
+                None
+            };
+
         let mut detail = self
             .repo
             .update(UpdateInitiativeRepoArgs {
@@ -464,12 +596,20 @@ where
             })
             .await
             .map_err(Into::into)?;
+        let lost_access = match audience_before {
+            Some(before) => match self.audience(id).await {
+                Some(after) => entity_access::domain::models::users_left_out(before, &after),
+                None => Vec::new(),
+            },
+            None => Vec::new(),
+        };
         self.publish(
             id,
             InitiativeTopicEvent::Updated(InitiativeChange {
                 initiative_id: id,
                 attribution: receipt_attribution(&receipt),
                 occurred_at: Utc::now(),
+                lost_access,
             }),
         )
         .await;
@@ -611,6 +751,26 @@ fn parse_member_ids(
         }
     }
     Ok(parsed)
+}
+
+fn initial_value_matches(
+    stored: &models_properties::service::property_value::PropertyValue,
+    input: &models_properties::api::SetPropertyValue,
+) -> bool {
+    use models_properties::service::property_value::{
+        PropertyValue, convert_set_property_value_to_property_value,
+    };
+    let expected = convert_set_property_value_to_property_value(input);
+    // Select options and links are stored after unordered set deduplication.
+    match (stored, &expected) {
+        (PropertyValue::SelectOption(stored), PropertyValue::SelectOption(expected)) => {
+            stored.len() == expected.len() && stored.iter().all(|value| expected.contains(value))
+        }
+        (PropertyValue::Link(stored), PropertyValue::Link(expected)) => {
+            stored.len() == expected.len() && stored.iter().all(|value| expected.contains(value))
+        }
+        _ => stored == &expected,
+    }
 }
 
 /// More than any project form sends; bounds the writes one create can fan out to.

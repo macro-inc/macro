@@ -1,14 +1,18 @@
 import type { ChannelEntity } from '@entity/types/entity';
 import type { Notification } from '@entity/types/notification';
+import type { ChannelLabel } from '@service-storage/generated/schemas/channelLabel';
 import {
   cleanup,
   fireEvent,
   render,
   screen,
   waitFor,
+  within,
 } from '@solidjs/testing-library';
-import { For, type JSX } from 'solid-js';
+import { createMemo, createRoot, createSignal, For, type JSX } from 'solid-js';
+import { createStore } from 'solid-js/store';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { resolveChannelLabelMemberships } from '../core/smart-tags';
 import type { ChannelsDataSource } from '../queries';
 
 const mocks = vi.hoisted(() => ({
@@ -28,6 +32,8 @@ const mocks = vi.hoisted(() => ({
   handle: {},
   failure: vi.fn(),
   incomingCallIds: new Map<string, string>(),
+  mentionCounts: new Map<string, number>(),
+  unreadChannelIds: new Set(['one']),
 }));
 vi.mock('@app/components/list', () => ({ createListController: () => ({}) }));
 vi.mock('@app/features/next-soup/actions', () => ({
@@ -77,11 +83,13 @@ vi.mock(
       item: { entity: ChannelEntity };
       onClick: (event: MouseEvent) => void;
       trailing?: JSX.Element;
+      badge?: JSX.Element;
     }) => (
-      <>
+      <div data-testid={`row-${props.item.entity.id}`}>
         <button onClick={props.onClick}>{props.item.entity.name}</button>
         {props.trailing}
-      </>
+        {props.badge}
+      </div>
     ),
   })
 );
@@ -92,7 +100,9 @@ vi.mock('@solid-primitives/resize-observer', () => ({
   createElementSize: () => ({ height: 0 }),
 }));
 vi.mock('@ui', () => ({
-  Button: () => null,
+  Button: (props: { onClick?: () => void; children?: JSX.Element }) => (
+    <button onClick={() => props.onClick?.()}>{props.children}</button>
+  ),
   EmptyStatePanel: () => null,
   cn: (...classes: unknown[]) => classes.filter(Boolean).join(' '),
 }));
@@ -115,9 +125,13 @@ vi.mock('./rail/hooks/useChannelCalls', () => ({
 }));
 vi.mock('./rail/hooks/useChannelRailActivity', () => ({
   useChannelRailActivity: () => ({
-    unreadChannelIds: () => new Set(['one']),
+    unreadChannelIds: () => mocks.unreadChannelIds,
+    unreadOrMentionedChannelIds: () =>
+      new Set([...mocks.unreadChannelIds, ...mocks.mentionCounts.keys()]),
     callStatuses: () => new Map(),
     incomingCallIds: () => mocks.incomingCallIds,
+    mentionCount: (channelId: string) =>
+      mocks.mentionCounts.get(channelId) ?? 0,
   }),
 }));
 
@@ -149,6 +163,8 @@ const source: ChannelsDataSource = {
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.incomingCallIds = new Map();
+  mocks.mentionCounts = new Map();
+  mocks.unreadChannelIds = new Set(['one']);
   HTMLElement.prototype.scrollTo = vi.fn();
 });
 afterEach(() => {
@@ -187,6 +203,65 @@ describe('mobile channel activation', () => {
     );
   });
 
+  it('opens both recent rows and pins in an admitted inline preview without creating a split', () => {
+    const openPreview = vi.fn(() => true);
+    const pinned = { ...channel, id: 'pinned', name: 'Pinned' };
+    render(() => (
+      <ChannelsMobileView
+        source={source}
+        pinned={[pinned]}
+        searchQuery=""
+        onClearSearch={() => {}}
+        openPreview={openPreview}
+      />
+    ));
+    fireEvent.click(screen.getByRole('button', { name: 'One' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Pinned' }));
+    expect(openPreview).toHaveBeenNthCalledWith(1, channel);
+    expect(openPreview).toHaveBeenNthCalledWith(2, pinned);
+    expect(mocks.openSplit).not.toHaveBeenCalled();
+    expect(mocks.hydrate).not.toHaveBeenCalled();
+  });
+
+  it('keeps explicit new-split activation available beside the inline preview', async () => {
+    const openPreview = vi.fn(() => true);
+    render(() => (
+      <ChannelsMobileView
+        source={source}
+        pinned={[]}
+        searchQuery=""
+        onClearSearch={() => {}}
+        openPreview={openPreview}
+      />
+    ));
+    fireEvent.click(screen.getByRole('button', { name: 'One' }), {
+      shiftKey: true,
+    });
+    await waitFor(() =>
+      expect(mocks.openSplit).toHaveBeenCalledWith(
+        channel,
+        expect.objectContaining({ openInNewSplit: true })
+      )
+    );
+    expect(openPreview).not.toHaveBeenCalled();
+  });
+
+  it('falls back to standalone navigation when the host cannot admit the preview', async () => {
+    const openPreview = vi.fn(() => false);
+    render(() => (
+      <ChannelsMobileView
+        source={source}
+        pinned={[]}
+        searchQuery=""
+        onClearSearch={() => {}}
+        openPreview={openPreview}
+      />
+    ));
+    fireEvent.click(screen.getByRole('button', { name: 'One' }));
+    await waitFor(() => expect(mocks.openSplit).toHaveBeenCalledOnce());
+    expect(openPreview).toHaveBeenCalledWith(channel);
+  });
+
   it('still reports a navigation failure while the list is mounted', async () => {
     const error = new Error('Navigation failed');
     mocks.openSplit.mockRejectedValueOnce(error);
@@ -217,34 +292,79 @@ describe('mobile channel activation', () => {
   });
 });
 
-describe('mobile channel press feedback', () => {
-  it('highlights a held row and cancels when the finger scrolls or the touch is cancelled', () => {
-    vi.useFakeTimers();
+describe('mobile section hydration', () => {
+  it('keeps resolved conversations usable while remaining members load', async () => {
+    const [loading, setLoading] = createSignal(true);
+    const sectionSource: ChannelsDataSource = {
+      ...source,
+      isLoading: loading,
+      isFetching: loading,
+    };
     render(() => (
       <ChannelsMobileView
-        source={source}
+        source={sectionSource}
         pinned={[]}
         searchQuery=""
         onClearSearch={() => {}}
       />
     ));
-    const button = screen.getByRole('button', { name: 'One' });
-    const row = button.closest('[data-soup-entity]')!;
-    fireEvent.touchStart(button, { touches: [{ clientX: 20, clientY: 20 }] });
-    vi.advanceTimersByTime(20);
-    expect(row.classList.contains('touch-highlight')).toBe(true);
-    vi.advanceTimersByTime(500);
-    expect(row.classList.contains('touch-highlight')).toBe(true);
-    expect(mocks.openSplit).not.toHaveBeenCalled();
-    fireEvent.touchMove(button, { touches: [{ clientX: 20, clientY: 40 }] });
-    expect(row.classList.contains('touch-highlight')).toBe(false);
-    fireEvent.touchStart(button, { touches: [{ clientX: 20, clientY: 20 }] });
-    vi.advanceTimersByTime(20);
-    expect(row.classList.contains('touch-highlight')).toBe(true);
-    fireEvent.touchCancel(button);
-    expect(row.classList.contains('touch-highlight')).toBe(false);
+
+    const row = screen.getByRole('button', { name: 'One' });
+    fireEvent.click(row);
+    await waitFor(() => expect(mocks.openSplit).toHaveBeenCalledOnce());
+    setLoading(false);
+    setLoading(true);
+    expect(screen.getByRole('button', { name: 'One' })).toBe(row);
+  });
+});
+
+describe('mobile section discovery', () => {
+  const empty: ChannelsDataSource = { ...source, items: () => [] };
+
+  it('reports an empty list, which mounts no rows, with its end on screen', async () => {
+    const onRowsOnScreen = vi.fn();
+    render(() => (
+      <ChannelsMobileView
+        source={empty}
+        pinned={[]}
+        searchQuery=""
+        onClearSearch={() => {}}
+        onRowsOnScreen={onRowsOnScreen}
+      />
+    ));
+    await waitFor(() =>
+      expect(onRowsOnScreen).toHaveBeenCalledWith({ ids: [], start: 0, end: 0 })
+    );
   });
 
+  it('offers Load more under the rows and in place of the empty state while a source waits to be asked', () => {
+    const [loadMore, setLoadMore] = createSignal<(() => void) | undefined>();
+    const asked = vi.fn();
+    const [items, setItems] = createSignal<ChannelEntity[]>([]);
+    render(() => (
+      <ChannelsMobileView
+        source={{ ...source, items }}
+        pinned={[]}
+        searchQuery=""
+        onClearSearch={() => {}}
+        onLoadMore={loadMore()}
+      />
+    ));
+    expect(screen.queryByRole('button', { name: 'Load more' })).toBeNull();
+
+    setLoadMore(() => asked);
+    fireEvent.click(screen.getByRole('button', { name: 'Load more' }));
+    expect(asked).toHaveBeenCalledOnce();
+
+    setItems([channel]);
+    expect(screen.getByRole('button', { name: 'One' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Load more' })).toBeTruthy();
+    setLoadMore(undefined);
+    expect(screen.queryByRole('button', { name: 'Load more' })).toBeNull();
+  });
+});
+
+describe('mobile channel press feedback', () => {
   it('keeps the tapped row highlighted while navigation is pending and clears after it finishes', async () => {
     vi.useFakeTimers();
     const opened = Promise.withResolvers<void>();
@@ -267,6 +387,76 @@ describe('mobile channel press feedback', () => {
     await opened.promise;
     await vi.runAllTimersAsync();
     expect(row.classList.contains('touch-highlight')).toBe(false);
+  });
+});
+
+describe('mobile section membership', () => {
+  it('indexes 10,000 name matches among 20,000 channels once per membership change', () => {
+    const channels = Array.from({ length: 20_000 }, (_, index) => ({
+      ...channel,
+      id: `channel-${index}`,
+      name: `${index < 10_000 ? 'Matching' : 'Different'} ${index}`,
+    }));
+    const [matchedSection] = resolveChannelLabelMemberships(
+      [
+        {
+          id: 'large-rule',
+          name: 'Large rule',
+          rule: { attribute: 'name', contains: 'matching' },
+          channelIds: [],
+          explicitChannelIds: [],
+          channelCount: 0,
+          sortOrder: 0,
+          createdAt: '',
+          updatedAt: '',
+        },
+      ],
+      channels
+    );
+    expect(matchedSection.channelIds).toHaveLength(10_000);
+    const [memberIds, setMemberIds] = createStore(matchedSection.channelIds);
+    let memberReads = 0;
+    const trackedIds = new Proxy(memberIds, {
+      get(target, property, receiver) {
+        if (typeof property === 'string' && /^\d+$/.test(property)) {
+          memberReads += 1;
+        }
+        return Reflect.get(target, property, receiver);
+      },
+    });
+    const label: ChannelLabel = {
+      ...matchedSection,
+      channelIds: trackedIds,
+    };
+    createRoot((dispose) => {
+      try {
+        const matches = createMemo(() =>
+          channelsForMobileSection({
+            tab: 'label:large-rule',
+            channels,
+            labels: [label],
+          })
+        );
+        expect(matches()).toEqual(channels.slice(0, 10_000));
+        expect(memberReads).toBeLessThanOrEqual(memberIds.length);
+
+        channels[19_999].name = 'Matching renamed';
+        const [renamedSection] = resolveChannelLabelMemberships(
+          [matchedSection],
+          channels
+        );
+        expect(renamedSection.channelIds).toHaveLength(10_001);
+        memberReads = 0;
+        setMemberIds(renamedSection.channelIds);
+        expect(matches()).toEqual([
+          ...channels.slice(0, 10_000),
+          channels[19_999],
+        ]);
+        expect(memberReads).toBeLessThanOrEqual(memberIds.length);
+      } finally {
+        dispose();
+      }
+    });
   });
 });
 
@@ -303,6 +493,52 @@ describe('mobile channel pins', () => {
         expect.objectContaining({ referredFrom: 'channels' })
       )
     );
+  });
+
+  it('keeps a conversation whose only unread is a thread mention under Unread only', () => {
+    mocks.mentionCounts = new Map([['two', 1]]);
+    mocks.unreadChannelIds = new Set();
+    render(() => (
+      <ChannelsMobileView
+        source={both}
+        pinned={[]}
+        searchQuery=""
+        onClearSearch={() => {}}
+        preferences={{ unreadOnly: true }}
+      />
+    ));
+
+    expect(screen.queryByTestId('row-one')).toBeNull();
+    expect(screen.getByTestId('row-two')).toBeTruthy();
+  });
+
+  it('counts unread mentions on list rows and pins, capped at the edge limit', () => {
+    mocks.mentionCounts = new Map([
+      ['one', 3],
+      ['two', 10],
+    ]);
+    mocks.unreadChannelIds = new Set(['one', 'two']);
+    render(() => (
+      <ChannelsMobileView
+        source={both}
+        pinned={[pinnedChannel]}
+        searchQuery=""
+        onClearSearch={() => {}}
+      />
+    ));
+
+    const row = screen.getByTestId('row-one');
+    const rowCount = within(row).getByRole('img', {
+      name: '3 unread mentions',
+    });
+    expect(rowCount.textContent).toBe('3');
+    const pins = screen.getByRole('group', { name: 'Pinned conversations' });
+    const pinCount = within(pins).getByRole('img', {
+      name: 'More than 9 unread mentions',
+    });
+    expect(pinCount.textContent).toBe('9+');
+    // A pin with mentions shows the count in place of its unread dot.
+    expect(within(pins).queryByLabelText('Unread')).toBeNull();
   });
 
   it.each([false, true])(

@@ -2,6 +2,7 @@ import type { HotkeyToken } from '@core/hotkey/tokens';
 import { isMobile } from '@core/mobile/isMobile';
 import CaretRight from '@icon/system/regular/caret-right.svg?component-solid';
 import CheckIcon from '@icon/system/regular/check.svg?component-solid';
+import CopyIcon from '@icon/system/regular/copy.svg?component-solid';
 import { ContextMenu } from '@kobalte/core/context-menu';
 import {
   addCtrlJKMenuNavigation,
@@ -10,6 +11,7 @@ import {
   Layer,
 } from '@ui';
 import { Hotkey } from '@ui/components/Hotkey';
+import { copyFromMenu } from '@ui/utils/announce-copied';
 import {
   type Component,
   type ComponentProps,
@@ -137,7 +139,26 @@ type MenuItemProps =
   | CheckboxMenuItemProps
   | RadioMenuItemProps;
 
-export const MENU_ITEM_CLASS = `group rounded-lg w-full flex items-center gap-1.5 text-left text-ink font-normal cursor-default outline-none data-[highlighted]:bg-ink/5 data-disabled:opacity-50 data-disabled:cursor-not-allowed ${isMobile() ? 'py-2 px-1.5 text-base' : 'p-1.5 px-2 text-sm'}`;
+export const MENU_ITEM_CLASS = `group menu-row-icon rounded-lg w-full flex items-center gap-2 text-left text-ink font-normal cursor-default outline-none data-[highlighted]:bg-ink/5 data-disabled:opacity-50 data-disabled:cursor-not-allowed ${isMobile() ? 'py-2 px-1.5 text-base' : 'p-1.5 px-2 text-sm'}`;
+
+function MenuItemIcon(props: Pick<BaseMenuItemProps, 'icon' | 'iconClass'>) {
+  return (
+    <Show when={props.icon}>
+      {typeof props.icon === 'function' ? (
+        <Dynamic
+          component={props.icon}
+          class={cn(
+            'shrink-0',
+            isMobile() ? 'size-5' : 'size-4',
+            props.iconClass
+          )}
+        />
+      ) : (
+        props.icon
+      )}
+    </Show>
+  );
+}
 
 /**
  * A context-menu item with consistent styling.
@@ -198,23 +219,7 @@ export function MenuItem(props: MenuItemProps) {
           />
         </div>
       </Show>
-      <Show when={props.icon}>
-        <Show when={typeof props.icon === 'function'}>
-          <Dynamic
-            component={
-              props.icon as Component<JSX.SvgSVGAttributes<SVGSVGElement>>
-            }
-            class={cn(
-              'shrink-0',
-              isMobile() ? 'size-5' : 'size-4',
-              props.iconClass
-            )}
-          />
-        </Show>
-        <Show when={typeof props.icon === 'object'}>
-          {props.icon as JSX.Element}
-        </Show>
-      </Show>
+      <MenuItemIcon icon={props.icon} iconClass={props.iconClass} />
       <Show when={props.text}>
         <div class="flex-1 truncate pr-[2em]">{props.text}</div>
       </Show>
@@ -231,11 +236,27 @@ export function MenuItem(props: MenuItemProps) {
   );
 }
 
+/** Context-menu copy action: copies, closes the menu, and shows no check. */
+export type CopyMenuItemProps = Omit<GenericMenuItemProps, 'onClick'> & {
+  onCopy: () => void | boolean | Promise<void | boolean>;
+};
+
+export function CopyMenuItem(props: CopyMenuItemProps) {
+  return (
+    <MenuItem
+      {...props}
+      icon={props.icon ?? CopyIcon}
+      onClick={() => copyFromMenu(props.onCopy)}
+    />
+  );
+}
+
 export function SubTrigger(props: {
   text: string | JSX.Element;
   icon?: Component<JSX.SvgSVGAttributes<SVGSVGElement>> | JSX.Element;
   iconClass?: string;
   disabled?: boolean;
+  ref?: (element: HTMLDivElement) => void;
 }) {
   return (
     <ContextMenu.SubTrigger
@@ -244,6 +265,7 @@ export function SubTrigger(props: {
         props.disabled && 'opacity-50 cursor-not-allowed'
       )}
       disabled={props.disabled}
+      ref={props.ref}
     >
       <Show when={props.icon}>
         <Show when={typeof props.icon === 'function'}>
@@ -296,8 +318,10 @@ export function ContextMenuTrigger(
   props: ComponentProps<typeof ContextMenu.Trigger>
 ) {
   const [local, others] = splitProps(props, ['children']);
+  // Touch opens the menu with a long press, so the trigger is a long-press
+  // element: a row inside it draws no WebKit tap highlight (index.css).
   return (
-    <ContextMenu.Trigger {...others}>
+    <ContextMenu.Trigger data-long-press {...others}>
       <div
         class="contents"
         onContextMenu={ignorePortaledEvents}
@@ -312,6 +336,17 @@ export function ContextMenuTrigger(
 export function MenuSeparator() {
   return (
     <ContextMenu.Separator class="my-1.5 -mx-1.5 w-[calc(100%+0.75rem)] border-t border-edge-divider" />
+  );
+}
+
+/** Kobalte context-menu roots are uncontrolled; use their native Escape dismissal. */
+export function dismissContextMenu() {
+  document.dispatchEvent(
+    new KeyboardEvent('keydown', {
+      key: 'Escape',
+      bubbles: true,
+      cancelable: true,
+    })
   );
 }
 

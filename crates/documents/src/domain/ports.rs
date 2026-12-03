@@ -18,7 +18,7 @@ use entity_access::domain::models::{
     AccessError, BotAccessScope, EditAccessLevel, EntityAccessReceipt, EntityType, MemberTeamRole,
     OwnerAccessLevel, ViewAccessLevel,
 };
-use entity_access::domain::ports::EntityAccessService;
+use entity_access::domain::ports::{EntityAccessService, EntityAudienceLookup};
 use macro_user_id::user_id::MacroUserIdStr;
 use model::document::{ContentType, DocumentBasic, DocumentMetadata, FileType};
 use model_owner::{CreationPrincipal, Owner};
@@ -53,6 +53,13 @@ use super::models::{
 /// directly in the outbound adapter implementation.
 #[cfg_attr(test, mockall::automock(type Err = anyhow::Error;))]
 pub trait DocumentRepo: Send + Sync + 'static {
+    /// Atomically replace presentation overrides and record attributed history without changing timestamps.
+    fn set_appearance(
+        &self,
+        document_id: &str,
+        update: &activity::AppearanceUpdate,
+    ) -> impl Future<Output = Result<Option<model_entity::EntityAppearance>, Self::Err>> + Send;
+
     /// The error type returned by repository operations.
     type Err: Into<anyhow::Error> + Send + std::fmt::Debug;
 
@@ -108,6 +115,13 @@ pub trait DocumentRepo: Send + Sync + 'static {
         &self,
         document_id: &str,
         content: DocumentContent,
+    ) -> impl Future<Output = Result<(), Self::Err>> + Send;
+
+    /// Finalize a pending imported body with the source's original edited time.
+    fn ready_imported_document(
+        &self,
+        document_id: &str,
+        edited_at: chrono::DateTime<chrono::Utc>,
     ) -> impl Future<Output = Result<(), Self::Err>> + Send;
 
     /// Get the latest document version ID (for editable files: js, py).
@@ -375,6 +389,12 @@ pub trait PresignedUploadUrlPort: Send + Sync + 'static {
     /// Remove a destination object when a multi-part document copy fails.
     fn delete_object(&self, key: &str) -> impl Future<Output = anyhow::Result<()>> + Send;
 
+    /// Whether the document storage bucket holds an object at this key.
+    fn document_object_exists(
+        &self,
+        key: &str,
+    ) -> impl Future<Output = anyhow::Result<bool>> + Send;
+
     /// Returns the raw bytes of the cached Loro snapshot, or `None` if no snapshot exists.
     fn get_snapshot(
         &self,
@@ -488,6 +508,49 @@ pub async fn credited_task_edit_receipt<A: EntityAccessService>(
         .unwrap_or_else(|_| access.clone())
 }
 
+/// Who can see a document now: the audience its realtime updates reach.
+///
+/// Object-safe, with a boxed future, so the service can hold one as an
+/// optional `Arc<dyn DocumentAudience>`.
+pub trait DocumentAudience: Send + Sync + 'static {
+    /// The users with access to `document_id` as of this read.
+    fn users<'a>(
+        &'a self,
+        document_id: &'a str,
+    ) -> std::pin::Pin<
+        Box<dyn Future<Output = Result<Vec<MacroUserIdStr<'static>>, DocumentError>> + Send + 'a>,
+    >;
+}
+
+impl<E: EntityAudienceLookup> DocumentAudience for E {
+    fn users<'a>(
+        &'a self,
+        document_id: &'a str,
+    ) -> std::pin::Pin<
+        Box<dyn Future<Output = Result<Vec<MacroUserIdStr<'static>>, DocumentError>> + Send + 'a>,
+    > {
+        // Read now: the cached audience can still hold the pre-write answer.
+        Box::pin(async move {
+            self.get_current_entity_users(EntityType::Document, document_id)
+                .await
+                .map_err(|error| DocumentError::Internal(anyhow::Error::new(error)))
+        })
+    }
+}
+
+/// Marks a document ready as soon as the service that uploaded its bytes says
+/// so, instead of waiting for the upload finalizer.
+pub trait DocumentUploadReadyService: Send + Sync + 'static {
+    /// Marks the document ready when object storage holds its bytes and its
+    /// type needs nothing more, by the upload finalizer's rules.
+    fn mark_upload_ready(
+        &self,
+        document_id: &str,
+    ) -> impl Future<
+        Output = Result<crate::domain::upload_finalize::UploadReadyOutcome, DocumentError>,
+    > + Send;
+}
+
 /// Use cases for relaying document content-change events.
 pub trait DocumentContentEventService: Send + Sync + 'static {
     /// Load the document owner and publish a content-uploaded event.
@@ -511,6 +574,13 @@ pub trait DocumentContentEventService: Send + Sync + 'static {
 ///
 /// Orchestrates business logic using the repository and external services.
 pub trait DocumentService: Send + Sync + 'static {
+    /// Change presentation for ordinary Markdown and snippets with checked edit access.
+    fn set_appearance(
+        &self,
+        receipt: EntityAccessReceipt<EditAccessLevel>,
+        appearance: model_entity::EntityAppearance,
+    ) -> impl Future<Output = Result<model_entity::EntityAppearance, DocumentError>> + Send;
+
     /// Gets the basic document ignoring access checks
     fn internal_get_basic_document(
         &self,
@@ -742,4 +812,11 @@ pub trait EditingActivityStore: Send + Sync {
         source_event_id: uuid::Uuid,
         idle: std::time::Duration,
     ) -> impl Future<Output = Result<Vec<bool>, rootcause::Report>> + Send;
+}
+
+/// Physical lifecycle facts for trusted backend hosts; grants no content access.
+pub trait DocumentLifecycleReads: Send + Sync + 'static {
+    /// True only for an existing document outside trash, independent of a viewer.
+    fn document_is_live(&self, id: uuid::Uuid)
+    -> impl Future<Output = anyhow::Result<bool>> + Send;
 }

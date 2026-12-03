@@ -1,7 +1,46 @@
 use super::*;
 use std::sync::Arc;
 
-struct TestSecretManager;
+#[test]
+fn gemini_4_catalog_requires_explicit_enablement_and_a_dedicated_key() {
+    let mut values = config_values();
+    values["ENABLE_GEMINI_4_MODELS"] = serde_json::json!(true);
+    let config: Config = serde_json::from_value(values.clone()).unwrap();
+    assert!(config.gemini_4_api_key().is_none());
+
+    values["GOOGLE_GEMINI_FRONTIER_API_KEY"] = serde_json::json!(" ");
+    let config: Config = serde_json::from_value(values.clone()).unwrap();
+    assert!(config.gemini_4_api_key().is_none());
+
+    values["GOOGLE_GEMINI_FRONTIER_API_KEY"] = serde_json::json!("fixture-frontier");
+    for env in ["dev", "prod"] {
+        values["ENVIRONMENT"] = serde_json::json!(env);
+        let config: Config = serde_json::from_value(values.clone()).unwrap();
+        assert_eq!(config.gemini_4_api_key(), Some("fixture-frontier"));
+    }
+
+    values["ENVIRONMENT"] = serde_json::json!("local");
+    let config: Config = serde_json::from_value(values.clone()).unwrap();
+    assert!(config.gemini_4_api_key().is_none());
+
+    values["ENVIRONMENT"] = serde_json::json!("prod");
+    values
+        .as_object_mut()
+        .unwrap()
+        .remove("ENABLE_GEMINI_4_MODELS");
+    let config: Config = serde_json::from_value(values).unwrap();
+    assert!(config.gemini_4_api_key().is_none());
+}
+
+#[test]
+fn gemini_4_carbon_stays_unavailable_until_its_seeded_rate_is_effective() {
+    let november = chrono::NaiveDate::from_ymd_opt(2026, 11, 30).unwrap();
+    let december = chrono::NaiveDate::from_ymd_opt(2026, 12, 1).unwrap();
+    assert!(!Config::gemini_4_carbon_standard_rate_started(november));
+    assert!(Config::gemini_4_carbon_standard_rate_started(december));
+}
+
+pub(crate) struct TestSecretManager;
 
 impl secretsmanager_client::SecretManager for TestSecretManager {
     type Err = std::io::Error;
@@ -18,7 +57,7 @@ impl secretsmanager_client::SecretManager for TestSecretManager {
     }
 }
 
-fn config_values() -> serde_json::Value {
+pub(crate) fn config_values() -> serde_json::Value {
     serde_json::json!({
         "ENVIRONMENT": "dev",
         "FUSIONAUTH_BASE_URL": "https://example.com",
@@ -31,25 +70,32 @@ fn config_values() -> serde_json::Value {
         "AUTHENTICATION_SERVICE_SECRET_KEY": "auth-secret-name",
         "AI_USAGE_FREE_INCLUDED_ALLOWANCE_CENTS": 500,
         "AI_USAGE_INCLUDED_ALLOWANCE_CENTS": 2000,
+        "AI_USAGE_BUSINESS_INCLUDED_ALLOWANCE_CENTS": 6000,
         "AI_USAGE_MAX_INCLUDED_ALLOWANCE_CENTS": 10000,
         "AI_USAGE_OVERAGE_MARKUP_PERCENT": 5,
         "KAFKA_BROKERS": "localhost:9092",
         "DATABASE_URL": "postgres://user:password@localhost:5432/macrodb",
         "REDIS_URI": "redis://localhost:6379",
         "MCP_OAUTH_KMS_KEY_ID": "test-kms-id",
+        "AGENT_BROWSER_PROXY_KMS_KEY_ID": "test-kms-id",
         "HARNESS_BOT_ID": "00000000-0000-0000-0000-000000000001",
         "INTERNAL_API_KEY": "test-key",
         "DOCUMENT_STORAGE_SERVICE_AUTH_KEY": "test-key",
-        "PIPEDREAM_CLIENT_ID": "pipedream-client-id",
-        "PIPEDREAM_CLIENT_SECRET": "pipedream-client-secret",
-        "PIPEDREAM_PROJECT_ID": "pipedream-project-id",
         "MACRO_API_TOKEN_PRIVATE_SECRET_KEY": "signing-secret-name",
-        "MCP_CREDENTIALS_KEY_SECRET_NAME": "mcp-secret-name",
         "MACRO_API_TOKEN_ISSUER": "test-issuer",
         "AGENT_SESSION_CHANGES_BUCKET": "test-bucket",
         "GITHUB_PULL_REQUEST_PATCH_BUCKET": "test-bucket",
         "GITHUB_SYNC_APP_CLIENT_ID": "github-client-id",
-        "GITHUB_SYNC_APP_PEM_SECRET_KEY": "github-secret-name"
+        "GITHUB_SYNC_APP_PEM_SECRET_KEY": "github-secret-name",
+        "REPO_STORAGE_ROOT": "/data/agent-git",
+        "MAX_REPO_SIZE_BYTES": 524288000,
+        "PUSHES_PER_MINUTE": 30,
+        "LIVEKIT_API_KEY": "livekit-key",
+        "LIVEKIT_API_SECRET": "livekit-secret",
+        "OPENAI_API_KEY": "openai-key",
+        "GOOGLE_GENERATIVE_AI_API_KEY": "gemini-key",
+        "FIREWORK_API_KEY": "firework-key",
+        "CAPSOLVER_API_KEY": "capsolver-key"
     })
 }
 
@@ -77,7 +123,7 @@ fn authentication_key_is_required_with_billing_disabled_or_enabled() {
 }
 
 #[tokio::test]
-async fn authentication_key_resolves_before_linked_github_client_is_built() {
+async fn authentication_key_resolves_before_the_auth_client_is_built() {
     let config: Config = serde_json::from_value(config_values()).unwrap();
     let config = config
         .resolve_remote_secrets(Environment::Develop, &TestSecretManager)
@@ -87,7 +133,7 @@ async fn authentication_key_resolves_before_linked_github_client_is_built() {
         config.authentication_service_secret_key.as_ref(),
         "resolved-auth-key"
     );
-    config.linked_github_tokens().unwrap();
+    config.auth_service_client().unwrap();
 }
 
 #[test]
@@ -126,8 +172,18 @@ fn values() -> serde_json::Value {
         "HARNESS_BOT_ID": "00000000-0000-0000-0000-000000000001",
         "AI_USAGE_FREE_INCLUDED_ALLOWANCE_CENTS": 500,
         "AI_USAGE_INCLUDED_ALLOWANCE_CENTS": 1500,
+        "AI_USAGE_BUSINESS_INCLUDED_ALLOWANCE_CENTS": 4500,
         "AI_USAGE_MAX_INCLUDED_ALLOWANCE_CENTS": 15000,
-        "AI_USAGE_OVERAGE_MARKUP_PERCENT": 25
+        "AI_USAGE_OVERAGE_MARKUP_PERCENT": 25,
+        "REPO_STORAGE_ROOT": "/data/agent-git",
+        "MAX_REPO_SIZE_BYTES": 524288000,
+        "PUSHES_PER_MINUTE": 30,
+        "LIVEKIT_API_KEY": "livekit-key",
+        "LIVEKIT_API_SECRET": "livekit-secret",
+        "OPENAI_API_KEY": "openai-key",
+        "GOOGLE_GENERATIVE_AI_API_KEY": "gemini-key",
+        "FIREWORK_API_KEY": "firework-key",
+        "CAPSOLVER_API_KEY": "capsolver-key"
     });
     for key in [
         "FUSIONAUTH_BASE_URL",
@@ -141,6 +197,7 @@ fn values() -> serde_json::Value {
         "DATABASE_URL",
         "REDIS_URI",
         "MCP_OAUTH_KMS_KEY_ID",
+        "AGENT_BROWSER_PROXY_KMS_KEY_ID",
         "INTERNAL_API_KEY",
         "DOCUMENT_STORAGE_SERVICE_AUTH_KEY",
         "PIPEDREAM_CLIENT_ID",
@@ -199,7 +256,9 @@ fn production_loader_accepts_no_fleet_and_rejects_invalid_or_incomplete_selectio
         (Some(""), false),
         (Some("off"), false),
         (Some("unknown"), false),
-        (Some("incus"), false),
+        // Retired: attaches no fleet and needs no settings.
+        (Some("incus"), true),
+        (Some("firecracker"), false),
         (Some("docker"), false),
     ] {
         let mut input = production.clone();
@@ -249,8 +308,7 @@ fn computer_fleet_settings_require_the_selected_groups() {
         "COMPUTERS_CONTROL_PLANE_ID": "local-test",
         "COMPUTERS_HOST_NAME": "local-docker",
         "COMPUTERS_IMAGE": "macro-box:latest",
-        "COMPUTERS_HOST_RESERVE_GB": 7,
-        "COMPUTERS_OVERSELL_FACTOR": 3,
+        "COMPUTERS_AGENT_IMAGE": "macro-box-agent:latest",
         "COMPUTERS_DOCKER_NETWORK": "test-services",
         "COMPUTERS_DOCKER_ENROLLMENT_DIR": "/tmp/enrollments",
         "COMPUTERS_DOCKER_MEMORY_GB": 32
@@ -266,6 +324,26 @@ fn computer_fleet_settings_require_the_selected_groups() {
         .err()
         .unwrap();
     assert!(error.to_string().contains("COMPUTERS_DOCKER_MEMORY_GB"));
+    // No agent image is a startup failure, never the regular image.
+    let mut no_agent_image = settings.clone();
+    no_agent_image
+        .as_object_mut()
+        .unwrap()
+        .remove("COMPUTERS_AGENT_IMAGE");
+    let error = serde_json::from_value::<DockerFleetSettings>(no_agent_image)
+        .err()
+        .unwrap();
+    assert!(error.to_string().contains("COMPUTERS_AGENT_IMAGE"));
+    let mut blank_agent_image = settings.clone();
+    blank_agent_image["COMPUTERS_AGENT_IMAGE"] = serde_json::json!(" ");
+    assert!(
+        serde_json::from_value::<DockerFleetSettings>(blank_agent_image)
+            .unwrap()
+            .validate()
+            .unwrap_err()
+            .to_string()
+            .contains("COMPUTERS_AGENT_IMAGE")
+    );
     let mut blank = settings;
     blank["COMPUTERS_IMAGE"] = serde_json::json!("");
     assert!(
@@ -279,24 +357,36 @@ fn computer_fleet_settings_require_the_selected_groups() {
 }
 
 #[test]
-fn computer_retention_and_past_due_grace_default_to_two_weeks_and_a_week_and_refuse_zero() {
+fn agent_repo_storage_limits_and_provider_credentials_are_required() {
+    for key in [
+        "REPO_STORAGE_ROOT",
+        "MAX_REPO_SIZE_BYTES",
+        "PUSHES_PER_MINUTE",
+        "LIVEKIT_API_KEY",
+        "LIVEKIT_API_SECRET",
+        "OPENAI_API_KEY",
+        "GOOGLE_GENERATIVE_AI_API_KEY",
+        "FIREWORK_API_KEY",
+        "CAPSOLVER_API_KEY",
+        "AGENT_BROWSER_PROXY_KMS_KEY_ID",
+    ] {
+        let mut incomplete = values();
+        incomplete.as_object_mut().unwrap().remove(key);
+        let error = serde_json::from_value::<Config>(incomplete).err().unwrap();
+        assert!(error.to_string().contains(key), "{error}");
+    }
+}
+
+#[test]
+fn a_blank_captcha_key_fails_validation() {
     let config: Config = serde_json::from_value(config_values()).unwrap();
-    assert_eq!(
-        config.computer_billing_policy().unwrap(),
-        hosted_runtimes::domain::lifecycle::BillingPolicy::from_days(14, 7).unwrap()
-    );
-    for key in ["COMPUTER_RETENTION_DAYS", "COMPUTER_PAST_DUE_GRACE_DAYS"] {
-        let mut missing = config_values();
-        missing.as_object_mut().unwrap().remove(key);
-        let config: Config = serde_json::from_value(missing).unwrap();
-        assert_eq!(
-            config.computer_billing_policy().unwrap(),
-            hosted_runtimes::domain::lifecycle::BillingPolicy::from_days(14, 7).unwrap(),
-            "{key} defaults"
-        );
-        let mut zero = config_values();
-        zero[key] = serde_json::json!(0);
-        let config: Config = serde_json::from_value(zero).unwrap();
-        assert!(config.computer_billing_policy().is_err(), "{key}");
+    assert!(config.validate_captcha_keys().is_ok());
+
+    for key in ["CAPSOLVER_API_KEY", "FIREWORK_API_KEY"] {
+        let mut blank = config_values();
+        blank[key] = serde_json::json!("  ");
+        let config: Config = serde_json::from_value(blank).unwrap();
+        let error = config.validate_captcha_keys().unwrap_err();
+        assert!(error.to_string().contains(key), "{error}");
     }
 }

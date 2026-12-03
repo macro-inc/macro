@@ -1,3 +1,6 @@
+mod batch;
+mod thread_exclusions;
+
 #[allow(unused_imports)]
 use super::*;
 use crate::domain::models::AccessLevel;
@@ -160,18 +163,19 @@ async fn insert_thread_share_permission(
     .unwrap();
 }
 
+/// The mailbox's contact for `email`, created on first use.
 async fn insert_email_contact(pool: &PgPool, link_id: Uuid, email: &str) -> Uuid {
-    let id = Uuid::new_v4();
-    sqlx::query!(
-        r#"INSERT INTO email_contacts (id, link_id, email_address) VALUES ($1, $2, $3)"#,
-        id,
+    sqlx::query_scalar!(
+        r#"INSERT INTO email_contacts (id, link_id, email_address) VALUES ($1, $2, $3)
+           ON CONFLICT (link_id, email_address) DO UPDATE SET email_address = EXCLUDED.email_address
+           RETURNING id"#,
+        Uuid::new_v4(),
         link_id,
         email,
     )
-    .execute(pool)
+    .fetch_one(pool)
     .await
-    .unwrap();
-    id
+    .unwrap()
 }
 
 async fn create_primary_link(pool: &PgPool, owner_macro_id: &str) -> Uuid {
@@ -1464,3 +1468,5 @@ async fn no_project_grant_when_thread_has_no_project(pool: PgPool) -> anyhow::Re
     assert_eq!(access_as_requester(&pool, &thread_id).await, None);
     Ok(())
 }
+
+mod member_access;

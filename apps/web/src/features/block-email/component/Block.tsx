@@ -24,7 +24,19 @@ export default function BlockEmail() {
   const threadQuery = useThreadQuery(threadId, () => ({
     enabled: !!threadId(),
   }));
-  usePending('email.thread', () => threadQuery.isLoading);
+  const phaseAttributes = { 'email.thread_id': threadId() };
+  usePending(
+    'email.thread.identity',
+    () => threadQuery.isResolvingIdentity,
+    phaseAttributes
+  );
+  // The thread phase covers the lookup too, so the view's flow stays open
+  // from the lookup's answer to the thread request it starts.
+  usePending(
+    'email.thread',
+    () => threadQuery.isResolvingIdentity || threadQuery.isLoading,
+    phaseAttributes
+  );
   const source = createEmailThreadSource(threadId, threadQuery);
   const threadData = source.thread;
 
@@ -82,7 +94,6 @@ export default function BlockEmail() {
             notificationSource={notificationSource}
             threadId={threadId()}
             isLocalDraft={source.isLocalDraft()}
-            linkId={threadData()?.link_id}
             onRetry={() => fireAndForget(threadQuery.refetch(), 'email-thread')}
           >
             <Show when={threadId()}>
@@ -92,7 +103,6 @@ export default function BlockEmail() {
                     title={title()}
                     threadId={id}
                     source={source}
-                    threadTransport={() => threadQuery.transport}
                   />
                 </Suspense>
               )}

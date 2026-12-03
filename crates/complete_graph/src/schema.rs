@@ -30,6 +30,7 @@ use graphql_channel::{
     NoOpChannelActivityMutationService,
 };
 use graphql_common::{GraphqlSoupEntityType, parse_id, require_authorized_user};
+use graphql_crm::CrmMutationRoot;
 use graphql_email::{
     GraphqlEmailMutation, GraphqlEmailQuery, NoOpSoupEmailContentEdgeReader, SoupEmailEdgeReader,
     load_email_focus_thread_ids,
@@ -41,26 +42,26 @@ use graphql_favorite::{
 };
 use graphql_initiative::{
     GraphqlInitiativeTasksPage, InitiativeMutationRoot, InitiativeTasksInput, resolve_initiative,
-    resolve_initiative_tasks,
+    resolve_initiative_tasks, resolve_visible_initiative,
 };
 use graphql_notification::{
     NoOpNotificationMutationService, NoOpSoupNotificationEdgeReader, NotificationMutationRoot,
     NotificationMutationService, NotificationSubscriptionRoot, SoupNotificationEdgeReader,
+    resolve_active_notification_ids,
 };
 use graphql_notification_inbox::{
-    GraphqlNotificationInboxPage, NotificationInboxInput, NotificationInboxMutationRoot,
-    NotificationInboxSubscriptionRoot, resolve_notification_inbox,
+    GraphqlNotificationInboxClear, GraphqlNotificationInboxPage, NotificationInboxInput,
+    NotificationInboxMutationRoot, NotificationInboxSubscriptionRoot, resolve_notification_inbox,
+    resolve_notification_inbox_clears,
 };
 use graphql_permission::{EntityPermissionEdgeReader, NoOpEntityPermissionEdgeReader};
 use graphql_properties::{
     EntityPropertyReader, EntityPropertyWriter, GraphqlPropertyDefinition,
-    GraphqlPropertyDefinitionScope, GraphqlPropertyOption, NoOpEntityPropertyReader,
-    NoOpEntityPropertyWriter, PropertiesMutationRoot, load_property_definitions,
-    load_property_options,
+    GraphqlPropertyDefinitionScope, GraphqlPropertyOption, GraphqlTagSet, NoOpEntityPropertyReader,
+    NoOpEntityPropertyWriter, PropertiesMutationRoot, PropertyCatalogMutationRoot,
+    load_property_definitions, load_property_options, load_tag_sets,
 };
-use graphql_registered_work::{
-    GraphqlRegisteredWork, RegisteredWorkSubscriptionRoot, resolve_registered_work,
-};
+use graphql_registered_work::{GraphqlRegisteredWork, RegisteredWorkSubscriptionRoot};
 use graphql_scheduled_action::{GraphqlScheduledAction, resolve_scheduled_actions};
 use graphql_soup::{
     GraphqlSoupAgentSession, GraphqlSoupEmailThread, GraphqlSoupEntity, GraphqlSoupInitiative,
@@ -69,6 +70,7 @@ use graphql_soup::{
     resolve_soup, resolve_soup_agent_session, resolve_soup_email_thread,
     resolve_soup_email_threads, resolve_soup_entity, resolve_soup_updates,
 };
+use graphql_time_tracking::{GraphqlTimeTracking, TimeTrackingMutationRoot};
 use graphql_work_feed::{
     GraphqlWorkFeedPage, WorkFeedInput, WorkFeedMutationRoot, WorkFeedSubscriptionRoot,
     resolve_work_feed,
@@ -91,11 +93,13 @@ use soup_realtime::domain::ports::{
 };
 
 use crate::SoupEdges;
+use crate::entity_property_effects::EntityPropertyEffectsRoot;
 
 /// Mutation root combining independent domain GraphQL adapters.
 #[derive(MergedObject)]
 pub struct CompleteMutationRoot<
     W: EntityPropertyWriter,
+    PR: EntityPropertyReader,
     M: EntityMutationService,
     F: FavoritesMutationService,
     E: SoupEntityEdges,
@@ -105,6 +109,8 @@ pub struct CompleteMutationRoot<
     ES: EmailService + EmailSendService,
 >(
     PropertiesMutationRoot<W>,
+    EntityPropertyEffectsRoot<W, E>,
+    PropertyCatalogMutationRoot<W, PR>,
     EntityMutationRoot<M, E>,
     FavoriteMutationRoot<F, E>,
     ChannelMutationRoot<C, A>,
@@ -112,7 +118,9 @@ pub struct CompleteMutationRoot<
     GraphqlEmailMutation<ES, SoupEmailThreadMutationOutput<E>>,
     graphql_email::GraphqlEmailSendMutation<ES, SoupEmailThreadMutationOutput<E>>,
     InitiativeMutationRoot<E>,
+    TimeTrackingMutationRoot<E>,
     CalendarMutationRoot,
+    CrmMutationRoot<E>,
     WorkFeedMutationRoot<E>,
     NotificationInboxMutationRoot<E>,
     SavedViewMutationRoot,
@@ -120,6 +128,7 @@ pub struct CompleteMutationRoot<
 
 impl<
     W: EntityPropertyWriter,
+    PR: EntityPropertyReader,
     M: EntityMutationService,
     F: FavoritesMutationService,
     E: SoupEntityEdges,
@@ -127,12 +136,14 @@ impl<
     N: NotificationMutationService,
     A: ChannelActivityAuthorizer,
     ES: EmailService + EmailSendService,
-> CompleteMutationRoot<W, M, F, E, C, N, A, ES>
+> CompleteMutationRoot<W, PR, M, F, E, C, N, A, ES>
 {
     /// Construct the composed mutation root.
     fn new() -> Self {
         Self(
             PropertiesMutationRoot::<W>::new(),
+            EntityPropertyEffectsRoot::<W, E>::default(),
+            PropertyCatalogMutationRoot::<W, PR>::new(),
             EntityMutationRoot::<M, E>::new(),
             FavoriteMutationRoot::<F, E>::new(),
             ChannelMutationRoot::<C, A>::new(),
@@ -140,7 +151,9 @@ impl<
             GraphqlEmailMutation::<ES, SoupEmailThreadMutationOutput<E>>::new(),
             graphql_email::GraphqlEmailSendMutation::<ES, SoupEmailThreadMutationOutput<E>>::default(),
             InitiativeMutationRoot::<E>::default(),
+            TimeTrackingMutationRoot::<E>::default(),
             CalendarMutationRoot,
+            CrmMutationRoot::<E>::default(),
             WorkFeedMutationRoot::<E>::default(),
             NotificationInboxMutationRoot::<E>::default(),
             SavedViewMutationRoot,
@@ -151,10 +164,10 @@ impl<
 /// Root subscription object combining realtime Soup, notification,
 /// activity, work feed and notification inbox adapters.
 #[derive(MergedSubscription)]
-pub struct CompleteSubscriptionRoot<R, NS, AS, Auth, St, NR, PR, ER, FR, AR, AcR>(
-    SoupSubscriptionRoot<R, Auth, St, NR, PR, ER, FR, AR, AcR>,
+pub struct CompleteSubscriptionRoot<R, NS, AS, EAS, Auth, St, NR, PR, ER, FR, AR, AcR>(
+    SoupSubscriptionRoot<R, EAS, Auth, St, NR, PR, ER, FR, AR, AcR>,
     NotificationSubscriptionRoot<NS>,
-    ActivitySubscriptionRoot<AS>,
+    ActivitySubscriptionRoot<AS, EAS, St>,
     WorkFeedSubscriptionRoot<SoupEdges<NR, PR, ER, FR, AR, AcR>>,
     NotificationInboxSubscriptionRoot<SoupEdges<NR, PR, ER, FR, AR, AcR>>,
     RegisteredWorkSubscriptionRoot<SoupEdges<NR, PR, ER, FR, AR, AcR>>,
@@ -163,6 +176,8 @@ where
     R: SoupRealtimeSubscriptionService,
     NS: WebSocketNotificationSubscriptionService<NotificationSubscriptionUpdate<NotifEvent>>,
     AS: ActivitySubscriptionService,
+    EAS: EntityAccessService,
+    Arc<EAS>: FromRef<St>,
     Auth: MacroAuthorizationService,
     St: Clone + Send + Sync + 'static,
     MacroAuthorizationState<Auth>: FromRef<St>,
@@ -187,8 +202,8 @@ where
 pub type SoupSchema<S, R, NS, AS, E, EAS, Auth, St, W, M, FM, C, N, NR, PR, ER, FR, AR, AcR> =
     Schema<
         SoupQueryRoot<S, E, EAS, Auth, St, NR, PR, ER, FR, AR, AcR>,
-        CompleteMutationRoot<W, M, FM, SoupEdges<NR, PR, ER, FR, AR, AcR>, C, N, EAS, E>,
-        CompleteSubscriptionRoot<R, NS, AS, Auth, St, NR, PR, ER, FR, AR, AcR>,
+        CompleteMutationRoot<W, PR, M, FM, SoupEdges<NR, PR, ER, FR, AR, AcR>, C, N, EAS, E>,
+        CompleteSubscriptionRoot<R, NS, AS, EAS, Auth, St, NR, PR, ER, FR, AR, AcR>,
     >;
 
 /// GraphQL Soup schema type backed by shared query and realtime services.
@@ -214,6 +229,21 @@ pub type SharedSoupSchema<S, R, NS, AS, E, EAS, Auth, St, W, M, FM, C, N, NR, PR
         AR,
         AcR,
     >;
+
+/// The Soup service a schema's query root runs on. Request data the
+/// resolvers look up by that service's type, such as
+/// [`graphql_soup::PrimaryChannelSoup`], is typed through it so it cannot
+/// drift from the schema: `PrimaryChannelSoup<<Schema as SoupSchemaService>::Service>`.
+pub trait SoupSchemaService {
+    /// The query root's Soup service: `Arc<S>` in a [`SharedSoupSchema`].
+    type Service;
+}
+
+impl<S, E, EAS, Auth, St, NR, PR, ER, FR, AR, AcR, M, Sub> SoupSchemaService
+    for Schema<SoupQueryRoot<S, E, EAS, Auth, St, NR, PR, ER, FR, AR, AcR>, M, Sub>
+{
+    type Service = S;
+}
 
 /// GraphQL Soup schema type backed by the no-op services, used only for
 /// SDL export or introspection.
@@ -278,6 +308,10 @@ impl FromRef<SchemaOnlyState> for MacroAuthorizationState<SchemaOnlyAuthorizatio
 type ServicesMarker<E, EAS, Auth, St, NR, PR, ER, FR, AR, AcR> =
     PhantomData<fn() -> (E, EAS, Auth, St, NR, PR, ER, FR, AR, AcR)>;
 
+/// The always-empty `registeredWork` list of the removed registered work stub.
+type RegisteredWorkStub<NR, PR, ER, FR, AR, AcR> =
+    Vec<GraphqlRegisteredWork<SoupEdges<NR, PR, ER, FR, AR, AcR>>>;
+
 /// Root GraphQL query object for Soup.
 pub struct SoupQueryRoot<S, E, EAS, Auth, St, NR, PR, ER, FR, AR, AcR> {
     /// Soup domain service used by user-scoped query resolvers.
@@ -299,16 +333,16 @@ impl<S, E, EAS, Auth, St, NR, PR, ER, FR, AR, AcR>
 }
 
 /// Root GraphQL subscription object for realtime Soup updates.
-pub struct SoupSubscriptionRoot<R, Auth, St, NR, PR, ER, FR, AR, AcR> {
+pub struct SoupSubscriptionRoot<R, EAS, Auth, St, NR, PR, ER, FR, AR, AcR> {
     /// Realtime Soup service used by user-scoped subscriptions.
     service: R,
     /// Associates the root with authorization, state, and edge reader types.
     #[allow(clippy::type_complexity)]
-    _marker: PhantomData<fn() -> (Auth, St, NR, PR, ER, FR, AR, AcR)>,
+    _marker: PhantomData<fn() -> (EAS, Auth, St, NR, PR, ER, FR, AR, AcR)>,
 }
 
-impl<R, Auth, St, NR, PR, ER, FR, AR, AcR>
-    SoupSubscriptionRoot<R, Auth, St, NR, PR, ER, FR, AR, AcR>
+impl<R, EAS, Auth, St, NR, PR, ER, FR, AR, AcR>
+    SoupSubscriptionRoot<R, EAS, Auth, St, NR, PR, ER, FR, AR, AcR>
 {
     /// Creates a root GraphQL subscription object.
     pub fn new(service: R) -> Self {
@@ -466,7 +500,8 @@ where
 {
     Schema::build(
         SoupQueryRoot::new(service),
-        CompleteMutationRoot::<W, M, FM, SoupEdges<NR, PR, ER, FR, AR, AcR>, C, N, EAS, E>::new(),
+        CompleteMutationRoot::<W, PR, M, FM, SoupEdges<NR, PR, ER, FR, AR, AcR>, C, N, EAS, E>::new(
+        ),
         CompleteSubscriptionRoot(
             SoupSubscriptionRoot::new(realtime_service),
             NotificationSubscriptionRoot::new(notification_subscription_service),
@@ -476,6 +511,8 @@ where
             RegisteredWorkSubscriptionRoot::default(),
         ),
     )
+    .extension(graphql_soup::ShareProvenancePerOperation)
+    .extension(graphql_entity_mutation::FolderCopyRequestLimit)
     .finish()
 }
 
@@ -625,10 +662,12 @@ where
 
 /// Root entry point for realtime Soup subscriptions.
 #[Subscription]
-impl<R, Auth, St, NR, PR, ER, FR, AR, AcR>
-    SoupSubscriptionRoot<R, Auth, St, NR, PR, ER, FR, AR, AcR>
+impl<R, EAS, Auth, St, NR, PR, ER, FR, AR, AcR>
+    SoupSubscriptionRoot<R, EAS, Auth, St, NR, PR, ER, FR, AR, AcR>
 where
     R: SoupRealtimeSubscriptionService,
+    EAS: EntityAccessService,
+    Arc<EAS>: FromRef<St>,
     Auth: MacroAuthorizationService,
     St: Clone + Send + Sync + 'static,
     MacroAuthorizationState<Auth>: FromRef<St>,
@@ -713,7 +752,9 @@ where
         let user_id = require_authorized_user::<Auth, St>(ctx).await?;
         let session_id = parse_id(session_id, "sessionId")?;
         let accessible = resolve_soup_agent_session::<SoupEdges<NR, PR, ER, FR, AR, AcR>>(
-            ctx, user_id, session_id,
+            ctx,
+            user_id.clone(),
+            session_id,
         )
         .await?
         .is_some();
@@ -721,6 +762,8 @@ where
             return Err(async_graphql::Error::new("agent session not found"));
         }
         let subscriptions = ctx.data::<AgentSessionActivitySubscriptions>()?.clone();
+        let record_access = Arc::<EAS>::from_ref(ctx.data::<St>()?);
+        let activity_viewer = user_id.clone();
         let mut receiver = subscriptions.subscribe();
         Ok(async_stream::stream! {
             let mut ownership = HashMap::new();
@@ -750,6 +793,11 @@ where
                             }
                         };
                         if belongs {
+                            match graphql_activity::record_visible(record_access.as_ref(), &activity_viewer, &record).await {
+                                Ok(true) => {},
+                                Ok(false) => continue,
+                                Err(error) => { yield Err(error); break; }
+                            }
                             yield Ok(vec![GraphqlActivityEvent::from(record.as_ref().clone())]);
                         }
                     }
@@ -823,12 +871,26 @@ where
     }
 
     /// One initiative accessible to the authenticated viewer.
+    #[graphql(
+        deprecation = "Use visibleInitiative, which answers a missing or hidden project with null instead of NOT_FOUND. Remove after 2026-12-31."
+    )]
     async fn initiative(
         &self,
         ctx: &Context<'_>,
         initiative_id: ID,
     ) -> async_graphql::Result<GraphqlSoupInitiative<SoupEdges<NR, PR, ER, FR, AR, AcR>>> {
         resolve_initiative(ctx, initiative_id).await
+    }
+
+    /// One initiative accessible to the authenticated viewer, or null when it
+    /// is missing or not visible to them.
+    async fn visible_initiative(
+        &self,
+        ctx: &Context<'_>,
+        initiative_id: ID,
+    ) -> async_graphql::Result<Option<GraphqlSoupInitiative<SoupEdges<NR, PR, ER, FR, AR, AcR>>>>
+    {
+        resolve_visible_initiative(ctx, initiative_id).await
     }
 
     /// A permission-filtered page of task identifiers within an initiative.
@@ -845,6 +907,27 @@ where
             input.unwrap_or_default(),
         )
         .await
+    }
+
+    /// The authenticated user's running timer and the server's clock.
+    async fn time_tracking(
+        &self,
+        ctx: &Context<'_>,
+    ) -> async_graphql::Result<GraphqlTimeTracking<SoupEdges<NR, PR, ER, FR, AR, AcR>>> {
+        graphql_time_tracking::resolve_time_tracking(ctx, &self.user_id).await
+    }
+
+    /// The authenticated user's time over a period, for a project, themselves
+    /// or their team, grouped by person, task or day. Only tasks they can see
+    /// count. Reads the latest writes, so read it again after a change.
+    async fn time_summary(
+        &self,
+        ctx: &Context<'_>,
+        input: graphql_time_tracking::TimeSummaryInput,
+    ) -> async_graphql::Result<
+        graphql_time_tracking::GraphqlTimeSummary<SoupEdges<NR, PR, ER, FR, AR, AcR>>,
+    > {
+        graphql_time_tracking::resolve_time_summary(ctx, &self.user_id, input).await
     }
 
     /// AI routines the authenticated user can access.
@@ -872,6 +955,12 @@ where
         property_definition_id: ID,
     ) -> async_graphql::Result<Vec<GraphqlPropertyOption>> {
         load_property_options::<PR>(ctx, property_definition_id).await
+    }
+
+    /// The viewer's tag sets: their personal set, plus their team's set
+    /// whenever they are on a team, with each set's labels.
+    async fn tag_sets(&self, ctx: &Context<'_>) -> async_graphql::Result<Vec<GraphqlTagSet<PR>>> {
+        load_tag_sets::<PR>(ctx).await
     }
 
     /// The authenticated user's favorites in manual order, optionally
@@ -949,6 +1038,12 @@ where
         graphql_contacts::GraphqlContactsQuery::new(self.user_id.clone())
     }
 
+    /// Authenticated user channel fields supplied by `graphql_channel`.
+    #[graphql(flatten)]
+    async fn channels(&self) -> graphql_channel::GraphqlChannelUserQuery {
+        graphql_channel::GraphqlChannelUserQuery::new(self.user_id.clone())
+    }
+
     /// Authenticated user calendar fields supplied by `graphql_calendar`.
     #[graphql(flatten)]
     async fn calendar(&self) -> GraphqlCalendarQuery {
@@ -972,20 +1067,17 @@ where
         .await
     }
 
-    /// The agent sessions `accountIds` registered as their work that the
-    /// authenticated user can view, newest first, at most 50 accounts.
-    /// Registrations of sessions the user cannot view are completely hidden.
+    /// The removed registered work of `accountIds`: always empty. Kept so
+    /// documents from older clients validate.
+    #[graphql(
+        deprecation = "Registered work was removed; this is always empty. Remove after 2027-01-05."
+    )]
     async fn registered_work(
         &self,
-        ctx: &Context<'_>,
         account_ids: Vec<ID>,
-    ) -> async_graphql::Result<Vec<GraphqlRegisteredWork<SoupEdges<NR, PR, ER, FR, AR, AcR>>>> {
-        resolve_registered_work::<SoupEdges<NR, PR, ER, FR, AR, AcR>>(
-            ctx,
-            self.user_id.clone(),
-            account_ids,
-        )
-        .await
+    ) -> RegisteredWorkStub<NR, PR, ER, FR, AR, AcR> {
+        let _ = account_ids;
+        Vec::new()
     }
 
     /// A page of the authenticated user's notifications inbox, newest group
@@ -1004,6 +1096,32 @@ where
             input.unwrap_or_default(),
         )
         .await
+    }
+
+    /// Ids of the authenticated user's active (unseen or seen) notifications
+    /// whose event type is one of `eventTypes`, newest first: at most `limit`,
+    /// 100 by default and 500 at most. For acting on every notification of a
+    /// type without reading a notification list.
+    async fn active_notification_ids(
+        &self,
+        ctx: &Context<'_>,
+        event_types: Vec<String>,
+        limit: Option<i32>,
+    ) -> async_graphql::Result<Vec<ID>> {
+        resolve_active_notification_ids(ctx, self.user_id.clone(), event_types, limit).await
+    }
+
+    /// The authenticated user's clears of their notifications inbox: the
+    /// one named by `clearId` when given (none once it is forgotten, a day
+    /// after it finished), otherwise every clear and undo still running.
+    /// While a clear is applying, hide the rows it covers; read this again
+    /// after reconnecting, since updates about clears are not replayed.
+    async fn notification_inbox_clears(
+        &self,
+        ctx: &Context<'_>,
+        clear_id: Option<ID>,
+    ) -> async_graphql::Result<Vec<GraphqlNotificationInboxClear>> {
+        resolve_notification_inbox_clears(ctx, self.user_id.clone(), clear_id).await
     }
 
     /// Authenticated user email catalog fields supplied by `graphql_email`.
@@ -1108,7 +1226,7 @@ where
         let entity_id = parse_id(input.entity_id, "entityId")?;
         let entity = input
             .entity_type
-            .into_model()
+            .into_model()?
             .with_entity_string(entity_id.to_string());
         resolve_soup_entity::<SoupEdges<NR, PR, ER, FR, AR, AcR>>(ctx, self.user_id.clone(), entity)
             .await

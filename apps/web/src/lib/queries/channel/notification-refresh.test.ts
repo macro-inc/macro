@@ -1,4 +1,6 @@
+import { TRACE_PARENT_CONTEXT_KEY } from '@app/lib/urql-solid/trace-parent-exchange';
 import type { QueryRevalidation } from '@graphql-cache/exchange/optimistic';
+import { Telemetry, type TraceContext } from '@macro-inc/observability';
 import type { GraphqlNotificationPatch } from '@service-storage/graphql-soup-websocket';
 import { type Client, CombinedError, gql } from '@urql/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -28,7 +30,7 @@ afterEach(() => {
 });
 function setup() {
   const request = vi
-    .fn<() => Promise<{ error?: CombinedError }>>()
+    .fn<() => Promise<{ data?: unknown; error?: CombinedError }>>()
     .mockResolvedValue({});
   const query = vi.fn((..._args: Parameters<Client['query']>) => ({
     toPromise: request,
@@ -71,6 +73,38 @@ const deletion = (
   graphqlTypeName,
 });
 const tick = () => vi.advanceTimersByTimeAsync(100);
+type FakeSpan = {
+  attrs: Record<string, unknown>;
+  error: ReturnType<typeof vi.fn>;
+  end: ReturnType<typeof vi.fn>;
+  run: ReturnType<typeof vi.fn>;
+};
+/** Each `channel_list.read_again` span opened from here on; others are real. */
+function fakeReadAgainSpans(): FakeSpan[] {
+  const spans: FakeSpan[] = [];
+  const span = Telemetry.span.bind(Telemetry) as (
+    ...args: unknown[]
+  ) => unknown;
+  vi.spyOn(Telemetry, 'span').mockImplementation(((
+    name: string,
+    ...rest: unknown[]
+  ) => {
+    if (name !== 'channel_list.read_again') return span(name, ...rest);
+    const attrs: Record<string, unknown> = {};
+    const fake = {
+      attrs,
+      setAttr: (key: string, value: unknown) => {
+        attrs[key] = value;
+      },
+      error: vi.fn(),
+      end: vi.fn(),
+      run: vi.fn(<T>(work: () => T) => work()),
+    };
+    spans.push(fake);
+    return fake;
+  }) as typeof Telemetry.span);
+  return spans;
+}
 function deferred() {
   let resolve!: (result: {}) => void;
   const promise = new Promise<{}>((done) => {
@@ -80,6 +114,53 @@ function deferred() {
 }
 
 describe('shared channel notification refresh', () => {
+  it.each([false, true])(
+    'retains the recovery trace through a delegated read retry (newer trace: %s)',
+    async (newerTrace) => {
+      const f = setup();
+      f.register();
+      const pending = Promise.withResolvers<{ error: CombinedError }>();
+      f.request.mockReturnValueOnce(pending.promise);
+      f.queue.onPatch(patch(), false);
+      const parents: string[] = [];
+      const parent = (name: string) => ({
+        run<T>(work: () => T): T {
+          parents.push(name);
+          return work();
+        },
+      });
+      const trace = parent('admission');
+      expect(
+        delegateChannelNotificationRefresh(f.client, descriptor(), trace)
+      ).toBe(true);
+      await tick();
+      const originalRead =
+        f.query.mock.calls[0]?.[2]?.[TRACE_PARENT_CONTEXT_KEY];
+      originalRead?.run(() => {});
+      originalRead?.run(() => {});
+      expect(parents).toEqual(['admission']);
+
+      const retryTrace = newerTrace ? parent('newer') : trace;
+      if (newerTrace)
+        expect(
+          delegateChannelNotificationRefresh(f.client, descriptor(), retryTrace)
+        ).toBe(true);
+      pending.resolve({
+        error: new CombinedError({ networkError: new Error('offline') }),
+      });
+      await vi.advanceTimersByTimeAsync(0);
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(f.query).toHaveBeenCalledTimes(2);
+      const retryRead = f.query.mock.calls[1]?.[2]?.[TRACE_PARENT_CONTEXT_KEY];
+      retryRead?.run(() => {});
+      retryRead?.run(() => {});
+      expect(parents).toEqual([
+        'admission',
+        newerTrace ? 'newer' : 'admission',
+      ]);
+    }
+  );
+
   it('shares one operation across readers and batches websocket + committed mutations', async () => {
     const f = setup();
     f.register();
@@ -273,30 +354,45 @@ describe('shared channel notification refresh', () => {
     expect(f.query).toHaveBeenCalledOnce();
   });
 
-  it('recovers transient failures with exponential backoff capped at 30 seconds', async () => {
-    const f = setup();
-    f.register();
-    f.request.mockResolvedValue({
-      error: new CombinedError({ networkError: new Error('offline') }),
-    });
-    f.queue.onPatch(patch(), false);
-    await tick();
-    for (const delay of [1000, 2000, 4000, 8000, 16000, 30000, 30000]) {
-      const before = f.query.mock.calls.length;
-      await vi.advanceTimersByTimeAsync(delay - 1);
-      expect(f.query).toHaveBeenCalledTimes(before);
-      await vi.advanceTimersByTimeAsync(1);
-      expect(f.query).toHaveBeenCalledTimes(before + 1);
+  it.each([
+    new CombinedError({ networkError: new Error('offline') }),
+    new CombinedError({
+      graphQLErrors: [{ message: 'A comms error has occured' }],
+    }),
+    new CombinedError({
+      graphQLErrors: [
+        { message: 'Internal', extensions: { code: 'INTERNAL' } },
+      ],
+    }),
+  ])(
+    'recovers transient failures and server faults with exponential backoff capped at 30 seconds: %s',
+    async (error) => {
+      const f = setup();
+      f.register();
+      f.request.mockResolvedValue({ error });
+      f.queue.onPatch(patch(), false);
+      await tick();
+      for (const delay of [1000, 2000, 4000, 8000, 16000, 30000, 30000]) {
+        const before = f.query.mock.calls.length;
+        await vi.advanceTimersByTimeAsync(delay - 1);
+        expect(f.query).toHaveBeenCalledTimes(before);
+        await vi.advanceTimersByTimeAsync(1);
+        expect(f.query).toHaveBeenCalledTimes(before + 1);
+      }
+      f.request.mockResolvedValue({});
+      await vi.advanceTimersByTimeAsync(30000);
+      const calls = f.query.mock.calls.length;
+      await vi.advanceTimersByTimeAsync(60000);
+      expect(f.query).toHaveBeenCalledTimes(calls);
     }
-    f.request.mockResolvedValue({});
-    await vi.advanceTimersByTimeAsync(30000);
-    const calls = f.query.mock.calls.length;
-    await vi.advanceTimersByTimeAsync(60000);
-    expect(f.query).toHaveBeenCalledTimes(calls);
-  });
+  );
 
   it.each([
-    new CombinedError({ graphQLErrors: ['forbidden'] }),
+    new CombinedError({
+      graphQLErrors: [
+        { message: 'forbidden', extensions: { code: 'FORBIDDEN' } },
+      ],
+    }),
     new CombinedError({
       networkError: new Error('unauthorized'),
       response: { status: 401 },
@@ -326,7 +422,11 @@ describe('shared channel notification refresh', () => {
   );
 
   it.each([
-    new CombinedError({ graphQLErrors: ['forbidden'] }),
+    new CombinedError({
+      graphQLErrors: [
+        { message: 'forbidden', extensions: { code: 'FORBIDDEN' } },
+      ],
+    }),
     new CombinedError({
       networkError: new Error('unauthorized'),
       response: { status: 401 },
@@ -405,6 +505,153 @@ describe('shared channel notification refresh', () => {
     expect(f.query).toHaveBeenCalledTimes(2);
   });
 
+  it('reads a query again in its turn and answers when that read lands', async () => {
+    const f = setup();
+    f.register();
+    const landed = f.queue.readAgain(descriptor(), Date.now());
+    await tick();
+    expect(f.query).toHaveBeenCalledOnce();
+    await expect(landed).resolves.toBe(true);
+    await expect(
+      f.queue.readAgain(descriptor('unregistered'), Date.now())
+    ).resolves.toBe(false);
+  });
+
+  it('holds a read again while hidden, unlike an explicit refresh', async () => {
+    const f = setup();
+    f.register();
+    vi.spyOn(globalThis.document, 'hidden', 'get').mockReturnValue(true);
+    const landed = f.queue.readAgain(descriptor(), Date.now());
+    await tick();
+    expect(f.query).not.toHaveBeenCalled();
+    vi.spyOn(globalThis.document, 'hidden', 'get').mockReturnValue(false);
+    globalThis.document.dispatchEvent(new Event('visibilitychange'));
+    await tick();
+    expect(f.query).toHaveBeenCalledOnce();
+    await expect(landed).resolves.toBe(true);
+  });
+
+  it('keeps the background retry delay for a read again', async () => {
+    const f = setup();
+    f.register();
+    f.request.mockResolvedValueOnce({
+      error: new CombinedError({ networkError: new Error('offline') }),
+    });
+    f.queue.onPatch(patch(), false);
+    await tick();
+    const landed = f.queue.readAgain(descriptor(), Date.now());
+    await tick();
+    expect(f.query).toHaveBeenCalledOnce();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(f.query).toHaveBeenCalledTimes(2);
+    await expect(landed).resolves.toBe(true);
+  });
+
+  it('keeps a read again waiting through a failure that can recover', async () => {
+    const f = setup();
+    f.register();
+    f.request.mockResolvedValueOnce({
+      error: new CombinedError({ networkError: new Error('offline') }),
+    });
+    const answer = vi.fn();
+    const landed = f.queue.readAgain(descriptor(), Date.now());
+    const answered = (async () => answer(await landed))();
+    await tick();
+    expect(f.query).toHaveBeenCalledOnce();
+    expect(answer).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(f.query).toHaveBeenCalledTimes(2);
+    await answered;
+    expect(answer).toHaveBeenCalledWith(true);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(f.query).toHaveBeenCalledTimes(2);
+  });
+
+  it('records each attempt of a read again on its own span, and live updates on none', async () => {
+    const f = setup();
+    f.register();
+    const spans = fakeReadAgainSpans();
+    f.request.mockResolvedValueOnce({
+      error: new CombinedError({ networkError: new Error('offline') }),
+    });
+    // Waiting while hidden opens no span: one opens as an attempt sends.
+    vi.spyOn(globalThis.document, 'hidden', 'get').mockReturnValue(true);
+    const landed = f.queue.readAgain(descriptor(), Date.now() - 45_000);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(spans).toHaveLength(0);
+    vi.spyOn(globalThis.document, 'hidden', 'get').mockReturnValue(false);
+    globalThis.document.dispatchEvent(new Event('visibilitychange'));
+    await tick();
+    await vi.advanceTimersByTimeAsync(1000);
+    await expect(landed).resolves.toBe(true);
+    f.queue.onPatch(patch(), false);
+    await tick();
+
+    // The first attempt sends 100 ms (the queue's least delay) after the tab
+    // shows; the retry, 1 s after it fails.
+    expect(spans.map((entry) => entry.attrs)).toEqual([
+      {
+        'channel_list.queued_ms': 5100,
+        'channel_list.missed_ms': 50_100,
+        'channel_list.read_attempt': 1,
+        'channel_list.read_outcome': 'retrying',
+      },
+      {
+        'channel_list.queued_ms': 6100,
+        'channel_list.missed_ms': 51_100,
+        'channel_list.read_attempt': 2,
+        'channel_list.read_outcome': 'landed',
+      },
+    ]);
+    expect(spans.map((entry) => entry.end.mock.calls.length)).toEqual([1, 1]);
+    // A fixed message: an error's own text can carry the request's URL.
+    expect(spans[0]?.error.mock.calls).toEqual([
+      ['Channel list read again failed'],
+    ]);
+    expect(spans[1]?.error).not.toHaveBeenCalled();
+    // Each attempt's request runs in its span once; a re-sent operation would
+    // join no ended trace. The live update's read names no trace.
+    const contexts = f.query.mock.calls.map(([, , context]) => context);
+    for (const [index, context] of contexts.slice(0, 2).entries()) {
+      const trace: TraceContext | undefined =
+        context?.[TRACE_PARENT_CONTEXT_KEY];
+      trace?.run(() => 'sent');
+      trace?.run(() => 're-sent');
+      expect(spans[index]?.run).toHaveBeenCalledOnce();
+    }
+    expect(contexts[2]).toEqual({ requestPolicy: 'network-only' });
+  });
+
+  it("counts a read again's attempts from when it was asked for", async () => {
+    const f = setup();
+    f.register();
+    const spans = fakeReadAgainSpans();
+    // A live update's read fails, and a read again asked for during its
+    // backoff waits for the retry: that retry is the read again's first try.
+    f.request.mockResolvedValueOnce({
+      error: new CombinedError({ networkError: new Error('offline') }),
+    });
+    f.queue.onPatch(patch(), false);
+    await tick();
+    expect(f.query).toHaveBeenCalledOnce();
+    const landed = f.queue.readAgain(descriptor(), Date.now());
+    await vi.advanceTimersByTimeAsync(1000);
+    await expect(landed).resolves.toBe(true);
+    expect(
+      spans.map((entry) => entry.attrs['channel_list.read_attempt'])
+    ).toEqual([1]);
+  });
+
+  it('answers that a read again did not land when its reader closes first', async () => {
+    const f = setup();
+    const { dispose } = f.register();
+    const landed = f.queue.readAgain(descriptor(), Date.now());
+    dispose();
+    await expect(landed).resolves.toBe(false);
+    await tick();
+    expect(f.query).not.toHaveBeenCalled();
+  });
+
   it('unregisters duplicate views independently and cancels the last pending job', async () => {
     const f = setup();
     const a = f.register();
@@ -464,5 +711,162 @@ describe('shared channel notification refresh', () => {
     f.queue.suspend(false);
     await tick();
     expect(f.query).toHaveBeenCalledOnce();
+  });
+
+  it('scopes channel notifications and channel deletions to by-ID readers containing the channel', async () => {
+    const f = setup();
+    f.register('batch-1', {
+      channelId: undefined,
+      channelIds: new Set(['a', 'b']),
+      filtered: true,
+    });
+    f.register('batch-2', {
+      channelId: undefined,
+      channelIds: new Set(['c', 'd']),
+      filtered: true,
+    });
+    f.register('list', {
+      channelId: undefined,
+      filtered: true,
+    });
+
+    f.queue.onPatch(patch('a'), false);
+    await tick();
+    expect(f.query.mock.calls.map((call) => call[1])).toEqual([
+      { id: 'batch-1' },
+      { id: 'list' },
+    ]);
+
+    f.query.mockClear();
+    f.queue.onPatch(patch('unlisted'), false);
+    await tick();
+    expect(f.query.mock.calls.map((call) => call[1])).toEqual([{ id: 'list' }]);
+
+    f.query.mockClear();
+    f.queue.onPatch(deletion('c', 'GraphqlSoupChannel'), true);
+    await tick();
+    expect(f.query.mock.calls.map((call) => call[1])).toEqual([
+      { id: 'batch-2' },
+      { id: 'list' },
+    ]);
+  });
+});
+
+describe('new channels reaching channel lists', () => {
+  const firstPage = (scope: string): QueryRevalidation => ({
+    document,
+    variables: { input: { initial: { scope } } },
+  });
+  const nextPage = (scope: string): QueryRevalidation => ({
+    document,
+    variables: { input: { continuation: { cursor: scope } } },
+  });
+  const page = (...ids: string[]) => ({
+    data: { user: { soup: { items: ids.map((id) => ({ id })) } } },
+  });
+  function list(
+    f: ReturnType<typeof setup>,
+    query: QueryRevalidation,
+    channelTypes: readonly string[]
+  ) {
+    cleanups.push(
+      f.queue.register(query, {
+        enabled: true,
+        fetching: false,
+        filtered: true,
+        notificationIds: [],
+        channelTypes,
+      })
+    );
+  }
+
+  it('reads a list showing the channel type again until the new channel is on its first page', async () => {
+    const f = setup();
+    list(f, firstPage('dms'), ['direct_message']);
+    f.request
+      .mockResolvedValueOnce(page('older'))
+      .mockResolvedValueOnce(page('older'))
+      .mockResolvedValueOnce(page('new', 'older'));
+
+    f.queue.expectChannel({ id: 'new', channelType: 'direct_message' });
+    await tick();
+    expect(f.query).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(f.query).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(f.query).toHaveBeenCalledTimes(3);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(f.query).toHaveBeenCalledTimes(3);
+  });
+
+  it('runs an explicit refresh made during a read without waiting for the backoff', async () => {
+    const f = setup();
+    list(f, firstPage('dms'), ['direct_message']);
+    const inFlight = deferred();
+    f.request
+      .mockReturnValueOnce(inFlight.promise)
+      .mockResolvedValue(page('older'));
+
+    f.queue.expectChannel({ id: 'new', channelType: 'direct_message' });
+    await tick();
+    expect(f.query).toHaveBeenCalledTimes(1);
+    const refreshed = f.queue.refresh([firstPage('dms')]);
+    inFlight.resolve(page('older'));
+    await tick();
+    expect(f.query).toHaveBeenCalledTimes(2);
+    await refreshed;
+  });
+
+  it('stops waiting for a channel when the cache or session is replaced', async () => {
+    const f = setup();
+    list(f, firstPage('dms'), ['direct_message']);
+    f.request.mockResolvedValue(page('older'));
+
+    f.queue.expectChannel({ id: 'new', channelType: 'direct_message' });
+    await tick();
+    expect(f.query).toHaveBeenCalledTimes(1);
+    f.queue.reset();
+    await tick();
+    expect(f.query).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(f.query).toHaveBeenCalledTimes(2);
+  });
+
+  it('leaves lists of other channel types and continuation pages alone', async () => {
+    const f = setup();
+    list(f, firstPage('team'), ['team']);
+    list(f, nextPage('dms'), ['direct_message']);
+
+    f.queue.expectChannel({ id: 'new', channelType: 'direct_message' });
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(f.query).not.toHaveBeenCalled();
+  });
+
+  it('keeps the first wait when later messages push the same channel again', async () => {
+    const f = setup();
+    list(f, firstPage('dms'), ['direct_message']);
+    f.request.mockResolvedValue(page('older'));
+
+    f.queue.expectChannel({ id: 'new', channelType: 'direct_message' });
+    await vi.advanceTimersByTimeAsync(50_000);
+    f.queue.expectChannel({ id: 'new', channelType: 'direct_message' });
+    await vi.advanceTimersByTimeAsync(30_000);
+    const reads = f.query.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(f.query).toHaveBeenCalledTimes(reads);
+  });
+
+  it('stops reading a minute after the push when the channel never appears', async () => {
+    const f = setup();
+    list(f, firstPage('dms'), ['direct_message']);
+    f.request.mockResolvedValue(page('older'));
+
+    f.queue.expectChannel({ id: 'new', channelType: 'direct_message' });
+    await vi.advanceTimersByTimeAsync(120_000);
+    const reads = f.query.mock.calls.length;
+    expect(reads).toBeGreaterThan(3);
+    expect(reads).toBeLessThan(10);
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(f.query).toHaveBeenCalledTimes(reads);
   });
 });

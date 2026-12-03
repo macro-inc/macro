@@ -33,19 +33,31 @@ type UseSoupNavigationHotkeysOptions = {
     isLoading: (groupKey: string) => boolean;
     failed: (groupKey: string) => boolean;
   };
+  /** From `createKeyboardReturn`: a move brings focus back from a button
+   * beside the list. */
+  bringKeyboardIn: () => void;
+};
+
+type MountedList = {
+  virtualizer?: Accessor<VirtualizerHandle | undefined>;
+  bringKeyboardIn?: () => void;
 };
 
 // These callbacks outlive SoupViewList. Keep their closure separate from the
-// mounted view, and release the only route back to its virtualizer on cleanup.
+// mounted view, and release the only routes back to it (its virtualizer and
+// its focus) on cleanup.
 function createPersistentNavigation(
-  options: Omit<UseSoupNavigationHotkeysOptions, 'virtualizerHandle'>,
-  viewport: { current?: Accessor<VirtualizerHandle | undefined> }
+  options: Omit<
+    UseSoupNavigationHotkeysOptions,
+    'virtualizerHandle' | 'bringKeyboardIn'
+  >,
+  mounted: MountedList
 ) {
   const { scopeId, soup, splitHandle } = options;
   const notificationSource = useGlobalNotificationSource();
 
   const scrollTo = (index: number) => {
-    const handle = viewport.current?.();
+    const handle = mounted.virtualizer?.();
 
     if (!handle) return;
 
@@ -125,6 +137,7 @@ function createPersistentNavigation(
   };
 
   const navigateDown = () => {
+    mounted.bringKeyboardIn?.();
     const groupKey = pendingGroupPage();
     if (groupKey !== undefined) {
       if (!options.groupPaging?.isLoading(groupKey))
@@ -151,6 +164,7 @@ function createPersistentNavigation(
   };
 
   const navigateUp = () => {
+    mounted.bringKeyboardIn?.();
     const next = navigateToOpenableEntity(-1);
 
     if (!next) return true;
@@ -207,11 +221,13 @@ export const useSoupNavigationHotkeys = (
   options: UseSoupNavigationHotkeysOptions
 ) => {
   const { scopeId, soup, splitHandle } = options;
-  const viewport: { current?: Accessor<VirtualizerHandle | undefined> } = {
-    current: options.virtualizerHandle,
+  const mounted: MountedList = {
+    virtualizer: options.virtualizerHandle,
+    bringKeyboardIn: options.bringKeyboardIn,
   };
   onCleanup(() => {
-    viewport.current = undefined;
+    mounted.virtualizer = undefined;
+    mounted.bringKeyboardIn = undefined;
   });
   const { scrollTo, navigateDown, navigateUp } = createPersistentNavigation(
     {
@@ -225,7 +241,7 @@ export const useSoupNavigationHotkeys = (
       error: options.error,
       groupPaging: options.groupPaging,
     },
-    viewport
+    mounted
   );
 
   const navigateAndSelectEntity = (offset: number) => {
@@ -240,6 +256,7 @@ export const useSoupNavigationHotkeys = (
   };
 
   const handleNavigationSelection = (offset: number) => {
+    options.bringKeyboardIn();
     const focusedEntity = soup.focus.item();
     const next = soup.navigate.peekOffset(offset, {
       skipGroupHeaders: true,
@@ -304,9 +321,9 @@ export const useSoupNavigationHotkeys = (
     hide: true,
   }).withGroup(group);
 
-  // Select up - 'shift+arrowup', 'shift+k'
+  // Select up - 'shift+arrowup'; Shift+K moves to the split above.
   registerHotkey({
-    hotkey: ['shift+arrowup', 'shift+k'],
+    hotkey: ['shift+arrowup'],
     scopeId,
     description: 'Select up',
     hotkeyToken: TOKENS.entity.select.start,
@@ -316,9 +333,9 @@ export const useSoupNavigationHotkeys = (
     hide: true,
   }).withGroup(group);
 
-  // Select down - 'shift+arrowdown', 'shift+j'
+  // Select down - 'shift+arrowdown'; Shift+J moves to the split below.
   registerHotkey({
-    hotkey: ['shift+arrowdown', 'shift+j'],
+    hotkey: ['shift+arrowdown'],
     scopeId,
     description: 'Select down',
     hotkeyToken: TOKENS.entity.select.end,

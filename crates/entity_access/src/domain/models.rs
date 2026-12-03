@@ -3,7 +3,7 @@
 #[cfg(test)]
 mod test;
 
-use std::marker::PhantomData;
+use std::{collections::HashMap, marker::PhantomData};
 
 use macro_user_id::user_id::MacroUserIdStr;
 use serde::{Deserialize, Serialize};
@@ -142,6 +142,112 @@ pub struct CrmEntityAccess {
     /// The role the user holds on the owning team. Hidden-row visibility
     /// keys on this (admin/owner) rather than on the access level.
     pub team_role: TeamRole,
+}
+
+/// The caller's team membership, as an import check read it beside the
+/// entity it decides.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ImportMembership {
+    /// The caller's team.
+    pub team_id: Uuid,
+    /// The caller's role in it.
+    pub team_role: TeamRole,
+    /// Whether they may use its CRM: CRM access, or an admin or owner role.
+    pub crm_allowed: bool,
+}
+
+/// An import check: the caller's membership and their access to one entity,
+/// both read in one statement, so a team removal or CRM-access change is
+/// either seen by both or by neither.
+#[derive(Debug)]
+pub struct ImportAccess<Access> {
+    /// The caller's membership; `None` when they are in no team.
+    pub membership: Option<ImportMembership>,
+    /// The caller's access to the entity, as the interactive check decides it.
+    pub access: Access,
+}
+
+/// A permission on a CRM record with its owning team and the caller's role
+/// on it, as [`crate::domain::ports::EntityAccessService::get_crm_entity_permission_with_team`]
+/// returns them.
+pub type CrmPermissionWithTeam = (EntityPermission, Uuid, TeamRole);
+
+/// Access levels for a batch of email threads, from a check whose parts can
+/// fail independently.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct EmailThreadsAccess {
+    /// Each answered thread's highest level; threads without access are left
+    /// out.
+    pub levels: HashMap<Uuid, AccessLevel>,
+    /// Threads whose check failed, with how. None of them is in `levels`:
+    /// each one is refused.
+    pub failed: HashMap<Uuid, CheckFailure>,
+}
+
+/// How part of a batched access check failed, in [`AccessError`]'s retry
+/// vocabulary.
+///
+/// `Internal` outranks `Unavailable`: a thread with one part that failed for
+/// good stays `Internal`, since a retry cannot answer it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum CheckFailure {
+    /// A backing service failed transiently; retrying may succeed
+    /// ([`AccessError::Unavailable`]).
+    Unavailable,
+    /// Retrying will not help ([`AccessError::Internal`]).
+    Internal,
+}
+
+impl CheckFailure {
+    /// The error a thread whose check failed this way is refused with.
+    pub fn into_error(self, reason: &'static str) -> AccessError {
+        let report = rootcause::report!(reason).into_dynamic();
+        match self {
+            Self::Unavailable => AccessError::Unavailable(report),
+            Self::Internal => AccessError::Internal(report),
+        }
+    }
+}
+
+/// Entities of one type whose current users are the same, with those users.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EntityAudience {
+    /// Entities every one of these users can currently access.
+    pub entity_ids: Vec<String>,
+    /// Users with current access to each of the entities.
+    pub users: Vec<MacroUserIdStr<'static>>,
+}
+
+/// Most users [`users_left_out`] names: an event carrying them stays well under
+/// the broker's message size. Past it, the rest are left out of realtime
+/// removal and see the entity go on their next read.
+pub const MAX_NAMED_LEFT_OUT: usize = 1_000;
+
+/// Users of an audience read `before` an access change who are missing from
+/// the one read `after` it, in `before`'s order, at most
+/// [`MAX_NAMED_LEFT_OUT`].
+pub fn users_left_out(
+    before: Vec<MacroUserIdStr<'static>>,
+    after: &[MacroUserIdStr<'static>],
+) -> Vec<MacroUserIdStr<'static>> {
+    let after = after
+        .iter()
+        .map(|user| user.as_ref())
+        .collect::<std::collections::HashSet<_>>();
+    let mut seen = std::collections::HashSet::with_capacity(before.len());
+    let left_out = before
+        .into_iter()
+        .filter(|user| !after.contains(user.as_ref()))
+        .filter(|user| seen.insert(user.as_ref().to_string()))
+        .collect::<Vec<_>>();
+    if left_out.len() > MAX_NAMED_LEFT_OUT {
+        tracing::warn!(
+            left_out = left_out.len(),
+            named = MAX_NAMED_LEFT_OUT,
+            "naming only the first users an access change left out"
+        );
+    }
+    left_out.into_iter().take(MAX_NAMED_LEFT_OUT).collect()
 }
 
 /// The role a user has within a channel.
@@ -674,6 +780,43 @@ pub struct CallChannelInfo {
     pub channel_id: Option<Uuid>,
     /// The share permission ID for this call.
     pub share_permission_id: String,
+}
+
+/// Maximum number of entities accepted by one batched share-provenance lookup.
+pub const MAX_SHARE_PROVENANCE_ENTITIES: usize = 200;
+
+/// How an entity was shared with a specific viewer, ranked from most direct
+/// (`Direct`) to broadest (`Team`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ShareProvenanceKind {
+    /// Shared directly with the viewer (explicit user grant or `@mention`).
+    Direct,
+    /// Shared inside a direct-message channel the viewer participates in.
+    Dm,
+    /// Shared inside a public, private, or team channel the viewer participates in.
+    Channel,
+    /// Shared with a team the viewer belongs to.
+    Team,
+}
+
+/// Viewer-relative share provenance for one entity.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EntityShareProvenance {
+    /// The entity's canonical UUID.
+    pub entity_id: Uuid,
+    /// The entity's canonical type.
+    pub entity_type: EntityType,
+    /// Highest-priority provenance category through which the viewer has access.
+    pub kind: ShareProvenanceKind,
+    /// Originating channel ID when `kind` is `Dm` or `Channel`.
+    pub channel_id: Option<Uuid>,
+    /// Originating channel display name when `kind` is `Channel` and named.
+    pub channel_name: Option<String>,
+    /// Originating team ID when `kind` is `Team`.
+    pub team_id: Option<Uuid>,
+    /// Originating team name when `kind` is `Team`.
+    pub team_name: Option<String>,
 }
 
 /// Errors that can occur during access checking.

@@ -29,6 +29,8 @@ const mocks = vi.hoisted(() => ({
 vi.mock('@solidjs/router', () => ({
   useNavigate: () => mocks.navigate,
   useSearchParams: () => [mocks.searchParams],
+  useResolvedPath: (path: () => string) => path,
+  useMatch: (path: () => string) => () => ({ path: path(), params: {} }),
 }));
 vi.mock('@app/features/inbox/AddInboxDialog', () => ({
   openAddInboxDialog: mocks.openAddInbox,
@@ -63,6 +65,7 @@ vi.mock('@core/constant/SettingsState', () => ({
 vi.mock('@core/email-link/return-layout', () => ({
   readInboxLinkReturn: mocks.restore,
   consumeInboxLinkReturn: mocks.restore,
+  markInboxLinkHandled: vi.fn(),
 }));
 vi.mock('@core/mobile/isMobile', () => ({ isMobile: () => false }));
 vi.mock('@core/mobile/isNativeMobilePlatform', () => ({
@@ -249,6 +252,17 @@ describe('inbox consent callback', () => {
     );
   });
 
+  it('leaves the callback while the inbox is still being removed', async () => {
+    mocks.init.mockReturnValue(errAsync({ tag: 'InboxBeingRemoved' }));
+    render(() => <EmailLinkCallback />);
+    await waitFor(() => expect(mocks.failure).toHaveBeenCalledOnce());
+    expect(mocks.navigate).toHaveBeenCalledOnce();
+    expect(mocks.track).toHaveBeenCalledExactlyOnceWith(
+      'email_link_callback_result',
+      { outcome: 'inbox_being_removed' }
+    );
+  });
+
   it('still holds the callback for a shared-inbox confirmation', async () => {
     mocks.init.mockReturnValueOnce(
       errAsync({
@@ -399,9 +413,31 @@ describe('consent that ended without a grant', () => {
     };
     render(() => <EmailLinkCallback />);
     await waitFor(() => expect(mocks.failure).toHaveBeenCalledOnce());
+    expect(mocks.track).toHaveBeenCalledExactlyOnceWith(
+      'email_link_callback_result',
+      { outcome: 'failed' }
+    );
     expect(mocks.navigate).toHaveBeenCalledWith('/calendar/week', {
       replace: true,
     });
+  });
+
+  it('says which Microsoft account holds an address connected through another one', async () => {
+    mocks.searchParams = {
+      link_id: 'oauth-link',
+      email_link_error: 'identity_conflict',
+      provider: 'outlook',
+    };
+    render(() => <EmailLinkCallback />);
+    await waitFor(() =>
+      expect(mocks.failure).toHaveBeenCalledExactlyOnceWith(
+        'This address is connected through a different Microsoft account'
+      )
+    );
+    expect(mocks.navigate).toHaveBeenCalledWith('/calendar/week', {
+      replace: true,
+    });
+    expect(mocks.init).not.toHaveBeenCalled();
   });
 
   it('invites an administrator who just approved the tenant to connect again', async () => {
@@ -441,4 +477,31 @@ describe('consent that ended without a grant', () => {
       })
     );
   });
+});
+
+describe('a conflict that is not a shared inbox', () => {
+  it.each([
+    [
+      'IdentityConflict',
+      'identity_conflict',
+      'This address is connected through a different Microsoft account',
+    ],
+    ['Changed', 'changed', 'Something changed, try again'],
+  ] as const)(
+    'says why for %s and never offers to share',
+    async (tag, outcome, message) => {
+      mocks.init.mockReturnValue(errAsync({ tag }));
+      render(() => <EmailLinkCallback />);
+      await waitFor(() =>
+        expect(mocks.failure).toHaveBeenCalledExactlyOnceWith(message)
+      );
+      expect(mocks.navigate).toHaveBeenCalledOnce();
+      expect(screen.queryByRole('button', { name: 'Share inbox' })).toBeNull();
+      expect(mocks.init).toHaveBeenCalledOnce();
+      expect(mocks.track).toHaveBeenCalledExactlyOnceWith(
+        'email_link_callback_result',
+        { outcome }
+      );
+    }
+  );
 });

@@ -1,5 +1,9 @@
 # Email feature architecture
 
+This page covers the frontend and the service contracts it uses. The
+[email backend architecture](email-backend.md) describes service composition,
+worker ownership and persistence boundaries.
+
 Email applies the stronger composition and capability
 boundaries in [Frontend feature architecture](frontend-features.md).
 Its reusable packages live under `apps/web/src/features/`. The application still
@@ -66,10 +70,14 @@ may import a block package, `@core/block`, or block-related signal modules.
   `email-thread/views/thread-reply-input.tsx` owns the keyed reply lifetime;
   `email-compose/primitives/reply-composer.ts` owns the compose workflow.
 - `block-email/EmailBlockAdapter.tsx` translates block focus, keyboard scope,
-  location parameters, and block methods into `EmailThreadHost` callbacks.
+  location parameters, and block methods into `EmailThreadHost` callbacks, then
+  picks `views/email-thread.tsx` or, on touch, where every thread opens as
+  this block, `views/mobile/email-thread.tsx`.
   `block-email/EmailThreadHostView.tsx` composes the shared thread body without
   reading block state, so the Email view can mount it directly and compose its
-  own top bar. The thread does not read a block ID or register a block method
+  own top bar. The body adds nothing to a host's header: each host passes its
+  top bar and header actions, and the mobile view passes only a title and Info.
+  The thread does not read a block ID or register a block method
   itself. The adapter captures block signal accessors during setup; event
   callbacks use those captured functions instead of resolving a provider after
   setup.
@@ -122,7 +130,10 @@ The projection selects the fields the features consume and copies nested contact
 labels, and attachment records. It preserves absent versus empty body content,
 provider IDs needed for replies, attachment/CID identities, and project navigation
 metadata. Sync headers and unused transport display settings stay out of the models. `email-compose/queries/inbox-source.ts`
-projects linked-account metadata. Actual service-client operations remain in
+projects linked-account metadata. Its same-viewer snapshot retains the inbox owner,
+draft signal setting, and primary selection alongside display fields during a
+pending or failed catalog refresh. Queued saves and sends use that snapshot;
+an account change or a successful empty catalog clears it. Actual service-client operations remain in
 `src/lib/queries/email`, alongside the existing mutations and cache conventions.
 
 Compose controllers receive named `drafts`, `attachmentStorage`, `delivery`,
@@ -158,7 +169,7 @@ The compose controllers now assemble these smaller responsibilities:
 | `attachment-persistence.ts` | Upload/remove operations and completion tracking. Receives attachment state and three transport capabilities. A saved attachment ID does not mean its content upload has finished; every save waits for outstanding uploads. |
 | `email-send-schedule.ts` | Confirmed send time, pending changes, unscheduling and archive feedback. Send Later and schedule updates save the draft first, then schedule it through the REST endpoint. Cancellation only unlocks editing after confirmation. |
 | `draft-session.ts` / `draft-persistence.ts` | Shared draft identity, queued-write status, rejection policy, and save/delete ordering. Server identity and a committed latest save are separate facts; uploads and updates to existing legacy schedules wait for a committed save. |
-| `send-readiness.ts` | Outbox admission allows offline delivery with complete attachment references and rejects unfinished uploads. A failed, unconfirmed or pending draft sync never blocks an outbox send: the send carries the saved local copy under the draft's handles and the server validates it. Only legacy REST delivery waits for a committed save. Each refusal logs `email_send.refused` with its reason. |
+| `send-readiness.ts` | Outbox admission allows offline delivery with complete attachment references and rejects unfinished uploads. A failed, unconfirmed or pending draft sync never blocks an outbox send: the send carries the saved local copy under the draft's handles and the server validates it. Only legacy REST delivery waits for a committed save. A reply with nothing written outside the quoted thread (no text or media in any block, no attachments, no typed subject, and for a forward no recipients) is refused before its pre-send save, even if an earlier save gave it draft ids; any send whose draft still has no ids after the save is refused too. Each refusal logs `email_send.refused` with its reason. |
 | `draft-autosave.ts` | One debounce and serialized write queue used by reply and standalone compose. Captures editor values before queueing, flushes pending edits when visibility changes and on disposal, retries a failed local write on visibility changes and disposal unless cancelled, and exposes cancellation and completion for send/discard. |
 | `reply-recipient-fields.ts` | Recipient field expansion, drag/drop and outside interaction. Receives values, a setter and a change callback; it knows nothing about saving or sending. |
 | `reply-composer-focus.ts` | Deferred editor/recipient focus and the forward focus guard. Receives DOM accessors and an editor `focus()` capability. Its timers, animation frames and event listeners end with its owner. |
@@ -171,6 +182,12 @@ save reports its previous persisted thread to the production adapter, which mark
 both affected message caches for cleanup on disposal. Undo retains the selected
 inbox and envelope and reconciles the actual sent thread, even after navigation.
 Discard and scheduling also address the persisted thread.
+
+A saved reply to a thread shared at Edit lives in the reader’s inbox. Full
+and parsed thread reads include the reply when its inbox belongs to the
+viewer’s Drafts scope, so reopening the shared thread restores the composer.
+Outlook assigns a provider ID when it syncs a Macro draft. The mailbox draft
+record preserves its identity as a Macro draft after that assignment.
 
 The reply controller still owns draft collection, sending, reset and undo as one
 coordinated workflow: they share editor snapshots, draft identity and pending
@@ -244,7 +261,7 @@ state cannot disagree because they retained separate snapshots.
 
 Production compose and thread composition no longer fetch the complete personal
 contact list. `EmailComposeContext.createRecipientSource` supplies a factory to each
-To/Cc/Bcc input; the input owns its open/query lifetime and one replaceable page.
+To/Cc/Bcc input; the input owns its open/query lifetime and one growing, bounded list of pages.
 The field is required at composition boundaries, with explicit `undefined` for
 hosts that offer only a scoped pool (such as a generated draft's supplied recipients).
 `recipients` and reply-session options contain scoped extras and thread addresses,
@@ -542,7 +559,6 @@ provider MIME or parses ICS.
 When an already-loaded thread's saved invitations change, that thread's calendar
 resolution is revalidated in the background; its first load or a switch between threads
 does not trigger it. Cards are keyed by component, so thread refreshes keep their state.
-Without the calendar UI flag, cards render the saved invitation with no calendar lookup.
 
 Scheduling revisions come only from the thread's own saved components, and are
 reconciled separately for each original occurrence and its series master. A lower-sequence master cancellation still cancels an instance
@@ -622,7 +638,10 @@ the server still holds that message as a draft and refuses a reply to a draft.
 So a reply to a message this device is still delivering waits for it: the
 dispatcher submits the reply's send only once the target is delivered,
 cancelled or failed, and `draft-queue.ts` keeps the reply's latest save off the
-mutation queue until then.
+mutation queue until then. Both then name the target by the draft handle it was
+written under; the server resolves a reply target through the caller-scoped
+draft handle mapping, as it does the draft's own handle, and a sent message
+keeps its binding.
 Cancellation requested before any submission claim stays local; after a claim it
 requires authoritative server cancellation. The exception is a definitive inbox-access
 rejection of the first exclusive submission: the journal records local cancellation
@@ -686,7 +705,12 @@ attachment handles retain the generation captured at reservation.
 
 The status panel combines device intents with actor/inbox-authorized, cursor-paged
 `pendingEmailSends`, with batched message hydration. Server listing grants observation and cancellation authority,
-never automatic resubmission. Delivery state distinguishes local queueing,
+never automatic resubmission. `queries/email/server-sends.ts` reads that list
+at sign-in, when the tab is shown or comes online, when this browser's send
+journal gains or loses a send, and on a timer only while the tab is visible:
+every 10 seconds while a send is in motion, once a minute otherwise. No realtime
+event announces a send attempt, so the minute is how soon an idle tab learns of
+another device's send. Delivery state distinguishes local queueing,
 server acceptance, provider processing, sent, failed, and unconfirmed outcomes,
 but the panel stays silent for routine delivery: it lists a send only while it
 waits on this device, needs attention, or is scheduled. Thread surfaces project
@@ -729,12 +753,25 @@ general mutation queues are retained but are not imported into it; verify their
 recovery separately during the cache rollout. The email journal is independent
 of these cache files and retains its draft working copies and send attempts.
 
+## Agent program reads of sign-in mail
+
+A program (`macro_authorization::is_program_run`) never reads one of Macro's
+own sign-in emails: a sign-in code or verification link would let it sign in
+as the user. Every email-service response, and the storage service's REST
+`/items` and `/search` responses, pass `rewrite_program_json` with
+`models_email::sign_in_email::hide_sign_in_emails`, which replaces the
+subject, snippet, body, headers and search highlights of any message or
+thread from a sign-in sender. `GET /email/messages/{id}/eml` refuses such a
+message, and GraphQL refuses programs. A person reads the email whole.
+
 ## Agent program sends
 
-An agent's program (a code-mode run, marked by `x-macro-code-execution`, or a
-token with agent attribution; `macro_authorization::is_agent_run`) never sends
-an email the user has not seen. The REST send (`POST /email/messages`) answers
-it 403. It sends through a session review (`execution.reviews.create({kind:
+An agent's program (a token with agent attribution, or a code-mode request
+marked by `x-macro-code-execution` whose token signs no program;
+`macro_authorization::is_agent_run`) never sends
+an email the user has not seen. The REST send (`POST /email/messages`) and the
+calendar invite forward (`POST /email/calendar-events/{event_id}/forward`)
+answer it 403. It sends through a session review (`execution.reviews.create({kind:
 'email'})`), whose card the user submits, or, for a prompt from a channel or
 document thread, on the user's quoted approval:
 

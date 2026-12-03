@@ -90,9 +90,13 @@ impl ActiveTurns {
 
     /// Whether no turn is running.
     pub fn is_idle(&self) -> bool {
+        self.active_count() == 0
+    }
+
+    pub fn active_count(&self) -> usize {
         self.prompt_ids
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .is_empty()
+            .len()
     }
 }

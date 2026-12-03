@@ -2,10 +2,10 @@
 use crate::domain::{
     model::{
         AcceptedTeamInvite, CreateTeamError, DueInviteReminder, InviteUsersToTeamError,
-        PatchTeamRequest, RemoveTeamInviteError, RemoveUserFromTeamError, SeatPlan, Team,
-        TeamError, TeamInvite, TeamInviteDetails, TeamInviteLinkTeam, TeamInviteLinkToken,
-        TeamInviteSnapshot, TeamMember, TeamMembers, TeamPlan, TeamRole, TeamWithMembers,
-        ToggleAutoJoinDomainError, is_generic_email_domain, normalize_team_slug,
+        PatchTeamRequest, RemoveTeamInviteError, RemoveUserFromTeamError, RemovedTeamMember,
+        SeatPlan, Team, TeamError, TeamInvite, TeamInviteDetails, TeamInviteLinkTeam,
+        TeamInviteLinkToken, TeamInviteSnapshot, TeamMember, TeamMembers, TeamPlan, TeamRole,
+        TeamWithMembers, ToggleAutoJoinDomainError, is_generic_email_domain, normalize_team_slug,
     },
     owned_entity_cleanup::ClearedTeam,
     team_repo::{TeamMembersService, TeamRepository},
@@ -156,6 +156,30 @@ impl TeamRepositoryImpl {
     }
 }
 
+/// A lock wait past the transaction's `lock_timeout` (55P03), or a deadlock
+/// (40P01), is [`TeamError::Busy`]: the same call succeeds later.
+fn busy_or(error: sqlx::Error) -> TeamError {
+    match &error {
+        sqlx::Error::Database(database)
+            if matches!(database.code().as_deref(), Some("55P03" | "40P01")) =>
+        {
+            TeamError::Busy
+        }
+        _ => error.into(),
+    }
+}
+
+/// [`busy_or`] for the one statement run under a `statement_timeout`: its
+/// deadline (57014) is busy too. Elsewhere 57014 is a cancellation.
+fn busy_or_past_deadline(error: sqlx::Error) -> TeamError {
+    match &error {
+        sqlx::Error::Database(database) if database.code().as_deref() == Some("57014") => {
+            TeamError::Busy
+        }
+        _ => busy_or(error),
+    }
+}
+
 impl From<sqlx::Error> for TeamError {
     fn from(e: sqlx::Error) -> Self {
         match e {
@@ -220,6 +244,52 @@ impl TeamMembersService for TeamRepositoryImpl {
 }
 
 impl TeamRepository for TeamRepositoryImpl {
+    #[tracing::instrument(skip(self, user_id), err)]
+    async fn is_seat_included(
+        &self,
+        team_id: &uuid::Uuid,
+        user_id: &MacroUserIdStr<'_>,
+    ) -> Result<bool, TeamError> {
+        let seat_included = sqlx::query_scalar!(
+            r#"
+            SELECT seat_included
+            FROM team_user
+            WHERE team_id = $1 AND user_id = $2
+            "#,
+            team_id,
+            user_id.as_ref(),
+        )
+        .fetch_optional(&self.pool)
+        .await?;
+
+        Ok(seat_included.unwrap_or(false))
+    }
+
+    #[tracing::instrument(skip_all, err)]
+    async fn get_user_billed_seat(
+        &self,
+        user_id: &MacroUserIdStr<'_>,
+    ) -> Result<Option<crate::domain::model::UserTeamSeat>, TeamError> {
+        let seat = sqlx::query!(
+            r#"
+            SELECT tu.plan AS "plan: SeatPlan", t.enterprise
+            FROM team_user tu
+            JOIN team t ON t.id = tu.team_id
+            WHERE tu.user_id = $1
+              AND (t.enterprise OR (t.paying AND t.subscription_id IS NOT NULL))
+            LIMIT 1
+            "#,
+            user_id.as_ref(),
+        )
+        .fetch_optional(&self.pool)
+        .await?;
+
+        Ok(seat.map(|row| crate::domain::model::UserTeamSeat {
+            plan: row.plan,
+            enterprise: row.enterprise,
+        }))
+    }
+
     #[tracing::instrument(skip(self), err)]
     async fn get_stripe_customer_id(
         &self,
@@ -647,13 +717,12 @@ impl TeamRepository for TeamRepositoryImpl {
         Ok(reminders)
     }
 
-    #[tracing::instrument(skip(self), err)]
-    #[allow(clippy::disallowed_methods, reason = "legacy code. fix later")]
+    #[tracing::instrument(skip(self, user_id), err)]
     async fn remove_user_from_team(
         &self,
         team_id: &uuid::Uuid,
         user_id: &MacroUserIdStr<'_>,
-    ) -> Result<TeamMember<'static>, RemoveUserFromTeamError> {
+    ) -> Result<RemovedTeamMember<'static>, RemoveUserFromTeamError> {
         let owner_id = self.get_team_owner(team_id).await?;
 
         if user_id.as_ref().eq(owner_id.as_ref()) {
@@ -661,16 +730,19 @@ impl TeamRepository for TeamRepositoryImpl {
         }
 
         let mut transaction = self.pool.begin().await?;
+        sqlx::query!("SET LOCAL statement_timeout = '15s'")
+            .execute(&mut *transaction)
+            .await?;
 
-        let row = sqlx::query(
+        let row = sqlx::query!(
             r#"
             DELETE FROM team_user
             WHERE team_id = $1 AND user_id = $2
-            RETURNING team_role, plan
+            RETURNING team_role AS "team_role: TeamRole", plan AS "plan: SeatPlan", crm_access
             "#,
+            team_id,
+            user_id.as_ref(),
         )
-        .bind(team_id)
-        .bind(user_id.as_ref())
         .fetch_optional(&mut *transaction)
         .await?;
 
@@ -678,11 +750,14 @@ impl TeamRepository for TeamRepositoryImpl {
             return Err(RemoveUserFromTeamError::UserNotInTeam);
         };
 
-        let removed_member = TeamMember {
-            team_id: *team_id,
-            user_id: user_id.clone().into_owned(),
-            role: row.try_get("team_role")?,
-            plan: row.try_get("plan")?,
+        let removed_member = RemovedTeamMember {
+            crm_access: row.crm_access,
+            member: TeamMember {
+                team_id: *team_id,
+                user_id: user_id.clone().into_owned(),
+                role: row.team_role,
+                plan: row.plan,
+            },
         };
 
         TeamRepositoryImpl::bump_seat_count(&mut transaction, team_id, -1).await?;
@@ -804,23 +879,47 @@ impl TeamRepository for TeamRepositoryImpl {
     async fn delete_team(&self, cleared: &ClearedTeam) -> Result<(), TeamError> {
         let team_id = cleared.team_id();
         let mut transaction = self.pool.begin().await?;
-        team_share::acquire_guard(&mut transaction).await?;
+        // CRM import writes hold the team row (`FOR KEY SHARE`) for their
+        // transaction, and new ones can keep joining while the delete waits:
+        // give up after a bound and let the owner retry. Every step before
+        // the delete is idempotent, so a retry resumes here.
+        sqlx::query!("SET LOCAL lock_timeout = '5s'")
+            .execute(&mut *transaction)
+            .await?;
+        team_share::acquire_guard(&mut transaction)
+            .await
+            .map_err(busy_or)?;
 
         delete_source_grants(
             &mut *transaction,
             EntityAccessSourceType::Team,
             &Owner::Team(team_id).principal_id(),
         )
-        .await?;
+        .await
+        .map_err(busy_or)?;
         for bot_id in cleared.bot_ids() {
             delete_source_grants(
                 &mut *transaction,
                 EntityAccessSourceType::Bot,
                 &Owner::Bot(*bot_id).principal_id(),
             )
-            .await?;
+            .await
+            .map_err(busy_or)?;
         }
 
+        // The lock timeout bounds each wait, but the delete can wait on one
+        // import after another: bound the delete statement, its cascade
+        // included, and only it.
+        let previous = sqlx::query!(
+            r#"SELECT current_setting('statement_timeout') AS "statement!",
+                      current_setting('lock_timeout') AS "lock!""#
+        )
+        .fetch_one(&mut *transaction)
+        .await?
+        .statement;
+        sqlx::query!("SET LOCAL statement_timeout = '30s'")
+            .execute(&mut *transaction)
+            .await?;
         sqlx::query!(
             r#"
             DELETE FROM team
@@ -829,7 +928,12 @@ impl TeamRepository for TeamRepositoryImpl {
             team_id,
         )
         .execute(&mut *transaction)
-        .await?;
+        .await
+        .map_err(busy_or_past_deadline)?;
+        // Back to the caller's own limit, session-level or not.
+        sqlx::query!("SELECT set_config('statement_timeout', $1, true)", previous)
+            .fetch_one(&mut *transaction)
+            .await?;
 
         sqlx::query!(
             r#"
@@ -840,7 +944,8 @@ impl TeamRepository for TeamRepositoryImpl {
             team_id.to_string(),
         )
         .execute(&mut *transaction)
-        .await?;
+        .await
+        .map_err(busy_or)?;
 
         transaction.commit().await?;
 
@@ -1040,30 +1145,39 @@ impl TeamRepository for TeamRepositoryImpl {
     }
 
     #[tracing::instrument(skip(self), err)]
-    #[allow(clippy::disallowed_methods, reason = "legacy code. fix later")]
     async fn rollback_remove_user_from_team(
         &self,
-        removed_member: &TeamMember<'_>,
+        removed_member: &RemovedTeamMember<'_>,
+        seat_included: bool,
     ) -> Result<(), TeamError> {
         let mut transaction = self.pool.begin().await?;
+        sqlx::query!("SET LOCAL statement_timeout = '15s'")
+            .execute(&mut *transaction)
+            .await?;
 
-        let inserted = sqlx::query(
+        let inserted = sqlx::query!(
             r#"
-            INSERT INTO team_user (team_id, user_id, team_role, plan)
-            VALUES ($1, $2, $3, $4)
+            INSERT INTO team_user (team_id, user_id, team_role, plan, seat_included, crm_access)
+            VALUES ($1, $2, $3, $4, $5, $6)
             ON CONFLICT DO NOTHING
             "#,
+            removed_member.member.team_id,
+            removed_member.member.user_id.as_ref(),
+            removed_member.member.role as _,
+            removed_member.member.plan as _,
+            seat_included,
+            removed_member.crm_access,
         )
-        .bind(removed_member.team_id)
-        .bind(removed_member.user_id.as_ref())
-        .bind(removed_member.role)
-        .bind(removed_member.plan)
         .execute(&mut *transaction)
         .await?;
 
         if inserted.rows_affected() > 0 {
-            TeamRepositoryImpl::bump_seat_count(&mut transaction, &removed_member.team_id, 1)
-                .await?;
+            TeamRepositoryImpl::bump_seat_count(
+                &mut transaction,
+                &removed_member.member.team_id,
+                1,
+            )
+            .await?;
         }
 
         transaction.commit().await?;
@@ -1133,6 +1247,38 @@ impl TeamRepository for TeamRepositoryImpl {
             .collect();
 
         Ok(members)
+    }
+
+    #[tracing::instrument(skip(self), err)]
+    async fn get_billable_team_members(
+        &self,
+        team_id: &uuid::Uuid,
+    ) -> Result<Vec<TeamMember<'static>>, TeamError> {
+        let rows = sqlx::query!(
+            r#"
+            SELECT user_id,
+                team_role as "team_role!: TeamRole",
+                plan as "plan!: SeatPlan"
+            FROM team_user
+            WHERE team_id = $1 AND NOT seat_included
+            "#,
+            team_id,
+        )
+        .fetch_all(&self.pool)
+        .await?;
+
+        rows.into_iter()
+            .map(|row| {
+                Ok(TeamMember {
+                    user_id: MacroUserIdStr::parse_from_str(&row.user_id)
+                        .map_err(|_| anyhow::anyhow!("unable to parse user id"))?
+                        .into_owned(),
+                    role: row.team_role,
+                    plan: row.plan,
+                    team_id: *team_id,
+                })
+            })
+            .collect()
     }
 
     #[tracing::instrument(skip(self), err)]
@@ -1210,7 +1356,7 @@ impl TeamRepository for TeamRepositoryImpl {
 
         let members = sqlx::query!(
             r#"
-            SELECT user_id,
+            SELECT user_id, (crm_access OR team_role <> 'member') AS "crm_access!",
                 team_role as "team_role!: TeamRole",
                 plan as "plan!: SeatPlan"
             FROM team_user
@@ -1220,6 +1366,11 @@ impl TeamRepository for TeamRepositoryImpl {
         )
         .fetch_all(&self.pool)
         .await?;
+
+        let crm_member_access = members
+            .iter()
+            .map(|row| (row.user_id.clone(), row.crm_access))
+            .collect();
 
         let members = members
             .into_iter()
@@ -1239,6 +1390,7 @@ impl TeamRepository for TeamRepositoryImpl {
             team,
             members,
             scheduled_seat_plans: None,
+            crm_member_access,
         })
     }
 
@@ -1451,7 +1603,7 @@ impl TeamRepository for TeamRepositoryImpl {
         Ok(())
     }
 
-    #[tracing::instrument(skip(self), err)]
+    #[tracing::instrument(skip_all, fields(%team_id), err)]
     async fn get_team_role(
         &self,
         team_id: &uuid::Uuid,
@@ -1505,6 +1657,51 @@ impl TeamRepository for TeamRepositoryImpl {
         .await?;
 
         Ok(member)
+    }
+
+    #[tracing::instrument(name = "team.crm_member_access", skip_all, fields(team_id = %team_id, enabled), err)]
+    async fn set_member_crm_access(
+        &self,
+        team_id: uuid::Uuid,
+        actor: &MacroUserIdStr<'_>,
+        member: &MacroUserIdStr<'_>,
+        enabled: bool,
+    ) -> Result<(), TeamError> {
+        let mut transaction = self.pool.begin().await?;
+        sqlx::query!("SET LOCAL lock_timeout = '5s'")
+            .execute(&mut *transaction)
+            .await?;
+        let members = sqlx::query!(
+            r#"SELECT user_id, team_role AS "role!: TeamRole"
+               FROM team_user WHERE team_id = $1 AND user_id = ANY($2)
+               ORDER BY user_id FOR UPDATE"#,
+            team_id,
+            &[actor.as_ref(), member.as_ref()] as &[&str],
+        )
+        .fetch_all(&mut *transaction)
+        .await?;
+        crate::domain::crm_member_access::validate_change(
+            members
+                .iter()
+                .find(|row| row.user_id == actor.as_ref())
+                .map(|row| row.role),
+            members
+                .iter()
+                .find(|row| row.user_id == member.as_ref())
+                .map(|row| row.role),
+            team_id,
+            enabled,
+        )?;
+        sqlx::query!(
+            "UPDATE team_user SET crm_access = $3 WHERE team_id = $1 AND user_id = $2",
+            team_id,
+            member.as_ref(),
+            enabled,
+        )
+        .execute(&mut *transaction)
+        .await?;
+        transaction.commit().await?;
+        Ok(())
     }
 
     #[tracing::instrument(skip(self), err)]
@@ -1753,22 +1950,24 @@ impl TeamRepository for TeamRepositoryImpl {
         .ok_or(TeamError::TeamDoesNotExist)
     }
 
-    #[tracing::instrument(skip(self), err)]
+    #[tracing::instrument(skip(self, user_id), err)]
     async fn add_user_to_team(
         &self,
         team_id: &uuid::Uuid,
         user_id: &MacroUserIdStr<'_>,
+        seat_included: bool,
     ) -> Result<Option<TeamMember<'static>>, TeamError> {
         let mut transaction = self.pool.begin().await?;
 
         let inserted = sqlx::query!(
             r#"
-            INSERT INTO team_user (team_id, user_id, team_role)
-            VALUES ($1, $2, 'member')
+            INSERT INTO team_user (team_id, user_id, team_role, seat_included)
+            VALUES ($1, $2, 'member', $3)
             ON CONFLICT DO NOTHING
             "#,
             team_id,
             user_id.as_ref(),
+            seat_included,
         )
         .execute(&mut *transaction)
         .await?;

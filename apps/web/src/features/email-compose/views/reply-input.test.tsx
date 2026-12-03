@@ -1,5 +1,11 @@
-import { cleanup, render, waitFor } from '@solidjs/testing-library';
-import { ErrorBoundary } from 'solid-js';
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@solidjs/testing-library';
+import { ErrorBoundary, type JSX } from 'solid-js';
 import { afterEach, expect, it, vi } from 'vitest';
 import { message } from '../../email-message/tests/messages';
 import { createComposeContext } from '../tests/capabilities';
@@ -14,7 +20,12 @@ vi.mock('../primitives/reply-composer', () => ({
     throw new Error('Controller boundary reached');
   },
 }));
-vi.mock('@ui', () => ({}));
+vi.mock('@ui', () => ({
+  cn: (...classes: unknown[]) => classes.filter(Boolean).join(' '),
+  Button: (props: JSX.ButtonHTMLAttributes<HTMLButtonElement>) => (
+    <button {...props} />
+  ),
+}));
 vi.mock(
   '@core/component/LexicalMarkdown/builder/MarkdownConfigBuilder',
   () => ({})
@@ -29,6 +40,29 @@ afterEach(() => {
   cleanup();
   capture.mockClear();
 });
+
+function renderReply(context: ReturnType<typeof createComposeContext>) {
+  render(() => (
+    <ErrorBoundary fallback={<div>Controller captured</div>}>
+      <ReplyInputView
+        context={context}
+        draft={message('draft', { is_draft: true })}
+        preloadedHtml="<p>Seed quote</p>"
+        sourceEntityId="thread"
+        replyingTo={() => message('parent')}
+        session={{
+          thread: () => undefined,
+          recipientOptions: () => [],
+          ownsThreadInbox: () => true,
+          isPersonalReply: () => false,
+          onDraftRemoved() {},
+          exitToThread: () => false,
+          replyRequest: { replyType: () => undefined, clear() {} },
+        }}
+      />
+    </ErrorBoundary>
+  ));
+}
 it.each([
   { body: '', expected: '' },
   { body: '', text: 'Stale plain text', expected: '' },
@@ -41,10 +75,11 @@ it.each([
   { body: undefined, expected: '' },
   { body: null, expected: '' },
   { body: btoa('<p>Saved reply</p>'), expected: '<p>Saved reply</p>' },
+  { body: '', committed: true, expected: '' },
   { body: undefined, missing: true, expected: '<p>Seed quote</p>' },
 ])(
-  'restores authoritative reply HTML ($body, missing=$missing)',
-  async ({ body, text, missing, expected }) => {
+  'restores reply HTML and saved ID ($body, committed=$committed, missing=$missing)',
+  async ({ body, text, committed, missing, expected }) => {
     const context = createComposeContext();
     context.drafts.readDraft = async () =>
       missing
@@ -55,35 +90,45 @@ it.each([
               body_html_sanitized: body,
               body_text: text,
             }),
-            persistence: 'queued',
+            persistence: committed ? 'committed' : 'queued',
           };
-    render(() => (
-      <ErrorBoundary fallback={<div>Controller captured</div>}>
-        <ReplyInputView
-          context={context}
-          draft={message('draft', { is_draft: true })}
-          preloadedHtml="<p>Seed quote</p>"
-          sourceEntityId="thread"
-          replyingTo={() => message('parent')}
-          session={{
-            thread: () => undefined,
-            recipientOptions: () => [],
-            ownsThreadInbox: () => true,
-            isPersonalReply: () => false,
-            onDraftRemoved() {},
-            exitToThread: () => false,
-            replyRequest: { replyType: () => undefined, clear() {} },
-          }}
-        />
-      </ErrorBoundary>
-    ));
+    renderReply(context);
     await waitFor(() =>
       expect(capture).toHaveBeenCalledWith(
         expect.objectContaining({ preloadedHtml: expected })
       )
     );
+    expect(capture.mock.calls[0][0].initialSavedDraftId).toBe(
+      committed ? 'draft' : undefined
+    );
+    // A saved reply that loads with its thread leaves the keyboard alone.
+    expect(capture.mock.calls[0][0].retriedLoad).toBe(false);
   }
 );
+
+it('lets a reply take the keyboard once a draft load the user retried succeeds', async () => {
+  const context = createComposeContext();
+  let attempts = 0;
+  context.drafts.readDraft = async () => {
+    attempts += 1;
+    if (attempts === 1) throw new Error('cache worker timeout: read');
+    return {
+      draft: message('draft', { is_draft: true }),
+      persistence: 'committed',
+    };
+  };
+  renderReply(context);
+
+  const retry = await screen.findByRole('button', { name: 'Retry' });
+  retry.focus();
+  fireEvent.click(retry);
+
+  await waitFor(() =>
+    expect(capture).toHaveBeenCalledWith(
+      expect.objectContaining({ retriedLoad: true })
+    )
+  );
+});
 
 vi.mock('@app/features/email-message/components/attachment-pill', () => ({}));
 vi.mock('@core/component/FileDropOverlay', () => ({}));

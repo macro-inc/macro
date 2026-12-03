@@ -104,7 +104,7 @@ the domain decides *whether* and *to whom*; an outbound adapter calls
    for live delivery.
 3. **Wire the composition root.** Services construct
    `SqsNotificationIngress { queue: SqsQueue::new(sqs, macro_queues::NotificationIngressQueue::new().to_string()) }`
-   (see `services/agent_harness_service/src/main.rs`). A service that has never
+   (see `services/agent_harness_service/src/lib.rs`). A service that has never
    notified also needs `sqs:SendMessage` on the ingress queue: take
    `notificationIngressQueueArn` from `getMacroNotify()`
    (`infra/packages/shared/src/macro_notify.ts`), as `infra/stacks/email-service/index.ts` does.
@@ -178,7 +178,7 @@ consumer matches on `notification_metadata.tag`.
    every field with a variant prefix (`channelMessageReactionMessageId: messageId`);
    union members share field names with different types, which GraphQL rejects
    unaliased. Rerun `bun gen-graphql`.
-2. `apps/web/src/lib/service-clients/service-storage/graphql-soup.ts`: an arm in
+2. `apps/web/src/lib/queries/notification/graphql/map-notification.ts`: an arm in
    `mapGraphqlNotificationMetadata` ending in `satisfies NotifEventMember<'<snake_name>'>`.
    Every GraphQL notification must go through `mapGraphqlNotification`; a past bug
    bypassed it.

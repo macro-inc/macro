@@ -8,9 +8,8 @@ import { DragDropWrapper } from '@core/component/AI/component/DragDrop';
 import { ChatInputProvider } from '@core/component/AI/context';
 import { Show } from 'solid-js';
 import { HomeAgentComposer } from '../home-agent-composer';
-import { HomeRecommendedActions } from './home-recommended-actions';
 
-/** Desktop Home's idle pane: the agent composer and suggested actions. */
+/** Desktop Home's idle pane: the agent composer, nothing below it. */
 export function HomeChatStart() {
   const shell = useViewShell();
   const showHomeTopBar = () =>
@@ -49,9 +48,7 @@ export function HomeChatStart() {
                 <HomeAgentComposer autoFocus={false} />
               </DebugSuspense>
             </div>
-            <div class="min-h-0 min-w-0 pb-8">
-              <HomeRecommendedActions />
-            </div>
+            <div />
           </div>
         </div>
       </DragDropWrapper>

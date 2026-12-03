@@ -1,13 +1,14 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
-  rest: vi.fn<
-    (ids?: string[], options?: { throwOnError?: boolean }) => Promise<void>
+  graphql: vi.fn<
+    (options?: {
+      throwOnError?: boolean;
+      where?: (body: unknown) => boolean;
+      unmaintainedOnly?: boolean;
+      trace?: unknown;
+    }) => Promise<void>
   >(async () => {}),
-  graphql: vi.fn<(options?: { throwOnError?: boolean }) => Promise<void>>(
-    async () => {}
-  ),
-  graphqlSoup: vi.fn(() => false),
   row: vi.fn<
     (
       document: unknown,
@@ -18,9 +19,8 @@ const mocks = vi.hoisted(() => ({
       data?: { user: { agentSession: { id: string; turnState: string } } };
     }>
   >(async () => ({})),
-  held: vi.fn((_id: string) => false),
-  cached: vi.fn((_id: string): unknown => undefined),
-  hydrate: vi.fn(),
+  /** The normalized cache host; `undefined` when the cache is disabled. */
+  host: vi.fn((): unknown => ({})),
   spans: [] as {
     name: string;
     parent: string | null;
@@ -53,30 +53,16 @@ vi.mock('@macro-inc/observability', () => {
     Telemetry: {
       span: (name: string, operation: (span: unknown) => Promise<unknown>) =>
         run(name, null, operation),
+      captureContext: () => 'create-context',
     },
   };
 });
 
-vi.mock('@queries/soup/refresh', () => ({
-  refreshSoupEntities: mocks.rest,
-}));
 vi.mock('@queries/soup/graphql/active-queries', () => ({
   refreshActiveGraphqlSoupQueries: mocks.graphql,
 }));
-vi.mock('@core/constant/featureFlags', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@core/constant/featureFlags')>()),
-  isFeatureEnabled: mocks.graphqlSoup,
-}));
-vi.mock('@queries/soup/normalized-cache', () => ({
-  hasSoupEntity: mocks.held,
-  getSoupEntityById: mocks.cached,
-  hydrateSoupEntity: mocks.hydrate,
-}));
 vi.mock('@service-storage/graphql-soup', () => ({
-  mapGraphqlAgentSessionRow: (session: { id: string; turnState: string }) => ({
-    id: session.id,
-    turnState: session.turnState,
-  }),
+  getGraphqlCacheHost: () => mocks.host(),
   getGraphqlSoupClient: () => ({
     query: (
       document: unknown,
@@ -91,26 +77,38 @@ vi.mock('@queries/client', async () => {
 });
 
 import { AgentSessionRowDocument } from '@service-storage/graphql/generated/graphql';
-import { refreshAgentSessionLists } from './list-sync';
+import {
+  CACHE_OPEN_WAIT_MS,
+  inputCanIncludeAgentSessions,
+  refreshAgentSessionLists,
+  refreshCreatedAgentSession,
+} from './list-sync';
 import { invalidateAgentSessionMetadata } from './session-metadata-sync';
+
+/** The sessions each pass refreshed, in order. */
+function passes(): unknown[] {
+  return mocks.spans
+    .filter(({ name }) => name === 'agent_session.lists_refresh')
+    .map(({ attrs }) => attrs['agent_session.ids']);
+}
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.host.mockReturnValue({});
   mocks.spans.length = 0;
-  mocks.graphqlSoup.mockReturnValue(false);
-  mocks.held.mockReturnValue(false);
 });
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
 
-it('coalesces a metadata burst into one REST list refresh', async () => {
+it('coalesces a metadata burst into one pass', async () => {
   await Promise.all([
     refreshAgentSessionLists('first'),
     refreshAgentSessionLists('first'),
     refreshAgentSessionLists('second'),
   ]);
-  expect(mocks.rest.mock.calls).toEqual([
-    [['first', 'second'], { throwOnError: true }],
-  ]);
+  expect(passes()).toEqual(['first,second']);
 });
 
 it('never network-refreshes the GraphQL soup queries', async () => {
@@ -118,8 +116,70 @@ it('never network-refreshes the GraphQL soup queries', async () => {
   expect(mocks.graphql).not.toHaveBeenCalled();
 });
 
-it('reads each changed session row from the primary under GraphQL Soup', async () => {
-  mocks.graphqlSoup.mockReturnValue(true);
+it('refetches the GraphQL soup lists when the normalized cache is disabled', async () => {
+  // No cache record for the row read to update: Quick Access's GraphQL
+  // sessions list would keep the old name until a reload.
+  mocks.host.mockReturnValue(undefined);
+  await refreshAgentSessionLists('first');
+  expect(mocks.graphql.mock.calls).toEqual([
+    [{ throwOnError: true, where: expect.any(Function) }],
+  ]);
+  // Lists whose session filter compiles to the nil id hold no sessions.
+  const where = mocks.graphql.mock.calls[0][0]?.where;
+  const list = (filters: object) => ({ initial: { filters } });
+  const nil = { literal: { id: '00000000-0000-0000-0000-000000000000' } };
+  const mine = { literal: { owner: 'me' } };
+  expect(
+    where?.(list({ agentSessionFilter: { and: { left: mine, right: nil } } }))
+  ).toBe(false);
+  expect(where?.(list({ agentSessionFilter: mine }))).toBe(true);
+  // Sessions are opt-in: only a session filter or a favorites list holds them.
+  expect(where?.(list({ documentFilter: nil }))).toBe(false);
+  expect(where?.(list({ favoritesOnly: true, documentFilter: nil }))).toBe(
+    true
+  );
+  expect(
+    mocks.spans.find(({ name }) => name === 'agent_session.lists_refetch')
+      ?.attrs
+  ).toEqual({ 'agent_session.lists_refetch.graphql': true });
+  expect(mocks.graphql.mock.invocationCallOrder[0]).toBeLessThan(
+    mocks.row.mock.invocationCallOrder[0]
+  );
+});
+
+it('adds a created session to maintained lists by its row read, and reads only the others again, in the create trace', async () => {
+  await refreshCreatedAgentSession('created');
+  expect(mocks.graphql.mock.calls).toEqual([
+    [
+      {
+        unmaintainedOnly: true,
+        where: inputCanIncludeAgentSessions,
+        trace: 'create-context',
+      },
+    ],
+  ]);
+  expect(mocks.row.mock.calls.map(([, variables]) => variables)).toEqual([
+    { sessionId: 'created' },
+  ]);
+});
+
+it('refetches the session lists once for a created session without the cache', async () => {
+  mocks.host.mockReturnValue(undefined);
+  await refreshCreatedAgentSession('created');
+  expect(mocks.graphql.mock.calls).toEqual([
+    [{ throwOnError: true, where: inputCanIncludeAgentSessions }],
+  ]);
+});
+
+it('retries the batch when the GraphQL refetch fails without the cache', async () => {
+  mocks.host.mockReturnValue(undefined);
+  mocks.graphql.mockRejectedValueOnce(new Error('network'));
+  await refreshAgentSessionLists('first');
+  expect(mocks.graphql).toHaveBeenCalledTimes(2);
+  expect(passes()).toEqual(['first', 'first']);
+});
+
+it('reads each changed session row from the primary', async () => {
   await Promise.all([
     refreshAgentSessionLists('first'),
     refreshAgentSessionLists('first'),
@@ -140,36 +200,127 @@ it('reads each changed session row from the primary under GraphQL Soup', async (
   expect(mocks.graphql).not.toHaveBeenCalled();
 });
 
-it('reads no row for a session no list holds', async () => {
+it('reads the rows again once a still-opening cache engine opens', async () => {
+  // A row written while the engine opens lands in line with list writes
+  // fetched before the change; only a read after it opens lands last.
+  let open = () => {};
+  const opened = new Promise<void>((resolve) => {
+    open = resolve;
+  });
+  let ready = false;
+  mocks.host.mockReturnValue({
+    isReady: () => ready,
+    whenReady: () => opened,
+  });
+  // The pass ends without waiting for the engine; nothing is read again
+  // until it opens.
   await refreshAgentSessionLists('first');
-  expect(mocks.row).not.toHaveBeenCalled();
+  for (let tick = 0; tick < 10; tick++) await Promise.resolve();
+  expect(mocks.row).toHaveBeenCalledTimes(1);
+  ready = true;
+  open();
+  await vi.waitFor(() => expect(mocks.row).toHaveBeenCalledTimes(2));
+  expect(mocks.row.mock.calls.map(([, variables]) => variables)).toEqual([
+    { sessionId: 'first' },
+    { sessionId: 'first' },
+  ]);
+  const reread = mocks.spans.find(
+    ({ name }) => name === 'agent_session.row_reread'
+  );
+  expect(reread).toMatchObject({
+    parent: 'agent_session.lists_refresh',
+    attrs: { 'agent_session.count': 1, 'graphql_cache.ready': true },
+  });
+  // The reread's row read is its own child, inside the same pass trace.
+  expect(
+    mocks.spans.filter(({ name }) => name === 'agent_session.row_read')
+  ).toEqual([
+    expect.objectContaining({ parent: 'agent_session.lists_refresh' }),
+    expect.objectContaining({ parent: 'agent_session.row_reread' }),
+  ]);
 });
 
-it('hydrates a REST row from the primary after its replica-backed lists refetch', async () => {
-  mocks.held.mockReturnValue(true);
-  mocks.cached.mockReturnValue({
-    tag: 'agentSession',
-    frecency_score: 3,
-    data: { id: 'first', turnState: 'running' },
+it('does not hold later passes while the cache engine opens', async () => {
+  vi.useFakeTimers();
+  mocks.host.mockReturnValue({
+    isReady: () => false,
+    whenReady: () => new Promise<void>(() => {}),
   });
-  mocks.row.mockResolvedValueOnce({
-    data: { user: { agentSession: { id: 'first', turnState: 'idle' } } },
-  });
-
   await refreshAgentSessionLists('first');
+  await refreshAgentSessionLists('second');
+  expect(passes()).toEqual(['first', 'second']);
+  // Let the waiting reread give up, so it does not outlive this test.
+  await vi.advanceTimersByTimeAsync(CACHE_OPEN_WAIT_MS);
+});
 
-  expect(mocks.hydrate).toHaveBeenCalledExactlyOnceWith({
-    tag: 'agentSession',
-    frecency_score: 3,
-    data: { id: 'first', turnState: 'idle' },
+function openingHost() {
+  let open = () => {};
+  const opened = new Promise<void>((resolve) => {
+    open = resolve;
   });
-  expect(mocks.rest.mock.invocationCallOrder[0]).toBeLessThan(
-    mocks.row.mock.invocationCallOrder[0]
+  let ready = false;
+  mocks.host.mockReturnValue({ isReady: () => ready, whenReady: () => opened });
+  return () => {
+    ready = true;
+    open();
+  };
+}
+
+it('reads every session changed while the engine opens in one reread', async () => {
+  const open = openingHost();
+  await refreshAgentSessionLists('first');
+  await refreshAgentSessionLists('second');
+  open();
+  await vi.waitFor(() => expect(mocks.row).toHaveBeenCalledTimes(4));
+  for (let tick = 0; tick < 10; tick++) await Promise.resolve();
+  expect(mocks.row).toHaveBeenCalledTimes(4);
+  const rereads = mocks.spans.filter(
+    ({ name }) => name === 'agent_session.row_reread'
   );
+  expect(rereads).toEqual([
+    expect.objectContaining({
+      attrs: expect.objectContaining({ 'agent_session.count': 2 }),
+    }),
+  ]);
+});
+
+it('queues the sessions again when the reread fails', async () => {
+  const open = openingHost();
+  await refreshAgentSessionLists('first');
+  mocks.row.mockRejectedValueOnce(new Error('primary unavailable'));
+  open();
+  // The failed reread queues a pass, which reads the row once more.
+  await vi.waitFor(() => expect(mocks.row).toHaveBeenCalledTimes(3));
+  expect(passes()).toEqual(['first', 'first']);
+});
+
+it('gives up the reread when the cache engine does not open in time', async () => {
+  vi.useFakeTimers();
+  mocks.host.mockReturnValue({
+    isReady: () => false,
+    whenReady: () => new Promise<void>(() => {}),
+  });
+  await refreshAgentSessionLists('first');
+  await vi.advanceTimersByTimeAsync(CACHE_OPEN_WAIT_MS);
+  expect(mocks.row).toHaveBeenCalledTimes(1);
+  expect(
+    mocks.spans.find(({ name }) => name === 'agent_session.row_reread')?.attrs
+  ).toMatchObject({ 'graphql_cache.ready': false });
+});
+
+it('reads each row once when the cache engine is already open', async () => {
+  const whenReady = vi.fn(async () => {});
+  mocks.host.mockReturnValue({ isReady: () => true, whenReady });
+  await refreshAgentSessionLists('first');
+  expect(mocks.row).toHaveBeenCalledTimes(1);
+  expect(whenReady).not.toHaveBeenCalled();
+  expect(
+    mocks.spans.find(({ name }) => name === 'agent_session.lists_refresh')
+      ?.attrs['agent_session.lists_refresh.cache_opening']
+  ).toBe(false);
 });
 
 it('retries a session whose row read failed', async () => {
-  mocks.graphqlSoup.mockReturnValue(true);
   mocks.row.mockResolvedValueOnce({ error: new Error('network') });
   await refreshAgentSessionLists('first');
   expect(mocks.row.mock.calls.map(([, variables]) => variables)).toEqual([
@@ -179,7 +330,6 @@ it('retries a session whose row read failed', async () => {
 });
 
 it('lets every row read settle before retrying the batch', async () => {
-  mocks.graphqlSoup.mockReturnValue(true);
   let finishSecond!: () => void;
   mocks.row
     .mockResolvedValueOnce({ error: new Error('network') })
@@ -203,7 +353,6 @@ it('lets every row read settle before retrying the batch', async () => {
 });
 
 it('keeps the refetch and every row read in the pass trace', async () => {
-  mocks.graphqlSoup.mockReturnValue(true);
   mocks.row.mockResolvedValue({
     data: { user: { agentSession: { id: 'first', turnState: 'idle' } } },
   });
@@ -229,63 +378,56 @@ it('keeps the refetch and every row read in the pass trace', async () => {
 
 it('leaves soup lists alone when the gateway socket opens', async () => {
   await invalidateAgentSessionMetadata();
-  expect(mocks.rest).not.toHaveBeenCalled();
+  expect(mocks.row).not.toHaveBeenCalled();
+  expect(mocks.graphql).not.toHaveBeenCalled();
 });
 
 it('does not lose metadata committed while a refresh is in flight', async () => {
   let release!: () => void;
-  mocks.rest.mockImplementationOnce(
+  mocks.row.mockImplementationOnce(
     () =>
-      new Promise<void>((resolve) => {
-        release = resolve;
+      new Promise((resolve) => {
+        release = () => resolve({});
       })
   );
   const first = refreshAgentSessionLists('first');
-  await Promise.resolve();
+  // The row read starts after the list refetch phase.
+  await vi.waitFor(() => expect(mocks.row).toHaveBeenCalledOnce());
   const second = refreshAgentSessionLists('second');
   release();
   await Promise.all([first, second]);
-  expect(mocks.rest.mock.calls).toEqual([
-    [['first'], { throwOnError: true }],
-    [['second'], { throwOnError: true }],
-  ]);
+  expect(passes()).toEqual(['first', 'second']);
 });
 
 it('retries a failed batch together with updates queued while it was in flight', async () => {
   let fail!: (error: Error) => void;
-  mocks.rest.mockImplementationOnce(
+  mocks.row.mockImplementationOnce(
     () =>
-      new Promise<void>((_resolve, reject) => {
+      new Promise((_resolve, reject) => {
         fail = reject;
       })
   );
   const first = refreshAgentSessionLists('first');
-  await Promise.resolve();
+  // The row read starts after the list refetch phase.
+  await vi.waitFor(() => expect(mocks.row).toHaveBeenCalledOnce());
   const second = refreshAgentSessionLists('second');
   fail(new Error('temporary outage'));
   await Promise.all([first, second]);
 
-  expect(mocks.rest.mock.calls.map(([ids]) => ids)).toEqual([
-    ['first'],
-    ['second', 'first'],
-  ]);
+  expect(passes()).toEqual(['first', 'second,first']);
 });
 
 it('retains failed IDs after a bounded retry for the next refresh', async () => {
   const error = new Error('offline');
   const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
-  mocks.rest.mockRejectedValueOnce(error).mockRejectedValueOnce(error);
+  mocks.row.mockRejectedValueOnce(error).mockRejectedValueOnce(error);
   await expect(refreshAgentSessionLists('failed')).resolves.toBeUndefined();
-  expect(mocks.rest).toHaveBeenCalledTimes(2);
+  expect(passes()).toEqual(['failed', 'failed']);
   expect(logged).toHaveBeenCalledExactlyOnceWith(
     '[agent-session] failed to refresh session lists',
     error
   );
 
   await refreshAgentSessionLists('next');
-  expect(mocks.rest.mock.calls.map(([ids]) => ids)).toEqual([
-    ['failed'],
-    ['failed'],
-    ['failed', 'next'],
-  ]);
+  expect(passes()).toEqual(['failed', 'failed', 'failed,next']);
 });

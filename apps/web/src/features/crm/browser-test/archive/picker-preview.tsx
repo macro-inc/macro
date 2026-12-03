@@ -9,7 +9,21 @@ export const useIsAuthenticated = () => () => true;
 export const useAugmentUserWithDmActivity = () => (user: unknown) => user;
 export const emailToId = (email: string) => email;
 export const UserIcon = () => null;
-export const validateSearchServiceText = (text: string) => text.length >= 3;
+export const useUserInfo = () => () => ({
+  id: 'viewer',
+  email: 'viewer@example.com',
+  authenticated: true,
+  permissions: [],
+});
+export const tryMacroId = () => undefined;
+export const isAgentAccount = () => false;
+export const getDisplayNameParts = (id: string | undefined | null) => ({
+  firstName: '',
+  lastName: '',
+  fullName: id ?? '',
+});
+export const validateSearchServiceText = (text: string) =>
+  text.replaceAll('"', '').trim().length > 0;
 
 const params = new URLSearchParams(location.search);
 const selector = params.get('selector');
@@ -49,6 +63,8 @@ const quickAccessItems = itemNames.map((name, index) => {
         itemType === 'crm_contact'
           ? `person${index + 1}@example.com`
           : undefined,
+      // Name search reads a company's domains.
+      domains: itemType === 'crm_company' ? [] : undefined,
       updatedAt: new Date('2026-10-15'),
     },
   };
@@ -127,7 +143,8 @@ export const useSearchSoupQuery = (
   options?: () => { enabled?: boolean }
 ) => {
   const query = () => args().body.query.toLowerCase();
-  const enabled = () => options?.().enabled !== false && query().length >= 3;
+  const enabled = () =>
+    options?.().enabled !== false && validateSearchServiceText(query());
   const matchingEmails = () =>
     remoteEmails.filter((email) => email.name.toLowerCase().includes(query()));
   const items = () =>

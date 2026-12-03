@@ -26,11 +26,49 @@ completion without submitting that consumed code again. Queued edits stay preser
 and the app opens only after cleanup succeeds. Changing the email, going back or
 requesting another code starts a new attempt that must verify with the server.
 
+The iOS picker includes **Continue with Apple**. Google and Apple glyphs scale
+into their 20px slots without cropping; the phone browser regression checks the
+Apple drawing stays within its viewport.
+
+## Google sign-in on a local stack
+
+A local stack without real Google keys runs the Gmail emulator in Google's
+place (see [running locally](../development/running-locally.md#google-sign-in-and-gmail-without-a-google-account)).
+
+1. On `/app/welcome`, click `Continue with Google`. The browser goes through
+   FusionAuth to the emulator's page, titled `Choose an account`, at
+   `http://localhost:<gmail_emulator port>/o/oauth2/v2/auth`.
+2. Click the button of a seeded user, such as `Ada Example`. The scope
+   checkboxes below the list can stay checked.
+3. A first sign-in lands on onboarding at `/app/welcome`; its work email step
+   already shows `Work email connected` with the user's address. `Connect
+   personal email` on the next step opens the emulator's page again: pick
+   another seeded user to add that mailbox. A returning user lands in the app.
+4. `/app/mail` lists the seeded mail of every connected mailbox once the
+   backfill finishes, a few seconds after connecting.
+
+## Microsoft sign-in on a local stack
+
+A local stack without a real Microsoft client runs the Outlook emulator in
+Microsoft's place (see [running locally](../development/running-locally.md#microsoft-sign-in-and-outlook-without-a-microsoft-account)).
+
+1. On `/app/welcome`, click `Continue with Microsoft`. The browser goes through
+   FusionAuth to the emulator's page, titled `Pick an account`, at
+   `http://localhost:<outlook_emulator port>/common/oauth2/v2.0/authorize`.
+2. Click the button of a seeded user, such as `Ada Example`. `Cancel` and
+   `Need admin approval` return what Microsoft returns for a declined consent
+   and for a directory that requires an administrator.
+3. A first sign-in lands on onboarding at `/app/welcome`. Its work email step
+   opens the emulator's page again for the Outlook consent: pick the same user
+   to connect their mailbox. A returning user lands in the app.
+4. `/app/mail` lists the mailbox's seeded mail once the backfill finishes, a
+   few seconds after connecting.
+
 ## Agent accounts
 
 `/app/signup/agent` is the agent signup page: Google or an emailed code, without
 the opening slides. The first slide of `/app/signup` links to it (`Sign up as
-agent`), as does `/mobile-signup`, and the marketing site's HTML carries a hidden
+agent`), and the marketing site's HTML carries a hidden
 notice pointing agents there. A new account made there, or by redeeming an invite
 sent with `team.invite(email, { agent: true })`, is an agent. An existing account keeps its
 type. An agent invite email links to `/app/signup/agent?team_invite=<id>`; a signed-in
@@ -38,12 +76,14 @@ account that isn't a new agent continues to `/app/team-invite?id=<id>`.
 
 After the code or Google sign-in, an agent skips onboarding and goes to
 `/app/agent-setup`, a markdown page with the SDK token as plain page text, the
-product and SDK docs links, how to set a name and profile picture, install and pair
-`macrod`, and create more tokens, and a link to the app. The app shell sends an unconfirmed agent back here. An
+product and SDK docs links, how to set a name and profile picture and create
+more tokens, and a link to the app. The app shell sends an unconfirmed agent back here. An
 invited agent also joins the inviting team at this point; if that fails, the page
 says so and the invite stays pending: reloading tries again, and the emailed invite
-link still works after confirming. Each reload before following the link to
-`/app/agent-setup/done` replaces the token; afterwards the page redirects to the app.
+link still works after confirming. The token is shown once: until the agent follows
+the link to `/app/agent-setup/done`, later visits keep that token live and say it was
+already issued, with a **Get a new token** button that replaces it (the old one stops
+working). After confirming, the page redirects to the app.
 
 An email agent signup skips the seeded content and marketing emails. A Google agent
 signup is flagged when the sign-in returns, after FusionAuth's `user.create` webhook
@@ -57,14 +97,32 @@ the web inbox link flow returns to `/app/inbox-link-callback` on the originating
 
 On desktop, connecting a Gmail or Outlook account, reconnecting one, or enabling
 calendar opens the selected provider's consent in the system browser. The app
-stays open; the callback is
-`macro:///inbox-link-callback?link_id=...`, which provisions the inbox using the
-existing app session and restores the saved layout, including its query and hash.
+stays open. The consent returns to `/app/inbox-link-return.html` on the web
+origin, which says how the connect ended (finished, canceled, expired, needs
+admin approval, email permissions not granted, or failed), opens
+`macro:///inbox-link-callback?link_id=...` itself and keeps **Return to Macro**
+for a browser that blocked or dismissed it. The deep link provisions the inbox
+using the existing app session and restores the saved layout, including its
+query and hash. Check that the browser ends on that page, not on the
+provider's last page, and that its link names the same `link_id`; clicking the
+link again after the app connected only brings the app forward.
 Verify each enabled provider, including reconnects with email-only and calendar
 permissions. Check that opening consent alone does not report an account
 connected, that returning from consent shows the second account, and that
 canceling leaves the app usable and says nothing was connected. iOS and Android
 continue to use their native authentication sessions.
+
+The deep link reaches the callback route through the split router, which mounts
+it a task before Solid Router's location shows it, so the callback reads
+`link_id` only once the location has landed on the route. The route's
+`view.inbox-link-callback` span records the wait
+(`email.link.callback.location.waited`), whether `link_id` and `token` arrived
+(never the token's value), the link id, the consent error or notice code, and
+the reported outcome (`email.link.callback.outcome`), with provisioning as an
+`email.link.callback.init` child. Without an installed desktop app,
+`src/features/auth/tests/inbox-link-deep-link.test.tsx` in `apps/web` drives the
+bridge's `navigate` payload through Solid Router, the split router and the
+callback; OS delivery of the `macro://` URL still needs a real desktop build.
 
 Every callback outcome is announced on web, desktop, and native. Init also
 succeeds when the provider's account chooser returns an account that is already
@@ -83,8 +141,27 @@ quietly, `admin_consent_required` shows the Microsoft approval dialog,
 screen, so nothing was connected and the auth service tried, best effort, to
 revoke the partial grant at Google unless an inbox for that address still
 works on it) shows a persistent `Email access required`
-prompt whose `Try again` reopens `Connect email`, and anything else shows a
-failure toast.
+prompt whose `Try again` reopens `Connect email`, `expired` (the browser
+finished a consent whose attempt had expired, or that a newer connect had
+replaced, also while the callback was exchanging its code) shows `Account not
+connected` with `Connect again`, `identity_conflict` (the address is already
+connected to this account through a different Microsoft account) shows that
+in a failure toast, and anything else shows a failure toast. A link that fails
+after the consent comes back the same way, not as an error page: Outlook
+without the mailbox permissions it needs (an organization's policy) as
+`admin_consent_required`, and any other failure of either provider (a
+provider or database outage included) as `failed`. Only a state that names
+another person's attempt, which takes tampering, still answers with an error.
+
+Starting a Gmail or Outlook connect replaces that provider's earlier attempts
+that never came back from the provider, so closing a consent page never blocks
+the next try. A connect still refused because five attempts are pending (ones
+that came back but were never finished, or other providers') shows `Too many
+inbox connections in progress` with the time it can start again. To check,
+start a connect and leave its consent page open, then start five more,
+closing each of their consent pages, and confirm the last one still opens its
+consent page; then finish the consent in the first tab and confirm the app
+shows `Account not connected`.
 
 ## Signup in Develop
 
@@ -183,6 +260,10 @@ sign-in screen. The reloaded document must start on `#/login`, never on the
 route it signed out from: that route has no session left to load and shows
 loading placeholders indefinitely. Sign out from Settings → Account and from
 Home, and check that `native_webview_started` reports a `#/login` URL.
+Also sign out more than an hour after signing in, once the access token has
+expired: `POST /logout` must still answer 200 with removal cookies, and the next
+sign-in must ask which account to use rather than reuse the signed-out one
+(the server ends the account's single sign-on sessions from the expired token).
 
 ## Native Android
 
@@ -228,11 +309,20 @@ Use browser Back to return from GitHub: when the page is restored from BFCache,
 it refreshes link status and restores the retry prompt only if reconnection is
 still needed.
 
-## Desktop onboarding
+## Web onboarding
 
-New desktop users enter the same flow from
-`/app/signup`, `/app/login`, or `/app/onboarding`. Marketing Get Started links
-open `/app/signup`. Existing members and native mobile keep their existing routes.
+New web users, on desktop and in phone browsers (including social apps'
+in-app browsers), enter the same flow from `/app/signup`, `/app/login`, or
+`/app/onboarding`. Marketing Get Started links open `/app/signup` on every
+device; the retired `/mobile-signup`, `/mobile-signup-sent`, and
+`/app/mobile-email-signup` paths forward there with their query. Existing
+members and the native apps keep their existing routes. Check the flow at
+390px with touch emulation and a short (about 660px) in-app-browser height.
+In a phone browser, finishing onboarding (Free, the trial's return from
+Stripe, or the routines step) ends on **Macro is better on desktop.** with
+**Download app** (the App Store, or Google Play on Android) and **Continue in
+browser**, which enters the app where desktop would have gone. Computers and
+the native apps skip it.
 
 Signed-out `/app/signup` starts at the workspace color picker, followed by feature
 interests and security. No account is required for these slides. The signed-out
@@ -264,7 +354,8 @@ For a safe local walkthrough with simulated connections and billing, use the rea
 view fixture documented in `apps/web/src/features/onboarding/browser-test/README.md`;
 `/?view=flow&theme=cream` forces its cream preview without changing account settings.
 
-The steps are workspace color, feature interests, security, work Google account,
+The steps are workspace color (titled **Welcome to &lt;team name&gt;** for someone
+who joined a team; see [onboarding](onboarding.md#welcome--apponboarding)), feature interests, security, work Google account,
 personal Google account, tools, team, and plan selection. Color selection forks
 the default Macro Light or Macro Dark theme for the current mode and pins the
 custom accent palette; it does not modify a built-in theme. Cream mode hides
@@ -282,36 +373,38 @@ restores the correct step, shows the connected address, and allows continuation.
 
 Tools show a stable featured list: Linear, Notion, Slack, then startup tools
 such as PostHog and Stripe, followed by small-business tools such as QuickBooks.
-The featured Pipedream metadata is checked in; the remaining catalog uses one
-live paginated query. Search still covers the full directory. Verify load more,
-search, cancel/retry connection, and state persistence on return. Paging and
-Slack aliases must not duplicate cards. New Slack connections use `slack_v2`;
-existing `slack` accounts remain recognized. Production release requires a real
-Slack authorization and a successful read-only tool call, not just fixture tests.
-Cards use the Pipedream logo, with bundled icons and a generic plug as fallbacks.
+The featured catalog metadata is checked in; the remaining catalog uses one
+live paginated query (`GET /connectors/catalog`). Search still covers the full
+directory. Verify load more, search, cancel/retry connection, and state
+persistence on return. Paging must not duplicate cards; the server lists Slack
+once as `slack`. Production release requires a real Slack authorization and a
+successful read-only tool call, not just fixture tests.
+Cards use the catalog logo, with bundled icons and a generic plug as fallbacks.
 The catalog scrolls with the page; Continue stays visible in a sticky footer.
 At desktop and phone widths, verify scrolling over the cards moves the page,
 the last row remains reachable, and Continue stays fully visible after searching.
 
-GitHub uses Macro's native OAuth/re-authorization flow and returns to the tools
-step. It shows **Account linked**, distinct from agent-tool readiness. A
-**Configure GitHub repositories** action opens native GitHub App installation;
-repository access must not be inferred from the account link. No Pipedream
-GitHub card is offered. The same setup remains available in Settings.
+GitHub connects like any other tool: the server answers how (the Macro
+GitHub account link through `/app/connect/github`, or Macro Connect's consent
+page for someone on Connect), and the tile reads **Connected** only when the
+server says GitHub is. Once it is, a **Configure GitHub repositories** action
+opens native GitHub App installation; repository access must not be inferred
+from the connection. No catalog GitHub card is offered. The same setup remains
+available in Settings.
 
 Gmail and Google Calendar are hidden, including search and later pages. Google
-Drive and Google Sheets remain available in browse and search, with separate
-Pipedream connection state. Native Gmail and Calendar consent does not request
-Drive or Sheets scopes. Enabled native MCP and Pipedream connections show
-Connected. Disabled existing connections show Enable and reuse their stored
-authorization. Native and hosted tools coexist in both chat and sandbox agents,
-with native preference for known overlapping providers and Slack alias deduplication.
-Connection status failures have an explicit retry; they must not prevent
-independent providers such as native GitHub from connecting. Verify unknown
+Drive and Google Sheets remain available in browse and search, with their own
+connection state. Native Gmail and Calendar consent does not request Drive or
+Sheets scopes. Every tile's state is the server's (`GET /connectors`):
+connected apps show Connected, disabled ones show Enable and reuse their stored
+authorization, and a connection that no longer counts shows Connect.
+A failed connection-status read disables every tile until its explicit retry. Verify unknown
 status never launches a duplicate OAuth flow and continuation remains possible.
 Someone already on a team when they leave the tools step (joined by invite
-link or by domain) never sees the team step: Continue goes to the plan step, or
-finishes for a licensed member, and Back from plan returns to tools. Pending
+link or by domain) never sees the team step: Continue finishes, on the team's
+paid plan for a licensed member or on Free for a member of a free team. Only a
+team's owner buys a plan, so a member of someone else's team never sees the
+plan step; joining a team on the team step finishes the same way. Pending
 email invites still show on the team step for acceptance, and a team created
 there shows the **You're on <team>** confirmation. Team setup retains invite
 acceptance, domain suggestions, and editable invite recipients; submitting the
@@ -382,7 +475,12 @@ Cancellation returns to this step. A successful return polls the server's licens
 state, completes onboarding, and enters the app without an extra confirmation
 click. A pending webhook shows a retryable confirmation state. If the catalog
 cannot load, Free remains available, Pro still returns to its offer, and
-Max checkout stays disabled until prices can be loaded with the retry action.
+Business and Max checkout stay disabled until prices can be loaded with the
+retry action. The comparison shows Business and Max at their annual rates with
+the monthly rate noted (Pro is monthly only), includes an `Active routines` row
+(`10` / `1,000` / `3,000` / `10,000`), and clicking `Continue with Business` or
+`Continue with Max` opens a compact billing-cycle dialog to choose Annual
+(default) or Monthly before Stripe Checkout.
 Both completion paths preserve an original `next` destination and otherwise land on Home (`/app/home`). Old saved email,
 connector, building, and summary step names are migrated on resume. A lifecycle
 email can open a specific step with `/app/onboarding?step=<step>` (see

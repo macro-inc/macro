@@ -5,7 +5,7 @@ use std::{collections::HashMap, future::Future, pin::Pin};
 use macro_user_id::user_id::MacroUserIdStr;
 
 use entity_access::domain::models::{
-    EditAccessLevel, Entity, EntityAccessAuth, EntityAccessReceipt, ViewAccessLevel,
+    EditAccessLevel, Entity, EntityAccessAuth, EntityAccessReceipt, EntityType, ViewAccessLevel,
 };
 
 use super::{
@@ -22,6 +22,17 @@ pub type ResourceFuture<'a, T> =
 pub trait InitiativeResources: std::fmt::Debug + Send + Sync + 'static {
     /// Initialize the four canonical task-style properties without clearing existing values.
     fn initialize(&self, id: InitiativeId) -> ResourceFuture<'_, ()>;
+    /// Read only the requested initial values for an already owner-verified import.
+    /// Callers validate at most 32 distinct property IDs before this lookup.
+    fn initial_property_values(
+        &self,
+        owner: MacroUserIdStr<'static>,
+        id: InitiativeId,
+        property_ids: Vec<uuid::Uuid>,
+    ) -> ResourceFuture<
+        '_,
+        HashMap<uuid::Uuid, models_properties::service::property_value::PropertyValue>,
+    >;
     /// Set a new initiative's first property values as its owner, validated by the
     /// properties service. All or nothing: if any value is rejected, none remain.
     fn set_initial_properties(
@@ -33,6 +44,10 @@ pub trait InitiativeResources: std::fmt::Debug + Send + Sync + 'static {
     /// Clean up properties after the initiative is deleted using its already-verified capability:
     /// its own values, and the Project values that put tasks in it.
     fn purge(&self, receipt: EntityAccessReceipt<EditAccessLevel>) -> ResourceFuture<'_, ()>;
+    /// Users who can see the initiative now, the audience its realtime updates
+    /// reach. Read before and after a change that can narrow access, to name
+    /// the users it left out.
+    fn audience(&self, id: InitiativeId) -> ResourceFuture<'_, Vec<MacroUserIdStr<'static>>>;
     /// Tasks whose Project property names the initiative, in id order. Callers authorize each
     /// task before showing it.
     fn project_tasks(&self, id: InitiativeId) -> ResourceFuture<'_, Vec<String>>;
@@ -43,6 +58,33 @@ pub trait InitiativeResources: std::fmt::Debug + Send + Sync + 'static {
         auth: EntityAccessAuth,
         entity: Entity,
     ) -> ResourceFuture<'_, Option<EntityAccessReceipt<ViewAccessLevel>>>;
+    /// View capabilities for the documents among `ids` visible under the same scope, in
+    /// input order, each decided as [`Self::view`] decides it. Implementations may check
+    /// them together; the default checks one at a time.
+    fn view_documents(
+        &self,
+        auth: EntityAccessAuth,
+        ids: Vec<String>,
+    ) -> ResourceFuture<'_, Vec<EntityAccessReceipt<ViewAccessLevel>>> {
+        Box::pin(async move {
+            let mut visible = Vec::new();
+            for id in ids {
+                if let Some(receipt) = self
+                    .view(
+                        auth.clone(),
+                        Entity {
+                            entity_id: id,
+                            entity_type: EntityType::Document,
+                        },
+                    )
+                    .await?
+                {
+                    visible.push(receipt);
+                }
+            }
+            Ok(visible)
+        })
+    }
     /// Read canonical property snapshots in a batch for verified entities.
     fn properties(
         &self,

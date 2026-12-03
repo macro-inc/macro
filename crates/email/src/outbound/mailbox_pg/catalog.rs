@@ -6,10 +6,13 @@ impl PgMailboxSync {
         &self,
         lease_id: Uuid,
     ) -> Result<Option<CatalogLease>, MailboxError> {
+        // Unlike every other sync claim, discovery takes a link flagged
+        // `needs_reauth`: it is the probe that asks for a token again, and the
+        // token that works clears the flag and resumes the others.
         let row = sqlx::query!(r#"
             WITH candidate AS (
                 SELECT s.id FROM email_sync_streams s JOIN email_links l ON l.id = s.link_id
-                WHERE l.is_sync_active AND NOT l.needs_reauth AND l.provider = 'OUTLOOK' AND s.generation = l.sync_generation
+                WHERE l.is_sync_active AND l.provider = 'OUTLOOK' AND s.generation = l.sync_generation
                     AND s.kind = 'folder_catalog' AND s.next_run_at <= now()
                     AND (s.lease_until IS NULL OR s.lease_until < now())
                 ORDER BY s.next_run_at, s.id LIMIT 1 FOR UPDATE OF s SKIP LOCKED
@@ -35,7 +38,7 @@ impl PgMailboxSync {
         lease: &CatalogLease,
         folders: &[MailFolder],
     ) -> Result<Option<ImportCompleted>, MailboxError> {
-        let mut tx = self.db.begin().await.map_err(db_error)?;
+        let mut tx = self.begin().await.map_err(db_error)?;
         // Serialize against disconnect/reconnect before touching the shared catalog.
         let current = sqlx::query!(
             r#"
@@ -91,66 +94,192 @@ impl PgMailboxSync {
             }
         }
         let trash_changes = trash_changes.into_iter().collect::<Vec<_>>();
-        // Fences restart when a link creates a new sync generation. Clear scan
-        // membership under the lock so an old equal fence cannot hide a removal.
+        // A folder Graph listed twice keeps its last listing: one statement
+        // cannot upsert a row twice.
+        let mut seen = std::collections::HashSet::new();
+        let mut listed: Vec<&MailFolder> = folders
+            .iter()
+            .rev()
+            .filter(|folder| seen.insert(folder.id.as_str()))
+            .collect();
+        listed.reverse();
+        let ids: Vec<&str> = listed.iter().map(|folder| folder.id.as_str()).collect();
+        let parents: Vec<Option<&str>> = listed
+            .iter()
+            .map(|folder| folder.parent_id.as_ref().map(ProviderId::as_str))
+            .collect();
+        let names: Vec<&str> = listed.iter().map(|folder| folder.name.as_str()).collect();
+        let roles: Vec<&str> = listed.iter().map(|folder| role_name(folder.role)).collect();
+        let item_counts: Vec<Option<i64>> = listed
+            .iter()
+            .map(|folder| folder.total_items.map(i64::from))
+            .collect();
+        let stream_ids: Vec<Uuid> = listed
+            .iter()
+            .map(|_| macro_uuid::generate_uuid_v7())
+            .collect();
+        let leads: Vec<f64> = listed
+            .iter()
+            .map(|folder| f64::from(import_round_lead_seconds(folder.role)))
+            .collect();
+        // One statement per table for the whole catalog, under the link lock
+        // that every webhook and sync write of the mailbox waits on: a
+        // statement per folder held it for seconds on a mailbox with thousands
+        // of folders. A folder that has not changed is not written again.
         sqlx::query!(
-            "UPDATE email_mailbox_folders SET catalog_generation = 0 WHERE link_id = $1",
-            lease.mailbox.link_id
+            r#"
+            INSERT INTO email_mailbox_folders (link_id,provider_id,parent_id,display_name,role,catalog_generation,total_item_count)
+            SELECT $1,f.provider_id,f.parent_id,f.display_name,f.role,$2,f.total_item_count
+            FROM unnest($3::text[],$4::text[],$5::text[],$6::text[],$7::bigint[]) AS f(provider_id,parent_id,display_name,role,total_item_count)
+            ON CONFLICT (link_id,provider_id) DO UPDATE SET parent_id = EXCLUDED.parent_id,
+                display_name = EXCLUDED.display_name,role = EXCLUDED.role,catalog_generation = EXCLUDED.catalog_generation,deleted_at = NULL,
+                total_item_count = EXCLUDED.total_item_count
+            WHERE (email_mailbox_folders.parent_id,email_mailbox_folders.display_name,email_mailbox_folders.role,
+                    email_mailbox_folders.deleted_at,email_mailbox_folders.total_item_count)
+                IS DISTINCT FROM (EXCLUDED.parent_id,EXCLUDED.display_name,EXCLUDED.role,NULL,EXCLUDED.total_item_count)
+        "#,
+            lease.mailbox.link_id,
+            lease.fence,
+            &ids as &[&str],
+            &parents as &[Option<&str>],
+            &names as &[&str],
+            &roles as &[&str],
+            &item_counts as &[Option<i64>]
         )
         .execute(&mut *tx)
         .await
         .map_err(db_error)?;
-        for folder in folders {
-            sqlx::query!(r#"
-                INSERT INTO email_mailbox_folders (link_id,provider_id,parent_id,display_name,role,catalog_generation)
-                VALUES ($1,$2,$3,$4,$5,$6)
-                ON CONFLICT (link_id,provider_id) DO UPDATE SET parent_id = EXCLUDED.parent_id,
-                    display_name = EXCLUDED.display_name,role = EXCLUDED.role,catalog_generation = EXCLUDED.catalog_generation,deleted_at = NULL
-            "#,lease.mailbox.link_id,folder.id.as_str(),folder.parent_id.as_ref().map(ProviderId::as_str),folder.name,role_name(folder.role),lease.fence)
-                .execute(&mut *tx).await.map_err(db_error)?;
+        sqlx::query!(
+            r#"
+            INSERT INTO email_sync_streams (id,link_id,generation,kind,scope_id,next_run_at)
+            SELECT s.id,$1,$2,'mail_folder',s.scope_id,now() - make_interval(secs => s.lead)
+            FROM unnest($3::uuid[],$4::text[],$5::float8[]) AS s(id,scope_id,lead)
+            ON CONFLICT (link_id,generation,kind,scope_id) DO NOTHING
+        "#,
+            lease.mailbox.link_id,
+            lease.mailbox.sync_generation,
+            &stream_ids,
+            &ids as &[&str],
+            &leads
+        )
+        .execute(&mut *tx)
+        .await
+        .map_err(db_error)?;
+        // A folder this discovery did not list has left the mailbox. The
+        // listing is compared here: a statement that tested every stored folder
+        // against the listed ids read the whole array for each folder, and an
+        // anti-join against it nested the same way under stale statistics.
+        let stored = sqlx::query_scalar!(
+            "SELECT provider_id FROM email_mailbox_folders WHERE link_id = $1 AND deleted_at IS NULL",
+            lease.mailbox.link_id
+        )
+        .fetch_all(&mut *tx)
+        .await
+        .map_err(db_error)?;
+        let unlisted: Vec<String> = stored
+            .into_iter()
+            .filter(|provider_id| !seen.contains(provider_id.as_str()))
+            .collect();
+        let deleted = sqlx::query_scalar!(
+            r#"
+            UPDATE email_mailbox_folders SET deleted_at = now()
+            WHERE link_id = $1 AND provider_id = ANY($2)
+            RETURNING provider_id
+        "#,
+            lease.mailbox.link_id,
+            &unlisted
+        )
+        .fetch_all(&mut *tx)
+        .await
+        .map_err(db_error)?;
+        // Only the discovery that sees a folder leave, or move in or out of
+        // Deleted Items, rechecks its stored mail. Rechecking a deleted
+        // folder's mail at every discovery would read what Graph already
+        // answered every five minutes and revive mail it gave up on.
+        let rechecked: Vec<String> = trash_changes.into_iter().chain(deleted).collect();
+        sqlx::query!(r#"
+            INSERT INTO email_message_reconciliation (link_id,generation,provider_id,is_import)
+            SELECT link_id,$2,provider_id,false FROM email_messages
+            WHERE link_id = $1 AND provider_folder_id = ANY($3) AND provider_id IS NOT NULL
+            ON CONFLICT (link_id,generation,provider_id) DO UPDATE SET revision = email_message_reconciliation.revision + 1,available_at = now(),is_import = false
+        "#,lease.mailbox.link_id,lease.mailbox.sync_generation,&rechecked).execute(&mut *tx).await.map_err(db_error)?;
+        // Stop polling folders that no longer exist, and their live passes;
+        // retained messages are handled by mailbox-wide reconciliation above,
+        // not cascaded from folder deletion.
+        sqlx::query!(r#"
+            DELETE FROM email_sync_streams s USING email_mailbox_folders f
+            WHERE s.link_id = $1 AND s.generation = $2 AND s.kind IN ('mail_folder','mail_folder_live')
+                AND f.link_id = s.link_id AND f.provider_id = s.scope_id AND f.deleted_at IS NOT NULL
+        "#,lease.mailbox.link_id,lease.mailbox.sync_generation).execute(&mut *tx).await.map_err(db_error)?;
+        // A link marked as having no mailbox has one again: the work its
+        // claims skipped meanwhile is due at once.
+        let found_mailbox = sqlx::query!(
+            "UPDATE email_links SET mailbox_unavailable_at = NULL,updated_at = now() WHERE id = $1 AND mailbox_unavailable_at IS NOT NULL",
+            lease.mailbox.link_id
+        )
+        .execute(&mut *tx)
+        .await
+        .map_err(db_error)?
+        .rows_affected()
+            == 1;
+        if found_mailbox {
             sqlx::query!(
-                r#"
-                INSERT INTO email_sync_streams (id,link_id,generation,kind,scope_id)
-                VALUES ($1,$2,$3,'mail_folder',$4)
-                ON CONFLICT (link_id,generation,kind,scope_id) DO NOTHING
-            "#,
-                macro_uuid::generate_uuid_v7(),
+                "UPDATE email_sync_streams SET next_run_at = now() WHERE link_id = $1 AND generation = $2 AND kind <> 'folder_catalog' AND next_run_at > now()",
                 lease.mailbox.link_id,
-                lease.mailbox.sync_generation,
-                folder.id.as_str()
+                lease.mailbox.sync_generation
+            )
+            .execute(&mut *tx)
+            .await
+            .map_err(db_error)?;
+            sqlx::query!(
+                "UPDATE email_mailbox_watch_work SET next_run_at = now(),revision = revision + 1,failures = 0 WHERE link_id = $1",
+                lease.mailbox.link_id
+            )
+            .execute(&mut *tx)
+            .await
+            .map_err(db_error)?;
+            sqlx::query!(
+                "UPDATE email_mailbox_settings_work SET next_run_at = now() WHERE link_id = $1",
+                lease.mailbox.link_id
             )
             .execute(&mut *tx)
             .await
             .map_err(db_error)?;
         }
-        sqlx::query!(
+        let settled = Self::settle_import(&mut tx, lease.mailbox).await?;
+        tx.commit().await.map_err(db_error)?;
+        let import_completed = self.finish_settle(settled).await?;
+        Ok(import_completed)
+    }
+
+    pub(super) async fn mark_catalog_without_mailbox(
+        &self,
+        lease: &CatalogLease,
+    ) -> Result<u32, MailboxError> {
+        let mut tx = self.begin().await.map_err(db_error)?;
+        let marked_seconds = sqlx::query_scalar!(
             r#"
-            UPDATE email_mailbox_folders SET deleted_at = now()
-            WHERE link_id = $1 AND catalog_generation <> $2 AND deleted_at IS NULL
+            UPDATE email_links l SET mailbox_unavailable_at = COALESCE(l.mailbox_unavailable_at, now()),
+                updated_at = CASE WHEN l.mailbox_unavailable_at IS NULL THEN now() ELSE l.updated_at END
+            FROM email_sync_streams s
+            WHERE s.id = $4 AND s.lease_id = $5 AND s.fence = $6 AND s.lease_until > now()
+                AND l.id = s.link_id AND s.generation = l.sync_generation
+                AND l.id = $1 AND l.sync_generation = $2 AND l.grant_generation = $3 AND l.is_sync_active
+            RETURNING floor(EXTRACT(EPOCH FROM now() - l.mailbox_unavailable_at))::bigint AS "marked_seconds!"
         "#,
             lease.mailbox.link_id,
+            lease.mailbox.sync_generation,
+            lease.mailbox.grant_generation,
+            lease.id,
+            lease.lease_id,
             lease.fence
         )
-        .execute(&mut *tx)
+        .fetch_optional(&mut *tx)
         .await
-        .map_err(db_error)?;
-        sqlx::query!(r#"
-            INSERT INTO email_message_reconciliation (link_id,generation,provider_id,is_import)
-            SELECT m.link_id,$2,m.provider_id,false FROM email_messages m
-            JOIN email_mailbox_folders f ON f.link_id = m.link_id AND f.provider_id = m.provider_folder_id
-            WHERE m.link_id = $1 AND (f.deleted_at IS NOT NULL OR f.provider_id=ANY($3)) AND m.provider_id IS NOT NULL
-            ON CONFLICT (link_id,generation,provider_id) DO UPDATE SET revision = email_message_reconciliation.revision + 1,available_at = now()
-        "#,lease.mailbox.link_id,lease.mailbox.sync_generation,&trash_changes).execute(&mut *tx).await.map_err(db_error)?;
-        // Stop polling folders that no longer exist; retained messages are handled
-        // by mailbox-wide reconciliation above, not cascaded from folder deletion.
-        sqlx::query!(r#"
-            DELETE FROM email_sync_streams s USING email_mailbox_folders f
-            WHERE s.link_id = $1 AND s.generation = $2 AND s.kind = 'mail_folder'
-                AND f.link_id = s.link_id AND f.provider_id = s.scope_id AND f.deleted_at IS NOT NULL
-        "#,lease.mailbox.link_id,lease.mailbox.sync_generation).execute(&mut *tx).await.map_err(db_error)?;
-        let import_completed = Self::settle_import(&mut tx, lease.mailbox).await?;
+        .map_err(db_error)?
+        .ok_or(MailboxError::Stale)?;
         tx.commit().await.map_err(db_error)?;
-        Ok(import_completed)
+        Ok(u32::try_from(marked_seconds.max(0)).unwrap_or(u32::MAX))
     }
 
     pub(super) async fn release_catalog_lease(

@@ -1,8 +1,4 @@
 import { refreshEmailFollowup } from '@queries/reminders/email-refresh';
-import {
-  invalidateSoupEntity,
-  refetchSoupEntity,
-} from '@queries/soup/normalized-cache';
 import { beforeEach, expect, it, vi } from 'vitest';
 import type { UnifiedNotification } from '../types';
 import { handleNotificationUpdate } from '../use-notification-updates';
@@ -17,16 +13,49 @@ vi.mock('@queries/reminders/email-refresh', () => ({
 vi.mock('@queries/notification/user-notifications', () => ({
   invalidateEntityNotifications: vi.fn(),
 }));
-vi.mock('@queries/soup/normalized-cache', () => ({
-  refetchSoupEntity: vi.fn(),
-  invalidateSoupEntity: vi.fn(),
-}));
 
 beforeEach(() => vi.clearAllMocks());
 
+it('refreshes the computers and runtimes on a computer setup notification', async () => {
+  const { queryClient } = await import('@queries/client');
+  const { computerKeys } = await import('@queries/computers/keys');
+  const { harnessKeys } = await import('@queries/harnesses/keys');
+  const notification: UnifiedNotification = {
+    id: 'setup-1',
+    entity_id: 'team-1',
+    entity_type: 'team',
+    created_at: '2026-11-13T09:00:00Z',
+    updated_at: '2026-11-13T09:00:00Z',
+    state: 'unseen',
+    sent: true,
+    notification_event_type: 'computer_setup',
+    notification_metadata: {
+      tag: 'computer_setup',
+      content: {
+        computerId: 'computer-1',
+        harnessId: 'harness-1',
+        computerName: "Maya's Agent Box",
+        outcome: { kind: 'ready' },
+      },
+    },
+  };
+
+  handleNotificationUpdate(notification);
+
+  expect(queryClient.invalidateQueries).toHaveBeenCalledWith({
+    queryKey: computerKeys.list.queryKey,
+  });
+  expect(queryClient.invalidateQueries).toHaveBeenCalledWith({
+    queryKey: harnessKeys.list.queryKey,
+  });
+});
+
 it.each([undefined, 'thread-1'])(
-  'refreshes the reaction thread row (threadId: %s)',
-  (threadId) => {
+  'refreshes the notifications of the reaction thread (threadId: %s)',
+  async (threadId) => {
+    const { invalidateEntityNotifications } = await import(
+      '@queries/notification/user-notifications'
+    );
     const notification: UnifiedNotification = {
       id: 'reaction-1',
       entity_id: 'channel-1',
@@ -50,12 +79,10 @@ it.each([undefined, 'thread-1'])(
 
     handleNotificationUpdate(notification);
 
-    expect(refetchSoupEntity).toHaveBeenCalledWith('channel-1', 'channel');
-    expect(refetchSoupEntity).toHaveBeenCalledWith(
-      threadId ?? 'message-1',
-      'channelThread'
-    );
-    expect(invalidateSoupEntity).toHaveBeenCalledWith(threadId ?? 'message-1');
+    expect(vi.mocked(invalidateEntityNotifications).mock.calls).toEqual([
+      ['channel-1'],
+      [threadId ?? 'message-1'],
+    ]);
   }
 );
 
@@ -84,5 +111,27 @@ it.each(['email_thread', 'document'] as const)(
     } else {
       expect(refreshEmailFollowup).not.toHaveBeenCalled();
     }
+  }
+);
+
+it.each(['entity_access_requested', 'entity_access_granted'] as const)(
+  'reads nothing for a %s notification: its access_requests_changed push does',
+  async (tag) => {
+    const { queryClient } = await import('@queries/client');
+    const notification = {
+      id: 'access-1',
+      entity_id: '0198a805-3e22-75b2-97eb-d9c6b91accb0',
+      entity_type: 'document',
+      created_at: '2026-11-13T09:00:00Z',
+      updated_at: '2026-11-13T09:00:00Z',
+      state: 'unseen',
+      sent: true,
+      notification_event_type: tag,
+      notification_metadata: { tag },
+    } as unknown as UnifiedNotification;
+
+    handleNotificationUpdate(notification);
+
+    expect(queryClient.invalidateQueries).not.toHaveBeenCalled();
   }
 );

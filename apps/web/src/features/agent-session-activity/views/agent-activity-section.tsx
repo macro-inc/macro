@@ -8,9 +8,6 @@ import { t } from '@app/lib/i18n';
 import { SidePanel, useSidePanel } from '@components/app/side-panel';
 import { EntityIcon } from '@core/component/EntityIcon';
 import { debounce } from '@core/util/debounce';
-import { fireAndForget } from '@core/util/fireAndForget';
-import { buildSimpleEntityUrl } from '@core/util/url';
-import { useCopyLink } from '@core/util/useCopyLink';
 import { usePropertyEntityDisplay } from '@property/hooks';
 import type { EntityType as PropertyEntityType } from '@service-properties/generated/schemas/entityType';
 import { Button } from '@ui';
@@ -68,10 +65,7 @@ function edgeMask(above: boolean, below: boolean): string | undefined {
   return `linear-gradient(${top}, ${bottom})`;
 }
 
-export function AgentActivitySection(props: {
-  /** The agent is working, so the list can still change. */
-  live?: boolean;
-}) {
+export function AgentActivitySection() {
   const source = useAgentActivitySource();
   const activityContext = useActivityContext();
   const rowElements = new Map<string, HTMLElement>();
@@ -180,20 +174,9 @@ export function AgentActivitySection(props: {
         id="agent-session-activity"
         title={
           <SidePanel.CountTitle
-            label={t('agentWork.recentlyShared')}
+            label={t('agentWork.agentActivity')}
             count={state.items().length}
           />
-        }
-        actions={
-          <Show when={props.live}>
-            <span class="flex items-center gap-1.5 text-[11px] text-ink-subtle">
-              <span
-                aria-hidden="true"
-                class="size-1.5 rounded-full bg-success motion-safe:animate-pulse"
-              />
-              {t('agentWork.liveActivity')}
-            </span>
-          </Show>
         }
         defaultOpen
         order={0}
@@ -265,15 +248,8 @@ export function AgentActivitySection(props: {
                   item={item}
                   now={now()}
                   entityDisplay={activityContext.entityDisplay}
-                  open={state.openKey() === item.key}
                   unseen={state.isUnseen(item.key)}
                   onSeen={() => state.markSeen(item.key)}
-                  onToggle={() => {
-                    state.markSeen(item.key);
-                    state.setOpenKey(
-                      state.openKey() === item.key ? undefined : item.key
-                    );
-                  }}
                   ref={(element) => {
                     rowElements.set(item.key, element);
                     onCleanup(() => rowElements.delete(item.key));
@@ -293,10 +269,8 @@ function AgentActivityItemRow(props: {
   /** Re-renders relative times as the clock moves. */
   now: number;
   entityDisplay: ActivityContext['entityDisplay'];
-  open: boolean;
   unseen: boolean;
   onSeen: () => void;
-  onToggle: () => void;
   ref: (element: HTMLDivElement) => void;
 }) {
   const display = usePropertyEntityDisplay(
@@ -351,18 +325,10 @@ function AgentActivityItemRow(props: {
     ) : (
       <EntityIcon targetType={props.item.entityType} size="xs" />
     );
-  const copyLink = useCopyLink();
   const time = (occurredAt: string) => {
     props.now;
     return formatCompactRelativeTimestamp(occurredAt);
   };
-  // Steps arrive newest first; the timeline reads oldest first.
-  const steps = () =>
-    [...props.item.steps].reverse().map((step) => ({
-      key: step.key,
-      label: stepText(step),
-      time: time(step.latest.occurredAt),
-    }));
 
   return (
     <ActivityRow
@@ -372,9 +338,6 @@ function AgentActivityItemRow(props: {
       latest={props.item.steps[0] ? stepText(props.item.steps[0]) : ''}
       time={time(props.item.latest.occurredAt)}
       unseen={props.unseen}
-      steps={steps()}
-      expanded={props.open}
-      onToggle={props.onToggle}
       onOpen={
         block()
           ? (event) => {
@@ -390,28 +353,7 @@ function AgentActivityItemRow(props: {
             }
           : undefined
       }
-      onCopyLink={
-        block()
-          ? () => {
-              const target = block();
-              if (!target) return;
-              props.onSeen();
-              fireCopy(copyLink, target, props.item.entityId);
-            }
-          : undefined
-      }
     />
-  );
-}
-
-function fireCopy(
-  copyLink: ReturnType<typeof useCopyLink>,
-  block: string,
-  id: string
-) {
-  fireAndForget(
-    copyLink(buildSimpleEntityUrl({ type: block, id })),
-    'agent-session-activity-copy-link'
   );
 }
 

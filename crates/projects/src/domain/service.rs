@@ -19,7 +19,9 @@ use model::project::{
     WithProjectId,
 };
 use model_owner::{CreationPrincipal, Owner};
-use models_bulk_upload::{UploadExtractFolderRequest, UploadExtractFolderResponseData};
+use models_bulk_upload::{
+    UploadExtractFolderRequest, UploadExtractFolderResponseData, UploadExtractStatusResponseData,
+};
 use models_permissions::share_permission::SharePermissionV2;
 use models_permissions::share_permission::access_level::AccessLevel;
 use models_permissions::share_permission::team_share::{
@@ -45,11 +47,21 @@ use super::ports::{
 };
 use super::upload::{build_destination_map, build_root_folder};
 
+mod lifecycle;
 mod purge_owned;
 #[cfg(test)]
 mod tests;
 
 const MAX_PROJECT_NAME_GRAPHEMES: usize = 100;
+
+/// Record how large a trashed, restored or purged folder tree was on the
+/// current `project.trash` / `project.restore` / `project.purge` span.
+fn record_tree_counts(projects: usize, documents: usize, chats: usize) {
+    let span = tracing::Span::current();
+    span.record("project.count", projects);
+    span.record("document.count", documents);
+    span.record("chat.count", chats);
+}
 
 /// The user id to attribute a project lifecycle event to, when the caller is an
 /// authenticated user.
@@ -162,6 +174,7 @@ where
         principal: &CreationPrincipal,
         args: CreateProjectRequest,
         updated_at: Option<chrono::DateTime<chrono::Utc>>,
+        initial_link_share: models_permissions::share_permission::InitialLinkShare,
     ) -> Result<Project, ProjectError> {
         validate_project_name(&args.name)?;
 
@@ -181,7 +194,14 @@ where
                 owner: owner.clone(),
                 name: args.name,
                 parent_id: parent_id.clone(),
-                share_permission: SharePermissionV2::new_project_share_permission(team_default),
+                share_permission: match initial_link_share {
+                    models_permissions::share_permission::InitialLinkShare::Exact(state) => {
+                        SharePermissionV2::from_link_share_state(state)
+                    }
+                    models_permissions::share_permission::InitialLinkShare::EntityDefault => {
+                        SharePermissionV2::new_project_share_permission(team_default)
+                    }
+                },
                 updated_at,
             })
             .await
@@ -435,6 +455,51 @@ where
             .map_err(|error| internal_error(error, "unable to get project permissions"))
     }
 
+    #[tracing::instrument(skip_all, fields(folder_id = %receipt.entity().entity_id), err)]
+    async fn folder_has_explicit_grant(
+        &self,
+        receipt: EntityAccessReceipt<EditAccessLevel>,
+    ) -> Result<bool, ProjectError> {
+        let id = &receipt.entity().entity_id;
+        let project = self
+            .repo
+            .get_project_by_id(id)
+            .await
+            .map_err(|error| internal_error(error, "unable to read folder owner"))?
+            .ok_or_else(|| ProjectError::NotFound(id.clone()))?;
+        if project.user_id.as_user() != receipt.acting_user_id() {
+            return Ok(true);
+        }
+        self.repo
+            .folder_has_explicit_grant(parse_internal_uuid(id, "folder ID")?, &project.user_id)
+            .await
+            .map_err(|error| internal_error(error, "unable to read inherited folder grants"))
+    }
+
+    #[tracing::instrument(skip_all, fields(folder_id = %receipt.entity().entity_id), err)]
+    async fn folder_has_team_edit_grant(
+        &self,
+        receipt: EntityAccessReceipt<EditAccessLevel>,
+    ) -> Result<bool, ProjectError> {
+        let facts = self
+            .repo
+            .get_team_share_facts(&receipt.entity().entity_id)
+            .await?;
+        if facts.owner.as_user() != receipt.acting_user_id() {
+            return Ok(false);
+        }
+        let Some(team_id) = facts.owner_team_id else {
+            return Ok(false);
+        };
+        self.repo
+            .folder_has_team_edit_grant(
+                parse_internal_uuid(&receipt.entity().entity_id, "folder ID")?,
+                team_id,
+            )
+            .await
+            .map_err(|error| internal_error(error, "unable to read folder team grant"))
+    }
+
     async fn get_project_access_level(
         &self,
         receipt: EntityAccessReceipt<ViewAccessLevel>,
@@ -447,16 +512,28 @@ where
         principal: &CreationPrincipal,
         args: CreateProjectRequest,
     ) -> Result<Project, ProjectError> {
-        self.insert_project(principal, args, None).await
+        self.insert_project(
+            principal,
+            args,
+            None,
+            models_permissions::share_permission::InitialLinkShare::EntityDefault,
+        )
+        .await
     }
 
     async fn create_project_dated_by_contents(
         &self,
         principal: &CreationPrincipal,
         args: CreateProjectRequest,
+        initial_link_share: models_permissions::share_permission::InitialLinkShare,
     ) -> Result<Project, ProjectError> {
-        self.insert_project(principal, args, Some(chrono::DateTime::UNIX_EPOCH))
-            .await
+        self.insert_project(
+            principal,
+            args,
+            Some(chrono::DateTime::UNIX_EPOCH),
+            initial_link_share,
+        )
+        .await
     }
 
     async fn edit_project(
@@ -591,6 +668,17 @@ where
         Ok(())
     }
 
+    #[tracing::instrument(
+        name = "project.trash",
+        skip_all,
+        fields(
+            project.id = %project.id,
+            project.count = tracing::field::Empty,
+            document.count = tracing::field::Empty,
+            chat.count = tracing::field::Empty,
+        ),
+        err
+    )]
     async fn soft_delete_project(
         &self,
         receipt: EntityAccessReceipt<OwnerAccessLevel>,
@@ -602,6 +690,11 @@ where
             .soft_delete_project(&receipt.entity().entity_id)
             .await
             .map_err(|error| internal_error(error, "unable to delete project"))?;
+        record_tree_counts(
+            deleted.project_ids.len(),
+            deleted.document_ids.len(),
+            deleted.chat_ids.len(),
+        );
 
         if let Some(parent_id) = project.parent_id.as_deref() {
             self.bump_project_modified(parent_id).await;
@@ -637,6 +730,17 @@ where
         Ok(deleted)
     }
 
+    #[tracing::instrument(
+        name = "project.purge",
+        skip_all,
+        fields(
+            project.id = %project.id,
+            project.count = tracing::field::Empty,
+            document.count = tracing::field::Empty,
+            chat.count = tracing::field::Empty,
+        ),
+        err
+    )]
     async fn permanently_delete_project(
         &self,
         receipt: EntityAccessReceipt<OwnerAccessLevel>,
@@ -647,6 +751,11 @@ where
             .purge_deleted_project_tree(&receipt.entity().entity_id)
             .await
             .map_err(|error| internal_error(error, "unable to permanently delete project"))?;
+        record_tree_counts(
+            purged.project_ids.len(),
+            purged.documents.len(),
+            purged.chat_ids.len(),
+        );
         let result = purged.clone();
 
         if !purged.bom_shas.is_empty() {
@@ -696,6 +805,17 @@ where
         Ok(result)
     }
 
+    #[tracing::instrument(
+        name = "project.restore",
+        skip_all,
+        fields(
+            project.id = %project.id,
+            project.count = tracing::field::Empty,
+            document.count = tracing::field::Empty,
+            chat.count = tracing::field::Empty,
+        ),
+        err
+    )]
     async fn revert_delete_project(
         &self,
         receipt: EntityAccessReceipt<OwnerAccessLevel>,
@@ -707,6 +827,11 @@ where
             .revert_delete_project(&receipt.entity().entity_id, parent_project_id.clone())
             .await
             .map_err(|error| internal_error(error, "unable to revert project"))?;
+        record_tree_counts(
+            restored.project_ids.len(),
+            restored.document_ids.len(),
+            restored.chat_ids.len(),
+        );
         let result = restored.clone();
 
         let project_id = receipt.entity().entity_id.clone();
@@ -841,6 +966,29 @@ where
         Ok(UploadExtractFolderResponseData {
             request_id: request_id.to_string(),
             presigned_url,
+        })
+    }
+
+    async fn get_upload_extract_status(
+        &self,
+        actor: MacroUserIdStr<'static>,
+        upload_request_id: &str,
+    ) -> Result<UploadExtractStatusResponseData, ProjectError> {
+        let request = self
+            .bulk_upload_service
+            .find_bulk_upload_request(upload_request_id)
+            .await
+            .map_err(|error| internal_error(error, "unable to read upload request"))?;
+
+        // Someone else's request reads as missing, so ids can't be probed.
+        let Some(request) = request.filter(|request| request.user_id == actor.as_ref()) else {
+            return Err(ProjectError::NotFound(upload_request_id.to_string()));
+        };
+
+        Ok(UploadExtractStatusResponseData {
+            status: request.status,
+            project_id: request.root_project_id,
+            progress: request.progress,
         })
     }
 

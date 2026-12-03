@@ -24,6 +24,7 @@ fn unattributable_mutations_are_ignored_but_purges_are_applied() {
         initiative_id: id(1),
         attribution: None,
         occurred_at: time(),
+        lost_access: Vec::new(),
     };
     assert_eq!(
         InitiativeTopicEvent::Created(change).ingest(uuid::Uuid::from_u128(9)),
@@ -44,6 +45,7 @@ fn attributed_lifecycle_changes_record_one_stable_row() {
         initiative_id: id(1),
         attribution: actor(),
         occurred_at: time(),
+        lost_access: Vec::new(),
     };
     let event_id = uuid::Uuid::from_u128(9);
     for (event, action) in [
@@ -59,4 +61,21 @@ fn attributed_lifecycle_changes_record_one_stable_row() {
         assert_eq!(rows[0].entity_id, id(1).to_string());
         assert_eq!(rows[0].action.to_columns().0, action);
     }
+}
+
+#[test]
+fn appearance_events_do_not_ingest_history() {
+    let event = InitiativeTopicEvent::AppearanceChanged {
+        change: InitiativeChange {
+            initiative_id: id(1),
+            attribution: actor(),
+            occurred_at: time(),
+            lost_access: Vec::new(),
+        },
+        appearance: activity::AppearanceChange {
+            from: None,
+            to: None,
+        },
+    };
+    assert_eq!(event.ingest(uuid::Uuid::now_v7()), Ingest::Ignore);
 }

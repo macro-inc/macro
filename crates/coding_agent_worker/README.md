@@ -8,7 +8,7 @@ repository is cloned using the operator's Git credentials. New worktrees start
 from a fresh fetch of `origin/main`; macrod never pulls into the operator's
 working branch. A repository without `main` produces an error.
 
-Herdr creates and registers the worktree. The session ID determines its path
+macrod adds the worktree with `git worktree add`. The session ID determines its path
 and branch, so redelivery reuses existing work without resetting edits. Cached
 repositories and worktrees live under `~/.macrod/herdr/<harness-id>/`. Each
 paired macrod instance has one configuration and its own storage directory.
@@ -70,19 +70,25 @@ model when its first assistant record arrives.
 
 Unconfirmed prompt submission is reported as an error, never retried by pressing
 Enter. Cancellation (Stop in Macro, for a Macro prompt or an observed native
-turn) presses Escape until Herdr reports the agent stopped, at most three times
-(Claude Code's vim editor mode spends the first Escape leaving insert mode), and
-never sends an input-clearing key. The turn reports `cancelled` only once the
-agent has stopped; if it keeps running, macrod follows it to its real end.
+turn) presses Escape until Herdr reports the agent stopped or the transcript
+records the turn's end, at most three times (Claude Code's vim editor mode
+spends the first Escape leaving insert mode), and never sends an input-clearing
+key. A turn the transcript already ended gets no press, since Escape at an idle
+Claude Code prompt opens its rewind menu. The turn reports `cancelled` only once
+the agent has stopped; if it keeps running, macrod follows it to its real end.
 
-A prompt from Macro while the native agent is working or showing a dialog
+A prompt from Macro while a native turn is running or a dialog is showing
 waits, like input typed into the TUI mid-turn. The running turn keeps streaming
 and its permission dialogs still reach Macro; the prompt is typed once the turn
-ends. Stopping from Macro while it waits interrupts the native turn and drops
-the prompt, which fails with a `prompt_not_delivered` notice so Macro shows the
-message was never typed in rather than a stopped turn. Claude Code's exit confirmation, left by a second Ctrl-C while
-background work runs, is dismissed with Escape ("Stay") before the prompt is
-typed.
+ends. A turn is running while Herdr reports the agent working and the transcript
+has not recorded the turn's end: Claude Code keeps reporting working after its
+turn while a background command (a dev server, a CI watch) runs, and a prompt
+then is typed at once. The status message is never read. Stopping from Macro
+while it waits interrupts the native turn and drops the prompt, which fails with
+a `prompt_not_delivered` notice so Macro shows the message was never typed in
+rather than a stopped turn. Claude Code's exit confirmation, left by a second
+Ctrl-C while background work runs, is dismissed with Escape ("Stay") before the
+prompt is typed.
 
 New and reloaded sessions advertise `/compact`, `/init`, and `/fast` in Macro;
 Codex also advertises `/ultrafast`. Speed controls are delivered unchanged to
@@ -135,8 +141,24 @@ Claude receives MCP configuration in a private file. Codex receives per-launch
 MCP overrides; HTTP credentials come from private environment files sourced in
 the native pane, and stdio servers use private launch scripts. This requires a
 Bourne-compatible pane shell. User-wide Codex configuration is unchanged. SSE MCP
-servers are rejected for Codex; use streamable HTTP. Credentials are refreshed on
-native launch/resume, not injected into an already-running process.
+servers are rejected for Codex; use streamable HTTP.
+
+A native agent reads its Macro credential once, at launch, and keeps it while
+it runs. When a session binds again (macrod restarted, updated itself or
+reconnected, or Macro reloaded the session), Macro asks macrod for the
+credential the session's running agent was launched with (ACP
+`_session/credential`, advertised in `initialize`) and keeps it when it is
+still the session's, so the agent's Macro tools keep working without a
+relaunch. macrod records each launch's MCP servers in a private file to answer
+this; for agents an older macrod launched it reads Claude's MCP config. When
+Macro hands over a different credential anyway, macrod reports the agent stale
+(`_session/credential_stale`), which Macro shows on the session and in macrod's
+Sessions tab, and the next Macro prompt relaunches the agent with the new
+credential (`/exit` or `/quit`, then a resume of the same conversation) before
+typing it, once Herdr reports the agent idle. An agent that is not idle (a
+background command still runs) or does not exit takes the prompt as it is and
+stays stale until a later prompt. Any launch, including the one after an agent
+was closed, clears the mark.
 
 Codex's documented [MCP configuration](https://learn.chatgpt.com/docs/extend/mcp?surface=cli)
 and [configuration reference](https://learn.chatgpt.com/docs/config-file/config-reference)
@@ -147,11 +169,14 @@ describe `env_http_headers` and per-server configuration.
 Start macrod inside Herdr and choose **Claude Code in herdr** or **Codex in
 herdr** in Quickstart. Select a workspace directory containing your existing
 clones and pair with Macro. Native CLI authentication and Git credentials are
-reused. Each instance has one configuration, with no profiles to choose per run.
-The TUI and `macrod service` share `~/.macrod/macrod.toml`
-(`%USERPROFILE%\.macrod\macrod.toml` on Windows; `--config` overrides it), and
-only one macrod can serve a config at a time. The machine's name, access, and
-permission bypass are set on the web at Settings → Machines.
+reused. Each instance has one configuration. The TUI and `macrod service`
+share `~/.macrod/macrod.toml` (`%USERPROFILE%\.macrod\macrod.toml` on Windows;
+`--config` overrides it), and only one macrod can serve a config at a time.
+Another machine on the same computer is a named profile, `macrod --profile
+<name>` (`~/.macrod/profiles/<name>.toml`); `macrod profiles` lists them. The
+machine's name, access, and permission bypass are set on the web at
+Settings → Machines. `allow_permission_bypass = false` in an old local config
+no longer vetoes bypass: the machine's managers decide it on the web.
 
 The Config tab adds **Model** (empty uses the native default, and is only the
 launch fallback: Macro picks each agent's model), **Extra args**
@@ -165,15 +190,33 @@ Choose a repository in Macro's composer; local sessions always start from `main`
 
 macrod drives both herdrs and picks by where it runs (`src/herdr/cli.rs`):
 
-- **herdr 0.9** (`HERDR_ENV=1`): the `herdr` CLI. Herdr creates worktrees, opens
-  tabs, starts agents, and reports their status and session IDs.
-- **herdr-core and the herdr app** (`HC_TERMINAL_ID`): the `hc` CLI, which must
-  be on `PATH`. Each session is a core terminal labelled with the app's
-  `herdr.space` and `herdr.tab`, so the app shows it as a tab in macrod's space.
-  A managed worktree gets its own space. macrod starts the shell and then types
-  `exec <agent> …` into it, so the agent gets the operator's login environment.
-  git creates the worktrees. Tab names and focus go through `herdr-app do`, and
-  macrod skips them when the app is not running.
+Every native session opens in its own herdr workspace (a space in the herdr
+app), never as a tab in macrod's or the operator's own. Its worktree is a plain
+`git worktree add` from a fresh `origin/main`, under either herdr. Sessions open
+in the background unless **Open sessions** is set to foreground. A workspace and
+tab are named after the first line of the prompt that opened the session, past
+macrod's hidden `<macrod-runtime>` header and other leading Macro tags.
+
+- **herdr 0.9** (`HERDR_ENV=1`): the `herdr` CLI. `herdr workspace create`
+  opens each session's workspace; herdr starts agents and reports their status
+  and session IDs. macrod does not use `herdr worktree`, which groups a
+  worktree under the operator's repository workspace.
+- **herdr-core and the herdr app** (`HC_TERMINAL_ID`): the `hc` at `HC_BIN`,
+  which herdr-core sets when it starts a terminal (a terminal already running
+  before herdr-core was updated has none until it is restarted). macrod never
+  looks `hc` up on `PATH`: a process `hc run` starts inherits the herdr-core
+  server's `PATH`, not the shell's. Without `HC_BIN`, sessions open no herdr
+  tabs and the daemon log says why, the herdr agents are not offered, and
+  `macrod herdr-acp` exits with the same error. Each session is a core terminal labelled with a new
+  `herdr.space` and `herdr.tab`, so the app shows it in a space of its own.
+  macrod starts the shell and then types `exec <agent> …` into it, so the agent
+  gets the operator's login environment. The launch send omits
+  `HC_TERMINAL_ID` so hc types the command as plain shell input. Prompt sends
+  retain the sender identity. herdr-core refuses to type into a
+  terminal whose output has not settled in its first seconds ("still
+  starting"); nothing was typed, so macrod retries such a send for up to 30
+  seconds. Space and tab names and focus go through `herdr-app do`, and macrod
+  skips them when the app is not running.
 
 herdr-core does not guess status; it shows what a program reports through
 OSC 7501. Claude Code reports it. Codex does not, so under herdr-core a Codex

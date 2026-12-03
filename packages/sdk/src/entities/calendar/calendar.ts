@@ -29,6 +29,23 @@ export class Calendar extends MacroEntity<VisibleCalendar> {
     );
   }
 
+  /**
+   * Set the caller's own color for this calendar as `#rrggbb`, or pass
+   * `undefined` to show the provider's color again. Only Macro shows it; the
+   * provider keeps its own.
+   *
+   * @write
+   * @idempotent
+   */
+  async setColor(color: string | undefined): Promise<void> {
+    await this.mutate((c) =>
+      c.calendar.setCalendarColor({
+        path: { calendar_id: this.id },
+        body: { color: color ?? null },
+      }),
+    );
+  }
+
   protected async fetch(): Promise<VisibleCalendar> {
     const { calendars } = unwrap(await this.client.calendar.listCalendars());
     const found = calendars.find((calendar) => calendar.id === this.id);
@@ -65,11 +82,12 @@ export class Calendar extends MacroEntity<VisibleCalendar> {
    * can hold that on someone else's calendar, so it does not mean it is theirs. */
   readonly isWritable = this.field('isWritable');
 
-  /** Whether this calendar counts toward the caller's busy time: their
-   * setting, by default only the primary calendars of inboxes they own. */
+  /** Whether this calendar counts toward the caller's busy time: their Busy
+   * switch in Settings → Calendar, on for every calendar until they turn it
+   * off. Booking links, team availability and agents all read it. */
   readonly contributesToAvailability = this.field('contributesToAvailability');
 
-  /** Whether this is a subscribed system calendar (holidays, birthdays). */
+  /** Whether the account subscribes to this calendar as a feed (Google's holidays and birthdays, or one added by URL or from the web). */
   readonly isSubscription = this.field('isSubscription');
 
   /** Provider color, when set. */

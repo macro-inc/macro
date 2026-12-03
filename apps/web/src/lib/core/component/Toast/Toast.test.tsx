@@ -1,5 +1,6 @@
 import { toaster } from '@kobalte/core/toast';
 import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
+import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { toast } from './Toast';
 import { ToastRegion } from './ToastRegion';
@@ -13,6 +14,9 @@ vi.mock('@core/component/UploadProgress/UploadProgressIndicator', () => ({
 beforeEach(() => {
   mobile.value = false;
   vi.useFakeTimers();
+  // jsdom has no pointer capture, which the toast reads as a press ends.
+  Element.prototype.hasPointerCapture = () => false;
+  Element.prototype.releasePointerCapture = () => undefined;
   vi.stubGlobal(
     'ResizeObserver',
     class {
@@ -136,6 +140,174 @@ it('keeps keyboard-focused actions alive until focus leaves the list', () => {
   ).toBe(true);
 });
 
+it('leaves the keyboard where it was when an action that keeps it is clicked', async () => {
+  const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+  render(() => (
+    <>
+      <input aria-label="Draft" />
+      <ToastRegion />
+    </>
+  ));
+  const field = screen.getByRole('textbox', { name: 'Draft' });
+  field.focus();
+  const undo = vi.fn();
+  toast.success('Marked as done', {
+    stack: true,
+    actions: [{ label: 'Undo', onClick: undo, keepFocus: true }],
+  });
+
+  await user.click(screen.getByRole('button', { name: 'Undo' }));
+  expect(undo).toHaveBeenCalledOnce();
+  expect(document.activeElement).toBe(field);
+});
+
+it('leaves the keyboard where it was when a notice is closed with its ×', async () => {
+  const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+  render(() => (
+    <>
+      <input aria-label="Draft" />
+      <ToastRegion />
+    </>
+  ));
+  const field = screen.getByRole('textbox', { name: 'Draft' });
+  field.focus();
+  toast.success('Marked as done', {
+    stack: true,
+    dismissStyle: 'icon',
+    actions: [{ label: 'Undo', onClick: vi.fn() }],
+  });
+
+  await user.click(screen.getByRole('button', { name: 'Close' }));
+  expect(
+    screen
+      .getByText('Marked as done')
+      .closest('[data-macro-toast]')
+      ?.hasAttribute('data-closed')
+  ).toBe(true);
+  expect(document.activeElement).toBe(field);
+});
+
+it('leaves the keyboard where it was when a notice is dismissed', async () => {
+  const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+  render(() => (
+    <>
+      <input aria-label="Draft" />
+      <ToastRegion />
+    </>
+  ));
+  const field = screen.getByRole('textbox', { name: 'Draft' });
+  field.focus();
+  toast.custom(
+    {
+      title: 'Action required',
+      content: () => 'Reconnect to continue syncing.',
+      actions: [{ label: 'Reconnect', onClick: vi.fn() }],
+    },
+    { persistent: true }
+  );
+
+  await user.click(screen.getByRole('button', { name: 'Dismiss' }));
+  expect(
+    screen
+      .getByText('Action required')
+      .closest('[data-macro-toast]')
+      ?.hasAttribute('data-closed')
+  ).toBe(true);
+  expect(document.activeElement).toBe(field);
+});
+
+it('leaves the keyboard where it was when a notice’s text is clicked, and the notice still times out', async () => {
+  const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+  render(() => (
+    <>
+      <input aria-label="Draft" />
+      <ToastRegion />
+    </>
+  ));
+  const field = screen.getByRole('textbox', { name: 'Draft' });
+  field.focus();
+  toast.success('Restore requested');
+  const title = screen.getByText('Restore requested');
+  const notice = title.closest('[data-macro-toast]');
+
+  await user.click(title);
+  expect(document.activeElement).toBe(field);
+
+  await user.unhover(title);
+  await vi.advanceTimersByTimeAsync(5000);
+  expect(notice?.hasAttribute('data-closed')).toBe(true);
+});
+
+it('leaves the keyboard where it was after a right-click on a notice, or a press released off it', async () => {
+  const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+  render(() => (
+    <>
+      <input aria-label="Draft" />
+      <ToastRegion />
+    </>
+  ));
+  const field = screen.getByRole('textbox', { name: 'Draft' });
+  field.focus();
+  toast.success('Restore requested');
+  const title = screen.getByText('Restore requested');
+
+  await user.pointer({ keys: '[MouseRight]', target: title });
+  expect(document.activeElement).toBe(field);
+
+  await user.pointer([
+    { keys: '[MouseLeft>]', target: title },
+    { target: document.body },
+    { keys: '[/MouseLeft]' },
+  ]);
+  expect(document.activeElement).toBe(field);
+});
+
+it('lets a press select a notice’s text where its content allows selection', async () => {
+  const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+  render(() => (
+    <>
+      <input aria-label="Draft" />
+      <ToastRegion />
+    </>
+  ));
+  screen.getByRole('textbox', { name: 'Draft' }).focus();
+  toast.custom({
+    title: 'Upload failed',
+    content: () => (
+      <p>
+        <span style={{ 'user-select': 'text' }}>
+          Error 4021: quota exceeded
+        </span>
+      </p>
+    ),
+  });
+  const reason = screen.getByText('Error 4021: quota exceeded');
+
+  await user.pointer([
+    { keys: '[MouseLeft>]', target: reason, offset: 0 },
+    { offset: 10 },
+    { keys: '[/MouseLeft]' },
+  ]);
+  expect(getSelection()?.toString()).toBe('Error 4021');
+});
+
+it('keeps the keyboard on a notice reached from the keyboard when its text is clicked', async () => {
+  const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+  render(() => (
+    <>
+      <input aria-label="Draft" />
+      <ToastRegion />
+    </>
+  ));
+  toast.success('Restore requested');
+  const title = screen.getByText('Restore requested');
+  const notice = title.closest<HTMLElement>('[data-macro-toast]');
+  notice?.focus();
+
+  await user.click(title);
+  expect(document.activeElement).toBe(notice);
+});
+
 it('preserves actions and only reports explicit dismissal as a user dismissal', () => {
   render(() => <ToastRegion />);
   const action = vi.fn();
@@ -186,4 +358,140 @@ it('keeps mobile prompt descriptions accessible', () => {
     { persistent: true }
   );
   expect(screen.getByText('Helpful details')).toBeTruthy();
+});
+
+it('changes an open toast in place through each state of one process', () => {
+  render(() => <ToastRegion />);
+  const onDismiss = vi.fn();
+  const id = toast.success('Sending…', {
+    persistent: true,
+    actions: [{ label: 'Undo', onClick: vi.fn() }],
+    onDismiss,
+  });
+  vi.advanceTimersByTime(10_000);
+  expect(screen.getByRole('button', { name: 'Undo' })).toBeTruthy();
+
+  expect(toast.success('Sending…', { persistent: true, replace: id })).toBe(id);
+  expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
+  vi.advanceTimersByTime(10_000);
+  expect(toast.success('Email sent', { replace: id })).toBe(id);
+  expect(screen.queryByText('Sending…')).toBeNull();
+  const sent = screen.getByText('Email sent').closest('[data-macro-toast]');
+  expect(sent?.hasAttribute('data-opened')).toBe(true);
+  expect(sent?.hasAttribute('data-replaced')).toBe(true);
+  expect(screen.getAllByRole('status', { hidden: true }).length).toBe(1);
+  expect(onDismiss).not.toHaveBeenCalled();
+
+  // The replacement keeps its own timing.
+  vi.advanceTimersByTime(4600);
+  expect(sent?.hasAttribute('data-closed')).toBe(true);
+});
+
+it('tells whether a toast is still the newest in its region', () => {
+  render(() => <ToastRegion />);
+  const first = toast.success('First saved', { stack: true })!;
+  expect(toast.isNewest(first)).toBe(true);
+  const second = toast.success('Second saved', { stack: true })!;
+  expect(toast.isNewest(first)).toBe(false);
+  toast.success('First saved again', { stack: true, replace: first });
+  expect(toast.isNewest(first)).toBe(false);
+  toast.dismiss(second);
+  expect(toast.isNewest(first)).toBe(true);
+  toast.dismiss(first);
+  expect(toast.isNewest(first)).toBe(false);
+});
+
+it('counts loading and embedded toasts as newer than an open toast', async () => {
+  render(() => <ToastRegion />);
+  const saved = toast.success('Saved', { stack: true })!;
+  const work = Promise.withResolvers<void>();
+  const loading = toast.promise(work.promise, { loading: 'Deleting…' });
+  expect(toast.isNewest(saved)).toBe(false);
+  work.resolve();
+  await loading;
+  expect(toast.isNewest(saved)).toBe(true);
+
+  const embedded = toast.embed(() => <span>Embedded</span>);
+  expect(toast.isNewest(saved)).toBe(false);
+  toast.dismiss(embedded);
+  expect(toast.isNewest(saved)).toBe(true);
+});
+
+it('opens a new toast when the one it would replace has closed', () => {
+  render(() => <ToastRegion />);
+  const id = toast.success('Sending…', { persistent: true });
+  toast.dismiss(id!);
+  const next = toast.failure('Email failed to send', { replace: id });
+  expect(next).not.toBe(id);
+  expect(screen.getByText('Email failed to send')).toBeTruthy();
+});
+
+it('turns a timed toast persistent in place', () => {
+  render(() => <ToastRegion />);
+  const id = toast.success('Email queued to send');
+  vi.advanceTimersByTime(3000);
+  toast.failure('Email failed to send', { persistent: true, replace: id });
+  vi.advanceTimersByTime(10_000);
+  expect(
+    screen
+      .getByText('Email failed to send')
+      .closest('[data-macro-toast]')
+      ?.hasAttribute('data-opened')
+  ).toBe(true);
+});
+
+it('lets the next mobile notice replace a persistent notice', () => {
+  mobile.value = true;
+  render(() => <ToastRegion />);
+  toast.success('Sending…', { persistent: true });
+  toast.success('Copied', { stack: true });
+  expect(screen.queryByText('Sending…')).toBeNull();
+  expect(screen.getByText('Copied')).toBeTruthy();
+});
+
+it('keeps a mobile notice in the slot when it changes in place', () => {
+  mobile.value = true;
+  render(() => <ToastRegion />);
+  const id = toast.success('Sending…', { persistent: true });
+  toast.success('Email sent', { replace: id });
+  expect(screen.getByText('Email sent')).toBeTruthy();
+  toast.success('Later notice', { stack: true });
+  expect(screen.queryByText('Email sent')).toBeNull();
+  expect(screen.getByText('Later notice')).toBeTruthy();
+});
+
+it('gives a timed toast its full time again when it changes in place', () => {
+  render(() => <ToastRegion />);
+  const id = toast.success('Email queued to send');
+  vi.advanceTimersByTime(4000);
+  toast.success('Email sent', { replace: id });
+  vi.advanceTimersByTime(4000);
+  expect(
+    screen
+      .getByText('Email sent')
+      .closest('[data-macro-toast]')
+      ?.hasAttribute('data-opened')
+  ).toBe(true);
+});
+
+it('opens a new toast in place of one the mobile slot dismissed before it showed', () => {
+  mobile.value = true;
+  render(() => <ToastRegion />);
+  toast.custom({ title: 'Email failed to send' }, { persistent: true });
+  const queued = toast.success('Sending…');
+  toast.success('Copied');
+  const next = toast.success('Email sent', { replace: queued });
+  expect(next).not.toBe(queued);
+});
+
+it('reports closing a toast that was dismissed before it showed', () => {
+  render(() => <ToastRegion />);
+  toast.success('First', { stack: true });
+  toast.success('Second', { stack: true });
+  toast.success('Third', { stack: true });
+  const onDismiss = vi.fn();
+  const queued = toast.success('Queued', { stack: true, onDismiss });
+  toast.dismiss(queued!);
+  toast.dismiss(queued!);
+  expect(onDismiss).toHaveBeenCalledOnce();
 });

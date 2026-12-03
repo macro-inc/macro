@@ -1,6 +1,9 @@
 import { ViewSidebar } from '@app/components/view-shell';
+import { agentCreatorContent } from '@app/features/agent-creator/agent-creator-content';
 import { t } from '@app/lib/i18n';
+import { useSplitLayout } from '@components/app/split-layout/layout';
 import { useUserId } from '@core/context/user';
+import RobotIcon from '@icon/system/regular/robot.svg';
 import UserPlusIcon from '@icon/system/regular/user-plus.svg';
 import UsersThreeIcon from '@icon/system/regular/users-three.svg';
 import { useTeamQuery, useUserTeamsQuery } from '@queries/team/teams';
@@ -13,6 +16,7 @@ import {
   type JSX,
   Show,
 } from 'solid-js';
+import { useCanInviteAgents } from './primitives/can-invite-agents';
 import { CreateTeamDialog, InviteToTeamDialog } from './Team';
 import { canInviteToTeam, isTeamAdminOrOwner } from './teamMemberPermissions';
 
@@ -57,6 +61,7 @@ function InviteToTeamAction(props: { teamId: string }) {
   const userId = useUserId();
   const teamQuery = useTeamQuery(() => props.teamId);
   const [open, setOpen] = createSignal(false);
+  const layout = useSplitLayout();
   const role = () => {
     const team = teamQuery.isSuccess ? teamQuery.data : undefined;
     return team?.members.find((member) => member.user_id === userId())?.role;
@@ -66,6 +71,7 @@ function InviteToTeamAction(props: { teamId: string }) {
     if (!team) return false;
     return canInviteToTeam(role(), team.team.allow_non_admin_invites);
   };
+  const canInviteAgents = useCanInviteAgents(() => isTeamAdminOrOwner(role()));
 
   return (
     <Show when={canInvite()}>
@@ -75,6 +81,14 @@ function InviteToTeamAction(props: { teamId: string }) {
         gradient
         onPress={() => setOpen(true)}
       />
+      <Show when={canInviteAgents()}>
+        <ActionItem
+          icon={RobotIcon}
+          label={t('settingsNav.inviteAgents')}
+          gradient
+          onPress={() => layout.replaceOrInsertSplit(agentCreatorContent())}
+        />
+      </Show>
       <InviteToTeamDialog
         teamId={props.teamId}
         canManageLink={isTeamAdminOrOwner(role())}

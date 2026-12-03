@@ -51,7 +51,52 @@ static GENERATED: LazyLock<Generated> = LazyLock::new(|| {
         .expect("generated SDK documentation is valid")
 });
 
-/// Every SDK entity with its index, supplied at build time.
+/// The system skill that comes with an entity's guidance, so a session that
+/// reads how an area works also reads how to do its main job there, without
+/// having to find the skill: how to write a routine. Code mode carries the
+/// skill's code form; direct hosts carry its routine-tools form. No byte
+/// budget counts it: it has a fixed size and comes only with the routines
+/// guide, which routed guidance gives a session that needs it and inline
+/// guides give every session.
+fn attached_skill(entity: &str, host: GuideHost) -> Option<&'static str> {
+    use system_skills::compose_routines;
+    static CODE: LazyLock<String> = LazyLock::new(|| compose_routines::CODE.to_string());
+    static DIRECT: LazyLock<String> = LazyLock::new(|| compose_routines::DIRECT.to_string());
+    (entity == ROUTINES_ENTITY).then(|| match host {
+        GuideHost::Code => CODE.as_str(),
+        GuideHost::Direct => DIRECT.as_str(),
+    })
+}
+
+/// The entity whose guidance carries the Compose Routines skill.
+const ROUTINES_ENTITY: &str = "routines";
+
+/// An entity's guide followed by the system skill attached to it, as `host`
+/// carries it.
+fn guide_with_skill(doc: &SdkDocumentation, host: GuideHost) -> Option<String> {
+    match (doc.guide.as_deref(), attached_skill(&doc.name, host)) {
+        (Some(guide), Some(skill)) => Some(format!("{guide}\n\n{skill}")),
+        (guide, skill) => guide.or(skill).map(str::to_owned),
+    }
+}
+
+/// `doc` as code mode hands it to a session in a `DescribeCodeTools` result:
+/// its guide followed by the system skill attached to it.
+pub fn with_attached_skill(doc: &SdkDocumentation) -> SdkDocumentation {
+    SdkDocumentation {
+        guide: guide_with_skill(doc, GuideHost::Code),
+        ..doc.clone()
+    }
+}
+
+/// The bytes of `doc`'s index and guide.
+fn documentation_size(doc: &SdkDocumentation) -> usize {
+    doc.index.as_ref().map_or(0, String::len) + doc.guide.as_ref().map_or(0, String::len)
+}
+
+/// Every SDK entity with its index and guide, supplied at build time. Byte
+/// budgets count these; a session gets an entity's attached skill on top
+/// ([`with_attached_skill`]).
 pub fn sdk_documentation() -> &'static [SdkDocumentation] {
     &GENERATED.entities
 }
@@ -61,7 +106,46 @@ pub fn symbol_reference(symbol: &str) -> Option<&'static str> {
     GENERATED.symbols.get(symbol).map(String::as_str)
 }
 
-/// One entity's `@agent` guidance, for hosts that carry a single area whole.
+/// A compact reference for a prompt that always needs the same methods:
+/// from each entity index, the header of every class or namespace that
+/// declares one of `methods` (such as `EmailThread.messages`) with those
+/// method lines, and the `Fields:` line of each class in `fields_of`. A
+/// session given it needs no `ReadCodeDocs` call for these. Names the SDK
+/// doesn't have are left out.
+pub fn index_digest(methods: &[&str], fields_of: &[&str]) -> String {
+    let mut digest = Vec::new();
+    for index in sdk_documentation()
+        .iter()
+        .filter_map(|doc| doc.index.as_deref())
+    {
+        for section in index.split("\n### ").skip(1) {
+            let mut lines = section.lines();
+            let Some(header) = lines.next() else {
+                continue;
+            };
+            let class = header.split(' ').next().unwrap_or(header);
+            let mut kept = Vec::new();
+            for line in lines {
+                let symbol = line
+                    .strip_prefix("- `")
+                    .and_then(|rest| rest.split('`').next());
+                if symbol.is_some_and(|symbol| methods.contains(&symbol))
+                    || (line.starts_with("Fields:") && fields_of.contains(&class))
+                {
+                    kept.push(line);
+                }
+            }
+            if !kept.is_empty() {
+                digest.push(format!("### {header}"));
+                digest.extend(kept.into_iter().map(str::to_owned));
+            }
+        }
+    }
+    digest.join("\n")
+}
+
+/// One entity's `@agent` guidance as the SDK declares it, without an attached
+/// skill, for hosts that carry a single area whole.
 pub fn entity_guide(name: &str) -> Option<&'static str> {
     sdk_documentation()
         .iter()
@@ -111,7 +195,8 @@ const SDK_ONLY_GUIDES: [&str; 2] = ["agentSessions", "tasks"];
 
 /// Every area's guidance as one prompt section, for prompts that do not route
 /// entities per turn. The search guide stays a `DescribeCodeTools` topic, as
-/// it is SDK how-to rather than how an area works.
+/// it is SDK how-to rather than how an area works. Each guide comes with its
+/// attached skill, in the form that host can follow.
 pub fn inline_guides(host: GuideHost) -> &'static str {
     fn render(host: GuideHost) -> String {
         sdk_documentation()
@@ -119,8 +204,7 @@ pub fn inline_guides(host: GuideHost) -> &'static str {
             .filter(|doc| doc.name != SEARCH_ENTITY)
             .filter(|doc| host == GuideHost::Code || !SDK_ONLY_GUIDES.contains(&doc.name.as_str()))
             .filter_map(|doc| {
-                doc.guide
-                    .as_deref()
+                guide_with_skill(doc, host)
                     .map(|guide| format!("\n# Macro {}\n{guide}\n", doc.name))
             })
             .collect()
@@ -237,10 +321,50 @@ async fn rank_entities<'a>(
     }
 }
 
+/// Opens the documentation a turn's request carries.
+const SDK_OPEN: &str = "\n<macro_sdk>\n";
+/// Closes it.
+const SDK_CLOSE: &str = "</macro_sdk>\n";
+
+/// The SDK documentation picked for a turn's request: the catalog every turn
+/// carries, and one section per selected entity, its index (with its guide
+/// and attached skill when it has them).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct SelectedDocumentation {
+    /// How to use the SDK, then every entity's description. `None` when the
+    /// turn picks no documentation.
+    pub catalog: Option<String>,
+    /// The selected entities' sections, most relevant first.
+    pub entities: Vec<String>,
+}
+
+impl SelectedDocumentation {
+    /// Whether there is nothing to send.
+    pub fn is_empty(&self) -> bool {
+        self.catalog.is_none() && self.entities.is_empty()
+    }
+
+    /// The text the model reads: one `<macro_sdk>` block, or nothing when
+    /// empty.
+    pub fn render(&self) -> String {
+        if self.is_empty() {
+            return String::new();
+        }
+        let mut output = String::from(SDK_OPEN);
+        output.push_str(self.catalog.as_deref().unwrap_or_default());
+        for entity in &self.entities {
+            output.push_str(entity);
+        }
+        output.push_str(SDK_CLOSE);
+        output
+    }
+}
+
 /// Load the entities a request needs, ranked by Jev, at most four: their
-/// indexes, and with [`Guidance::Selected`] their guidance too. Failures retain
-/// the compact catalog. The byte cap bounds prompt growth; it is not an exact
-/// tokenizer count.
+/// indexes, and with [`Guidance::Selected`] their guidance too, each guide
+/// followed by its attached skill. Failures retain the compact catalog. The
+/// byte cap bounds prompt growth and leaves out an attached skill; it is not
+/// an exact tokenizer count.
 #[tracing::instrument(skip_all, fields(guidance = ?guidance, batches = tracing::field::Empty, selected = tracing::field::Empty, bytes = tracing::field::Empty, selection_status = tracing::field::Empty, selected_entities = tracing::field::Empty))]
 pub async fn select_documentation(
     user: &MacroUserIdStr<'static>,
@@ -248,13 +372,13 @@ pub async fn select_documentation(
     cognition: Option<&Arc<dyn Cognition>>,
     guidance: Guidance,
     cancel: &CancellationToken,
-) -> String {
+) -> SelectedDocumentation {
     let docs = sdk_documentation();
-    let mut output = String::from(
-        "\n<macro_sdk>\nUse the real Macro SDK in ExecuteCode. Entity indexes below list each class, method and type by symbol, with method signatures. Read the symbols a program needs with ReadCodeDocs for their parameters, options and return types, all together in one call, unless their reference is already in context. Use DescribeCodeTools for the index of an entity not loaded here.\nAvailable entities:\n",
+    let mut catalog = String::from(
+        "Use the real Macro SDK in ExecuteCode. Entity indexes below list each class, method and type by symbol, with method signatures. Read the symbols a program needs with ReadCodeDocs for their parameters, options and return types, all together in one call, unless their reference is already in context. Use DescribeCodeTools for the index of an entity not loaded here.\nAvailable entities:\n",
     );
     for doc in docs {
-        output.push_str(&format!("{}: {}\n", doc.name, doc.description));
+        catalog.push_str(&format!("{}: {}\n", doc.name, doc.description));
     }
     let started = tokio::time::Instant::now();
     let ranking = rank_entities(
@@ -267,6 +391,8 @@ pub async fn select_documentation(
     )
     .await;
     let mut selected_entities = Vec::new();
+    let mut entities = Vec::new();
+    let mut counted = SDK_OPEN.len() + catalog.len();
     for doc in ranking.entities.into_iter().take(4) {
         let Some(index) = doc.index.as_ref() else {
             continue;
@@ -275,29 +401,36 @@ pub async fn select_documentation(
             Guidance::Selected => doc.guide.as_deref(),
             Guidance::Inline => None,
         };
-        let section = match guide {
+        let mut section = match guide {
             Some(guide) => format!("\n{index}\n{guide}\n"),
             None => format!("\n{index}"),
         };
-        if output.len() + section.len() <= 48 * 1024 {
-            output.push_str(&section);
+        if counted + section.len() <= 48 * 1024 {
+            counted += section.len();
+            if let (Some(_), Some(skill)) = (guide, attached_skill(&doc.name, GuideHost::Code)) {
+                section.push_str(&format!("\n{skill}\n"));
+            }
+            entities.push(section);
             selected_entities.push(doc.name.as_str());
         }
     }
+    let bytes = SDK_OPEN.len() + catalog.len() + entities.iter().map(String::len).sum::<usize>();
     let span = tracing::Span::current();
     span.record("batches", ranking.batches);
     span.record("selected", selected_entities.len());
     span.record("selected_entities", selected_entities.join(","));
-    span.record("bytes", output.len());
+    span.record("bytes", bytes);
     span.record("selection_status", ranking.status.as_str());
     tracing::debug!(
         elapsed_ms = started.elapsed().as_millis() as u64,
         selected = selected_entities.len(),
-        bytes = output.len(),
+        bytes,
         "selected SDK documentation"
     );
-    output.push_str("</macro_sdk>\n");
-    output
+    SelectedDocumentation {
+        catalog: Some(catalog),
+        entities,
+    }
 }
 
 /// Budget for one documentation tool result. Claude Code moved an 87K
@@ -317,7 +450,8 @@ pub struct TaskDocumentation {
 }
 
 /// Select entity indexes for a task the agent describes, for clients that
-/// never show the server the user's request.
+/// never show the server the user's request. The budget counts each
+/// entity's index and guide; its attached skill comes on top.
 #[tracing::instrument(name = "code_mode.task_documentation", skip_all, fields(batches = tracing::field::Empty, selected = tracing::field::Empty, omitted = tracing::field::Empty, bytes = tracing::field::Empty, selection_status = tracing::field::Empty, selected_entities = tracing::field::Empty))]
 pub async fn documentation_for_task(
     user: &MacroUserIdStr<'static>,
@@ -343,11 +477,10 @@ pub async fn documentation_for_task(
     let mut entities = Vec::new();
     let mut omitted = Vec::new();
     for doc in ranking.entities {
-        let size =
-            doc.index.as_ref().map_or(0, String::len) + doc.guide.as_ref().map_or(0, String::len);
+        let size = documentation_size(doc);
         if bytes + size <= DOCUMENTATION_BYTES {
             bytes += size;
-            entities.push(doc.clone());
+            entities.push(with_attached_skill(doc));
         } else {
             omitted.push(doc.name.clone());
         }
@@ -356,7 +489,12 @@ pub async fn documentation_for_task(
     span.record("batches", ranking.batches);
     span.record("selected", entities.len());
     span.record("omitted", omitted.len());
-    span.record("bytes", bytes);
+    // What the result holds, the attached skill included, like the routed
+    // prompt's `bytes`.
+    span.record(
+        "bytes",
+        entities.iter().map(documentation_size).sum::<usize>(),
+    );
     span.record("selection_status", ranking.status.as_str());
     span.record(
         "selected_entities",

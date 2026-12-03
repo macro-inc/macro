@@ -14,10 +14,9 @@ async fn login_and_versioned_cas_wire_contract() {
         .and(body_json(
             serde_json::json!({"jwt":"synthetic-jwt","role":"passwords-service"}),
         ))
-        .respond_with(
-            ResponseTemplate::new(200)
-                .set_body_json(serde_json::json!({"auth":{"client_token":"synthetic-token"}})),
-        )
+        .respond_with(ResponseTemplate::new(200).set_body_json(
+            serde_json::json!({"auth":{"client_token":"synthetic-token","lease_duration":60}}),
+        ))
         .expect(1)
         .mount(&server)
         .await;
@@ -32,6 +31,7 @@ async fn login_and_versioned_cas_wire_contract() {
         .await
         .expect("login");
     assert!(!format!("{session:?}").contains("synthetic-token"));
+    assert_eq!(session.lease_duration(), Duration::from_secs(60));
     Mock::given(method("POST"))
         .and(path("/v1/passwords/data/item"))
         .and(header("X-Vault-Namespace", "team-fixture"))
@@ -81,6 +81,7 @@ async fn exact_cas_auth_namespace_and_outage_errors_are_distinct_and_redacted() 
     let session = Session {
         token: SecretString::new("synthetic-token".into()),
         namespace: Some("team-fixture".into()),
+        lease: Duration::from_secs(60),
     };
     for (status, message, cause) in [
         (
@@ -144,6 +145,7 @@ async fn metadata_totp_and_exact_destroy_shapes() {
     let session = Session {
         token: SecretString::new("synthetic-token".into()),
         namespace: Some("team-fixture".into()),
+        lease: Duration::from_secs(60),
     };
     Mock::given(method("GET")).and(path("/v1/passwords/metadata/item"))
         .and(header("X-Vault-Namespace","team-fixture"))
@@ -221,10 +223,9 @@ async fn namespace_deletion_requires_parent_lookup_and_never_hides_denial() {
         .and(body_json(
             serde_json::json!({"jwt":"synthetic-jwt","role":"team-fixture"}),
         ))
-        .respond_with(
-            ResponseTemplate::new(200)
-                .set_body_json(serde_json::json!({"auth":{"client_token":"lifecycle-token"}})),
-        )
+        .respond_with(ResponseTemplate::new(200).set_body_json(
+            serde_json::json!({"auth":{"client_token":"lifecycle-token","lease_duration":60}}),
+        ))
         .expect(1)
         .mount(&server)
         .await;
@@ -305,6 +306,7 @@ async fn malformed_response_and_redirect_never_expose_body_or_follow_credentials
     let session = Session {
         token: SecretString::new("synthetic-token".into()),
         namespace: Some("team-fixture".into()),
+        lease: Duration::from_secs(60),
     };
     Mock::given(method("GET"))
         .and(path("/v1/totp/code/broken"))
@@ -382,6 +384,7 @@ async fn cancellation_after_remote_acceptance_never_retries_the_write() {
     let session = Session {
         token: SecretString::new("synthetic-token".into()),
         namespace: Some("team-fixture".into()),
+        lease: Duration::from_secs(60),
     };
     let task = tokio::spawn(async move {
         client
@@ -553,6 +556,7 @@ async fn invalid_sensitive_header_is_rejected_without_request_or_error_leakage()
     let session = Session {
         token: SecretString::new("synthetic-secret\ninvalid-header".into()),
         namespace: Some("team-fixture".into()),
+        lease: Duration::from_secs(60),
     };
     let error = client
         .metadata(&session, "item", None)
@@ -577,6 +581,7 @@ async fn lost_write_response_is_not_retried_and_accepted_operation_can_be_recove
     let session = Session {
         token: SecretString::new("synthetic-token".into()),
         namespace: Some("team-fixture".into()),
+        lease: Duration::from_secs(60),
     };
     let accepted =
         serde_json::json!({"operation_id":"accepted-operation","password":"synthetic-password"});
@@ -631,6 +636,7 @@ async fn totp_missing_key_uses_exact_operation_specific_400_cause() {
     let session = Session {
         token: SecretString::new("synthetic-token".into()),
         namespace: Some("team-fixture".into()),
+        lease: Duration::from_secs(60),
     };
     for (name, message, cause) in [
         ("missing", "unknown key: missing", Cause::NotFound),
@@ -652,4 +658,174 @@ async fn totp_missing_key_uses_exact_operation_specific_400_cause() {
         assert_eq!(error.status(), Some(400));
         assert_eq!(error.provider_messages()[0].expose(), message);
     }
+}
+
+#[tokio::test]
+async fn setup_writes_send_numbers_as_strings_and_name_their_races() {
+    let server = MockServer::start().await;
+    let client = OpenBaoClient::new(&server.uri()).expect("client");
+    Mock::given(method("POST"))
+        .and(path("/v1/auth/macro-provisioner/login"))
+        .and(body_json(
+            serde_json::json!({"jwt":"synthetic-jwt","role":"provisioner"}),
+        ))
+        .respond_with(ResponseTemplate::new(200).set_body_json(
+            serde_json::json!({"auth":{"client_token":"synthetic-token","lease_duration":60}}),
+        ))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let session = client
+        .login_provisioner(
+            "provisioner",
+            &SecretString::new("synthetic-jwt".into()),
+            None,
+        )
+        .await
+        .expect("login");
+    Mock::given(method("POST"))
+        .and(path("/v1/passwords/config"))
+        .and(header("X-Vault-Namespace", "team-fixture"))
+        .and(header("X-Vault-Token", "synthetic-token"))
+        .and(body_json(
+            serde_json::json!({"max_versions":"100","cas_required":true}),
+        ))
+        .respond_with(ResponseTemplate::new(204))
+        .expect(1)
+        .mount(&server)
+        .await;
+    client
+        .write_kv_config(
+            &session,
+            "team-fixture",
+            &KvConfig {
+                max_versions: 100,
+                cas_required: true,
+            },
+            None,
+        )
+        .await
+        .expect("KV config");
+    Mock::given(method("POST"))
+        .and(path("/v1/auth/macro/role/passwords-service"))
+        .and(header("X-Vault-Namespace", "team-fixture"))
+        .and(body_json(serde_json::json!({
+            "role_type":"jwt","user_claim":"sub","bound_subject":"macro-passwords-service",
+            "bound_audiences":["macro-passwords"],"bound_claims":{"team_id":"fixture"},
+            "claim_mappings":{"audit_id":"audit_id"},"clock_skew_leeway":"-1",
+            "expiration_leeway":"-1","not_before_leeway":"-1","token_policies":["passwords-service"],
+            "token_no_default_policy":true,"token_ttl":"60s","token_max_ttl":"60s",
+            "token_explicit_max_ttl":"60s"
+        })))
+        .respond_with(
+            ResponseTemplate::new(200).set_body_json(serde_json::json!({"warnings":["synthetic"]})),
+        )
+        .expect(1)
+        .mount(&server)
+        .await;
+    let role = JwtRole {
+        role_type: "jwt".into(),
+        user_claim: "sub".into(),
+        bound_subject: "macro-passwords-service".into(),
+        bound_audiences: vec!["macro-passwords".into()],
+        bound_claims: BTreeMap::from([("team_id".into(), "fixture".into())]),
+        claim_mappings: BTreeMap::from([("audit_id".into(), "audit_id".into())]),
+        clock_skew_leeway: -1,
+        expiration_leeway: -1,
+        not_before_leeway: -1,
+        token_policies: vec!["passwords-service".into()],
+        token_no_default_policy: true,
+        token_ttl: 60,
+        token_max_ttl: 60,
+        token_explicit_max_ttl: 60,
+    };
+    client
+        .write_team_role(&session, "team-fixture", "passwords-service", &role, None)
+        .await
+        .expect("role write answered with warnings");
+    Mock::given(method("GET"))
+        .and(path("/v1/auth/macro/role/passwords-service"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({"data":{
+            "role_type":"jwt","user_claim":"sub","bound_subject":"macro-passwords-service",
+            "bound_audiences":["macro-passwords"],"bound_claims":{"team_id":"fixture"},
+            "claim_mappings":{"audit_id":"audit_id"},"clock_skew_leeway":-1,
+            "expiration_leeway":-1,"not_before_leeway":-1,"token_policies":["passwords-service"],
+            "token_no_default_policy":true,"token_ttl":60,"token_max_ttl":60,
+            "token_explicit_max_ttl":60,"token_period":0,"token_num_uses":0,
+            "token_bound_cidrs":[],"token_type":"default"
+        }})))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let read = client
+        .team_role(&session, "team-fixture", "passwords-service", None)
+        .await
+        .expect("role read")
+        .expect("role exists");
+    assert_eq!(read.role, role);
+    assert!(!read.token_limits);
+
+    Mock::given(method("POST"))
+        .and(path("/v1/sys/mounts/passwords"))
+        .and(body_json(
+            serde_json::json!({"type":"kv","options":{"version":"2"}}),
+        ))
+        .respond_with(
+            ResponseTemplate::new(400).set_body_json(
+                serde_json::json!({"errors":["path is already in use at passwords/"]}),
+            ),
+        )
+        .expect(1)
+        .mount(&server)
+        .await;
+    let error = client
+        .enable_mount(
+            &session,
+            "team-fixture",
+            "passwords",
+            "kv",
+            &BTreeMap::from([("version".into(), "2".into())]),
+            None,
+        )
+        .await
+        .expect_err("existing mount");
+    assert_eq!(error.cause(), Cause::PathInUse);
+    Mock::given(method("POST"))
+        .and(path("/v1/sys/namespaces/team-fixture"))
+        .and(body_json(serde_json::json!({})))
+        .respond_with(ResponseTemplate::new(400).set_body_json(serde_json::json!({
+            "errors":["namespace \"team-fixture/\" is being created or deleted"]
+        })))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let error = client
+        .create_namespace(&session, "team-fixture", None)
+        .await
+        .expect_err("busy namespace");
+    assert_eq!(error.cause(), Cause::NamespaceBusy);
+    Mock::given(method("GET"))
+        .and(path("/v1/passwords/config"))
+        .respond_with(ResponseTemplate::new(404).set_body_json(serde_json::json!({"errors":[]})))
+        .expect(1)
+        .mount(&server)
+        .await;
+    assert!(
+        client
+            .kv_config(&session, "team-fixture", None)
+            .await
+            .expect("missing config")
+            .is_none()
+    );
+
+    let team_session = Session {
+        token: SecretString::new("synthetic-token".into()),
+        namespace: Some("team-fixture".into()),
+        lease: Duration::from_secs(60),
+    };
+    let error = client
+        .mounts(&team_session, "team-fixture", None)
+        .await
+        .expect_err("setup needs the parent's token");
+    assert_eq!(error.cause(), Cause::InvalidInput);
 }

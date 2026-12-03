@@ -131,9 +131,11 @@ pub struct TeamInviteRevokedMetadata {
     pub actor_user_id: MacroUserIdStr<'static>,
 }
 
-/// How a user joined a team.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+/// How a user joined a team. Spans record only its variant name, since its
+/// fields name people.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, strum::IntoStaticStr)]
 #[serde(tag = "type", rename_all = "snake_case")]
+#[strum(serialize_all = "snake_case")]
 pub enum TeamJoinMethod {
     /// The user accepted a team invitation.
     InviteAccepted {
@@ -146,6 +148,11 @@ pub enum TeamJoinMethod {
     DomainAutoJoin,
     /// The user opened the team's shareable invite link.
     InviteLink,
+    /// A team admin added this account as a team agent, on an included seat.
+    TeamAgent {
+        /// Admin who added the agent.
+        added_by: MacroUserIdStr<'static>,
+    },
 }
 
 /// Metadata for [`TeamTopicEvent::MemberJoined`].

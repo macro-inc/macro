@@ -11,7 +11,7 @@ import {
   createMemo,
   createSignal,
   type JSX,
-  type Setter,
+  untrack,
 } from 'solid-js';
 import { render } from 'solid-js/web';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -23,7 +23,6 @@ import {
 import { createUrqlQuery } from '../../urql-solid';
 import { buildGraphqlEntitySoupInput } from '../soup/graphql/entity-input';
 
-const useFeatureFlagMock = vi.hoisted(() => vi.fn());
 const graphqlEntityPropertyMutationMock = vi.hoisted(() => vi.fn());
 const createGraphqlAddEntityPropertyMutationMock = vi.hoisted(() => vi.fn());
 const createGraphqlBulkSaveEntityPropertiesMutationMock = vi.hoisted(() =>
@@ -58,20 +57,19 @@ vi.mock('@service-storage/graphql-soup', () => ({
 }));
 const getRestEntityPropertiesMock = vi.hoisted(() => vi.fn());
 const deleteEntityPropertyMock = vi.hoisted(() => vi.fn());
-const bulkUpdateEntityPropertyOptionsMock = vi.hoisted(() => vi.fn());
 const updateGraphqlEntityPropertyOptionsMock = vi.hoisted(() => vi.fn());
-const setRestEntityPropertyMock = vi.hoisted(() => vi.fn());
 const isInstantiatedPropertyMock = vi.hoisted(() => vi.fn());
 const entityPropertyFromApiMock = vi.hoisted(() => vi.fn());
 const soupPropertyToPropertyMock = vi.hoisted(() => vi.fn());
-const rollbackMock = vi.hoisted(() => vi.fn());
-const optimisticUpdateSoupEntityMock = vi.hoisted(() => vi.fn());
-const invalidateSoupEntityMock = vi.hoisted(() => vi.fn());
+const bumpSoupEntityTouchedAtMock = vi.hoisted(() => vi.fn());
 const refreshPropertyQueriesMock = vi.hoisted(() => vi.fn(async () => {}));
 vi.mock('../soup/property-queries', () => ({
   refreshPropertyQueries: refreshPropertyQueriesMock,
 }));
-const graphqlSoupEnabledMock = vi.hoisted(() => vi.fn(() => true));
+const refreshCrmListsMock = vi.hoisted(() => vi.fn(async () => {}));
+vi.mock('../soup/crm-association', () => ({
+  refreshCrmAssociatedSoupQueries: refreshCrmListsMock,
+}));
 const toastFailureMock = vi.hoisted(() => vi.fn());
 const trackMock = vi.hoisted(() => vi.fn());
 
@@ -79,17 +77,8 @@ vi.mock('@app/lib/analytics', () => ({
   analytics: { track: trackMock },
 }));
 
-vi.mock('@app/lib/analytics/posthog', () => ({
-  useFeatureFlag: useFeatureFlagMock,
-}));
-
 vi.mock('@core/component/Toast/Toast', () => ({
   toast: { failure: toastFailureMock },
-}));
-
-vi.mock('@core/constant/featureFlags', () => ({
-  enableGraphqlSoup: { key: 'enable-graphql-soup' },
-  isFeatureEnabled: graphqlSoupEnabledMock,
 }));
 
 vi.mock('@entity/extractors-property/property-helpers', () => ({
@@ -98,7 +87,6 @@ vi.mock('@entity/extractors-property/property-helpers', () => ({
 
 vi.mock('@property/api/converters', () => ({
   entityPropertyFromApi: entityPropertyFromApiMock,
-  propertyValueToApi: vi.fn(() => ({ type: 'string', value: 'doing' })),
 }));
 
 vi.mock('@property/utils', () => ({
@@ -108,11 +96,49 @@ vi.mock('@property/utils', () => ({
 vi.mock('../../service-clients/service-properties/client', () => ({
   propertiesServiceClient: {
     getEntityProperties: getRestEntityPropertiesMock,
-    setEntityProperty: setRestEntityPropertyMock,
     deleteEntityProperty: deleteEntityPropertyMock,
-    bulkUpdateEntityPropertyOptions: bulkUpdateEntityPropertyOptionsMock,
   },
 }));
+
+// The definitions read, as the cache-backed hook reports it: pending until
+// its first answer, then data or an error, keeping its data when a refresh
+// fails. Each test sets what it answers.
+const definitionsRead = vi.hoisted(() => ({
+  calls: [] as Array<{ params: unknown; enabled: () => boolean }>,
+  state: undefined as
+    | undefined
+    | (() => { data?: unknown[]; error?: unknown; pending: boolean }),
+}));
+vi.mock('./definitions', async () => {
+  const { createMemo } = await import('solid-js');
+  return {
+    useListPropertiesQuery: (
+      params: () => unknown,
+      enabled: () => boolean = () => true
+    ) => {
+      definitionsRead.calls.push({ params: params(), enabled });
+      const state = createMemo(() =>
+        enabled() && definitionsRead.state
+          ? definitionsRead.state()
+          : { pending: true }
+      );
+      return {
+        get data() {
+          return state().data;
+        },
+        get error() {
+          return state().error ?? null;
+        },
+        get isPending() {
+          return state().pending;
+        },
+        get isLoading() {
+          return enabled() && state().pending;
+        },
+      };
+    },
+  };
+});
 
 vi.mock('./graphql/entity', () => ({
   refetchGraphqlInitiativeProperties: async (initiativeId: string) => {
@@ -140,24 +166,7 @@ vi.mock('../client', () => ({
 }));
 
 vi.mock('../soup/cache', () => ({
-  getSoupEntityById: vi.fn(() => ({
-    tag: 'document',
-    data: {
-      id: 'task-1',
-      properties: [
-        {
-          id: 'assignment-1',
-          definition: { id: 'status-def' },
-          value: { type: 'String', value: 'todo' },
-        },
-      ],
-    },
-    frecency_score: 0,
-  })),
-  invalidateSoupEntity: invalidateSoupEntityMock,
-  optimisticUpdateSoupEntity: optimisticUpdateSoupEntityMock.mockImplementation(
-    () => ({ rollback: rollbackMock })
-  ),
+  bumpSoupEntityTouchedAt: bumpSoupEntityTouchedAtMock,
 }));
 
 import {
@@ -177,11 +186,10 @@ let bulkOptionsMutation: ReturnType<
 >;
 let entityQuery: ReturnType<typeof useEntityPropertiesQuery>;
 let dispose: (() => void) | undefined;
-let setGraphqlFlagEnabled: Setter<boolean>;
 let graphqlExecutions: Array<{
   variables: unknown;
   context: unknown;
-  next: (result: unknown) => void;
+  next: (result: object) => void;
   ended: boolean;
 }>;
 
@@ -192,6 +200,7 @@ const property = {
   valueType: 'STRING',
   isMultiSelect: false,
   isSystemProperty: true,
+  owner: { scope: 'system' },
 } as unknown as Property;
 
 const variables = {
@@ -212,7 +221,8 @@ function renderWithQueryClient(factory: () => void): void {
     () => (
       <QueryClientProvider client={testQueryClient}>
         {(() => {
-          factory();
+          // A component body runs untracked.
+          untrack(factory);
           return null as unknown as JSX.Element;
         })()}
       </QueryClientProvider>
@@ -245,13 +255,8 @@ function renderEntityQuery(
 describe('useEntityPropertiesQuery transport', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    graphqlSoupEnabledMock.mockReturnValue(true);
-    const [graphqlFlagEnabled, setEnabled] = createSignal(true);
-    setGraphqlFlagEnabled = setEnabled;
-    useFeatureFlagMock.mockReturnValue(() => ({
-      enabled: graphqlFlagEnabled(),
-      payload: undefined,
-    }));
+    definitionsRead.calls = [];
+    definitionsRead.state = undefined;
     graphqlExecutions = [];
     graphqlQueryMock.mockImplementation(
       (request: { variables: unknown }, context: unknown) => {
@@ -259,7 +264,8 @@ describe('useEntityPropertiesQuery transport', () => {
         const execution = {
           variables: request.variables,
           context,
-          next: subject.next,
+          next: (result: object) =>
+            subject.next({ ...result, operation: { context } }),
           ended: false,
         };
         graphqlExecutions.push(execution);
@@ -392,25 +398,6 @@ describe('useEntityPropertiesQuery transport', () => {
     expect(graphqlExecutions).toHaveLength(1);
   });
 
-  it('reactively switches transports in both directions', async () => {
-    getRestEntityPropertiesMock.mockResolvedValue(ok({ properties: [] }));
-    renderEntityQuery(false);
-    expect(graphqlExecutions).toHaveLength(1);
-    expect(useFeatureFlagMock).toHaveBeenCalledWith({
-      key: 'enable-graphql-soup',
-    });
-
-    setGraphqlFlagEnabled(false);
-    await vi.waitFor(() => expect(graphqlExecutions[0]?.ended).toBe(true));
-    await vi.waitFor(() =>
-      expect(getRestEntityPropertiesMock).toHaveBeenCalled()
-    );
-
-    setGraphqlFlagEnabled(true);
-    await vi.waitFor(() => expect(graphqlExecutions).toHaveLength(2));
-    expect(graphqlExecutions[1]?.ended).toBe(false);
-  });
-
   it('clears the prior entity and resubscribes when the id changes', async () => {
     const [entityId, setEntityId] = createSignal('document-1');
     renderEntityQuery(false, 'DOCUMENT', entityId);
@@ -487,21 +474,6 @@ describe('useEntityPropertiesQuery transport', () => {
     });
   });
 
-  it('uses REST when the GraphQL feature is disabled', async () => {
-    setGraphqlFlagEnabled(false);
-    getRestEntityPropertiesMock.mockResolvedValue(ok({ properties: [] }));
-
-    renderEntityQuery(false);
-
-    await vi.waitFor(() => expect(entityQuery.data).toEqual([]));
-    expect(graphqlExecutions).toHaveLength(0);
-    expect(getRestEntityPropertiesMock).toHaveBeenCalledWith({
-      entity_type: 'DOCUMENT',
-      entity_id: 'document-1',
-      query: { include_metadata: true },
-    });
-  });
-
   it('falls back to REST for USER properties, which Soup cannot query', async () => {
     getRestEntityPropertiesMock.mockResolvedValue(ok({ properties: [] }));
 
@@ -515,13 +487,155 @@ describe('useEntityPropertiesQuery transport', () => {
       query: { include_metadata: true },
     });
   });
+
+  describe('a custom select', () => {
+    const PHASE_OPTIONS = ['Alpha phase', 'Beta phase'].map((label, index) => ({
+      id: `phase-${index}`,
+      property_definition_id: 'phase',
+      display_order: index,
+      value: { type: 'string' as const, value: label },
+      color: null,
+      created_at: '2026-01-01T00:00:00Z',
+      updated_at: '2026-01-01T00:00:00Z',
+    }));
+    const phase = {
+      propertyId: 'phase-on-document',
+      propertyDefinitionId: 'phase',
+      displayName: 'Phase',
+      valueType: 'SELECT_STRING',
+      isMultiSelect: false,
+      owner: { scope: 'user', user_id: 'macro|viewer@example.com' },
+      value: ['phase-0'],
+    } as unknown as Property;
+    const definitions = [
+      {
+        definition: { id: 'phase', display_name: 'Phase' },
+        property_options: PHASE_OPTIONS,
+      },
+      {
+        definition: { id: 'other', display_name: 'Other' },
+        property_options: [],
+      },
+    ];
+
+    function deliver(properties: Property[]) {
+      graphqlExecutions[0]?.next({
+        data: {
+          user: {
+            soup: {
+              items: [
+                {
+                  id: 'document-1',
+                  properties: properties.map((mapped) => ({ mapped })),
+                },
+              ],
+            },
+          },
+        },
+      });
+    }
+
+    /** Answers the definitions read from a signal the test drives. */
+    function answerDefinitions(initial: {
+      data?: unknown[];
+      error?: unknown;
+      pending: boolean;
+    }) {
+      const [state, setState] = createSignal(initial);
+      definitionsRead.state = state;
+      return setState;
+    }
+    const enabledReads = () =>
+      definitionsRead.calls.filter((call) => call.enabled());
+
+    it('takes its option names from its definition, showing nothing until they load', async () => {
+      const answer = answerDefinitions({ pending: true });
+      renderEntityQuery(false);
+
+      deliver([property, phase]);
+
+      await vi.waitFor(() => expect(enabledReads()).toHaveLength(1));
+      expect(enabledReads()[0]?.params).toEqual({
+        scope: 'all',
+        includeOptions: true,
+      });
+      expect(entityQuery.data).toBeUndefined();
+      expect(entityQuery.isLoading).toBe(true);
+
+      answer({ data: definitions, pending: false });
+
+      await vi.waitFor(() =>
+        expect(entityQuery.data).toEqual([
+          property,
+          { ...phase, options: PHASE_OPTIONS },
+        ])
+      );
+      expect(entityQuery.isLoading).toBe(false);
+    });
+
+    it('reads no definitions when every select already has its options', async () => {
+      answerDefinitions({ data: definitions, pending: false });
+      const status = {
+        ...phase,
+        propertyDefinitionId: 'status',
+        options: PHASE_OPTIONS,
+      } as Property;
+      renderEntityQuery(false);
+
+      deliver([property, status]);
+
+      await vi.waitFor(() =>
+        expect(entityQuery.data).toEqual([property, status])
+      );
+      expect(entityQuery.isLoading).toBe(false);
+      expect(enabledReads()).toHaveLength(0);
+    });
+
+    it('reads no definitions for tags, which name their options from the tag sets', async () => {
+      answerDefinitions({ data: definitions, pending: false });
+      const tags = {
+        ...phase,
+        propertyDefinitionId: 'labels',
+        isTag: true,
+      } as Property;
+      renderEntityQuery(false);
+
+      deliver([tags]);
+
+      await vi.waitFor(() => expect(entityQuery.data).toEqual([tags]));
+      expect(entityQuery.isLoading).toBe(false);
+      expect(enabledReads()).toHaveLength(0);
+    });
+
+    it('still shows its values when the definitions fail to load', async () => {
+      answerDefinitions({ error: new Error('failed'), pending: false });
+      renderEntityQuery(false);
+
+      deliver([phase]);
+
+      await vi.waitFor(() => expect(entityQuery.data).toEqual([phase]));
+      expect(entityQuery.isLoading).toBe(false);
+      expect(enabledReads()).toHaveLength(1);
+    });
+
+    it('keeps its option names when the definitions fail to refresh', async () => {
+      const answer = answerDefinitions({ data: definitions, pending: false });
+      renderEntityQuery(false);
+      deliver([phase]);
+      const named = [{ ...phase, options: PHASE_OPTIONS }];
+      await vi.waitFor(() => expect(entityQuery.data).toEqual(named));
+
+      answer({ data: definitions, error: new Error('failed'), pending: false });
+
+      expect(entityQuery.data).toEqual(named);
+    });
+  });
 });
 
 describe('useBulkSaveEntityPropertiesMutation dispositions', () => {
   beforeEach(() => {
     onlineManager.setOnline(true);
     vi.clearAllMocks();
-    optimisticUpdateSoupEntityMock.mockReturnValue({ rollback: rollbackMock });
     isInstantiatedPropertyMock.mockReturnValue(true);
     graphqlEntityPropertyMutationMock.mockResolvedValue({ kind: 'committed' });
     createGraphqlAddEntityPropertyMutationMock.mockImplementation(
@@ -652,12 +766,7 @@ describe('useBulkSaveEntityPropertiesMutation dispositions', () => {
         };
       }
     );
-    setRestEntityPropertyMock.mockResolvedValue(ok({ success: true }));
-    graphqlSoupEnabledMock.mockReturnValue(true);
     deleteEntityPropertyMock.mockResolvedValue(ok(undefined));
-    bulkUpdateEntityPropertyOptionsMock.mockResolvedValue(
-      ok({ properties: [{ property_id: 'status-def', option_ids: ['doing'] }] })
-    );
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     testQueryClient = new QueryClient({
       defaultOptions: {
@@ -700,7 +809,6 @@ describe('useBulkSaveEntityPropertiesMutation dispositions', () => {
       kind: 'save',
       ...variables.properties[0],
     });
-    expect(optimisticUpdateSoupEntityMock).not.toHaveBeenCalled();
   });
 
   it('keeps GraphQL saves pending until settlement without snapshot rollback', async () => {
@@ -717,14 +825,10 @@ describe('useBulkSaveEntityPropertiesMutation dispositions', () => {
       expect(graphqlEntityPropertyMutationMock).toHaveBeenCalledOnce()
     );
     expect(mutation.isPending).toBe(true);
-    expect(invalidateSoupEntityMock).not.toHaveBeenCalled();
     expect(toastFailureMock).not.toHaveBeenCalled();
     commit({ kind: 'committed' });
     await expect(pending).resolves.toBeUndefined();
 
-    expect(optimisticUpdateSoupEntityMock).not.toHaveBeenCalled();
-    expect(rollbackMock).not.toHaveBeenCalled();
-    expect(invalidateSoupEntityMock).toHaveBeenCalledWith('task-1');
     expect(testQueryClient.invalidateQueries).toHaveBeenCalled();
     expect(toastFailureMock).not.toHaveBeenCalled();
   });
@@ -739,11 +843,26 @@ describe('useBulkSaveEntityPropertiesMutation dispositions', () => {
       'invalid property'
     );
 
-    expect(optimisticUpdateSoupEntityMock).not.toHaveBeenCalled();
-    expect(rollbackMock).not.toHaveBeenCalled();
-    expect(invalidateSoupEntityMock).toHaveBeenCalledWith('task-1');
     expect(testQueryClient.invalidateQueries).toHaveBeenCalled();
     expect(toastFailureMock).toHaveBeenCalledOnce();
+  });
+
+  // A saved property is the viewer's own touch: Recent moves the item now.
+  it('stamps the viewer’s touch on a saved property, and not on a failed one', async () => {
+    await mutation.mutateAsync(variables);
+    expect(bumpSoupEntityTouchedAtMock).toHaveBeenCalledExactlyOnceWith(
+      'task-1'
+    );
+
+    bumpSoupEntityTouchedAtMock.mockClear();
+    graphqlEntityPropertyMutationMock.mockResolvedValue({
+      kind: 'permanently-failed',
+      error: new Error('invalid property'),
+    });
+    await expect(mutation.mutateAsync(variables)).rejects.toThrow(
+      'invalid property'
+    );
+    expect(bumpSoupEntityTouchedAtMock).not.toHaveBeenCalled();
   });
 
   it('exposes transport-neutral pending state', async () => {
@@ -771,12 +890,37 @@ describe('useBulkSaveEntityPropertiesMutation dispositions', () => {
 
     await mutation.mutateAsync(variables);
 
-    expect(optimisticUpdateSoupEntityMock).not.toHaveBeenCalled();
-    expect(rollbackMock).not.toHaveBeenCalled();
-    expect(invalidateSoupEntityMock).toHaveBeenCalledWith('task-1');
     expect(testQueryClient.invalidateQueries).toHaveBeenCalled();
     expect(refreshPropertyQueriesMock).toHaveBeenCalledWith('status-def');
     expect(toastFailureMock).not.toHaveBeenCalled();
+  });
+
+  it('refreshes CRM record lists after a custom entity property is saved', async () => {
+    await mutation.mutateAsync(variables);
+    expect(refreshCrmListsMock).not.toHaveBeenCalled();
+
+    await mutation.mutateAsync({
+      properties: [
+        {
+          entityId: 'task-1',
+          entityType: 'TASK' as const,
+          property: {
+            propertyId: 'assignment-2',
+            propertyDefinitionId: 'contact-def',
+            displayName: 'Contact',
+            valueType: 'ENTITY',
+            isMultiSelect: true,
+            isSystemProperty: false,
+            owner: { scope: 'user', user_id: 'macro|owner@example.com' },
+          } as unknown as Property,
+          apiValues: {
+            valueType: 'ENTITY' as const,
+            refs: [{ entity_type: 'CONTACT' as const, entity_id: 'contact-1' }],
+          },
+        },
+      ],
+    });
+    expect(refreshCrmListsMock).toHaveBeenCalledOnce();
   });
 
   it('invalidates the REST projection for a new GraphQL attachment', async () => {
@@ -798,8 +942,7 @@ describe('useBulkSaveEntityPropertiesMutation dispositions', () => {
     expect(toastFailureMock).not.toHaveBeenCalled();
   });
 
-  it('removes a native project property through GraphQL even when the Soup flag is off', async () => {
-    graphqlSoupEnabledMock.mockReturnValue(false);
+  it('removes a native project property through GraphQL', async () => {
     await deleteMutation.mutateAsync({
       entityPropertyId: 'assignment-1',
       entityType: 'INITIATIVE',
@@ -822,7 +965,7 @@ describe('useBulkSaveEntityPropertiesMutation dispositions', () => {
     expect(refreshPropertyQueriesMock).toHaveBeenCalledOnce();
   });
 
-  it('invalidates REST projections after delete writes', async () => {
+  it('invalidates property projections after delete writes', async () => {
     await deleteMutation.mutateAsync({
       entityPropertyId: 'assignment-1',
       entityType: 'TASK',
@@ -830,7 +973,6 @@ describe('useBulkSaveEntityPropertiesMutation dispositions', () => {
     });
 
     expect(testQueryClient.invalidateQueries).toHaveBeenCalledTimes(1);
-    expect(invalidateSoupEntityMock).toHaveBeenCalledWith('task-1');
     expect(refreshPropertyQueriesMock).toHaveBeenCalledTimes(1);
   });
 
@@ -851,56 +993,20 @@ describe('useBulkSaveEntityPropertiesMutation dispositions', () => {
     expect(testQueryClient.invalidateQueries).toHaveBeenCalled();
   });
 
-  it('invalidates REST after failed REST-backed writes', async () => {
-    // Option selections have their own GraphQL transport, so this REST-only
-    // assertion needs the flag off for the bulk-options write below.
-    graphqlSoupEnabledMock.mockReturnValue(false);
+  it('invalidates REST after a failed REST-backed delete', async () => {
     deleteEntityPropertyMock.mockResolvedValue(
       err([{ code: 'SERVER_ERROR', message: 'delete failed' }])
     );
     await expect(
       deleteMutation.mutateAsync({
         entityPropertyId: 'assignment-1',
-        entityType: 'TASK',
-        entityId: 'task-1',
+        entityType: 'USER',
+        entityId: 'user-1',
       })
     ).rejects.toThrow('delete failed');
 
-    bulkUpdateEntityPropertyOptionsMock.mockResolvedValue(
-      err([{ code: 'SERVER_ERROR', message: 'bulk failed' }])
-    );
-    await expect(
-      bulkOptionsMutation.mutateAsync({
-        entityId: 'task-1',
-        entityType: 'TASK',
-        properties: [
-          {
-            property,
-            currentOptionIds: [],
-            nextOptionIds: ['doing'],
-          },
-        ],
-      })
-    ).rejects.toThrow('bulk failed');
-
-    expect(testQueryClient.invalidateQueries).toHaveBeenCalledTimes(2);
-  });
-
-  it('keeps the existing TanStack lifecycle when GraphQL Soup is disabled', async () => {
-    graphqlSoupEnabledMock.mockReturnValue(false);
-    setRestEntityPropertyMock.mockResolvedValue(
-      err([{ code: 'SERVER_ERROR', message: 'invalid property' }])
-    );
-
-    await expect(mutation.mutateAsync(variables)).rejects.toThrow(
-      'One or more properties permanently failed to save'
-    );
-
-    expect(optimisticUpdateSoupEntityMock).toHaveBeenCalledOnce();
-    expect(rollbackMock).toHaveBeenCalledOnce();
-    expect(invalidateSoupEntityMock).toHaveBeenCalledWith('task-1');
-    expect(testQueryClient.invalidateQueries).toHaveBeenCalled();
-    expect(toastFailureMock).toHaveBeenCalledOnce();
+    expect(initiativePropertyDeleteMock).not.toHaveBeenCalled();
+    expect(testQueryClient.invalidateQueries).toHaveBeenCalledTimes(1);
   });
 
   const optionSelection = {
@@ -911,36 +1017,30 @@ describe('useBulkSaveEntityPropertiesMutation dispositions', () => {
     ],
   };
 
-  it.each([true, false])(
-    'keeps GraphQL refresh scope when the flag settles to %s',
-    async (enabled) => {
-      updateGraphqlEntityPropertyOptionsMock.mockImplementation(async () => {
-        graphqlSoupEnabledMock.mockReturnValue(enabled);
-        return [{ propertyDefinitionId: 'status-def', optionIds: ['doing'] }];
-      });
+  it('refreshes only unmaintained property queries after a GraphQL option selection', async () => {
+    updateGraphqlEntityPropertyOptionsMock.mockResolvedValue([
+      { propertyDefinitionId: 'status-def', optionIds: ['doing'] },
+    ]);
 
-      await expect(
-        bulkOptionsMutation.mutateAsync(optionSelection)
-      ).resolves.toEqual({
-        selections: [
-          { propertyDefinitionId: 'status-def', optionIds: ['doing'] },
-        ],
-        transport: 'graphql',
-      });
+    await expect(
+      bulkOptionsMutation.mutateAsync(optionSelection)
+    ).resolves.toEqual({
+      selections: [
+        { propertyDefinitionId: 'status-def', optionIds: ['doing'] },
+      ],
+    });
 
-      expect(updateGraphqlEntityPropertyOptionsMock).toHaveBeenCalledWith(
-        optionSelection
-      );
-      expect(bulkUpdateEntityPropertyOptionsMock).not.toHaveBeenCalled();
-      expect(refreshPropertyQueriesMock).toHaveBeenCalledWith('status-def', {
-        includeOptionFilters: true,
-        unmaintainedOnly: true,
-      });
-      expect(testQueryClient.invalidateQueries).toHaveBeenCalled();
-    }
-  );
+    expect(updateGraphqlEntityPropertyOptionsMock).toHaveBeenCalledWith(
+      optionSelection
+    );
+    expect(refreshPropertyQueriesMock).toHaveBeenCalledWith('status-def', {
+      includeOptionFilters: true,
+      unmaintainedOnly: true,
+    });
+    expect(testQueryClient.invalidateQueries).toHaveBeenCalled();
+  });
 
-  it('rolls back and reports a failed GraphQL option selection', async () => {
+  it('reports a failed GraphQL option selection', async () => {
     updateGraphqlEntityPropertyOptionsMock.mockRejectedValue(
       new Error('options failed')
     );
@@ -949,40 +1049,8 @@ describe('useBulkSaveEntityPropertiesMutation dispositions', () => {
       bulkOptionsMutation.mutateAsync(optionSelection)
     ).rejects.toThrow('options failed');
 
-    expect(bulkUpdateEntityPropertyOptionsMock).not.toHaveBeenCalled();
-    expect(rollbackMock).toHaveBeenCalledOnce();
     expect(refreshPropertyQueriesMock).not.toHaveBeenCalled();
     expect(testQueryClient.invalidateQueries).toHaveBeenCalled();
     expect(toastFailureMock).toHaveBeenCalledOnce();
   });
-
-  it.each([false, true])(
-    'keeps REST refresh scope when the flag settles to %s',
-    async (enabled) => {
-      graphqlSoupEnabledMock.mockReturnValue(false);
-      bulkUpdateEntityPropertyOptionsMock.mockImplementationOnce(async () => {
-        graphqlSoupEnabledMock.mockReturnValue(enabled);
-        return ok({
-          properties: [{ property_id: 'status-def', option_ids: ['doing'] }],
-        });
-      });
-
-      await expect(
-        bulkOptionsMutation.mutateAsync(optionSelection)
-      ).resolves.toEqual({
-        selections: [
-          { propertyDefinitionId: 'status-def', optionIds: ['doing'] },
-        ],
-        transport: 'rest',
-      });
-
-      expect(bulkUpdateEntityPropertyOptionsMock).toHaveBeenCalledOnce();
-      expect(updateGraphqlEntityPropertyOptionsMock).not.toHaveBeenCalled();
-      expect(refreshPropertyQueriesMock).toHaveBeenCalledWith('status-def', {
-        includeOptionFilters: true,
-        unmaintainedOnly: false,
-      });
-      expect(testQueryClient.invalidateQueries).toHaveBeenCalled();
-    }
-  );
 });

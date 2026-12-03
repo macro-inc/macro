@@ -1,8 +1,7 @@
-import { useFeatureFlag } from '@app/lib/analytics/posthog';
-import { enableDatabases } from '@core/constant/featureFlags';
 import { useUserId } from '@core/context/user';
 import { throwOnErr } from '@core/util/result';
 import { createUserScopedStorage } from '@core/util/userScopedStorage';
+import { refreshCatalogSoupLists } from '@queries/soup/graphql/catalog-refresh';
 import { useDatabasesQuery } from '@queries/storage/databases';
 import { databasesKeys } from '@queries/storage/keys';
 import { storageServiceClient } from '@service-storage/client';
@@ -44,10 +43,12 @@ function starterDatabaseQueryOptions(
           );
         }
       }
-      if (result.databaseId)
+      if (result.databaseId) {
+        refreshCatalogSoupLists('database-starter');
         await client.invalidateQueries({
           queryKey: databasesKeys.list.queryKey,
         });
+      }
       return result;
     },
   });
@@ -56,15 +57,11 @@ function starterDatabaseQueryOptions(
 /** Mounted inside authenticated app chrome. Provisioning never suspends the app. */
 export function useStarterDatabase() {
   const userId = useUserId();
-  const flag = useFeatureFlag(enableDatabases);
   const databases = useDatabasesQuery();
   return useQuery(() =>
     starterDatabaseQueryOptions(
       userId(),
-      !flag().loading &&
-        flag().enabled &&
-        databases.isSuccess &&
-        databases.data?.length === 0
+      databases.isSuccess && databases.data?.length === 0
     )
   );
 }

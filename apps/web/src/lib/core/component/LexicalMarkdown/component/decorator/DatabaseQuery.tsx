@@ -1,5 +1,5 @@
-import { useFeatureFlag } from '@app/lib/analytics/posthog';
-import { enableDatabases } from '@core/constant/featureFlags';
+import { QuestionCardSkeleton } from '@app/features/database-query/components/answer-skeleton';
+import { lazy } from '@core/util/lazy';
 import {
   $createDatabaseQueryNode,
   $isDatabaseQueryNode,
@@ -18,7 +18,6 @@ import {
 } from 'lexical';
 import {
   createSignal,
-  lazy,
   onCleanup,
   Show,
   Suspense,
@@ -26,6 +25,7 @@ import {
   useContext,
 } from 'solid-js';
 import { LexicalWrapperContext } from '../../context/LexicalWrapperContext';
+import { takeDraftQuestionOpen } from './draft-question-open';
 import { LazyDecorator } from './LazyDecorator';
 
 /** Presses on these do their own thing instead of selecting the block. */
@@ -38,7 +38,6 @@ const LiveQuestion = lazy(async () => {
 });
 
 export function DatabaseQuery(props: DatabaseQueryDecoratorProps) {
-  const enabled = useFeatureFlag(enableDatabases);
   const wrapper = useContext(LexicalWrapperContext);
   const [editable, setEditable] = createSignal(
     wrapper?.editor.isEditable() ?? false
@@ -107,6 +106,9 @@ export function DatabaseQuery(props: DatabaseQueryDecoratorProps) {
     selectBlock();
   };
   const [, source] = splitProps(props, ['key', 'theme']);
+  const openDraft = wrapper
+    ? takeDraftQuestionOpen(wrapper.editor, props.key)
+    : false;
   const save = (data: DatabaseQueryData) => {
     if (!canEdit() || !wrapper) return;
     wrapper.editor.update(() => {
@@ -141,10 +143,22 @@ export function DatabaseQuery(props: DatabaseQueryDecoratorProps) {
       node.remove();
     });
   };
+  // Until its code loads, a block keeps the card's place in the document.
+  const loading = () => (
+    <Show when={props.displayMode !== 'scalar'} fallback={placeholder()}>
+      <QuestionCardSkeleton
+        title={props.title || props.chart?.title || 'Database answer'}
+        displayMode={props.displayMode}
+        height={props.height}
+        resizable={canEdit()}
+      />
+    </Show>
+  );
   const liveAnswer = () => (
-    <Suspense fallback={placeholder()}>
+    <Suspense fallback={loading()}>
       <LiveQuestion
         source={source}
+        openDraft={openDraft}
         onSave={canEdit() ? save : undefined}
         onDiscard={canEdit() ? discard : undefined}
       />
@@ -153,9 +167,7 @@ export function DatabaseQuery(props: DatabaseQueryDecoratorProps) {
   const answer = () => (
     <Show
       when={!props.queryId}
-      fallback={
-        <LazyDecorator placeholder={placeholder()} render={liveAnswer} />
-      }
+      fallback={<LazyDecorator placeholder={loading()} render={liveAnswer} />}
     >
       {liveAnswer()}
     </Show>
@@ -168,10 +180,7 @@ export function DatabaseQuery(props: DatabaseQueryDecoratorProps) {
     </span>
   );
   return (
-    <Show
-      when={enabled().enabled && !wrapper?.skipPreviewFetch}
-      fallback={placeholder()}
-    >
+    <Show when={!wrapper?.skipPreviewFetch} fallback={placeholder()}>
       <Show
         when={props.displayMode !== 'scalar'}
         fallback={

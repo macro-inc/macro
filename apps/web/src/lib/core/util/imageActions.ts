@@ -48,10 +48,21 @@ async function toPng(blob: Blob): Promise<Blob> {
   );
 }
 
+/** The control checks in place, but what landed is a link, not the image. */
+function noteUrlFallback() {
+  toast.alert('Copied the image link instead of the image');
+}
+
+/**
+ * Copies an image (or, failing that, its URL, which a notice explains). Every caller is a copy control
+ * that confirms success in place (`CopyButton`, a copy menu row), so this
+ * reports only failures. Resolves to whether something reached the clipboard;
+ * a touch share sheet resolves false because it confirms itself.
+ */
 export async function copyImageToClipboard(
   getBlob: () => Promise<Blob | undefined>,
   fallbackUrl: string
-): Promise<void> {
+): Promise<boolean> {
   try {
     const blob = await getBlob();
     if (!blob) throw new Error('No blob');
@@ -62,8 +73,7 @@ export async function copyImageToClipboard(
         `image.${extensionForImageBlob(blob)}`,
         'copy'
       );
-      if (!canceled) toast.success('Copied to clipboard');
-      return;
+      return !canceled;
     }
 
     if (isTouchDevice() && navigator.share) {
@@ -75,18 +85,20 @@ export async function copyImageToClipboard(
             }),
           ],
         });
-        return;
+        return false;
       } catch (err) {
-        if (err instanceof Error && err.name === 'AbortError') return;
+        if (err instanceof Error && err.name === 'AbortError') return false;
         // navigator.share failed (e.g. gesture context expired in dev) —
         // fall back to copying the URL.
         try {
-          if (fallbackUrl) await navigator.clipboard.writeText(fallbackUrl);
-          toast.success('Copied image URL to clipboard');
+          if (!fallbackUrl) throw new Error('No image URL');
+          await navigator.clipboard.writeText(fallbackUrl);
+          noteUrlFallback();
+          return true;
         } catch {
           toast.failure('Failed to copy image');
+          return false;
         }
-        return;
       }
     }
 
@@ -97,18 +109,23 @@ export async function copyImageToClipboard(
       await navigator.clipboard.write([
         new ClipboardItem({ 'image/png': pngBlob }),
       ]);
-      toast.success('Copied to clipboard');
+      return true;
     } catch {
+      if (!fallbackUrl) throw new Error('No image URL');
       await navigator.clipboard.writeText(fallbackUrl);
-      toast.success('Copied image URL to clipboard');
+      noteUrlFallback();
+      return true;
     }
   } catch (err) {
     console.error('Share/clipboard operation failed:', err);
     try {
-      if (fallbackUrl) await navigator.clipboard.writeText(fallbackUrl);
-      toast.success('Copied image URL to clipboard');
+      if (!fallbackUrl) throw new Error('No image URL');
+      await navigator.clipboard.writeText(fallbackUrl);
+      noteUrlFallback();
+      return true;
     } catch {
       toast.failure('Failed to copy image');
+      return false;
     }
   }
 }

@@ -1,4 +1,6 @@
 import { buildSchema, graphql } from 'graphql';
+import type { SetTimeZoneSettingsBody } from '../../../src/lib/service-clients/service-calendar/generated/schemas/setTimeZoneSettingsBody';
+import type { TimeZoneSettings } from '../../../src/lib/service-clients/service-calendar/generated/schemas/timeZoneSettings';
 import type {
   FavoritesFilterInput,
   GraphqlEmailExpr,
@@ -50,6 +52,16 @@ function metadataLane(input: SoupInput): MetadataLane {
   return signal ? 'signal' : 'noise';
 }
 
+/** A zone the PUT keeps (absent), forgets (`null`) or sets, as the server reads it back. */
+function storedTimeZone(
+  change: SetTimeZoneSettingsBody['timeZone'],
+  current: TimeZoneSettings['timeZone']
+): TimeZoneSettings['timeZone'] {
+  if (change === undefined) return current;
+  if (!change) return null;
+  return { timeZone: change, source: 'setting' };
+}
+
 export type RequestRecord = {
   method: string;
   path: string;
@@ -95,6 +107,21 @@ export function startFixtureServer(port = 0, filterMatrix = false) {
   const pageSize = 2;
   const cursors = new Map<string, { lane: MetadataLane; offset: number }>();
   let pagesServed = 0;
+  // The fixture user has saved no zone and has no primary calendar, so the
+  // server names none; the app then quietly stores the device's zone.
+  let timeZoneSettings: TimeZoneSettings = {
+    timeZone: null,
+    askToUpdate: true,
+  };
+
+  async function setTimeZone(request: Request) {
+    const change: SetTimeZoneSettingsBody = await request.json();
+    timeZoneSettings = {
+      timeZone: storedTimeZone(change.timeZone, timeZoneSettings.timeZone),
+      askToUpdate: change.askToUpdate ?? timeZoneSettings.askToUpdate,
+    };
+    return json(timeZoneSettings);
+  }
 
   function metadataPage(input: SoupInput) {
     let lane: MetadataLane;
@@ -131,6 +158,8 @@ export function startFixtureServer(port = 0, filterMatrix = false) {
         throw new Error('ItemPreviews only serves fixture favorites');
       return { items: rows.map((row) => row.api), nextCursor: null };
     }
+    // Contacts are not under test; the CRM directory is empty.
+    if (operation === 'CrmContacts') return { items: [], nextCursor: null };
     if (operation === 'SoupMailBackfill') return metadataPage(input);
     if (operation === 'SoupSharedMailBackfill')
       return { items: sharedMail, nextCursor: null };
@@ -141,8 +170,20 @@ export function startFixtureServer(port = 0, filterMatrix = false) {
         input.initial.filters.documentFilter?.literal?.id !== fixtureId(0);
       return { items: coreLane ? core : [], nextCursor: null };
     }
+    // One-shot previews (quick-access skills, snippets, initiatives, recently
+    // viewed): the fixture user owns and has viewed nothing. Mail views come
+    // only from the Soup and backfill operations above.
+    if (operation === 'SoupPreviewPage') {
+      if (input.initial?.emailView)
+        throw new Error('SoupPreviewPage does not serve Mail views');
+      return { items: [], nextCursor: null };
+    }
     if (
       operation === 'SoupNotifications' ||
+      operation === 'HomeUnreadPresence' ||
+      // The fixture user is in no channels.
+      operation === 'SoupChannelDirectoryBackfill' ||
+      operation === 'ChannelDirectoryPage' ||
       (operation === 'ChannelUnreadPresence' && excludesMail(input))
     )
       return { items: [], nextCursor: null };
@@ -176,7 +217,7 @@ export function startFixtureServer(port = 0, filterMatrix = false) {
   const cors = {
     'Access-Control-Allow-Origin': '*',
     'Access-Control-Allow-Headers': '*',
-    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+    'Access-Control-Allow-Methods': 'GET, POST, PUT, OPTIONS',
   };
   const json = (data: unknown, status = 200) =>
     Response.json(data, { status, headers: cors });
@@ -202,6 +243,39 @@ export function startFixtureServer(port = 0, filterMatrix = false) {
             id: USER_ID,
             emailLinks: filterMatrix ? matrixAccounts : accounts,
             emailLabels: [],
+            // Unrelated app-chrome reads: empty pages, schema-conformant.
+            savedViews: { nodes: [], nextCursor: null },
+            calendars: [],
+            calendarOccurrences: {
+              nodes: [],
+              hasNextPage: false,
+              endCursor: null,
+              syncStatus: 'READY',
+              watermark: [],
+            },
+            // No linked calendar: the delta the sync controller runs from an
+            // empty watermark changes nothing and asks for no reset.
+            calendarChanges: {
+              events: [],
+              deletedEventIds: [],
+              calendars: [],
+              deletedCalendarIds: [],
+              newWatermark: [],
+              hasMore: false,
+              resetRequired: false,
+            },
+            workFeed: { entries: [], nextCursor: null, nextPosition: null },
+            // The fixture user has no tasks to group.
+            groupSoup: { bins: [] },
+            contacts: { nodes: [], nextCursor: null },
+            // The property catalog: the fixture user defines no properties.
+            propertyDefinitions: [],
+            tagSets: [],
+            timeTracking: {
+              id: USER_ID,
+              runningTimer: null,
+              serverNow: new Date().toISOString(),
+            },
             favorites: ({ filter }: { filter?: FavoritesFilterInput | null }) =>
               (corpus ?? [])
                 .filter(
@@ -225,8 +299,11 @@ export function startFixtureServer(port = 0, filterMatrix = false) {
                   channelType: null,
                   channelId: null,
                 })),
-            soup: ({ input }: { input: SoupInput }) =>
-              soupPage(input, operation),
+            // Fixture rows carry no notified or touched time.
+            soup: ({ input }: { input: SoupInput }) => ({
+              ...soupPage(input, operation),
+              stamps: [],
+            }),
           },
         },
       });
@@ -274,6 +351,10 @@ export function startFixtureServer(port = 0, filterMatrix = false) {
           path === '/contacts/contacts'
         )
           return json({ contacts: PEOPLE });
+        if (path === '/calendar/time-zone') {
+          if (request.method === 'GET') return json(timeZoneSettings);
+          if (request.method === 'PUT') return setTimeZone(request);
+        }
         const bootstrap = bootstrapResponses.get(`${request.method} ${path}`);
         if (bootstrap) return json(bootstrap.body, bootstrap.status);
         if (path === '/dss/items/soup/graphql' && request.method === 'POST') {

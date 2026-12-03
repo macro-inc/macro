@@ -1,7 +1,7 @@
-//! Measures Anthropic prompt-cache reads and writes per model call, against
-//! the real API, with Macro's real tools and system prompt routed through the
-//! production agent loop. Tool calls other than `LoadTools` answer `ok`
-//! without running, so nothing touches a workspace.
+//! Measures prompt-cache reads and writes per model call, against the real
+//! Anthropic and OpenAI APIs, with Macro's real tools and system prompt
+//! routed through the production agent loop. Tool calls other than
+//! `LoadTools` answer `ok` without running, so nothing touches a workspace.
 //!
 //! ```text
 //! doppler run --project agent-harness-service --config dev -- \
@@ -15,7 +15,9 @@ use ai_usage::{AiFeature, FinancialFuture, TrackedInvocation, UsageContext, Usag
 use std::pin::Pin;
 use std::sync::Mutex;
 
-const MODEL: &str = "anthropic/claude-sonnet-5-5";
+const ANTHROPIC_MODEL: &str = "anthropic/claude-sonnet-5-5";
+/// Auto's mid model, on the OpenAI Responses API.
+const OPENAI_MODEL: &str = "openai/gpt-6.2-sol";
 
 /// Every model call's reported usage, in order.
 #[derive(Default)]
@@ -81,6 +83,7 @@ impl AiToolSet<()> for InertTools {
 /// One session's turn: each model call's (input, cache read, cache write).
 async fn turn(
     native: &NativeTools,
+    model: &str,
     run: &str,
     instructions: &str,
     prompt: &str,
@@ -93,7 +96,6 @@ async fn turn(
     };
     let system_prompt = system_prompt(
         &native.prompt,
-        "",
         agent_session::domain::model::AgentSessionId::new(),
         ReplyDelivery::Streamed,
         Some(&identity),
@@ -105,13 +107,14 @@ async fn turn(
         role: agent::types::Role::User,
         attachments: None,
     }];
-    send(native, system_prompt, &messages).await.0
+    send(native, model, system_prompt, &messages).await.0
 }
 
 /// Sends `messages` as one turn, returning each model call's (input, cache
 /// read, cache write) and the parts the turn persists.
 async fn send(
     native: &NativeTools,
+    model: &str,
     system_prompt: SystemPrompt,
     messages: &[agent::types::ChatMessage],
 ) -> (
@@ -129,7 +132,7 @@ async fn send(
     let parts = metering
         .scope(async {
             let mut session = AgentLoop::new(Arc::new(ai_usage::NoOpUsageRecorder))
-                .with_model(MODEL)
+                .with_model(model)
                 .session(
                     Arc::new(InertTools(tools)),
                     Arc::new(()),
@@ -175,6 +178,18 @@ fn print(label: &str, calls: &[(u64, u64, u64)]) {
 #[tokio::test]
 #[ignore = "calls the Anthropic API; run under doppler with --nocapture"]
 async fn measure_prompt_cache() {
+    measure_sessions(ANTHROPIC_MODEL).await;
+}
+
+#[tokio::test]
+#[ignore = "calls the OpenAI API; run under doppler with --nocapture"]
+async fn measure_openai_prompt_cache() {
+    measure_sessions(OPENAI_MODEL).await;
+}
+
+/// A session that loads a tool, then two sibling sessions with different
+/// instructions.
+async fn measure_sessions(model: &str) {
     let native = NativeTools::new();
     let run = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -190,6 +205,7 @@ async fn measure_prompt_cache() {
 
     let load = turn(
         &native,
+        model,
         &format!("{run}-load"),
         &task("01a11170-ddae-7975-8fa5-9cf207fd77a6"),
         "Call LoadTools to load ListReminders. Do not call ListReminders or any other tool. \
@@ -200,6 +216,7 @@ async fn measure_prompt_cache() {
 
     let first = turn(
         &native,
+        model,
         &format!("{run}-sessions"),
         &task("01a11170-ddae-7975-8fa5-9cf207fd77a6"),
         "Reply with the single word hi. Do not call any tool.",
@@ -207,6 +224,7 @@ async fn measure_prompt_cache() {
     .await;
     let second = turn(
         &native,
+        model,
         &format!("{run}-sessions"),
         &task("01a11171-1ca6-7a6b-9594-99b4f2b56c34"),
         "Reply with the single word hi. Do not call any tool.",
@@ -218,11 +236,22 @@ async fn measure_prompt_cache() {
 
 /// Three turns of one code-mode session, each replaying the persisted
 /// history the way production does, with SDK documentation that differs per
-/// turn. Turns 2 and 3 should read most of their input from the cache.
+/// turn on each request. Turns 2 and 3 should read most of their input from
+/// the cache.
 #[tokio::test]
 #[ignore = "calls the Anthropic API; run under doppler with --nocapture"]
 async fn measure_prompt_cache_turns() {
-    let native = NativeTools::from_factory(ai_tools::tools_for_agent_code_mode, true);
+    measure_turns(ANTHROPIC_MODEL).await;
+}
+
+#[tokio::test]
+#[ignore = "calls the OpenAI API; run under doppler with --nocapture"]
+async fn measure_openai_prompt_cache_turns() {
+    measure_turns(OPENAI_MODEL).await;
+}
+
+async fn measure_turns(model: &str) {
+    let native = NativeTools::new();
     let run = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap()
@@ -234,36 +263,60 @@ async fn measure_prompt_cache_turns() {
         handle: "macro".to_owned(),
     };
     let session_id = agent_session::domain::model::AgentSessionId::new();
+    let session_docs = crate::domain::turn_docs::SessionDocs::default();
     let prompts = [
         "Call ExecuteCode once with source `export async function main() { return {data: 1}; }`. \
          After it answers, reply with the single word done.",
         "Reply with the single word hi. Do not call any tool.",
         "Reply with the single word bye. Do not call any tool.",
     ];
+    // A long first request stands in for the history a real session carries
+    // into its later turns.
+    let history = "The quarterly plan covers documents, tasks and email threads.\n".repeat(2000);
     let mut messages: Vec<agent::types::ChatMessage> = Vec::new();
+    let mut requests: Vec<String> = Vec::new();
     for (index, prompt) in prompts.iter().enumerate() {
+        let prompt = if index == 0 {
+            format!("{history}{prompt}")
+        } else {
+            (*prompt).to_owned()
+        };
         // Stands in for `select_documentation`, which picks different SDK
         // references for each request.
-        let sdk_docs = format!(
-            "\n<macro_sdk>\nTurn {index} reference.\n{}</macro_sdk>",
-            "documents.search(query) returns an async iterator of documents.\n"
-                .repeat(60 * (index + 1))
-        );
+        let sdk_docs = agent_code_mode::domain::SelectedDocumentation {
+            catalog: None,
+            entities: vec![format!(
+                "Turn {index} reference.\n{}",
+                "documents.search(query) returns an async iterator of documents.\n"
+                    .repeat(60 * (index + 1))
+            )],
+        };
         let system_prompt = system_prompt(
             &native.prompt,
-            &sdk_docs,
             session_id,
             ReplyDelivery::Streamed,
             Some(&identity),
             None,
             None,
         );
+        requests.push(prompt.clone());
         messages.push(agent::types::ChatMessage {
-            content: agent::types::ChatMessageContent::Text((*prompt).to_owned()),
+            content: agent::types::ChatMessageContent::Text(prompt),
             role: agent::types::Role::User,
             attachments: None,
         });
-        let (calls, parts) = send(&native, system_prompt, &messages).await;
+        let received = session_docs.add(session_id, &requests, sdk_docs);
+        // The model's copy, as each turn rebuilds it from the log.
+        let mut model_copy: Vec<agent::types::ChatMessage> = messages
+            .iter()
+            .map(|message| agent::types::ChatMessage {
+                content: message.content.clone(),
+                role: message.role,
+                attachments: None,
+            })
+            .collect();
+        crate::domain::turn_docs::inject(&mut model_copy, &received);
+        let (calls, parts) = send(&native, model, system_prompt, &model_copy).await;
         print(&format!("turn {}", index + 1), &calls);
         if index > 0 {
             let (input, read, write) = calls[0];

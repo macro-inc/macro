@@ -6,6 +6,7 @@ use models_databases::position::key_between;
 use properties::TagColor;
 
 use super::*;
+use crate::domain::models::ReferencingRow;
 use apply_writes::apply_in_world;
 
 #[derive(Debug, thiserror::Error)]
@@ -60,6 +61,8 @@ pub(super) struct World {
     pub(super) journal: Vec<JournaledChange>,
     /// Shared definitions nobody may bind into a database.
     pub(super) unbindable: Vec<PropertyDefinitionId>,
+    /// What the reference index answers, in its order, before access.
+    pub(super) references: Vec<ReferencingRow>,
 }
 
 /// One change the fake cell store journaled.
@@ -96,54 +99,51 @@ pub(super) struct FakeAccess(pub(super) Shared);
 
 impl DatabasesRepo for FakeRepo {
     type Error = FakeError;
+
+    async fn set_appearance(
+        &self,
+        id: DatabaseId,
+        update: activity::AppearanceUpdate,
+    ) -> Result<Option<model_entity::EntityAppearance>, FakeError> {
+        let mut world = self.0.lock().unwrap();
+        let database = world
+            .databases
+            .iter_mut()
+            .find(|database| database.id == id && database.trashed_at.is_none())
+            .ok_or(FakeError)?;
+        let previous = database.appearance.clone().unwrap_or_default();
+        if previous == update.appearance {
+            return Ok(None);
+        }
+        database.appearance = Some(update.appearance);
+        Ok(Some(previous))
+    }
     async fn create_database(
         &self,
+        id: DatabaseId,
         command: &CreateDatabase,
         first_table: FirstTable,
     ) -> Result<Database, FakeError> {
-        let database = Database {
-            id: DatabaseId::new(),
-            name: command.name.clone(),
-            owner_id: command.owner_id.as_ref().to_string(),
-            created_at: Utc::now(),
-            trashed_at: None,
-            project_id: None,
-        };
-        let title = definition(
-            first_table.title_column,
-            DataType::String,
-            false,
-            PropertyOwner::Database {
-                database_id: database.id.into_uuid(),
-            },
-        );
-        let table = Table {
-            id: TableId::new(),
-            database_id: database.id,
-            name: first_table.name.to_string(),
-            position: key_between(None, None).unwrap(),
-            version: TableVersion(0),
-        };
+        self.create_database_with_id(id, command, first_table).await
+    }
+    async fn create_database_in_project(
+        &self,
+        id: DatabaseId,
+        command: &CreateDatabase,
+        first_table: FirstTable,
+        project_id: &str,
+    ) -> Result<Database, FakeError> {
+        let mut database = self
+            .create_database_with_id(id, command, first_table)
+            .await?;
+        database.project_id = Some(project_id.to_string());
         let mut world = self.0.lock().unwrap();
-        world.databases.push(database.clone());
-        world.columns.push(Column {
-            protections: vec![],
-            nullable: true,
-            id: ColumnId::new(),
-            table_id: table.id,
-            property_definition_id: title.definition.id,
-            display_name: None,
-            position: key_between(None, None).unwrap(),
-            infer_type: true,
-            config: None,
-        });
-        world.definitions.insert(title.definition.id, title);
-        world.tables.push(table);
-        world
-            .grants
-            .entry(command.owner_id.as_ref().to_string())
-            .or_default()
-            .push((database.id, AccessLevel::Owner));
+        let stored = world
+            .databases
+            .iter_mut()
+            .find(|stored| stored.id == database.id)
+            .ok_or(FakeError)?;
+        stored.project_id = database.project_id.clone();
         Ok(database)
     }
     async fn get_database(
@@ -302,6 +302,49 @@ impl DatabasesRepo for FakeRepo {
             .get(&table_id)
             .cloned()
             .unwrap_or_default())
+    }
+    async fn rows_referencing(
+        &self,
+        _kind: models_databases::EntityKind,
+        entity_ids: &[String],
+        limit: u16,
+    ) -> Result<Vec<ReferencingRow>, FakeError> {
+        let world = self.0.lock().unwrap();
+        Ok(entity_ids
+            .iter()
+            .flat_map(|id| {
+                world
+                    .references
+                    .iter()
+                    .filter(move |row| &row.referenced_id == id)
+                    .take(usize::from(limit))
+                    .cloned()
+            })
+            .collect())
+    }
+
+    async fn rows_in_tables(
+        &self,
+        table_ids: &[TableId],
+        row_ids: &[RowId],
+    ) -> Result<Vec<(TableId, RowRef)>, FakeError> {
+        let world = self.0.lock().unwrap();
+        let mut tables = table_ids.to_vec();
+        tables.sort();
+        tables.dedup();
+        Ok(tables
+            .into_iter()
+            .flat_map(|table| {
+                world
+                    .rows
+                    .get(&table)
+                    .into_iter()
+                    .flatten()
+                    .filter(|row| row_ids.contains(&row.id))
+                    .map(move |row| (table, row.clone()))
+                    .collect::<Vec<_>>()
+            })
+            .collect())
     }
     async fn table_versions(
         &self,
@@ -775,5 +818,66 @@ impl MacroEventBroker for RecordingBroker {
             serde_json::to_value(event.event()).map_err(EventBrokerError::Serialization)?;
         self.0.lock().unwrap().broker_events.push(envelope);
         Ok(tokio::spawn(async { Ok(()) }))
+    }
+}
+
+impl FakeRepo {
+    async fn create_database_with_id(
+        &self,
+        id: DatabaseId,
+        command: &CreateDatabase,
+        first_table: FirstTable,
+    ) -> Result<Database, FakeError> {
+        let database = Database {
+            appearance: None,
+            id,
+            name: command.name.clone(),
+            owner_id: command.owner_id.as_ref().to_string(),
+            created_at: Utc::now(),
+            trashed_at: None,
+            project_id: None,
+        };
+        let title = definition(
+            first_table.title_column,
+            DataType::String,
+            false,
+            PropertyOwner::Database {
+                database_id: database.id.into_uuid(),
+            },
+        );
+        let table = Table {
+            id: first_table
+                .ids
+                .map(|ids| ids.table)
+                .unwrap_or_else(TableId::new),
+            database_id: database.id,
+            name: first_table.name.to_string(),
+            position: key_between(None, None).unwrap(),
+            version: TableVersion(0),
+        };
+        let mut world = self.0.lock().unwrap();
+        world.databases.push(database.clone());
+        world.columns.push(Column {
+            protections: vec![],
+            nullable: true,
+            id: first_table
+                .ids
+                .map(|ids| ids.title_column)
+                .unwrap_or_else(ColumnId::new),
+            table_id: table.id,
+            property_definition_id: title.definition.id,
+            display_name: None,
+            position: key_between(None, None).unwrap(),
+            infer_type: true,
+            config: None,
+        });
+        world.definitions.insert(title.definition.id, title);
+        world.tables.push(table);
+        world
+            .grants
+            .entry(command.owner_id.as_ref().to_string())
+            .or_default()
+            .push((database.id, AccessLevel::Owner));
+        Ok(database)
     }
 }

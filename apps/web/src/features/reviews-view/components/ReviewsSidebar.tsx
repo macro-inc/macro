@@ -1,7 +1,6 @@
 import {
   CollapsibleSection,
   SearchBar,
-  useViewTabHotkeys,
   ViewSidebar,
 } from '@app/components/view-shell';
 import { ViewCreateMenu } from '@app/features/command/view-create-menu';
@@ -14,10 +13,9 @@ import { PrStatusIcon } from '@block-pr/component/PrStatus';
 import { PR_ORIGIN_LABELS, type PrOriginTool } from '@block-pr/data/pr-origin';
 import {
   type PrForeignEntityData,
-  prForeignEntityQueryOptions,
+  usePrForeignEntityQuery,
 } from '@block-pr/data/queries';
 import { prDisplayName } from '@block-pr/util/prKey';
-import { useSplitPanelOrThrow } from '@components/app/split-layout/layoutUtils';
 import {
   canOpenInNewTab,
   openInNewTab,
@@ -26,11 +24,11 @@ import { ContextMenuContent, MenuItem } from '@core/component/ContextMenu';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { githubLabelColor } from '@entity/components/GithubLabelPill';
 import type { GithubPullRequestLabel } from '@entity/types/entity';
+import BrowserTabIcon from '@icon/system/regular/arrow-square-out.svg';
 import SplitIcon from '@icon/system/regular/columns.svg';
 import EyeIcon from '@icon/system/regular/eye.svg';
 import GitPullRequestIcon from '@icon/system/regular/git-pull-request.svg';
 import StarIcon from '@icon/system/regular/star.svg';
-import BrowserTabIcon from '@icon/system/regular/tabs.svg';
 import UserIcon from '@icon/system/regular/user.svg';
 import UserCircleCheckIcon from '@icon/system/regular/user-circle-check.svg';
 import UsersThreeIcon from '@icon/system/regular/users-three.svg';
@@ -42,7 +40,6 @@ import {
 } from '@queries/favorites/favorites';
 import type { Favorite } from '@service-storage/generated/schemas/favorite';
 import { makePersisted } from '@solid-primitives/storage';
-import { useQueries } from '@tanstack/solid-query';
 import { TagDot } from '@ui';
 import { type Component, createMemo, createSignal, For, Show } from 'solid-js';
 import {
@@ -132,6 +129,28 @@ function ReviewFavoriteRow(props: {
   );
 }
 
+function ReviewFavoriteItem(props: {
+  favorite: Favorite;
+  onOpenReview: (id: string, newSplit: boolean) => void;
+  activeForeignEntityId?: string;
+}) {
+  const query = usePrForeignEntityQuery(() => props.favorite.entityId);
+  const data = () => (query.isPending ? undefined : query.data);
+
+  return (
+    <Show when={data()}>
+      {(pullRequest) => (
+        <ReviewFavoriteRow
+          favorite={props.favorite}
+          data={pullRequest()}
+          onOpenReview={props.onOpenReview}
+          activeForeignEntityId={props.activeForeignEntityId}
+        />
+      )}
+    </Show>
+  );
+}
+
 function ReviewFavorites(props: {
   onOpenReview: (id: string, newSplit: boolean) => void;
   activeForeignEntityId?: string;
@@ -142,35 +161,30 @@ function ReviewFavorites(props: {
       .filter((favorite) => favorite.entityType === 'foreign_entity')
       .sort((left, right) => left.sortOrder - right.sortOrder)
   );
-  const queries = useQueries(() => ({
-    queries: favorites().map((favorite) =>
-      prForeignEntityQueryOptions(favorite.entityId)
-    ),
-  }));
-  const pullRequests = () =>
-    favorites().flatMap((favorite, index) => {
-      const query = queries[index];
-      const data = query?.isPending ? undefined : query?.data;
-      return data?.id === favorite.entityId ? [{ favorite, data }] : [];
-    });
   const [open, setOpen] = makePersisted(createSignal(true), {
     name: 'reviews-favorites-open',
   });
 
   return (
-    <Show when={pullRequests().length > 0}>
-      <CollapsibleSection.Root open={open()} onOpenChange={setOpen}>
-        <CollapsibleSection.Trigger>
-          <span class="min-w-0 truncate">Favorites</span>
-          <CollapsibleSection.Indicator />
-        </CollapsibleSection.Trigger>
+    <Show when={favorites().length > 0}>
+      <CollapsibleSection.Root
+        sectionId="favorites"
+        sectionLabel="Favorites"
+        open={open()}
+        onOpenChange={setOpen}
+      >
+        <CollapsibleSection.Header>
+          <CollapsibleSection.Trigger>
+            <span class="min-w-0 truncate">Favorites</span>
+            <CollapsibleSection.Indicator />
+          </CollapsibleSection.Trigger>
+        </CollapsibleSection.Header>
         <CollapsibleSection.Content>
           <ViewSidebar.Nav aria-label="Favorite pull requests">
-            <For each={pullRequests()}>
-              {({ favorite, data }) => (
-                <ReviewFavoriteRow
+            <For each={favorites()}>
+              {(favorite) => (
+                <ReviewFavoriteItem
                   favorite={favorite}
-                  data={data}
                   onOpenReview={props.onOpenReview}
                   activeForeignEntityId={props.activeForeignEntityId}
                 />
@@ -199,11 +213,18 @@ function ReviewLabels(props: {
 
   return (
     <Show when={props.labels.length > 0}>
-      <CollapsibleSection.Root open={open()} onOpenChange={setOpen}>
-        <CollapsibleSection.Trigger>
-          <span class="min-w-0 truncate">Labels</span>
-          <CollapsibleSection.Indicator />
-        </CollapsibleSection.Trigger>
+      <CollapsibleSection.Root
+        sectionId="labels"
+        sectionLabel="Labels"
+        open={open()}
+        onOpenChange={setOpen}
+      >
+        <CollapsibleSection.Header>
+          <CollapsibleSection.Trigger>
+            <span class="min-w-0 truncate">Labels</span>
+            <CollapsibleSection.Indicator />
+          </CollapsibleSection.Trigger>
+        </CollapsibleSection.Header>
         <CollapsibleSection.Content>
           <ViewSidebar.Nav aria-label="Pull request labels">
             <For each={props.labels}>
@@ -246,11 +267,18 @@ function ReviewAgents(props: {
 
   return (
     <Show when={props.tools.length > 0}>
-      <CollapsibleSection.Root open={open()} onOpenChange={setOpen}>
-        <CollapsibleSection.Trigger>
-          <span class="min-w-0 truncate">Agents</span>
-          <CollapsibleSection.Indicator />
-        </CollapsibleSection.Trigger>
+      <CollapsibleSection.Root
+        sectionId="agents"
+        sectionLabel="Agents"
+        open={open()}
+        onOpenChange={setOpen}
+      >
+        <CollapsibleSection.Header>
+          <CollapsibleSection.Trigger>
+            <span class="min-w-0 truncate">Agents</span>
+            <CollapsibleSection.Indicator />
+          </CollapsibleSection.Trigger>
+        </CollapsibleSection.Header>
         <CollapsibleSection.Content>
           <ViewSidebar.Nav aria-label="Pull request agents">
             <For each={props.tools}>
@@ -300,30 +328,9 @@ export function ReviewsSidebar(props: {
   onOpenReview: (id: string, newSplit: boolean) => void;
   activeForeignEntityId?: string;
 }) {
-  const panel = useSplitPanelOrThrow();
-  useViewTabHotkeys({
-    scopeId: panel.splitHotkeyScope,
-    enabled: panel.isPanelActive,
-    ids: () => [...REVIEWS_SCOPES],
-    activeId: () => props.scope,
-    setActiveId: props.onScopeChange,
-  });
-
   return (
-    <ViewSidebar.Root aria-label="Reviews navigation">
-      <ViewSidebar.Header
-        searchLabel="Search reviews"
-        search={() => (
-          <SearchBar
-            label="Search reviews"
-            placeholder="Search reviews"
-            autocomplete="off"
-            value={props.search}
-            onValueChange={props.onSearchChange}
-            onEscape={() => props.onSearchChange('')}
-          />
-        )}
-      >
+    <ViewSidebar.Root reorderId="reviews" aria-label="Reviews navigation">
+      <ViewSidebar.Header>
         <div class="flex min-w-0 items-center gap-1">
           <ViewSidebar.CloseButton />
           <ViewSidebar.Title>Reviews</ViewSidebar.Title>
@@ -357,24 +364,30 @@ export function ReviewsSidebar(props: {
       </Show>
       <ViewSidebar.Content>
         <SidebarRoutineSuggestions surface="reviews" />
-        <ViewSidebar.Nav aria-label="Pull request views">
-          <For each={REVIEWS_SCOPES}>
-            {(scope) => {
-              const Icon = SCOPE_ITEMS[scope].icon;
-              return (
-                <ViewSidebar.Item
-                  active={props.scope === scope}
-                  onClick={() => props.onScopeChange(scope)}
-                >
-                  <ViewSidebar.Icon>
-                    <Icon class="size-4" />
-                  </ViewSidebar.Icon>
-                  <span class="truncate">{SCOPE_ITEMS[scope].label}</span>
-                </ViewSidebar.Item>
-              );
-            }}
-          </For>
-        </ViewSidebar.Nav>
+        <ViewSidebar.Section
+          id="views"
+          label={t('viewMenus.reviewViews')}
+          headerless
+        >
+          <ViewSidebar.Nav aria-label="Pull request views">
+            <For each={REVIEWS_SCOPES}>
+              {(scope) => {
+                const Icon = SCOPE_ITEMS[scope].icon;
+                return (
+                  <ViewSidebar.Item
+                    active={props.scope === scope}
+                    onClick={() => props.onScopeChange(scope)}
+                  >
+                    <ViewSidebar.Icon>
+                      <Icon class="size-4" />
+                    </ViewSidebar.Icon>
+                    <span class="truncate">{SCOPE_ITEMS[scope].label}</span>
+                  </ViewSidebar.Item>
+                );
+              }}
+            </For>
+          </ViewSidebar.Nav>
+        </ViewSidebar.Section>
         <ReviewFavorites
           onOpenReview={props.onOpenReview}
           activeForeignEntityId={props.activeForeignEntityId}

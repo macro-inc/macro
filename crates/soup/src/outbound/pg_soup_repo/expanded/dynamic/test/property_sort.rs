@@ -74,6 +74,7 @@ fn sort(property_definition_id: Uuid, direction: SoupSortDirection) -> DynamicSo
     DynamicSort::Property {
         property_definition_id,
         direction,
+        whole_days_in: None,
     }
 }
 
@@ -88,7 +89,7 @@ fn continuation(
         limit: 2,
         val: CursorVal {
             sort_type: sort,
-            last_val: sort.position(key, timestamp),
+            last_val: sort.position(key, None, timestamp),
         },
         filter: documents(),
     })
@@ -113,6 +114,7 @@ async fn flat(
             cursor,
             exclude_frecency: false,
         },
+        false,
     )
     .await?)
 }
@@ -413,6 +415,7 @@ async fn property_date_ranges_keep_full_totals_and_missing_bucket(
                 },
             ],
             missing_value_bucket_key: "missing".into(),
+            whole_days_in: None,
         })),
     };
     let selected_sort = sort(property_id, SoupSortDirection::Asc);
@@ -779,3 +782,5 @@ async fn mixed_task_and_document_filters_use_canonical_property_assignments(
     }
     Ok(())
 }
+
+mod whole_days;

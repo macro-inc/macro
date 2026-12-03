@@ -47,7 +47,7 @@ pub struct ListLinksResponse {
             (status = 500, body=ErrorResponse),
     )
 )]
-#[tracing::instrument(skip(ctx, authorization), fields(user_id=authorization.authorization.user.user_context.user_id, fusionauth_user_id=authorization.authorization.user.user_context.fusion_user_id))]
+#[tracing::instrument(skip(ctx, authorization), fields(fusionauth_user_id=authorization.authorization.user.user_context.fusion_user_id))]
 pub async fn list_links_handler(
     State(ctx): State<ApiContext>,
     authorization: MacroAuthorizationExtractor<AuthorizationService, UserOrInternal>,
@@ -67,18 +67,32 @@ pub async fn list_links_handler(
                 email::domain::models::EmailSyncStatus::NeedsReauth => {
                     api::link::SyncStatus::NeedsReauth
                 }
+                email::domain::models::EmailSyncStatus::MailboxUnavailable => {
+                    api::link::SyncStatus::MailboxUnavailable
+                }
                 email::domain::models::EmailSyncStatus::Inactive => api::link::SyncStatus::Inactive,
             };
             let inbox = entry.facts;
-            api::link::Link::new(
-                inbox.link,
-                api::settings::Settings::from(inbox.settings),
+            let link = inbox.link;
+            api::link::Link {
+                id: link.id,
+                macro_id: link.macro_id,
+                fusionauth_user_id: link.fusionauth_user_id,
+                email_address: link.email_address,
+                photo_url: inbox.photo_url,
+                provider: api::link::UserProvider::from(link.provider),
+                is_sync_active: link.is_sync_active,
                 sync_status,
-                inbox.photo_url,
-                entry.needs_calendar_permission,
-                inbox.calendar_disabled,
-                inbox.has_calendar_data,
-            )
+                needs_reauth: link.needs_reauth,
+                needs_calendar_permission: entry.needs_calendar_permission,
+                calendar_disabled: inbox.calendar_disabled,
+                has_calendar_data: inbox.has_calendar_data,
+                settings: api::settings::Settings::from(inbox.settings),
+                is_primary: link.is_primary,
+                is_own: entry.access == email::domain::mailbox::catalog::InboxAccess::Own,
+                created_at: link.created_at,
+                updated_at: link.updated_at,
+            }
         })
         .collect();
 

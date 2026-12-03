@@ -1,11 +1,13 @@
 //! Postgres-backed repository for call state.
 
+mod call_list;
 mod edit;
 mod imported;
 mod lifecycle;
 mod meetings;
 mod preparations;
 mod property_clauses;
+mod recording;
 mod team_share;
 
 #[cfg(test)]
@@ -34,12 +36,13 @@ use crate::domain::meetings::{
 use crate::domain::models::{
     ActiveCallSummary, AddParticipantError, ArchivedCall, Call, CallError, CallParticipant,
     CallPeople, CallRecord, CallRecordGuest, CallRecordPage, CallRecordParticipant,
-    CallRecordPreview, CallRecordPreviewData, CallRecordTranscriptSegment, CustomSpeakerAssignment,
+    CallRecordPreview, CallRecordPreviewData, CallRecordTranscriptSegment, CallRecordingPart,
+    CallRecordingSettings, CallRecordingState, CustomSpeakerAssignment,
     DeletedCallRecordStorageKeys, EditCallRecordRepoArgs, EnrichedCallTranscript,
-    TranscriptSegmentRequest, WithCallId,
+    RecordingPartFile, RecordingPartStarted, RecordingPeriod, ResumedCallRecording,
+    StoppedCallRecording, TranscriptSegmentRequest, WithCallId,
 };
 use crate::domain::ports::CallRepository;
-use property_clauses::{clause_params, property_clauses};
 
 /// Name of the partial unique index enforcing one active call per user.
 const ACTIVE_CALL_UNIQUE_INDEX: &str = "call_participants_one_active_per_user";
@@ -415,8 +418,70 @@ impl CallRepository for PgCallRepo {
         &self,
         meeting_id: &Uuid,
         candidate_call_id: &Uuid,
+        recording: CallRecordingSettings,
     ) -> Result<(Call, bool), CallError> {
-        self.allocate_meeting_call(meeting_id, candidate_call_id)
+        self.allocate_meeting_call(meeting_id, candidate_call_id, recording)
+            .await
+    }
+    async fn get_recording_settings(
+        &self,
+        user_id: &str,
+    ) -> Result<CallRecordingSettings, Self::Err> {
+        self.read_recording_settings(user_id).await
+    }
+    async fn set_recording_settings(
+        &self,
+        user_id: &str,
+        settings: CallRecordingSettings,
+    ) -> Result<(), Self::Err> {
+        self.write_recording_settings(user_id, settings).await
+    }
+    async fn get_call_recording(
+        &self,
+        call_id: &Uuid,
+    ) -> Result<Option<CallRecordingState>, Self::Err> {
+        self.read_call_recording(call_id).await
+    }
+    async fn mark_recording_stopped(
+        &self,
+        call_id: &Uuid,
+    ) -> Result<Option<StoppedCallRecording>, Self::Err> {
+        self.write_recording_stopped(call_id).await
+    }
+    async fn resume_recording(
+        &self,
+        call_id: &Uuid,
+    ) -> Result<Option<ResumedCallRecording>, Self::Err> {
+        self.write_recording_resumed(call_id).await
+    }
+    async fn attach_recording_part(
+        &self,
+        call_id: &Uuid,
+        part_index: i16,
+        egress_id: &str,
+    ) -> Result<bool, Self::Err> {
+        self.write_recording_part_egress(call_id, part_index, egress_id)
+            .await
+    }
+    async fn claim_recording_change(
+        &self,
+        call_id: &Uuid,
+    ) -> Result<Option<DateTime<Utc>>, Self::Err> {
+        PgCallRepo::claim_recording_change(self, call_id).await
+    }
+    async fn release_recording_change(
+        &self,
+        call_id: &Uuid,
+        until: DateTime<Utc>,
+    ) -> Result<(), Self::Err> {
+        PgCallRepo::release_recording_change(self, call_id, until).await
+    }
+    async fn set_recording_part_key(
+        &self,
+        egress_id: &str,
+        recording_key: &str,
+    ) -> Result<Option<RecordingPartFile>, Self::Err> {
+        self.write_recording_part_key(egress_id, recording_key)
             .await
     }
     async fn add_guest(
@@ -444,6 +509,7 @@ impl CallRepository for PgCallRepo {
         room_name: &str,
         created_by: MacroUserIdStr<'_>,
         channel_thread: bool,
+        recording: CallRecordingSettings,
     ) -> Result<Option<Call>, CallError> {
         let mut tx = self.pool.begin().await?;
 
@@ -501,13 +567,18 @@ impl CallRepository for PgCallRepo {
         )
         .await?;
 
-        // `share_with_team` keeps its column default (on): it is the pending
-        // intent participants toggle during the call, translated into
-        // canonical team sharing when the call is archived.
+        // `share_with_team` is the pending intent participants toggle during
+        // the call, translated into canonical team sharing when the call is
+        // archived. Calls in DMs and private channels start private; calls in
+        // team and public channels start shared.
         let row = sqlx::query!(
             r#"
-            INSERT INTO calls (id, channel_id, room_name, created_by, share_permission_id)
-            VALUES ($1, $2, $3, $4, $5)
+            INSERT INTO calls (id, channel_id, room_name, created_by, share_permission_id, share_with_team, recording_enabled, require_consent)
+            VALUES (
+                $1, $2, $3, $4, $5,
+                (SELECT c.channel_type NOT IN ('direct_message', 'private') FROM comms_channels c WHERE c.id = $2),
+                $6, $7
+            )
             ON CONFLICT (channel_id) DO NOTHING
             RETURNING id, channel_id, room_name, created_by, created_at, egress_id
             "#,
@@ -516,6 +587,8 @@ impl CallRepository for PgCallRepo {
             room_name,
             created_by.as_ref(),
             share_permission_id,
+            recording.recording_enabled,
+            recording.require_consent,
         )
         .fetch_optional(tx.as_mut())
         .await?;
@@ -1049,6 +1122,14 @@ impl CallRepository for PgCallRepo {
         )
         .execute(tx.as_mut())
         .await?;
+        // Archival moves a call by deleting its `calls` row, so only this
+        // delete, which drops the call outright, takes its parts with it.
+        sqlx::query!(
+            "DELETE FROM call_recording_parts WHERE call_id = $1",
+            call_id,
+        )
+        .execute(tx.as_mut())
+        .await?;
 
         entity_access_db_utils::delete_entity_access_rows(
             &mut tx,
@@ -1083,10 +1164,17 @@ impl CallRepository for PgCallRepo {
     ) -> Result<bool, Self::Err> {
         // This UPDATE takes the same row lock as archival. If it wins, archival
         // copies the egress ID. If archival wins, the second statement sees the
-        // committed archived record under READ COMMITTED.
+        // committed archived record under READ COMMITTED. A recorder that
+        // started after the owner stopped the recording is never attached, so
+        // the caller stops it and nothing it captured reaches the record; nor
+        // is one once the call has parts (it was stopped at least once): each
+        // later part attaches its own recorder (`attach_recording_part`).
         let active = sqlx::query!(
             r#"
-            UPDATE calls SET egress_id = $2 WHERE id = $1
+            UPDATE calls SET egress_id = $2
+             WHERE id = $1
+               AND recording_stopped_at IS NULL
+               AND NOT EXISTS (SELECT 1 FROM call_recording_parts WHERE call_id = $1)
             "#,
             call_id,
             egress_id,
@@ -1097,7 +1185,12 @@ impl CallRepository for PgCallRepo {
             return Ok(true);
         }
         sqlx::query!(
-            "UPDATE call_records SET egress_id = $2 WHERE id = $1",
+            r#"
+            UPDATE call_records SET egress_id = $2
+             WHERE id = $1
+               AND recording_stopped_at IS NULL
+               AND NOT EXISTS (SELECT 1 FROM call_recording_parts WHERE call_id = $1)
+            "#,
             call_id,
             egress_id,
         )
@@ -1201,6 +1294,19 @@ impl CallRepository for PgCallRepo {
         egress_id: &str,
         started_at: chrono::DateTime<chrono::Utc>,
     ) -> Result<bool, Self::Err> {
+        // A part's recorder; part 0's is also the call's own, below.
+        let part = sqlx::query!(
+            r#"
+            UPDATE call_recording_parts
+               SET recording_started_at = $2
+             WHERE egress_id = $1
+               AND recording_started_at IS NULL
+            "#,
+            egress_id,
+            started_at,
+        )
+        .execute(&self.pool)
+        .await?;
         let active = sqlx::query!(
             r#"
             UPDATE calls
@@ -1231,7 +1337,7 @@ impl CallRepository for PgCallRepo {
         )
         .execute(&self.pool)
         .await?;
-        Ok(archived.rows_affected() > 0)
+        Ok(archived.rows_affected() > 0 || part.rows_affected() > 0)
     }
 
     #[tracing::instrument(err, skip(self, segment))]
@@ -1272,12 +1378,39 @@ impl CallRepository for PgCallRepo {
         //     the webhook, which stores `from_timestamp(secs, 0)`), OR
         //   - the new value is earlier than the existing agent value
         //     (across multiple participants, take the earliest first-audio).
+        //
+        // A call stopped and resumed anchors each part on its own recorder:
+        // the agent dispatched at a resume starts with that part, so its first
+        // audio frame goes to the part it falls in, and never to the call's
+        // own value, which is part 0's.
         if let Some(stream_started_at) = segment.stream_started_at {
+            sqlx::query!(
+                r#"
+                UPDATE call_recording_parts
+                SET recording_started_at = $1
+                WHERE call_id = $2
+                  AND started_at <= $1
+                  AND (stopped_at IS NULL OR $1 < stopped_at)
+                  AND (
+                    recording_started_at IS NULL
+                    OR recording_started_at = date_trunc('second', recording_started_at)
+                    OR $1 < recording_started_at
+                  )
+                "#,
+                stream_started_at,
+                call_id,
+            )
+            .execute(&self.pool)
+            .await?;
             let active = sqlx::query!(
                 r#"
                 UPDATE calls
                 SET recording_started_at = $1
                 WHERE id = $2
+                  AND NOT EXISTS (
+                    SELECT 1 FROM call_recording_parts
+                     WHERE call_id = $2 AND part_index = 0 AND stopped_at <= $1
+                  )
                   AND (
                     recording_started_at IS NULL
                     OR recording_started_at = date_trunc('second', recording_started_at)
@@ -1301,6 +1434,10 @@ impl CallRepository for PgCallRepo {
                     UPDATE call_records
                     SET recording_started_at = $1
                     WHERE id = $2
+                      AND NOT EXISTS (
+                        SELECT 1 FROM call_recording_parts
+                         WHERE call_id = $2 AND part_index = 0 AND stopped_at <= $1
+                      )
                       AND (
                         recording_started_at IS NULL
                         OR recording_started_at = date_trunc('second', recording_started_at)
@@ -1367,7 +1504,7 @@ impl CallRepository for PgCallRepo {
         // Try active `calls` first.
         if let Some(active) = sqlx::query!(
             r#"
-            SELECT c.id, c.channel_id, c.room_name, c.created_by, c.created_at, c.egress_id, c.recording_key, c.preview_url, c.recording_started_at,
+            SELECT c.id, c.channel_id, c.room_name, c.created_by, c.created_at, c.egress_id, c.recording_key, c.preview_url, c.recording_started_at, c.recording_enabled, c.recording_stopped_at,
                    (SELECT title FROM call_meetings WHERE id = c.meeting_id) AS custom_name,
                    c.share_with_team,
                    ce.discussion,
@@ -1382,6 +1519,7 @@ impl CallRepository for PgCallRepo {
         .fetch_optional(&mut *tx)
         .await?
         {
+            let recording_parts = recording::read_recording_parts(&mut *tx, call_id).await?;
             let participants = sqlx::query!(
                 r#"
                 SELECT user_id, joined_at, left_at
@@ -1469,6 +1607,9 @@ impl CallRepository for PgCallRepo {
                 channel_name: None,
                 custom_name: active.custom_name,
                 summary: None,
+                recording_enabled: active.recording_enabled,
+                recording_stopped_at: active.recording_stopped_at,
+                recording_parts,
                 // Live calls report the pending toggle; canonical state is
                 // written when the call is archived.
                 share_with_team: active.share_with_team,
@@ -1486,7 +1627,7 @@ impl CallRepository for PgCallRepo {
         // Fall back to archived `call_records`.
         let Some(archived) = sqlx::query!(
             r#"
-            SELECT cr.id, cr.channel_id, cr.room_name, cr.created_by, cr.started_at, cr.ended_at, cr.duration_ms, cr.egress_id, cr.recording_key, cr.preview_url, cr.recording_started_at, cr.custom_name, cr.summary,
+            SELECT cr.id, cr.channel_id, cr.room_name, cr.created_by, cr.started_at, cr.ended_at, cr.duration_ms, cr.egress_id, cr.recording_key, cr.preview_url, cr.recording_started_at, cr.recording_enabled, cr.recording_stopped_at, cr.custom_name, cr.summary,
                    ce.discussion,
                    sp.team_share_access_level AS "team_share_access_level?: AccessLevel"
             FROM call_records cr
@@ -1504,6 +1645,7 @@ impl CallRepository for PgCallRepo {
             tx.commit().await?;
             return Ok(imported);
         };
+        let recording_parts = recording::read_recording_parts(&mut *tx, call_id).await?;
 
         let participants = sqlx::query!(
             r#"
@@ -1592,6 +1734,9 @@ impl CallRepository for PgCallRepo {
             channel_name: None,
             custom_name: archived.custom_name,
             summary: archived.summary,
+            recording_enabled: archived.recording_enabled,
+            recording_stopped_at: archived.recording_stopped_at,
+            recording_parts,
             share_with_team: archived.team_share_access_level.is_some(),
             team_share_access_level: archived.team_share_access_level,
             is_active: false,
@@ -1698,7 +1843,17 @@ impl CallRepository for PgCallRepo {
         Ok(previews)
     }
 
-    #[tracing::instrument(err, skip(self))]
+    #[tracing::instrument(
+        err,
+        skip(self, user_id, filter),
+        fields(
+            filter.call_ids = tracing::field::Empty,
+            filter.channel_ids = tracing::field::Empty,
+            filter.status = tracing::field::Empty,
+            filter.property_clauses = tracing::field::Empty,
+            rows = tracing::field::Empty,
+        )
+    )]
     async fn get_call_records_by_user<'a>(
         &self,
         user_id: MacroUserIdStr<'a>,
@@ -1706,457 +1861,7 @@ impl CallRepository for PgCallRepo {
         filter: &LiteralTree<CallLiteral>,
         page: CallRecordPage,
     ) -> Result<Vec<CallRecord>, Self::Err> {
-        // Fetch active and archived headers without transcripts. Channel calls
-        // accept matching user, channel, or team grants; standalone calls require
-        // an individual user grant so group grants cannot add them to team memory.
-        let channel_ids = extract_channel_ids(filter);
-        let has_channel_filter = !channel_ids.is_empty();
-        let call_ids = extract_call_ids(filter);
-        let has_call_id_filter = !call_ids.is_empty();
-        let status_filter = extract_status_filter(filter);
-        let has_status_filter = status_filter.is_some();
-        let status_filter_values: Vec<String> = status_filter
-            .as_deref()
-            .unwrap_or(&[])
-            .iter()
-            .copied()
-            .map(call_status_sql_value)
-            .map(str::to_string)
-            .collect();
-        let property = clause_params(&property_clauses(filter));
-
-        let rows = sqlx::query!(
-            r#"
-            WITH user_source_ids AS (
-                SELECT cp.channel_id::text AS source_id
-                FROM comms_channel_participants cp
-                WHERE cp.user_id = $1 AND cp.left_at IS NULL
-                UNION ALL
-                SELECT t.team_id::text AS source_id
-                FROM team_user t
-                WHERE t.user_id = $1
-                UNION ALL
-                SELECT $1 AS source_id
-            ),
-            visible_calls AS (
-                SELECT
-                    c.id AS call_id,
-                    c.channel_id,
-                    c.room_name,
-                    c.created_by,
-                    c.created_at AS started_at,
-                    NULL::timestamptz AS ended_at,
-                    NULL::bigint AS duration_ms,
-                    c.egress_id,
-                    c.recording_key,
-                    c.preview_url,
-                    c.recording_started_at,
-                    (SELECT title FROM call_meetings WHERE id = c.meeting_id) AS custom_name,
-                    NULL::text AS summary,
-                    c.share_with_team,
-                    sp.team_share_access_level,
-                    true AS is_active,
-                    false AS is_imported,
-                    CASE
-                        WHEN EXISTS (
-                            SELECT 1 FROM call_participants cp
-                            WHERE cp.call_id = c.id AND cp.user_id = $1
-                        ) THEN 'ATTENDED'::text
-                        WHEN EXISTS (
-                            SELECT 1 FROM comms_channel_participants ccp
-                            WHERE ccp.channel_id = c.channel_id
-                              AND ccp.user_id = $1
-                              AND ccp.left_at IS NULL
-                        ) THEN 'MISSED'::text
-                        ELSE 'UNATTENDED'::text
-                    END AS status
-                FROM calls c
-                JOIN "SharePermission" sp ON sp.id = c.share_permission_id
-                WHERE EXISTS (
-                    SELECT 1 FROM entity_access ea
-                    JOIN user_source_ids u ON u.source_id = ea.source_id
-                    WHERE ea.entity_id = c.id
-                      AND ea.entity_type = 'call'
-                      AND (c.channel_id IS NOT NULL OR (ea.source_type = 'user' AND ea.source_id = $1))
-                )
-                AND ($3::bool IS FALSE OR c.channel_id = ANY($4))
-                AND ($5::bool IS FALSE OR c.id = ANY($6))
-                -- Property conditions in conjunctive normal form: every
-                -- clause needs a term the call satisfies. Tags (no
-                -- definition) match any property value; entity references
-                -- match their definition's value.
-                AND NOT EXISTS (
-                    SELECT 1
-                    FROM generate_series(0, $9::int - 1) AS clause(idx)
-                    WHERE NOT EXISTS (
-                        SELECT 1
-                        FROM UNNEST($10::int[], $11::bool[], $12::uuid[], $13::text[])
-                            AS term(clause_idx, negated, definition_id, value)
-                        WHERE term.clause_idx = clause.idx
-                          AND term.negated <> EXISTS (
-                              SELECT 1 FROM entity_properties ep
-                              WHERE ep.entity_id = c.id::text
-                                AND ep.entity_type = 'CALL_RECORD'
-                                AND jsonb_typeof(ep.values -> 'value') = 'array'
-                                AND CASE
-                                    WHEN term.definition_id IS NULL
-                                        THEN jsonb_exists(ep.values -> 'value', term.value)
-                                    ELSE ep.property_definition_id = term.definition_id
-                                        AND ep.values -> 'value' @> jsonb_build_array(
-                                            jsonb_build_object('entity_id', term.value)
-                                        )
-                                END
-                          )
-                    )
-                )
-                UNION ALL
-                SELECT
-                    cr.id AS call_id,
-                    cr.channel_id,
-                    cr.room_name,
-                    cr.created_by,
-                    cr.started_at,
-                    cr.ended_at,
-                    cr.duration_ms,
-                    cr.egress_id,
-                    cr.recording_key,
-                    cr.preview_url,
-                    cr.recording_started_at,
-                    cr.custom_name,
-                    cr.summary,
-                    (sp.team_share_access_level IS NOT NULL) AS share_with_team,
-                    sp.team_share_access_level,
-                    false AS is_active,
-                    false AS is_imported,
-                    CASE
-                        WHEN EXISTS (
-                            SELECT 1 FROM call_record_participants crp
-                            WHERE crp.call_record_id = cr.id AND crp.user_id = $1
-                        ) THEN 'ATTENDED'::text
-                        WHEN EXISTS (
-                            SELECT 1 FROM comms_channel_participants ccp
-                            WHERE ccp.channel_id = cr.channel_id
-                              AND ccp.user_id = $1
-                              AND ccp.left_at IS NULL
-                        ) THEN 'MISSED'::text
-                        ELSE 'UNATTENDED'::text
-                    END AS status
-                FROM call_records cr
-                JOIN "SharePermission" sp ON sp.id = cr.share_permission_id
-                WHERE EXISTS (
-                    SELECT 1 FROM entity_access ea
-                    JOIN user_source_ids u ON u.source_id = ea.source_id
-                    WHERE ea.entity_id = cr.id
-                      AND ea.entity_type = 'call'
-                      AND (cr.channel_id IS NOT NULL OR (ea.source_type = 'user' AND ea.source_id = $1))
-                )
-                AND ($3::bool IS FALSE OR cr.channel_id = ANY($4))
-                AND ($5::bool IS FALSE OR cr.id = ANY($6))
-                -- Property conditions in conjunctive normal form: every
-                -- clause needs a term the call satisfies. Tags (no
-                -- definition) match any property value; entity references
-                -- match their definition's value.
-                AND NOT EXISTS (
-                    SELECT 1
-                    FROM generate_series(0, $9::int - 1) AS clause(idx)
-                    WHERE NOT EXISTS (
-                        SELECT 1
-                        FROM UNNEST($10::int[], $11::bool[], $12::uuid[], $13::text[])
-                            AS term(clause_idx, negated, definition_id, value)
-                        WHERE term.clause_idx = clause.idx
-                          AND term.negated <> EXISTS (
-                              SELECT 1 FROM entity_properties ep
-                              WHERE ep.entity_id = cr.id::text
-                                AND ep.entity_type = 'CALL_RECORD'
-                                AND jsonb_typeof(ep.values -> 'value') = 'array'
-                                AND CASE
-                                    WHEN term.definition_id IS NULL
-                                        THEN jsonb_exists(ep.values -> 'value', term.value)
-                                    ELSE ep.property_definition_id = term.definition_id
-                                        AND ep.values -> 'value' @> jsonb_build_array(
-                                            jsonb_build_object('entity_id', term.value)
-                                        )
-                                END
-                          )
-                    )
-                )
-                UNION ALL
-                -- Imported calls (e.g. Granola) exist only as call entities;
-                -- native calls are mirrored there too, so exclude them.
-                SELECT
-                    ce.id AS call_id,
-                    ce.channel_id,
-                    NULL::text AS room_name,
-                    ce.user_id AS created_by,
-                    COALESCE(ce.started_at, ce.created_at) AS started_at,
-                    ce.ended_at,
-                    ce.duration_ms,
-                    NULL::text AS egress_id,
-                    NULL::text AS recording_key,
-                    NULL::text AS preview_url,
-                    NULL::timestamptz AS recording_started_at,
-                    ce.title AS custom_name,
-                    (
-                        SELECT s.metadata ->> 'summary' FROM call_entity_sources s
-                        WHERE s.call_id = ce.id
-                        ORDER BY s.synced_at DESC NULLS LAST
-                        LIMIT 1
-                    ) AS summary,
-                    (sp.team_share_access_level IS NOT NULL) AS share_with_team,
-                    sp.team_share_access_level,
-                    false AS is_active,
-                    true AS is_imported,
-                    -- The importer was in the meeting; everyone else only
-                    -- sees it when shared, so it is not theirs to attend.
-                    CASE WHEN ce.user_id = $1 THEN 'ATTENDED'::text ELSE 'UNATTENDED'::text END AS status
-                FROM call_entities ce
-                JOIN "SharePermission" sp ON sp.id = ce.share_permission_id
-                WHERE ce.created_via <> 'native'
-                AND EXISTS (
-                    SELECT 1 FROM entity_access ea
-                    JOIN user_source_ids u ON u.source_id = ea.source_id
-                    WHERE ea.entity_id = ce.id
-                      AND ea.entity_type = 'call'
-                      AND (ce.channel_id IS NOT NULL OR (ea.source_type = 'user' AND ea.source_id = $1))
-                )
-                AND ($3::bool IS FALSE OR ce.channel_id = ANY($4))
-                AND ($5::bool IS FALSE OR ce.id = ANY($6))
-                AND NOT EXISTS (
-                    SELECT 1
-                    FROM generate_series(0, $9::int - 1) AS clause(idx)
-                    WHERE NOT EXISTS (
-                        SELECT 1
-                        FROM UNNEST($10::int[], $11::bool[], $12::uuid[], $13::text[])
-                            AS term(clause_idx, negated, definition_id, value)
-                        WHERE term.clause_idx = clause.idx
-                          AND term.negated <> EXISTS (
-                              SELECT 1 FROM entity_properties ep
-                              WHERE ep.entity_id = ce.id::text
-                                AND ep.entity_type = 'CALL_RECORD'
-                                AND jsonb_typeof(ep.values -> 'value') = 'array'
-                                AND CASE
-                                    WHEN term.definition_id IS NULL
-                                        THEN jsonb_exists(ep.values -> 'value', term.value)
-                                    ELSE ep.property_definition_id = term.definition_id
-                                        AND ep.values -> 'value' @> jsonb_build_array(
-                                            jsonb_build_object('entity_id', term.value)
-                                        )
-                                END
-                          )
-                    )
-                )
-            )
-            SELECT
-                call_id as "call_id!",
-                channel_id as "channel_id?",
-                room_name,
-                created_by as "created_by!",
-                started_at as "started_at!",
-                ended_at,
-                duration_ms,
-                egress_id,
-                recording_key,
-                preview_url,
-                recording_started_at,
-                custom_name,
-                summary,
-                share_with_team as "share_with_team!",
-                team_share_access_level as "team_share_access_level?: AccessLevel",
-                is_active as "is_active!",
-                is_imported as "is_imported!",
-                status as "status!"
-            FROM visible_calls
-            WHERE ($7::bool IS FALSE OR status = ANY($8::text[]))
-              -- Soup's keyset: calls sort by start, or by last activity.
-              AND (
-                  $15::timestamptz IS NULL
-                  OR (
-                      CASE WHEN $14 THEN started_at ELSE COALESCE(ended_at, started_at) END,
-                      call_id::text
-                  ) < ($15, $16::text)
-              )
-            ORDER BY
-                CASE WHEN $14 THEN started_at ELSE COALESCE(ended_at, started_at) END DESC,
-                call_id::text DESC
-            LIMIT $2
-            "#,
-            user_id.as_ref(),
-            limit as i64,
-            has_channel_filter,
-            &channel_ids,
-            has_call_id_filter,
-            &call_ids,
-            has_status_filter,
-            &status_filter_values,
-            property.clause_count,
-            &property.clause_indices,
-            &property.negated,
-            &property.definition_ids as &[Option<Uuid>],
-            &property.values,
-            page.by_start,
-            page.after.map(|(sort_ts, _)| sort_ts),
-            page.after.map(|(_, call_id)| call_id.to_string()),
-        )
-        .fetch_all(&self.pool)
-        .await?;
-
-        // Split ids by source table: active participants live in
-        // `call_participants` (keyed call_id), archived in
-        // `call_record_participants` (keyed call_record_id). Ids are disjoint
-        // across the two tables, so a single UNION ALL fetches all participants
-        // in one round-trip; we then group by id in memory (avoids N+1).
-        let mut active_ids: Vec<Uuid> = Vec::new();
-        let mut archived_ids: Vec<Uuid> = Vec::new();
-        let mut imported_ids: Vec<Uuid> = Vec::new();
-        for row in &rows {
-            if row.is_imported {
-                imported_ids.push(row.call_id);
-            } else if row.is_active {
-                active_ids.push(row.call_id);
-            } else {
-                archived_ids.push(row.call_id);
-            }
-        }
-
-        let mut participants_by_call: HashMap<Uuid, Vec<CallRecordParticipant>> =
-            HashMap::with_capacity(rows.len());
-
-        for p in sqlx::query!(
-            r#"
-            SELECT call_id AS "id!", user_id AS "user_id!", joined_at AS "joined_at!", left_at
-            FROM call_participants
-            WHERE call_id = ANY($1)
-            UNION ALL
-            SELECT call_record_id AS "id!", user_id AS "user_id!", joined_at AS "joined_at!", left_at
-            FROM call_record_participants
-            WHERE call_record_id = ANY($2)
-            ORDER BY 3 ASC
-            "#,
-            &active_ids,
-            &archived_ids,
-        )
-        .fetch_all(&self.pool)
-        .await?
-        {
-            participants_by_call
-                .entry(p.id)
-                .or_default()
-                .push(CallRecordParticipant {
-                    user_id: p.user_id,
-                    joined_at: p.joined_at,
-                    left_at: p.left_at,
-                });
-        }
-
-        let mut guests_by_call: HashMap<Uuid, Vec<CallRecordGuest>> = HashMap::new();
-
-        for g in sqlx::query!(
-            r#"
-            SELECT call_id AS "call_id!", id AS "guest_id!", display_name AS "display_name!", joined_at AS "joined_at!", left_at
-            FROM call_guests
-            WHERE call_id = ANY($1)
-            UNION ALL
-            SELECT call_record_id AS "call_id!", id AS "guest_id!", display_name AS "display_name!", joined_at AS "joined_at!", left_at
-            FROM call_record_guests
-            WHERE call_record_id = ANY($2)
-            ORDER BY 4 ASC
-            "#,
-            &active_ids,
-            &archived_ids,
-        )
-        .fetch_all(&self.pool)
-        .await?
-        {
-            guests_by_call
-                .entry(g.call_id)
-                .or_default()
-                .push(CallRecordGuest {
-                    id: GuestId::from_uuid(g.guest_id),
-                    display_name: g.display_name,
-                    joined_at: g.joined_at,
-                    left_at: g.left_at,
-                });
-        }
-
-        let mut conn = self.pool.acquire().await?;
-        guests_by_call.extend(imported::imported_guests(&mut conn, &imported_ids).await?);
-        drop(conn);
-
-        let call_ids: Vec<Uuid> = rows.iter().map(|row| row.call_id).collect();
-        let discussions: HashMap<Uuid, String> = sqlx::query!(
-            "SELECT id, discussion FROM call_entities WHERE id = ANY($1)",
-            &call_ids,
-        )
-        .fetch_all(&self.pool)
-        .await?
-        .into_iter()
-        .map(|row| (row.id, row.discussion))
-        .collect();
-
-        let mut records = Vec::with_capacity(rows.len());
-        for row in rows {
-            let participants = participants_by_call
-                .remove(&row.call_id)
-                .unwrap_or_default();
-            let guests = guests_by_call.remove(&row.call_id).unwrap_or_default();
-
-            records.push(CallRecord {
-                call_id: row.call_id,
-                user_access_level: None,
-                channel_id: row.channel_id,
-                discussion: crate::domain::models::CallDiscussion::from_stored(
-                    discussions
-                        .get(&row.call_id)
-                        .map_or("call_chat", String::as_str),
-                    row.call_id,
-                    row.channel_id,
-                ),
-                room_name: row.room_name,
-                created_by: row.created_by,
-                started_at: row.started_at,
-                ended_at: row.ended_at,
-                duration_ms: row.duration_ms,
-                egress_id: row.egress_id,
-                recording_started_at: row.recording_started_at,
-                recording_key: row.recording_key,
-                preview_key: row.preview_url,
-                recording_url: None,
-                recording_preview_url: None,
-                channel_name: None,
-                custom_name: row.custom_name,
-                summary: row.summary,
-                share_with_team: row.share_with_team,
-                team_share_access_level: row.team_share_access_level,
-                is_active: row.is_active,
-                status: Some(call_status_from_sql(&row.status)),
-                viewer_has_declined: false,
-                participants,
-                guests,
-                transcript: Vec::new(),
-                source: None,
-            });
-        }
-
-        // --- Resolve channel names ---
-        let unique_channel_ids: Vec<Uuid> = {
-            let mut seen = HashSet::new();
-            records
-                .iter()
-                .filter_map(|r| r.channel_id)
-                .filter(|id| seen.insert(*id))
-                .collect()
-        };
-
-        let channel_names =
-            batch_resolve_channel_names(&self.pool, &unique_channel_ids, user_id.copied()).await?;
-
-        for record in &mut records {
-            record.channel_name = record
-                .channel_id
-                .and_then(|id| channel_names.get(&id).cloned());
-        }
-
-        Ok(records)
+        call_list::list_call_records(&self.pool, user_id, limit, filter, page).await
     }
 
     #[tracing::instrument(err, skip(self))]
@@ -2233,6 +1938,21 @@ impl CallRepository for PgCallRepo {
     ) -> Result<Option<DeletedCallRecordStorageKeys>, Self::Err> {
         let mut tx = self.pool.begin().await?;
 
+        // The parts' files, before the record's delete trigger removes them.
+        let part_recording_keys: Vec<String> = sqlx::query_scalar!(
+            r#"
+            DELETE FROM call_recording_parts
+             WHERE call_id = $1
+            RETURNING recording_key
+            "#,
+            call_record_id,
+        )
+        .fetch_all(tx.as_mut())
+        .await?
+        .into_iter()
+        .flatten()
+        .collect();
+
         let row = sqlx::query!(
             r#"
             DELETE FROM call_records WHERE id = $1 RETURNING recording_key, preview_url
@@ -2252,6 +1972,7 @@ impl CallRepository for PgCallRepo {
         tx.commit().await?;
         Ok(row.map(|r| DeletedCallRecordStorageKeys {
             recording_key: r.recording_key,
+            part_recording_keys,
             preview_key: r.preview_url,
         }))
     }

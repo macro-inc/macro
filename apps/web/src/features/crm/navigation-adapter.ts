@@ -18,12 +18,14 @@ export function buildCrmViewShareUrl(config: CrmViewConfig): string {
   return url.toString();
 }
 
+// CRM copy controls (record headers, the pipeline Share copy button, saved
+// view rows and menus) confirm a copy in place, so these report failures only.
 export async function copyCrmViewLink(config: CrmViewConfig) {
-  await copyCrmLink(buildCrmViewShareUrl(config));
+  return copyCrmLink(buildCrmViewShareUrl(config));
 }
 /** A pipeline's link opens Customers on it. */
 export async function copyCrmPipelineLink(pipelineId: string) {
-  await copyCrmLink(
+  return copyCrmLink(
     new URL(
       `/app/companies/pipeline/${encodeURIComponent(pipelineId)}`,
       getWebOrigin()
@@ -33,9 +35,10 @@ export async function copyCrmPipelineLink(pipelineId: string) {
 async function copyCrmLink(url: string) {
   try {
     await navigator.clipboard.writeText(url);
-    toast.success('Link copied to clipboard');
+    return true;
   } catch {
     toast.failure('Failed to copy link');
+    return false;
   }
 }
 export async function copyCrmRecordLink(target: {
@@ -44,7 +47,6 @@ export async function copyCrmRecordLink(target: {
 }) {
   try {
     await navigator.clipboard.writeText(buildSimpleEntityUrl(target));
-    toast.success('Link copied to clipboard');
     return true;
   } catch {
     toast.failure('Could not copy link. Please try again.');
@@ -55,17 +57,21 @@ export function createAppCrmNavigation(): ReturnType<
   CrmContext['createNavigation']
 > {
   const layout = useSplitLayout();
+  const panel = useSplitPanel();
   return {
-    splitId: useSplitPanel()?.handle.id,
+    splitId: panel?.handle.id,
     openWithSplit: (target, options) => {
       layout.openWithSplit(target, options);
     },
     showCompanies: () => {
       layout.replaceOrInsertSplit({ type: 'component', id: 'companies' });
     },
-    openEntity: (entity) => {
+    openEntity: (entity, options) => {
       fireAndForget(
-        openEntityInSplitFromUnifiedList(entity, {}),
+        openEntityInSplitFromUnifiedList(entity, {
+          openInNewSplit: options?.newSplit,
+          splitHandle: panel?.handle,
+        }),
         'open-entity-in-split'
       );
     },

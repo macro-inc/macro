@@ -1,9 +1,14 @@
-import { SearchBar, ViewSidebar } from '@app/components/view-shell';
+import {
+  SearchBar,
+  useViewTabHotkeys,
+  ViewSidebar,
+} from '@app/components/view-shell';
 import { runCreateAction } from '@app/features/command/Launcher';
 import { SidebarRoutineSuggestions } from '@app/features/routine-suggestions/routine-suggestions';
 import { SlackImportSidebar } from '@app/features/slack-import/slack-import-sidebar';
 import { DEBUG_SETTING_KEYS, useDebugSetting } from '@app/lib/debugSettings';
 import { openNewChannelModal } from '@channel/CreateChannelModal';
+import { useSplitPanelOrThrow } from '@components/app/split-layout/layoutUtils';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { createScrollTopFade } from '@core/util/createScrollTopFade';
 import EmptyStateNoSearchMatchGraphic from '@design/empty-state-no-search-match.svg';
@@ -11,24 +16,31 @@ import type { ChannelEntity } from '@entity';
 import CaretDownIcon from '@icon/system/regular/caret-down.svg';
 import MagnifyingGlassIcon from '@icon/system/regular/magnifying-glass.svg';
 import XIcon from '@icon/system/regular/x.svg';
+import { createElementSize } from '@solid-primitives/resize-observer';
 import { createDroppable } from '@thisbeyond/solid-dnd';
 import { cn, EmptyStatePanel, Hotkey, type TabOption, Tabs } from '@ui';
 import { tourTarget } from '@ui/components/Tour';
 import {
   type Accessor,
+  createEffect,
+  createMemo,
   createSignal,
   For,
   type JSX,
   Match,
+  on,
+  onCleanup,
   Show,
   Switch,
 } from 'solid-js';
 import { Virtualizer, type VirtualizerHandle } from 'virtua/solid';
 import { canLabelChannel } from '../../core/channel-label-eligibility';
+import { ChannelsLiveCallsSidebar } from '../../live-calls-sidebar';
 import { CHANNELS_TOUR } from '../../tour';
 import type { ChannelsGroup, ChannelsTab } from '../../types';
 import { ChannelsEmptyState } from '../ChannelsEmptyState';
 import { ConversationsCreateMenu } from '../ConversationsCreateMenu';
+import { ChannelCountPill } from './ChannelCountPill';
 import { ChannelFavoritesSection } from './ChannelFavoriteRows';
 import { ChannelLabelRow, ChannelsCreateMenu } from './ChannelLabelRows';
 import {
@@ -82,6 +94,9 @@ type ChannelRailSearch = {
   close: () => void;
   setQuery: (query: string) => void;
   registerInput: (element: HTMLInputElement) => void;
+  /** Moves keyboard focus from the search field into the results. */
+  focusResults: () => void;
+  hasResults: () => boolean;
   retry: () => Promise<void>;
 };
 
@@ -119,9 +134,24 @@ const GROUPS: GroupConfig[] = [
 
 function ExpandedHeader(props: { search: ChannelRailSearch }) {
   const rail = useChannelsRail();
+  const panel = useSplitPanelOrThrow();
   const selectTab = (value: ChannelsTab) => {
     if (value !== 'threads' || rail.threadsEnabled()) rail.selectTab(value);
   };
+  const tabOptions = () =>
+    rail.threadsEnabled() ? CHANNEL_TABS_WITH_THREADS : CHANNEL_TABS;
+  const [tabs, setTabs] = createSignal<HTMLElement>();
+
+  useViewTabHotkeys<ChannelsTab>({
+    scopeId: panel.splitHotkeyScope,
+    enabled: panel.isPanelActive,
+    tabs,
+    ids: () => tabOptions().map((option) => option.value),
+    activeId: rail.tab,
+    setActiveId: selectTab,
+    label: (id) =>
+      tabOptions().find((option) => option.value === id)?.label ?? id,
+  });
 
   return (
     <div class="flex shrink-0 flex-col">
@@ -132,16 +162,15 @@ function ExpandedHeader(props: { search: ChannelRailSearch }) {
           open ? props.search.open() : props.search.close()
         }
         search={() => (
-          <SearchBar
+          <ViewSidebar.Search
             ref={props.search.registerInput}
             label="Search channels and direct messages"
             placeholder="Search conversations"
             value={props.search.query()}
             hotkey="cmd+f"
             onValueChange={props.search.setQuery}
-            onEscape={() => {
-              if (!props.search.query()) props.search.close();
-            }}
+            focusResults={props.search.focusResults}
+            hasResults={props.search.hasResults}
           />
         )}
       >
@@ -154,14 +183,14 @@ function ExpandedHeader(props: { search: ChannelRailSearch }) {
         <Show when={!isTouchDevice()}>
           <ConversationsCreateMenu presentation="sidebar" />
         </Show>
-        <SidebarRoutineSuggestions surface="chat" />
+        {/* With this column's gap-3: 1rem under New, 1.5rem above the tabs. */}
+        <SidebarRoutineSuggestions surface="chat" class="pt-1 pb-3" />
         <ViewSidebar.Toolbar class={!isTouchDevice() ? 'px-0' : undefined}>
           <Tabs
+            ref={setTabs}
             aria-label="Chat sidebar views"
             fullWidth={!isTouchDevice()}
-            options={
-              rail.threadsEnabled() ? CHANNEL_TABS_WITH_THREADS : CHANNEL_TABS
-            }
+            options={tabOptions()}
             value={rail.tab()}
             onChange={selectTab}
           />
@@ -296,10 +325,35 @@ function ExpandedSearchResults(props: { search: ChannelRailSearch }) {
   );
 }
 
+/** Rows past the viewport counted as on screen, the list's own overscan. */
+const ROWS_OVERSCAN_PX = 240;
+
 const labelRowOf = (row: ChannelSectionRow) =>
   row.kind === 'label' ? row : undefined;
 const channelRowOf = (row: ChannelSectionRow) =>
   row.kind === 'conversation' ? row : undefined;
+
+/**
+ * A list rendered by row key, so a row whose object was replaced keeps its
+ * mounted option, focus and open menu: channel rows are immutable values, a
+ * new object on every change.
+ */
+function keyedRows<T>(rows: Accessor<readonly T[]>, keyOf: (row: T) => string) {
+  const byKey = createMemo(
+    () => new Map(rows().map((row) => [keyOf(row), row]))
+  );
+  const keys = createMemo(() => rows().map(keyOf), [], {
+    equals: (previous, next) =>
+      previous.length === next.length &&
+      previous.every((key, index) => key === next[index]),
+  });
+  return { keys, row: (key: string) => byKey().get(key) };
+}
+
+const sectionRowKey = (row: ChannelSectionRow) =>
+  row.kind === 'label'
+    ? `label-heading:${row.label.id}`
+    : rowKeyForChannel(row.channel.id, row.labelId);
 
 /**
  * The Team channels section body: an optional "new label" draft, then one
@@ -315,6 +369,7 @@ function ChannelsSectionRows(props: {
   emptyLabel: string;
   children: JSX.Element;
 }) {
+  const sectionRows = keyedRows(() => props.rows, sectionRowKey);
   const rail = useChannelsRail();
   const droppable = createDroppable(`${rail.railId}:channel-label:unlabelled`, {
     dragType: 'channel-label-target',
@@ -343,6 +398,34 @@ function ChannelsSectionRows(props: {
     );
   };
 
+  // The rows on screen tell the rail which labels' members to look up.
+  const [virtualizer, setVirtualizer] = createSignal<VirtualizerHandle>();
+  const registerVirtualizer = (handle?: VirtualizerHandle) => {
+    setVirtualizer(handle);
+    props.registerVirtualizer(handle);
+  };
+  const viewport = createElementSize(() => props.scrollRoot);
+  const reportRowsOnScreen = () => {
+    const handle = virtualizer();
+    if (!handle) return;
+    const top = handle.scrollOffset;
+    const bottom = top + (viewport.height ?? 0);
+    rail.reportSectionRange('team_channels', {
+      start: handle.findItemIndex(Math.max(0, top - ROWS_OVERSCAN_PX)),
+      end: Math.min(
+        props.rows.length,
+        handle.findItemIndex(bottom + ROWS_OVERSCAN_PX) + 1
+      ),
+    });
+  };
+  createEffect(
+    on(
+      [virtualizer, () => viewport.height, () => props.rows.length],
+      reportRowsOnScreen
+    )
+  );
+  onCleanup(() => rail.reportSectionRange('team_channels', undefined));
+
   return (
     <div ref={droppable.ref} class="flex min-h-full flex-col">
       <Show
@@ -354,35 +437,44 @@ function ChannelsSectionRows(props: {
         }
       >
         <Virtualizer
-          ref={props.registerVirtualizer}
-          data={props.rows}
+          ref={registerVirtualizer}
+          data={sectionRows.keys()}
           scrollRef={props.scrollRoot}
           itemSize={34}
-          bufferSize={240}
+          bufferSize={ROWS_OVERSCAN_PX}
           keepMounted={props.keepMounted}
-          onScroll={props.onScroll}
+          onScroll={(offset) => {
+            props.onScroll(offset);
+            reportRowsOnScreen();
+          }}
         >
-          {(row, index) => (
-            <div class={groupHighlight(row, index())}>
-              <Switch>
-                <Match when={labelRowOf(row)}>
-                  {(labelRow) => <ChannelLabelRow label={labelRow().label} />}
-                </Match>
-                <Match when={channelRowOf(row)}>
-                  {(channelRow) => (
-                    <ChannelOption
-                      channel={channelRow().channel}
-                      labelId={channelRow().labelId}
-                      rowId={rowKeyForChannel(
-                        channelRow().channel.id,
-                        channelRow().labelId
+          {(key, index) => (
+            <Show when={sectionRows.row(key)}>
+              {(row) => (
+                <div class={groupHighlight(row(), index())}>
+                  <Switch>
+                    <Match when={labelRowOf(row())}>
+                      {(labelRow) => (
+                        <ChannelLabelRow label={labelRow().label} />
                       )}
-                      draggable={canLabelChannel(channelRow().channel)}
-                    />
-                  )}
-                </Match>
-              </Switch>
-            </div>
+                    </Match>
+                    <Match when={channelRowOf(row())}>
+                      {(channelRow) => (
+                        <ChannelOption
+                          channel={channelRow().channel}
+                          labelId={channelRow().labelId}
+                          rowId={rowKeyForChannel(
+                            channelRow().channel.id,
+                            channelRow().labelId
+                          )}
+                          draggable={canLabelChannel(channelRow().channel)}
+                        />
+                      )}
+                    </Match>
+                  </Switch>
+                </div>
+              )}
+            </Show>
           )}
         </Virtualizer>
         {props.children}
@@ -434,6 +526,10 @@ function ExpandedGroupSection(props: {
     setScrollRoot(element);
     rail.registerScrollRef(props.config.group, element);
   };
+  const items = keyedRows(
+    () => section().items,
+    (channel) => channel.id
+  );
 
   return (
     <CollapsibleSection.Root
@@ -482,11 +578,7 @@ function ExpandedGroupSection(props: {
               !section().open && '-rotate-90 opacity-100'
             )}
           />
-          <Show when={section().unreadCount > 0}>
-            <span class="flex h-4 min-w-4 items-center justify-center rounded-full bg-accent px-1 text-xs font-medium leading-none tabular-nums text-accent-contrast">
-              {section().unreadCount}
-            </span>
-          </Show>
+          <ChannelCountPill count={section().unreadCount} />
         </button>
         <div
           ref={(element) => {
@@ -565,17 +657,21 @@ function ExpandedGroupSection(props: {
           <Match when={section().items.length > 0}>
             <Virtualizer
               ref={pagination.registerVirtualizer}
-              data={section().items}
+              data={items.keys()}
               scrollRef={scrollRoot()}
               itemSize={34}
               bufferSize={240}
               keepMounted={section().keepMounted}
               onScroll={pagination.loadMoreNearEnd}
             >
-              {(channel) => (
-                <div class="pb-0.5">
-                  <ChannelOption channel={channel} />
-                </div>
+              {(id) => (
+                <Show when={items.row(id)}>
+                  {(channel) => (
+                    <div class="pb-0.5">
+                      <ChannelOption channel={channel()} />
+                    </div>
+                  )}
+                </Show>
               )}
             </Virtualizer>
             <Show when={section().source.isLoadingMore()}>
@@ -661,6 +757,7 @@ export function ExpandedChannelsRail(props: { search: ChannelRailSearch }) {
   return (
     <>
       <ExpandedHeader search={props.search} />
+      <ChannelsLiveCallsSidebar />
       <div class="flex min-h-0 flex-1 flex-col">
         <div
           ref={(element) => {

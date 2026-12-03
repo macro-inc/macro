@@ -5,6 +5,7 @@ export {
   useUserInfo,
 } from '@core/context/user';
 export {
+  fetchAiBillingSummary,
   invalidateAiBillingSummary,
   invalidateSubscriptionStatus,
   useAiBillingPlansQuery,
@@ -22,14 +23,13 @@ export {
   type GithubLinkStatus,
   githubLinkAuthorizationUrl,
   invalidateGithubLinkStatus,
-  useDeleteGithubLinkMutation,
+  readGithubLinkStatus,
   useGithubLinkStatusQuery,
   useInitGithubLinkMutation,
   useReauthenticateGithubMutation,
 } from './github-link';
 export { useInitGmailLink } from './gmail-link';
 export { authKeys } from './keys';
-export { useSendMobileWelcomeEmail } from './mobile-welcome-email';
 export {
   type CreateCheckoutSessionArgs,
   useCreateBillingPortalMutation,

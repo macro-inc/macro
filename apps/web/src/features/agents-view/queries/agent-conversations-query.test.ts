@@ -1,40 +1,25 @@
-import { makeGraphqlSoupInput } from '@queries/soup/graphql/ast';
-import { describe, expect, it } from 'vitest';
-import { agentConversationsQuery } from './agent-conversations-query';
+import {
+  firstPageRecord,
+  recordedFirstPage,
+  recordedIds,
+} from '@queries/soup/graphql/first-page-golden';
+import { describe, expect, it, vi } from 'vitest';
+import { agentConversationsSoupInput } from './agent-conversations-query';
+import { sessionCodeSoupInput } from './session-code-details';
 
-const OWNER = 'macro|dana@example.com';
+vi.mock('@queries/soup/items', () => ({ useSoupItemsQuery: vi.fn() }));
 
-describe('agentConversationsQuery', () => {
+const OWNER = 'macro|viewer@example.com';
+const NIL = '00000000-0000-0000-0000-000000000000';
+
+describe('agentConversationsSoupInput', () => {
   it('lists the owner’s chats and sessions without unlisted ones', () => {
-    const { body } = agentConversationsQuery(OWNER, {
+    const { filters } = agentConversationsSoupInput(OWNER, {
       showUnlistedRuns: false,
     });
 
-    expect(body.cf).toEqual({ l: { o: OWNER } });
-    expect(body.asf).toEqual({
-      '&': [
-        { l: 'inc' },
-        { '&': [{ l: { o: OWNER } }, { '!': { l: { vis: 'unlisted' } } }] },
-      ],
-    });
-    // Every other entity type is pinned to an id that cannot exist.
-    expect(body.df).toEqual({
-      l: { id: '00000000-0000-0000-0000-000000000000' },
-    });
-  });
-
-  it('keeps unlisted sessions when asked to', () => {
-    const { body } = agentConversationsQuery(OWNER, { showUnlistedRuns: true });
-
-    expect(body.asf).toEqual({ '&': [{ l: 'inc' }, { l: { o: OWNER } }] });
-  });
-
-  it('translates the unlisted exclusion for GraphQL', () => {
-    const input = makeGraphqlSoupInput(
-      agentConversationsQuery(OWNER, { showUnlistedRuns: false })
-    );
-
-    expect(input.initial?.filters?.agentSessionFilter).toEqual({
+    expect(filters?.chatFilter).toEqual({ literal: { owner: OWNER } });
+    expect(filters?.agentSessionFilter).toEqual({
       and: {
         left: { literal: { include: true } },
         right: {
@@ -45,5 +30,58 @@ describe('agentConversationsQuery', () => {
         },
       },
     });
+    // Every other entity type is pinned to an id that cannot exist.
+    expect(filters?.documentFilter).toEqual({ literal: { id: NIL } });
+  });
+
+  it('sends the selected ordering to the paged query', () => {
+    expect(
+      agentConversationsSoupInput(OWNER, { showUnlistedRuns: false }).sortMethod
+    ).toBe('UPDATED_AT');
+    expect(
+      agentConversationsSoupInput(OWNER, {
+        showUnlistedRuns: false,
+        sort: 'created',
+      }).sortMethod
+    ).toBe('CREATED_AT');
+  });
+
+  it('keeps unlisted sessions when asked to', () => {
+    const { filters } = agentConversationsSoupInput(OWNER, {
+      showUnlistedRuns: true,
+    });
+
+    expect(filters?.agentSessionFilter).toEqual({
+      and: {
+        left: { literal: { include: true } },
+        right: { literal: { owner: OWNER } },
+      },
+    });
+  });
+
+  it.each(
+    (['default', 'updated', 'created'] as const).flatMap((sort) =>
+      (['listed', 'unlisted'] as const).map((runs) => [sort, runs] as const)
+    )
+  )(
+    'sends the first page and input key the %s %s list sent before',
+    (sort, runs) => {
+      expect(
+        firstPageRecord(
+          agentConversationsSoupInput(OWNER, {
+            showUnlistedRuns: runs === 'unlisted',
+            sort: sort === 'default' ? undefined : sort,
+          })
+        )
+      ).toEqual(recordedFirstPage(`agents.conversations.${sort}.${runs}`));
+    }
+  );
+});
+
+describe('sessionCodeSoupInput', () => {
+  it('sends the first page and input key the session read sent before', () => {
+    expect(
+      firstPageRecord(sessionCodeSoupInput(recordedIds('14', 1)[0], OWNER))
+    ).toEqual(recordedFirstPage('agents.session-code'));
   });
 });

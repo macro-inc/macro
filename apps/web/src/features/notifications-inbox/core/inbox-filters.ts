@@ -1,5 +1,5 @@
 import { match } from 'ts-pattern';
-import type { InboxRowType } from './inbox-row';
+import type { InboxRow, InboxRowType } from './inbox-row';
 
 /** Every row type this build knows. */
 export const ALL_INBOX_ROW_TYPES: readonly InboxRowType[] = [
@@ -18,6 +18,7 @@ export const ALL_INBOX_ROW_TYPES: readonly InboxRowType[] = [
   'access_requested',
   'access_granted',
   'access_removed',
+  'email_sharing_changed',
 ];
 
 /** The kinds of notification a reader filters by. */
@@ -55,7 +56,7 @@ export const rowCategory = (type: InboxRowType): InboxCategory =>
     .with('channel_thread', 'discussion_thread', () => 'replies' as const)
     .with('channel_messages', () => 'messages' as const)
     .with('discussion_messages', () => 'comments' as const)
-    .with('email', () => 'email' as const)
+    .with('email', 'email_sharing_changed', () => 'email' as const)
     .with('task', () => 'tasks' as const)
     .with('pull_request', () => 'pull_requests' as const)
     .with('calendar_event', 'calendar_join_request', () => 'calendar' as const)
@@ -67,24 +68,26 @@ export const rowCategory = (type: InboxRowType): InboxCategory =>
     )
     .exhaustive();
 
-/** Which rows a reader wants: by read state, and the categories they hide. */
+/** Which rows a reader wants: by read state, and the categories they select. */
 export type InboxStatus = 'all' | 'unread';
 
 export type InboxFilters = {
   status: InboxStatus;
-  /** Hidden rather than shown, so a category added later starts visible. */
-  hiddenCategories: readonly InboxCategory[];
+  /** All includes future kinds; an empty list explicitly shows nothing. */
+  categories: 'all' | readonly InboxCategory[];
 };
 
 export const DEFAULT_INBOX_FILTERS: InboxFilters = {
   status: 'all',
-  hiddenCategories: [],
+  categories: 'all',
 };
 
-/** The row types to read for these filters; [] when every category is hidden. */
+/** Read all kinds or the explicit selection, including an empty selection. */
 export function rowTypesFor(filters: InboxFilters): InboxRowType[] {
   return ALL_INBOX_ROW_TYPES.filter(
-    (type) => !filters.hiddenCategories.includes(rowCategory(type))
+    (type) =>
+      filters.categories === 'all' ||
+      filters.categories.includes(rowCategory(type))
   );
 }
 
@@ -106,8 +109,8 @@ export type InboxClearChoice =
   | { kind: 'category'; category: InboxCategory };
 
 /**
- * The clear a choice makes under the reader's filters: never a kind the
- * filters hide, only unread rows under Unread, and today from local
+ * The clear a choice makes under the reader's filters: only included kinds,
+ * only unread rows under Unread, and today from local
  * midnight, as the list's today sections are.
  */
 export function clearFor(
@@ -136,31 +139,38 @@ export function clearFor(
     .exhaustive();
 }
 
-/** Whether a clear takes a row. */
-export function clearIncludes(
-  clear: InboxClear,
-  row: { type: InboxRowType | 'other'; unseen: boolean; latestAt: number }
-): boolean {
+/** What a clear reads of a row. */
+export type ClearableRow = Pick<
+  InboxRow<unknown>,
+  'type' | 'alsoListedAs' | 'unseen' | 'latestAt'
+>;
+
+/**
+ * Whether a clear takes a row: one of its kinds, its own or another it is
+ * listed under, is cleared, as the server decides.
+ */
+export function clearIncludes(clear: InboxClear, row: ClearableRow): boolean {
+  const kinds =
+    row.type === 'other' ? row.alsoListedAs : [row.type, ...row.alsoListedAs];
   return (
-    row.type !== 'other' &&
-    clear.rowTypes.includes(row.type) &&
+    kinds.some((kind) => clear.rowTypes.includes(kind)) &&
     (!clear.unreadOnly || row.unseen) &&
     (clear.since === undefined || row.latestAt >= clear.since)
   );
 }
 
 /**
- * How many kinds of notification are hidden, for the filter trigger's badge.
+ * How many kinds are excluded, for the filter trigger's badge.
  * The All and Unread toggle shows its own state.
  */
 export function activeFilterCount(filters: InboxFilters): number {
-  return filters.hiddenCategories.length;
+  return filters.categories === 'all'
+    ? 0
+    : INBOX_CATEGORIES.length - filters.categories.length;
 }
 
 const isStatus = (value: unknown): value is InboxStatus =>
   value === 'all' || value === 'unread';
-const isCategory = (value: unknown): value is InboxCategory =>
-  INBOX_CATEGORIES.some((category) => category === value);
 
 /** Read saved filters, keeping only what this build understands. */
 export function parseInboxFilters(raw: string | null): InboxFilters {
@@ -173,9 +183,42 @@ export function parseInboxFilters(raw: string | null): InboxFilters {
   }
   if (typeof value !== 'object' || value === null) return DEFAULT_INBOX_FILTERS;
   const status = 'status' in value ? value.status : undefined;
-  const hidden = 'hiddenCategories' in value ? value.hiddenCategories : [];
+  const categories = 'categories' in value ? value.categories : undefined;
+  if (categories === 'all' || Array.isArray(categories)) {
+    return {
+      status: isStatus(status) ? status : 'all',
+      categories:
+        categories === 'all'
+          ? 'all'
+          : INBOX_CATEGORIES.filter((category) =>
+              categories.includes(category)
+            ),
+    };
+  }
+
+  // Older selectedCategories used an empty array to mean all. Keep that
+  // meaning only at the storage boundary so None survives the next visit.
+  const selected =
+    'selectedCategories' in value ? value.selectedCategories : undefined;
+  let migrated: InboxFilters['categories'] = 'all';
+  if (Array.isArray(selected)) {
+    const known = INBOX_CATEGORIES.filter((category) =>
+      selected.includes(category)
+    );
+    if (known.length > 0) migrated = known;
+  } else {
+    const hidden =
+      'hiddenCategories' in value ? value.hiddenCategories : undefined;
+    const known = Array.isArray(hidden)
+      ? INBOX_CATEGORIES.filter((category) => hidden.includes(category))
+      : [];
+    if (known.length > 0 && known.length < INBOX_CATEGORIES.length)
+      migrated = INBOX_CATEGORIES.filter(
+        (category) => !known.includes(category)
+      );
+  }
   return {
     status: isStatus(status) ? status : 'all',
-    hiddenCategories: Array.isArray(hidden) ? hidden.filter(isCategory) : [],
+    categories: migrated,
   };
 }

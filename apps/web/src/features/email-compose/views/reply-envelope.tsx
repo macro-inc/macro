@@ -34,6 +34,7 @@ type ReplyEnvelopeProps = {
   portalScope: Accessor<'local' | undefined>;
   replyType: Accessor<ReplyType | undefined>;
   disabled: Accessor<boolean>;
+  recipientError: Accessor<string | undefined>;
 };
 
 /** Sender, recipients and subject, sharing field behavior across both layouts. */
@@ -68,6 +69,18 @@ export function ReplyEnvelope(props: ReplyEnvelopeProps) {
     return `${action} ${getRecipientDisplayName(first)}${suffix}`;
   };
   const limitHintId = createUniqueId();
+  const RecipientError = (errorProps: { class?: string }) => (
+    <Show when={props.recipientError()}>
+      {(message) => (
+        <div
+          role="alert"
+          class={cn('text-failure-ink text-sm mt-1', errorProps.class)}
+        >
+          {message()}
+        </div>
+      )}
+    </Show>
+  );
   const limitHint = () => {
     const inboxId = props.activeInboxId();
     const inbox = props.inboxes().find((inbox) => inbox.id === inboxId);
@@ -121,6 +134,7 @@ export function ReplyEnvelope(props: ReplyEnvelopeProps) {
       onChipDragEnd={handleChipDragEnd}
       hideMenuOnEscape
       showChipAddresses
+      markAlreadyAdded
     />
   );
   return (
@@ -209,6 +223,8 @@ export function ReplyEnvelope(props: ReplyEnvelopeProps) {
                   </div>
                   <RecipientInput field="to" />
                 </RecipientDropRow>
+                {/* Under the field, past the w-14 label and its gap. */}
+                <RecipientError class="pl-16" />
                 {/* Expanded CC */}
                 <Show when={showCc() || props.values().cc.length > 0}>
                   <RecipientDropRow
@@ -249,7 +265,7 @@ export function ReplyEnvelope(props: ReplyEnvelopeProps) {
             <div class="text-sm min-w-16 pl-4">Subject</div>
             <input
               type="text"
-              class="flex-1 text-base bg-transparent outline-none border-0 px-3 py-1"
+              class="flex-1 text-ellipsis text-base bg-transparent outline-none border-0 px-3 py-1"
               value={props.subject()}
               onInput={(e) => {
                 props.onSubjectChange(e.currentTarget.value);
@@ -297,6 +313,7 @@ export function ReplyEnvelope(props: ReplyEnvelopeProps) {
             </Show>
           </Button>
         </RecipientDropRow>
+        <RecipientError />
 
         <Show when={showCc() || props.values().cc.length > 0}>
           <RecipientDropRow
@@ -348,7 +365,7 @@ export function ReplyEnvelope(props: ReplyEnvelopeProps) {
         <div class="min-h-14 border-b border-edge-muted/70 flex flex-wrap items-center">
           <input
             type="text"
-            class="w-full bg-transparent outline-none border-0 text-[17px] leading-6 text-ink placeholder:text-ink-placeholder"
+            class="w-full text-ellipsis bg-transparent outline-none border-0 text-[17px] leading-6 text-ink placeholder:text-ink-placeholder"
             value={props.subject()}
             onInput={(e) => {
               props.onSubjectChange(e.currentTarget.value);

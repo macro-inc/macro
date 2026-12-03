@@ -1,16 +1,19 @@
 import { t } from '@app/lib/i18n';
 import { fireAndForget } from '@core/util/fireAndForget';
+import { createResizeObserver } from '@solid-primitives/resize-observer';
 import { CommandMenuEmptyState } from '@ui';
 import { createEffect, createSelector, createSignal, on, Show } from 'solid-js';
 import { type VirtualizerHandle, VList } from 'virtua/solid';
 import { CommandItem } from '../CommandItem';
 import type { CommandMenuItem, PaginationControls } from '../useCommandItems';
+import { createSearchingLine } from './searching-line';
 
 const VIRTUAL_ITEM_HEIGHT = 40;
 const LIST_PADDING = 16;
 const MAX_LIST_HEIGHT = VIRTUAL_ITEM_HEIGHT * 8 + LIST_PADDING;
 const LOAD_MORE_THRESHOLD = VIRTUAL_ITEM_HEIGHT * 3;
 const EMPTY_STATE_HEIGHT = VIRTUAL_ITEM_HEIGHT * 1.5 + LIST_PADDING;
+const SEARCHING_ROW_HEIGHT = 28;
 
 type CommandResultsProps = {
   items: CommandMenuItem[];
@@ -20,24 +23,34 @@ type CommandResultsProps = {
   scrollSelectedIntoView: boolean;
   pagination?: PaginationControls;
   loading?: boolean;
+  /** The typed search has not been answered yet, whatever is already listed. */
+  searching?: boolean;
   label?: string;
 };
 
 /** The same result rows, virtualization, and pagination in the menu and embedded search. */
 export function CommandResults(props: CommandResultsProps) {
-  const height = () =>
-    props.items.length
-      ? Math.min(
-          MAX_LIST_HEIGHT,
-          props.items.length * VIRTUAL_ITEM_HEIGHT + LIST_PADDING
-        )
-      : EMPTY_STATE_HEIGHT;
+  // Rows from faster sources can be listed while the search is still running;
+  // a slow one says so below them instead of leaving the list looking final.
+  const searchingLine = createSearchingLine(
+    () => props.searching ?? false,
+    () => props.items.length > 0
+  );
+  const height = () => {
+    if (!props.items.length) return EMPTY_STATE_HEIGHT;
+
+    const rows = Math.min(
+      MAX_LIST_HEIGHT,
+      props.items.length * VIRTUAL_ITEM_HEIGHT + LIST_PADDING
+    );
+    return searchingLine.present() ? rows + SEARCHING_ROW_HEIGHT : rows;
+  };
   return (
     <div
       role="listbox"
       aria-label={props.label ?? t('commandMenu.searchResults')}
-      aria-busy={props.loading || undefined}
-      class="overflow-hidden transition-[height] duration-60 ease-out p-2"
+      aria-busy={props.loading || props.searching || undefined}
+      class="flex flex-col overflow-hidden transition-[height] duration-60 ease-out p-2"
       style={{ height: `${height()}px` }}
     >
       <Show
@@ -52,7 +65,18 @@ export function CommandResults(props: CommandResultsProps) {
           </CommandMenuEmptyState>
         }
       >
-        <VirtualizedCommandList {...props} />
+        <div class="min-h-0 flex-1">
+          <VirtualizedCommandList {...props} />
+        </div>
+        <Show when={searchingLine.present()}>
+          <p
+            ref={searchingLine.fadeIn}
+            role="status"
+            class="flex h-7 shrink-0 items-center px-2 text-xs text-ink-muted"
+          >
+            {t('commandMenu.searching')}
+          </p>
+        </Show>
       </Show>
     </div>
   );
@@ -69,16 +93,22 @@ function VirtualizedCommandList(props: {
 }) {
   const [virtualizerHandle, setVirtualizerHandle] =
     createSignal<VirtualizerHandle>();
+  const [viewport, setViewport] = createSignal<HTMLDivElement>();
 
   const loadMoreNearEnd = () => {
     const pagination = props.pagination;
     const handle = virtualizerHandle();
     if (!handle || !pagination?.hasMore() || pagination.isLoadingMore()) return;
-    const remaining =
-      handle.scrollSize - handle.scrollOffset - handle.viewportSize;
+    // The list grows with its rows, and virtua measures its viewport a frame
+    // or more later: read the element's own height, and again as it grows.
+    const height = viewport()?.clientHeight ?? handle.viewportSize;
+    const remaining = handle.scrollSize - handle.scrollOffset - height;
     if (remaining <= LOAD_MORE_THRESHOLD)
       fireAndForget(pagination.loadMore(), 'command-menu');
   };
+  // A page that lands while the list is still growing is checked again once
+  // it has grown, so an underfilled list keeps loading without a scroll.
+  createResizeObserver(viewport, loadMoreNearEnd);
 
   createEffect(
     on(
@@ -119,22 +149,24 @@ function VirtualizedCommandList(props: {
   );
 
   return (
-    <VList
-      ref={setVirtualizerHandle}
-      data={props.items}
-      style={{ height: '100%' }}
-      class="scrollbar-hidden"
-      onScroll={loadMoreNearEnd}
-    >
-      {(item, index) => (
-        <CommandItem
-          item={item}
-          index={index()}
-          selected={selector(index())}
-          onSelect={props.onSelect}
-          onMouseMove={props.onItemMouseMove}
-        />
-      )}
-    </VList>
+    <div ref={setViewport} class="h-full">
+      <VList
+        ref={setVirtualizerHandle}
+        data={props.items}
+        style={{ height: '100%' }}
+        class="scrollbar-hidden"
+        onScroll={loadMoreNearEnd}
+      >
+        {(item, index) => (
+          <CommandItem
+            item={item}
+            index={index()}
+            selected={selector(index())}
+            onSelect={props.onSelect}
+            onMouseMove={props.onItemMouseMove}
+          />
+        )}
+      </VList>
+    </div>
   );
 }

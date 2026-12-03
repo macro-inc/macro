@@ -103,6 +103,7 @@ fn tokens_not_issued_by_fusionauth_for_this_application_are_rejected() {
         agent_id: None,
         agent_via: None,
         routine_id: None,
+        agent_scope: None,
     })
     .unwrap();
 
@@ -149,6 +150,43 @@ fn tokens_not_issued_by_fusionauth_for_this_application_are_rejected() {
     for (case, token) in cases {
         assert!(
             validate_fusionauth_access_token_allow_expired(&token, &args()).is_err(),
+            "{case}"
+        );
+    }
+}
+
+#[test]
+fn an_expired_token_names_its_fusionauth_user_only_when_fusionauth_issued_it() {
+    let hs256 = |claims: serde_json::Value| sign(Algorithm::HS256, FUSIONAUTH_SECRET, &claims);
+    assert_eq!(
+        fusionauth_user_of_access_token_allow_expired(
+            &hs256(claims_without_macro_claims()),
+            &args()
+        )
+        .unwrap(),
+        "fusion-user"
+    );
+
+    for (case, token) in [
+        (
+            "signed with another secret",
+            sign(
+                Algorithm::HS256,
+                "other-secret",
+                &claims_without_macro_claims(),
+            ),
+        ),
+        ("another audience", hs256(with("aud", "other-app".into()))),
+        (
+            "another issuer",
+            hs256(with("iss", "other.issuer.test".into())),
+        ),
+        ("no subject", hs256(without("sub"))),
+        ("an empty subject", hs256(with("sub", "".into()))),
+        ("not a JWT", "not-a-jwt".into()),
+    ] {
+        assert!(
+            fusionauth_user_of_access_token_allow_expired(&token, &args()).is_err(),
             "{case}"
         );
     }

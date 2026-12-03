@@ -8,7 +8,9 @@ use agent_egress::domain::model::{
 };
 use agent_fold::domain::model::{StopReason, TurnSignal};
 use agent_runtime_protocol::domain::action::{AgentAction, AgentActionId, PromptAttachment};
-use agent_session::domain::model::{AgentMcpServers, AgentSessionId, MessageId, SandboxSize};
+use agent_session::domain::model::{
+    AgentMcpServers, AgentSessionId, MessageId, PrompterKind, SandboxSize,
+};
 use agent_session::domain::ports::ControlEvent;
 use agent_session::domain::session::PermissionPolicy;
 
@@ -43,6 +45,8 @@ impl StaticFileLinks {
     const STATIC_IMAGE: &str = "static/image";
     /// Channel attachment entity type for a video stored as a static file.
     const STATIC_VIDEO: &str = "static/video";
+    /// Channel attachment entity type for a voice memo stored as a static file.
+    const STATIC_AUDIO: &str = "static/audio";
     /// How many files ride a prompt as ACP resource links. Matches the MCP
     /// channel-image budget so a long thread cannot flood the first turn.
     const MAX_PROMPT_ATTACHMENTS: usize = 8;
@@ -61,13 +65,15 @@ impl StaticFileLinks {
     /// a static file - documents reach the agent through mentions, and have
     /// no URL an agent could fetch unauthenticated.
     ///
-    /// Channel rows record only that a file is an image or a video, not its
-    /// exact type, so the media type is the matching wildcard range.
+    /// Channel rows record only that a file is an image, a video or a voice
+    /// memo, not its exact type, so the media type is the matching wildcard
+    /// range.
     #[must_use]
     fn file_link(&self, entity_type: &str, entity_id: &str) -> Option<PromptAttachment> {
         let (kind, mime_type) = match entity_type {
             Self::STATIC_IMAGE => ("image", "image/*"),
             Self::STATIC_VIDEO => ("video", "video/*"),
+            Self::STATIC_AUDIO => ("audio", "audio/*"),
             _ => return None,
         };
         let uri = format!("{}/file/{}", self.base_url, entity_id);
@@ -562,6 +568,32 @@ pub struct DeliverAction {
     /// The app tab a person typed the prompt in, when they typed it in one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub client: Option<agent_session::domain::model::UiClientId>,
+    /// Whether a person or a program for them sent it.
+    #[serde(default, skip_serializing_if = "PrompterKind::is_user")]
+    pub prompter: PrompterKind,
+}
+
+/// How long a session on an external runtime goes without activity before it
+/// is dormant. See [`ListedSessions::dormant`].
+pub const DORMANT_AFTER: chrono::TimeDelta = chrono::TimeDelta::days(7);
+
+/// The unarchived sessions a dialing runtime listed whose bot is bound to its
+/// harness.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ListedSessions {
+    /// Sessions the dial considers: restored now or left to their next prompt.
+    pub live: Vec<AgentSessionId>,
+    /// How many listed sessions are dormant: no activity (list-moving change
+    /// or log entry) for [`DORMANT_AFTER`], and nothing waiting on them: no
+    /// turn starting, running, stopping, waiting for input or interrupted by
+    /// a disconnect, no queued prompt, no tool call awaiting approval, no
+    /// undelivered notification, and no conversation they answer. Derived on
+    /// every dial from server-side state only (never the runtime's own
+    /// timestamps), never stored, and invisible to users. A dial does no
+    /// per-session work for them; their next prompt or delivery reconnects
+    /// them like any lazy session. A limit on how many sessions a runtime
+    /// keeps live counts [`Self::live`] only.
+    pub dormant: usize,
 }
 
 /// What decides whether a turn may run on an agent's registered runtime.
@@ -602,6 +634,9 @@ impl RuntimeAccessFacts {
 pub enum HarnessCommand {
     /// Drain durable system events when this session is idle.
     DrainNotifications,
+    /// Dispatch a queued turn that waited for a fan-out slot, when this
+    /// session is idle and a slot is free.
+    DispatchWaiting,
     /// Open or continue the durably reserved session of an agent's conversation.
     ConversationMessage(OpenSession),
     /// Persist a nonblocking tool card on the replica owning this session.
@@ -625,6 +660,9 @@ pub enum HarnessCommand {
         /// may not prompt a session may not rewrite what it is about to be
         /// prompted with.
         actor: Option<MacroUserIdStr<'static>>,
+        /// Whether a person or a program for them rewrote it.
+        #[serde(default, skip_serializing_if = "PrompterKind::is_user")]
+        prompter: PrompterKind,
     },
     /// Remove a queued action before it dispatches.
     RemoveQueued {
@@ -652,6 +690,14 @@ pub enum HarnessCommand {
     SessionStopped {
         /// Why the actor stopped.
         reason: String,
+    },
+    /// The runtime reported whether the agent it runs for this session still
+    /// holds a replaced Macro credential: record it on the session. Run on
+    /// the session's worker so it lands after the bind that cleared it.
+    /// Internal, like [`Self::Turn`].
+    RuntimeCredential {
+        /// `true` while the running agent holds a replaced credential.
+        stale: bool,
     },
     /// A tool call in the session's running turn started or stopped waiting
     /// for the owner's approval. Sent by the approval service from whichever
@@ -696,6 +742,7 @@ impl DeliverAction {
             announce,
             context: None,
             client: None,
+            prompter: PrompterKind::User,
         }
     }
 
@@ -713,6 +760,7 @@ impl DeliverAction {
             announce: None,
             context: event.context,
             client: event.client,
+            prompter: event.prompter,
         }
     }
 }

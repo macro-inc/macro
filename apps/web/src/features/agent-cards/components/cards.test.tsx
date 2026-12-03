@@ -18,6 +18,8 @@ const mocks = vi.hoisted(() => ({
   },
   setEnabled: vi.fn(),
   runNow: vi.fn(),
+  runOptions: undefined as { onError?: (error: unknown) => void } | undefined,
+  alert: vi.fn(),
 }));
 const [preview, setPreview] = createSignal<Record<string, unknown>>({
   loading: true,
@@ -51,9 +53,20 @@ vi.mock('@app/features/routines/queries/schedules', () => ({
     mutate: mocks.setEnabled,
     isPending: false,
   }),
-  useRunScheduleNowMutation: () => ({ mutate: mocks.runNow, isPending: false }),
+  useRunScheduleNowMutation: (options: typeof mocks.runOptions) => {
+    mocks.runOptions = options;
+    return { mutate: mocks.runNow, isPending: false };
+  },
+}));
+vi.mock('@core/component/Toast/Toast', () => ({
+  toast: { alert: mocks.alert, success: vi.fn() },
 }));
 
+import { ThrownResultError } from '@core/util/result';
+import {
+  ROUTINE_APPS_ERROR,
+  type RoutineAppsError,
+} from '@service-scheduled-action/routine-apps';
 import { Agenda } from './agenda';
 import { EventCard } from './event-card';
 import { ReferenceCard } from './reference-card';
@@ -112,6 +125,27 @@ describe('an item card', () => {
       'document',
       'doc-1',
       'md',
+      undefined,
+      false
+    );
+  });
+
+  it('opens a database', async () => {
+    setPreview({
+      loading: false,
+      access: 'access',
+      id: 'db-1',
+      type: 'database',
+      name: 'Cow-ender',
+      rawName: 'Cow-ender',
+    });
+    const view = render(() => <ReferenceCard type="database" id="db-1" />);
+    expect(view.getByText(/^Database/)).toBeTruthy();
+    await fireEvent.click(view.getByRole('button', { name: 'Open Cow-ender' }));
+    expect(mocks.open).toHaveBeenCalledWith(
+      'database',
+      'db-1',
+      undefined,
       undefined,
       false
     );
@@ -178,6 +212,22 @@ describe('a routine card', () => {
       undefined,
       false
     );
+  });
+
+  it('says which app to connect when the run is refused over it', () => {
+    mocks.routine.data = routine();
+    render(() => <RoutineCard id="routine-1" />);
+    const refusal: RoutineAppsError = {
+      code: ROUTINE_APPS_ERROR,
+      reason: 'apps_not_connected',
+      apps: ['GitHub'],
+      message: 'Server explanation',
+    };
+    mocks.runOptions?.onError?.(new ThrownResultError([refusal]));
+    expect(mocks.alert).toHaveBeenCalledWith('Could not run routine', {
+      subtext:
+        "This routine needs GitHub connected. Connect it under Connections on the routine's page, then run it again.",
+    });
   });
 
   it('offers to resume a paused routine instead of a next run', () => {

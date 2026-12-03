@@ -1,9 +1,11 @@
 //! Postgres repository for databases, tables, columns and row identities;
 //! cells are entity properties, written through the properties adapter.
 
-/// The change journal's statements, shared with the cell store's batches.
+mod creation;
 mod folders;
+/// The change journal's statements, shared with the cell store's batches.
 pub(crate) mod journal;
+mod references;
 /// Row identity statements, shared with the cell store's batches.
 pub(crate) mod rows;
 mod saved_queries;
@@ -87,6 +89,7 @@ pub(crate) fn stored_positions(positions: &[Position]) -> Vec<String> {
 
 /// A `database_entities` row, read by `query_as!` and mapped onto [`Database`].
 pub(crate) struct DatabaseRecord {
+    pub(crate) appearance: Option<sqlx::types::Json<model_entity::EntityAppearance>>,
     pub(crate) id: Uuid,
     pub(crate) name: String,
     pub(crate) owner_id: String,
@@ -98,6 +101,7 @@ pub(crate) struct DatabaseRecord {
 impl From<DatabaseRecord> for Database {
     fn from(record: DatabaseRecord) -> Self {
         Self {
+            appearance: record.appearance.map(|value| value.0),
             id: DatabaseId::from_uuid(record.id),
             name: record.name,
             owner_id: record.owner_id,
@@ -158,7 +162,8 @@ pub(crate) async fn insert_owned_database(
     table_name: &str,
 ) -> Result<Database, PgDatabasesRepoError> {
     let position = position_after(None)?;
-    let database = insert_owned_entity(transaction, database_id, name, owner_id, None).await?;
+    let database =
+        insert_owned_entity(transaction, database_id, name, owner_id, None, None).await?;
     sqlx::query!(
         r#"
             INSERT INTO database_tables (id, database_id, name, position)
@@ -182,6 +187,7 @@ pub(crate) async fn insert_owned_entity(
     name: &str,
     owner_id: &str,
     created_at: Option<chrono::DateTime<chrono::Utc>>,
+    appearance: Option<&model_entity::EntityAppearance>,
 ) -> Result<Database, PgDatabasesRepoError> {
     sqlx::query!(
         "INSERT INTO databases (id) VALUES ($1)",
@@ -192,14 +198,15 @@ pub(crate) async fn insert_owned_entity(
     let database: Database = sqlx::query_as!(
         DatabaseRecord,
         r#"
-            INSERT INTO database_entities (database_id, name, user_id, created_at)
-            VALUES ($1, $2, $3, COALESCE($4::timestamptz, now()))
-            RETURNING database_id AS id, name, user_id AS owner_id, created_at, trashed_at, project_id
+            INSERT INTO database_entities (database_id, name, user_id, created_at, appearance)
+            VALUES ($1, $2, $3, COALESCE($4::timestamptz, now()), $5)
+            RETURNING database_id AS id, name, appearance AS "appearance: _", user_id AS owner_id, created_at, trashed_at, project_id
             "#,
         database_id.into_uuid(),
         name,
         owner_id,
         created_at,
+        appearance.map(sqlx::types::Json) as _,
     )
     .fetch_one(&mut **transaction)
     .await?
@@ -315,6 +322,41 @@ where
 {
     type Error = PgDatabasesRepoError;
 
+    #[tracing::instrument(skip_all, fields(database_id = %id), err)]
+    async fn set_appearance(
+        &self,
+        id: DatabaseId,
+        update: activity::AppearanceUpdate,
+    ) -> Result<Option<model_entity::EntityAppearance>, Self::Error> {
+        let mut transaction = self.pool.begin().await?;
+        let row = sqlx::query!(
+            "SELECT appearance FROM database_entities WHERE database_id = $1 AND trashed_at IS NULL FOR UPDATE",
+            id.into_uuid(),
+        ).fetch_one(&mut *transaction).await?;
+        let previous: model_entity::EntityAppearance = row
+            .appearance
+            .map(serde_json::from_value)
+            .transpose()
+            .map_err(|error| sqlx::Error::Decode(Box::new(error)))?
+            .unwrap_or_default();
+        if previous == update.appearance {
+            return Ok(None);
+        }
+        sqlx::query!(
+            "UPDATE database_entities SET appearance = $2 WHERE database_id = $1",
+            id.into_uuid(),
+            sqlx::types::Json(&update.appearance) as _,
+        )
+        .execute(&mut *transaction)
+        .await?;
+        if let Some(event) = update.activity(EntityType::Database, id.to_string(), &previous) {
+            activity::outbound::pg_activity_repo::insert_activities(&mut *transaction, &[event])
+                .await?;
+        }
+        transaction.commit().await?;
+        Ok(Some(previous))
+    }
+
     #[tracing::instrument(err, skip(self))]
     async fn views_for_tables(
         &self,
@@ -344,50 +386,27 @@ where
         self.query_by_id(id).await
     }
 
-    #[tracing::instrument(err, skip(self, command))]
+    #[tracing::instrument(err, skip(self, command, first_table))]
     async fn create_database(
         &self,
+        id: DatabaseId,
         command: &CreateDatabase,
         first_table: FirstTable,
     ) -> Result<Database, Self::Error> {
-        let mut transaction = self.pool.begin().await?;
-        let table_id = TableId::new();
-        let database = insert_owned_database(
-            &mut transaction,
-            DatabaseId::new(),
-            &command.name,
-            command.owner_id.as_ref(),
-            table_id,
-            first_table.name,
-        )
-        .await?;
-        let title = self
-            .properties
-            .create_database_definition_in(
-                &mut transaction,
-                NewDatabaseDefinition {
-                    id: macro_uuid::generate_uuid_v7(),
-                    database_id: database.id.into_uuid(),
-                    name: first_table.title_column,
-                    data_type: DataType::String,
-                    is_multi_select: false,
-                    specific_entity_type: None,
-                    options: &[],
-                },
-            )
+        self.create_database_at(command, first_table, None, id)
             .await
-            .map_err(|error| PgDatabasesRepoError::Properties(Box::new(error)))?;
-        insert_column(
-            &mut transaction,
-            ColumnId::new(),
-            table_id,
-            title.definition.id,
-            &position_after(None)?,
-            true,
-        )
-        .await?;
-        transaction.commit().await?;
-        Ok(database)
+    }
+
+    #[tracing::instrument(err, skip(self, command, first_table))]
+    async fn create_database_in_project(
+        &self,
+        id: DatabaseId,
+        command: &CreateDatabase,
+        first_table: FirstTable,
+        project_id: &str,
+    ) -> Result<Database, Self::Error> {
+        self.create_database_at(command, first_table, Some(project_id), id)
+            .await
     }
 
     /// Returns the row whether or not it is trashed; the domain decides what a
@@ -399,7 +418,7 @@ where
     ) -> Result<Option<(Database, Vec<Table>)>, Self::Error> {
         let Some(database) = sqlx::query_as!(
             DatabaseRecord,
-            r#"SELECT database_id AS id, name, user_id AS owner_id, created_at, trashed_at, project_id FROM database_entities WHERE database_id = $1"#,
+            r#"SELECT database_id AS id, name, appearance AS "appearance: _", user_id AS owner_id, created_at, trashed_at, project_id FROM database_entities WHERE database_id = $1"#,
             id.into_uuid()
         )
         .fetch_optional(&self.pool)
@@ -474,14 +493,19 @@ where
     }
 
     /// Deleting the app entity cleans up its owned storage, grants and journal,
-    /// including the same cleanup used when its owner is deleted.
-    #[tracing::instrument(err, skip(self))]
+    /// including the same cleanup used when its owner is deleted. Its
+    /// cascade can cross another delete's; a deadlock Postgres resolves
+    /// against it is tried again.
+    #[tracing::instrument(err, skip(self), fields(conflict_retries = tracing::field::Empty))]
     async fn delete_database(&self, id: DatabaseId) -> Result<(), Self::Error> {
-        sqlx::query!(
-            r#"DELETE FROM database_entities WHERE database_id = $1"#,
-            id.into_uuid()
-        )
-        .execute(&self.pool)
+        pg_conflict_retry::retry_conflicts(pg_conflict_retry::is_conflict, || async {
+            sqlx::query!(
+                r#"DELETE FROM database_entities WHERE database_id = $1"#,
+                id.into_uuid()
+            )
+            .execute(&self.pool)
+            .await
+        })
         .await?;
         Ok(())
     }
@@ -565,12 +589,52 @@ where
             .collect::<Result<_, PositionError>>()?)
     }
 
+    #[tracing::instrument(err, skip_all, fields(tables = table_ids.len(), rows = row_ids.len()))]
+    async fn rows_in_tables(
+        &self,
+        table_ids: &[TableId],
+        row_ids: &[RowId],
+    ) -> Result<Vec<(TableId, RowRef)>, Self::Error> {
+        if table_ids.is_empty() || row_ids.is_empty() {
+            return Ok(Vec::new());
+        }
+        let rows = sqlx::query!(
+            "SELECT id, table_id, position FROM database_rows WHERE id = ANY($1) AND table_id = ANY($2) ORDER BY table_id, position, id",
+            &uuids(row_ids),
+            &uuids(table_ids),
+        )
+        .fetch_all(&self.pool)
+        .await?;
+        Ok(rows
+            .into_iter()
+            .map(|row| {
+                Ok((
+                    TableId::from_uuid(row.table_id),
+                    RowRef {
+                        id: RowId::from_uuid(row.id),
+                        position: row.position.parse()?,
+                    },
+                ))
+            })
+            .collect::<Result<_, PositionError>>()?)
+    }
+
+    #[tracing::instrument(skip(self, entity_ids), fields(kind = kind.name(), entities = entity_ids.len()), err)]
+    async fn rows_referencing(
+        &self,
+        kind: models_databases::EntityKind,
+        entity_ids: &[String],
+        limit: u16,
+    ) -> Result<Vec<crate::domain::models::ReferencingRow>, Self::Error> {
+        references::rows_referencing(&self.pool, kind, entity_ids, limit).await
+    }
+
     #[tracing::instrument(skip(self), err)]
     async fn databases_by_ids(&self, ids: &[DatabaseId]) -> Result<Vec<Database>, Self::Error> {
         Ok(sqlx::query_as!(
             DatabaseRecord,
             r#"
-            SELECT database_id AS id, name, user_id AS owner_id, created_at, trashed_at, project_id
+            SELECT database_id AS id, name, appearance AS "appearance: _", user_id AS owner_id, created_at, trashed_at, project_id
             FROM database_entities
             WHERE database_id = ANY($1)
             ORDER BY created_at

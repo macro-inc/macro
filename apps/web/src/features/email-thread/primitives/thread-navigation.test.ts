@@ -15,19 +15,22 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it('registers reply-all for the latest or selected message and ignores an empty thread', () => {
+it('replies to the latest or selected message, and Enter replies all to the latest', () => {
   const state = navigationWithList(['first', 'last']);
   const handlers = state.handlers();
   try {
-    expect(handlers?.replyAllToFocusedMessage?.()).toBe(true);
+    expect(handlers?.replyToFocusedMessage()).toBe(true);
+    expect(state.context.replyRequest.messageId()).toBe('last');
+    expect(state.context.replyRequest.replyType()).toBe('reply');
+    expect(handlers?.activate()).toBe(true);
     expect(state.context.replyRequest.messageId()).toBe('last');
     expect(state.context.replyRequest.replyType()).toBe('reply-all');
     state.context.messages.setFocused('first');
-    expect(handlers?.replyAllToFocusedMessage?.()).toBe(true);
+    expect(handlers?.replyToFocusedMessage()).toBe(true);
     expect(state.context.replyRequest.messageId()).toBe('first');
     expect(state.context.messages.replyingToMessageId()).toBe('first');
     state.setSnapshot(thread([]));
-    expect(handlers?.replyAllToFocusedMessage?.()).toBe(false);
+    expect(handlers?.replyToFocusedMessage()).toBe(false);
   } finally {
     state.dispose();
   }
@@ -74,7 +77,13 @@ function navigationWithList(
   let handlers: EmailThreadKeyboardHandlers | undefined;
   const state = createRoot((dispose) => {
     const [snapshot, setSnapshot] = createSignal(
-      thread(ids.map((id) => message(id)))
+      thread(
+        ids.map((id, index) =>
+          message(id, {
+            internal_date_ts: `2026-09-01T10:00:${String(index).padStart(2, '0')}Z`,
+          })
+        )
+      )
     );
     const threadContext = createThreadContext({ thread: snapshot });
     const host: EmailThreadHost = {
@@ -151,6 +160,36 @@ it.each(['next', 'previous'] as const)(
     }
   }
 );
+
+it('stops at a reply under its own card after newer mail arrives', () => {
+  const state = navigationWithList(['a', 'b']);
+  const editor = document.createElement('div');
+  editor.setAttribute('contenteditable', 'true');
+  editor.tabIndex = 0;
+  state.container.querySelector('[data-message-body-id="b"]')?.append(editor);
+  const newer = document.createElement('div');
+  newer.dataset.messageBodyId = 'c';
+  state.container.append(newer);
+  try {
+    state.context.messages.setBottomReplyOpen(true);
+    state.setSnapshot(
+      thread([message('a'), message('b'), message('c', { is_read: false })])
+    );
+    const handlers = state.handlers();
+
+    state.context.messages.setFocused('b');
+    expect(handlers?.navigateToNextMessage()).toBe(true);
+    expect(document.activeElement).toBe(editor);
+
+    expect(handlers?.navigateToNextMessage()).toBe(true);
+    expect(state.context.messages.focusedId()).toBe('c');
+
+    expect(handlers?.navigateToPreviousMessage()).toBe(true);
+    expect(document.activeElement).toBe(editor);
+  } finally {
+    state.dispose();
+  }
+});
 
 it('retains Enter activation of the focused hidden-message button', () => {
   const state = navigationWithList([

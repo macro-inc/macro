@@ -11,6 +11,11 @@ AI system prompts: one module per prompt section, each exporting a
 
 - `src/lib.rs`: the module list — one file per topic (`about_macro.rs`,
   `agent_identity.rs`, `mentions.rs`, `user_tools.rs`, ...).
+- `src/mention_tags.md`: the mention-tag rules, included by `mentions.rs` and
+  shared word for word with the agent teammate's charter
+  (`packages/teammate/behavior/prompt/charter/mention-tags.md`, which ships
+  without this crate). A teammate test fails when the two differ: change both
+  together, and keep tool names out of it (those stay in `mentions.rs`).
 - `src/types.rs`: `StaticPrompt` and `ComposedPrompt` — the composition
   mechanism every module uses.
 - `src/coding_agents.rs`: an example pairing a `.rs` module with a sibling
@@ -45,8 +50,8 @@ AI system prompts: one module per prompt section, each exporting a
 - Direct session-aware search/listing stays available in code mode; do not route conversation work to legacy chat tools or SDK namespaces.
 
 - Code mode reads and edits canvases through the SDK's `document.canvas()` handle, never
-  `content()`, which does not represent the shared scene; only `RenderCanvas` stays direct, because
-  an ExecuteCode result cannot carry an image to the model.
+  `content()`, which does not represent the shared scene, and sees one by returning
+  `images: [await canvas.render()]`, which reach the model as image blocks.
 The agent-session prompt distinguishes typed `<m-notifications>` system facts
 from user requests and defines the notification-only `<noop/>` contract.
 In-app replies use `m-document-mention` with `blockName: "routine"` for routines;
@@ -55,7 +60,7 @@ A form for a channel is a poll (one required select question, tally visible),
 posted once as `<m-document-card>` with `blockName: "form"`; the card's message
 reference grants the channel View, so no second message or link is needed.
 
-- `src/privacy.rs` supplies generation/judge privacy policy; `compose` joins runtime memory sections without static lifetimes.
+- `src/privacy.rs` supplies the memory generation privacy policy (the memory judge asks its rules as Jev questions); `compose` joins runtime memory sections without static lifetimes.
 
 ## Checks
 

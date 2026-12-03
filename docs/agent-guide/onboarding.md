@@ -18,9 +18,32 @@ Agent accounts never see this flow, including through a direct link; see
 
 ## Onboarding bypass — `/app/onboarding`
 
-All `@macro.com` accounts see a **Bypass** button on every onboarding step. It
-skips the rest of the flow and leaves onboarding. Accounts on other domains
-do not see it.
+In local development (`LOCAL_ONLY`), every account sees **Bypass** on every
+signed-in onboarding step. Before signup, **Bypass** skips the opening slides
+and opens the sign-up step; authentication is still required. After signing in,
+**Bypass** saves the onboarding record as skipped, marks the tutorial complete,
+and opens the original destination or Home, so reloading does not restart setup.
+The button uses the same completion and retry path as finishing normally.
+
+Deployed builds keep **Bypass** restricted to `@macro.com` accounts; other
+accounts still follow the existing onboarding flow.
+
+## Welcome — `/app/onboarding`
+
+Someone who already belongs to a team they don't own (an accepted invite, an
+invite link, or a domain join) sees **Welcome to &lt;team name&gt;** and "Choose your
+accent color. You’ll connect your accounts and tools next." on the first step,
+instead of **Create your workspace** and its "invite teammates next". The rest of
+their setup is unchanged, and the team step stays skipped. A team the person
+created keeps the workspace copy. Onboarding reads the team list from the
+server when it opens, in a query of its own keyed by that entry, the account
+and the sign-in (one read, shared with the team step), and the step waits for
+it, so a list cached before the join, or another account's, never shows. If
+that read fails, or the device is offline, the step says **Welcome to Macro**
+with the teammate subtitle, promising neither a team nor a workspace; back
+online, it reads again and corrects itself. A team created or joined on the
+team step joins that list once it succeeds. Signed-out `/app/signup` has no
+team yet and always shows the workspace copy.
 
 ## Team setup — `/app/onboarding`
 
@@ -36,6 +59,8 @@ Joining an existing team or accepting an invitation keeps its existing behavior.
 
 ## Setup plan step — `/app/onboarding`
 
+A member of someone else's team skips the plan step: only a team's owner buys a
+plan, for the whole team (checkout answers 409 for anyone else on a team).
 The plan step offers Pro with a 30-day trial only after the server confirms
 first-subscription eligibility. Returning customers see `Get more with Pro.`
 and `Get Pro` at the paid monthly price, without trial copy. A loading or failed
@@ -46,16 +71,19 @@ a replacement subscription. The comparison below the offer includes Free,
 Pro, and Max (see [login](login.md#desktop-onboarding)). Customers can also
 purchase plans afterwards in **Settings → Billing**. Max in that comparison
 starts paid checkout with no trial. A later switch from a Pro trial to Max
-ends the trial and charges Max immediately.
+ends the trial and charges Max immediately. In the desktop app checkout opens
+in the system browser and returns to the web app; the plan step stays usable,
+so closing that browser leaves Start trial and Continue with Free available.
 
 ## Routines step — `/app/onboarding`
 
 The last step, after the plan is chosen (Continue with Free, a paid checkout
 return, or a licensed team member), is **Put your busywork on autopilot.**
-It shows with `enable-routine-suggestions` and `enable-routine-code-steps` on.
+It shows with `enable-routine-suggestions` on.
 As soon as an inbox is connected during onboarding, AI starts suggesting
-routines (`POST /scheduled-actions/suggestions/generate?timezone=<zone>`,
-once per person).
+routines (`POST /scheduled-action/suggestions/generate?timezone=<zone>`,
+once per person; the same run writes the person's suggestions when `enable-suggestions`
+is on, and the step reads only the routine suggestions).
 
 - The server fills every area to three with Macro's templates (drafted
   routines, then catalog picks, then templates). While its status is

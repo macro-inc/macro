@@ -1,3 +1,4 @@
+import { cacheSessionGeneration } from '@graphql-cache/session-generation';
 /**
  * Creating a new, empty design document.
  */
@@ -6,7 +7,6 @@ import { analytics } from '@app/lib/analytics';
 import { FigEngine } from '@core/fig-engine/client';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { contentHash } from '@core/util/hash';
-import { Telemetry } from '@macro-inc/observability';
 import { invalidateUserQuota } from '@queries/auth';
 import { postNewHistoryItem } from '@queries/history/history';
 import { setPreviewOnCreate } from '@queries/preview/preview';
@@ -21,6 +21,7 @@ export async function createFigDocument(args: {
   /** UI surface the creation originated from, for analytics. */
   source?: string;
 }): Promise<string | undefined> {
+  const generation = cacheSessionGeneration.capture();
   const title = args.title ?? 'Untitled design';
   const bytes = await FigEngine.blank(title);
   const sha = await contentHash(bytes);
@@ -46,6 +47,7 @@ export async function createFigDocument(args: {
     'create-fig-document'
   );
   setPreviewOnCreate({
+    generation,
     itemId: documentId,
     itemType: 'document',
     name: title,
@@ -54,9 +56,7 @@ export async function createFigDocument(args: {
   refetchSoupEntity(documentId, 'document', {
     ownTouch: true,
     refreshGraphql: true,
-  }).catch((error) =>
-    Telemetry.error(error, { surface: 'create-fig-document' })
-  );
+  });
   analytics.track('create_entity', {
     entityType: 'fig',
     entityId: documentId,

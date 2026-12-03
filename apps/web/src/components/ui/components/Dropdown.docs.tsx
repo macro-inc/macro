@@ -1,4 +1,8 @@
 import { defineDoc } from '@app/features/ui-gallery/types';
+import { t } from '@app/lib/i18n';
+import { ContextMenuContent, CopyMenuItem } from '@core/component/ContextMenu';
+import LinkIcon from '@icon/system/regular/link.svg';
+import { ContextMenu } from '@kobalte/core/context-menu';
 import { createSignal, For } from 'solid-js';
 import { Dropdown } from './Dropdown';
 
@@ -60,16 +64,69 @@ function UnavailableDemo() {
 }
 // #endregion
 
+// #region demo:copy
+function CopyDemo() {
+  return (
+    <Dropdown>
+      <Dropdown.Trigger>Copy</Dropdown.Trigger>
+      <Dropdown.Content class="min-w-48">
+        <Dropdown.CopyItem
+          icon={<LinkIcon class="size-4" />}
+          onCopy={() => navigator.clipboard.writeText(location.href)}
+        >
+          Copy link
+        </Dropdown.CopyItem>
+      </Dropdown.Content>
+    </Dropdown>
+  );
+}
+// #endregion
+
+// #region demo:context-copy
+function ContextCopyDemo() {
+  return (
+    <ContextMenu>
+      <ContextMenu.Trigger class="rounded-lg border border-edge p-3 text-sm">
+        Right-click to copy
+      </ContextMenu.Trigger>
+      <ContextMenu.Portal>
+        <ContextMenuContent>
+          <CopyMenuItem
+            text={t('entityActions.copyLink')}
+            icon={LinkIcon}
+            onCopy={() => navigator.clipboard.writeText(location.href)}
+          />
+        </ContextMenuContent>
+      </ContextMenu.Portal>
+    </ContextMenu>
+  );
+}
+// #endregion
+
 export default defineDoc({
   name: 'Dropdown',
   category: 'Overlays',
   description:
-    'Menus with shared keyboard navigation. Multiselect rows distinguish toggling, adding, and selecting only one option.',
+    'Menus with shared keyboard navigation. ContentFrame, GroupFrame, and ItemFrame share the same menu styling with listboxes and comboboxes without changing their semantics. Multiselect rows distinguish toggling, adding, and selecting only one option.',
   status: 'stable',
   import: "import { Dropdown } from '@ui';",
   exports: ['Dropdown'],
-  propTypes: ['DropdownMultiSelectItemProps'],
+  propTypes: ['DropdownCopyItemProps', 'DropdownMultiSelectItemProps'],
   demos: [
+    {
+      id: 'copy',
+      title: 'Copy from a menu',
+      description:
+        'The menu closes on select, with no check and no toast; screen readers hear "Copied" when onCopy resolves to anything but false. The copy helper reports failures.',
+      render: CopyDemo,
+    },
+    {
+      id: 'context-copy',
+      title: 'Context-menu copy',
+      description:
+        'CopyMenuItem copies and closes the context menu the same way.',
+      render: ContextCopyDemo,
+    },
     {
       id: 'multiselect',
       title: 'Multiselect filters',

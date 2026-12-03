@@ -1,7 +1,10 @@
 //! Resolve the race between observing another holder and registering a waiter.
 use super::*;
 
-pub(super) async fn resolve<C, CF, W, WF>(claim: C, wait: W) -> Result<TeamClaim>
+pub(in crate::domain::service) async fn resolve<C, CF, W, WF>(
+    claim: C,
+    wait: W,
+) -> Result<TeamClaim>
 where
     C: Fn() -> CF,
     CF: Future<Output = Result<TeamClaim>>,
@@ -10,9 +13,15 @@ where
 {
     for _ in 0..3 {
         let found = claim().await?;
-        match found {
-            TeamClaim::Waiting { holder } if !wait(holder).await? => {}
-            found => return Ok(found),
+        let TeamClaim::Waiting { holder } = found else {
+            return Ok(found);
+        };
+        match wait(holder).await {
+            Ok(true) => return Ok(found),
+            // The holder moved meanwhile, or its row stayed busy past the
+            // wait's bound: claim again.
+            Ok(false) | Err(ImportError::LedgerBusy) => {}
+            Err(error) => return Err(error),
         }
     }
     Err(ImportError::NotReady(

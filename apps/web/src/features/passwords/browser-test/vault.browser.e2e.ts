@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url';
 import { expect, type Locator, type Page, test } from '@playwright/test';
 
 const VIEWPORTS = [
@@ -12,7 +13,7 @@ type Viewport = (typeof VIEWPORTS)[number];
 async function startNew(page: Page, viewport: Viewport, kind: string) {
   if (viewport.name === 'desktop') {
     await page
-      .getByRole('button', { name: /^New item or folder in/ })
+      .getByRole('button', { name: /^New item in/ })
       .last()
       .click();
     await page.getByRole('menuitem', { name: kind, exact: true }).click();
@@ -138,6 +139,69 @@ for (const viewport of VIEWPORTS) {
       expect(errors).toEqual([]);
     });
 
+    test(`${viewport.name}: imports a Bitwarden export parsed in the browser`, async ({
+      page,
+    }) => {
+      await page.setViewportSize(viewport);
+      const errors: string[] = [];
+      page.on('pageerror', (error) => errors.push(error.message));
+      await page.goto('/src/features/passwords/browser-test/vault.html', {
+        timeout: 240_000,
+      });
+
+      if (viewport.name === 'desktop') {
+        await page
+          .getByRole('button', { name: /^New item in/ })
+          .last()
+          .click();
+        await page.getByRole('menuitem', { name: 'Import…' }).click();
+      } else {
+        await page
+          .getByRole('button', { name: 'New', exact: true })
+          .last()
+          .tap();
+        await page.getByRole('button', { name: 'Import…' }).last().tap();
+      }
+      const dialog = page.locator('[data-passwords-import]');
+      await expect(dialog).toBeVisible();
+      // The synthetic fixture the parser's golden tests use.
+      await dialog
+        .locator('input[type=file]')
+        .setInputFiles(
+          fileURLToPath(
+            new URL(
+              '../../../../../../crates/password_import/tests/fixtures/bitwarden.json',
+              import.meta.url
+            )
+          )
+        );
+
+      const preview = page.locator('[data-passwords-import-preview]');
+      await expect(preview.getByText('Bitwarden JSON')).toBeVisible({
+        timeout: 60_000,
+      });
+      await expect(preview.getByText('Ünïcødé')).toBeVisible();
+      await expect(
+        preview.getByText('Shared organization item').first()
+      ).toBeVisible();
+      await expect(
+        dialog.getByRole('button', { name: /^Import \d+ items$/ })
+      ).toBeEnabled();
+      await press(page, viewport, /^Import \d+ items$/);
+
+      await expect(page.locator('[data-passwords-import-result]')).toBeVisible({
+        timeout: 60_000,
+      });
+      await expect(dialog.getByText(/^\d+ imported$/)).toBeVisible();
+      await expect(dialog.getByText(/failed$/)).toHaveCount(0);
+      await press(page, viewport, 'Open folder');
+      await expect(dialog).toHaveCount(0);
+      await expect(
+        page.getByRole('button', { name: /Synthetic Visa/ }).first()
+      ).toBeVisible();
+      expect(errors).toEqual([]);
+    });
+
     test(`${viewport.name}: verification code items need a key and show a live code`, async ({
       page,
     }) => {
@@ -199,9 +263,7 @@ test.describe('desktop pointer', () => {
       page.getByRole('button', { name: 'Edit', exact: true })
     ).toBeVisible();
 
-    const trigger = page
-      .getByRole('button', { name: /^New item or folder in/ })
-      .first();
+    const trigger = page.getByRole('button', { name: /^New item in/ }).first();
     // An open menu hides the rest of the page from role queries; keep the element.
     const triggerElement = await trigger.elementHandle();
     await pointTo(page, trigger);
@@ -433,6 +495,211 @@ test.describe('tablet device', () => {
   });
 });
 
+for (const viewport of [VIEWPORTS[0], VIEWPORTS[1]])
+  test(`${viewport.name}: an editor sees an item's agent host pin and clears it`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(viewport);
+    test.setTimeout(360_000);
+    const errors: string[] = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    await page.goto(
+      '/src/features/passwords/browser-test/vault.html?focus=019a0000-0000-7000-8000-0000000000dd',
+      { timeout: 240_000 }
+    );
+    const pin = page.getByRole('region', { name: 'Agent use' });
+    await expect(pin).toBeVisible();
+    await pin.getByRole('button', { name: 'Clear agent hosts' }).click();
+    await page
+      .getByRole('button', { name: 'Clear', exact: true })
+      .filter({ visible: true })
+      .click();
+    await expect(pin).toHaveCount(0);
+    await expect(
+      page.getByRole('heading', { name: 'Slack bot token' })
+    ).toBeVisible();
+    expect(errors).toEqual([]);
+  });
+
+test('retained agent access remains removable after approval is removed', async ({
+  page,
+}) => {
+  await page.setViewportSize(VIEWPORTS[0]);
+  test.setTimeout(360_000);
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await page.goto(
+    '/src/features/passwords/browser-test/vault.html?focus=019a0000-0000-7000-8000-0000000000bb',
+    { timeout: 240_000 }
+  );
+  const section = page.getByRole('region', { name: 'Agent access' });
+  await section.getByRole('button', { name: 'Allow edit' }).click();
+  await expect(
+    section.getByText('deploy-agent@example.test can edit this item')
+  ).toBeVisible();
+  await section.getByRole('button', { name: /^Revoke access for/ }).click();
+  await page.getByRole('menuitem', { name: 'Remove approval' }).click();
+  await expect(
+    section.getByText(
+      'deploy-agent@example.test requires approval to use this item'
+    )
+  ).toBeVisible();
+  await expect(section.getByText(/can (view|edit) this item/)).toHaveCount(0);
+  await section.getByRole('button', { name: /^Revoke access for/ }).click();
+  await expect(
+    page.getByRole('menuitem', { name: 'Remove approval' })
+  ).toHaveCount(0);
+  await page.getByRole('menuitem', { name: 'Remove access' }).click();
+  await expect(section).toHaveCount(0);
+  await expect(
+    page.getByRole('heading', { name: 'Agent requested login' })
+  ).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test.describe('desktop agent access', () => {
+  test('agent access: a notification opens the item, approve edit, revoke, stale decisions refetch', async ({
+    page,
+  }) => {
+    const viewport = VIEWPORTS[0];
+    await page.setViewportSize(viewport);
+    test.setTimeout(360_000);
+    const errors: string[] = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    const fixture = '/src/features/passwords/browser-test/vault.html';
+    const item = '019a0000-0000-7000-8000-0000000000bb';
+    const section = page.getByRole('region', { name: 'Agent access' });
+
+    // A notification for another team opens the vault without a selection.
+    await page.goto(`${fixture}?focus=${item}&focusTeam=other-team`, {
+      timeout: 240_000,
+    });
+    await expect(
+      page.getByRole('button', { name: /Agent requested login/ })
+    ).toBeVisible();
+    await expect(
+      page.getByRole('heading', { name: 'Agent requested login' })
+    ).toHaveCount(0);
+
+    // The current team's notification opens the item with its request.
+    await page.goto(`${fixture}?focus=${item}`, { timeout: 240_000 });
+    await expect(
+      page.getByRole('heading', { name: 'Agent requested login' })
+    ).toBeVisible();
+    await expect(
+      section.getByText('deploy-agent@example.test asked to edit this item')
+    ).toBeVisible();
+    await section.getByRole('button', { name: 'Allow edit' }).click();
+    await expect(
+      section.getByText('deploy-agent@example.test can edit this item')
+    ).toBeVisible();
+    await section.getByRole('button', { name: /^Revoke access for/ }).click();
+    await page.getByRole('menuitem', { name: 'Remove access' }).click();
+    await expect(section).toHaveCount(0);
+
+    // Someone else approved view first: the decision is stale and the pane
+    // shows what they decided.
+    await page.goto(`${fixture}?focus=${item}&agentStale=1`, {
+      timeout: 240_000,
+    });
+    await expect(section.getByText(/asked to edit this item/)).toBeVisible();
+    await section.getByRole('button', { name: 'Allow edit' }).click();
+    await expect(
+      section.getByText('This request changed. Showing the latest.')
+    ).toBeVisible();
+    await expect(section.getByText(/can view this item/)).toBeVisible();
+
+    // An item the viewer cannot manage has no agent controls.
+    await press(page, viewport, /View-only login/);
+    await expect(
+      page.getByRole('heading', { name: 'View-only login' })
+    ).toBeVisible();
+    await expect(section).toHaveCount(0);
+    expect(errors).toEqual([]);
+  });
+});
+
+test.describe('desktop creation', () => {
+  test('New creates items only, and a failed folder create offers Retry under the same parent', async ({
+    page,
+  }) => {
+    const viewport = VIEWPORTS[0];
+    await page.setViewportSize(viewport);
+    test.setTimeout(360_000);
+    const errors: string[] = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    await page.goto('/src/features/passwords/browser-test/vault.html', {
+      timeout: 240_000,
+    });
+    const tree = page.getByRole('navigation', { name: 'Folders' });
+
+    // Both New menus list item kinds and no folder entry.
+    for (const trigger of await page
+      .getByRole('button', { name: /^New item in/ })
+      .filter({ visible: true })
+      .all()) {
+      await trigger.click();
+      await expect(
+        page.getByRole('menuitem', { name: 'Login', exact: true })
+      ).toBeVisible();
+      await expect(
+        page.getByRole('menuitem', { name: 'Folder', exact: true })
+      ).toHaveCount(0);
+      await page.keyboard.press('Escape');
+    }
+
+    // Folders come from the sidebar's "+"; the first create of this name fails.
+    await press(page, viewport, 'New folder');
+    await page.getByLabel('Folder name', { exact: true }).fill('Ops');
+    await page.getByLabel('Folder name', { exact: true }).press('Enter');
+    await tree.getByRole('button', { name: 'Ops', exact: true }).click();
+    await page
+      .getByRole('button', { name: 'Folder actions for Ops', exact: true })
+      .click();
+    await page
+      .getByRole('menuitem', { name: 'New subfolder', exact: true })
+      .click();
+    const field = page.getByLabel('Folder name', { exact: true });
+    await field.fill('Unreachable folder');
+    await field.press('Enter');
+    const failure = page.getByText('Could not create the folder');
+    await expect(failure).toBeVisible();
+    await expect(
+      tree.getByRole('button', { name: 'Unreachable folder', exact: true })
+    ).toHaveCount(0);
+    await page
+      .getByRole('button', { name: 'Retry', exact: true })
+      .evaluate((button) => {
+        if (button instanceof HTMLButtonElement) {
+          button.click();
+          button.click();
+        }
+      });
+    const created = tree.getByRole('button', {
+      name: 'Unreachable folder',
+      exact: true,
+    });
+    await expect(created).toBeVisible();
+    await expect(created).toHaveCount(1);
+    await expect(failure).not.toBeVisible();
+    await expect(
+      page.getByRole('button', { name: 'Retry', exact: true })
+    ).toHaveCount(0);
+    await expect(page.locator('body')).toHaveAttribute(
+      'data-folder-create-attempts',
+      '2'
+    );
+    // Retried under Ops, not at the top level.
+    await created.click();
+    await expect(
+      page.getByRole('button', {
+        name: /^New item in Ops \/ Unreachable folder$/,
+      })
+    ).toHaveCount(2);
+    expect(errors).toEqual([]);
+  });
+});
+
 test.describe('desktop folders', () => {
   test('creates, nests, renames and deletes folders; items move to All items', async ({
     page,
@@ -503,3 +770,152 @@ test.describe('desktop folders', () => {
     expect(errors).toEqual([]);
   });
 });
+
+for (const viewport of VIEWPORTS.slice(1)) {
+  test.describe(`${viewport.name} folder creation`, () => {
+    test.use({ hasTouch: true, isMobile: true });
+    test('item New has no Folder; the Folders navigation keeps its create action', async ({
+      page,
+    }) => {
+      test.setTimeout(360_000);
+      await page.setViewportSize(viewport);
+      await page.goto('/src/features/passwords/browser-test/vault.html', {
+        timeout: 240_000,
+      });
+      await page.getByRole('button', { name: 'New', exact: true }).last().tap();
+      await expect(
+        page.getByRole('button', { name: 'Folder', exact: true })
+      ).toHaveCount(0);
+      await page
+        .getByRole('button', { name: 'Login', exact: true })
+        .last()
+        .tap();
+      await expect(page.getByLabel('Name', { exact: true })).toBeVisible();
+      await backToList(page, viewport);
+      const main = page.locator('[data-view-shell-main]');
+      const folders = main.getByRole('button', {
+        name: 'Folders',
+        exact: true,
+      });
+      await folders.scrollIntoViewIfNeeded();
+      await folders.tap();
+      await main.getByRole('button', { name: 'New folder', exact: true }).tap();
+      await expect(page.getByLabel('Folder name', { exact: true })).toHaveCount(
+        1
+      );
+      await main
+        .getByLabel('Folder name', { exact: true })
+        .fill('Touch folder');
+      await page.getByLabel('Folder name', { exact: true }).press('Enter');
+      await expect(
+        main
+          .getByRole('navigation', { name: 'Folders' })
+          .getByRole('button', { name: 'Touch folder', exact: true })
+      ).toBeVisible();
+    });
+  });
+}
+
+test('agent list failures remain in the item pane and retry replaces obsolete actions', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const target =
+    '/src/features/passwords/browser-test/vault.html?focus=019a0000-0000-7000-8000-0000000000bb';
+  await page.goto(`${target}&agentListFailure=1`, { timeout: 240_000 });
+  const section = page.getByRole('region', { name: 'Agent access' });
+  await expect(section.getByRole('alert')).toBeVisible({ timeout: 180_000 });
+  await expect(
+    page.getByRole('heading', { name: 'Agent requested login', exact: true })
+  ).toBeVisible();
+  await section.getByRole('button', { name: 'Retry', exact: true }).click();
+  await expect(
+    section.getByRole('button', { name: 'Allow edit', exact: true })
+  ).toBeVisible();
+  await page.goto(`${target}&agentStale=1&agentRefreshFailure=1`);
+  await section
+    .getByRole('button', { name: 'Allow edit', exact: true })
+    .click();
+  await expect(section.getByRole('alert')).toBeVisible();
+  await expect(
+    page.getByRole('heading', { name: 'Agent requested login', exact: true })
+  ).toBeVisible();
+  await expect(
+    section.getByRole('button', { name: 'Allow edit', exact: true })
+  ).toHaveCount(0);
+  await expect(
+    section.getByText('This request changed. Showing the latest.')
+  ).toHaveCount(0);
+  await section.getByRole('button', { name: 'Retry', exact: true }).click();
+  await expect(section.getByText(/can view this item/)).toBeVisible();
+  await expect(
+    section.getByText('This request changed. Showing the latest.')
+  ).toBeVisible();
+});
+
+for (const viewport of [VIEWPORTS[0], VIEWPORTS[1]]) {
+  test.describe(`${viewport.name} favorites`, () => {
+    test.setTimeout(60_000);
+    test.use({
+      hasTouch: viewport.name !== 'desktop',
+      isMobile: viewport.name !== 'desktop',
+    });
+    test(`${viewport.name}: a viewer can favorite and unfavorite without editing`, async ({
+      page,
+    }) => {
+      await page.setViewportSize(viewport);
+      const errors: string[] = [];
+      page.on('pageerror', (error) => errors.push(error.message));
+      await page.goto('/src/features/passwords/browser-test/vault.html');
+      await page
+        .getByRole('button', { name: /View-only login/ })
+        .first()
+        .click();
+      await expect(
+        page.getByRole('heading', { name: 'View-only login' })
+      ).toBeVisible();
+      await expect(
+        page.getByRole('button', { name: 'Edit', exact: true })
+      ).toHaveCount(0);
+      await page.getByRole('button', { name: 'Add to favorites' }).click();
+      await expect(
+        page.getByRole('button', { name: 'Remove from favorites' })
+      ).toBeEnabled();
+      await page.screenshot({ path: test.info().outputPath('starred.png') });
+      await page.getByRole('button', { name: 'Remove from favorites' }).click();
+      await expect(
+        page.getByRole('button', { name: 'Add to favorites' })
+      ).toBeEnabled();
+      expect(errors).toEqual([]);
+    });
+    test(`${viewport.name}: favorites are chosen at creation and changed with the detail star`, async ({
+      page,
+    }) => {
+      await page.setViewportSize(viewport);
+      await page.goto('/src/features/passwords/browser-test/vault.html');
+      await startNew(page, viewport, 'Login');
+      await page
+        .getByLabel('Name', { exact: true })
+        .fill('Favorite creation fixture');
+      await page.getByText('Favorite', { exact: true }).click();
+      await press(page, viewport, 'Save');
+      await expect(
+        page.getByRole('heading', { name: 'Favorite creation fixture' })
+      ).toBeVisible();
+      await expect(
+        page.getByRole('button', { name: 'Remove from favorites' })
+      ).toBeEnabled();
+      await press(page, viewport, 'Edit');
+      await expect(page.getByLabel('Name', { exact: true })).toHaveValue(
+        'Favorite creation fixture'
+      );
+      await expect(
+        page.getByRole('checkbox', { name: 'Favorite', exact: true })
+      ).toHaveCount(0);
+      await press(page, viewport, 'Discard');
+      await expect(
+        page.getByRole('button', { name: 'Remove from favorites' })
+      ).toBeEnabled();
+    });
+  });
+}

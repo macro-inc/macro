@@ -18,15 +18,18 @@ use crate::{
     account_link_state::{AccountLinkState, LinkProvider, sign_account_link_state},
     api::{
         context::{ApiContext, AuthorizationService},
-        link::github::REAUTHENTICATION_REQUIRED_MESSAGE,
+        link::{
+            github::REAUTHENTICATION_REQUIRED_MESSAGE,
+            pending_links::{TooManyPendingLinksResponse, too_many_pending_links},
+        },
         permissions_extractor::DbPermissionsExtractor,
     },
 };
+use macro_db_client::in_progress_user_link::BeginInboxLinkError;
 
 #[cfg(test)]
 mod test;
 
-const GOOGLE_AUTHORIZATION_URL: &str = "https://accounts.google.com/o/oauth2/v2/auth";
 const GMAIL_IDENTITY_PROVIDER_NAME: &str = "google_gmail";
 /// The scope that makes a Google account a mailbox Macro can read and send
 /// from. A consent that leaves it out cannot provision an inbox, so the
@@ -75,7 +78,9 @@ pub struct InitGmailLinkResponse {
 pub enum InitGmailLinkError {
     /// Too many in-progress links
     #[error("too many in progress links")]
-    TooManyInProgressLinks,
+    TooManyInProgressLinks {
+        retry_at: chrono::DateTime<chrono::Utc>,
+    },
     /// The user lacks the subscription required to link an additional inbox
     #[error("a professional subscription is required to link an additional inbox")]
     PaymentRequired,
@@ -91,7 +96,9 @@ impl IntoResponse for InitGmailLinkError {
     fn into_response(self) -> Response {
         let message = self.to_string();
         let status_code: StatusCode = match &self {
-            InitGmailLinkError::TooManyInProgressLinks => StatusCode::TOO_MANY_REQUESTS,
+            InitGmailLinkError::TooManyInProgressLinks { retry_at } => {
+                return too_many_pending_links(message, *retry_at);
+            }
             InitGmailLinkError::PaymentRequired => StatusCode::PAYMENT_REQUIRED,
             InitGmailLinkError::InternalError(_) | InitGmailLinkError::IdentityProviderNotFound => {
                 tracing::error!(error = ?self, "gmail link initiation failed");
@@ -133,7 +140,7 @@ pub(crate) struct InitGmailLinkQueryParams {
             (status = 200, body=InitGmailLinkResponse),
             (status = 400, body=ErrorResponse),
             (status = 402, body=ErrorResponse),
-            (status = 429, body=ErrorResponse),
+            (status = 429, body=TooManyPendingLinksResponse),
             (status = 401, body=ErrorResponse),
             (status = 500, body=ErrorResponse),
         )
@@ -171,28 +178,23 @@ pub async fn init_gmail_link_handler(
         return Err(InitGmailLinkError::PaymentRequired);
     }
 
-    let count =
-        macro_db_client::in_progress_user_link::count_existing_in_progress_user_links_for_user(
-            &ctx.db,
-            fusion_user_id,
-        )
-        .await?;
-
-    if count >= 10 {
-        return Err(InitGmailLinkError::TooManyInProgressLinks);
-    }
-
     let authorization_scopes = gmail_authorization_scopes(ctx.calendar_scope_enabled, scopes);
     let requested_google_scopes: Vec<String> = authorization_scopes
         .split_ascii_whitespace()
         .map(ToOwned::to_owned)
         .collect();
-    let link_id = macro_db_client::in_progress_user_link::create_in_progress_google_link(
+    let link_id = macro_db_client::in_progress_user_link::begin_google_link(
         &ctx.db,
-        fusion_user_id,
+        initiator,
         &requested_google_scopes,
     )
-    .await?;
+    .await
+    .map_err(|error| match error {
+        BeginInboxLinkError::TooManyPending { retry_at } => {
+            InitGmailLinkError::TooManyInProgressLinks { retry_at }
+        }
+        BeginInboxLinkError::Database(error) => InitGmailLinkError::InternalError(error.into()),
+    })?;
 
     let gmail_idp_id = ctx
         .auth_client
@@ -216,11 +218,12 @@ pub async fn init_gmail_link_handler(
         .context("failed to sign OAuth state")?;
 
     let authorization_url = google_authorization_url(
+        &ctx.google_authorization_url,
         ctx.auth_client.google_client_id(),
         &redirect_uri,
         &authorization_scopes,
         &state_str,
-    )?;
+    );
 
     Ok(Json(InitGmailLinkResponse {
         authorization_url: authorization_url.to_string(),
@@ -248,13 +251,13 @@ fn gmail_authorization_scopes(calendar_scope_enabled: bool, scopes: ConsentScope
 }
 
 fn google_authorization_url(
+    endpoint: &Url,
     client_id: &str,
     redirect_uri: &str,
     scopes: &str,
     state: &str,
-) -> anyhow::Result<Url> {
-    let mut authorization_url =
-        Url::parse(GOOGLE_AUTHORIZATION_URL).context("invalid Google authorization URL")?;
+) -> Url {
+    let mut authorization_url = endpoint.clone();
     authorization_url
         .query_pairs_mut()
         .append_pair("client_id", client_id)
@@ -265,7 +268,7 @@ fn google_authorization_url(
         .append_pair("access_type", "offline")
         .append_pair("include_granted_scopes", "true")
         .append_pair("prompt", "consent");
-    Ok(authorization_url)
+    authorization_url
 }
 
 #[derive(serde::Deserialize, serde::Serialize, Debug, utoipa::ToSchema)]

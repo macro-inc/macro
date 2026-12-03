@@ -1,4 +1,8 @@
-use axum::{Json, extract::State, http::StatusCode};
+use axum::{
+    Json,
+    extract::{Query, State},
+    http::StatusCode,
+};
 use macro_authorization::{AccountHolderOrInternal, MacroAuthorizationExtractor};
 use macro_user_id::user_id::MacroUserIdStr;
 use model::response::ErrorResponse;
@@ -9,11 +13,22 @@ use user_api_key::outbound::pg_user_api_keys_repo::PgUserApiKeysRepo;
 use crate::api::context::{ApiContext, AuthorizationService};
 use crate::service::user::agent_signup::AGENT_SIGNUP_KEY_NAME;
 
+/// How to run setup.
+#[derive(serde::Deserialize, utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct AgentSetupParams {
+    /// Replace the agent's setup token with a new one, revoking the old. Without
+    /// it, a repeat keeps the token already issued.
+    #[serde(default)]
+    pub rotate: bool,
+}
+
 /// What an agent needs to start using the SDK.
 #[derive(serde::Serialize, serde::Deserialize, utoipa::ToSchema)]
 pub struct AgentSetupResponse {
-    /// The agent's API key. Shown only here; repeating setup revokes it.
-    pub api_key: String,
+    /// The agent's new API key, shown only here. Absent when setup already
+    /// issued one and `rotate` was not asked: that key stays live.
+    pub api_key: Option<String>,
     /// Whether joining the inviting team failed. The invite stays pending:
     /// repeating setup tries again, and the invite link works after confirming.
     pub team_join_failed: bool,
@@ -31,8 +46,9 @@ fn error(status: StatusCode, message: &str) -> (StatusCode, Json<ErrorResponse<'
 /// Finishes an agent's signup: joins the team that invited it and mints its
 /// SDK token.
 ///
-/// Safe to repeat until the agent confirms it saved the token: a reload replaces
-/// the key, and a failed join stays pending for the next attempt.
+/// Safe to repeat until the agent confirms it saved the token: a repeat keeps
+/// the token already issued (the agent may be using it) unless `rotate` asks
+/// for a new one, and a failed join stays pending for the next attempt.
 #[utoipa::path(
     post,
     path = "/user/agent_setup",
@@ -40,18 +56,25 @@ fn error(status: StatusCode, message: &str) -> (StatusCode, Json<ErrorResponse<'
     responses(
         (status = 200, body = AgentSetupResponse),
         (status = 401, body = String),
-        (status = 403, body = ErrorResponse, description = "The account is not an agent"),
+        (status = 403, body = ErrorResponse, description = "The account is not an agent, or the caller is an agent's program"),
         (status = 409, body = ErrorResponse, description = "Setup is already confirmed"),
         (status = 500, body = ErrorResponse),
     ),
+    params(AgentSetupParams),
 )]
 #[tracing::instrument(
     name = "agent.setup",
     skip_all,
-    fields(user_id = %authorization.authorization.user.macro_user_id, joined_team_id),
+    fields(
+        user_id = %authorization.authorization.user.macro_user_id,
+        rotate = params.rotate,
+        joined_team_id,
+        token_issued = tracing::field::Empty,
+    ),
 )]
 pub async fn handler(
     State(ctx): State<ApiContext>,
+    Query(params): Query<AgentSetupParams>,
     authorization: MacroAuthorizationExtractor<AuthorizationService, AccountHolderOrInternal>,
 ) -> Result<Json<AgentSetupResponse>, (StatusCode, Json<ErrorResponse<'static>>)> {
     let macro_user_id = &authorization.authorization.user.macro_user_id;
@@ -76,16 +99,22 @@ pub async fn handler(
 
     let joined = join_inviting_team(&ctx, &user_id).await;
 
-    let created = UserApiKeyServiceImpl::new(PgUserApiKeysRepo::new(ctx.db.clone()))
-        .replace_key(&user_id, AGENT_SIGNUP_KEY_NAME)
-        .await
-        .map_err(|e| {
-            tracing::error!(error=?e, "unable to mint agent key");
-            error(StatusCode::INTERNAL_SERVER_ERROR, "unable to create token")
-        })?;
+    let keys = UserApiKeyServiceImpl::new(PgUserApiKeysRepo::new(ctx.db.clone()));
+    let created = if params.rotate {
+        keys.replace_key(&user_id, AGENT_SIGNUP_KEY_NAME)
+            .await
+            .map(Some)
+    } else {
+        keys.create_key_once(&user_id, AGENT_SIGNUP_KEY_NAME).await
+    }
+    .map_err(|e| {
+        tracing::error!(error=?e, "unable to mint agent key");
+        error(StatusCode::INTERNAL_SERVER_ERROR, "unable to create token")
+    })?;
+    tracing::Span::current().record("token_issued", created.is_some());
 
     Ok(Json(AgentSetupResponse {
-        api_key: created.key,
+        api_key: created.map(|created| created.key),
         team_join_failed: !joined,
     }))
 }

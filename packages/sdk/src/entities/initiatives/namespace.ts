@@ -1,5 +1,5 @@
 import type { InitiativePageRow } from '../../../generated/storage/types.gen';
-import { paginate, unwrap } from '../../utils';
+import { type IterationOptions, iterate, paginate, unwrap } from '../../utils';
 import type { MacroClient } from '../../utils/client';
 import { User } from '../users/user';
 import { Initiative, type InitiativeOptions } from './initiative';
@@ -53,7 +53,7 @@ function optionName<Name extends string>(
 }
 
 /** Filters and order for {@link InitiativeNamespace.list}. */
-export interface InitiativeListOptions {
+export interface InitiativeListOptions extends IterationOptions {
   /** Case-insensitive substring of the name. */
   query?: string;
   /** Only initiatives with this Status. */
@@ -85,6 +85,7 @@ export interface InitiativeListing {
   priority: InitiativePriority | undefined;
   /** Assigned users, independent of sharing membership. */
   assignees: User[];
+  startDate: string | undefined;
   dueDate: string | undefined;
   /** Whether the Status counts as complete. */
   completed: boolean;
@@ -97,9 +98,12 @@ export interface InitiativeListing {
 /**
  * Initiatives in the caller's workspace; filter them by name, status,
  * priority, assignee or due date with one `list()` iteration, which also
- * carries each one's name, properties and task progress.
+ * carries each one's name, properties and task progress. Read and set one
+ * initiative's properties as a task's: `initiative.properties()` and
+ * `initiative.setProperty()`, whose Companies and Contacts link it to the
+ * companies and people it is for.
  *
- * @routing Use when grouping tasks and members into initiatives, finding initiatives by status, priority, assignee or due date, or reading an initiative's description, tasks or discussion; not a single task.
+ * @routing Use when grouping tasks and members into initiatives, finding initiatives by status, priority, assignee or due date, reading an initiative's description, tasks or discussion, or setting its properties, such as the companies and contacts it is for; not a single task.
  */
 export class InitiativeNamespace {
   constructor(private readonly client: MacroClient) {}
@@ -113,12 +117,31 @@ export class InitiativeNamespace {
    * Initiatives the caller can view that match every given filter, with their
    * name, Status, Priority, assignees, due date and progress over the tasks the
    * caller can view; most recently updated first unless `sort` says otherwise.
-   * Iterate with `for await`; pages load as the loop advances.
+   * Iterate with `for await`; pages load as the loop advances, and `maxItems` caps the total.
    *
    * @readonly
    */
-  async *list(
-    options: InitiativeListOptions = {},
+  list(options: InitiativeListOptions = {}): AsyncGenerator<InitiativeListing> {
+    return iterate(
+      'initiatives.list',
+      options,
+      {
+        query: true,
+        status: true,
+        priority: true,
+        assignee: true,
+        dueAfter: true,
+        dueBefore: true,
+        sort: true,
+        descending: true,
+        limit: true,
+      },
+      () => this.listPages(options),
+    );
+  }
+
+  private async *listPages(
+    options: InitiativeListOptions,
   ): AsyncGenerator<InitiativeListing> {
     const query = {
       query: options.query,
@@ -154,6 +177,7 @@ export class InitiativeNamespace {
         assignees: row.properties.assignees.map((id) =>
           User.byId(this.client, id),
         ),
+        startDate: row.properties.startDate ?? undefined,
         dueDate: row.properties.dueDate ?? undefined,
         completed: row.properties.completed,
         taskCount: row.taskCount,

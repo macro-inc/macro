@@ -8,24 +8,30 @@ use model_owner::Owner;
 
 use super::error::AgentSessionError;
 
+#[cfg(test)]
+mod test;
+
 // The log vocabulary - the session id, the log entry, and the frame it
 // carries - is owned by `agent_fold`, the bottom of the agent session stack,
 // so that this crate can depend on the fold (see `agent_fold::domain::log`).
 // Re-exported here because this is where callers expect session types.
 pub use super::sandbox_size::SandboxSize;
-pub use agent_fold::domain::log::{AgentSessionId, AgentSessionLog, Message};
+pub use agent_fold::domain::log::{
+    AgentSessionId, AgentSessionLog, MACRO_AGENT_SESSION_META_KEY,
+    MACRO_PERMISSION_POLICY_META_KEY, Message,
+};
 pub use agent_fold::domain::model::{
     Author, AuthorKind, FoldEvent, MessageId, OwnedFoldEvent, TurnId,
 };
 
-/// The `_meta` key on `session/new`, `session/load` and `session/resume`
-/// whose string value is the [`AgentSessionId`] the ACP session serves.
-pub const MACRO_AGENT_SESSION_META_KEY: &str = "macro.com/agentSessionId";
-
-/// The `_meta` key on `session/new`, `session/load` and `session/resume`
-/// whose string value is how the session answers permission requests
-/// (`autoAccept` or `prompt`), so a runtime can tell its agent.
-pub const MACRO_PERMISSION_POLICY_META_KEY: &str = "macro.com/permissionPolicy";
+/// A session a runtime reported on dial, as reconciliation sees it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RuntimeSession {
+    /// The session.
+    pub id: AgentSessionId,
+    /// No activity for the dormancy window and nothing waiting on it.
+    pub dormant: bool,
+}
 
 /// Identity of one harness participant, minted fresh at construction.
 ///
@@ -244,8 +250,9 @@ impl SessionPurpose {
     /// DM-backing and thread sessions (any agent started by a mention or an
     /// assignment in a thread) are reached through what they back, so they
     /// are hidden until someone prompts them directly (see
-    /// [`AgentSessionRepo::add_follower`](super::ports::AgentSessionRepo::add_follower));
-    /// a routine's run follows its routine.
+    /// [`AgentSessionRepo::add_follower`](super::ports::AgentSessionRepo::add_follower))
+    /// or, for an assignment, its owner follows it from creation (see
+    /// [`Self::owner_follows`]); a routine's run follows its routine.
     pub fn visibility(self, thread_id: Option<Uuid>, hide_agent_dms: bool) -> SessionVisibility {
         let hidden = match self {
             Self::Warm => true,
@@ -260,6 +267,25 @@ impl SessionPurpose {
         } else {
             SessionVisibility::Listed
         }
+    }
+
+    /// Whether the owner follows a session created for this purpose from the
+    /// moment it exists, which lists it for them though it is hidden.
+    ///
+    /// A task assignment, or a task inheriting a Project's agents, opens the
+    /// session for the person behind the change, who owns it: the session is
+    /// theirs to follow, in their Agents list and feeds and as something a
+    /// ping can link to. A mention stays hidden until someone prompts it from
+    /// the session itself; its thread is where it is read. Only the owner, who
+    /// can already open the session, is ever followed here.
+    #[must_use]
+    pub fn owner_follows(self, origin: &trigger_context::TriggerOrigin) -> bool {
+        self == Self::Standalone
+            && matches!(
+                origin,
+                trigger_context::TriggerOrigin::TaskAssigned { .. }
+                    | trigger_context::TriggerOrigin::ProjectInherited { .. }
+            )
     }
 
     /// Who starts a session created for this purpose.
@@ -509,6 +535,10 @@ pub struct AgentSession {
     /// whose agent has not been minted yet.
     pub external: Option<ExternalSession>,
     pub status: SessionStatus,
+    /// The runtime reported that the agent it runs for this session still
+    /// holds a Macro credential the session has since replaced, so the agent's
+    /// Macro calls are rejected until the runtime relaunches it.
+    pub runtime_credential_stale: bool,
     pub created_at: DateTime<Utc>,
     pub modified_at: DateTime<Utc>,
 }
@@ -615,14 +645,84 @@ pub struct SessionBot {
 }
 
 /// The authority behind an invocation. System events never borrow owner access.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, strum::AsRefStr)]
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    Default,
+    strum::AsRefStr,
+    strum::EnumString,
+    serde::Serialize,
+    serde::Deserialize,
+)]
 #[strum(serialize_all = "snake_case")]
+#[serde(rename_all = "snake_case", from = "String")]
 pub enum PrompterKind {
     /// A human or runtime prompt; user identifies any acting human.
     #[default]
     User,
     /// An internal event with no user authority.
     System,
+    /// A program prompting for the user (an agent's code-mode run, or a
+    /// routine): it acts with the user's access, but no person stands behind
+    /// its words, so nothing in the turn counts as the user deciding.
+    Program,
+}
+
+/// Every serialized kind decodes through [`PrompterKind::from_stored`], so
+/// an unknown one reads as a system turn's on every path.
+impl From<String> for PrompterKind {
+    fn from(value: String) -> Self {
+        Self::from_stored(&value)
+    }
+}
+
+impl PrompterKind {
+    /// Whether this is [`Self::User`], for `skip_serializing_if`.
+    #[must_use]
+    pub fn is_user(&self) -> bool {
+        *self == Self::User
+    }
+
+    /// A stored or serialized kind. An unknown one reads as [`Self::System`],
+    /// which acts for nobody, so a bad value never spends the owner's access
+    /// or counts as their word. A missing one is the legacy default,
+    /// [`Self::User`], which the column default and `#[serde(default)]` give.
+    #[must_use]
+    pub fn from_stored(value: &str) -> Self {
+        match value.parse() {
+            Ok(kind) => kind,
+            Err(_) => {
+                tracing::warn!(
+                    prompter_kind = value,
+                    "unknown prompter kind, reading it as a system turn's"
+                );
+                Self::System
+            }
+        }
+    }
+
+    /// The kind a prompt keeps when `edit` rewrites it: the less trusted of
+    /// the two, so once a program (or nobody) has written it, it stays theirs.
+    #[must_use]
+    pub fn after_edit(self, edit: Self) -> Self {
+        if edit.trust() < self.trust() {
+            edit
+        } else {
+            self
+        }
+    }
+
+    /// How much of the owner's authority the kind carries.
+    fn trust(self) -> u8 {
+        match self {
+            Self::System => 0,
+            Self::Program => 1,
+            Self::User => 2,
+        }
+    }
 }
 
 /// Who prompted the turn a session is running, or last ran.
@@ -674,8 +774,10 @@ impl std::fmt::Display for UiClientId {
 impl TurnPrompter {
     /// Effective human authority. System turns never act as a user even if
     /// malformed or old storage includes a user alongside the system kind.
+    /// A program's turn acts with the user's access; checks that need the
+    /// person's own word read `kind` too.
     pub fn acting_user(&self) -> Option<&MacroUserIdStr<'static>> {
-        (self.kind == PrompterKind::User)
+        matches!(self.kind, PrompterKind::User | PrompterKind::Program)
             .then_some(self.user.as_ref())
             .flatten()
     }
@@ -711,6 +813,10 @@ pub struct StoredQueuedAction {
     /// The app tab the prompt was typed in.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub client: Option<UiClientId>,
+    /// Who wrote the prompt: a person, or a program for them. Rows written
+    /// before it was kept read as a person's.
+    #[serde(default, skip_serializing_if = "PrompterKind::is_user")]
+    pub prompter: PrompterKind,
 }
 
 impl From<&StoredQueuedAction> for super::ports::QueuedControl {

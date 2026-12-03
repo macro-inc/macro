@@ -26,7 +26,9 @@ use databases::domain::ports::DatabasesService;
 use documents_hex::domain::ports::DocumentService;
 use email::domain::ports::EmailService;
 use entity_access::domain::{
-    models::{AccessError, EditAccessLevel, EntityAccessReceipt, RequiredPermission},
+    models::{
+        AccessError, EditAccessLevel, EntityAccessReceipt, OwnerAccessLevel, RequiredPermission,
+    },
     ports::EntityAccessService,
 };
 use entity_mutation::{
@@ -38,8 +40,12 @@ use entity_mutation::{
 };
 use entity_registry::PurgeOwnedEntity;
 use futures::{StreamExt, stream};
-use model_entity::{Entity, EntityType};
-use models_permissions::share_permission::UpdateSharePermissionRequestV2;
+use initiative::domain::{models::InitiativeError, ports::InitiativeService};
+use macro_user_id::user_id::MacroUserIdStr;
+use model_entity::{Entity, EntityAppearance, EntityType};
+use models_permissions::share_permission::{
+    UpdateSharePermissionRequestV2, access_level::AccessLevel,
+};
 use projects_hex::domain::{duplicate::ProjectDuplicator, ports::ProjectService};
 use tracing::Instrument;
 
@@ -68,6 +74,19 @@ pub enum LifecycleError {
     Internal(rootcause::Report),
 }
 
+/// A channel grant the thread owner can see in the sharing roster.
+#[derive(Debug, serde::Serialize, utoipa::ToSchema)]
+pub struct ThreadChannelShare {
+    /// The channel with access to the thread.
+    pub channel_id: uuid::Uuid,
+    /// The access level granted to the channel.
+    pub access_level: AccessLevel,
+    /// The channel's configured name, if it has one.
+    pub channel_name: Option<String>,
+    /// Whether the share is with a conversation or a group.
+    pub channel_type: channels::domain::models::ChannelType,
+}
+
 /// Document and email-thread mutations still orchestrated directly against
 /// persistence instead of a domain service.
 ///
@@ -75,6 +94,13 @@ pub enum LifecycleError {
 /// kind and become a capability-trait impl there (projects already
 /// graduated); delete this trait once it is empty.
 pub trait EntityLifecycleService: Send + Sync + 'static {
+    /// Read explicit thread grants to channels the user currently participates in.
+    fn thread_channel_shares(
+        &self,
+        thread_id: uuid::Uuid,
+        viewer: &MacroUserIdStr<'_>,
+    ) -> impl Future<Output = Result<Vec<ThreadChannelShare>, LifecycleError>> + Send;
+
     /// Update an email thread's share policy.
     fn update_thread_share_policy(
         &self,
@@ -122,6 +148,27 @@ fn target_project_failure(error: AccessError) -> EntityMutationErrorCode {
     access_failure(error)
 }
 
+/// Map initiative appearance errors onto the shared mutation vocabulary.
+fn initiative_failure(error: InitiativeError) -> EntityMutationErrorCode {
+    match error {
+        error @ InitiativeError::NotFound => {
+            EntityMutationErrorCode::not_found(rootcause::report!(error))
+        }
+        error @ (InitiativeError::Unauthorized | InitiativeError::Forbidden(_)) => {
+            EntityMutationErrorCode::forbidden(rootcause::report!(error))
+        }
+        error @ (InitiativeError::BadRequest(_) | InitiativeError::NameTooLong { .. }) => {
+            EntityMutationErrorCode::invalid(rootcause::report!(error))
+        }
+        error @ InitiativeError::Conflict(_) => {
+            EntityMutationErrorCode::conflict(rootcause::report!(error))
+        }
+        error @ InitiativeError::Internal(_) => {
+            EntityMutationErrorCode::internal(rootcause::report!(error))
+        }
+    }
+}
+
 /// Map a lifecycle-port failure onto the public vocabulary.
 fn lifecycle_failure(error: LifecycleError) -> EntityMutationErrorCode {
     match error {
@@ -159,9 +206,21 @@ where
         .await
 }
 
+/// Run a mutation on its own task and wait for it. If the request is dropped
+/// while it runs, the task carries on to completion instead of being cancelled
+/// partway.
+async fn run_on_own_task<F>(work: F) -> Result<Vec<EntityMutationEffect>, EntityMutationErrorCode>
+where
+    F: Future<Output = Result<Vec<EntityMutationEffect>, EntityMutationErrorCode>> + Send + 'static,
+{
+    tokio::spawn(agent_correlation::context::capture(work.in_current_span()))
+        .await
+        .map_err(|error| EntityMutationErrorCode::internal(rootcause::report!(error)))?
+}
+
 /// Unified entity mutation router wired from the domain services.
 #[derive(Clone)]
-pub struct DssEntityMutationService<D, H, C, K, E, P, Databases, Forms, A, L> {
+pub struct DssEntityMutationService<D, H, C, K, E, P, Databases, Forms, A, L, I> {
     documents: Arc<D>,
     chats: Arc<H>,
     channels: Arc<C>,
@@ -172,10 +231,11 @@ pub struct DssEntityMutationService<D, H, C, K, E, P, Databases, Forms, A, L> {
     forms: Arc<Forms>,
     access: Arc<A>,
     lifecycle: Arc<L>,
+    initiatives: Arc<I>,
 }
 
-impl<D, H, C, K, E, P, Databases, Forms, A, L>
-    DssEntityMutationService<D, H, C, K, E, P, Databases, Forms, A, L>
+impl<D, H, C, K, E, P, Databases, Forms, A, L, I>
+    DssEntityMutationService<D, H, C, K, E, P, Databases, Forms, A, L, I>
 {
     /// Compose the unified mutation router from domain services.
     #[expect(
@@ -193,6 +253,7 @@ impl<D, H, C, K, E, P, Databases, Forms, A, L>
         forms: Arc<Forms>,
         access: Arc<A>,
         lifecycle: Arc<L>,
+        initiatives: Arc<I>,
     ) -> Self {
         Self {
             documents,
@@ -205,12 +266,31 @@ impl<D, H, C, K, E, P, Databases, Forms, A, L>
             forms,
             access,
             lifecycle,
+            initiatives,
         }
+    }
+
+    /// Return the thread owner's active channel shares.
+    pub async fn thread_channel_shares(
+        &self,
+        owner: EntityAccessReceipt<OwnerAccessLevel>,
+    ) -> Result<Vec<ThreadChannelShare>, EntityMutationErrorCode>
+    where
+        L: EntityLifecycleService,
+    {
+        let viewer = owner.get_authenticated_user().map_err(access_failure)?;
+        let thread_id = uuid::Uuid::parse_str(&owner.entity().entity_id)
+            .map_err(|error| lifecycle_failure(LifecycleError::InvalidInput(error.to_string())))?;
+
+        self.lifecycle
+            .thread_channel_shares(thread_id, viewer)
+            .await
+            .map_err(lifecycle_failure)
     }
 }
 
-impl<D, H, C, K, E, P, Databases, Forms, A, L>
-    DssEntityMutationService<D, H, C, K, E, P, Databases, Forms, A, L>
+impl<D, H, C, K, E, P, Databases, Forms, A, L, I>
+    DssEntityMutationService<D, H, C, K, E, P, Databases, Forms, A, L, I>
 where
     D: DocumentService
         + RenameEntity
@@ -609,7 +689,7 @@ where
         let result = match requested.entity_type {
             EntityType::Document => self.trash_with(&*self.documents, actor, &requested).await,
             EntityType::Chat => self.trash_with(&*self.chats, actor, &requested).await,
-            EntityType::Project => self.trash_with(&*self.projects, actor, &requested).await,
+            EntityType::Project => self.trash_project(actor, &requested).await,
             EntityType::Database => self.trash_with(&*self.databases, actor, &requested).await,
             EntityType::Form => self.trash_with(&*self.forms, actor, &requested).await,
             EntityType::User
@@ -647,7 +727,7 @@ where
         let result = match requested.entity_type {
             EntityType::Document => self.restore_document(actor, &requested).await,
             EntityType::Chat => self.restore_with(&*self.chats, actor, &requested).await,
-            EntityType::Project => self.restore_with(&*self.projects, actor, &requested).await,
+            EntityType::Project => self.restore_project(actor, &requested).await,
             EntityType::Database => self.restore_with(&*self.databases, actor, &requested).await,
             EntityType::Form => self.restore_with(&*self.forms, actor, &requested).await,
             EntityType::User
@@ -707,7 +787,7 @@ where
             EntityType::Chat => self.delete_with(&*self.chats, actor, &requested).await,
             EntityType::Channel => self.delete_with(&*self.channels, actor, &requested).await,
             EntityType::Call => self.delete_with(&*self.calls, actor, &requested).await,
-            EntityType::Project => self.delete_with(&*self.projects, actor, &requested).await,
+            EntityType::Project => self.delete_project_permanently(actor, &requested).await,
             EntityType::Database => self.delete_with(&*self.databases, actor, &requested).await,
             EntityType::Form => self.delete_with(&*self.forms, actor, &requested).await,
             EntityType::User
@@ -776,16 +856,59 @@ where
         let receipt = self.receipt(actor, requested).await?;
         let requested = requested.clone();
         let user_id = actor.user_id.clone();
-        tokio::spawn(agent_correlation::context::capture(
-            async move {
-                duplicator
-                    .duplicate_entity(requested, receipt, user_id, display_name)
-                    .await
-            }
-            .in_current_span(),
-        ))
+        run_on_own_task(async move {
+            duplicator
+                .duplicate_entity(requested, receipt, user_id, display_name)
+                .await
+        })
         .await
-        .map_err(|error| EntityMutationErrorCode::internal(rootcause::report!(error)))?
+    }
+
+    /// Trash a folder with everything in it. Folder trash, restore and purge
+    /// write every item in the tree, so they run on their own task: a dropped
+    /// request then cannot roll the work back, or stop a purge between its
+    /// commit and the document cleanup that follows it.
+    async fn trash_project(
+        &self,
+        actor: &EntityMutationActor,
+        requested: &Entity<'static>,
+    ) -> Result<Vec<EntityMutationEffect>, EntityMutationErrorCode> {
+        let receipt = self
+            .receipt::<<P as TrashEntity>::Receipt>(actor, requested)
+            .await?;
+        let projects = Arc::clone(&self.projects);
+        let requested = requested.clone();
+        run_on_own_task(async move { projects.trash_entity(requested, receipt).await }).await
+    }
+
+    /// Restore a trashed folder tree on its own task, like [`Self::trash_project`].
+    async fn restore_project(
+        &self,
+        actor: &EntityMutationActor,
+        requested: &Entity<'static>,
+    ) -> Result<Vec<EntityMutationEffect>, EntityMutationErrorCode> {
+        let receipt = self
+            .receipt::<<P as RestoreEntity>::Receipt>(actor, requested)
+            .await?;
+        let projects = Arc::clone(&self.projects);
+        let requested = requested.clone();
+        run_on_own_task(async move { projects.restore_entity(requested, receipt).await }).await
+    }
+
+    /// Permanently delete a trashed folder tree on its own task, like
+    /// [`Self::trash_project`].
+    async fn delete_project_permanently(
+        &self,
+        actor: &EntityMutationActor,
+        requested: &Entity<'static>,
+    ) -> Result<Vec<EntityMutationEffect>, EntityMutationErrorCode> {
+        let receipt = self
+            .receipt::<<P as DeleteEntityPermanently>::Receipt>(actor, requested)
+            .await?;
+        let projects = Arc::clone(&self.projects);
+        let requested = requested.clone();
+        run_on_own_task(async move { projects.delete_entity_permanently(requested, receipt).await })
+            .await
     }
 
     #[tracing::instrument(skip_all, fields(entity_type = %request.entity.entity_type, entity_id = %request.entity.entity_id))]
@@ -843,8 +966,8 @@ where
     }
 }
 
-impl<D, H, C, K, E, P, Databases, Forms, A, L> EntityMutationService
-    for DssEntityMutationService<D, H, C, K, E, P, Databases, Forms, A, L>
+impl<D, H, C, K, E, P, Databases, Forms, A, L, I> EntityMutationService
+    for DssEntityMutationService<D, H, C, K, E, P, Databases, Forms, A, L, I>
 where
     D: DocumentService
         + RenameEntity
@@ -888,7 +1011,53 @@ where
         + 'static,
     A: EntityAccessService,
     L: EntityLifecycleService,
+    I: InitiativeService,
 {
+    async fn set_appearance(
+        &self,
+        actor: EntityMutationActor,
+        entity: Entity<'static>,
+        appearance: EntityAppearance,
+    ) -> EntityMutationResult {
+        match entity.entity_type {
+            EntityType::Document => {
+                let receipt = self.receipt::<EditAccessLevel>(&actor, &entity).await?;
+                self.documents.set_appearance(receipt, appearance).await?;
+            }
+            EntityType::Initiative => {
+                let receipt = self.receipt::<EditAccessLevel>(&actor, &entity).await?;
+                self.initiatives
+                    .set_appearance(receipt, appearance)
+                    .await
+                    .map_err(initiative_failure)?;
+            }
+            EntityType::User
+            | EntityType::Team
+            | EntityType::Project
+            | EntityType::Chat
+            | EntityType::Channel
+            | EntityType::ChannelMessage
+            | EntityType::EmailThread
+            | EntityType::Call
+            | EntityType::ForeignEntity
+            | EntityType::StaticFile
+            | EntityType::CrmCompany
+            | EntityType::CrmContact
+            | EntityType::CrmPipeline
+            | EntityType::CalendarEvent
+            | EntityType::Reminder
+            | EntityType::Skill
+            | EntityType::AgentSession
+            | EntityType::ScheduledAction
+            | EntityType::Harness
+            | EntityType::Database
+            | EntityType::DatabaseRow
+            | EntityType::Form
+            | EntityType::ExternalChat => return unsupported(entity, "appearance"),
+        }
+        success(vec![EntityMutationEffect::updated(entity)])
+    }
+
     async fn rename_entities(
         &self,
         actor: EntityMutationActor,

@@ -1,4 +1,23 @@
 import { useCrmContactDiscovery } from '@app/features/crm/record-adapter';
+import { EMAIL_TAB_LABELS } from '@app/features/email-view/constants';
+import {
+  type SearchOperatorLookup,
+  searchOperatorKnownNames,
+} from '@app/features/next-soup/core/search-operator-filters';
+import {
+  SEARCH_OPERATOR_TYPES,
+  type SearchQueryParts,
+  searchOperatorIndexes,
+  searchQueryParts,
+} from '@app/features/next-soup/core/search-operators';
+import { createTagOptions } from '@app/features/next-soup/soup-view/filters-bar/tag-filter-state';
+import {
+  createSearchEmptyReading,
+  unmatchedSearchMessage,
+  useOpenMailFolder,
+} from '@app/features/next-soup/soup-view/search-empty-reading';
+import { createSearchOperatorLookup } from '@app/features/next-soup/soup-view/search-operator-lookup';
+import { searchWaitMessage } from '@app/features/next-soup/soup-view/search-wait-message';
 import { openEntityInSplitFromUnifiedList } from '@app/features/next-soup/utils';
 import { projectRouteId } from '@app/features/projects/core/route';
 import { createSoupRowStore } from '@app/features/soup/collection/row-store';
@@ -10,7 +29,7 @@ import { useSplitLayout } from '@components/app/split-layout/layout';
 import { useSplitPanelOrThrow } from '@components/app/split-layout/layoutUtils';
 import { StaticMarkdownContext } from '@core/component/LexicalMarkdown/component/core/StaticMarkdown';
 import { toast } from '@core/component/Toast/Toast';
-import type { QuickAccessItem } from '@core/context/quickAccess';
+import type { Bucket, QuickAccessItem } from '@core/context/quickAccess';
 import { useIsAuthenticated, useUserId } from '@core/context/user';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { useOpenDirectMessage } from '@core/util/open-direct-message';
@@ -26,38 +45,118 @@ import { Telemetry } from '@macro-inc/observability';
 import { useDatabaseDiscoverySync } from '@queries/storage/databases';
 import { Button, CommandMenuListItem } from '@ui';
 import {
+  type Accessor,
   createEffect,
   createMemo,
   createSignal,
   For,
+  Match,
   on,
   Show,
   Suspense,
+  Switch,
+  untrack,
 } from 'solid-js';
 import { type VirtualizerHandle, VList } from 'virtua/solid';
 import { useUniversalInputEnabled } from '../../universal-input/use-universal-input';
 import { ItemDisplay } from '../CommandItem';
+import {
+  searchIndexCategory,
+  searchIndexLeavesOut,
+} from '../category-search-filters';
 import { commandSearchResultKey } from '../contact-items';
-import { useEntitySearch } from '../queries/entity-search';
-import { createMobileFullTextSearch } from '../queries/mobile-full-text-search';
+import { channelNameQuery } from '../core/channel-name-query';
+import {
+  type EntitySearchCategory,
+  useEntitySearch,
+} from '../queries/entity-search';
+import {
+  createMobileCategoryFullTextSearch,
+  createMobileFullTextSearch,
+} from '../queries/mobile-full-text-search';
+import { useCommandServiceSearch } from '../queries/service-search';
+import { createSearchingLine } from '../views/searching-line';
 import { createMobileSearchEntry } from './create-mobile-search-entry';
 import { createSearchPagination } from './create-search-pagination';
 import { createSearchResultWindow } from './create-search-result-window';
 import { createSearchScrollRestoration } from './create-search-scroll-restoration';
+import {
+  createMobileSearchSuggestions,
+  focusSearchAtEnd,
+  MobileSearchStarters,
+  MobileSearchSuggestionRows,
+} from './MobileSearchStarters';
 import type { MobileSearchSession } from './mobileSearchState';
-import { useMobileSearchCategory } from './use-mobile-search-category';
+import { useTypedSearch } from './use-typed-search';
+
+/** The name a channel result shows, which names the channel it opens until
+ * the channel list loads, as an inbox row's name does. A full-text message
+ * hit carries its channel's name. */
+function channelFallbackName(entity: EntityData): string | undefined {
+  if (entity.type === 'channel') return entity.name || undefined;
+  if (entity.type === 'channel_message') return entity.channelName || undefined;
+  return undefined;
+}
+
+/** What the name results search for: the words and the category, and what of
+ * the category the typed `type:` leaves out. */
+type NameSearch = {
+  query: string;
+  category: EntitySearchCategory;
+  leaveOut?: readonly Bucket[];
+};
+
+/**
+ * The name results a query's operators leave: `type:` alone narrows them to
+ * its category, words or not; any other operator, Mail's among them, narrows
+ * past what a name match can be checked against, so the search lists full
+ * text instead, as the Search view hides its name matches. Operators still
+ * being typed stay out of the name search.
+ */
+export function nameSearch(parts: SearchQueryParts): NameSearch | undefined {
+  if (parts.read.groups.some((group) => group.name !== 'type'))
+    return undefined;
+  // The words leave no name to match when Mail's operators took them.
+  if (parts.read.terms.length > 0 && parts.nameText === '') return undefined;
+  const indexes = searchOperatorIndexes(parts.read);
+  const only = indexes.length === 1 ? indexes[0] : undefined;
+  const category =
+    indexes.length === SEARCH_OPERATOR_TYPES.length
+      ? 'all'
+      : only && searchIndexCategory(only);
+  if (!category) return undefined;
+  // Typed words keep their quotes, which rank exact names first.
+  const query = parts.read.operators === 0 ? parts.serviceText : parts.nameText;
+  const leaveOut = only && searchIndexLeavesOut(only);
+  return channelNameSearch(
+    leaveOut ? { query, category, leaveOut } : { query, category }
+  );
+}
+
+/** `#name` searches Channels for the name from All or Channels, as Command-K
+ * does. */
+export function channelNameSearch(search: NameSearch): NameSearch {
+  if (search.category !== 'all' && search.category !== 'channels')
+    return search;
+  const name = channelNameQuery(search.query);
+  return name === undefined ? search : { query: name, category: 'channels' };
+}
 
 function MobileNameResults(props: {
   session: MobileSearchSession;
   accountId: string;
+  query: Accessor<string>;
+  category: Accessor<EntitySearchCategory>;
+  leaveOut: Accessor<readonly Bucket[] | undefined>;
 }) {
   const state = props.session;
   const [virtualizer, setVirtualizer] = createSignal<VirtualizerHandle>();
   const [container, setContainer] = createSignal<HTMLDivElement>();
-  const category = useMobileSearchCategory(state.category);
-  const source = useEntitySearch(state.query, category, {
+  const category = props.category;
+  const source = useEntitySearch(props.query, category, {
     enabled: () => true,
     contactDiscovery: useCrmContactDiscovery,
+    serviceSearch: useCommandServiceSearch,
   });
   usePending('search.names', source.isLoadingEntities);
   usePending('search.rank', source.isSettling);
@@ -71,34 +170,45 @@ function MobileNameResults(props: {
         if (
           previousWindow !== undefined &&
           key !== previousWindow &&
-          previousWindowQuery === state.query()
+          previousWindowQuery === props.query()
         )
           virtualizer()?.scrollTo(0);
         previousWindow = key;
-        previousWindowQuery = state.query();
+        previousWindowQuery = props.query();
       }
     )
   );
   useDatabaseDiscoverySync(() => true);
-  const incoming = createMemo(() =>
-    source.rankItems(source.items(), state.query())
-  );
+  const incoming = createMemo(() => {
+    const leaveOut = props.leaveOut();
+    const items = leaveOut
+      ? source.items().filter((item) => !leaveOut.includes(item.bucket))
+      : source.items();
+    return source.rankItems(items, props.query());
+  });
   const itemKey = (item: QuickAccessItem) =>
     commandSearchResultKey(item, props.accountId);
   const results = createSearchResultWindow({
     key: 'mobileSearch.nameOrder',
     accountId: () => props.accountId,
-    query: state.query,
+    query: props.query,
     category,
     items: incoming,
     itemKey,
     discard: source.hasAuthoritativeError,
   });
   const items = results.items;
+  const searchingLine = createSearchingLine(
+    source.isSearchingEntities,
+    () => items().length > 0
+  );
+  // The rows loaded so far can all be ones the typed `type:` leaves out while
+  // the search still answers.
+  const stillLoading = () => source.isLoadingEntities() || source.isSettling();
   const restoration = createSearchScrollRestoration({
     key: 'mobileSearch.nameScroll',
     accountId: () => props.accountId,
-    query: state.query,
+    query: props.query,
     category,
     items,
     ready: () => !!virtualizer() || items().length === 0,
@@ -148,10 +258,6 @@ function MobileNameResults(props: {
       source.pagination.isLoadingMore() ||
       source.hasError(),
     loadMore: source.pagination.loadMore,
-    replaceWindows: () =>
-      category() === 'people' ||
-      ((category() === 'all' || category() === 'dms') &&
-        state.query().trim().length > 0),
   });
   const { openWithSplit } = useSplitLayout();
   const panel = useSplitPanelOrThrow();
@@ -170,6 +276,7 @@ function MobileNameResults(props: {
       } else {
         await openEntityInSplitFromUnifiedList(item.data, {
           splitHandle: panel.handle,
+          channelFallbackName: channelFallbackName(item.data),
         });
       }
     });
@@ -190,13 +297,22 @@ function MobileNameResults(props: {
       onPointerDown={restoration.cancel}
       class="flex h-full min-h-0 flex-col px-3 touch:pt-(--mobile-content-inset-top) touch:pb-(--mobile-content-inset-bottom)"
     >
-      <Show when={state.query().trim() && category() !== 'projects'}>
+      <Show
+        when={
+          state.query().trim() &&
+          props.query().trim() &&
+          category() !== 'projects'
+        }
+      >
         <div
           data-keep-keyboard
           onPointerDown={(event) => event.preventDefault()}
           onMouseDown={(event) => event.preventDefault()}
         >
-          <CommandMenuListItem class="min-h-11" onClick={state.searchFullText}>
+          <CommandMenuListItem
+            class="min-h-11"
+            onClick={() => state.searchFullText(category())}
+          >
             <span class="truncate">
               {t('commandMenu.searchFullTextFor', {
                 query: state.query().trim(),
@@ -224,23 +340,22 @@ function MobileNameResults(props: {
           )}
         </VList>
       </Show>
-      <Show when={source.isLoadingEntities() && items().length === 0}>
+      <Show when={searchingLine.present()}>
+        <p
+          ref={searchingLine.fadeIn}
+          role="status"
+          class="px-2 py-2 text-sm text-ink-muted"
+        >
+          {t('commandMenu.searching')}
+        </p>
+      </Show>
+      <Show when={stillLoading() && items().length === 0}>
         <p role="status" class="p-3 text-ink-muted">
           {t('commandMenu.loading')}
         </p>
       </Show>
-      <Show when={!source.isLoadingEntities() && items().length === 0}>
+      <Show when={!stillLoading() && items().length === 0}>
         <p class="p-3 text-ink-muted">{t('commandMenu.noResults')}</p>
-        <Show when={source.pagination.hasMore()}>
-          <Button
-            disabled={source.pagination.isLoadingMore()}
-            onClick={() =>
-              fireAndForget(source.pagination.loadMore(), 'mobile-search')
-            }
-          >
-            {t('viewMenus.nextOptions')}
-          </Button>
-        </Show>
       </Show>
     </div>
   );
@@ -249,11 +364,40 @@ function MobileNameResults(props: {
 function MobileFullTextResults(props: {
   session: MobileSearchSession;
   accountId: string;
+  operatorLookup: Accessor<SearchOperatorLookup>;
+  /** The field reads search operators; otherwise its pills pick a category. */
+  typedSearch: boolean;
 }) {
   const state = props.session;
-  const category = useMobileSearchCategory(state.category);
-  const search = createMobileFullTextSearch(state.query, category);
+  const typedSearch = props.typedSearch;
+  const category = () => (typedSearch ? 'all' : state.category());
+  const search = typedSearch
+    ? createMobileFullTextSearch(
+        state.query,
+        props.operatorLookup,
+        state.bindings
+      )
+    : createMobileCategoryFullTextSearch(state.query, state.category);
   usePending('search.full-text', search.isSettling);
+  // A search that waits for a word says so, as the Search view does.
+  const waitMessage = () => {
+    const reason = search.waits();
+    return reason ? searchWaitMessage(reason) : undefined;
+  };
+  // Why a search found nothing, read as the Search view reads it: an
+  // operator that names nothing, with a fix, or a Mail folder search never
+  // holds, which Mail opens.
+  const empty = createSearchEmptyReading({
+    text: state.query,
+    bindings: state.bindings,
+    lookup: props.operatorLookup,
+    enabled: () => typedSearch,
+  });
+  const openFolder = useOpenMailFolder();
+  const emptyMessage = () => {
+    const operator = empty.unmatched();
+    return operator ? unmatchedSearchMessage(operator) : waitMessage();
+  };
   const hasAuthoritativeError = () =>
     !!search.error() && !isTransientRequestError(search.error());
   const panel = useSplitPanelOrThrow();
@@ -268,6 +412,12 @@ function MobileFullTextResults(props: {
     items: incoming,
     discard: hasAuthoritativeError,
   });
+  // An empty list reads on by itself through pages that held no match, so it
+  // is still searching until a page brings a row or the pages run out, as the
+  // Search view says Searching while it reads on.
+  const readingOn = () =>
+    results.items().length === 0 && search.hasNextPage() && !search.error();
+  usePending('search.full-text.pages', readingOn);
   // Page selection rematerializes entities; retain row identity as pages append.
   const rows = createSoupRowStore(results.items);
   const restoration = createSearchScrollRestoration({
@@ -336,6 +486,7 @@ function MobileFullTextResults(props: {
         await openEntityInSplitFromUnifiedList(entity, {
           splitHandle: panel.handle,
           location,
+          channelFallbackName: channelFallbackName(entity),
         });
       });
     } catch {
@@ -379,7 +530,11 @@ function MobileFullTextResults(props: {
           </StaticMarkdownContext>
         </ListLayoutProvider>
       </ListEntityMetadataQueryProvider>
-      <Show when={search.isSettling() && results.items().length === 0}>
+      <Show
+        when={
+          (search.isSettling() || readingOn()) && results.items().length === 0
+        }
+      >
         <p role="status" class="p-3 text-ink-muted">
           {t('commandMenu.searching')}
         </p>
@@ -398,11 +553,52 @@ function MobileFullTextResults(props: {
       <Show
         when={
           !search.isSettling() &&
+          !readingOn() &&
           !search.error() &&
           results.items().length === 0
         }
       >
-        <p class="p-3 text-ink-muted">{t('commandMenu.noResults')}</p>
+        <Show
+          when={empty.unsearchedFolder()}
+          fallback={
+            <>
+              <p class="p-3 text-ink-muted">
+                {emptyMessage() ?? t('commandMenu.noResults')}
+              </p>
+              <Show when={empty.fix()}>
+                {(found) => (
+                  <Button
+                    variant="ghost"
+                    onClick={() => {
+                      state.setQuery(found().text);
+                      focusSearchAtEnd();
+                    }}
+                  >
+                    {t('searchResults.didYouMean', { name: found().label })}
+                  </Button>
+                )}
+              </Show>
+            </>
+          }
+        >
+          {(folder) => (
+            <>
+              <p class="p-3 text-ink-muted">
+                {t('searchResults.unsearchedFolder', {
+                  folder: EMAIL_TAB_LABELS[folder()],
+                })}
+              </p>
+              <Button
+                variant="ghost"
+                onClick={(event) => openFolder(folder(), event)}
+              >
+                {t('searchResults.openFolder', {
+                  folder: EMAIL_TAB_LABELS[folder()],
+                })}
+              </Button>
+            </>
+          )}
+        </Show>
       </Show>
     </div>
   );
@@ -415,6 +611,33 @@ function MobileFullTextResults(props: {
  */
 export function MobileSearchResults() {
   const session = createMobileSearchEntry();
+  const operatorLookup = createSearchOperatorLookup(
+    createTagOptions(),
+    session.query
+  );
+  // A tag or channel name typed across words reads whole once it's known.
+  const parts = createMemo(() =>
+    searchQueryParts(
+      session.query(),
+      session.bindings(),
+      undefined,
+      searchOperatorKnownNames(operatorLookup())
+    )
+  );
+  const typedSearch = useTypedSearch();
+  // Without typed search the query is all words, in the pills' category.
+  const names = createMemo(() =>
+    typedSearch()
+      ? nameSearch(parts())
+      : channelNameSearch({
+          query: session.query(),
+          category: session.category(),
+        })
+  );
+  const suggestions = createMobileSearchSuggestions(
+    session.query,
+    session.setQuery
+  );
   const universalInputEnabled = useUniversalInputEnabled();
   const accountId = useUserId();
   const authenticated = useIsAuthenticated();
@@ -427,7 +650,16 @@ export function MobileSearchResults() {
       }}
     >
       <Show when={!universalInputEnabled() || !session.universalInputActive()}>
-        <MobileViewsRow session={session} />
+        <Show
+          when={typedSearch()}
+          fallback={<MobileViewsRow session={session} />}
+        >
+          <MobileSearchStarters
+            query={session.query}
+            setQuery={session.setQuery}
+            bindings={session.bindings}
+          />
+        </Show>
         <Show when={authenticated() === true ? accountId() : undefined} keyed>
           {(id) => (
             <Suspense
@@ -441,12 +673,50 @@ export function MobileSearchResults() {
               }
             >
               <Show
-                when={session.mode() === 'full-text'}
+                when={!typedSearch() || !suggestions.showing()}
                 fallback={
-                  <MobileNameResults session={session} accountId={id} />
+                  <MobileSearchSuggestionRows suggestions={suggestions} />
                 }
               >
-                <MobileFullTextResults session={session} accountId={id} />
+                <Switch>
+                  <Match when={session.mode() !== 'full-text' && names()}>
+                    {(search) => {
+                      // The name results read their search in computations
+                      // that can run in the update that ends this match,
+                      // where reading the match throws: they read it here,
+                      // kept at its last value once it ends.
+                      const current = createMemo(
+                        (last: NameSearch) => names() || last,
+                        untrack(search)
+                      );
+                      return (
+                        <MobileNameResults
+                          session={session}
+                          accountId={id}
+                          query={() => current().query}
+                          category={() => current().category}
+                          leaveOut={() => current().leaveOut}
+                        />
+                      );
+                    }}
+                  </Match>
+                  <Match when={typedSearch()}>
+                    <MobileFullTextResults
+                      session={session}
+                      accountId={id}
+                      operatorLookup={operatorLookup}
+                      typedSearch
+                    />
+                  </Match>
+                  <Match when={!typedSearch()}>
+                    <MobileFullTextResults
+                      session={session}
+                      accountId={id}
+                      operatorLookup={operatorLookup}
+                      typedSearch={false}
+                    />
+                  </Match>
+                </Switch>
               </Show>
             </Suspense>
           )}

@@ -8,7 +8,8 @@ import {
 } from 'solid-js';
 import type { SetStoreFunction, Store } from 'solid-js/store';
 import type { CrmActivityViewState } from '../core/activity-view';
-import type { CrmContact } from '../core/contact';
+import type { CompanyDomainChange } from '../core/company';
+import type { ContactEmailChange, CrmContact } from '../core/contact';
 
 export type ActivityFilters = {
   groups: Accessor<ListFilterGroup<string, string>[]>;
@@ -23,11 +24,20 @@ import type {
   CrmDisplayOptions,
   CrmListColumnId,
 } from '../core/display-options';
+import type {
+  EmailPrivacy,
+  EmailPrivacyChange,
+  ExcludedThreads,
+} from '../core/email-privacy';
+import type { MergeCommands, MergeRecordType } from '../core/merge';
 import type { CrmActivityTab } from '../core/navigation';
 import type { Pipeline } from '../core/pipeline';
+import type { PipelineEntryRecord } from '../core/pipeline-entry';
 import type { CrmRecordScope, CrmTaskRecord } from '../core/record';
 import type {
   BlockedDomainsSource,
+  CompanyContactsFilter,
+  CompanyContactsSource,
   CompanyImporter,
   CompanySource,
   ContactSource,
@@ -35,19 +45,24 @@ import type {
   CrmEmailScope,
   CrmEmailSignal,
   CrmMutation,
+  CrmQuery,
   CrmStageInput,
   CrmStagesResult,
   DealStages,
   ExportDefinitionsSource,
   ItemListSource,
   ListsSource,
+  MailboxRemovalSource,
   PersonalViewsSource,
   PropertyCommands,
   TeamConfigSource,
   TeamSource,
   TeamViewsSource,
 } from './crm-sources';
+import type { EmailPolicySource } from './email-policy';
 import type {
+  AddToPipelineSource,
+  LastPipeline,
   PipelineEditor,
   PipelineEntriesView,
   PipelineSharing,
@@ -55,28 +70,65 @@ import type {
   PipelineTransfer,
 } from './pipelines';
 
+/** The record a Share sends, as its message names it. */
+export type CrmShareRecord = {
+  type: 'company' | 'contact';
+  id: string;
+  name: string;
+};
+
 export type CrmContext = {
+  /** Admitted record data; pending/error stay gated. Pipeline grants are separate. */
+  canAccess: Accessor<boolean>;
+  accessState: Accessor<'pending' | 'allowed' | 'denied' | 'error'>;
+  retryAccess(): Promise<unknown>;
+  createEmailPolicy(): EmailPolicySource;
+  /** Removing what only one mailbox added, and the CRM Trash. */
+  createMailboxRemoval(): MailboxRemovalSource;
+  /** Opens the app's add-inbox flow; never changes CRM email consent. */
+  connectMailbox(): void;
+  /** Owner-scoped email reference, available independently of CRM viewing access. */
+  EmailThreadMention: Component<{
+    threadId: string;
+    subject: string;
+    onOpened?: () => void;
+  }>;
   createEmailPrivacy(): {
-    query: import('./crm-sources').CrmQuery<
-      import('../core/email-privacy').EmailPrivacy
-    >;
-    update: CrmMutation<
-      import('../core/email-privacy').EmailPrivacyChange,
-      import('../core/email-privacy').EmailPrivacy
-    >;
+    createExcludedThreads(
+      after: Accessor<string | undefined>
+    ): CrmQuery<ExcludedThreads>;
+    query: CrmQuery<EmailPrivacy>;
+    update: CrmMutation<EmailPrivacyChange, EmailPrivacy>;
   };
   createPipelines(teamId: Accessor<string | undefined>): PipelinesSource;
+  createLastPipeline(): LastPipeline;
   PipelineEditor: PipelineEditor;
   PipelineEntries: PipelineEntriesView;
+  /**
+   * Whether the record's Pipelines card has yet to answer. Reads the card's
+   * own query cache-first, so it sends no request of its own.
+   */
+  createPipelineEntriesLoading(
+    record: Accessor<PipelineEntryRecord>
+  ): Accessor<boolean>;
+  /** Call when the record page's Add to pipeline menu first opens. */
+  createAddToPipeline(
+    record: Accessor<PipelineEntryRecord>
+  ): AddToPipelineSource;
   PipelineSharing: PipelineSharing;
+  /** CRM settings' Who can use CRM; renders nothing for viewers who can't change it. */
+  MemberAccess: Component;
   createPipelineTransfer(pipeline: Pipeline): PipelineTransfer;
   downloadCsv(content: string, filename: string): Promise<{ saved: boolean }>;
   /** Profile picture lookup for a contact; presentation owns the fallback. */
   createContactPhoto?(email: string): Accessor<string | undefined>;
   contactInitials(name: string | null | undefined, email: string): string;
   userEmail(id: string): string;
-  copyViewLink(config: import('../core/saved-view').CrmViewConfig): void;
-  copyPipelineLink(pipelineId: string): void;
+  /** Copy links resolve to whether they copied; failures toast. */
+  copyViewLink(
+    config: import('../core/saved-view').CrmViewConfig
+  ): Promise<boolean>;
+  copyPipelineLink(pipelineId: string): Promise<boolean>;
   copyRecordLink(target: {
     type: 'company' | 'contact';
     id: string;
@@ -84,26 +136,31 @@ export type CrmContext = {
   createNavigation(): {
     splitId: string | undefined;
     openWithSplit(
-      target: { type: 'company' | 'contact'; id: string },
+      target: { type: 'company' | 'contact' | 'email'; id: string },
       options?: { activate?: boolean; preferNewSplit?: boolean }
     ): void;
     showCompanies(): void;
     /** Open any soup row (email, file, call, ...) in a split. */
-    openEntity(entity: import('@entity').EntityData): void;
+    openEntity(
+      entity: import('@entity').EntityData,
+      options?: { newSplit?: boolean }
+    ): void;
   };
   listsEnabled(): Accessor<boolean>;
-  pipelinesEnabled(): Accessor<boolean>;
 
   feedback: { success(message: string): void; failure(message: string): void };
+  /** `pageSize` threads a page; a preview asks for only what it shows. */
   createCompanyEmails(
     domains: Accessor<string[]>,
     scope: Accessor<CrmEmailScope>,
-    signal: Accessor<CrmEmailSignal>
+    signal: Accessor<CrmEmailSignal>,
+    pageSize?: number
   ): ItemListSource;
   createContactEmails(
-    email: Accessor<string | undefined>,
+    emails: Accessor<string[]>,
     scope: Accessor<CrmEmailScope>,
-    signal: Accessor<CrmEmailSignal>
+    signal: Accessor<CrmEmailSignal>,
+    pageSize?: number
   ): ItemListSource;
   /** Paged CRM-wide activity, limited to associated records. */
   createActivity(
@@ -111,7 +168,16 @@ export type CrmContext = {
     options?: Accessor<CrmActivityViewState>
   ): ItemListSource;
   openCreateItem(kind: 'notes' | 'calls'): void;
-  openEmailComposer(recipient?: string): void;
+  /** Opens a new email split; several recipients are the To line. */
+  openEmailComposer(recipient?: string | readonly string[]): void;
+  /** The record's Share button, which sends it to a channel or a DM. */
+  ShareRecord: Component<{ record: CrmShareRecord }>;
+  /** Opens an agent split with this company or contact attached. */
+  openRecordChat(record: {
+    type: 'company' | 'contact';
+    id: string;
+    name: string;
+  }): void;
   createActivityState(
     tab: CrmActivityTab
   ): readonly [
@@ -145,8 +211,21 @@ export type CrmContext = {
   ): ItemListSource;
   /** The record's Tasks tab, scoped to tasks associated with it. */
   RecordTasks: Component<{ scope: CrmRecordScope }>;
+  /** The record's Projects tab, scoped to projects linked to it. */
+  RecordProjects: Component<{ scope: CrmRecordScope }>;
+  /** The record's Activity section in its side panel. */
+  RecordActivity: Component<{
+    record: { type: 'company' | 'contact'; id: string };
+    order: number;
+  }>;
   createPropertyCommands(): PropertyCommands;
-  hydrateCompany(company: CrmCompanyEntity): CrmCompanyEntity;
+  /** Review and commit merges of one record type; admins and owners only. */
+  createMergeCommands(recordType: MergeRecordType): MergeCommands;
+  /** A stored property value as text, by its property, for a merge review. */
+  createPropertyValueLabel(): (
+    propertyId: string,
+    value: unknown
+  ) => string | undefined;
   createSettingsCommands(): CrmMutation<
     { enabled: boolean; backfill?: boolean },
     { enabled: boolean }
@@ -156,13 +235,67 @@ export type CrmContext = {
   createExportDefinitions(enabled: Accessor<boolean>): ExportDefinitionsSource;
   createCompanySuggestions(): {
     companies: Accessor<
-      { id: string; name: string; domains: { domain: string }[] }[]
+      {
+        id: string;
+        name: string;
+        domains: { domain: string }[];
+        teamId?: string | null;
+      }[]
     >;
     query: { readonly isLoading: boolean };
   };
+  /**
+   * Every company the search service matches for a typed query, page by
+   * page: Quick Access keeps only the most recently updated ones.
+   */
+  createCompanySearch(search: Accessor<string>): {
+    companies: Accessor<
+      readonly {
+        id: string;
+        name: string;
+        domains: { domain: string }[];
+        teamId?: string | null;
+      }[]
+    >;
+    isLoading: () => boolean;
+    hasMore: () => boolean;
+    isLoadingMore: () => boolean;
+    loadMore: () => Promise<void>;
+    error: () => unknown;
+    retry: () => Promise<void>;
+  };
   createContactSuggestions(): {
-    contacts: Accessor<{ id: string; name: string; email?: string | null }[]>;
+    contacts: Accessor<
+      {
+        id: string;
+        name: string;
+        email?: string | null;
+        companyName?: string | null;
+        teamId?: string | null;
+      }[]
+    >;
     query: { readonly isLoading: boolean };
+  };
+  /**
+   * Every person the server matches for a typed query, across the viewer's
+   * CRM teams, page by page; two people holding one address stay two.
+   */
+  createContactSearch(search: Accessor<string>): {
+    contacts: Accessor<
+      readonly {
+        id: string;
+        name: string;
+        email?: string | null;
+        companyName?: string | null;
+        teamId?: string | null;
+      }[]
+    >;
+    isLoading: () => boolean;
+    hasMore: () => boolean;
+    isLoadingMore: () => boolean;
+    loadMore: () => Promise<void>;
+    error: () => unknown;
+    retry: () => Promise<void>;
   };
   exportCompanies(
     signal: AbortSignal,
@@ -179,6 +312,10 @@ export type CrmContext = {
   userId: Accessor<string | undefined>;
   isTeamAdmin: () => Accessor<boolean>;
   createCompanySource(id: Accessor<string>): CompanySource;
+  /** A company's Team list; disabled while `filter` is undefined. */
+  createCompanyContactsSource(
+    filter: Accessor<CompanyContactsFilter | undefined>
+  ): CompanyContactsSource;
   createContactSource(id: Accessor<string>): ContactSource;
   createTeamSource(): TeamSource;
   createTeamConfigSource(): TeamConfigSource;
@@ -188,14 +325,15 @@ export type CrmContext = {
   createPersonalViews(): PersonalViewsSource;
   createTeamViews(): TeamViewsSource;
   createLists(teamId: Accessor<string | undefined>): ListsSource;
-  createCompany(): CrmMutation<
-    { name: string; domain?: string },
-    { id: string }
-  >;
+  createCompany(
+    allowQueue?: boolean
+  ): CrmMutation<{ name: string; domain?: string }, { id?: string }>;
   createCompanyImporter(): CompanyImporter;
-  createContact(): CrmMutation<
+  createContact(
+    allowQueue?: boolean
+  ): CrmMutation<
     { companyId?: string; name: string; email?: string },
-    { id: string }
+    { id?: string }
   >;
   renameCompany(): CrmMutation<{ companyId: string; name: string }>;
   renameContact(): CrmMutation<{
@@ -204,13 +342,23 @@ export type CrmContext = {
     name: string;
   }>;
   editContactEmail(): CrmMutation<
-    { contact: CrmContact; email: string },
+    { contact: CrmContact; email: string; change: ContactEmailChange },
     CrmContact
   >;
   editContactCompany(): CrmMutation<
-    { contact: CrmContact; companyId: string },
+    { contact: CrmContact; companyId: string | null },
     CrmContact
   >;
+  /** Null removes the link. */
+  editContactLinkedin(): CrmMutation<
+    { contactId: string; url: string | null },
+    CrmContact
+  >;
+  editCompanyDomain(): CrmMutation<{
+    companyId: string;
+    domain: string;
+    change: CompanyDomainChange;
+  }>;
   hideCompany(): CrmMutation<{ companyId: string; hidden: boolean }>;
   hideContact(): CrmMutation<{ contactId: string; hidden: boolean }>;
   setEmailSync(): CrmMutation<{ companyId: string; emailSync: boolean }>;

@@ -27,8 +27,10 @@ pub fn is_property_attribute(attribute: &Token) -> bool {
 
 /// A cached-Mail profile containing the same canonical message facts plus properties.
 pub fn mail_profile() -> Profile {
-    Profile::new(mail::token("soup-mail-v6"))
+    Profile::new(mail::token(MAIL_PROFILE))
 }
+/// Token of [`mail_profile`].
+pub const MAIL_PROFILE: &str = "soup-mail-v6";
 
 fn supported(ast: &EntityFilterAst) -> bool {
     supported_expr(ast.properties_filter.as_deref(), |literal| {
@@ -102,10 +104,17 @@ fn add_properties(
 }
 
 /// Compile the current flat Soup profile without broadening any non-property filters.
+/// Only this profile indexes agent sessions; the older ones refuse them.
 pub fn compile_soup(
     ast: &EntityFilterAst,
     request: SoupFlatRequest,
 ) -> Result<LocalCompileOutcome, CompileError> {
+    if let Some(outcome) = crm::compile(ast, request)? {
+        return Ok(outcome);
+    }
+    if agent_sessions::present(ast) {
+        return agent_sessions::compile(ast, request);
+    }
     if !supported(ast) {
         return Ok(LocalCompileOutcome::Unsupported(
             UnsupportedReason::GlobalProperties,

@@ -1,17 +1,17 @@
-//! Jira Cloud v3 reads through Pipedream's OAuth proxy.
+//! Jira Cloud v3 reads through the user's connected Jira API.
 
 use std::collections::HashSet;
 use std::sync::Arc;
 use std::time::Duration;
 
 use async_trait::async_trait;
+use connectors::ApiConnectionsService;
 use http::Method;
 use import_tracker::domain::model::{
     Comment, Group, GroupKind, Inventory, Issue, ObjectId, TrackerConnections, TrackerError, User,
 };
-use import_tracker::outbound::pipedream::{Connections, Session};
+use import_tracker::outbound::connection::{Connections, Session};
 use macro_user_id::user_id::MacroUserIdStr;
-use pipedream_mcp::domain::ports::{ConnectedAppProxy, ConnectionStore};
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
@@ -124,25 +124,28 @@ impl JiraRead {
     }
 }
 
-/// Jira connections backed by enabled Pipedream `jira` accounts.
-pub struct PipedreamJiraConnections<Store, Proxy>(Connections<Store, Proxy>);
+/// A Jira response that did not have the documented shape.
+const SHAPE: &str = "a Jira response with an unexpected shape";
 
-impl<Store: ConnectionStore, Proxy: ConnectedAppProxy> PipedreamJiraConnections<Store, Proxy> {
+/// Jira's catalog app.
+const JIRA_APP: &str = "jira";
+
+/// Jira inventories through users' Jira connections that provide Jira's API.
+pub struct JiraConnections<S>(Connections<S>);
+
+impl<S: ApiConnectionsService> JiraConnections<S> {
     /// Space calls on each account and honor Jira's retry budget.
-    pub fn new(store: Arc<Store>, proxy: Option<Arc<Proxy>>) -> Self {
+    pub fn new(service: Arc<S>) -> Self {
         Self(Connections::new(
-            store,
-            proxy,
-            "jira",
+            service,
+            JIRA_APP,
             Duration::from_millis(350),
         ))
     }
 }
 
 #[async_trait]
-impl<Store: ConnectionStore, Proxy: ConnectedAppProxy> TrackerConnections
-    for PipedreamJiraConnections<Store, Proxy>
-{
+impl<S: ApiConnectionsService> TrackerConnections for JiraConnections<S> {
     #[tracing::instrument(skip_all, err)]
     async fn inventory(
         &self,
@@ -162,16 +165,16 @@ impl<Store: ConnectionStore, Proxy: ConnectedAppProxy> TrackerConnections
     }
 }
 
-struct Client<Proxy>(Session<Proxy>);
+struct Client<S>(Session<S>);
 
-impl<Proxy: ConnectedAppProxy> Client<Proxy> {
+impl<S: ApiConnectionsService> Client<S> {
     async fn request<T: DeserializeOwned>(&self, read: JiraRead) -> Result<T, TrackerError> {
         serde_json::from_value(
             self.0
                 .read(read.method(), &read.url(), read.body().as_ref())
                 .await?,
         )
-        .map_err(|error| TrackerError::Decode(error.to_string()))
+        .map_err(|_| TrackerError::Decode(SHAPE))
     }
 
     async fn site(
@@ -221,7 +224,7 @@ impl<Proxy: ConnectedAppProxy> Client<Proxy> {
             }
             if count == 0 {
                 return Err(TrackerError::Decode(
-                    "Jira projects pagination made no progress".into(),
+                    "Jira projects pagination made no progress",
                 ));
             }
             start += count;
@@ -238,7 +241,7 @@ impl<Proxy: ConnectedAppProxy> Client<Proxy> {
                 .await
             {
                 Ok(users) => users,
-                Err(TrackerError::Forbidden(_)) => {
+                Err(TrackerError::Forbidden { .. }) => {
                     inventory.warnings.push(format!(
                         "{} does not allow listing users; assignees use visible issue emails.",
                         site.name
@@ -318,9 +321,9 @@ impl<Proxy: ConnectedAppProxy> Client<Proxy> {
             let next = page
                 .next_page_token
                 .filter(|token| !token.is_empty())
-                .ok_or_else(|| TrackerError::Decode("missing Jira nextPageToken".into()))?;
+                .ok_or_else(|| TrackerError::Decode("missing Jira nextPageToken"))?;
             if !seen_tokens.insert(next.clone()) {
-                return Err(TrackerError::Decode("Jira search cursor repeated".into()));
+                return Err(TrackerError::Decode("Jira search cursor repeated"));
             }
             token = Some(next);
         }
@@ -383,7 +386,7 @@ impl<Proxy: ConnectedAppProxy> Client<Proxy> {
                 }
                 if count == 0 {
                     return Err(TrackerError::Decode(
-                        "Jira comments pagination made no progress".into(),
+                        "Jira comments pagination made no progress",
                     ));
                 }
             }
@@ -409,6 +412,7 @@ impl<Proxy: ConnectedAppProxy> Client<Proxy> {
                 priority: fields.priority.map(|p| p.name),
                 assignee_email: fields.assignee.and_then(|u| u.email_address),
                 due_date: fields.duedate,
+                due_at: None,
                 labels: fields.labels,
                 estimate: None,
                 parent: parent.clone().or_else(|| epic.clone()),
@@ -422,6 +426,7 @@ impl<Proxy: ConnectedAppProxy> Client<Proxy> {
                 cycle: None,
                 url,
                 comments,
+                dates: None,
             });
             progress(inventory.issues.len(), inventory.groups.len());
         }

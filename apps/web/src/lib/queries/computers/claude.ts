@@ -23,13 +23,21 @@ export function useClaudeModeQuery(harnessId: () => string | undefined) {
   return useQuery(() => claudeModeQueryOptions(harnessId() ?? ''));
 }
 
+/** Where a Claude sign-in was opened, so traces can tell the flows apart. */
+export type ClaudeSignInEntry = 'computer_setup' | 'computer_row';
+
 export function useClaudeSignInMutation() {
   return useMutation(() => ({
     gcTime: 0,
-    mutationFn: (vars: { harnessId: string; signal: AbortSignal }) =>
+    mutationFn: (vars: {
+      harnessId: string;
+      entry: ClaudeSignInEntry;
+      signal: AbortSignal;
+    }) =>
       Telemetry.span('computer.claude.sign_in', async (span) => {
         const { harnessId, signal } = vars;
         span.setAttr('harness.id', harnessId);
+        span.setAttr('claude.sign_in.entry', vars.entry);
         return await throwOnErr(() =>
           computerClaudeClient.startSignIn(harnessId, signal)
         );
@@ -42,24 +50,29 @@ export function useClaudeCompleteMutation() {
     gcTime: 0,
     mutationFn: (vars: {
       harnessId: string;
+      entry: ClaudeSignInEntry;
       code: string;
-      signal: AbortSignal;
     }) =>
       Telemetry.span('computer.claude.complete', async (span) => {
         span.setAttr('harness.id', vars.harnessId);
-        const result = await throwOnErr(() =>
-          computerClaudeClient.completeSignIn(
-            vars.harnessId,
-            vars.code.trim(),
-            vars.signal
-          )
+        span.setAttr('claude.sign_in.entry', vars.entry);
+        // Never aborted: a code being checked finishes even if its dialog
+        // closes, because the computer may still sign in.
+        const answer = await computerClaudeClient.completeSignIn(
+          vars.harnessId,
+          vars.code.trim()
         );
+        if (answer.isErr())
+          span.setAttr(
+            'claude.sign_in.error_code',
+            answer.error[0]?.code ?? 'unknown'
+          );
+        const result = await throwOnErr(() => Promise.resolve(answer));
         if (!result.signedIn)
           throw new Error('Claude sign-in was not completed.');
         return result;
       }),
     onSuccess: (_result, vars) => {
-      if (vars.signal.aborted) return;
       queryClient.setQueryData<ClaudeModeResponse>(modeKey(vars.harnessId), {
         mode: 'own_account',
       });

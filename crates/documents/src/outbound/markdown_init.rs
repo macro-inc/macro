@@ -12,21 +12,31 @@ use lexical_client::LexicalClient;
 use lexical_client::notion::{
     NotionSnapshotLinks, NotionSnapshotPage, NotionSnapshotRequest, NotionSnapshotUser,
 };
+use lexical_client::parse_markdown::MarkdownSnapshotOptions;
 use sync_service_client::{SyncServiceClient, initialize::SnapshotAlreadyExists};
 use tokio_retry::{RetryIf, strategy::FixedInterval};
 
 use crate::domain::models::DocumentError;
 use crate::domain::notion_markdown::NotionMarkdown;
 use crate::domain::ports::markdown::{
-    LexicalSnapshotPort, MarkdownInitializationPort, MarkdownSnapshot, SyncInitializeSnapshotPort,
+    LexicalSnapshotPort, MarkdownInitializationOptions, MarkdownInitializationPort,
+    MarkdownSnapshot, SyncInitializeSnapshotPort,
 };
 
 impl LexicalSnapshotPort for LexicalClient {
-    fn markdown_to_loro_snapshot(
+    async fn markdown_to_loro_snapshot(
         &self,
         markdown: &str,
-    ) -> impl Future<Output = anyhow::Result<Vec<u8>>> + Send {
-        LexicalClient::markdown_to_loro_snapshot(self, markdown)
+        options: MarkdownInitializationOptions,
+    ) -> anyhow::Result<Vec<u8>> {
+        LexicalClient::markdown_to_loro_snapshot(
+            self,
+            markdown,
+            MarkdownSnapshotOptions {
+                initial_pins: options.initial_pins,
+            },
+        )
+        .await
     }
 
     async fn notion_to_loro_snapshot(
@@ -36,6 +46,44 @@ impl LexicalSnapshotPort for LexicalClient {
         let request = NotionSnapshotRequest {
             markdown: &notion.markdown,
             links: NotionSnapshotLinks {
+                databases: notion
+                    .databases
+                    .iter()
+                    .map(|occurrence| {
+                        use crate::domain::notion_markdown::{
+                            NotionDatabaseFallback as Reason, NotionDatabaseTarget as Source,
+                        };
+                        use lexical_client::notion::{
+                            NotionSnapshotDatabaseFallback as Fallback,
+                            NotionSnapshotDatabaseOccurrence,
+                            NotionSnapshotDatabaseTarget as Target,
+                        };
+                        let target = match &occurrence.target {
+                            Source::Resolved {
+                                database_id,
+                                table_id,
+                                view_id,
+                            } => Target::Resolved {
+                                database_id: database_id.to_string(),
+                                table_id: table_id.to_string(),
+                                view_id: view_id.map(|id| id.to_string()),
+                            },
+                            Source::Fallback { reason } => Target::Fallback {
+                                reason: match reason {
+                                    Reason::NoAccess => Fallback::NoAccess,
+                                    Reason::NotFound => Fallback::NotFound,
+                                    Reason::NotImported => Fallback::NotImported,
+                                    Reason::Unresolved => Fallback::Unresolved,
+                                },
+                            },
+                        };
+                        NotionSnapshotDatabaseOccurrence {
+                            container_id: occurrence.container_id.clone(),
+                            ordinal: occurrence.ordinal,
+                            target,
+                        }
+                    })
+                    .collect(),
                 pages: notion
                     .pages
                     .iter()
@@ -131,17 +179,25 @@ where
         &self,
         document_id: &str,
         markdown: &str,
+        options: MarkdownInitializationOptions,
     ) -> Result<Vec<u8>, DocumentError> {
-        let loro_snapshot: Vec<u8> = if markdown.is_empty() {
+        let await_persistence = options.await_persistence;
+        let loro_snapshot: Vec<u8> = if markdown.is_empty() && options.initial_pins.is_none() {
             MARKDOWN_GOLDEN_SNAPSHOT.into()
         } else {
             self.lexical_client
-                .markdown_to_loro_snapshot(markdown)
+                .markdown_to_loro_snapshot(markdown, options)
                 .await
                 .map_err(DocumentError::Internal)?
         };
 
-        self.initialize_sync(document_id, &loro_snapshot).await?;
+        if await_persistence {
+            initialize_with_retry(&*self.sync_service_client, document_id, &loro_snapshot)
+                .await
+                .map_err(DocumentError::Internal)?;
+        } else {
+            self.initialize_sync(document_id, &loro_snapshot).await?;
+        }
         Ok(loro_snapshot)
     }
 
@@ -252,10 +308,113 @@ mod tests {
 
         let initializer = LexicalSyncMarkdownInitializer::new(lexical, sync);
         let snapshot = initializer
-            .initialize_existing_markdown("doc1", "")
+            .initialize_existing_markdown("doc1", "", MarkdownInitializationOptions::default())
             .await
             .unwrap();
         assert_eq!(snapshot, MARKDOWN_GOLDEN_SNAPSHOT);
+    }
+
+    #[tokio::test]
+    async fn empty_markdown_with_pins_uses_lexical_canonical_snapshot() {
+        let mut lexical = MockLexicalSnapshotPort::new();
+        let mut sync = MockSyncInitializeSnapshotPort::new();
+        lexical
+            .expect_markdown_to_loro_snapshot()
+            .withf(|markdown, pins| {
+                markdown.is_empty() && pins.initial_pins == Some(vec!["field".to_string()])
+            })
+            .times(1)
+            .returning(|_, _| Box::pin(async { Ok(vec![4, 2]) }));
+        sync.expect_initialize_from_snapshot()
+            .withf(|id, snapshot| id == "task" && snapshot == [4, 2])
+            .times(1)
+            .returning(|_, _| Box::pin(async { Ok(()) }));
+
+        let initializer = LexicalSyncMarkdownInitializer::new(lexical, sync);
+        let pins = vec!["field".to_string()];
+        assert_eq!(
+            initializer
+                .initialize_existing_markdown(
+                    "task",
+                    "",
+                    MarkdownInitializationOptions {
+                        initial_pins: Some(pins),
+                        ..Default::default()
+                    }
+                )
+                .await
+                .unwrap(),
+            [4, 2]
+        );
+    }
+
+    #[tokio::test]
+    async fn empty_markdown_with_explicit_empty_pins_uses_lexical() {
+        let mut lexical = MockLexicalSnapshotPort::new();
+        let mut sync = MockSyncInitializeSnapshotPort::new();
+        lexical
+            .expect_markdown_to_loro_snapshot()
+            .withf(|markdown, options| markdown.is_empty() && options.initial_pins == Some(vec![]))
+            .times(1)
+            .returning(|_, _| Box::pin(async { Ok(vec![4, 3]) }));
+        sync.expect_initialize_from_snapshot()
+            .withf(|id, snapshot| id == "task" && snapshot == [4, 3])
+            .times(1)
+            .returning(|_, _| Box::pin(async { Ok(()) }));
+
+        let initializer = LexicalSyncMarkdownInitializer::new(lexical, sync);
+        let snapshot = initializer
+            .initialize_existing_markdown(
+                "task",
+                "",
+                MarkdownInitializationOptions {
+                    initial_pins: Some(vec![]),
+                    ..Default::default()
+                },
+            )
+            .await
+            .unwrap();
+        assert_eq!(snapshot, [4, 3]);
+    }
+
+    #[tokio::test]
+    async fn durable_initialization_waits_even_with_a_detached_default() {
+        let mut lexical = MockLexicalSnapshotPort::new();
+        let mut sync = MockSyncInitializeSnapshotPort::new();
+        let (started, observed) = tokio::sync::oneshot::channel();
+        let (finish, finished) = tokio::sync::oneshot::channel();
+        lexical
+            .expect_markdown_to_loro_snapshot()
+            .returning(|_, _| Box::pin(async { Ok(vec![1]) }));
+        sync.expect_initialize_from_snapshot()
+            .times(1)
+            .return_once(|_, _| {
+                Box::pin(async move {
+                    started.send(()).unwrap();
+                    finished.await.unwrap();
+                    Ok(())
+                })
+            });
+        let initializer = LexicalSyncMarkdownInitializer::detached(lexical, sync);
+        let task = tokio::spawn(async move {
+            initializer
+                .initialize_existing_markdown(
+                    "task",
+                    "",
+                    MarkdownInitializationOptions {
+                        await_persistence: true,
+                        ..Default::default()
+                    },
+                )
+                .await
+        });
+        observed.await.unwrap();
+        assert!(
+            !task.is_finished(),
+            "creation acknowledged before snapshot persistence"
+        );
+        finish.send(()).unwrap();
+        task.await.unwrap().unwrap();
     }
 
     #[tokio::test]
@@ -265,9 +424,9 @@ mod tests {
 
         lexical
             .expect_markdown_to_loro_snapshot()
-            .withf(|m| m == "# hi")
+            .withf(|m, pins| m == "# hi" && pins.initial_pins.is_none())
             .times(1)
-            .returning(|_| Box::pin(async { Ok(vec![1, 2, 3]) }));
+            .returning(|_, _| Box::pin(async { Ok(vec![1, 2, 3]) }));
         sync.expect_initialize_from_snapshot()
             .withf(|id, bytes| id == "doc2" && bytes == [1, 2, 3])
             .times(1)
@@ -275,7 +434,7 @@ mod tests {
 
         let initializer = LexicalSyncMarkdownInitializer::new(lexical, sync);
         let snapshot = initializer
-            .initialize_existing_markdown("doc2", "# hi")
+            .initialize_existing_markdown("doc2", "# hi", MarkdownInitializationOptions::default())
             .await
             .unwrap();
         assert_eq!(snapshot, [1, 2, 3]);
@@ -289,14 +448,14 @@ mod tests {
         lexical
             .expect_markdown_to_loro_snapshot()
             .times(1)
-            .returning(|_| Box::pin(async { Ok(vec![1, 2, 3]) }));
+            .returning(|_, _| Box::pin(async { Ok(vec![1, 2, 3]) }));
         sync.expect_initialize_from_snapshot()
             .times(3)
             .returning(|_, _| Box::pin(async { Err(anyhow::anyhow!("sync-service unavailable")) }));
 
         let initializer = LexicalSyncMarkdownInitializer::new(lexical, sync);
         let error = initializer
-            .initialize_existing_markdown("doc3", "# hi")
+            .initialize_existing_markdown("doc3", "# hi", MarkdownInitializationOptions::default())
             .await
             .unwrap_err();
         assert_eq!(error.to_string(), "sync-service unavailable");
@@ -310,14 +469,14 @@ mod tests {
         lexical
             .expect_markdown_to_loro_snapshot()
             .times(1)
-            .returning(|_| Box::pin(async { Ok(vec![1, 2, 3]) }));
+            .returning(|_, _| Box::pin(async { Ok(vec![1, 2, 3]) }));
         sync.expect_initialize_from_snapshot()
             .times(1)
             .returning(|_, _| Box::pin(async { Err(SnapshotAlreadyExists.into()) }));
 
         let initializer = LexicalSyncMarkdownInitializer::new(lexical, sync);
         let error = initializer
-            .initialize_existing_markdown("doc4", "# hi")
+            .initialize_existing_markdown("doc4", "# hi", MarkdownInitializationOptions::default())
             .await
             .unwrap_err();
         assert_eq!(error.to_string(), "snapshot already exists");
@@ -331,13 +490,13 @@ mod tests {
         lexical
             .expect_markdown_to_loro_snapshot()
             .times(1)
-            .returning(|_| Box::pin(async { Ok(vec![1, 2, 3]) }));
+            .returning(|_, _| Box::pin(async { Ok(vec![1, 2, 3]) }));
         sync.expect_initialize_from_snapshot()
             .returning(|_, _| Box::pin(async { Err(anyhow::anyhow!("sync-service unavailable")) }));
 
         let initializer = LexicalSyncMarkdownInitializer::detached(lexical, sync);
         let snapshot = initializer
-            .initialize_existing_markdown("doc5", "# hi")
+            .initialize_existing_markdown("doc5", "# hi", MarkdownInitializationOptions::default())
             .await
             .unwrap();
         assert_eq!(snapshot, [1, 2, 3]);

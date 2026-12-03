@@ -58,7 +58,7 @@ export function EmailComposeToolbar(props: {
       description: () => t('commands.createEventFromEmail'),
       keyDownHandler: createEvent,
       hotkeyToken: TOKENS.email.createEvent,
-      condition: () => !!ctx.calendarEvents?.enabled() && !ctx.disabled(),
+      condition: () => !!ctx.calendarEvents && !ctx.disabled(),
     });
   }
 
@@ -83,6 +83,7 @@ export function EmailComposeToolbar(props: {
             <Button
               variant="ghost"
               onClick={ctx.onDelete}
+              aria-label="Delete draft"
               tooltip="Delete draft"
               size="icon-md"
               disabled={ctx.deleteDisabled?.() ?? ctx.disabled()}
@@ -96,9 +97,11 @@ export function EmailComposeToolbar(props: {
               ref={(el) =>
                 fileSelector(el, () => ({
                   multiple: true,
+                  nativeUpload: true,
                   onSelect: ctx.onAddAttachments,
                 }))
               }
+              aria-label="Attach"
               tooltip="Attach"
               size="icon-md"
               disabled={ctx.disabled()}
@@ -129,13 +132,14 @@ export function EmailComposeToolbar(props: {
           <Button
             variant="ghost"
             tooltip="Format"
+            aria-label="Format"
             size="icon-md"
             disabled={ctx.disabled()}
             onClick={() => setShowFormatRibbon(!showFormatRibbon())}
           >
             <TextAa class="size-4 touch:size-6 shrink-0 pointer-events-none" />
           </Button>
-          <Show when={ctx.calendarEvents?.enabled()}>
+          <Show when={ctx.calendarEvents}>
             <CreateEventButton
               suggested={proposesMeeting(writtenText())}
               shortcut={hotkeyScope ? 'b' : undefined}
@@ -177,6 +181,15 @@ export function EmailComposeToolbar(props: {
 
 function MobileToolbar() {
   const ctx = useCompose();
+  const discard = () => {
+    const onDelete = ctx.onDelete;
+    if (!ctx.hasDraft() || !onDelete) return undefined;
+    return {
+      label: 'Delete draft',
+      disabled: ctx.deleteDisabled?.() ?? ctx.disabled(),
+      onDiscard: onDelete,
+    };
+  };
   const hasScheduleSummary = () => {
     const state = ctx.schedule.state();
     return state.type === 'scheduled' || state.intent.type === 'later';
@@ -199,12 +212,14 @@ function MobileToolbar() {
       </SplitHeaderLeft>
       <SplitHeaderRight>
         <MobileComposeActions
+          discard={discard()}
           attachRef={
             ctx.hideAttachments
               ? undefined
               : (el) =>
                   fileSelector(el, () => ({
                     multiple: true,
+                    nativeUpload: true,
                     onSelect: ctx.onAddAttachments,
                   }))
           }

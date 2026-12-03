@@ -2,12 +2,39 @@
 
 ## Notifications view — `/app/notifications`
 
-Behind `enable-unified-notifications` (with GraphQL Soup), the bell below Home
+Behind `enable-unified-notifications`, the bell below Home
 on the outer rail (`g i`) opens one list of everything that needs you, newest
 first. The flag is on in dev and comes from PostHog elsewhere;
-`VITE_ENABLE_UNIFIED_NOTIFICATIONS` overrides it locally. With the flag off the
+`VITE_ENABLE_UNIFIED_NOTIFICATIONS` overrides it locally. GraphQL Soup has no
+dev default, so a local stack shows the view only with
+`VITE_ENABLE_GRAPHQL_SOUP=true` (or the flag from PostHog). With the flag off the
 route redirects to Home once flags load, and `g i` stays on Home; with it on,
-Home keeps `g h`.
+Home keeps `g h`. The retired New Home view's `/app/new-home` and its saved
+`new-home` splits open this view.
+
+With unified notifications on, the outer rail and mobile dock show unread dots
+from the inbox's `notificationInboxUnreadUpdates` subscription. The updates
+follow reads, done, clears and new activity within about a second on each open
+tab. Home and the bell light for any unread row and Mail for unread mail rows, as
+Notifications lists them. Chat lights only for what its sidebar shows: a channel
+row with an unseen top-level message or a mention, thread mentions included. A
+thread reply, a reaction or a ping is unread in Notifications and on Home and the
+bell without lighting Chat; an invite is listed, and is never unread. Against a
+server from before `chatCount` the client drops that field and Chat lights for
+every unread channel row. With unified notifications off, the buttons use their
+earlier presence checks.
+The notification service makes no row for activity it receives while a type
+is turned off in Settings → Notifications ("New email", say), whichever the
+flag. With unified notifications on, rows made before stay unread, and keep
+their button lit, until read or done; with it off, the Mail dot reads the
+setting and goes out at once.
+
+Unread numbers are off by default in every environment while their accuracy is
+under investigation. Set `VITE_ENABLE_NAVIGATION_UNREAD_COUNTS=true` for a
+frontend build to show numbers alongside the unified inbox. The Notifications
+button counts all unread rows, Chat counts the channel rows that light it, and
+Mail counts mail rows. Counts above 99 show as `99+`. Home keeps a dot on the desktop rail.
+On the mobile dock the Home bell opens Notifications and carries the total.
 
 Each list row is one row of the server's notification inbox
 (`user.notificationInbox`): an email thread, a channel's top-level messages, one
@@ -37,13 +64,13 @@ channel, session, document or thread), and the newest line, with its sender when
 there are several people.
 Choosing a stack opens it and leaves it folded; only its caret unfolds it. At phone
 width the caret sits on the first line; wider, it sits at the bottom of the row with
-how many more (**2 more**) and, once open, at the bottom of the stack as **Hide**.
-The row stays exactly as it was, its notifications list below it indented to its
-text, and every other row dims until you close it. Hovering or moving to a dimmed
-row brings it back. Each unfolded notification opens that notification:
+how many more (**2 more**) and, once open, reads **Hide** in the same place and
+again at the bottom of the stack; either folds it. The row stays exactly as it
+was, its notifications list below it indented to its text, and the other rows
+stay as they are. Each unfolded notification opens that notification:
 its message or reply, its comment, or an agent's turn. A channel invite and an
 email have no message of their own, so they open the channel or the thread.
-A stack stays open as new notifications land. The time always shows. With a pointer, the first line ends with the time and Mark done: Mark done shows on hover in a slot that stays empty otherwise, so it sits at the same spot on every row, stacked or not, read or not, and nothing moves. Touch has no Mark done button and no empty slot. The author is
+A stack stays open as new notifications land. The first line ends with the time. With a pointer, hovering a row hides its time and shows Mark done in its place, as on an unfolded notification, so nothing moves. Touch has no Mark done button. The author is
 the row's actor: a Macro user by first name, an agent by its bot name, or
 **Macro**; a row from outside Macro names its email sender, and GitHub rows
 keep the GitHub login. A row type, author kind, or button this build doesn't
@@ -53,26 +80,43 @@ morning**, **Yesterday**, and so on), by each row's newest notification; `j`/`k`
 skip them.
 
 Click a row or press Enter to preview it beside the list, opened at the
-notification's message, thread, or comment. A conversation's composer takes
+notification's message, thread, or comment. Links and mentions in a row's
+text are part of the row: clicking or tapping one opens the row, never the
+link, and Tab skips them. A conversation's composer takes
 focus, and Esc returns to the row; see
 [composer focus and Esc](channels.md#composer-focus-and-esc). The shown row and stacked
 notification live in the URL (`sN.inbox.row`, `sN.inbox.item`), so each opened
 row is a history entry and browser or split back returns to the previous one;
 stepping with `j`/`k` and moving on from a done row replace the entry instead.
-In splits 720px wide or narrower the list fills the split until a row opens,
-which then fills it with **Back** (left arrow) returning to the list.
+On desktop, a new split shows the list beside its empty preview, like any
+split wider than 720px. In splits 720px wide or narrower the list fills the split until a
+row opens, which then fills it with **Back** (left arrow) returning to the list,
+as does pressing the bell on the app rail again; a calendar event shows Back in
+the Calendar's header. Wide, with the list hidden, the preview's top bar offers
+**Show navigation**.
 Previewing marks the row seen, including
 notifications the row hides, and drops its unread dot. With a preview open, `j`/`k` move it along the
 list and through unfolded notifications; `l` or the right arrow unfolds the focused
 stack and the left arrow folds it from anywhere inside it. Opening a notification
-marks its whole row seen. Each unfolded notification has its own **Mark done** on hover, or `e` while it is focused, or a left swipe on touch: it completes that notification and the ones about the same message, the stack counts one less, and the stack's last one completes the row; a preview of it moves to the stack's next notification. Undo works as for a row. Choosing what's
-shown again re-aims it. A calendar event or join request opens the Calendar
+marks its whole row seen. Each unfolded notification has its own **Mark done** on hover, or `e` while it is focused, or a left swipe on touch: it completes that notification and the ones about the same message, the stack counts one less, and the stack's last one completes the row; a preview of it, and the list's focus, move to the stack's next notification (to the row when one is left). Undo works as for a row. Choosing what's
+shown again with a click or Enter re-aims it; Home on the first row or End on the last
+leaves an item's preview as it is, so a key pressed in it next, such as `n` from a
+thread's Reply, stays in it (a calendar event is re-aimed either way, as on Home). A calendar event or join request opens the Calendar
 beside the list at the event, at `/app/notifications/calendar/<period>` with the
 event in `sN.calendar.*`, with the row in the same entry; the list keeps its place.
-Projects open in their own view instead. Shift-click or the alternate key opens a new
-split. Hover a row and choose **Mark done**, or press `e`, to complete that row
+A project shows beside the list as well, at the discussion message its
+notification names, as Home previews one; when another split already shows the
+project, a click or Enter brings that split forward and focuses it instead, as for
+any open item. A preview that reaches an item open in another split by `j`/`k`
+or the arrows, by moving on from a done, or by Back and Forward leaves the list
+active, so `e` and the arrows keep working there; it says **Content already
+open**, or for a channel message moves that split's channel to the message.
+Shift-click or the
+alternate key opens a new split, a project's at that message, or moves a split
+already showing the project there. Hover a row and choose **Mark done**, or press `e`, to complete that row
 only: the channel thread stays when the channel's top-level row is done, and an
-open preview moves to the next row. A toast offers **Undo**, as does
+open preview and the list's focus move to the next row, so `e` again completes
+that one and the arrows go on from it. A toast offers **Undo**, as does
 `⌘Z`/`Ctrl+Z`. A new notification in a done row brings it back. An empty inbox
 reads **You’re all caught up**; with nothing chosen the pane reads **No
 notification selected**.
@@ -100,20 +144,56 @@ the rows under the list's today sections), **Clear all**, and **Clear by kind**
 for each kind the filters show. It acts on the whole inbox, not only the
 loaded rows, and never on a kind the filters hide; under Unread the choices
 read **Clear today's unread** and **Clear all unread** and take unread rows
-only. Clearing marks the rows done, but unlike a row's Mark done it doesn't
-archive email threads. A toast says how many were cleared and offers **Undo**,
-as does `⌘Z`/`Ctrl+Z`.
+only. While a type filter is on, the menu (and the sheet) first says what a
+clear takes, under the filter's funnel: **Filtered to Mentions and Email**,
+naming up to three kinds and counting the rest (**Mentions, Replies, and 5
+more**). Its choices then read **Clear today's filtered** and **Clear all
+filtered** (**Clear today's filtered unread** and **Clear all filtered unread**
+under Unread), and they still reach across the whole inbox for those kinds, not
+only the loaded rows. Under Unread, Clear by kind reads **Clear unread by
+kind**. Clear by kind lists the filtered kinds, and is left out
+when one kind is filtered, since Clear all filtered takes it. Clearing marks the
+rows done, but unlike a row's Mark done it doesn't archive email threads; a
+cleared email row stays gone until new mail arrives. The clear belongs to the server: it finishes even if the tab closes, the
+connection drops or the server restarts, and it takes only what had arrived
+when it started. Its rows leave at once, on the reader's other devices too,
+and none comes back while the clear works or as it ends, including rows from
+pages the list reads meanwhile. A
+toast says how many were cleared and offers **Undo**, as does `⌘Z`/`Ctrl+Z`; a
+large clear that is still at work says **so far; still clearing**, then
+announces its final count. Undo works while the clear is still at work and
+stops it. Undo, of a clear or of any Mark done, brings each notification back
+as it was: unread ones stay unread, and anything the reader changed since the
+clear is left alone.
 
 **Filter notifications** (funnel, or `f`) offers **Type** checkboxes that start
 checked: Mentions, Replies, Messages, Comments, Email, Tasks, Pull requests,
-Calendar, Access requests, and Agents. Unchecking a type hides its rows (Mentions
-covers both channel and comment mentions, Replies both channel and comment
-threads). The trigger counts hidden types, and **Reset filters** shows them all
-again without changing All or Unread. Choices persist per user across reloads.
-Hiding every type shows **Every kind of notification is hidden** with Reset
-filters; types that hide every row show **No notifications match these filters**. The gear beside
-the filter opens **Settings → Notifications**, which decides what is delivered
-at all (including push and email).
+Calendar, Access requests, and Agents. Uncheck a kind to exclude it. **Only**
+isolates a kind; the isolated kind offers **All** to restore everything. These
+shortcuts appear on row hover or keyboard focus on desktop and stay visible
+on touch. Space toggles a desktop row, Shift+Enter activates its Only/All
+shortcut, and Enter selects it and closes the menu. **Select all** and **None**
+sit above the choices. None shows no results, disables Clear notifications,
+and stays empty after reload. Select all includes future server kinds too.
+
+Mentions covers channel and comment mentions; Replies covers channel and comment
+threads. A row listed under multiple kinds appears once if any selected kind
+matches. Clearing any matching kind takes that row whole. The trigger counts
+excluded kinds. **Reset filters** restores all kinds without changing All/Unread.
+Choices persist per user; legacy empty selections migrate to all, preserving
+what was visible. The touch sheet keeps Reset and **Show notifications** in its
+footer; Show notifications dismisses the sheet, since changes apply immediately.
+Selections without matching rows show **No notifications match these filters**.
+
+**Display options** (sliders, beside the filter and Clear, desktop only) offers
+**Condensed** and **Notification settings…**. Condensed (kept per user) shows
+each row as Home's row for the same entity: icon and name; the reply icon and
+"who in #channel" for any row about a thread (replies, mentions, reactions);
+"who commented on" for a comment. On hover the time shows and Mark done takes
+the unread dot's place. Condensed rows sit under Home's date dividers, and a
+condensed stack stays one row. **Notification settings…** opens **Settings →
+Notifications**, which decides what is delivered at all (including push and
+email). Touch has no Display options and always shows full rows.
 
 On touch devices the dock's bell (**Notifications**) opens this view with the
 flag on, as the list alone under the floating controls Home, Email, Tasks and Drive
@@ -121,8 +201,11 @@ use: the filter drawer (Type), then All and Unread pills. Rows keep the same ana
 and inline row buttons; at phone width they have a larger avatar and slightly larger
 text; a read row there fades its avatar and mutes its text, so unread rows stand
 out. A tablet keeps the desktop's sizes. Tapping a row or an unfolded notification opens it
-full-screen in place, tapping a stack's caret unfolds it, a left swipe marks it
-done (with the same Undo), and pulling down refreshes. Hover controls and the preview pane are desktop-only. The
+full-screen in place (a company's or contact's Discussion row at its message, as the
+desktop preview does), tapping a stack's caret unfolds it, a left swipe marks it
+done (with the same Undo), and pulling down refreshes. A done on touch (a swipe, or a
+row button that completes the row) folds the row's height away before the row leaves,
+so the rows below slide up; with reduced motion it leaves at once. Hover controls and the preview pane are desktop-only. The
 dock keeps the bell active while the view shows.
 
 The list updates live, without a reload, and a live change never remounts a row:
@@ -146,7 +229,9 @@ read request completes. Home, Mail, Drive and Tasks share this behavior for
 Markdown/tasks, legacy AI chats, email, calendar events, agent sessions, CRM
 records and pull requests. Loaded call/project notifications use the same policy.
 Email clears both the mailbox unread state and reminder notifications, using the
-thread's owning inbox. A failed notification write restores its dot; failed REST
+thread's owning inbox; with **Mark as read when opened** off (Settings → Email →
+Behavior) it clears only the notifications, and the thread and its row stay
+unread. A failed notification write restores its dot; failed REST
 mailbox writes refresh the affected thread. Direct document/chat/PR/email links
 mark read when their content mounts, without an extra timer.
 
@@ -160,7 +245,7 @@ marking it read. Local-only drafts must not issue a mailbox read.
 Channel/thread rows retain their scoped reads, and message readers still require
 actual visibility; opening another entity must not mark hidden replies seen.
 
-With GraphQL Soup enabled, modern project **Mark read** and **Mark done** actions
+Modern project **Mark read** and **Mark done** actions
 target all of the project's notifications, including notifications absent from
 the loaded feed. The target is `INITIATIVE`; legacy Drive folders retain the
 separate `PROJECT` target.
@@ -235,6 +320,14 @@ supported while the app process is running, not after quitting it. The isolated
 Linux WebKit/D-Bus regression is `bun run native:e2e:notifications`; compositor
 focus behavior still needs a real Wayland/X11 desktop check.
 
+On Windows builds with notification activation, clicking a toast, from the
+banner or from Action Center, brings Macro forward and opens that notification's
+target, also after Macro has quit. Dismissal must not navigate. Verify two
+toasts with different targets by clicking the older one, then repeat with Macro
+minimized, behind another window, and quit. Check the window comes to the front
+rather than only flashing in the taskbar. An older native build shows toasts
+that open nothing.
+
 On iOS builds with durable push navigation, a tapped channel push chooses the
 first route after verifying its recipient account. Cold launches open the
 channel in front of Home, retaining the header Back chevron and swipe-back
@@ -246,6 +339,14 @@ normal navigation without resetting the current page to the app root. Check
 both listener attachment and pending-intent reads, including a tap delivered
 before the pending read stalls. Receiving a push without tapping it must not
 navigate.
+
+On iOS, Macro stays visible whenever it leaves the foreground without a tap:
+opening the app switcher, Control Center, or Notification Center over it keeps
+its content on screen, including on its switcher card. A tap on a banner over
+the open app navigates in place. A tap that opens the app from the background
+or the Lock Screen goes from the system's blank launch screen to the
+destination, never through the previous page. A tap in Notification Center
+pulled down over Macro reveals the same blank cover, then the destination.
 
 For an iOS warm resume, leave the app running past its startup timeout before
 backgrounding it. Tap an uncached notification without a direct channel target
@@ -280,6 +381,12 @@ so the same WebSocket event should not create a second local notification. Tappi
 a notification opens its target; simply receiving one does not navigate. Check
 this with the app foregrounded, backgrounded, and after ordinary process death.
 Logout clears delivered notifications and disables receipt for the old account.
+In the desktop app, which shows notifications from the Soup websocket rather
+than push, sign out and sign in as another account (also without signing out
+first): no notification for the first account may appear. The second
+account's socket has a `graphql.websocket.identity_check` span recording
+`websocket.identity.outcome: verified`; a check for the first account's socket
+can end otherwise (`mismatch`, `superseded`, `closed`).
 After a transient native listener failure, verify that notification taps recover
 without restarting the app. Android alerts without display text show
 `New notification`; silent read/done clears must remain silent.
@@ -321,16 +428,19 @@ event over GraphQL or the legacy WebSocket gateway, so they do not trigger brows
 Those rows are available on the next fetch/refetch. Signal delivery and the existing
 staff/customer eligibility rules are unchanged; no browser eligibility request is needed.
 
-Discussion composers on companies, contacts, documents, tasks, and PRs use the
-shared channel/AI composer surface, 26.25px desktop corners, 15px desktop text, and
-a circular neutral Send button. Edit with AI uses the same composer treatment.
+Discussion composers on projects, companies, contacts, documents, tasks, and PRs
+use the shared channel/AI composer surface, 26.25px desktop corners, 15px desktop
+text, and a circular neutral Send button. Edit with AI uses the same composer treatment.
 Inline comments, replies, and their edits use a plain
 input without a surface background, rounded frame, or shadow. Attachment and
 formatting actions stay available.
-On mobile, open documents and tasks put their new-comment composer in the
-accessory dock above navigation, using the channel input's compact pill and
-expanded surface. New is hidden when the comment composer is available; list
-screens keep New. Users without comment permission have no comment composer.
+On phones, projects, tasks, and companies use the shared Discussion entry and
+sheet with a pinned new-comment composer. The thread shrinks around the keyboard
+without moving the sheet. Ordinary documents and tablet tasks keep their
+new-comment composer in the accessory dock above navigation, using the channel
+input's compact pill and expanded surface. New is hidden when that docked
+composer is available; list screens keep New. Users without comment permission
+have no comment composer.
 The floating Ask AI input appears only on the AI/Agents view.
 
 On touch devices, an email thread's floating action bar has Previous email and
@@ -381,6 +491,141 @@ without waiting days, set the computer's active `harness_account_logins` row's
 `expires_at` to within three days on a local stack: the notice arrives within a
 minute.
 
+`computer_setup` notifications (in-app notice, browser, and phone push) tell a
+computer's buyer that first-time setup finished ("Your computer is ready:
+connect your AI and finish setup") or failed ("<computer> could not be set
+up", with the failure reason the computer's status shows). They carry the
+computer id, name, and outcome; opening one reopens that computer's setup
+dialog on Bring your AI (see the Macro computers walkthrough in
+[settings.md](settings.md)). An agent teammate's computer notifies its
+inviter with the agent instead (`agent { userId, name }`): "<name> is ready",
+with **Message <name>**, or
+"<name> couldn't be set up" with **Retry**; opening it goes to the DM or to
+Team → Members (see Agent teammates in [settings.md](settings.md)). With
+`enable-agent-teammates` off (or not loaded yet) the agent's setup toast is not
+shown, and opening its inbox row reopens the computer in Settings → Computers
+like any other computer.
+
+### Agent sessions
+
+An agent's finished turns and questions (`agent_session_settled`,
+`agent_session_waiting_for_input`) go to the session's owner and the people
+who prompted it, each on the session's agent row. A session started from a
+thread is hidden, and its rows show only for people who follow it: anyone who
+types a prompt into the session itself, and, from the moment it opens, the
+owner of a session a task assignment opened (an agent added to a task's
+Assignees, by a person or by an agent acting for them, or a task taking a
+Project's agents when it joins the Project; the owner is the person behind
+that change). A session started by mentioning an agent in a thread stays
+hidden until someone prompts it directly; its replies land in the thread.
+Verify by assigning an agent to a task: without prompting the session, it is
+in your Agents list, its turn end reaches your inbox under your notification
+settings, and the agent can ping you about it.
+
+## Pings
+
+Agent code (ExecuteCode) and SDK scripts ping people: they put a notification
+they write on an entity with `macro.notifications.send({ body, link, to? })`, which
+calls `POST /user_notifications/send` on the notification service. It becomes a
+ping (notification kind `ping`): in-app, desktop/browser alert and phone push, all
+subject to each recipient's preferences (**Settings → Notifications → AI →
+Agent pings** turns them off; a muted or snoozed entity stays quiet).
+
+Sending is behind the `enable-agent-notifications` flag, read for the sender:
+with it off the call answers 403 "agent notifications are not enabled for this
+account", and 503 when the flag cannot be read. The same flag shows the Agent
+pings setting, and its entry in settings search, in the web app. On a local
+stack both sides are on for everyone; `VITE_ENABLE_AGENT_NOTIFICATIONS=false`
+turns the web side off there. A deployment asks PostHog, and the notification
+service needs `POSTHOG_API_KEY` to do so: without it nobody can send.
+
+`body` is the whole message: required, at most 280 characters once trimmed
+(400 "body is longer than 280 characters" past that, 400 when blank). A ping
+has no title; who sent it and what it is about frame it.
+
+`link` is what the notification is about: a document or task, a channel or
+one of its messages, an email thread, a folder, a project, a calendar event, a
+company or contact, a chat or a listed agent session. `to` is one user or a
+list, and defaults to the sender. The sender must be able to open `link` (404
+otherwise). Each recipient who cannot is skipped and returned in `skipped`
+with reason `no_access`; nobody is given access, and the call still succeeds
+for the others. Recipients are also skipped as `not_listed` or
+`recipient_limit` (below). It returns `{ notified, skipped }`. Recipients who have the
+kind turned off are in `notified`: the sender is not told their settings. A
+background run that may send nothing (`no_send` scope) cannot ping anyone,
+itself included: the request is refused before it reaches the handler.
+
+Two guards stop a looping program from flooding people. The same body about
+the same `link` to the same recipients from the same sender is
+delivered once in each ten-minute window. Windows are fixed spans of the
+clock, so a repeat that falls in the next one is delivered again; a dropped
+repeat still answers 200. One call
+names at most 100 recipients (400 past that), and a sender can notify at most
+1,000 recipients an hour, counted per notified recipient: past that the call
+answers 429 with a message and `Retry-After`, and notifies nobody.
+
+A push reads "<sender> pinged you", then what it is about, then the body: on
+iOS the entity's name is the subtitle, and Android, which has no subtitle,
+titles it "<sender> pinged you — <entity>". A browser alert is titled like
+Android; the macOS app shows "<sender> pinged you" with the entity beneath,
+like iOS. An email digest lists it as "<sender> pinged you — <entity>" over
+the body. The sender is the agent (its name and avatar as they were
+when sent), else the sending user by the local part of their email, as other
+pushes name people; a ping to oneself without an agent reads "You pinged
+yourself". The entity's name is taken when the ping is sent, from the
+recipients' own inbox listing: `#name` for a public or team channel, an
+email's subject, an item's name. A direct message has no name that reads the
+same to both sides, so its push has no subtitle.
+
+A link must be something the Notifications view lists, or the ping would be
+delivered and never shown. The service takes the allowed kinds from the
+inbox's `CANDIDATE_TYPES` and refuses the rest (routines, databases, forms)
+with 400. Each recipient (the sender, for a ping to oneself) then gets it only
+if their own inbox would list it: the service runs the inbox's candidate query
+for them on the primary database, with their team, the link probed as if a
+notification about it were pending, through the inbox's own filter and
+hydration. Anyone it would leave out is skipped with reason `not_listed`:
+access only through a link share or an attachment, a deleted entity, an
+unlisted or hidden session (a routine's runs, unless the routine lists them,
+or a thread session the recipient does not follow; see
+[Agent sessions](#agent-sessions)), mail that is not the recipient's own Signal inbox mail (so only
+the thread's owner gets pings about it), and a calendar event they neither own
+nor see through a linked inbox. Snippets pass: the inbox lists them, though
+Home does not.
+
+Each person receives at most 60 pings an hour from others, from all senders
+together; past that they are skipped with reason `recipient_limit` and the
+others still get it. Pings to oneself are not counted, so a person's own
+routines and agents always get through.
+
+In the unified Notifications view a ping joins the row its
+entity already has, stacked with what is there, and its badge is the icon of
+that entity (a task's, a document's, a channel's, an email's):
+
+| Linked entity | Row it joins |
+| --- | --- |
+| Document, task, folder, project, company, contact | The entity's comments row |
+| Channel | The channel's row |
+| Channel message | That message's thread row |
+| Email thread | The email's row, which stays unread until the ping is seen |
+| Calendar event | The event's row |
+| Chat, agent session | The agent row |
+
+The card names the sender ("Scout pinged you"), then the entity, then the
+body. A ping people send themselves without an agent reads "You pinged
+yourself". Home shows it the same way, under the entity's icon. Clicking the
+row opens the entity; a ping on a channel message opens the channel at that
+message.
+
+Verify from an agent session: ask the agent to ping you and two teammates
+about a task, one who can open it and one who cannot. You and the teammate
+with access each get a row on that task reading "<agent> pinged you", the
+task's name and the body, with the task icon as its badge, and a desktop alert
+from "<agent> pinged you" about the task; clicking the row opens the task.
+The agent's result lists the other teammate under `skipped` (`no_access`),
+and they receive nothing. Someone who has only the task's public link is
+skipped as `not_listed`.
+
 ## Notification sounds
 
 **Settings → Notifications → Sounds** turns on an in-app sound for incoming
@@ -407,10 +652,15 @@ their own ring and never use these sounds. Only unseen notifications play,
 notifications within 1.5 s of a sound share it, and only the Macro tab the
 person last focused or touched plays, so several tabs ding once. Closing that
 tab hands sound back to the others until one is focused. Mouse, touch, Enter,
-and Space activation unlock audio even while sounds are off, so enabling a
-sound setting also unlocks playback. A cue that cannot resume audio within
-250 ms stays silent rather than playing on a later gesture. Notification sounds
-use the system-default output; call cues follow the selected call speaker.
+and Space activation unlock audio only while notification sounds are on for
+this person on this device; turning them on unlocks within that tap, and a
+change saved in another tab applies here too. With sounds off, taps start no
+audio at all; a preview plays, then lets audio suspend. Audio also suspends
+while the page is hidden (another app or tab, the iOS app in the background)
+once the last cue ends, and resumes for the next sound or tap. A cue that
+cannot resume audio within 250 ms stays silent rather than playing on a later
+gesture. Notification sounds use the system-default output; call cues follow
+the selected call speaker.
 
 When Macro plays a sound for a notification, its browser or macOS alert is
 sent silent so the person hears one sound. macOS builds older than the
@@ -431,6 +681,19 @@ Mobile push sent while the app is not open is unchanged.
 The backend-free desktop/phone regression drives the real settings section,
 persistence, previews, and delivery through a stand-in notification feed:
 `bunx playwright test --config src/features/notification-sounds/browser-test/playwright.config.ts`
-(from `apps/web`). To check real delivery, turn sounds on, click anywhere in
+(from `apps/web`). It also checks that taps start no `AudioContext` while
+sounds are off, that one runs once they are on, and that it suspends while
+the page is hidden and when a stand-in call ends. To check real delivery, turn sounds on, click anywhere in
 Macro, and trigger a mention from another session; then turn Mentions off and
 check that the next mention is quiet.
+
+
+Password access requests can be grouped under the current team. These are
+notification-only groups: a card or stack notification opens its requested
+item in Passwords, with no separate Team page or generic preview. The group
+is hidden while Passwords or the current team is unavailable, when Passwords
+is disabled, or when its request does not belong to the current team. A
+change to the viewer's CRM email sharing (a teammate merged companies their
+rules named) is also filed under the team: its notices stack on one row under
+Email that opens Settings → CRM, shown whatever Passwords' state. Other
+notification groups keep their existing navigation.

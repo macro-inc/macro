@@ -1,4 +1,5 @@
 import { invoke } from '@tauri-apps/api/core';
+import { ResultAsync } from 'neverthrow';
 
 export type BundleDebugInfo = {
   bundleBuild: number;
@@ -11,14 +12,22 @@ export type BundleDebugInfo = {
 const MIN_TIMESTAMP_MS = Date.UTC(2020, 0, 1);
 
 function timestampDate(ms: number | undefined): Date | undefined {
-  return ms && Number.isFinite(ms) && ms >= MIN_TIMESTAMP_MS
-    ? new Date(ms)
-    : undefined;
+  if (!ms || !Number.isFinite(ms) || ms < MIN_TIMESTAMP_MS) return undefined;
+  return new Date(ms);
 }
 
-/** When the running JavaScript was built. */
-export function appBuildDate(): Date | undefined {
-  return timestampDate(import.meta.env.__APP_BUILD_TIME__);
+/**
+ * When the installed native binary was built. OTA bundle updates replace the
+ * JavaScript but not the binary, so this date stays fixed until the app itself
+ * is updated. Binaries older than the command (reached only through OTA) have
+ * no build date to report.
+ */
+export async function getNativeBuildDate(): Promise<Date | undefined> {
+  const built = await ResultAsync.fromPromise(
+    invoke<number>('get_native_build_time'),
+    (error) => error
+  );
+  return built.isOk() ? timestampDate(built.value) : undefined;
 }
 
 /** When the active OTA bundle was built; undefined while the embedded bundle runs. */

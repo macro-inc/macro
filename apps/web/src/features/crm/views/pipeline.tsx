@@ -32,7 +32,8 @@ export function PipelineView(props: {
   navigation?: JSX.Element;
   Editor: PipelineEditor;
   Sharing: PipelineSharing;
-  onCopyLink(): void;
+  /** Resolves to whether the link was copied; the copy button checks in place. */
+  onCopyLink(): Promise<boolean>;
   /** After the pipeline moves to trash, leave its page. */
   onTrashed(): void;
   onOpenRecord?(record: { type: 'company' | 'contact'; id: string }): void;
@@ -141,7 +142,7 @@ export function PipelineView(props: {
             <Dropdown placement="bottom-start">
               <Dropdown.Trigger
                 variant="ghost"
-                size="icon-md"
+                size="icon-sm"
                 aria-label="Pipeline actions"
                 class="shrink-0"
                 disabled={pending()}

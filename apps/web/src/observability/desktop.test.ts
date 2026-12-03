@@ -1,3 +1,4 @@
+import { invoke } from '@tauri-apps/api/core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   createMemoryRecording,
@@ -5,6 +6,9 @@ import {
   desktopResourceAttributes,
   type MemorySample,
   memoryAttributes,
+  nativeBuildAttribute,
+  nativeMemoryReader,
+  sampleNativeMemory,
 } from './desktop';
 
 vi.mock('@core/util/platform', () => ({
@@ -69,6 +73,44 @@ describe('desktop recording', () => {
     ).not.toHaveProperty('macro.memory.app.footprint_bytes');
   });
 
+  it('reports Chromium renderer, GPU, and utility helpers under their own roles and in the frontend total', () => {
+    const chromium: MemorySample = {
+      ...sample(),
+      processes: [
+        { pid: 1, role: 'native', residentBytes: 100, footprintBytes: 80 },
+        {
+          pid: 2,
+          role: 'web_content',
+          residentBytes: 300,
+          footprintBytes: 250,
+        },
+        {
+          pid: 3,
+          role: 'web_content',
+          residentBytes: 200,
+          footprintBytes: 150,
+        },
+        { pid: 4, role: 'gpu', residentBytes: 50, footprintBytes: 40 },
+        { pid: 5, role: 'utility', residentBytes: 30, footprintBytes: 20 },
+        { pid: 6, role: 'utility', residentBytes: 20, footprintBytes: 10 },
+      ],
+    };
+    expect(memoryAttributes(chromium)).toMatchObject({
+      'macro.memory.web_content.footprint_bytes': 400,
+      'macro.memory.web_content.process_count': 2,
+      'macro.memory.gpu.footprint_bytes': 40,
+      'macro.memory.utility.rss_bytes': 50,
+      'macro.memory.utility.footprint_bytes': 30,
+      'macro.memory.utility.process_count': 2,
+      'macro.memory.utility.pids': [5, 6],
+      'macro.memory.frontend.footprint_bytes': 470,
+      'macro.memory.app.footprint_bytes': 550,
+    });
+    expect(memoryAttributes(chromium)).not.toHaveProperty(
+      'macro.memory.network.footprint_bytes'
+    );
+  });
+
   it('correlates launches independently of recordings and tags the native runtime', () => {
     const recorded = snapshot([]);
     expect(desktopResourceAttributes(recorded)).toMatchObject({
@@ -105,11 +147,12 @@ describe('desktop recording', () => {
     expect(sink.recordSample).toHaveBeenCalledTimes(1);
     expect(sink.recordSample).toHaveBeenCalledWith(
       'app.memory.sample',
-      expect.any(Object),
+      expect.objectContaining({ 'macro.memory.sequence': 2 }),
       1000
     );
     expect(save).toHaveBeenCalledWith(2);
     expect(recording.attributes()).toMatchObject({
+      'macro.memory.sequence': 2,
       'macro.memory.status': 'current',
       'macro.memory.sample_age_ms': 1000,
     });
@@ -156,5 +199,118 @@ describe('desktop recording', () => {
     expect(sink.warn).not.toHaveBeenCalled();
     expect(sink.recordSample).toHaveBeenCalledTimes(1);
     recording.dispose();
+  });
+});
+
+describe('native build', () => {
+  it.each([
+    [27, 27],
+    [202610060012, 202610060012],
+    [0, undefined],
+    [undefined, undefined],
+    [null, undefined],
+    [-1, undefined],
+    [2.5, undefined],
+    ['27', undefined],
+    [Number.NaN, undefined],
+    [2 ** 53, undefined],
+  ])('maps a reported build of %s to %s', (reported, attribute) => {
+    expect(nativeBuildAttribute(reported)).toBe(attribute);
+  });
+
+  it('shares one native lookup with the mail cache and reads it from the debug info', async () => {
+    vi.resetModules();
+    vi.mocked(invoke).mockReset().mockResolvedValue({
+      bundleBuild: 1,
+      source: 'embedded',
+      nativeBuild: 24,
+    });
+    const { readNativeBuildAttribute } = await import('./desktop');
+    const { installedNativeBuild } = await import(
+      '@app/lib/tauri/native-build'
+    );
+    expect(await readNativeBuildAttribute()).toBe(24);
+    expect(await installedNativeBuild()).toBe(24);
+    expect(invoke).toHaveBeenCalledOnce();
+    expect(invoke).toHaveBeenCalledWith('get_bundle_debug_info');
+  });
+
+  it('leaves the build absent when the binary fails or never answers', async () => {
+    vi.resetModules();
+    const unhandled = vi.fn();
+    process.on('unhandledRejection', unhandled);
+    vi.mocked(invoke).mockReset().mockRejectedValue(new Error('not found'));
+    let { readNativeBuildAttribute } = await import('./desktop');
+    expect(await readNativeBuildAttribute()).toBeUndefined();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    process.off('unhandledRejection', unhandled);
+    expect(unhandled).not.toHaveBeenCalled();
+    // A failed call is not kept: the next reader asks the binary again.
+    vi.mocked(invoke).mockResolvedValue({ nativeBuild: 24 });
+    expect(await readNativeBuildAttribute()).toBe(24);
+    expect(invoke).toHaveBeenCalledTimes(2);
+
+    vi.resetModules();
+    vi.useFakeTimers();
+    vi.mocked(invoke)
+      .mockReset()
+      .mockReturnValue(new Promise(() => {}));
+    ({ readNativeBuildAttribute } = await import('./desktop'));
+    const build = readNativeBuildAttribute();
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(await build).toBeUndefined();
+  });
+
+  it('reads a recording, else samples on demand on macOS only', () => {
+    const recording = {
+      attributes: () => ({ 'macro.memory.status': 'current' }),
+    };
+    const macos = snapshot([]);
+    expect(nativeMemoryReader(macos, recording)?.()).toEqual({
+      'macro.memory.status': 'current',
+    });
+    macos.identity.recordingId = null;
+    expect(nativeMemoryReader(macos, undefined)).toBe(sampleNativeMemory);
+    const linux = snapshot([]);
+    linux.identity.os = 'linux';
+    expect(nativeMemoryReader(linux, undefined)).toBeUndefined();
+    expect(nativeMemoryReader(undefined, undefined)).toBeUndefined();
+  });
+
+  it('samples native memory on demand and leaves it out when the binary cannot', async () => {
+    vi.mocked(invoke).mockReset().mockResolvedValue(sample(0));
+    expect(await sampleNativeMemory()).toMatchObject({
+      'macro.memory.native.footprint_bytes': 80,
+      'macro.memory.frontend.footprint_bytes': 290,
+      'macro.memory.frontend.status': 'available',
+      'macro.memory.status': 'current',
+    });
+    vi.mocked(invoke).mockResolvedValue({
+      ...sample(0),
+      frontendStatus: 'unavailable',
+      error: 'process enumeration: denied',
+    });
+    expect(await sampleNativeMemory()).toMatchObject({
+      'macro.memory.status': 'current',
+      'macro.memory.error': 'process enumeration: denied',
+    });
+    vi.mocked(invoke).mockResolvedValue(sample(0));
+    expect(await sampleNativeMemory()).not.toHaveProperty(
+      'macro.memory.sequence'
+    );
+    expect(invoke).toHaveBeenCalledWith('sample_desktop_memory');
+
+    vi.mocked(invoke).mockReset().mockRejectedValue(new Error('not found'));
+    expect(await sampleNativeMemory()).toEqual({});
+    vi.mocked(invoke).mockReset().mockResolvedValue(null);
+    expect(await sampleNativeMemory()).toEqual({});
+
+    vi.useFakeTimers();
+    vi.mocked(invoke)
+      .mockReset()
+      .mockReturnValue(new Promise(() => {}));
+    const hung = sampleNativeMemory();
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(await hung).toEqual({ 'macro.memory.status': 'timeout' });
   });
 });

@@ -3,7 +3,8 @@
 //! authentication service to settle, and operator credit grants.
 
 use crate::{
-    AiAdmissionService, AiPricing, AiUsageBilling, AiUsageEnforcement, BillingAdmissionService,
+    AiAdmissionService, AiPricing, AiStandingReader, AiUsageBilling, AiUsageEnforcement,
+    BillingAdmissionService,
     domain::{BillingServiceImpl, ports::NoOpSettlementTrigger},
     outbound::{
         HttpPaymentGateway, HttpSettlementTrigger, NoOpPaymentGateway, PgBillingRepo,
@@ -78,7 +79,6 @@ pub fn pg_admission_service(
         pool.clone(),
         roles_and_permissions::domain::service::UserRolesAndPermissionsServiceImpl::new(
             roles_and_permissions::outbound::pgpool::MacroDB::new(pool.clone()),
-            roles_and_permissions::outbound::pgpool::MacroDB::new(pool.clone()),
         ),
         teams::outbound::team_repo::TeamRepositoryImpl::new(pool),
         enforcement,
@@ -92,7 +92,6 @@ pub fn pg_admission_service(
 pub type PgEntitlementSource = RolesTeamsEntitlementSource<
     roles_and_permissions::domain::service::UserRolesAndPermissionsServiceImpl<
         roles_and_permissions::outbound::pgpool::MacroDB,
-        roles_and_permissions::outbound::pgpool::MacroDB,
     >,
     teams::outbound::team_repo::TeamRepositoryImpl,
 >;
@@ -104,7 +103,6 @@ pub fn pg_entitlement_source(pool: PgPool) -> PgEntitlementSource {
     RolesTeamsEntitlementSource::new(
         roles_and_permissions::domain::service::UserRolesAndPermissionsServiceImpl::new(
             roles_and_permissions::outbound::pgpool::MacroDB::new(pool.clone()),
-            roles_and_permissions::outbound::pgpool::MacroDB::new(pool.clone()),
         ),
         teams::outbound::team_repo::TeamRepositoryImpl::new(pool),
     )
@@ -115,7 +113,6 @@ pub fn pg_entitlement_source(pool: PgPool) -> PgEntitlementSource {
 pub type PgCreditGrantService = crate::domain::CreditGrantService<
     RolesTeamsEntitlementSource<
         roles_and_permissions::domain::service::UserRolesAndPermissionsServiceImpl<
-            roles_and_permissions::outbound::pgpool::MacroDB,
             roles_and_permissions::outbound::pgpool::MacroDB,
         >,
         teams::outbound::team_repo::TeamRepositoryImpl,
@@ -130,7 +127,6 @@ pub fn pg_credit_grant_service(pool: PgPool) -> PgCreditGrantService {
     crate::domain::CreditGrantService::new(
         RolesTeamsEntitlementSource::new(
             roles_and_permissions::domain::service::UserRolesAndPermissionsServiceImpl::new(
-                roles_and_permissions::outbound::pgpool::MacroDB::new(pool.clone()),
                 roles_and_permissions::outbound::pgpool::MacroDB::new(pool.clone()),
             ),
             teams::outbound::team_repo::TeamRepositoryImpl::new(pool.clone()),
@@ -156,6 +152,28 @@ where
     P: UserRolesAndPermissionsService,
     T: TeamRepository,
 {
+    Arc::new(billing_admission(
+        pool,
+        permissions,
+        teams,
+        enforcement,
+        pricing,
+    ))
+}
+
+/// Admission over a billing service that never settles, requests
+/// collection or installs funding.
+fn billing_admission<P, T>(
+    pool: PgPool,
+    permissions: P,
+    teams: T,
+    enforcement: AiUsageEnforcement,
+    pricing: AiPricing,
+) -> BillingAdmissionService<impl crate::BillingService>
+where
+    P: UserRolesAndPermissionsService,
+    T: TeamRepository,
+{
     let billing = BillingServiceImpl::new(
         RolesTeamsEntitlementSource::new(permissions, teams),
         PgUsageReader::new(pool.clone()),
@@ -164,7 +182,26 @@ where
         pricing,
     )
     .with_enforcement(enforcement);
-    Arc::new(BillingAdmissionService::new(Arc::new(billing), enforcement))
+    BillingAdmissionService::new(Arc::new(billing), enforcement)
+}
+
+/// Compose standing reads that answer as [`pg_admission_service`] admits:
+/// for a host that must notice when a refused user can spend again.
+#[cfg(feature = "pg-admission")]
+pub fn pg_standing_reader(
+    pool: PgPool,
+    enforcement: AiUsageEnforcement,
+    pricing: AiPricing,
+) -> Arc<dyn AiStandingReader> {
+    Arc::new(billing_admission(
+        pool.clone(),
+        roles_and_permissions::domain::service::UserRolesAndPermissionsServiceImpl::new(
+            roles_and_permissions::outbound::pgpool::MacroDB::new(pool.clone()),
+        ),
+        teams::outbound::team_repo::TeamRepositoryImpl::new(pool),
+        enforcement,
+        pricing,
+    ))
 }
 
 /// Compose the production usage recorder for a host without an existing
@@ -181,7 +218,6 @@ pub fn pg_settling_recorder(
     settling_recorder(
         pool.clone(),
         roles_and_permissions::domain::service::UserRolesAndPermissionsServiceImpl::new(
-            roles_and_permissions::outbound::pgpool::MacroDB::new(pool.clone()),
             roles_and_permissions::outbound::pgpool::MacroDB::new(pool.clone()),
         ),
         teams::outbound::team_repo::TeamRepositoryImpl::new(pool),

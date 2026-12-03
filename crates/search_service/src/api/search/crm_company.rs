@@ -49,7 +49,7 @@ pub(in crate::api::search) async fn resolve_crm_team_receipt(
         return Ok(None);
     }
     let user_id = MacroUserIdStr::try_from(user_context.user_id.clone())
-        .map_err(|_| SearchError::InvalidUserId(user_context.user_id.clone()))?;
+        .map_err(|_| SearchError::InvalidUserId)?;
     let Some(team) = ctx
         .entity_access_service
         .get_user_team(&user_id)
@@ -74,22 +74,28 @@ pub(in crate::api::search) async fn resolve_crm_team_receipt(
         .map_err(|e| SearchError::InternalError(e.into()))
 }
 
-/// Builds the CRM search service over the read-only pool. Search and
-/// enrich are both read-only, so the read replica is fine.
+/// Recheck access on primary; existing search and enrichment reads stay on the replica.
 fn search_service(ctx: &SearchHandlerState) -> CrmSearchServiceImpl<CrmSearchRepositoryImpl> {
-    CrmSearchServiceImpl::new(CrmSearchRepositoryImpl::new(ctx.db.0.clone()))
+    CrmSearchServiceImpl::new(
+        CrmSearchRepositoryImpl::new(ctx.db.0.clone()).with_access_pool(ctx.crm_db.clone()),
+    )
 }
 
 /// Name/domain search over the caller's team CRM companies, returning
 /// `SearchHit`s tagged [`SearchEntityType::CrmCompanies`] plus the next
 /// CRM cursor. The hidden gate is enforced inside the CRM service from
 /// the receipt's role — the caller can't widen it.
-#[tracing::instrument(skip(ctx, access, filters), err)]
+#[tracing::instrument(
+    skip(ctx, access, filters, term, excluded_terms),
+    fields(term_len = term.len(), excluded_terms = excluded_terms.len()),
+    err
+)]
 pub(in crate::api::search) async fn search_company_names(
     ctx: &SearchHandlerState,
     access: &CrmTeamReceipt<MemberTeamRole>,
     filters: &CrmCompanyFilters,
     term: String,
+    excluded_terms: &[String],
     limit: u32,
     cursor: SearchCursorOption,
 ) -> Result<(Vec<SearchHit>, SearchCursorOption), SearchError> {
@@ -100,8 +106,8 @@ pub(in crate::api::search) async fn search_company_names(
     };
 
     // Defensive: an empty term would match every company via `ILIKE '%%'`.
-    // Callers already enforce a 3-char minimum upstream, but CRM is DB-backed
-    // and opt-in, so guard against accidentally listing the whole team.
+    // Search takes terms of any length, and CRM is DB-backed and opt-in, so
+    // guard against accidentally listing the whole team.
     let term = term.trim();
     if term.is_empty() {
         return Ok((vec![], SearchCursorOption::Done));
@@ -130,6 +136,7 @@ pub(in crate::api::search) async fn search_company_names(
         .search_company_names(
             access,
             term,
+            excluded_terms,
             &company_ids,
             filters.hidden,
             fetch_limit,
@@ -147,6 +154,7 @@ pub(in crate::api::search) async fn search_company_names(
             Some(last) => SearchCursorOption::NotDone(Some(SearchMethodCursor::UpdatedAt {
                 entity_id: last.id,
                 updated_at: last.updated_at,
+                hit_id: None,
             })),
             None => SearchCursorOption::Done,
         }

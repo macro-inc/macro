@@ -1,56 +1,41 @@
 import { formatLocale, t } from '@app/lib/i18n';
 import { ThrownResultError } from '@core/util/result';
 import type {
-  ComputerSize,
+  ComputerOffer,
   ComputerStatus,
-  Quote,
   SetupStep,
-  SizeOffer,
 } from '@service-auth/computers';
 import { match } from 'ts-pattern';
-import { formatBillingAmount } from '../../core/format-billing-amount';
 
-export function sizeLabel(size: ComputerSize): string {
-  return match(size)
-    .with('standard', () => t('computers.standard'))
-    .with('large', () => t('computers.large'))
-    .with('xl', () => t('computers.xl'))
-    .exhaustive();
-}
-
-/** "4 vCPU · 8 GB · 100 GB", for a size shown beside its name. */
-export function offerSpecs(offer: SizeOffer): string {
-  return t('computers.offerSpecs', {
+/** "4 vCPU · 8 GB · 100 GB", for the computer on sale. */
+export function offerSpecs(offer: ComputerOffer): string {
+  return t('computers.specs', {
     cpus: offer.vcpus,
     memory: offer.memoryGb,
     disk: offer.diskGb,
   });
 }
 
-/** "Standard · 4 vCPU · 8 GB · 100 GB", as recorded at purchase. */
+/** "4 vCPU · 8 GB · 100 GB", as recorded at purchase. */
 export function computerSpecs(computer: ComputerStatus): string {
-  return t('computers.computerSpecs', {
-    size: sizeLabel(computer.size),
+  return t('computers.specs', {
     cpus: computer.vcpus,
     memory: computer.memoryGib,
     disk: computer.diskGib,
   });
 }
 
-/** "$40/month" from a quote in the currency's smallest unit. */
-export function formatQuote(quote: Quote): string {
-  const amount = formatBillingAmount(
-    quote.amount,
-    quote.currency,
-    formatLocale()
-  );
-  const interval = match(quote.interval)
-    .with('month', () => t('computers.priceMonthly', { amount }))
-    .with('year', () => t('computers.priceYearly', { amount }))
-    .exhaustive((interval) =>
-      t('computers.priceInterval', { amount, interval: String(interval) })
-    );
-  return interval;
+/**
+ * "4 vCPU · 8 GB · 100 GB · Included with your plan": the computer on sale
+ * in one line, or Sold out.
+ */
+export function offerLine(offer: ComputerOffer): string {
+  return t('computers.offerLine', {
+    specs: offerSpecs(offer),
+    availability: offer.soldOut
+      ? t('computers.soldOut')
+      : t('computers.factIncluded'),
+  });
 }
 
 export function formatComputerDate(value: string): string {
@@ -87,8 +72,7 @@ export function setupStepLabel(step: SetupStep): string | undefined {
 
 export type StatusTone = 'success' | 'progress' | 'muted' | 'failure';
 
-/** The status a row shows; a purchase still being confirmed shows as setup's
- *  first step. */
+/** The status a row shows; a purchase still converting shows as setting up. */
 export function computerStatusLabel(computer: ComputerStatus): {
   label: string;
   detail?: string;
@@ -125,6 +109,11 @@ export function computerStatusLabel(computer: ComputerStatus): {
       tone: 'failure',
     }))
     .with('ready', () => ({ label: t('computers.ready'), tone: 'success' }))
+    .with('unhealthy', () => ({
+      label: t('computers.unhealthy'),
+      detail: t('computers.unhealthyHint'),
+      tone: 'failure',
+    }))
     .with('starting', () => ({
       label: t('computers.starting'),
       tone: 'progress',
@@ -169,7 +158,7 @@ export function isProvisioning(computer: ComputerStatus): boolean {
 /** Power can change only once a computer is set up and before it is gone. */
 export function canTogglePower(computer: ComputerStatus): boolean {
   return match(computer.status)
-    .with('ready', 'stopped', 'waiting_for_capacity', () => true)
+    .with('ready', 'unhealthy', 'stopped', 'waiting_for_capacity', () => true)
     .with(
       'setting_up',
       'starting',
@@ -192,13 +181,75 @@ export function computerFailureMessage(
   fallback: string
 ): string {
   if (!(error instanceof ThrownResultError)) return fallback;
-  return match(error.errors[0]?.code)
-    .with('TEAM_ON_TRIAL', () => t('computers.trialBlocked'))
-    .with('PURCHASE_CONFLICT', () => t('computers.errorPurchaseConflict'))
-    .with('PAYMENT_FAILED', () => t('computers.errorPaymentFailed'))
-    .with('NOT_PURCHASABLE', () => t('computers.errorNotPurchasable'))
-    .with('SALES_UNAVAILABLE', () => t('computers.errorSalesUnavailable'))
-    .with('NOT_RESTORABLE', () => t('computers.errorNotRestorable'))
-    .with('NAME_MISMATCH', () => t('computers.errorNameMismatch'))
-    .otherwise(() => fallback);
+  return (
+    match(error.errors[0]?.code)
+      .with('TEAM_ON_TRIAL', () => t('computers.trialBlocked'))
+      .with('PURCHASE_CONFLICT', () => t('computers.errorPurchaseConflict'))
+      .with('SALES_UNAVAILABLE', () => t('computers.errorSalesUnavailable'))
+      .with('COMPUTERS_UNAVAILABLE', () =>
+        t('computers.errorComputersUnavailable')
+      )
+      .with('NAME_MISMATCH', () => t('computers.errorNameMismatch'))
+      .with('NO_PAID_PLAN', () => t('computers.noPaidPlan'))
+      .with('ROLLOUT_DISABLED', () => t('computers.rolloutDisabled'))
+      // A 403 without ROLLOUT_DISABLED's code: the caller lacks the right.
+      .with('FORBIDDEN', () => t('computers.errorForbidden'))
+      .with('BILLING_PROVIDER_FAILED', () =>
+        t('computers.errorBillingProvider')
+      )
+      .with('TIMED_OUT', () => t('computers.errorTimedOut'))
+      .with('NETWORK_ERROR', () => t('computers.errorNetwork'))
+      .otherwise(() => fallback)
+  );
+}
+
+/** Why the offer could not load, and what gets the team past it. */
+export type OfferFailure = {
+  message: string;
+  /** Billing for a plan problem, a retry for a transient one, else nothing. */
+  remedy: 'billing' | 'retry' | 'none';
+};
+
+/**
+ * What to tell a team whose offer request failed. Plan problems (a trial,
+ * no paid plan) end in Billing; a missing rollout ends nowhere; everything
+ * else is worth a retry, named when the cause is known.
+ */
+export function offerFailure(error: unknown): OfferFailure {
+  const code =
+    error instanceof ThrownResultError ? error.errors[0]?.code : undefined;
+  return match(code)
+    .returnType<OfferFailure>()
+    .with('TEAM_ON_TRIAL', () => ({
+      message: t('computers.trialBlocked'),
+      remedy: 'billing',
+    }))
+    .with('NO_PAID_PLAN', () => ({
+      message: t('computers.noPaidPlan'),
+      remedy: 'billing',
+    }))
+    .with('ROLLOUT_DISABLED', () => ({
+      message: t('computers.rolloutDisabled'),
+      remedy: 'none',
+    }))
+    .with('COMPUTERS_UNAVAILABLE', () => ({
+      message: t('computers.errorComputersUnavailable'),
+      remedy: 'retry',
+    }))
+    .with('BILLING_PROVIDER_FAILED', () => ({
+      message: t('computers.errorBillingProvider'),
+      remedy: 'retry',
+    }))
+    .with('TIMED_OUT', () => ({
+      message: t('computers.offerTimedOut'),
+      remedy: 'retry',
+    }))
+    .with('NETWORK_ERROR', () => ({
+      message: t('computers.errorNetwork'),
+      remedy: 'retry',
+    }))
+    .otherwise(() => ({
+      message: t('computers.offerFailed'),
+      remedy: 'retry',
+    }));
 }

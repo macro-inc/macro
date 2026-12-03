@@ -220,7 +220,7 @@ describe('ToolCallPart routing', () => {
       />
     ));
     expect(rendered.getByTestId('title').textContent).toBe('ask');
-    expect(rendered.getByTestId('subtitle').textContent).toBe('');
+    expect(rendered.getAllByTestId('subtitle')[0]?.textContent).toBe('');
   });
 
   it('reuses a known renderer for calls from the explicit Macro MCP server', () => {
@@ -244,7 +244,7 @@ describe('ToolCallPart routing', () => {
     expect(rendered.queryByTestId('tool-card')).toBeNull();
   });
 
-  it('shows a failed MCP call as a summary without a disclosure', () => {
+  it('shows a failed MCP call as a plain row without a disclosure', () => {
     const rendered = render(() => (
       <ToolCallPart
         part={{
@@ -264,9 +264,10 @@ describe('ToolCallPart routing', () => {
         context={context(false)}
       />
     ));
-    expect(rendered.getByTestId('tool-card').dataset.muted).toBe('true');
-    expect(rendered.getByTestId('subtitle').textContent).toBe('');
-    expect(rendered.getByTestId('trailing').textContent).toBe('Failed');
+    expect(rendered.getByTestId('tool-card').dataset.status).toBe('failed');
+    expect(rendered.getByTestId('tool-card').dataset.muted).toBe('false');
+    expect(rendered.getAllByTestId('subtitle')[0]?.textContent).toBe('');
+    expect(rendered.getByTestId('trailing').textContent).toBe('');
     expect(rendered.getByTestId('tool-card').dataset.expandable).toBe('false');
     expect(rendered.getByTestId('body').textContent).toBe('');
   });
@@ -289,7 +290,7 @@ describe('ToolCallPart routing', () => {
       />
     ));
     expect(rendered.queryByTestId('macro-tool')).toBeNull();
-    expect(rendered.getByTestId('subtitle').textContent).toBe('');
+    expect(rendered.getAllByTestId('subtitle')[0]?.textContent).toBe('');
     expect(rendered.getByTestId('tool-card').dataset.expandable).toBe('false');
     expect(rendered.getByTestId('body').textContent).toBe('');
   });
@@ -609,8 +610,9 @@ describe('ToolCallPart Macro tools', () => {
       />
     ));
     expect(rendered.queryByTestId('macro-tool')).toBeNull();
-    expect(rendered.getByTestId('tool-card').dataset.muted).toBe('true');
-    expect(rendered.getByTestId('trailing').textContent).toBe('Failed');
+    expect(rendered.getByTestId('tool-card').dataset.status).toBe('failed');
+    expect(rendered.getByTestId('tool-card').dataset.muted).toBe('false');
+    expect(rendered.getByTestId('trailing').textContent).toBe('');
   });
 });
 
@@ -1034,7 +1036,7 @@ describe('ToolCallPart subagents', () => {
     expect(rows.map((el) => el.dataset.active)).toEqual(['false', 'true']);
   });
 
-  it('shows a failed subagent faded with its error', () => {
+  it('shows a failed subagent as a plain row, its error behind the disclosure', () => {
     const rendered = render(() => (
       <ToolCallPart
         part={subagent({
@@ -1053,8 +1055,8 @@ describe('ToolCallPart subagents', () => {
         context={context(false)}
       />
     ));
-    expect(rendered.getByTestId('tool-card').dataset.muted).toBe('true');
-    expect(rendered.getByTestId('trailing').textContent).toBe('Failed');
+    expect(rendered.getByTestId('tool-card').dataset.muted).toBe('false');
+    expect(rendered.getByTestId('trailing').textContent).toBe('');
     expect(rendered.getByTestId('output').textContent).toBe(
       'Subagent failed: boom'
     );
@@ -1122,7 +1124,7 @@ describe('ToolCallPart settling', () => {
 });
 
 describe('ToolCallPart failed treatment', () => {
-  it('fades the row and shows a quiet Failed trailing label', () => {
+  it('keeps the failure in the status but shows the row like any other', () => {
     const rendered = render(() => (
       <ToolCallPart
         part={toolUse(
@@ -1132,11 +1134,12 @@ describe('ToolCallPart failed treatment', () => {
         context={context(false)}
       />
     ));
-    expect(rendered.getByTestId('tool-card').dataset.muted).toBe('true');
-    expect(rendered.getByTestId('trailing').textContent).toBe('Failed');
+    expect(rendered.getByTestId('tool-card').dataset.status).toBe('failed');
+    expect(rendered.getByTestId('tool-card').dataset.muted).toBe('false');
+    expect(rendered.getByTestId('trailing').textContent).toBe('');
   });
 
-  it('a failed edit shows Failed instead of the +/− badge', () => {
+  it('a failed edit shows neither Failed nor the +/− badge', () => {
     const rendered = render(() => (
       <ToolCallPart
         part={toolUse(
@@ -1149,7 +1152,7 @@ describe('ToolCallPart failed treatment', () => {
         context={context(false)}
       />
     ));
-    expect(rendered.getByTestId('trailing').textContent).toBe('Failed');
+    expect(rendered.getByTestId('trailing').textContent).toBe('');
     expect(rendered.queryByTestId('diff-changes')).toBeNull();
   });
 });
@@ -1213,7 +1216,7 @@ describe('ToolCallPart result summaries', () => {
     expect(rendered.getByTestId('tool-card').dataset.status).toBe('completed');
   });
 
-  it('shows a reported terminal exit failure even if the harness completed the call', () => {
+  it('keeps a reported terminal exit failure in the output, not on the row', () => {
     const rendered = render(() => (
       <ToolCallPart
         part={toolUse({
@@ -1225,10 +1228,8 @@ describe('ToolCallPart result summaries', () => {
         context={context(false)}
       />
     ));
-    expect(rendered.getByTestId('trailing').textContent).toBe(
-      'Failed · exit 1'
-    );
-    expect(rendered.getByTestId('tool-card').dataset.muted).toBe('true');
+    expect(rendered.getByTestId('trailing').textContent).toBe('');
+    expect(rendered.getByTestId('tool-card').dataset.muted).toBe('false');
     expect(rendered.getByTestId('terminal')).toBeTruthy();
   });
 
@@ -1586,6 +1587,18 @@ describe('code execution results', () => {
     );
   });
 
+  it('loads the record by the receipt ID when the agent omitted one', () => {
+    const part = codePart('macro_internal');
+    if (part.detail.kind === 'other') {
+      part.detail.input = { source: 'return { count: 1 };' };
+    }
+    const rendered = render(() => (
+      <ToolCallPart part={part} context={context(false)} />
+    ));
+    expect(codeQuery.read).toHaveBeenCalledWith('session', executionId);
+    expect(rendered.getByTestId('macro-tool').textContent).toBe('ReadContent');
+  });
+
   it('loads server-accepted UUIDs with reserved variant bits', () => {
     const id = '35e6f7a8-b9c0-4d1e-2f3a-4b5c6d7e8f90';
     const part = codePart('macro_internal');
@@ -1652,5 +1665,36 @@ describe('ACP review presentations', () => {
       <ToolCallPart part={part('external')} context={context(false)} />
     ));
     expect(view.queryByTestId('persisted-review')).toBeNull();
+  });
+});
+
+describe('code-mode lookups', () => {
+  const lookup = (name: ToolUsePart['name']): ToolUsePart => ({
+    kind: 'tool_use',
+    id: 'lookup-1',
+    status: 'completed',
+    name,
+    detail: {
+      kind: 'other',
+      acpKind: 'other',
+      input: { query: 'documents' },
+      output: null,
+      result: { tools: [] },
+      error: null,
+    },
+  });
+  it('renders nothing for the agent finding its way around its own tools', () => {
+    for (const name of [
+      { kind: 'mcp', server: 'macro_internal', tool: 'DescribeCodeTools' },
+      { kind: 'mcp', server: 'macro_internal', tool: 'ReadCodeDocs' },
+      { kind: 'mcp', server: 'macro', tool: 'SearchTools' },
+      { kind: 'native', name: 'LoadTools' },
+    ] as const) {
+      const view = render(() => (
+        <ToolCallPart part={lookup(name)} context={context(false)} />
+      ));
+      expect(view.container.textContent).toBe('');
+      view.unmount();
+    }
   });
 });

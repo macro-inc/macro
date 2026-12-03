@@ -1,13 +1,12 @@
 /** Forms: their detail, layout, metadata, responses and tallies (RFC 02 §1). */
 import { analytics } from '@app/lib/analytics';
-import { useFeatureFlag } from '@app/lib/analytics/posthog';
-import { enableForms } from '@core/constant/featureFlags';
 import {
   catchToResult,
   type ResultError,
   ThrownResultError,
   throwOnErr,
 } from '@core/util/result';
+import { refreshCatalogSoupLists } from '@queries/soup/graphql/catalog-refresh';
 import { storageServiceClient } from '@service-storage/client';
 import type { FormsError } from '@service-storage/forms';
 import type { CreateForm } from '@service-storage/generated/schemas/createForm';
@@ -40,8 +39,7 @@ function formsQueryOptions(enabled: boolean) {
 
 /** Every form the viewer can open, for Drive and Quick Access. */
 export function useFormsQuery() {
-  const flag = useFeatureFlag(enableForms);
-  return useQuery(() => formsQueryOptions(flag().enabled));
+  return useQuery(() => formsQueryOptions(true));
 }
 
 /**
@@ -161,6 +159,7 @@ export function collaborateOnForm(
 /** After a form's metadata or existence changed, its lists read again. */
 function invalidateFormLists(databaseId?: string) {
   queryClient.invalidateQueries({ queryKey: formsKeys.list.queryKey });
+  refreshCatalogSoupLists('form');
   if (databaseId)
     queryClient.invalidateQueries({
       queryKey: formsKeys.forDatabase(databaseId).queryKey,

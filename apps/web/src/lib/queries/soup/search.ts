@@ -1,9 +1,17 @@
 import { ENABLE_SEARCH_SERVICE } from '@core/constant/featureFlags';
-import { useChannelsContext } from '@core/context/channels';
+import { useChannelDirectory } from '@core/context/channels';
 import { throwOnErr } from '@core/util/result';
-import type { ChannelMessageEntity, EntityData, WithSearch } from '@entity';
+import type {
+  ChannelMessageEntity,
+  ContentHitData,
+  EntityData,
+  SearchData,
+  WithSearch,
+} from '@entity';
 import { soupKeys } from '@queries/soup/keys';
+import { straightenQuotes } from '@queries/soup/search-quotes';
 import {
+  channelSearchMetadata,
   createSearchResponseItemMapper,
   mapChannelSearchResultItem,
 } from '@queries/soup/transform-utils';
@@ -32,10 +40,72 @@ interface SearchQueryOptions {
   staleTime?: number;
 }
 
-/** Search service won't accept text less than 3 characters */
+/**
+ * The search service accepts a query from one character. It strips double
+ * quotes, so text made only of quotes and spaces holds nothing to search for.
+ */
 export const validateSearchServiceText = (text: string) => {
-  return text.length >= 3;
+  return straightenQuotes(text).replaceAll('"', '').trim().length > 0;
 };
+
+/** A hit by what it shows and where it leads, so a repeat counts once. */
+const hitKey = (hit: ContentHitData) =>
+  JSON.stringify([hit.type ?? null, hit.location ?? null, hit.content]);
+
+/**
+ * An entity's hits from two pages as one page lists them: content hits in
+ * the order they came, the name highlight the first found, every sender term.
+ */
+function mergeSearchData(first: SearchData, later: SearchData): SearchData {
+  const hits = [...(first.contentHitData ?? [])];
+  const seen = new Set(hits.map(hitKey));
+  for (const hit of later.contentHitData ?? []) {
+    const key = hitKey(hit);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    hits.push(hit);
+  }
+  const terms = [
+    ...new Set([
+      ...(first.senderHighlightTerms ?? []),
+      ...(later.senderHighlightTerms ?? []),
+    ]),
+  ];
+  return {
+    ...first,
+    nameHighlight: first.nameHighlight ?? later.nameHighlight,
+    senderHighlightTerms: terms.length > 0 ? terms : null,
+    contentHitData: hits.length > 0 ? hits : null,
+  };
+}
+
+/**
+ * Each entity once, where it was first listed. A search page ends where its
+ * result budget runs out, so an entity whose hits fall on both sides of that
+ * point (a thread's messages, a chat's name and content) comes back on the
+ * next page too; its hits there join its row.
+ */
+function mergeRepeatedEntities(
+  entities: readonly WithSearch<EntityData>[]
+): WithSearch<EntityData>[] {
+  const rows: WithSearch<EntityData>[] = [];
+  const at = new Map<string, number>();
+  for (const entity of entities) {
+    const key = `${entity.type}:${entity.id}`;
+    const index = at.get(key);
+    const first = index === undefined ? undefined : rows[index];
+    if (index === undefined || !first) {
+      at.set(key, rows.length);
+      rows.push(entity);
+      continue;
+    }
+    rows[index] = {
+      ...first,
+      search: mergeSearchData(first.search, entity.search),
+    };
+  }
+  return rows;
+}
 
 // Only plain request values and channel metadata enter the cached callbacks.
 function searchSoupQueryOptions(
@@ -73,17 +143,18 @@ function searchSoupQueryOptions(
     },
     select: (data) => {
       const searchQuery = args.body.query;
-      return data.pages.flatMap((page) => {
-        return page.results
-          .flatMap((result) => mapSearchResponseItem(result, searchQuery))
-          .filter((entity): entity is WithSearch<EntityData> => !!entity);
-      });
+      return mergeRepeatedEntities(
+        data.pages.flatMap((page) => {
+          return page.results
+            .flatMap((result) => mapSearchResponseItem(result, searchQuery))
+            .filter((entity): entity is WithSearch<EntityData> => !!entity);
+        })
+      );
     },
     enabled: enabled,
     // An undefined staleTime would replace the client default, not inherit it.
     ...(staleTime === undefined ? {} : { staleTime }),
     placeholderData: keepPreviousData,
-    meta: { normalize: false },
   });
 }
 
@@ -109,10 +180,8 @@ export const useSearchSoupQuery = (
     return ENABLE_SEARCH_SERVICE && validSearch();
   });
 
-  const { channels } = useChannelsContext();
-  const channelMetadata = createMemo(() =>
-    channels().map(({ id, name, team_id }) => ({ id, name, team_id }))
-  );
+  const { channels } = useChannelDirectory();
+  const channelMetadata = createMemo(() => channelSearchMetadata(channels()));
 
   return useInfiniteQuery(() =>
     searchSoupQueryOptions(
@@ -174,7 +243,6 @@ function searchChannelQueryOptions(
     },
     enabled: enabled,
     placeholderData: keepPreviousData,
-    meta: { normalize: false },
   });
 }
 
@@ -188,8 +256,7 @@ export const useSearchChannelQuery = (
   args: Accessor<SearchChannelQueryArgs>,
   options?: Accessor<SearchQueryOptions>
 ) => {
-  const channelsContext = useChannelsContext();
-  const channels = channelsContext.channels;
+  const { channels } = useChannelDirectory();
 
   const request = createMemo(() => {
     const body = args().body;
@@ -199,9 +266,11 @@ export const useSearchChannelQuery = (
     };
   });
 
+  // A sender's messages need no words to search for.
   const validSearch = createMemo(() => {
-    const q = request().query;
-    return !!q && validateSearchServiceText(q);
+    const { query, sender_ids } = request();
+    if (query && validateSearchServiceText(query)) return true;
+    return !query && (sender_ids?.length ?? 0) > 0;
   });
 
   const enabled = createMemo(() => {

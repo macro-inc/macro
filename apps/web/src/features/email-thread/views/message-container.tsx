@@ -1,13 +1,17 @@
 import type { EmailMessage } from '@app/features/email-message/core/email-message';
 import { FloatingInputLoader } from '@core/component/FloatingInputLoader';
 import { createMemo, createSignal, Match, Show, Switch } from 'solid-js';
+import type { EmailMessageAction } from '../../email-message/components/message-actions';
 import { isPersonalMessage } from '../../email-message/core/is-personal-message';
 import { EmailMessageView } from '../../email-message/views/email-message';
 import { DraftReplyPreview } from '../components/draft-reply-preview';
 import { useEmailThreadState } from '../context/email-thread-state-context';
 import { useEmailThreadViewContext } from '../context/email-thread-view-context';
 import { draftPreviewText } from '../core/draft-preview';
-import { openEmailReplyComposerForMessage } from '../primitives/reply-actions';
+import {
+  offersReplyAll,
+  openEmailReplyComposerForMessage,
+} from '../primitives/reply-actions';
 import {
   revealMessageAfterLayout,
   scrollFocusedCardIntoView,
@@ -26,7 +30,11 @@ interface MessageContainerProps {
 }
 
 export function MessageContainer(props: MessageContainerProps) {
-  const { thread: threadContext, rendering } = useEmailThreadViewContext();
+  const {
+    thread: threadContext,
+    rendering,
+    compose,
+  } = useEmailThreadViewContext();
   const isTouchDevice = threadContext.isTouch;
   const context = useEmailThreadState();
   const draftChild = createMemo(() => {
@@ -41,7 +49,11 @@ export function MessageContainer(props: MessageContainerProps) {
 
   const showReply = () =>
     showReplyInternal() ||
-    context.messages.replyingToMessageId() === props.message.db_id;
+    context.messages.sameMessage(
+      context.messages.replyingToMessageId(),
+      props.message.db_id
+    ) ||
+    context.messages.bottomReplyOpenOn(props.message.db_id);
 
   const showInlineReplyInput = createMemo(() => {
     if (isTouchDevice()) return false;
@@ -75,7 +87,10 @@ export function MessageContainer(props: MessageContainerProps) {
     setShowReplyInternal(newValue);
     if (
       !newValue &&
-      context.messages.replyingToMessageId() === props.message.db_id
+      context.messages.sameMessage(
+        context.messages.replyingToMessageId(),
+        props.message.db_id
+      )
     ) {
       context.messages.setReplyingToMessageId(undefined);
     }
@@ -83,7 +98,22 @@ export function MessageContainer(props: MessageContainerProps) {
     // reply input (the inline reply only renders for non-last messages).
     if (props.isLastMessage) {
       context.messages.setBottomReplyOpen(newValue);
+    } else if (!newValue) {
+      context.messages.closeBottomReplyOn(props.message.db_id);
     }
+  };
+
+  const hiddenActions = () => {
+    const hidden: EmailMessageAction[] = [];
+    const showReplyAll = offersReplyAll(
+      props.message,
+      threadContext.viewerEmail(),
+      compose.accounts.inboxes(),
+      compose.accounts.primaryId()
+    );
+    if (!showReplyAll) hidden.push('reply-all');
+    if (!context.permissions().isOwner) hidden.push('forward');
+    return hidden;
   };
 
   // The card selects itself; expanding is the collapsed row's extra behaviour.
@@ -136,7 +166,7 @@ export function MessageContainer(props: MessageContainerProps) {
       onFocus={scrollFocusedCardIntoView}
       onOpenAttachment={rendering.openAttachment}
       onDownloadAttachment={rendering.downloadAttachment}
-      hiddenActions={context.permissions().isOwner ? undefined : ['forward']}
+      hiddenActions={hiddenActions()}
       onReply={
         context.permissions().canReply
           ? (replyType) =>

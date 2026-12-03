@@ -24,6 +24,7 @@ fn config_values() -> Value {
         "AUTHENTICATION_SERVICE_SECRET_KEY": "auth-key",
         "AI_USAGE_FREE_INCLUDED_ALLOWANCE_CENTS": 500,
         "AI_USAGE_INCLUDED_ALLOWANCE_CENTS": 2000,
+        "AI_USAGE_BUSINESS_INCLUDED_ALLOWANCE_CENTS": 6000,
         "AI_USAGE_MAX_INCLUDED_ALLOWANCE_CENTS": 10000,
         "AI_USAGE_OVERAGE_MARKUP_PERCENT": 5
     })
@@ -45,6 +46,7 @@ fn ai_pricing_is_mandatory_and_validated() {
     for key in [
         "AI_USAGE_FREE_INCLUDED_ALLOWANCE_CENTS",
         "AI_USAGE_INCLUDED_ALLOWANCE_CENTS",
+        "AI_USAGE_BUSINESS_INCLUDED_ALLOWANCE_CENTS",
         "AI_USAGE_MAX_INCLUDED_ALLOWANCE_CENTS",
         "AI_USAGE_OVERAGE_MARKUP_PERCENT",
     ] {
@@ -157,23 +159,9 @@ async fn authentication_key_resolves_before_settlement_client_is_built() {
 }
 
 #[test]
-fn event_routines_default_off_and_reuse_existing_brokers() {
+fn routines_reuse_existing_brokers() {
     let config: Config = serde_json::from_value(config_values()).unwrap();
-    assert!(!config.event_routines_enabled);
     assert_eq!(config.kafka_brokers.to_string(), "existing-broker:9092");
-}
-
-#[test]
-fn event_routines_require_an_explicit_boolean() {
-    for enabled in [false, true] {
-        let mut values = config_values();
-        values["EVENT_ROUTINES_ENABLED"] = json!(enabled);
-        let config: Config = serde_json::from_value(values).unwrap();
-        assert_eq!(config.event_routines_enabled, enabled);
-    }
-    let mut values = config_values();
-    values["EVENT_ROUTINES_ENABLED"] = json!("enabled");
-    assert!(serde_json::from_value::<Config>(values).is_err());
 }
 
 #[test]

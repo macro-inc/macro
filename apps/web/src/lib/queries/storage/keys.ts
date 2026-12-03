@@ -1,14 +1,21 @@
 import { createQueryKeys } from '@lukemorales/query-key-factory';
 
 export const projectsKeys = createQueryKeys('projects', {
-  list: null,
   preview: (projectId: string) => ({
     queryKey: [projectId],
   }),
 });
 
 const deletedKeys = createQueryKeys('deleted', {
-  list: null,
+  list: {
+    queryKey: null,
+    contextQueries: {
+      /** Drive Trash's paginated list, scoped to the signed-in account. */
+      pages: (userId: string, session: number) => ({
+        queryKey: [userId, session],
+      }),
+    },
+  },
 });
 
 export const documentLocationKeys = createQueryKeys('documentLocation', {
@@ -27,6 +34,9 @@ export const documentLocationKeys = createQueryKeys('documentLocation', {
 
 export const binaryDocumentKeys = createQueryKeys('binaryDocument', {
   document: (documentId: string) => ({
+    queryKey: [documentId],
+  }),
+  prefetchedFile: (documentId: string) => ({
     queryKey: [documentId],
   }),
 });
@@ -67,6 +77,12 @@ export const githubPullRequestChangesKeys = createQueryKeys(
   }
 );
 
+/** Shared by the Reviews board and visible list rows. */
+export const reviewsMergeabilityKeys = createQueryKeys('reviews', {
+  mergeability: (pullRequests: readonly string[]) => ({
+    queryKey: [pullRequests],
+  }),
+});
 export const pullRequestMentionKeys = createQueryKeys('pullRequestMention', {
   foreignEntity: (id: string) => ({
     queryKey: [id],

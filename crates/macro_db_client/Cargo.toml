@@ -30,9 +30,11 @@ models_opensearch = { path = "../models_opensearch" }
 models_permissions = { path = "../models_permissions" }
 models_team = { path = "../models_team", optional = true }
 non_empty = { path = "../non_empty" }
+pg_conflict_retry = { path = "../pg_conflict_retry" }
 rand = { workspace = true, optional = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
+single_flight = { path = "../single_flight" }
 sqlx = { workspace = true }
 system_properties = { path = "../system_properties" }
 thiserror = { workspace = true }

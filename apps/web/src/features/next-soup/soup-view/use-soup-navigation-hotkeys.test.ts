@@ -158,6 +158,7 @@ const setupHotkeys = () =>
       soup,
       splitHandle: createSplitHandleStub(),
       virtualizerHandle: () => undefined,
+      bringKeyboardIn: () => {},
     });
     return { soup, dispose };
   });
@@ -267,6 +268,7 @@ describe('useSoupNavigationHotkeys', () => {
           soup,
           splitHandle: list,
           virtualizerHandle: () => undefined,
+          bringKeyboardIn: () => {},
           hasNextPage: () => true,
           fetchNextPage,
         });
@@ -350,6 +352,7 @@ describe('useSoupNavigationHotkeys', () => {
           soup,
           splitHandle: createSplitHandleStub(),
           virtualizerHandle: virtualizer,
+          bringKeyboardIn: () => {},
         });
         return disposeView;
       });
@@ -380,6 +383,7 @@ describe('useSoupNavigationHotkeys', () => {
         soup,
         splitHandle: createSplitHandleStub(),
         virtualizerHandle: () => undefined,
+        bringKeyboardIn: () => {},
         groupPaging: {
           load,
           isLoading: () => false,
@@ -470,9 +474,9 @@ describe('useSoupNavigationHotkeys', () => {
     dispose();
   });
 
-  it('shift+j selects across a group boundary without touching the header', () => {
+  it('shift+arrowdown selects across a group boundary without touching the header', () => {
     const { soup, dispose } = setupHotkeys();
-    const selectDown = handlerFor('shift+j');
+    const selectDown = handlerFor('shift+arrowdown');
     soup.focus.set('a2');
 
     // First press anchors the selection on the focused entity

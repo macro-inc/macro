@@ -22,13 +22,25 @@ in-call chat.
   (`src/domain/service/orphan_rooms.rs`).
 - `src/outbound/livekit_rtc_client.rs`: LiveKit adapter.
 - `src/outbound/programmatic_calls.rs`: per-caller server flag for explicit
-  start, join, and leave routes. The legacy GET flow remains available.
+  start and leave, and nonhuman join-by-ID requests. Human sessions can join
+  existing calls by ID while the flag is disabled; legacy GET remains available.
 - `src/outbound/pg_call_repo.rs`, `src/outbound/pg_voice_repo.rs`: Postgres.
+- `src/outbound/pg_call_repo/call_list.rs` (+ `call_list/page.sql`,
+  `call_list/people.sql`): the call list behind Soup's call views and CRM
+  Calls tabs, read from the viewer's grants outward.
 - `src/outbound/pg_call_repo/lifecycle.rs`: atomic empty and program-only
   archival checks; the latter uses the last human departure and a 60-second grace.
 - `src/outbound/ai_call_summarizer.rs`, `src/outbound/s3_recording_storage.rs`:
   call recording/summarization.
-- Recording downloads use the call record's view-access receipt and stream S3 chunks through `RecordingStorage`.
+- `src/domain/service/recording.rs`: the owner's recording settings, the gate
+  on the recorder and transcription agent, what each join response says
+  about the recording (`recording_enabled`, and `consent_required`, which is
+  never set for the owner), and the owner stopping and resuming a live call's
+  recording (`stop_recording`, `resume_recording`).
+- `src/outbound/pg_call_repo/recording.rs`: recording settings, stop/resume
+  writes, the stop/resume hold (`claim_recording_change`), and the recording
+  parts (`call_recording_parts`).
+- Recording downloads use the call record's view-access receipt and stream S3 chunks through `RecordingStorage`; `?part=N` reads one part of a recording that was stopped and resumed.
 
 ## Scope
 
@@ -60,9 +72,17 @@ in-call chat.
 
 ## Gotchas
 
+- `GET /call/record/{id}` leaves out the presigned `recordingUrl` and `recordingPreviewUrl` for a program (`is_program_run`): they are bearer secrets for as long as they last. A program reads the bytes through `GET /call/record/{id}/recording`.
+- `POST /call/record/{id}/link` refuses an agent's program or a bot (`refuse_program_link`, 403): a new meeting link lets anyone holding it join as a guest. Meeting responses still carry `shareToken`, because the SDK keys meetings on it and it grants only a guest join.
 - A call's discussion is stored in `call_entities.discussion` when it is created, and can't be
   inferred from `channel_id`: past channel calls keep `call_chat`. See
   `docs/design/call-chat-in-channel.md`.
+- A call id lives in exactly one of `calls`, `call_records`, or an imported
+  `call_entities` row: archiving moves it in one transaction. The call list
+  takes the first match per granted id, so never let two of them hold the same id.
+- Publish viewer-scoped attendance after a successful participant write. Share
+  edits and deletions capture the list audience before altering the grants
+  and publish it in batches of at most 500 viewers.
 - Declining a call on one device must stop ringing on every other device — this
   regressed once (#7092); route the decline through the shared call state, not
   a per-device signal.
@@ -75,8 +95,12 @@ in-call chat.
   candidate rooms have no `calls` row yet and must be left alone.
 - Bot RTC identities use `bot|<uuid>`. Webhooks never write bot attendance or
   participant events; an archived call's recreated room evicts the bot.
-- `enable-programmatic-calls` fails closed for the explicit start, join, and
-  leave routes. Meeting join ignores optional join settings while disabled.
+- `enable-programmatic-calls` fails closed for explicit start and leave. For
+  `POST /call/record/{call_id}/join`, only `MacroUserAuthentication::is_human_session()`
+  bypasses the flag; API credentials remain gated. Programs are refused before
+  the flag (see below), and the domain service still
+  checks live-call admission and returns Gone for ended calls. Meeting join
+  ignores optional join settings while disabled.
 - Accept bodyless meeting joins even with `Content-Type: application/json`;
   shipped app clients send that header, while nonempty SDK bodies retain JSON validation and body limits.
 - `GET /call/{channel_id}` remains the shipped get-or-create path. New callers
@@ -84,8 +108,46 @@ in-call chat.
   `POST /call/record/{call_id}/join`; the latter never creates a call.
 - A view grant alone does not admit a user to a live call. Channel membership,
   standalone ownership, attendance, or an explicit invite is required.
-- Every token-producing HTTP route refuses `x-macro-code-execution` because
-  tokens can outlive a code execution and cannot be revoked.
+- Every authenticated token-producing HTTP route refuses a program
+  (`macro_authorization::is_program_run`: a credential signed for an agent or a
+  routine run, or `x-macro-code-execution`), because tokens reach the model,
+  outlive the run and cannot be revoked. A program can drop the header with a
+  raw `fetch`, so the signed claims carry the refusal. The guest join has no
+  credential and checks the header only.
+- A call copies its owner's recording settings (`call_recording_settings`) onto
+  its `calls` row when it starts: the creator of a channel call, the organizer
+  of a meeting. Read a live call's choices from that row, never the owner's
+  current settings, and gate any new media started for a call (recorder,
+  transcription agent, bots that capture audio) on `recording_enabled`.
+- Stopping a recording stores `calls.recording_stopped_at` (set only while it
+  is stopped) before it stops anything: `attach_meeting_recording` refuses a
+  recorder after it, and transcript ingest drops segments outside a recorded
+  stretch, so a late recorder or an agent that outlives the stop never reaches
+  the record. Gate any new capture on `CallRecordingState::is_recording`, not
+  `recording_enabled` alone.
+- A recording's stretches live in `call_recording_parts`, keyed by call id (so
+  archiving moves nothing; deleting the record deletes them). A call never
+  stopped has no rows and keeps its one recording on its own row; the first
+  stop writes part 0 from that row, and each resume adds a part with its own
+  recorder (`attach_recording_part`). The call's own `egress_id`,
+  `recording_key` and `recording_started_at` stay part 0's, so older readers
+  (previews, the call list, downloads without `part`) keep working; recorder
+  webhooks update both by egress id. Archive closes an open part at the call's
+  end.
+- Stop and resume each hold the call's recording (`recording_change_until`, a
+  30 s lease) for their whole run, and a second one gets 409: a stop lists and
+  deletes every transcription dispatch in the room, so it must never run beside
+  a resume that just dispatched one, and the later room announcement must be
+  the one that holds. A resume announces before it starts the recorder and the
+  agent, so a participant who never agreed unpublishes first, and when any of
+  those three fails it runs the stop's steps (`roll_back_resume`) before it
+  answers, so nobody is told it records while nothing does. The call's
+  start-up agent dispatch holds the recording too, and dispatches nothing once
+  the owner has stopped it (a resume dispatches its own agent).
+- `edit_call_record_handler` refuses share permission and team sharing
+  changes from a scoped agent session
+  (`agent_correlation::context::refuse_sharing`, 403); a new sharing field
+  joins that check.
 
 ## Related
 

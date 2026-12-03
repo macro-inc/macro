@@ -1,20 +1,17 @@
-import { createMediaQuery } from '@solid-primitives/media';
 import { lazy, Show, Suspense } from 'solid-js';
+import {
+  demoHref,
+  handleDemoClick,
+  handleSignupLinkClick,
+} from '../../app/utils/utilCta';
 import { setPageSeo } from '../../app/utils/utilSeo';
 import { FeatureUiStyles } from '../marketing/components/FeaturePage';
-import { HomepageFeatureLinks } from '../marketing/components/HomepageFeatureLinks';
+import { HomepageFounderLetter } from '../marketing/components/HomepageFounderLetter';
 import { HomepageResources } from '../marketing/components/HomepageResources';
-import { HomepageScrollCue } from '../marketing/components/HomepageScrollCue';
-import { HomepageUnification } from '../marketing/components/HomepageUnification';
-import {
-  homepageDescription,
-  MacroHero,
-} from '../marketing/components/homepage/MacroHero';
+import { HomepageTrustBadges } from '../marketing/components/HomepageTrustBadges';
+import { HomepageTour } from '../marketing/components/homepage/HomepageTour';
 import { SiteHeader } from '../marketing/components/SiteHeader';
 import { wallpapers } from '../marketing/components/TutorialWallpaper';
-import { routePhoneToMobileSignup } from '../marketing/core/navigation';
-import { OnboardingShell } from './components/OnboardingShell';
-import { WelcomeStep } from './components/WelcomeSteps';
 import '../marketing/components/homepage/macro-homepage.css';
 import '../marketing/components/page-aura.css';
 
@@ -24,9 +21,11 @@ const HomepageSections = lazy(() =>
   }))
 );
 
-/** Keep the deployed mobile landing flow separate from the compact desktop hero. */
+/**
+ * The homepage follows the Email page: a centered introduction, a tour of the
+ * product on its wallpapers, then one reading-width section per product.
+ */
 export function Homepage(props: { embedded?: boolean } = {}) {
-  const mobile = createMediaQuery('(max-width: 699px)', false);
   setPageSeo({
     title: 'Macro — The unified workspace for your company.',
     description:
@@ -36,72 +35,64 @@ export function Homepage(props: { embedded?: boolean } = {}) {
   return (
     <div class="macro-homepage">
       <FeatureUiStyles scope=".macro-homepage" />
-      <Show
-        when={mobile()}
-        fallback={
-          <>
-            <Show when={!props.embedded}>
-              <SiteHeader currentPath="/" />
-            </Show>
-            <main
-              class="macro-home-scroll page-outline-layout"
-              data-onboarding-scroll
-            >
-              <div
-                class="page-aura"
-                style={{
-                  '--page-aura-primary': wallpapers.home.colors[1],
-                  '--page-aura-secondary': wallpapers.home.colors[2],
-                  '--page-aura-deep': wallpapers.home.colors[3],
-                }}
-              >
-                <HomepageFeatureLinks />
-                <section
-                  class="macro-home-hero"
-                  aria-labelledby="macro-home-title"
-                >
-                  <MacroHero />
-                </section>
-                <Suspense>
-                  <HomepageSections />
-                </Suspense>
-              </div>
-              <HomepageResources />
-            </main>
-          </>
-        }
-      >
-        <OnboardingShell
-          wide
-          landing
-          hideHeader={props.embedded}
-          heroFooter={<HomepageScrollCue />}
-          below={
-            <>
-              <HomepageUnification />
-              <Suspense>
-                <HomepageSections />
-              </Suspense>
-            </>
-          }
-        >
-          <WelcomeStep
-            description={homepageDescription}
-            onContinue={() => {}}
-            action={
-              <div class="homepage-hero-action mt-6 flex justify-center pb-5">
-                <a
-                  class="site-nav-start homepage-hero-cta"
-                  href="/app/signup"
-                  onClick={routePhoneToMobileSignup}
-                >
-                  Get Started
-                </a>
-              </div>
-            }
-          />
-        </OnboardingShell>
+      <Show when={!props.embedded}>
+        <SiteHeader currentPath="/" />
       </Show>
+      <main
+        class="macro-home-scroll page-outline-layout"
+        data-onboarding-scroll
+      >
+        <div
+          class="page-aura feature-page"
+          data-product-spacing="true"
+          style={{
+            '--page-aura-primary': wallpapers.home.colors[1],
+            '--page-aura-secondary': wallpapers.home.colors[2],
+            '--page-aura-deep': wallpapers.home.colors[3],
+          }}
+        >
+          <header
+            class="feature-page-hero macro-home-hero"
+            aria-labelledby="macro-home-title"
+          >
+            <h1 id="macro-home-title" data-welcome-heading>
+              The ultimate software suite.
+            </h1>
+            <h2 class="macro-home-tagline">
+              Macro replaces 27+{' '}
+              <span class="macro-home-mobile-word">SaaS </span>apps with a
+              cohesive, fast,&nbsp;open source workspace for your
+              whole&nbsp;company.
+            </h2>
+            <div class="macro-home-actions">
+              <a
+                class="site-nav-start homepage-hero-cta"
+                target="_self"
+                href="/app/signup"
+                onClick={(event) => handleSignupLinkClick(event, '/app/signup')}
+              >
+                Get Macro
+              </a>
+              <a
+                class="macro-home-demo"
+                href={demoHref()}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={() => handleDemoClick('hero_book_demo')}
+              >
+                Book a demo
+              </a>
+            </div>
+          </header>
+          <HomepageTour />
+          <HomepageTrustBadges showGithub />
+          <HomepageFounderLetter />
+          <Suspense>
+            <HomepageSections />
+          </Suspense>
+        </div>
+        <HomepageResources />
+      </main>
     </div>
   );
 }

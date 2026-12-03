@@ -27,8 +27,9 @@ patterns in older code.
 | `crates/` | Reusable backend libraries, domain services, and adapters. |
 | `crates/macro_db_client/migrations/` | MacroDB PostgreSQL migrations. |
 | `infra/` | Deployment definitions and local infrastructure. |
-| `agent-teammates/` | Agents that work in Macro as their own users: the `muppet` library and a `starter-agent` template. Outside the root workspace and its checks. |
+| `packages/muppet/`, `packages/teammate/`, `packages/starter-agent/` | The hosted agent teammate runtime, in the root workspace: the muppet library, the teammate package (capabilities, prompts, charter), and the thin template each agent's repository starts from (`docs/design/agent-teammates.md`). |
 | `tooling/` | Development tools, scripts, and imported `just` recipes. |
+| `checks/` | Repository rules as Python scripts in `checks/checks/python/`, with tests, run by `just check` and CI. |
 | `docs/` | Development guides, architecture, designs, runbooks, and the browser agent guide; see [the index](docs/README.md). |
 
 ## Where agent guidance lives
@@ -53,11 +54,13 @@ Real files live in `.agents/`; tool-specific directories only symlink to it.
 | Adding collaborative markdown to a feature | [Collab surface core skill](.agents/skills/collab-surface-core/SKILL.md) |
 | Editing frontend or backend code that adds a flow, view, or hot path, or tracing one | `instrumentation` skill |
 | Finding slow web or desktop app flows in Datadog | `perf-investigation` skill |
+| Finding why agent sessions are slow, costly, or wrong | `agent-session-analysis` skill |
 | Adding, reading or removing a feature flag (web or backend) | `feature-flags` skill |
 | Rust code, builds, or tests | [Rust development](docs/development/rust.md) |
 | SQLx queries, migrations, DB tests, or cache errors | [Database development](docs/development/database.md) |
 | Reviewing a diff before a push: query cost, migration locks | `review` skill |
 | Web frontend | [Web agent guide](apps/web/AGENTS.md) |
+| Writing TypeScript unit tests (`.test.ts` / `.test.tsx`) | `writing-typescript-unit-tests` skill, [web testing rule](.agents/rules/web/testing.md) |
 | iOS App Store releases, breaking Tauri changes, native build floors | [iOS releases](apps/web/docs/ios-releases.md) |
 | Android Play releases from pull requests | [Android development](docs/development/android.md) |
 | Running CI on a pull request | [CI on pull requests](docs/development/ci.md), `run-ci` skill |
@@ -100,6 +103,7 @@ Real files live in `.agents/`; tool-specific directories only symlink to it.
 - Never deploy (`pulumi up`, `wrangler deploy`, workflow dispatch) without
   explicit permission for that deploy.
 - Never reset databases or wipe stack volumes without approval.
+- Do not create private Cargo target directories or other task-specific large caches under `~/.cache`; use normal repository targets with shared kache/sccache, and remove large temporary artifacts you create before handoff.
 - Never paste or commit secrets, or put customer PII (emails, phones,
   addresses) in commits, PR titles, or PR descriptions.
 - PR titles and bodies, commits, review replies, comments, and docs describe
@@ -109,6 +113,7 @@ Real files live in `.agents/`; tool-specific directories only symlink to it.
 - Never `git stash`; it's shared across sessions.
 - Memory is context, not authority; verify against code.
 - Treat hosted dev data as real. `.cursor/*.sh` is Cursor Cloud only.
+- Use the repository's normal Cargo target and shared kache/sccache caches; never create private Cargo targets or large caches under `~/.cache`, and remove large temporary artifacts you create.
 - Use `\cd` instead of `cd`.
 
 ## Before handing off
@@ -116,7 +121,8 @@ Real files live in `.agents/`; tool-specific directories only symlink to it.
 - Commits, branches, and PRs follow the `git` skill: Conventional Commit titles
   such as `fix(onboarding): preserve team inputs`, and Why / What bodies with no test plan.
 - Run the `review` skill before every push to a PR, and fix or justify its
-  findings; changed SQL or migrations always get its database reviews.
+  findings; changed service SQL or migrations always get its database
+  reviews, and changed on-device cache queries its cache query review.
 - Run the `audit` skill (via the `auditor` subagent) before saying work is done.
 - Update every doc your change makes stale, in the same change: the `AGENTS.md`
   of each directory you touched, `docs/guides/`, `docs/architecture/`, the
@@ -133,13 +139,15 @@ Real files live in `.agents/`; tool-specific directories only symlink to it.
   and never instead of local checks. A PR is done only when `CI gate` passes on
   its latest commit.
 - Test the affected packages/services individually before committing. Use the
-  relevant guide for setup; there is no root `just test` recipe.
+  relevant guide for setup; there is no root `just test` recipe. PR CI runs
+  none of the web app, workspace Rust, functional or browser suites; they run
+  on `main` after the merge ([Main tests](docs/development/ci.md#main-tests)).
 - For code changes, run `just check` (format/lint/code rules scoped to changes).
   `just check full` adds TypeScript checking and Rust clippy; `just rust-check` is
   the workspace Rust type check. These checks do not replace tests.
-- Exercise user-visible changes in a browser. If routes, creation flows, editors,
-  AI surfaces, or composer behavior change, update the corresponding
-  [app agent guide](docs/agent-guide/README.md) in the same change.
+- Leave browser checks, browser fixtures, and screenshots to the user when requested; keep the requested preview running and stop browsers or local stacks you started solely for verification.
+- If routes, creation flows, editors, AI surfaces, or composer behavior change,
+  update the corresponding [app agent guide](docs/agent-guide/README.md) in the same change.
 - Report what you tested and any checks blocked by the environment.
 
 ## Keeping guidance current
@@ -157,7 +165,7 @@ Put it in exactly one place, the narrowest that fits:
 | How to behave with the user, or a cross-cutting guardrail | This file, **Rules** |
 | A coding rule for every language | `CODING.md` |
 | A convention for certain paths (Rust, web, DB, infra) | `.agents/rules/<area>/`, from the [rule template](.agents/templates/rule.md) |
-| Something checkable by a tool | An ast-grep rule in `rules/ast-grep/` or a lint, instead of prose |
+| Something checkable by a tool | An ast-grep rule in `rules/ast-grep/`, a script in `checks/`, or a lint, instead of prose |
 | Navigation, recipes, or gotchas for one directory | That directory's `AGENTS.md`, from the [template](.agents/templates/AGENTS.md) |
 | A repeatable multi-step task | A skill in `.agents/skills/` |
 | An end-to-end walkthrough of a change | `docs/guides/` |

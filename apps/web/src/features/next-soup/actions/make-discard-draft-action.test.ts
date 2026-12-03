@@ -11,7 +11,6 @@ const mocks = vi.hoisted(() => ({
   queueActive: vi.fn(() => true),
   deleteQueued: vi.fn(),
   deleteRest: vi.fn(),
-  markSaved: vi.fn(),
   publish: vi.fn(),
 }));
 
@@ -38,9 +37,6 @@ vi.mock('@queries/email/draft-queue', () => ({
 }));
 vi.mock('@queries/email/draft', () => ({
   useDeleteDraftMutation: () => ({ mutateAsync: mocks.deleteRest }),
-}));
-vi.mock('@queries/email/draft-cache', () => ({
-  markThreadDraftSaved: mocks.markSaved,
 }));
 vi.mock('@queries/email/draft-lifecycle-events', () => ({
   publishDraftLifecycleChange: mocks.publish,
@@ -92,6 +88,15 @@ describe('makeDiscardDraftAction', () => {
     dispose();
   });
 
+  it('leaves out a scheduled draft, which has to be unscheduled first', () => {
+    const { action, dispose } = createAction();
+
+    expect(
+      action.canExecute(email({ scheduledSendTime: '2026-12-04T14:00:00Z' }))
+    ).toBe(false);
+    dispose();
+  });
+
   it('holds the row in place before deleting the draft through the queue', async () => {
     const { action, dispose } = createAction();
     const order: string[] = [];
@@ -130,7 +135,6 @@ describe('makeDiscardDraftAction', () => {
       threadId: 'thread-1',
       linkId: 'work-inbox',
     });
-    expect(mocks.markSaved).toHaveBeenCalledWith('thread-1');
     expect(mocks.deleteQueued).not.toHaveBeenCalled();
     dispose();
   });

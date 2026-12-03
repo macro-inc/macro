@@ -2,12 +2,22 @@ import { useOpenAgentDm } from '@app/features/agent-dms/open-agent-dm';
 import {
   type AgentKind,
   isCoderHarness,
+  isMacroHarness,
 } from '@app/features/agents-view/core/agent-kind';
 import { AGENTS_TOUR } from '@app/features/agents-view/tour';
 import { t } from '@app/lib/i18n';
+import { useSplitBackInterceptor } from '@components/app/split-layout/back-interceptor';
+import { useSplitPanel } from '@components/app/split-layout/layoutUtils';
 import { ModelCatalogPicker } from '@core/component/AI/component/input/ModelCatalogPicker';
-import { MODEL_PRETTYNAME, Model } from '@core/component/AI/constant/model';
-import { modelLabel } from '@core/component/AI/constant/model-label';
+import {
+  currentModelId,
+  MODEL_PRETTYNAME,
+  Model,
+} from '@core/component/AI/constant/model';
+import {
+  catalogModelLabel,
+  modelLabel,
+} from '@core/component/AI/constant/model-label';
 import { toast } from '@core/component/Toast/Toast';
 import { ENABLE_AGENT_DMS } from '@core/constant/featureFlags';
 import {
@@ -15,9 +25,9 @@ import {
   MACRO_HARNESS_NAME,
 } from '@core/constant/macroAgent';
 import { MACRO_NEW_BOT_ID } from '@core/constant/macroNew';
-import { useChannelsContext } from '@core/context/channels';
+import { useChannelDirectory } from '@core/context/channels';
 import { useUserId } from '@core/context/user';
-import { usePipedreamMcpFlag } from '@core/pipedream/flag';
+import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { fireAndForget } from '@core/util/fireAndForget';
 import MacroLogo from '@icon/macro-logo.svg';
 import ArrowLeftIcon from '@icon/system/regular/arrow-left.svg';
@@ -49,13 +59,14 @@ import {
   useAgentModelsQueries,
 } from '@queries/agents/models';
 import { useCursorApiKeyStatusQuery } from '@queries/auth/cursor-api-key';
-import { useHarnessesQuery } from '@queries/harnesses/harnesses';
-import { usePipedreamConnectedSlugs } from '@queries/pipedream-connectors';
+import { useConnectors } from '@queries/connectors';
+import { useRunnableHarnessesQuery } from '@queries/harnesses/harnesses';
 import {
   useCurrentTeamQuery,
   useIsTeamAdmin,
   useIsTeamOwner,
 } from '@queries/team/teams';
+import type { AgentModelDto } from '@service-agent-harness/generated/schemas/agentModelDto';
 import type { AgentMcpServer } from '@service-storage/generated/schemas/agentMcpServer';
 import type { AgentMcpServers } from '@service-storage/generated/schemas/agentMcpServers';
 import { useSearchParams } from '@solidjs/router';
@@ -71,6 +82,7 @@ import {
   on,
   Show,
   Switch,
+  untrack,
 } from 'solid-js';
 import { botAssignableChannelOptions } from '../channel/Bots/botChannelOptions';
 import { canDeleteBot, canManageAgent } from '../channel/Bots/botPermissions';
@@ -79,6 +91,7 @@ import {
   agentSettingsRequest,
   consumeAgentSettingsRequest,
 } from './agentSettingsState';
+import { ConnectorAppPicker } from './ConnectorAppPicker';
 import { CursorConnectPage } from './CursorConnectPage';
 import { AgentSetupStrips } from './components/agent-setup-strips';
 import { AutoArchiveSetting } from './components/auto-archive-setting';
@@ -95,7 +108,6 @@ import {
   apiKeyProviderName,
   apiKeyProviderOf,
 } from './core/agent-api-key';
-import { PipedreamAppPicker } from './PipedreamAppPicker';
 import {
   ChoiceRow,
   SettingsCard,
@@ -136,6 +148,9 @@ type ConnectedHarness = {
 
 type ChannelOption = ReturnType<typeof botAssignableChannelOptions>[number];
 
+/** The model id a runtime lists for its own default choice (Claude Code's). */
+const DEFAULT_HARNESS_MODEL = 'default';
+
 const IN_MEMORY_HARNESS: ConnectedHarness = {
   id: 'in-memory',
   name: MACRO_HARNESS_NAME,
@@ -167,11 +182,21 @@ export function Agents(props: {
   const messageAgent = (id: string) =>
     agentDm?.open(id === MACRO_AGENT_BOT_ID ? MACRO_NEW_BOT_ID : id);
   const agentList = tourTarget(AGENTS_TOUR.agentList);
-  const [creating, setCreating] = createSignal(false);
+  // A create request already waiting opens the form on first render, so the
+  // list never flashes before it.
+  const pendingCreate = untrack(agentSettingsRequest);
+  const [creating, setCreating] = createSignal(
+    pendingCreate?.type === 'create'
+  );
+  // A machine chosen elsewhere, such as a Macro computer just set up.
+  const [createHarnessId, setCreateHarnessId] = createSignal(
+    pendingCreate?.type === 'create' ? pendingCreate.harnessId : undefined
+  );
   const [searchParams, setSearchParams] = useSearchParams();
   const creatingFromLink = () => searchParams.createAgent === 'true';
   const closeCreateAgent = () => {
     setCreating(false);
+    setCreateHarnessId(undefined);
     setEditingAgent(undefined);
     setDeletingAgent(undefined);
     props.onCloseCreate?.();
@@ -181,7 +206,7 @@ export function Agents(props: {
   };
   const [editingAgent, setEditingAgent] = createSignal<AgentWithHarnessId>();
   const [deletingAgent, setDeletingAgent] = createSignal<AgentWithHarnessId>();
-  const channelsContext = useChannelsContext();
+  const channelDirectory = useChannelDirectory();
   const currentUserId = useUserId();
   const agentsQuery = useAgentsQuery();
   const createAgentMutation = useCreateAgentMutation();
@@ -193,7 +218,7 @@ export function Agents(props: {
   const cursorStatus = useCursorApiKeyStatusQuery();
   const cursorConnected = () =>
     cursorStatus.isSuccess ? cursorStatus.data.registered : false;
-  const harnessesQuery = useHarnessesQuery();
+  const harnessesQuery = useRunnableHarnessesQuery();
   const connectedHarnesses = (): readonly ConnectedHarness[] => {
     const harnesses = harnessesQuery.isSuccess ? harnessesQuery.data : [];
     return buildAgentModelTargets(cursorConnected(), harnesses).map(
@@ -249,7 +274,7 @@ export function Agents(props: {
     );
   };
   const channelOptions = createMemo(() =>
-    botAssignableChannelOptions(channelsContext.channels())
+    botAssignableChannelOptions(channelDirectory.channels())
   );
   const currentTeamId = () =>
     currentTeamQuery.isSuccess ? currentTeamQuery.data?.team.id : undefined;
@@ -266,14 +291,37 @@ export function Agents(props: {
       isTeamOwner(),
       isTeamAdmin()
     );
+  const managedAgents = () =>
+    (agentsQuery.isSuccess ? agentsQuery.data : []).filter((agent) =>
+      canManageAgent(agent.bot, currentUserId(), currentTeamId())
+    );
+  // Only a runtime's own catalog says which model its `default` resolves to,
+  // so load the catalogs of runtimes that have an agent on `default`.
+  const defaultModelHarnesses = createMemo(() =>
+    connectedHarnesses().filter((harness) =>
+      managedAgents().some(
+        (agent) =>
+          agent.default_model === DEFAULT_HARNESS_MODEL &&
+          (agent.harness_id ?? agent.harness) === harness.id
+      )
+    )
+  );
+  const defaultModelQueries = useAgentModelsQueries(() =>
+    defaultModelHarnesses().map((harness) => harness.target)
+  );
+  const catalogFor = (harnessId: string) => {
+    const index = defaultModelHarnesses().findIndex(
+      (harness) => harness.id === harnessId
+    );
+    const query = index >= 0 ? defaultModelQueries[index] : undefined;
+    return query?.isSuccess && query.data.status === 'available'
+      ? query.data.models
+      : [];
+  };
   const agents = createMemo(() =>
-    (agentsQuery.isSuccess ? agentsQuery.data : [])
-      .filter((agent) =>
-        canManageAgent(agent.bot, currentUserId(), currentTeamId())
-      )
-      .map((agent) =>
-        summarizeAgent(agent, connectedHarnesses(), channelOptions())
-      )
+    managedAgents().map((agent) =>
+      summarizeAgent(agent, connectedHarnesses(), channelOptions(), catalogFor)
+    )
   );
   const teamAgents = createMemo(() => [
     MACRO_AGENT,
@@ -283,11 +331,21 @@ export function Agents(props: {
     agents().filter((agent) => agent.share === 'Private')
   );
 
+  createEffect(
+    on(agentSettingsRequest, (request) => {
+      if (request?.type !== 'create') return;
+      setEditingAgent(undefined);
+      setCreateHarnessId(request.harnessId);
+      setCreating(true);
+      consumeAgentSettingsRequest(request.id);
+    })
+  );
+
   // Opened from an agent's user card: wait for the list, then show that
   // agent's editor if it is one the viewer manages.
   createEffect(
     on([agentSettingsRequest, () => agentsQuery.isPending], ([request]) => {
-      if (!request || agentsQuery.isPending) return;
+      if (request?.type !== 'edit' || agentsQuery.isPending) return;
       const agent = agents().find(
         (candidate) => candidate.id === request.agentId
       );
@@ -436,6 +494,7 @@ export function Agents(props: {
       <Show keyed when={props.createKind ?? (creating() || creatingFromLink())}>
         <AgentEditorPage
           initialKind={props.createKind}
+          initialHarnessId={createHarnessId()}
           connectedHarnesses={connectedHarnesses()}
           currentTeamId={currentTeamId()}
           canShareWithTeam={canShareWithTeam()}
@@ -479,7 +538,8 @@ export function Agents(props: {
 function summarizeAgent(
   agent: AgentWithHarnessId,
   harnesses: readonly ConnectedHarness[],
-  channels: readonly ChannelOption[]
+  channels: readonly ChannelOption[],
+  catalogFor: (harnessId: string) => readonly AgentModelDto[]
 ): AgentSummary {
   const harnessKey = agent.harness_id ?? agent.harness;
   const harness = harnesses.find((option) => option.id === harnessKey);
@@ -501,12 +561,24 @@ function summarizeAgent(
     instructions: agent.instructions,
     whereItRuns: whereItRunsLabel(harnessKey, harness),
     defaultModel:
-      MODEL_PRETTYNAME[agent.default_model as Model] ?? agent.default_model,
+      agent.default_model === DEFAULT_HARNESS_MODEL
+        ? catalogModelLabel(agent.default_model, catalogFor(harnessKey))
+        : (MODEL_PRETTYNAME[savedModelId(agent) as Model] ??
+          savedModelId(agent)),
     channelSummary,
     share: agent.bot.owner?.type === 'team' ? 'Team' : 'Private',
     persistedAgent: agent,
     editable: true,
   };
+}
+
+/** An agent's saved model. A Macro agent saved on a retired model runs on its
+ * replacement, so it is shown and edited as that replacement. */
+function savedModelId(agent: AgentWithHarnessId): string {
+  const harness = agent.harness_id ?? agent.harness;
+  return isMacroHarness(harness)
+    ? currentModelId(agent.default_model)
+    : agent.default_model;
 }
 
 function whereItRunsLabel(id: string, harness?: ConnectedHarness): string {
@@ -672,6 +744,8 @@ function AgentDeleteDialog(props: {
 
 function AgentEditorPage(props: {
   initialKind?: AgentKind;
+  /** The machine a new agent starts on under Where it runs. */
+  initialHarnessId?: string;
   agent?: AgentWithHarnessId;
   connectedHarnesses: readonly ConnectedHarness[];
   currentTeamId?: string;
@@ -698,6 +772,7 @@ function AgentEditorPage(props: {
   const [harnessId, setHarnessId] = createSignal(
     props.agent?.harness_id ??
       props.agent?.harness ??
+      props.initialHarnessId ??
       (props.initialKind === 'coder'
         ? props.connectedHarnesses.find((harness) =>
             isCoderHarness(harness.kind === 'macrod' ? 'macrod' : harness.id)
@@ -723,7 +798,7 @@ function AgentEditorPage(props: {
   };
   const preferredModelId = (id: string) => {
     const data = modelDataForHarness(id);
-    if (data?.status === 'unsupported') return 'default';
+    if (data?.status === 'unsupported') return DEFAULT_HARNESS_MODEL;
     if (data?.status !== 'available') return '';
     const current = data.currentModel;
     if (
@@ -736,7 +811,7 @@ function AgentEditorPage(props: {
     return data.models[0]?.id ?? '';
   };
   const [defaultModelId, setDefaultModelId] = createSignal(
-    props.agent?.default_model ?? ''
+    props.agent ? savedModelId(props.agent) : ''
   );
   const selectedDefaultModelId = () =>
     defaultModelId() || preferredModelId(harnessId());
@@ -747,9 +822,11 @@ function AgentEditorPage(props: {
     if (data?.status !== 'available') return [];
 
     const selected = selectedDefaultModelId();
+    const saved = props.agent;
     const savedModel =
-      props.agent?.default_model === selected &&
-      (props.agent.harness_id ?? props.agent.harness) === harnessId();
+      saved !== undefined &&
+      savedModelId(saved) === selected &&
+      (saved.harness_id ?? saved.harness) === harnessId();
     if (
       selected.length === 0 ||
       data.models.some((model) => model.id === selected)
@@ -772,8 +849,9 @@ function AgentEditorPage(props: {
       // The built-in runtime reports slugs as names; other runtimes name
       // their own models.
       label:
-        harnessId() === IN_MEMORY_HARNESS.id
-          ? modelLabel(model.id, model.name)
+        harnessId() === IN_MEMORY_HARNESS.id ||
+        model.id === DEFAULT_HARNESS_MODEL
+          ? modelLabel(model.id, model.name, model.description)
           : model.name,
       description: model.description ?? undefined,
       group: model.group ?? undefined,
@@ -787,8 +865,7 @@ function AgentEditorPage(props: {
   const [share, setShare] = createSignal<AgentShare>(
     props.agent?.bot.owner?.type === 'team' ? 'Team' : 'Private'
   );
-  const pipedreamMcp = usePipedreamMcpFlag();
-  const connections = usePipedreamConnectedSlugs();
+  const connections = useConnectors();
   const [mcp, setMcp] = createSignal<AgentMcpServers>(
     props.agent?.mcp ?? { scope: 'owner_connections' }
   );
@@ -862,13 +939,9 @@ function AgentEditorPage(props: {
       channelMode() === 'all'
         ? 'All channels'
         : `${selectedChannelIds().length} ${selectedChannelIds().length === 1 ? 'channel' : 'channels'}`,
-      ...(pipedreamMcp()
-        ? [
-            mcp().scope === 'owner_connections'
-              ? 'Your connected apps'
-              : `${selectedMcpServers().length} selected apps`,
-          ]
-        : []),
+      mcp().scope === 'owner_connections'
+        ? 'Your connected apps'
+        : `${selectedMcpServers().length} selected apps`,
     ].join(' · ');
   const modelPicker = () => (
     <div class="flex min-w-0 flex-col gap-1.5">
@@ -907,7 +980,9 @@ function AgentEditorPage(props: {
                     )
                   }
                   fallback={
-                    <p class="settings-input text-ink-muted">
+                    // A status line, not a field: it wraps on a phone
+                    // instead of spilling out of an input's fixed height.
+                    <p class="flex min-h-9 not-touch:min-h-8 items-center text-sm text-ink-muted">
                       {t('computers.modelsWhenOn')}
                     </p>
                   }
@@ -1185,6 +1260,16 @@ function AgentEditorPage(props: {
     close();
   };
 
+  const panel = useSplitPanel();
+  if (isTouchDevice()) {
+    useSplitBackInterceptor(() => {
+      if (panel && !panel.isPanelActive()) return false;
+      if (busy()) return true;
+      if (setup()) finishSetup();
+      else close();
+      return true;
+    });
+  }
   return (
     <Switch>
       <Match when={setup() === 'cursor'}>
@@ -1325,7 +1410,8 @@ function AgentEditorPage(props: {
                 title="Where it runs"
                 description="Pick where this agent does its work."
               >
-                <fieldset class="flex flex-col gap-2">
+                {/* A fieldset is min-content wide by default; a long option would widen the phone form. */}
+                <fieldset class="flex min-w-0 flex-col gap-2">
                   <legend class="sr-only">Where it runs</legend>
                   <WhereItRunsOption
                     value="in-memory"
@@ -1564,52 +1650,50 @@ function AgentEditorPage(props: {
                       </fieldset>
                     </Show>
 
-                    <Show when={pipedreamMcp()}>
-                      <AdvancedGroup
-                        title="Connections"
-                        description="Which connected apps (MCP tools) this agent can use."
-                      >
-                        <fieldset class="flex flex-col gap-2">
-                          <legend class="sr-only">Connections</legend>
-                          <ChoiceRow
-                            name="agent-mcp-mode"
-                            value="owner_connections"
-                            checked={mcp().scope === 'owner_connections'}
-                            title="Use my connected apps"
-                            description="The agent uses whatever apps the person running it has connected."
-                            onChange={() => setMcpScope('owner_connections')}
-                          />
-                          <ChoiceRow
-                            name="agent-mcp-mode"
-                            value="selected"
-                            checked={mcp().scope === 'selected'}
-                            title="Specific apps"
-                            description="Pick apps from the catalog. Each person connects their own account."
-                            onChange={() => setMcpScope('selected')}
-                          />
-                        </fieldset>
+                    <AdvancedGroup
+                      title="Connections"
+                      description="Which connected apps (MCP tools) this agent can use."
+                    >
+                      <fieldset class="flex flex-col gap-2">
+                        <legend class="sr-only">Connections</legend>
+                        <ChoiceRow
+                          name="agent-mcp-mode"
+                          value="owner_connections"
+                          checked={mcp().scope === 'owner_connections'}
+                          title="Use my connected apps"
+                          description="The agent uses whatever apps the person running it has connected."
+                          onChange={() => setMcpScope('owner_connections')}
+                        />
+                        <ChoiceRow
+                          name="agent-mcp-mode"
+                          value="selected"
+                          checked={mcp().scope === 'selected'}
+                          title="Specific apps"
+                          description="Pick apps from the catalog. Each person connects their own account."
+                          onChange={() => setMcpScope('selected')}
+                        />
+                      </fieldset>
 
-                        <Show when={mcp().scope === 'selected'}>
-                          <div class="mt-3 border-t border-edge-muted pt-3">
-                            <PipedreamAppPicker
-                              selected={selectedMcpServers()}
-                              onChange={setSelectedMcpServers}
-                              connectedSlugs={connections.slugs}
-                              connectionsReady={connections.ready}
-                              connectContainer={() => pageContentRef}
-                            />
-                          </div>
-                        </Show>
+                      <Show when={mcp().scope === 'selected'}>
+                        <div class="mt-3 border-t border-edge-muted pt-3">
+                          <ConnectorAppPicker
+                            selected={selectedMcpServers()}
+                            onChange={setSelectedMcpServers}
+                            connectedSlugs={connections.connectedApps}
+                            connectionsReady={connections.ready}
+                            connectContainer={() => pageContentRef}
+                          />
+                        </div>
+                      </Show>
 
-                        <Show when={share() === 'Team'}>
-                          <p class="mt-3 border-t border-edge-muted pt-3 text-xs text-ink-extra-muted">
-                            Connections are personal. Teammates who use this
-                            agent connect these apps under Agents → Connections;
-                            the indicators here show only your own.
-                          </p>
-                        </Show>
-                      </AdvancedGroup>
-                    </Show>
+                      <Show when={share() === 'Team'}>
+                        <p class="mt-3 border-t border-edge-muted pt-3 text-xs text-ink-extra-muted">
+                          Connections are personal. Teammates who use this agent
+                          connect these apps under Agents → Connections; the
+                          indicators here show only your own.
+                        </p>
+                      </Show>
+                    </AdvancedGroup>
 
                     <AdvancedGroup
                       title="Channels"

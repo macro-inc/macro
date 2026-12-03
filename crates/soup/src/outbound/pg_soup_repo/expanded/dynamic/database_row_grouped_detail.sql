@@ -9,6 +9,7 @@
             NULL::bigint as "branched_from_version_id",
             NULL::bigint as "document_family_id",
             NULL::text as "file_type",
+            NULL::jsonb as "appearance",
             r.created_at as "created_at",
             r.updated_at as "updated_at",
             NULL::text as "project_id",
@@ -31,6 +32,7 @@
                 'position', r.position,
                 'createdBy', r.created_by
             ) as "database_row",
+            NULL::jsonb as "drive_fields",
             gi.group_key as "group_key",
             gi.group_order as "group_order",
             gi.group_total_count as "group_total_count",

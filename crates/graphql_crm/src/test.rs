@@ -58,6 +58,24 @@ impl CrmPipelineApi for FakePipelines {
             .collect();
         Box::pin(async move { Ok(entries) })
     }
+
+    fn projects_referenced<'a>(
+        &'a self,
+        _viewer: &'a MacroUserIdStr<'static>,
+        _projects: &'a [String],
+    ) -> std::pin::Pin<
+        Box<
+            dyn Future<
+                    Output = Result<
+                        Vec<crm::domain::pipelines::PipelineRowReference>,
+                        crm::domain::pipelines::PipelineError,
+                    >,
+                > + Send
+                + 'a,
+        >,
+    > {
+        unimplemented!()
+    }
 }
 
 fn column(table: TableId, name: &str, data_type: DataType) -> ColumnDetail {
@@ -125,6 +143,7 @@ async fn one_read_per_record_type_answers_every_record_without_its_own_column() 
     let revenue_id = revenue.column.id;
     let row = RowId::new();
     let pipeline = Pipeline {
+        commercial_fields: Default::default(),
         id: Uuid::now_v7(),
         team_id: Uuid::now_v7(),
         name: "Deals".into(),

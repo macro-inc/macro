@@ -69,10 +69,45 @@ pub(super) fn validate_rule(
 }
 
 impl<R: PipelineRepo, D: DatabaseStorageService, A, S> PipelineServiceImpl<R, D, A, S> {
-    #[tracing::instrument(skip_all, fields(pipeline_id = %pipeline.id), err)]
+    /// The pipeline's one table with its columns and views.
+    pub(super) async fn pipeline_table(
+        &self,
+        pipeline: &Pipeline,
+    ) -> Result<TableDetail, PipelineError> {
+        self.databases
+            .storage_tables(pipeline.database_id)
+            .await?
+            .into_iter()
+            .find(|table| table.table.id == pipeline.table_id)
+            .ok_or(PipelineError::NotFound)
+    }
+
+    /// `table` is the pipeline's table when the caller already read it under
+    /// the write guard; it is read here only when a rule needs it.
+    /// Its span records only the kind of a refusal, whose message names
+    /// stages and fields (CS-22).
+    #[tracing::instrument(skip_all, fields(pipeline_id = %pipeline.id, error.kind = tracing::field::Empty))]
     pub(super) async fn validate_stage_requirements(
         &self,
         pipeline: &Pipeline,
+        table: Option<TableDetail>,
+        batch: &mut OpBatch,
+    ) -> Result<(), PipelineError> {
+        let validated = self.check_stage_requirements(pipeline, table, batch).await;
+        if let Err(error) = &validated {
+            tracing::Span::current().record("error.kind", error.import_error_kind());
+            tracing::error!(
+                error.kind = error.import_error_kind(),
+                "the batch broke a stage rule"
+            );
+        }
+        validated
+    }
+
+    async fn check_stage_requirements(
+        &self,
+        pipeline: &Pipeline,
+        table: Option<TableDetail>,
         batch: &mut OpBatch,
     ) -> Result<(), PipelineError> {
         let rules = self
@@ -83,13 +118,10 @@ impl<R: PipelineRepo, D: DatabaseStorageService, A, S> PipelineServiceImpl<R, D,
         if rules.is_empty() {
             return Ok(());
         }
-        let table = self
-            .databases
-            .storage_tables(pipeline.database_id)
-            .await?
-            .into_iter()
-            .find(|t| t.table.id == pipeline.table_id)
-            .ok_or(PipelineError::NotFound)?;
+        let table = match table {
+            Some(table) => table,
+            None => self.pipeline_table(pipeline).await?,
+        };
         let version = batch
             .base_versions
             .entry(pipeline.table_id)
@@ -375,7 +407,7 @@ fn validate_batch(
                 _ => {}
             },
             DatabaseOp::Rows { change, .. } => match change {
-                RowsChange::Insert { rows, .. } => {
+                RowsChange::Insert { rows, ids } => {
                     for (row_index, cells) in rows.iter().enumerate() {
                         let mut draft = Draft {
                             cells: HashMap::new(),
@@ -386,7 +418,13 @@ fn validate_batch(
                             row: Some(row_index),
                         };
                         draft.write(cells, &labels, op_index, Some(row_index));
-                        inserted.push(draft);
+                        // Client-minted ids let later ops in the batch name the row.
+                        match ids.as_ref().and_then(|ids| ids.get(row_index)) {
+                            Some(id) => {
+                                drafts.insert(*id, draft);
+                            }
+                            None => inserted.push(draft),
+                        }
                     }
                 }
                 RowsChange::Update {
@@ -501,3 +539,6 @@ fn update_group(groups: &mut HashMap<ViewId, ColumnId>, view: ViewId, layout: &R
         }
     }
 }
+
+#[cfg(test)]
+mod test;

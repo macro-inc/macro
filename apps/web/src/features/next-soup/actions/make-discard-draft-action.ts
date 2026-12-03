@@ -3,7 +3,6 @@ import { toast } from '@core/component/Toast/Toast';
 import { type EmailEntity, type EntityData, isEmailEntity } from '@entity';
 import { Telemetry } from '@macro-inc/observability';
 import { useDeleteDraftMutation } from '@queries/email/draft';
-import { markThreadDraftSaved } from '@queries/email/draft-cache';
 import { publishDraftLifecycleChange } from '@queries/email/draft-lifecycle-events';
 import {
   deleteEmailDraftQueued,
@@ -39,8 +38,10 @@ export const makeDiscardDraftAction = () => {
   const remove = useDeleteDraftMutation();
   const toHeaderLinkId = useNonPrimaryEmailLinkIdHeader();
 
+  // A scheduled draft is a pending send, which must be unscheduled before
+  // it can be discarded; its thread's drafts leave it out.
   const canExecute = (entity: EntityData): entity is EmailEntity =>
-    isEmailEntity(entity) && entity.isDraft;
+    isEmailEntity(entity) && entity.isDraft && !entity.scheduledSendTime;
 
   const deleteDraft = async (
     draft: ThreadDraftHandle
@@ -69,7 +70,6 @@ export const makeDiscardDraftAction = () => {
         deleteFailed
       );
       if (removed.isErr()) return err(removed.error);
-      markThreadDraftSaved(threadId);
     }
     // An open composer on this draft rereads it and closes.
     publishDraftLifecycleChange(draft.draftId, draft.inboxId);

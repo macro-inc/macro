@@ -1,6 +1,5 @@
 #![recursion_limit = "256"]
 
-use activity::inbound::toolset::activity_toolset;
 use agent_session::inbound::toolset::{ReadAgentSession, coding_agent_toolset};
 use ai_toolset::AsyncToolCollection;
 mod frontend_compat;
@@ -11,7 +10,9 @@ use ai_toolset::schema::{FrontendSchemas, ToolSchemaGenerator, frontend_schemas_
 mod test;
 
 mod build_context;
+pub mod connectors_config;
 pub mod crm_csv_files;
+mod crm_import;
 mod deferred;
 mod display_results;
 pub mod email_attachments;
@@ -19,6 +20,7 @@ mod import_channels;
 mod import_jobs;
 mod import_trackers;
 mod import_workspace;
+pub use import_workspace::NotionLinkEditor;
 mod mcp_app_catalog;
 pub mod memory;
 mod schemas;
@@ -29,8 +31,6 @@ pub mod serde_utils;
 mod tool_context;
 pub mod user_tool_review;
 
-pub use anthropic::toolset::AnthropicToolContext;
-use anthropic::toolset::anthropic_toolset;
 use bots::inbound::toolset::bot_toolset;
 use calendar_events::inbound::team_toolset::team_calendar_toolset;
 use calendar_events::inbound::toolset::{calendar_toolset, mcp_toolset as calendar_mcp_toolset};
@@ -49,7 +49,6 @@ use email::inbound::toolset::{email_toolset, mcp_toolset as email_mcp_toolset};
 use favorites::inbound::toolset::favorites_toolset;
 use import::inbound::toolset::import_toolset;
 use initiative::inbound::toolset::initiative_toolset;
-use mcp_client::inbound::toolset::mcp_server_toolset;
 use messages::inbound::toolset::message_toolset;
 use notification::inbound::ai_tool::{item_notification_preference_toolset, notification_toolset};
 use projects::inbound::toolset::project_toolset;
@@ -61,25 +60,23 @@ use skills::inbound::toolset::skill_toolset;
 use soup::inbound::toolset::{ListEntities, SoupToolContext};
 use std::sync::Arc;
 use teams::inbound::toolset::team_toolset;
+use time_tracking::inbound::toolset::time_tracking_toolset;
 
-#[cfg(any(test, feature = "test-support"))]
-pub use build_context::build_anthropic_tool_context_test;
 pub use build_context::{
-    build_anthropic_tool_context, build_cognition_tool_context, build_image_generator_from_env,
-    build_tool_service_context_from_env, build_web_search_provider_from_env,
+    build_cognition_tool_context, build_image_generator_from_env,
+    build_tool_service_context_from_env, build_web_search_provider_from_env, import_rollout,
+    service_feature_flags,
 };
+pub use crm_import::CrmRecordWriter;
 pub use deferred::{DeferredToolSet, deferred_tools};
 pub use import_jobs::{IMPORT_JOBS_HANDOVER_TIMEOUT, ImportJobs};
-pub use mcp_app_catalog::{
-    PipedreamMcpAppCatalog, canvas_artifacts_rollout, canvas_artifacts_rollout_from_env,
-    connect_adapter, connector_backends_from_env, macro_connect_rollout, pipedream_client_from_env,
-};
+pub use mcp_app_catalog::ConnectorsAppCatalog;
 pub use search::search_toolset;
 pub use tool_context::{
     ChannelSideEffectClients, FormsToolConfig, MaybeToolEventBroker, NoOpCallRtcClient,
     NoOpConnectionService, NoOpNotificationIngress, NoOpNotificationService,
     NoOpSnsEndpointManager, NoOpTaskProperties, RequestContext, RoutineToolContext,
-    TaskPropertiesAdapter, ToolActivityToolContext, ToolBookingLinkService,
+    TaskPropertiesAdapter, ToolActivityReadService, ToolBookingLinkService,
     ToolBookingLinkToolContext, ToolBookingManagementToolContext, ToolBotService,
     ToolBotToolContext, ToolCalendarMutationService, ToolCalendarReadService,
     ToolCalendarToolContext, ToolCallRecordQueryService, ToolCallService, ToolCallToolContext,
@@ -93,15 +90,14 @@ pub use tool_context::{
     ToolFavoritesService, ToolFavoritesToolContext, ToolForeignEntityService, ToolFormsToolContext,
     ToolFrecencyService, ToolGithubPullRequestService, ToolImageGenerationToolContext,
     ToolImportService, ToolImportToolContext, ToolInitiativeToolContext,
-    ToolItemNotificationPreferenceToolContext, ToolMcpSelector, ToolMcpServerToolContext,
-    ToolMessageToolContext, ToolNotificationQueue, ToolNotificationService,
-    ToolNotificationToolContext, ToolPipedreamConnection, ToolPipelineService,
-    ToolPipelineToolContext, ToolPipelineWorkflows, ToolProjectService, ToolProjectToolContext,
-    ToolPropertiesService, ToolPropertiesToolContext, ToolReadAgentSessionContext,
-    ToolServiceContext, ToolSkillService, ToolSkillToolContext, ToolSoupService,
-    ToolSystemPropertiesService, ToolTableEventPublisher, ToolTeamCalendarService,
-    ToolTeamCalendarToolContext, ToolTeamService, ToolTeamToolContext, ToolUserEmailService,
-    ToolViewOnlyDatabasesSqlToolContext, build_activity_tool_context,
+    ToolItemNotificationPreferenceToolContext, ToolMergeToolContext, ToolMessageToolContext,
+    ToolNotificationQueue, ToolNotificationService, ToolNotificationToolContext,
+    ToolPipelineService, ToolPipelineToolContext, ToolPipelineWorkflows, ToolProjectService,
+    ToolProjectToolContext, ToolPropertiesService, ToolPropertiesToolContext,
+    ToolReadAgentSessionContext, ToolServiceContext, ToolSkillService, ToolSkillToolContext,
+    ToolSoupService, ToolSystemPropertiesService, ToolTableEventPublisher, ToolTeamCalendarService,
+    ToolTeamCalendarToolContext, ToolTeamService, ToolTeamToolContext, ToolTimeTrackingToolContext,
+    ToolUserEmailService, ToolViewOnlyDatabasesSqlToolContext, build_activity_read_service,
     build_booking_link_tool_context, build_booking_management_tool_context, build_bot_tool_context,
     build_calendar_tool_context, build_channel_media_upload_tool_context,
     build_channel_tool_context_with_dispatcher, build_channel_tool_context_with_side_effects,
@@ -110,12 +106,13 @@ pub use tool_context::{
     build_databases_tool_context, build_favorites_service, build_favorites_tool_context,
     build_forms_tool_context, build_image_generation_tool_context, build_import_repo,
     build_initiative_tool_context, build_item_notification_preference_tool_context,
-    build_message_service_with_side_effects, build_message_service_without_side_effects,
-    build_message_tool_context, build_pipeline_tool_context, build_project_tool_context,
-    build_properties_service, build_properties_service_with_broker, build_properties_tool_context,
+    build_merge_tool_context, build_message_service_with_side_effects,
+    build_message_service_without_side_effects, build_message_tool_context,
+    build_pipeline_tool_context, build_project_tool_context, build_properties_service,
+    build_properties_service_with_broker, build_properties_tool_context,
     build_read_agent_session_context, build_routine_tool_context, build_skill_tool_context,
     build_task_properties_adapter, build_team_calendar_tool_context, build_team_repository,
-    build_team_tool_context,
+    build_team_tool_context, build_time_tracking_tool_context, merge_sharing_notices,
 };
 pub use tool_context::{ToolConnectorToolContext, build_connector_tool_context};
 #[cfg(any(test, feature = "test-support"))]
@@ -172,7 +169,6 @@ pub(crate) fn base_toolset() -> AiToolSet {
         .add_toolset(search_toolset())
         .add_tool::<SelfKnowledge, ToolServiceContext>()
         .add_tool::<ListEntities, SoupToolContext<ToolSoupService, ToolEmailService>>()
-        .add_subtoolset::<ToolActivityToolContext>(activity_toolset())
         .add_subtoolset::<ToolDocumentToolContext>(document_toolset())
         .add_subtoolset::<ToolImageGenerationToolContext>(
             image_generation::inbound::toolset::image_generation_toolset(),
@@ -182,6 +178,7 @@ pub(crate) fn base_toolset() -> AiToolSet {
         .add_subtoolset::<ToolFavoritesToolContext>(favorites_toolset())
         .add_subtoolset::<ToolMessageToolContext>(message_toolset())
         .add_subtoolset::<ToolInitiativeToolContext>(initiative_toolset())
+        .add_subtoolset::<ToolTimeTrackingToolContext>(time_tracking_toolset())
         .add_subtoolset::<ToolPropertiesToolContext>(properties_toolset())
         .add_subtoolset::<ToolCallToolContext>(call_toolset())
         .add_tool::<ReadAgentSession, ToolReadAgentSessionContext>()
@@ -192,6 +189,7 @@ pub(crate) fn base_toolset() -> AiToolSet {
         .add_subtoolset::<ToolTeamToolContext>(team_toolset())
         .add_subtoolset::<ToolCrmToolContext>(crm_toolset())
         .add_subtoolset::<ToolPipelineToolContext>(pipeline_toolset())
+        .add_subtoolset::<ToolMergeToolContext>(crm::inbound::toolset::merge::merge_toolset())
         .add_subtoolset::<ToolCrmTransferToolContext>(
             crm::inbound::toolset::transfer::crm_transfer_toolset(),
         )
@@ -199,7 +197,6 @@ pub(crate) fn base_toolset() -> AiToolSet {
         .add_subtoolset::<ToolFormsToolContext>(forms::inbound::toolset::authoring_toolset())
         .add_subtoolset::<ToolDatabasesSqlToolContext>(databases_sql_toolset())
         .add_subtoolset::<ToolSkillToolContext>(skill_toolset())
-        .add_subtoolset::<AnthropicToolContext>(anthropic_toolset())
         .add_subtoolset::<web_search::inbound::toolset::WebToolContext>(
             web_search::inbound::toolset::web_toolset(),
         )
@@ -243,7 +240,6 @@ pub enum AiHost {
 /// [`DeferredToolSet`]), listed by name and summary in the prompt and loaded
 /// with `LoadTools` when needed.
 pub const EAGER_TOOLS: &[&str] = &[
-    "BashCodeExecution",
     "ContentSearch",
     "CreateDocument",
     "DisplayResults",
@@ -266,7 +262,6 @@ pub const EAGER_TOOLS: &[&str] = &[
     "SelfKnowledge",
     "SendChannelMessage",
     "ShareWithChannel",
-    "TextEditorCodeExecution",
     "WebFetch",
     "WebSearch",
 ];
@@ -316,11 +311,9 @@ fn tools_for_inner(host: AiHost, code_mode_direct: bool) -> ToolSetWithPrompt {
         .add_subtoolset::<ToolCodingAgentToolContext>(coding_agent_toolset());
     // Only Macro's own agents connect servers for the user.
     let toolset = match host {
-        AiHost::Chat | AiHost::AgentSession => {
-            toolset.add_subtoolset::<ToolMcpServerToolContext>(mcp_server_toolset::<
-                mcp_client::outbound::NativeServerStore,
-            >())
-        }
+        AiHost::Chat | AiHost::AgentSession => toolset
+            .add_tool::<connectors::inbound::toolset::ConnectMcpServer, ToolConnectorToolContext>(
+        ),
         AiHost::ChannelBot | AiHost::Mcp => toolset,
     };
     let toolset = match host {
@@ -347,10 +340,9 @@ fn tools_for_inner(host: AiHost, code_mode_direct: bool) -> ToolSetWithPrompt {
     // Connector discovery belongs to agent sessions. Their runtime refreshes
     // the permitted connector list before the next turn after authorization.
     let toolset = match host {
-        AiHost::AgentSession => toolset.add_tool::<
-            pipedream_mcp::inbound::toolset::DiscoverConnectors,
-            ToolConnectorToolContext,
-        >(),
+        AiHost::AgentSession => toolset
+            .add_tool::<connectors::inbound::toolset::DiscoverConnectors, ToolConnectorToolContext>(
+            ),
         AiHost::Chat | AiHost::ChannelBot | AiHost::Mcp => toolset,
     };
     let mut toolset = toolset;
@@ -434,6 +426,9 @@ pub fn all_tool_frontend_schemas() -> FrontendSchemas {
         >())
         .merge(&read::read_thread())
         .merge(&schemas::subagent::subagent())
+        .merge(&schemas::anthropic_tools::bash_code_execution())
+        .merge(&schemas::anthropic_tools::text_editor_code_execution())
+        .merge(&schemas::read_activity::read_activity())
         .merge(&frontend_compat::LegacyConversationSchemas)
         .build()
 }

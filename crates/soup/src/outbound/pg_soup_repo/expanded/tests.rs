@@ -5142,6 +5142,7 @@ async fn test_property_filter_multiple_options_or(db: Pool<Postgres>) -> anyhow:
         doc_ids.contains(&Uuid::parse_str("11111111-bbbb-bbbb-bbbb-bbbbbbbbbbbb").unwrap()),
         "Doc B should match Priority = Low"
     );
+    assert_eq!(doc_ids.len(), 2, "no other document has either priority");
 
     Ok(())
 }
@@ -5557,6 +5558,7 @@ async fn projection_hydration_carries_viewer_relative_facts_from_flat_and_by_id_
             ),
             exclude_frecency: false,
         },
+        true,
     )
     .await?;
 
@@ -5703,6 +5705,7 @@ async fn projection_status_extraction_treats_non_array_values_as_empty(
             ),
             exclude_frecency: false,
         },
+        true,
     )
     .await?;
 
@@ -5947,6 +5950,8 @@ fn mock_empty_ast() -> EntityFilterAst {
         agent_session_filter: None,
         initiative_filter: None,
         database_row_filter: None,
+        database_filter: None,
+        form_filter: None,
         properties_filter: None,
         favorites_only: None,
     }
@@ -7136,6 +7141,7 @@ async fn date_property_boundaries_presence_and_clearing(db: Pool<Postgres>) -> a
             Some(DateRange {
                 start: Some(at),
                 end: Some(after),
+                whole_days_in: None,
             }),
             None,
             Some(doc_b),
@@ -7144,6 +7150,7 @@ async fn date_property_boundaries_presence_and_clearing(db: Pool<Postgres>) -> a
             Some(DateRange {
                 start: Some(before),
                 end: Some(at),
+                whole_days_in: None,
             }),
             None,
             None,
@@ -7152,6 +7159,7 @@ async fn date_property_boundaries_presence_and_clearing(db: Pool<Postgres>) -> a
             Some(DateRange {
                 start: None,
                 end: Some(after),
+                whole_days_in: None,
             }),
             None,
             Some(doc_b),
@@ -7160,6 +7168,7 @@ async fn date_property_boundaries_presence_and_clearing(db: Pool<Postgres>) -> a
             Some(DateRange {
                 start: None,
                 end: Some(at),
+                whole_days_in: None,
             }),
             None,
             None,
@@ -7168,6 +7177,7 @@ async fn date_property_boundaries_presence_and_clearing(db: Pool<Postgres>) -> a
             Some(DateRange {
                 start: Some(at),
                 end: None,
+                whole_days_in: None,
             }),
             None,
             Some(doc_b),
@@ -7176,6 +7186,7 @@ async fn date_property_boundaries_presence_and_clearing(db: Pool<Postgres>) -> a
             Some(DateRange {
                 start: Some(after),
                 end: None,
+                whole_days_in: None,
             }),
             None,
             None,
@@ -7184,6 +7195,7 @@ async fn date_property_boundaries_presence_and_clearing(db: Pool<Postgres>) -> a
             Some(DateRange {
                 start: None,
                 end: None,
+                whole_days_in: None,
             }),
             None,
             Some(doc_b),

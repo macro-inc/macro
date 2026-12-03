@@ -44,6 +44,13 @@ use macro_authorization::{
 use macro_user_id::user_id::MacroUserIdStr;
 use macro_uuid::Uuid;
 use model_owner::Owner;
+use nom::{
+    IResult, Parser,
+    branch::alt,
+    bytes::complete::{tag, take_till1},
+    character::complete::{char, one_of, satisfy},
+    combinator::{all_consuming, cut, recognize},
+};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
@@ -80,9 +87,6 @@ pub mod task;
 
 /// The caller's coding sessions waiting for them or stalled.
 pub mod updates;
-
-/// Registering sessions as an account's work.
-pub mod work_registration;
 
 mod owned_purge;
 
@@ -680,6 +684,13 @@ pub struct AgentSessionResponse {
     /// sandboxed sessions, so existing payloads are byte-identical.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub external: Option<ExternalSessionResponse>,
+    /// The agent the session's runtime is running still holds a Macro
+    /// credential the session has since replaced: its Macro calls are
+    /// rejected until the runtime relaunches it, which it does before a
+    /// prompt that finds the agent idle. Omitted while false, so existing
+    /// payloads are unchanged.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub runtime_credential_stale: bool,
     /// When the session was created.
     pub created_at: DateTime<Utc>,
     /// When the session was last modified.
@@ -748,6 +759,7 @@ impl AgentSessionResponse {
             external: session.external.map(Into::into),
             status: session.status.into(),
             origin: session.origin,
+            runtime_credential_stale: session.runtime_credential_stale,
             created_at: session.created_at,
             modified_at: session.modified_at,
         }
@@ -1037,8 +1049,8 @@ async fn ensure_harness_serves_session<R: AgentSessionNotificationRecipient>(
 }
 
 /// Who is asking, as control policy tells them apart. A user's credential
-/// used by an agent's program (a code-mode run, or a token carrying an
-/// agent's attribution) is `Program`: it acts for the user but sits in no
+/// used by a program (a code-mode run, or a token signed for an agent or a
+/// routine's run) is `Program`: it acts for the user but sits in no
 /// app tab. The app itself may hold a session or a bearer token.
 pub(crate) fn control_principal(
     caller: &UserBotOrHarnessAuthorization,
@@ -1048,7 +1060,7 @@ pub(crate) fn control_principal(
 
     match caller {
         UserBotOrHarnessAuthorization::User(user)
-            if macro_authorization::is_agent_run(user.agent_id.is_some(), headers) =>
+            if macro_authorization::is_program_run(user.attribution(), headers) =>
         {
             ControlPrincipal::Program
         }
@@ -1216,6 +1228,7 @@ pub async fn edit_queued_action_handler<
     _access: AgentSessionAccessLevelExtractor<EditAccessLevel, Access, Auth>,
     State(state): State<AgentSessionControlState<R, Access, Auth>>,
     caller: MacroAuthorizationExtractor<Auth, UserBotOrHarness>,
+    headers: axum::http::HeaderMap,
     Path((session_id, action_id)): Path<(Uuid, Uuid)>,
     Json(request): Json<EditQueuedActionRequest>,
 ) -> Result<StatusCode, AgentSessionApiError> {
@@ -1237,6 +1250,7 @@ pub async fn edit_queued_action_handler<
             AgentActionId::from_uuid(action_id),
             request.prompt,
             actor,
+            control_principal(&caller.authorization, &headers).prompter(),
         )
         .await?;
     Ok(StatusCode::NO_CONTENT)
@@ -1804,20 +1818,25 @@ pub async fn get_agent_session_folded_log_handler<
 /// Nothing about the gateway: a runtime dials once per bot, at an address its
 /// own configuration names, so creating a session says nothing about where to
 /// connect.
-pub struct CreateSessionState<Opener, Bots, Requests, Auth> {
+pub struct CreateSessionState<Opener, Bots, Requests, Controls, Auth> {
     opener: Arc<Opener>,
     bots: Arc<Bots>,
     requests: Arc<Requests>,
+    /// Delivers the first prompt to a session its operator's runtime opened.
+    controls: Arc<Controls>,
     authorization_state: MacroAuthorizationState<Auth>,
     non_user_owners: NonUserOwners,
 }
 
-impl<Opener, Bots, Requests, Auth> CreateSessionState<Opener, Bots, Requests, Auth> {
+impl<Opener, Bots, Requests, Controls, Auth>
+    CreateSessionState<Opener, Bots, Requests, Controls, Auth>
+{
     /// Create route state.
     pub fn new(
         opener: Arc<Opener>,
         bots: Arc<Bots>,
         requests: Arc<Requests>,
+        controls: Arc<Controls>,
         authorization_state: MacroAuthorizationState<Auth>,
         non_user_owners: NonUserOwners,
     ) -> Self {
@@ -1825,6 +1844,7 @@ impl<Opener, Bots, Requests, Auth> CreateSessionState<Opener, Bots, Requests, Au
             opener,
             bots,
             requests,
+            controls,
             authorization_state,
             non_user_owners,
         }
@@ -1832,46 +1852,51 @@ impl<Opener, Bots, Requests, Auth> CreateSessionState<Opener, Bots, Requests, Au
 }
 
 // Manual Clone impl so the ports don't need to be Clone (all behind Arcs).
-impl<Opener, Bots, Requests, Auth> Clone for CreateSessionState<Opener, Bots, Requests, Auth> {
+impl<Opener, Bots, Requests, Controls, Auth> Clone
+    for CreateSessionState<Opener, Bots, Requests, Controls, Auth>
+{
     fn clone(&self) -> Self {
         Self {
             opener: Arc::clone(&self.opener),
             bots: Arc::clone(&self.bots),
             requests: Arc::clone(&self.requests),
+            controls: Arc::clone(&self.controls),
             authorization_state: self.authorization_state.clone(),
             non_user_owners: self.non_user_owners,
         }
     }
 }
 
-impl<Opener, Bots, Requests, Auth> FromRef<CreateSessionState<Opener, Bots, Requests, Auth>>
+impl<Opener, Bots, Requests, Controls, Auth>
+    FromRef<CreateSessionState<Opener, Bots, Requests, Controls, Auth>>
     for MacroAuthorizationState<Auth>
 {
-    fn from_ref(state: &CreateSessionState<Opener, Bots, Requests, Auth>) -> Self {
+    fn from_ref(state: &CreateSessionState<Opener, Bots, Requests, Controls, Auth>) -> Self {
         state.authorization_state.clone()
     }
 }
 
 /// Build the router serving `POST /agent-sessions`. Mount it under the same
 /// prefix as [`agent_session_read_router`] and [`agent_session_control_router`].
-pub fn agent_session_create_router<Opener, Bots, Requests, Auth, S>(
-    state: CreateSessionState<Opener, Bots, Requests, Auth>,
+pub fn agent_session_create_router<Opener, Bots, Requests, Controls, Auth, S>(
+    state: CreateSessionState<Opener, Bots, Requests, Controls, Auth>,
 ) -> Router<S>
 where
     Opener: SessionOpener,
     Bots: BotDirectory,
     Requests: ExternalSessionRequester,
+    Controls: AgentSessionNotificationRecipient,
     Auth: MacroAuthorizationService,
     S: Clone + Send + Sync + 'static,
 {
     Router::new()
         .route(
             "/",
-            post(create_agent_session_handler::<Opener, Bots, Requests, Auth>),
+            post(create_agent_session_handler::<Opener, Bots, Requests, Controls, Auth>),
         )
         .route(
             "/warm",
-            post(warm_agent_session_handler::<Opener, Bots, Requests, Auth>),
+            post(warm_agent_session_handler::<Opener, Bots, Requests, Controls, Auth>),
         )
         .with_state(state)
 }
@@ -1912,9 +1937,11 @@ pub struct CreateAgentSessionRequest {
     /// for an external session, absent for a managed one, which runs in the
     /// path baked into its image.
     pub workspace: Option<String>,
-    /// First prompt to deliver once the session is running. Managed sessions
-    /// only - an external runtime sends its own first prompt through the
-    /// control endpoint. Omitted, the session opens idle.
+    /// First prompt to deliver once the session is running. The managed shape
+    /// only: a persona its operator runs gets it through the session's control
+    /// path once its runtime opens the session, while a runtime opening its
+    /// own (the `workspace` shape) sends its first prompt through the control
+    /// endpoint. Omitted, the session opens idle.
     pub prompt: Option<String>,
     /// Id to deliver `prompt` under, minted by the caller so the prompt it
     /// already shows is the row the log confirms. Requires `prompt`; omitted,
@@ -2069,9 +2096,6 @@ pub enum CreateSessionApiError {
     PromptDetailsWithoutPrompt,
     /// A runtime named the app tab a first prompt was typed in.
     PromptClientFromRuntime,
-    /// A field the request cannot honour for a persona whose runtime is its
-    /// operator's: they configure it, or the caller sends it separately.
-    ExternalPersonaUnsupported(&'static str),
     /// The thread already routes to a session; carries it for recovery.
     ThreadSessionExists {
         /// The existing session, when it could be resolved.
@@ -2141,10 +2165,6 @@ impl IntoResponse for CreateSessionApiError {
                 StatusCode::FORBIDDEN,
                 PROMPT_CLIENT_FROM_RUNTIME_MESSAGE.to_owned(),
             ),
-            Self::ExternalPersonaUnsupported(field) => (
-                StatusCode::UNPROCESSABLE_ENTITY,
-                format!("{field} is not supported for an agent that runs on its own machine"),
-            ),
             Self::ThreadSessionExists { session_id } => {
                 let body = ThreadSessionExistsResponse {
                     message: THREAD_SESSION_EXISTS_MESSAGE.to_owned(),
@@ -2188,6 +2208,9 @@ impl IntoResponse for CreateSessionApiError {
                 tracing::info!(reason, "create refused: the bot's runtime is unavailable");
                 (StatusCode::CONFLICT, reason.to_owned())
             }
+            Self::Domain(error @ AgentSessionError::TeamAgentComputer) => {
+                (StatusCode::CONFLICT, error.to_string())
+            }
             Self::Domain(error) => {
                 tracing::error!(error = ?error, "failed to open an agent session");
                 (
@@ -2202,9 +2225,11 @@ impl IntoResponse for CreateSessionApiError {
 
 /// Reject paths a harness cannot meaningfully run in. Rejection over
 /// normalization: a runtime that sends a relative path is confused about its
-/// own filesystem, and no server-side guess fixes that.
+/// own filesystem, and no server-side guess fixes that. The path is the
+/// runtime's, not this host's, so it is judged by the rules of either kind
+/// of machine a runtime runs on, never by `std::path` on this one.
 fn validate_workspace(workspace: &str) -> Result<(), CreateSessionApiError> {
-    if !workspace.starts_with('/') {
+    if !is_absolute_workspace(workspace) {
         return Err(CreateSessionApiError::InvalidWorkspace(
             "workspace must be an absolute path",
         ));
@@ -2219,12 +2244,73 @@ fn validate_workspace(workspace: &str) -> Result<(), CreateSessionApiError> {
             "workspace must not contain NUL",
         ));
     }
-    if workspace.len() > 1 && workspace.ends_with('/') {
+    if workspace.ends_with(['/', '\\']) && !is_root_workspace(workspace) {
         return Err(CreateSessionApiError::InvalidWorkspace(
             "workspace must not end with a slash",
         ));
     }
     Ok(())
+}
+
+/// Absolute on a Unix runtime (`/home/x`) or a Windows one: a drive path
+/// with either separator (`C:\x`, `C:/x`), or a UNC or verbatim path
+/// (`\\server\share\x`, `\\?\C:\x`). Drive-relative (`C:x`) and
+/// root-relative (`\x`) Windows paths depend on the runtime's current
+/// directory, so they are not.
+fn is_absolute_workspace(workspace: &str) -> bool {
+    alt((tag("/"), tag(r"\\"), drive_root))
+        .parse(workspace)
+        .is_ok()
+}
+
+/// A filesystem root, whose trailing separator is part of the path: `/`, a
+/// drive root (`C:\`, `C:/`), a share root (`\\server\share\`), or a
+/// verbatim root (`\\?\C:\`, `\\?\UNC\server\share\`). `\\?\C:` without its
+/// separator names the volume, not its root directory.
+fn is_root_workspace(workspace: &str) -> bool {
+    all_consuming(alt((tag("/"), drive_root, verbatim_root, share_root)))
+        .parse(workspace)
+        .is_ok()
+}
+
+fn drive_root(input: &str) -> IResult<&str, &str> {
+    recognize((
+        satisfy(|c| c.is_ascii_alphabetic()),
+        char(':'),
+        one_of(r"/\"),
+    ))
+    .parse(input)
+}
+
+/// Windows reads either separator in a share path.
+fn share_root(input: &str) -> IResult<&str, &str> {
+    let component = || take_till1(|c: char| c == '/' || c == '\\');
+    recognize((
+        tag(r"\\"),
+        component(),
+        one_of(r"/\"),
+        component(),
+        one_of(r"/\"),
+    ))
+    .parse(input)
+}
+
+/// Windows passes a verbatim path through as written, so only `\`
+/// separates. The cuts keep `\\?\UNC\` from reading as a root: once a
+/// verbatim or verbatim UNC prefix starts, no other reading applies.
+fn verbatim_root(input: &str) -> IResult<&str, &str> {
+    let component = || take_till1(|c: char| c == '\\');
+    recognize((
+        tag(r"\\?\"),
+        cut(alt((
+            recognize((
+                tag(r"UNC\"),
+                cut((component(), char('\\'), component(), char('\\'))),
+            )),
+            recognize((component(), char('\\'))),
+        ))),
+    ))
+    .parse(input)
 }
 
 /// Resolve which bot the session runs for, from the principal and the body.
@@ -2326,9 +2412,10 @@ pub async fn create_agent_session_handler<
     Opener: SessionOpener,
     Bots: BotDirectory,
     Requests: ExternalSessionRequester,
+    Controls: AgentSessionNotificationRecipient,
     Auth: MacroAuthorizationService,
 >(
-    State(state): State<CreateSessionState<Opener, Bots, Requests, Auth>>,
+    State(state): State<CreateSessionState<Opener, Bots, Requests, Controls, Auth>>,
     caller: MacroAuthorizationExtractor<Auth, UserBotOrHarness>,
     headers: axum::http::HeaderMap,
     Json(request): Json<CreateAgentSessionRequest>,
@@ -2341,7 +2428,8 @@ pub async fn create_agent_session_handler<
         Some(prompt) => {
             // The same rule as a control prompt's tab, so creating with a
             // prompt grants nothing prompting afterwards would not.
-            let client = control_principal(&caller.authorization, &headers)
+            let principal = control_principal(&caller.authorization, &headers);
+            let client = principal
                 .admit_client(
                     request
                         .prompt_client_id
@@ -2356,6 +2444,7 @@ pub async fn create_agent_session_handler<
                 prompt,
                 attachments: request.prompt_attachments,
                 client,
+                prompter: principal.prompter(),
             })
         }
         None if request.prompt_action_id.is_some()
@@ -2394,6 +2483,9 @@ pub async fn create_agent_session_handler<
                             CreateSessionApiError::UnmanagedSystemBot
                         }
                         ManagedPersonaError::Forbidden => CreateSessionApiError::NotYourBot,
+                        ManagedPersonaError::TeamAgentComputer => {
+                            CreateSessionApiError::Domain(AgentSessionError::TeamAgentComputer)
+                        }
                         ManagedPersonaError::OwnerNotUser(owner_type) => {
                             CreateSessionApiError::Domain(AgentSessionError::OwnerNotUser(
                                 owner_type,
@@ -2407,21 +2499,13 @@ pub async fn create_agent_session_handler<
                 // session itself, exactly as it does for a mention: the
                 // request goes out as a trigger and the runtime creates the
                 // session under the id we hand it. Nothing is announced,
-                // there being no thread, and no prompt travels with it - the
-                // caller delivers its first prompt through the control
-                // endpoint once this answers, as it does for a managed one.
+                // there being no thread. A first prompt follows through the
+                // session's control path once the runtime has created it.
                 SelectedPersona::External { bot_id } => {
                     let repo_url = crate::domain::ports::external_repository(
                         request.repo_url,
                         request.repo_branch.as_deref(),
                     )?;
-                    // Refused rather than dropped: nothing delivers it, and a
-                    // caller that sent one would otherwise never learn it was
-                    // ignored. A model is different - it is applied when the
-                    // session binds, like the persona's own.
-                    if first_prompt.is_some() {
-                        return Err(CreateSessionApiError::ExternalPersonaUnsupported("prompt"));
-                    }
                     let owner = owner
                         .as_user()
                         .cloned()
@@ -2438,13 +2522,46 @@ pub async fn create_agent_session_handler<
                                 .unwrap_or_else(AgentSessionId::new),
                             bot_id,
                             repo_url,
-                            owner,
+                            owner: owner.clone(),
                             model: request.model.filter(|model| !model.trim().is_empty()),
                             source: SessionSource::User,
                             visibility: SessionVisibility::Listed,
                             origin,
                         })
                         .await?;
+                    // The caller names the id, so the session found under it
+                    // must be the one requested, never another person's.
+                    if session.bot_id != bot_id || session.owner_id != Owner::User(owner.clone()) {
+                        return Err(CreateSessionApiError::Domain(
+                            AgentSessionError::SessionIdTaken(session.id),
+                        ));
+                    }
+                    if let Some(first_prompt) = first_prompt {
+                        let client = first_prompt.client;
+                        let prompter = first_prompt.prompter;
+                        let (action_id, action) = first_prompt.into_action();
+                        state
+                            .controls
+                            .control_event(
+                                session.id,
+                                ControlEvent {
+                                    action,
+                                    action_id: Some(action_id),
+                                    actor: Some(owner),
+                                    context: None,
+                                    client,
+                                    prompter,
+                                },
+                            )
+                            .await
+                            .inspect_err(|error| {
+                                tracing::warn!(
+                                    error = ?error,
+                                    session_id = %session.id,
+                                    "an operator-run session opened but its first prompt was refused"
+                                );
+                            })?;
+                    }
                     return Ok((
                         StatusCode::CREATED,
                         Json(CreateAgentSessionResponse {
@@ -2502,6 +2619,7 @@ pub async fn create_agent_session_handler<
         is_managed,
         owner_user_id,
         harness_id,
+        on_team_agent_computer,
         managed_profile,
         ..
     } = state
@@ -2528,6 +2646,10 @@ pub async fn create_agent_session_handler<
         && harness_id != Some(harness.harness_id)
     {
         return Err(CreateSessionApiError::NotYourBot);
+    }
+    // Nothing runs on an agent teammate's computer but the agent itself.
+    if on_team_agent_computer {
+        return Err(AgentSessionError::TeamAgentComputer.into());
     }
 
     validate_workspace(&workspace)?;
@@ -2620,9 +2742,10 @@ pub async fn warm_agent_session_handler<
     Opener: SessionOpener,
     Bots: BotDirectory,
     Requests: ExternalSessionRequester,
+    Controls: AgentSessionNotificationRecipient,
     Auth: MacroAuthorizationService,
 >(
-    State(state): State<CreateSessionState<Opener, Bots, Requests, Auth>>,
+    State(state): State<CreateSessionState<Opener, Bots, Requests, Controls, Auth>>,
     caller: MacroAuthorizationExtractor<Auth, UserOnly>,
     Json(request): Json<WarmAgentSessionRequest>,
 ) -> Result<Json<WarmAgentSessionResponse>, CreateSessionApiError> {

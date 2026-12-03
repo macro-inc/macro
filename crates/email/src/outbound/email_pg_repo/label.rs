@@ -1,3 +1,4 @@
+use crate::domain::message_labels::state as label_state;
 use crate::domain::models::{
     LabelListVisibility, LabelType, LinkLabel, MessageListVisibility, SimpleMessage,
     StagedLabelChange, label::system_labels,
@@ -5,6 +6,7 @@ use crate::domain::models::{
 use crate::outbound::email_pg_repo::db_types::{
     LabelListVisibilityDbRow, LabelTypeDbRow, MessageListVisibilityDbRow,
 };
+use crate::outbound::label_state_pg::PgLabelState;
 use chrono::{DateTime, Utc};
 use sqlx::PgPool;
 use uuid::Uuid;
@@ -239,7 +241,15 @@ pub(super) async fn stage_thread_label_change(
     )
     .await?;
 
+    let mut absent = Vec::new();
     if add {
+        absent = email_db_client::labels::thread_gain::absent_from_thread(
+            &mut tx,
+            link_id,
+            thread_id,
+            &[provider_label_id.to_owned()],
+        )
+        .await?;
         insert_message_labels_batch(&mut *tx, &message_ids, provider_label_id, link_id).await?;
     } else {
         delete_message_labels_batch(&mut *tx, &message_ids, provider_label_id, link_id).await?;
@@ -264,8 +274,8 @@ pub(super) async fn stage_thread_label_change(
         })
         .map(|message| message.db_id)
         .collect();
-    email_db_client::labels::pending_writes::mark_pending_label_writes(
-        &mut *tx,
+    label_state::mark_pending_label_writes(
+        &mut PgLabelState(&mut tx),
         link_id,
         &pending_ids,
         provider_label_id,
@@ -285,6 +295,7 @@ pub(super) async fn stage_thread_label_change(
     tx.commit().await?;
 
     Ok(Some(StagedLabelChange {
+        thread_gained: !absent.is_empty() && messages.iter().any(|message| !message.is_draft),
         messages,
         changed_ids,
     }))
@@ -310,8 +321,8 @@ pub(super) async fn revert_staged_label_change(
     let mut tx = pool.begin().await?;
     email_db_client::labels::pending_writes::lock_thread_label_writes(&mut tx, &[thread_id])
         .await?;
-    email_db_client::labels::pending_writes::abandon_pending_label_writes(
-        &mut tx,
+    label_state::abandon_pending_label_writes(
+        &mut PgLabelState(&mut tx),
         link_id,
         provider_message_ids,
         write_id,
@@ -336,22 +347,36 @@ pub(super) async fn revert_staged_label_change(
 }
 
 async fn set_thread_inbox_visible(
-    tx: &mut sqlx::PgConnection,
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     thread_id: Uuid,
     link_id: Uuid,
     inbox_visible: bool,
 ) -> Result<(), sqlx::Error> {
+    // The inbox lists sort by latest_inbound_message_ts, which Gmail's sync
+    // clears when it drops INBOX from mail archived or trashed elsewhere, and
+    // Gmail's echo of this write changes no label to set it again.
+    if inbox_visible {
+        super::thread::update_thread_metadata(tx, thread_id, link_id).await?;
+    }
+    // Gmail keeps mail in Trash or Spam out of the inbox whatever its INBOX
+    // label, as recompute_thread_metadata does.
     sqlx::query!(
         r#"
         UPDATE email_threads
-        SET inbox_visible = $1, updated_at = NOW()
+        SET inbox_visible = $1 AND EXISTS (
+                SELECT 1 FROM email_messages m
+                JOIN email_message_mailbox_facts f ON f.id = m.id
+                WHERE m.thread_id = $2 AND m.link_id = $3 AND f.is_present
+                    AND NOT f.in_trash AND NOT f.in_junk
+            ),
+            updated_at = NOW()
         WHERE id = $2 AND link_id = $3
         "#,
         inbox_visible,
         thread_id,
         link_id,
     )
-    .execute(tx)
+    .execute(&mut **tx)
     .await?;
     Ok(())
 }

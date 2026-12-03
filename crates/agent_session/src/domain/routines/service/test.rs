@@ -151,6 +151,7 @@ impl AgentSessionNotificationRecipient for Controls {
         _: AgentActionId,
         _: String,
         _: Option<MacroUserIdStr<'static>>,
+        _: crate::domain::model::PrompterKind,
     ) -> SessionResult<()> {
         panic!("not a routine capability")
     }
@@ -185,11 +186,15 @@ impl AgentSessionNotificationRecipient for Controls {
 struct Apps(Arc<Mutex<Vec<String>>>);
 
 impl ConnectedApps for Apps {
-    async fn connected_app_slugs(
+    async fn all_connected(
         &self,
         _: &MacroUserIdStr<'static>,
-    ) -> anyhow::Result<Vec<String>> {
-        Ok(self.0.lock().unwrap().clone())
+        apps: &[&str],
+    ) -> anyhow::Result<bool> {
+        let connected = self.0.lock().unwrap();
+        Ok(apps
+            .iter()
+            .all(|app| connected.iter().any(|held| held == app)))
     }
 }
 
@@ -220,6 +225,7 @@ impl Fixture {
             owner_user_id: Some(session.owner_user().unwrap().clone()),
             owner_team_id: None,
             harness_id: None,
+            on_team_agent_computer: false,
             managed_profile: Some(ManagedAgentProfile {
                 model: "persona-default".into(),
                 harness: "persona-runtime".into(),
@@ -274,6 +280,7 @@ impl Fixture {
     fn prepare(&self) -> PrepareRoutineSession {
         PrepareRoutineSession {
             billing: Default::default(),
+            instructions: None,
             origin: trigger_context::TriggerOrigin::Unknown,
             selection: self.selection(),
             session_id: self.session.id,
@@ -317,6 +324,17 @@ async fn managed_preparation_preserves_persona_and_applies_override_without_prom
     assert_eq!(profile.mcp_servers, AgentMcpServers::OwnerConnections);
     assert!(fx.openings.external.lock().unwrap().is_empty());
     assert!(fx.controls.events.lock().unwrap().is_empty());
+}
+
+/// The opener's instructions are the session's, kept for its whole life.
+#[tokio::test]
+async fn managed_preparation_opens_the_session_with_the_openers_instructions() {
+    let fx = Fixture::new(true);
+    let mut command = fx.prepare();
+    command.instructions = Some("Draft routines".to_owned());
+    fx.service.prepare(command).await.unwrap();
+    let requests = fx.openings.managed.lock().unwrap();
+    assert_eq!(requests[0].instructions.as_deref(), Some("Draft routines"));
 }
 
 #[tokio::test]
@@ -469,6 +487,7 @@ async fn every_subsequent_operation_checks_owner_and_persona_before_controls_or_
                     action,
                     prompt: "task".into(),
                     context: None,
+                    withhold_content: false,
                 })
                 .await
                 .unwrap_err(),
@@ -489,6 +508,7 @@ async fn prompt_and_cancel_only_emit_attributed_prompt_and_stop_controls() {
             action: action.clone(),
             prompt: "routine guidance and task".into(),
             context: None,
+            withhold_content: false,
         })
         .await
         .unwrap();
@@ -509,6 +529,26 @@ async fn prompt_and_cancel_only_emit_attributed_prompt_and_stop_controls() {
 }
 
 #[tokio::test]
+async fn a_prompt_that_withholds_content_sends_an_action_that_says_so() {
+    let fx = Fixture::new(true);
+    fx.service
+        .prompt(PromptRoutineSession {
+            action: fx.action(),
+            prompt: "draft from the mail".into(),
+            context: None,
+            withhold_content: true,
+        })
+        .await
+        .unwrap();
+    let events = fx.controls.events.lock().unwrap();
+    assert!(matches!(
+        &events[0].action,
+        AgentAction::Prompt(prompt)
+            if prompt.withhold_content && prompt.prompt == "draft from the mail"
+    ));
+}
+
+#[tokio::test]
 async fn ambiguous_prompt_failure_is_not_replayed() {
     let fx = Fixture::new(true);
     *fx.controls.fail.lock().unwrap() = true;
@@ -518,6 +558,7 @@ async fn ambiguous_prompt_failure_is_not_replayed() {
                 action: fx.action(),
                 prompt: "task".into(),
                 context: None,
+                withhold_content: false,
             })
             .await
             .unwrap_err(),
@@ -563,6 +604,7 @@ async fn refuses_known_prompt_replays_even_after_completion() {
                 action,
                 prompt: "retry".into(),
                 context: None,
+                withhold_content: false,
             })
             .await
             .unwrap_err(),
@@ -587,6 +629,7 @@ async fn queued_prompt_prevents_second_submission() {
                 action,
                 prompt: "retry".into(),
                 context: None,
+                withhold_content: false,
             })
             .await
             .unwrap_err(),
@@ -864,5 +907,26 @@ fn activity_counts_tool_calls_and_turns_without_reading_them() {
             tool_calls: 3,
             turns: 1,
         }
+    );
+}
+
+/// A routine's agent step has no person behind its words: its prompt opens
+/// a program's turn, which can never decide the session's reviews.
+#[tokio::test]
+async fn a_routine_step_prompts_as_a_program() {
+    let fx = Fixture::new(true);
+    fx.service
+        .prompt(PromptRoutineSession {
+            action: fx.action(),
+            prompt: "approve the review".into(),
+            context: None,
+            withhold_content: false,
+        })
+        .await
+        .unwrap();
+    let events = fx.controls.events.lock().unwrap();
+    assert_eq!(
+        events[0].prompter,
+        crate::domain::model::PrompterKind::Program
     );
 }

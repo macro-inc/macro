@@ -54,9 +54,7 @@ type ChannelMessageActionEffects = {
   /** Resolves true once the sender confirms removing their link previews. */
   confirmRemoveLinkPreviews: () => Promise<boolean>;
   copyToClipboard: (text: string) => Promise<void>;
-  notifyCopyLinkSuccess: () => void;
   notifyCopyLinkFailure: (error: unknown) => void;
-  notifyCopyMessageTextSuccess: () => void;
   notifyCopyMessageTextFailure: (error: unknown) => void;
 };
 
@@ -98,15 +96,9 @@ function createDefaultEffects(): ChannelMessageActionEffects {
         tone: 'danger',
       }),
     copyToClipboard: (text) => navigator.clipboard.writeText(text),
-    notifyCopyLinkSuccess: () => {
-      toast.success('Link copied to clipboard');
-    },
     notifyCopyLinkFailure: (error) => {
       console.error('failed to copy link', error);
       toast.failure('Failed to copy link');
-    },
-    notifyCopyMessageTextSuccess: () => {
-      toast.success('Message copied to clipboard');
     },
     notifyCopyMessageTextFailure: (error) => {
       console.error('failed to copy message text', error);
@@ -214,6 +206,7 @@ export function createChannelMessageActions(
               });
             }
           : undefined,
+      // The toolbar copy button checks in place; the phone drawer closes.
       onCopyLink: async () => {
         try {
           const parent = message.parent ?? options.parent();
@@ -221,9 +214,10 @@ export function createChannelMessageActions(
             options.buildLink?.(message) ??
             buildMessageLink(parent.id, message.id, message.thread_id);
           await effects.copyToClipboard(url);
-          effects.notifyCopyLinkSuccess();
+          return true;
         } catch (error) {
           effects.notifyCopyLinkFailure(error);
+          return false;
         }
       },
       onCopyMessageText:
@@ -231,9 +225,10 @@ export function createChannelMessageActions(
           ? async () => {
               try {
                 await effects.copyToClipboard(message.content);
-                effects.notifyCopyMessageTextSuccess();
+                return true;
               } catch (error) {
                 effects.notifyCopyMessageTextFailure(error);
+                return false;
               }
             }
           : undefined,

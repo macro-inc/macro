@@ -9,7 +9,7 @@ import {
 
 const LAMBDA_BASE_NAME = 'deleted_item_poller';
 const REPO_ROOT = '../../..';
-const HANDLER_BASE = `${REPO_ROOT}/services/${LAMBDA_BASE_NAME}`;
+const HANDLER_BASE = `${REPO_ROOT}/services/deleted_item_poller_service`;
 const ZIP_LOCATION = `${REPO_ROOT}/target/lambda/${LAMBDA_BASE_NAME}/bootstrap.zip`;
 
 export type EnvVars = {
@@ -127,6 +127,20 @@ export class DeleteItemPoller extends pulumi.ComponentResource {
       {
         rule: this.rule.name,
         arn: this.lambda.arn,
+        retryPolicy: { maximumEventAgeInSeconds: 60, maximumRetryAttempts: 0 },
+      },
+      { parent: this }
+    );
+
+    // The next scheduled run picks up whatever a failed run left in trash.
+    // A retry would queue again the documents the failed run already queued
+    // for deletion, before the delete worker has removed them.
+    new aws.lambda.FunctionEventInvokeConfig(
+      `${LAMBDA_BASE_NAME}-async-policy`,
+      {
+        functionName: this.lambda.name,
+        maximumEventAgeInSeconds: 60,
+        maximumRetryAttempts: 0,
       },
       { parent: this }
     );

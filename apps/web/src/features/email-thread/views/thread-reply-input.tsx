@@ -3,13 +3,16 @@ import { plainTextToHtml } from '@app/features/email-compose/core/plain-text-to-
 import { ReplyInputView } from '@app/features/email-compose/views/reply-input';
 import type { EmailMessage } from '@app/features/email-message/core/email-message';
 import { fireAndForget } from '@core/util/fireAndForget';
+import { isEditableInput } from '@core/util/isEditableInput';
 import { Layer } from '@ui';
 import {
   type Accessor,
   createMemo,
   createSignal,
+  onCleanup,
   type Setter,
   Show,
+  untrack,
 } from 'solid-js';
 import { isPersonalMessage } from '../../email-message/core/is-personal-message';
 import { useEmailThreadState } from '../context/email-thread-state-context';
@@ -31,8 +34,14 @@ interface ThreadReplyInputProps {
 
 /** A reply target owns one editor/form lifetime; changing targets must reset the draft latch. */
 export function ThreadReplyInput(props: ThreadReplyInputProps) {
+  const ctx = useEmailThreadState();
+  // The server's copy of a sent reply is the same target under a new id.
+  const target = () => {
+    const replyingTo = props.replyingTo();
+    return replyingTo ? ctx.messages.cardKey(replyingTo) : undefined;
+  };
   return (
-    <Show when={props.replyingTo()?.db_id ?? props.draft?.db_id ?? 'new'} keyed>
+    <Show when={target() ?? props.draft?.db_id ?? 'new'} keyed>
       {(_identity) => <ThreadReplyInputSession {...props} />}
     </Show>
   );
@@ -41,6 +50,18 @@ export function ThreadReplyInput(props: ThreadReplyInputProps) {
 function ThreadReplyInputSession(props: ThreadReplyInputProps) {
   const ctx = useEmailThreadState();
   const viewContext = useEmailThreadViewContext();
+  // Saves and the send go to the message this card shows now, until the
+  // card shows another message.
+  const ownCard = untrack(() => {
+    const replyingTo = props.replyingTo();
+    return replyingTo ? ctx.messages.cardKey(replyingTo) : undefined;
+  });
+  const replyTargetId = () => {
+    const replyingTo = props.replyingTo();
+    return replyingTo && ctx.messages.cardKey(replyingTo) === ownCard
+      ? (replyingTo.db_id ?? undefined)
+      : undefined;
+  };
 
   // The seed identity of this composer: which version of which draft it
   // mounts from. When the server sends a newer save of that draft (a thread
@@ -67,6 +88,14 @@ function ThreadReplyInputSession(props: ThreadReplyInputProps) {
     return draft.body_text ? plainTextToHtml(draft.body_text) : '';
   });
 
+  // Read by id: the draft is a new object on every thread read, and the
+  // host's footer must not be rebuilt under the composer each time.
+  const draftId = createMemo(() => props.draft?.db_id);
+  const draftOrigin = createMemo(() => {
+    const id = draftId();
+    return id ? viewContext.rendering.renderDraftOrigin?.(id) : undefined;
+  });
+
   function focusMessage(id: string) {
     ctx.messages.setFocused(id);
     const message = ctx
@@ -78,6 +107,15 @@ function ThreadReplyInputSession(props: ThreadReplyInputProps) {
     card?.focus({ preventScroll: true });
     return !!card;
   }
+
+  // The card above a sent reply folds, closing its composer before the send
+  // is accepted. By then the reader may be typing in a reply opened since.
+  let mounted = true;
+  onCleanup(() => {
+    mounted = false;
+  });
+  const typingElsewhere = () =>
+    !mounted && isEditableInput(document.activeElement);
 
   async function afterSend(
     newMessageId: string | null,
@@ -92,8 +130,9 @@ function ThreadReplyInputSession(props: ThreadReplyInputProps) {
     }
     if (!newMessageId) return;
 
-    focusMessage(newMessageId);
+    if (!typingElsewhere()) focusMessage(newMessageId);
     await ctx.query.refetch();
+    if (typingElsewhere()) return;
     revealMessageAfterLayout(
       newMessageId,
       ctx.messages.list(),
@@ -117,6 +156,7 @@ function ThreadReplyInputSession(props: ThreadReplyInputProps) {
                 thread: ctx.thread,
                 recipientOptions: ctx.recipientOptions,
                 ownsThreadInbox: () => ctx.permissions().isOwner,
+                replyTargetId,
                 isPersonalReply: () => {
                   const message = props.replyingTo();
                   return (
@@ -134,7 +174,10 @@ function ThreadReplyInputSession(props: ThreadReplyInputProps) {
                 },
                 replyRequest: {
                   replyType: () =>
-                    ctx.replyRequest.messageId() === props.replyingTo()?.db_id
+                    ctx.messages.sameMessage(
+                      ctx.replyRequest.messageId(),
+                      props.replyingTo()?.db_id
+                    )
                       ? ctx.replyRequest.replyType()
                       : undefined,
                   clear: ctx.replyRequest.clear,
@@ -172,6 +215,7 @@ function ThreadReplyInputSession(props: ThreadReplyInputProps) {
               isEditingExisting={
                 props.replyingTo() == null && props.draft != null
               }
+              footer={draftOrigin()}
             />
           </Layer>
         )}

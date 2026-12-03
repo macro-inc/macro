@@ -59,7 +59,18 @@ impl FakeRepository {
 }
 
 impl ScheduledActionRepo for FakeRepository {
-    async fn create_action(&self, action: ScheduledAction) -> Result<ScheduledAction> {
+    async fn set_appearance(
+        &self,
+        _change: crate::domain::appearance::ChangeAppearance,
+    ) -> Result<crate::domain::appearance::AppearanceSet> {
+        anyhow::bail!("appearance writes are not supported by this execution-only adapter")
+    }
+
+    async fn create_action(
+        &self,
+        action: ScheduledAction,
+        _activation: Option<crate::domain::routine_limit::RoutineLimit>,
+    ) -> Result<ScheduledAction> {
         Ok(action)
     }
 
@@ -86,7 +97,11 @@ impl ScheduledActionRepo for FakeRepository {
         Ok(self.candidates.lock().unwrap().clone())
     }
 
-    async fn update_action(&self, action: ScheduledAction) -> Result<ScheduledAction> {
+    async fn update_action(
+        &self,
+        action: ScheduledAction,
+        _activation: Option<crate::domain::routine_limit::RoutineLimit>,
+    ) -> Result<ScheduledAction> {
         Ok(action)
     }
 
@@ -200,6 +215,7 @@ fn due_action() -> ScheduledAction {
         enabled: true,
         run_visibility: RunVisibility::Unlisted,
         template_id: None,
+        appearance: model_entity::EntityAppearance::default(),
         suggestion_id: None,
         description: String::new(),
         sub_routine: None,

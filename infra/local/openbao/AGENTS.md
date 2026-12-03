@@ -14,7 +14,9 @@ stack generator owns the container, instance volumes, and generated credentials.
   namespace, mount, policy, and JWT role setup lives in
   `../../openbao/openbao_provisioning.py`, which the hosted dev provisioning shares.
 - `../../../tooling/xtask/crates/xtask_local/src/local/gen_compose.rs`: container
-  and named-volume wiring; `local_env.rs` owns the service JWT signing identity.
+  and named-volume wiring; `local_env.rs` owns the service JWT signing identity;
+  `passwords_vault.rs` provisions every team after stack up and backs
+  `just passwords_provision` for teams created later.
 
 ## Scope
 
@@ -34,6 +36,9 @@ stack generator owns the container, instance volumes, and generated credentials.
 
 ## Gotchas
 
+- Make the bind-mounted public `start.sh` and `local.hcl` readable by the
+  container's `openbao` user; private checkouts may need temporary read permission.
+
 - Preserve `/openbao/file/data`, `seal.key`, and `bootstrap.json` together on the
   named volume; Postgres stores metadata only and cannot reconstruct lost
   credentials or TOTP seeds.
@@ -50,10 +55,14 @@ stack generator owns the container, instance volumes, and generated credentials.
 - [Passwords design](../../../docs/design/passwords.md)
 - [Running locally](../../../docs/development/running-locally.md)
 
-- Provision parent JWT mount `macro-lifecycle` locally, with one `team-<team-id>`
-  role bound to the lifecycle subject/audience and that exact team claim. Grant
-  only read/delete on the exact namespace path, no default policy, and 60-second
-  maximum token TTL. Runtime services never receive the local bootstrap token.
+- `bootstrap.py` runs `bootstrap_root` before the teams: parent JWT mount
+  `macro-lifecycle` with the templated `passwords-lifecycle` policy (read/delete
+  on `team-<team_id claim>` only), plus the scoped provisioner identity when
+  given `--provisioner-public-key` (the stack passes the service's Passwords
+  public key and issuer, `RS256`, so its provisioner can log in). Each team gets a `team-<team-id>` role bound
+  to the lifecycle subject/audience and that exact team claim, with
+  `user_claim=team_id`, no default policy, and 60-second maximum token TTL.
+  Runtime services never receive the local bootstrap token.
 - Provider cleanup tests delete their own synthetic namespaces and verify
   cross-team deletion denial, missing-role failure, and asynchronous completion.
 

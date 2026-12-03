@@ -118,6 +118,42 @@ impl MessageParent {
     }
 }
 
+/// A rectangle on a video frame, in fractions of the frame's width and height
+/// measured from its top-left corner, so it holds at any playback size.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
+pub struct VideoRegion {
+    /// Left edge, as a fraction of the frame width.
+    pub x: f64,
+    /// Top edge, as a fraction of the frame height.
+    pub y: f64,
+    /// Width, as a fraction of the frame width.
+    pub width: f64,
+    /// Height, as a fraction of the frame height.
+    pub height: f64,
+}
+
+impl VideoRegion {
+    /// How far past the frame's far edge a rectangle may reach: two decimal
+    /// fractions that add up to the whole frame can sum a rounding error over.
+    const EDGE_TOLERANCE: f64 = 1e-9;
+
+    /// Whether the rectangle has an area and lies inside the frame.
+    pub fn is_valid(&self) -> bool {
+        [self.x, self.y, self.width, self.height]
+            .iter()
+            .all(|value| value.is_finite())
+            && self.x >= 0.0
+            && self.y >= 0.0
+            && self.width > 0.0
+            && self.height > 0.0
+            && self.x + self.width <= 1.0 + Self::EDGE_TOLERANCE
+            && self.y + self.height <= 1.0 + Self::EDGE_TOLERANCE
+    }
+}
+
 /// A thread's location within its document. PDF geometry remains annotation-owned.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
@@ -175,6 +211,16 @@ pub enum ThreadAnchor {
         x: f64,
         /// Vertical offset, measured like `x`.
         y: f64,
+    },
+    /// A moment in a video, and optionally a region of the frame shown then.
+    #[serde(rename_all = "camelCase")]
+    Video {
+        /// Playback position, in milliseconds from the start.
+        time_ms: u32,
+        /// The part of the frame the thread is about; absent for a thread on
+        /// the whole frame.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        region: Option<VideoRegion>,
     },
 }
 
@@ -239,6 +285,16 @@ pub enum NewThreadAnchor {
         /// Vertical offset, measured like `x`.
         y: f64,
     },
+    /// A moment in a video, and optionally a region of the frame shown then.
+    #[serde(rename_all = "camelCase")]
+    Video {
+        /// Playback position, in milliseconds from the start.
+        time_ms: u32,
+        /// The part of the frame the thread is about; absent or null for a
+        /// thread on the whole frame.
+        #[serde(default)]
+        region: Option<VideoRegion>,
+    },
 }
 
 /// Longest marked-text snapshot kept with a discussion. A comment marks a
@@ -299,6 +355,10 @@ impl NewThreadAnchor {
                 node_id: node_id.clone(),
                 x: *x,
                 y: *y,
+            },
+            Self::Video { time_ms, region } => ThreadAnchor::Video {
+                time_ms: *time_ms,
+                region: *region,
             },
         }
     }
@@ -369,6 +429,10 @@ pub struct CountedReaction {
     pub emoji: String,
     /// User identifiers.
     pub users: Vec<String>,
+    /// Display names for reactors whose account identity is not visible to this viewer.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "schema", schema(nullable = false))]
+    pub names: Option<std::collections::HashMap<String, String>>,
 }
 
 /// An entity attached to a message.
@@ -521,6 +585,14 @@ impl Message {
     pub fn root_id(&self) -> Uuid {
         self.thread_id.unwrap_or(self.id)
     }
+
+    /// Whether `bot` posted this message for `user`. Only then may a tool
+    /// acting as `bot` for `user` change the message as the bot; every other
+    /// change goes through the user's own receipt and authorship rules.
+    pub fn posted_by_bot_for(&self, bot: bot_id::BotId, user: &str) -> bool {
+        self.sender_id.as_bot().map(|sender| sender.bot_id()) == Some(bot)
+            && self.triggered_by.as_deref() == Some(user)
+    }
 }
 
 /// A discussion with its root and ordered replies, including root tombstones.
@@ -536,7 +608,8 @@ pub struct MessageThread {
     pub replies: Vec<Message>,
 }
 
-/// Internal notification behavior for a posted channel message.
+/// Who hears about a posted message. A caller may choose it for its own
+/// channel message, since every choice only narrows who is notified.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
@@ -546,7 +619,9 @@ pub enum PostMessageNotificationPolicy {
     Default,
     /// Notify tracked mentions without reply, channel-message, or channel-invite notifications.
     MentionsOnly,
-    /// Do not send notifications for this post. Realtime/search side effects still run.
+    /// Do not send notifications for this post, mentions included: no push,
+    /// email or inbox entry. Delivery, realtime, search and agent triggers
+    /// still run.
     Silent,
 }
 
@@ -603,9 +678,10 @@ pub struct PostMessage {
     #[serde(skip)]
     #[cfg_attr(feature = "schema", schema(ignore))]
     pub attribution: MessageAttribution,
-    /// Notification behavior chosen by a trusted server caller.
-    #[serde(skip)]
-    #[cfg_attr(feature = "schema", schema(ignore))]
+    /// Who hears about this post. `Silent` still delivers and shows the
+    /// message, but sends no notification of any kind, mentions included.
+    /// Channel messages only; other parents accept only `Default`.
+    #[serde(default)]
     pub notification_policy: PostMessageNotificationPolicy,
     /// Client-minted UUIDv7 for the new message, so an optimistic message
     /// already carries its final id; the server mints one when absent.

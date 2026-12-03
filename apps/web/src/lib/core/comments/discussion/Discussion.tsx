@@ -239,13 +239,15 @@ export function DiscussionThreadView(props: {
   const makeCopyLink = (comment: DiscussionComment) => {
     const build = source.buildCommentLink;
     if (!build) return undefined;
+    // The message toolbar and drawer confirm the copy in place.
     return async () => {
       try {
         const url = build(comment);
         await navigator.clipboard.writeText(url);
-        toast.success('Link copied to clipboard');
+        return true;
       } catch {
         toast.failure('Could not copy link');
+        return false;
       }
     };
   };
@@ -490,7 +492,7 @@ function DiscussionMessageView(props: {
               class="flex items-baseline gap-1 min-w-0"
             >
               <Message.SenderName />
-              <Message.Timestamp class="shrink-0" format="dateAndTime" />
+              <Message.Timestamp class="shrink-0" />
               <Message.EditedIndicator class="shrink-0" />
             </Message.Slot>
           </Show>

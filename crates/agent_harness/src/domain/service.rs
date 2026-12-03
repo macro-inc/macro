@@ -19,6 +19,7 @@ mod test;
 mod admission;
 mod deliver;
 mod external_replies;
+mod fanout;
 mod idle;
 mod lifecycle;
 mod lifecycle_events;
@@ -69,8 +70,8 @@ use crate::domain::model::{
 use crate::domain::pending::PendingCommands;
 use crate::domain::ports::{
     AgentPromptComposer, AgentSessionNotifier, CodingAgentSource, CommandForwarder,
-    ContainerManager, MessagePromptContext, PermissionPolicySource, PromptMentions,
-    RuntimeConnections, SandboxEgressProvisioner, SessionAnnouncer,
+    ContainerManager, MessagePromptContext, PermissionPolicySource, RuntimeConnections,
+    SandboxEgressProvisioner, SessionAnnouncer,
 };
 use crate::domain::queue::{InFlightTurn, QueueError, QueuedEntry, SessionQueues};
 use crate::domain::sandbox::SandboxResizeEffect;
@@ -125,6 +126,9 @@ impl<S: CodingAgentSource> ErasedCodingAgentSource for S {
     }
 }
 
+/// How many teammates' lines one fan-out sweep wakes.
+const FANOUT_SWEEP_TEAMMATES: u16 = 64;
+
 struct AgentHarnessInner<
     Sessions,
     Containers,
@@ -134,12 +138,13 @@ struct AgentHarnessInner<
     PromptComposer,
     Egress,
     Lifecycle,
-    Mentions,
     Notifier,
 > {
     sessions: Sessions,
-    admission: Arc<dyn ai_billing::AiAdmissionService>,
-    agent_keys: Arc<dyn agent_api_keys::domain::AgentKeys>,
+    /// The only admission for session work: agent key, else allowance.
+    funding: agent_api_keys::domain::SessionFunding,
+    /// Running slots for sessions in teammates' chains, held to a number per teammate.
+    fanout: Arc<dyn crate::domain::fanout::FanoutSlots>,
     containers: Containers,
     announcer: Announcer,
     runtimes: Runtimes,
@@ -192,8 +197,6 @@ struct AgentHarnessInner<
     busy: PendingCommands,
     /// Where lifecycle facts go.
     lifecycle_publisher: Lifecycle,
-    /// Who a prompt names.
-    mentions: Mentions,
     /// Where the notifications a fact warrants go.
     notifier: Notifier,
     /// How a running turn's reply was last reported, keyed by session: the
@@ -230,7 +233,6 @@ type SharedInner<
     PromptComposer,
     Egress,
     Lifecycle,
-    Mentions,
     Notifier,
 > = Arc<
     AgentHarnessInner<
@@ -242,7 +244,6 @@ type SharedInner<
         PromptComposer,
         Egress,
         Lifecycle,
-        Mentions,
         Notifier,
     >,
 >;
@@ -257,7 +258,6 @@ pub struct AgentHarnessService<
     PromptComposer,
     Egress,
     Lifecycle,
-    Mentions,
     Notifier,
 > {
     inner: SharedInner<
@@ -269,7 +269,6 @@ pub struct AgentHarnessService<
         PromptComposer,
         Egress,
         Lifecycle,
-        Mentions,
         Notifier,
     >,
     workers: Arc<SessionWorkers>,
@@ -292,7 +291,6 @@ impl<
     PromptComposer,
     Egress,
     Lifecycle,
-    Mentions,
     Notifier,
 > Clone
     for AgentHarnessService<
@@ -304,7 +302,6 @@ impl<
         PromptComposer,
         Egress,
         Lifecycle,
-        Mentions,
         Notifier,
     >
 {
@@ -329,7 +326,6 @@ impl<
     PromptComposer,
     Egress,
     Lifecycle,
-    Mentions,
     Notifier,
 >
     AgentHarnessService<
@@ -341,7 +337,6 @@ impl<
         PromptComposer,
         Egress,
         Lifecycle,
-        Mentions,
         Notifier,
     >
 where
@@ -353,7 +348,6 @@ where
     PromptComposer: AgentPromptComposer,
     Egress: SandboxEgressProvisioner,
     Lifecycle: AgentSessionLifecyclePublisher,
-    Mentions: PromptMentions,
     Notifier: AgentSessionNotifier,
 {
     /// Build the orchestrator from its ports.
@@ -376,14 +370,19 @@ where
         defaults: impl Into<HarnessDefaults>,
         lifecycle_publisher: Lifecycle,
         pending: PendingCommands,
-        mentions: Mentions,
         notifier: Notifier,
     ) -> Self {
         Self {
             inner: Arc::new(AgentHarnessInner {
                 sessions,
-                admission: Arc::new(ai_billing::DisabledAiAdmissionService),
-                agent_keys: Arc::new(agent_api_keys::domain::NoAgentKeys),
+                funding: agent_api_keys::domain::SessionFunding::unconfigured(),
+                // Until the host sets the slot store, a session that might
+                // be held fails instead of running uncapped. Tests start
+                // with no teammates.
+                #[cfg(not(test))]
+                fanout: Arc::new(crate::domain::fanout::UnconfiguredFanout),
+                #[cfg(test)]
+                fanout: Arc::new(crate::domain::fanout::NoTeammates),
                 containers,
                 announcer,
                 runtimes,
@@ -409,7 +408,6 @@ where
                 dials: DashMap::new(),
                 busy: pending,
                 lifecycle_publisher,
-                mentions,
                 notifier,
                 projections: DashMap::new(),
                 typing_phases: DashMap::new(),
@@ -681,25 +679,75 @@ where
         Ok(())
     }
 
-    /// Configure shared admission before cloning the harness or starting workers.
-    pub fn with_admission(mut self, admission: Arc<dyn ai_billing::AiAdmissionService>) -> Self {
+    /// Fund session work with `funding`: an agent's own usable key, else the
+    /// owner's allowance, whenever a session opens or accepts a turn. Until
+    /// it is set, Macro-funded work is unavailable. Configure before sharing
+    /// the harness.
+    pub fn with_session_funding(mut self, funding: agent_api_keys::domain::SessionFunding) -> Self {
         Arc::get_mut(&mut self.inner)
-            .expect("configure admission before sharing the harness")
-            .admission = admission;
+            .expect("configure session funding before sharing the harness")
+            .funding = funding;
         self
     }
 
-    /// Let in-memory sessions of agents with their own usable API key past
-    /// the allowance gate: their turns never run on Macro usage. Configure
-    /// before sharing the harness.
-    pub fn with_agent_keys(
-        mut self,
-        agent_keys: Arc<dyn agent_api_keys::domain::AgentKeys>,
-    ) -> Self {
+    /// Hold the sessions caused in each agent teammate's chain to a number
+    /// running at once. Required: until it is set, every session that might
+    /// be held fails to dispatch. Configure before sharing the harness.
+    pub fn with_fanout(mut self, fanout: Arc<dyn crate::domain::fanout::FanoutSlots>) -> Self {
         Arc::get_mut(&mut self.inner)
-            .expect("configure agent keys before sharing the harness")
-            .agent_keys = agent_keys;
+            .expect("configure fan-out slots before sharing the harness")
+            .fanout = fanout;
         self
+    }
+
+    /// Wake the sessions waiting for a fan-out slot: for each teammate with
+    /// a line, the oldest waiters its free slots can take. Each wake is a
+    /// command on that session's own worker, wherever it is managed, which
+    /// claims a slot again before dispatching; one that finds no slot free
+    /// stays where it was in line. One teammate's failure is logged and the
+    /// rest are still woken. The host runs this every few seconds.
+    #[tracing::instrument(
+        name = "agent.fanout.sweep",
+        err,
+        skip(self),
+        fields(
+            agent.fanout.teammates = tracing::field::Empty,
+            agent.fanout.woken = tracing::field::Empty,
+            agent.fanout.failed = tracing::field::Empty,
+        )
+    )]
+    pub async fn wake_waiting_sessions(&self) -> Result<()> {
+        let fanout = &self.inner.fanout;
+        let teammates = fanout.waiting_teammates(FANOUT_SWEEP_TEAMMATES).await?;
+        let mut woken = 0_usize;
+        let mut failed = 0_usize;
+        for teammate in &teammates {
+            let sessions = match fanout.wakeable(teammate).await {
+                Ok(sessions) => sessions,
+                Err(error) => {
+                    failed += 1;
+                    tracing::warn!(?error, "failed to read a teammate's fan-out line");
+                    continue;
+                }
+            };
+            for session in sessions {
+                woken += 1;
+                let wake = self.enqueue(session, HarnessCommand::DispatchWaiting, true);
+                tokio::spawn(
+                    async move {
+                        if let Err(error) = wake.await {
+                            tracing::warn!(?error, %session, "a fan-out wake will be retried");
+                        }
+                    }
+                    .in_current_span(),
+                );
+            }
+        }
+        let span = tracing::Span::current();
+        span.record("agent.fanout.teammates", teammates.len());
+        span.record("agent.fanout.woken", woken);
+        span.record("agent.fanout.failed", failed);
+        Ok(())
     }
 
     /// Enable explicit repository choices, authorized against the owner's reachable repositories.
@@ -793,7 +841,7 @@ where
                 prompted_message_id: self
                     .inner
                     .sessions
-                    .next_prompt_message_id(session_id)
+                    .next_prompt_message_id(session_id, None)
                     .await?,
                 prompted_content: prompt.content,
                 triggered_by: prompt.sender,
@@ -825,7 +873,6 @@ impl<
     PromptComposer,
     Egress,
     Lifecycle,
-    Mentions,
     Notifier,
 > ForwardedCommands
     for AgentHarnessService<
@@ -837,7 +884,6 @@ impl<
         PromptComposer,
         Egress,
         Lifecycle,
-        Mentions,
         Notifier,
     >
 where
@@ -849,7 +895,6 @@ where
     PromptComposer: AgentPromptComposer,
     Egress: SandboxEgressProvisioner,
     Lifecycle: AgentSessionLifecyclePublisher,
-    Mentions: PromptMentions,
     Notifier: AgentSessionNotifier,
 {
     async fn execute_forwarded(

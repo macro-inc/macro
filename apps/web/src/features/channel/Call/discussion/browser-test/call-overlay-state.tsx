@@ -1,8 +1,11 @@
 import type { BackgroundEffect } from '@core/media/background-effect';
 import { fireAndForget } from '@core/util/fireAndForget';
-import { createClient, fetchExchange } from '@urql/core';
-import { createSignal, type ParentProps } from 'solid-js';
+import { err, ok } from 'neverthrow';
+import { createRoot, createSignal, type ParentProps } from 'solid-js';
 import { createCallMediaPermissions } from '../../primitives/call-media-permissions';
+import { createCallPin } from '../../primitives/create-call-pin';
+import { createCallRecording } from '../../primitives/create-call-recording';
+import { createRecordingConsent } from '../../primitives/create-recording-consent';
 
 const params = new URLSearchParams(location.search);
 if (params.has('layout'))
@@ -10,6 +13,9 @@ if (params.has('layout'))
 const callId = '00000000-0000-7000-8000-0000000ca110';
 const channelId = '00000000-0000-7000-8000-00000000c0c0';
 let permissions: ReturnType<typeof createCallMediaPermissions> | undefined;
+let pin:
+  | ReturnType<typeof createCallPin<(typeof participants)[number]>>
+  | undefined;
 const [backgroundEffect, setBackgroundEffect] = createSignal<BackgroundEffect>({
   type: 'none',
 });
@@ -200,8 +206,143 @@ async function captureMedia(
     }
   );
 }
+// The join answer: the call is recorded unless `recording=off`, and
+// `consent=ask` is a participant whose call owner asks them to agree before
+// publishing. The real consent primitive gates every publish, as CallContext
+// does.
+const recordingConsent = createRecordingConsent();
+const recorded = params.get('recording') !== 'off';
+const joinsStopped = params.get('stopped') === 'true';
+recordingConsent.connecting({
+  callId,
+  recordingEnabled: recorded && !joinsStopped,
+  consentRequired: recorded && !joinsStopped && params.get('consent') === 'ask',
+});
+if (!recordingConsent.hasConsent(callId))
+  recordingConsent.joined(callId, { microphone: true, camera: false });
+// `recording=owner` joins as the call's owner, who may stop the recording;
+// `recordingStop=fail` refuses the stop, and the `fixture-recording-stopped`
+// event is the owner stopping it from elsewhere. `stopped=true` joins after
+// the owner stopped it; `recordingResume=fail` refuses a resume,
+// `recordingResume=rollback` announces it and then the stop that undoes it
+// before refusing it, and the
+// `fixture-recording-resumed` event (its detail: whether the owner asks
+// consent) is the owner resuming it from elsewhere. As CallContext does, a
+// resume takes down what someone who never agreed publishes and asks again.
+function askConsentAgainOnResume(id: string, consentRequired: boolean) {
+  const media = { microphone: !audioMuted(), camera: !videoMuted() };
+  if (!recordingConsent.resumed(id, consentRequired, media)) return;
+  fireAndForget(toggleAudio(false), 'call-fixture-consent-again');
+  fireAndForget(toggleVideo(false), 'call-fixture-consent-again');
+  setScreenSharing(false);
+}
+const recording = createRoot(() =>
+  createCallRecording({
+    connect: async () => {},
+    activeCallId: () => callId,
+    room: () => null,
+    stopCallRecording: async (id) => {
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      return params.get('recordingStop') === 'fail'
+        ? err([{ code: 'INTERNAL_SERVER_ERROR', message: 'stop failed' }])
+        : ok({ callId: id, stoppedAt: new Date().toISOString() });
+    },
+    resumeCallRecording: async (id) => {
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      const outcome = params.get('recordingResume');
+      if (outcome === 'rollback') {
+        // As the server does when the recorder won't start: everyone hears
+        // of the resume, then of the stop that undoes it, then it fails.
+        window.dispatchEvent(
+          new CustomEvent('fixture-recording-resumed', { detail: false })
+        );
+        await new Promise((resolve) => setTimeout(resolve, 300));
+        window.dispatchEvent(new Event('fixture-recording-stopped'));
+      }
+      if (outcome === 'fail' || outcome === 'rollback')
+        return err([
+          { code: 'INTERNAL_SERVER_ERROR', message: 'resume failed' },
+        ]);
+      return ok({ callId: id, resumedAt: new Date().toISOString() });
+    },
+    onStopped: recordingConsent.stopped,
+    onResumed: askConsentAgainOnResume,
+  })
+);
+// `recording=stopped` joins a call whose owner already stopped its recording,
+// having heard the stop.
+async function joinFixtureCall() {
+  await recording.connectWithToken({
+    started: false,
+    callId,
+    channelId,
+    participantId: 'macro|member@example.com',
+    shareToken: null,
+    token: 'fixture-token',
+    roomName: callId,
+    serverUrl: 'wss://fixture.invalid',
+    recordingEnabled: recorded && !joinsStopped,
+    consentRequired:
+      recorded && !joinsStopped && params.get('consent') === 'ask',
+    canStopRecording:
+      recorded && !joinsStopped && params.get('recording') === 'owner',
+    recordingStopped: recorded && joinsStopped,
+    canResumeRecording:
+      recorded && joinsStopped && params.get('recording') === 'owner',
+  });
+  if (params.get('recording') === 'stopped') recording.markStopped(callId);
+}
+fireAndForget(joinFixtureCall(), 'call-fixture-recording');
+window.addEventListener('fixture-recording-stopped', () =>
+  recording.markStopped(callId)
+);
+window.addEventListener('fixture-recording-resumed', (event) =>
+  recording.markResumed(
+    callId,
+    (event as CustomEvent<boolean>).detail !== false
+  )
+);
+function blockedByRecordingConsent(device?: 'microphone' | 'camera') {
+  if (recordingConsent.hasConsent(callId)) return false;
+  recordingConsent.attempted(callId, device);
+  return true;
+}
+async function toggleAudio(enabled?: boolean) {
+  const on = enabled ?? audioMuted();
+  // As CallContext does: a mute ends any pending permission recovery.
+  if (!on) permissions?.cancelRecovery('microphone');
+  if (on && blockedByRecordingConsent('microphone')) return;
+  await captureMedia('microphone', on);
+}
+async function toggleVideo(enabled?: boolean) {
+  const on = enabled ?? videoMuted();
+  if (!on) permissions?.cancelRecovery('camera');
+  if (on && blockedByRecordingConsent('camera')) return;
+  await captureMedia('camera', on);
+}
 const call = {
   activeCallId: () => callId,
+  hasRecordingConsent: () => recordingConsent.hasConsent(callId),
+  recordingNoticeOpen: () => recordingConsent.noticeOpen(callId),
+  consentToRecording: async () => {
+    const media = recordingConsent.consent(callId);
+    if (media.microphone) await toggleAudio(true);
+    if (media.camera) await toggleVideo(true);
+  },
+  declineRecording: () => recordingConsent.decline(),
+  get pin() {
+    pin ??= createCallPin({
+      callId: () => callId,
+      participants: () => participants,
+      screens: () =>
+        participants.filter(
+          (participant) =>
+            !!participant.getTrackPublication('screen_share')?.track
+        ),
+      screenSharing,
+    });
+    return pin;
+  },
   callLifecycle: {
     getState: () => ({ t: 'active', call: { channelId, callId } }),
     onLeave: () => () => {},
@@ -230,11 +371,10 @@ const call = {
     permissions?.cancelRecovery(device),
   isVideoMuted: videoMuted,
   isScreenSharing: screenSharing,
-  toggleAudio: async (enabled?: boolean) =>
-    captureMedia('microphone', enabled ?? audioMuted()),
-  toggleVideo: async (enabled?: boolean) =>
-    captureMedia('camera', enabled ?? videoMuted()),
+  toggleAudio,
+  toggleVideo,
   toggleScreenShare: async () => {
+    if (!screenSharing() && blockedByRecordingConsent()) return;
     setScreenSharing(!screenSharing());
   },
   shareScreenAudio: shareAudio,
@@ -260,23 +400,22 @@ const call = {
     setBackgroundEffect(effect);
   },
   isSharedWithTeam: () => false,
+  recording: {
+    status: recording.status,
+    canStop: recording.canStop,
+    stop: recording.stop,
+    markStopped: recording.markStopped,
+    canResume: recording.canResume,
+    resume: recording.resume,
+    markResumed: recording.markResumed,
+  },
 };
 export const CallProvider = (props: ParentProps) => props.children;
 export const useCallContext = () => {
   permissions ??= createCallMediaPermissions({
-    onGranted: (device) => captureMedia(device, true),
+    onGranted: (device) =>
+      device === 'microphone' ? toggleAudio(true) : toggleVideo(true),
   });
   return call;
 };
 export const useCallContextOptional = () => call;
-
-// Only transport and the feature flag are substituted; the Work controller stays real.
-export const useFeatureFlag = () => () => ({
-  enabled: params.get('work') !== 'off',
-  loading: false,
-});
-const client = createClient({
-  url: '/fixture/work',
-  exchanges: [fetchExchange],
-});
-export const useWorkClient = () => () => client;

@@ -27,6 +27,7 @@ use macro_authorization::{
     MacroAuthorizationState,
 };
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
+use macro_user_id::cowlike::CowLike as _;
 use macro_user_id::user_id::MacroUserIdStr;
 use macro_uuid::{Uuid, generate_uuid_v7};
 use model::user::UserContext;
@@ -41,6 +42,7 @@ use scheduled_action::{
             admission::EventAdmissionService,
             dispatch::{DispatchResult, EventDispatchService, EventRunDispatch},
         },
+        event_trigger::EventName,
         event_trigger::{
             EventEntityType, EventId, EventPayload, EventReference, EventRejection, IncomingEvent,
             MessageFact,
@@ -56,14 +58,18 @@ use scheduled_action::{
     inbound::{
         axum_router::{ScheduledActionRouterState, scheduled_action_router},
         event_run_worker::run_event_worker,
+        task_dates::RoutineTaskDates,
     },
     outbound::{
-        inprocess_executor::InProcessExecutor, pg_event_run_repo::PgEventRunRepo,
+        email_owner_inboxes::EmailOwnerInboxes, inprocess_executor::InProcessExecutor,
+        pg_event_run_repo::PgEventRunRepo, pg_inbox_delegates::PgInboxDelegates,
         pg_scheduled_action_repo::PgScheduledActionRepo,
     },
 };
 use serde_json::{Value, json};
 use sqlx::PgPool;
+use task_date_firings::domain::models::{TaskDateFiring, TaskDateKind};
+use task_date_firings::domain::ports::FiringHandler;
 use tokio::sync::{Semaphore, mpsc};
 use tokio_util::{sync::CancellationToken, task::TaskTracker};
 use tower::ServiceExt;
@@ -231,8 +237,30 @@ impl ScheduledActionLiveUpdate for NoLiveUpdates {
 
 type ActionRepo = PgScheduledActionRepo<PgBotsRepo>;
 type Executor = InProcessExecutor<ActionRepo, NoLiveUpdates, FakeRunner>;
-type Admission = EventAdmissionService<PgEventRunRepo, FakeAccess>;
-type Dispatch = EventDispatchService<PgEventRunRepo, FakeAccess, Executor>;
+type Admission = EventAdmissionService<PgEventRunRepo, FakeAccess, PgInboxDelegates>;
+type Dispatch = EventDispatchService<PgEventRunRepo, FakeAccess, Executor, Everyone>;
+
+/// Every owner is in the event routines rollout.
+#[derive(Clone, Copy)]
+struct Everyone;
+impl scheduled_action::domain::event_rollout::EventRoutineRollout for Everyone {
+    async fn enabled_for(&self, _: &MacroUserIdStr<'_>) -> Result<bool, rootcause::Report> {
+        Ok(true)
+    }
+
+    async fn email_labels_enabled_for(
+        &self,
+        _: &MacroUserIdStr<'_>,
+    ) -> Result<bool, rootcause::Report> {
+        Ok(true)
+    }
+    async fn task_dates_enabled_for(
+        &self,
+        _: &MacroUserIdStr<'_>,
+    ) -> Result<bool, rootcause::Report> {
+        Ok(true)
+    }
+}
 
 struct Harness {
     pool: PgPool,
@@ -280,7 +308,10 @@ impl Harness {
         )));
         let service =
             ScheduledActionServiceImpl::new(actions.clone(), executor.clone(), tx, access.clone())
-                .with_event_management_enabled(true);
+                .with_event_routines(Everyone)
+                .with_owner_inboxes(Arc::new(EmailOwnerInboxes(
+                    email::outbound::EmailPgRepo::new(pool.clone()),
+                )));
         let app = scheduled_action_router(ScheduledActionRouterState {
             service: Arc::new(service),
             access_service: access,
@@ -302,6 +333,7 @@ impl Harness {
         EventAdmissionService::new(
             Arc::new(PgEventRunRepo::new(self.pool.clone())),
             Arc::new(FakeAccess),
+            Arc::new(PgInboxDelegates::new(self.pool.clone())),
             PageSize::try_from(1).unwrap(),
         )
     }
@@ -310,6 +342,7 @@ impl Harness {
             Arc::new(PgEventRunRepo::new(self.pool.clone())),
             Arc::new(FakeAccess),
             self.executor.clone(),
+            Everyone,
         )
     }
     async fn create(&self, body: Value) -> Value {
@@ -791,4 +824,209 @@ async fn simulated_bot_document_and_channel_outputs_cannot_start_a_routine_loop(
     assert_eq!(h.count().await, 1);
     assert_eq!(h.event_calls().len(), 1);
     assert!(h.dispatch().pending(page()).await.unwrap().is_empty());
+}
+
+const TEAM_INBOX: &str = "macro|team-inbox@macro.com";
+
+/// A mailbox that is its own account, delegated to `USER` (multi-inbox) as
+/// one of its inboxes; its other inbox is not.
+async fn delegated_team_inbox(pool: &PgPool) -> (Uuid, Uuid) {
+    let user_id = generate_uuid_v7();
+    sqlx::query!(
+        "INSERT INTO macro_user (id, username, email, stripe_customer_id) VALUES ($1, $2, $2, $2)",
+        user_id,
+        TEAM_INBOX,
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+    sqlx::query!(
+        r#"INSERT INTO "User" (id, email, macro_user_id) VALUES ($1, $1, $2)"#,
+        TEAM_INBOX,
+        user_id,
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+    let (shared, private) = (generate_uuid_v7(), generate_uuid_v7());
+    for (link, address) in [
+        (shared, "team-inbox@macro.com"),
+        (private, "team-inbox-private@macro.com"),
+    ] {
+        sqlx::query!(
+            "INSERT INTO email_links (id, macro_id, fusionauth_user_id, email_address, provider)
+             VALUES ($1, $2, $2, $3, 'GMAIL')",
+            link,
+            TEAM_INBOX,
+            address,
+        )
+        .execute(pool)
+        .await
+        .unwrap();
+    }
+    sqlx::query!(
+        "INSERT INTO macro_user_links (primary_macro_id, child_macro_id, link_id) VALUES ($1, $2, $3)",
+        USER,
+        TEAM_INBOX,
+        shared,
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+    (shared, private)
+}
+
+fn received(owner: &str, link_id: Uuid) -> IncomingEvent {
+    let id = generate_uuid_v7();
+    IncomingEvent {
+        event_id: generate_uuid_v7(),
+        schema_version: 1,
+        routine_id: None,
+        payload: EventPayload::Email(
+            serde_json::from_value(json!({
+                "event_type":"email.message_received", "metadata": {
+                    "link_id": link_id, "owner": owner, "message_id": id, "thread_id": id,
+                    "provider_message_id": "message", "provider_thread_id": "thread",
+                    "is_new_thread": true, "to_emails": [], "attachment_count": 0,
+                    "is_spam_or_trash": false
+                }
+            }))
+            .unwrap(),
+        ),
+    }
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn mail_into_an_inbox_delegated_to_the_owner_runs_their_email_routine(pool: PgPool) {
+    let h = Harness::new(pool, FakeRunner::default()).await;
+    let (shared, private) = delegated_team_inbox(&h.pool).await;
+    let routine = h
+        .create(json!({"name":"team inbox", "kind":"Agent",
+            "trigger":{"type":"events", "filters":[{"events":["email.message_received"]}]},
+            "task":{"model":"model", "prompt":"instructions", "user_prompt":"task"}, "enabled":true}))
+        .await;
+
+    // Mail into the team inbox the owner reads is theirs too.
+    let mail = received(TEAM_INBOX, shared);
+    h.ingest(&mail, 1).await;
+    h.dispatch_head().await;
+    h.assert_terminal(
+        key(action_id(&routine), &mail),
+        EventRunOutcome::Succeeded,
+        true,
+    )
+    .await;
+    // The team inbox account's other inbox isn't delegated, so its mail stays that account's.
+    h.ingest(&received(TEAM_INBOX, private), 0).await;
+    assert_eq!(h.count().await, 1);
+    let calls = h.runner.calls.lock().unwrap();
+    assert_eq!(calls.len(), 1);
+    assert_eq!(
+        calls[0].1.as_ref().map(EventReference::event_id),
+        Some(EventId::try_from(mail.event_id).unwrap())
+    );
+}
+
+/// `USER`'s own inbox.
+async fn own_inbox(pool: &PgPool) -> Uuid {
+    let link = generate_uuid_v7();
+    sqlx::query!(
+        "INSERT INTO email_links (id, macro_id, fusionauth_user_id, email_address, provider)
+         VALUES ($1, $2, $2, 'user@macro.com', 'GMAIL')",
+        link,
+        USER,
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+    link
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn an_email_routine_filtered_to_one_inbox_runs_only_for_mail_into_it(pool: PgPool) {
+    let h = Harness::new(pool, FakeRunner::default()).await;
+    let (shared, private) = delegated_team_inbox(&h.pool).await;
+    let own = own_inbox(&h.pool).await;
+    let routine = |inboxes: Vec<Uuid>| {
+        json!({"name":"team inbox only", "kind":"Agent",
+            "trigger":{"type":"events", "filters":[
+                {"events":["email.message_received"], "inboxes": inboxes}]},
+            "task":{"model":"model", "prompt":"instructions", "user_prompt":"task"}, "enabled":true})
+    };
+
+    // An inbox that isn't the owner's, nor shared with them, can't be picked.
+    let (status, refused) = request(
+        &h.app,
+        "POST",
+        "/scheduled-actions",
+        routine(vec![shared, private]),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{refused}");
+    let routine = h.create(routine(vec![shared])).await;
+    assert_eq!(routine["trigger"]["filters"][0]["inboxes"], json!([shared]));
+
+    // Mail into the owner's own inbox doesn't start it; mail into the team inbox does.
+    h.ingest(&received(USER, own), 0).await;
+    let mail = received(TEAM_INBOX, shared);
+    h.ingest(&mail, 1).await;
+    h.dispatch_head().await;
+    h.assert_terminal(
+        key(action_id(&routine), &mail),
+        EventRunOutcome::Succeeded,
+        true,
+    )
+    .await;
+    assert_eq!(h.count().await, 1);
+    let calls = h.runner.calls.lock().unwrap();
+    assert_eq!(calls.len(), 1);
+    assert_eq!(
+        calls[0].1.as_ref().map(EventReference::event_id),
+        Some(EventId::try_from(mail.event_id).unwrap())
+    );
+}
+
+fn watching(events: Value) -> Value {
+    json!({"name":"tasks", "kind":"Agent", "trigger":{"type":"events", "filters":[{"events": events}]}, "task":{"model":"model", "prompt":"instructions", "user_prompt":"task"}, "enabled":true})
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_task_due_date_starts_only_the_routines_watching_it_once(pool: PgPool) {
+    let h = Harness::new(pool, FakeRunner::default()).await;
+    let due = action_id(&h.create(watching(json!(["task.due"]))).await);
+    h.create(watching(json!(["task.starting"]))).await;
+    h.create(watching(json!([
+        "task.property_changed",
+        "task.status_changed"
+    ])))
+    .await;
+    let task_id = generate_uuid_v7();
+    let firing = TaskDateFiring {
+        task_id,
+        kind: TaskDateKind::Due,
+        minutes_before: 0,
+        fire_at: Utc::now(),
+        owner: model_owner::Owner::User(MacroUserIdStr::parse_from_str(USER).unwrap().into_owned()),
+    };
+    let routines = RoutineTaskDates::new(h.admission());
+
+    routines.fired(&firing).await.unwrap();
+    // The sweep hands a firing over again after a failure: no second run.
+    routines.fired(&firing).await.unwrap();
+
+    assert_eq!(h.count().await, 1);
+    let head = h.head().await;
+    assert_eq!(head.action_id, due);
+    assert_eq!(head.event.event_name(), EventName::TaskDue);
+    assert_eq!(head.event.entity_id(), Some(task_id));
+    h.dispatch_head().await;
+    h.assert_terminal(
+        EventRunKey {
+            action_id: due,
+            event_id: EventId::try_from(firing.id()).unwrap(),
+        },
+        EventRunOutcome::Succeeded,
+        true,
+    )
+    .await;
 }

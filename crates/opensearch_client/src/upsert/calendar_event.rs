@@ -1,6 +1,6 @@
 use models_opensearch::SearchIndex;
 
-use super::properties::IndexedProperty;
+use super::properties::{IndexedProperty, PropertyUpdate};
 use crate::{
     Result,
     date_format::EpochMillis,
@@ -54,9 +54,20 @@ pub struct UpsertCalendarEventArgs {
     /// Exclusive local end date of an all-day series, as `YYYY-MM-DD`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub end_date: Option<String>,
-    /// Organizer email, for the organizer filter
-    #[serde(skip_serializing_if = "Option::is_none")]
+    /// Organizer email, lowercased, for the organizer filter
+    #[serde(
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "lowercase_address"
+    )]
     pub organizer_email: Option<String>,
+    /// Who made the event, lowercased. Google names a group calendar as the
+    /// organizer of every event made on it, so the creator is what names the
+    /// person on those events.
+    #[serde(
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "lowercase_address"
+    )]
+    pub creator_email: Option<String>,
     /// Attendee emails, for the attendee filter
     pub attendee_emails: Vec<String>,
     /// The created at time of the event, in milliseconds
@@ -65,6 +76,18 @@ pub struct UpsertCalendarEventArgs {
     pub updated_at_millis: EpochMillis,
     /// Entity properties (tags, custom) used for search filtering.
     pub properties: Vec<IndexedProperty>,
+}
+
+/// Writes an address lowercased. The organizer filter matches the keyword
+/// exactly, and Google keeps the case an invitation's sender used.
+fn lowercase_address<S: serde::Serializer>(
+    address: &Option<String>,
+    serializer: S,
+) -> std::result::Result<S::Ok, S::Error> {
+    match address {
+        Some(address) => serializer.serialize_some(&address.to_lowercase()),
+        None => serializer.serialize_none(),
+    }
 }
 
 /// Resolve `index_override` to the physical/alias name we'll write to.
@@ -123,13 +146,14 @@ pub(crate) async fn upsert_calendar_event(
 }
 
 /// Update only the denormalized `properties` on an existing calendar event
-/// doc. A missing doc (404) is a no-op — the next full upsert carries them.
+/// doc. A missing doc (404) changes nothing and is
+/// [`PropertyUpdate::NotIndexed`]: the next full upsert carries them.
 pub(crate) async fn update_calendar_event_properties(
     client: &opensearch::OpenSearch,
     event_id: &str,
     properties: &[IndexedProperty],
     index_override: Option<&str>,
-) -> Result<()> {
+) -> Result<PropertyUpdate> {
     use serde_json::json;
 
     let index = resolve_destination(index_override);
@@ -155,7 +179,7 @@ pub(crate) async fn update_calendar_event_properties(
     let status_code = response.status_code();
     if status_code.is_success() {
         tracing::trace!(event_id=%event_id, "calendar event properties updated");
-        return Ok(());
+        return Ok(PropertyUpdate::Applied);
     }
     let body = response.text().await.map_err(|err| {
         OpensearchClientError::deserialization_failed(
@@ -176,7 +200,7 @@ pub(crate) async fn update_calendar_event_properties(
                 event_id=%event_id,
                 "calendar event not indexed yet; skipping property update"
             );
-            return Ok(());
+            return Ok(PropertyUpdate::NotIndexed);
         }
     }
 

@@ -120,6 +120,7 @@ describe('answer titles', () => {
             <PlainAnswerDisplay>
               <LiveQuestion
                 source={{ queryId: '', prompt: '', displayMode: 'scalar' }}
+                openDraft
                 loading={false}
                 onRefresh={vi.fn()}
                 onDiscard={discard}
@@ -226,6 +227,7 @@ describe('answer titles', () => {
       <PlainAnswerDisplay>
         <LiveQuestion
           source={{ queryId: '', prompt: '', displayMode: 'table' }}
+          openDraft
           loading={false}
           onRefresh={vi.fn()}
           onDiscard={discard}
@@ -237,6 +239,30 @@ describe('answer titles', () => {
     await fireEvent.keyDown(field, { key: 'Escape' });
     expect(discard).toHaveBeenCalledOnce();
     rendered.unmount();
+  });
+
+  it("leaves a collaborator's draft closed, keeping focus and the draft", async () => {
+    const discard = vi.fn();
+    const outside = document.createElement('textarea');
+    document.body.append(outside);
+    outside.focus();
+    const rendered = render(() => (
+      <PlainAnswerDisplay>
+        <LiveQuestion
+          source={{ queryId: '', prompt: '', displayMode: 'table' }}
+          loading={false}
+          onRefresh={vi.fn()}
+          onDiscard={discard}
+          editor={() => <textarea aria-label="Ask your database" />}
+        />
+      </PlainAnswerDisplay>
+    ));
+    await Promise.resolve();
+    expect(screen.queryByLabelText('Ask your database')).toBeNull();
+    expect(document.activeElement).toBe(outside);
+    expect(discard).not.toHaveBeenCalled();
+    rendered.unmount();
+    outside.remove();
   });
 
   it('keeps a saved answer when its question editor is dismissed', async () => {
@@ -397,6 +423,57 @@ describe('answer details', () => {
     ).toContain(
       "This answer couldn't be computed: the column Price no longer exists."
     );
+    rendered.unmount();
+  });
+});
+
+describe('a live answer while it loads', () => {
+  it.each([
+    ['table', 'table', 4],
+    ['bar', 'figure', 0],
+  ] as const)(
+    'draws a %s answer as its shape, not as text',
+    (displayMode, shape, rows) => {
+      const rendered = render(() => (
+        <PlainAnswerDisplay>
+          <LiveQuestion
+            source={{ queryId: 'meetings', prompt: 'Meetings', displayMode }}
+            loading
+            onRefresh={vi.fn()}
+          />
+        </PlainAnswerDisplay>
+      ));
+      const loading = rendered.getByRole('status', { name: 'Loading answer' });
+      expect(loading.textContent).toBe('Loading answer');
+      const skeleton = loading.querySelector('[aria-hidden="true"]')!;
+      expect(skeleton.querySelector('table, figure, .space-y-3')).toBeTruthy();
+      expect(skeleton.querySelectorAll('tr').length).toBe(rows);
+      if (shape === 'figure')
+        expect(skeleton.querySelectorAll('.rounded-sm').length).toBe(3);
+      expect(rendered.queryByText('Loading answer…')).toBeNull();
+      rendered.unmount();
+    }
+  );
+
+  it('keeps an inline value’s place with a bar and names it for assistive tech', () => {
+    const rendered = render(() => (
+      <PlainAnswerDisplay>
+        <LiveQuestion
+          source={{
+            queryId: 'open-tickets',
+            prompt: 'Open tickets',
+            displayMode: 'scalar',
+          }}
+          loading
+          onRefresh={vi.fn()}
+        />
+      </PlainAnswerDisplay>
+    ));
+    const chip = rendered.getByRole('button', {
+      name: 'Open tickets: Loading answer…',
+    });
+    expect(chip.querySelector('.skeleton-shimmer')).toBeTruthy();
+    expect(chip.textContent).not.toContain('Loading answer…');
     rendered.unmount();
   });
 });

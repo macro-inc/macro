@@ -1,12 +1,15 @@
 use github::domain::models::{
     EnrichGithubPullRequestsProxyRequest, EnrichGithubPullRequestsResponse,
-    EnrichedGithubPullRequest, GithubMergeMethod, GithubPullRequestCheckRun,
-    GithubPullRequestComment, GithubPullRequestMergeability, GithubPullRequestMergeabilityEntry,
-    GithubPullRequestMergeabilityRequest, GithubPullRequestMergeabilityResponse,
-    GithubPullRequestNumber, GithubPullRequestRef, GithubPullRequestState, GithubPullRequestStatus,
-    MergeGithubPullRequestRequest, MergeGithubPullRequestResponse,
-    SetGithubPullRequestDraftRequest, SetGithubPullRequestDraftResponse,
-    SetGithubPullRequestStateRequest, SetGithubPullRequestStateResponse,
+    EnrichedGithubPullRequest, GithubAsyncMergeResult, GithubAutoMerge, GithubMergeMethod,
+    GithubMergeQueue, GithubMergeQueueEntry, GithubPullRequestCheckRun, GithubPullRequestComment,
+    GithubPullRequestMergeOptions, GithubPullRequestMergeability,
+    GithubPullRequestMergeabilityEntry, GithubPullRequestMergeabilityRequest,
+    GithubPullRequestMergeabilityResponse, GithubPullRequestNumber, GithubPullRequestRef,
+    GithubPullRequestState, GithubPullRequestStatus, MergeGithubPullRequestRequest,
+    MergeGithubPullRequestResponse, ReadGithubPullRequestMergeStatus,
+    SetGithubPullRequestAutoMergeRequest, SetGithubPullRequestDraftRequest,
+    SetGithubPullRequestDraftResponse, SetGithubPullRequestStateRequest,
+    SetGithubPullRequestStateResponse,
 };
 use gtm_invite::inbound::axum_router::dto::{
     CreateGtmInviteLinkRequest, GtmInviteLink, GtmInviteLinkList, GtmInviteLinkStatus,
@@ -70,8 +73,8 @@ use model::authentication::{
 };
 use model::response::{EmptyResponse, ErrorResponse, UserTokensResponse};
 use model::user::{
-    Language, ProfilePictureQueryParams, ProfilePictures, PutUserNameQueryParams, UserLanguage,
-    UserName, UserNames, UserProfilePicture,
+    AccountStatus, Language, ProfilePictureQueryParams, ProfilePictures, PutUserNameQueryParams,
+    UserLanguage, UserName, UserNames, UserProfilePicture,
 };
 
 #[derive(OpenApi)]
@@ -128,6 +131,9 @@ use model::user::{
                 /// /github_pull_requests
                 github_pull_requests::handler,
                 github_pull_requests::merge_handler,
+                github_pull_requests::merge_status_handler,
+                github_pull_requests::merge_options_handler,
+                github_pull_requests::auto_merge_handler,
                 github_pull_requests::draft_handler,
                 github_pull_requests::state_handler,
                 github_pull_requests::mergeability_handler,
@@ -195,16 +201,28 @@ use model::user::{
                 teams::inbound::axum_router::patch_team::handler::<crate::api::context::TeamsServiceType, crate::api::context::EntityAccessServiceType, crate::api::context::AuthorizationService>,
                 teams::inbound::axum_router::patch_team_crm_settings::handler::<crate::api::context::TeamsServiceType, crate::api::context::EntityAccessServiceType, crate::api::context::AuthorizationService>,
                 teams::inbound::axum_router::toggle_auto_join_domain::handler::<crate::api::context::TeamsServiceType, crate::api::context::EntityAccessServiceType, crate::api::context::AuthorizationService>,
-                hosted_runtimes::inbound::axum_router::list::<hosted_runtimes::outbound::pg::PgComputerRepo, crate::outbound::computer_billing::TeamComputerBilling<crate::api::context::TeamsServiceType>, hosted_runtimes::domain::service::SystemClock, crate::api::context::EntityAccessServiceType, crate::api::context::AuthorizationService>,
-                hosted_runtimes::inbound::axum_router::offers::<hosted_runtimes::outbound::pg::PgComputerRepo, crate::outbound::computer_billing::TeamComputerBilling<crate::api::context::TeamsServiceType>, hosted_runtimes::domain::service::SystemClock, crate::api::context::EntityAccessServiceType, crate::api::context::AuthorizationService>,
-                hosted_runtimes::inbound::axum_router::purchase::<hosted_runtimes::outbound::pg::PgComputerRepo, crate::outbound::computer_billing::TeamComputerBilling<crate::api::context::TeamsServiceType>, hosted_runtimes::domain::service::SystemClock, crate::api::context::EntityAccessServiceType, crate::api::context::AuthorizationService>,
-                hosted_runtimes::inbound::axum_router::power::<hosted_runtimes::outbound::pg::PgComputerRepo, crate::outbound::computer_billing::TeamComputerBilling<crate::api::context::TeamsServiceType>, hosted_runtimes::domain::service::SystemClock, crate::api::context::EntityAccessServiceType, crate::api::context::AuthorizationService>,
-                hosted_runtimes::inbound::axum_router::retry::<hosted_runtimes::outbound::pg::PgComputerRepo, crate::outbound::computer_billing::TeamComputerBilling<crate::api::context::TeamsServiceType>, hosted_runtimes::domain::service::SystemClock, crate::api::context::EntityAccessServiceType, crate::api::context::AuthorizationService>,
-                hosted_runtimes::inbound::axum_router::cancel::<hosted_runtimes::outbound::pg::PgComputerRepo, crate::outbound::computer_billing::TeamComputerBilling<crate::api::context::TeamsServiceType>, hosted_runtimes::domain::service::SystemClock, crate::api::context::EntityAccessServiceType, crate::api::context::AuthorizationService>,
-                hosted_runtimes::inbound::axum_router::undo_cancel::<hosted_runtimes::outbound::pg::PgComputerRepo, crate::outbound::computer_billing::TeamComputerBilling<crate::api::context::TeamsServiceType>, hosted_runtimes::domain::service::SystemClock, crate::api::context::EntityAccessServiceType, crate::api::context::AuthorizationService>,
-                hosted_runtimes::inbound::axum_router::restore::<hosted_runtimes::outbound::pg::PgComputerRepo, crate::outbound::computer_billing::TeamComputerBilling<crate::api::context::TeamsServiceType>, hosted_runtimes::domain::service::SystemClock, crate::api::context::EntityAccessServiceType, crate::api::context::AuthorizationService>,
-                hosted_runtimes::inbound::axum_router::release::<hosted_runtimes::outbound::pg::PgComputerRepo, crate::outbound::computer_billing::TeamComputerBilling<crate::api::context::TeamsServiceType>, hosted_runtimes::domain::service::SystemClock, crate::api::context::EntityAccessServiceType, crate::api::context::AuthorizationService>,
-                hosted_runtimes::inbound::axum_router::complete_setup::<hosted_runtimes::outbound::pg::PgComputerRepo, crate::outbound::computer_billing::TeamComputerBilling<crate::api::context::TeamsServiceType>, hosted_runtimes::domain::service::SystemClock, crate::api::context::EntityAccessServiceType, crate::api::context::AuthorizationService>,
+                hosted_runtimes::inbound::axum_router::list::<hosted_runtimes::outbound::pg::PgComputerRepo, crate::outbound::paid_plan::TeamPaidPlan<crate::api::context::TeamsServiceType>, hosted_runtimes::domain::service::SystemClock, crate::api::context::EntityAccessServiceType, crate::api::context::AuthorizationService>,
+                hosted_runtimes::inbound::axum_router::offer::<hosted_runtimes::outbound::pg::PgComputerRepo, crate::outbound::paid_plan::TeamPaidPlan<crate::api::context::TeamsServiceType>, hosted_runtimes::domain::service::SystemClock, crate::api::context::EntityAccessServiceType, crate::api::context::AuthorizationService>,
+                hosted_runtimes::inbound::axum_router::rollout::<hosted_runtimes::outbound::pg::PgComputerRepo, crate::outbound::paid_plan::TeamPaidPlan<crate::api::context::TeamsServiceType>, hosted_runtimes::domain::service::SystemClock, crate::api::context::EntityAccessServiceType, crate::api::context::AuthorizationService>,
+                hosted_runtimes::inbound::axum_router::usage::<hosted_runtimes::outbound::pg::PgComputerRepo, crate::outbound::paid_plan::TeamPaidPlan<crate::api::context::TeamsServiceType>, hosted_runtimes::domain::service::SystemClock, crate::api::context::EntityAccessServiceType, crate::api::context::AuthorizationService>,
+                hosted_runtimes::inbound::axum_router::purchase::<hosted_runtimes::outbound::pg::PgComputerRepo, crate::outbound::paid_plan::TeamPaidPlan<crate::api::context::TeamsServiceType>, hosted_runtimes::domain::service::SystemClock, crate::api::context::EntityAccessServiceType, crate::api::context::AuthorizationService>,
+                hosted_runtimes::inbound::axum_router::power::<hosted_runtimes::outbound::pg::PgComputerRepo, crate::outbound::paid_plan::TeamPaidPlan<crate::api::context::TeamsServiceType>, hosted_runtimes::domain::service::SystemClock, crate::api::context::EntityAccessServiceType, crate::api::context::AuthorizationService>,
+                hosted_runtimes::inbound::axum_router::retry::<hosted_runtimes::outbound::pg::PgComputerRepo, crate::outbound::paid_plan::TeamPaidPlan<crate::api::context::TeamsServiceType>, hosted_runtimes::domain::service::SystemClock, crate::api::context::EntityAccessServiceType, crate::api::context::AuthorizationService>,
+                hosted_runtimes::inbound::axum_router::release::<hosted_runtimes::outbound::pg::PgComputerRepo, crate::outbound::paid_plan::TeamPaidPlan<crate::api::context::TeamsServiceType>, hosted_runtimes::domain::service::SystemClock, crate::api::context::EntityAccessServiceType, crate::api::context::AuthorizationService>,
+                hosted_runtimes::inbound::axum_router::complete_setup::<hosted_runtimes::outbound::pg::PgComputerRepo, crate::outbound::paid_plan::TeamPaidPlan<crate::api::context::TeamsServiceType>, hosted_runtimes::domain::service::SystemClock, crate::api::context::EntityAccessServiceType, crate::api::context::AuthorizationService>,
+                team_agents::inbound::axum_router::create_team_agent_handler::<crate::api::context::TeamAgentsServiceType, crate::api::context::EntityAccessServiceType, crate::api::context::AuthorizationService>,
+                team_agents::inbound::axum_router::list_team_agents_handler::<crate::api::context::TeamAgentsServiceType, crate::api::context::EntityAccessServiceType, crate::api::context::AuthorizationService>,
+                team_agents::inbound::axum_router::update_team_agent_handler::<crate::api::context::TeamAgentsServiceType, crate::api::context::EntityAccessServiceType, crate::api::context::AuthorizationService>,
+                team_agents::inbound::axum_router::delete_team_agent_handler::<crate::api::context::TeamAgentsServiceType, crate::api::context::EntityAccessServiceType, crate::api::context::AuthorizationService>,
+                team_agents::inbound::axum_router::agent_online_handler::<crate::api::context::TeamAgentsServiceType, crate::api::context::EntityAccessServiceType, crate::api::context::AuthorizationService>,
+                team_agents::inbound::axum_router::get_team_agent_voice_handler::<crate::api::context::TeamAgentsServiceType, crate::api::context::EntityAccessServiceType, crate::api::context::AuthorizationService>,
+                team_agents::inbound::axum_router::set_team_agent_voice_handler::<crate::api::context::TeamAgentsServiceType, crate::api::context::EntityAccessServiceType, crate::api::context::AuthorizationService>,
+                team_agents::inbound::axum_router::get_team_agent_browser_country_handler::<crate::api::context::TeamAgentsServiceType, crate::api::context::EntityAccessServiceType, crate::api::context::AuthorizationService>,
+                team_agents::inbound::axum_router::set_team_agent_browser_country_handler::<crate::api::context::TeamAgentsServiceType, crate::api::context::EntityAccessServiceType, crate::api::context::AuthorizationService>,
+                team_agents::inbound::oversight_router::get_team_agent_mailbox_handler::<crate::api::context::TeamAgentOversightType, crate::api::context::EntityAccessServiceType, crate::api::context::AuthorizationService>,
+                team_agents::inbound::oversight_router::list_team_agent_mail_handler::<crate::api::context::TeamAgentOversightType, crate::api::context::EntityAccessServiceType, crate::api::context::AuthorizationService>,
+                team_agents::inbound::oversight_router::get_team_agent_mail_message_handler::<crate::api::context::TeamAgentOversightType, crate::api::context::EntityAccessServiceType, crate::api::context::AuthorizationService>,
+                team_agents::inbound::oversight_router::get_team_agent_costs_handler::<crate::api::context::TeamAgentOversightType, crate::api::context::EntityAccessServiceType, crate::api::context::AuthorizationService>,
                 teams::inbound::axum_router::domain_notice::handler::<crate::api::context::DomainNoticeServiceType, crate::api::context::EntityAccessServiceType, crate::api::context::AuthorizationService>,
                 teams::inbound::axum_router::toggle_non_admin_invites::handler::<crate::api::context::TeamsServiceType, crate::api::context::EntityAccessServiceType, crate::api::context::AuthorizationService>,
                 teams::inbound::axum_router::reject_invitation::handler::<crate::api::context::TeamsServiceType, crate::api::context::EntityAccessServiceType, crate::api::context::AuthorizationService>,
@@ -265,6 +283,7 @@ use model::user::{
                         crate::api::user::agent_setup::AgentSetupResponse,
                         PutUserNameQueryParams,
                         UserName,
+                        AccountStatus,
                         UserLanguage,
                         Language,
                         UserNames,
@@ -334,8 +353,15 @@ use model::user::{
                         GithubPullRequestRef,
                         GithubPullRequestStatus,
                         GithubMergeMethod,
+                        GithubPullRequestMergeOptions,
+                        GithubAutoMerge,
+                        GithubMergeQueue,
+                        GithubMergeQueueEntry,
+                        SetGithubPullRequestAutoMergeRequest,
                         MergeGithubPullRequestRequest,
                         MergeGithubPullRequestResponse,
+                        GithubAsyncMergeResult,
+                        ReadGithubPullRequestMergeStatus,
                         SetGithubPullRequestDraftRequest,
                         SetGithubPullRequestDraftResponse,
                         GithubPullRequestState,
@@ -379,16 +405,38 @@ use model::user::{
                         PatchTeamCrmSettingsResponse,
                         ToggleAutoJoinDomainResponse,
                         hosted_runtimes::domain::models::ComputerStatus,
+                        team_agents::domain::models::TeamAgent,
+                        team_agents::domain::models::TeamAgents,
+                        team_agents::domain::models::TeamAgentStatus,
+                        team_agents::domain::models::AgentPortrait,
+                        team_agents::domain::models::PortraitColour,
+                        team_agents::domain::models::PortraitBackground,
+                        team_agents::domain::activity::Activity,
+                        team_agents::domain::activity::ActivityKind,
+                        team_agents::domain::models::CreateTeamAgent,
+                        team_agents::domain::models::UpdateTeamAgent,
+                        team_agents::domain::voice::AgentVoice,
+                        team_agents::domain::browser_network::BrowserCountry,
+                        team_agents::domain::browser_network::ProxyCountry,
+                        team_agents::domain::oversight::TeamAgentMailbox,
+                        team_agents::domain::oversight::TeamAgentMailboxSetup,
+                        team_agents::domain::oversight::TeamAgentMailboxFailure,
+                        team_agents::domain::oversight::TeamAgentMailDirection,
+                        team_agents::domain::oversight::TeamAgentMail,
+                        team_agents::domain::oversight::TeamAgentMailSummary,
+                        team_agents::domain::oversight::TeamAgentMailPage,
+                        team_agents::domain::oversight::CostCurrency,
+                        team_agents::domain::oversight::TeamAgentCostDay,
+                        team_agents::domain::oversight::TeamAgentCosts,
                         hosted_runtimes::domain::models::ComputerStatusKind,
-                        hosted_runtimes::domain::models::BillingStatus,
                         hosted_runtimes::domain::models::SetupProgress,
                         hosted_runtimes::domain::models::SetupStep,
-                        hosted_runtimes::domain::models::SizeOffer,
-                        hosted_runtimes::domain::models::Quote,
-                        hosted_runtimes::domain::models::BillingInterval,
-                        hosted_runtimes::domain::models::SubscriptionItem,
-                        hosted_runtimes::domain::size::ComputerSize,
+                        hosted_runtimes::domain::models::ComputerOffer,
+                        hosted_runtimes::domain::usage::ComputerUsage,
+                        hosted_runtimes::domain::usage::UsagePoint,
+                        crate::service::subscription_status::billing::BillingInterval,
                         hosted_runtimes::inbound::axum_router::PurchaseBody,
+                        hosted_runtimes::inbound::axum_router::ComputerRollout,
                         hosted_runtimes::inbound::axum_router::Purchased,
                         hosted_runtimes::inbound::axum_router::PurchaseState,
                         hosted_runtimes::inbound::axum_router::PowerBody,
@@ -464,7 +512,7 @@ mod tests {
 
         let schemas = &openapi["components"]["schemas"];
         let request_properties = &schemas["MergeGithubPullRequestRequest"]["properties"];
-        for property in ["owner", "repo", "number", "mergeMethod"] {
+        for property in ["owner", "repo", "number", "mergeMethod", "includeStack"] {
             assert!(
                 request_properties.get(property).is_some(),
                 "missing request property {property}"
@@ -474,9 +522,31 @@ mod tests {
             schemas["GithubMergeMethod"]["enum"],
             serde_json::json!(["merge", "squash", "rebase"])
         );
-        let response_properties = &schemas["MergeGithubPullRequestResponse"]["properties"];
-        assert!(response_properties.get("sha").is_some());
-        assert!(response_properties.get("pullRequest").is_some());
+        let response = &schemas["MergeGithubPullRequestResponse"];
+        let parts = response["allOf"].as_array().unwrap();
+        assert!(
+            parts
+                .iter()
+                .any(|part| part["$ref"] == "#/components/schemas/GithubAsyncMergeResult")
+        );
+        assert!(
+            parts
+                .iter()
+                .any(|part| part["properties"].get("pullRequest").is_some())
+        );
+        let states: Vec<_> = schemas["GithubAsyncMergeResult"]["oneOf"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|variant| variant["properties"]["status"]["enum"][0].as_str().unwrap())
+            .collect();
+        assert_eq!(states, vec!["pending", "merged", "enqueued", "failed"]);
+        let progress = &openapi["paths"]["/github_pull_requests/merge_status"]["post"];
+        assert_eq!(
+            progress["operationId"],
+            "get_github_pull_request_merge_status"
+        );
+        assert!(progress["responses"].get("404").is_some());
     }
 
     #[test]

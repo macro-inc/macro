@@ -5,10 +5,8 @@ import type { ProjectSection } from '@app/features/projects/core/project';
 import { projectActivityEvent } from '@app/features/projects/core/project-activity';
 import { openProject } from '@app/features/projects/open-project';
 import { refreshProjectQueries } from '@app/features/projects/queries/project-revalidation';
-import { useFeatureFlag } from '@app/lib/analytics/posthog';
 import { useSplitLayout } from '@components/app/split-layout/layout';
 import { StaticMarkdownContext } from '@core/component/LexicalMarkdown/component/core/StaticMarkdown';
-import { enableProjects, isFeatureEnabled } from '@core/constant/featureFlags';
 import ProjectIcon from '@icon/system/regular/cube.svg';
 import type { NamedTool } from '@service-cognition/generated/tools/tool';
 import { createSignal, For, type JSX, Show } from 'solid-js';
@@ -18,9 +16,16 @@ import { createToolRenderer, type RenderContext } from './ToolRenderer';
 
 type ProjectDetails = NamedTool<'CreateInitiative', 'response'>['data'];
 
-async function refreshProjectsAfterMutation(): Promise<void> {
-  if (!isFeatureEnabled(enableProjects)) return;
-  await refreshProjectQueries();
+/** The written project's reads, and lists the cache cannot keep, read again. */
+async function refreshWrittenProject(context: {
+  tool: { data: { initiativeId: string } };
+}): Promise<void> {
+  await refreshProjectQueries([context.tool.data.initiativeId]);
+}
+
+/** A delete's answer does not name its project. */
+async function refreshAfterProjectDelete(): Promise<void> {
+  await refreshProjectQueries(null);
 }
 
 function resultCount(count: number, noun: string, more = false): string {
@@ -33,23 +38,20 @@ function ProjectLink(props: {
   section?: ProjectSection;
 }) {
   const layout = useSplitLayout();
-  const projectsFlag = useFeatureFlag(enableProjects);
   return (
-    <Show when={projectsFlag().enabled} fallback={<span>{props.name}</span>}>
-      <ProjectChip
-        reference={{
-          state: 'visible',
-          id: props.id,
-          name: props.name ?? 'Project',
-        }}
-        onOpen={(id, event) =>
-          openProject(layout, id, {
-            section: props.section,
-            newSplit: event.shiftKey,
-          })
-        }
-      />
-    </Show>
+    <ProjectChip
+      reference={{
+        state: 'visible',
+        id: props.id,
+        name: props.name ?? 'Project',
+      }}
+      onOpen={(id, event) =>
+        openProject(layout, id, {
+          section: props.section,
+          newSplit: event.shiftKey,
+        })
+      }
+    />
   );
 }
 
@@ -183,7 +185,7 @@ export const initiativeToolHandlers = {
   }),
   CreateInitiative: createToolRenderer({
     name: 'CreateInitiative',
-    handleResponse: refreshProjectsAfterMutation,
+    handleResponse: refreshWrittenProject,
     render: (ctx) => (
       <ProjectToolCard
         label={`Create project ${ctx.tool.data.name}`}
@@ -199,7 +201,7 @@ export const initiativeToolHandlers = {
   }),
   UpdateInitiative: createToolRenderer({
     name: 'UpdateInitiative',
-    handleResponse: refreshProjectsAfterMutation,
+    handleResponse: refreshWrittenProject,
     render: (ctx) => (
       <ProjectToolCard
         label="Update project"
@@ -216,7 +218,7 @@ export const initiativeToolHandlers = {
   }),
   DeleteInitiative: createToolRenderer({
     name: 'DeleteInitiative',
-    handleResponse: refreshProjectsAfterMutation,
+    handleResponse: refreshAfterProjectDelete,
     render: (ctx) => (
       <ProjectToolCard
         label="Delete project"
@@ -241,7 +243,7 @@ export const initiativeToolHandlers = {
   }),
   UpdateInitiativeSharing: createToolRenderer({
     name: 'UpdateInitiativeSharing',
-    handleResponse: refreshProjectsAfterMutation,
+    handleResponse: refreshWrittenProject,
     render: (ctx) => (
       <ProjectToolCard
         label="Update project sharing"

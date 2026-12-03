@@ -24,9 +24,19 @@ struct LexicalResponse {
     data: Vec<LexicalResponseItem>,
 }
 
+/// Options for creating a Lexical markdown snapshot.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct MarkdownSnapshotOptions {
+    /// Property definition IDs to pin; `None` preserves implicit editor defaults.
+    pub initial_pins: Option<Vec<String>>,
+}
+
 #[derive(Debug, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
 struct MarkdownSnapshotRequest<'a> {
     markdown: &'a str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    initial_pins: Option<&'a [String]>,
 }
 
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
@@ -339,6 +349,17 @@ pub struct AgentContextPerson<'a> {
     pub name: &'a str,
 }
 
+/// The agent a prompt is for, so it knows the name people call it by.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+pub struct AgentContextAgent<'a> {
+    /// Its sender id, `bot|{id}`.
+    pub id: &'a str,
+    /// Its display name.
+    pub name: &'a str,
+    /// Its `@` handle, without the `@`.
+    pub handle: &'a str,
+}
+
 /// Whose access an agent session runs with, and who sent the prompt.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
 pub struct AgentContextPeople<'a> {
@@ -368,6 +389,8 @@ struct AgentContextRequest<'a> {
     prompt_markdown: &'a str,
     #[serde(skip_serializing_if = "Option::is_none")]
     instructions: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    agent: Option<&'a AgentContextAgent<'a>>,
     #[serde(flatten, skip_serializing_if = "Option::is_none")]
     people: Option<&'a AgentContextPeople<'a>>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -475,14 +498,53 @@ impl From<LexicalResponseItem> for MarkdownParseResult {
     }
 }
 
+/// An answer from the lexical service other than `200 OK`. It keeps the
+/// status and what the body said about the document, never the body itself,
+/// which can quote document content.
+#[derive(Debug)]
+pub struct UnexpectedResponse {
+    status: reqwest::StatusCode,
+    document_not_found: bool,
+}
+
+/// The message the lexical service answers with when the sync service holds
+/// no copy of a document.
+const DOCUMENT_NOT_FOUND: &str = "Document not found";
+
+impl UnexpectedResponse {
+    /// Whether the lexical service answered that the sync service holds no
+    /// copy of the document, as opposed to a 404 from a route or gateway.
+    pub fn is_document_not_found(&self) -> bool {
+        self.document_not_found
+    }
+
+    fn new(status: reqwest::StatusCode, body: &str) -> Self {
+        Self {
+            status,
+            document_not_found: status == reqwest::StatusCode::NOT_FOUND
+                && serde_json::from_str::<serde_json::Value>(body)
+                    .is_ok_and(|body| body["message"] == DOCUMENT_NOT_FOUND),
+        }
+    }
+}
+
+impl std::fmt::Display for UnexpectedResponse {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "the lexical service answered {}", self.status)
+    }
+}
+
+impl std::error::Error for UnexpectedResponse {}
+
 pub(crate) async fn check_response(response: reqwest::Response) -> Result<reqwest::Response> {
     if response.status() == reqwest::StatusCode::OK {
         return Ok(response);
     }
     let status = response.status();
     let body = response.text().await?;
-    tracing::error!(body=%body, status=%status, "unexpected response from lexical service");
-    anyhow::bail!(body);
+    // The body is never logged: it can quote document content.
+    tracing::error!(status=%status, body_bytes = body.len(), "unexpected response from lexical service");
+    Err(UnexpectedResponse::new(status, &body).into())
 }
 
 impl LexicalClient {
@@ -506,6 +568,15 @@ impl LexicalClient {
         );
         let response: MarkdownResponse = self.get_json(&url).await?;
         Ok(response.data)
+    }
+
+    /// Fetches a document as agents read it: lossless internal markdown, with
+    /// mentions, tables and other rich nodes as `<m-*>` tags, so the text can be
+    /// written back (SDK `setContent`) without losing them. Use this for every
+    /// read that reaches an agent; external markdown is for email and GitHub.
+    pub async fn get_agent_markdown(&self, document_id: &str) -> Result<String> {
+        self.get_markdown(document_id, MarkdownTarget::Internal)
+            .await
     }
 
     /// Fetches the document body rendered as [embedding-format markdown](EmbeddingMarkdown),
@@ -564,12 +635,19 @@ impl LexicalClient {
     }
 
     #[tracing::instrument(skip(self, markdown), err)]
-    pub async fn markdown_to_loro_snapshot(&self, markdown: &str) -> Result<Vec<u8>> {
+    pub async fn markdown_to_loro_snapshot(
+        &self,
+        markdown: &str,
+        options: MarkdownSnapshotOptions,
+    ) -> Result<Vec<u8>> {
         let url = format!("{}/snapshot/markdown", self.url);
         let response = check_response(
             self.client
                 .post(&url)
-                .json(&MarkdownSnapshotRequest { markdown })
+                .json(&MarkdownSnapshotRequest {
+                    markdown,
+                    initial_pins: options.initial_pins.as_deref(),
+                })
                 .send()
                 .await?,
         )
@@ -713,11 +791,14 @@ impl LexicalClient {
     /// Sanitizes an agent prompt and optionally composes it with why the
     /// agent was called via the lexical service, so internal nodes and
     /// escaping are handled by Lexical rather than by the caller.
-    #[tracing::instrument(skip(self, prompt_markdown, current_time, trigger), err)]
+    // Records nothing it is given: the people are addresses, and the prompt
+    // and instructions may carry what must stay off traces.
+    #[tracing::instrument(skip_all, err)]
     pub async fn compose_agent_context(
         &self,
         prompt_markdown: &str,
         instructions: Option<&str>,
+        agent: Option<&AgentContextAgent<'_>>,
         people: Option<&AgentContextPeople<'_>>,
         current_time: Option<&AgentContextCurrentTime<'_>>,
         trigger: Option<&TriggerContext>,
@@ -729,6 +810,7 @@ impl LexicalClient {
                 .json(&AgentContextRequest {
                     prompt_markdown,
                     instructions,
+                    agent,
                     people,
                     current_time,
                     trigger,

@@ -1,3 +1,4 @@
+import { t } from '@app/lib/i18n';
 import { fireAndForget } from '@core/util/fireAndForget';
 import {
   createEffect,
@@ -31,6 +32,9 @@ function buildMark(Plot: PlotModule, mark: PlotMark) {
     .with({ mark: 'dot' }, ({ data, options }) => Plot.dot(data, options))
     .with({ mark: 'ruleX' }, ({ data, options }) => Plot.ruleX(data, options))
     .with({ mark: 'ruleY' }, ({ data, options }) => Plot.ruleY(data, options))
+    .with({ mark: 'tip' }, ({ data, options }) =>
+      Plot.tip(data, Plot.pointerX(options))
+    )
     .exhaustive();
 }
 
@@ -84,7 +88,7 @@ export function PlotChart(props: {
       <div ref={container} class="[&_[aria-label=tip]]:text-ink" />
       <Show when={failed()}>
         <p class="py-6 text-center text-xs text-ink-muted">
-          The chart could not load. View the data below.
+          {t('databaseAnswers.chartFailed')}
         </p>
       </Show>
     </div>

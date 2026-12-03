@@ -10,6 +10,7 @@ use agent_client_protocol::RawJsonRpcMessage;
 use agent_fold::domain::log::Message;
 use agent_fold::domain::service::FoldedMessageService;
 use agent_runtime_protocol::domain::action::{AgentAction, AgentActionId};
+use agent_runtime_protocol::domain::schema::v0::{AcpMessage, ToRuntimeMessage, ToServerMessage};
 use agent_session::domain::connection::RuntimeAttachment;
 use agent_session::domain::model::{AgentSessionId, CreateAgentSessionParams};
 use agent_session::domain::ports::{AgentSessionLogRepo as _, NoOpRealtime};
@@ -64,7 +65,8 @@ async fn a_failed_history_read_never_creates_an_empty_conversation() {
         Arc::new(RecoverableFrames(failed.clone())),
         Arc::new(crate::domain::mcp::NoMcpServers),
         Arc::new(crate::testing::TestModelAccess::paid()),
-    );
+    )
+    .with_session_funding(crate::testing::admitting_funding());
     let id = AgentSessionId::new();
     assert!(
         manager
@@ -179,6 +181,7 @@ fn manager(repo: &InMemoryAgentSessionRepo, engine: Arc<ScriptedEngine>) -> InMe
         Arc::new(crate::domain::mcp::NoMcpServers),
         Arc::new(crate::testing::TestModelAccess::paid()),
     )
+    .with_session_funding(crate::testing::admitting_funding())
 }
 
 fn facts(id: AgentSessionId) -> SessionFacts {
@@ -192,6 +195,51 @@ fn facts(id: AgentSessionId) -> SessionFacts {
         instructions: None,
         acp_session_id: None,
     }
+}
+
+/// A session last run on a retired model keeps the effort and speed it chose,
+/// as far as the replacement it resumes on offers them.
+#[test]
+fn a_retired_models_settings_carry_over_to_its_replacement() {
+    let options = crate::domain::model_options::session_config_options(
+        "openai/gpt-6.2-sol",
+        &["openai/gpt-6.2-sol"],
+        agent::ReasoningEffort::Max,
+        agent::ModelSpeed::Ultrafast,
+    );
+    let set: RawJsonRpcMessage = serde_json::from_value(serde_json::json!({
+        "jsonrpc": "2.0",
+        "id": 2,
+        "method": "session/set_config_option",
+        "params": {"sessionId": "acp-1", "configId": "speed", "value": "ultrafast"},
+    }))
+    .expect("a request frame should deserialize");
+    let reported: RawJsonRpcMessage = serde_json::from_value(serde_json::json!({
+        "jsonrpc": "2.0",
+        "id": 2,
+        "result": {"configOptions": options},
+    }))
+    .expect("a response frame should deserialize");
+    let frames = vec![
+        Message::ToRuntime(ToRuntimeMessage::Acp(AcpMessage(set))),
+        Message::ToServer(ToServerMessage::Acp(AcpMessage(reported))),
+    ];
+    let rebuilt = |model: &str| {
+        rebuilt_state(
+            &SessionFacts {
+                model: model.to_owned(),
+                ..facts(AgentSessionId::new())
+            },
+            frames.clone(),
+            Default::default(),
+        )
+    };
+
+    let sol = rebuilt("openai/gpt-6.1-sol");
+    assert_eq!(sol.reasoning_effort, agent::ReasoningEffort::Max);
+    assert_eq!(sol.speed, agent::ModelSpeed::Ultrafast);
+    let luna = rebuilt("openai/gpt-5-mini");
+    assert_eq!(luna.speed, agent::ModelSpeed::Standard);
 }
 
 /// The same facts, with the session's row carrying `instructions`.
@@ -282,7 +330,10 @@ async fn a_prompt_runs_end_to_end_through_the_real_session_machine() {
             "streamed reply".to_owned(),
         )])),
     );
-    let manager = manager.with_admission(disabled_admission());
+    let manager = manager.with_session_funding(agent_api_keys::domain::SessionFunding::new(
+        Arc::new(agent_api_keys::domain::NoAgentKeys),
+        disabled_admission(),
+    ));
     let transport = manager
         .attach(facts(id), None)
         .await
@@ -426,7 +477,12 @@ async fn manager_admission_rejects_turns_without_wedging_the_session() {
     let engine = Arc::new(ScriptedEngine::new(vec![]));
     let denial = AiAdmissionError::Denied(DenyReason::AllowanceExhausted);
     let admission = Arc::new(TestAdmission::new(Err(denial)));
-    let manager = manager(&repo, engine.clone()).with_admission(admission.clone());
+    let manager = manager(&repo, engine.clone()).with_session_funding(
+        agent_api_keys::domain::SessionFunding::new(
+            Arc::new(agent_api_keys::domain::NoAgentKeys),
+            admission.clone(),
+        ),
+    );
     let transport = manager.attach(facts(id), None).await.unwrap();
     sessions
         .attach_session(id, RuntimeAttachment::solo(transport))
@@ -911,7 +967,8 @@ async fn teardown_releases_pooled_mcp_sessions_for_the_egress_token() {
         Arc::new(LogFrameSource::new(repo.clone())),
         mcp.clone(),
         Arc::new(crate::testing::TestModelAccess::paid()),
-    );
+    )
+    .with_session_funding(crate::testing::admitting_funding());
     let id = AgentSessionId::new();
     let _spawned = manager
         .attach(facts(id), Some("session-token".to_owned()))
@@ -940,7 +997,8 @@ async fn attaching_with_a_new_token_releases_the_replaced_one() {
         Arc::new(LogFrameSource::new(repo.clone())),
         mcp.clone(),
         Arc::new(crate::testing::TestModelAccess::paid()),
-    );
+    )
+    .with_session_funding(crate::testing::admitting_funding());
     let id = AgentSessionId::new();
     let _spawned = manager
         .attach(facts(id), Some("spawned".to_owned()))
@@ -1021,7 +1079,12 @@ async fn turn_features(
         "done".to_owned(),
     )]));
     let admission = Arc::new(TestAdmission::new(Ok(())));
-    let manager = manager(&repo, engine.clone()).with_admission(admission.clone());
+    let manager = manager(&repo, engine.clone()).with_session_funding(
+        agent_api_keys::domain::SessionFunding::new(
+            Arc::new(agent_api_keys::domain::NoAgentKeys),
+            admission.clone(),
+        ),
+    );
     // What the harness reads off the session row at attach.
     let facts = SessionFacts {
         billing: sessions.session_billing(id).await.unwrap(),
@@ -1102,6 +1165,8 @@ impl agent_session::domain::ports::SessionTurnObserver for TurnEnds {
     }
 
     fn runtime_closed(&self, _id: AgentSessionId) {}
+
+    fn runtime_credential(&self, _id: AgentSessionId, _stale: bool) {}
 }
 
 /// The harness's idle release closes the session's actor and tears down its
@@ -1365,6 +1430,7 @@ async fn mcp_tool_calls_rebuild_identically_and_the_session_releases() {
             name: server_name.to_owned(),
             client: Arc::new(client.expect("the client connects")),
             tools: vec![tool],
+            trace_context: mcp_toolset::TraceContext::Withhold,
         });
     }
     let remote = mcp_toolset::RemoteMcpToolSet::from_listed(listed, None);
@@ -1657,7 +1723,8 @@ async fn failed_turn_rebuilds_identically(engine: Arc<dyn TurnEngine>) {
         Arc::new(LogFrameSource::new(repo.clone())),
         Arc::new(crate::domain::mcp::NoMcpServers),
         Arc::new(crate::testing::TestModelAccess::paid()),
-    );
+    )
+    .with_session_funding(crate::testing::admitting_funding());
     let transport = manager
         .attach(facts(id), None)
         .await
@@ -1797,7 +1864,8 @@ async fn a_view_presented_mid_turn_rebuilds_identically() {
         Arc::new(LogFrameSource::new(repo.clone())),
         Arc::new(crate::domain::mcp::NoMcpServers),
         Arc::new(crate::testing::TestModelAccess::paid()),
-    );
+    )
+    .with_session_funding(crate::testing::admitting_funding());
     let transport = manager
         .attach(facts(id), None)
         .await

@@ -37,10 +37,12 @@ use item_filters::ast::{
     chat::ChatLiteral,
     crm_company::CrmCompanyLiteral,
     crm_contact::CrmContactLiteral,
+    database::DatabaseLiteral,
     database_row::DatabaseRowLiteral,
     document::DocumentLiteral,
     email::EmailLiteral,
     foreign_entity::ForeignEntityLiteral,
+    form::FormLiteral,
     initiative::InitiativeLiteral,
     project::ProjectLiteral,
 };
@@ -56,6 +58,7 @@ use soup::domain::{
     models::{SoupProjectionHydration, SoupQuery, SoupRequest, SoupSortDirection, SoupType},
     ports::SoupService,
 };
+use tracing::Instrument;
 use uuid::Uuid;
 
 /// Maximum number of entity keys folded into one user-scoped Soup request.
@@ -434,7 +437,10 @@ impl SoupItemDataLoader {
         S: SoupService,
         R: SoupEmailThreadReader,
     {
-        let loader = Arc::new(DataLoader::new(loader, tokio::spawn).max_batch_size(MAX_BATCH_SIZE));
+        let loader = Arc::new(
+            DataLoader::new(loader, |batch| tokio::spawn(batch.in_current_span()))
+                .max_batch_size(MAX_BATCH_SIZE),
+        );
         // A WebSocket may receive repeated updates for the same entity. Only
         // coalesce concurrent loads; never retain an item across updates.
         loader.enable_all_cache(false);
@@ -484,12 +490,18 @@ impl AgentSessionEntityLoader {
 /// Primary-backed Soup reader for reads that must see a write committed
 /// moments earlier, before a replica has replayed it: `soupUpdates`
 /// hydration, where a replica read returns the pre-write row and the client
-/// caches it as current, and `soupEntity`, which opens an entity right after
-/// it is created or edited. Lists keep the replica-backed reader.
+/// caches it as current, `soupEntity`, which opens an entity right after it
+/// is created or edited, and the effects a mutation returns. Lists keep the
+/// replica-backed reader.
 #[derive(Clone)]
 pub struct PrimarySoupItemLoader(pub(crate) SoupItemDataLoader);
 
 impl PrimarySoupItemLoader {
+    /// The primary-backed DataLoader.
+    pub fn loader(&self) -> &SoupItemDataLoader {
+        &self.0
+    }
+
     /// Build the reader over a primary-backed Soup service, rechecking the
     /// viewer's team so team-stored PRs and CRM records hydrate.
     pub fn new<S, E, A>(soup_service: S, email_service: Arc<E>, access: A) -> Self
@@ -562,6 +574,28 @@ fn literal_tree<T>(literals: Vec<T>, impossible: T) -> Arc<Expr<T>> {
     Arc::new(nodes.pop().unwrap_or_else(|| Expr::val(impossible)))
 }
 
+/// The named channels, read as the REST channel read answers: mentioning
+/// participation either way makes the channel leg return every named channel
+/// the viewer can open, joined or not (a public channel, a team channel of
+/// their team), with `isParticipant` saying which. With none named, the nil
+/// id alone still rules the leg out.
+fn channel_tree(channels: Vec<ChannelLiteral>) -> Arc<Expr<ChannelLiteral>> {
+    if channels.is_empty() {
+        return literal_tree(channels, ChannelLiteral::ChannelId(Uuid::nil()));
+    }
+    let named = Arc::unwrap_or_clone(literal_tree(
+        channels,
+        ChannelLiteral::ChannelId(Uuid::nil()),
+    ));
+    Arc::new(Expr::and(
+        named,
+        Expr::or(
+            Expr::val(ChannelLiteral::IsParticipant(true)),
+            Expr::val(ChannelLiteral::IsParticipant(false)),
+        ),
+    ))
+}
+
 /// Parse an entity's id, which every Soup-hydrated entity carries as a UUID.
 fn entity_uuid(entity: &Entity<'static>) -> Result<Uuid, SoupItemLoaderError> {
     Uuid::parse_str(entity.entity_id.as_ref()).map_err(|error| {
@@ -590,6 +624,8 @@ fn entity_filter_ast(entities: &[Entity<'static>]) -> Result<EntityFilterAst, So
     let mut calendar_events = Vec::new();
     let mut agent_sessions = Vec::new();
     let mut database_rows = Vec::new();
+    let mut databases = Vec::new();
+    let mut forms = Vec::new();
 
     for entity in entities {
         let id = entity_uuid(entity)?;
@@ -615,6 +651,8 @@ fn entity_filter_ast(entities: &[Entity<'static>]) -> Result<EntityFilterAst, So
             EntityType::CalendarEvent => calendar_events.push(CalendarEventLiteral::Id(id)),
             EntityType::AgentSession => agent_sessions.push(AgentSessionLiteral::Id(id)),
             EntityType::DatabaseRow => database_rows.push(DatabaseRowLiteral::Id(id)),
+            EntityType::Database => databases.push(DatabaseLiteral::Id(id)),
+            EntityType::Form => forms.push(FormLiteral::Id(id)),
             EntityType::User
             | EntityType::Team
             | EntityType::StaticFile
@@ -622,8 +660,6 @@ fn entity_filter_ast(entities: &[Entity<'static>]) -> Result<EntityFilterAst, So
             | EntityType::ScheduledAction
             | EntityType::Reminder
             | EntityType::CrmPipeline
-            | EntityType::Database
-            | EntityType::Form
             | EntityType::Harness
             | EntityType::ExternalChat => {
                 return Err(rootcause::report!(
@@ -649,7 +685,7 @@ fn entity_filter_ast(entities: &[Entity<'static>]) -> Result<EntityFilterAst, So
             tree: Some(Arc::new(Expr::val(EmailLiteral::ThreadId(nil)))),
             crm_scope: None,
         },
-        channel_filter: Some(literal_tree(channels, ChannelLiteral::ChannelId(nil))),
+        channel_filter: Some(channel_tree(channels)),
         channel_thread_filter: Some(literal_tree(
             channel_threads,
             ChannelThreadLiteral::ThreadId(nil),
@@ -666,6 +702,8 @@ fn entity_filter_ast(entities: &[Entity<'static>]) -> Result<EntityFilterAst, So
         agent_session_filter: Some(literal_tree(agent_sessions, AgentSessionLiteral::Id(nil))),
         initiative_filter: Some(literal_tree(initiatives, InitiativeLiteral::Id(nil))),
         database_row_filter: Some(literal_tree(database_rows, DatabaseRowLiteral::Id(nil))),
+        database_filter: Some(literal_tree(databases, DatabaseLiteral::Id(nil))),
+        form_filter: Some(literal_tree(forms, FormLiteral::Id(nil))),
         properties_filter: None,
     })
 }

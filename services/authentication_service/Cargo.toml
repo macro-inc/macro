@@ -21,14 +21,6 @@ path = "src/openapi.rs"
 name = "authentication_service_doppler_config"
 path = "src/doppler_config.rs"
 
-
-# Built only by the `build-service-bins` CI job, which needs the real binaries;
-# `test = false` keeps it out of the test job.
-[[test]]
-name = "service_binary_builds"
-path = "tests/service_binary_builds.rs"
-test = false
-
 [features]
 default = ["rate_limit"]
 local = []
@@ -43,6 +35,7 @@ passwords = { path = "../../crates/passwords" }
 agent_correlation = { path = "../../crates/agent_correlation", features = ["http", "postgres"] }
 crm = { path = "../../crates/crm", default-features = false, features = ["lookup"] }
 agent_api_keys = { path = "../../crates/agent_api_keys" }
+agent_mailbox = { path = "../../crates/agent_mailbox", features = ["wire"] }
 ai_billing = { path = "../../crates/ai_billing" }
 ai_usage = { path = "../../crates/ai_usage" }
 initiative = { path = "../../crates/initiative", default-features = false, features = ["postgres"] }
@@ -69,6 +62,7 @@ axum = { workspace = true, features = ["macros"] }
 base64 = { workspace = true }
 bot_id = { path = "../../crates/bot_id" }
 bots = { path = "../../crates/bots", default-features = false, features = ["outbound"] }
+harnesses = { path = "../../crates/harnesses", default-features = false, features = ["outbound"] }
 channels = { path = "../../crates/channels", default-features = false, features = [
   "outbound",
 ] }
@@ -84,6 +78,9 @@ document_storage_service_client = { path = "../../crates/document_storage_servic
 models_sfs = { path = "../../crates/models_sfs" }
 static_file_service_client = { path = "../../crates/static_file_service_client" }
 user_api_key = { path = "../../crates/user_api_key", features = ["postgres"] }
+team_agents = { path = "../../crates/team_agents", features = ["inbound", "outbound"] }
+agent_credentials = { path = "../../crates/agent_credentials", features = ["postgres"] }
+agent_git = { path = "../../crates/agent_git", default-features = false, features = ["client"] }
 email = { path = "../../crates/email", features = ["http_client", "outbound"] }
 email_db_client = { path = "../../crates/email_db_client" }
 email_validator = { path = "../../crates/email_validator" }
@@ -138,7 +135,7 @@ macro_db_client = { path = "../../crates/macro_db_client", default-features = fa
 macro_entrypoint = { path = "../../crates/macro_entrypoint" }
 macro_env = { path = "../../crates/macro_env" }
 macro_event_broker = { path = "../../crates/macro_event_broker" }
-messages = { path = "../../crates/messages", features = ["broker", "delivery"] }
+messages = { path = "../../crates/messages", features = ["broker", "delivery", "static_media"] }
 macro_env_var = { path = "../../crates/macro_env_var" }
 macro_queues = { path = "../../crates/macro_queues" }
 macro_middleware = { path = "../../crates/macro_middleware", default-features = false, features = [
@@ -150,7 +147,6 @@ macro_tower_layers = { path = "../../crates/macro_tower_layers" }
 macro_user_id = { path = "../../crates/macro_user_id" }
 macro_uuid = { path = "../../crates/macro_uuid" }
 maud = { version = "0.27.0" }
-miniserde = "0.1.45"
 mobile_welcome_email_db_client = { path = "../../crates/mobile_welcome_email_db_client" }
 models_email = { path = "../../crates/models_email" }
 mockall = { workspace = true }
@@ -170,19 +166,20 @@ remote_env_var = { path = "../../crates/remote_env_var" }
 reqwest = { workspace = true, features = ["query"] }
 roles_and_permissions = { path = "../../crates/roles_and_permissions" }
 rootcause = { workspace = true }
-rsa = { version = "0.9.10", features = ["getrandom"] }
+rsa = { workspace = true, features = ["getrandom"] }
 secretsmanager_client = { path = "../../crates/secretsmanager_client" }
 serde = { workspace = true }
 serde_json = { workspace = true }
 serde_utils = { path = "../../crates/serde_utils", features = ["urlencode"] }
 ses_client = { path = "../../crates/ses_client" }
-sha1 = "0.10.6"
+sha1 = { workspace = true }
 sha2 = { workspace = true }
 sqlx = { workspace = true }
 sqs_client = { path = "../../crates/sqs_client", default-features = false, features = [
   "email",
   "search",
 ] }
+stripe_inbox = { path = "../../crates/stripe_inbox" }
 strum = { workspace = true }
 system_status = { path = "../../crates/system_status", features = [
   "connection_gateway",

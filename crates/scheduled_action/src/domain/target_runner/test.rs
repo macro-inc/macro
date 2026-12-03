@@ -222,6 +222,7 @@ fn action() -> ScheduledAction {
         updated_at: Utc::now(),
         run_visibility: RunVisibility::Unlisted,
         template_id: None,
+        appearance: model_entity::EntityAppearance::default(),
         suggestion_id: None,
         description: String::new(),
         sub_routine: None,
@@ -653,7 +654,18 @@ async fn all_terminal_failures_and_authorization_errors_fail_without_retry() {
 // Event execution never writes to the cron repository: the worker owns finalization.
 struct UnusedRepo;
 impl ScheduledActionRepo for UnusedRepo {
-    async fn create_action(&self, _: ScheduledAction) -> Result<ScheduledAction> {
+    async fn set_appearance(
+        &self,
+        _change: crate::domain::appearance::ChangeAppearance,
+    ) -> Result<crate::domain::appearance::AppearanceSet> {
+        anyhow::bail!("appearance writes are not supported by this execution-only adapter")
+    }
+
+    async fn create_action(
+        &self,
+        _: ScheduledAction,
+        _: Option<crate::domain::routine_limit::RoutineLimit>,
+    ) -> Result<ScheduledAction> {
         unimplemented!()
     }
     async fn get_owned_actions(&self, _: &MacroUserIdStr<'static>) -> Result<Vec<ScheduledAction>> {
@@ -668,7 +680,11 @@ impl ScheduledActionRepo for UnusedRepo {
     async fn get_next_unclaimed_actions(&self, _: i64) -> Result<Vec<ScheduledAction>> {
         unimplemented!()
     }
-    async fn update_action(&self, _: ScheduledAction) -> Result<ScheduledAction> {
+    async fn update_action(
+        &self,
+        _: ScheduledAction,
+        _: Option<crate::domain::routine_limit::RoutineLimit>,
+    ) -> Result<ScheduledAction> {
         unimplemented!()
     }
     async fn delete_action(&self, _: &Uuid) -> Result<()> {
@@ -738,6 +754,7 @@ fn event_run() -> ClaimedEventRun {
                 revision: action.configuration_revision,
                 event,
                 admitted_at: Utc::now(),
+                traceparent: None,
             },
         },
         action,
@@ -929,9 +946,45 @@ async fn preparation_carries_the_routine_apps_and_fails_when_one_is_disconnected
         .unwrap_err();
     assert_eq!(
         error.downcast_ref(),
-        Some(&RoutineSessionError::AppNotConnected)
+        Some(&RoutineAppsError::NotConnected(vec!["Linear".into()]))
     );
     assert!(handle.resource.is_none());
+}
+
+#[tokio::test]
+async fn a_run_refused_over_its_apps_says_which_apps_to_fix() {
+    let mut action = action();
+    action.task["mcp_servers"] = json!([
+        {"app_slug": "github", "server_name": "GitHub"},
+        {"app_slug": "slack", "server_name": "Slack"},
+        {"app_slug": "slack_v2", "server_name": "Slack"},
+    ]);
+    for (refusal, expected) in [
+        (
+            RoutineSessionError::AppNotConnected,
+            RoutineAppsError::NotConnected(vec!["GitHub".into(), "Slack".into()]),
+        ),
+        (
+            RoutineSessionError::AppsUnsupported,
+            RoutineAppsError::Unsupported(vec!["GitHub".into(), "Slack".into()]),
+        ),
+    ] {
+        let (_, runner) = program_runner(Sessions {
+            prepare_error: Some(refusal),
+            ..Default::default()
+        });
+        let error = runner
+            .prepare(&action, &mut ExecutionHandle::default())
+            .await
+            .unwrap_err();
+        assert_eq!(error.downcast_ref(), Some(&expected));
+        // What the run's history shows.
+        let message = error.to_string();
+        assert!(
+            message.contains("GitHub and Slack"),
+            "{message} names the apps"
+        );
+    }
 }
 
 #[tokio::test]

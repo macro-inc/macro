@@ -1,11 +1,15 @@
+mod interaction_parity;
 mod linked_personal;
+mod thread_exclusions;
 
 #[cfg(feature = "inbound")]
 mod http;
 
 use super::helpers::*;
 use crate::domain::companies_repo::CompaniesRepository;
+use crate::domain::email_policy_api::{EmailPolicyActor, EmailPolicyAuthoringRepository};
 use crate::domain::email_privacy::{EmailBlockScope, EmailPrivacyChange, EmailPrivacyRepository};
+use crate::domain::email_rules::{EmailPolicyActorKind, EmailPolicyAuditAction};
 use crate::outbound::companies_repo::CompaniesRepositoryImpl;
 use chrono::Utc;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
@@ -265,6 +269,7 @@ async fn consent_controls_ingestion_and_reads_without_deleting_records(
     repo.change_email_privacy(
         team,
         OWNER,
+        &EmailPolicyActor::member(),
         EmailPrivacyChange::SetConsent {
             enabled: true,
             link_id: Some(link),
@@ -292,6 +297,7 @@ async fn consent_controls_ingestion_and_reads_without_deleting_records(
     repo.change_email_privacy(
         team,
         OWNER,
+        &EmailPolicyActor::member(),
         EmailPrivacyChange::SetConsent {
             enabled: false,
             link_id: None,
@@ -316,6 +322,97 @@ async fn consent_controls_ingestion_and_reads_without_deleting_records(
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn stopping_from_settings_records_the_withdrawal_in_the_sharing_history(
+    pool: PgPool,
+) -> anyhow::Result<()> {
+    let (repo, team, link) = setup(&pool).await?;
+    consent_to_mailbox(&pool, team, link).await?;
+    sqlx::query!(
+        r#"INSERT INTO crm_email_rule_revisions (team_id, user_id, revision, link_id, schema_version, definition)
+           VALUES ($1, $2, 7, $3, 1, '{"schema_version":1,"include":[]}'::jsonb)"#,
+        team,
+        OWNER,
+        link
+    )
+    .execute(&pool)
+    .await?;
+    sqlx::query!(
+        "UPDATE crm_email_consent SET enabled = FALSE WHERE team_id = $1 AND user_id = $2",
+        team,
+        OWNER
+    )
+    .execute(&pool)
+    .await?;
+    sqlx::query!(
+        "UPDATE crm_email_consent SET mode = 'selected', selected_enabled = TRUE, active_rule_revision = 7 WHERE team_id = $1 AND user_id = $2",
+        team,
+        OWNER
+    )
+    .execute(&pool)
+    .await?;
+    assert!(repo.email_policy_audit(team, OWNER, None).await?.is_empty());
+    let agent = EmailPolicyActor {
+        kind: EmailPolicyActorKind::Agent,
+        agent_id: Some(Uuid::now_v7()),
+        session_id: Some(Uuid::now_v7()),
+        may_share: false,
+    };
+    let stop = EmailPrivacyChange::SetConsent {
+        enabled: false,
+        link_id: None,
+    };
+    repo.change_email_privacy(team, OWNER, &agent, stop.clone())
+        .await?;
+
+    let consent = sqlx::query!(
+        "SELECT consent_incarnation, policy_version, selected_enabled FROM crm_email_consent WHERE team_id = $1 AND user_id = $2",
+        team,
+        OWNER
+    )
+    .fetch_one(&pool)
+    .await?;
+    assert!(!consent.selected_enabled);
+    let history = repo.email_policy_audit(team, OWNER, None).await?;
+    let [withdrawn] = history.as_slice() else {
+        panic!("expected one history entry, got {}", history.len());
+    };
+    assert_eq!(withdrawn.entry.action, EmailPolicyAuditAction::Withdrawn);
+    assert_eq!(withdrawn.entry.actor_kind, EmailPolicyActorKind::Agent);
+    assert_eq!(
+        (withdrawn.entry.agent_id, withdrawn.entry.agent_session_id),
+        (agent.agent_id, agent.session_id)
+    );
+    assert_eq!(
+        (
+            withdrawn.entry.previous_revision,
+            withdrawn.entry.next_revision
+        ),
+        (Some(7), Some(7))
+    );
+    assert_eq!(
+        withdrawn.entry.details,
+        serde_json::json!({"mode": "selected", "enabled": false, "consent_wording_version": 1})
+    );
+    assert_eq!(
+        (
+            withdrawn.link_id,
+            withdrawn.consent_incarnation,
+            withdrawn.policy_version
+        ),
+        (link, consent.consent_incarnation, consent.policy_version)
+    );
+
+    repo.change_email_privacy(team, OWNER, &EmailPolicyActor::member(), stop)
+        .await?;
+    assert_eq!(
+        repo.email_policy_audit(team, OWNER, None).await?.len(),
+        1,
+        "stopping again changes nothing to record"
+    );
+    Ok(())
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn blocklist_is_retroactive_and_blocks_untracked_domains_and_subdomains(
     pool: PgPool,
 ) -> anyhow::Result<()> {
@@ -333,6 +430,7 @@ async fn blocklist_is_retroactive_and_blocks_untracked_domains_and_subdomains(
     repo.change_email_privacy(
         team,
         OWNER,
+        &EmailPolicyActor::member(),
         EmailPrivacyChange::AddDomain {
             scope: EmailBlockScope::Team,
             domain: "acme.example.com".into(),
@@ -352,6 +450,7 @@ async fn blocklist_is_retroactive_and_blocks_untracked_domains_and_subdomains(
     repo.change_email_privacy(
         team,
         OWNER,
+        &EmailPolicyActor::member(),
         EmailPrivacyChange::RemoveDomain {
             scope: EmailBlockScope::Team,
             domain: "acme.example.com".into(),
@@ -383,6 +482,7 @@ async fn one_blocked_bcc_participant_excludes_the_entire_thread_and_its_timestam
     repo.change_email_privacy(
         team,
         OWNER,
+        &EmailPolicyActor::member(),
         EmailPrivacyChange::AddDomain {
             scope: EmailBlockScope::Personal,
             domain: "private.example.com".into(),
@@ -435,6 +535,7 @@ async fn personal_blocks_only_affect_the_contributors_mailbox(pool: PgPool) -> a
     repo.change_email_privacy(
         team,
         OWNER,
+        &EmailPolicyActor::member(),
         EmailPrivacyChange::AddDomain {
             scope: EmailBlockScope::Personal,
             domain: "acme.example.com".into(),
@@ -452,6 +553,7 @@ async fn personal_blocks_only_affect_the_contributors_mailbox(pool: PgPool) -> a
     repo.change_email_privacy(
         team,
         OWNER,
+        &EmailPolicyActor::member(),
         EmailPrivacyChange::AddDomain {
             scope: EmailBlockScope::Team,
             domain: "acme.example.com".into(),
@@ -462,6 +564,7 @@ async fn personal_blocks_only_affect_the_contributors_mailbox(pool: PgPool) -> a
     repo.change_email_privacy(
         team,
         OWNER,
+        &EmailPolicyActor::member(),
         EmailPrivacyChange::RemoveDomain {
             scope: EmailBlockScope::Team,
             domain: "acme.example.com".into(),
@@ -513,6 +616,7 @@ async fn consent_requires_the_displayed_primary_and_does_not_survive_reconnect(
             repo.change_email_privacy(
                 team,
                 OWNER,
+                &EmailPolicyActor::member(),
                 EmailPrivacyChange::SetConsent {
                     enabled: true,
                     link_id: submitted,
@@ -542,6 +646,7 @@ async fn consent_requires_the_displayed_primary_and_does_not_survive_reconnect(
         repo.change_email_privacy(
             team,
             OWNER,
+            &EmailPolicyActor::member(),
             EmailPrivacyChange::SetConsent {
                 enabled: true,
                 link_id: Some(link),
@@ -593,6 +698,7 @@ async fn consent_admission_rechecks_mailbox_after_a_concurrent_disconnect(
         repo.change_email_privacy(
             team,
             OWNER,
+            &EmailPolicyActor::member(),
             EmailPrivacyChange::SetConsent {
                 enabled: true,
                 link_id: Some(link),
@@ -679,6 +785,7 @@ async fn company_less_capture_rechecks_consent_and_eligible_message_direction(
     repo.change_email_privacy(
         team,
         OWNER,
+        &EmailPolicyActor::member(),
         EmailPrivacyChange::SetConsent {
             enabled: false,
             link_id: None,
@@ -787,6 +894,7 @@ async fn ordinary_refresh_keeps_consent_but_reauthentication_requires_new_opt_in
         repo.change_email_privacy(
             team,
             OWNER,
+            &EmailPolicyActor::member(),
             EmailPrivacyChange::SetConsent {
                 enabled: true,
                 link_id: Some(link)
@@ -819,6 +927,7 @@ async fn unavailable_primary_is_not_offered_for_consent(pool: PgPool) -> anyhow:
         repo.change_email_privacy(
             team,
             OWNER,
+            &EmailPolicyActor::member(),
             EmailPrivacyChange::SetConsent {
                 enabled: false,
                 link_id: None,

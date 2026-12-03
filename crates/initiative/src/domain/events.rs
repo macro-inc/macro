@@ -38,6 +38,11 @@ pub struct InitiativeChange {
     pub attribution: Option<InitiativeEventActor>,
     /// Time reported by the committed operation.
     pub occurred_at: DateTime<Utc>,
+    /// Users whose access the change ended: removed members and people an
+    /// unshare left out, read before and after it. Empty for every change
+    /// that cannot narrow access, and on events published before it existed.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub lost_access: Vec<MacroUserIdStr<'static>>,
 }
 
 /// Events owned by initiatives. Property changes use the property domain's topic.
@@ -50,6 +55,14 @@ pub enum InitiativeTopicEvent {
     /// A project name, sharing policy, or collaborators changed.
     #[serde(rename = "initiative.updated")]
     Updated(InitiativeChange),
+    /// Icon or color metadata changed without affecting content recency.
+    #[serde(rename = "initiative.appearance_changed")]
+    AppearanceChanged {
+        /// Attribution and occurrence of the edit.
+        change: InitiativeChange,
+        /// Previous and saved appearance.
+        appearance: activity::AppearanceChange,
+    },
     /// An initiative was permanently deleted and its history must be removed.
     #[serde(rename = "initiative.purged")]
     Purged {

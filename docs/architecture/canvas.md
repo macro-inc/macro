@@ -9,8 +9,8 @@ usage metering. Its existing tool context registers them for chat, agent
 sessions and MCP; the toolset framework is unchanged. The SDK reaches the same
 `CanvasService` over DSS (`POST /documents/{id}/canvas/scene`, `render`, `edits`,
 `ai-edit`) through `document.canvas()`; renders there are stored as the caller's
-static files rather than returned inline, and code mode hides every canvas tool
-but `RenderCanvas`.
+static files rather than returned inline, and code mode hides every canvas tool:
+a program returns `images: [await canvas.render()]` to show the model a render.
 
 `POST /canvas` on the AI editing worker joins the initialized shared scene using
 the collaboration manager, sync engine and WAL. The model reads stable IDs,
@@ -41,18 +41,15 @@ model.
 
 ## Artifacts
 
-An `artifact` node holds a self-contained HTML document, running behind
-`enable-canvas-artifacts`. Graphics stores it as opaque content; the Canvas host
+An `artifact` node holds a self-contained HTML document. Graphics stores it as opaque content; the Canvas host
 runs it in an opaque-origin sandboxed iframe, without a separate domain. See the
 [Canvas Next README](../../apps/web/src/features/block-canvas/README.md#artifacts)
 for the security model and its limits.
 
 AI edits artifacts through the same CanvasEditor SDK, QuickJS validation and guarded
 commit as other items: `createArtifact`, `artifactSource`, `artifactEdit`,
-`defineStyle`, `defineComponent` and `presentOrder`. The agent harness reads the same
-`enable-canvas-artifacts` flag per user and tells the worker through the optional
-`artifacts` field on `POST /canvas`. It sends the field only when on, so a worker
-that predates it keeps working for everyone else. Without it, the worker rejects
+`defineStyle`, `defineComponent` and `presentOrder`. Macro's backend always sets the
+optional `artifacts` field on `POST /canvas`. Without it, the worker rejects
 those operations before committing, ReadCanvas omits source and guide, and renders
 show titles only. Generic operations such as move still work on existing artifacts.
 Tool schemas cannot vary per user, so their descriptions stay neutral and the SDK is
@@ -227,7 +224,7 @@ Benchmark disposable copies; never run mutation benchmarks on a user's source.
 
 ### Reproduce local Canvas timing
 
-Run `services/ai-editing-worker/scripts/benchmark-canvas.mjs` against a named
+Run `services/ai_editing_service/scripts/benchmark-canvas.mjs` against a named
 local stack and dedicated app/CDP renderer browsers. It copies its source before
 **every** case and edits only those copies. The four prompts expect the Quicksort
 fixture: a `QUICKSORT` title, three `FIXED PIVOT…` labels and unused space at
@@ -244,9 +241,9 @@ export CANVAS_BENCH_RENDER_CDP_URL=http://<own-renderer-cdp>
 export CANVAS_BENCH_STORAGE_STATE=/tmp/private-local-storage.json
 export CANVAS_BENCH_MODE=execution # repeat with main
 export CANVAS_BENCH_OUTPUT=/tmp/canvas-execution.json
-node services/ai-editing-worker/scripts/benchmark-canvas.mjs
+node services/ai_editing_service/scripts/benchmark-canvas.mjs
 CANVAS_BENCH_TEMPO_URL=http://<own-tempo> \
-  node services/ai-editing-worker/scripts/collect-canvas-benchmark-traces.mjs \
+  node services/ai_editing_service/scripts/collect-canvas-benchmark-traces.mjs \
   /tmp/canvas-execution.json /tmp/canvas-execution-traces.json
 ```
 

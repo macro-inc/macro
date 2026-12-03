@@ -15,6 +15,7 @@ use model_entity::EntityType;
 use model_owner::Owner;
 use models_pagination::{Query, SimpleSortMethod};
 use models_soup::{agent_session::SoupAgentSession, item::SoupItem};
+use recursion::CollapsibleExt;
 use sqlx::{FromRow, PgPool, Postgres, QueryBuilder};
 use uuid::Uuid;
 
@@ -52,6 +53,7 @@ struct AgentSessionRow {
     thread_id: Option<Uuid>,
     source: String,
     visibility: String,
+    owner_follows: bool,
     status: String,
     status_event_name: Option<String>,
     created_at: DateTime<Utc>,
@@ -98,6 +100,18 @@ pub(super) fn opted_in(expr: &Expr<AgentSessionLiteral>) -> bool {
     out.include || out.named
 }
 
+/// Whether the filter can only match the nil session id, which is how
+/// confined Soup views (Home) leave sessions out while naming them.
+fn names_only_the_nil_id(expr: &Expr<AgentSessionLiteral>) -> bool {
+    expr.collapse_frames(|frame| match frame {
+        filter_ast::ExprFrame::And(a, b) => a || b,
+        filter_ast::ExprFrame::Or(a, b) => a && b,
+        filter_ast::ExprFrame::Not(_) => false,
+        filter_ast::ExprFrame::Literal(AgentSessionLiteral::Id(id)) => id.is_nil(),
+        filter_ast::ExprFrame::Literal(_) => false,
+    })
+}
+
 #[tracing::instrument(err, skip_all, fields(limit = req.limit))]
 pub(super) async fn cursor_soup(
     db: &PgPool,
@@ -106,7 +120,11 @@ pub(super) async fn cursor_soup(
     let Some(parts) = cursor_parts(req.cursor) else {
         return Ok(Vec::new());
     };
-    let Some(filter) = parts.filter.as_ref().filter(|filter| opted_in(filter)) else {
+    let Some(filter) = parts
+        .filter
+        .as_ref()
+        .filter(|filter| opted_in(filter) && !names_only_the_nil_id(filter))
+    else {
         return Ok(Vec::new());
     };
     // Agent sessions carry no properties, so a property constraint that a
@@ -266,6 +284,10 @@ const SELECT_SQL: &str = r#"
 /// arms, the row projection, and the history join, ending at `WHERE` so the
 /// caller appends its access predicate. Every `$1` here refers back to that
 /// same bind.
+///
+/// `owner_follows` probes the follower key once per returned row. Its
+/// `OFFSET 0` ([`super::candidate_gates::PER_CANDIDATE`]) stops Postgres from
+/// hashing the whole follower table instead, which it did for list pages.
 const ACCESS_SQL: &str = r#" AND cp.left_at IS NULL
         UNION ALL
         SELECT t.team_id::text FROM team_user t WHERE t.user_id = $1
@@ -288,6 +310,12 @@ const ACCESS_SQL: &str = r#" AND cp.left_at IS NULL
         s.thread_id,
         s.source,
         s.visibility,
+        EXISTS (
+            SELECT 1 FROM agent_session_follower owner_follow
+            WHERE owner_follow.agent_session_id = s.id
+                AND owner_follow.user_id = s.owner_id
+            OFFSET 0
+        ) AS owner_follows,
         s.status,
         s.status_event_name,
         s.created_at,
@@ -454,6 +482,7 @@ fn row_to_item(row: AgentSessionRow) -> Result<SoupItem<()>, sqlx::Error> {
         thread_id: row.thread_id,
         source: row.source.parse().map_err(super::type_err)?,
         visibility: row.visibility.parse().map_err(super::type_err)?,
+        owner_follows: row.owner_follows,
         status,
         created_at: row.created_at,
         updated_at: row.modified_at,

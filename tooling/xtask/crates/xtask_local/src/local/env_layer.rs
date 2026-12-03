@@ -171,6 +171,20 @@ pub fn resolve(
                 "OTEL_EXPORTER_OTLP_ENDPOINT".into(),
                 "http://otel-collector:4317".into(),
             );
+            // Macro computers export OTLP/HTTP to the telemetry intake their
+            // enrollment names; on the compose network that is the collector.
+            env.insert(
+                "OVERRIDE_TELEMETRY_INTAKE_URL".into(),
+                "http://otel-collector:4318".into(),
+            );
+            // Forwarded to the hosted Grafana, a machine's stacks share one
+            // `host.name`: the instance tells them apart.
+            let existing = env.get("OTEL_RESOURCE_ATTRIBUTES").map(String::as_str);
+            if let Some(attributes) =
+                super::grafana_forwarder::resource_attributes(instance, existing)
+            {
+                env.insert("OTEL_RESOURCE_ATTRIBUTES".into(), attributes);
+            }
         }
     }
 
@@ -193,6 +207,42 @@ pub fn resolve(
         }
     }
 
+    // A local stack with no real Google client runs the Gmail emulator in
+    // Google's place. Decided last, on the env the services will see, so a
+    // client from Doppler, `--env-file` or the process env keeps real Google.
+    if super::google_emulator::stands_in(mode, &env) {
+        env.extend(super::google_emulator::env(instance));
+    }
+
+    // A local stack with no real Microsoft client runs the Outlook emulator
+    // in Microsoft's place. Decided last, on the env the services will see,
+    // so a client from Doppler, `--env-file` or the process env keeps real
+    // Microsoft.
+    if super::microsoft_emulator::stands_in(mode, &env) {
+        env.extend(super::microsoft_emulator::env(instance));
+    }
+
+    // A local stack with no real Gemini key runs the model emulator in
+    // Gemini's place. Decided last, on the env the services will see, so a
+    // key from Doppler, `--env-file` or the process env keeps real Gemini.
+    if super::model_emulator::stands_in(mode, &env) {
+        env.extend(super::model_emulator::env());
+    }
+
+    // A local stack with no real CapSolver key runs the CapSolver emulator in
+    // CapSolver's place. Decided last, on the env the services will see, so
+    // a key from Doppler, `--env-file` or the process env keeps real
+    // CapSolver.
+    if super::capsolver_emulator::stands_in(mode, &env) {
+        env.extend(super::capsolver_emulator::env());
+    }
+
+    // A local stack with no real deadsimple.email key runs the fake vendor
+    // for agent mailboxes, decided on the same final env.
+    if super::agent_mailbox_fake_vendor::stands_in(mode, &env) {
+        env.extend(super::agent_mailbox_fake_vendor::env());
+    }
+
     // Remote-AWS modes (dev): pin ENVIRONMENT/project, strip any leaked local
     // endpoints, and resolve the developer's real AWS credentials (incl. session
     // token) over the dev_personal placeholders — the process-env layer can't add
@@ -201,6 +251,11 @@ pub fn resolve(
         apply_dev_overrides(instance, &mut env);
         pull_aws_credentials(&mut env);
     }
+
+    // Worker OTLP uses HTTP rather than the other services' gRPC endpoint.
+    // Apply the run's tracing policy after env overlays so traces-off cannot
+    // inherit an enabled worker exporter from a shared environment.
+    configure_sync_service_telemetry(&mut env, wire_otel, super::summary::port_open(4318));
 
     let generated_path = instance.ensure_artifact_dir()?.join("local.generated.env");
     write_dotenv(&generated_path, &env)
@@ -212,6 +267,22 @@ pub fn resolve(
         env_file: env_file.map(Path::to_path_buf),
         generated_path,
     })
+}
+
+fn configure_sync_service_telemetry(
+    env: &mut BTreeMap<String, String>,
+    wire_otel: bool,
+    collector_ready: bool,
+) {
+    let endpoint = if wire_otel && collector_ready {
+        "http://otel-collector:4318"
+    } else {
+        ""
+    };
+    env.insert(
+        "SYNC_SERVICE_OTEL_EXPORTER_OTLP_ENDPOINT".into(),
+        endpoint.into(),
+    );
 }
 
 fn should_overlay_process_env(key: &str, value: &str) -> bool {

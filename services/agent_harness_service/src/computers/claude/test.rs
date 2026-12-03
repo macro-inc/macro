@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use hosted_runtimes::domain::models::FleetAttachment;
 
 #[derive(Clone)]
@@ -28,6 +30,7 @@ impl macro_authorization::JwtValidator for TestIdentity {
             identity: macro_authorization::ValidatedIdentity {
                 agent_id: None,
                 agent_via: None,
+                routine_id: None,
                 user_id: user_id.to_owned(),
                 fusion_user_id: "test-user".to_owned(),
                 permissions: None,
@@ -72,27 +75,26 @@ async fn computer_account_routes_refuse_detached_fleet_after_authorization() {
     computer_route_access(true, None, FleetAttachment::Detached).await;
 }
 
-async fn computer_route_access(
+/// The Claude routes over one computer harness `owner` manages; with
+/// `team_agent`, the computer is that agent teammate's.
+fn claude_routes(
     enabled: bool,
-    only_route: Option<&str>,
     fleet_attachment: FleetAttachment,
+    team_agent: Option<&'static str>,
+) -> (
+    axum::Router,
+    Arc<crate::computers::harnessd::fakes::FakeHarnessd>,
+    tokio_util::task::TaskTracker,
 ) {
-    use axum::{
-        body::{Body, to_bytes},
-        http::{Request, StatusCode},
-    };
-    use harness_id::HarnessId;
     use harnesses::domain::{
         models::{ClaudeMode, Harness, HarnessOwner},
-        ports::MockHarnessRepo,
+        ports::{MockComputerTeamAgents, MockHarnessRepo},
         service::HarnessServiceImpl,
     };
     use macro_authorization::{
         InternalAuthConfig, MacroAuthorizationServiceImpl, MacroAuthorizationState,
         NoBotAuthorizer, NoUserApiKeyAuthorizer,
     };
-    use std::sync::Arc;
-    use tower::ServiceExt as _;
 
     let mut repo = MockHarnessRepo::new();
     repo.expect_get_harness().returning(|id| {
@@ -115,6 +117,7 @@ async fn computer_route_access(
                 computer_id: Some(computer_id::ComputerId::new_from_uuid(
                     uuid::Uuid::from_u128(1),
                 )),
+                team_agent_user_id: None,
                 claude_mode: ClaudeMode::OwnAccount,
             }))
         })
@@ -165,7 +168,6 @@ async fn computer_route_access(
         NoUserApiKeyAuthorizer,
     );
     let tasks = tokio_util::task::TaskTracker::new();
-    let shutdown = tokio_util::sync::CancellationToken::new();
     let mut flags = feature_flags::outbound::fake::FakeFeatureFlags::default();
     for user in ["macro|owner@example.com", "macro|other@example.com"] {
         flags.set(
@@ -176,7 +178,25 @@ async fn computer_route_access(
             )])),
         );
     }
-    let harnesses = Arc::new(HarnessServiceImpl::new(repo));
+    let mut team_agents = MockComputerTeamAgents::new();
+    team_agents
+        .expect_team_agents_of()
+        .returning(move |computers| {
+            let agents = team_agent
+                .into_iter()
+                .flat_map(|agent| {
+                    computers.iter().map(move |computer| {
+                        (
+                            *computer,
+                            macro_user_id::user_id::MacroUserIdStr::try_from(agent.to_owned())
+                                .unwrap(),
+                        )
+                    })
+                })
+                .collect();
+            Box::pin(async move { Ok(agents) })
+        });
+    let harnesses = Arc::new(HarnessServiceImpl::new(repo, team_agents));
     // The repo mock expects no login write; harnessd records every request.
     let transport = Arc::new(crate::computers::harnessd::fakes::FakeHarnessd::new(|_| {
         harnessd_protocol::Response::SignedOut {
@@ -196,6 +216,23 @@ async fn computer_route_access(
         fleet_attachment,
         &tasks,
     );
+    (app, transport, tasks)
+}
+
+async fn computer_route_access(
+    enabled: bool,
+    only_route: Option<&str>,
+    fleet_attachment: FleetAttachment,
+) {
+    use axum::{
+        body::{Body, to_bytes},
+        http::{Request, StatusCode},
+    };
+    use harness_id::HarnessId;
+    use tower::ServiceExt as _;
+
+    let shutdown = tokio_util::sync::CancellationToken::new();
+    let (app, transport, tasks) = claude_routes(enabled, fleet_attachment, None);
     let mode_url = format!("/harnesses/{}/claude-mode", HarnessId::TEST_A);
     let response = app
         .clone()
@@ -324,6 +361,43 @@ async fn computer_route_access(
     tasks.wait().await;
 }
 
+/// An agent teammate runs on Macro's model access: no route signs its
+/// computer in to Claude, out of it, or reads a Claude mode for it.
+#[tokio::test]
+async fn an_agent_teammates_computer_has_no_claude_sign_in() {
+    use axum::{body::Body, http::Request, http::StatusCode};
+    use harness_id::HarnessId;
+    use tower::ServiceExt as _;
+
+    let (app, transport, _tasks) = claude_routes(
+        true,
+        FleetAttachment::Attached,
+        Some("macro|agent@example.com"),
+    );
+    for (method, suffix, body) in [
+        ("GET", "claude-mode", ""),
+        ("POST", "claude-sign-in", ""),
+        ("POST", "claude-sign-in/complete", r#"{"code":"test-code"}"#),
+        ("POST", "claude-sign-out", ""),
+    ] {
+        let response = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method(method)
+                    .uri(format!("/harnesses/{}/{suffix}", HarnessId::TEST_A))
+                    .header("authorization", "Bearer owner")
+                    .header("content-type", "application/json")
+                    .body(Body::from(body))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST, "{suffix}");
+    }
+    assert!(transport.requests.lock().unwrap().is_empty());
+}
+
 #[tokio::test]
 async fn computer_invalid_code_is_a_typed_retryable_response() {
     use axum::response::IntoResponse as _;
@@ -345,6 +419,109 @@ async fn computer_invalid_code_is_a_typed_retryable_response() {
             "code": "invalid_code",
             "message": "That code didn't work — sign in again to get a new one"
         })
+    );
+}
+
+/// Status and body `code` of a route error, as the web client reads them.
+async fn status_and_code(
+    error: super::ComputerRouteError,
+) -> (axum::http::StatusCode, Option<String>) {
+    use axum::response::IntoResponse as _;
+    let response = error.into_response();
+    let status = response.status();
+    let body = axum::body::to_bytes(response.into_body(), 1024)
+        .await
+        .unwrap();
+    let body: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    (status, body["code"].as_str().map(str::to_owned))
+}
+
+fn harnessd_error(kind: &str) -> super::ComputerRouteError {
+    super::ComputerRouteError::from_answer(
+        serde_json::from_value(
+            serde_json::json!({"result": "error", "agent": "claude", "kind": kind}),
+        )
+        .unwrap(),
+    )
+}
+
+/// A sign-in that is gone (too old, replaced, cancelled, harnessd restarted)
+/// is told apart from a busy or unreachable computer, so the dialog offers a
+/// new link instead of "try again shortly" forever.
+#[tokio::test]
+async fn sign_in_failures_carry_the_code_that_says_how_to_recover() {
+    use axum::http::StatusCode;
+    let expired = (StatusCode::GONE, Some("sign_in_expired".to_owned()));
+    assert_eq!(
+        status_and_code(harnessd_error("no_pending_sign_in")).await,
+        expired
+    );
+    assert_eq!(status_and_code(harnessd_error("cancelled")).await, expired);
+    assert_eq!(
+        status_and_code(harnessd_error("malformed_code")).await,
+        (StatusCode::BAD_REQUEST, Some("malformed_code".to_owned()))
+    );
+    assert_eq!(
+        status_and_code(harnessd_error("unavailable")).await,
+        (
+            StatusCode::SERVICE_UNAVAILABLE,
+            Some("computer_unreachable".to_owned())
+        )
+    );
+    assert_eq!(
+        status_and_code(super::ComputerRouteError::from(
+            super::super::harnessd::HarnessdError::Unreachable("refused".to_owned())
+        ))
+        .await,
+        (
+            StatusCode::SERVICE_UNAVAILABLE,
+            Some("computer_unreachable".to_owned())
+        )
+    );
+    assert_eq!(
+        status_and_code(super::ComputerRouteError::from(
+            super::super::harnessd::HarnessdError::Busy
+        ))
+        .await,
+        (StatusCode::CONFLICT, Some("computer_busy".to_owned()))
+    );
+    // A throttled computer is as busy as a held one: retry, not start over.
+    assert_eq!(
+        status_and_code(super::ComputerRouteError::from(
+            harnesses::domain::ports::HarnessError::Throttled
+        ))
+        .await,
+        (StatusCode::CONFLICT, Some("computer_busy".to_owned()))
+    );
+    // harnessd's own timeout waiting on the CLI has already ended the
+    // sign-in: a new one is needed, so it reads as expired.
+    assert_eq!(status_and_code(harnessd_error("timeout")).await, expired);
+    // This service giving up on harnessd may leave the computer still
+    // signing in: the code can be sent again.
+    assert_eq!(
+        status_and_code(super::ComputerRouteError::from(
+            super::super::harnessd::HarnessdError::Timeout
+        ))
+        .await,
+        (StatusCode::GATEWAY_TIMEOUT, None)
+    );
+}
+
+/// Both refusals are 403s, but only the rollout one clears without the
+/// caller's rights changing, so the web client must tell them apart.
+#[tokio::test]
+async fn a_refusal_says_whether_the_rollout_or_the_callers_rights_stopped_it() {
+    use axum::http::StatusCode;
+    assert_eq!(
+        status_and_code(super::ComputerRouteError::RolloutDisabled).await,
+        (StatusCode::FORBIDDEN, Some("rollout_disabled".to_owned()))
+    );
+    assert_eq!(
+        status_and_code(super::ComputerRouteError::from(
+            harnesses::domain::ports::HarnessError::Unauthorized
+        ))
+        .await,
+        (StatusCode::FORBIDDEN, None)
     );
 }
 
@@ -465,7 +642,7 @@ async fn claude_sign_in_follows_the_computer_teams_admins_not_its_buyer() {
     use harness_id::HarnessId;
     use harnesses::domain::{
         models::{ClaudeMode, Harness, HarnessAccess, HarnessOwner},
-        ports::MockHarnessRepo,
+        ports::{MockComputerTeamAgents, MockHarnessRepo},
         service::HarnessServiceImpl,
     };
     use macro_authorization::{
@@ -497,6 +674,7 @@ async fn claude_sign_in_follows_the_computer_teams_admins_not_its_buyer() {
                 computer_id: Some(computer_id::ComputerId::new_from_uuid(
                     uuid::Uuid::from_u128(1),
                 )),
+                team_agent_user_id: None,
                 claude_mode: ClaudeMode::MacroCredits,
             }))
         })
@@ -531,7 +709,11 @@ async fn claude_sign_in_follows_the_computer_teams_admins_not_its_buyer() {
             )])),
         );
     }
-    let harnesses = Arc::new(HarnessServiceImpl::new(repo));
+    let mut team_agents = MockComputerTeamAgents::new();
+    team_agents
+        .expect_team_agents_of()
+        .returning(|_| Box::pin(async { Ok(Default::default()) }));
+    let harnesses = Arc::new(HarnessServiceImpl::new(repo, team_agents));
     let transport = Arc::new(crate::computers::harnessd::fakes::FakeHarnessd::new(|_| {
         harnessd_protocol::Response::SignInStarted {
             agent: harnessd_protocol::AgentProvider::Claude,

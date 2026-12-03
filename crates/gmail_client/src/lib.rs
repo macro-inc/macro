@@ -24,6 +24,9 @@ const MAX_ERROR_BODY_LEN: usize = 1024;
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(60);
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 
+/// The audience Google signs Gmail push tokens for.
+const PUSH_TOKEN_AUDIENCE: &str = "macro-gmail-webhook";
+
 static EMAIL_REGEX: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}").unwrap());
 
@@ -46,9 +49,10 @@ pub(crate) fn sanitize_error_body(body: &str) -> String {
 
 use crate::auth::{fetch_google_public_keys, verify_google_jwt};
 use crate::contacts::get_self_connection;
-use crate::messages::{get_message, get_message_label_ids, list_messages};
+use crate::messages::{get_message, get_message_label_ids, list_messages, list_messages_since};
 use crate::threads::get_thread;
 pub use error::GmailApiHttpError;
+use macro_service_urls::{GmailApiUrl, GoogleOauthCertsUrl, GooglePeopleApiUrl};
 use models_email::gmail::contacts::{ConnectionsResponse, OtherContactsResponse, PersonResource};
 pub use models_email::gmail::filters::Filter;
 use models_email::gmail::inbox_sync::{
@@ -56,7 +60,8 @@ use models_email::gmail::inbox_sync::{
 };
 use models_email::gmail::labels::GmailLabel;
 use models_email::gmail::{
-    GmailUserProfile, HistoryListResponse, ListThreadsResponse, MessageResource, ThreadResource,
+    GmailUserProfile, HistoryListResponse, ListMessagesResponse, ListThreadsResponse,
+    MessageResource, ThreadResource,
 };
 
 #[derive(Clone, Debug)]
@@ -81,22 +86,23 @@ pub struct GmailClient {
 impl GmailClient {
     /// Client for API calls that do not register push subscriptions.
     pub fn without_watch() -> Self {
-        Self::new_with_urls(
-            None,
-            "https://www.googleapis.com/gmail/v1".to_string(),
-            "https://people.googleapis.com/v1".to_string(),
-            "https://www.googleapis.com/oauth2/v3/certs".to_string(),
-            "macro-gmail-webhook".to_string(),
-        )
+        Self::with_service_urls(None)
     }
 
     pub fn new(subscription_topic: String) -> Self {
+        Self::with_service_urls(Some(subscription_topic))
+    }
+
+    /// Client for Google's hosts, or for the hosts their `OVERRIDE_*` service
+    /// URL variables name (a local Gmail emulator). Like every service URL,
+    /// an override that cannot be read stops startup.
+    fn with_service_urls(subscription_topic: Option<String>) -> Self {
         Self::new_with_urls(
             subscription_topic,
-            "https://www.googleapis.com/gmail/v1".to_string(),
-            "https://people.googleapis.com/v1".to_string(),
-            "https://www.googleapis.com/oauth2/v3/certs".to_string(),
-            "macro-gmail-webhook".to_string(),
+            GmailApiUrl::unwrap_new().to_string(),
+            GooglePeopleApiUrl::unwrap_new().to_string(),
+            GoogleOauthCertsUrl::unwrap_new().to_string(),
+            PUSH_TOKEN_AUDIENCE.to_string(),
         )
     }
 
@@ -158,6 +164,30 @@ impl GmailClient {
         label_ids: &[&str],
     ) -> Result<Vec<String>, GmailApiHttpError> {
         list_messages(self, access_token, num_messages, label_ids).await
+    }
+
+    /// Lists one page of up to `max_results` ids of the messages Gmail
+    /// received at or after `since_seconds` (Unix time), newest first,
+    /// carrying all of `label_ids`. Pass the previous page's
+    /// `next_page_token` to continue.
+    #[tracing::instrument(skip(self, access_token, page_token), err)]
+    pub async fn list_messages_since(
+        &self,
+        access_token: &str,
+        max_results: u32,
+        label_ids: &[&str],
+        since_seconds: i64,
+        page_token: Option<&str>,
+    ) -> Result<ListMessagesResponse, GmailApiHttpError> {
+        list_messages_since(
+            self,
+            access_token,
+            max_results,
+            label_ids,
+            since_seconds,
+            page_token,
+        )
+        .await
     }
 
     // Returns a list containing the message ids belonging to the thread.
@@ -413,7 +443,7 @@ impl GmailClient {
     }
 
     /// Creates a new Gmail filter.
-    #[tracing::instrument(skip(self, access_token), err)]
+    #[tracing::instrument(skip(self, access_token, filter), err)]
     pub async fn create_filter(
         &self,
         access_token: &str,

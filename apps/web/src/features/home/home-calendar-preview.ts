@@ -15,10 +15,6 @@ import {
 import { homeCalendarRoute } from '@app/routes/routes';
 import { globalSplitManager } from '@app/signal/splitLayout';
 import { previewCalendarTarget } from '@components/app/previewTarget';
-import {
-  enableCalendarUi,
-  isFeatureEnabled,
-} from '@core/constant/featureFlags';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { Telemetry } from '@macro-inc/observability';
 import deepEqual from 'fast-deep-equal';
@@ -36,12 +32,15 @@ export function useHomeCalendarPreview(withTab: WithTab) {
   const [openCalendarSearch] = createSearchParams(calendarSearch);
   const [calendarRefocus, setCalendarRefocus] = createSignal(0);
   const calendarOpen = () => typeof calendarParams.period === 'string';
+  const calendarEventId = () =>
+    calendarOpen()
+      ? calendarSearchTarget(openCalendarSearch).eventId
+      : undefined;
 
   const openCalendarEvent = (
     entity: CalendarPreviewSelection,
     options: { activate?: boolean } = {}
   ) => {
-    if (!isFeatureEnabled(enableCalendarUi)) return false;
     const calendarTarget = previewCalendarTarget(entity);
     const navigation = homeCalendarNavigation(calendarTarget);
     if (!navigation) return false;
@@ -92,5 +91,5 @@ export function useHomeCalendarPreview(withTab: WithTab) {
     }
   };
 
-  return { calendarOpen, calendarRefocus, openCalendarEvent };
+  return { calendarOpen, calendarEventId, calendarRefocus, openCalendarEvent };
 }

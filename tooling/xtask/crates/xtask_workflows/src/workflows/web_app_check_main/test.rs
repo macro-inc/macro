@@ -57,12 +57,6 @@ fn android_native_check_is_an_unconditional_required_merge_check() {
         !android.contains("!steps.labels"),
         "never negate a comparison with a leading `!`: {android}"
     );
-    let status = yaml
-        .split("\n  status-check:\n")
-        .nth(1)
-        .expect("status job");
-    assert!(status.contains("- android-native-check"));
-    assert!(status.contains("needs.android-native-check.result }}\" != \"success\""));
 }
 
 fn filters(yaml: &str) -> (&str, &str) {
@@ -85,6 +79,13 @@ fn job<'a>(yaml: &'a str, id: &str, next_id: &str) -> &'a str {
         .unwrap_or_else(|| panic!("{id} job"))
 }
 
+/// The last job's rendered YAML, from its id to the end.
+fn last_job<'a>(yaml: &'a str, id: &str) -> &'a str {
+    yaml.split(&format!("\n  {id}:\n"))
+        .nth(1)
+        .unwrap_or_else(|| panic!("{id} job"))
+}
+
 #[test]
 fn nix_dev_shell_does_not_start_typecheck() {
     let yaml = web_app_check_main().to_string().expect("workflow yaml");
@@ -99,12 +100,11 @@ fn nix_dev_shell_does_not_start_typecheck() {
     );
 }
 
-/// The iOS merge gate is required through the aggregator, not the ruleset:
-/// the status check must depend on it and fail when it fails.
+/// The iOS merge gate is required through `CI gate`, not the ruleset.
 #[test]
-fn status_check_requires_the_ios_native_check() {
+fn ios_native_check_gates_only_native_changes() {
     let yaml = web_app_check_main().to_string().expect("workflow yaml");
-    let gate = job(&yaml, "ios-native-check", "status-check");
+    let gate = last_job(&yaml, "ios-native-check");
     assert!(
         gate.contains("name: iOS Native Check"),
         "gate job name is a check name: {gate}"
@@ -131,18 +131,6 @@ fn status_check_requires_the_ios_native_check() {
         gate.contains("steps.labels.outputs.skip != 'true'"),
         "gated steps run when the skip label is absent: {gate}"
     );
-    let status = yaml
-        .split("\n  status-check:\n")
-        .nth(1)
-        .expect("status-check job");
-    assert!(
-        status.contains("- ios-native-check"),
-        "status-check must need the gate: {status}"
-    );
-    assert!(
-        status.contains("needs.ios-native-check.result }}\" == \"failure\""),
-        "status-check must fail when the gate fails: {status}"
-    );
 }
 
 #[test]
@@ -158,7 +146,7 @@ fn typecheck_runs_lexical_service_check_and_tests() {
         "Typecheck must run lexical-service endpoint tests: {typescript}"
     );
     assert!(
-        typescript.contains("services/lexical-service"),
+        typescript.contains("services/lexical_service"),
         "lexical-service steps must run in the service directory: {typescript}"
     );
 }
@@ -247,6 +235,44 @@ fn generated_code_checks_every_rust_generated_artifact_in_one_job() {
     );
 }
 
+/// The checkout is dated for the kept `target` directory before anything
+/// builds (`cargo_target_reuse.ts`). Any other job on its cache tag would replace the volume with a `target` that never saw
+/// this job's build, so the tag and the mount belong to this job alone.
+#[test]
+fn generated_code_alone_keeps_a_cargo_target() {
+    let yaml = web_app_check_main().to_string().expect("workflow yaml");
+    let generated = job(&yaml, "generated-code", "biome-check");
+    let position = |needle: &str| {
+        generated
+            .find(needle)
+            .unwrap_or_else(|| panic!("`{needle}` in generated-code: {generated}"))
+    };
+    assert!(position("Reuse the kept cargo target") < position("SQLX_OFFLINE=true cargo build"));
+
+    for workflow in crate::workflows::WORKFLOWS {
+        let rendered = (workflow.render_yaml)().expect("workflow renders");
+        let root: serde_yaml::Value = serde_yaml::from_str(&rendered).expect("workflow parses");
+        for (id, job) in root["jobs"].as_mapping().expect("jobs") {
+            let id = id.as_str().unwrap_or_default();
+            let text = serde_yaml::to_string(job).expect("job serializes");
+            let owner = workflow.file_name == "web-app-check-main.yml" && id == "generated-code";
+            assert_eq!(
+                text.contains(vars::WEB_CODEGEN_CACHE_TAG),
+                owner,
+                "{} job {id}: only generated-code runs on its cache tag",
+                workflow.file_name
+            );
+            if workflow.file_name == "web-app-check-main.yml" {
+                assert_eq!(
+                    text.contains(&vars::cargo_target_volume_dir()),
+                    owner,
+                    "web job {id}: only generated-code mounts a cargo target"
+                );
+            }
+        }
+    }
+}
+
 /// Debug info only slows the throwaway generator build. Set at job level so
 /// every cargo call in the job shares the profile and reuses one build.
 #[test]
@@ -261,7 +287,7 @@ fn generated_code_builds_without_debug_info_for_every_step() {
         "the job env turns debug info off: {header}"
     );
     assert!(
-        header.contains("RUSTFLAGS: '-C link-arg=-fuse-ld=mold'"),
+        header.contains("RUSTFLAGS: -C link-arg=-fuse-ld=mold"),
         "the job links with mold like the Rust jobs: {header}"
     );
     for flag in ["CARGO_PROFILE_DEV_DEBUG", "RUSTFLAGS", "--config"] {
@@ -305,20 +331,6 @@ fn codegen_filter_covers_every_input_of_the_generated_code_job() {
 }
 
 #[test]
-fn status_check_requires_generated_code() {
-    let yaml = web_app_check_main().to_string().expect("workflow yaml");
-    let status = yaml
-        .split("\n  status-check:\n")
-        .nth(1)
-        .expect("status check job");
-    assert!(status.contains("- generated-code"), "{status}");
-    assert!(
-        status.contains("needs.generated-code.result }}\" == \"failure\""),
-        "{status}"
-    );
-}
-
-#[test]
 fn should_run_includes_fold_wasm_inputs() {
     let yaml = web_app_check_main().to_string().expect("workflow yaml");
     let filters = yaml
@@ -345,191 +357,6 @@ fn should_run_includes_fold_wasm_inputs() {
     assert!(
         should_run.contains("crates/natural_time/**"),
         "date phrase wasm source must rebuild the web artifact: {should_run}"
-    );
-}
-
-#[test]
-fn build_job_uses_remote_sccache_and_wasm_cache() {
-    let yaml = web_app_check_main().to_string().expect("workflow yaml");
-    let build = yaml
-        .split("\n  build:\n")
-        .nth(1)
-        .and_then(|rest| rest.split("\n  status-check:").next())
-        .expect("build job");
-    assert!(
-        build.contains("namespace-profile-linux-mid"),
-        "wasm compile needs the mid runner: {build}"
-    );
-    assert!(
-        build.contains("nsc cache sccache setup --cache_name web-ci"),
-        "build must use the shared web-ci remote sccache: {build}"
-    );
-    let configure = build
-        .find("nsc cache sccache setup")
-        .expect("remote cache configuration");
-    let start = build
-        .find("run: sccache --start-server")
-        .expect("start the server in a separate step with the exported credentials");
-    let build_command = build.find("just build-").expect("web build command");
-    assert!(configure < start && start < build_command);
-    assert!(
-        build.contains(".wasm-pack"),
-        "build must persist wasm-pack's wasm-opt cache: {build}"
-    );
-    assert!(
-        build.contains("just build-dev"),
-        "build still produces the vite bundle: {build}"
-    );
-}
-
-/// The Test legs, up to the next job.
-fn test_job(yaml: &str) -> &str {
-    let start = yaml
-        .find("name: Test (${{ matrix.shard }}/6)")
-        .expect("Test job");
-    let end = yaml[start..]
-        .find("name: Functional Tests\n")
-        .map_or(yaml.len(), |offset| start + offset);
-    &yaml[start..end]
-}
-
-fn browser_job(yaml: &str) -> &str {
-    let start = yaml
-        .find("name: Browser Tests\n")
-        .expect("Browser Tests job");
-    let end = yaml[start..]
-        .find("name: Cycles Import Check")
-        .map_or(yaml.len(), |offset| start + offset);
-    &yaml[start..end]
-}
-
-fn functional_job(yaml: &str) -> &str {
-    let start = yaml
-        .find("name: Functional Tests\n")
-        .expect("Functional Tests job");
-    let end = yaml[start..]
-        .find("name: Browser Tests\n")
-        .map_or(yaml.len(), |offset| start + offset);
-    &yaml[start..end]
-}
-
-#[test]
-fn test_job_shards_vitest_after_building_its_wasm() {
-    let yaml = web_app_check_main().to_string().expect("workflow yaml");
-    let test_job = test_job(&yaml);
-    let vitest = test_job
-        .find("bun run test --shard=${{ matrix.shard }}/6")
-        .expect("vitest step runs one shard");
-    for build in ["just build-agent-fold-wasm", "just build-natural-time-wasm"] {
-        let wasm = test_job
-            .find(build)
-            .unwrap_or_else(|| panic!("{build} runs before the test setup hook"));
-        assert!(wasm < vitest, "cold WASM compilation precedes Vitest");
-    }
-    assert!(
-        test_job.contains("fail-fast: false"),
-        "a failing shard must not hide the others' failures: {test_job}"
-    );
-    assert!(
-        test_job.contains(&format!("WASM_PKG_CACHE_DIR: {}", vars::WASM_PKG_CACHE_DIR)),
-        "unchanged wasm packages are reused: {test_job}"
-    );
-}
-
-#[test]
-fn browser_suites_build_the_wasm_they_load_first() {
-    let yaml = web_app_check_main().to_string().expect("workflow yaml");
-    let functional = functional_job(&yaml);
-    let wasm = functional.find("just build-wasm").expect("wasm packages");
-    let suite = functional
-        .find("bun run test:functional")
-        .expect("functional suite");
-    assert!(
-        wasm < suite,
-        "the bundle imports every package: {functional}"
-    );
-    assert!(
-        functional.contains("playwright: 'true'"),
-        "the job installs Playwright's Chromium: {functional}"
-    );
-
-    let browser = browser_job(&yaml);
-    let wasm = browser
-        .find("just build-agent-fold-wasm")
-        .expect("agent-fold package");
-    for suite in [
-        "just test-signup-browser",
-        "just test-i18n-browser",
-        "just test-database-browser",
-        "just test-calendar-details-browser",
-    ] {
-        let at = browser
-            .find(suite)
-            .unwrap_or_else(|| panic!("{suite} runs: {browser}"));
-        assert!(wasm < at, "{suite} needs the package: {browser}");
-    }
-    assert!(
-        browser.contains("playwright: 'true'"),
-        "the job installs Playwright's Chromium: {browser}"
-    );
-}
-
-/// A browser suite that isn't required could fail without blocking a merge.
-#[test]
-fn status_check_requires_the_browser_jobs() {
-    let yaml = web_app_check_main().to_string().expect("workflow yaml");
-    assert!(yaml.contains(r#"[[ "${{ needs.functional.result }}" == "failure" ]]"#));
-    assert!(yaml.contains(r#"[[ "${{ needs.browser.result }}" == "failure" ]]"#));
-}
-
-/// The event details fixture replaces the calendar query modules with preview
-/// adapters, so a change to those modules runs the suite that would show a
-/// blank page when an adapter export goes missing.
-#[test]
-fn calendar_details_browser_tests_run_when_the_replaced_queries_change() {
-    let yaml = web_app_check_main().to_string().expect("workflow yaml");
-    let filters = yaml
-        .split("filters: |")
-        .nth(1)
-        .and_then(|rest| rest.split("id: filter").next())
-        .expect("path-check filters");
-    let calendar = filters
-        .split("calendar_details_changed:")
-        .nth(1)
-        .expect("calendar_details_changed filter");
-    for path in [
-        "apps/web/src/features/calendar-view/**",
-        "apps/web/src/lib/queries/calendar/**",
-    ] {
-        assert!(calendar.contains(path), "{path} runs the suite: {calendar}");
-    }
-    let step = browser_job(&yaml)
-        .split("- name: Calendar Event Details Browser Tests")
-        .nth(1)
-        .and_then(|rest| rest.split("- name:").next())
-        .expect("calendar details browser step");
-    assert!(
-        step.contains("needs.path-check.outputs.calendar_details_changed == 'true'")
-            && step.contains("just test-calendar-details-browser"),
-        "the step runs the suite when calendar details change: {step}"
-    );
-}
-
-#[test]
-fn test_job_keeps_vitest_module_cache_on_the_cache_volume() {
-    let yaml = web_app_check_main().to_string().expect("workflow yaml");
-    let test_job = test_job(&yaml);
-    let mounted = format!("  {}\n", vars::VITEST_MODULE_CACHE_VOLUME_DIR);
-    assert!(
-        test_job.contains(&mounted),
-        "the cache volume mounts the Vitest module cache: {test_job}"
-    );
-    assert!(
-        test_job.contains(&format!(
-            "VITEST_MODULE_CACHE_DIR: {}",
-            vars::VITEST_MODULE_CACHE_VOLUME_DIR
-        )),
-        "vitest writes its module cache to the mounted path: {test_job}"
     );
 }
 
@@ -713,7 +540,7 @@ fi
 #[test]
 fn ios_gate_comment_runs_after_failures_and_only_for_same_repo_prs() {
     let yaml = web_app_check_main().to_string().expect("workflow yaml");
-    let gate = job(&yaml, "ios-native-check", "status-check");
+    let gate = last_job(&yaml, "ios-native-check");
     assert!(gate.contains("pull-requests: write"));
     assert!(gate.contains(
         "!cancelled() && github.event.pull_request.head.repo.full_name == github.repository"
@@ -744,56 +571,6 @@ fn ios_gate_status_and_comment_scenarios() {
         String::from_utf8_lossy(&output.stdout),
         String::from_utf8_lossy(&output.stderr)
     );
-}
-
-fn build_job(yaml: &str) -> &str {
-    yaml.split("\n  build:\n")
-        .nth(1)
-        .and_then(|rest| rest.split("\n  ios-native-check:").next())
-        .expect("build job")
-}
-
-/// A failed preview must not read as a failed build or block a merge, and a
-/// `[no preview]` title or a fork skips it.
-#[test]
-fn preview_steps_follow_the_build_and_cannot_fail_it() {
-    let yaml = web_app_check_main().to_string().expect("workflow yaml");
-    let build = build_job(&yaml);
-    let build_at = build.find("just build-dev").expect("bundle");
-    let deploy_at = build.find("scripts/preview/deploy.ts").expect("deploy");
-    assert!(
-        build_at < deploy_at,
-        "the deploy reuses the bundle: {build}"
-    );
-    assert!(
-        build.contains("--skip-build"),
-        "the deploy must not rebuild: {build}"
-    );
-    for name in [
-        "Configure AWS Credentials",
-        "Get or create preview ID",
-        "Validate bucket name",
-        "Deploy to S3",
-        "Comment on PR",
-    ] {
-        let step = build
-            .split(&format!("name: {name}"))
-            .nth(1)
-            .and_then(|rest| rest.split("\n    - ").next())
-            .unwrap_or_else(|| panic!("{name} step: {build}"));
-        assert!(step.contains("continue-on-error: true"), "{name}: {step}");
-        assert!(step.contains("[no preview]"), "{name}: {step}");
-        assert!(step.contains("web_artifact_changed"), "{name}: {step}");
-        assert!(step.contains("head.repo.full_name"), "{name}: {step}");
-    }
-}
-
-/// A job that hits its timeout reports `cancelled`, so the required check must
-/// not pass on a generated code job that never finished.
-#[test]
-fn status_check_rejects_a_cancelled_generated_code_job() {
-    let yaml = web_app_check_main().to_string().expect("workflow yaml");
-    assert!(yaml.contains(r#"[[ "${{ needs.generated-code.result }}" == "cancelled" ]]"#));
 }
 
 /// The checks run at once, and the step still fails, naming the check, when any
@@ -861,7 +638,7 @@ fn every_former_typecheck_step_still_runs() {
         (
             "Check Functional Test Types",
             "apps/web",
-            "--project tests/functional/tsconfig.json",
+            "bun run type-check:functional",
         ),
         (
             "Check Collaboration Package Types",
@@ -875,12 +652,12 @@ fn every_former_typecheck_step_still_runs() {
         ),
         (
             "Check Lexical Service Types",
-            "services/lexical-service",
+            "services/lexical_service",
             "bun run check",
         ),
         (
             "Test Lexical Service Endpoints",
-            "services/lexical-service",
+            "services/lexical_service",
             "bun test src",
         ),
         (
@@ -890,7 +667,7 @@ fn every_former_typecheck_step_still_runs() {
         ),
         (
             "Check Editing Worker",
-            "services/ai-editing-worker",
+            "services/ai_editing_service",
             "bun run type-check",
         ),
         (
@@ -916,24 +693,20 @@ fn path_check_fetches_no_blobs_up_front() {
     let path_check = job(&yaml, "path-check", "android-native-check");
     assert!(path_check.contains("filter: blob:none"), "{path_check}");
     assert!(
-        path_check.contains("sparse-checkout: '.github'"),
+        path_check.contains("sparse-checkout: .github"),
         "{path_check}"
     );
 }
 
-/// PR jobs write the seed, so the job holding the preview's AWS credentials
-/// doesn't read it.
+/// Every web check restores the Nix seed; only the preview build, which holds
+/// AWS credentials, doesn't (`web_preview`).
 #[test]
-fn web_jobs_restore_the_nix_seed_except_the_build() {
+fn web_jobs_restore_the_nix_seed() {
     let yaml = web_app_check_main().to_string().expect("workflow yaml");
     for (id, next) in [
         ("typescript", "generated-code"),
         ("generated-code", "biome-check"),
-        ("biome-check", "test"),
-        ("test", "functional"),
-        ("functional", "browser"),
-        ("browser", "cycles"),
-        ("cycles", "build"),
+        ("biome-check", "ios-native-check"),
     ] {
         let job = job(&yaml, id, next);
         assert!(
@@ -941,12 +714,68 @@ fn web_jobs_restore_the_nix_seed_except_the_build() {
             "{id} restores the Nix seed: {job}"
         );
     }
-    let build = build_job(&yaml);
-    assert!(!build.contains("seed-cache"), "{build}");
-    assert!(
-        build.contains("aws-access-key-id"),
-        "Build holds the preview credentials"
+    assert!(!yaml.contains("aws-access-key-id"), "{yaml}");
+}
+
+/// Typecheck and Biome build no wasm, so a manifest or toolchain change alone
+/// starts neither; the suites that build wasm still start on it.
+#[test]
+fn static_checks_skip_rust_manifest_changes() {
+    let yaml = web_app_check_main().to_string().expect("workflow yaml");
+    let filters = yaml
+        .split("filters: |")
+        .nth(1)
+        .and_then(|rest| rest.split("id: filter").next())
+        .expect("path-check filters");
+    let (should_run, rest) = filters
+        .split_once("static_should_run:")
+        .expect("should_run, then static_should_run");
+    let (static_should_run, _) = rest.split_once("codegen_inputs:").expect("static block");
+    for manifest in ["'Cargo.toml'", "'Cargo.lock'", "'rust-toolchain.toml'"] {
+        assert!(should_run.contains(manifest), "{manifest}: {should_run}");
+        assert!(
+            !static_should_run.contains(manifest),
+            "{manifest}: {static_should_run}"
+        );
+    }
+    for path in [
+        "'apps/web/**'",
+        "'crates/folds/agent_fold/**'",
+        "'crates/agent_harness/sandbox_sizes.json'",
+        "'packages/sdk/**'",
+        "'.github/actions/setup-reqs-web/**'",
+    ] {
+        assert!(
+            static_should_run.contains(path),
+            "{path}: {static_should_run}"
+        );
+    }
+    for (id, next) in [
+        ("typescript", "generated-code"),
+        ("biome-check", "ios-native-check"),
+    ] {
+        assert!(
+            job(&yaml, id, next).contains("needs.path-check.outputs.static_should_run == 'true'"),
+            "{id}"
+        );
+    }
+}
+
+/// The import cycle lint runs in Biome Check, over both packages.
+#[test]
+fn biome_check_runs_the_import_cycle_lint() {
+    let yaml = web_app_check_main().to_string().expect("workflow yaml");
+    let biome = job(&yaml, "biome-check", "test");
+    assert_eq!(
+        biome
+            .matches(
+                "biome lint --changed --no-errors-on-unmatched --only=suspicious/noImportCycles"
+            )
+            .count(),
+        2,
+        "{biome}"
     );
+    assert!(!yaml.contains("\n  cycles:\n"), "{yaml}");
 }
 
 /// Runs the schema detection step in a blobless clone, as path-check checks
@@ -1096,5 +925,24 @@ fn schema_detection_reads_blobs_on_demand_and_fails_when_it_cannot() {
     assert!(
         !passed && !log.contains("codegen_changed="),
         "a failed blob fetch must fail the step: {log}"
+    );
+}
+
+#[test]
+fn cargo_target_reuse_scenarios() {
+    let output = std::process::Command::new("node")
+        .args(["--test", "cargo_target_reuse.test.ts"])
+        .current_dir(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/src/workflows/scripts"
+        ))
+        .env_remove("BASH_ENV")
+        .output()
+        .expect("run the cargo target reuse scenarios with Node");
+    assert!(
+        output.status.success(),
+        "cargo target reuse scenarios failed:\n{}\n{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
     );
 }

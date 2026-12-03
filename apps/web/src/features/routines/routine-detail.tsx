@@ -1,6 +1,7 @@
 import { openAgentsPage } from '@app/features/agents-view/primitives/open-page';
 import { openChatWithInput } from '@app/features/chat/ChatWithAgentButton';
 import { openBulkEditModal } from '@app/features/entity/bulk-edit/BulkEditEntityModal';
+import { EntityAppearanceMenu } from '@app/features/entity-appearance/appearance-menu';
 import { useFeatureFlag } from '@app/lib/analytics/posthog';
 import { t } from '@app/lib/i18n';
 import { useSplitLayout } from '@components/app/split-layout/layout';
@@ -11,21 +12,28 @@ import { defaultModelForPlan } from '@core/component/AI/constant';
 import { chatAttachmentMentionToMarkdown } from '@core/component/AI/util/chatAttachmentMention';
 import { toast } from '@core/component/Toast/Toast';
 import {
-  enableRoutineConditions,
+  enableEntityAppearance,
   enableRoutineSharing,
 } from '@core/constant/featureFlags';
 import { useUserId } from '@core/context/user';
+import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { writeClipboardData } from '@core/util/dataTransfer';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { useSystemSkillsQuery } from '@queries/storage/system-skills';
-import { getOwner, onMount, Show } from 'solid-js';
+import { getOwner, type JSX, onMount, Show } from 'solid-js';
+import { EntityAppearanceTrigger } from '../entity-appearance/entity-appearance';
 import { getErrorMessage } from './core/routine-draft';
 import {
   createAgentHistoryMetadata,
   createChatHistoryMetadata,
 } from './queries/history-metadata';
 import { createRoutineDetailSource } from './queries/routine-sources';
-import { createRoutineConnectedApps, RoutineApps } from './routine-apps';
+import { runRefusalMessage } from './queries/run-refusal';
+import {
+  createRoutineConnectedApps,
+  RoutineApps,
+  RoutineConnectApp,
+} from './routine-apps';
 import { RoutineExecutionPicker } from './routine-execution-picker';
 import { RoutinePromptEditor } from './routine-prompt-editor';
 import { createRoutineStepAuthor } from './routine-step-author';
@@ -34,6 +42,7 @@ import {
   RoutineTemplatePage,
 } from './routine-template';
 import { RoutineTriggers } from './routine-triggers';
+import { MobileRoutineEditorHeader } from './views/mobile/routine-editor-header';
 import { RoutineDetailView } from './views/routine-detail';
 
 /** The built-in skill for composing routines (crates/system_skills). */
@@ -65,16 +74,21 @@ export function RoutineDetail(props: {
   const userId = useUserId();
   const hasPaidAccess = useHasPaidAccess();
   const sharing = useFeatureFlag(enableRoutineSharing);
-  const decisions = useFeatureFlag(enableRoutineConditions);
-  const back = () =>
-    props.onBack ? props.onBack() : openAgentsPage(layout, 'routines');
+  const appearanceFlag = useFeatureFlag(enableEntityAppearance);
+  const back = () => {
+    if (props.onBack) props.onBack();
+    else if (isTouchDevice() && panel.handle.canGoBack()) panel.handle.goBack();
+    else openAgentsPage(layout, 'routines');
+  };
   const open = (id: string) =>
     props.onOpen
       ? props.onOpen(id)
       : openAgentsPage(layout, 'routines', { routineId: id });
   const source = createRoutineDetailSource(() => props.scheduleId, userId, {
     onError: (title, error) =>
-      toast.alert(title, { subtext: getErrorMessage(error) }),
+      toast.alert(title, {
+        subtext: runRefusalMessage(error) ?? getErrorMessage(error),
+      }),
     onDuplicated: (id) => {
       toast.success('Duplicated');
       open(id);
@@ -140,10 +154,24 @@ export function RoutineDetail(props: {
     fireAndForget(openChatWithInput(`${mentions.join(' ')} `), 'routines');
   };
   // Routines run as their owner, so everyone else sees the shared template.
+  // The server reads a routine only to its owner, so for anyone else the
+  // routine never loads and its refused read is what says so. Until then
+  // (loading, or a failure that could be passing) the owner's view shows.
   const ownedByViewer = () => {
     const routine = source.routine();
-    return routine ? routine.ownerId === userId() : true;
+    if (routine) return routine.ownerId === userId();
+    return !source.readRefused();
   };
+  /** The routine's icon as the owner's Change icon button. */
+  const changeIcon = (icon: JSX.Element) => (
+    <Show when={source.entity()}>
+      {(entity) => (
+        <EntityAppearanceTrigger entity={entity()} editable>
+          {icon}
+        </EntityAppearanceTrigger>
+      )}
+    </Show>
+  );
   return (
     <Show
       when={ownedByViewer()}
@@ -152,10 +180,25 @@ export function RoutineDetail(props: {
       }
     >
       <RoutineDetailView
+        mobileHeader={(header) => <MobileRoutineEditorHeader {...header} />}
         source={source}
         userId={userId}
+        identityIcon={
+          appearanceFlag().enabled && ownedByViewer() && source.entity()
+            ? changeIcon
+            : undefined
+        }
+        appearanceMenu={
+          <Show
+            when={
+              appearanceFlag().enabled && ownedByViewer() && source.entity()
+            }
+          >
+            {(entity) => <EntityAppearanceMenu entity={entity()} />}
+          </Show>
+        }
         defaultModel={defaultModelForPlan(hasPaidAccess())}
-        decisionsEnabled={decisions().enabled}
+        decisionsEnabled
         initialTab={props.initialTab}
         onBack={back}
         onDelete={remove}
@@ -175,9 +218,9 @@ export function RoutineDetail(props: {
           )
         }
         onCopyPrompt={async (prompt) => {
-          if (await writeClipboardData({ 'text/plain': prompt }))
-            toast.success('Prompt copied');
-          else toast.alert('Could not copy prompt');
+          const copied = await writeClipboardData({ 'text/plain': prompt });
+          if (!copied) toast.alert('Could not copy prompt');
+          return copied;
         }}
         onShare={sharing().enabled ? share : undefined}
         onCompose={compose}
@@ -188,6 +231,7 @@ export function RoutineDetail(props: {
           ExecutionPicker: RoutineExecutionPicker,
           Triggers: RoutineTriggers,
           Apps: RoutineApps,
+          ConnectApp: RoutineConnectApp,
           createConnectedApps: createRoutineConnectedApps,
           createStepAuthor: createRoutineStepAuthor,
           createChatMetadata: createChatHistoryMetadata,

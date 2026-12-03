@@ -10,11 +10,16 @@ mod test;
 use anyhow::{Context, Result, bail};
 use serde_json::Value;
 
+use super::agent_mailbox_fake_vendor;
 use super::build::{BinariesDir, runtime_image_tag};
+use super::capsolver_emulator;
 use super::computers::{Computers, Fleet};
+use super::google_emulator;
 use super::instance::Port;
 use super::inventory::services_for_mode;
 use super::local_env::Tunnels;
+use super::microsoft_emulator;
+use super::model_emulator;
 use super::{Mode, arch, env_layer, gen_compose, instance::Instance, proxy, workspace_root};
 
 /// Required non-Rust services that must be present in the rendered local
@@ -65,16 +70,13 @@ fn local_compose_flavor(
             computers,
         },
     )?;
-    let gmail_forwarder = resolved
-        .merged
-        .get("GMAIL_FORWARDER_SA_KEY")
-        .is_some_and(|key| !key.trim().is_empty());
+    let sidecars = gen_compose::Sidecars::from_env(mode, &resolved.merged);
     gen_compose::generate(
         mode,
         instance,
         &binaries,
         static_frontend,
-        gmail_forwarder,
+        sidecars,
         computers,
     )?;
 
@@ -131,7 +133,66 @@ fn local_compose_flavor(
     }
     // The sidecar is not in `services_for_mode` (modes-less inventory entry) —
     // assert its presence and runtime-image shape when the env gates it in.
-    if gmail_forwarder {
+    if sidecars.gmail_emulator {
+        match services.get(google_emulator::SERVICE) {
+            None => failures.push(
+                "gmail_emulator sidecar is absent although no real Google client is configured"
+                    .into(),
+            ),
+            Some(node) if !has_app_out_mount(node) => {
+                failures.push("gmail_emulator is missing the /app/out bind mount".into());
+            }
+            Some(_) => {}
+        }
+    }
+    if sidecars.outlook_emulator {
+        match services.get(microsoft_emulator::SERVICE) {
+            None => failures.push(
+                "outlook_emulator sidecar is absent although no real Microsoft client is configured"
+                    .into(),
+            ),
+            Some(node) if !has_app_out_mount(node) => {
+                failures.push("outlook_emulator is missing the /app/out bind mount".into());
+            }
+            Some(_) => {}
+        }
+    }
+    if sidecars.model_emulator {
+        match services.get(model_emulator::SERVICE) {
+            None => failures.push(
+                "model_emulator sidecar is absent although no real Gemini key is configured".into(),
+            ),
+            Some(node) if !has_app_out_mount(node) => {
+                failures.push("model_emulator is missing the /app/out bind mount".into());
+            }
+            Some(_) => {}
+        }
+    }
+    if sidecars.capsolver_emulator {
+        match services.get(capsolver_emulator::SERVICE) {
+            None => failures.push(
+                "capsolver_emulator sidecar is absent although no real CapSolver key is configured"
+                    .into(),
+            ),
+            Some(node) if !has_app_out_mount(node) => {
+                failures.push("capsolver_emulator is missing the /app/out bind mount".into());
+            }
+            Some(_) => {}
+        }
+    }
+    if sidecars.agent_mailbox_fake_vendor {
+        match services.get(agent_mailbox_fake_vendor::SERVICE) {
+            None => failures.push(
+                "agent_mailbox_fake_vendor sidecar is absent although no real provider key is configured"
+                    .into(),
+            ),
+            Some(node) if !has_app_out_mount(node) => {
+                failures.push("agent_mailbox_fake_vendor is missing the /app/out bind mount".into());
+            }
+            Some(_) => {}
+        }
+    }
+    if sidecars.gmail_forwarder {
         match services.get("gmail_forwarder") {
             None => failures.push(
                 "gmail_forwarder sidecar is absent although GMAIL_FORWARDER_SA_KEY is set".into(),
@@ -156,11 +217,21 @@ fn local_compose_flavor(
         "validate-local-compose ({}): OK ({} Rust services{}, computers {:?})",
         flavor_label(static_frontend),
         services_for_mode(mode).count(),
-        if gmail_forwarder {
-            " + gmail_forwarder"
-        } else {
-            ""
-        },
+        [
+            (sidecars.gmail_emulator, " + gmail_emulator"),
+            (sidecars.outlook_emulator, " + outlook_emulator"),
+            (sidecars.model_emulator, " + model_emulator"),
+            (sidecars.capsolver_emulator, " + capsolver_emulator"),
+            (
+                sidecars.agent_mailbox_fake_vendor,
+                " + agent_mailbox_fake_vendor"
+            ),
+            (sidecars.gmail_forwarder, " + gmail_forwarder"),
+        ]
+        .iter()
+        .filter(|(on, _)| *on)
+        .map(|(_, label)| *label)
+        .collect::<String>(),
         computers.fleet(),
     );
     Ok(())
@@ -211,25 +282,6 @@ fn computers_failures(
             }
             if !mounts(harness, "/var/run/docker.sock", "/var/run/docker.sock") {
                 failures.push("agent_harness_service does not mount the Docker socket".into());
-            }
-        }
-        Fleet::Incus => {
-            if env("COMPUTERS_FLEET") != Some("incus") {
-                failures.push("agent_harness_service lacks COMPUTERS_FLEET=incus".into());
-            }
-            for sidecar in ["computers_incus_uplink", "computers_incus_relay"] {
-                if services.contains_key(sidecar) {
-                    failures.push(format!(
-                        "obsolete Incus relay sidecar '{sidecar}' is present"
-                    ));
-                }
-            }
-            let direct_endpoint = env("COMPUTERS_INCUS_URL")
-                .and_then(|url| url.strip_prefix("https://"))
-                .and_then(|endpoint| endpoint.strip_suffix(":8443"))
-                .is_some_and(|address| address.parse::<std::net::Ipv4Addr>().is_ok());
-            if !direct_endpoint {
-                failures.push("COMPUTERS_INCUS_URL must be https://<runtime IPv4>:8443".into());
             }
         }
     }

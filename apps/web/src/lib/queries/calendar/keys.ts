@@ -12,8 +12,26 @@ export interface CalendarOccurrenceQueryRange {
  * RSVP state. */
 export const RSVP_MUTATION_KEY = ['calendar', 'rsvp'] as const;
 
+/** Saves of which calendars count as busy; a refresh waits for them to settle. */
+export const AVAILABILITY_CALENDAR_MUTATION_KEY = [
+  'calendar',
+  'set-availability-calendar',
+] as const;
+
+/** Saves of a person's own calendar colors; a refresh waits for them to settle. */
+export const CALENDAR_COLOR_MUTATION_KEY = [
+  'calendar',
+  'set-calendar-color',
+] as const;
+
+/** Saves of a person's time zone settings; a refresh waits for them to settle. */
+export const CALENDAR_TIME_ZONE_MUTATION_KEY = [
+  'calendar',
+  'set-time-zone',
+] as const;
+
 /**
- * Cache-backed reads nest under the REST keys, so invalidations and the
+ * Cache-backed reads nest under the keys of reads without the cache, so invalidations and the
  * optimistic patches applied to `occurrences._def` reach both.
  */
 export const calendarKeys = createQueryKeys('calendar', {
@@ -21,6 +39,13 @@ export const calendarKeys = createQueryKeys('calendar', {
   visibleCalendars: (userId: string | undefined) => ({
     queryKey: [userId],
     contextQueries: { graphql: null },
+  }),
+  firstSync: (
+    userId: string | undefined,
+    session: number | undefined,
+    linkIds: readonly string[]
+  ) => ({
+    queryKey: [userId, session, linkIds],
   }),
   invitations: (threadId: string) => ({
     queryKey: [threadId],
@@ -47,5 +72,19 @@ export const calendarKeys = createQueryKeys('calendar', {
   ) => ({ queryKey: [items] }),
   joinRequests: (eventId: string) => ({
     queryKey: [eventId],
+  }),
+  teamAvailability: (
+    userId: string,
+    start: string | undefined,
+    end: string | undefined,
+    members: readonly string[]
+  ) => ({
+    queryKey: [userId, start, end, members],
+  }),
+  availabilityCalendars: (userId: string) => ({
+    queryKey: [userId],
+  }),
+  timeZone: (userId: string) => ({
+    queryKey: [userId],
   }),
 });

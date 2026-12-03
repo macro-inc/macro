@@ -1,12 +1,22 @@
 import accountManager from './en/account-manager';
 import agentAutoArchive from './en/agent-auto-archive';
+import agentControls from './en/agent-controls';
+import agentCreator from './en/agent-creator';
 import agentNavigation from './en/agent-navigation';
+import agentNotificationSettings from './en/agent-notification-settings';
+import agentScreen from './en/agent-screen';
 import agentSetup from './en/agent-setup';
 import agentWork from './en/agent-work';
+import aiUsage from './en/ai-usage';
+import appearance from './en/appearance';
+import bookingPage from './en/booking-page';
+import calendar from './en/calendar';
+import calendarPrompt from './en/calendar-prompt';
 import calls from './en/calls';
 import channelComposer from './en/channel-composer';
 import channelLabels from './en/channel-labels';
 import channelLinkPreviews from './en/channel-link-previews';
+import channelNotificationStacks from './en/channel-notification-stacks';
 import channelSections from './en/channel-sections';
 import commandMenu from './en/command-menu';
 import commands from './en/commands';
@@ -14,24 +24,51 @@ import common from './en/common';
 import computers from './en/computers';
 import create from './en/create';
 import crm from './en/crm';
+import crmRecord from './en/crm-record';
+import databaseAnswers from './en/database-answers';
+import dictation from './en/dictation';
+import drive from './en/drive';
+import emailThread from './en/email-thread';
 import emailViews from './en/email-views';
 import entityActions from './en/entity-actions';
+import entityIcons from './en/entity-icons';
+import githubConnect from './en/github-connect';
+import importJobs from './en/import-jobs';
 import localRuntime from './en/local-runtime';
 import markdownEditor from './en/markdown-editor';
+import messageActions from './en/message-actions';
 import mobile from './en/mobile';
 import nav from './en/nav';
 import notificationsInbox from './en/notifications-inbox';
 import passwords from './en/passwords';
+import planRaise from './en/plan-raise';
+import promptBlock from './en/prompt-block';
+import routineDrafts from './en/routine-drafts';
+import routineFilters from './en/routine-filters';
+import routineMenu from './en/routine-menu';
 import routineSuggestions from './en/routine-suggestions';
+import routinesList from './en/routines-list';
 import runtimeSharing from './en/runtime-sharing';
+import searchOperators from './en/search-operators';
+import searchResults from './en/search-results';
 import settingsBilling from './en/settings-billing';
+import settingsDownloads from './en/settings-downloads';
+import settingsEmail from './en/settings-email';
 import settingsLanguage from './en/settings-language';
-import settingsMobileApp from './en/settings-mobile-app';
+import settingsNativeApp from './en/settings-native-app';
 import settingsNav from './en/settings-nav';
 import splitMenu from './en/split-menu';
 import subRoutines from './en/sub-routines';
+import suggestions from './en/suggestions';
 import tabs from './en/tabs';
+import taskDates from './en/task-dates';
+import teamAgents from './en/team-agents';
+import teamJoin from './en/team-join';
+import teamMembers from './en/team-members';
+import teammateSidebar from './en/teammate-sidebar';
+import timeTracking from './en/time-tracking';
 import tutorials from './en/tutorials';
+import video from './en/video';
 import viewMenus from './en/view-menus';
 
 /**
@@ -39,39 +76,76 @@ import viewMenus from './en/view-menus';
  * `./en`; translations in `./<language>.ts` mirror these keys.
  */
 export default {
+  agentCreator,
   agentAutoArchive,
+  agentNotificationSettings,
+  appearance,
+  bookingPage,
+  agentControls,
+  aiUsage,
   agentNavigation,
+  agentScreen,
   accountManager,
   agentSetup,
+  githubConnect,
   agentWork,
+  calendar,
+  calendarPrompt,
   calls,
   channelComposer,
   channelLabels,
   channelLinkPreviews,
+  channelNotificationStacks,
   channelSections,
   commandMenu,
+  crmRecord,
   commands,
   common,
   computers,
   create,
   crm,
+  databaseAnswers,
+  dictation,
+  drive,
+  emailThread,
   emailViews,
   entityActions,
+  entityIcons,
+  importJobs,
+  suggestions,
   localRuntime,
   markdownEditor,
+  messageActions,
   mobile,
   nav,
   notificationsInbox,
   passwords,
+  promptBlock,
+  routineDrafts,
+  routineFilters,
+  routineMenu,
   routineSuggestions,
+  planRaise,
+  routinesList,
   settingsBilling,
+  settingsEmail,
   runtimeSharing,
+  searchOperators,
+  searchResults,
   settingsLanguage,
-  settingsMobileApp,
+  settingsNativeApp,
+  settingsDownloads,
   settingsNav,
   splitMenu,
   subRoutines,
   tabs,
+  taskDates,
+  teamAgents,
+  teamJoin,
+  teamMembers,
+  teammateSidebar,
+  timeTracking,
   tutorials,
+  video,
   viewMenus,
 };

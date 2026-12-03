@@ -1,4 +1,8 @@
 import { pickPhotoLibraryMediaOrFiles } from '@core/mobile/nativePhotoLibrary';
+import {
+  acceptList,
+  pickUploadFilesOrOpenInput,
+} from '@core/util/desktopUploadPicker';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { isPlatform } from '@core/util/platform';
 import PaperclipIcon from '@icon/system/regular/paperclip.svg';
@@ -6,14 +10,19 @@ import FormatIcon from '@icon/system/regular/text-aa.svg';
 import TrashIcon from '@icon/system/regular/trash.svg';
 import type { JSX } from 'solid-js';
 import { InputActionButton } from './ActionButton';
-import { CHANNEL_FILE_PICKER_ACCEPT } from './accepted-file-types';
+import {
+  CHANNEL_FILE_PICKER_ACCEPT,
+  channelFilePickerAccept,
+  setFilePickerAccept,
+} from './accepted-file-types';
 import { useInput, useInputCommands } from './context';
 
 /**
  * The paperclip.
  *
  * `accept` narrows the picker, defaulting to the channel's own media and
- * document types. A surface whose upload path takes more than that — the
+ * document types (none in the desktop app; see `channelFilePickerAccept`). A
+ * surface whose upload path takes more than that — the
  * agent composer, where a source file is usually the point — passes `null`
  * to accept whatever it would accept on a drop.
  */
@@ -28,6 +37,10 @@ export function AttachFilesAction(
 ) {
   const commands = useInputCommands();
   let fileInputRef: HTMLInputElement | undefined;
+  const accept = () =>
+    props.accept === null
+      ? undefined
+      : (props.accept ?? channelFilePickerAccept());
 
   const onAttachFiles: JSX.EventHandlerUnion<HTMLInputElement, Event> = (
     event
@@ -38,6 +51,16 @@ export function AttachFilesAction(
     fireAndForget(commands.attachFiles(files), 'channel-input');
   };
 
+  // The desktop app picks natively, so large files upload from disk.
+  const pickAndAttach = async () => {
+    const files = await pickUploadFilesOrOpenInput(
+      () => fileInputRef?.click(),
+      { multiple: true, accept: acceptList(accept()) }
+    );
+    if (files.length > 0) await commands.attachFiles(files);
+  };
+  const openPicker = () => fireAndForget(pickAndAttach(), 'channel-input');
+
   return (
     <>
       <input
@@ -47,11 +70,7 @@ export function AttachFilesAction(
         type="file"
         class="hidden"
         multiple
-        accept={
-          props.accept === null
-            ? undefined
-            : (props.accept ?? CHANNEL_FILE_PICKER_ACCEPT)
-        }
+        accept={accept()}
         onChange={onAttachFiles}
         disabled={props.disabled}
         data-input-attach-file-picker
@@ -60,10 +79,8 @@ export function AttachFilesAction(
         props.trigger(
           () => {
             if (!fileInputRef) return;
-            if (props.accept === null) fileInputRef.removeAttribute('accept');
-            else
-              fileInputRef.accept = props.accept ?? CHANNEL_FILE_PICKER_ACCEPT;
-            fileInputRef.click();
+            setFilePickerAccept(fileInputRef, accept());
+            openPicker();
           },
           () => {
             if (!fileInputRef) return;
@@ -75,7 +92,7 @@ export function AttachFilesAction(
         <InputActionButton
           label="Attach files"
           disabled={props.disabled}
-          onClick={() => fileInputRef?.click()}
+          onClick={openPicker}
         >
           {props.children ?? (
             <PaperclipIcon class="size-5 touch:size-6 shrink-0 pointer-events-none" />

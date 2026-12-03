@@ -1,9 +1,10 @@
 //! Contains the service logic for teams
 
+mod admission;
 mod invite_link;
 #[cfg(feature = "ports")]
 pub mod invite_reminders;
-mod subscription_items;
+mod subscription_terms;
 #[cfg(test)]
 mod test;
 
@@ -26,7 +27,10 @@ use macro_user_id::{
     lowercased::Lowercase,
     user_id::MacroUserIdStr,
 };
-use roles_and_permissions::domain::{model::RoleId, port::UserRolesAndPermissionsService};
+use roles_and_permissions::domain::{
+    model::{RoleId, UserRolesAndPermissionsError},
+    port::UserRolesAndPermissionsService,
+};
 
 #[cfg(feature = "ports")]
 use model_entity::EntityType;
@@ -38,6 +42,7 @@ use notification::domain::{models::SendNotificationRequestBuilder, service::Noti
 use crate::domain::{
     contacts_enqueuer::{ContactsEnqueuer, NoOpContactsEnqueuer},
     crm_enqueuer::CrmEnqueuer,
+    crm_member_access::{CrmAccessRollout, DisabledCrmAccessRollout},
     customer_repo::CustomerRepository,
     events::{
         OwnedEntityMetadata, TeamAutoJoinDomainToggledMetadata, TeamCreatedMetadata,
@@ -50,10 +55,10 @@ use crate::domain::{
         CreateTeamError, CustomerError, DeleteTeamError, InviteUsersToTeamError,
         JoinTeamDirectlyError, JoinTeamError, PatchTeamCrmSettingsResponse, PatchTeamRequest,
         RemoveTeamInviteError, RemoveUserFromAllTeamsError, RemoveUserFromTeamError,
-        RestorePermissionsForTeamMembersError, RevokePermissionsForTeamMembersError, SeatPlan,
-        SetTeamMemberPlanError, Team, TeamError, TeamInvite, TeamInviteDetails, TeamMember,
-        TeamMembers, TeamRole, TeamWithMembers, ToggleAutoJoinDomainError, is_generic_email_domain,
-        team_slug_from_name,
+        RemovedTeamMember, RestorePermissionsForTeamMembersError,
+        RevokePermissionsForTeamMembersError, SeatDowngrade, SeatPlan, SetTeamMemberPlanError,
+        Team, TeamError, TeamInvite, TeamInviteDetails, TeamMember, TeamMembers, TeamRole,
+        TeamWithMembers, ToggleAutoJoinDomainError, is_generic_email_domain, team_slug_from_name,
     },
     open_seat_release::{NoOpOpenSeatRelease, OpenSeatRelease, SeatPlanChange, SubscriptionStart},
     owned_entity_cleanup::{
@@ -63,6 +68,7 @@ use crate::domain::{
     team_crm_settings_repo::TeamCrmSettingsRepository,
     team_repo::{TeamMembersService, TeamRepository, TeamService},
 };
+use admission::Membership;
 
 /// Most new invites a non-enterprise team may create in a rolling day.
 const MAX_TEAM_INVITES_PER_DAY: usize = 50;
@@ -94,6 +100,15 @@ fn team_member_roles_to_remove() -> Vec<RoleId> {
 enum TeamBillingRoleUpdate {
     RestorePermissions,
     PreservePermissions,
+}
+
+/// Whether a direct join's seat goes on the team subscription.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum SeatBilling {
+    /// The join adds a seat to the team subscription.
+    Billed,
+    /// The seat is included: the join never reads or changes the subscription.
+    Included,
 }
 
 /// Implementation of the TeamService using a TeamRepository
@@ -155,6 +170,8 @@ pub struct TeamServiceImpl<
     owned_entity_cleanup: OEC,
     /// Rewards whoever brought a new member onto the team.
     invite_rewarder: Arc<dyn InviteRewarder>,
+    /// Gates preference changes until every membership writer is upgraded.
+    crm_access_rollout: Arc<dyn CrmAccessRollout>,
 }
 
 fn channel_error_to_team_error(error: ChannelMutationErr) -> TeamError {
@@ -192,6 +209,7 @@ where
             open_seat_release: self.open_seat_release.clone(),
             owned_entity_cleanup: self.owned_entity_cleanup.clone(),
             invite_rewarder: self.invite_rewarder.clone(),
+            crm_access_rollout: self.crm_access_rollout.clone(),
         }
     }
 }
@@ -297,6 +315,7 @@ where
             open_seat_release: NoOpOpenSeatRelease,
             owned_entity_cleanup: UnwiredOwnedEntityCleanup,
             invite_rewarder: Arc::new(NoOpInviteRewarder),
+            crm_access_rollout: Arc::new(DisabledCrmAccessRollout),
         }
     }
 }
@@ -321,207 +340,32 @@ where
     /// or invite link), then runs the same billing / roles / channels side
     /// effects as `join_team`, rolling the membership back if any of them
     /// fail. Returns None when the user is already a member.
-    #[tracing::instrument(skip(self), err)]
+    #[tracing::instrument(skip(self, user_id, join_method), fields(join_method = <&str>::from(&join_method)), err)]
     async fn join_team_directly(
         &self,
         team_id: &uuid::Uuid,
         user_id: &MacroUserIdStr<'_>,
         join_method: TeamJoinMethod,
+        seat_billing: SeatBilling,
     ) -> Result<Option<TeamMember<'static>>, JoinTeamDirectlyError> {
         let team_id = *team_id;
-
-        let enterprise = self
+        let billing = self
+            .customer_repository
+            .lock_team_billing(&team_id)
+            .await
+            .map_err(JoinTeamError::CustomerError)?;
+        let Some(mut team_member) = self
             .team_repository
-            .get_team_enterprise_status(&team_id)
-            .await?;
-
-        // Add the user to the team directly (no invite), then run the same
-        // billing / roles / channels side effects as join_team, rolling
-        // the membership back if any of them fail.
-        let Some(team_member) = self
-            .team_repository
-            .add_user_to_team(&team_id, user_id)
+            .add_user_to_team(&team_id, user_id, seat_billing == SeatBilling::Included)
             .await?
         else {
-            tracing::info!(%team_id, %user_id, "skipping direct team join: user is already a member");
+            tracing::info!(%team_id, "skipping direct team join: user is already a member");
             return Ok(None);
         };
+        self.admit_member(&mut team_member, Membership::Direct, seat_billing, billing)
+            .await?;
 
-        let subscription_id = if enterprise {
-            None
-        } else {
-            let team_payment_status =
-                match self.team_repository.get_team_payment_status(&team_id).await {
-                    Ok(team_payment_status) => team_payment_status,
-                    Err(error) => {
-                        self.rollback_add_user_to_team(
-                            &team_id,
-                            user_id,
-                            "getting team payment status",
-                        )
-                        .await;
-                        return Err(error.into());
-                    }
-                };
-
-            if !team_payment_status {
-                // If the team has a subscription id and they are set to not paying continue to error
-                let team_subscription_id = match self
-                    .team_repository
-                    .get_team_subscription_id(&team_id)
-                    .await
-                {
-                    Ok(team_subscription_id) => team_subscription_id,
-                    Err(error) => {
-                        self.rollback_add_user_to_team(
-                            &team_id,
-                            user_id,
-                            "getting team subscription id",
-                        )
-                        .await;
-                        return Err(error.into());
-                    }
-                };
-
-                if team_subscription_id.is_some() {
-                    self.rollback_add_user_to_team(&team_id, user_id, "the payment status check")
-                        .await;
-                    return Err(JoinTeamError::TeamError(TeamError::TeamNotPaying).into());
-                }
-
-                if let Err(e) = self.backfill_legacy_team_subscription(&team_id).await {
-                    self.rollback_add_user_to_team(
-                        &team_id,
-                        user_id,
-                        "backfilling team subscription",
-                    )
-                    .await;
-                    return Err(e.into_join_team_error().into());
-                }
-            }
-
-            let team_subscription_id = match self
-                .team_repository
-                .get_team_subscription_id(&team_id)
-                .await
-            {
-                Ok(team_subscription_id) => team_subscription_id,
-                Err(error) => {
-                    self.rollback_add_user_to_team(&team_id, user_id, "getting team subscription")
-                        .await;
-                    return Err(error.into());
-                }
-            };
-
-            match team_subscription_id {
-                // Free membership never creates a paid seat or grants premium roles.
-                None => None,
-                Some(subscription_id) => {
-                    if let Err(e) = self
-                        .customer_repository
-                        .increment_seat_count(&subscription_id, team_member.plan, 1)
-                        .await
-                    {
-                        self.rollback_add_user_to_team(
-                            &team_id,
-                            user_id,
-                            "incrementing seat count",
-                        )
-                        .await;
-                        return Err(JoinTeamError::CustomerError(e).into());
-                    }
-
-                    Some(subscription_id)
-                }
-            }
-        };
-
-        // Premium roles come with a paid or enterprise team; free-team
-        // members keep their existing (free) entitlements.
-        let grants_premium = enterprise || subscription_id.is_some();
-        let roles_to_add = team_member_roles_to_add(team_member.plan);
-
-        if grants_premium {
-            // subscribe the user to professional features from the TeamSubscriber role and the role associated with their tier
-            let roles = non_empty::NonEmpty::new(roles_to_add.as_slice()).unwrap();
-
-            if let Err(e) = self
-                .user_roles_and_permissions_service
-                .dangerous_upsert_roles_for_user(user_id, roles)
-                .await
-            {
-                if let Some(subscription_id) = subscription_id.as_ref() {
-                    self.customer_repository
-                        .decrement_seat_count(subscription_id, team_member.plan, 1)
-                        .await
-                        .inspect_err(|rollback_err| {
-                            tracing::error!(
-                                error=?rollback_err,
-                                "unable to rollback customer seat count after adding team member roles failed"
-                            );
-                        })
-                        .ok();
-                }
-                self.rollback_add_user_to_team(&team_id, user_id, "adding team member roles")
-                    .await;
-                return Err(JoinTeamError::AddRolesToUserError(e).into());
-            }
-        }
-
-        if let Err(e) = self
-            .channel_service
-            .auto_join_by_team_id(&team_id, user_id)
-            .await
-        {
-            if grants_premium {
-                let roles = non_empty::NonEmpty::new(roles_to_add.as_slice()).unwrap();
-                self.user_roles_and_permissions_service
-                    .dangerous_remove_roles_from_user(user_id, &roles)
-                    .await
-                    .inspect_err(|rollback_err| {
-                        tracing::error!(
-                            error=?rollback_err,
-                            "unable to rollback team member roles after adding team member to channels failed"
-                        );
-                    })
-                    .ok();
-            }
-            if let Some(subscription_id) = subscription_id.as_ref() {
-                self.customer_repository
-                    .decrement_seat_count(subscription_id, team_member.plan, 1)
-                    .await
-                    .inspect_err(|rollback_err| {
-                        tracing::error!(
-                            error=?rollback_err,
-                            "unable to rollback customer seat count after adding team member to channels failed"
-                        );
-                    })
-                    .ok();
-            }
-            self.rollback_add_user_to_team(&team_id, user_id, "adding team member to channels")
-                .await;
-            return Err(JoinTeamError::TeamError(channel_error_to_team_error(e)).into());
-        }
-
-        // Best-effort: ask the email service to seed CRM tables from this
-        // user's historical sent mail, same as join_team.
-        if let Err(e) = self
-            .crm_enqueuer
-            .enqueue_populate_crm_for_user(user_id)
-            .await
-        {
-            tracing::error!(
-                error = ?e,
-                team_id = %team_id,
-                macro_id = %user_id,
-                "Failed to enqueue PopulateCrmForUser after a direct team join; CRM tables will not be seeded from sent-mail history (per-message fan-out will still cover future sends)"
-            );
-        }
-
-        let teammate_ids = self.teammate_ids_except(&team_id, user_id).await;
-        self.enqueue_joining_user_contacts(user_id, &teammate_ids)
-            .await;
-
+        let teammate_ids = self.welcome_member(&team_member).await;
         // NOTE: no TeamJoined analytics event here - that event is tied to
         // the team invite that was accepted, and a direct join has none.
         self.publish_team_event(&TeamMacroEvent::member_joined(TeamMemberJoinedMetadata {
@@ -535,6 +379,34 @@ where
         Ok(Some(team_member))
     }
 
+    /// The best-effort side effects of a join, once it has committed: seed
+    /// the member's CRM from their sent mail, and tell the member and their
+    /// teammates about each other. Returns the teammates.
+    async fn welcome_member(&self, member: &TeamMember<'_>) -> Vec<MacroUserIdStr<'static>> {
+        // A missed enqueue is covered by per-message CRM fan-out, and the
+        // email-service consumer is idempotent, so it never fails the join.
+        if let Err(e) = self
+            .crm_enqueuer
+            .enqueue_populate_crm_for_user(&member.user_id)
+            .await
+        {
+            tracing::error!(
+                error = ?e,
+                team_id = %member.team_id,
+                "Failed to enqueue PopulateCrmForUser after a team join; CRM tables will not be seeded from sent-mail history (per-message fan-out will still cover future sends)"
+            );
+        }
+
+        let teammate_ids = self
+            .teammate_ids_except(&member.team_id, &member.user_id)
+            .await;
+        self.enqueue_joining_user_contacts(&member.user_id, &teammate_ids)
+            .await;
+        self.send_teammates_changed(&member.team_id, &member.user_id, &teammate_ids)
+            .await;
+        teammate_ids
+    }
+
     /// Reconcile while the caller holds the owning team billing guard.
     async fn reconcile_team_billing_locked(
         &self,
@@ -546,6 +418,16 @@ where
             .team_repository
             .get_team_subscription_id(team_id)
             .await?;
+        // A team that starts paying pays for every member: a team is
+        // either entirely free or entirely paid.
+        if started.is_some()
+            && let Some(id) = subscription.as_ref()
+        {
+            self.bill_every_member_locked::<RestorePermissionsForTeamMembersError>(
+                team_id, id, None,
+            )
+            .await?;
+        }
         let renewed = if let Some(id) = subscription.as_ref() {
             self.customer_repository.renewed_seat_plans(id).await?
         } else {
@@ -614,21 +496,9 @@ where
                 TeamBillingRoleUpdate::RestorePermissions => team_member_roles_to_add(member.plan),
                 TeamBillingRoleUpdate::PreservePermissions => vec![member.plan.role()],
             };
-            let roles = non_empty::NonEmpty::new(roles.as_slice()).unwrap();
-
-            self.user_roles_and_permissions_service
-                .dangerous_upsert_roles_for_user(&member.user_id, roles)
+            self.stamp_seat_roles(&member, &roles)
                 .await
                 .map_err(RestorePermissionsForTeamMembersError::AddRolesToUserError)?;
-
-            // Exactly one tier role per member: the one their seat's plan says.
-            let stale_tier_roles = member.plan.other_tier_roles();
-            if let Ok(stale_tier_roles) = non_empty::NonEmpty::new(stale_tier_roles.as_slice()) {
-                self.user_roles_and_permissions_service
-                    .dangerous_remove_roles_from_user(&member.user_id, &stale_tier_roles)
-                    .await
-                    .map_err(RestorePermissionsForTeamMembersError::AddRolesToUserError)?;
-            }
         }
 
         if !renewed.is_empty()
@@ -639,6 +509,95 @@ where
                 .await?;
         }
 
+        Ok(())
+    }
+
+    /// Bills a seat for every member of a team that has just started
+    /// paying, all on the one plan its subscription was bought at: a team is
+    /// either entirely free or entirely paid. Each member's seat moves to
+    /// that plan, and the subscription bills one seat per member, so a member
+    /// who joined while checkout was open is billed too. Included seats
+    /// (agent teammates) are neither counted nor changed. `except` leaves
+    /// out a member whose own join is about to bill their seat.
+    ///
+    /// Returns the members it billed, on their new plan. A subscription that
+    /// already bills more than one plan was split per member after it
+    /// started, so it is left as it is and nobody is returned. The caller
+    /// holds the team billing guard.
+    async fn bill_every_member_locked<E>(
+        &self,
+        team_id: &uuid::Uuid,
+        subscription_id: &stripe::SubscriptionId,
+        except: Option<&MacroUserIdStr<'_>>,
+    ) -> Result<Vec<TeamMember<'static>>, E>
+    where
+        E: From<TeamError> + From<CustomerError>,
+    {
+        let seats = self
+            .customer_repository
+            .seat_counts(subscription_id)
+            .await?;
+        let mut plans = seats.keys().copied();
+        let (Some(plan), None) = (plans.next(), plans.next()) else {
+            tracing::warn!(
+                team_id = %team_id,
+                subscription_id = %subscription_id,
+                plans = seats.len(),
+                "team subscription does not bill exactly one plan; leaving its seats as they are"
+            );
+            return Ok(Vec::new());
+        };
+
+        let mut members = self
+            .team_repository
+            .get_billable_team_members(team_id)
+            .await?;
+        members.retain(|member| except.is_none_or(|user| member.user_id.as_ref() != user.as_ref()));
+        for member in &mut members {
+            if member.plan != plan {
+                self.team_repository
+                    .patch_team_member_plan(team_id, &member.user_id, plan)
+                    .await?;
+                member.plan = plan;
+            }
+        }
+
+        let quantity = u64::try_from(members.len())
+            .map_err(|error| TeamError::StorageLayerError(error.into()))?;
+        if quantity > 0 {
+            self.customer_repository
+                .set_seat_count(subscription_id, plan, quantity)
+                .await?;
+        }
+        tracing::info!(
+            team_id = %team_id,
+            subscription_id = %subscription_id,
+            plan = %plan,
+            billed_seats = quantity,
+            previously_billed = seats.get(&plan).copied().unwrap_or(0),
+            "billed every team member"
+        );
+        Ok(members)
+    }
+
+    /// Gives a member `roles` and drops the tier roles their seat's plan
+    /// does not grant, so they hold exactly one tier role.
+    async fn stamp_seat_roles(
+        &self,
+        member: &TeamMember<'_>,
+        roles: &[RoleId],
+    ) -> Result<(), UserRolesAndPermissionsError> {
+        if let Ok(roles) = non_empty::NonEmpty::new(roles) {
+            self.user_roles_and_permissions_service
+                .dangerous_upsert_roles_for_user(&member.user_id, roles)
+                .await?;
+        }
+        let stale_tier_roles = member.plan.other_tier_roles();
+        if let Ok(stale_tier_roles) = non_empty::NonEmpty::new(stale_tier_roles.as_slice()) {
+            self.user_roles_and_permissions_service
+                .dangerous_remove_roles_from_user(&member.user_id, &stale_tier_roles)
+                .await?;
+        }
         Ok(())
     }
 
@@ -664,6 +623,7 @@ where
             open_seat_release: self.open_seat_release,
             owned_entity_cleanup: self.owned_entity_cleanup,
             invite_rewarder: self.invite_rewarder,
+            crm_access_rollout: self.crm_access_rollout,
         }
     }
 
@@ -689,6 +649,7 @@ where
             open_seat_release: self.open_seat_release,
             owned_entity_cleanup: self.owned_entity_cleanup,
             invite_rewarder: self.invite_rewarder,
+            crm_access_rollout: self.crm_access_rollout,
         }
     }
 
@@ -714,7 +675,14 @@ where
             open_seat_release,
             owned_entity_cleanup: self.owned_entity_cleanup,
             invite_rewarder: self.invite_rewarder,
+            crm_access_rollout: self.crm_access_rollout,
         }
+    }
+
+    /// Supply the rollout gate for CRM preference writes. Read enforcement is unconditional.
+    pub fn with_crm_access_rollout(mut self, rollout: Arc<dyn CrmAccessRollout>) -> Self {
+        self.crm_access_rollout = rollout;
+        self
     }
 
     /// Replaces the rewarder for whoever brought a new member onto a team.
@@ -770,12 +738,14 @@ where
             open_seat_release: self.open_seat_release,
             owned_entity_cleanup,
             invite_rewarder: self.invite_rewarder,
+            crm_access_rollout: self.crm_access_rollout,
         }
     }
 
     async fn restore_after_channels_left(
         &self,
-        removed_member: &TeamMember<'_>,
+        removed_member: &RemovedTeamMember<'_>,
+        seat_included: bool,
         subscription_id: Option<&stripe::SubscriptionId>,
         user_id: &MacroUserIdStr<'_>,
         left_channel_ids: &[uuid::Uuid],
@@ -794,7 +764,7 @@ where
             .ok();
         if let Some(subscription_id) = subscription_id {
             self.customer_repository
-                .increment_seat_count(subscription_id, removed_member.plan, 1)
+                .increment_seat_count(subscription_id, removed_member.member.plan, 1)
                 .await
                 .inspect_err(|rollback_err| {
                     tracing::error!(
@@ -806,7 +776,7 @@ where
                 .ok();
         }
         self.team_repository
-            .rollback_remove_user_from_team(removed_member)
+            .rollback_remove_user_from_team(removed_member, seat_included)
             .await
             .inspect_err(|rollback_err| {
                 tracing::error!(
@@ -823,11 +793,11 @@ where
         &self,
         subscription_id: Option<&stripe::SubscriptionId>,
         user_id: &MacroUserIdStr<'_>,
-        pending_plan: Option<SeatPlan>,
+        pending_downgrade: Option<SeatDowngrade>,
     ) {
-        if let (Some(subscription), Some(plan)) = (subscription_id, pending_plan) {
+        if let (Some(subscription), Some(downgrade)) = (subscription_id, pending_downgrade) {
             self.customer_repository
-                .schedule_seat_plan(subscription, user_id, Some(plan))
+                .schedule_seat_plan(subscription, user_id, Some(downgrade))
                 .await
                 .inspect_err(|error| {
                     tracing::error!(
@@ -853,7 +823,7 @@ where
         actor_user_id: MacroUserIdStr<'static>,
     ) -> Result<(), DeleteTeamError> {
         let members = self.team_repository.get_all_team_members(&team_id).await?;
-        let member_user_ids = members
+        let member_user_ids: Vec<_> = members
             .iter()
             .map(|member| member.user_id.clone().into_owned())
             .collect();
@@ -888,6 +858,11 @@ where
             .delete_team(&cleared)
             .await
             .map_err(DeleteTeamError::TeamError)?;
+        // Every member lost every other member as a teammate.
+        if member_user_ids.len() > 1 {
+            self.send_directory_changed(&team_id, member_user_ids.clone(), member_user_ids.clone())
+                .await;
+        }
         self.publish_team_event(&TeamMacroEvent::deleted(TeamDeletedMetadata {
             team_id,
             actor_user_id,
@@ -935,7 +910,13 @@ where
             .await?;
 
         let _billing = self.customer_repository.lock_team_billing(&team_id).await?;
-        let subscription_id = if enterprise {
+        // An included seat was never on the subscription, so removing it
+        // leaves billing alone.
+        let seat_included = self
+            .team_repository
+            .is_seat_included(&team_id, user_id)
+            .await?;
+        let subscription_id = if enterprise || seat_included {
             None
         } else {
             self.team_repository
@@ -994,6 +975,10 @@ where
             }
             Err(error) => return Err(error),
         };
+        let pending_downgrade = pending_plan.map(|to| SeatDowngrade {
+            from: removed_member.member.plan,
+            to,
+        });
 
         if let Some(subscription_id) = subscription_id.as_ref()
             && let Err(e) = async {
@@ -1001,13 +986,13 @@ where
                     .schedule_seat_plan(subscription_id, user_id, None)
                     .await?;
                 self.customer_repository
-                    .decrement_seat_count(subscription_id, removed_member.plan, 1)
+                    .decrement_seat_count(subscription_id, removed_member.member.plan, 1)
                     .await
             }
             .await
         {
             self.team_repository
-                .rollback_remove_user_from_team(&removed_member)
+                .rollback_remove_user_from_team(&removed_member, seat_included)
                 .await
                 .inspect_err(|rollback_err| {
                     tracing::error!(
@@ -1016,7 +1001,7 @@ where
                     );
                 })
                 .ok();
-            self.restore_pending_seat_change(Some(subscription_id), user_id, pending_plan)
+            self.restore_pending_seat_change(Some(subscription_id), user_id, pending_downgrade)
                 .await;
             return Err(RemoveUserFromTeamError::CustomerError(e));
         }
@@ -1030,7 +1015,7 @@ where
             Err(error) => {
                 if let Some(subscription_id) = subscription_id.as_ref() {
                     self.customer_repository
-                        .increment_seat_count(subscription_id, removed_member.plan, 1)
+                        .increment_seat_count(subscription_id, removed_member.member.plan, 1)
                         .await
                         .inspect_err(|rollback_err| {
                             tracing::error!(
@@ -1041,7 +1026,7 @@ where
                         .ok();
                 }
                 self.team_repository
-                    .rollback_remove_user_from_team(&removed_member)
+                    .rollback_remove_user_from_team(&removed_member, seat_included)
                     .await
                     .inspect_err(|rollback_err| {
                         tracing::error!(
@@ -1050,8 +1035,12 @@ where
                         );
                     })
                     .ok();
-                self.restore_pending_seat_change(subscription_id.as_ref(), user_id, pending_plan)
-                    .await;
+                self.restore_pending_seat_change(
+                    subscription_id.as_ref(),
+                    user_id,
+                    pending_downgrade,
+                )
+                .await;
                 return Err(RemoveUserFromTeamError::TeamError(
                     channel_error_to_team_error(error),
                 ));
@@ -1067,13 +1056,14 @@ where
         {
             self.restore_after_channels_left(
                 &removed_member,
+                seat_included,
                 subscription_id.as_ref(),
                 user_id,
                 &left_channel_ids,
                 "removing team member roles",
             )
             .await;
-            self.restore_pending_seat_change(subscription_id.as_ref(), user_id, pending_plan)
+            self.restore_pending_seat_change(subscription_id.as_ref(), user_id, pending_downgrade)
                 .await;
             return Err(RemoveUserFromTeamError::RemoveRolesFromUserError(e));
         }
@@ -1093,13 +1083,14 @@ where
             }
             self.restore_after_channels_left(
                 &removed_member,
+                seat_included,
                 subscription_id.as_ref(),
                 user_id,
                 &left_channel_ids,
                 "releasing the open seat",
             )
             .await;
-            self.restore_pending_seat_change(subscription_id.as_ref(), user_id, pending_plan)
+            self.restore_pending_seat_change(subscription_id.as_ref(), user_id, pending_downgrade)
                 .await;
             return Err(RemoveUserFromTeamError::OpenSeatRelease(Box::new(error)));
         }
@@ -1125,18 +1116,22 @@ where
             );
         }
 
+        let remaining_members = self.teammate_ids_except(&team_id, user_id).await;
+        self.send_teammates_changed(&team_id, user_id, &remaining_members)
+            .await;
+
         self.track_team_analytics_event(TeamAnalyticsEvent::TeamLeft {
             team_id,
-            member_id: removed_member.user_id.clone().into_owned(),
+            member_id: removed_member.member.user_id.clone().into_owned(),
             removed_by_id: removed_by_id.clone(),
-            role: removed_member.role,
+            role: removed_member.member.role,
         })
         .await;
         self.publish_team_event(&TeamMacroEvent::member_removed(TeamMemberRemovedMetadata {
             team_id,
-            member_id: removed_member.user_id.into_owned(),
+            member_id: removed_member.member.user_id.into_owned(),
             removed_by: removed_by_id,
-            role: removed_member.role,
+            role: removed_member.member.role,
         }));
 
         Ok(())
@@ -1179,7 +1174,7 @@ where
                     error = ?error,
                     team_id = %team_id,
                     user_id = %user_id,
-                    "failed to load team roster for joining-member side effects"
+                    "failed to load team roster for membership side effects"
                 );
             })
             .ok()
@@ -1232,16 +1227,89 @@ where
             .ok();
     }
 
-    /// Backfills legacy teams that were created without a team subscription id.
-    /// A team whose owner has no Stripe customer, or no active or trialing
-    /// subscription, is a free team rather than an error, and its size does
-    /// not require an upgrade. Returns whether the team now pays through the
-    /// owner's subscription.
-    #[tracing::instrument(skip(self), fields(outcome = tracing::field::Empty), err)]
+    /// Tells `member` and `roster` that they gained or lost each other as
+    /// teammates: everyone on the roster re-reads `member`, and `member`
+    /// re-reads the roster. Same shape for a join and a removal.
+    async fn send_teammates_changed(
+        &self,
+        team_id: &uuid::Uuid,
+        member: &MacroUserIdStr<'_>,
+        roster: &[MacroUserIdStr<'static>],
+    ) {
+        if roster.is_empty() {
+            return;
+        }
+
+        let member = member.clone().into_owned();
+        self.send_directory_changed(team_id, roster.to_vec(), vec![member.clone()])
+            .await;
+        self.send_directory_changed(team_id, vec![member], roster.to_vec())
+            .await;
+    }
+
+    /// Best-effort, like the other contacts side effects: the membership is
+    /// already committed, and the clients' periodic scan covers a missed
+    /// message.
+    async fn send_directory_changed(
+        &self,
+        team_id: &uuid::Uuid,
+        users: Vec<MacroUserIdStr<'static>>,
+        changed: Vec<MacroUserIdStr<'static>>,
+    ) {
+        self.contacts_enqueuer
+            .directory_changed(users, changed)
+            .await
+            .inspect_err(|error| {
+                tracing::error!(
+                    error = ?error,
+                    team_id = %team_id,
+                    "failed to enqueue team directory change"
+                );
+            })
+            .ok();
+    }
+
+    /// Links the owner's subscription to a team created before teams billed
+    /// per seat, taking the team billing guard. Returns whether the team now
+    /// pays; see [`Self::link_owner_subscription_locked`].
     async fn backfill_legacy_team_subscription(
         &self,
         team_id: &uuid::Uuid,
     ) -> Result<bool, GetTeamSubscriptionError> {
+        let billing = self.customer_repository.lock_team_billing(team_id).await?;
+        let linked = self
+            .link_owner_subscription_locked(team_id, None)
+            .await?
+            .is_some();
+        drop(billing);
+        if linked {
+            // Everyone on the team is billed now: their own plans end.
+            self.end_members_personal_plans::<GetTeamSubscriptionError>(team_id, None)
+                .await
+                .inspect_err(|error| {
+                    tracing::error!(
+                        error = ?error,
+                        "ending the personal plans of a newly paying team's members failed"
+                    );
+                })
+                .ok();
+        }
+        Ok(linked)
+    }
+
+    /// Backfills a legacy team created without a team subscription id: the
+    /// owner's active or trialing subscription becomes the team's. A team
+    /// whose owner has no Stripe customer or no such subscription is a free
+    /// team rather than an error, and its size does not require an upgrade.
+    /// Returns the subscription the team now pays through. Linking it bills
+    /// every member already on the team except `joining`, whose join bills
+    /// their own seat. The caller holds the team billing guard.
+    #[tracing::instrument(skip(self, joining), fields(outcome = tracing::field::Empty), err)]
+    async fn link_owner_subscription_locked(
+        &self,
+        team_id: &uuid::Uuid,
+        joining: Option<&MacroUserIdStr<'_>>,
+    ) -> Result<Option<stripe::SubscriptionId>, GetTeamSubscriptionError> {
         let team_owner = self
             .team_repository
             .get_team_by_id(team_id)
@@ -1257,7 +1325,7 @@ where
             .map_err(GetTeamSubscriptionError::Team)?
         else {
             tracing::Span::current().record("outcome", "no_customer");
-            return Ok(false);
+            return Ok(None);
         };
 
         let Some(subscription_id) = self
@@ -1267,13 +1335,30 @@ where
             .map_err(GetTeamSubscriptionError::Customer)?
         else {
             tracing::Span::current().record("outcome", "no_subscription");
-            return Ok(false);
+            return Ok(None);
         };
 
         self.customer_repository
             .convert_subscription_to_team(&subscription_id, team_id, &team_owner)
             .await
             .map_err(GetTeamSubscriptionError::Customer)?;
+
+        // The owner's subscription billed only the owner, but the team now
+        // pays for everyone already on it. Bill them before binding the team:
+        // a failure leaves it unbound, so the next join or invite links again
+        // (each step here is idempotent) rather than finding a bound team
+        // whose members were never billed.
+        let billed = self
+            .bill_every_member_locked::<GetTeamSubscriptionError>(
+                team_id,
+                &subscription_id,
+                joining,
+            )
+            .await?;
+        for member in &billed {
+            self.stamp_seat_roles(member, &team_member_roles_to_add(member.plan))
+                .await?;
+        }
 
         self.team_repository
             .update_team_subscription(team_id, &subscription_id)
@@ -1286,7 +1371,7 @@ where
             .map_err(GetTeamSubscriptionError::Team)?;
 
         tracing::Span::current().record("outcome", "linked");
-        Ok(true)
+        Ok(Some(subscription_id))
     }
 
     /// Whether the user's Stripe customer still has an active or trialing
@@ -1303,28 +1388,30 @@ where
         Ok(live.is_some())
     }
 
-    /// Best-effort rollback of a direct team add (from
-    /// `try_join_team_by_domain`): removes the membership again and undoes
-    /// the team seat count bump. Failures are logged and swallowed, like
-    /// the other join rollbacks.
-    async fn rollback_add_user_to_team(
+    /// The plan a member joining a paying team is billed at: the plan their
+    /// membership records, raised to the cheapest plan sold at the
+    /// subscription's interval and recorded. Premium is sold monthly only, so
+    /// a member joining an annual team starts on Business.
+    async fn joining_seat_plan(
         &self,
         team_id: &uuid::Uuid,
         user_id: &MacroUserIdStr<'_>,
-        failed_step: &str,
-    ) {
+        subscription_id: &stripe::SubscriptionId,
+        plan: SeatPlan,
+    ) -> Result<SeatPlan, JoinTeamError> {
+        let cadence = self
+            .customer_repository
+            .subscription_terms(subscription_id)
+            .await?
+            .interval;
+        let cheapest = SeatPlan::cheapest_at(cadence);
+        if plan >= cheapest {
+            return Ok(plan);
+        }
         self.team_repository
-            .remove_user_from_team(team_id, user_id)
-            .await
-            .inspect_err(|rollback_err| {
-                tracing::error!(
-                    error = ?rollback_err,
-                    %team_id,
-                    %user_id,
-                    "unable to rollback auto-joined team member after {failed_step} failed"
-                );
-            })
-            .ok();
+            .patch_team_member_plan(team_id, user_id, cheapest)
+            .await?;
+        Ok(cheapest)
     }
 
     /// The inviter's display name for invite emails. The email falls back to the
@@ -1374,6 +1461,8 @@ enum GetTeamSubscriptionError {
     Customer(#[from] CustomerError),
     #[error(transparent)]
     Storage(#[from] anyhow::Error),
+    #[error(transparent)]
+    Roles(#[from] UserRolesAndPermissionsError),
 }
 
 impl GetTeamSubscriptionError {
@@ -1382,6 +1471,7 @@ impl GetTeamSubscriptionError {
             Self::Team(e) => InviteUsersToTeamError::TeamError(e),
             Self::Customer(e) => InviteUsersToTeamError::CustomerError(e),
             Self::Storage(e) => InviteUsersToTeamError::StorageLayerError(e),
+            Self::Roles(e) => InviteUsersToTeamError::StorageLayerError(e.into()),
         }
     }
 
@@ -1390,6 +1480,7 @@ impl GetTeamSubscriptionError {
             Self::Team(e) => JoinTeamError::TeamError(e),
             Self::Customer(e) => JoinTeamError::CustomerError(e),
             Self::Storage(e) => JoinTeamError::StorageLayerError(e),
+            Self::Roles(e) => JoinTeamError::AddRolesToUserError(e),
         }
     }
 }
@@ -1717,7 +1808,7 @@ where
         Ok(invited)
     }
 
-    #[tracing::instrument(skip(self), err)]
+    #[tracing::instrument(skip(self, entity_access_receipt, user_id), fields(team_id = %entity_access_receipt.entity().entity_id), err)]
     async fn remove_user_from_team(
         &self,
         entity_access_receipt: EntityAccessReceipt<AdminTeamRole>,
@@ -1731,7 +1822,44 @@ where
             .clone()
             .into_owned();
 
+        // Only agent teammates hold an included seat.
+        if self
+            .team_repository
+            .is_seat_included(&team_id, user_id)
+            .await?
+        {
+            return Err(RemoveUserFromTeamError::AgentTeammate);
+        }
+
         self.remove_member(team_id, user_id, removed_by_id).await
+    }
+
+    #[tracing::instrument(skip(self), err)]
+    async fn remove_team_agent(
+        &self,
+        entity_access_receipt: EntityAccessReceipt<AdminTeamRole>,
+        agent_user_id: &MacroUserIdStr<'_>,
+    ) -> Result<(), RemoveUserFromTeamError> {
+        let team_id =
+            macro_uuid::string_to_uuid(&entity_access_receipt.entity().entity_id).unwrap();
+        let removed_by_id = entity_access_receipt
+            .get_authenticated_user()
+            .map_err(|e| RemoveUserFromTeamError::TeamError(TeamError::AccessError(e)))?
+            .clone()
+            .into_owned();
+
+        self.remove_member(team_id, agent_user_id, removed_by_id)
+            .await
+    }
+
+    #[tracing::instrument(skip(self), err)]
+    async fn take_back_team_agent(
+        &self,
+        team_id: uuid::Uuid,
+        agent_user_id: &MacroUserIdStr<'_>,
+        removed_by: MacroUserIdStr<'static>,
+    ) -> Result<(), RemoveUserFromTeamError> {
+        self.remove_member(team_id, agent_user_id, removed_by).await
     }
 
     #[tracing::instrument(skip(self), err)]
@@ -1840,275 +1968,34 @@ where
         Ok(())
     }
 
-    #[tracing::instrument(skip(self), err)]
+    #[tracing::instrument(skip(self, user_id), err)]
     async fn join_team(
         &self,
         team_invite_id: &uuid::Uuid,
         user_id: &MacroUserIdStr<'_>,
     ) -> Result<TeamMember<'_>, JoinTeamError> {
+        let team_id = self
+            .team_repository
+            .get_team_invite_by_id(team_invite_id)
+            .await?
+            .team_id;
+        let billing = self.customer_repository.lock_team_billing(&team_id).await?;
         // This will fail if the user is already in another team
         let accepted_invite = self
             .team_repository
             .accept_team_invite(team_invite_id, user_id)
             .await
             .map_err(JoinTeamError::TeamError)?;
+        let mut team_member = accepted_invite.member.clone();
+        self.admit_member(
+            &mut team_member,
+            Membership::Invite(&accepted_invite),
+            SeatBilling::Billed,
+            billing,
+        )
+        .await?;
 
-        let team_member = accepted_invite.member.clone();
-        let enterprise = match self
-            .team_repository
-            .get_team_enterprise_status(&team_member.team_id)
-            .await
-        {
-            Ok(enterprise) => enterprise,
-            Err(error) => {
-                self.team_repository
-                    .rollback_accept_team_invite(&accepted_invite)
-                    .await
-                    .inspect_err(|rollback_err| {
-                        tracing::error!(
-                            error=?rollback_err,
-                            "unable to rollback accepted team invite after getting enterprise status failed"
-                        );
-                    })
-                    .ok();
-                return Err(JoinTeamError::TeamError(error));
-            }
-        };
-
-        let subscription_id = if enterprise {
-            None
-        } else {
-            let team_payment_status = match self
-                .team_repository
-                .get_team_payment_status(&team_member.team_id)
-                .await
-            {
-                Ok(team_payment_status) => team_payment_status,
-                Err(error) => {
-                    self.team_repository
-                        .rollback_accept_team_invite(&accepted_invite)
-                        .await
-                        .inspect_err(|rollback_err| {
-                            tracing::error!(
-                                error=?rollback_err,
-                                "unable to rollback accepted team invite after getting team payment status failed"
-                            );
-                        })
-                        .ok();
-                    return Err(JoinTeamError::TeamError(error));
-                }
-            };
-
-            if !team_payment_status {
-                // If the team has a subscription id and they are set to not paying continue to error
-                let team_subscription_id = match self
-                    .team_repository
-                    .get_team_subscription_id(&accepted_invite.member.team_id)
-                    .await
-                {
-                    Ok(team_subscription_id) => team_subscription_id,
-                    Err(error) => {
-                        self.team_repository
-                            .rollback_accept_team_invite(&accepted_invite)
-                            .await
-                            .inspect_err(|rollback_err| {
-                                tracing::error!(
-                                    error=?rollback_err,
-                                    "unable to rollback accepted team invite after getting team subscription failed"
-                                );
-                            })
-                            .ok();
-                        return Err(JoinTeamError::TeamError(error));
-                    }
-                };
-
-                if team_subscription_id.is_some() {
-                    self.team_repository
-                        .rollback_accept_team_invite(&accepted_invite)
-                        .await
-                        .inspect_err(|rollback_err| {
-                            tracing::error!(
-                                error=?rollback_err,
-                                "unable to rollback accepted team invite after getting team subscription failed"
-                            );
-                        })
-                        .ok();
-                    return Err(JoinTeamError::TeamError(TeamError::TeamNotPaying));
-                }
-
-                if let Err(e) = self
-                    .backfill_legacy_team_subscription(&accepted_invite.member.team_id)
-                    .await
-                {
-                    self.team_repository
-                        .rollback_accept_team_invite(&accepted_invite)
-                        .await
-                        .inspect_err(|rollback_err| {
-                            tracing::error!(
-                                error=?rollback_err,
-                                "unable to rollback accepted team invite after backfilling team subscription failed"
-                            );
-                        })
-                        .ok();
-                    return Err(e.into_join_team_error());
-                }
-            }
-
-            let team_subscription_id = match self
-                .team_repository
-                .get_team_subscription_id(&team_member.team_id)
-                .await
-            {
-                Ok(team_subscription_id) => team_subscription_id,
-                Err(error) => {
-                    self.team_repository
-                        .rollback_accept_team_invite(&accepted_invite)
-                        .await
-                        .inspect_err(|rollback_err| {
-                            tracing::error!(
-                                error=?rollback_err,
-                                "unable to rollback accepted team invite after getting team subscription failed"
-                            );
-                        })
-                        .ok();
-                    return Err(JoinTeamError::TeamError(error));
-                }
-            };
-
-            match team_subscription_id {
-                // Free membership never creates a paid seat or grants premium roles.
-                None => None,
-                Some(subscription_id) => {
-                    if let Err(e) = self
-                        .customer_repository
-                        .increment_seat_count(&subscription_id, team_member.plan, 1)
-                        .await
-                    {
-                        self.team_repository
-                            .rollback_accept_team_invite(&accepted_invite)
-                            .await
-                            .inspect_err(|rollback_err| {
-                                tracing::error!(
-                                    error=?rollback_err,
-                                    "unable to rollback accepted team invite after incrementing seat count failed"
-                                );
-                            })
-                            .ok();
-                        return Err(JoinTeamError::CustomerError(e));
-                    }
-
-                    Some(subscription_id)
-                }
-            }
-        };
-
-        // Premium roles come with a paid or enterprise team; free-team
-        // members keep their existing (free) entitlements.
-        let grants_premium = enterprise || subscription_id.is_some();
-        let roles_to_add = team_member_roles_to_add(team_member.plan);
-
-        if grants_premium {
-            // subscribe the user to professional features from the TeamSubscriber role and the role associated with their tier
-            let roles = non_empty::NonEmpty::new(roles_to_add.as_slice()).unwrap();
-
-            if let Err(e) = self
-                .user_roles_and_permissions_service
-                .dangerous_upsert_roles_for_user(user_id, roles)
-                .await
-            {
-                if let Some(subscription_id) = subscription_id.as_ref() {
-                    self.customer_repository
-                        .decrement_seat_count(subscription_id, team_member.plan, 1)
-                        .await
-                        .inspect_err(|rollback_err| {
-                            tracing::error!(
-                                error=?rollback_err,
-                                "unable to rollback customer seat count after adding team member roles failed"
-                            );
-                        })
-                        .ok();
-                }
-                self.team_repository
-                    .rollback_accept_team_invite(&accepted_invite)
-                    .await
-                    .inspect_err(|rollback_err| {
-                        tracing::error!(
-                            error=?rollback_err,
-                            "unable to rollback accepted team invite after adding team member roles failed"
-                        );
-                    })
-                    .ok();
-                return Err(JoinTeamError::AddRolesToUserError(e));
-            }
-        }
-
-        if let Err(e) = self
-            .channel_service
-            .auto_join_by_team_id(&team_member.team_id, user_id)
-            .await
-        {
-            if grants_premium {
-                let roles = non_empty::NonEmpty::new(roles_to_add.as_slice()).unwrap();
-                self.user_roles_and_permissions_service
-                    .dangerous_remove_roles_from_user(user_id, &roles)
-                    .await
-                    .inspect_err(|rollback_err| {
-                        tracing::error!(
-                            error=?rollback_err,
-                            "unable to rollback team member roles after adding team member to channels failed"
-                        );
-                    })
-                    .ok();
-            }
-            if let Some(subscription_id) = subscription_id.as_ref() {
-                self.customer_repository
-                    .decrement_seat_count(subscription_id, team_member.plan, 1)
-                    .await
-                    .inspect_err(|rollback_err| {
-                        tracing::error!(
-                            error=?rollback_err,
-                            "unable to rollback customer seat count after adding team member to channels failed"
-                        );
-                    })
-                    .ok();
-            }
-            self.team_repository
-                .rollback_accept_team_invite(&accepted_invite)
-                .await
-                .inspect_err(|rollback_err| {
-                    tracing::error!(
-                        error=?rollback_err,
-                        "unable to rollback accepted team invite after adding team member to channels failed"
-                    );
-                })
-                .ok();
-            return Err(JoinTeamError::TeamError(channel_error_to_team_error(e)));
-        }
-
-        // Best-effort: ask the email service to seed CRM tables from this
-        // user's historical sent mail. Log and swallow failures - the join
-        // is already committed and the email-service consumer is idempotent,
-        // so a missed enqueue can be retried (or covered by per-message CRM
-        // fan-out) without leaving the system in an inconsistent state.
-        if let Err(e) = self
-            .crm_enqueuer
-            .enqueue_populate_crm_for_user(user_id)
-            .await
-        {
-            tracing::error!(
-                error = ?e,
-                team_id = %team_member.team_id,
-                macro_id = %user_id,
-                "Failed to enqueue PopulateCrmForUser after join_team; CRM tables will not be seeded from sent-mail history (per-message fan-out will still cover future sends)"
-            );
-        }
-
-        let teammate_ids = self
-            .teammate_ids_except(&team_member.team_id, user_id)
-            .await;
-        self.enqueue_joining_user_contacts(user_id, &teammate_ids)
-            .await;
-
+        let teammate_ids = self.welcome_member(&team_member).await;
         self.reward_inviter(
             &accepted_invite.invite.invited_by,
             user_id,
@@ -2195,13 +2082,63 @@ where
         team_id: &uuid::Uuid,
         started: Option<SubscriptionStart>,
     ) -> Result<(), RestorePermissionsForTeamMembersError> {
-        let _billing = self.customer_repository.lock_team_billing(team_id).await?;
+        let billing = self.customer_repository.lock_team_billing(team_id).await?;
         self.reconcile_team_billing_locked(
             team_id,
             started,
             TeamBillingRoleUpdate::RestorePermissions,
         )
-        .await
+        .await?;
+        // Restoring means the team pays. Record it under the guard, before
+        // any member's personal plan ends: that plan's revoke stamps the team
+        // seat's roles again only on a team that pays.
+        self.team_repository
+            .update_team_payment_status(team_id, true)
+            .await?;
+        drop(billing);
+        // The team now pays for every member: their own plans end. Outside
+        // the guard, since it is a Stripe listing per member; a failure
+        // retries the event, and everything above is idempotent.
+        if started.is_some() {
+            self.end_members_personal_plans::<RestorePermissionsForTeamMembersError>(team_id, None)
+                .await?;
+        }
+        Ok(())
+    }
+
+    #[tracing::instrument(skip_all, fields(team_id = tracing::field::Empty, restored = tracing::field::Empty), err)]
+    async fn restore_member_seat_roles(
+        &self,
+        user_id: &MacroUserIdStr<'_>,
+    ) -> Result<(), RestorePermissionsForTeamMembersError> {
+        let span = tracing::Span::current();
+        let Some(team_id) = self
+            .team_repository
+            .get_user_teams(user_id)
+            .await?
+            .first()
+            .map(|team| *team.id())
+        else {
+            span.record("restored", false);
+            return Ok(());
+        };
+        span.record("team_id", tracing::field::display(team_id));
+        // Under the guard, so a lapse that revokes the team's roles is not
+        // undone by a stamp that read the team as paying.
+        let _billing = self.customer_repository.lock_team_billing(&team_id).await?;
+        if !self.team_bills_per_seat(&team_id).await? {
+            span.record("restored", false);
+            return Ok(());
+        }
+        let member = self
+            .team_repository
+            .get_team_member(&team_id, user_id)
+            .await?
+            .into_owned();
+        self.stamp_seat_roles(&member, &team_member_roles_to_add(member.plan))
+            .await?;
+        span.record("restored", true);
+        Ok(())
     }
 
     #[tracing::instrument(skip(self), err)]
@@ -2223,6 +2160,19 @@ where
             .await?
             .is_some();
         Ok(paying && subscribed)
+    }
+
+    #[tracing::instrument(skip(self), fields(seats = tracing::field::Empty), err)]
+    async fn billable_seat_count(&self, team_id: &uuid::Uuid) -> Result<u64, TeamError> {
+        let members = self
+            .team_repository
+            .get_billable_team_members(team_id)
+            .await?
+            .len();
+        let seats =
+            u64::try_from(members).map_err(|error| TeamError::StorageLayerError(error.into()))?;
+        tracing::Span::current().record("seats", seats);
+        Ok(seats)
     }
 
     #[tracing::instrument(skip(self), err)]
@@ -2247,6 +2197,13 @@ where
             .get_team_member(&team_id, user_id)
             .await?
             .into_owned();
+        if self
+            .team_repository
+            .is_seat_included(&team_id, user_id)
+            .await?
+        {
+            return Err(SetTeamMemberPlanError::SeatIncluded);
+        }
         if !SeatPlan::PURCHASABLE.contains(&plan) {
             return Err(CustomerError::PlanUnavailable(plan).into());
         }
@@ -2305,9 +2262,15 @@ where
                     .await?;
                 return Ok(member);
             }
-            if member.plan == SeatPlan::Max && plan == SeatPlan::Premium {
+            // A cheaper plan takes effect at renewal; the seat keeps what it
+            // paid for until then.
+            if plan < member.plan {
+                let downgrade = SeatDowngrade {
+                    from: member.plan,
+                    to: plan,
+                };
                 self.customer_repository
-                    .schedule_seat_plan(subscription, user_id, Some(plan))
+                    .schedule_seat_plan(subscription, user_id, Some(downgrade))
                     .await?;
                 return Ok(member);
             }
@@ -2440,6 +2403,14 @@ where
     }
 
     #[tracing::instrument(skip(self), err)]
+    async fn team_subscription_id(
+        &self,
+        team_id: &uuid::Uuid,
+    ) -> Result<Option<stripe::SubscriptionId>, TeamError> {
+        self.team_repository.get_team_subscription_id(team_id).await
+    }
+
+    #[tracing::instrument(skip(self), err)]
     async fn patch_team_subscription_id(
         &self,
         team_id: &uuid::Uuid,
@@ -2543,7 +2514,7 @@ where
         self.team_repository.get_team_invites(&team_id).await
     }
 
-    #[tracing::instrument(skip(self), err)]
+    #[tracing::instrument(skip_all, fields(team_id = %entity_access_receipt.entity().entity_id), err)]
     async fn patch_team(
         &self,
         entity_access_receipt: EntityAccessReceipt<AdminTeamRole>,
@@ -2556,6 +2527,22 @@ where
             .into_owned();
         let team_id =
             macro_uuid::string_to_uuid(&entity_access_receipt.entity().entity_id).unwrap();
+
+        if let Some(change) = &req.member_crm_access {
+            self.crm_access_rollout.require_enabled().await?;
+            if req
+                .user_role_updates
+                .as_ref()
+                .is_some_and(|updates| !updates.is_empty())
+            {
+                return Err(TeamError::BadRequest(
+                    "change roles and CRM access in separate requests".into(),
+                ));
+            }
+            self.team_repository
+                .set_member_crm_access(team_id, &actor_user_id, &change.user_id, change.enabled)
+                .await?;
+        }
 
         if let Some(user_role_updates) = req.user_role_updates.as_ref() {
             if user_role_updates.iter().any(|u| u.role == TeamRole::Owner) {
@@ -2632,7 +2619,7 @@ where
         let _ = (entity_access_receipt, backfill);
         if !enabled {
             return Err(TeamError::BadRequest(
-                "CRM is available to every team member; manage individual email contribution in CRM settings".into(),
+                "Manage member CRM access separately from mailbox contribution consent".into(),
             ));
         }
         Ok(PatchTeamCrmSettingsResponse {
@@ -2693,7 +2680,73 @@ where
             return Ok(None);
         };
 
-        self.join_team_directly(&team_id, user_id, TeamJoinMethod::DomainAutoJoin)
-            .await
+        self.join_team_directly(
+            &team_id,
+            user_id,
+            TeamJoinMethod::DomainAutoJoin,
+            SeatBilling::Billed,
+        )
+        .await
+    }
+
+    #[tracing::instrument(skip(self, entity_access_receipt, agent_user_id), fields(team_id = %entity_access_receipt.entity().entity_id), err)]
+    async fn add_team_agent(
+        &self,
+        entity_access_receipt: EntityAccessReceipt<AdminTeamRole>,
+        agent_user_id: &MacroUserIdStr<'_>,
+    ) -> Result<TeamMember<'static>, JoinTeamDirectlyError> {
+        let team_id = macro_uuid::string_to_uuid(&entity_access_receipt.entity().entity_id)
+            .map_err(|_| TeamError::TeamDoesNotExist)?;
+        let added_by = entity_access_receipt
+            .get_authenticated_user()
+            .map_err(TeamError::AccessError)?
+            .clone()
+            .into_owned();
+
+        self.join_team_directly(
+            &team_id,
+            agent_user_id,
+            TeamJoinMethod::TeamAgent { added_by },
+            SeatBilling::Included,
+        )
+        .await?
+        .ok_or(JoinTeamDirectlyError::AlreadyMember)
+    }
+
+    #[tracing::instrument(skip(self, entity_access_receipt, agent_user_id), fields(team_id = %entity_access_receipt.entity().entity_id), err)]
+    async fn undo_team_agent_join(
+        &self,
+        entity_access_receipt: EntityAccessReceipt<AdminTeamRole>,
+        agent_user_id: &MacroUserIdStr<'_>,
+    ) -> Result<(), RemoveUserFromTeamError> {
+        let team_id = macro_uuid::string_to_uuid(&entity_access_receipt.entity().entity_id)
+            .map_err(|_| RemoveUserFromTeamError::TeamDoesNotExist)?;
+
+        // A billed seat leaves through `remove_user_from_team`, which takes it
+        // off the subscription; removing it here would keep charging for it.
+        if !self
+            .team_repository
+            .is_seat_included(&team_id, agent_user_id)
+            .await?
+        {
+            let is_member = self
+                .team_repository
+                .get_all_team_members(&team_id)
+                .await?
+                .iter()
+                .any(|member| member.user_id.as_ref() == agent_user_id.as_ref());
+
+            return Err(if is_member {
+                RemoveUserFromTeamError::SeatNotIncluded
+            } else {
+                RemoveUserFromTeamError::UserNotInTeam
+            });
+        }
+
+        self.team_repository
+            .remove_user_from_team(&team_id, agent_user_id)
+            .await?;
+
+        Ok(())
     }
 }

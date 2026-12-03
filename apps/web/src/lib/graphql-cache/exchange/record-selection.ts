@@ -2,7 +2,7 @@ import type { TypedDocumentNode } from '@graphql-typed-document-node/core';
 import { stringifyDocument } from '@urql/core';
 import { type FragmentDefinitionNode, Kind } from 'graphql';
 import type { CacheHost } from '../host/types';
-import type { CacheRevision } from '../protocol';
+import type { CacheRevision, RecordReadPriority } from '../protocol';
 
 const recordResultType: unique symbol = Symbol('recordResultType');
 
@@ -45,11 +45,13 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-/** Projects a bounded explicit key set through a prepared fragment. */
+/** Projects a bounded explicit key set through a prepared fragment;
+ * `options.priority` ranks it with the typed search it serves. */
 export async function readRecordsByKeys<TResult>(
   host: Pick<CacheHost, 'readRecordsByKeys'>,
   selection: RecordSelection<TResult>,
-  keys: string[]
+  keys: string[],
+  options: { priority?: RecordReadPriority } = {}
 ): Promise<{
   revision: CacheRevision;
   records: Array<{
@@ -62,6 +64,7 @@ export async function readRecordsByKeys<TResult>(
     document: selection.document,
     fragmentName: selection.fragmentName,
     keys,
+    ...options,
   });
   return {
     revision: result.revision,

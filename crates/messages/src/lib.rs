@@ -7,5 +7,10 @@ pub mod domain;
 #[cfg(any(feature = "inbound", feature = "ai_tools", feature = "kafka_consumer"))]
 pub mod inbound;
 /// Database and external delivery adapters.
-#[cfg(any(feature = "outbound", feature = "broker", feature = "link_previews"))]
+#[cfg(any(
+    feature = "outbound",
+    feature = "broker",
+    feature = "link_previews",
+    feature = "static_media"
+))]
 pub mod outbound;

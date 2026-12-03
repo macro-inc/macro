@@ -1,17 +1,19 @@
 # Universal Input behavior baseline
 
-`baseline.json` holds 25 input variants and their expected intent and fields.
+`baseline.json` holds 31 input variants and their expected intent and fields.
 It preserves multiline messages and checks the complete requested message body,
 task title/body/priority/deadline, event start/invitees, note body, and search
 category/sender/query. It also checks email To/Cc/subject/body separation and a
-message addressed to a named channel, task search facets, and unsupported document
-sender wording retained as keywords. Fields without an expectation are left
+message addressed to a named channel, task search facets (first-person assignees as
+`me`), document authors with the date wording dropped from the query, and a bare
+run of keywords routed to search. Fields without an expectation are left
 unconstrained.
 
-`generalization.json` adds 35 separately authored variations covering retrieval
+`generalization.json` adds 43 separately authored variations covering retrieval
 versus creation, questions versus record lists, opening actions with conflicting
 body topics, multiword channel recipients, weekday order/abbreviations, and
-supported versus unsupported search filters. This is a development regression
+supported versus unsupported search filters, described document searches,
+first-person people and keyword runs. This is a development regression
 suite, not an untouched holdout; validate final rules on fresh phrases as well.
 Follow the [prompt evaluation guidance](../prompts/README.md) and
 do not change expectations to accommodate predictions. Run the command below,
@@ -42,7 +44,7 @@ configured model providers. Fixture aliases resolve extracted names to expected
 addresses without looking up or creating actual accounts. The channel fixture
 represents an available channel the user belongs to; extracted names match its
 full name without regard to case. This runner checks extraction, while
-`apps/web/src/features/universal-input/core/recipients.test.ts` checks resolution
+`apps/web/src/features/universal-input/core/recipient-references.test.ts` checks resolution
 against the frontend's available recipient options, including a missing channel.
 Recipient order and priority capitalization are ignored. Title expectations list
 acceptable forms with or without a reporter prefix and ignore capitalization/trailing
@@ -87,11 +89,16 @@ python3 -m unittest discover -s crates/universal_input/eval -p 'test_*.py'
 
 ## Thread due dates
 
-`thread_due_dates.json` holds 20 synthetic threads and the due date a reader would
-give each: explicit dates, "by Friday", "EOD tomorrow", an older message's relative
-date, "next week sometime", meeting times, past dates, dates under discussion,
-quoted old mail, closed deadlines and injection attempts. Every message carries the
-day it was written, so the suite needs no fixed clock.
+`thread_due_dates.json` holds 39 synthetic threads with the due date a reader would
+give each, and the day of the meeting or event the thread is about
+(`expected_event_on`, none when absent): explicit dates, "by Friday", "EOD
+tomorrow", an older message's relative date, "next week sometime", meeting times,
+agendas, moved and agreed meetings, notes and recordings of meetings just held
+(one on a written month and day, one on last week's weekday, one on "last Friday" written on a Friday, one on a bare weekday written that day), a meeting a year
+off, mail after the meeting and long after it, past
+dates, dates under discussion, quoted old mail, closed deadlines, newsletters and
+injection attempts. Every message carries the day it was written, so the suite
+needs no fixed clock.
 
 With the model router's provider keys in the environment, run it through the real
 prompt, schema, model and resolver:
@@ -100,7 +107,13 @@ prompt, schema, model and resolver:
 cargo run -p universal_input --example thread_due_date_eval
 ```
 
-It prints each case's result and the precision and recall, and needs no running
-service. An answer that fails validation stores no date, so it scores as no date.
-Tune for precision: a wrong date is worse than a missing one. As above, do not
-change an expectation to accommodate a prediction, and never add real mail.
+It prints each case's result, the precision and recall of due dates and of event
+days, the share of answers rejected and of reads that failed, and the tokens, cost
+and latency of the reads, and needs no running service. An answer whose deadline or
+closure cites text the thread lacks is rejected: it stores no date, so it scores as
+no date, and its usage still counts. A read that fails (the model could not answer)
+also scores as no date but returns no usage: its tokens are left out of the token
+and cost figures, which are still averaged over every read, so a run with failed
+reads understates them. Tune for precision: a wrong date is worse than a missing one, and
+a wrong event day takes a thread out of Focus early. As above, do not change an
+expectation to accommodate a prediction, and never add real mail.

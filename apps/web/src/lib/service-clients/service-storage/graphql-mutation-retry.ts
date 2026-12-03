@@ -12,6 +12,9 @@ const DRAFT_WRITES = ['SaveEmailDraft', 'DeleteEmailDraft'];
 // write the server keeps faulting gives up after a few seconds of backoff.
 const MAX_DRAFT_SERVER_FAULT_RETRIES = 2;
 const MAX_TRACKED_WRITES = 256;
+// A server fault, or an inbox that stayed locked past its lock timeout: the
+// write rolled back, so sending it again is safe.
+const RETRIED_DRAFT_CODES = ['INTERNAL', 'INBOX_BUSY'];
 /** Server faults in a row for each queued draft write. */
 const draftFaults = new Map<string, number>();
 // Transaction ids restart when the cache is rebuilt; the draft's key does not.
@@ -28,7 +31,9 @@ function retriesDraftServerFault(
 ): boolean {
   if (
     !DRAFT_WRITES.includes(mutation.operationName ?? '') ||
-    !error.graphQLErrors.every((entry) => entry.extensions.code === 'INTERNAL')
+    !error.graphQLErrors.every((entry) =>
+      RETRIED_DRAFT_CODES.includes(String(entry.extensions.code))
+    )
   )
     return false;
 
@@ -43,13 +48,27 @@ function retriesDraftServerFault(
 
 /**
  * Retry transport failures. Application errors release the queue head, except
- * a server fault on an email draft write, which is retried twice in a row.
+ * a server fault on an email draft write or an appearance mutation reaching
+ * a server replica that has yet to receive its schema.
  */
 export function shouldRetryGraphqlMutation(
   error: CombinedError,
   mutation?: QueuedMutation
 ): boolean {
   const refused = error.graphQLErrors.length > 0;
+  if (
+    refused &&
+    mutation?.operationName === 'SetEntityAppearance' &&
+    error.graphQLErrors.every(
+      (entry) =>
+        !entry.path?.length &&
+        (entry.message === 'Unknown type "SetEntityAppearanceInput"' ||
+          entry.message.startsWith(
+            'Unknown field "setEntityAppearance" on type "CompleteMutationRoot".'
+          ))
+    )
+  )
+    return true;
   if (refused && mutation && retriesDraftServerFault(error, mutation))
     return true;
 

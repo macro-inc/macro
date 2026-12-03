@@ -113,10 +113,25 @@ pub enum Port {
     PreviewSsh = 2222,
     /// Local wildcard preview TLS listener.
     PreviewHttps = 8443,
-    /// Local-only plaintext gateway reachable from Macro computers.
-    ComputerGateway = 8112,
     /// Local Passwords vault API. Loopback-only, outside the browser proxy.
     OpenBao = 8200,
+    /// Local-only plaintext gateway reachable from Macro computers.
+    ComputerGateway = 8112,
+    /// The Gmail emulator: Google's sign-in page for the browser, and its
+    /// control API.
+    GmailEmulator = 8480,
+    /// The Outlook emulator: Microsoft's sign-in page for the browser, and
+    /// its control API.
+    OutlookEmulator = 8481,
+    /// The model emulator's control API, where a test scripts the assistant's
+    /// model.
+    ModelEmulator = 8482,
+    /// The fake deadsimple.email API agent mailboxes use on a stack without
+    /// a provider key: its outbox and outside-mail delivery for demos.
+    AgentMailboxFakeVendor = 8483,
+    /// The CapSolver emulator's control API, where a test scripts CAPTCHA
+    /// outcomes.
+    CapsolverEmulator = 8484,
 }
 
 impl Port {

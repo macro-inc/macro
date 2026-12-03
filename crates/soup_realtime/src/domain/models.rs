@@ -1,5 +1,7 @@
 //! Realtime Soup patch and broker event models.
 
+use std::collections::HashSet;
+
 use macro_event_broker::{Event, MacroEvent, TopicEvent};
 use macro_event_topics::MacroSoupRealtimeTopic;
 use macro_user_id::user_id::MacroUserIdStr;
@@ -40,8 +42,19 @@ impl<T> Patch<T> {
 pub struct SoupRealtimePatch {
     /// Patch delivered to each recipient.
     pub patch: Patch<Entity<'static>>,
-    /// Entity whose current accessors should receive the patch.
-    pub access_source: Entity<'static>,
+    /// Entity whose current accessors should receive the patch; `None` when
+    /// only `named_recipients` should.
+    pub access_source: Option<Entity<'static>>,
+    /// Users who also receive the patch: those the source event names because
+    /// their access ended with the change, as when an entity is hard-deleted
+    /// before its event is consumed.
+    pub named_recipients: Vec<MacroUserIdStr<'static>>,
+    /// Entity whose current accessors are kept out of `named_recipients`. A
+    /// channel's roster is read at delivery, past the audience cache, and also
+    /// answers for patches that use the channel as their access source; any
+    /// other entity's accessors come from the batch's audience lookup, which
+    /// reads grants as they are.
+    pub named_unless_accessor_of: Option<Entity<'static>>,
 }
 
 impl SoupRealtimePatch {
@@ -49,7 +62,9 @@ impl SoupRealtimePatch {
     pub fn new(patch: Patch<Entity<'static>>, access_source: Entity<'static>) -> Self {
         Self {
             patch,
-            access_source,
+            access_source: Some(access_source),
+            named_recipients: Vec::new(),
+            named_unless_accessor_of: None,
         }
     }
 
@@ -58,6 +73,69 @@ impl SoupRealtimePatch {
         let access_source = patch.value().clone();
         Self::new(patch, access_source)
     }
+
+    /// Creates a patch for `users` alone, whatever anyone's current access:
+    /// for people the source event names because the change ended theirs,
+    /// while everyone else who can see the entity hears something else.
+    pub fn only_for(patch: Patch<Entity<'static>>, users: Vec<MacroUserIdStr<'static>>) -> Self {
+        Self {
+            patch,
+            access_source: None,
+            named_recipients: users,
+            named_unless_accessor_of: None,
+        }
+    }
+
+    /// Creates a patch of an entity for `users` whose access to it the source
+    /// event ended (a channel's removed members, a project's or document's
+    /// unshared viewers), leaving out those who can see it again when the
+    /// patch is delivered: they were given access back before the event was
+    /// consumed, so the patches for its current accessors reach them instead.
+    pub fn only_for_former_accessors(
+        patch: Patch<Entity<'static>>,
+        users: Vec<MacroUserIdStr<'static>>,
+    ) -> Self {
+        let entity = patch.value().clone();
+        Self {
+            patch,
+            access_source: None,
+            named_recipients: users,
+            named_unless_accessor_of: Some(entity),
+        }
+    }
+
+    /// Refresh the channel for its current roster after a committed import.
+    pub fn for_current_channel_members(channel: Entity<'static>) -> Self {
+        let mut patch = Self::for_entity(Patch::Updated(channel.clone()));
+        patch.named_unless_accessor_of = Some(channel);
+        patch
+    }
+
+    /// Also delivers the patch to `users`, whatever their current access.
+    #[must_use]
+    pub fn with_named_recipients(mut self, users: Vec<MacroUserIdStr<'static>>) -> Self {
+        self.named_recipients = users;
+        self
+    }
+}
+
+/// Entities whose current accessors are the same users.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SharedAccess {
+    /// Entities each of these users can currently access.
+    pub entities: Vec<Entity<'static>>,
+    /// Current accessors of every one of the entities.
+    pub users: Vec<MacroUserIdStr<'static>>,
+}
+
+/// What publishing one batch of patches reached.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Delivery {
+    /// Each distinct, non-empty set of recipients among the batch's patches,
+    /// with its users sorted.
+    pub recipient_sets: HashSet<Vec<MacroUserIdStr<'static>>>,
+    /// Number of recipient-targeted patches published.
+    pub publish_count: usize,
 }
 
 /// One recipient-targeted patch after decoding the Soup topic event.

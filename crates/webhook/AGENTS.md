@@ -15,7 +15,18 @@ before changing ingestion or delivery behavior.
 - `src/inbound/kafka_consumer.rs` / `kafka_stream_consumer.rs`: ingestion
   consumers for `macro.documents`, `macro.channels`, `macro.messages`,
   `macro.webhooks`, `macro.agent_sessions`, `macro.agent_session_lifecycle`,
-  `macro.users`, and `macro.call_notifications`.
+  `macro.users`, `macro.call_notifications`, `macro.passwords`, and
+  `macro.agent_mail`.
+- `src/domain/stream.rs` / `src/inbound/stream_router.rs`: the live SSE
+  stream. `StreamFeed` keeps two minutes of events (shared `Arc`s) for
+  clients that ask `resume=true` with a `Last-Event-ID` (`StreamCursor`);
+  without `resume=true` the stream is live-only, as before. Heartbeats flow
+  while the stream's Kafka consumer progresses (`kafka_stream_consumer.rs`,
+  `kafka_util::progress`); a lagging resuming subscriber's stream ends. For a
+  subscriber that is an agent teammate (`WebhookTeamAgentChecker`, once per
+  stream), each delivery opens a `webhook.stream.deliver` span under the
+  broker record's context and its SSE data adds that span's `traceparent`;
+  nobody else gets one, and the persisted envelope never does. See README's "Live event stream and resuming".
 - `src/inbound/worker.rs`: the SQS delivery worker.
 - `src/outbound/http_delivery.rs`: signed HTTPS POST to the webhook endpoint.
 - `src/domain/blocked_address.rs`: the one blocked-address classifier, used by
@@ -31,7 +42,8 @@ before changing ingestion or delivery behavior.
 ## Boundaries
 
 - Depends on: `channels`, `documents`, `messages`, `agent_session`,
-  `agent_trigger`, `user_events`, `entity_access`, `macro_event_broker`, `kafka_util`,
+  `agent_trigger`, `user_events`, `password_events`, `agent_mail_events`,
+  `entity_access`, `macro_event_broker`, `kafka_util`,
   `rdkafka`, `rate_limit`.
 - Used by: `services/document_storage_service`, `crates/coding_agent_worker`.
 
@@ -39,15 +51,18 @@ before changing ingestion or delivery behavior.
 
 - Add a new ingestible event: `src/domain/ingestion.rs` (match rule) →
   `src/inbound/kafka_consumer.rs` and `kafka_stream_consumer.rs`
-  (subscribe/decode) → README's event table. Private call notifications
-  match only the named user's personal workspace and stream.
+  (subscribe/decode) → README's event table. Private call notifications,
+  password and agent mail events match only the addressed user's personal
+  workspace and stream.
 - Stream audiences: `StreamAudience` in `src/domain/stream.rs`. `ContactsOf`
-  (the user plus their contacts) is decided per subscriber by one exact
-  `WebhookContactChecker::is_contact` lookup (adapter over the contacts
-  crate's `lookup_contact_ids` in `document_storage_service`); never page a
-  contact list in the stream. `user.picture_changed` uses `Any([ContactsOf,
-  Workspace per user team])`, with teams resolved once per event in
-  `kafka_stream_consumer.rs`.
+  (the user plus everyone who has the user in their directory) is decided per
+  subscriber by one exact `WebhookContactChecker::is_contact(subscriber, user)`
+  lookup (adapter over the contacts crate's `lookup_contact_ids` in
+  `document_storage_service`, which follows the subscriber's
+  `contacts-list-reads` flag); directories are directed, so keep the
+  subscriber first. Never page a contact list in the stream.
+  `user.picture_changed` uses `Any([ContactsOf, Workspace per user team])`,
+  with teams resolved once per event in `kafka_stream_consumer.rs`.
 - Change delivery retry behavior: `src/domain/delivery.rs` → README's retry
   schedule table (keep them in sync).
 

@@ -1,36 +1,36 @@
 import { type DocNavigation, navigation, pages } from 'virtual:macro-docs';
-import GitHub from '@icon/mcp-github.svg';
 import Mention from '@icon/system/regular/at.svg';
-import Building from '@icon/system/regular/building-office.svg';
-import Calendar from '@icon/system/regular/calendar.svg';
+import Skill from '@icon/system/regular/blueprint.svg';
+import Snippet from '@icon/system/regular/brackets-curly.svg';
+import Building from '@icon/system/regular/buildings.svg';
+import Calendar from '@icon/system/regular/calendar-blank.svg';
+import Link from '@icon/system/regular/calendar-check.svg';
+import Channel from '@icon/system/regular/chats-circle.svg';
+import Form from '@icon/system/regular/clipboard-text.svg';
 import Routine from '@icon/system/regular/clock-clockwise.svg';
+import Block from '@icon/system/regular/cube.svg';
 import Database from '@icon/system/regular/database.svg';
 import Email from '@icon/system/regular/envelope.svg';
 import Document from '@icon/system/regular/file.svg';
 import Folder from '@icon/system/regular/folder-simple.svg';
 import Review from '@icon/system/regular/git-pull-request.svg';
+import Graph from '@icon/system/regular/graph.svg';
+import Heart from '@icon/system/regular/heart.svg';
 import Home from '@icon/system/regular/house.svg';
 import Event from '@icon/system/regular/lightning.svg';
-import Link from '@icon/system/regular/link.svg';
 import Task from '@icon/system/regular/list-checks.svg';
+import Permission from '@icon/system/regular/lock.svg';
 import Search from '@icon/system/regular/magnifying-glass.svg';
 import Call from '@icon/system/regular/phone-call.svg';
+import Setup from '@icon/system/regular/rocket.svg';
 import Canvas from '@icon/system/regular/shapes.svg';
+import Property from '@icon/system/regular/sliders-horizontal.svg';
 import Agent from '@icon/system/regular/sparkle.svg';
+import Stack from '@icon/system/regular/stack.svg';
+import Spreadsheet from '@icon/system/regular/table.svg';
 import Tag from '@icon/system/regular/tag.svg';
 import Close from '@icon/system/regular/x.svg';
-import Spreadsheet from '@icon/wide-spreadsheet.svg';
-import Skill from '@phosphor/blueprint.svg';
-import Snippet from '@phosphor/brackets-curly.svg';
-import Channel from '@phosphor/chats-circle.svg';
-import Form from '@phosphor/clipboard-text.svg';
-import Block from '@phosphor/cube.svg';
-import Graph from '@phosphor/graph.svg';
-import Heart from '@phosphor/heart.svg';
-import Permission from '@phosphor/lock.svg';
-import Setup from '@phosphor/rocket-launch.svg';
-import Property from '@phosphor/sliders-horizontal.svg';
-import Stack from '@phosphor/stack.svg';
+import { createMediaQuery } from '@solid-primitives/media';
 import { isMac } from '@solid-primitives/platform';
 import {
   type Component,
@@ -47,6 +47,7 @@ import Linear from '../../../assets/icons/logo-linear.svg';
 import Notion from '../../../assets/icons/logo-notion.svg';
 import Slack from '../../../assets/icons/logo-slack.svg';
 import Superhuman from '../../../assets/icons/logo-superhuman.svg';
+import { ThemeToggle } from '../../marketing/components/ThemeToggle';
 import {
   FEATURE_PAGES,
   featureHrefForGuide,
@@ -101,7 +102,7 @@ const blockIcons: Record<
   '/docs/product/calls': Call,
   '/docs/product/crm': Building,
   '/docs/product/agents': Agent,
-  '/docs/integrations/github': GitHub,
+  '/docs/integrations/github': Review,
   '/docs/product/canvas': Canvas,
   '/docs/product/snippets': Snippet,
   '/docs/product/calendar': Calendar,
@@ -174,9 +175,9 @@ const mainBenefits = guideNavigation.filter(
   (entry) => typeof entry !== 'string' && entry.group === 'Main benefits'
 );
 const agentGuides = guideNavigation.filter(
-  (entry) => typeof entry !== 'string' && entry.group === 'Agents'
+  (entry) => typeof entry !== 'string' && entry.group === 'Agent setup'
 );
-const moreLinks = [
+const moreLinks: { href: string; title: string; desktopOnly?: boolean }[] = [
   { href: '/pricing', title: 'Pricing' },
   { href: '/docs/account/teams', title: 'Teams & Admin' },
   { href: '/docs/security', title: 'Security' },
@@ -185,11 +186,24 @@ const moreLinks = [
   { href: '/posts', title: 'Blog' },
   { href: '/partners', title: 'Partners' },
   { href: '/jobs', title: 'Jobs' },
-  { href: '/download', title: 'Download Macro' },
+  // The desktop download page is not offered on phones.
+  { href: '/download', title: 'Download Macro', desktopOnly: true },
   { href: '/legal', title: 'Legal' },
 ];
 
 export function DocumentationNavigation(props: { currentPath: string }) {
+  const compact = createMediaQuery(
+    '(min-width: 768px) and (max-width: 1439px)'
+  );
+  const desktop = createMediaQuery('(min-width: 768px)');
+  // The desktop sidebar shares its row with the theme toggle, so the hint
+  // shortens as the sidebar narrows.
+  const searchPlaceholder = () => {
+    const shortcut = isMac ? '⌘F' : 'Ctrl+F';
+    if (compact()) return 'Search';
+    if (desktop()) return `Search ${shortcut}`;
+    return `Search pages ${shortcut}`;
+  };
   const [query, setQuery] = createSignal('');
   const [searchActive, setSearchActive] = createSignal(false);
   const [searchPages] = createResource(
@@ -303,7 +317,7 @@ export function DocumentationNavigation(props: { currentPath: string }) {
             aria-label="Search pages"
             aria-controls="site-search-results"
             autocomplete="off"
-            placeholder={`Search pages ${isMac ? '⌘F' : 'Ctrl+F'}`}
+            placeholder={searchPlaceholder()}
             value={query()}
             onFocus={() => setSearchActive(true)}
             onInput={(event) => {
@@ -323,6 +337,7 @@ export function DocumentationNavigation(props: { currentPath: string }) {
             </button>
           </Show>
         </div>
+        <ThemeToggle />
       </div>
       <Show
         when={query().trim()}
@@ -437,7 +452,7 @@ export function DocumentationNavigation(props: { currentPath: string }) {
               >
                 <NavigationLabel
                   href="/posts/superhuman-alternative"
-                  title="Versus Superhuman"
+                  title={compact() ? 'Vs Superhuman' : 'Versus Superhuman'}
                 />
               </a>
               <a
@@ -474,6 +489,9 @@ export function DocumentationNavigation(props: { currentPath: string }) {
                 {(page) => (
                   <a
                     href={page.href}
+                    class={
+                      page.desktopOnly ? 'doc-nav-desktop-only' : undefined
+                    }
                     aria-current={
                       props.currentPath.replace(/\/$/, '') === page.href
                         ? 'page'

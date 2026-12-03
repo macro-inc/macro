@@ -4,6 +4,7 @@ use crate::{
     Result,
     date_format::EpochMillis,
     error::{OpensearchClientError, OpensearchOperation},
+    search::channels::link_for_index,
 };
 
 /// The arguments for upserting a channel message into the opensearch index.
@@ -21,14 +22,29 @@ pub struct UpsertChannelMessageArgs {
     pub imported_author: Option<String>,
     pub mentions: Vec<String>,
     pub content: String,
+    /// The web links the message shares, as written, each once: searched by
+    /// the words of their URLs, which `content` keeps whole or, behind a
+    /// label, leaves out.
+    #[serde(
+        skip_serializing_if = "Vec::is_empty",
+        serialize_with = "links_for_index"
+    )]
+    pub links: Vec<String>,
     pub created_at_millis: EpochMillis,
     pub updated_at_millis: EpochMillis,
+}
+
+fn links_for_index<S: serde::Serializer>(
+    links: &[String],
+    serializer: S,
+) -> std::result::Result<S::Ok, S::Error> {
+    serializer.collect_seq(links.iter().map(|link| link_for_index(link)))
 }
 
 #[cfg(test)]
 mod test;
 
-#[tracing::instrument(skip(client))]
+#[tracing::instrument(skip_all)]
 pub(crate) async fn upsert_channel_message(
     client: &opensearch::OpenSearch,
     args: &UpsertChannelMessageArgs,

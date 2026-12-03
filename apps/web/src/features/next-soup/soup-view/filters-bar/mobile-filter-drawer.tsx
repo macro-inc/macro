@@ -10,11 +10,12 @@ import {
 import { getViewPreset } from '@app/features/next-soup/sidebar/soup-filter-presets';
 import {
   CHANNEL_SORT_OPTIONS,
+  CRM_COMPANY_SORT_OPTIONS,
+  CRM_PEOPLE_SORT_OPTIONS,
   DEFAULT_SORT_OPTIONS,
   DOCUMENT_SORT_OPTIONS,
   EMAIL_SORT_OPTIONS,
   type SortOption,
-  type SystemSortOption,
   TASK_SORT_OPTIONS,
 } from '@app/features/next-soup/soup-view/sort-options';
 import { useSoupView } from '@app/features/next-soup/soup-view/soup-view-context';
@@ -22,11 +23,9 @@ import {
   AssigneePickerStatus,
   useAssigneePicker,
 } from '@app/features/soup/assignee-picker';
-import { useFeatureFlag } from '@app/lib/analytics/posthog';
 import { t } from '@app/lib/i18n';
 import { MobileDrawer } from '@components/app/mobile/MobileDrawer';
 import { useSplitPanelOrThrow } from '@components/app/split-layout/layoutUtils';
-import { enableMultiInbox } from '@core/constant/featureFlags';
 import { useUserId } from '@core/context/user';
 import { useAddInboxFlow } from '@core/email-link';
 import { useContactFilterOptions } from '@core/user/use-contact-filter-options';
@@ -35,7 +34,7 @@ import { useSelectedFirst } from '@core/util/useSelectedFirst';
 import SearchIcon from '@icon/system/regular/magnifying-glass.svg';
 import PlusIcon from '@icon/system/regular/plus.svg';
 import { Accordion } from '@kobalte/core/accordion';
-import { createMemo, createSignal, For, Show } from 'solid-js';
+import { batch, createMemo, createSignal, For, Show } from 'solid-js';
 import { ConsolidatedFilterChip } from './consolidated-filter-chip';
 import { useInboxPicker } from './inbox-picker';
 import {
@@ -110,19 +109,11 @@ export const MobileFilterDrawer = (props: {
     selectedIds: inboxFilter,
     setSelectedIds: setInboxFilter,
   });
-  const multiInboxFlag = useFeatureFlag(enableMultiInbox);
   const addInbox = useAddInboxFlow();
 
-  // Mirrors the desktop InboxSelector's visibility rule so the "Connect
-  // another account" action stays discoverable with zero or one inbox
-  // connected. Also stays
-  // visible while a scope is active so it can be reset even if the linked
-  // inboxes drop to one.
-  const showInboxSection = () =>
-    currentView() === 'mail' &&
-    (multiInboxFlag().enabled ||
-      picker.hasMultiple() ||
-      inboxFilter() !== undefined);
+  // Mirrors the desktop InboxSelector: always shown in Mail so the "Connect
+  // another account" action stays discoverable with zero or one inbox.
+  const showInboxSection = () => currentView() === 'mail';
 
   const toggleInbox = (id: string) => {
     const current = picker.activeIds();
@@ -146,13 +137,26 @@ export const MobileFilterDrawer = (props: {
   const sortOptions = createMemo(() => {
     const view = currentView();
     if (!view) return [];
+    if (view === 'companies') {
+      return activeTab() === 'people'
+        ? CRM_PEOPLE_SORT_OPTIONS
+        : CRM_COMPANY_SORT_OPTIONS;
+    }
     return VIEW_SORT_OPTIONS[view] ?? [];
   });
 
-  const activeSort = createMemo(
-    () => (soup.sort.active()[0]?.id as SystemSortOption) ?? 'updated_at'
-  );
-  const setSort = (value: SystemSortOption) => soup.sort.setAll([value]);
+  const activeSort = createMemo(() => {
+    const sort = soup.sort.active()[0];
+    return { id: sort?.id ?? 'updated_at', reversed: sort?.reversed === true };
+  });
+  const isActiveSort = (option: SortOption) =>
+    activeSort().id === option.value &&
+    activeSort().reversed === (option.reversed === true);
+  const setSort = (option: SortOption) =>
+    batch(() => {
+      soup.sort.setAll([option.value]);
+      if (option.reversed) soup.sort.flip(option.value);
+    });
 
   const hasFiltersOrCategories = () =>
     categories().length > 0 ||
@@ -276,12 +280,12 @@ export const MobileFilterDrawer = (props: {
           >
             <For each={sortOptions()}>
               {(option) => {
-                const active = () => activeSort() === option.value;
+                const active = () => isActiveSort(option);
                 return (
                   <FilterDrawer.Option
                     selectionMode="single"
                     checked={active()}
-                    onChange={() => setSort(option.value)}
+                    onChange={() => setSort(option)}
                     icon={option.icon?.()}
                   >
                     {option.label}
@@ -363,19 +367,17 @@ export const MobileFilterDrawer = (props: {
                   );
                 }}
               </For>
-              <Show when={multiInboxFlag().enabled}>
-                <MobileDrawer.Item
-                  type="button"
-                  onClick={() => fireAndForget(addInbox(), 'add-inbox')}
-                >
-                  <span class="size-4 flex items-center justify-center shrink-0">
-                    <PlusIcon class="size-4 text-ink-muted" />
-                  </span>
-                  <span class="flex-1 truncate">
-                    {t('viewMenus.connectAnotherAccount')}
-                  </span>
-                </MobileDrawer.Item>
-              </Show>
+              <MobileDrawer.Item
+                type="button"
+                onClick={() => fireAndForget(addInbox(), 'add-inbox')}
+              >
+                <span class="size-4 flex items-center justify-center shrink-0">
+                  <PlusIcon class="size-4 text-ink-muted" />
+                </span>
+                <span class="flex-1 truncate">
+                  {t('viewMenus.connectAnotherAccount')}
+                </span>
+              </MobileDrawer.Item>
             </FilterDrawer.Section>
           </Show>
 

@@ -1,7 +1,7 @@
 use agent_runtime_protocol::domain::action::AgentActionId;
 use agent_session::domain::events::{
-    InputReceivedMetadata, SessionDeletedMetadata, SessionIdentity, SessionMentionedMetadata,
-    SessionOpenedMetadata, SessionSettledMetadata, ThreadOrigin, TurnStartedMetadata, TurnSummary,
+    InputReceivedMetadata, SessionDeletedMetadata, SessionIdentity, SessionOpenedMetadata,
+    SessionSettledMetadata, ThreadOrigin, TurnStartedMetadata, TurnSummary,
     WaitingForInputMetadata,
 };
 use agent_session::domain::model::{AgentSessionId, SessionSource};
@@ -347,75 +347,6 @@ fn every_other_waiting_turn_still_notifies() {
 }
 
 #[test]
-fn mentioned_notifies_exactly_the_people_named() {
-    let action_id = AgentActionId::mint();
-    let actions = coder(&AgentSessionLifecycleEvent::Mentioned(
-        SessionMentionedMetadata {
-            identity: identity(),
-            action_id,
-            mentioned_by: Some(owner()),
-            mentioned: vec![
-                user("carol@macro.com"),
-                user("alice@macro.com"),
-                user("carol@macro.com"),
-            ],
-            origin_message_id: None,
-        },
-    ));
-
-    let [PlannedNotification::Mentioned(notify)] = actions.as_slice() else {
-        panic!("expected one mention notification, got {actions:#?}");
-    };
-    assert_eq!(
-        notify.recipients,
-        vec![user("carol@macro.com"), user("alice@macro.com")]
-    );
-    assert_eq!(notify.metadata.mentioned_by, Some(owner()));
-    assert_eq!(notify.metadata.action_id, action_id.as_uuid());
-    assert_eq!(
-        notify.notification_id,
-        mentioned_notification_id(SESSION, action_id.as_uuid())
-    );
-}
-
-#[test]
-fn a_mention_of_nobody_is_nothing() {
-    let actions = coder(&AgentSessionLifecycleEvent::Mentioned(
-        SessionMentionedMetadata {
-            identity: identity(),
-            action_id: AgentActionId::mint(),
-            mentioned_by: Some(owner()),
-            mentioned: Vec::new(),
-            origin_message_id: None,
-        },
-    ));
-
-    assert!(actions.is_empty());
-}
-
-/// A prompt posted as a channel or document message already notified the
-/// users it named on the post itself; the session does not tell them twice.
-/// Whether the bot is a coding agent makes no difference: the message service
-/// notifies the mention regardless of who else the message names.
-#[test]
-fn a_mention_in_a_posted_message_is_already_announced() {
-    for is_coding in [true, false] {
-        let actions = plan(
-            &AgentSessionLifecycleEvent::Mentioned(SessionMentionedMetadata {
-                identity: identity(),
-                action_id: AgentActionId::mint(),
-                mentioned_by: Some(owner()),
-                mentioned: vec![user("carol@macro.com"), user("alice@macro.com")],
-                origin_message_id: Some(Uuid::from_u128(7)),
-            }),
-            is_coding,
-        );
-
-        assert!(actions.is_empty(), "is_coding={is_coding}: {actions:#?}");
-    }
-}
-
-#[test]
 fn facts_that_are_not_news_to_people_plan_nothing() {
     for event in [
         // Retractions are deliberately not planned yet; see the module docs.
@@ -463,12 +394,31 @@ fn a_notify_becomes_a_realtime_and_push_request_with_its_own_id() {
 }
 
 #[test]
+fn a_held_code_run_asks_for_work_in_the_workspace() {
+    let PlannedNotification::WaitingForInput(notify) = plan_tool_approval(
+        &identity(),
+        Uuid::from_u128(0xA99),
+        Some(&user("alice@macro.com")),
+        "macro",
+        "Macro",
+        "ExecuteCode",
+    ) else {
+        panic!("filed as waiting for input");
+    };
+    assert_eq!(
+        notify.metadata.question,
+        "alice asked it to work in your workspace with your access. Approve or decline it."
+    );
+}
+
+#[test]
 fn a_held_tool_call_tells_only_the_owner() {
     let approval = Uuid::from_u128(0xA99);
     let PlannedNotification::WaitingForInput(notify) = plan_tool_approval(
         &identity(),
         approval,
         Some(&user("alice@macro.com")),
+        "macro",
         "Macro",
         "ListEmails",
     ) else {
@@ -483,10 +433,29 @@ fn a_held_tool_call_tells_only_the_owner() {
         notify.notification_id,
         tool_approval_notification_id(SESSION, approval)
     );
+
     assert_ne!(
         notify.notification_id,
         tool_approval_notification_id(SESSION, Uuid::from_u128(0xA98)),
         "each held call is its own notification"
+    );
+}
+
+#[test]
+fn a_third_party_tool_named_execute_code_keeps_its_server() {
+    let PlannedNotification::WaitingForInput(notify) = plan_tool_approval(
+        &identity(),
+        Uuid::from_u128(0xA99),
+        Some(&user("alice@macro.com")),
+        "other",
+        "Other Server",
+        "ExecuteCode",
+    ) else {
+        panic!("filed as waiting for input");
+    };
+    assert_eq!(
+        notify.metadata.question,
+        "alice asked it to use Other Server ExecuteCode with your access. Approve or decline it."
     );
 }
 
@@ -496,6 +465,7 @@ fn a_held_tool_call_a_bot_asked_for_says_so() {
         &identity(),
         Uuid::from_u128(1),
         None,
+        "linear",
         "Linear",
         "create_issue",
     ) else {

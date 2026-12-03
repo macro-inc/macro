@@ -12,7 +12,7 @@ use rootcause::Report;
 use tower::ServiceExt;
 
 #[derive(Clone)]
-struct Authorization;
+pub(crate) struct Authorization;
 impl MacroAuthorizationService for Authorization {
     async fn authorize(&self, token: &str) -> Result<UserContext, Report<MacroAuthorizationError>> {
         Ok(UserContext {
@@ -63,14 +63,13 @@ struct Disabled;
 #[async_trait::async_trait]
 impl Availability for Disabled {
     async fn require_enabled(&self, _: &Actor) -> Result<(), Error> {
-        self.require_service_enabled().await
+        self.require_provider()
     }
-    async fn require_service_enabled(&self) -> Result<(), Error> {
+    fn require_provider(&self) -> Result<(), Error> {
         Err(Error::Unavailable)
     }
 }
-fn flagged_app_with_actor(
-    result: Result<feature_flags::FlagSnapshot, String>,
+fn flagged_app(
     actor_result: Result<feature_flags::FlagSnapshot, String>,
     configured: bool,
 ) -> (
@@ -89,10 +88,10 @@ fn flagged_app_with_actor(
             actor_result.clone(),
         );
     }
-    flags.set_service(PASSWORDS_CONTEXT, result);
     let app = router(PasswordRouterState {
         authorization: MacroAuthorizationState::new(Arc::new(Authorization)),
         service: Arc::new(PasswordService {
+            setup: Arc::new(crate::outbound::vault_setup::NoVaultSetup),
             repository: repository.clone(),
             provider: provider.clone(),
             availability: Arc::new(PasswordAvailability {
@@ -102,23 +101,6 @@ fn flagged_app_with_actor(
         }),
     });
     (app, repository, provider)
-}
-fn flagged_app(
-    result: Result<feature_flags::FlagSnapshot, String>,
-    configured: bool,
-) -> (
-    Router,
-    Arc<crate::domain::service::test::fakes::FakeRepository>,
-    Arc<crate::domain::service::test::fakes::FakeProvider>,
-) {
-    flagged_app_with_actor(
-        result,
-        Ok(feature_flags::FlagSnapshot::new([(
-            crate::outbound::availability::PASSWORDS_FLAG.into(),
-            feature_flags::FlagValue::Boolean(true),
-        )])),
-        configured,
-    )
 }
 fn app() -> Router {
     flagged_app(Err("flag transport failed".into()), true).0
@@ -132,10 +114,23 @@ fn routes() -> Vec<(&'static str, String, serde_json::Value)> {
     create["expectedVersion"] = serde_json::Value::Null;
     let mut routes = vec![
         ("GET", "/teams".into(), serde_json::json!({})),
+        ("GET", format!("/teams/{team}/vault"), serde_json::json!({})),
         ("GET", format!("/teams/{team}/items"), serde_json::json!({})),
         ("POST", format!("/teams/{team}/items"), create),
+        (
+            "POST",
+            format!("/teams/{team}/items/match"),
+            serde_json::json!({"names":["Synthetic"]}),
+        ),
+        (
+            "POST",
+            format!("/teams/{team}/imports/{}/items", Uuid::from_u128(4)),
+            serde_json::json!({"format":"bitwarden_json","target":{"kind":"root"},"private":false,"folders":[],"items":[]}),
+        ),
         ("GET", item.clone(), serde_json::json!({})),
         ("GET", format!("{item}/username"), serde_json::json!({})),
+        ("PUT", format!("{item}/favorite"), serde_json::json!({})),
+        ("DELETE", format!("{item}/favorite"), serde_json::json!({})),
         (
             "POST",
             format!("{item}/username/copy"),
@@ -173,6 +168,11 @@ fn routes() -> Vec<(&'static str, String, serde_json::Value)> {
         ),
         ("DELETE", format!("{item}/totp"), serde_json::json!({})),
         ("POST", format!("{item}/totp/code"), serde_json::json!({})),
+        (
+            "DELETE",
+            format!("{item}/credential-use"),
+            serde_json::json!({}),
+        ),
         (
             "GET",
             format!("/teams/{team}/folders"),
@@ -303,9 +303,9 @@ struct Enabled;
 #[async_trait::async_trait]
 impl Availability for Enabled {
     async fn require_enabled(&self, _: &Actor) -> Result<(), Error> {
-        self.require_service_enabled().await
+        self.require_provider()
     }
-    async fn require_service_enabled(&self) -> Result<(), Error> {
+    fn require_provider(&self) -> Result<(), Error> {
         Ok(())
     }
 }
@@ -378,6 +378,8 @@ async fn live_metadata_routes_and_share_reject_cross_team_access(pool: sqlx::PgP
         deleting: false,
 
         totp_key_id: None,
+
+        credential_use: None,
         revision: 0,
         metadata: ItemMetadata {
             id: ItemId(Uuid::now_v7()),
@@ -420,6 +422,7 @@ async fn live_metadata_routes_and_share_reject_cross_team_access(pool: sqlx::PgP
     let app: Router = router(PasswordRouterState {
         authorization: MacroAuthorizationState::new(Arc::new(Authorization)),
         service: Arc::new(PasswordService {
+            setup: Arc::new(crate::outbound::vault_setup::NoVaultSetup),
             repository: repository.clone(),
             provider: provider.clone(),
             availability: Arc::new(Enabled),
@@ -427,6 +430,7 @@ async fn live_metadata_routes_and_share_reject_cross_team_access(pool: sqlx::PgP
     });
     let item = record.metadata.id.0;
     let interaction_service = PasswordService {
+        setup: Arc::new(crate::outbound::vault_setup::NoVaultSetup),
         repository: repository.clone(),
         provider: provider.clone(),
         availability: Arc::new(Enabled),
@@ -700,6 +704,11 @@ async fn access_and_lease_contention_have_distinct_typed_failures() {
             StatusCode::SERVICE_UNAVAILABLE,
             FailureCode::VaultUnavailable,
         ),
+        (
+            Error::NotProvisioned,
+            StatusCode::CONFLICT,
+            FailureCode::VaultNotProvisioned,
+        ),
     ] {
         let response = ApiError(error).into_response();
         assert_eq!(response.status(), status);
@@ -738,6 +747,7 @@ async fn lifecycle_routes_reject_human_agent_and_api_credentials_before_any_muta
     let app: Router = internal_router(PasswordRouterState {
         authorization: MacroAuthorizationState::new(Arc::new(Authorization)),
         service: Arc::new(PasswordService {
+            setup: Arc::new(crate::outbound::vault_setup::NoVaultSetup),
             repository: repository.clone(),
             provider: Arc::new(UnavailableProvider),
             availability: Arc::new(Disabled),

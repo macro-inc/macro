@@ -1,3 +1,4 @@
+import { DialogClosesOnNavigation } from '@components/app/mobile/close-on-navigation';
 import { internalDrag } from '@core/directive/internalDragState';
 
 false && internalDrag;
@@ -7,7 +8,6 @@ import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { throwOnErr } from '@core/util/result';
 import Spinner from '@icon/system/bold/spinner-gap-bold.svg?component-solid';
 import ExpandIcon from '@icon/system/regular/arrows-out-simple.svg';
-import ClipboardIcon from '@icon/system/regular/clipboard.svg';
 import ThreeDotsIcon from '@icon/system/regular/dots-three-vertical.svg';
 import DownloadIcon from '@icon/system/regular/download-simple.svg';
 import TrashIcon from '@icon/system/regular/trash.svg';
@@ -147,6 +147,7 @@ export function ImagePreview(props: ImagePreviewProps) {
 
   return (
     <Dialog modal={true}>
+      <DialogClosesOnNavigation />
       <div class="flex group relative">
         <Show when={props.variant !== 'small'}>
           <div class="group-hover:visible invisible absolute top-2 right-2 bg-surface rounded-2xl border border-edge flex flex-row items-center gap-1 z-10">
@@ -165,10 +166,9 @@ export function ImagePreview(props: ImagePreviewProps) {
               </Dropdown.Trigger>
               <Dropdown.Content>
                 <Dropdown.Group>
-                  <Dropdown.Item onSelect={copyToClipboard}>
-                    <ClipboardIcon class="size-4 shrink-0" />
+                  <Dropdown.CopyItem onCopy={copyToClipboard}>
                     <span class="flex-1 truncate">Copy image</span>
-                  </Dropdown.Item>
+                  </Dropdown.CopyItem>
                   <Dropdown.Item onSelect={downloadImage}>
                     <DownloadIcon class="size-4 shrink-0" />
                     <span class="flex-1 truncate">Download image</span>

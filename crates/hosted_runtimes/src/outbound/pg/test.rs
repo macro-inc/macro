@@ -1,9 +1,15 @@
-use std::str::FromStr;
+use crate::domain::ports::HostScope;
 mod quarantine;
 mod redeploy;
 
-mod billing_races;
+mod agents;
 mod boot;
+mod effect_signals;
+mod host_scope;
+mod overcommit;
+mod overcommit_scenario;
+mod release_channels;
+mod usage;
 
 use chrono::{Duration, TimeZone};
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
@@ -12,16 +18,12 @@ use macro_user_id::user_id::MacroUserIdStr;
 use super::*;
 use crate::domain::lifecycle::{Phase, Rejected};
 use crate::domain::models::{ComputerName, PurchaseKey};
-use crate::domain::size::{DiskGib, MemoryGib, Vcpus};
+use crate::domain::spec::{DiskGib, MemoryGib, Vcpus};
 
 const TEAM: Uuid = Uuid::from_u128(0x0000_0000_0000_7000_8000_0000_0000_00aa);
 
 fn now() -> DateTime<Utc> {
     Utc.with_ymd_and_hms(2026, 11, 4, 12, 0, 0).unwrap()
-}
-
-fn policy() -> BillingPolicy {
-    BillingPolicy::from_days(14, 7).unwrap()
 }
 
 async fn insert_team(pool: &PgPool) {
@@ -52,33 +54,23 @@ async fn insert_team(pool: &PgPool) {
     .unwrap();
 }
 
-/// A Stripe purchase of a standard computer, keyed `buy-{id}`.
+/// A purchase of a standard computer, keyed `buy-{id}`.
 fn standard(id: u128) -> NewReservation {
     NewReservation {
         id: ComputerId::new_from_uuid(Uuid::from_u128(id)),
         team_id: TEAM,
         purchase_key: PurchaseKey::try_new(format!("buy-{id}")).unwrap(),
         name: ComputerName::try_new(&format!("Computer {id}")).unwrap(),
-        size: ComputerSize::Standard,
-        resources: crate::domain::size::ComputerResources {
-            vcpus: crate::domain::size::Vcpus::new(4),
-            memory_gib: crate::domain::size::MemoryGib::new(8),
-            disk_gib: crate::domain::size::DiskGib::new(100),
+        resources: crate::domain::spec::ComputerResources {
+            vcpus: crate::domain::spec::Vcpus::new(4),
+            memory_gib: crate::domain::spec::MemoryGib::new(8),
+            disk_gib: crate::domain::spec::DiskGib::new(100),
         },
-        catalog_entry: crate::domain::size::CatalogEntryId::try_new("standard@2026-11".to_owned())
+        catalog_entry: crate::domain::spec::CatalogEntryId::try_new("standard@2026-11".to_owned())
             .unwrap(),
-        funding: Funding::Stripe {
-            price_id: stripe::PriceId::from_str("price_standard").unwrap(),
-        },
         created_by: MacroUserIdStr::try_from("macro|owner@example.com".to_owned()).unwrap(),
-        extra_items: vec![],
         provision_traceparent: None,
-    }
-}
-
-fn active(id: u128) -> Billing {
-    Billing::Active {
-        subscription_item: format!("si_{id}").parse().unwrap(),
+        agent: None,
     }
 }
 
@@ -93,10 +85,10 @@ async fn reserve(repo: &PgComputerRepo, purchase: NewReservation) -> Reservation
     }
 }
 
-/// Reserve and convert a standard computer billed on item `si_{id}`.
+/// Reserve and convert a standard computer.
 async fn bought(repo: &PgComputerRepo, id: u128) -> Computer {
     let reservation = reserve(repo, standard(id)).await;
-    repo.convert_reservation(reservation.id, active(id), now())
+    repo.convert_reservation(reservation.id, now())
         .await
         .unwrap()
         .unwrap()
@@ -114,6 +106,16 @@ async fn changed(
     }
 }
 
+/// Whether no host can sell a computer of `units`, from what `allocation` reports.
+async fn sold_out(repo: &PgComputerRepo, units: u32) -> bool {
+    let hosts = repo.allocation().await.unwrap();
+    !hosts.iter().any(|host| host.sells(units))
+}
+
+/// A 16-vCPU host of `memory_gb` whose capacity is counted in units alone:
+/// `(memory_gb - reserve_gb) / 8` awake, `oversell_factor` sold per awake
+/// one, CPU never the scarcer, and a memory report that stays fresh and never
+/// fills, so live memory never refuses. Overcommit's own tests set the rest.
 async fn host(
     repo: &PgComputerRepo,
     name: &str,
@@ -121,20 +123,38 @@ async fn host(
     reserve_gb: u32,
     oversell_factor: u32,
 ) -> Host {
-    repo.register_host(HostRegistration {
-        name: name.to_owned(),
+    let registration = || HostRegistration {
+        name: crate::domain::models::HostName::try_new(name).unwrap(),
+        vcpus: 16,
         memory_gb,
-        reserve_gb,
-        oversell_factor,
-    })
+    };
+    let host = repo.register_host(registration()).await.unwrap();
+    sqlx::query!(
+        r#"
+        UPDATE hosted_runtime_host
+        SET cpu_allocation_percent = 100000, ram_allocation_percent = 100, reserved_vcpus = 0,
+            reserved_memory_gib = $2, oversell_factor = $3, memory_low_watermark_percent = 98,
+            memory_high_watermark_percent = 99, memory_hard_ceiling_percent = 100,
+            start_resident_memory_mib = 0, memory_report_freshness_seconds = 2000000000,
+            resident_memory_mib = 0, memory_reported_at = $4
+        WHERE id = $1
+        "#,
+        host.id.into_inner(),
+        i32::try_from(reserve_gb).unwrap(),
+        i32::try_from(oversell_factor).unwrap(),
+        now(),
+    )
+    .execute(&repo.pool)
     .await
-    .unwrap()
+    .unwrap();
+    // Registration recomputes the units from the row.
+    repo.register_host(registration()).await.unwrap()
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn reserve_holds_sold_units_until_the_host_is_sold_out(pool: PgPool) {
     insert_team(&pool).await;
-    let repo = PgComputerRepo::new(pool, policy());
+    let repo = PgComputerRepo::new(pool);
     // 31 GB, 7 reserved: 3 awake units, sold 3x.
     let host = host(&repo, "runtime-dev-1", 31, 7, 3).await;
     assert_eq!(
@@ -153,31 +173,9 @@ async fn reserve_holds_sold_units_until_the_host_is_sold_out(pool: PgPool) {
         .await;
 
     assert!(matches!(tenth, Err(ReserveError::SoldOut)));
-    assert_eq!(
-        repo.sold_out_sizes(&crate::domain::size::current_catalog(), now())
-            .await
-            .unwrap(),
-        vec![
-            ComputerSize::Standard,
-            ComputerSize::Large,
-            ComputerSize::Xl
-        ]
-    );
+    assert!(sold_out(&repo, 1).await);
     // Expired reservations still hold capacity: one may yet settle as
     // charged and become a computer.
-    assert_eq!(
-        repo.sold_out_sizes(
-            &crate::domain::size::current_catalog(),
-            now() + Duration::minutes(15)
-        )
-        .await
-        .unwrap(),
-        vec![
-            ComputerSize::Standard,
-            ComputerSize::Large,
-            ComputerSize::Xl
-        ]
-    );
     assert!(matches!(
         repo.reserve(
             standard(10),
@@ -194,7 +192,7 @@ async fn reserve_holds_sold_units_until_the_host_is_sold_out(pool: PgPool) {
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn a_reused_purchase_key_finds_its_reservation_then_its_computer(pool: PgPool) {
     insert_team(&pool).await;
-    let repo = PgComputerRepo::new(pool, policy());
+    let repo = PgComputerRepo::new(pool);
     host(&repo, "runtime-dev-1", 31, 7, 3).await;
     let reservation = reserve(&repo, standard(1)).await;
 
@@ -208,7 +206,7 @@ async fn a_reused_purchase_key_finds_its_reservation_then_its_computer(pool: PgP
         .unwrap();
     assert_eq!(pending, Reserved::Pending(reservation.clone()));
 
-    repo.convert_reservation(reservation.id, active(1), now())
+    repo.convert_reservation(reservation.id, now())
         .await
         .unwrap()
         .unwrap();
@@ -226,14 +224,9 @@ async fn a_reused_purchase_key_finds_its_reservation_then_its_computer(pool: PgP
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn converting_a_reservation_inserts_the_computer_and_its_creation_once(pool: PgPool) {
     insert_team(&pool).await;
-    let repo = PgComputerRepo::new(pool.clone(), policy());
+    let repo = PgComputerRepo::new(pool.clone());
     let host = host(&repo, "runtime-dev-1", 31, 7, 3).await;
-    let mut purchase = standard(1);
-    purchase.extra_items = vec![crate::domain::models::SubscriptionItem {
-        price_id: stripe::PriceId::from_str("price_seat").unwrap(),
-        quantity: 1,
-    }];
-    let reservation = reserve(&repo, purchase).await;
+    let reservation = reserve(&repo, standard(1)).await;
     assert_eq!(
         repo.reservation(reservation.id).await.unwrap(),
         Some(reservation.clone())
@@ -245,19 +238,34 @@ async fn converting_a_reservation_inserts_the_computer_and_its_creation_once(poo
     assert!(repo.instances_expected(host.id).await.unwrap().is_empty());
 
     let computer = repo
-        .convert_reservation(reservation.id, active(1), now())
+        .convert_reservation(reservation.id, now())
         .await
         .unwrap()
         .unwrap();
     assert_eq!(
-        repo.convert_reservation(reservation.id, active(1), now())
+        repo.convert_reservation(reservation.id, now())
             .await
             .unwrap(),
         None
     );
 
     assert_eq!(computer.state.phase, Phase::Provisioning { start: true });
-    assert_eq!(computer.state.billing, active(1));
+    // Billed replicas still running during the rollout read it as comped.
+    let stored_row = sqlx::query!(
+        r#"SELECT price_id, comp_reason, state->'billing'->>'billing' AS billing FROM hosted_runtime WHERE id = $1"#,
+        reservation.id.as_uuid()
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        (
+            stored_row.price_id,
+            stored_row.comp_reason,
+            stored_row.billing
+        ),
+        (None, Some("free".to_owned()), Some("comped".to_owned()))
+    );
     assert_eq!(computer.host, host.id);
     let stored = repo
         .get(reservation.id)
@@ -268,7 +276,13 @@ async fn converting_a_reservation_inserts_the_computer_and_its_creation_once(poo
         .unwrap();
     assert_eq!(stored, computer);
     let effects = repo
-        .lease_effects(EffectWorker::Fleet, 10, now(), now() + Duration::minutes(1))
+        .lease_effects(
+            EffectWorker::Fleet,
+            HostScope::Every,
+            10,
+            now(),
+            now() + Duration::minutes(1),
+        )
         .await
         .unwrap();
     assert_eq!(
@@ -299,7 +313,7 @@ async fn converting_a_reservation_inserts_the_computer_and_its_creation_once(poo
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn a_deleted_reservation_frees_its_capacity(pool: PgPool) {
     insert_team(&pool).await;
-    let repo = PgComputerRepo::new(pool, policy());
+    let repo = PgComputerRepo::new(pool);
     host(&repo, "tiny", 15, 7, 1).await;
     let reservation = reserve(&repo, standard(1)).await;
     assert!(matches!(
@@ -317,7 +331,7 @@ async fn a_deleted_reservation_frees_its_capacity(pool: PgPool) {
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn apply_stores_state_effects_and_timers_and_wakes_only_with_room(pool: PgPool) {
     insert_team(&pool).await;
-    let repo = PgComputerRepo::new(pool, policy());
+    let repo = PgComputerRepo::new(pool);
     let host = host(&repo, "small", 15, 7, 2).await;
     assert_eq!(host.awake_capacity_units, 1);
 
@@ -327,7 +341,13 @@ async fn apply_stores_state_effects_and_timers_and_wakes_only_with_room(pool: Pg
     assert_eq!(first.state.phase, Phase::Provisioning { start: true });
     assert_eq!(second.state.phase, Phase::Provisioning { start: false });
     let mut leased = repo
-        .lease_effects(EffectWorker::Fleet, 10, now(), now() + Duration::minutes(1))
+        .lease_effects(
+            EffectWorker::Fleet,
+            HostScope::Every,
+            10,
+            now(),
+            now() + Duration::minutes(1),
+        )
         .await
         .unwrap();
     leased.sort_by_key(|pending| pending.computer_id.as_uuid());
@@ -357,9 +377,15 @@ async fn apply_stores_state_effects_and_timers_and_wakes_only_with_room(pool: Pg
     );
     // Leased effects stay hidden until their lease runs out.
     assert_eq!(
-        repo.lease_effects(EffectWorker::Fleet, 10, now(), now() + Duration::minutes(1))
-            .await
-            .unwrap(),
+        repo.lease_effects(
+            EffectWorker::Fleet,
+            HostScope::Every,
+            10,
+            now(),
+            now() + Duration::minutes(1)
+        )
+        .await
+        .unwrap(),
         vec![]
     );
 }
@@ -367,7 +393,7 @@ async fn apply_stores_state_effects_and_timers_and_wakes_only_with_room(pool: Pg
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn a_computers_effects_run_one_at_a_time_in_order(pool: PgPool) {
     insert_team(&pool).await;
-    let repo = PgComputerRepo::new(pool, policy());
+    let repo = PgComputerRepo::new(pool);
     host(&repo, "runtime-dev-1", 31, 7, 3).await;
     let id = bought(&repo, 1).await.id;
     changed(&repo, id, Event::InstanceStarted, now()).await;
@@ -376,7 +402,13 @@ async fn a_computers_effects_run_one_at_a_time_in_order(pool: PgPool) {
     changed(&repo, id, Event::PowerOn, now()).await;
 
     let first = repo
-        .lease_effects(EffectWorker::Fleet, 10, now(), now() + Duration::minutes(1))
+        .lease_effects(
+            EffectWorker::Fleet,
+            HostScope::Every,
+            10,
+            now(),
+            now() + Duration::minutes(1),
+        )
         .await
         .unwrap();
     assert_eq!(first.len(), 1);
@@ -384,22 +416,48 @@ async fn a_computers_effects_run_one_at_a_time_in_order(pool: PgPool) {
     repo.complete_effect(first[0].id).await.unwrap();
 
     let second = repo
-        .lease_effects(EffectWorker::Fleet, 10, now(), now() + Duration::minutes(1))
+        .lease_effects(
+            EffectWorker::Fleet,
+            HostScope::Every,
+            10,
+            now(),
+            now() + Duration::minutes(1),
+        )
         .await
         .unwrap();
     assert_eq!(second.len(), 1);
-    assert!(matches!(second[0].effect, Effect::Stop { .. }));
+    // The first connection told the buyer setup finished.
+    assert_eq!(
+        second[0].effect,
+        Effect::NotifySetup {
+            outcome: crate::domain::lifecycle::SetupOutcome::Ready,
+        }
+    );
+    repo.complete_effect(second[0].id).await.unwrap();
+
+    let third = repo
+        .lease_effects(
+            EffectWorker::Fleet,
+            HostScope::Every,
+            10,
+            now(),
+            now() + Duration::minutes(1),
+        )
+        .await
+        .unwrap();
+    assert_eq!(third.len(), 1);
+    assert!(matches!(third[0].effect, Effect::Stop { .. }));
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn a_replaced_timer_does_not_fire(pool: PgPool) {
     insert_team(&pool).await;
-    let repo = PgComputerRepo::new(pool, policy());
+    let repo = PgComputerRepo::new(pool);
     host(&repo, "runtime-dev-1", 31, 7, 3).await;
     let id = bought(&repo, 1).await.id;
     changed(&repo, id, Event::InstanceStarted, now()).await;
     let due = repo
-        .due_timers(now() + Duration::hours(1), 10)
+        .due_timers(HostScope::Every, now() + Duration::hours(1), 10)
         .await
         .unwrap();
     assert_eq!(due.len(), 1);
@@ -424,7 +482,7 @@ async fn a_replaced_timer_does_not_fire(pool: PgPool) {
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn a_released_computer_frees_its_units_and_leaves_the_team_list(pool: PgPool) {
     insert_team(&pool).await;
-    let repo = PgComputerRepo::new(pool.clone(), policy());
+    let repo = PgComputerRepo::new(pool.clone());
     let host = host(&repo, "tiny", 15, 7, 1).await;
     let id = bought(&repo, 1).await.id;
     assert!(matches!(
@@ -438,31 +496,13 @@ async fn a_released_computer_frees_its_units_and_leaves_the_team_list(pool: PgPo
     assert_eq!(released.state.phase, Phase::Destroying);
     assert!(repo.list_for_team(TEAM).await.unwrap().is_empty());
     assert!(repo.instances_expected(host.id).await.unwrap().is_empty());
-    let billing = repo
-        .lease_effects(
-            EffectWorker::Billing,
-            10,
-            now(),
-            now() + Duration::minutes(1),
-        )
-        .await
-        .unwrap();
-    assert_eq!(
-        billing
-            .iter()
-            .map(|pending| pending.effect.clone())
-            .collect::<Vec<_>>(),
-        vec![Effect::RemoveBillingItem {
-            subscription_item: "si_1".parse().unwrap(),
-        }]
-    );
     reserve(&repo, standard(2)).await;
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn a_rejected_request_writes_nothing(pool: PgPool) {
     insert_team(&pool).await;
-    let repo = PgComputerRepo::new(pool.clone(), policy());
+    let repo = PgComputerRepo::new(pool.clone());
     host(&repo, "runtime-dev-1", 31, 7, 3).await;
     let id = bought(&repo, 1).await.id;
     let version = sqlx::query_scalar!(
@@ -495,7 +535,7 @@ async fn a_rejected_request_writes_nothing(pool: PgPool) {
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn deleting_a_team_keeps_its_released_computers_for_their_effects(pool: PgPool) {
     insert_team(&pool).await;
-    let repo = PgComputerRepo::new(pool.clone(), policy());
+    let repo = PgComputerRepo::new(pool.clone());
     host(&repo, "runtime-dev-1", 31, 7, 3).await;
     let id = bought(&repo, 1).await.id;
     let pending = reserve(&repo, standard(2)).await;
@@ -519,70 +559,15 @@ async fn deleting_a_team_keeps_its_released_computers_for_their_effects(pool: Pg
     .fetch_all(&pool)
     .await
     .unwrap();
-    assert_eq!(
-        effects,
-        vec!["create", "remove_billing_item", "destroy", "revoke_harness"]
-    );
+    assert_eq!(effects, vec!["create", "destroy", "revoke_harness"]);
     assert!(repo.reservation(pending.id).await.unwrap().is_none());
     assert!(repo.get(id).await.unwrap().is_some());
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-async fn a_comped_reservation_converts_with_its_reason(pool: PgPool) {
+async fn capacity_counts_recorded_resources(pool: PgPool) {
     insert_team(&pool).await;
-    let repo = PgComputerRepo::new(pool, policy());
-    host(&repo, "test-host", 32, 4, 2).await;
-    let mut purchase = standard(19);
-    purchase.funding = Funding::Comped {
-        reason: "internal team".to_owned(),
-    };
-    let reservation = reserve(&repo, purchase).await;
-    let comped = repo
-        .convert_reservation(
-            reservation.id,
-            Billing::Comped {
-                reason: "internal team".to_owned(),
-            },
-            now(),
-        )
-        .await
-        .unwrap()
-        .unwrap();
-
-    let stored = repo
-        .get(comped.id)
-        .await
-        .unwrap()
-        .unwrap()
-        .into_healthy()
-        .unwrap();
-    assert_eq!(
-        stored.funding,
-        Funding::Comped {
-            reason: "internal team".to_owned()
-        }
-    );
-    assert_eq!(
-        stored.status(0, now(), policy()).comp_reason.as_deref(),
-        Some("internal team")
-    );
-    assert!(
-        repo.lease_effects(
-            EffectWorker::Billing,
-            10,
-            now() + Duration::days(1),
-            now() + Duration::days(2),
-        )
-        .await
-        .unwrap()
-        .is_empty()
-    );
-}
-
-#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-async fn capacity_counts_recorded_resources_independently_of_size(pool: PgPool) {
-    insert_team(&pool).await;
-    let repo = PgComputerRepo::new(pool, policy());
+    let repo = PgComputerRepo::new(pool);
     host(&repo, "resource-host", 24, 0, 1).await;
     let mut purchase = standard(50);
     purchase.resources = ComputerResources {
@@ -592,11 +577,10 @@ async fn capacity_counts_recorded_resources_independently_of_size(pool: PgPool) 
     };
     let reservation = reserve(&repo, purchase).await;
     let stored = repo
-        .convert_reservation(reservation.id, active(50), now())
+        .convert_reservation(reservation.id, now())
         .await
         .unwrap()
         .unwrap();
-    assert_eq!(stored.size, ComputerSize::Standard);
     assert_eq!(
         stored.resources,
         ComputerResources {
@@ -606,12 +590,8 @@ async fn capacity_counts_recorded_resources_independently_of_size(pool: PgPool) 
         }
     );
     assert_eq!(stored.catalog_entry.as_str(), "standard@2026-11");
-    assert_eq!(
-        repo.sold_out_sizes(&crate::domain::size::current_catalog(), now())
-            .await
-            .unwrap(),
-        vec![ComputerSize::Large, ComputerSize::Xl]
-    );
+    assert!(!sold_out(&repo, 1).await);
+    assert!(sold_out(&repo, 2).await);
     reserve(&repo, standard(51)).await;
     assert!(matches!(
         repo.reserve(standard(52), now(), now() + Duration::minutes(15))
@@ -625,7 +605,7 @@ async fn capacity_counts_recorded_resources_independently_of_size(pool: PgPool) 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn deleting_the_buyer_keeps_computers_and_reservations(pool: PgPool) {
     insert_team(&pool).await;
-    let repo = PgComputerRepo::new(pool.clone(), policy());
+    let repo = PgComputerRepo::new(pool.clone());
     host(&repo, "reference-host", 24, 0, 1).await;
     let buyer_macro_user = Uuid::from_u128(0x0000_0000_0000_7000_8000_0000_0000_0022);
     sqlx::query!(
@@ -652,7 +632,7 @@ async fn deleting_the_buyer_keeps_computers_and_reservations(pool: PgPool) {
     )
     .await;
     let computer = repo
-        .convert_reservation(reservation.id, active(70), now())
+        .convert_reservation(reservation.id, now())
         .await
         .unwrap()
         .unwrap();
@@ -686,26 +666,21 @@ async fn deleting_the_buyer_keeps_computers_and_reservations(pool: PgPool) {
 mod enrollment;
 
 mod capacity;
+mod image_upgrades;
+mod moves;
+mod runtime_updates;
 mod waiting;
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn fleet_attachment_tracks_host_heartbeat_freshness(pool: PgPool) {
     use crate::domain::models::{FleetAttachment, HOST_HEARTBEAT_FRESHNESS};
     use crate::domain::ports::FleetAttachmentSource;
-    let repo = PgComputerRepo::new(pool, policy());
+    let repo = PgComputerRepo::new(pool);
     assert_eq!(
         repo.attachment(now()).await.unwrap(),
         FleetAttachment::Detached
     );
-    let host = repo
-        .register_host(HostRegistration {
-            name: "heartbeat-test".to_owned(),
-            memory_gb: 32,
-            reserve_gb: 8,
-            oversell_factor: 2,
-        })
-        .await
-        .unwrap();
+    let host = host(&repo, "heartbeat-test", 32, 8, 2).await;
     assert_eq!(
         repo.attachment(Utc::now()).await.unwrap(),
         FleetAttachment::Attached
@@ -748,21 +723,21 @@ async fn awake_computers_are_those_awake_with_a_harness(pool: PgPool) {
             ('00000000-0000-7000-8000-0000000000a2', 'Asleep', 'macro|owner@example.com',
                 'macro|owner@example.com', '00000000-0000-7000-8000-0000000000c2');
         INSERT INTO hosted_runtime
-            (id, team_id, name, size, vcpus, memory_gib, disk_gib, catalog_entry, state,
+            (id, team_id, name, vcpus, memory_gib, disk_gib, catalog_entry, state,
              created_by, price_id, purchase_key, host_id, awake, harness_id)
         VALUES
             ('00000000-0000-7000-8000-0000000000c1', '00000000-0000-7000-8000-0000000000aa',
-                'Awake', 'standard', 4, 8, 100, 'standard@2026-11', '{}',
+                'Awake', 4, 8, 100, 'standard@2026-11', '{}',
                 'macro|owner@example.com', 'price_standard', 'buy-1',
                 '00000000-0000-7000-8000-00000000b0b0', true,
                 '00000000-0000-7000-8000-0000000000a1'),
             ('00000000-0000-7000-8000-0000000000c2', '00000000-0000-7000-8000-0000000000aa',
-                'Asleep', 'standard', 4, 8, 100, 'standard@2026-11', '{}',
+                'Asleep', 4, 8, 100, 'standard@2026-11', '{}',
                 'macro|owner@example.com', 'price_standard', 'buy-2',
                 '00000000-0000-7000-8000-00000000b0b0', false,
                 '00000000-0000-7000-8000-0000000000a2'),
             ('00000000-0000-7000-8000-0000000000c3', '00000000-0000-7000-8000-0000000000aa',
-                'Unenrolled', 'standard', 4, 8, 100, 'standard@2026-11', '{}',
+                'Unenrolled', 4, 8, 100, 'standard@2026-11', '{}',
                 'macro|owner@example.com', 'price_standard', 'buy-3',
                 '00000000-0000-7000-8000-00000000b0b0', true, NULL);
         "#,
@@ -770,7 +745,7 @@ async fn awake_computers_are_those_awake_with_a_harness(pool: PgPool) {
     .execute(&pool)
     .await
     .unwrap();
-    let repo = PgComputerRepo::new(pool, policy());
+    let repo = PgComputerRepo::new(pool);
 
     assert_eq!(
         repo.awake_computers().await.unwrap(),
@@ -779,4 +754,19 @@ async fn awake_computers_are_those_awake_with_a_harness(pool: PgPool) {
             ComputerId::new_from_uuid(Uuid::from_u128(0x0000_0000_0000_7000_8000_0000_0000_00c1)),
         )]
     );
+}
+
+/// A pool timeout reaches the domain as unavailable storage, which the
+/// passes skip quietly; any other database error is still a failure.
+#[test]
+fn only_a_pool_timeout_is_unavailable_storage() {
+    let timed_out = crate::domain::service::ComputerError::Internal(
+        rootcause::Report::new(PgComputerError::from(sqlx::Error::PoolTimedOut)).into_dynamic(),
+    );
+    let missing = crate::domain::service::ComputerError::Internal(
+        rootcause::Report::new(PgComputerError::from(sqlx::Error::RowNotFound)).into_dynamic(),
+    );
+
+    assert!(timed_out.is_storage_unavailable());
+    assert!(!missing.is_storage_unavailable());
 }

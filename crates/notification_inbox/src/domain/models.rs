@@ -6,6 +6,10 @@ use attention_feed::domain::models::{
 };
 use chrono::{DateTime, Utc};
 use macro_user_id::user_id::MacroUserIdStr;
+use model_entity::EntityType;
+use notification::domain::bulk_action::BulkActionLease;
+use serde::{Deserialize, Serialize};
+use std::collections::{HashMap, HashSet};
 use uuid::Uuid;
 
 #[cfg(test)]
@@ -13,8 +17,10 @@ mod test;
 
 /// The kinds of inbox row, which callers can narrow the inbox to. Kinds are
 /// added as the inbox learns new sources; callers present a kind they do not
-/// know as a generic row.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+/// know as a generic row. A stored clear keeps the kinds it takes by their
+/// serialized names, so a kind's name never changes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum InboxRowType {
     /// An agent session's or AI chat's latest response or question.
     Agent,
@@ -42,6 +48,8 @@ pub enum InboxRowType {
     CalendarEvent,
     /// A request to join a calendar event the viewer shared.
     CalendarJoinRequest,
+    /// An agent's request for access to a vault item the viewer manages.
+    PasswordAccessRequested,
     /// A request for access to something the viewer can share.
     AccessRequested,
     /// Access the viewer requested was granted.
@@ -49,6 +57,32 @@ pub enum InboxRowType {
     /// The viewer's access to a runtime was removed, and agents of theirs
     /// living there stopped.
     AccessRemoved,
+    /// The viewer's CRM email sharing rules changed through a teammate's
+    /// action, such as a merge of companies they named.
+    CrmEmailSharingChanged,
+}
+
+impl InboxRowType {
+    /// Every kind of row.
+    pub const ALL: [Self; 17] = [
+        Self::Agent,
+        Self::Email,
+        Self::ChannelMention,
+        Self::ChannelMessages,
+        Self::ChannelThread,
+        Self::DiscussionMention,
+        Self::DiscussionMessages,
+        Self::DiscussionThread,
+        Self::Task,
+        Self::PullRequest,
+        Self::CalendarEvent,
+        Self::CalendarJoinRequest,
+        Self::PasswordAccessRequested,
+        Self::AccessRequested,
+        Self::AccessGranted,
+        Self::AccessRemoved,
+        Self::CrmEmailSharingChanged,
+    ];
 }
 
 /// A row's identity: the group it belongs to and its slot in the group,
@@ -144,6 +178,12 @@ pub struct InboxRow {
     pub id: InboxRowId,
     /// The row's kind.
     pub row_type: InboxRowType,
+    /// Other kinds a scope lists the row under, because what the row shows
+    /// is that too: a thread whose reply mentions the viewer is also a
+    /// mention, a mention's thread with replies also a thread, comments that
+    /// mention the viewer are still comments, and a pull request or agent
+    /// session that mentions the viewer is also a discussion mention.
+    pub also_listed_as: Vec<InboxRowType>,
     /// For a thread row, the channel root message or discussion root comment.
     pub thread_id: Option<String>,
     /// Who the row is from, per its newest shown notification; `None` when
@@ -214,10 +254,89 @@ pub struct InboxScope {
 }
 
 impl InboxScope {
-    /// Whether the scope lists `row`.
+    /// Whether the scope lists `row`: one of its kinds, its own or another
+    /// it is listed as, is in the scope.
     pub fn admits(&self, row: &InboxRow) -> bool {
-        (self.row_types.is_empty() || self.row_types.contains(&row.row_type))
-            && (!self.unread_only || row.unseen)
+        let listed = self.row_types.is_empty()
+            || std::iter::once(&row.row_type)
+                .chain(&row.also_listed_as)
+                .any(|row_type| self.row_types.contains(row_type));
+        listed && (!self.unread_only || row.unseen)
+    }
+}
+
+/// Unread rows past which the groups of one entity type stop being counted.
+/// A count this high is shown as "99+", so the rest would be read for
+/// nothing. Channels are counted for Chat too, so they stop once this many
+/// of their rows are also unread there.
+pub const UNREAD_ROWS_COUNTED: usize = 100;
+
+/// One unread row, as counted.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct UnreadRow {
+    /// The row's kind.
+    pub row_type: InboxRowType,
+    /// Whether Chat shows what makes the row unread.
+    pub in_chat: bool,
+}
+
+/// The unread rows of a viewer's inbox, by group, kept so that a change to
+/// some groups recounts those groups alone.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct UnreadRows {
+    /// The unread rows of every group that has one.
+    pub(crate) groups: HashMap<FeedKey, Vec<UnreadRow>>,
+    /// Entity types with more groups that may hold unread rows than were
+    /// read, because the ones read already hold enough.
+    pub(crate) more: HashSet<EntityType>,
+}
+
+impl UnreadRows {
+    /// The unread rows of `groups`.
+    pub fn of(groups: HashMap<FeedKey, Vec<UnreadRow>>) -> Self {
+        Self {
+            groups,
+            more: HashSet::new(),
+        }
+    }
+
+    /// How many unread rows there are of each kind that has any. A kind
+    /// whose groups were not all read counts the ones that were, which is
+    /// at least [`UNREAD_ROWS_COUNTED`] across that entity type's kinds.
+    pub fn counts(&self) -> HashMap<InboxRowType, u32> {
+        self.count_where(|_| true)
+    }
+
+    /// How many of [`Self::counts`] Chat shows as unread.
+    pub fn chat_counts(&self) -> HashMap<InboxRowType, u32> {
+        self.count_where(|row| row.in_chat)
+    }
+
+    fn count_where(&self, counted: impl Fn(&UnreadRow) -> bool) -> HashMap<InboxRowType, u32> {
+        let mut counts = HashMap::new();
+        for row in self.groups.values().flatten().filter(|row| counted(row)) {
+            *counts.entry(row.row_type).or_default() += 1;
+        }
+        counts
+    }
+
+    /// Whether the groups filed under entities of `entity_type` already hold
+    /// enough unread rows that reading more would change no label.
+    pub(crate) fn holds_enough(&self, entity_type: EntityType) -> bool {
+        let rows = || {
+            self.groups
+                .iter()
+                .filter(|(group, _)| group.entity().entity_type == entity_type)
+                .flat_map(|(_, rows)| rows)
+        };
+        if rows().count() < UNREAD_ROWS_COUNTED {
+            return false;
+        }
+
+        // Replies alone can fill the first count, and Chat shows none of
+        // them: stopping there would hide the messages it does show.
+        entity_type != EntityType::Channel
+            || rows().filter(|row| row.in_chat).count() >= UNREAD_ROWS_COUNTED
     }
 }
 
@@ -261,30 +380,96 @@ pub struct InboxRowTarget {
     pub revision: Option<FeedRevision>,
 }
 
-/// One batch of clearing an inbox: every matching row of the groups read is
-/// marked done.
+/// A clear of an inbox: every matching row is marked done, chunk by chunk
+/// on the server.
 #[derive(Debug, Clone)]
 pub struct InboxClearRequest {
-    /// Which rows are cleared; an unread scope clears unread rows only.
+    /// Which rows are cleared; an unread scope clears unread rows only. The
+    /// row kinds are named: a clear has no "every kind".
     pub scope: InboxScope,
     /// Clear only rows whose newest notification arrived at or after this
     /// time; older groups end the clear.
     pub since: Option<DateTime<Utc>>,
-    /// Groups read in this batch.
-    pub limit: u16,
-    /// Resume after this position; `None` for the first batch.
-    pub after: Option<FeedPosition>,
 }
 
-/// The outcome of one batch of clearing an inbox.
-#[derive(Debug)]
-pub struct InboxClearOutcome {
-    /// How many rows were cleared.
-    pub rows: usize,
-    /// What the batch changed, for undo.
-    pub receipt: DoneReceipt,
-    /// Where the next batch starts; `None` once nothing is left to clear.
-    pub next: Option<FeedPosition>,
+/// Where a clear is in its life.
+pub use notification::domain::bulk_action::BulkActionStatus as ClearStatus;
+
+/// A clear as stored: what it covers, frozen when it started, and how far
+/// it has got.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ClearAction {
+    /// The clear's id, chosen by the caller.
+    pub id: Uuid,
+    /// Where it is in its life.
+    pub status: ClearStatus,
+    /// The rows it clears.
+    pub scope: InboxScope,
+    /// It clears only rows whose newest notification arrived at or after
+    /// this time.
+    pub since: Option<DateTime<Utc>>,
+    /// When it started. Notifications that arrived later are not cleared.
+    pub as_of: DateTime<Utc>,
+    /// Rows cleared so far.
+    pub rows: u32,
+    /// Notifications marked done so far.
+    pub notifications: u32,
+    /// Notifications an undo has reopened so far.
+    pub restored: u32,
+    /// Bumps on every change, so a reader can drop a stale copy.
+    pub revision: i64,
+}
+
+/// Which part of the inbox a clear's next chunk reads.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum ClearPass {
+    /// The walk through the inbox, newest group first.
+    #[default]
+    Walk,
+    /// A second look at the groups new activity moved ahead of the walk
+    /// while it ran; their older notifications are still the clear's.
+    Recheck,
+}
+
+/// Where a clear's next chunk starts.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct ClearCursor {
+    pub(crate) pass: ClearPass,
+    /// The encoded feed position to read after; `None` at a pass's start.
+    pub(crate) after: Option<String>,
+}
+
+/// The right to run a clear's remaining chunks, forward or as an undo.
+/// Whoever holds it runs it with `run_clear`; if they stop, the clear is
+/// claimed again once its lease runs out.
+#[derive(Debug, Clone)]
+pub struct ClearRun {
+    pub(crate) lease: BulkActionLease,
+    pub(crate) action: ClearAction,
+    pub(crate) cursor: ClearCursor,
+}
+
+impl ClearRun {
+    /// Whose inbox the clear belongs to.
+    pub fn user(&self) -> &MacroUserIdStr<'static> {
+        &self.lease.user_id
+    }
+
+    /// The clear.
+    pub fn action(&self) -> &ClearAction {
+        &self.action
+    }
+}
+
+/// A clear or undo that was asked for.
+#[derive(Debug, Clone)]
+pub struct StartedClear {
+    /// The clear as it stands.
+    pub action: ClearAction,
+    /// The work to run, when this request started it. `None` when the
+    /// request repeated one already made.
+    pub run: Option<ClearRun>,
 }
 
 /// The outcome of marking one notification of a row done.

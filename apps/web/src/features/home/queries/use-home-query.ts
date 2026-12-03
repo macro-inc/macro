@@ -15,26 +15,15 @@ import {
 import { useFeatureFlag } from '@app/lib/analytics/posthog';
 import { useGlobalNotificationSource } from '@components/app/GlobalAppState';
 import {
-  enableCalendarUi,
-  enableGraphqlSoup,
   enableInboxNotifiedSort,
-  enableSnippets,
   enableSupportedSoupForeignEntities,
-  isFeatureEnabled,
 } from '@core/constant/featureFlags';
 import { useUserId } from '@core/context/user';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
-import {
-  type EntityData,
-  isSnippetEntity,
-  type WithNotification,
-} from '@entity';
+import type { EntityData, WithNotification } from '@entity';
 import { unreadFilterFn } from '@entity/utils/filter';
 import type { UnifiedNotification } from '@notifications/types';
-import {
-  type SoupApiItemFilter,
-  useSoupAstItemsQuery,
-} from '@queries/soup/items';
+import { type SoupEntityFilter, useSoupItemsQuery } from '@queries/soup/items';
 import { startOfDay, subWeeks } from 'date-fns';
 import {
   type Accessor,
@@ -57,10 +46,12 @@ import {
   type HomeAdmission,
 } from './home-admission';
 import { homeClock, homeTimestamp } from './home-date-buckets';
-import { soupItemMatchesHomeTab } from './home-item-filter';
+import { entityMatchesHomeTab } from './home-item-filter';
+import { searchListedHomeEntities } from './home-listed-search';
 import { getHomePagination } from './home-pagination';
 import {
-  buildHomeQuery,
+  buildHomeSoupInput,
+  HOME_RECENTS_INPUT,
   type HomeQueryCapabilities,
   type HomeViewContext,
 } from './home-query';
@@ -87,9 +78,7 @@ function matchesCapabilities(
   entity: EntityData,
   capabilities: HomeQueryCapabilities
 ): boolean {
-  if (entity.type === 'calendar_event') return capabilities.calendar;
   if (entity.type === 'foreign') return capabilities.foreignEntities;
-  if (isSnippetEntity(entity)) return capabilities.snippets;
 
   return true;
 }
@@ -125,11 +114,14 @@ function matchesTab(
     .exhaustive(() => false);
 }
 
-// Cached query meta outlives the view; build the gate at module scope over the
-// plain tab value so it cannot retain this hook's scope.
-function homeTabInsertFilter(tab: HomeTab): SoupApiItemFilter {
-  return (item) => soupItemMatchesHomeTab(item, tab);
-}
+// Cached query meta outlives the view; build the gates at module scope over
+// the plain tab value so they cannot retain this hook's scope. One per tab:
+// the query's options rerun on every change, and a new gate each time makes
+// the list check its inserted rows again.
+const HOME_TAB_INSERT_FILTERS: Record<HomeTab, SoupEntityFilter> = {
+  signal: (entity) => entityMatchesHomeTab(entity, 'signal'),
+  noise: (entity) => entityMatchesHomeTab(entity, 'noise'),
+};
 
 /** Shared feed membership for the Home list and its sidebar unread indicator. */
 export function useHomeEntitiesQuery(
@@ -145,10 +137,8 @@ export function useHomeEntitiesQuery(
   const facetContext = (): HomeFacetContext => ({ notificationSource });
 
   const capabilities = (): HomeQueryCapabilities => ({
-    calendar: isFeatureEnabled(enableCalendarUi),
     foreignEntities: foreignEntities().enabled,
     notifiedSort: notifiedSort().enabled,
-    snippets: isFeatureEnabled(enableSnippets),
   });
 
   const viewContext = createMemo(
@@ -161,15 +151,15 @@ export function useHomeEntitiesQuery(
     })
   );
 
-  const queryArgs = createMemo(() => buildHomeQuery(viewContext()));
+  const input = createMemo(() => buildHomeSoupInput(viewContext()).initial);
 
   const requested = () => options.enabled?.() ?? true;
   // Signal's channel threads are the viewer's own, so wait for the viewer
   // like the Channels thread queries instead of fetching a page to discard.
   const awaitingViewer = () => requested() && !userId();
 
-  const query = useSoupAstItemsQuery(queryArgs, () => {
-    // Capture the tab alongside the query args so the insert gate stays bound
+  const query = useSoupItemsQuery(input, () => {
+    // Capture the tab alongside the query input so the insert gate stays bound
     // to the query it was registered on: after a tab switch the previous
     // tab's cached query keeps gating cache inserts by its own membership.
     const tab = viewContext().tab;
@@ -177,7 +167,7 @@ export function useHomeEntitiesQuery(
       enabled: requested() && Boolean(userId()),
       showSupportedForeignEntities: foreignEntities().enabled,
       meta: {
-        insertFilter: homeTabInsertFilter(tab),
+        insertFilter: HOME_TAB_INSERT_FILTERS[tab],
       },
     };
   });
@@ -234,25 +224,25 @@ export type HomeListDataSource = HomeDataSource & {
 };
 
 /**
- * Home's list. Desktop Signal reads the server work feed wherever GraphQL
- * Soup is on, since the feed's live changes ride its websocket and cache;
- * every other view (Noise, touch devices, search) merges Soup, notification
- * and recent-activity sources on the client.
+ * Home's list. Desktop Signal reads the server work feed, since the feed's
+ * live changes ride the GraphQL Soup websocket and cache; every other view
+ * (Noise, touch devices) merges Soup, notification and recent-activity
+ * sources on the client. Searching a feed-backed Home lists the feed's rows
+ * whose name matches, then the search service's hits.
  */
 export function useHomeDataSource(
   state: HomeDataSourceInput
 ): HomeListDataSource {
-  const graphqlSoup = useFeatureFlag(enableGraphqlSoup);
-  const usesWorkFeed = () =>
-    graphqlSoup().enabled &&
-    state.tab === 'signal' &&
-    !isTouchDevice() &&
-    !state.search.trim();
+  const listsWorkFeed = () => state.tab === 'signal' && !isTouchDevice();
+  const usesWorkFeed = () => listsWorkFeed() && !state.search.trim();
 
+  // The feed stays live while searching: its rows are what the search finds.
+  const workFeed = useWorkFeedHomeDataSource(state, { enabled: listsWorkFeed });
   const soup = useSoupHomeDataSource(state, {
     enabled: () => !usesWorkFeed(),
+    listed: () => (listsWorkFeed() ? workFeed.entities() : undefined),
+    listedLoading: () => listsWorkFeed() && workFeed.isLoading(),
   });
-  const workFeed = useWorkFeedHomeDataSource(state, { enabled: usesWorkFeed });
   const active = (): HomeDataSource => (usesWorkFeed() ? workFeed : soup);
 
   return {
@@ -265,14 +255,21 @@ export function useHomeDataSource(
     isLoadingMore: () => active().isLoadingMore(),
     loadMore: () => active().loadMore(),
     refresh: () => active().refresh(),
+    // Feed rows found by a search complete as feed items too; the delegate
+    // passes on rows the feed does not hold.
     markDoneDelegate: () =>
-      usesWorkFeed() ? workFeed.markDoneDelegate() : undefined,
+      listsWorkFeed() ? workFeed.markDoneDelegate() : undefined,
   };
 }
 
 function useSoupHomeDataSource(
   state: HomeDataSourceInput,
-  options: { enabled: () => boolean }
+  options: {
+    enabled: () => boolean;
+    /** The rows a server-listed Home shows, which search must find. */
+    listed?: () => WithNotification<EntityData>[] | undefined;
+    listedLoading?: () => boolean;
+  }
 ): HomeDataSource {
   const {
     query,
@@ -297,18 +294,9 @@ function useSoupHomeDataSource(
     options.enabled() && state.tab === 'signal' && !isTouchDevice();
 
   // Activity's hydrated own-touch projection includes sent mail and chats even
-  // when they have no outstanding notifications. Its endpoint rejects email
-  // and channel filter trees, so Home applies its facets after merging.
-  const recentQuery = useSoupAstItemsQuery(
-    () => ({
-      params: {
-        expand: true,
-        limit: 100,
-        sort_method: 'touched_by_me',
-        sort_direction: 'desc',
-      },
-      body: {},
-    }),
+  // when they have no outstanding notifications.
+  const recentQuery = useSoupItemsQuery(
+    () => HOME_RECENTS_INPUT,
     () => ({ enabled: mergeRecents() })
   );
   const recentEntities = () =>
@@ -329,7 +317,9 @@ function useSoupHomeDataSource(
         }))
       : transformEntities(entities);
 
-  const { entityPool } = useSearchContext();
+  const entityPool = useSearchContext().entityPool(() =>
+    Boolean(state.search.trim())
+  );
   const localPool = createMemo(() => {
     if (!state.search.trim()) return [];
     const pool = entityPool();
@@ -405,6 +395,14 @@ function useSoupHomeDataSource(
     });
   }, emptyHomeAdmission());
 
+  const shownEntities = createMemo(() => {
+    const listed = options.listed?.();
+    const query = state.search.trim();
+    if (!listed || !query) return entities().items;
+
+    return searchListedHomeEntities(listed, entities().items, query);
+  });
+
   const usesServiceSearch = search.usesServiceSearch;
   const hasNoTypes = () =>
     state.facets.type?.length === 1 && state.facets.type[0] === 'none';
@@ -431,11 +429,11 @@ function useSoupHomeDataSource(
     if (state.groupBy === 'date' && !search.isSearching()) {
       result = buildGroupedSoupRows(
         mergeRecents()
-          ? groupHomeEntitiesByDate(entities().items, new Date(now()))
-          : groupHomeEntitiesByTabDate(entities().items, viewContext())
+          ? groupHomeEntitiesByDate(shownEntities(), new Date(now()))
+          : groupHomeEntitiesByTabDate(shownEntities(), viewContext())
       );
     } else {
-      result = buildFlatSoupRows(entities().items);
+      result = buildFlatSoupRows(shownEntities());
     }
 
     return result;
@@ -447,10 +445,11 @@ function useSoupHomeDataSource(
     if (!search.isSearching()) {
       return (
         (notificationsLoading() || (mergeRecents() && recentQuery.isLoading)) &&
-        entities().items.length === 0
+        shownEntities().length === 0
       );
     }
-    if (entities().items.length > 0) return false;
+    if (shownEntities().length > 0) return false;
+    if (options.listedLoading?.()) return true;
     if (usesServiceSearch()) return search.isLoading();
     return notificationsLoading();
   };
@@ -467,15 +466,16 @@ function useSoupHomeDataSource(
     error: () => {
       if (hasNoTypes()) return undefined;
       if (!usesServiceSearch())
-        return entities().items.length === 0 && !hasMore()
+        return shownEntities().length === 0 && !hasMore()
           ? (query.error ??
               (mergeRecents() ? recentQuery.error : undefined) ??
               undefined)
           : undefined;
-      return search.error();
+      // The feed's matching rows need no request, so they outlast a failed one.
+      return shownEntities().length === 0 ? search.error() : undefined;
     },
     warning: () => {
-      if (usesServiceSearch() || (entities().items.length === 0 && !hasMore()))
+      if (usesServiceSearch() || (shownEntities().length === 0 && !hasMore()))
         return undefined;
       if (query.error) return 'Notifications could not be refreshed.';
       if (mergeRecents() && recentQuery.error)

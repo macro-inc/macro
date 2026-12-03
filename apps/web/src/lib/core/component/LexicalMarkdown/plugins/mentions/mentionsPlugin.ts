@@ -28,6 +28,7 @@ import {
   $removeInlineSearch,
   type AgentSessionMentionInfo,
   AgentSessionMentionNode,
+  BACKGROUND_UPDATE_TAGS,
   type BookingLinkMentionInfo,
   BookingLinkMentionNode,
   type ContactMentionInfo,
@@ -39,13 +40,10 @@ import {
   DocumentMentionNode,
   type GroupMentionInfo,
   GroupMentionNode,
-  HISTORIC_TAG,
   InlineSearchNode,
   InlineSearchNodesType,
   type PullRequestMentionInfo,
   PullRequestMentionNode,
-  SKIP_DOM_SELECTION_TAG,
-  SKIP_SCROLL_INTO_VIEW_TAG,
   type SnapshotNodeInfo,
   type ThemeMentionInfo,
   type UserMentionInfo,
@@ -378,6 +376,9 @@ const blockItemType = (blockName: string): ItemMention['itemType'] => {
     })
     .with('harness', () => {
       throw new Error('runtimes cannot be document mentions');
+    })
+    .with('team', () => {
+      throw new Error('teams cannot be document mentions');
     })
     .with('crm_company', () => 'crm_company')
     .with('crm_contact', () => 'crm_contact')
@@ -762,9 +763,9 @@ function registerMentionsPlugin(
       COMMAND_PRIORITY_NORMAL
     ),
 
-    registerInlineMenuTrigger(editor, '@', () => {
-      editor.dispatchCommand(TYPE_AT_SYMBOL_COMMAND, undefined);
-    }),
+    registerInlineMenuTrigger(editor, '@', () =>
+      editor.dispatchCommand(TYPE_AT_SYMBOL_COMMAND, undefined)
+    ),
 
     editor.registerCommand(
       TYPE_AT_SYMBOL_COMMAND,
@@ -867,11 +868,7 @@ function registerMentionsPlugin(
             // they don't get recorded into the undo stack. This was breaking the predictability
             // of undo with document mentions. This hacks around that by using the an undocumented
             // "historic" tag from the LexicalHistoryPlugin.
-            tag: [
-              HISTORIC_TAG,
-              SKIP_DOM_SELECTION_TAG,
-              SKIP_SCROLL_INTO_VIEW_TAG,
-            ],
+            tag: BACKGROUND_UPDATE_TAGS,
             discrete: true,
           }
         );
@@ -907,11 +904,7 @@ function registerMentionsPlugin(
             });
           },
           {
-            tag: [
-              HISTORIC_TAG,
-              SKIP_DOM_SELECTION_TAG,
-              SKIP_SCROLL_INTO_VIEW_TAG,
-            ],
+            tag: BACKGROUND_UPDATE_TAGS,
             discrete: true,
           }
         );

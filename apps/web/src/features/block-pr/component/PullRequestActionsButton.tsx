@@ -8,7 +8,7 @@ import type { PrActions } from '../primitives/create-pr-actions';
 /**
  * The pull request header's split button: Merge, or Ready for review for a
  * draft, with the other state changes (convert to draft, close) behind the
- * chevron. Merge stays visible but disabled until every check passes.
+ * chevron. Merge stays visible but disabled until checks pass and no conflict is known.
  */
 export function PullRequestActionsButton(props: { actions: PrActions }) {
   return (
@@ -18,10 +18,15 @@ export function PullRequestActionsButton(props: { actions: PrActions }) {
           <ButtonGroup
             variant={primary().key === 'merge' ? 'success' : 'secondary'}
             size="sm"
+            class="border-0"
             aria-label={t('entityActions.prActions')}
           >
             <ButtonGroup.Button
-              disabled={props.actions.pending() || !!primary().disabledReason}
+              disabled={
+                (props.actions.pending() &&
+                  primary().key !== 'retry-merge-status') ||
+                !!primary().disabledReason
+              }
               tooltip={primary().disabledReason}
               aria-description={primary().disabledReason}
               data-pull-request-primary-action={primary().key}

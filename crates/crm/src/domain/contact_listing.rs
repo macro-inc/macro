@@ -13,11 +13,13 @@ pub use super::model::CrmContactForSoup;
 pub struct CrmContactListQuery {
     /// Predicates over authorized records, evaluated before deduplication.
     pub filter: Expr<CrmContactLiteral>,
-    /// Timestamp ordering, using first/last interaction for created/updated sorts.
+    /// Timestamp ordering, using first/last interaction for created/updated
+    /// sorts, or the name the list shows.
     pub sort: CrmCompanyListSort,
-    /// Seek strictly past this timestamp and record ID after deduplication.
+    /// Seek strictly past this position and record ID after deduplication.
     pub cursor: Option<CrmCompanySoupCursor>,
-    /// Whether to sort and seek in ascending order.
+    /// Whether a timestamp sort runs oldest first; a name sort carries its
+    /// own direction.
     pub ascending: bool,
     /// Maximum records returned, bounded by the domain service.
     pub limit: u16,
@@ -26,7 +28,7 @@ pub struct CrmContactListQuery {
 /// Authorized scope chosen by the CRM service, never by a query filter.
 #[derive(Debug)]
 pub enum CrmContactListScope<'a> {
-    /// Every team the viewer belongs to. Hidden access is
+    /// Every team where the viewer currently has CRM access. Hidden access is
     /// checked separately against the viewer's role on each owning team.
     Viewer(&'a str),
     /// A verified team-scoped bot receipt, restricted to that team's records.

@@ -1,3 +1,4 @@
+import { useInlinePreviewLayout } from '@app/components/view-shell/use-inline-preview-layout';
 import { TutorialSidebarItem } from '@app/features/video-tutorials';
 import { usePending } from '@app/observability/flow';
 import { markRowNotificationsSeenOnOpen } from '@notifications/mark-row-seen';
@@ -25,13 +26,19 @@ import { DEBUG_SETTING_KEYS, useDebugSetting } from '@app/lib/debugSettings';
 import { makePersistedState } from '@app/lib/persistence';
 import { useGlobalNotificationSource } from '@components/app/GlobalAppState';
 import { PullToRefresh } from '@components/app/mobile/PullToRefresh';
+import { holdRowPress } from '@components/app/mobile/rowPress';
 import { SwipableRowProvider } from '@components/app/mobile/SwipableRow';
-import type { PreviewSelection } from '@components/app/previewTarget';
+import {
+  type PreviewBlockTarget,
+  type PreviewSelection,
+  previewBlockTarget,
+  previewCalendarTarget,
+} from '@components/app/previewTarget';
 import {
   useSplitPanelOrThrow,
   withSplitPanelOwner,
 } from '@components/app/split-layout/layoutUtils';
-import { useChannelsContext } from '@core/context/channels';
+import { loadedChannel, useChannelDirectory } from '@core/context/channels';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { fireAndForget } from '@core/util/fireAndForget';
 import {
@@ -55,17 +62,15 @@ import {
   type Setter,
   Show,
   Switch,
+  untrack,
 } from 'solid-js';
 import { Virtualizer, type VirtualizerHandle } from 'virtua/solid';
-import {
-  persistSoupNavigationTouchHighlight,
-  soupNavigationTouchHighlight,
-} from '../../next-soup/soup-view/soup-navigation-touch-highlight';
 import { InboxListEntity } from '../../next-soup/soup-view/views/inbox/InboxListEntity';
 import {
   markChannelNotificationsSeenOnOpen,
   openEntityInSplitFromUnifiedList,
 } from '../../next-soup/utils';
+import { createHomeOpenRow, type PreviewedEntity } from '../home-open-row';
 import { useHomeView } from '../home-view-context';
 import {
   createHomeListEntryStorage,
@@ -100,6 +105,35 @@ type HomeListProps = {
   onPreviewActivate?: () => void;
 };
 
+// A runtime opens in Settings → Machines; it has no preview.
+function previewable(entity: WithNotification<EntityData> | undefined) {
+  return entity?.type === 'harness' || entity?.type === 'team'
+    ? undefined
+    : entity;
+}
+
+// Calendar events open the Calendar view in the preview, not a block.
+const calendarPreviewKey = (eventId: string | undefined) =>
+  `calendar:${eventId ?? ''}`;
+
+const blockPreviewKey = (
+  target: Pick<PreviewBlockTarget, 'blockType' | 'blockId'>
+) => `${target.blockType}:${target.blockId}`;
+
+function previewedEntity(
+  entity: WithNotification<EntityData> | undefined
+): PreviewedEntity | undefined {
+  const previewed: PreviewSelection | undefined = previewable(entity);
+  if (!previewed) return;
+  return {
+    id: previewed.id,
+    previewKey:
+      previewed.type === 'calendar_event'
+        ? calendarPreviewKey(previewCalendarTarget(previewed).eventId)
+        : blockPreviewKey(previewBlockTarget(previewed)),
+  };
+}
+
 /**
  * Home's tutorial entry, a sidebar item like the rail's rows under it. Touch
  * devices show no tutorials.
@@ -114,12 +148,26 @@ function HomeTutorial() {
 
 /** Compact notification list used by the Notifications workspace. */
 export function HomeList(props: HomeListProps) {
-  const channels = useChannelsContext();
-  const channelName = (entity: WithNotification<EntityData>) =>
-    entity.type === 'channel_thread'
-      ? getChannelThreadName(entity, channels.channelsById())
-      : undefined;
-  const { state, composerFocusRequest, registerListFocus } = useHomeView();
+  const inlinePreviewLayout = useInlinePreviewLayout();
+  const directory = useChannelDirectory();
+  const channelName = (entity: WithNotification<EntityData>) => {
+    if (entity.type !== 'channel_thread') return undefined;
+    const current = loadedChannel(directory.lookup(entity.channelId));
+    return getChannelThreadName(
+      entity,
+      current ? { [current.id]: current } : {}
+    );
+  };
+  const {
+    state,
+    composerFocusRequest,
+    registerListFocus,
+    startedSessionToHighlight,
+    clearStartedSessionToHighlight,
+    previewTarget,
+    calendarOpen,
+    calendarEventId,
+  } = useHomeView();
   const panel = useSplitPanelOrThrow();
   const notificationSource = useGlobalNotificationSource();
 
@@ -181,12 +229,12 @@ export function HomeList(props: HomeListProps) {
 
     if (sourceRow?.kind !== 'entity') return;
 
-    previewAfterNavigation.clear();
+    cancelPreviewAfterNavigation();
 
     const newSplit =
       metadata?.newSplit === true || metadata?.event?.shiftKey === true;
 
-    if (!isTouchDevice() && !newSplit) {
+    if (inlinePreviewLayout() && !newSplit) {
       if (!isNonMemberChannelEntity(sourceRow.entity)) {
         markChannelNotificationsSeenOnOpen(
           sourceRow.entity,
@@ -223,15 +271,16 @@ export function HomeList(props: HomeListProps) {
     options?: { activate?: boolean }
   ) {
     if (entity) markRowNotificationsSeenOnOpen(entity, notificationSource);
-    // A runtime opens in Settings → Machines; it has no preview.
-    props.onPreviewEntityChange(
-      entity?.type === 'harness' ? undefined : entity,
-      options
-    );
+    openRow.previewed(previewedEntity(entity));
+    props.onPreviewEntityChange(previewable(entity), options);
   }
 
   const previewAfterNavigation = debounce(showPreview, 150);
-  onCleanup(() => previewAfterNavigation.clear());
+  const cancelPreviewAfterNavigation = () => {
+    previewAfterNavigation.clear();
+    openRow.setPreviewDue(false);
+  };
+  onCleanup(cancelPreviewAfterNavigation);
 
   async function openEntity(
     entity: WithNotification<EntityData>,
@@ -243,8 +292,8 @@ export function HomeList(props: HomeListProps) {
   ) {
     markEntitySeen(entity);
 
-    const finishTouchHighlight = options.event
-      ? persistSoupNavigationTouchHighlight(options.event)
+    const releaseRowPress = options.event
+      ? holdRowPress(options.event)
       : undefined;
 
     try {
@@ -255,7 +304,7 @@ export function HomeList(props: HomeListProps) {
         mergeHistory: options.mergeHistory,
       });
     } finally {
-      finishTouchHighlight?.();
+      releaseRowPress?.();
     }
   }
 
@@ -268,6 +317,9 @@ export function HomeList(props: HomeListProps) {
   const forceEmptyState = useDebugSetting(
     DEBUG_SETTING_KEYS.FORCE_EMPTY_STATES
   );
+
+  // The tutorial introduces Home; search results are not Home's list.
+  const showsTutorial = () => state.tab === 'signal' && !state.search.trim();
 
   let scrollOffset = DEFAULT_HOME_LIST_STATE.scrollOffset;
   const readListState = (): HomeListStateSnapshot => ({
@@ -319,6 +371,29 @@ export function HomeList(props: HomeListProps) {
     const row = list.focus.result()?.item;
     return row?.kind === 'entity' ? row.entity : undefined;
   };
+  const openRow = createHomeOpenRow({
+    shownPreviewKey: () => {
+      if (!inlinePreviewLayout()) return;
+      const target = previewTarget();
+      if (target) return blockPreviewKey(target);
+      if (calendarOpen()) return calendarPreviewKey(calendarEventId());
+    },
+    focusedEntity: () => previewedEntity(focusedEntity()),
+    entityShowing: (previewKey) => {
+      const showing = new Map<string, PreviewedEntity>();
+      for (const row of rows()) {
+        if (row.kind !== 'entity') continue;
+        const entity = previewedEntity(row.entity);
+        if (entity?.previewKey === previewKey) showing.set(entity.id, entity);
+      }
+      return showing.size === 1 ? [...showing.values()][0] : undefined;
+    },
+    rowIdOf: (entityId) =>
+      rows().find((row) => row.kind === 'entity' && row.entity.id === entityId)
+        ?.id,
+    list,
+    focusList: () => listRoot()?.focus({ preventScroll: true }),
+  });
 
   const createActionNavigationHandler = ():
     | EntityActionNavigationHandler
@@ -326,7 +401,7 @@ export function HomeList(props: HomeListProps) {
     if (!props.hasPreview) return;
 
     return ({ entity }) => {
-      previewAfterNavigation.clear();
+      cancelPreviewAfterNavigation();
       showPreview(entity);
     };
   };
@@ -342,7 +417,14 @@ export function HomeList(props: HomeListProps) {
   });
   const [collapseRow, setCollapseRow] =
     createSignal<(rowId: string) => Promise<void>>();
+  const [expandRow, setExpandRow] = createSignal<(rowId: string) => void>();
+  /** The swipe rows showing an entity; rows are keyed by occurrence. */
+  const rowIdsOf = (entityId: string) =>
+    rows().flatMap((row) =>
+      row.kind === 'entity' && row.entity.id === entityId ? [row.id] : []
+    );
 
+  const restoreListFocus = () => listRoot()?.focus();
   const actionState = toEntityActionListState({
     controller: list,
     getEntity: (row) => (row.kind === 'entity' ? row.entity : undefined),
@@ -353,22 +435,26 @@ export function HomeList(props: HomeListProps) {
         if (!collapse) return;
 
         // Actions target entities; swipe rows are keyed by notification occurrence.
-        await Promise.all(
-          rows().flatMap((row) =>
-            row.kind === 'entity' && row.entity.id === entityId
-              ? [collapse(row.id)]
-              : []
-          )
-        );
+        await Promise.all(rowIdsOf(entityId).map((rowId) => collapse(rowId)));
       },
     },
+    // Own work stays in the feed after a done; its folded row comes back.
+    expand: (entityId) => {
+      const expand = expandRow();
+      if (!expand) return;
+      for (const rowId of rowIdsOf(entityId)) expand(rowId);
+    },
     onFocus: (target) => {
+      // An action moved past the row whose preview a keyboard move scheduled.
+      cancelPreviewAfterNavigation();
       if (target) {
         virtualizer()?.scrollToIndex(target.index, { align: 'nearest' });
       }
 
       listRoot()?.focus();
     },
+    openEntity: openRow.openEntity,
+    restoreFocus: restoreListFocus,
   });
 
   const listInteractions = useListInteractions({
@@ -376,12 +462,14 @@ export function HomeList(props: HomeListProps) {
     scopeId: panel.splitHotkeyScope,
     scrollHandle: virtualizer,
     enabled: panel.isPanelActive,
+    element: listRoot,
     navigation: {
       onNavigate: (event) => {
-        previewAfterNavigation.clear();
+        cancelPreviewAfterNavigation();
 
         const row = event.result?.item;
-        if (!isTouchDevice() && row?.kind === 'entity') {
+        if (inlinePreviewLayout() && row?.kind === 'entity') {
+          openRow.setPreviewDue(true);
           previewAfterNavigation(row.entity);
         }
 
@@ -431,7 +519,7 @@ export function HomeList(props: HomeListProps) {
     list: actionState,
     selectedEntities,
     focusedEntity,
-    restoreFocus: () => listRoot()?.focus(),
+    restoreFocus: restoreListFocus,
     viewContext: entityActionViewContext,
     splitHandle: panel.handle,
     createActionNavigationHandler,
@@ -456,6 +544,7 @@ export function HomeList(props: HomeListProps) {
       .find((action) => action.id === 'mark-done');
 
   function focusActionRow(row: HomeActionRow) {
+    openRow.pin();
     list.focus.set(row.rowId, { reason: 'pointer', force: true });
     list.selection.setAnchor(row.rowId);
   }
@@ -496,10 +585,29 @@ export function HomeList(props: HomeListProps) {
     if (nextTab === activeTab) return;
 
     activeTab = nextTab;
-    previewAfterNavigation.clear();
+    cancelPreviewAfterNavigation();
     listInteractions.selection.clear();
     list.focus.clear({ reason: 'programmatic' });
     setPersistedListState((current) => ({ ...current, scrollOffset: 0 }));
+  });
+
+  // The composer's new session is shown like a clicked row once it is
+  // listed, without taking the keyboard from the conversation it opened.
+  createEffect(() => {
+    const id = startedSessionToHighlight();
+    if (!id) return;
+    const row = rows().find(
+      (row) =>
+        row.kind === 'entity' &&
+        row.entity.type === 'agent_session' &&
+        row.entity.id === id
+    );
+    if (row?.kind !== 'entity') return;
+    clearStartedSessionToHighlight();
+    openRow.previewed(previewedEntity(row.entity));
+    untrack(() =>
+      list.focus.set(row.id, { reason: 'programmatic', force: true })
+    );
   });
 
   createEffect(() => {
@@ -582,6 +690,7 @@ export function HomeList(props: HomeListProps) {
           <SwipableRowProvider
             container={viewport}
             setCollapseEntity={setCollapseRow}
+            setExpandEntity={setExpandRow}
             canSwipeLeft={(rowId) => {
               const row = swipeRowsById().get(rowId);
               return row ? markDoneActionFor(row) !== undefined : false;
@@ -636,7 +745,7 @@ export function HomeList(props: HomeListProps) {
                   {/* A new account's Home starts empty, when the tutorial
                       matters most. Touch devices show no tutorial, so there
                       the empty state keeps its own top inset. */}
-                  <Show when={state.tab === 'signal'}>
+                  <Show when={showsTutorial()}>
                     <HomeTutorial />
                   </Show>
                   <HomeEmptyState />
@@ -645,10 +754,7 @@ export function HomeList(props: HomeListProps) {
 
               <Match when={true}>
                 <div
-                  ref={(element) => {
-                    setViewport(element);
-                    soupNavigationTouchHighlight(element);
-                  }}
+                  ref={setViewport}
                   class="scrollbar-hidden min-h-0 flex-1 overflow-y-auto overscroll-none pb-[max(0.5rem,var(--mobile-content-inset-bottom,0px))]"
                   onScroll={checkNearEnd}
                 >
@@ -659,7 +765,7 @@ export function HomeList(props: HomeListProps) {
                       aria-hidden="true"
                       class="h-0 touch:h-(--mobile-content-inset-top)"
                     />
-                    <Show when={state.tab === 'signal'}>
+                    <Show when={showsTutorial()}>
                       <HomeTutorial />
                     </Show>
                   </div>
@@ -799,6 +905,7 @@ export function HomeList(props: HomeListProps) {
           <EntitySelectionToolbar
             selected={selectedEntities()}
             onClear={listInteractions.selection.clear}
+            list={listRoot}
             analyticsSource="home_view_selection_toolbar"
           />
         </Show>

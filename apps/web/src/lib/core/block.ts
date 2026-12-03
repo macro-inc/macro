@@ -2,6 +2,7 @@ import type { CalendarBlockProps } from '@block-calendar/types';
 import type { BlockCanvasProps } from '@block-canvas/component/Block';
 import type { BlockChannelProps } from '@block-channel/component/NewChannelBlockAdapter';
 import type { BlockMarkdownProps } from '@block-md/component/Block';
+import type { lazy } from '@core/util/lazy';
 import type { IDocumentStorageServiceFile } from '@filesystem/file';
 import type {
   InitialSync,
@@ -21,7 +22,6 @@ import type {
   FlowProps,
   InitializedResource,
   InitializedResourceOptions,
-  lazy,
   Owner,
   Resource,
   ResourceActions,
@@ -48,6 +48,7 @@ import {
 import { ENABLE_PDF_MULTISPLIT } from './constant/featureFlags';
 import { blockDataSignal } from './internal/BlockLoader';
 import type { Source, SourcePreload } from './source';
+import { PREVIEW_FAILED, PREVIEW_PENDING } from './util/preview-pending';
 import type { ObjectLike, ResultError } from './util/result';
 
 export { BlockAliasRegistry, BlockRegistry } from '../constants/block-registry';
@@ -98,13 +99,8 @@ type BlockCombinationRules = {
 };
 
 export type PreviewState = {
-  canvas?: {
-    onLocationChange?: (location: {
-      x: number;
-      y: number;
-      scale: number;
-    }) => void;
-  };
+  onChangePreviewHeight?: (height: string) => void;
+  showDraftSelectorButton?: boolean;
 };
 
 export type NestedState<Name extends BlockName> = {
@@ -205,6 +201,12 @@ export const LoadErrors = {
   GONE: err<never, ResultError<'GONE'>[]>([
     { code: 'GONE', message: 'Document no longer exists' },
   ]),
+  PENDING: err<never, ResultError<'PENDING'>[]>([
+    { code: 'PENDING', message: 'The document is not ready to view' },
+  ]),
+  FAILED: err<never, ResultError<'FAILED'>[]>([
+    { code: 'FAILED', message: 'The document can’t be previewed' },
+  ]),
 } as const;
 
 type LoadErrorCodes = keyof typeof LoadErrors;
@@ -232,6 +234,18 @@ function toLoadResult<E extends string, T extends ObjectLike>(
     result.error.some((error) => error.code === 'NOT_FOUND')
   ) {
     return err(LoadErrors.MISSING.error);
+  }
+  if (
+    result.isErr() &&
+    result.error.some((error) => error.code === PREVIEW_PENDING)
+  ) {
+    return err(LoadErrors.PENDING.error);
+  }
+  if (
+    result.isErr() &&
+    result.error.some((error) => error.code === PREVIEW_FAILED)
+  ) {
+    return err(LoadErrors.FAILED.error);
   }
   if (result.isErr()) return err(LoadErrors.INVALID.error);
   return ok(result.value);
@@ -360,7 +374,7 @@ interface BlockComponentLoadData extends Record<BlockName, ObjectLike> {
  * context-based and rely on a {@link LoadFunction}
  */
 export type BlockComponent<Name extends BlockName> =
-  | ReturnType<typeof lazy<Component<BlockComponentProps[Name]>>>
+  | ReturnType<typeof lazy<[BlockComponentProps[Name]]>>
   | (Component<BlockComponentProps[Name]> & { preload?: undefined });
 
 export type FileTypeString = string & {};
@@ -398,6 +412,14 @@ export type BlockDefinition<
 
   /** Whether mounting this block records an entity-open history row and page view. */
   openTrackingEnabled?: boolean;
+
+  /**
+   * Whether the block's view records the history row instead, once it knows
+   * the id it shows (`createOpenTracker` with `ownBlock`); mounting still
+   * sends the page view and `open_entity`. For a block whose id can name a
+   * record merged into another.
+   */
+  openHistoryFromView?: boolean;
 
   /**
    * Whether mounting this block sends `open_entity`. Defaults to

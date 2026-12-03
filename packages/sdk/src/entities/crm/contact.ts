@@ -2,7 +2,7 @@ import type { GetContactResponses } from '../../../generated/storage/types.gen';
 import type { RichMessage } from '../../mentions';
 import { unwrap } from '../../utils';
 import type { MacroClient } from '../../utils/client';
-import { FavoritableEntity } from '../entity';
+import { PropertiedEntity } from '../entity';
 import {
   DiscussionComment,
   type DiscussionParent,
@@ -13,6 +13,7 @@ import {
 import {
   MessageThread,
   type TimelineOptions,
+  type TimelinePage,
   timeline,
 } from '../messages/thread';
 import { Company } from './company';
@@ -20,7 +21,7 @@ import { Company } from './company';
 type ContactDetail = GetContactResponses[200];
 
 /** A CRM contact: a person observed interacting with the team. */
-export class Contact extends FavoritableEntity<ContactDetail> {
+export class Contact extends PropertiedEntity<ContactDetail> {
   /**
    * A shared message thread scoped to this resource.
    *
@@ -39,7 +40,9 @@ export class Contact extends FavoritableEntity<ContactDetail> {
    *
    * @readonly
    */
-  timelinePage(selection?: TimelineOptions<DiscussionComment>) {
+  timelinePage(
+    selection?: TimelineOptions<DiscussionComment>,
+  ): Promise<TimelinePage<DiscussionComment>> {
     return timeline(
       this.client,
       { type: 'crm_contact', entity: this },
@@ -55,6 +58,14 @@ export class Contact extends FavoritableEntity<ContactDetail> {
 
   /** Favorites identify CRM contacts as `crm_contact`. */
   readonly entityType = 'crm_contact';
+
+  /**
+   * The properties service identifies CRM contacts as `CONTACT`. A contact
+   * takes the team's custom properties, such as a phone number; Stage, Owner
+   * and Revenue are company-only, and the LinkedIn profile is the contact's
+   * own field ({@link linkedinUrl}).
+   */
+  protected readonly propertyEntityType = 'CONTACT';
 
   protected async fetch(): Promise<ContactDetail> {
     return unwrap(
@@ -77,8 +88,38 @@ export class Contact extends FavoritableEntity<ContactDetail> {
   /** The contact's display name, if one has been observed. */
   readonly name = this.field('name');
 
-  /** The contact's email address; absent for a contact added by name alone. */
+  /** The contact's primary email address; absent for a contact added by name alone. */
   readonly email = this.field('email');
+
+  /**
+   * The contact's LinkedIn profile, as `https://www.linkedin.com/in/<slug>`;
+   * absent when nobody set one.
+   */
+  readonly linkedinUrl = this.mappedField(
+    'linkedinUrl',
+    (url) => url ?? undefined,
+  );
+
+  /** Every address the contact is known by: the primary first, then the rest oldest first. */
+  readonly emails = this.mappedField('emails', (emails) => emails ?? []);
+
+  /**
+   * Whether the contact has an address on one of its company's domains. Such a
+   * contact cannot be unlinked from the company or moved to another.
+   */
+  readonly companyDomain = this.mappedField(
+    'companyDomain',
+    (companyDomain) => companyDomain ?? false,
+  );
+
+  /**
+   * The addresses on one of the company's domains. The last one cannot be
+   * removed while the contact is linked to the company.
+   */
+  readonly companyDomainEmails = this.mappedField(
+    'companyDomainEmails',
+    (emails) => emails ?? [],
+  );
 
   /** The CRM company this contact belongs to, if it has one. */
   readonly company = this.mappedField('companyId', (id) =>
@@ -145,7 +186,41 @@ export class Contact extends FavoritableEntity<ContactDetail> {
   }
 
   /**
-   * Add an email when absent. Existing addresses cannot be replaced or cleared.
+   * Set the contact's LinkedIn profile link; anything but a profile is refused.
+   *
+   * Accepts the link as pasted (`linkedin.com/in/name`, with or without
+   * `https://` or `www.`) and stores it as `https://www.linkedin.com/in/<slug>`.
+   * A company page, a search result or another site is refused with a 400.
+   *
+   * @write
+   * @idempotent
+   */
+  async setLinkedinUrl(url: string): Promise<void> {
+    await this.mutate((c) =>
+      c.storage.setCrmContactLinkedin({
+        path: { contact_id: this.id },
+        body: { url },
+      }),
+    );
+  }
+
+  /**
+   * Remove the contact's LinkedIn link.
+   *
+   * @destructive
+   * @idempotent
+   */
+  async clearLinkedinUrl(): Promise<void> {
+    await this.mutate((c) =>
+      c.storage.removeCrmContactLinkedin({
+        path: { contact_id: this.id },
+      }),
+    );
+  }
+
+  /**
+   * Make an address the contact's primary, adding it when the contact does not
+   * hold it yet. The previous primary stays on the contact.
    *
    * @write
    * @idempotent
@@ -160,7 +235,44 @@ export class Contact extends FavoritableEntity<ContactDetail> {
   }
 
   /**
-   * Link or switch a personal-provider contact's company. Unlinking is not supported.
+   * Add a further address the contact is known by. It must not belong to
+   * another contact in the team, and becomes the primary only when the contact
+   * has none.
+   *
+   * @write
+   * @idempotent
+   */
+  async addEmail(email: string): Promise<void> {
+    await this.mutate((c) =>
+      c.storage.addCrmContactEmail({
+        path: { contact_id: this.id },
+        body: { email },
+      }),
+    );
+  }
+
+  /**
+   * Remove one of the contact's addresses. Nothing else is deleted: the contact
+   * stops showing that address's email history. Removing the primary promotes
+   * the oldest address left. The last address on a domain of the contact's
+   * company cannot be removed while the contact is linked to it.
+   *
+   * @destructive
+   * @idempotent
+   */
+  async removeEmail(email: string): Promise<void> {
+    await this.mutate((c) =>
+      c.storage.removeCrmContactEmail({
+        path: { contact_id: this.id },
+        body: { email },
+      }),
+    );
+  }
+
+  /**
+   * Link a contact without a company, or switch the company of a contact
+   * whose primary address is on a personal provider. Rejected for a contact
+   * on its company's domain.
    *
    * @write
    * @idempotent
@@ -170,6 +282,21 @@ export class Contact extends FavoritableEntity<ContactDetail> {
       c.storage.setCrmContactCompany({
         path: { contact_id: this.id },
         body: { companyId: company.id },
+      }),
+    );
+  }
+
+  /**
+   * Remove the contact's company link, leaving a contact without a company.
+   * Rejected for a contact on its company's domain.
+   *
+   * @write
+   * @idempotent
+   */
+  async unlinkCompany(): Promise<void> {
+    await this.mutate((c) =>
+      c.storage.unlinkCrmContactCompany({
+        path: { contact_id: this.id },
       }),
     );
   }

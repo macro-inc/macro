@@ -7,20 +7,92 @@ use futures::{StreamExt as _, stream};
 use macro_user_id::user_id::MacroUserIdStr;
 use model_entity::EntityType;
 use std::{
-    collections::{BTreeSet, HashMap},
+    collections::{BTreeMap, BTreeSet, HashMap},
     time::Duration,
 };
 
 use super::{
-    events::{ActivityTopicEvent, ActivityWireRow},
-    models::{Action, Activity},
+    events::{ActivityTopicEvent, ActivityWireRow, PurgeRecipient},
+    models::{Action, Activity, PurgedActivity},
     ports::{ActivityAudienceExpander, ActivityEventPublisher, ActivityRealtimePublisher},
+    visible_reads::requires_current_visibility,
 };
 
 /// Realtime must not hold up materialization while a broker or audience lookup
 /// is unavailable. Clients refetch on reconnect to recover missed delivery.
 const ANNOUNCEMENT_BUDGET: Duration = Duration::from_secs(5);
 const MAX_CONCURRENT_DELIVERIES: usize = 16;
+
+/// The users a purge reaches: each row's subject, told the ids of the
+/// purged entities it named, and each subject's teammates, told no ids.
+///
+/// An id goes only to a subject of that entity's rows, and only for entity
+/// kinds whose rows never reach anyone who can't see them: a subject can
+/// move a task into a project they never saw, and that project's id must
+/// stay private. Principals nothing can subscribe as (bots) are left out.
+fn purge_recipients(purged: &PurgedActivity) -> Vec<PurgeRecipient> {
+    let mut recipients = BTreeMap::<&str, BTreeSet<&str>>::new();
+    for teammate in &purged.teammates {
+        recipients.entry(teammate).or_default();
+    }
+    for (subject, entities) in &purged.subjects {
+        let known = entities
+            .iter()
+            .filter(|(kind, _)| !requires_current_visibility(*kind))
+            .map(|(_, id)| id.as_str());
+        recipients.entry(subject).or_default().extend(known);
+    }
+    recipients
+        .into_iter()
+        .filter(|(user, _)| MacroUserIdStr::parse_from_str(user).is_ok())
+        .map(|(user, entity_ids)| PurgeRecipient {
+            user_id: user.to_owned(),
+            entity_ids: entity_ids.into_iter().map(str::to_owned).collect(),
+        })
+        .collect()
+}
+
+/// Most user and entity ids one `activity.purged` event names. Each is under
+/// 100 bytes, so an event stays far below the broker's 1 MB message limit.
+const MAX_PURGE_EVENT_IDS: usize = 2_000;
+
+/// `recipients` split into `activity.purged` events of at most
+/// [`MAX_PURGE_EVENT_IDS`] ids each. A recipient with more entity ids than
+/// that is named in several events, each with some of them.
+fn purge_events(recipients: Vec<PurgeRecipient>) -> Vec<ActivityTopicEvent> {
+    let mut events = Vec::new();
+    let mut batch = Vec::new();
+    let mut ids_in_batch = 0;
+    for PurgeRecipient {
+        user_id,
+        entity_ids,
+    } in recipients
+    {
+        let mut entity_ids = entity_ids.into_iter().peekable();
+        loop {
+            if ids_in_batch == MAX_PURGE_EVENT_IDS {
+                events.push(ActivityTopicEvent::Purged {
+                    recipients: std::mem::take(&mut batch),
+                });
+                ids_in_batch = 0;
+            }
+            let room = MAX_PURGE_EVENT_IDS - ids_in_batch - 1;
+            let chunk: Vec<_> = entity_ids.by_ref().take(room).collect();
+            ids_in_batch += 1 + chunk.len();
+            batch.push(PurgeRecipient {
+                user_id: user_id.clone(),
+                entity_ids: chunk,
+            });
+            if entity_ids.peek().is_none() {
+                break;
+            }
+        }
+    }
+    if !batch.is_empty() {
+        events.push(ActivityTopicEvent::Purged { recipients: batch });
+    }
+    events
+}
 
 /// Expands entity audiences, deduplicates recipients, and announces committed rows.
 pub struct ActivityAnnouncements<P, A> {
@@ -68,8 +140,13 @@ impl<P: ActivityEventPublisher, A: ActivityAudienceExpander> ActivityAnnouncemen
             // Its identifier must remain private, including after access is revoked.
             // Other domains retain their existing subject-feed behavior.
             if let Ok(viewer) = MacroUserIdStr::parse_from_str(subject) {
-                let allowed = kind != EntityType::Initiative
-                    || row_recipients.contains(subject)
+                let allowed = !matches!(
+                    kind,
+                    EntityType::Initiative
+                        | EntityType::CrmCompany
+                        | EntityType::CrmContact
+                        | EntityType::CrmPipeline
+                ) || row_recipients.contains(subject)
                     || self
                         .audience
                         .viewer_can_see(kind, id, &viewer)
@@ -177,8 +254,17 @@ impl<P: ActivityEventPublisher, A: ActivityAudienceExpander> ActivityRealtimePub
         .await;
     }
 
-    async fn publish_invalidated(&self) {
-        self.bounded(self.deliver(vec![ActivityTopicEvent::Invalidated]))
-            .await;
+    #[tracing::instrument(
+        name = "activity.announce_purge",
+        skip_all,
+        fields(event_count = tracing::field::Empty)
+    )]
+    async fn publish_purged(&self, purged: &PurgedActivity) {
+        let events = purge_events(purge_recipients(purged));
+        tracing::Span::current().record("event_count", events.len());
+        if events.is_empty() {
+            return;
+        }
+        self.bounded(self.deliver(events)).await;
     }
 }

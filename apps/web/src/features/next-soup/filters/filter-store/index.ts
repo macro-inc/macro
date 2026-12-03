@@ -1,8 +1,16 @@
+export { defineQueryFilters, queryStateFrom } from './compile';
 export {
-  compileToAst,
-  defineQueryFilters,
-  queryStateFrom,
-} from './compile';
+  bothGraphqlFilterTrees,
+  compileGraphqlFilters,
+  compileGraphqlFilterTrees,
+  type GraphqlFilterTrees,
+  graphqlFiltersFromTrees,
+  groupedSoupInputFromTrees,
+  type SoupInputOptions,
+  soupContinuationInput,
+  soupInputFromQuery,
+  soupInputFromTrees,
+} from './compile-graphql';
 export type {
   DocumentFieldFilters,
   DocumentFilterClause,

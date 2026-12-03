@@ -93,6 +93,73 @@
         }
       }
     },
+    "/calendars/{calendar_id}/color": {
+      "put": {
+        "tags": ["calendar_events"],
+        "summary": "Set the requester's own color for one of their calendars, or clear it to\nshow the provider's color again. Macro keeps it; the provider never sees it.",
+        "operationId": "set_calendar_color",
+        "parameters": [
+          {
+            "name": "calendar_id",
+            "in": "path",
+            "description": "Calendar id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetCalendarColorBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "The color was saved"
+          },
+          "400": {
+            "description": "The color is not #rrggbb",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CalendarMutationApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "404": {
+            "description": "Calendar not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CalendarMutationApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Transient failure",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CalendarMutationApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/events": {
       "post": {
         "tags": ["calendar_events"],
@@ -349,7 +416,7 @@
             }
           },
           "503": {
-            "description": "Transient provider failure",
+            "description": "Transient provider failure, or the Macro call could not be created",
             "content": {
               "application/json": {
                 "schema": {
@@ -1062,6 +1129,9 @@
           },
           "409": {
             "description": ""
+          },
+          "422": {
+            "description": "The host's calendar refused the reschedule; the booking keeps its original time"
           }
         }
       }
@@ -1481,6 +1551,55 @@
           }
         }
       }
+    },
+    "/time-zone": {
+      "get": {
+        "tags": ["calendar_events"],
+        "summary": "Read the caller's zone (their setting, else their primary calendar's) and\nprompt switch.",
+        "operationId": "get_time_zone",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimeZoneSettings"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": ["calendar_events"],
+        "summary": "Store the caller's zone or prompt switch and return the settings as they\nnow read.",
+        "operationId": "set_time_zone",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetTimeZoneSettingsBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimeZoneSettings"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The zone is not an IANA time zone name"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -1562,6 +1681,11 @@
           "answers"
         ],
         "properties": {
+          "abandonedAt": {
+            "type": ["string", "null"],
+            "format": "date-time",
+            "description": "When Macro stopped trying to update the host's calendar for the\nbooking's latest change. A failed booking with this set is not being\nretried, and cancelling it is the way to release its time."
+          },
           "answers": {
             "type": "object",
             "description": "Answers keyed by question identity.",
@@ -1596,7 +1720,7 @@
             "items": {
               "type": "string"
             },
-            "description": "Assigned hosts."
+            "description": "Assigned hosts. Empty in responses to the booker, since a Macro user\nidentity carries the host's sign-in address."
           },
           "id": {
             "type": "string",
@@ -1651,6 +1775,27 @@
             "description": "Snapshot of the meeting title."
           }
         }
+      },
+      "BookingAccount": {
+        "type": "object",
+        "description": "A connected account whose primary calendar the host can write, so a\npersonal link can book on it.",
+        "required": ["emailLinkId", "emailAddress", "videoMeetings"],
+        "properties": {
+          "emailAddress": {
+            "type": "string",
+            "description": "The account's address, which invitations for its bookings come from."
+          },
+          "emailLinkId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Connected inbox identity, set as a link's `emailLinkId`."
+          },
+          "videoMeetings": {
+            "type": "boolean",
+            "description": "Whether its calendar adds a video meeting to a booking that asks for\none (`googleMeet`): Google Meet on Google, Microsoft Teams on Outlook."
+          }
+        },
+        "additionalProperties": false
       },
       "BookingAttendance": {
         "type": "string",
@@ -1785,6 +1930,11 @@
             "format": "int32",
             "description": "Meeting duration.",
             "minimum": 0
+          },
+          "emailLinkId": {
+            "type": ["string", "null"],
+            "format": "uuid",
+            "description": "Connected inbox whose primary calendar takes this link's bookings, so\nthe event lands there and its invitation comes from that address.\nAbsent books on the host's primary inbox. Personal links only: team\nlinks book on each host's primary inbox."
           },
           "enabled": {
             "type": "boolean",
@@ -1991,6 +2141,11 @@
             "description": "Meeting duration.",
             "minimum": 0
           },
+          "emailLinkId": {
+            "type": ["string", "null"],
+            "format": "uuid",
+            "description": "The connected account, an `emailLinkId` from the listing's `accounts`,\nwhose primary calendar takes this link's bookings and sends their\ninvitations from its address. Omit to book on the host's primary\naccount. Personal links only; team links book on each host's primary\naccount. `googleMeet` needs an account whose `videoMeetings` is true."
+          },
           "enabled": {
             "type": "boolean",
             "description": "Whether new bookings are accepted."
@@ -2024,7 +2179,7 @@
           },
           "macroCall": {
             "type": "boolean",
-            "description": "Attach a Macro call when someone books. A join link is created for that\nbooking and written onto the calendar invitation. Mutually exclusive\nwith `googleMeet`. Prefer this for a Macro booking; omit or false when\nthe link should use Google Meet or no video. False is omitted so drafts\nsaved before this field still round-trip unchanged."
+            "description": "Attach a Macro call when someone books. A join link is created for that\nbooking and written onto the calendar invitation. Mutually exclusive\nwith `googleMeet`. Set it when the user wants a Macro call; omit or false when\nthe link should use Google Meet or no video. False is omitted so drafts\nsaved before this field still round-trip unchanged."
           },
           "mode": {
             "$ref": "#/components/schemas/SchedulingMode",
@@ -2067,9 +2222,17 @@
           "profileId",
           "revision",
           "schedules",
+          "accounts",
           "links"
         ],
         "properties": {
+          "accounts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BookingAccount"
+            },
+            "description": "Connected accounts a personal link can book on, as its `emailLinkId`;\nempty for a team."
+          },
           "links": {
             "type": "array",
             "items": {
@@ -2782,6 +2945,82 @@
         "description": "Provider selected from the persisted calendar account and email binding.",
         "enum": ["google", "outlook"]
       },
+      "CalendarReplacementChanges": {
+        "type": "object",
+        "description": "Edits laid over the saved event in its replacement, as an event update\nwould apply them; omitted fields keep the saved value.",
+        "properties": {
+          "attendees": {
+            "type": ["array", "null"],
+            "items": {
+              "$ref": "#/components/schemas/CalendarAttendeeInputBody"
+            },
+            "description": "Replacement guest list."
+          },
+          "description": {
+            "type": ["string", "null"],
+            "description": "Replacement description; an empty string clears it."
+          },
+          "location": {
+            "type": ["string", "null"],
+            "description": "Replacement location; an empty string clears it."
+          },
+          "recurrenceLines": {
+            "type": ["array", "null"],
+            "items": {
+              "type": "string"
+            },
+            "description": "Replacement recurrence properties; an empty list clears them. Applies\nonly to a whole series, and drops its copied occurrences like a time\nchange."
+          },
+          "reminders": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EventReminders",
+                "description": "Replacement reminder configuration."
+              }
+            ]
+          },
+          "time": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EventTime",
+                "description": "Replacement time. On a whole series, a time change drops the copied\nchanged and cancelled occurrences, as Outlook does."
+              }
+            ]
+          },
+          "title": {
+            "type": ["string", "null"],
+            "description": "Replacement title."
+          },
+          "transparency": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EventTransparency",
+                "description": "Replacement transparency."
+              }
+            ]
+          },
+          "visibility": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EventVisibility",
+                "description": "Replacement visibility."
+              }
+            ]
+          }
+        }
+      },
       "CalendarReplacementView": {
         "type": "object",
         "description": "Safe preview and recovery response; never exposes the opaque provider snapshot.",
@@ -2820,7 +3059,7 @@
           },
           "isSeries": {
             "type": "boolean",
-            "description": "Entire recurring series, including exceptions, is replaced."
+            "description": "The replacement is a recurring series."
           },
           "operationId": {
             "type": "string",
@@ -3420,6 +3659,17 @@
             "format": "uuid",
             "description": "Exact calendar copy; defaults to canonical."
           },
+          "changes": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CalendarReplacementChanges",
+                "description": "Unsaved edits the replacement carries instead of the saved values;\nomit to copy the saved event as it is."
+              }
+            ]
+          },
           "recurrenceId": {
             "type": ["string", "null"],
             "description": "Original-start key; omitted to replace the entire series."
@@ -3522,6 +3772,22 @@
         "description": "User-visible workflow state.",
         "enum": ["needs_confirmation", "in_progress", "complete"]
       },
+      "ResolvedTimeZone": {
+        "type": "object",
+        "description": "The one answer to \"what is this person's time zone\", for every reader.",
+        "required": ["timeZone", "source"],
+        "properties": {
+          "source": {
+            "$ref": "#/components/schemas/TimeZoneSource",
+            "description": "Where it came from."
+          },
+          "timeZone": {
+            "type": "string",
+            "description": "The IANA zone.",
+            "example": "America/New_York"
+          }
+        }
+      },
       "RespondToJoinRequestRequest": {
         "type": "object",
         "description": "Request body answering a join request.",
@@ -3573,6 +3839,31 @@
         "description": "Team host assignment policy.",
         "enum": ["individual", "collective", "roundRobin"]
       },
+      "SetCalendarColorBody": {
+        "type": "object",
+        "description": "The requester's own color for one of their calendars.",
+        "properties": {
+          "color": {
+            "type": ["string", "null"],
+            "description": "`#rrggbb`, or `null` to show the provider's color again.",
+            "pattern": "^#[0-9a-fA-F]{6}$"
+          }
+        }
+      },
+      "SetTimeZoneSettingsBody": {
+        "type": "object",
+        "description": "A change to the caller's settings; an absent field is kept.",
+        "properties": {
+          "askToUpdate": {
+            "type": ["boolean", "null"],
+            "description": "Whether to ask when the device's zone differs."
+          },
+          "timeZone": {
+            "type": ["string", "null"],
+            "description": "The IANA zone to store as the caller's, such as `America/New_York`.\nOmit to keep the current one; pass `null` to forget it, so the\nprimary calendar's zone answers again."
+          }
+        }
+      },
       "SlotsResponse": {
         "type": "object",
         "description": "Available start times.",
@@ -3602,6 +3893,33 @@
             "description": "Busy-only is the default, including when no setting has been saved."
           }
         }
+      },
+      "TimeZoneSettings": {
+        "type": "object",
+        "description": "A person's time zone as calendar settings show it.",
+        "required": ["askToUpdate"],
+        "properties": {
+          "askToUpdate": {
+            "type": "boolean",
+            "description": "Whether to ask when the device's zone differs."
+          },
+          "timeZone": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ResolvedTimeZone",
+                "description": "Their zone, absent while neither a setting nor a primary calendar names\none."
+              }
+            ]
+          }
+        }
+      },
+      "TimeZoneSource": {
+        "type": "string",
+        "description": "Where a person's time zone came from.",
+        "enum": ["setting", "primaryCalendar"]
       },
       "UpdateCalendarEventRequest": {
         "type": "object",
@@ -3652,6 +3970,10 @@
           "location": {
             "type": ["string", "null"],
             "description": "Replacement location; an empty string clears it."
+          },
+          "macroCall": {
+            "type": "boolean",
+            "description": "Switch the event to a Macro call in this write: mint one, write its\njoin link into the description and location, and detach any provider\nconference. An event already holding a Macro call keeps it. Cannot be\ncombined with `conference`."
           },
           "outOfOffice": {
             "oneOf": [
@@ -3800,7 +4122,11 @@
           },
           "contributesToAvailability": {
             "type": "boolean",
-            "description": "Whether this calendar counts toward the requester's busy time: their\nsetting, by default only the primary calendars of inboxes they own.\nThe nearest thing to \"this is the requester's own\": a provider's\naccess role only says what they may do, on a colleague's calendar too."
+            "description": "Whether this calendar counts toward the requester's busy time: their\nsetting in Settings → Calendar, on by default for every calendar.\nThe nearest thing to \"this is the requester's own\": a provider's\naccess role only says what they may do, on a colleague's calendar too."
+          },
+          "customColor": {
+            "type": ["string", "null"],
+            "description": "The requester's own color for this calendar, as lowercase `#rrggbb`,\nshown instead of [`Self::color`]. Each viewer chooses their own, and\nprovider sync never changes it."
           },
           "defaultReminders": {
             "type": "array",
@@ -3829,7 +4155,7 @@
           },
           "isSubscription": {
             "type": "boolean",
-            "description": "Whether this is one of Google's shared system calendars (holidays,\nbirthdays) the account subscribes to rather than one a person maintains."
+            "description": "Whether the account subscribes to this calendar as a feed: Google's\nsystem calendars (holidays, birthdays), and calendars added by URL in\nGoogle or subscribed from the web in Outlook."
           },
           "isWritable": {
             "type": "boolean",
