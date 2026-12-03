@@ -1812,6 +1812,37 @@ who has prompted or answered the session also receive an `agent_session_waiting_
 notification (inbox, browser, and iOS push) when the question is asked; it stays until
 marked done.
 
+## Notification settings for one agent session
+
+Behind `enable-agent-session-notification-settings` (on in local development;
+`VITE_ENABLE_AGENT_SESSION_NOTIFICATION_SETTINGS` overrides it), a session's
+entity menu (right-click its row in the Agents list or Home, or the open
+session's title menu caret) has **Notification settings**, in a group of its
+own between separators, with the current choice under its name. On a phone the
+row's long-press sheet and the session title menu drill into the same choices,
+with the current choice at the end of the row. It is one choice, for you alone:
+
+- **Everything** (the default): turn ends (`agent_session_settled`), questions
+  (`agent_session_waiting_for_input`, which includes tool calls held for your
+  approval) and pings that link to the session.
+- **Only when it needs me**: questions and pings, no turn ends.
+- **Custom settings…**: a dialog (on a phone, a page of toggling rows) with
+  **Finished a turn**, **Waiting for input** and **Pings**; the choice reads
+  Custom whenever the boxes match no preset.
+- **Nothing**: no notifications from the session, with no duration.
+
+Settings only narrow what notifies: a type off in Settings → Notifications
+stays off, and agent sessions have no Mute entry. Other sessions, and other
+people's notifications from this one, are unaffected. To verify, choose **Only
+when it needs me** on a session, prompt it and let the turn end: no `agent_session_settled` row reaches the inbox, while an
+`/ask` question in the same session still does. The choice is stored on the
+server (`GET /notification_settings/agent_sessions` lists them, `PUT
+/notification_settings/agent_sessions/{session_id}` sets one, for a session
+you can see; any other answers 404), so it shows the same after a reload or on
+another device. The entry stays disabled while the settings load or while a
+change from any menu is saving. Programs read and set it with
+`AgentSession.notificationSettings()` and `setNotificationSettings()`.
+
 ## Tool calls waiting for the session owner
 
 Account-using session tools require an explicit `acting_as` choice. The agent
