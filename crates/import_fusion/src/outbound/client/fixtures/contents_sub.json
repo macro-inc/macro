@@ -1,0 +1,265 @@
+{
+  "jsonapi": {
+    "version": "1.0"
+  },
+  "links": {
+    "self": {
+      "href": "/data/v1/projects/a.c3ludGhldGljLXByb2plY3QtMQ/folders/urn%3Aadsk.wipprod%3Afs.folder%3Aco.SyntheticSubFolder1/contents?page%5Bnumber%5D=0&page%5Blimit%5D=50"
+    },
+    "first": {
+      "href": "/data/v1/projects/a.c3ludGhldGljLXByb2plY3QtMQ/folders/urn%3Aadsk.wipprod%3Afs.folder%3Aco.SyntheticSubFolder1/contents?page%5Bnumber%5D=0&page%5Blimit%5D=50"
+    }
+  },
+  "data": [
+    {
+      "type": "folders",
+      "id": "urn:adsk.wipprod:fs.folder:co.SyntheticDeepFolder1",
+      "attributes": {
+        "name": "Synthetic Fixtures",
+        "displayName": "Synthetic Fixtures",
+        "createTime": "2026-01-05T10:00:00.000Z",
+        "createUserId": "SYNTHETICUSER1",
+        "lastModifiedTime": "2026-01-06T09:30:00.000Z",
+        "lastModifiedUserId": "SYNTHETICUSER1",
+        "objectCount": 0,
+        "hidden": false,
+        "extension": {
+          "type": "folders:autodesk.core:Folder",
+          "version": "1.0",
+          "schema": {
+            "href": "/schema/v1/versions/folders%3Aautodesk.core%3AFolder-1.0"
+          },
+          "data": {}
+        }
+      },
+      "links": {
+        "self": {
+          "href": "/data/v1/projects/a.c3ludGhldGljLXByb2plY3QtMQ/folders/urn%3Aadsk.wipprod%3Afs.folder%3Aco.SyntheticDeepFolder1"
+        }
+      },
+      "relationships": {
+        "parent": {
+          "data": {
+            "type": "folders",
+            "id": "urn:adsk.wipprod:fs.folder:co.SyntheticSubFolder1"
+          }
+        },
+        "contents": {
+          "links": {
+            "related": {
+              "href": "/data/v1/projects/a.c3ludGhldGljLXByb2plY3QtMQ/folders/urn%3Aadsk.wipprod%3Afs.folder%3Aco.SyntheticDeepFolder1/contents"
+            }
+          }
+        }
+      }
+    },
+    {
+      "type": "folders",
+      "id": "urn:adsk.wipprod:fs.folder:co.SyntheticHiddenFolder1",
+      "attributes": {
+        "name": "Synthetic Hidden",
+        "displayName": "Synthetic Hidden",
+        "createTime": "2026-01-05T10:00:00.000Z",
+        "createUserId": "SYNTHETICUSER1",
+        "lastModifiedTime": "2026-01-06T09:30:00.000Z",
+        "lastModifiedUserId": "SYNTHETICUSER1",
+        "objectCount": 0,
+        "hidden": true,
+        "extension": {
+          "type": "folders:autodesk.core:Folder",
+          "version": "1.0",
+          "schema": {
+            "href": "/schema/v1/versions/folders%3Aautodesk.core%3AFolder-1.0"
+          },
+          "data": {}
+        }
+      },
+      "links": {
+        "self": {
+          "href": "/data/v1/projects/a.c3ludGhldGljLXByb2plY3QtMQ/folders/urn%3Aadsk.wipprod%3Afs.folder%3Aco.SyntheticHiddenFolder1"
+        }
+      },
+      "relationships": {
+        "parent": {
+          "data": {
+            "type": "folders",
+            "id": "urn:adsk.wipprod:fs.folder:co.SyntheticSubFolder1"
+          }
+        },
+        "contents": {
+          "links": {
+            "related": {
+              "href": "/data/v1/projects/a.c3ludGhldGljLXByb2plY3QtMQ/folders/urn%3Aadsk.wipprod%3Afs.folder%3Aco.SyntheticHiddenFolder1/contents"
+            }
+          }
+        }
+      }
+    },
+    {
+      "type": "items",
+      "id": "urn:adsk.wipprod:dm.lineage:SyntheticItemF",
+      "attributes": {
+        "displayName": "Drawing.F2D",
+        "createTime": "2026-01-05T10:00:00.000Z",
+        "createUserId": "SYNTHETICUSER1",
+        "lastModifiedTime": "2026-01-06T09:30:00.000Z",
+        "lastModifiedUserId": "SYNTHETICUSER1",
+        "hidden": false,
+        "reserved": false,
+        "extension": {
+          "type": "items:autodesk.fusion360:Design",
+          "version": "1.0",
+          "schema": {
+            "href": "/schema/v1/versions/items%3Aautodesk.fusion360%3ADesign-1.0"
+          },
+          "data": {}
+        }
+      },
+      "links": {
+        "self": {
+          "href": "/data/v1/projects/a.c3ludGhldGljLXByb2plY3QtMQ/items/urn%3Aadsk.wipprod%3Adm.lineage%3ASyntheticItemF"
+        }
+      },
+      "relationships": {
+        "tip": {
+          "data": {
+            "type": "versions",
+            "id": "urn:adsk.wipprod:fs.file:vf.SyntheticItemF?version=2"
+          },
+          "links": {
+            "related": {
+              "href": "/data/v1/projects/a.c3ludGhldGljLXByb2plY3QtMQ/items/urn%3Aadsk.wipprod%3Adm.lineage%3ASyntheticItemF/tip"
+            }
+          }
+        },
+        "parent": {
+          "data": {
+            "type": "folders",
+            "id": "urn:adsk.wipprod:fs.folder:co.SyntheticSubFolder1"
+          }
+        }
+      }
+    },
+    {
+      "type": "items",
+      "id": "urn:adsk.wipprod:dm.lineage:SyntheticItemG",
+      "attributes": {
+        "displayName": "Notes",
+        "createTime": "2026-01-05T10:00:00.000Z",
+        "createUserId": "SYNTHETICUSER1",
+        "lastModifiedTime": "2026-01-06T09:30:00.000Z",
+        "lastModifiedUserId": "SYNTHETICUSER1",
+        "hidden": false,
+        "reserved": false,
+        "extension": {
+          "type": "items:autodesk.core:File",
+          "version": "1.0",
+          "schema": {
+            "href": "/schema/v1/versions/items%3Aautodesk.core%3AFile-1.0"
+          },
+          "data": {}
+        }
+      },
+      "links": {
+        "self": {
+          "href": "/data/v1/projects/a.c3ludGhldGljLXByb2plY3QtMQ/items/urn%3Aadsk.wipprod%3Adm.lineage%3ASyntheticItemG"
+        }
+      },
+      "relationships": {
+        "tip": {
+          "data": {
+            "type": "versions",
+            "id": "urn:adsk.wipprod:fs.file:vf.SyntheticItemG?version=1"
+          },
+          "links": {
+            "related": {
+              "href": "/data/v1/projects/a.c3ludGhldGljLXByb2plY3QtMQ/items/urn%3Aadsk.wipprod%3Adm.lineage%3ASyntheticItemG/tip"
+            }
+          }
+        },
+        "parent": {
+          "data": {
+            "type": "folders",
+            "id": "urn:adsk.wipprod:fs.folder:co.SyntheticSubFolder1"
+          }
+        }
+      }
+    }
+  ],
+  "included": [
+    {
+      "type": "versions",
+      "id": "urn:adsk.wipprod:fs.file:vf.SyntheticItemF?version=2",
+      "attributes": {
+        "name": "Drawing.F2D",
+        "displayName": "Drawing.F2D",
+        "versionNumber": 2,
+        "createTime": "2026-01-05T10:00:00.000Z",
+        "createUserId": "SYNTHETICUSER1",
+        "lastModifiedTime": "2026-01-06T09:30:00.000Z",
+        "lastModifiedUserId": "SYNTHETICUSER1",
+        "extension": {
+          "type": "versions:autodesk.fusion360:Drawing",
+          "version": "1.0",
+          "schema": {
+            "href": "/schema/v1/versions/versions%3Aautodesk.fusion360%3ADrawing-1.0"
+          },
+          "data": {}
+        }
+      },
+      "links": {
+        "self": {
+          "href": "/data/v1/projects/a.c3ludGhldGljLXByb2plY3QtMQ/versions/urn%3Aadsk.wipprod%3Afs.file%3Avf.SyntheticItemF%3Fversion%3D2"
+        }
+      },
+      "relationships": {
+        "item": {
+          "data": {
+            "type": "items",
+            "id": "urn:adsk.wipprod:dm.lineage:SyntheticItemF"
+          }
+        }
+      }
+    },
+    {
+      "type": "versions",
+      "id": "urn:adsk.wipprod:fs.file:vf.SyntheticItemG?version=1",
+      "attributes": {
+        "name": "Notes",
+        "displayName": "Notes",
+        "versionNumber": 1,
+        "createTime": "2026-01-05T10:00:00.000Z",
+        "createUserId": "SYNTHETICUSER1",
+        "lastModifiedTime": "2026-01-06T09:30:00.000Z",
+        "lastModifiedUserId": "SYNTHETICUSER1",
+        "extension": {
+          "type": "versions:autodesk.core:File",
+          "version": "1.0",
+          "schema": {
+            "href": "/schema/v1/versions/versions%3Aautodesk.core%3AFile-1.0"
+          },
+          "data": {}
+        }
+      },
+      "links": {
+        "self": {
+          "href": "/data/v1/projects/a.c3ludGhldGljLXByb2plY3QtMQ/versions/urn%3Aadsk.wipprod%3Afs.file%3Avf.SyntheticItemG%3Fversion%3D1"
+        }
+      },
+      "relationships": {
+        "item": {
+          "data": {
+            "type": "items",
+            "id": "urn:adsk.wipprod:dm.lineage:SyntheticItemG"
+          }
+        },
+        "storage": {
+          "data": {
+            "type": "objects",
+            "id": "urn:adsk.wipprod:fs.file:SyntheticNotAnObject"
+          }
+        }
+      }
+    }
+  ]
+}

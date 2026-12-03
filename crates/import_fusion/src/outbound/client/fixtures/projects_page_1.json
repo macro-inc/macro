@@ -1,0 +1,62 @@
+{
+  "jsonapi": {
+    "version": "1.0"
+  },
+  "links": {
+    "self": {
+      "href": "/project/v1/hubs/a.c3ludGhldGljLWh1Yi0x/projects"
+    },
+    "first": {
+      "href": "/project/v1/hubs/a.c3ludGhldGljLWh1Yi0x/projects?page%5Bnumber%5D=0&page%5Blimit%5D=1"
+    },
+    "next": {
+      "href": "/project/v1/hubs/a.c3ludGhldGljLWh1Yi0x/projects?page%5Bnumber%5D=1&page%5Blimit%5D=1"
+    }
+  },
+  "data": [
+    {
+      "type": "projects",
+      "id": "a.c3ludGhldGljLXByb2plY3QtMQ",
+      "attributes": {
+        "name": "Synthetic Project One",
+        "scopes": [
+          "global"
+        ],
+        "extension": {
+          "type": "projects:autodesk.core:Project",
+          "version": "1.0",
+          "schema": {
+            "href": "/schema/v1/versions/projects%3Aautodesk.core%3AProject-1.0"
+          },
+          "data": {}
+        }
+      },
+      "links": {
+        "self": {
+          "href": "/project/v1/hubs/a.c3ludGhldGljLWh1Yi0x/projects/a.c3ludGhldGljLXByb2plY3QtMQ"
+        }
+      },
+      "relationships": {
+        "hub": {
+          "data": {
+            "type": "hubs",
+            "id": "a.c3ludGhldGljLWh1Yi0x"
+          }
+        },
+        "rootFolder": {
+          "data": {
+            "type": "folders",
+            "id": "urn:adsk.wipprod:fs.folder:co.SyntheticRootFolder1"
+          }
+        },
+        "topFolders": {
+          "links": {
+            "related": {
+              "href": "/project/v1/hubs/a.c3ludGhldGljLWh1Yi0x/projects/a.c3ludGhldGljLXByb2plY3QtMQ/topFolders"
+            }
+          }
+        }
+      }
+    }
+  ]
+}
