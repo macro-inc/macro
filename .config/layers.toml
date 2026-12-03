@@ -6,13 +6,12 @@
 # build dependencies between workspace crates; dev-dependencies are exempt,
 # except that only dev-dependencies may point at a `dev_only` layer.
 #
-# Paths name both today's flat directories and the planned group
-# directories (`crates/<group>/`), so a crate keeps its layer when it moves.
+# Paths are relative to the repository root.
 # `[[allow]]` entries name packages, not paths, and record edges that break
 # the rules today, with the reason. The list only shrinks: cut a new edge
 # instead of allowing it. See docs/development/rust.md.
 
-ignore = ["crates/workspace-hack"]
+ignore = ["crates/workspace_hack"]
 
 # Leaf ids and wire models: no I/O. Third-party deps are not checked here.
 [[layer]]
@@ -20,7 +19,7 @@ name = "types"
 paths = [
   "crates/types/**",
   # A pure generated wire-model library kept at its existing source path.
-  "services/sync_service/bebop-schema",
+  "services/sync_service/bebop_schema",
 ]
 overrides = ["services"]
 may_depend_on = ["types"]
@@ -58,27 +57,27 @@ paths = [
 ]
 may_depend_on = ["types", "engines"]
 
-# Browser, Tauri and wasm crates. agent_fold is the wasm-safe exception.
+# Browser, Tauri and wasm crates. agent_fold_core is the wasm-safe exception.
 [[layer]]
 name = "client"
 paths = [
-  "crates/clients/cache-bench",
-  "crates/clients/cache-core",
-  "crates/clients/cache-diff-fuzz",
-  "crates/clients/cache-schema",
-  "crates/clients/cache-turso",
-  "crates/clients/cache-wasm",
+  "crates/clients/cache_bench",
+  "crates/clients/cache_core",
+  "crates/clients/cache_diff_fuzz",
+  "crates/clients/cache_schema",
+  "crates/clients/cache_turso",
+  "crates/clients/cache_wasm",
   "crates/clients/predicate_index",
-  "crates/clients/turso-opfs",
+  "crates/clients/turso_opfs",
   "crates/search/item_filter_index",
   "crates/search/soup_filter_cache_adapter",
   "crates/search/soup_filter_projection",
 ]
 overrides = ["clients", "domain"]
 may_depend_on = ["types", "client"]
-may_depend_on_packages = ["agent_fold"]
+may_depend_on_packages = ["agent_fold_core"]
 
-# Feature crates (future groups under crates/<group>/), plus MacroDB's client and migrator.
+# Feature groups and MacroDB's client and migrator.
 [[layer]]
 name = "domain"
 paths = [
@@ -99,26 +98,19 @@ paths = [
   "crates/notifications/**",
   "crates/integrations/**",
   "crates/agents/macrod",
-  # These platform-folder packages compose split features or define user
-  # profile events; their roles are domain-facing, not generic plumbing.
-  "crates/platform/agent_correlation",
-  "crates/platform/feature_flags",
-  "crates/platform/rate_limit",
-  "crates/platform/stream",
-  "crates/platform/macro_authorization",
-  "crates/platform/macro_event_broker",
+  # These platform packages have domain-facing roles.
   "crates/platform/user_events",
 ]
 overrides = ["platform"]
 may_depend_on = ["types", "platform", "aws", "clients", "engines", "client", "domain", "core", "inbound", "outbound"]
 
-# Split crate families (crates/<group>/<name>/{core,inbound,outbound}, see
-# tooling/scripts/crate_moves/split_hex_crate.py). These globs also match the
+# Split crate families use core, inbound, outbound and cli subdirectories.
+# These globs also match the
 # group globs of `domain` or `platform`; `overrides` makes these layers win.
 #
 # The core: models, ports and services, with no I/O. It may not depend on an
-# adapter layer, nor on a split family's facade (use that family's core), nor
-# turn on a listed package or feature itself. `through` is empty: id types
+# adapter layer or turn on a listed package or feature itself.
+# `through` is empty: id types
 # carry `sqlx::Type` impls and `upstream_error` carries axum/reqwest
 # conversions (CS-19), so following types and platform crates would fail
 # every core; burn those down first, then add the layers here.
@@ -132,7 +124,6 @@ may_depend_on = ["types", "platform", "engines", "client", "domain", "core"]
 
 [layer.forbid]
 through = []
-facades = true
 packages = [
   # Databases and caches.
   "sqlx", "sqlx-*", "redis", "fred", "deadpool-*", "bb8*", "opensearch", "elasticsearch",
@@ -153,7 +144,7 @@ paths = [
   "crates/*/*/inbound",
 ]
 overrides = ["domain", "platform"]
-may_depend_on = ["types", "platform", "aws", "clients", "engines", "client", "domain", "core", "inbound", "outbound"]
+may_depend_on = ["types", "platform", "aws", "clients", "engines", "client", "domain", "core", "inbound"]
 
 # Outbound adapters behind the core's ports. Never an inbound crate.
 [[layer]]
@@ -163,6 +154,16 @@ paths = [
 ]
 overrides = ["domain", "platform"]
 may_depend_on = ["types", "platform", "aws", "clients", "engines", "client", "domain", "core", "outbound"]
+
+# Operational binaries wire concrete family adapters. Other packages do not
+# use this layer as a dependency.
+[[layer]]
+name = "cli"
+paths = [
+  "crates/*/*/cli",
+]
+overrides = ["domain", "platform"]
+may_depend_on = ["types", "platform", "aws", "clients", "engines", "client", "domain", "core", "inbound", "outbound"]
 
 # GraphQL adapters and the composed schema.
 [[layer]]
@@ -227,8 +228,8 @@ reason = "uses RegisteredEntityType; move it to a types crate"
 
 [[allow]]
 from = "email_service_client"
-to = "email"
-reason = "reuses email::service response models; move them to models_email"
+to = "email_inbound"
+reason = "reuses email service response models; move them to models_email"
 
 [[allow]]
 from = "item-filter-index"
@@ -242,7 +243,7 @@ reason = "task models carry lexical_client's EmbeddingMarkdown newtype; move it 
 
 [[allow]]
 from = "lexical_client"
-to = "agent_fold"
+to = "agent_fold_core"
 reason = "uses agent_fold MessageId and ActivityCard; move them to a types crate"
 
 [[allow]]
@@ -282,12 +283,12 @@ reason = "projects Soup DTOs in the client; models_soup depends on domains until
 
 [[allow]]
 from = "soup-filter-projection"
-to = "soup"
+to = "soup_core"
 reason = "uses SoupProjectionHydration and SoupDocumentServerFacts; move them to a types crate"
 
 [[allow]]
 from = "sync_service_client"
-to = "document_sync"
+to = "document_sync_core"
 reason = "implements the SyncWakeupService port; move the adapter into sync_service_hex's outbound"
 
 [[allow]]
