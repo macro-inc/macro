@@ -1,0 +1,37 @@
+packages/sdk/generated/agent-reviews/index.ts
+  s_1ca10a523b18cd::t_49264fed7e9ffc 423-427,444-446
+packages/sdk/generated/cognition/types.gen.ts
+  s_1ca10a523b18cd::t_49264fed7e9ffc 1495,1562
+packages/sdk/specs/cognition.json
+  s_1ca10a523b18cd::t_49264fed7e9ffc 6513-6515,6622-6623
+apps/web/src/lib/service-clients/service-agent-reviews/generated/types.ts
+  s_1ca10a523b18cd::t_8cb5342c974cb6 431-435,452-454
+apps/web/src/lib/service-clients/service-cognition/generated/schemas/importKind.ts
+  s_1ca10a523b18cd::t_931f3df0594615 43-44
+apps/web/src/lib/service-clients/service-cognition/generated/schemas/importSource.ts
+  s_1ca10a523b18cd::t_f1d613388500d9 23
+apps/web/src/lib/service-clients/service-cognition/generated/tools/schemas.ts
+  s_1ca10a523b18cd::t_e849ab51160427 5208,5263,11422-11423,11744-11745,11802-11803,12029-12030,12351-12352,12409-12410,12601-13234,13322-13323,13644-13645,13702-13703,14061-14062,14383-14384,14441-14442,14597,15950,16015
+apps/web/src/lib/service-clients/service-cognition/generated/tools/tool.ts
+  s_1ca10a523b18cd::t_b69157aaedc239 258-261,866-869,1518-1521
+apps/web/src/lib/service-clients/service-cognition/generated/tools/types.ts
+  s_1ca10a523b18cd::t_f5f5808878f085 1055-1056,3779-3781,11807-11827
+apps/web/src/lib/service-clients/service-cognition/openapi.json
+  s_1ca10a523b18cd::t_4dceb7437c7740 6513-6515,6622-6623
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "4d1071ff87c7fd59a9844ba1ded2d41c7e7fde42",
+  "prompts": {},
+  "sessions": {
+    "s_1ca10a523b18cd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "08628e1a-9935-47cf-97eb-862fcb753364",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

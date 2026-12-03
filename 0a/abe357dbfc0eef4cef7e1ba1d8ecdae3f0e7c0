@@ -1,0 +1,19 @@
+apps/web/src/features/call-settings/browser-test/call-recording.browser.e2e.ts
+  s_2bd55908c4edba::t_4a711bb89e6f8a 119-128
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "0aabe357dbfc0eef4cef7e1ba1d8ecdae3f0e7c0",
+  "prompts": {},
+  "sessions": {
+    "s_2bd55908c4edba": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "db5ea08f-f96b-4741-9b5b-cd5851b2a78b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

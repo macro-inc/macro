@@ -1,0 +1,19 @@
+crates/mention_utils/src/tests.rs
+  s_e2e641c5a40ca9::t_f8563745115d84 223,231
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "915c061f9d7b072ece616b41405ea9ce6a688ecd",
+  "prompts": {},
+  "sessions": {
+    "s_e2e641c5a40ca9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c8433e85-0c57-4109-be56-7cb45277491f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

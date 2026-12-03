@@ -1,0 +1,45 @@
+apps/docs/product/routines.mdx
+  s_08b5603a2739f2::t_d5a59354284dd0 83
+crates/messages/src/outbound/broker/test.rs
+  s_08b5603a2739f2::t_6847da51d38c1f 160-189
+  s_08b5603a2739f2::t_4e35f5c83a44e9 159
+crates/scheduled_action/src/domain/event_trigger/test.rs
+  s_08b5603a2739f2::t_6847da51d38c1f 166-173,189,195
+  s_08b5603a2739f2::t_a3ed6980940bcc 165
+  s_08b5603a2739f2::t_9c4e3cff83c398 187-188
+  s_08b5603a2739f2::t_b111c969606872 190-194
+apps/docs/concepts/event-system.mdx
+  s_08b5603a2739f2::t_d5a59354284dd0 27
+apps/web/src/lib/service-clients/service-storage/openapi.json
+  s_ca69b60850105c::t_dd3a21fbd903c5 56600-56603
+crates/scheduled_action/AGENTS.md
+  s_ca69b60850105c::t_f4b679fa345ddc 584-587
+packages/sdk/generated/storage/types.gen.ts
+  s_ca69b60850105c::t_5b616bd1450911 15493-15497
+packages/sdk/specs/storage.json
+  s_ca69b60850105c::t_11f0717199222a 56600-56603
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "7f1ec1a18e258d447fac9fc7baba9210a002c887",
+  "prompts": {},
+  "sessions": {
+    "s_08b5603a2739f2": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "36d843ec-972a-4b32-9cc5-00ea57bd4718",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_ca69b60850105c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "29c57e57-d3a4-45d1-9925-258b9f3e1eed",
+        "model": "unknown"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

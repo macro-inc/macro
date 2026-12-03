@@ -1,0 +1,31 @@
+apps/web/src/macrocn/stories/curated/calendar-view/events.story.tsx
+  s_4363a1d35ee6a3::t_ce5614de314017 1-285
+apps/web/src/macrocn/stories/curated/calendar-view/workspace.story.tsx
+  s_38e8ed7528fd23::t_290bc0f7bd4e2a 252
+apps/web/src/macrocn/stories/curated/calendar/details.story.tsx
+  s_38e8ed7528fd23::t_39d216904b0782 1-319
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "581ed00f4de25e16378ffb6b2cf3aaf1f6db9ee9",
+  "prompts": {},
+  "sessions": {
+    "s_38e8ed7528fd23": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7fa7051c-cb21-412c-90fe-b0cba69bd8ff",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_4363a1d35ee6a3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "58b1bd62-279f-4278-93e5-0111c6073660",
+        "model": "unknown"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

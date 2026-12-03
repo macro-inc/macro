@@ -1,0 +1,19 @@
+packages/macrobot/SCAFFOLD.md
+  s_08afab2c9d3fa2::t_e295f5d63f197b 45-46
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "371600adf611e43b110afa179f8300a52ce72f18",
+  "prompts": {},
+  "sessions": {
+    "s_08afab2c9d3fa2": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "eab05e91-7c02-4dec-b42a-60686077c3a0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

@@ -1,0 +1,54 @@
+apps/web/src/features/block-agent/debug/Gallery.tsx
+  s_e87f320bdf3bbc::t_33b7914e8c8fca 13
+apps/web/src/features/dynamic-ui/spec.ts
+  s_e87f320bdf3bbc::t_156317445521e5 1-148
+apps/web/src/lib/i18n/locales/en/generative-ui.ts
+  s_e87f320bdf3bbc::t_4b5f996543ded0 9-11,16,22-26
+  s_e87f320bdf3bbc::t_cc1643f24cc3b1 1-8,12-15,17-21,27
+apps/web/src/features/dynamic-ui/core/format.ts
+  s_e87f320bdf3bbc::t_7b824774173ec4 2,58-64,75-80
+  s_e87f320bdf3bbc::t_372db1a7b3bf5f 105-106,108-111
+  s_e87f320bdf3bbc::t_d46e159120f0c4 1,3-57,65-74,81-104,107,112-114
+apps/web/src/lib/i18n/locales/en.ts
+  s_e87f320bdf3bbc::t_cc1643f24cc3b1 28,76
+apps/web/src/features/database-query/core/query-chart.ts
+  s_e87f320bdf3bbc::t_46a24cf89eebd0 50-58
+apps/web/src/features/database-query/core/query-chart-plot.ts
+  s_e87f320bdf3bbc::t_46a24cf89eebd0 12,38,258-263,283-284,297,320,427-431,560-593,599-610,616-626
+  s_e87f320bdf3bbc::t_2b868c77b5b936 594-598,611-615
+apps/web/src/features/database-query/components/plot-chart.tsx
+  s_e87f320bdf3bbc::t_46a24cf89eebd0 35
+apps/web/src/features/dynamic-ui/core/chart.ts
+  s_e87f320bdf3bbc::t_f67f79d6cbda92 72,76-77,116-117,119,126-128
+  s_e87f320bdf3bbc::t_b7e0544215c07f 10,13,63-64,71,73-75,78,87,91-93,95,101-104,111-115,120-125,129-132
+  s_e87f320bdf3bbc::t_2b868c77b5b936 118
+apps/web/src/features/dynamic-ui/view.ts
+  s_e87f320bdf3bbc::t_51291fc4d1e9c2 16,22-30
+apps/web/src/features/dynamic-ui/widgets/Donut.tsx
+  s_e87f320bdf3bbc::t_f34e0583f1b5f3 1-4,6-129
+  s_e87f320bdf3bbc::t_ec954592f1777b 5
+apps/web/src/features/dynamic-ui/widgets/WidgetFrame.tsx
+  s_e87f320bdf3bbc::t_c4741ae7744002 1-70
+apps/web/src/features/agent-cards/components/kit/card.tsx
+  s_e87f320bdf3bbc::t_2b12918f2c61aa 97
+apps/web/src/features/dynamic-ui/widgets/Chart.tsx
+  s_e87f320bdf3bbc::t_ec954592f1777b 1,3-6,8,10-11,13-30,32-81
+apps/web/src/features/dynamic-ui/core/format.test.ts
+  s_e87f320bdf3bbc::t_ee037a0dc57e6c 1-51
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "16366e5070bd7a9e42ea49e0d9813f1df34075aa",
+  "prompts": {},
+  "sessions": {
+    "s_e87f320bdf3bbc": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "79ca911d-d631-4ce2-b3f1-6f1fe64d05fd",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

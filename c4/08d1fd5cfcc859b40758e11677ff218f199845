@@ -1,0 +1,65 @@
+packages/macrobot/package.json
+  s_08afab2c9d3fa2::t_4e20fcd0be6030 6-8
+packages/macrobot/tsconfig.json
+  s_08afab2c9d3fa2::t_4e20fcd0be6030 20-27
+packages/macrobot/behavior/agent/test/gate.test.ts
+  s_08afab2c9d3fa2::t_4e20fcd0be6030 23-27,37-41,99-104,106-108,145-146,148-152,159-163
+packages/macrobot/behavior/capabilities/browser/browse.ts
+  s_08afab2c9d3fa2::t_4e20fcd0be6030 11
+packages/macrobot/behavior/capabilities/owner/conversation.ts
+  s_08afab2c9d3fa2::t_4e20fcd0be6030 126-127
+packages/macrobot/index.ts
+  s_08afab2c9d3fa2::t_4e20fcd0be6030 11,30,36,254-258
+packages/macrobot/behavior/capabilities/owner/context.ts
+  s_08afab2c9d3fa2::t_4e20fcd0be6030 8
+packages/macrobot/behavior/index.ts
+  s_08afab2c9d3fa2::t_4e20fcd0be6030 134-135,139-140
+packages/macrobot/behavior/prompt/test/prompts.test.ts
+  s_08afab2c9d3fa2::t_4e20fcd0be6030 86-92,102-104
+packages/macrobot/behavior/agent/claude.ts
+  s_08afab2c9d3fa2::t_4e20fcd0be6030 103-105,346,373-376
+packages/macrobot/behavior/capabilities/heartbeat/context.ts
+  s_08afab2c9d3fa2::t_4e20fcd0be6030 50-52
+packages/macrobot/behavior/agent/test/claude.test.ts
+  s_08afab2c9d3fa2::t_4e20fcd0be6030 201-202,293-296
+packages/macrobot/behavior/context/settings.ts
+  s_08afab2c9d3fa2::t_4e20fcd0be6030 32-37
+packages/macrobot/behavior/capabilities/owner/index.ts
+  s_08afab2c9d3fa2::t_4e20fcd0be6030 11
+packages/macrobot/behavior/capabilities/tools/test/capabilities.test.ts
+  s_08afab2c9d3fa2::t_4e20fcd0be6030 5,160-162
+packages/macrobot/behavior/context/test/startup.test.ts
+  s_08afab2c9d3fa2::t_4e20fcd0be6030 45-49,54-59,116,198-202
+packages/macrobot/behavior/agent/status.ts
+  s_08afab2c9d3fa2::t_4e20fcd0be6030 23-31,85
+packages/macrobot/behavior/capabilities/owner/test/owner.test.ts
+  s_08afab2c9d3fa2::t_4e20fcd0be6030 5,51-53,66,88-90,95-107,109-111,113-115,120-123,139-142,144-147,149-151,172-175,185-187,189-191,196-203
+packages/macrobot/behavior/events/handlers/identity.ts
+  s_08afab2c9d3fa2::t_4e20fcd0be6030 66-68
+packages/macrobot/behavior/events/handlers/inbox.ts
+  s_08afab2c9d3fa2::t_4e20fcd0be6030 19,21-22,138-142
+packages/macrobot/behavior/capabilities/tools/context.ts
+  s_08afab2c9d3fa2::t_4e20fcd0be6030 9
+packages/macrobot/behavior/capabilities/tools/use.ts
+  s_08afab2c9d3fa2::t_4e20fcd0be6030 84-87,105-108,124-126
+packages/macrobot/behavior/capabilities/later/test/later.test.ts
+  s_08afab2c9d3fa2::t_0dcfed7c8c6f0e 795
+packages/macrobot/behavior/context/addresses.ts
+  s_08afab2c9d3fa2::t_312610edf208ad 63,80,85-86,94
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "c408d1fd5cfcc859b40758e11677ff218f199845",
+  "prompts": {},
+  "sessions": {
+    "s_08afab2c9d3fa2": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "eab05e91-7c02-4dec-b42a-60686077c3a0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

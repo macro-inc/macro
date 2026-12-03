@@ -1,0 +1,23 @@
+apps/web/src/lib/service-clients/service-storage/generated/schemas/soupAgentSessionSoupPropertiesFieldAllOfTwo.ts
+  s_2cc1efcb175ac5::t_ac516b1110ade9 63-68
+apps/web/src/lib/service-clients/service-storage/generated/zod.ts
+  s_2cc1efcb175ac5::t_565882c499ecb3 56238-56242,61631-61635,66352-66356,71661-71665,76360-76364
+apps/web/src/lib/service-clients/service-storage/openapi.json
+  s_2cc1efcb175ac5::t_f563c5ea28b02a 65145,65249-65252
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "2960932a75cd217d8c287f0dbdaa232d82c82c39",
+  "prompts": {},
+  "sessions": {
+    "s_2cc1efcb175ac5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4fe3c6ba-0925-4c53-b672-33d68ef5d1a5",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
