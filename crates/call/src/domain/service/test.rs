@@ -74,6 +74,8 @@ struct MockRtcClient {
     stopped_transcription: Arc<Mutex<Vec<String>>>,
     /// Fail every egress stop with this error.
     egress_stop_failure: Option<UpstreamError>,
+    /// An egress whose stop never answers.
+    hung_egress: Option<&'static str>,
 }
 
 impl MockRtcClient {
@@ -86,6 +88,7 @@ impl MockRtcClient {
             stopped_egress: Arc::default(),
             stopped_transcription: Arc::default(),
             egress_stop_failure: None,
+            hung_egress: None,
         }
     }
 
@@ -263,6 +266,9 @@ impl CallRtcClient for MockRtcClient {
     async fn stop_egress(&self, egress_id: &str) -> Result<(), CallError> {
         if let Some(failure) = self.egress_stop_failure {
             return Err(CallError::Upstream(failure));
+        }
+        if self.hung_egress == Some(egress_id) {
+            std::future::pending::<()>().await;
         }
         self.stopped_egress
             .lock()
@@ -2888,6 +2894,56 @@ async fn a_failed_retry_does_not_fail_the_sweep() {
         .await
         .expect("a failed retry is left for the next sweep");
     assert!(connections.messages().is_empty());
+}
+
+/// A stop that never answers is given up on, so the other calls' stops still
+/// run this round.
+#[tokio::test(start_paused = true)]
+async fn a_hung_retry_does_not_hold_up_the_sweep() {
+    let hung_call = Uuid::now_v7();
+    let mut repo = MockCallRepository::new();
+    repo.expect_list_active_calls()
+        .times(1)
+        .returning(|| Box::pin(async { Ok(Vec::new()) }));
+    repo.expect_list_unconfirmed_recording_stops()
+        .times(1)
+        .returning(move || Box::pin(async move { Ok(vec![hung_call, MUTATED_EVENT_CALL_ID]) }));
+    repo.expect_stop_call_recording()
+        .times(2)
+        .returning(move |call_id| {
+            let hung = *call_id == hung_call;
+            Box::pin(async move {
+                Ok(StoppedCallRecording {
+                    channel_id: Some(MUTATED_EVENT_CHANNEL_ID),
+                    room_name: if hung { "room-hung" } else { "room-1" }.to_string(),
+                    egress_id: Some(if hung { "egress-hung" } else { "egress-1" }.to_string()),
+                    requested_at: stop_requested_at(),
+                    newly_stopped: false,
+                })
+            })
+        });
+    repo.expect_confirm_call_recording_stop()
+        .withf(|call_id, _| *call_id == MUTATED_EVENT_CALL_ID)
+        .times(1)
+        .returning(|_, _| Box::pin(async { Ok(true) }));
+    expect_one_participant(&mut repo);
+    let mut rtc_client = MockRtcClient::new();
+    rtc_client.hung_egress = Some("egress-hung");
+    let stopped_egress = rtc_client.stopped_egress.clone();
+    let connections = RecordingConnectionService::default();
+    let service = build_stop_recording_service(repo, rtc_client, connections.clone());
+
+    service
+        .reconcile_stale_calls()
+        .await
+        .expect("a hung retry is left for the next sweep");
+
+    assert_eq!(*stopped_egress.lock().unwrap(), vec!["egress-1"]);
+    let messages = connections.messages();
+    let [message] = messages.as_slice() else {
+        panic!("expected exactly one participant event")
+    };
+    assert_eq!(message.message["call_id"], json!(MUTATED_EVENT_CALL_ID));
 }
 
 #[tokio::test]

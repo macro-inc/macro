@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            WITH confirmed AS (\n                UPDATE calls\n                   SET recording_stop_confirmed_at = now()\n                 WHERE id = $1 AND recording_stopped_at = $2\n                   AND recording_stop_confirmed_at IS NULL\n                RETURNING id\n            )\n            SELECT EXISTS (SELECT 1 FROM confirmed)\n                OR EXISTS (\n                    SELECT 1 FROM calls\n                     WHERE id = $1 AND recording_stopped_at = $2\n                       AND recording_stop_confirmed_at IS NOT NULL\n                ) AS \"confirmed!\"\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "confirmed!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "2d948ae4be804c4e69f00716446bb5230fb5d6bfd74121f5fa5d159796e1de92"
+}

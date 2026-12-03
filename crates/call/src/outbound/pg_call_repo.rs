@@ -1199,19 +1199,31 @@ impl CallRepository for PgCallRepo {
         requested_at: DateTime<Utc>,
     ) -> Result<bool, Self::Err> {
         // A stop requested again since `requested_at` moved the stamp, and is
-        // left for the request that read the new one.
-        let confirmed = sqlx::query!(
+        // left for the request that read the new one. A confirmed stop is not
+        // written again: both checks read the statement's snapshot, where a
+        // stop this statement confirms still reads unconfirmed.
+        let confirmed = sqlx::query_scalar!(
             r#"
-            UPDATE calls
-               SET recording_stop_confirmed_at = coalesce(recording_stop_confirmed_at, now())
-             WHERE id = $1 AND recording_stopped_at = $2
+            WITH confirmed AS (
+                UPDATE calls
+                   SET recording_stop_confirmed_at = now()
+                 WHERE id = $1 AND recording_stopped_at = $2
+                   AND recording_stop_confirmed_at IS NULL
+                RETURNING id
+            )
+            SELECT EXISTS (SELECT 1 FROM confirmed)
+                OR EXISTS (
+                    SELECT 1 FROM calls
+                     WHERE id = $1 AND recording_stopped_at = $2
+                       AND recording_stop_confirmed_at IS NOT NULL
+                ) AS "confirmed!"
             "#,
             call_id,
             requested_at,
         )
-        .execute(&self.pool)
+        .fetch_one(&self.pool)
         .await?;
-        Ok(confirmed.rows_affected() > 0)
+        Ok(confirmed)
     }
 
     #[tracing::instrument(err, skip(self))]

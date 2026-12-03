@@ -12,10 +12,16 @@
 //! confirmation and moves the stamp, so a stop that read the older stamp cannot
 //! confirm it.
 
+use std::time::Duration;
+
 use upstream_error::{UpstreamError, UpstreamFailure};
 
 use super::*;
 use crate::domain::models::RECORDING_SERVICE;
+
+/// How long the sweeper gives one call's recording to stop before it moves on
+/// to the next. LiveKit's client sets no timeout of its own.
+const RETRY_LIMIT: Duration = Duration::from_secs(15);
 
 impl<R, C, Cn, E, N, S, Sm, V, Vr, B> CallServiceImpl<R, C, Cn, E, N, S, Sm, V, Vr, B>
 where
@@ -80,7 +86,8 @@ where
     }
 
     /// Stop again each recording whose stop is not confirmed. One call's
-    /// failure does not stop the rest; it is retried next round.
+    /// failure, or a stop that never answers, does not hold up the rest; it is
+    /// retried next round.
     #[tracing::instrument(err, skip_all, fields(unconfirmed = tracing::field::Empty))]
     pub(super) async fn retry_unconfirmed_recording_stops(&self) -> Result<(), CallError> {
         let call_ids = self
@@ -90,12 +97,16 @@ where
             .map_err(|e| CallError::Internal(e.into()))?;
         tracing::Span::current().record("unconfirmed", call_ids.len());
         for call_id in call_ids {
-            self.finish_recording_stop(call_id, None)
-                .await
-                .inspect_err(|error| {
+            match tokio::time::timeout(RETRY_LIMIT, self.finish_recording_stop(call_id, None)).await
+            {
+                Ok(Ok(())) => {}
+                Ok(Err(error)) => {
                     tracing::warn!(%call_id, error = ?error, "failed to stop a call's recording again");
-                })
-                .ok();
+                }
+                Err(_) => {
+                    tracing::warn!(%call_id, "stopping a call's recording again timed out");
+                }
+            }
         }
         Ok(())
     }

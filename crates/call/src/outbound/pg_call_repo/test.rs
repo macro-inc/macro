@@ -1034,6 +1034,16 @@ async fn stop_call_recording_stamps_the_call_once_and_refuses_archived_calls(
     Ok(())
 }
 
+/// Changes whenever the call's row is written.
+async fn call_row_version(pool: &Pool<Postgres>) -> anyhow::Result<String> {
+    Ok(sqlx::query_scalar!(
+        r#"SELECT xmin::text AS "xmin!" FROM calls WHERE id = $1"#,
+        CALL1
+    )
+    .fetch_one(pool)
+    .await?)
+}
+
 async fn live_record_reports_recording_stopped(repo: &PgCallRepo) -> anyhow::Result<bool> {
     Ok(repo
         .get_call_record_by_call_id(&CALL1)
@@ -1049,7 +1059,7 @@ async fn live_record_reports_recording_stopped(repo: &PgCallRepo) -> anyhow::Res
 async fn a_recording_stop_is_reported_once_its_latest_request_is_confirmed(
     pool: Pool<Postgres>,
 ) -> anyhow::Result<()> {
-    let repo = repo(pool);
+    let repo = repo(pool.clone());
     // Nobody stopped this recording, so there is nothing to ask for again.
     repo.request_call_recording_stop_again(&CALL1).await?;
     let call = repo.get_call_by_id(&CALL1).await?.unwrap();
@@ -1066,6 +1076,14 @@ async fn a_recording_stop_is_reported_once_its_latest_request_is_confirmed(
     );
     assert!(live_record_reports_recording_stopped(&repo).await?);
     assert!(repo.list_unconfirmed_recording_stops().await?.is_empty());
+
+    // Confirming it again, as a repeated stop does, writes nothing.
+    let confirmed_version = call_row_version(&pool).await?;
+    assert!(
+        repo.confirm_call_recording_stop(&CALL1, first.requested_at)
+            .await?
+    );
+    assert_eq!(call_row_version(&pool).await?, confirmed_version);
 
     // A recorder found running after the stop asks for it again: the stop is
     // no longer reported, and one that read the old stamp cannot confirm it.
