@@ -75,5 +75,10 @@ export function usePrDetail(
     mergeability,
     mergeOptions,
     sourceContext,
+    sourceContextError: () => sourceContextQuery.isError,
+    retrySourceContext: async () => {
+      if (!options.sourceContext?.() || !data()) return;
+      await sourceContextQuery.refetch();
+    },
   };
 }

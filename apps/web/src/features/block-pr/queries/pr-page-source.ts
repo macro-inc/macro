@@ -196,6 +196,10 @@ export function usePrPageContext(
     detail,
     changesSource: changes,
     status: () => query.status,
-    retry: () => fireAndForget(query.refetch(), 'pr-page'),
+    retry: () =>
+      fireAndForget(
+        Promise.all([query.refetch(), model.retrySourceContext()]),
+        'pr-page'
+      ),
   };
 }

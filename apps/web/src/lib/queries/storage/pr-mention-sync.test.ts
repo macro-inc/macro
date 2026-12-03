@@ -1019,6 +1019,26 @@ describe('PR source context cache ownership', () => {
     }
   });
 
+  it('recovers a transient context failure with one bounded retry', async () => {
+    const read = vi
+      .spyOn(storageServiceClient, 'getGithubPullRequest')
+      .mockRejectedValueOnce(new Error('Transient provider failure'))
+      .mockResolvedValueOnce(ok(response));
+    try {
+      const result = await queryClient.fetchQuery({
+        ...prSourceContextQueryOptions(entity.id, reference, { ...account }),
+        retryDelay: 0,
+      });
+      expect(result).toEqual({
+        stack: undefined,
+        linkedMacroUsers: { '7': 'viewer' },
+      });
+      expect(read).toHaveBeenCalledTimes(2);
+    } finally {
+      read.mockRestore();
+    }
+  });
+
   it('fences late source context after a replacement sign-in', async () => {
     let complete!: (
       value: Awaited<

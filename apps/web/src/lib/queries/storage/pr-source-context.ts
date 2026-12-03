@@ -7,6 +7,7 @@ import type { Accessor } from 'solid-js';
 import {
   assertQueryAccount,
   currentQueryAccount,
+  isCurrentQueryAccount,
   type QueryAccount,
 } from '../auth/account-scope';
 import { queryClient } from '../client';
@@ -52,7 +53,7 @@ export function prSourceContextQueryOptions(
           }
         : skipToken,
     staleTime: 60_000,
-    retry: false,
+    retry: (failureCount) => failureCount < 1 && isCurrentQueryAccount(account),
   });
 }
 
