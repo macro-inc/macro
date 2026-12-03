@@ -2639,6 +2639,7 @@ export * from './peopleMergeGroupReview';
 export * from './peopleMergeOutcome';
 export * from './peopleMergeRequest';
 export * from './peopleMergeReview';
+export * from './peopleMergeReviewLinkedinConflict';
 export * from './peopleMergeReviewSharingRules';
 export * from './peopleMerges';
 export * from './peopleMergesTooManyGroups';

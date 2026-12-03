@@ -2908,6 +2908,47 @@ async fn people_sharing_an_address_merge_with_their_companies_when_the_commit_na
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_groups_review_shows_the_linkedin_profile_its_people_merge_drops(pool: PgPool) {
+    let world = World::new(pool.clone()).await;
+    let stays = world.company("Stays", true, &["stays.example.com"]).await;
+    let merged = world.company("Merged", true, &["merged.example.com"]).await;
+    let first = world.person(stays, "pat@shared.example.com", false).await;
+    let second = world.person(merged, "pat@shared.example.com", false).await;
+    for (contact, url) in [
+        (first, "https://www.linkedin.com/in/pat"),
+        (second, "https://www.linkedin.com/in/pat-2"),
+    ] {
+        sqlx::query("UPDATE crm_contacts SET linkedin_url = $2 WHERE id = $1")
+            .bind(contact)
+            .bind(url)
+            .execute(&pool)
+            .await
+            .unwrap();
+    }
+
+    let preview = world
+        .merges
+        .preview(&world.scope(), &targets(stays, &[merged]), &[first])
+        .await
+        .unwrap();
+    let group = &preview.people_merges.as_ref().unwrap().groups[0];
+    assert_eq!(
+        group.review.as_ref().unwrap().linkedin_conflict,
+        Some(LinkedinConflict {
+            kept: "https://www.linkedin.com/in/pat".into(),
+            dropped: vec![DroppedLinkedin {
+                record_id: second,
+                url: "https://www.linkedin.com/in/pat-2".into(),
+            }],
+        })
+    );
+    assert_eq!(
+        preview.linkedin_conflict, None,
+        "a company merge has no profile of its own"
+    );
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn whom_each_group_keeps_is_chosen_in_the_review(pool: PgPool) {
     let world = World::new(pool).await;
     let stays = world.company("Stays", true, &["stays.example.com"]).await;

@@ -63168,6 +63168,17 @@
             },
             "description": "The addresses the person kept has afterwards, its own first."
           },
+          "linkedinConflict": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/LinkedinConflict",
+                "description": "The LinkedIn profiles that differ. Older servers omit it."
+              }
+            ]
+          },
           "moves": {
             "$ref": "#/components/schemas/MergeMoves",
             "description": "What moves to the person kept."

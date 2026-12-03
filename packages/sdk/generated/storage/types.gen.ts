@@ -18595,6 +18595,7 @@ export type PeopleMergeReview = {
      * The addresses the person kept has afterwards, its own first.
      */
     identifiers: Array<string>;
+    linkedinConflict?: null | LinkedinConflict;
     /**
      * What moves to the person kept.
      */

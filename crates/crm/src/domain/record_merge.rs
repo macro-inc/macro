@@ -382,6 +382,9 @@ pub struct PeopleMergeReview {
     pub shared_pipelines: Vec<SharedPipeline>,
     /// Team-visible values that differ.
     pub conflicts: Vec<FieldConflict>,
+    /// The LinkedIn profiles that differ. Older servers omit it.
+    #[schema(required = false)]
+    pub linkedin_conflict: Option<LinkedinConflict>,
     /// Teammates' sharing rules naming a person merged away.
     pub sharing_rules: Option<SharingRulesPreview>,
     /// As `MergePreview::pipeline_moves`.
@@ -401,6 +404,7 @@ impl From<MergePreview> for PeopleMergeReview {
             moves: preview.moves,
             shared_pipelines: preview.shared_pipelines,
             conflicts: preview.conflicts,
+            linkedin_conflict: preview.linkedin_conflict,
             sharing_rules: preview.sharing_rules,
             pipeline_moves: preview.pipeline_moves,
             reference_holders: preview.reference_holders,

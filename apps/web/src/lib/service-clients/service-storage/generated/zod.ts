@@ -12158,6 +12158,40 @@ export const previewCrmMergeResponse = zod
                               .describe(
                                 'The addresses the person kept has afterwards, its own first.'
                               ),
+                            linkedinConflict: zod
+                              .union([
+                                zod.null(),
+                                zod
+                                  .object({
+                                    dropped: zod
+                                      .array(
+                                        zod
+                                          .object({
+                                            recordId: zod
+                                              .uuid()
+                                              .describe(
+                                                'The person merged away who had it.'
+                                              ),
+                                            url: zod
+                                              .string()
+                                              .describe('The profile.'),
+                                          })
+                                          .describe(
+                                            'One LinkedIn profile a merge drops.'
+                                          )
+                                      )
+                                      .describe(
+                                        'The profiles dropped, with the person each came from.'
+                                      ),
+                                    kept: zod
+                                      .string()
+                                      .describe('The profile kept.'),
+                                  })
+                                  .describe(
+                                    "People merged together whose LinkedIn profiles differ. As with a\n[`FieldConflict`], the profile of the person who stays is kept (else the\nfirst merged person's, by id); the others are dropped and kept in the\nmerge log."
+                                  ),
+                              ])
+                              .optional(),
                             moves: zod
                               .object({
                                 contacts: zod
