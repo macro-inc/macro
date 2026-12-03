@@ -648,6 +648,13 @@ pub fn run_with(builder: tauri::Builder<AppRuntime>, configure_window: Configure
                 state.stop_sync();
             }
         }
+        // A window coming to the front checks for a native update the
+        // six-hourly timer may have missed while the computer slept.
+        #[cfg(desktop)]
+        RunEvent::WindowEvent {
+            event: tauri::WindowEvent::Focused(true),
+            ..
+        } => desktop_update::on_focus(app_handle),
         #[cfg(desktop)]
         RunEvent::ExitRequested { api, .. } => {
             window_state::save(app_handle);

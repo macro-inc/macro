@@ -996,7 +996,7 @@ keywords. Task assignees and creators are distinct, a person named "me" (assigne
 to me) is the viewer, written `assignee:me`, and unsupported filter wording
 (including tags) remains in the keyword query, except that a document search
 drops when the documents were written or shared, which it cannot filter (“the
-frogs doc Teo shared with me last week” is `type:doc author:teo@… frogs`), and both models are prompted to leave the request itself out of the keywords (“find all the budget docs teo wrote last week” is `type:doc author:teo@… budget`). One that names only its author (“documents from teo”, “find docs by teo”) keeps no keywords, whichever model answered, while any other word the models leave keeps them all. Results wait for extraction; no local language
+frogs doc Teo shared with me last week” is `type:doc author:teo@… frogs`), and both models are prompted to leave the request itself out of the keywords (“find all the budget docs teo wrote last week” is `type:doc author:teo@… budget`). One that names only its author (“documents from teo”, “find docs by teo”) keeps no keywords, whichever model answered, while any other word the models leave keeps them all. Whoever shared or sent the documents is their author (“files sam shared with me about pricing” is `type:doc author:sam@… pricing`). With no sharer named, the fallback model keeps “shared with me” beside the topic, while Clairic answers the topic alone (“the onboarding docs shared with me” is `type:doc onboarding`). Results wait for extraction; no local language
 parser strips commands or filter clauses. For example, “search messages from
 Julia in #sales about budget” fills **Search for** with `type:channel in:#sales
 from:julia@… budget`, resolving Julia through the people directory, with the
@@ -2216,8 +2216,7 @@ toast and leaves its own split active,
 so the view keeps its keys: the arrows and `j`/`k` in the Notifications, Home,
 Chat and Mail lists (Mail with its reading pane), stepping to the next or
 previous thread from a Mail thread or task from the Tasks view (`j`/`k` or the
-header's arrows), and moving on from a done
-(`createPreviewSelectionGuard.focus.test.tsx`). From an open thread or task,
+header's arrows), and moving on from a done. From an open thread or task,
 the next step the same way moves past that item, as the lists' cursors do
 (`use-list-detail-navigation.test.ts`). Back and Forward skip such entries, as
 above.

@@ -510,6 +510,7 @@ const side = sideCalls({
   spend,
   trace,
   now: () => base.clock.now().epochMilliseconds,
+  scriptWakeId: started.invocation?.wakeId,
 });
 
 /** Pi's own directory, kept empty: wakes, calls and side runs open their sessions there. */

@@ -705,10 +705,6 @@ export default {
     updateWebFailedLoadDescription:
       'En del av Macro kunde inte läsas in eftersom en ny version har släppts. Läs in sidan igen för att använda den.',
     updateReload: 'Läs in igen',
-    updateReadyTitle: 'Uppdateringen är klar',
-    updateBundleDescription:
-      'En ny version av Macros skrivbordsapp har laddats ned. Uppdatera för att börja använda den.',
-    updateAction: 'Uppdatera',
     updateDesktopReadyTitle: 'Uppdatering av skrivbordsappen klar',
     updateNativeDescription:
       'Starta om Macro för att installera den, eller fortsätt arbeta så installeras den när du avslutar.',

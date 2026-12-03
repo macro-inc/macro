@@ -69,8 +69,9 @@ the due date read from an email thread for Focus.
   task options, so unrelated metadata cannot influence another type.
 - The fallback model follows answered examples, not examples written into its
   instructions. Worked document searches in `prompts/search_document_examples.txt`
-  reach it as earlier turns (`search_turns`). Their names stay out of the live
-  document cases (`DOCUMENT_SEARCH_CASES`), which the examples test enforces.
+  reach it as earlier turns (`search_turns`). Their names, other than
+  first-person words, stay out of the live document cases
+  (`DOCUMENT_SEARCH_CASES`), which the examples test enforces.
 - Keep all public API documented; the crate denies missing documentation.
 
 ## Observability

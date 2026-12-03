@@ -267,7 +267,7 @@ Finishing onboarding after joining opens Home, never the invite again: the
 app shell sends a first-run user to onboarding with the page the split
 router shows as `?next`, not Solid Router's location, which can still be the
 invite; once the location shows that page, its query (a lifecycle email's
-`?step`) is kept too (`components/app/first-run-from-invite.test.tsx`).
+`?step`) is kept too.
 Someone who opens the link of the team they're already on is told so instead
 of being asked to join; the page reads their team itself first, so neither a
 cached team nor a read another view started hides **Join Team**, and offline
@@ -508,9 +508,11 @@ the sidebar rail above the Downloads (in a browser) and settings icons. Its
 popover (a title, a short description, and one action) opens by itself once
 per update until dismissed (click outside or Escape); the button stays until
 the update is applied. Its wording and action depend on the update: **New version available**
-/ **Reload** for a newer web build, **Update ready** / **Update** for a
-downloaded bundle in the desktop app, and **Desktop app update ready** /
-**Restart and update** for a native desktop update. When part of the app fails
+/ **Reload** for a newer web build, and **Desktop app update ready** /
+**Restart and update** for a native desktop update. A web bundle the desktop
+app downloaded offers nothing there: it applies by itself while the window
+is in the background or after a minute without input, once nothing a reload
+would lose is in progress, and the reloaded app says so in a toast. When part of the app fails
 to load because a newer web build replaced it, the same button appears and its
 popover opens again (even if dismissed) with **Reload**; there is no blocking
 alert. Touch layouts have no rail, so a newer web build shows a **Reload** toast
@@ -523,7 +525,7 @@ local persistence; active calls, uploads, and imports must finish first. It also
 waits up to 10 seconds for the deployed web bundle to download, so the new
 version can open on it instead of asking for another restart; if the download
 takes longer or a check is already queued, it restarts without it and the new
-version may still offer **Update ready**. A ready
+version downloads and applies it by itself. A ready
 update also installs on normal app quit. Closing a window only triggers
 installation if it exits the app. Browser, mobile, and development builds do not
 show this native updater row.
@@ -623,8 +625,7 @@ per-mode theme selectors. Light or Dark shows its own theme selector. Each selec
 retains theme search, editing, copying, custom theme creation, and importing
 themes from the clipboard. The pencil beside a theme pill opens the inline theme
 editor under that row: a custom theme is edited in place, a default theme opens
-as a `<name> copy` fork. `features/settings/Appearance.test.tsx` covers opening
-it for both default themes, whose hex grays once crashed the editor's color pickers.
+as a `<name> copy` fork.
 
 The default Macro Dark theme uses a neutral `#0E0E0E` outer background and
 `#121212` inset content panels. The app rail follows the outer background;

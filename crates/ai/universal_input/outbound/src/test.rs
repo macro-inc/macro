@@ -17,8 +17,15 @@ fn live_extractor() -> impl FieldExtractor {
     )
 }
 
-/// Drafts with the author and query a document search should read from them.
-const DOCUMENT_SEARCH_CASES: [(&str, &[&str], Option<&str>); 8] = [
+/// A draft, the authors it names and the queries a document search may read from it.
+type DocumentSearchCase = (
+    &'static str,
+    &'static [&'static str],
+    Option<&'static [&'static str]>,
+);
+
+/// Authors compare as the client reads them: any first-person word is the viewer.
+const DOCUMENT_SEARCH_CASES: [DocumentSearchCase; 14] = [
     ("search documents from julia", &["julia"], None),
     ("search documents from Person A", &["Person A"], None),
     ("search for documents from Person B", &["Person B"], None),
@@ -32,11 +39,51 @@ const DOCUMENT_SEARCH_CASES: [(&str, &[&str], Option<&str>); 8] = [
     (
         "find all the budget documents from Person A",
         &["Person A"],
-        Some("budget"),
+        Some(&["budget"]),
     ),
     // Close to a worked example that names an author: none may be borrowed.
-    ("show me the hiring deck", &[], Some("hiring")),
+    (
+        "show me the hiring deck",
+        &[],
+        Some(&["hiring", "hiring deck"]),
+    ),
+    // Whoever shared or sent the documents is their author.
+    (
+        "files Person C shared with me about pricing",
+        &["Person C"],
+        Some(&["pricing"]),
+    ),
+    ("any files sam sent me last week", &["sam"], None),
+    (
+        "the contract Person B sent me",
+        &["Person B"],
+        Some(&["contract"]),
+    ),
+    (
+        "bring up everything Person B has written",
+        &["Person B"],
+        None,
+    ),
+    ("show docs written by me last week", &["me"], None),
+    // With no sharer named, the topic stays, with or without who received it.
+    (
+        "the onboarding docs shared with me",
+        &[],
+        Some(&[
+            "onboarding shared with me",
+            "shared with me onboarding",
+            "onboarding",
+        ]),
+    ),
 ];
+
+/// The viewer, written as any first-person word, or a name as written.
+fn as_read(author: &str) -> String {
+    match author.trim().to_lowercase().as_str() {
+        "me" | "my" | "mine" | "myself" | "i" => "me".to_owned(),
+        name => name.to_owned(),
+    }
+}
 
 #[tokio::test]
 #[ignore = "requires configured model provider credentials"]
@@ -86,7 +133,14 @@ async fn document_search_reads_its_author() {
             else {
                 panic!("{source}: expected document search");
             };
-            if fields.query.as_deref() != query || fields.author != author {
+            let query_read = match (fields.query.as_deref(), query) {
+                (None, None) => true,
+                (Some(read), Some(accepted)) => accepted.contains(&read),
+                _ => false,
+            };
+            let authors_read = fields.author.iter().map(|a| as_read(a)).collect::<Vec<_>>()
+                == author.iter().map(|a| as_read(a)).collect::<Vec<_>>();
+            if !query_read || !authors_read {
                 misses.push(format!("{source} {text}: {fields:?}"));
             }
         }
@@ -105,7 +159,8 @@ fn document_search_examples_are_answers_sent_only_to_document_searches() {
     // The live cases' authors never appear, so examples cannot teach them their answers.
     let live_authors: Vec<String> = DOCUMENT_SEARCH_CASES
         .iter()
-        .flat_map(|(_, authors, _)| authors.iter().map(|author| author.to_lowercase()))
+        .flat_map(|(_, authors, _)| authors.iter().map(|author| as_read(author)))
+        .filter(|author| author != "me")
         .collect();
     for line in &examples {
         let (draft, answer) = line.split_once(" -> ").expect(line);
