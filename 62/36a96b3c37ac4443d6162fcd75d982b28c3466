@@ -1,0 +1,50 @@
+apps/web/src/features/routines/browser-test/templates.browser.e2e.ts
+  s_c02233acfbef50::t_2b341272ac004d 69
+  s_c02233acfbef50::t_13d048f1b592f5 51-53
+  s_c02233acfbef50::t_08f83fb80957fa 48-50,71-73,80-82,94-96
+  s_c02233acfbef50::t_86543ae90ca37b 1-47,54-68,70,74-79,83-93,97-99
+apps/web/src/features/routines/browser-test/template-data.ts
+  s_c02233acfbef50::t_32c6ae572e0e67 1-12,17-47,53-62,74-82,84,93-105,125-143,164-173,175
+  s_c02233acfbef50::t_08f83fb80957fa 70
+  s_c02233acfbef50::t_dc7f0fbb9463c5 13-16,48-52,64-69,71-73,83,85-92,106-124,144-163,174
+  s_c02233acfbef50::t_3e6b954fee392b 63
+apps/web/src/features/routines/browser-test/templates.tsx
+  s_c02233acfbef50::t_08f83fb80957fa 19-294,297-298
+  s_c02233acfbef50::t_096ccf7e166066 1-18,295-296
+apps/web/AGENTS.md
+  s_c02233acfbef50::t_333eeed5ce217a 470-477
+apps/web/src/features/routines/browser-test/stubs/entities.ts
+  s_c02233acfbef50::t_a932f0611f16df 17-22
+apps/web/src/features/routines/browser-test/stubs/user-icon.tsx
+  s_c02233acfbef50::t_f1be963bffa4e1 3,12-17
+apps/web/src/features/routines/browser-test/templates.html
+  s_78fe551b88c731::t_eeecd09770758b 1-12
+apps/web/src/features/routines/browser-test/vite.config.ts
+  s_c02233acfbef50::t_7530e15599e874 9-11,28-33
+apps/web/src/features/routines/browser-test/stubs/calendar-time-zone.ts
+  s_c02233acfbef50::t_e363b7cabbe235 1-4
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "6236a96b3c37ac4443d6162fcd75d982b28c3466",
+  "prompts": {},
+  "sessions": {
+    "s_78fe551b88c731": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "cb771976-e070-4cfa-b8c3-58ce39c4016a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_c02233acfbef50": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "74f9bf6c-1b02-4d77-b19d-6415667829bd",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

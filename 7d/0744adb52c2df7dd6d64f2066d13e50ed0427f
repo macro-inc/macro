@@ -1,0 +1,107 @@
+apps/web/src/features/agents-view/queries/conversation-defaults.ts
+  s_0d22bad3818b04::t_41f5e75b8def6a 1-75
+apps/web/src/features/settings/Agents.test.tsx
+  s_0d22bad3818b04::t_89a50c1653eaf6 80-82
+apps/web/src/features/settings/components/conversation-defaults-setting.tsx
+  s_0d22bad3818b04::t_a121291e8549a2 1-183
+apps/web/src/features/universal-input/actions.ts
+  s_0d22bad3818b04::t_771287a137c807 58
+  s_0d22bad3818b04::t_e0003160b5d38a 98-107,109-112,212-222,578-579
+  s_0d22bad3818b04::t_491e2b9a90d9ec 6
+apps/web/src/features/agents-view/core/conversation-defaults.ts
+  s_0d22bad3818b04::t_9fa8b50ee44a82 1-90
+apps/web/src/features/agents-view/views/NewChatPage.test.tsx
+  s_0d22bad3818b04::t_e533dd76d817e3 2901-2938,2940-2952,2954-2976,2978-3005,3012-3036
+  s_0d22bad3818b04::t_e7d33b6179671d 3006-3011
+  s_0d22bad3818b04::t_d7890e0c817980 259,2939,2953,2977
+  s_0d22bad3818b04::t_fe8471d7f14463 28-32,72-101,413-415
+  s_0d22bad3818b04::t_31a41aac8a3c31 3037
+apps/web/src/features/agents-view/views/shared/model-selector-default-footer.tsx
+  s_0d22bad3818b04::t_dc849d0f588c92 1-93,95-118
+  s_b7824caa5b0fab::t_92a2c9a4e9c608 94
+apps/web/src/features/universal-input/browser-test/fixture.tsx
+  s_0d22bad3818b04::t_5e232c4a8b2ce9 620-624
+apps/web/src/features/agents-view/components/unified-model-selector/root.tsx
+  s_0d22bad3818b04::t_5552cfbd6a1e32 8,12-32,67-68
+apps/web/src/lib/queries/agents/conversation-defaults.ts
+  s_0d22bad3818b04::t_1765e4556aa3f9 17-21,56
+  s_0d22bad3818b04::t_616210570b791a 1-16,22-55,57
+apps/web/src/features/agents-view/model-selector.tsx
+  s_0d22bad3818b04::t_636d0bfcd78945 127-143
+apps/web/src/features/agents-view/core/conversation-defaults.test.ts
+  s_0d22bad3818b04::t_d460e721775d4e 1-118,122-128,134-138,144-146
+  s_0d22bad3818b04::t_89a50c1653eaf6 119-121,129-133,139-143
+apps/web/src/features/universal-input/views/ai-draft.tsx
+  s_0d22bad3818b04::t_e0003160b5d38a 16-17
+apps/web/src/features/universal-input/context/capabilities.ts
+  s_0d22bad3818b04::t_e0003160b5d38a 55-58
+apps/web/src/features/universal-input/actions.test.ts
+  s_0d22bad3818b04::t_05e1bb54b8ecae 30,91-102,109,307,338-354
+apps/web/src/features/agents-view/views/NewChatPage.tsx
+  s_0d22bad3818b04::t_5c9dd91947191e 243
+  s_0d22bad3818b04::t_93fe9964232519 605,607
+  s_0d22bad3818b04::t_89a50c1653eaf6 11,23-24,31
+  s_0d22bad3818b04::t_19bd0372a8e827 56,58-63,88,155-156,228-242,244-249,255,263,271-285,312-327,333-335,350-351,568,604,714-825,886,1060-1069
+apps/web/src/features/home/home-agent-composer.test.tsx
+  s_0d22bad3818b04::t_d460e721775d4e 76-83
+apps/web/src/features/agents-view/views/shared/model-selector-card.tsx
+  s_b7824caa5b0fab::t_9a90a56a54cac2 9,77-84
+apps/web/src/features/settings/Agents.tsx
+  s_6a0da74a55e580::t_79f64a0a1dd2ff 99,423-430
+apps/web/src/lib/core/constant/featureFlags.ts
+  s_e87f320bdf3bbc::t_377f8c7c3fcd3e 171-180
+apps/web/src/lib/i18n/locales/en/agent-controls.ts
+  s_19583d6045e606::t_b52739326e9f8e 46-74
+apps/web/src/lib/queries/agents/keys.ts
+  s_e87f320bdf3bbc::t_97ed508ead0be8 6
+apps/web/src/lib/service-clients/service-agent-harness/client.ts
+  s_e87f320bdf3bbc::t_f0186faf2e1f90 15,55,475-492
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "7d0744adb52c2df7dd6d64f2066d13e50ed0427f",
+  "prompts": {},
+  "sessions": {
+    "s_0d22bad3818b04": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8e379f16-06e5-4b38-9411-a3163cf56fbd",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_19583d6045e606": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "72815a5e-000d-4b9a-af17-8c0d152cdb76",
+        "model": "unknown"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_6a0da74a55e580": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0f477ea5-cace-44a1-81d5-784354fa318b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_b7824caa5b0fab": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b9c93bb6-ce91-405f-af8e-3d9302febf88",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_e87f320bdf3bbc": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "79ca911d-d631-4ce2-b3f1-6f1fe64d05fd",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

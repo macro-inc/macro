@@ -1,0 +1,67 @@
+apps/web/src/features/channel/Call/tests/recording-consent.test.tsx
+  s_79f9b3e83db828::t_983fbfb1d14e2b 135
+  s_79f9b3e83db828::t_2c43fc0c673b45 242,259,291,303,321-437
+  s_79f9b3e83db828::t_45ab6288ed8498 25-31,72-85,110,117-119,191-192,438-448
+apps/web/src/features/channel/Call/discussion/browser-test/recording-consent.browser.e2e.ts
+  s_79f9b3e83db828::t_2c43fc0c673b45 82
+  s_79f9b3e83db828::t_e824cd9cda5508 1-81,83-87
+apps/web/src/features/channel/Call/primitives/call-hotkeys.ts
+  s_79f9b3e83db828::t_983fbfb1d14e2b 45
+  s_79f9b3e83db828::t_cda454fd9464c7 26,38-44,46,48,125,127,130-133,140-142
+  s_79f9b3e83db828::t_5f526a474393a6 143
+docs/agent-guide/calls.md
+  s_79f9b3e83db828::t_2c43fc0c673b45 840
+  s_79f9b3e83db828::t_3edbeb011f0c27 841-849,852-854
+apps/web/src/lib/i18n/locales/en/calls.ts
+  s_79f9b3e83db828::t_2c43fc0c673b45 263
+apps/web/src/features/channel/Call/CallContext.tsx
+  s_79f9b3e83db828::t_1be176b83eb7a1 1352-1376,1385-1390,1417
+  s_79f9b3e83db828::t_b15727efae10db 439-440,1420-1424,1515-1520,2050
+apps/web/src/features/channel/Call/components/RecordingConsentNotice.tsx
+  s_79f9b3e83db828::t_2c43fc0c673b45 30
+  s_79f9b3e83db828::t_7c4772a51612f7 23-29
+apps/web/AGENTS.md
+  s_79f9b3e83db828::t_ae199e89edad4e 1714
+apps/web/src/components/ui/components/ConfirmDialog.tsx
+  s_2cc1efcb175ac5::t_2e5d3f6b8f22aa 32-33,58
+apps/web/src/features/channel/Call/discussion/browser-test/call-overlay-state.tsx
+  s_84777f896bf33d::t_b52adc2c250fed 7,208-228,231-238,280-281,283,315-316
+apps/web/src/features/channel/Call/discussion/browser-test/call-overlay.tsx
+  s_84777f896bf33d::t_ad41dada4580c4 43,123
+apps/web/src/features/channel/Call/discussion/browser-test/playwright.config.ts
+  s_84777f896bf33d::t_58b66315220086 10
+apps/web/src/features/channel/Call/primitives/create-recording-consent.ts
+  s_2cc1efcb175ac5::t_c62c0e0d947515 4,12-13,28,45-46,48-56,100-113
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "88f6c11800c627311e1c6c7911806077174c1db0",
+  "prompts": {},
+  "sessions": {
+    "s_2cc1efcb175ac5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4fe3c6ba-0925-4c53-b672-33d68ef5d1a5",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_79f9b3e83db828": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3a59a3b7-95ef-4cf4-86c9-f3d2223eb838",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_84777f896bf33d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f93ae4d4-ab33-47ba-b67b-67fb368629bb",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

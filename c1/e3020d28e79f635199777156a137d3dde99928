@@ -1,0 +1,148 @@
+crates/agent_monitor/src/domain/model.rs
+  s_80b1c67b0eba8a::t_7600fb602b614e 1272,1284,1286-1287
+crates/agent_monitor_tui/src/body/mesh/bots.rs
+  s_80b1c67b0eba8a::t_3024019128bbf1 1-119
+crates/agent_monitor/src/outbound/demo.rs
+  s_80b1c67b0eba8a::t_5d5ad2f6b93aa1 61-63,395-396
+  s_7b6123e8334748::t_0be3104480e7cd 398-403
+crates/agent_monitor_tui/src/ui/bots.rs
+  s_80b1c67b0eba8a::t_48313247d04215 1-167,169-224,226-288,291-345,349-350,353-400,402-605,607-622,624-649,651-713,715-837,839-856
+  s_80b1c67b0eba8a::t_85216f6cd115b0 650
+  s_80b1c67b0eba8a::t_4acf32b8198ed9 168,225,289-290,346-348,351-352,401,606,623,714,838,857-865
+crates/agent_monitor_tui/src/body/mesh.rs
+  s_80b1c67b0eba8a::t_3024019128bbf1 8
+crates/agent_monitor_tui/src/body.rs
+  s_80b1c67b0eba8a::t_3024019128bbf1 8-13,16-23
+  s_7f8574b2e66784::t_71339de7d06cd8 14-15
+crates/agent_monitor_tui/src/ui.rs
+  s_80b1c67b0eba8a::t_85216f6cd115b0 196-200,203
+  s_80b1c67b0eba8a::t_a92560fd95ca8e 7,82-83,193-194,219,221-222,250-253
+crates/agent_monitor/AGENTS.md
+  s_80b1c67b0eba8a::t_01080953b4d99e 116
+crates/agent_monitor/src/outbound/bots.rs
+  s_80b1c67b0eba8a::t_7576bc56fcb7e3 15-17,69-70,121-122,409-413
+crates/agent_monitor/src/outbound/bots/read.rs
+  s_80b1c67b0eba8a::t_506072db5f77ef 118-120,122-149
+crates/agent_monitor/src/outbound/bots/test.rs
+  s_80b1c67b0eba8a::t_5d07378d51a479 217-227,232
+crates/agent_monitor/src/outbound/demo/bots.rs
+  s_7b6123e8334748::t_c55a4bf2d1ac94 32,35,43-45,70,716,840-842
+crates/agent_monitor_tui/src/app.rs
+  s_80b1c67b0eba8a::t_9a1289044e758c 8,12-15,60-61,141-142,167,183-184,188,193-239,243-244,246,251-266,337-342,666,715-727,834-839
+crates/agent_monitor_tui/src/app/test.rs
+  s_80b1c67b0eba8a::t_7c8656f9615d9c 305-434
+crates/agent_monitor_tui/src/body/mesh/bots/test.rs
+  s_1623e9d84c60de::t_f58b3aabe71ae1 1-43
+crates/agent_monitor_tui/src/feed.rs
+  s_80b1c67b0eba8a::t_c6857cec4465ae 17,20-21,31-33,44,111-117,132-134,171
+crates/agent_monitor_tui/src/keys.rs
+  s_80b1c67b0eba8a::t_de39dcff7f8599 2-3,98-102,119-124,133-134,144,171,252-258,280-282,306-309,349-352,470,493-512,594-605
+crates/agent_monitor_tui/src/keys/test.rs
+  s_80b1c67b0eba8a::t_1ae9477f4b4a71 38,47-48
+crates/agent_monitor_tui/src/lib.rs
+  s_7f8574b2e66784::t_55578e0152d187 132-139
+crates/agent_monitor_tui/src/runner.rs
+  s_80b1c67b0eba8a::t_ab414ac9d810fc 45-47,106,135,174-181,201
+crates/agent_monitor_tui/src/ui/filters.rs
+  s_08afab2c9d3fa2::t_8abbc7446f864e 60
+crates/agent_monitor_tui/src/ui/snapshots/agent_monitor_tui__ui__test__a_failed_bot_shows_its_failed_wakes.snap
+  s_80b1c67b0eba8a::t_fcde58d0f6ddb9 1-44
+crates/agent_monitor_tui/src/ui/snapshots/agent_monitor_tui__ui__test__bot_detail_200x56.snap
+  s_80b1c67b0eba8a::t_efb32ff559eb61 1-60
+crates/agent_monitor_tui/src/ui/snapshots/agent_monitor_tui__ui__test__bot_detail_narrow_100x30_composing.snap
+  s_80b1c67b0eba8a::t_6c9e4aa3170f6e 1-34
+crates/agent_monitor_tui/src/ui/snapshots/agent_monitor_tui__ui__test__bots_200x56.snap
+  s_80b1c67b0eba8a::t_3e5c5d930c70fd 1-60
+crates/agent_monitor_tui/src/ui/snapshots/agent_monitor_tui__ui__test__bots_narrow_100x30.snap
+  s_80b1c67b0eba8a::t_69552f079b9488 1-34
+crates/agent_monitor_tui/src/ui/snapshots/agent_monitor_tui__ui__test__changes_200x56.snap
+  s_80b1c67b0eba8a::t_f90d56969afb37 5
+crates/agent_monitor_tui/src/ui/snapshots/agent_monitor_tui__ui__test__changes_240x45.snap
+  s_80b1c67b0eba8a::t_24625b780a15ed 5
+crates/agent_monitor_tui/src/ui/snapshots/agent_monitor_tui__ui__test__changes_compact_80x24.snap
+  s_80b1c67b0eba8a::t_5ec3ea205a2049 6
+crates/agent_monitor_tui/src/ui/snapshots/agent_monitor_tui__ui__test__changes_failing_lane_selected_and_enter_drills_into_the_author.snap
+  s_80b1c67b0eba8a::t_c16c0d467cd143 5
+crates/agent_monitor_tui/src/ui/snapshots/agent_monitor_tui__ui__test__changes_inspect_narrow_80x24.snap
+  s_80b1c67b0eba8a::t_dcdb5ffa3c05b9 6
+crates/agent_monitor_tui/src/ui/snapshots/agent_monitor_tui__ui__test__changes_narrow_100x30.snap
+  s_80b1c67b0eba8a::t_27dde261a6e995 6
+crates/agent_monitor_tui/src/ui/snapshots/agent_monitor_tui__ui__test__changes_puts_a_pr_in_an_unmapped_repository_on_its_own_tab.snap
+  s_80b1c67b0eba8a::t_2c3143f609e0eb 5
+crates/agent_monitor_tui/src/ui/snapshots/agent_monitor_tui__ui__test__changes_timeline_200x56.snap
+  s_80b1c67b0eba8a::t_52ff6b94550f15 5
+crates/agent_monitor_tui/src/ui/snapshots/agent_monitor_tui__ui__test__changes_without_repositories_lists_the_prs_and_enter_opens_the_author.snap
+  s_80b1c67b0eba8a::t_6ee8ec2770d681 5
+crates/agent_monitor_tui/src/ui/snapshots/agent_monitor_tui__ui__test__drill_in_200x56.snap
+  s_80b1c67b0eba8a::t_27d97c532c11f2 5
+crates/agent_monitor_tui/src/ui/snapshots/agent_monitor_tui__ui__test__lane_detail_200x56.snap
+  s_80b1c67b0eba8a::t_3aca4327c487ac 5
+crates/agent_monitor_tui/src/ui/snapshots/agent_monitor_tui__ui__test__monitor_200x56.snap
+  s_80b1c67b0eba8a::t_f06000c4e1000d 5
+crates/agent_monitor_tui/src/ui/snapshots/agent_monitor_tui__ui__test__monitor_narrow_100x30.snap
+  s_80b1c67b0eba8a::t_ec4dca0374cc13 6
+crates/agent_monitor_tui/src/ui/snapshots/agent_monitor_tui__ui__test__monitor_one_column_80x24.snap
+  s_80b1c67b0eba8a::t_7ee915e520ce33 6
+crates/agent_monitor_tui/src/ui/snapshots/agent_monitor_tui__ui__test__monitor_wide_240x60_grows_the_body.snap
+  s_80b1c67b0eba8a::t_8ee5a7f19f6709 5
+crates/agent_monitor_tui/src/ui/snapshots/agent_monitor_tui__ui__test__tree_200x56.snap
+  s_80b1c67b0eba8a::t_4dc12de3cf4944 5
+crates/agent_monitor_tui/src/ui/snapshots/agent_monitor_tui__ui__test__wall_200x56.snap
+  s_80b1c67b0eba8a::t_181860735518c4 5
+crates/agent_monitor_tui/src/ui/tabs.rs
+  s_08afab2c9d3fa2::t_2ffce44e46defe 16,29
+crates/agent_monitor_tui/src/ui/test.rs
+  s_08afab2c9d3fa2::t_a1a10c5062e0ab 341-417
+crates/agent_monitor_tui/src/view.rs
+  s_80b1c67b0eba8a::t_32fcbd16f83502 13-14,18,98-99,114-115,130,137,170,190-195,233-237,561-604,866-867
+crates/agent_monitor_tui/AGENTS.md
+  s_80b1c67b0eba8a::t_3ac8e981b40afe 41-48,90-92,121,128-131
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "c1e3020d28e79f635199777156a137d3dde99928",
+  "prompts": {},
+  "sessions": {
+    "s_08afab2c9d3fa2": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "eab05e91-7c02-4dec-b42a-60686077c3a0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_1623e9d84c60de": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9b43d5b7-e947-4633-968d-77936d5d1d0d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_7b6123e8334748": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "79a55c98-5d6a-473e-8416-f08c6882d92a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_7f8574b2e66784": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9f531f61-566f-4b84-bd3c-c78260ba6419",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_80b1c67b0eba8a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "48fbd4a2-aa35-4058-b7b6-4279ca71cc54",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

@@ -1,0 +1,78 @@
+apps/docs/product/crm.mdx
+  s_b80a4091643509::t_62b105e9f3e96f 101
+apps/web/src/components/list/browser-test/list-enter.browser.e2e.ts
+  s_b80a4091643509::t_62b105e9f3e96f 402-511
+apps/web/src/features/tasks-view/components/task-list/TaskList.tsx
+  s_b80a4091643509::t_62b105e9f3e96f 772
+crates/crm/src/outbound/companies_repo/mailbox_removal.rs
+  s_b80a4091643509::t_62b105e9f3e96f 49-50,57,69,75-76,139,550,744,777
+apps/web/src/features/command/rank-command-search-items.test.ts
+  s_b80a4091643509::t_62b105e9f3e96f 276-322,325,328-345
+apps/web/src/components/list/browser-test/list-enter.tsx
+  s_b80a4091643509::t_62b105e9f3e96f 9,57-69,184,416-419,421-424,472,500-504,508-517,524-528
+apps/web/src/features/entity/EntitySelectionToolbarModal.tsx
+  s_b80a4091643509::t_62b105e9f3e96f 7,15-16,23-43,48-61
+apps/web/src/features/reviews-view/components/ReviewsList.tsx
+  s_b80a4091643509::t_62b105e9f3e96f 546
+apps/web/src/features/next-soup/soup-view/soup-view.tsx
+  s_b80a4091643509::t_62b105e9f3e96f 1760
+apps/web/src/features/email-view/components/EmailList.tsx
+  s_b80a4091643509::t_62b105e9f3e96f 1159
+crates/email/src/domain/backfill_jobs/worker/crm_contact_delete.rs
+  s_b80a4091643509::t_62b105e9f3e96f 12-15
+apps/web/src/features/home/components/HomeList.tsx
+  s_b80a4091643509::t_62b105e9f3e96f 908
+apps/web/src/features/next-soup/soup-view/soup-entity-selection-toolbar.tsx
+  s_b80a4091643509::t_62b105e9f3e96f 11,23
+crates/crm/AGENTS.md
+  s_b80a4091643509::t_62b105e9f3e96f 642-645
+crates/crm/src/outbound/companies_repo.rs
+  s_b80a4091643509::t_62b105e9f3e96f 662,1778-1797,1816-1828,1830,1832-1842,1945
+apps/web/src/features/drive-view/views/drive-list.tsx
+  s_b80a4091643509::t_62b105e9f3e96f 566
+apps/web/src/features/command/rank-command-search-items.ts
+  s_b80a4091643509::t_62b105e9f3e96f 44-49,52-56,61-66
+  s_b80a4091643509::t_10794f8daec645 43
+crates/email_e2e/tests/crm.rs
+  s_b80a4091643509::t_62b105e9f3e96f 648-650,655,661-665,673-680,682,684-692,698,722-732
+apps/web/src/features/projects/views/projects-list.tsx
+  s_b80a4091643509::t_62b105e9f3e96f 260
+apps/web/AGENTS.md
+  s_b80a4091643509::t_62b105e9f3e96f 318-322
+apps/web/src/features/entity/EntitySelectionToolbar.tsx
+  s_b80a4091643509::t_62b105e9f3e96f 10-11,23
+crates/crm/src/outbound/companies_repo/test/mailbox_removal.rs
+  s_b80a4091643509::t_62b105e9f3e96f 1239-1362
+docs/agent-guide/ui-conventions.md
+  s_b80a4091643509::t_62b105e9f3e96f 250-260
+crates/crm/src/outbound/companies_repo/test/has_depopulate_target.rs
+  s_b80a4091643509::t_62b105e9f3e96f 48-50,52,58,68,70,72
+crates/crm/src/outbound/companies_repo/mailbox_removal/qualify.sql
+  s_b80a4091643509::t_62b105e9f3e96f 3-4,6-7,22-24,28-35
+apps/web/src/features/command/useCommandItems.ts
+  s_b80a4091643509::t_62b105e9f3e96f 28,435
+crates/crm/src/domain/companies_repo.rs
+  s_b80a4091643509::t_62b105e9f3e96f 470-480,482
+.sqlx/query-4b49166ae3d18908dd64957f8d07ace670b304532ff91f7592ef5940ba720e40.json
+  s_b80a4091643509::t_830c1d363361d2 3,27,30
+.sqlx/query-5638f6f5f2dcf46ed80d27b267c0a3bf8b2dcb53c36ddd7e40881826624fe1c3.json
+  s_b80a4091643509::t_0f2ad71ce532f0 3,26-27,36
+.sqlx/query-f02e12acc4eb94e87038663cd9529c7fd39c85c6ae33146e0abd374ea1a4a874.json
+  s_b80a4091643509::t_2cd88c539901f2 3,8-9,18,21
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "a953b31e11c8f7aa596a4737e1fa2524a90b1290",
+  "prompts": {},
+  "sessions": {
+    "s_b80a4091643509": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5b40b795-c597-4ea6-9bf1-e91e02091695",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

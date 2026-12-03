@@ -1,0 +1,19 @@
+crates/connectors/src/fake.rs
+  s_8577dd9d036496::t_2f7d4e78122de4 13
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "7b42da56a1b5c7219ee017dad1e5a4dd73145da6",
+  "prompts": {},
+  "sessions": {
+    "s_8577dd9d036496": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c6033c22-a825-4f94-92ee-6893149ca9a7",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

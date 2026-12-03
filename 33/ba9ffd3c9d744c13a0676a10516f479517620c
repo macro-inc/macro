@@ -1,0 +1,25 @@
+apps/web/src/features/agent-reviews/views/import-review.tsx
+  s_5453e5aee01a0d::t_c7a2a545b35320 1,76
+apps/web/src/features/import-jobs/core/import-job.test.ts
+  s_5453e5aee01a0d::t_d7275b77075a8e 3-8,237-244
+apps/web/src/features/import-jobs/core/import-job.ts
+  s_5453e5aee01a0d::t_a2ecb774229261 87-94
+apps/web/src/features/import-jobs/import-jobs.tsx
+  s_5453e5aee01a0d::t_0cd271a0ec321f 12,53
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "33ba9ffd3c9d744c13a0676a10516f479517620c",
+  "prompts": {},
+  "sessions": {
+    "s_5453e5aee01a0d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3e2eed11-81c4-4fd3-8c68-8de73f5fef53",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

@@ -1,0 +1,24 @@
+apps/web/src/features/settings/connections/github-connect-page.test.tsx
+  s_c4f07a21540248::t_c9ece5a45f6a94 3-4,12,14-20,25-36,39-40,58-60,87-116,126
+  s_c4f07a21540248::t_ba035592a24904 38
+  s_c4f07a21540248::t_108ecfa76af335 37
+apps/web/src/features/settings/connections/github-connect-page.tsx
+  s_c4f07a21540248::t_78d367f2be0172 13,68,82,96,118
+  s_c4f07a21540248::t_dd79371e4853c4 10-12,65-67,69-74,90,94,99,104
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "7b50134ff575de903fbf93fde5d6d5a8ebd9b687",
+  "prompts": {},
+  "sessions": {
+    "s_c4f07a21540248": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e6c63403-bc05-45c4-bde4-45d58acd71e6",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
