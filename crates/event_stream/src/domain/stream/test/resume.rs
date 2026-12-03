@@ -3,7 +3,7 @@
 
 use super::*;
 use crate::domain::models::NormalizedEvent;
-use crate::domain::stream::{RESUME_LOOKBACK, Resume};
+use crate::domain::stream::{REQUESTED_REPLAY_WINDOW, RESUME_LOOKBACK, Resume};
 use uuid::Uuid;
 
 fn now_ms() -> u64 {
@@ -242,5 +242,63 @@ async fn a_lagging_resumed_stream_ends_so_its_client_replays() {
     assert!(
         received.len() < STREAM_BUFFER + 64,
         "it ended rather than skipping"
+    );
+}
+
+/// An agent reconnecting with an id minted half an hour ago replays only
+/// the last two minutes, and the replay never reads the log from further
+/// back: a deploy that reconnects every agent pages no more than that.
+#[tokio::test(start_paused = true)]
+async fn an_old_id_replays_only_the_requested_window() {
+    let (harness, reader) = unflagged();
+    let t0 = now_ms();
+    let window = u64::try_from(REQUESTED_REPLAY_WINDOW.as_millis()).unwrap();
+    let mut in_window = Vec::new();
+    for minutes_ago in (1..=60).rev() {
+        // Half a minute off the window's edge, so timing never decides.
+        let ms = t0 - minutes_ago * 60_000 + 30_000;
+        let event = minted(ms);
+        if ms >= t0 - window {
+            in_window.push(event.event_id.clone());
+        }
+        harness.log.push(at(ms), record(event));
+    }
+    let recent = minted(t0 - 10_000);
+    harness.log.push(at(t0 - 10_000), record(recent.clone()));
+    in_window.push(recent.event_id);
+
+    let mut stream = resume(&harness, &reader, &uuid_at(t0 - 30 * 60_000).to_string()).await;
+
+    assert_eq!(ids(&mut stream).await, in_window);
+    let reads = harness.log.reads.lock().unwrap().clone();
+    assert!(!reads.is_empty());
+    assert!(
+        reads.iter().all(|after| after.ms + 1 >= t0 - window),
+        "{reads:?} reads before the window starting at {}",
+        t0 - window
+    );
+}
+
+/// A flagged stream asked to resume from an old cursor replays the same
+/// window, never the whole retained log.
+#[tokio::test(start_paused = true)]
+async fn an_old_requested_cursor_replays_only_the_requested_window() {
+    let (harness, reader) = flagged();
+    let t0 = now_ms();
+    let window = u64::try_from(REQUESTED_REPLAY_WINDOW.as_millis()).unwrap();
+    harness
+        .log
+        .push(at(t0 - 30 * 60_000), record(minted(t0 - 30 * 60_000)));
+    harness
+        .log
+        .push(at(t0 - 10_000), record(minted(t0 - 10_000)));
+
+    let mut stream = resume(&harness, &reader, &format!("{}-0", t0 - 40 * 60_000)).await;
+
+    assert_eq!(ids(&mut stream).await, vec![format!("{}-0", t0 - 10_000)]);
+    let reads = harness.log.reads.lock().unwrap().clone();
+    assert!(
+        reads.iter().all(|after| after.ms + 1 >= t0 - window),
+        "{reads:?}"
     );
 }

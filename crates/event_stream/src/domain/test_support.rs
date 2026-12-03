@@ -251,6 +251,8 @@ pub struct FakeLog {
     pub floor: Arc<Mutex<Cursor>>,
     /// The trace each entry was appended under, when a test gives one.
     pub traces: Arc<Mutex<HashMap<Cursor, opentelemetry::Context>>>,
+    /// Every `after` a replay read from.
+    pub reads: Arc<Mutex<Vec<Cursor>>>,
 }
 
 impl FakeLog {
@@ -271,6 +273,7 @@ impl EventLog for FakeLog {
     }
 
     async fn read_after(&self, after: Cursor, count: usize) -> Result<LogPage, Report> {
+        self.reads.lock().unwrap().push(after);
         let entries: Vec<LogEntry> = self
             .entries
             .lock()

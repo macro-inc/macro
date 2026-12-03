@@ -110,10 +110,13 @@ turns it into an `event: heartbeat` on every stream.
 - Resuming (main's contract, which macrod, teammates and the SDK's
   `listen({ resume })` rely on): `resume=true` with a `Last-Event-ID` works
   on every stream. A UUIDv7 broker event id, or a floor macrod mints from a
-  timestamp, replays retained events minted from 5 s before it on, except
-  that event; clients drop repeats by id. A cursor (flagged streams) resumes
-  after it. Never refused: an unreadable id opens live, one older than the
-  log replays what is retained. Such a stream closes as `lagged` when its
+  timestamp, replays events minted from 5 s before it on, except that
+  event; clients drop repeats by id. A cursor (flagged streams) resumes
+  after it. Either replays at most the last 2 minutes
+  (`REQUESTED_REPLAY_WINDOW`, main's feed retention), so an agent holding an
+  hours-old id never pages the whole log on reconnect; only a flagged
+  `?cursor=` replays the retained hour (410 past it). Never refused: an
+  unreadable id opens live, an older one replays the window. Such a stream closes as `lagged` when its
   buffer fills; a live-only unflagged stream skips instead.
 - Heartbeats: every response carries `x-macro-stream-heartbeat: 20`; streams
   hear `event: heartbeat` (data `{}`, no id) after the entries before it, at

@@ -15,12 +15,15 @@
 //!
 //! Any stream, flagged or not, can ask to `resume=true` with a
 //! `Last-Event-ID` (the agent runtimes do): a UUIDv7 broker event id, or a
-//! floor minted from a timestamp, replays every retained event minted from
+//! floor minted from a timestamp, replays the events minted from
 //! [`RESUME_LOOKBACK`] before it on, except that event itself, before going
-//! live. A cursor resumes after it. Neither is ever refused: an id this
-//! service cannot read opens the stream live, and one older than the replay
-//! window replays what is retained. Such a stream closes as lagged when it
-//! falls behind, so its client resumes and replays what it missed.
+//! live. A cursor resumes after it. Either replays at most the last
+//! [`REQUESTED_REPLAY_WINDOW`], as main's in-memory feed did, so a client
+//! holding an old id never pages the whole log. Neither is ever refused: an
+//! id this service cannot read opens the stream live, and an older one
+//! replays the window. Such a stream closes as lagged when it falls behind,
+//! so its client resumes and replays what it missed. Only a flagged
+//! `?cursor=` replays the whole retained log.
 //!
 //! Every stream passes on the log's heartbeats ([`StreamItem::Heartbeat`]),
 //! after the events before them.
@@ -74,6 +77,11 @@ const TRANSPORT_BUFFER: usize = 16;
 /// How far before a resumed event id's mint time its replay starts: events
 /// minted that close before it may reach the log after it.
 pub const RESUME_LOOKBACK: Duration = Duration::from_secs(5);
+
+/// How far back a `resume=true` request replays at most: the retention of
+/// the per-process feed streams resumed from before the shared log. Agents
+/// reconnect with ids hours old; resyncing what is older is their job.
+pub const REQUESTED_REPLAY_WINDOW: Duration = Duration::from_secs(120);
 
 /// A request to open a stream.
 pub struct OpenStream {
@@ -258,12 +266,14 @@ where
 /// Where a `resume=true` request replays from, if anywhere: never an error.
 fn requested_replay(raw: &str, preview: bool) -> Option<ReplayFrom> {
     let raw = raw.trim();
+    let window = u64::try_from(REQUESTED_REPLAY_WINDOW.as_millis()).unwrap_or(u64::MAX);
+    let window_start = now_ms().saturating_sub(window);
     if preview
         && let Ok(cursor) = raw.parse::<Cursor>()
         && cursor.ms <= now_ms().saturating_add(CURSOR_CLOCK_SKEW_MS)
     {
         return Some(ReplayFrom::Cursor {
-            after: cursor,
+            after: cursor.max(before(Cursor::floor_at(window_start))),
             clamp: true,
         });
     }
@@ -273,7 +283,7 @@ fn requested_replay(raw: &str, preview: bool) -> Option<ReplayFrom> {
     };
     let lookback = u64::try_from(RESUME_LOOKBACK.as_millis()).unwrap_or(u64::MAX);
     Some(ReplayFrom::Minted {
-        since_ms: minted_ms.saturating_sub(lookback),
+        since_ms: minted_ms.saturating_sub(lookback).max(window_start),
         event_id: Uuid::parse_str(raw)
             .map(|id| id.to_string())
             .unwrap_or_default(),

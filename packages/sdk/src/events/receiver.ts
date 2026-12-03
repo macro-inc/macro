@@ -86,15 +86,19 @@ export interface ListenOptions {
    * Ask the server to replay the events after the last one seen, on the
    * first connection (`lastEventId`, e.g. stored by a process before it
    * restarted) and on each reconnect. Works with or without the
-   * `public-event-stream` beta. The server keeps a window of recent events
-   * (about an hour) and doesn't say when a gap was longer: resync from
-   * history as well, and expect repeats across restarts (drop them by id).
+   * `public-event-stream` beta. The server replays at most the last two
+   * minutes and doesn't say when a gap was longer: resync from history as
+   * well, and expect repeats across restarts (drop them by id).
    */
   resume?: { readonly lastEventId?: string };
   /**
    * Told each event's id once its handlers are done, whether or not they
    * succeeded (an event that always fails must not be replayed forever), to
-   * resume from later as `resume.lastEventId`.
+   * resume from later as `resume.lastEventId`. It is the SSE id: the broker
+   * event id, or with the `public-event-stream` beta a log cursor
+   * (`<ms>-<seq>`). A server resumes from a cursor only while the account
+   * has the beta; without it a stored cursor opens the stream live, so
+   * resync from history after `onOpen` either way.
    */
   onEventId?: (id: string) => void;
   /**

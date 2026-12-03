@@ -1080,10 +1080,12 @@ const stop = await macro.events.listen({
   `onEventId` stored before a restart), then the last id the stream saw on
   every reconnect. It works with or without the `public-event-stream` flag:
   an event id replays by when it was minted, a flagged stream's cursor after
-  it. The server keeps a window of about an hour and doesn't say when a gap
-  was longer, so resync as well and drop repeats by id.
+  it. The server replays at most the last two minutes and doesn't say when a
+  gap was longer, so resync as well and drop repeats by id.
 - `onEventId` is told each event's SSE id once its handlers are done, whether
   or not they succeeded, so an event that always fails is not replayed forever.
+  With the flag the id is a log cursor (`<ms>-<seq>`), which a server resumes
+  from only while the account has the flag; without it the stream opens live.
 - A handler that throws goes to `onHandlerError` (logged otherwise) and the
   stream goes on. `onError` is told once if the listener stops on its own.
   Callbacks must not throw; one that does is ignored.

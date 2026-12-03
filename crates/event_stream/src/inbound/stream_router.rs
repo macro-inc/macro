@@ -9,8 +9,8 @@
 //! Control events (`lagged`, `revoked`, `reset`) precede a server close.
 //!
 //! A client that asks to `resume=true` with the standard SSE `Last-Event-ID`
-//! first receives the retained events after it (see `domain::stream`), on
-//! any stream; without `resume=true` a `Last-Event-ID` resumes only a
+//! first receives the events of the last two minutes after it (see
+//! `domain::stream`), on any stream; without `resume=true` a `Last-Event-ID` resumes only a
 //! flagged stream's cursor. For a stream held by an agent teammate, an
 //! event's `data` adds a top-level W3C `traceparent` so the agent's answer
 //! continues the publisher's trace.
