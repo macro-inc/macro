@@ -3,12 +3,16 @@
 //! Sessions are never summed, so their writes take no task lock. Logging one
 //! is an entry write: it deletes the session and inserts its entry under the
 //! task's lock, then rewrites the task's Time logged, in one transaction.
+//!
+//! The lists read one person's rows, so their cost grows with how much that
+//! person planned or logged: each runs under a statement timeout.
 
 #[cfg(test)]
 mod test;
 
 use chrono::{DateTime, Utc};
 use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
+use sqlx::{Postgres, Transaction};
 use uuid::Uuid;
 
 use super::{
@@ -25,6 +29,43 @@ use crate::domain::{
         RemoveSessionOutcome,
     },
 };
+
+/// How a list read is planned.
+#[derive(Clone, Copy)]
+enum ListPlan {
+    /// For the values given, as Postgres plans a statement's first runs.
+    Custom,
+    /// From the columns' average selectivity. A person's sessions on a task
+    /// can be read through either index that leads with what the query
+    /// filters on; planned for the values, statistics that have not seen
+    /// how much a person planned choose the person's index and read every
+    /// one of their sessions to find a task's. Averaged, the task narrows
+    /// further and its index wins.
+    Generic,
+}
+
+impl PgTimeTrackingRepository {
+    async fn begin_list(
+        &self,
+        plan: ListPlan,
+    ) -> Result<Transaction<'static, Postgres>, PgTimeTrackingError> {
+        let plan_cache_mode = match plan {
+            ListPlan::Custom => "auto",
+            ListPlan::Generic => "force_generic_plan",
+        };
+        let mut tx = self.pool.begin().await?;
+        sqlx::query!(
+            r#"
+            SELECT set_config('statement_timeout', '5s', true) AS "statement_timeout",
+                   set_config('plan_cache_mode', $1, true) AS "plan_cache_mode"
+            "#,
+            plan_cache_mode,
+        )
+        .fetch_one(&mut *tx)
+        .await?;
+        Ok(tx)
+    }
+}
 
 struct SessionRow {
     id: Uuid,
@@ -113,6 +154,7 @@ impl PlannedSessionRepository for PgTimeTrackingRepository {
         after: Option<PlannedSessionCursor>,
     ) -> Result<Vec<PlannedSession>, Self::Err> {
         let limit = i64::from(limit);
+        let mut tx = self.begin_list(ListPlan::Generic).await?;
         let rows = match after {
             None => {
                 sqlx::query_as!(
@@ -128,7 +170,7 @@ impl PlannedSessionRepository for PgTimeTrackingRepository {
                     user_id.as_ref(),
                     limit,
                 )
-                .fetch_all(&self.pool)
+                .fetch_all(&mut *tx)
                 .await?
             }
             Some(cursor) => {
@@ -148,10 +190,11 @@ impl PlannedSessionRepository for PgTimeTrackingRepository {
                     cursor.id,
                     limit,
                 )
-                .fetch_all(&self.pool)
+                .fetch_all(&mut *tx)
                 .await?
             }
         };
+        tx.commit().await?;
         sessions_from(rows)
     }
 
@@ -170,6 +213,7 @@ impl PlannedSessionRepository for PgTimeTrackingRepository {
         // A session overlapping the span ends after it starts, so it started
         // at most the longest session before the span: the start bounds the
         // index range and the end test runs on the index's included column.
+        let mut tx = self.begin_list(ListPlan::Custom).await?;
         let rows = sqlx::query_as!(
             SessionRow,
             r#"
@@ -190,8 +234,9 @@ impl PlannedSessionRepository for PgTimeTrackingRepository {
             range.from(),
             i64::from(limit),
         )
-        .fetch_all(&self.pool)
+        .fetch_all(&mut *tx)
         .await?;
+        tx.commit().await?;
         tracing::Span::current().record("rows", rows.len());
         sessions_from(rows)
     }
@@ -208,6 +253,7 @@ impl PlannedSessionRepository for PgTimeTrackingRepository {
         days: DayRange,
         limit: u16,
     ) -> Result<Vec<TimeEntry>, Self::Err> {
+        let mut tx = self.begin_list(ListPlan::Custom).await?;
         let rows = sqlx::query_as!(
             EntryRow,
             r#"
@@ -227,8 +273,9 @@ impl PlannedSessionRepository for PgTimeTrackingRepository {
             days.to(),
             i64::from(limit),
         )
-        .fetch_all(&self.pool)
+        .fetch_all(&mut *tx)
         .await?;
+        tx.commit().await?;
         tracing::Span::current().record("rows", rows.len());
         entries_from(rows)
     }
