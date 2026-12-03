@@ -5,6 +5,7 @@ import {
   matchTeammates,
   type TeammateDm,
   type TeammatePresence,
+  teammateFaceDimmed,
   teammateListState,
   teammateRows,
 } from './teammate-agents';
@@ -207,5 +208,15 @@ describe('teammateListState', () => {
     expect(
       teammateListState({ status: 'error', hasTeam: true }, 'success')
     ).toBe('ready');
+  });
+});
+
+describe('teammateFaceDimmed', () => {
+  it('dims the face only while the teammate is away, not while it sets up', () => {
+    expect(teammateFaceDimmed('settingUp')).toBe(false);
+    expect(teammateFaceDimmed('setupFailed')).toBe(false);
+    expect(teammateFaceDimmed('online')).toBe(false);
+    expect(teammateFaceDimmed('offline')).toBe(true);
+    expect(teammateFaceDimmed('noComputer')).toBe(true);
   });
 });

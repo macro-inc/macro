@@ -49,18 +49,8 @@ export function TaskTemplateEditorDialog(props: {
                 ? selection.name
                 : '';
             }}
-            teamId={() => {
-              const selection = composer.templateSelection();
-              return selection.kind === 'new'
-                ? selection.teamId
-                : selection.kind === 'editing'
-                  ? selection.template.teamId
-                  : null;
-            }}
-            team={composer.team}
             saving={composer.isSavingTemplate}
             onNameChange={composer.setTemplateName}
-            onTeamIdChange={composer.setTemplateTeamId}
           />
           <Show
             when={

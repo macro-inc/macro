@@ -55,7 +55,12 @@ export function createTeammateEdits(agent: () => TeamAgent) {
       span.setAttr('team.id', agent().teamId);
       span.setAttr('team_agent.face', face.kind);
       const avatarUrl = await storeFace(face, span);
-      await send({ avatarUrl });
+      // The look it was drawn from, so the editor reopens on it; an
+      // uploaded picture has none.
+      await send({
+        avatarUrl,
+        portrait: face.kind === 'portrait' ? face.look : null,
+      });
     });
 
   const edits = (): TeammateIdentityEdits | undefined => {
@@ -74,5 +79,7 @@ export function createTeammateEdits(agent: () => TeamAgent) {
     saveFace,
     /** The teammate's picture now, which the editor starts from. */
     pictureUrl: () => picture() || undefined,
+    /** The look its picture was drawn from, when it was drawn here. */
+    portrait: () => agent().portrait ?? undefined,
   };
 }

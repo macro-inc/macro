@@ -8134,6 +8134,22 @@
         "description": "A provider an agent can bring its own key for.",
         "enum": ["anthropic", "openai"]
       },
+      "AgentPortrait": {
+        "type": "object",
+        "description": "The look an agent's generated portrait was drawn from. The client draws\nthe picture; this lets its editor reopen on the same look.",
+        "required": ["colour", "background"],
+        "properties": {
+          "background": {
+            "$ref": "#/components/schemas/PortraitBackground",
+            "description": "Its background."
+          },
+          "colour": {
+            "$ref": "#/components/schemas/PortraitColour",
+            "description": "Its colour."
+          }
+        },
+        "additionalProperties": false
+      },
       "AgentSetupResponse": {
         "type": "object",
         "description": "What an agent needs to start using the SDK.",
@@ -8817,6 +8833,17 @@
           "personality": {
             "type": "string",
             "description": "How the agent behaves and talks. Seeds its workspace."
+          },
+          "portrait": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/AgentPortrait",
+                "description": "The look `avatar_url` was drawn from, when it is a generated\nportrait."
+              }
+            ]
           },
           "purchaseKey": {
             "type": "string",
@@ -10505,6 +10532,16 @@
         "description": "The plans a user can be on, cheapest first.",
         "enum": ["free", "premium", "business", "max"]
       },
+      "PortraitBackground": {
+        "type": "string",
+        "description": "A generated portrait's background.",
+        "enum": ["waves", "dunes", "orbit"]
+      },
+      "PortraitColour": {
+        "type": "string",
+        "description": "A generated portrait's colour.",
+        "enum": ["blue", "teal", "magenta", "amber", "rose", "slate"]
+      },
       "PostGetNamesRequestBody": {
         "type": "object",
         "required": ["user_ids"],
@@ -11352,6 +11389,17 @@
             "type": "string",
             "description": "How the agent behaves and talks."
           },
+          "portrait": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/AgentPortrait",
+                "description": "The look its picture was drawn from; `None` when the picture was\nuploaded, or set before looks were stored."
+              }
+            ]
+          },
           "status": {
             "$ref": "#/components/schemas/TeamAgentStatus",
             "description": "Where the agent is."
@@ -12003,6 +12051,17 @@
           "name": {
             "type": ["string", "null"],
             "description": "New display name, checked as at invite."
+          },
+          "portrait": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/AgentPortrait",
+                "description": "The look the new picture was drawn from. Only with `avatarUrl`, which\nreplaces the stored look with this one; leaving it out or `null`\nstores none (an uploaded picture has no look)."
+              }
+            ]
           }
         },
         "additionalProperties": false

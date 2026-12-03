@@ -3737,3 +3737,55 @@ async fn a_notification_after_a_load_reads_across_the_boundary(pool: PgPool) {
     assert_eq!(history.len(), 5);
     assert_eq!(history[0].id, original.id);
 }
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn the_runtime_credential_state_is_recorded_and_reports_changes(pool: PgPool) {
+    let repo = test_repo(&pool);
+    let bot_id = create_test_bot(&pool).await;
+    let session = create_session(&repo, new_session(bot_id, None, None)).await;
+    assert!(!session.runtime_credential_stale);
+    assert_eq!(repo.egress_token_hash(session.id).await.unwrap(), None);
+
+    repo.set_egress_token_hash(session.id, "stored-hash")
+        .await
+        .unwrap();
+    assert_eq!(
+        repo.egress_token_hash(session.id).await.unwrap().as_deref(),
+        Some("stored-hash")
+    );
+
+    assert!(
+        repo.set_runtime_credential_stale(session.id, true)
+            .await
+            .unwrap()
+    );
+    assert!(
+        !repo
+            .set_runtime_credential_stale(session.id, true)
+            .await
+            .unwrap(),
+        "an unchanged value writes nothing"
+    );
+    assert!(
+        AgentSessionRepo::get(&repo, session.id)
+            .await
+            .unwrap()
+            .runtime_credential_stale
+    );
+    assert!(
+        repo.set_runtime_credential_stale(session.id, false)
+            .await
+            .unwrap()
+    );
+    assert!(
+        !AgentSessionRepo::get(&repo, session.id)
+            .await
+            .unwrap()
+            .runtime_credential_stale
+    );
+
+    assert!(matches!(
+        repo.egress_token_hash(AgentSessionId::new()).await,
+        Err(AgentSessionError::NotFound(_))
+    ));
+}

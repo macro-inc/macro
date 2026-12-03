@@ -46,10 +46,9 @@ Task creation also preserves the composer's selected fields as per-task pins.
 - Preserve existing task title, prose, and attachments after saving a template; fill title and description only when blank.
 - Put Delete template beside the header actions, using the shared secondary text control on desktop and trash icon on phones; keep its confirmation and footer Cancel/Save.
 - Use the wide shared name Input with maxlength 120, matched text/placeholder sizing, and a persistent bottom border rather than a ring; focus only new names.
-- Put the existing Share with team switch beside the inline name, disabled for immutable ownership while editing; omit ownership menus and editor avatars.
-- Stack visibility below the icon-tile and inline-name row on phones; keep the task-title editor independent.
+- Keep the name strip to a bare neutral icon and underlined name; keep sharing in the footer only.
 - Keep attachments and Create More hidden in template mode.
-- Keep template visibility in the name strip separate from the created-task sharing switch, aligned with the footer actions.
+- Preserve template ownership in the saved state independently of the created-task sharing switch in the footer.
 - Capture and apply the optional task-sharing default; leave the switch unchanged when absent and ignore it without a team.
 - Include task sharing in changed-field dots, Reset, and Update template; preserve task title and description during those actions.
 - Preserve task sharing through template cancellation and draft recovery; keep template edits out of global sharing defaults.

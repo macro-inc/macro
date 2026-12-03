@@ -320,7 +320,11 @@ banner and a generated portrait (a two-tone gradient with eyes) in a
 (**Next** shows **Saving…** meanwhile); Add sends that address as the
 agent's `avatarUrl`, so mentions and messages show the same face (the server
 takes only
-`https://` pictures). If storing fails, Face stays with "Couldn't save its
+`https://` pictures), with the look it was drawn from as `portrait`
+(colour and background). Editing the face later from the teammate's sidebar
+or DM header reopens on that look; an uploaded picture stores no look and is
+kept until a colour or background is picked. The server refuses a
+`portrait` sent without `avatarUrl` (400). If storing fails, Face stays with "Couldn't save its
 picture.", **Try again** and **Continue without a picture** (the agent then
 shows its initials). Once added, the agent's DM replaces the creator in the
 same pane and keeps the draft's row in the Agents section until the
