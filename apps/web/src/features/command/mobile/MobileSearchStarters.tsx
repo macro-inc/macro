@@ -97,19 +97,16 @@ export function createMobileSearchSuggestions(
   const typing = createMemo(() => searchOperatorBeingTyped(query()));
   const personTyped = () => {
     const typed = typing();
-    if (!typed || !('name' in typed)) return undefined;
+    if (!typed) return undefined;
     const names = ['assignee', 'author', 'from'];
     return names.includes(typed.name) ? typed.value : undefined;
   };
   const values = createSearchOperatorValues(personTyped);
   // Rows open once an operator's colon is typed: offering names for any two
   // letters would cover the results while typing words like "status".
-  const rows = createMemo(() => {
-    const typed = typing();
-    return typed && 'name' in typed
-      ? searchOperatorCompletions(query(), values())
-      : [];
-  });
+  const rows = createMemo(() =>
+    typing() ? searchOperatorCompletions(query(), values()) : []
+  );
   // A date operator still being typed, not a whole one such as Unread left
   // at the end when it goes.
   const typesDate = createMemo(() => {
@@ -118,12 +115,10 @@ export function createMobileSearchSuggestions(
   });
   // A whole operator is followed by a space, so the next word starts, as in
   // the desktop field.
-  const write = (insert: string, whole: boolean) => {
+  const write = (insert: string) => {
     const text = query();
     const token = searchTokenAtEnd(text) ?? '';
-    setQuery(
-      `${text.slice(0, text.length - token.length)}${insert}${whole ? ' ' : ''}`
-    );
+    setQuery(`${text.slice(0, text.length - token.length)}${insert} `);
     focusSearchAtEnd();
   };
   return {
@@ -132,11 +127,11 @@ export function createMobileSearchSuggestions(
     typesDate,
     pickRow: (index: number) => {
       const row = rows()[index];
-      if (row) write(row.insert, row.kind !== 'name');
+      if (row) write(row.insert);
     },
-    pickSpan: (value: string) => write(`newer_than:${value}`, true),
+    pickSpan: (value: string) => write(`newer_than:${value}`),
     pickDate: (date: string) => {
-      if (date) write(`after:${date.replaceAll('-', '/')}`, true);
+      if (date) write(`after:${date.replaceAll('-', '/')}`);
     },
   };
 }

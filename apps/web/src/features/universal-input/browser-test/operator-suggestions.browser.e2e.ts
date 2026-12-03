@@ -108,41 +108,24 @@ test('a word typed right after a picked value starts a new term', async ({
   );
 });
 
-test('a picked operator name takes its value with no space between', async ({
-  page,
-}) => {
+test('a plain word opens no rows; an operator does', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   await page.goto('/?operator-searchbar', { waitUntil: 'networkidle' });
   if (errors.length) throw new Error(errors.join('\n'));
   await page.getByRole('textbox', { name: 'Operator search' }).click();
-  await page.keyboard.type('stat');
-  await page.getByRole('option', { name: /^status:/ }).click();
-  await page.keyboard.type('in');
-  await expect(page.getByTestId('operator-query')).toHaveText('status:in');
-});
+  await page.keyboard.type('budget tasks stat');
+  await expect(page.getByTestId('operator-query')).toHaveText(
+    'budget tasks stat'
+  );
+  await expect(
+    page.getByRole('listbox', { name: 'Search operators' })
+  ).toHaveCount(0);
 
-test('a plain word offers the filter it stands for, on screen', async ({
-  page,
-}) => {
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
-  await page.goto('/?operator-searchbar');
-  if (errors.length) throw new Error(errors.join('\n'));
-  const field = page.getByRole('textbox', { name: 'Operator search' });
-  await field.click();
-  await page.keyboard.type('budget tasks');
-  const row = page.getByRole('option', { name: /Only tasks/ });
-  await expectOnScreen(page, row);
-  await row.click();
-  await expect(page.getByTestId('operator-query')).toHaveText(
-    'budget type:task'
-  );
-  await expect(page.getByTestId('opened-results')).toHaveText('0');
-  await page.keyboard.type('q3');
-  await expect(page.getByTestId('operator-query')).toHaveText(
-    'budget type:task q3'
-  );
+  await page.keyboard.type('us:');
+  await expect(
+    page.getByRole('option', { name: /^status:/ }).first()
+  ).toBeVisible();
 });
 
 test('keeps the rows clickable inside the Cmd+K dialog', async ({ page }) => {

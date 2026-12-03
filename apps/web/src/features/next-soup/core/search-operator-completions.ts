@@ -27,13 +27,11 @@ import {
 } from './search-operators';
 
 /**
- * The rows the Search field offers under it while an operator is typed at
- * its end: operator names for a word that starts one, then the values the
- * operator takes, so a row writes a whole operator the search reads.
+ * The rows the Search field offers under it once an operator is typed at
+ * its end: the values the operator takes, so a row writes a whole operator
+ * the search reads. A plain word offers nothing: rows for any word covered
+ * the results while typing.
  */
-
-/** Fewest letters typed before operator names are offered for a word. */
-const MIN_NAME_PREFIX = 2;
 
 /** Most rows offered at once. */
 const MAX_ROWS = 8;
@@ -71,7 +69,6 @@ export type SearchOperatorValues = {
 };
 
 export type SearchOperatorCompletion =
-  | { kind: 'name'; name: SearchOperatorName; insert: string }
   | { kind: 'value'; text: string; insert: string }
   | {
       kind: 'person';
@@ -86,34 +83,7 @@ export type SearchOperatorCompletion =
       text: string;
       insert: string;
       channel: SearchOperatorChannel;
-    }
-  | { kind: 'word'; filter: SearchOperatorWordFilter; insert: string }
-  | {
-      kind: 'named';
-      name: 'from' | 'assignee';
-      person: SearchOperatorPerson;
-      insert: string;
-      /** The name the row writes over, as typed. */
-      replaces: string;
     };
-
-/** The filters a plain word can stand for. */
-export type SearchOperatorWordFilter =
-  | 'type:task'
-  | 'type:email'
-  | 'type:doc'
-  | 'is:unread';
-
-/** Plain words, typed whole, and the filter each offers in their place. */
-const WORD_FILTERS: readonly {
-  words: readonly string[];
-  filter: SearchOperatorWordFilter;
-}[] = [
-  { words: ['task', 'tasks'], filter: 'type:task' },
-  { words: ['email', 'emails', 'mail'], filter: 'type:email' },
-  { words: ['doc', 'docs', 'document', 'documents'], filter: 'type:doc' },
-  { words: ['unread'], filter: 'is:unread' },
-];
 
 /** The token at the end of `text`, unless the text ends in whitespace. */
 export function searchTokenAtEnd(text: string): string | undefined {
@@ -126,15 +96,6 @@ export function searchTokenAtEnd(text: string): string | undefined {
   }
   const token = text.slice(start);
   return token === '' ? undefined : token;
-}
-
-/**
- * The word to look people up by while a name is typed at the end of the
- * field (`ana`, `pine martin`), so the rows can offer what is from them or
- * assigned to them: its last word, as Mail's field looks them up.
- */
-export function searchNameBeingTyped(text: string): string | undefined {
-  return nameWordsAtEnd(text)?.at(-1);
 }
 
 /** The operators whose value names a person. */
@@ -188,16 +149,10 @@ const startsWith = (candidate: string, typed: string) =>
 /** The operator being typed at the end of the field, if one is. */
 export function searchOperatorBeingTyped(
   text: string
-):
-  | { name: SearchOperatorName; value: string }
-  | { prefix: string }
-  | undefined {
+): { name: SearchOperatorName; value: string } | undefined {
   const token = searchTokenAtEnd(text);
-  if (!token) return undefined;
-  const colon = token.indexOf(':');
-  if (colon < 0) {
-    return token.length >= MIN_NAME_PREFIX ? { prefix: token } : undefined;
-  }
+  const colon = token?.indexOf(':') ?? -1;
+  if (!token || colon < 0) return undefined;
   const name = token.slice(0, colon).toLowerCase();
   if (!(SEARCH_OPERATOR_NAMES as readonly string[]).includes(name))
     return undefined;
@@ -355,43 +310,6 @@ function offeredRows(
   const typing = searchOperatorBeingTyped(text);
   if (!typing) return [];
   return ((): SearchOperatorCompletion[] => {
-    if ('prefix' in typing) {
-      // The filter a plain word stands for comes first, then the operators
-      // whose names it starts, then the person it names, as in Mail.
-      const word = WORD_FILTERS.find(({ words }) =>
-        words.includes(typing.prefix.toLowerCase())
-      );
-      // A name typed whole offers the people it names, not someone else
-      // whose name starts like its last word.
-      const nameWords = nameWordsAtEnd(text);
-      const named = nameWords
-        ? peopleNamedBy(values.people, nameWords)
-        : { people: [], count: 0 };
-      const replaces = named.count > 0 ? nameTextAtEnd(text, named.count) : '';
-      return [
-        ...(word
-          ? [
-              {
-                kind: 'word' as const,
-                filter: word.filter,
-                insert: word.filter,
-              },
-            ]
-          : []),
-        ...SEARCH_OPERATOR_NAMES.filter((name) =>
-          startsWith(name, typing.prefix)
-        ).map((name) => ({ kind: 'name' as const, name, insert: `${name}:` })),
-        ...named.people.flatMap((person) =>
-          (['from', 'assignee'] as const).map((name) => ({
-            kind: 'named' as const,
-            name,
-            person,
-            insert: `${name}:${person.email}`,
-            replaces,
-          }))
-        ),
-      ];
-    }
     const { name, value } = typing;
     // Statuses and priorities apply to some kinds only: those the search is
     // narrowed to by `type:`, or all of them.
@@ -561,7 +479,7 @@ export function searchOperatorCompletions(
           insert.toLowerCase().startsWith('type:') &&
           types.has(searchOperatorTypeNamed(value) ?? value)
       )
-      .with({ kind: 'person' }, { kind: 'named' }, { kind: 'tag' }, (picked) =>
+      .with({ kind: 'person' }, { kind: 'tag' }, (picked) =>
         alreadyWritten(picked.insert, written, values.ownInboxes)
       )
       .otherwise(() => false);

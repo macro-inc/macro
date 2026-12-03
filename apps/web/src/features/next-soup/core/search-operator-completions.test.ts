@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
   type SearchOperatorValues,
-  searchNameBeingTyped,
   searchOperatorCompletions,
   searchOperatorTypedWhole,
 } from './search-operator-completions';
@@ -21,10 +20,12 @@ const inserts = (text: string) =>
   searchOperatorCompletions(text, VALUES).map((row) => row.insert);
 
 describe('searchOperatorCompletions', () => {
-  it('offers operator names for a word that starts one', () => {
-    expect(inserts('launch ty')).toEqual(['type:']);
-    expect(inserts('in')).toEqual(['inbox:', 'in:']);
-    expect(inserts('launch t')).toEqual([]);
+  it('offers nothing for a plain word: no operator names, filters or people', () => {
+    expect(inserts('launch ty')).toEqual([]);
+    expect(inserts('in')).toEqual([]);
+    expect(inserts('budget tasks')).toEqual([]);
+    expect(inserts('unread')).toEqual([]);
+    expect(inserts('ana')).toEqual([]);
     expect(inserts('launch ')).toEqual([]);
   });
 
@@ -92,10 +93,6 @@ describe('searchOperatorCompletions', () => {
       inserts('author:"Ana@Example.com" author:'),
       'quoted, in any case'
     ).toEqual(['author:me']);
-    expect(
-      inserts('from:ana@example.com Ana'),
-      'a name offers only the operator that lacks them'
-    ).toEqual(['assignee:ana@example.com']);
     expect(inserts('tag:Finance OR tag:')).toEqual([
       'tag:"Team offsite"',
       'tag:Travel',
@@ -176,14 +173,8 @@ describe('searchOperatorCompletions', () => {
         kinds: ['channel'],
         operators: ['from'],
       }).map((row) => row.insert);
-    expect(scoped('fr')).toEqual(['from:']);
     expect(scoped('launch from:')).toEqual(['from:me', 'from:ana@example.com']);
-    expect(inserts('ana')).toEqual([
-      'from:ana@example.com',
-      'assignee:ana@example.com',
-    ]);
-    expect(scoped('ana')).toEqual(['from:ana@example.com']);
-    expect(scoped('ty')).toEqual([]);
+    expect(scoped('launch from:an')).toEqual(['from:ana@example.com']);
     expect(scoped('tasks')).toEqual([]);
     expect(scoped('tag:t')).toEqual([]);
     expect(scoped('assignee:')).toEqual([]);
@@ -207,35 +198,6 @@ describe('searchOperatorCompletions', () => {
     expect(
       searchOperatorCompletions('tag:', values).map((row) => row.insert)
     ).toEqual(['tag:"Q3 Plan"', 'tag:🔥']);
-  });
-
-  it('offers the filter a plain word stands for, and the person a name starts', () => {
-    expect(inserts('budget tasks')).toEqual(['type:task']);
-    expect(inserts('Docs')).toEqual(['type:doc']);
-    expect(inserts('mail')).toEqual(['type:email']);
-    expect(inserts('unread')).toEqual(['is:unread']);
-    // Any word of the name, as Mail's search offers them.
-    expect(inserts('ana')).toEqual([
-      'from:ana@example.com',
-      'assignee:ana@example.com',
-    ]);
-    expect(inserts('lim')).toEqual([
-      'from:ana@example.com',
-      'assignee:ana@example.com',
-    ]);
-    // An accent typed as a combining mark is the same name.
-    const jose = {
-      ...VALUES,
-      people: [{ email: 'jose@example.com', name: 'José Ruiz' }],
-    };
-    for (const typed of ['José', 'Jose\u0301'])
-      expect(
-        searchOperatorCompletions(typed, jose).map((row) => row.insert)
-      ).toEqual(['from:jose@example.com', 'assignee:jose@example.com']);
-    // Too short to look up, finished, or inside a phrase: no rows.
-    expect(inserts('an')).toEqual([]);
-    expect(inserts('tasks ')).toEqual([]);
-    expect(inserts('"tasks')).toEqual([]);
   });
 
   it('tells channels of one name apart, even typed whole', () => {
@@ -325,26 +287,10 @@ describe('searchOperatorCompletions', () => {
       replaces: 'replaces' in row ? row.replaces : undefined,
     }));
 
-  it('offers the person a whole name names, replacing the whole name', () => {
-    expect(rowsFor('budget Pine Martin')).toEqual([
-      { insert: 'from:pine@example.com', replaces: 'Pine Martin' },
-      { insert: 'assignee:pine@example.com', replaces: 'Pine Martin' },
-    ]);
-    // One word still offers everyone it starts a name of, in the source's order.
-    expect(rowsFor('martin').map((row) => row.insert)).toEqual([
-      'from:leo@example.com',
-      'assignee:leo@example.com',
-      'from:pine@example.com',
-      'assignee:pine@example.com',
-    ]);
-  });
-
   it('lists an exact name first, and reads digits in a name', () => {
-    expect(rowsFor('gab test3').map((row) => row.insert)).toEqual([
+    expect(rowsFor('from:gab test3').map((row) => row.insert)).toEqual([
       'from:gab3@example.com',
-      'assignee:gab3@example.com',
       'from:gab3admin@example.com',
-      'assignee:gab3admin@example.com',
     ]);
   });
 
@@ -365,14 +311,11 @@ describe('searchOperatorCompletions', () => {
     ).toEqual([]);
   });
 
-  it('reads no name inside an open phrase or from a number', () => {
-    expect(rowsFor('"budget pine martin')).toEqual([]);
-    expect(rowsFor('"q3 plan" pine martin').map((row) => row.insert)).toEqual([
-      'from:pine@example.com',
-      'assignee:pine@example.com',
-    ]);
-    expect(searchNameBeingTyped('invoice 2026')).toBeUndefined();
-    expect(searchNameBeingTyped('gab test3')).toBe('test3');
+  it('reads no name inside an open phrase', () => {
+    expect(rowsFor('"budget from:pine martin')).toEqual([]);
+    expect(
+      rowsFor('"q3 plan" from:pine martin').map((row) => row.insert)
+    ).toEqual(['from:pine@example.com']);
   });
 });
 

@@ -100,8 +100,8 @@ nothing there, so the query searched is the text the field shows. A field that
 reads operators checks no spelling (`spellcheck="false"`), so `type:task` or an
 address isn't underlined as misspelled; phone Search checks spelling again
 while it holds a draft. Find in a channel and Command K's
-**Search for** share the field. The field draws every whole operator in the accent colour and offers operator
-names, then their values (types, statuses, priorities, `me` and people, the
+**Search for** share the field. The field draws every whole operator in the accent colour and, once an
+operator's colon is typed, offers its values (types, statuses, priorities, `me` and people, the
 person's tags, inboxes, and channels and DMs, a DM by the other person's name as `in:#"Ana Lima"`), under it as they are typed: arrow keys
 move the highlight and leave the cursor where it is, Enter, Tab or a click writes
 the highlighted row, and Escape hides them until the next edit. As in Mail's
@@ -118,8 +118,8 @@ alike. Inside a box that scrolls
 (Command K's card) the rows take the room left below the field and scroll
 within it, keeping the highlighted row in view while the field stays put. With
 no row highlighted, Enter and
-Tab write the first row while an operator is still being typed (`assignee:pi`,
-`type:`); a plain word, or an operator typed whole beside a longer one
+Tab write the first row while an operator's value is still being typed
+(`assignee:pi`, `type:`); a plain word, or an operator typed whole beside a longer one
 (`tag:launch` beside `launch-plan`, quoted or not), is searched as typed, and
 Tab moves on. ArrowUp with no row highlighted is the field's own key. Past the
 last row ArrowDown goes on to the results; an arrow or Tab the rows don't take
@@ -137,15 +137,9 @@ rows that reorder later, as live rows do, leave the focus on its item. In the
 Command K **Search for** field the open rows take these keys before its
 results and its Escape, which closes the rows rather than the menu; in find in
 a channel the rows keep the arrows and the find bar steps matches only once
-they are closed. As in Mail, a plain word
-offers the filter it stands for first (`tasks` gives `type:task`, also `email`,
-`docs`, `unread`), and a name typed at the end (up to three words, the last of
-three letters or more, digits allowed) offers `from:` and `assignee:` for
-everyone it names, whole names first and then in the people source's order; a
-picked row writes over the whole name, and Enter alone still searches the
-words. Mail's field reads names the same way
-(`components/view-shell/trailing-name.ts`); no name is read inside an open
-phrase quote, or from a last word without a letter.
+they are closed. Unlike Mail, a plain word offers nothing: no operator
+names, filters or people, since rows for every word covered the results while
+typing; the ribbon under the field offers the filters instead.
 After `assignee:`, `author:` or `from:`, the words that follow go on with the
 value while they still start words of someone's name (`assignee:Pine Martin`)
 and are search words once they don't (`assignee:pine budget`); a whole `me`

@@ -2,7 +2,6 @@ import { goToFirstRow } from '@app/components/view-shell/list-search-keys';
 import {
   type SearchOperatorCompletion,
   type SearchOperatorPerson,
-  searchNameBeingTyped,
   searchOperatorBeingTyped,
   searchOperatorCompletions,
   searchOperatorTypedWhole,
@@ -381,10 +380,6 @@ export function SearchbarInput(
     if (continued) return continued.value;
     const typed = typing();
     if (!typed) return undefined;
-    // A plain word may start someone's name, offered as from them or
-    // assigned to them; it is looked up only while the field is focused.
-    if ('prefix' in typed)
-      return focused() ? searchNameBeingTyped(fieldText()) : undefined;
     const names = ['assignee', 'author', 'from'];
     return names.includes(typed.name) ? typed.value : undefined;
   };
@@ -405,6 +400,8 @@ export function SearchbarInput(
     edit: FieldEdit;
     byLeaving: boolean;
   }>();
+  // Rows open once an operator's colon is typed, as on the phone: a plain
+  // word offers none, since rows for any word covered the results.
   const operatorRows = createMemo(() =>
     operatorValues && focused() && dismissed()?.edit !== fieldEdit()
       ? searchOperatorCompletions(
@@ -641,8 +638,8 @@ export function SearchbarInput(
         }
       }
       // A whole operator is followed by a space, so the next word starts, as
-      // in Mail's field; an operator's name waits for its value.
-      selection.insertText(row.kind === 'name' ? row.insert : `${row.insert} `);
+      // in Mail's field.
+      selection.insertText(`${row.insert} `);
     });
   };
   const dismissRows = (byLeaving = false) => {
@@ -659,7 +656,7 @@ export function SearchbarInput(
     // A person's name going on past a space is that operator's value.
     if (rows[0]?.kind === 'person' && rows[0].replaces) return rows[0];
     const typed = typing();
-    if (!typed || 'prefix' in typed || !operatorValues) return undefined;
+    if (!typed || !operatorValues) return undefined;
     if (searchOperatorTypedWhole(fieldText(), operatorValues())) {
       return undefined;
     }
