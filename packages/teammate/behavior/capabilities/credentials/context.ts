@@ -81,8 +81,8 @@ const makePorts = (
   readonly vaultCredentials: CredentialsPorts;
   readonly listenerWakes: () => AsyncIterable<string>;
 } => {
-  const serve = base.serve;
-  if (serve === undefined) {
+  const side = base.side;
+  if (side.kind === 'script') {
     // A script's process: the values, the sockets and the listeners are the agent's.
     const given = process.env[wakeVariable];
     return {
@@ -213,7 +213,7 @@ const makePorts = (
     follow,
     trace: base.trace,
   });
-  serve(
+  side.serve(
     routeName,
     credentialsHandler(
       {

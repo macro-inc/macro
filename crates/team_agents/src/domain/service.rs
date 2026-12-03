@@ -194,13 +194,13 @@ fn validate(request: CreateTeamAgent) -> Result<TeamAgentInvite, TeamAgentError>
     })
 }
 
-fn team_id<Permission: RequiredPermission>(
+pub(crate) fn team_id<Permission: RequiredPermission>(
     receipt: &EntityAccessReceipt<Permission>,
 ) -> Result<Uuid, TeamAgentError> {
     Uuid::parse_str(&receipt.entity().entity_id).map_err(TeamAgentError::internal)
 }
 
-fn acting_user<Permission: RequiredPermission>(
+pub(crate) fn acting_user<Permission: RequiredPermission>(
     receipt: &EntityAccessReceipt<Permission>,
 ) -> Result<MacroUserIdStr<'static>, TeamAgentError> {
     receipt
@@ -264,7 +264,7 @@ struct Undo {
     joined_team: bool,
     repo: bool,
     /// The purchase started: its computer may have been handed the agent's
-    /// credentials (key, mailbox) before the charge settled.
+    /// credentials (key, mailbox) before the purchase answered.
     credentials: bool,
 }
 
@@ -464,8 +464,8 @@ where
             name: request.name.clone(),
         };
         // The computer is handed the agent's credentials as soon as it
-        // connects, without waiting for the charge, so a declined charge
-        // must revoke them too.
+        // connects, so a purchase that fails after creating it must revoke
+        // them too.
         undo.credentials = true;
         // Marked first: a create whose answer is lost may still have made
         // the repo, and deleting a missing one is a no-op.
@@ -477,8 +477,8 @@ where
         let computer_id = match bought {
             Ok(computer_id) => computer_id,
             Err(error) => {
-                // A refused or failed purchase charged nothing (hosted_runtimes
-                // keeps an unknown outcome as a pending computer instead).
+                // A refused or failed purchase gives no computer (hosted_runtimes
+                // keeps a reservation it didn't convert for its confirm worker).
                 self.undo(receipt, undo).await;
                 return Err(error);
             }
@@ -556,8 +556,9 @@ where
         Ok(agent)
     }
 
-    /// Whether the agent's computer was released, e.g. by a declined charge
-    /// after its agent was handed over; it must get no credentials.
+    /// Whether the agent's computer was released, e.g. because the agent was
+    /// removed while its enrollment was being issued; it must get no
+    /// credentials.
     async fn released(
         &self,
         team_id: Uuid,
@@ -650,7 +651,7 @@ where
         request: CreateTeamAgent,
     ) -> Result<TeamAgent, TeamAgentError> {
         // `created`, `repeated`, or the refusal's kind (`no_room`,
-        // `payment_declined`, `computer_unavailable`, ...), so a slow or failed
+        // `repo_unavailable`, ...), so a slow or failed
         // invite can be filtered without logs.
         let created = self.invite(receipt, request).await;
         let outcome = match &created {
@@ -693,8 +694,8 @@ where
         receipt: EntityAccessReceipt<AdminTeamRole>,
         agent: &MacroUserIdStr<'_>,
     ) -> Result<(), TeamAgentError> {
-        // Not gated: an admin can always remove an agent, so its computer
-        // stops billing even after the rollout is turned off.
+        // Not gated: an admin can always remove an agent and release its
+        // computer, even after the rollout is turned off.
         self.remove(receipt, agent).await
     }
 
@@ -855,10 +856,8 @@ where
             })?
             .ok_or(AgentEnrollmentError::NotFound)?;
 
-        // A computer being removed may still redial before the seat goes,
-        // and the agent is handed over before its purchase's charge settles,
-        // so one released meanwhile (a declined charge) may too: no fresh key
-        // or repository for it, or they would outlive the release.
+        // A computer being removed may still redial before the seat goes: no
+        // fresh key or repository for it, or they would outlive the release.
         let state = self
             .computers
             .state(record.team_id, computer_id)
@@ -899,11 +898,11 @@ where
                 AgentEnrollmentError::IssuanceFailed
             })?;
 
-        // A release while these were issued (a declined charge, or the agent
-        // removed) may have revoked the agent's credentials before they
-        // existed: revoke the key again and void the repo token by issuing
-        // one nobody gets, as removing an agent does. The repository stays:
-        // a removal keeps it, and a decline's take-back deletes it.
+        // A release while these were issued (the agent removed, or a second
+        // failed first start) may have revoked the agent's credentials
+        // before they existed: revoke the key again and void the repo token
+        // by issuing one nobody gets, as removing an agent does. The
+        // repository stays: a removal keeps it, and a take-back deletes it.
         if self.released(record.team_id, computer_id).await? {
             self.api_keys.revoke_all(&agent).await.map_err(|error| {
                 tracing::error!(error = ?error, "could not revoke a released computer's agent key");

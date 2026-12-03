@@ -835,13 +835,13 @@ async fn connecting_goes_through_the_source_that_counts() {
     };
 
     let flagged = connectors
-        .start_connect(&other_user(), &app_key("linear"))
+        .start_connect(&other_user(), &app_key("linear"), ConnectingFor::Themselves)
         .await
         .unwrap();
     assert_eq!(opened(flagged), "source=Connect&key=linear");
 
     let overlaid = connectors
-        .start_connect(&user(), &app_key("stripe"))
+        .start_connect(&user(), &app_key("stripe"), ConnectingFor::Themselves)
         .await
         .unwrap();
     assert_eq!(
@@ -850,7 +850,7 @@ async fn connecting_goes_through_the_source_that_counts() {
     );
 
     let unknown = connectors
-        .start_connect(&user(), &app_key("not-an-app"))
+        .start_connect(&user(), &app_key("not-an-app"), ConnectingFor::Themselves)
         .await
         .unwrap_err();
     assert!(matches!(unknown, ConnectorsError::UnknownApp(_)));

@@ -1,7 +1,9 @@
 # Macro computers
 
-How Macro computers work: hosted VMs a team buys, each running macrod so it
-shows up in Settings → Runtimes like a paired machine. The code lives in
+How Macro computers work: hosted VMs a team gets, each running macrod so it
+shows up in Settings → Runtimes like a paired machine. Computers are free for
+teams on a paid plan: nothing charges or bills a computer, and it stays until
+the team releases it or removes the agent teammate it was bought for. The code lives in
 `crates/hosted_runtimes` (see its `AGENTS.md` for navigation), with the control
 plane wired in `services/agent_harness_service/src/computers.rs` and the routes
 mounted by authentication_service.
@@ -15,21 +17,18 @@ Their isolation and threat model is in
   the state, outbox effects and timers in one transaction; a `Rejected`
   request writes nothing and comes back as `Applied::Rejected`, which the
   service maps to `ComputerError::Rejected` (409). The service never re-checks
-  phases; `lifecycle::undo_allowed`/`restore_allowed` are the rules it asks
-  before re-adding a billing item.
-- The state holds two machines side by side: `Phase` (the guest: Provisioning,
-  Booting, Running, Crashed{restarts, retry}, Stopping, Stopped, Destroying)
-  and `Billing` (Active{item}, PastDue{since, item}, EndsAt{at}, Comped{reason}),
-  both in `hosted_runtime.state` (`state.phase.phase`, `state.billing.billing`).
-  The host is a column and a `Computer` field, not part of the phase. Billing
-  events change only `Billing` and emit the machine effects billing calls for.
+  phases.
+- The state's machine is `Phase` (the guest: Provisioning, Booting, Running,
+  Crashed{restarts, retry}, Stopping, Stopped, Destroying), in
+  `hosted_runtime.state` (`state.phase.phase`). The host is a column and a
+  `Computer` field, not part of the phase.
   `Crashed` with no `retry` gave up (too many crashes, a failed effect, a lost
   host): it paged, and `OperatorRetry` restarts it. A give-up stops nothing,
   so a sign of life ends one whose cause can pass (`Failure::ended_by`):
   macrod connecting ends `Power` and `KeptCrashing`, the agent reporting
   online ends those and `AgentNotStarted`; the computer is `Running` again
-  with its failure cleared. `Create`, `SetupExhausted`, `AgentUnsupported`,
-  `HostLost` and `Payment` wait for a retry. A give-up leaves
+  with its failure cleared. `Create`, `SetupExhausted`, `AgentUnsupported`
+  and `HostLost` wait for a retry. A give-up leaves
   `macrod_connected` as observed.
 - The team sees `ComputerStatusKind::Unhealthy` for a computer past its
   first connection that is `Running` with macrod missing at one or more
@@ -39,8 +38,9 @@ Their isolation and threat model is in
   (a retry boot, or a power-on or move with no recent crash, reads
   Starting). Before the first
   connection the same states read as setting up; only a give-up reads Failed.
-- Effects run in workers keyed by outbox id: `Billing` effects where Stripe lives
-  (authentication_service), `Fleet` effects and timers in agent_harness_service.
+- Effects run in workers keyed by outbox id: `Agents` effects (taking back an
+  agent teammate) in authentication_service, `Fleet` effects and timers in
+  agent_harness_service.
   A failed fleet effect retries with backoff up to `MAX_EFFECT_ATTEMPTS`, except
   a `FleetError::is_permanent` one (the host refused the request as invalid), which
   fails the computer at once (`EffectFailed`, shown to the team as Failed).
@@ -59,13 +59,11 @@ Their isolation and threat model is in
 
   Computers bought when there were sizes keep what their row saved
   (`large@2026-11`: 8 vCPU, 16 GiB, 200 GiB, 2 units; `xl@2026-11`: 16 vCPU,
-  32 GiB, 400 GiB, 4 units) and bill at their saved price until released; a
-  `/home` disk can't shrink. Hosts prepare the `/home` size of every computer
-  still holding capacity as well as the new one's (`image::sold_home_disk_gib`
-  over `OvercommitRepo::held_disk_gib`).
-  The price is Stripe config (`computer_billing`), not derived from
-  resources; pricing still looks it up by `size::ComputerSize`, always
-  `Standard`, which is in no computer API and leaves with computer charging. `ComputerOffer.memoryGb`/`diskGb` carry GiB despite their wire names.
+  32 GiB, 400 GiB, 4 units) until released; a `/home` disk can't shrink.
+  Hosts prepare the `/home` size of every computer still holding capacity as
+  well as the new one's (`image::sold_home_disk_gib` over
+  `OvercommitRepo::held_disk_gib`). Computers are free, so nothing is priced.
+  `ComputerOffer.memoryGb`/`diskGb` carry GiB despite their wire names.
 - Capacity is in units: `max(ceil(memory_gib / 8), ceil(vcpus / 4))`. Purchase
   reserves sold units on a host; starting checks awake units (`Context::host_has_room`).
 - A powered-on computer stays Running until the team turns it off (Stopped).
@@ -77,10 +75,10 @@ Their isolation and threat model is in
 authenticated Macro user through `feature_flags`. Missing providers, missing
 flags and load errors refuse team purchase and offers with 403.
 Composition roots inject it with `with_rollout`; `offer_for` takes the caller
-user id. Existing reads and management, Stripe reconciliation and workers remain
+user id. Existing reads and management and workers remain
 available when rollout is off. The web hides the computer UI with rollout off
-while existing computers keep running and billing: the flag is a sales kill
-switch, not a way to manage computers.
+while existing computers keep running: the flag is a purchase kill switch,
+not a way to manage computers.
 
 Dev only, `COMPUTERS_ROLLOUT_ALLOWLIST` (comma-separated Macro user ids, read by
 authentication_service and agent_harness_service) admits those users without the
@@ -91,49 +89,40 @@ from its own PostHog read, so the flag and the allowlist drive both.
 
 ## Explicit configuration
 
-Report environment sale availability through `Billing::sales_available` and
-reject unavailable purchases in the domain before reserving capacity. Map
-`BillingError::NotAvailable` to 503 on the team computer routes;
-keep missing subscription and unsupported billing intervals distinct.
-
 Require both images, host reserve and oversell factor for either enabled fleet;
 require Docker memory for Docker, and the client certificate and key every
 Firecracker host agent trusts for Firecracker (each host's endpoint and pinned
 certificate are on its `hosted_runtime_host` row).
 See [the required variable list](../development/running-locally.md#macro-computers).
-Retention (14 days) and past-due grace (7 days) are the typed
-`lifecycle::BillingPolicy`, from `COMPUTER_RETENTION_DAYS` and
-`COMPUTER_PAST_DUE_GRACE_DAYS` (typed config defaults, same in both services); `PgComputerRepo::new(pool,
-policy)` applies every transition with it (`ComputerRepo::policy`). Keep the
-other lifecycle timings (`MACROD_GRACE`, `RESERVATION_TTL`, leases, polling)
+Keep the lifecycle timings (`MACROD_GRACE`, `RESERVATION_TTL`, leases, polling)
 as named policy constants. Every backoff goes through
 `lifecycle::backoff(Backoff, attempt)` on tokio-retry's `ExponentialBackoff`
-(`CAPACITY_BACKOFF`, `RESTART_BACKOFF`, `BILLING_BACKOFF`, the operator's
+(`CAPACITY_BACKOFF`, `RESTART_BACKOFF`, `AGENT_UNDO_BACKOFF`, the operator's
 fleet and registration backoffs); never hand-roll doubling.
 Reject invalid stored numeric capacity and retry counts rather than substituting values.
 In agent_harness_service the operator's repository has its own small pool
 (`OPERATOR_CONNECTIONS`, a 10 s acquire timeout), apart from the session pool.
 A pool timeout reaches the domain as `ports::StorageUnavailable`
 (`ComputerError::is_storage_unavailable`): a pass skips its tick and warns once
-per outage, and a fleet or billing effect is retried later without spending an
-attempt, so a busy database never fails a computer or abandons a removal.
+per outage, and a fleet or agents effect is retried later without spending an
+attempt, so a busy database never fails a computer or abandons an effect.
 
 ## Contracts
 
 - **Fleet availability**: Inject `FleetAttachmentSource` explicitly into
-  `ComputerService::new(repo, billing, clock, attachment)`; its `Attachment`
+  `ComputerService::new(repo, plan, clock, attachment)`; its `Attachment`
   generic has no default. Public `ComputerService::require_attached(&self)`
   returns `Result<(), ComputerError>` and is the gate HTTP-facing use cases
   run first; external callers call it before any repository read. Detached returns `ComputerError::FleetUnavailable`;
   attachment-source failures return `ComputerError::Internal`. `FleetAttachment`
   is `Attached` or `Detached` with no default; `FleetUnavailable` displays
   "computers are not available" and maps to HTTP 503 with `{message}`.
-  Gate purchase, purchase_for_team (including comps), offer_for, set_power, retry, cancel, undo_cancel and release_now
-  before reads, billing or writes; preserve existing rollout denial
+  Gate purchase, purchase_for_team, offer_for, set_power, retry and release_now
+  before reads, plan checks or writes; preserve existing rollout denial
   first. Missing rows on a detached fleet return 503.
-  Do not gate offer(), observe_subscription, confirm_reservations,
-  run_billing_effects, operator methods or `list`: every team member's
-  Settings and Billing list the team's computers, so a detached fleet still
+  Do not gate offer(), confirm_reservations,
+  operator methods or `list`: every team member's
+  Settings list the team's computers, so a detached fleet still
   answers 200 with its rows (empty for a team without computers). PostgreSQL reports attached iff any
   host heartbeat is newer than `now - HOST_HEARTBEAT_FRESHNESS` (five minutes).
   Registration refreshes the heartbeat; every reconcile pass calls
@@ -141,9 +130,7 @@ attempt, so a busy database never fails a computer or abandons a removal.
   Heartbeats are advisory: authentication_service and agent_harness_service
   may briefly disagree; attachment is not a lease.
 - **Sold resources**: Snapshot `ComputerResources { vcpus: Vcpus, memory_gib: MemoryGib, disk_gib: DiskGib }`,
-  `CatalogEntryId` and the price (or comp reason) once at purchase. Comped rows
-  have NULL price IDs; restores copy the saved price, and a comped restore asks
-  `CompPolicy` again (refused once the team is no longer comped). Use the versioned catalog only
+  and `CatalogEntryId` once at purchase. Use the versioned catalog only
   for new offers and purchases; never infer a catalog entry from resources. Fleet CPU/RAM/root
   limits, capacity and reconcile drift checks read recorded resources.
   Drift logs an operator error without resizing.
@@ -151,12 +138,12 @@ attempt, so a busy database never fails a computer or abandons a removal.
   The disk quota splits into a fixed `image::ROOT_DISK_GIB` (32 GiB) root disk
   and a data disk of the rest (`image::data_disk_gib`; see the table above);
   drift checks compare the root disk only.
-  Subscription reconcile matches computer ids, never prices.
   `ComputerStatus` exposes `vcpus`, `memoryGib`, `diskGib`, `catalogEntry`.
-  Read the offer without billing through `ComputerService::offer()`.
+  Read the offer through `ComputerService::offer()`.
   The schema is one migration (`*_macro_computers.sql`, plus the concurrent
-  harness index); a row with both or neither of a price and a comp reason is
-  quarantined.
+  harness index). The `price_id`, `comp_reason` and `extra_items` columns
+  are left from billed computers: rows are written comped
+  (`outbound/pg/rollout.rs`) until the follow-up migration drops them.
   `created_by` keeps the purchaser's id without a foreign key, so deleting the
   account is never blocked; harness deletion clears its reference.
 - **Control-plane redeploys**: A missing macrod never reboots a fleet-observed
@@ -192,21 +179,16 @@ attempt, so a busy database never fails a computer or abandons a removal.
   are stamped once as `user.macro.created_at` / `macro.created_at`; missing or
   invalid timestamps prohibit orphan deletion. Never adopt unlabelled instances.
 - **Capacity**: free sold units are sold capacity minus the units of live
-  computers (phase not `destroying`) and every reservation, expired or not
-  (an expired one may still settle as charged), reserved under
+  computers (phase not `destroying`) and every reservation, reserved under
   the host lock. A computer is only reserved on a host whose awake capacity
   fits it, so a sold computer can always be powered on somewhere.
-  `GET /team/computers/offer`, computed from `ComputerRepo::allocation`,
-  reports `soldOut` while no host can sell one; a purchase no host can fit
-  returns `ComputerError::SoldOut` (409, "No capacity for a computer right
-  now") before billing. `GET /team/computers/purchase-offer`
-  is the offer for the buy dialog (admins only: it names the card), with
-  `dueToday` (the prorated rest of the period a purchase invoices, less the
-  customer's credit balance; 0 when comped), plus `renewsAt` and the `card`
-  charged (brand and last four; `null` when comped or paid another way). It
-  comes from `Billing::purchase_terms`: one expanded subscription read and one
-  `invoices/upcoming/lines` preview, never on the purchase path. `allocation`
-  reads the same holdings per host; see
+  `GET /team/computers/offer` (every team member), computed from
+  `ComputerRepo::allocation`, gives the one computer's `vcpus`, `memoryGb`
+  and `diskGb` and reports `soldOut` while no host can sell one; a purchase
+  no host can fit returns `ComputerError::SoldOut` (409, "No capacity for a
+  computer right now"). A team on a trial is refused the offer as a purchase
+  is.
+  `allocation` reads the same holdings per host; see
   Observability for its gauges.
 - **Overcommit** (`domain/overcommit.rs`, pure): each host row holds its
   settings (`cpu_allocation_percent`, `ram_allocation_percent`,
@@ -261,120 +243,36 @@ attempt, so a busy database never fails a computer or abandons a removal.
   between the low and high watermarks, before relief hibernates anyone.
   Each setting, its default and how to change it on a live host:
   [computer overcommit runbook](../runbooks/computer-overcommit.md).
-- **Purchase**: `ComputerService::purchase(PurchaseRequest { billing, purchase_key, team_id, created_by, name, extra_items })`
-  → `Purchase::{Ready(id), Confirming(id)}`. The client's `purchase_key` (one
-  per Buy dialog, reused on retry) makes `ComputerRepo::reserve` return what
-  the key already led to (`Reserved::{New, Pending, Purchased}`), so a retry
-  never charges twice or buys a second computer; a key used by another team
-  is `PurchaseKeyConflict`. A `computer_reservation` row (id = the
-  future computer id) holds the units until `expires_at` (`RESERVATION_TTL`,
-  15 minutes). The charge is ONE subscription update adding the computer's
-  own item (`computer_id` metadata, a price of its own) plus `extra_items`,
-  `always_invoice` + `error_if_incomplete`, Stripe idempotency key
-  `computer-add:{reservation id}`. The charge runs beside the guest's
-  creation: the request takes the computer's billing guard, converts the
-  reservation at once (`convert_reservation`: delete it, insert the computer
-  in Provisioning with `Billing::Charging{extra_items, charger: Request}`,
-  enqueue Create and a `ChargeUnsettled` timer at `CHARGE_TAKEOVER`, in one
-  transaction; the fleet operator wakes on LISTEN and restores while Stripe
-  invoices), then charges (span `computer.purchase.charge`) and answers only
-  once the outcome is definite, so ready time is max(charge, restore). Success
-  applies `ChargeSucceeded{item}` (`Active`) → `Ready` (200). A definite
-  refusal applies `ChargeFailed{seen: ByBuyer}`: released (Destroy +
-  RevokeHarness, `EndsAt{now}`, `Failure::Payment`, units freed), no setup
-  notice, and the typed error (402 for a decline) whose caller undoes what it
-  set up (team_agents' invite). An unknown outcome applies `ChargeUnsettled`
-  (`charger: Worker`, `Effect::Charge`) → `Confirming` (202); the billing
-  worker replays the same key and settles it for good on its last attempt
-  (`settle_computer_add`), and a refusal found then is `ChargeFailed{seen:
-  Later}`, which notifies `Failed{Payment}` and queues `UndoAgentInvite`. The
-  takeover timer does the same for a request that died part way. While
-  charging, cancel/undo/restore are `Rejected::PaymentPending` (409), an
-  agent's credentials do not wait (`DeliverAgent` comes on macrod's connect,
-  so the agent starts while Stripe invoices, and may report online and greet
-  before a decline takes it back: its inviter can see ready, then failed). A
-  decline revokes them: an agent's computer queues `UndoAgentInvite` whether
-  the buyer saw the decline (beside the request's own undo, which also
-  revokes the keys and mailbox, in case that request dies) or it was found
-  later, and enrollment issues nothing to a released computer and revokes the
-  key and voids the repo token it issued while the computer was released.
-  Subscription snapshots skip the computer. A
-  release while charging (team release, team deletion, a second failed first
-  start) queues `SettleCharge{landed: Remove | Refund}`, which waits on the
-  billing guard, fences the add and removes (or refunds, then removes) an
-  item that landed. A declined computer is released, so it is never listed;
-  a retry of its purchase key answers `PaymentFailed` again, and one while
-  charging `Confirming`. `confirm_reservations` (run by the billing worker)
-  handles a reservation whose request never converted it: it replays the
-  same idempotent update after `CONFIRM_DELAY` until expiry, then
-  `settle_computer_add` abandons the change for good and converts only if the
-  subscription carries an item with the computer's id; otherwise the
-  reservation is deleted. An error shown to the buyer therefore always means
-  nothing was charged. Status/list show a reservation as status `purchasing`
-  (setup step `billing`), and a charging computer with billing `purchasing`;
-  every request on a reservation is `ComputerError::NotPurchased` (409).
-- **Billing**: cancel removes the item at once without proration (the period
-  is paid) → `EndsAt{at = period end}` and a `BillingEnds` timer at `at` that
-  stops the computer and starts retention (`RetentionExpired` at `at +
-  retention` destroys it). Undo before `at` re-adds an item without proration;
-  after `at` it is `Rejected::BillingEnded` and restore
-  (`POST /team/computers/{id}/restore`) re-adds it prorated, keeping the
-  stopped guest. Undo, restore, item removal and stray cleanup run under the
-  computer's billing guard (`ComputerRepo::lock_billing`): undo/restore check
-  the state under it, reuse an item still carrying the computer id (a removal
-  not run yet, or an earlier unknown outcome), else add one keyed
-  `{purpose}:{id}:{billing_changed_at}:{attempt}` (a key whose change
-  definitely ended is skipped), apply the event, and remove the item again if
-  the lifecycle refuses it. Release now removes the item and destroys.
-  `RemoveBillingItem{item}` skips an item the computer is billed on again,
-  keys its removal `computer-remove:{effect}:{generation}`, the same key on
-  every retry (only a generation given up while its outcome was unknown moves
-  to the next; one that applied ends the effect), treats an item or
-  subscription (or team) already gone as removed and, after `MAX_BILLING_ATTEMPTS`, logs `computer billing item
-  removal abandoned` (a Datadog monitor in `infra/stacks/monitoring`) and
-  stops. `observe_subscription(team, SubscriptionObserved)` is the one billing
-  owner for Stripe subscription events, fed by the Stripe inbox's
-  `computers` consumer (`docs/architecture/stripe-event-inbox.md`) with each
-  snapshot in order, its `observed_at` the event's time: items are matched by `computer_id`, never by price or
-  count; a billed computer whose item is missing (or whose subscription
-  ended) gets `BillingItemMissing` (ends billing now, retention); past
-  due/unpaid/paused → `PaymentLapsed` (`PastDue`, the computer is turned off
-  after the grace, never destroyed); paid again → `PaymentRecovered`. A
-  snapshot read before a computer's `billing_changed_at` cannot change it.
-  Items a computer is not billed on (duplicates, or items naming a canceled,
-  released or unknown computer; never one naming a reservation) are removed;
-  every computer is tried and the first error returned, so the inbox retries
-  the snapshot. An undo or restore whose charge applied but whose
-  event never did (a dropped request) is finished by reconcile from its item
-  (`readd_charge`); a pending one is left for a later snapshot. The billing
-  worker handles each effect on its own: a failure to read the computer is
-  retried with backoff and counts toward the abandonment alert, and a
-  quarantined computer's removal still runs. A purchase whose charge outcome
-  could not be recorded answers `Confirming`, never an error.
-  Items naming no known computer are logged, never mapped.
+- **Purchase**: `ComputerService::purchase(PurchaseRequest { purchase_key, team_id, created_by, name })`
+  → `Purchase::{Ready(id), Confirming(id)}`. It checks the team's plan first
+  (`ports::PaidPlan::require_paid_plan`: a trial is `PaidPlanError::TeamOnTrial`,
+  403 with `code: "team_on_trial"`; no subscription is 422). The client's
+  `purchase_key` (one per Buy dialog, reused on retry) makes
+  `ComputerRepo::reserve` return what the key already led to
+  (`Reserved::{New, Pending, Purchased}`), so a retry never buys a second
+  computer; a key used by another team is `PurchaseKeyConflict`. A
+  `computer_reservation` row (id = the future computer id) holds the units;
+  the request converts it at once (`convert_reservation`: delete it, insert
+  the computer in Provisioning and enqueue Create in one transaction; the
+  fleet operator wakes on LISTEN) and answers `Ready` (200). A reservation
+  the request didn't convert (it died part way) is `Confirming` (202) to a
+  retry and is converted by `confirm_reservations` (authentication_service's
+  reservation confirm worker) after `CONFIRM_DELAY`. Status/list show a
+  reservation as status `purchasing`; every request on a reservation is
+  `ComputerError::NotPurchased` (409).
+- **Release**: a computer leaves only when the team releases it
+  (`POST /team/computers/{id}/release`, with its name; Destroy +
+  RevokeHarness at once), when the agent teammate it was bought for is
+  removed, or when the team is deleted. Nothing expires or lapses.
+  Computers bought while they were billed keep their Stripe items until an
+  operator removes them:
+  [Stripe items of computers bought before they were free](../runbooks/computer-stripe-items.md).
 - **Team deletion**: `TeamComputerRelease::release_team` deletes the team's
   reservations first (one converting meanwhile is then listed as a computer;
   a deleted one never converts) and releases every live computer through the
   normal effects;
   teams calls it before cancelling the subscription. `hosted_runtime.team_id`
   has no foreign key, so rows outlive the team until their effects ran.
-- **Quote**: `ComputerService::quote(team_id, &PurchaseBilling)` → `Quote { price_id, amount, currency, interval }`
-  at the team subscription's interval.
-- **Comped computers**: `PurchaseBilling::{Stripe, Comped { reason: String }}`
-  selects funding on `PurchaseRequest`; it is saved as `Funding` (price id or
-  comp reason; `price_id`/`comp_reason` columns). `CompPolicy::comp_reason(team_id)`
-  returns `Result<Option<String>, Self::Err>`; inject it with `with_comp_policy`.
-  authentication_service wires `MacroStaffCompPolicy`. Team purchase calls
-  `purchase_for_team(PurchaseRequest)` and overwrites billing from policy; its
-  JSON body only accepts `purchaseKey` and `name`. Offers also use
-  policy. Computers are for paying teams:
-  `Billing::require_paid_plan` refuses a trialing subscription with
-  `BillingError::TeamOnTrial` (403, body `code: "team_on_trial"`) before a
-  Stripe quote, offer, purchase reservation, undo or restore; comped
-  purchases skip it. Funding always comes from `CompPolicy`. Comped purchases reject nonempty `extraItems` (`CompedExtraItems`), never call the
-  Billing port, and convert at once with `Billing::Comped{reason}`. A comped
-  cancel stops at once and starts retention; restore comps it again. A comped
-  quote reads the Stripe quote and sets amount to zero.
 - **Waiting for capacity**: Preserve stopped fleet state and project
   `power_on_requested` with power On as `ComputerStatusKind::WaitingForCapacity`
   (also provisioning with `start: false`). Suppress setup progress while waiting.
@@ -386,7 +284,7 @@ attempt, so a busy database never fails a computer or abandons a removal.
   waiters on its host in the same transaction. Lock the host before computer
   and timer rows, including timer delivery, to serialize start reservations and
   avoid lock inversion. Power-off, a successful start and release clear the wait.
-  Runtimes and Billing show "Waiting for space on the host" with a hint to turn
+  Runtimes shows "Waiting for space on the host" with a hint to turn
   off or release another computer. Waiting computers remain power-manageable.
 - A bought computer's harness starts with "Don't ask before acting" on: the
   harnesses service creates every hosted harness with `allow_permission_bypass`.
@@ -400,7 +298,7 @@ attempt, so a busy database never fails a computer or abandons a removal.
   A computer bought for an agent teammate (`ComputerAgents::agent_of`) gets no
   coding agent: it is the teammate's.
 - **Agents go with the computer**: `Harnesses::revoke(&Computer)` (the
-  `RevokeHarness` effect of release and retention expiry) deletes the harness,
+  `RevokeHarness` effect of release) deletes the harness,
   then every agent bound to it, inside the one effect. The harness delete locks
   its row `FOR UPDATE` and agent binds hold it `FOR SHARE`, so a concurrent
   bind is either deleted too or refused. `ComputerStatus.agentCount` counts the
@@ -412,29 +310,23 @@ attempt, so a busy database never fails a computer or abandons a removal.
   (`AdminTeamRole`), as Claude sign-in is (owner access to the computer's
   harness, the web's `canManageClaude`); others get 403.
 - **Status**: `ComputerService::list(team_id)` →
-  `ComputerStatus` with `setup: Option<SetupProgress>` (Billing →
-  Creating → Booting → Connecting → Ready, positions 1–5) until macrod first
-  connects. A purchase being confirmed (its subscription change not settled,
-  possibly waiting on another change in flight) reports status `purchasing`,
-  step `billing` (1 of 5); a converted computer starts at Creating.
-  Billing is `billing` (`purchasing`, `active`, `past_due`, `ending`,
-  `ended`, `comped`) with `cancelsAt`, `canUndoCancel`, `retainedUntil`,
-  `canRestore`, `pastDueSince` and `compReason`. Readable by any team member.
+  `ComputerStatus` with `setup: Option<SetupProgress>` (Creating → Booting
+  → Connecting → Ready, positions 1–4) until macrod first connects. A
+  reservation not yet converted reports status `purchasing`, step
+  `creating`. Readable by any team member.
 - **Retry/reprovision**: `ComputerService::retry(team_id, computer_id)` → `ComputerStatus`,
   exposed to team admins at `POST /team/computers/{computer_id}/retry`. Only
   computers that gave up (`Crashed` with no retry) can be retried; the
   lifecycle rejects others with `Rejected::NotFailed` (409).
   Applies `TeamRetry` (like `OperatorRetry`, but it sets
   `ComputerState::retried_by_team`, so a give-up before the computer next
-  boots logs instead of paging; a boot clears it) and never touches billing
-  or purchases. A typed missing
+  boots logs instead of paging; a boot clears it) and never touches
+  purchases. A typed missing
   fleet instance completes its effect and applies `InstanceLost`: recreate on the
   same host, computer row and harness id, starting only with power On and room.
   Reconcile also detects missing gave-up/Stopped guests; awake guests
-  first follow crash/restart. Re-enrollment re-keys the harness. A lost guest
-  whose billing ended becomes Destroying with a Destroy effect (so the fleet
-  still deletes its data volume) and revokes its harness, without removing
-  billing again. Missing stop/destroy are idempotent successes.
+  first follow crash/restart. Re-enrollment re-keys the harness. Missing
+  stop/destroy are idempotent successes.
 - **Reprovision**: `InstanceLost` recreates the guest from the fleet's
   configured image for it (the agent image for an agent computer) with a fresh pairing for the same harness, on the data
   disk the lost guest left (homes, Claude login and Docker data survive).
@@ -519,16 +411,12 @@ attempt, so a busy database never fails a computer or abandons a removal.
   `apply-agent` in its `x-macro-runtime-accepts` dial header fails it at once
   with `Failure::AgentUnsupported`). A lost host is no strike: a
   host outage must not release every computer setting up on it. The first
-  give-up in it waits for a team retry on the same computer, with no new charge,
+  give-up in it waits for a team retry on the same computer,
   unless the agent then reports online after all, which recovers it. The second
-  (`MAX_FIRST_START_FAILURES`) releases the computer (`EndsAt{now}`, Destroy,
-  RevokeHarness), queues `RefundPurchase` and `UndoAgentInvite`, and notifies
+  (`MAX_FIRST_START_FAILURES`) releases the computer (Destroy,
+  RevokeHarness), queues `UndoAgentInvite`, and notifies
   `SetupOutcome::Released` (a `computer_setup` `Failed` notice with
-  `released`). The billing worker credit notes the purchase's invoice lines
-  (the computer's own price) under `computer-refund:{computer id}`,
-  refunding what the card paid and crediting back what the team's balance
-  paid, records the credit note and refund on the computer
-  (`PurchaseRefunded`), then removes the item without proration. The agents
+  `released`). The agents
   worker (authentication_service, team_agents as `AgentInvites`) takes the
   agent back: keys, repository, membership and seat; the account stays.
 - **Gateway**: computers call Claude via `ANTHROPIC_BASE_URL=<agent harness service>/anthropic`
@@ -562,8 +450,11 @@ answer carry `team_agent_user_id` on the computer's harness, and
 `HarnessTeamAgents::harness_team_agent` answers for one harness. Saved agents
 (bots create/update/patch) and session opens (`persona_for_owner`, and a
 runtime's external create) refuse such a harness with 409 "This computer
-belongs to an agent teammate. Message them instead." The harness stays in
-`GET /harnesses`, where Connect Claude plan finds it by `computer_id`; the web app's
+belongs to an agent teammate. Message them instead." The agent runs on
+Macro's model access, so the Claude sign-in routes refuse its computer (400)
+and the sign-in started ahead of setup skips it (`ComputerSetup::AgentTeammate`).
+The harness stays in
+`GET /harnesses`, where the agent's DM banner finds it by `computer_id`; the web app's
 runtime lists read `useRunnableHarnessesQuery` /
 `useRunnableHarnessDirectoryQuery`, which drop it.
 
@@ -580,16 +471,15 @@ runtime lists read `useRunnableHarnessesQuery` /
   host and a static field-and-rule reason; never include parser errors or stored
   values in quarantine logs. Keep their ids in expected instances and treat
   quarantine as present in orphan checks. Only validated computers receive
-  lifecycle events or have fleet effects/timers selected (billing item removals
-  still run, since they only stop a charge); repair resumes pending work.
-  Retain raw purchase metadata for display only; quarantine reports null payment.
+  lifecycle events or have fleet effects/timers selected; repair resumes
+  pending work. Retain raw purchase metadata for display only.
 
 - DockerFleet enforces recorded vCPU and memory limits through cgroups without
   CPU pinning; dev-only Docker guests still see host totals in `/proc` and
   `nproc`. Do not add lxcfs; Firecracker guests see their real CPU and memory limits.
 
-- Lifecycle state stores the phase tag at `state.phase.phase` and the billing
-  tag at `state.billing.billing`; SQL selectors must read those nested tags.
+- Lifecycle state stores the phase tag at `state.phase.phase`; SQL selectors
+  must read that nested tag.
   Effect worker, timer kind, notice stage and provider are Postgres
   enums mapped with `sqlx::Type` (the adapter's
   `OutboxWorker`, `TimerKind`, `ClaudeSignInStage`, `AgentProvider`).
@@ -599,8 +489,8 @@ runtime lists read `useRunnableHarnessesQuery` /
   registered (its capacity and heartbeat) on every reconcile pass. A local
   stack drives one Docker home host its environment configures. The operator
   leases fleet effects and fires timers only for computers on the hosts it
-  drives (`ports::HostScope::Only`); billing serves every host
-  (`HostScope::Every`). Each host runs its effects in lease order,
+  drives (`ports::HostScope::Only`); service-wide passes use
+  `HostScope::Every`. Each host runs its effects in lease order,
   `max_concurrent_starts` (default 1) at a time.
 - `hosted_runtime_host.admitting` (default true): purchases are placed only on
   admitting hosts, and `allocation` (offers, capacity gauges) counts only
@@ -609,8 +499,6 @@ runtime lists read `useRunnableHarnessesQuery` /
   only owned instances are reconciled. Local stacks use `local-<instance>`.
 - Scope Docker fleet listing to both its configured network and control-plane
   label; never reconcile foreign or unlabelled guests on shared hosts.
-- A purchase whose charge cannot be settled at expiry logs `computer payment
-  unresolved` at error level and keeps its reservation for the next pass.
 
 ## Observability
 
@@ -620,24 +508,23 @@ One computer's first setup is one trace, rooted at the purchase (Buy computer). 
   `ComputerState.setup` (`domain::setup::SetupTimeline`) the setup milestones,
   both in the state JSON (no column). Older rows have no timeline.
 - Start new worker spans with `telemetry::adopt` before entering them
-  (`computer.fleet.work`, `computer.billing.effect`, `computer.timer`,
+  (`computer.fleet.work`, `computer.agents.effect`, `computer.timer`,
   `computer.reconcile.drift`, `computer.macrod.connected`): parented under the
   purchase while setup runs, linked to it afterwards, so later power changes
   never grow the setup trace. Already-entered callbacks use `resume` (link).
 - `apply_locked` advances the timeline after each transition and exports the
   waits that ended, with their recorded start and end, through the global
-  tracer: `computer.setup.payment` (reservation → charge settled or comp;
-  it overlaps the next waits), `computer.setup.create` (conversion → guest
+  tracer: `computer.setup.create` (conversion → guest
   booting, including outbox and capacity waits), `computer.setup.boot` (→ first macrod connection) and the total
   `computer.setup`; for an agent teammate also `computer.setup.agent_handoff`
   (→ macrod took the agent, `Event::AgentDelivered` from the finished hand-off) and `computer.setup.agent_start` (→ the agent
   online). Work parents under the purchase for the whole first start
   (`ComputerState::first_start`), so the hand-off joins the setup trace. They carry `computer_id`, `team_id`, `catalog_entry`, `host_id`,
-  `generation`, `billing_kind` and `capacity_waited`. A rolled-back
+  `generation` and `capacity_waited`. A rolled-back
   transaction can export a wait that a retry exports again.
 - `Enrollment.traceparent` carries the setup context to macrod; see
   `crates/coding_agent_worker/AGENTS.md`.
-- Fleet work and billing work emit one span per claimed effect, with errors
+- Fleet work and agents work emit one span per claimed effect, with errors
   marked even when retry scheduling succeeds.
 - Metrics: `computer.setup.phase.duration` (seconds, by `phase`),
   `computer.setup.duration` (reservation → first macrod connection),

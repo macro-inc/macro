@@ -3,6 +3,14 @@ use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use super::*;
 
 const ADA: &str = "macro|ada-1@agents.macro.invalid";
+const DAILY_TWO: SendLimits = SendLimits {
+    per_hour: 10,
+    per_day: 2,
+};
+const ONE_A_DAY: SendLimits = SendLimits {
+    per_hour: 1,
+    per_day: 1,
+};
 
 fn ada() -> MacroUserIdStr<'static> {
     MacroUserIdStr::parse_from_str(ADA).unwrap().into_owned()
@@ -105,27 +113,27 @@ async fn the_daily_cap_counts_each_key_once_within_24_hours(pool: PgPool) {
     let now: DateTime<Utc> = "2026-11-30T10:00:00Z".parse().unwrap();
 
     let old = repository
-        .reserve_send(&ada(), Uuid::from_u128(10), 2, yesterday)
+        .reserve_send(&ada(), Uuid::from_u128(10), DAILY_TWO, yesterday)
         .await
         .unwrap();
     let first = repository
-        .reserve_send(&ada(), Uuid::from_u128(11), 2, now)
+        .reserve_send(&ada(), Uuid::from_u128(11), DAILY_TWO, now)
         .await
         .unwrap();
     let retry = repository
-        .reserve_send(&ada(), Uuid::from_u128(11), 2, now)
+        .reserve_send(&ada(), Uuid::from_u128(11), DAILY_TWO, now)
         .await
         .unwrap();
     let second = repository
-        .reserve_send(&ada(), Uuid::from_u128(12), 2, now)
+        .reserve_send(&ada(), Uuid::from_u128(12), DAILY_TWO, now)
         .await
         .unwrap();
     let third = repository
-        .reserve_send(&ada(), Uuid::from_u128(13), 2, now)
+        .reserve_send(&ada(), Uuid::from_u128(13), DAILY_TWO, now)
         .await
         .unwrap();
     let expired = repository
-        .reserve_send(&ada(), Uuid::from_u128(10), 2, now)
+        .reserve_send(&ada(), Uuid::from_u128(10), DAILY_TWO, now)
         .await
         .unwrap();
 
@@ -156,7 +164,7 @@ async fn a_row_is_deleted_only_as_it_was_read_and_takes_its_sends(pool: PgPool) 
         .unwrap();
     let now = Utc::now();
     repository
-        .reserve_send(&ada(), Uuid::from_u128(10), 1, now)
+        .reserve_send(&ada(), Uuid::from_u128(10), ONE_A_DAY, now)
         .await
         .unwrap();
     repository
@@ -179,7 +187,7 @@ async fn a_row_is_deleted_only_as_it_was_read_and_takes_its_sends(pool: PgPool) 
         .await
         .unwrap();
     let after = repository
-        .reserve_send(&ada(), Uuid::from_u128(11), 1, now)
+        .reserve_send(&ada(), Uuid::from_u128(11), ONE_A_DAY, now)
         .await
         .unwrap();
 
@@ -290,6 +298,8 @@ fn indexed(message: &str, at: &str) -> crate::domain::models::IndexedMessage {
         text_body: Some("First line\nSecond line".to_owned()),
         at: at.parse().unwrap(),
         injection_risk: crate::domain::models::InjectionRisk::Medium,
+        send_state: None,
+        send_at: None,
     }
 }
 
@@ -446,7 +456,7 @@ async fn the_index_lists_newest_first_in_pages_and_opens_one_with_its_body(pool:
         ("msg-b", "2026-12-01T10:00:00Z"),
     ] {
         repository
-            .index_message(&ada(), &provisioned().id, &indexed(message, at))
+            .index_message(&ada(), &provisioned().id, &indexed(message, at), None)
             .await
             .unwrap();
     }
@@ -501,6 +511,7 @@ async fn mail_a_walk_indexed_first_still_wakes_once_and_a_walk_never_undoes_it(p
             &ada(),
             &provisioned().id,
             &indexed("msg-1", "2026-12-01T10:00:00Z"),
+            None,
         )
         .await
         .unwrap();
@@ -518,6 +529,7 @@ async fn mail_a_walk_indexed_first_still_wakes_once_and_a_walk_never_undoes_it(p
             &ada(),
             &provisioned().id,
             &indexed("msg-1", "2026-12-01T10:00:00Z"),
+            None,
         )
         .await
         .unwrap();
@@ -571,6 +583,407 @@ async fn an_agent_catches_up_on_only_the_mail_that_woke_it_from_its_cursor(pool:
     assert_eq!(
         all[0].injection_risk,
         crate::domain::models::InjectionRisk::Medium
+    );
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_send_waits_until_both_the_hourly_and_the_daily_cap_fit(pool: PgPool) {
+    insert_user(&pool, ADA, true).await;
+    let repository = PgAgentMailboxRepository::new(pool);
+    repository
+        .reserve(&ada(), Uuid::from_u128(1))
+        .await
+        .unwrap();
+    let limits = SendLimits {
+        per_hour: 2,
+        per_day: 3,
+    };
+    let at = |time: &str| time.parse::<DateTime<Utc>>().unwrap();
+
+    let first = repository
+        .reserve_send(
+            &ada(),
+            Uuid::from_u128(10),
+            limits,
+            at("2026-12-01T09:00:00Z"),
+        )
+        .await
+        .unwrap();
+    let second = repository
+        .reserve_send(
+            &ada(),
+            Uuid::from_u128(11),
+            limits,
+            at("2026-12-01T09:30:00Z"),
+        )
+        .await
+        .unwrap();
+    let hour_full = repository
+        .reserve_send(
+            &ada(),
+            Uuid::from_u128(12),
+            limits,
+            at("2026-12-01T09:45:00Z"),
+        )
+        .await
+        .unwrap();
+    let third = repository
+        .reserve_send(
+            &ada(),
+            Uuid::from_u128(12),
+            limits,
+            at("2026-12-01T10:10:00Z"),
+        )
+        .await
+        .unwrap();
+    let both_full = repository
+        .reserve_send(
+            &ada(),
+            Uuid::from_u128(13),
+            limits,
+            at("2026-12-01T10:20:00Z"),
+        )
+        .await
+        .unwrap();
+    let caps = repository
+        .send_caps(&ada(), limits, 100, at("2026-12-01T10:20:00Z"))
+        .await
+        .unwrap();
+
+    assert_eq!(first, SendReservation::Proceed);
+    assert_eq!(second, SendReservation::Proceed);
+    assert_eq!(
+        hour_full,
+        SendReservation::LimitReached {
+            retry_at: at("2026-12-01T10:00:00Z")
+        },
+        "the hour frees one when its oldest send leaves it"
+    );
+    assert_eq!(third, SendReservation::Proceed);
+    assert_eq!(
+        both_full,
+        SendReservation::LimitReached {
+            retry_at: at("2026-12-02T09:00:00Z")
+        },
+        "the hour fits at 10:30, the day not until its oldest send leaves it"
+    );
+    assert_eq!(
+        caps,
+        SendCaps {
+            hour: CapUse {
+                used: 2,
+                limit: 2,
+                resets_at: Some(at("2026-12-01T10:30:00Z")),
+            },
+            day: CapUse {
+                used: 3,
+                limit: 3,
+                resets_at: Some(at("2026-12-02T09:00:00Z")),
+            },
+            queued: QueueUse {
+                count: 0,
+                limit: 100,
+            },
+        }
+    );
+}
+
+fn queue_entry(send_key: u128, send_at: &str) -> QueueEntry {
+    let send_key = Uuid::from_u128(send_key);
+    QueueEntry {
+        message: IndexedMessage {
+            message_id: QueueEntry::queued_id(send_key),
+            thread_id: None,
+            direction: MessageDirection::Outbound,
+            from: "ada@example.net".to_owned(),
+            to: vec!["grace@example.com".to_owned()],
+            cc: vec!["bob@example.com".to_owned()],
+            subject: "Hello".to_owned(),
+            preview: "Body".to_owned(),
+            text_body: Some("Body".to_owned()),
+            at: "2026-12-01T09:00:00Z".parse().unwrap(),
+            injection_risk: crate::domain::models::InjectionRisk::None,
+            send_state: Some(SendState::Queued),
+            send_at: Some(send_at.parse().unwrap()),
+        },
+        send_key,
+        reply_to: None,
+    }
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_queued_send_is_one_row_per_key_and_the_queue_is_capped(pool: PgPool) {
+    insert_user(&pool, ADA, true).await;
+    let repository = PgAgentMailboxRepository::new(pool);
+    ready_mailbox(&repository).await;
+    let first = queue_entry(1, "2026-12-01T10:00:00Z");
+
+    let queued = repository
+        .queue_send(&ada(), &provisioned().id, &first, 2)
+        .await
+        .unwrap();
+    let retried = repository
+        .queue_send(&ada(), &provisioned().id, &first, 2)
+        .await
+        .unwrap();
+    let found = repository
+        .send_by_key(&ada(), Uuid::from_u128(1))
+        .await
+        .unwrap();
+    repository
+        .queue_send(
+            &ada(),
+            &provisioned().id,
+            &queue_entry(2, "2026-12-01T10:00:00Z"),
+            2,
+        )
+        .await
+        .unwrap();
+    let full = repository
+        .queue_send(
+            &ada(),
+            &provisioned().id,
+            &queue_entry(3, "2026-12-01T10:00:00Z"),
+            2,
+        )
+        .await
+        .unwrap();
+    let listed = repository.indexed_messages(&ada(), None, 10).await.unwrap();
+
+    let expected = SendRecord::Outcome(SendOutcome::Queued(QueuedSend {
+        id: QueueEntry::queued_id(Uuid::from_u128(1)),
+        send_at: "2026-12-01T10:00:00Z".parse().unwrap(),
+    }));
+    assert_eq!(queued, Some(expected.clone()));
+    assert_eq!(retried, Some(expected.clone()));
+    assert_eq!(found, Some(expected));
+    assert_eq!(full, None, "a third queued send is past the cap of two");
+    assert_eq!(listed.len(), 2);
+    // Queued at the same time: newest id first.
+    assert_eq!(
+        listed[1],
+        IndexedMessage {
+            text_body: None,
+            ..first.message
+        },
+        "a list shows a queued send with its state and time"
+    );
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_due_send_is_claimed_once_for_its_lease_then_takes_the_providers_id(pool: PgPool) {
+    insert_user(&pool, ADA, true).await;
+    let repository = PgAgentMailboxRepository::new(pool.clone());
+    ready_mailbox(&repository).await;
+    let due = queue_entry(1, "2026-12-01T10:00:00Z");
+    let later = queue_entry(2, "2999-01-01T00:00:00Z");
+    let mut reply = queue_entry(3, "2026-12-01T10:00:00Z");
+    reply.reply_to = Some(ProviderMessageId("msg-1".to_owned()));
+    for entry in [&due, &later, &reply] {
+        repository
+            .queue_send(&ada(), &provisioned().id, entry, 100)
+            .await
+            .unwrap();
+    }
+
+    let claimed = repository
+        .claim_due_sends(10, Duration::minutes(5))
+        .await
+        .unwrap();
+    let held = repository
+        .claim_due_sends(10, Duration::minutes(5))
+        .await
+        .unwrap();
+    let sent_at: DateTime<Utc> = "2026-12-01T11:00:00Z".parse().unwrap();
+    let marked = repository
+        .mark_queued_sent(
+            &claimed[0],
+            &SentMessage {
+                id: ProviderMessageId("sent-1".to_owned()),
+                thread_id: Some("thread-1".to_owned()),
+            },
+            sent_at,
+        )
+        .await
+        .unwrap();
+    let marked_again = repository
+        .mark_queued_sent(
+            &claimed[0],
+            &SentMessage {
+                id: ProviderMessageId("sent-1".to_owned()),
+                thread_id: Some("thread-1".to_owned()),
+            },
+            sent_at,
+        )
+        .await
+        .unwrap();
+    repository
+        .fail_queued(&claimed[1], SendFailure::NotFound)
+        .await
+        .unwrap();
+    let sent = repository
+        .indexed_message(&ada(), &ProviderMessageId("sent-1".to_owned()))
+        .await
+        .unwrap()
+        .unwrap();
+    let retried = repository
+        .send_by_key(&ada(), Uuid::from_u128(1))
+        .await
+        .unwrap();
+    let failed = repository
+        .send_by_key(&ada(), Uuid::from_u128(3))
+        .await
+        .unwrap();
+    let error = sqlx::query_scalar!(
+        "SELECT send_error FROM agent_mailbox_messages WHERE send_key = $1",
+        Uuid::from_u128(3)
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+
+    let claimed_ids: Vec<_> = claimed.iter().map(|send| send.id.clone()).collect();
+    assert_eq!(
+        claimed_ids,
+        vec![
+            QueueEntry::queued_id(Uuid::from_u128(1)),
+            QueueEntry::queued_id(Uuid::from_u128(3)),
+        ],
+        "only due sends, and the later one waits"
+    );
+    assert!(held.is_empty(), "a claimed send is held for its lease");
+    assert_eq!(claimed[0].send_key, Uuid::from_u128(1));
+    assert!(matches!(
+        &claimed[0].message,
+        QueuedMessage::New(OutgoingMessage { to, cc, subject, text_body })
+            if to == &vec!["grace@example.com".to_owned()]
+                && cc == &vec!["bob@example.com".to_owned()]
+                && subject == "Hello"
+                && text_body == "Body"
+    ));
+    assert!(matches!(
+        &claimed[1].message,
+        QueuedMessage::Reply { message, reply } if message.0 == "msg-1" && reply.text_body == "Body"
+    ));
+    assert!(marked);
+    assert!(!marked_again, "a sent row is no longer queued");
+    assert_eq!(sent.send_state, Some(SendState::Sent));
+    assert_eq!(sent.send_at, None);
+    assert_eq!(sent.at, sent_at);
+    assert_eq!(sent.thread_id.as_deref(), Some("thread-1"));
+    assert_eq!(sent.text_body.as_deref(), Some("Body"));
+    assert_eq!(
+        retried,
+        Some(SendRecord::Outcome(SendOutcome::Sent(SentMessage {
+            id: ProviderMessageId("sent-1".to_owned()),
+            thread_id: Some("thread-1".to_owned()),
+        })))
+    );
+    assert_eq!(failed, Some(SendRecord::Failed));
+    assert_eq!(error.as_deref(), Some("not_found"));
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_send_being_sent_is_not_cancelled_and_its_expired_claim_is_taken_again(pool: PgPool) {
+    insert_user(&pool, ADA, true).await;
+    let repository = PgAgentMailboxRepository::new(pool.clone());
+    ready_mailbox(&repository).await;
+    repository
+        .queue_send(
+            &ada(),
+            &provisioned().id,
+            &queue_entry(1, "2026-12-01T10:00:00Z"),
+            100,
+        )
+        .await
+        .unwrap();
+    repository
+        .index_message(
+            &ada(),
+            &provisioned().id,
+            &IndexedMessage {
+                direction: MessageDirection::Outbound,
+                send_state: Some(SendState::Sent),
+                ..indexed("sent-1", "2026-12-01T09:00:00Z")
+            },
+            Some(Uuid::from_u128(2)),
+        )
+        .await
+        .unwrap();
+    let queued = QueueEntry::queued_id(Uuid::from_u128(1));
+
+    let held = repository
+        .claim_due_sends(10, Duration::minutes(5))
+        .await
+        .unwrap();
+    let in_progress = repository.cancel_queued(&ada(), &queued).await.unwrap();
+    let while_held = repository
+        .claim_due_sends(10, Duration::minutes(5))
+        .await
+        .unwrap();
+    let listed_state = repository
+        .indexed_message(&ada(), &queued)
+        .await
+        .unwrap()
+        .unwrap()
+        .send_state;
+    // A relay that stopped mid-send: its lease runs out at once.
+    sqlx::query!(
+        "UPDATE agent_mailbox_messages SET send_at = now() - interval '1 second' WHERE message_id = $1",
+        queued.0
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let reclaimed = repository
+        .claim_due_sends(10, Duration::minutes(5))
+        .await
+        .unwrap();
+    repository
+        .reschedule_queued(&reclaimed[0], "2999-01-01T00:00:00Z".parse().unwrap(), 3)
+        .await
+        .unwrap();
+    let after = repository
+        .claim_due_sends(10, Duration::zero())
+        .await
+        .unwrap();
+    let rescheduled = sqlx::query!(
+        "SELECT send_state, send_attempts FROM agent_mailbox_messages WHERE send_key = $1",
+        Uuid::from_u128(1)
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let not_queued = repository
+        .cancel_queued(&ada(), &ProviderMessageId("sent-1".to_owned()))
+        .await
+        .unwrap();
+    let cancelled = repository.cancel_queued(&ada(), &queued).await.unwrap();
+    let again = repository.cancel_queued(&ada(), &queued).await.unwrap();
+    let sent_by_key = repository
+        .send_by_key(&ada(), Uuid::from_u128(2))
+        .await
+        .unwrap();
+
+    assert_eq!(held.len(), 1);
+    assert_eq!(in_progress, CancelQueued::InProgress);
+    assert!(while_held.is_empty(), "a claim is held for its lease");
+    assert_eq!(listed_state, Some(SendState::Sending));
+    assert_eq!(reclaimed.len(), 1, "an expired claim is taken again");
+    assert_eq!(reclaimed[0].send_key, Uuid::from_u128(1));
+    assert!(after.is_empty());
+    assert_eq!(rescheduled.send_state.as_deref(), Some("queued"));
+    assert_eq!(rescheduled.send_attempts, 3);
+    assert_eq!(not_queued, CancelQueued::NotQueued);
+    assert_eq!(cancelled, CancelQueued::Cancelled);
+    assert_eq!(again, CancelQueued::NotQueued);
+    assert_eq!(
+        sent_by_key,
+        Some(SendRecord::Outcome(SendOutcome::Sent(SentMessage {
+            id: ProviderMessageId("sent-1".to_owned()),
+            thread_id: Some("thread-1".to_owned()),
+        }))),
+        "a send indexed as it went out is found by its key"
     );
 }
 

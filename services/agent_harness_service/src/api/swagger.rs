@@ -87,6 +87,10 @@ impl Modify for SecurityAddon {
         agent_code_mode::inbound::axum_router::search_connected_app_tools,
         agent_code_mode::inbound::axum_router::discover_connected_apps,
         agent_code_mode::inbound::axum_router::add_connected_mcp_server,
+        agent_code_mode::inbound::teammate_router::list_own_connected_apps,
+        agent_code_mode::inbound::teammate_router::search_own_connected_app_tools,
+        agent_code_mode::inbound::teammate_router::list_own_connected_app_tools,
+        agent_code_mode::inbound::teammate_router::call_own_connected_app_tool,
         axum_router::create_agent_session_handler,
         axum_router::warm_agent_session_handler,
         axum_router::get_agent_session_handler,
@@ -236,6 +240,7 @@ impl Modify for SecurityAddon {
     )),
     tags(
         (name = "agent-sessions", description = "Agent sessions"),
+        (name = "teammates", description = "An agent teammate's own connected apps"),
         (name = "agent-models", description = "Fresh provider model discovery"),
         (name = "agent-repositories", description = "Repositories a coding session can work on"),
         (name = "agent-mode-choice", description = "Whether a composer prompt goes to a chat or a coding agent"),

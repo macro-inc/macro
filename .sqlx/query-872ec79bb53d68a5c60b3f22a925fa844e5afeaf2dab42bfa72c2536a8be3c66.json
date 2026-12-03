@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE agent_session_fanout_slot\n            SET claimed_at = NULL, waiting_since = now() + make_interval(secs => $2)\n            WHERE session_id = $1 AND claimed_at IS NOT NULL\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Float8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "872ec79bb53d68a5c60b3f22a925fa844e5afeaf2dab42bfa72c2536a8be3c66"
+}

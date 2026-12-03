@@ -59,6 +59,73 @@ function moduleCachePath(): string {
   return dir;
 }
 
+const APP_INCLUDE = [
+  'src/components/**/*.{test,spec}.{ts,tsx}',
+  'src/features/**/*.{test,spec}.{ts,tsx}',
+  'src/lib/analytics/**/*.{test,spec}.{ts,tsx}',
+  'src/lib/constants/**/*.{test,spec}.{ts,tsx}',
+  'src/lib/fullcalendar-solid/**/*.{test,spec}.{ts,tsx}',
+  'src/lib/i18n/**/*.{test,spec}.{ts,tsx}',
+  'src/lib/persistence/**/*.{test,spec}.{ts,tsx}',
+  'src/lib/preferences/**/*.{test,spec}.{ts,tsx}',
+  'src/lib/utils/**/*.{test,spec}.{ts,tsx}',
+  'src/lib/workers/slack-import/**/*.{test,spec}.{ts,tsx}',
+  'src/routes/**/*.{test,spec}.{ts,tsx}',
+  'src/observability/**/*.{test,spec}.{ts,tsx}',
+];
+
+/**
+ * App tests the `vmForks` pool can't run, kept on the default pool. They stub
+ * `window`, `location` or `gtag`, which a VM context's window keeps
+ * non-configurable as a browser does; compare objects made in Node's realm
+ * with the window's; or load packages (FullCalendar's Preact) whose CommonJS
+ * exports a VM context can't link by name. Fix a test before adding it here.
+ */
+const APP_DEFAULT_POOL = [
+  'src/components/app/split-layout/tests/stacked-panes.test.ts',
+  'src/features/auth/useSsoLogin.test.ts',
+  'src/features/calendar-view/calendar-view.test.tsx',
+  'src/features/calendar-view/components/EventJoinRequests.test.tsx',
+  'src/features/calendar/components/CalendarPagerContext.test.tsx',
+  'src/features/crm/queries/pipeline-data.test.tsx',
+  'src/features/tours/ViewTour.test.tsx',
+  'src/lib/analytics/analytics.test.ts',
+  'src/lib/fullcalendar-solid/FullCalendar.test.tsx',
+  'src/lib/workers/slack-import/archive-reader.test.ts',
+  'src/observability/reload.test.ts',
+  'src/routes/BasePath.test.tsx',
+];
+
+/** App-shell and feature tests without a specialized environment. */
+function appProject(
+  name: string,
+  { exclude = [], include = APP_INCLUDE, ...test }: TestProjectOptions
+) {
+  return {
+    extends: './src/lib/core/vitest.config.ts',
+    test: {
+      environment: 'jsdom' as const,
+      exclude: [
+        ...configDefaults.exclude,
+        'src/components/view-shell/**/*',
+        'src/features/scheduling/**/*',
+        'src/features/{theme,block-channel,block-call,block-pr,block-md,channel,notifications,block-email,email-message,email-thread,email-compose}/**/*',
+        ...exclude,
+      ],
+      include,
+      name,
+      ...test,
+    },
+  };
+}
+
+type TestProjectOptions = {
+  exclude?: string[];
+  include?: string[];
+  pool?: 'forks' | 'vmForks';
+  setupFiles?: string[];
+};
+
 export default defineConfig({
   plugins: [
     tsconfigPaths(),
@@ -86,6 +153,13 @@ export default defineConfig({
     exclude: [...configDefaults.exclude],
     // Projects without their own path fall back to the root's.
     fsModuleCachePath: moduleCachePath(),
+    // Vitest reads this from the root config only, and only VM pools use it.
+    // A `vmForks` worker (the app project) keeps every file's context, so
+    // Vitest replaces it once its JS heap passes this after a file. The
+    // default, a share of system memory per worker, ran 32 GB CI runners out
+    // of memory; at 512 MiB a worker peaks near a forked one's memory and
+    // keeps most of the CPU it saves.
+    vmMemoryLimit: '512MiB',
     projects: [
       {
         extends: './src/features/scheduling/vitest.config.ts',
@@ -282,34 +356,14 @@ export default defineConfig({
           name: 'view-shell',
         },
       },
-      {
-        // App-shell and feature tests without a specialized environment.
-        extends: './src/lib/core/vitest.config.ts',
-        test: {
-          environment: 'jsdom',
-          exclude: [
-            ...configDefaults.exclude,
-            'src/components/view-shell/**/*',
-            'src/features/scheduling/**/*',
-            'src/features/{theme,block-channel,block-call,block-pr,block-md,channel,notifications,block-email,email-message,email-thread,email-compose}/**/*',
-          ],
-          include: [
-            'src/components/**/*.{test,spec}.{ts,tsx}',
-            'src/features/**/*.{test,spec}.{ts,tsx}',
-            'src/lib/analytics/**/*.{test,spec}.{ts,tsx}',
-            'src/lib/constants/**/*.{test,spec}.{ts,tsx}',
-            'src/lib/fullcalendar-solid/**/*.{test,spec}.{ts,tsx}',
-            'src/lib/i18n/**/*.{test,spec}.{ts,tsx}',
-            'src/lib/persistence/**/*.{test,spec}.{ts,tsx}',
-            'src/lib/preferences/**/*.{test,spec}.{ts,tsx}',
-            'src/lib/utils/**/*.{test,spec}.{ts,tsx}',
-            'src/lib/workers/slack-import/**/*.{test,spec}.{ts,tsx}',
-            'src/routes/**/*.{test,spec}.{ts,tsx}',
-            'src/observability/**/*.{test,spec}.{ts,tsx}',
-          ],
-          name: 'app',
-        },
-      },
+      appProject('app', {
+        // Each file gets a fresh jsdom window in a VM context instead of a
+        // fresh process, which halves the project's wall and CPU time.
+        pool: 'vmForks',
+        setupFiles: ['./src/test-vm-globals.ts'],
+        exclude: APP_DEFAULT_POOL,
+      }),
+      appProject('app-default-pool', { include: APP_DEFAULT_POOL }),
     ],
   },
 });
