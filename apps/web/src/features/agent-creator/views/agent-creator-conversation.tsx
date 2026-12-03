@@ -18,7 +18,7 @@ export function AgentCreatorConversation(props: {
       data-agent-creator
       class="relative flex size-full min-h-0 flex-col panel"
     >
-      <div class="flex min-h-0 grow flex-col overflow-y-auto px-3 py-6 touch:pt-[calc(var(--mobile-content-inset-top,0px)+1rem)] touch:pb-[max(var(--safe-bottom,0px),0.75rem)]">
+      <div class="flex min-h-0 grow flex-col overflow-y-auto px-3 py-6 touch:pt-[calc(var(--mobile-content-inset-top,0px)+1rem)] touch:pb-[calc(var(--mobile-content-inset-bottom,var(--safe-bottom,0px))+0.75rem)]">
         <div class="m-auto flex w-full max-w-xl flex-col gap-5">
           <div class="flex flex-col items-center gap-1.5 text-center">
             <div class="mb-1 size-14 shrink-0">{props.face}</div>
