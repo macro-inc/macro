@@ -168,11 +168,11 @@ export function createEmailThreadState(
   // A message's default expansion is decided the first time the open thread
   // shows it: expanded if it was the newest or unread then, or arrived after
   // the thread opened. One that becomes the newest later, when a newer one is
-  // deleted, opens then and stays open too. Opening a thread marks its mail read before a cached
-  // copy's missing messages load, so arrivals can't be told apart by their
-  // read state. Mail that lands later, the read mark, or mail read on another
-  // device then never fold a card the reader already sees, and the hidden run
-  // keeps the messages the thread opened with.
+  // deleted, opens then and stays open too. Opening a thread marks its mail
+  // read before a cached copy's missing messages load, so arrivals can't be
+  // told apart by their read state. Mail that lands later, the read mark, or
+  // mail read on another device then never fold a card the reader already
+  // sees, and the hidden run keeps the messages the thread opened with.
   const firstShown = createMemo<FirstShown | undefined>((previous) => {
     const thread = selected();
     // The snapshot keeps a thread through its own reloads, so none means
