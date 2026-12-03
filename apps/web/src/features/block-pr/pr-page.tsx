@@ -14,11 +14,19 @@ import { SidePanel } from '@components/app/side-panel';
 import { SplitFileMenu } from '@components/app/split-layout/components/SplitFileMenu';
 import { useSplitLayout } from '@components/app/split-layout/layout';
 import { Permissions } from '@core/component/SharePermissions';
+import { toast } from '@core/component/Toast/Toast';
 import { useUserId } from '@core/context/user';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { NotificationReadMarker } from '@notifications';
-import { type Accessor, Show, Suspense } from 'solid-js';
+import {
+  type Accessor,
+  createEffect,
+  on,
+  onCleanup,
+  Show,
+  Suspense,
+} from 'solid-js';
 import {
   confirmAutoMergeStackChange,
   confirmMergePullRequest,
@@ -94,6 +102,33 @@ function PrPageSource(props: {
     useUserId(),
     confirmAutoMergeStackChange
   );
+  let contextToast: number | undefined;
+  createEffect(
+    on(
+      () => source.providerContext?.error(),
+      (error) => {
+        if (contextToast !== undefined) toast.dismiss(contextToast);
+        contextToast = undefined;
+        if (!error) return;
+        contextToast = toast.failure(t('prPage.providerContextUnavailable'), {
+          persistent: true,
+          actions: [
+            {
+              label: t('prPage.retry'),
+              onClick: () =>
+                fireAndForget(
+                  source.providerContext?.retry() ?? Promise.resolve(),
+                  'pr-context-retry'
+                ),
+            },
+          ],
+        });
+      }
+    )
+  );
+  onCleanup(() => {
+    if (contextToast !== undefined) toast.dismiss(contextToast);
+  });
   const splitLayout = useSplitLayout();
   const preview = useMaybePreviewPanel();
   const changesView = createPaneViewState(isTouchDevice() ? 'replace' : 'push');

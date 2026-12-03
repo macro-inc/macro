@@ -114,6 +114,7 @@ export function usePrPageContext(
 ): PrPageContext & {
   lifecycle?: PrActions;
   detail?: Accessor<PrForeignEntityData | undefined>;
+  providerContext?: { error: Accessor<unknown>; retry: () => Promise<void> };
 } {
   if (prSamplesEnabled()) {
     let search = '';
@@ -194,6 +195,10 @@ export function usePrPageContext(
     actions,
     lifecycle,
     detail,
+    providerContext: {
+      error: model.sourceContextError,
+      retry: model.retrySourceContext,
+    },
     changesSource: changes,
     status: () => query.status,
     retry: () =>

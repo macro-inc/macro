@@ -422,4 +422,6 @@ model. Its optional source-context query projects only provider-authorized
 `stack` and `linkedMacroUsers` before caching; no REST title, status, review,
 comment, or count enters that cache. A source-context failure never replaces
 Soup's record or blocks the page. Context queries are account/session scoped,
-refresh independently for relevant repository pushes, and do not poll.
+refresh independently for relevant repository pushes, and do not poll. A failed
+provider read gets one account-fenced retry, then a persistent notice offers
+Retry without hiding the Soup-backed page. Navigation and success dismiss it.

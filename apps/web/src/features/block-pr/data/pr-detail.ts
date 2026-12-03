@@ -75,7 +75,7 @@ export function usePrDetail(
     mergeability,
     mergeOptions,
     sourceContext,
-    sourceContextError: () => sourceContextQuery.isError,
+    sourceContextError: () => sourceContextQuery.error,
     retrySourceContext: async () => {
       if (!options.sourceContext?.() || !data()) return;
       await sourceContextQuery.refetch();

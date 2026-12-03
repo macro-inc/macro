@@ -45,7 +45,7 @@ for reference; the routed page uses the redesigned composition.
 - Keep one typed page read model and actions contract; expose missing backend
   capabilities as absent data and unavailable actions, never optimistic fiction.
 - Treat backend additions as optional until their data-layer change is present.
-- Keep Soup authoritative for the PR record and review metadata. Read provider-authorized stacks and linked identities through usePrDetail's opt-in sourceContext; cache only those fields, never a REST record or a client-written metadata overlay. Refresh source context independently on matching repository pushes, without polling or action-triggered PR-record refetches.
+- Keep Soup authoritative for the PR record and review metadata. Read provider-authorized stacks and linked identities through usePrDetail's opt-in sourceContext; cache only those fields, never a REST record or a client-written metadata overlay. Refresh source context independently on matching repository pushes, without polling or action-triggered PR-record refetches. Keep context failures nonblocking and expose a lifecycle-owned persistent Retry notice after the bounded retry.
 - Keep lifecycle and native auto-merge/queue actions in the existing REST mutation layer, with pending controls, error toasts, account fences, accepted-work recovery and recordExternalWrite; soupUpdates alone supplies confirmed record changes. Keep mergeability and merge options as live TanStack reads.
 - Restrict synthetic samples to the existing local/hosted development check;
   sample actions must not call live mutations.
