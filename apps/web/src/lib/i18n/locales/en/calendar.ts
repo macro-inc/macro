@@ -24,7 +24,6 @@ export default {
   loadingBookingLinks: 'Loading booking links…',
   retryBookingLinks: 'Retry booking links',
   manageBookingLinks: 'Manage booking links',
-  noActiveBookingLinks: 'No active booking links',
   bookingLinkCopied: 'Booking link copied',
   bookingLinkCopyError: 'Could not copy booking link',
   viewBookingLinkLabel: 'View booking link: {{title}}',
