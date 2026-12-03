@@ -400,7 +400,8 @@ describe('what an open thread keeps as mail arrives', () => {
     expect(open.cards()).toEqual(['a…', 'e…', 'f', 'g']);
     expect(open.hidden()).toBe(3);
 
-    // A reply the reader sends, then more mail, keeps every arrival open too.
+    // Mail the reader sent from another client, then more mail, keeps every
+    // arrival open too.
     open.setSnapshot(thread([...withG, message('sent')]));
     open.setSnapshot(
       thread([...withG, message('sent'), message('h', { is_read: false })])
@@ -608,13 +609,13 @@ describe('a reply opened at the bottom of the thread', () => {
     expect(open.state.messages.bottomReplyOpenOn('c')).toBe(true);
   });
 
-  it('closes when another thread starts loading in its place', () => {
+  it('forgets its replies when closed while another thread loads, so the thread reopens without them', () => {
     const read = [message('a'), message('b')];
     const open = openThread(thread(read));
     open.state.messages.setBottomReplyOpen(true);
 
     open.setSnapshot(undefined);
-    // What the reply area does when the thread changes.
+    // The reply area closes it when the thread changes (thread-reply-area.test.ts).
     open.state.messages.setBottomReplyOpen(false);
     open.setSnapshot(thread(read));
     expect(open.state.messages.bottomReplyOpenOn('b')).toBe(false);

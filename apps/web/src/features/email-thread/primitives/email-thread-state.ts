@@ -447,12 +447,10 @@ export function createEmailThreadState(
         isUnreadMessage(message) ||
         keptFromFirstShown(firstShown()?.unread, message),
       shownExpanded: (message) =>
-        (!!message.db_id &&
-          message.db_id === selected()?.filtered.at(-1)?.db_id) ||
-        (!!message.db_id &&
-          !aboveOwnReply().includes(message.db_id) &&
-          (keptFromFirstShown(firstShown()?.expanded, message) ||
-            keptFromFirstShown(firstShown()?.unread, message))),
+        !!message.db_id &&
+        !aboveOwnReply().includes(message.db_id) &&
+        (keptFromFirstShown(firstShown()?.expanded, message) ||
+          keptFromFirstShown(firstShown()?.unread, message)),
       unfiltered: createMemo(() => selected()?.messages ?? []),
       // Google's CATEGORY_PERSONAL classification is inconsistent across
       // identical messages, so promote it per-sender across the thread
