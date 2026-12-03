@@ -153,6 +153,18 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   are recorded once, when the socket closes, as the agent's creator's usage
   (`livekit-inference-deepgram-*` pricing rows). Upstream error details stay
   in logs. Span: `speech_gateway.session`; never record transcripts or text.
+- `src/proxy_gateway.rs`: `POST /brain/proxy/usage` on the egress listener,
+  the telemetry of the bytes an agent teammate's browser moves through its
+  proxy pool. The computer's forwarder reports `{sessionId, totalBytes}` (a
+  running total per forwarder run, both directions) every minute with the
+  brain key (same `BrainAccess` auth as the other `/brain` routes). The
+  route records span attributes (`proxy.session_id`, `proxy.reported_bytes`,
+  agent and team) and adds the growth since the session's last report to the
+  `ahs.proxy.bytes` counter. Never priced, billed or written to `ai_usage`:
+  the pool is flat-rate (static IPs, unmetered). The last total per session
+  is kept in memory, so a restart or another replica can count a session's
+  bytes again; the exact figure is the largest `proxy.reported_bytes` per
+  session on the spans. Span: `proxy_gateway.usage`.
 - `src/solver_runs.rs` + `src/solver_runs/pg.rs`: the budget of an agent
   teammate's CAPTCHA run, in Postgres (`agent_captcha_runs`,
   `agent_captcha_solves`) so it holds across replicas and deploys. A run
@@ -178,8 +190,9 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   (`crates/teammate_billing`) and their work log (`crates/teammate_work_log`).
   The Anthropic gateway stamps each `/brain/anthropic` message on the wake its
   `x-macro-agent-session-id` names (`wakes.rs` `named_wake`, at its start and
-  its answer's end, the end on `brain_tasks`); a message naming none is on no
-  wake, and a header naming no wake is a 400. The runtime calls `POST
+  its answer's end, the end on `brain_tasks`), and the OpenAI and Gemini
+  gateways stamp every call the same way (`brain_gateways.rs` `LedgerWakes`);
+  a call naming none is on no wake, and a header naming no wake is a 400. The runtime calls `POST
   /brain/teammate/wakes/{id}/finish` and `/brain/teammate/work-log` with its
   key (`work_log.rs`; a row's `detail` must be its kind's), and polls `GET
   /brain/teammate/work-log/revert-requests` (pages, `nextCursor`). People on
@@ -189,6 +202,19 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   their owners (`teams.rs`: `team_agents`, entity access), never raw SQL
   here. One worker on `computer_tasks` (`take_overs.rs`), every minute, logs
   take-overs of agents' computers from the screen audit.
+  Credit pauses (`credits.rs`): when admission refuses a teammate's payer
+  (its creator) for credits, every brain route (`BrainAccess`, and the
+  Anthropic gateway's message admission) answers 403 coded
+  `out_of_ai_credits` (message's leading token and `x-macro-refusal`
+  header) and opens the teammate's pause; a sweep on `computer_tasks`, every
+  minute on each replica that runs the computer operator (none without it),
+  asks who pays now (`PgAgentCreators::seat_of`), reads each payer's
+  standing once (`ai_billing::composition::pg_standing_reader`) and, once
+  they can spend again, closes the pause and wakes the computer through
+  `agent_waker` (`WakeCause::UsageRestored`), retrying a failed wake with
+  backoff. The runtime reads them from `POST
+  /brain/teammate/usage-restored` `{"after": <id>|null}` →
+  `{"events":[{id, restoredAt, reason, remaining: {minor, currency}|null}]}`.
 - `src/captcha_gateway.rs` + `src/captcha_gateway/`: `POST /brain/captcha/runs`
   and `POST /brain/captcha/solve` on the egress listener, for agent
   teammates' `captcha` MCP. Same brain key, `enable-agent-teammates` check and
@@ -310,10 +336,41 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   The Deepgram catalog (Aura-2 only) is cached for a day, and each voice's
   fixed-line WAV sample per process, billed to the admin's team when it is
   synthesized.
+- `src/browser_proxies.rs`: the residential
+  proxy pool agent teammates' browsers lease from
+  (`team_agents::domain::browser_proxies`, see `crates/team_agents`).
+  `/team_agents` serves `team_agents::inbound::browser_network_router`: the
+  computer's `GET /team_agents/me/browser_network`, `POST .../renew` and
+  `POST .../failed` with the computer's browser network key
+  (`x-macro-browser-network-key`, never the agent's own; the computer calls
+  them under `OVERRIDE_AGENT_HARNESS_SERVICE_URL`, so
+  `/agent-harness/team_agents/...` through the gateway), and
+  `GET /team_agents/{agent_user_id}/browser_network/events` for the team's
+  owner and admins. Each proxy's sign-in is KMS ciphertext under
+  `AGENT_BROWSER_PROXY_KMS_KEY_ID` (required; the key lives in
+  `infra/stacks/authentication-service`, whose key policy allows only the
+  `agent-browser-proxy` encryption context). Computers are read through a
+  `ComputerService` that sells none (`NoComputerSales`): the pool only asks
+  which computer is an agent's and whether it sleeps. Every replica runs the
+  pool's `round` every 60 s on its own `TaskTracker`, drained for up to 60 s
+  at shutdown: lapse expired proxies, end unrenewed leases, check the
+  proxies it claims through Macro's gateway, serve the waiting line, gauge
+  the pool; each step runs even when an earlier one failed (logged with its
+  step), and the pool's lock keeps replicas' changes one at a time.
+  Operators import proxies, read pool counts, and serve the waiting line
+  with `teammates_admin proxies`, using this service's Doppler config. See
+  `tooling/teammates_admin/AGENTS.md` for the commands.
+- The operator's goldens pass (every 60 s, every environment,
+  `computer.goldens.ensure`) builds, on every admitting Firecracker host, the
+  goldens of `COMPUTERS_IMAGE` and `COMPUTERS_AGENT_IMAGE` it lacks
+  (`hosted_runtimes` `operator::goldens`), so creates rarely wait on one; a
+  failed golden is logged, not rebuilt.
 - `src/computers/moves.rs`: `POST /internal/computers/{id}/move` `{"toHost"}`
   and `GET /internal/computers/{id}/moves` (internal API key only): start and
   watch moving a computer to another host; the operator's move pass (every
   5 s) does the work.
+  `POST /internal/computers/{id}/retry` (same file, same key) retries a
+  computer that gave up as the operator (`Event::OperatorRetry`).
 - The operator's image upgrade pass (every 10 s, development only:
   `image_upgrades_allowed` in `src/computers.rs`) advances the one unfinished
   image upgrade (`hosted_runtimes::domain::image_upgrade`), which the

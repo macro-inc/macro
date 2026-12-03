@@ -190,14 +190,16 @@ fn an_agent_that_never_reports_online_fails_its_first_start() {
 fn an_agent_that_misses_its_deadline_after_a_retry_is_taken_back() {
     let (connected, _) = apply(&agent_setting_up(), Event::MacrodConnected);
     let (failed, _) = apply(&connected, Event::AgentStartDue);
-    let (retried, _) = apply(&failed, Event::TeamRetry);
-    let (reconnected, effects) = apply(&retried, Event::MacrodConnected);
+    // macrod is still connected, so the retry hands the agent over on that
+    // connection and gives it a new deadline.
+    let (retried, effects) = apply(&failed, Event::TeamRetry);
+    assert_eq!(retried.phase, Phase::Running);
     assert!(effects.contains(&Effect::ScheduleTimer {
         kind: TimerKind::AgentStartDue,
         at: now() + AGENT_START_DEADLINE,
     }));
 
-    let (released, effects) = apply(&reconnected, Event::AgentStartDue);
+    let (released, effects) = apply(&retried, Event::AgentStartDue);
 
     assert_eq!(released.phase, Phase::Destroying);
     assert!(effects.contains(&Effect::UndoAgentInvite));

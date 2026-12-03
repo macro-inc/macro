@@ -12,6 +12,7 @@ export default {
   loading: 'Loading',
   retry: 'Try again',
   adminsOnly: 'Only team owners and admins can see this.',
+  actionsFor: 'Actions for {{name}}',
 
   tasks: 'Tasks',
   computer: 'Computer',
@@ -36,7 +37,7 @@ export default {
 
   mailAddress: 'Address',
   mailEmpty: 'No mail yet',
-  mailEmptyDescription: 'Mail sent to {{address}} shows here.',
+  mailEmptyDescription: 'Mail sent to this address shows here.',
   /** Rare and brief: a mailbox is set up when the teammate is added. */
   mailSettingUp: 'Setting up {{name}}’s mailbox…',
   mailSetupFailed: 'Couldn’t set up {{name}}’s mailbox',

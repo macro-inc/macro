@@ -31,6 +31,8 @@ that came from logs, traces, or production data. `python3 tooling/pii/scan.py
 branch. For dependent work, stack branches and open one PR per layer, each based on
 the branch below it.
 
+For stacked PRs, merge main into the lowest branch first, then merge each updated parent upward before pushing its child.
+
 Use the user's established branch prefix, not the OS username.
 
 ## Commits and PR titles

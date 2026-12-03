@@ -50,7 +50,7 @@ export default {
   dmOffline: "{{name}} isn't running: its computer is offline.",
   dmNotRunning: "{{name}} isn't running right now.",
   dmRemoved:
-    "This agent was removed from the team. It won't answer messages here.",
+    '{{name}} was removed from the team. You can still read this conversation.',
   dmSetupTitle: 'Setting up {{name}}',
   dmSetupBody:
     "Usually about 2 minutes. You can leave; it says hello here when it's ready.",
@@ -65,6 +65,7 @@ export default {
   removeFailed: "Couldn't remove {{name}}. Try again.",
   railAgents: 'Agents',
   railYourAgents: 'Your agent teammates',
+  railActionsFor: 'Actions for {{name}}',
   railInviteAgent: 'Invite agent',
   railInviteFirstAgent: 'Invite your first agent',
   railLoading: 'Loading agents',
@@ -75,6 +76,7 @@ export default {
   railNoComputer: 'No computer',
   railMore: { one: '{{count}} more', other: '{{count}} more' },
   railFewer: 'Show fewer',
+  railDraft: 'Not added yet',
   connectClaudeTitle: 'Connect {{name}} to your Claude plan',
   connectClaudeBody:
     '{{name}} uses your Claude Pro or Max plan instead of Macro credits, starting with its next task.',

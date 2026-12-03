@@ -177,7 +177,7 @@ Postgres repo.
   purge in the service with raw SQL and queue messages, and lost the content
   cleanup when the purge failed after the row was deleted. Owned collab surfaces
   are retired through `OwnedSurfaceService`.
-- **Trash auto-purge:** `services/deleted_item_poller` purges trashed items after
+- **Trash auto-purge:** `services/deleted_item_poller_service` purges trashed items after
   30 days only for kinds it knows; its `AGENTS.md` has the recipe. Forms,
   databases, and pipelines are not there yet, so their trash is never emptied.
 - **Favorites (optional):** `crates/favorites/src/domain/mutation_service.rs`
@@ -320,7 +320,7 @@ literal, so lists that don't name it never get it. Drive names it (section
   The discussion-parent authorization in `crates/messages/src/domain/service.rs`
   ends in a `Forbidden` arm.
 - **Not caught by the compiler:** the zod enum in
-  `services/lexical-service/src/endpoints/agent-context.ts` and
+  `services/lexical_service/src/endpoints/agent-context.ts` and
   `AgentContextParent` in `packages/lexical-core/utils/agent-context.ts`. CRM
   discussions missed both, and agents mentioned there got no context.
 - **Notifications:** a metadata module in `crates/model_notifications/src/metadata/`
@@ -356,7 +356,7 @@ Four vocabularies must agree:
 - **Deploy skew:** lexical-service and the web app deploy separately, so either
   can run against the other's previous release. New node data must parse in the
   old composer and vice versa; run
-  `bun run check` in `services/lexical-service`, and bump
+  `bun run check` in `services/lexical_service`, and bump
   `MARKDOWN_VERSION_COUNTER` per `.agents/rules/web/lexical-nodes.md`.
 - Record mentions on create as well as on edit, or References misses them.
 

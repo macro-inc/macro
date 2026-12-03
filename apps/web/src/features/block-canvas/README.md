@@ -13,7 +13,7 @@ bounded SDK commands as a peer in that same Loro room. Results show acknowledged
 operation counts and expandable outcomes. Unrelated concurrent edits survive.
 Text remains a whole-string register; new media/document references and deletion
 of embedded items stay in the authorized UI flow. See the worker
-[Canvas flow](../../../../../services/ai-editing-worker/AI_EDITING.md#canvas).
+[Canvas flow](../../../../../services/ai_editing_service/AI_EDITING.md#canvas).
 
 The frontend treats unversioned JSON (and explicit version 1) as legacy Canvas.
 It converts supported records on load to `{ version: 2, document, legacy? }`.
