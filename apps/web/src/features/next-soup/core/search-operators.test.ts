@@ -137,10 +137,6 @@ describe('readSearchOperators', () => {
       'Mail’s operators read each sender'
     ).toEqual(['from:ana', 'OR', 'from:me', 'launch']);
     expect(
-      read('from:bo@example.com OR from:me launch', false).terms,
-      'a search that reaches no sender leaves them to Mail’s operators'
-    ).toEqual(['from:bo@example.com', 'OR', 'from:me', 'launch']);
-    expect(
       read('from:ana launch').terms,
       'a name names the people it names'
     ).not.toContain('from:ana');

@@ -784,8 +784,8 @@ export type SearchOperators = {
  * and organizers only while the other operators leave one of those to search
  * too, `in:` names channels only while they leave channels or calls, and
  * both are otherwise Mail's. A `from:` of `me` and addresses joined by `OR`
- * is read beside email alone too, which Mail's operators can't join, while
- * the search can reach senders. A `scope` narrows the search as a `type:`
+ * is read beside email alone too, which Mail's operators can't join. A
+ * `scope` narrows the search as a `type:`
  * naming its kinds would, and an operator it can't apply (`status:` in a
  * channel) stays a word, as Mail's operators do where email isn't searched.
  */

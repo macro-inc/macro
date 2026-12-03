@@ -484,6 +484,35 @@ fn from_stays_mails_where_only_email_is_left() {
 }
 
 #[test]
+fn me_or_an_address_is_read_where_the_request_reaches_more_than_email() {
+    let mut email_and_documents = every_kind();
+    email_and_documents.should_include_chats = false;
+    email_and_documents.should_include_agent_sessions = false;
+    email_and_documents.should_include_channels = false;
+    email_and_documents.should_include_call_records = false;
+    email_and_documents.should_include_projects = false;
+    email_and_documents.should_include_calendar_events = false;
+    for query in [
+        "from:ana@example.com OR from:me launch",
+        "type:email from:ana@example.com OR from:me launch",
+    ] {
+        let mut filters = email_and_documents.clone();
+        let (read, conditions) = apply_to(&mut filters, query);
+        assert_eq!(
+            read.terms,
+            ["launch"],
+            "{query}: Mail's operators read no OR"
+        );
+        assert_eq!(kinds(&filters), ["emails"], "{query}");
+        assert_eq!(
+            conditions.mail_from,
+            [mail_from(true, &["ana@example.com"])],
+            "{query}"
+        );
+    }
+}
+
+#[test]
 fn from_a_name_is_read_here_where_it_reaches_channels_or_calls() {
     let (_, read, _) = apply("from:ana launch");
     assert_eq!(read.operators, 1);

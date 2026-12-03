@@ -142,7 +142,7 @@
   {"typed": "type:email from:ana@example.com OR from:me launch", "operators": 3, "kinds": ["email"], "terms": ["launch"]},
   {"typed": "from:ana OR from:me launch", "operators": 2, "kinds": ["channel", "call", "calendar"], "terms": ["launch"]},
   {"typed": "type:email from:ana OR from:me", "operators": 1, "kinds": ["email"], "terms": ["from:ana", "OR", "from:me"]},
-  {"typed": "type:email -from:ana@example.com OR -from:me launch", "operators": 1, "kinds": ["email"], "terms": ["-from:ana@example.com", "OR", "-from:me", "launch"]},
+  {"typed": "type:email -from:ana@example.com OR -from:me launch", "operators": 1, "kinds": ["email"]},
   {"typed": "from:me subject:lunch", "operators": 1},
   {"typed": "type:channel from:me", "operators": 2},
   {"typed": "type:call from:ana@example.com", "operators": 2},

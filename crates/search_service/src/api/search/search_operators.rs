@@ -299,8 +299,7 @@ impl Group {
     }
 
     /// Whether this `from:` joins `me` and addresses by `OR`, which mail
-    /// meets by one condition. Mail's own operators read each `from:` alone,
-    /// so beside a search of email alone this one is read here.
+    /// meets by one condition.
     fn joins_mail_senders(&self) -> bool {
         self.name == Name::From
             && !self.exclude
@@ -771,9 +770,10 @@ fn readable(group: &Group, reached: Kinds) -> bool {
 
 /// Whether `group` is a `from:` of `me` and addresses joined by `OR` that
 /// meets the mail the search reaches when nothing with a sender is left,
-/// as beside `type:email`, in a request that could reach the rest.
+/// as beside `type:email`. Mail's operators can't join senders, but a
+/// request that reaches only email, as Mail's own field sends, keeps them.
 fn reads_mail_senders(group: &Group, reached: Kinds, reachable: Kinds) -> bool {
-    group.joins_mail_senders() && reached.has(Kinds::EMAIL) && reachable.has(Kinds::WITH_SENDERS)
+    group.joins_mail_senders() && reached.has(Kinds::EMAIL) && reachable != Kinds::EMAIL
 }
 
 /// The senders of one `from:` joined by `OR`, any of whom mail meets it

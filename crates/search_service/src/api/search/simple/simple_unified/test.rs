@@ -2127,6 +2127,25 @@ fn me_or_an_address_beside_a_type_asks_for_mail_from_either() {
 }
 
 #[test]
+fn me_or_an_address_asks_for_mail_from_either_in_a_search_of_email_and_documents() {
+    let mut filters = every_kind_and_sessions();
+    filters.should_include_chats = false;
+    filters.should_include_agent_sessions = false;
+    filters.should_include_channels = false;
+    filters.should_include_call_records = false;
+    filters.should_include_projects = false;
+    filters.should_include_calendar_events = false;
+    let query = read(&mut filters, "from:ana@example.com OR from:me launch").unwrap();
+    assert!(filters.should_include_emails);
+    assert_eq!(query.terms, ["launch"]);
+    assert_eq!(query.from_me, None);
+    assert_eq!(
+        query.conditions.mail_from,
+        [joined(true, &["ana@example.com"])]
+    );
+}
+
+#[test]
 fn mails_own_from_me_beside_senders_joined_by_or_reaches_the_email_search() {
     for (text, from_me) in [
         (
