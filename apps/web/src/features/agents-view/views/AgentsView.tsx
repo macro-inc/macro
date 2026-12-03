@@ -187,6 +187,9 @@ function AgentsWorkspace(props: AgentsViewProps) {
     if (content.id === AGENTS_ARCHIVE_VIEW_ID) return 'archived';
   };
   const page = () => routedPage() ?? localPage();
+  const [mobileList, setMobileList] = createSignal(
+    routedPage() !== 'routines' && !props.route
+  );
   const [selected, setSelected] = createSignal<
     SelectedConversation | undefined
   >(
@@ -219,9 +222,6 @@ function AgentsWorkspace(props: AgentsViewProps) {
     clear: () => setSelected(undefined),
   });
   const dataMode = () => dataModeFor(selected() ? mode() : workspace.mode());
-  const [mobileList, setMobileList] = createSignal(
-    routedPage() !== 'routines' && !props.route
-  );
   const persistedDraft = createPersistedComposerDraft(undefined, userId);
   const [search, setSearch] = createSignal('');
   const [archivedSearch, setArchivedSearch] = createSignal('');
