@@ -10277,6 +10277,7 @@ version = "0.1.0"
 dependencies = [
  "async-graphql",
  "chrono",
+ "chrono-tz",
  "entity_access",
  "futures",
  "graphql_common",
@@ -14611,6 +14612,7 @@ name = "models_properties"
 version = "0.1.0"
 dependencies = [
  "chrono",
+ "chrono-tz",
  "document_sub_type",
  "schemars 1.2.1",
  "serde",
@@ -17219,6 +17221,7 @@ dependencies = [
  "axum",
  "bot_id",
  "chrono",
+ "chrono-tz",
  "document_sub_type",
  "entity_access",
  "entity_access_db_utils",

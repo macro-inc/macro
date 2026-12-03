@@ -3340,6 +3340,13 @@ export type SetEntityPropertyInput = {
   entityType: GraphqlPropertyTargetEntityType;
   /** Identifier of the property definition to assign. */
   propertyDefinitionId: string | number;
+  /**
+   * IANA time zone the writer picked a date in, such as
+   * `America/Los_Angeles`. A whole-day Start or Due Date then compares with
+   * the other by calendar day there, so a start at any time on a whole
+   * day's due date is kept. Without it, the two compare by instant.
+   */
+  timeZone?: string | null | undefined;
   /** Omit or pass null to attach the property without a value. */
   value?: GraphqlSetPropertyValue | null | undefined;
 };
