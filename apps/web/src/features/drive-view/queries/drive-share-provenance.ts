@@ -321,9 +321,7 @@ export function createDriveShareProvenanceSource(options: {
     // Each row's read is checked untracked: a failed read waits for the rows
     // on screen to change instead of retrying at once.
     const shown = wanted();
-    const missing = untrack(() =>
-      shown.filter((entry) => !isAsked(entry.key))
-    );
+    const missing = untrack(() => shown.filter((entry) => !isAsked(entry.key)));
     if (missing.length === 0) return;
     // Under the Drive load while it loads; after, under whatever is active.
     const context = flow
@@ -349,8 +347,7 @@ export function createDriveShareProvenanceSource(options: {
       }
       return false;
     },
-    hasError: () =>
-      wanted().some((entry) => rows.get(entry.key) === 'failed'),
+    hasError: () => wanted().some((entry) => rows.get(entry.key) === 'failed'),
     refresh: () => {
       // Keep the labels on screen until their rows are read again.
       reset();
