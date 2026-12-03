@@ -195,3 +195,156 @@ fn fatal_root_message_keeps_the_root_line() {
     );
     assert_eq!(fatal_root_message("plain failure"), "plain failure");
 }
+
+#[tokio::test(start_paused = true)]
+async fn a_refusal_shorter_than_the_limit_does_not_count_as_removed() {
+    let (refused, receiver) = watch::channel(None);
+    let waiting = refused_for(receiver, CREDENTIAL_REFUSED_FOR_GOOD);
+    tokio::pin!(waiting);
+
+    refused.send_replace(Some(Instant::now()));
+    tokio::time::advance(Duration::from_secs(59)).await;
+    assert!(futures::poll!(&mut waiting).is_pending());
+
+    // The service took the credential again: the clock starts over.
+    refused.send_replace(None);
+    tokio::time::advance(Duration::from_secs(5)).await;
+    assert!(futures::poll!(&mut waiting).is_pending());
+    refused.send_replace(Some(Instant::now()));
+    tokio::time::advance(Duration::from_secs(59)).await;
+    assert!(futures::poll!(&mut waiting).is_pending());
+
+    tokio::time::advance(Duration::from_secs(1)).await;
+    assert!(futures::poll!(&mut waiting).is_ready());
+}
+
+/// Answers the bound-agent list: 401 to the removed harness's token, and an
+/// empty list to the new one's, saying it was asked on `new_token_used`.
+struct BoundAgentsByToken {
+    new_token_used: tokio::sync::mpsc::UnboundedSender<()>,
+}
+
+impl wiremock::Respond for BoundAgentsByToken {
+    fn respond(&self, request: &wiremock::Request) -> wiremock::ResponseTemplate {
+        let token = request
+            .headers
+            .get("x-macro-harness-token")
+            .and_then(|token| token.to_str().ok());
+        if token != Some("mhns_new_secret") {
+            return wiremock::ResponseTemplate::new(401);
+        }
+        let _ = self.new_token_used.send(());
+        wiremock::ResponseTemplate::new(200).set_body_raw("[]", "application/json")
+    }
+}
+
+#[tokio::test]
+async fn a_removed_machine_forgets_its_credential_and_pairs_again() {
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    let storage = MockServer::start().await;
+    let (new_token_used, mut serving_new_harness) = tokio::sync::mpsc::unbounded_channel();
+    Mock::given(path("/harnesses/me/agents"))
+        .respond_with(BoundAgentsByToken { new_token_used })
+        .mount(&storage)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/harness-pairings"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "pairing_id": "00000000-0000-0000-0000-00000000000b",
+            "code": "ABCD-EFGH",
+            "device_secret": "mhds_secret",
+            "expires_at": "2999-01-01T00:00:00Z",
+            "poll_interval_seconds": 1,
+        })))
+        .expect(1)
+        .mount(&storage)
+        .await;
+    Mock::given(method("POST"))
+        .and(path(
+            "/harness-pairings/00000000-0000-0000-0000-00000000000b/claim",
+        ))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "token": "mhns_new_secret",
+            "harness": {
+                "id": HarnessId::TEST_B,
+                "kind": "macrod",
+                "name": "desk",
+                "owner": {"type": "user", "user_id": "macro|owner@example.com"},
+                "created_by": "macro|owner@example.com",
+                "created_at": "2026-11-01T00:00:00Z",
+                "updated_at": "2026-11-01T00:00:00Z",
+                "connected": false,
+                "last_connected_at": null,
+            },
+        })))
+        .expect(1)
+        .mount(&storage)
+        .await;
+
+    let directory = tempfile::tempdir().expect("temp dir");
+    let path = directory.path().join("macrod.toml");
+    // Nothing listens on the runtime gateway; the runtime keeps redialing.
+    let gateway = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let api_url = format!("http://{}", gateway.local_addr().unwrap());
+    drop(gateway);
+    std::fs::write(
+        &path,
+        format!(
+            r#"[macro]
+api_url = "{api_url}"
+storage_url = "{storage}"
+
+[harness]
+command = "python3"
+args = ["-c", {acp}]
+
+[workspace]
+path = "{workspace}"
+
+[credentials]
+harness_id = "{removed}"
+token = "mhns_removed_secret"
+"#,
+            storage = storage.uri(),
+            acp = toml::Value::String(include_str!("../daemon/test_acp.py").to_owned()),
+            workspace = directory.path().display(),
+            removed = HarnessId::TEST_A,
+        ),
+    )
+    .expect("write config");
+    let webhook_state = path.with_extension("webhook-state.json");
+    std::fs::write(&webhook_state, "{}").expect("write webhook state");
+    let selection = ConfigSelection::resolve(Some(path.clone()), None).unwrap();
+
+    let daemon = start(&selection)
+        .await
+        .expect("serve the stored credential");
+    assert_eq!(daemon.harness_id(), HarnessId::TEST_A);
+    let shutdown = std::pin::pin!(async move {
+        serving_new_harness.recv().await;
+    });
+    tokio::time::timeout(
+        Duration::from_secs(30),
+        serve(&selection, daemon, shutdown, Duration::from_millis(100)),
+    )
+    .await
+    .expect("the service paired again and served the new harness")
+    .expect("serving ends cleanly on shutdown");
+
+    let config = Config::load(&path).expect("load config");
+    assert_eq!(
+        config.credentials,
+        Some(HarnessCredentials {
+            harness_id: HarnessId::TEST_B,
+            token: "mhns_new_secret".to_owned(),
+            pairing_id: None,
+        })
+    );
+    assert!(
+        !webhook_state.exists(),
+        "the removed harness's state is gone"
+    );
+    storage.verify().await;
+}

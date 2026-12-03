@@ -56,6 +56,13 @@ the local ACP process (Claude Code, Codex, ...), and drives native
   with the connection does not also wait for the agent's startup.
 - Pass `macrod service --ignore-stdin-eof` under system service managers;
   embedded services keep the default shutdown when their parent's stdin closes.
+  `Daemon::credentials_refused` says since when the event stream's reads have
+  been refused (401/403), cleared once the stream opens (or a read finds no
+  agent bound); the daemon itself keeps retrying. `macrod service` (only, not
+  the TUI) treats a credential refused for `CREDENTIAL_REFUSED_FOR_GOOD` (60 s)
+  as a removed machine: it clears `[credentials]` and the webhook state, keeps
+  the config lock, and pairs again in the same process (`pairing`, which the
+  desktop app approves on its own, then `paired` and `running`).
 - `src/self_knowledge.rs`: the `<macrod-runtime>` section the bridge
   (`src/harness.rs`) prefixes to each new session's first prompt — macrod
   version, workspace, forwarded MCP servers, permission bypass, listing only
