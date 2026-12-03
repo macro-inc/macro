@@ -35,8 +35,12 @@ test('Send on a reply without recipients says so under To until someone is added
   await page.keyboard.press('Backspace');
   await expect(row(page, 'To').locator('[draggable="true"]')).toHaveCount(0);
   if (!phone) {
-    // Leaving the recipients collapses them again, as before.
-    await body.click();
+    // A press outside the reply folds its recipients into an empty
+    // "Replying to", the state the refused Send used to leave unexplained.
+    await page.mouse.click(5, 5);
+    await expect(
+      page.getByRole('button', { name: 'Replying to', exact: true })
+    ).toBeVisible();
   }
 
   await page.getByRole('button', { name: 'Send email' }).click();

@@ -707,7 +707,6 @@ function LoadedReplyInputView(
           portalScope={composePortalScope}
           replyType={state.replyType}
           disabled={editingDisabled}
-          recipientsRefused={state.recipientsRefused}
           recipientError={state.recipientError}
         />
         <div

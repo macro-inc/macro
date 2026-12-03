@@ -646,8 +646,8 @@ export function createReplyComposer(
   const submitting = () => sendPhase() !== 'idle';
   let sendOperationVersion = 0;
   const [pendingDeletion, setPendingDeletion] = createSignal(false);
-  // Send refused for want of a recipient. The reply keeps its recipients open
-  // and says so under To, as the new-email composer does.
+  // Send refused for want of a recipient: the reply opens its recipients and
+  // says so under To, as the new-email composer does.
   const [recipientsRefused, setRecipientsRefused] = createSignal(false);
   const hasRecipients = () => {
     const { to, cc, bcc } = form.recipients();
@@ -1087,6 +1087,7 @@ export function createReplyComposer(
     }
 
     if (form.replyType() !== requestReplyType) {
+      setRecipientsRefused(false);
       form.setReplyType(requestReplyType);
     } else if (requestReplyType === 'forward') {
       // setReplyType is skipped when the type is unchanged, so land the
@@ -1128,7 +1129,10 @@ export function createReplyComposer(
     }
 
     setRecipientsRefused(!hasRecipients());
-    if (recipientsRefused()) return;
+    if (recipientsRefused()) {
+      recipients.setShowExpandedRecipients(true);
+      return;
+    }
 
     const to = form.recipients().to.map(convertEmailRecipientToContactInfo);
     const cc = form.recipients().cc.map(convertEmailRecipientToContactInfo);
@@ -2001,7 +2005,6 @@ export function createReplyComposer(
       scheduleBlocked() || schedule.pickerDisabled(),
     editingDisabled,
     sendUnavailableReason,
-    recipientsRefused,
     recipientError,
     hasBodyText,
     sendActionDisabled,

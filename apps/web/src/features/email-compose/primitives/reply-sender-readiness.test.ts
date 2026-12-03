@@ -64,7 +64,7 @@ it('refuses Send without recipients and says so under To until someone is added'
     expect(composer.recipientError()).toBeUndefined();
     await composer.sendEmail();
     expect(context.delivery.sendMessage).not.toHaveBeenCalled();
-    expect(composer.recipientsRefused()).toBe(true);
+    expect(composer.recipients.showExpandedRecipients()).toBe(true);
     expect(composer.recipientError()).toBe(
       'Please select at least one recipient'
     );
@@ -74,7 +74,7 @@ it('refuses Send without recipients and says so under To until someone is added'
     expect(composer.recipientError()).toBeUndefined();
     await composer.sendEmail();
     expect(context.delivery.sendMessage).toHaveBeenCalledOnce();
-    expect(composer.recipientsRefused()).toBe(false);
+    expect(composer.recipientError()).toBeUndefined();
   } finally {
     composer.dispose();
   }

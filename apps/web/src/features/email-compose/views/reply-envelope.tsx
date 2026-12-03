@@ -34,8 +34,6 @@ type ReplyEnvelopeProps = {
   portalScope: Accessor<'local' | undefined>;
   replyType: Accessor<ReplyType | undefined>;
   disabled: Accessor<boolean>;
-  /** Send was refused for want of a recipient: keep the recipients open. */
-  recipientsRefused: Accessor<boolean>;
   recipientError: Accessor<string | undefined>;
 };
 
@@ -74,7 +72,10 @@ export function ReplyEnvelope(props: ReplyEnvelopeProps) {
   const RecipientError = (errorProps: { class?: string }) => (
     <Show when={props.recipientError()}>
       {(message) => (
-        <div class={cn('text-failure-ink text-sm mt-1', errorProps.class)}>
+        <div
+          role="alert"
+          class={cn('text-failure-ink text-sm mt-1', errorProps.class)}
+        >
           {message()}
         </div>
       )}
@@ -148,7 +149,7 @@ export function ReplyEnvelope(props: ReplyEnvelopeProps) {
             )}
           >
             <Show
-              when={showExpandedRecipients() || props.recipientsRefused()}
+              when={showExpandedRecipients()}
               fallback={
                 <div class="flex flex-1 min-w-0">
                   <button
