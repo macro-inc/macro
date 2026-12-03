@@ -72,6 +72,13 @@ impl<S: AttachmentService> TurnEngine for StaticFileAttachmentTurnEngine<S> {
         self.inner.supported_models()
     }
 
+    fn awaits_owner(
+        &self,
+        session: agent_session::domain::model::AgentSessionId,
+    ) -> std::pin::Pin<Box<dyn Future<Output = bool> + Send + '_>> {
+        self.inner.awaits_owner(session)
+    }
+
     fn run_turn(&self, mut request: TurnRequest) -> mpsc::Receiver<Result<StreamPart, AgentError>> {
         let (parts, receiver) = mpsc::channel(256);
         let resolver = Arc::clone(&self.resolver);

@@ -3112,6 +3112,65 @@ async fn a_turn_waiting_on_the_owner_outlasts_the_idle_timeout() {
     assert_eq!(spoken(&notifications), "approved");
 }
 
+/// An engine whose turn makes a call the harness holds for the owner, as an
+/// ExecuteCode run acting as the owner in a system turn is: the turn's own
+/// tools count nothing as waiting, but the engine reports the held call
+/// until it answers, twice the idle timeout later.
+struct HeldInHarnessEngine {
+    held: Arc<std::sync::atomic::AtomicBool>,
+}
+
+impl TurnEngine for HeldInHarnessEngine {
+    fn supported_models(&self) -> &[&str] {
+        crate::testing::TEST_MODELS
+    }
+
+    fn run_turn(
+        &self,
+        _request: TurnRequest,
+    ) -> tokio::sync::mpsc::Receiver<Result<StreamPart, agent::AgentError>> {
+        let (parts, receiver) = tokio::sync::mpsc::channel(1);
+        let held = Arc::clone(&self.held);
+        tokio::spawn(async move {
+            held.store(true, std::sync::atomic::Ordering::Release);
+            tokio::time::sleep(TURN_IDLE_TIMEOUT * 2).await;
+            held.store(false, std::sync::atomic::Ordering::Release);
+            let _ = parts.send(Ok(StreamPart::Content("approved".into()))).await;
+        });
+        receiver
+    }
+
+    fn awaits_owner(
+        &self,
+        _session: AgentSessionId,
+    ) -> std::pin::Pin<Box<dyn Future<Output = bool> + Send + '_>> {
+        let held = self.held.load(std::sync::atomic::Ordering::Acquire);
+        Box::pin(async move { held })
+    }
+}
+
+/// A call held for the owner in the harness, out of the turn's sight, is
+/// still waiting on a person: the turn outlasts the idle timeout and
+/// finishes on the answer instead of being stopped with an internal error.
+#[tokio::test(start_paused = true)]
+async fn a_turn_whose_call_the_harness_holds_for_the_owner_outlasts_the_idle_timeout() {
+    let engine = Arc::new(HeldInHarnessEngine {
+        held: Arc::new(std::sync::atomic::AtomicBool::new(false)),
+    });
+    let (notifications, _config_options, response) =
+        with_agent(engine, async |connection, session| {
+            connection
+                .send_request(text_prompt(&session, "check the payment in Stripe"))
+                .block_task()
+                .await
+                .expect("the turn should complete")
+        })
+        .await;
+
+    assert_eq!(response.stop_reason, StopReason::EndTurn);
+    assert_eq!(spoken(&notifications), "approved");
+}
+
 #[tokio::test]
 async fn ask_without_form_support_explains_instead_of_asking() {
     let engine = Arc::new(ScriptedEngine::new(vec![]));

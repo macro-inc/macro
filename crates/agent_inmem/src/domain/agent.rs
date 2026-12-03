@@ -1261,6 +1261,10 @@ async fn run_turn(
             // turn hanging; the tool that asked resumes the stream when they
             // answer.
             Err(_) if awaiting.is_waiting() => continue,
+            // So is a call held for the owner outside the turn's own tools:
+            // an ExecuteCode run asking to act as the owner waits for them
+            // in the harness, past the turn's sight.
+            Err(_) if state.engine.awaits_owner(state.session_id).await => continue,
             Err(_) => {
                 failure = Some(format!(
                     "the turn produced nothing for {} seconds and was stopped",

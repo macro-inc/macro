@@ -153,4 +153,27 @@ where
     ) -> Pin<Box<dyn Future<Output = Option<String>> + Send + 'a>> {
         Box::pin(async { None })
     }
+
+    /// A pending approval of the session's running turn, read from the
+    /// approvals every path records. An unreadable one counts as none, so
+    /// the turn's idle timeout still stops a hung call.
+    fn awaits_owner(
+        &self,
+        session: AgentSessionId,
+    ) -> Pin<Box<dyn Future<Output = bool> + Send + '_>> {
+        Box::pin(async move {
+            let held = async {
+                let Some(turn) = self.sessions.turn_prompter(session).await? else {
+                    return Ok(false);
+                };
+                let held = self.approvals.awaits_owner(session, turn.action_id).await?;
+                Ok::<_, anyhow::Error>(held)
+            };
+            held.await
+                .inspect_err(|error| {
+                    tracing::error!(?error, %session, "could not read a session's held calls");
+                })
+                .unwrap_or(false)
+        })
+    }
 }

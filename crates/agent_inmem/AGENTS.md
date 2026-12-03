@@ -127,6 +127,11 @@ MCP catalog lacks any `mcp__macro_internal__` code tool fails
 - A native tool call held for owner approval must watch `request_context.cancel`
   (`check_unless_cancelled`): the agent loop waits for running tools on cancel,
   so an unwatched hold keeps a stopped turn alive.
+- The turn's idle timeout spares a turn waiting on a person: a question or
+  native call it counts in `AwaitingUser`, or a call held for the owner
+  outside its tools (an `ExecuteCode` run acting as the owner, held in the
+  harness), which it asks `TurnEngine::awaits_owner` about once silent. An
+  engine or `NativeToolGate` that wraps another must forward `awaits_owner`.
 - Owners with `auto-skills` (`domain::entity_routing`) route SDK entities on
   code-mode turns: the prompt is `routed_prompt` (no area guidance) and the
   entities `select_documentation` picks bring their `@agent` guide with their
