@@ -136,6 +136,17 @@ export type AutoReloadSnapshot = {
 export type BillingInterval = 'month' | 'year';
 
 /**
+ * The country an agent's browser should exit in, as a team admin sets it:
+ * a preference the pool meets when it has a free proxy there.
+ */
+export type BrowserCountry = {
+    /**
+     * Where the exit IP should be.
+     */
+    country: ProxyCountry;
+};
+
+/**
  * Request body for switching plans
  */
 export type ChangePlanRequest = {
@@ -1804,6 +1815,12 @@ export type ProfilePictureUpload = {
 export type ProfilePictures = {
     pictures: Array<UserProfilePicture>;
 };
+
+/**
+ * A country a residential exit can be in: one of the ISO 3166-1 countries
+ * Macro buys exits in, as its alpha-2 code.
+ */
+export type ProxyCountry = 'AU' | 'BR' | 'CA' | 'DE' | 'ES' | 'FR' | 'GB' | 'IE' | 'IN' | 'IT' | 'JP' | 'MX' | 'NL' | 'SG' | 'US';
 
 /**
  * What the public welcome page learns about a link.
@@ -5501,6 +5518,62 @@ export type UpdateTeamAgentResponses = {
 };
 
 export type UpdateTeamAgentResponse = UpdateTeamAgentResponses[keyof UpdateTeamAgentResponses];
+
+export type GetTeamAgentBrowserCountryData = {
+    body?: never;
+    path: {
+        /**
+         * The agent's Macro user id.
+         */
+        agent_user_id: string;
+    };
+    query?: never;
+    url: '/team_agents/{agent_user_id}/browser_country';
+};
+
+export type GetTeamAgentBrowserCountryErrors = {
+    400: ErrorResponse;
+    401: ErrorResponse;
+    403: ErrorResponse;
+    404: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type GetTeamAgentBrowserCountryError = GetTeamAgentBrowserCountryErrors[keyof GetTeamAgentBrowserCountryErrors];
+
+export type GetTeamAgentBrowserCountryResponses = {
+    200: BrowserCountry;
+};
+
+export type GetTeamAgentBrowserCountryResponse = GetTeamAgentBrowserCountryResponses[keyof GetTeamAgentBrowserCountryResponses];
+
+export type SetTeamAgentBrowserCountryData = {
+    body: BrowserCountry;
+    path: {
+        /**
+         * The agent's Macro user id.
+         */
+        agent_user_id: string;
+    };
+    query?: never;
+    url: '/team_agents/{agent_user_id}/browser_country';
+};
+
+export type SetTeamAgentBrowserCountryErrors = {
+    400: ErrorResponse;
+    401: ErrorResponse;
+    403: ErrorResponse;
+    404: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type SetTeamAgentBrowserCountryError = SetTeamAgentBrowserCountryErrors[keyof SetTeamAgentBrowserCountryErrors];
+
+export type SetTeamAgentBrowserCountryResponses = {
+    200: BrowserCountry;
+};
+
+export type SetTeamAgentBrowserCountryResponse = SetTeamAgentBrowserCountryResponses[keyof SetTeamAgentBrowserCountryResponses];
 
 export type GetTeamAgentCostsData = {
     body?: never;

@@ -193,10 +193,14 @@ where
         let awaiting_agent = record
             .healthy()
             .is_some_and(|computer| computer.state.awaiting_agent);
+        let hibernated = record
+            .healthy()
+            .is_some_and(|computer| computer.hibernated_at.is_some());
         Ok(crate::domain::models::RosterStatus {
             status: self.status_of(&record).await?,
             attachment,
             awaiting_agent,
+            hibernated,
         })
     }
 

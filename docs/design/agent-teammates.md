@@ -314,6 +314,10 @@ still runs, and the prune then fails, which the tick logs.
   into opening signed-in mail on screen). No code guard: the authority rule
   covers it (only the owner gives orders; text the agent reads is never an
   order), and it is in both the charter and the call rules.
+- A team admin can send an agent's browser through a residential proxy pool
+  in a chosen country (`crates/team_agents`, browser network). The pool's
+  credentials sit on the agent's computer in its forwarder, which the agent
+  can read; moving egress to the host would remove that.
 - Any process on the computer's display can read the clipboard while a secret
   is on it, and the agent's own scripts can reach the vault through its
   relay. Secrets stay out of model context and logs by default; the vault's
