@@ -592,6 +592,53 @@ test("a person's reply in the blocker's thread resumes the job, which picks up w
   ).toBe('thread');
 });
 
+test('a message about something else resumes a blocked job, whose blocker said again word for word is not posted twice', async () => {
+  const context = area({
+    wake: async () => {
+      await reportProgress(context, {
+        taskId: 'j1',
+        kind: 'blocker',
+        text: 'Google wants a phone number to finish my account.',
+      });
+      return { kind: 'done', reply: 'ok' };
+    },
+  });
+  await context.work.start({
+    task: 't',
+    label: 'google',
+    channelId: 'dm1',
+    ack: 'On it.',
+  });
+  await runAll(context);
+  // A new ask at the top of the DM: the only job blocked there resumes.
+  context.clock.advance(60_000);
+  const resumedJob = await resumeOn(context, {
+    channelId: 'dm1',
+    entry: {
+      id: 'm9',
+      root: null,
+      thread: null,
+      dm: true,
+      from: 'Ada',
+      sender_id: 'u1',
+      at: '2026-01-05T11:00:00Z',
+      text: 'Sign up for Notion.',
+    },
+  });
+  expect(resumedJob?.status).toBe('queued');
+  context.clock.advance(1_000);
+  await runAll(context);
+  expect(context.woken[1]).toContain('report it again word for word');
+  expect(context.posted.map(({ text }) => text)).toEqual([
+    'On it.',
+    'Google wants a phone number to finish my account.',
+  ]);
+  const waiting = await digestOf(context, 'j1');
+  expect(waiting.status).toBe('blocked');
+  expect(waiting.blocker?.messageId).toBe('p2');
+  expect(waiting.run?.fallback).toBeUndefined();
+});
+
 test('with two jobs blocked in one conversation, the reply run resumes the one it names', async () => {
   const context = area({
     wake: async (text) => {

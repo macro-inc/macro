@@ -189,7 +189,8 @@ export const readIdentity = async ({
 
 /**
  * Writes who you are, replacing what was there. `markdown` is the whole of
- * it, in your own words: your name, your purpose, how you work.
+ * it, in your own words: your name, your purpose, how you work, and your
+ * profile (the facts a sign-up form asks of a person, which you choose).
  */
 export const writeIdentity = async (
   { world }: WorldContext,

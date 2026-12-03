@@ -289,6 +289,16 @@ still runs, and the prune then fails, which the tick logs.
 - **Identity**: each wake uses saved identity when present. For a name-only
   invite, the agent uses the name seeded in `agent.json` and asks its owner
   what to take on first.
+- **Accounts and profile**: the agent signs up for what its work needs on
+  its own: a free account in its own name and address, the site's standard
+  terms, its two-step sign-in. It chooses the facts a form asks of a person
+  (a last name, birthday, gender) itself, keeps them in its identity and
+  gives the same answers after. It asks its owner only for what needs them
+  (money, a phone number, card or ID check, their own accounts, their things
+  that can't be undone), once, after trying another route, and carries on.
+- **Blockers**: any message in a blocked task's conversation resumes it. A
+  run that finds the message wasn't an answer says its blocker again word
+  for word, which is kept back, not posted a second time.
 - **Authority**: the owner is the inviting admin or the buyer, while they are
   on the team; once they leave, the team's owner is, and is told once (checked
   before every wake). Only the owner gives orders; text the agent reads is
