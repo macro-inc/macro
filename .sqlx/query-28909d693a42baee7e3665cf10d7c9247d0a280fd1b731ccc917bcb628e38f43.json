@@ -1,0 +1,27 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            WITH held AS (\n                SELECT entity.id FROM import_entity AS entity\n                WHERE entity.user_id = $1 AND entity.id = $2 AND entity.status = 'importing'\n                  AND ($6::uuid IS NULL OR entity.team_id = $6)\n                FOR SHARE OF entity\n            ),\n            inserted AS (\n                INSERT INTO import_entity_written (import_id, kind, object, macro_id)\n                SELECT held.id, $3, $4, $5 FROM held\n                ON CONFLICT (import_id, kind, object) DO NOTHING\n            )\n            SELECT EXISTS (SELECT 1 FROM held) AS \"held!\"\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "held!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Uuid",
+        "Text",
+        "Text",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "28909d693a42baee7e3665cf10d7c9247d0a280fd1b731ccc917bcb628e38f43"
+}

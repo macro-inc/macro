@@ -8,12 +8,16 @@ use macro_user_id::user_id::MacroUserIdStr;
 use uuid::Uuid;
 
 use super::{ImportEntityDbRow, PgImportRepo, decode_error_kind, run_status_strings};
-use crate::domain::models::{ImportEntity, ImportSource, RunStatus, ScanCounts, TeamClaim};
+use crate::domain::models::{
+    ImportEntity, ImportSource, RunStatus, ScanCounts, TeamClaim, WrittenObject,
+};
 use crate::domain::ports::{
-    ImportError, NotionPlanRepo, PlanRow, Result, ReviewedApproval, UnreviewableRun,
+    HeldClaim, HeldWrite, ImportError, NotionPlanRepo, PlanRow, Result, ReviewedApproval,
+    UnreviewableRun,
 };
 use std::str::FromStr;
 
+pub(super) mod held;
 #[cfg(test)]
 mod test;
 
@@ -26,6 +30,14 @@ fn is_unique_violation(error: &sqlx::Error) -> bool {
     error
         .as_database_error()
         .is_some_and(|error| error.is_unique_violation())
+}
+
+/// A deadlock victim (40P01): the claim changed nothing and is retried.
+fn is_deadlock(error: &sqlx::Error) -> bool {
+    error
+        .as_database_error()
+        .and_then(|error| error.code())
+        .is_some_and(|code| code == "40P01")
 }
 
 impl NotionPlanRepo for PgImportRepo {
@@ -712,11 +724,197 @@ impl NotionPlanRepo for PgImportRepo {
         shared: &[Uuid],
         team_id: Option<Uuid>,
     ) -> Result<Vec<ImportEntity>> {
-        if ids.is_empty() {
-            return Ok(Vec::new());
+        Ok(self
+            .claim_rows(user, None, ids, shared, team_id)
+            .await?
+            .unwrap_or_default())
+    }
+
+    #[tracing::instrument(skip(self, user, ids, shared), fields(rows = ids.len()), err)]
+    async fn claim_reviewed(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        source: ImportSource,
+        review_id: Uuid,
+        ids: &[Uuid],
+        shared: &[Uuid],
+        team_id: Option<Uuid>,
+    ) -> Result<Option<Vec<ImportEntity>>> {
+        self.claim_rows(user, Some((source, review_id)), ids, shared, team_id)
+            .await
+    }
+
+    #[tracing::instrument(skip(self, user), err)]
+    async fn claim_team_object(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        import_id: Uuid,
+        team_id: Uuid,
+        claim: bool,
+    ) -> Result<TeamClaim> {
+        let mut attempt = 1;
+        loop {
+            match self
+                .try_claim_team_object(user, import_id, team_id, claim)
+                .await
+            {
+                Ok(outcome) => return Ok(outcome),
+                Err(error) if is_unique_violation(&error) && attempt < CLAIM_ATTEMPTS => {
+                    tracing::info!(
+                        attempt,
+                        "a teammate claimed the same notion object; checking again"
+                    );
+                    attempt += 1;
+                }
+                Err(error) if is_deadlock(&error) && attempt < CLAIM_ATTEMPTS => {
+                    tracing::info!(attempt, "a claim lost a deadlock; checking again");
+                    attempt += 1;
+                }
+                // A lock or statement timeout, or the last deadlock, is
+                // LedgerBusy.
+                Err(error) => return Err(held::bounded(error)),
+            }
         }
+    }
+
+    #[tracing::instrument(skip(self, user, object), fields(import_id = %object.import_id), err)]
+    async fn record_held_written(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        object: &WrittenObject,
+        held: HeldClaim,
+    ) -> Result<HeldWrite<()>> {
+        self.record_held(user, object, held).await
+    }
+
+    #[tracing::instrument(skip(self, user), err)]
+    async fn mark_held_imported(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        id: Uuid,
+        entity_id: &str,
+        entity_type: &str,
+        held: HeldClaim,
+    ) -> Result<HeldWrite<crate::domain::ports::HeldFinish>> {
+        self.finish_importing(user, id, entity_id, entity_type, held.team, Some(held))
+            .await
+    }
+
+    #[tracing::instrument(skip(self, user, error), err)]
+    async fn fail_held(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        id: Uuid,
+        error: &str,
+        lease: crate::domain::ports::RunLease,
+    ) -> Result<HeldWrite<()>> {
+        self.fail_importing(user, id, error, Some(lease)).await
+    }
+
+    #[tracing::instrument(skip(self, user), err)]
+    async fn wait_on(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        import_id: Uuid,
+        holder: Uuid,
+    ) -> Result<bool> {
+        // Bounded like a fenced write: a holder row held past the bound is
+        // LedgerBusy, which the claim retries.
+        let mut transaction = held::begin_held(&self.pool, true)
+            .await
+            .map_err(held::bounded)?;
+        // The waiting row first, then its holder: the order a claim and a
+        // held finish or failure (which lock waiters before the holder) take.
+        let own = sqlx::query_scalar!(
+            r#"
+            SELECT id FROM import_entity
+            WHERE user_id = $1 AND id = $2 AND status = 'importing'
+            FOR UPDATE
+            "#,
+            user.as_ref(),
+            import_id,
+        )
+        .fetch_optional(&mut *transaction)
+        .await
+        .map_err(held::bounded)?;
+        if own.is_none() {
+            return Ok(false);
+        }
+        // Holding the holder's row keeps it from being imported or released
+        // until this row is waiting, so whichever comes second sees the other.
+        let writing = sqlx::query_scalar!(
+            r#"
+            SELECT id FROM import_entity
+            WHERE id = $1 AND status = 'importing' AND team_id IS NOT NULL
+            FOR SHARE
+            "#,
+            holder,
+        )
+        .fetch_optional(&mut *transaction)
+        .await
+        .map_err(held::bounded)?;
+        if writing.is_none() {
+            return Ok(false);
+        }
+        let result = sqlx::query!(
+            r#"
+            UPDATE import_entity SET waiting_on = $3, updated_at = NOW()
+            WHERE user_id = $1 AND id = $2 AND status = 'importing'
+            "#,
+            user.as_ref(),
+            import_id,
+            holder,
+        )
+        .execute(&mut *transaction)
+        .await
+        .map_err(held::bounded)?;
+        transaction.commit().await.map_err(held::bounded)?;
+        Ok(result.rows_affected() > 0)
+    }
+}
+
+impl PgImportRepo {
+    /// [`NotionPlanRepo::claim_importing`], and with `reviewed` (the run's
+    /// source and review) [`NotionPlanRepo::claim_reviewed`]: the run first,
+    /// then the rows, the order a cancel takes them in.
+    async fn claim_rows(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        reviewed: Option<(ImportSource, Uuid)>,
+        ids: &[Uuid],
+        shared: &[Uuid],
+        team_id: Option<Uuid>,
+    ) -> Result<Option<Vec<ImportEntity>>> {
         let mut attempt = 1;
         let rows = loop {
+            // The reviewed claim holds the run while it waits on the rows,
+            // so it is bounded like a fenced write: renewal, release and a
+            // cancel wait for it.
+            let mut transaction = held::begin_held(&self.pool, reviewed.is_some())
+                .await
+                .map_err(held::bounded)?;
+            if let Some((source, review_id)) = reviewed {
+                let writing = sqlx::query_scalar!(
+                    r#"
+                    SELECT 1 AS "writing!" FROM import_run
+                    WHERE user_id = $1 AND source = $2 AND status = 'importing'
+                      AND review_id = $3
+                    FOR SHARE
+                    "#,
+                    user.as_ref(),
+                    source.as_ref(),
+                    review_id,
+                )
+                .fetch_optional(&mut *transaction)
+                .await
+                .map_err(held::bounded)?;
+                if writing.is_none() {
+                    return Ok(None);
+                }
+            }
+            if ids.is_empty() {
+                return Ok(Some(Vec::new()));
+            }
             let claimed = sqlx::query_as!(
                 ImportEntityDbRow,
                 r#"
@@ -743,10 +941,13 @@ impl NotionPlanRepo for PgImportRepo {
                 shared,
                 team_id,
             )
-            .fetch_all(&self.pool)
+            .fetch_all(&mut *transaction)
             .await;
             match claimed {
-                Ok(rows) => break rows,
+                Ok(rows) => {
+                    transaction.commit().await.map_err(held::bounded)?;
+                    break rows;
+                }
                 Err(error) if is_unique_violation(&error) && attempt < CLAIM_ATTEMPTS => {
                     tracing::info!(
                         attempt,
@@ -754,81 +955,20 @@ impl NotionPlanRepo for PgImportRepo {
                     );
                     attempt += 1;
                 }
-                Err(error) => return Err(error.into()),
+                // A lock or statement timeout, or a deadlock, is LedgerBusy.
+                Err(error) => return Err(held::bounded(error)),
             }
         };
-        rows.into_iter().map(ImportEntity::try_from).collect()
+        rows.into_iter()
+            .map(ImportEntity::try_from)
+            .collect::<Result<Vec<_>>>()
+            .map(Some)
     }
 
-    #[tracing::instrument(skip(self, user), err)]
-    async fn claim_team_object(
-        &self,
-        user: &MacroUserIdStr<'static>,
-        import_id: Uuid,
-        team_id: Uuid,
-        claim: bool,
-    ) -> Result<TeamClaim> {
-        let mut attempt = 1;
-        loop {
-            match self
-                .try_claim_team_object(user, import_id, team_id, claim)
-                .await
-            {
-                Ok(outcome) => return Ok(outcome),
-                Err(error) if is_unique_violation(&error) && attempt < CLAIM_ATTEMPTS => {
-                    tracing::info!(
-                        attempt,
-                        "a teammate claimed the same notion object; checking again"
-                    );
-                    attempt += 1;
-                }
-                Err(error) => return Err(error.into()),
-            }
-        }
-    }
-
-    #[tracing::instrument(skip(self, user), err)]
-    async fn wait_on(
-        &self,
-        user: &MacroUserIdStr<'static>,
-        import_id: Uuid,
-        holder: Uuid,
-    ) -> Result<bool> {
-        let mut transaction = self.pool.begin().await?;
-        // Holding the holder's row keeps it from being imported or released
-        // until this row is waiting, so whichever comes second sees the other.
-        let writing = sqlx::query_scalar!(
-            r#"
-            SELECT id FROM import_entity
-            WHERE id = $1 AND status = 'importing' AND team_id IS NOT NULL
-            FOR SHARE
-            "#,
-            holder,
-        )
-        .fetch_optional(&mut *transaction)
-        .await?;
-        if writing.is_none() {
-            return Ok(false);
-        }
-        let result = sqlx::query!(
-            r#"
-            UPDATE import_entity SET waiting_on = $3, updated_at = NOW()
-            WHERE user_id = $1 AND id = $2 AND status = 'importing'
-            "#,
-            user.as_ref(),
-            import_id,
-            holder,
-        )
-        .execute(&mut *transaction)
-        .await?;
-        transaction.commit().await?;
-        Ok(result.rows_affected() > 0)
-    }
-}
-
-impl PgImportRepo {
     /// One attempt at [`NotionPlanRepo::claim_team_object`], in one
-    /// transaction holding the row and the team's current holder.
+    /// transaction holding the row and the team's current holder. Bounded
+    /// like a fenced write, so a holder row another statement keeps locked
+    /// stops one object, not the rest of the write.
     async fn try_claim_team_object(
         &self,
         user: &MacroUserIdStr<'static>,
@@ -836,7 +976,7 @@ impl PgImportRepo {
         team_id: Uuid,
         claim: bool,
     ) -> sqlx::Result<TeamClaim> {
-        let mut transaction = self.pool.begin().await?;
+        let mut transaction = held::begin_held(&self.pool, true).await?;
         let Some(own) = sqlx::query!(
             r#"
             SELECT foreign_id, team_id FROM import_entity

@@ -1,6 +1,7 @@
 import { deviceLooksOffline } from '@core/util/connectivity';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { cancelServerEmailSend } from '@queries/email/cancel-server-send';
+import { departedSendHeld } from '@queries/email/departed-sends';
 import { useQueuedEmailSends } from '@queries/email/queued-sends';
 import { emailSendStorageWarning } from '@queries/email/send-intent';
 import {
@@ -111,6 +112,7 @@ export function QueuedSendStatus(props: {
               local.uuid === row.attempt.attemptId &&
               local.metadata.payload.input.attempt.linkId === row.linkId
           ) &&
+        !departedSendHeld(row.attempt.attemptId) &&
         (row.attempt.status === 'FAILED' ||
           row.attempt.status === 'DELIVERY_UNCONFIRMED' ||
           (row.attempt.status === 'ACCEPTED' && !!row.attempt.sendTime)) &&

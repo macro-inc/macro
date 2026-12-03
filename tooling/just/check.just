@@ -7,7 +7,7 @@
 # (typescript/no-floating-promises, --type-aware on apps/web), and FE-78
 # (vitest/* test rules on *.test.ts(x)).
 #
-#   just check        fast: rustfmt + cargo shear + biome + oxlint + ast-grep + PII   (~seconds)
+#   just check        fast: rustfmt + cargo shear + biome + oxlint + ast-grep + checks/ + PII   (~seconds)
 #   just check full   also runs tsc + clippy                      (~minutes)
 #
 # Override the diff base with CHECK_BASE=<ref> (useful in shallow clones,
@@ -23,8 +23,11 @@ check *ARGS:
       echo "note: no merge-base with origin/main (shallow clone?); checking uncommitted changes only."
       echo "      Set CHECK_BASE=<ref> to widen."
     fi
-    changed=$({ [ -n "$base" ] && git diff --name-only "$base"; \
-                git diff --name-only HEAD; \
+    # A file moved without edits (R100) is not a change: renaming a directory
+    # must not surface the legacy findings of every file in it.
+    changed_since() { git diff -M --name-status "$1" | awk -F'\t' '$1 != "R100" { print $NF }'; }
+    changed=$({ [ -n "$base" ] && changed_since "$base"; \
+                changed_since HEAD; \
                 git ls-files --others --exclude-standard; } | sort -u \
               | while IFS= read -r f; do [ -f "$f" ] && printf '%s\n' "$f"; done)
     if [ -z "$changed" ]; then echo "no changed files — nothing to check"; exit 0; fi
@@ -32,7 +35,7 @@ check *ARGS:
     rs=$(grep -E '^(crates|services|tooling)/.*\.rs$' <<<"$changed" || true)
     manifests=$(grep -E '(^|/)Cargo\.toml$' <<<"$changed" || true)
     # Match the SDK and collaboration Biome configs: preserve generator output verbatim.
-    js=$(grep -E '^(apps/(web|marketing)|packages|services/(analytics-proxy|ai-editing-worker|lexical-service|websocket-service))/.*\.(ts|tsx)$' <<<"$changed" | grep -Ev '^packages/(sdk/generated|collaboration/src/sync-service/generated)/' || true)
+    js=$(grep -E '^(apps/(web|marketing)|packages|services/(analytics_proxy_service|ai_editing_service|lexical_service|websocket_service))/.*\.(ts|tsx)$' <<<"$changed" | grep -Ev '^packages/(sdk/generated|collaboration/src/sync-service/generated)/' || true)
     sg=$(grep -E '^(apps|crates|packages|services|tooling)/.*\.(rs|ts|tsx|plist)$' <<<"$changed" || true)
 
     fail=0
@@ -106,6 +109,8 @@ check *ARGS:
       echo "── ast-grep code rules (rule ids map to docs/development/style-guide.md)"
       bunx --yes @ast-grep/cli@0.44.1 scan --report-style=short $sg || fail=1
     fi
+    echo "── repository rules (checks/, whole repo)"
+    python3 checks/run.py || fail=1
     echo "── PII scan (added lines vs merge-base)"
     python3 tooling/pii/scan.py --changed --skip-gitleaks || fail=1
     if grep -q '^tooling/pii/' <<<"$changed"; then

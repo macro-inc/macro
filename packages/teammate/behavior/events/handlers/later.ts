@@ -33,8 +33,10 @@ import {
   lost,
   matchAnswer,
   needsFallback,
+  paused,
   picks,
   resumed,
+  unpaused,
   waited,
 } from '../../capabilities/jobs/digest.ts';
 import { quietPrefix, scanSchedule } from '../../capabilities/jobs/names.ts';
@@ -141,10 +143,30 @@ const steerJobOf = (job: Digest): Job => ({
       }),
 });
 
-/** How a run's wake ended, for the job. */
-export const wokeAs = (woke: Woke): 'done' | 'failed' | 'timed_out' => {
+/**
+ * How many times credits came back in this process (`usage.restored`): a
+ * run refused for credits before the latest one isn't paused, since nothing
+ * would wake it again.
+ */
+export type Restores = { count: number };
+
+/** The runner with what it runs a job's wake through, and the restores it checks a pause against. */
+export type Running = Runner & {
+  readonly wake: (request: string) => Promise<Woke>;
+  readonly restores: Restores;
+};
+
+/**
+ * How a run's wake ended, for the job. `credits`: its payer ran out of AI
+ * credits, which the owner is told of (`budget.ts`), so the job pauses
+ * (`hold`) with no line of its own.
+ */
+export type RunWoke = 'done' | 'failed' | 'timed_out' | 'credits';
+
+export const wokeAs = (woke: Woke): RunWoke => {
   const { outcome, category } = wakeOutcome(woke);
   if (outcome === 'done') return 'done';
+  if (category === 'credits') return 'credits';
   return category === 'timed_out' ? 'timed_out' : 'failed';
 };
 
@@ -214,12 +236,12 @@ const close = async (
 const lineFor = (
   digest: Digest,
   outcome: ReturnType<typeof endingOf>,
-  ending: Parameters<typeof fallbackText>[1]
+  woke: Exclude<RunWoke, 'credits'>
 ): string | undefined => {
   const final = finalOf(digest);
   if (final?.delivery.status === 'failed') return final.text;
   return needsFallback(digest, outcome)
-    ? fallbackText(digest.label, ending)
+    ? fallbackText(digest.label, woke)
     : undefined;
 };
 
@@ -233,7 +255,7 @@ const lineFor = (
 export const settle = async (
   context: Runner,
   jobId: string,
-  woke: 'done' | 'failed' | 'timed_out'
+  woke: Exclude<RunWoke, 'credits'>
 ): Promise<Digest | undefined> => {
   const { clock, schedules, boot } = context;
   await schedules.remove(quietName(jobId));
@@ -249,9 +271,31 @@ export const settle = async (
   });
 };
 
+/**
+ * Pauses a job of this boot whose run was refused for credits: nothing is
+ * said for it, and the slot is free. If credits came back while the run was
+ * being refused (`restores` moved since `before`), it goes straight back in
+ * line instead: no later `usage.restored` would wake it.
+ */
+export const hold = async (
+  context: Running,
+  jobId: string,
+  before: number
+): Promise<Digest | undefined> => {
+  const { clock, schedules, boot, restores } = context;
+  await schedules.remove(quietName(jobId));
+  return close(context, jobId, (digest) => {
+    if (digest.status !== 'running' || digest.run?.bootId !== boot.bootId)
+      return undefined;
+    const held = paused(digest, clock.now());
+    if (restores.count === before) return { next: held };
+    return { next: unpaused(held, clock.now()) ?? held };
+  });
+};
+
 /** One run of a job: claimed, woken for, watched for going quiet, and settled however it ends. */
 const runJob = async (
-  context: Runner & { readonly wake: (request: string) => Promise<Woke> },
+  context: Running,
   job: Digest,
   depth: number,
   /** What the run is asked, from the job as it was before this run claimed it. */
@@ -278,6 +322,7 @@ const runJob = async (
       // The wake asked this is the job's: a message in its thread finds it.
       await context.steer.running.expect(asked, steerJobOf(job));
       context.status.signal({ kind: 'job', label: job.label });
+      const restoresBefore = context.restores.count;
       const woke = await context
         .wake(asked)
         .catch(
@@ -294,7 +339,15 @@ const runJob = async (
         });
       });
       recordOutcome(span, 'agent.schedule', woke);
-      const after = await settle(context, job.id, wokeAs(woke));
+      const ending = wokeAs(woke);
+      if (ending === 'credits') {
+        // Out of AI credits: the job waits in its place for credits to come
+        // back (`usage.restored`); the owner and whoever asked are told.
+        const held = await hold(context, job.id, restoresBefore);
+        span.set('agent.job.status', held?.status ?? 'missing');
+        return;
+      }
+      const after = await settle(context, job.id, ending);
       span.set('agent.job.status', after?.status ?? 'missing');
       // Finished with messages for it unread: a run of its own answers them.
       // A job waiting on a person keeps them for its next run.
@@ -318,9 +371,7 @@ const runJob = async (
  * itself; its end looks again. If a look is already under way, it looks
  * once more when done instead. Due jobs left waiting say why on the job.
  */
-export const runNext = async (
-  context: Runner & { readonly wake: (request: string) => Promise<Woke> }
-): Promise<void> => {
+export const runNext = async (context: Running): Promise<void> => {
   const { jobs, clock, boot, pool: jobPool } = context;
   if (jobPool.picking) {
     jobPool.again = true;
@@ -404,9 +455,7 @@ export const runNext = async (
 };
 
 /** Starts `runNext` without waiting on it, so a handler never holds its source for a whole run. */
-export const kick = (
-  context: Runner & { readonly wake: (request: string) => Promise<Woke> }
-): void => {
+export const kick = (context: Running): void => {
   void trackMaintenanceTask(async () => {
     try {
       await runNext(context);
@@ -713,8 +762,7 @@ export const seedSynced = (
  * off is never left on record as running.
  */
 export const startUp = async (
-  context: Runner & {
-    readonly wake: (request: string) => Promise<Woke>;
+  context: Running & {
     readonly startup: { pending?: Pick<Started, 'bootId'> };
   }
 ): Promise<void> => {
@@ -758,6 +806,7 @@ export const laterHandlers = (
   behavior<
     LaterContext &
       Runner & {
+        readonly restores: Restores;
         readonly history: Pick<History, 'answered'>;
         readonly config: { readonly me: string };
         readonly startup: { pending?: Pick<Started, 'bootId'> };

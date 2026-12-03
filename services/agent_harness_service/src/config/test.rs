@@ -77,6 +77,7 @@ pub(crate) fn config_values() -> serde_json::Value {
         "DATABASE_URL": "postgres://user:password@localhost:5432/macrodb",
         "REDIS_URI": "redis://localhost:6379",
         "MCP_OAUTH_KMS_KEY_ID": "test-kms-id",
+        "AGENT_BROWSER_PROXY_KMS_KEY_ID": "test-kms-id",
         "HARNESS_BOT_ID": "00000000-0000-0000-0000-000000000001",
         "INTERNAL_API_KEY": "test-key",
         "DOCUMENT_STORAGE_SERVICE_AUTH_KEY": "test-key",
@@ -196,6 +197,7 @@ fn values() -> serde_json::Value {
         "DATABASE_URL",
         "REDIS_URI",
         "MCP_OAUTH_KMS_KEY_ID",
+        "AGENT_BROWSER_PROXY_KMS_KEY_ID",
         "INTERNAL_API_KEY",
         "DOCUMENT_STORAGE_SERVICE_AUTH_KEY",
         "PIPEDREAM_CLIENT_ID",
@@ -366,6 +368,7 @@ fn agent_repo_storage_limits_and_provider_credentials_are_required() {
         "GOOGLE_GENERATIVE_AI_API_KEY",
         "FIREWORK_API_KEY",
         "CAPSOLVER_API_KEY",
+        "AGENT_BROWSER_PROXY_KMS_KEY_ID",
     ] {
         let mut incomplete = values();
         incomplete.as_object_mut().unwrap().remove(key);

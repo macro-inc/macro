@@ -12,6 +12,8 @@ pub mod deletion;
 /// Adoption of provider identities after a confirmed send.
 #[cfg(feature = "mailbox")]
 pub mod identity;
+/// A reply goes out after the message it answers.
+pub mod parent;
 /// Recovery scanning and queue notification policy.
 pub mod recovery;
 /// Durable claim classification and fenced persistence decisions.
@@ -82,6 +84,9 @@ pub enum PreparationError {
     /// The user must review the message, attachments, or account before retrying.
     #[error(transparent)]
     Failed(anyhow::Error),
+    /// A reply waits until the message it answers has reached the provider.
+    #[error("the message this replies to is still being sent")]
+    AwaitingParent,
 }
 
 /// A failed send response must retain whether delivery might have occurred.
@@ -126,6 +131,9 @@ pub trait ScheduledDeliveryRepo: Sync {
     ) -> impl Future<Output = anyhow::Result<()>> + Send;
     /// Release preparation that never submitted, with a retry delay.
     fn release(&self, claim: &Self::Claim) -> impl Future<Output = anyhow::Result<()>> + Send;
+    /// Release a reply that waits for the message it answers, and try it again
+    /// after [`parent::PARENT_RETRY_SECONDS`].
+    fn await_parent(&self, claim: &Self::Claim) -> impl Future<Output = anyhow::Result<()>> + Send;
     /// Persist a failure or uncertain outcome without granting permission to resend.
     fn pause(
         &self,
@@ -239,6 +247,16 @@ where
             tracing::warn!(event = "email_send.preparation", outcome = "failed", error=?error,
                 duration_ms = started.elapsed().as_millis() as u64, "email preparation needs attention");
             return repo.pause(&claim, DeliveryPause::Failed).await;
+        }
+        Err(PreparationError::AwaitingParent) => {
+            tracing::info!(
+                event = "email_send.preparation",
+                outcome = "awaiting_parent",
+                retry_delay_secs = parent::PARENT_RETRY_SECONDS,
+                duration_ms = started.elapsed().as_millis() as u64,
+                "reply waits for the message it answers to be sent"
+            );
+            return repo.await_parent(&claim).await;
         }
     };
     tracing::Span::current().record("phase", "begin_submission");

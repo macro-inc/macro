@@ -1,5 +1,5 @@
 import { fileURLToPath } from 'node:url';
-import { defineConfig } from '@playwright/test';
+import { defineConfig, devices } from '@playwright/test';
 
 const webDirectory = fileURLToPath(new URL('../../../../../', import.meta.url));
 const port = process.env.AGENTS_TEAMMATES_BROWSER_PORT ?? '3088';
@@ -18,9 +18,19 @@ export default defineConfig({
       executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH,
     },
   },
-  // The section is in the desktop Agents sidebar only.
+  // Phones show the section in the Agents drawer; tests tagged @phone run
+  // there too.
   projects: [
     { name: 'desktop', use: { viewport: { width: 1440, height: 800 } } },
+    {
+      name: 'phone',
+      grep: /@phone/,
+      use: {
+        ...devices['iPhone 13'],
+        defaultBrowserType: 'chromium',
+        browserName: 'chromium',
+      },
+    },
   ],
   webServer: {
     command: `MACRO_DEV_HTTPS=false bunx vite --config src/features/agents-view/browser-test/teammate-agents/vite.config.ts --port ${port} --strictPort`,

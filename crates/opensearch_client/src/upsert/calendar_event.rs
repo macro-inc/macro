@@ -60,6 +60,14 @@ pub struct UpsertCalendarEventArgs {
         serialize_with = "lowercase_address"
     )]
     pub organizer_email: Option<String>,
+    /// Who made the event, lowercased. Google names a group calendar as the
+    /// organizer of every event made on it, so the creator is what names the
+    /// person on those events.
+    #[serde(
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "lowercase_address"
+    )]
+    pub creator_email: Option<String>,
     /// Attendee emails, for the attendee filter
     pub attendee_emails: Vec<String>,
     /// The created at time of the event, in milliseconds

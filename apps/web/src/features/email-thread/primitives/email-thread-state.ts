@@ -143,6 +143,10 @@ export type EmailThreadState = {
   markThreadUnread: () => boolean;
   /** Re-marks the thread read after a mark-unread. */
   markThreadRead: () => boolean;
+  /** Marks the thread read for mail that arrived while it was open, once
+   *  that mail is on screen: as opening it does, under "Mark as read when
+   *  opened", unless the reader marked the thread unread here. */
+  markArrivalSeen: () => boolean;
   /** True when a sender other than the viewer exists for the sender actions
    *  to target. False on a thread the viewer sent alone. */
   canActOnSender: Accessor<boolean>;

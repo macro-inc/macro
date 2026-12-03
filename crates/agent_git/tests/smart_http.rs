@@ -726,11 +726,11 @@ async fn a_repo_lock_excludes_other_replicas_until_it_drops(pool: PgPool) {
 /// The index row for a job, polled: indexing runs after the push's answer.
 async fn indexed_status(pool: &PgPool, job_id: &str) -> Option<String> {
     for _ in 0..100 {
-        let status: Option<String> = sqlx::query_scalar(
+        let status = sqlx::query_scalar!(
             "SELECT status FROM agent_job_index WHERE agent_user_id = $1 AND job_id = $2",
+            "macro|agent-a@example.com",
+            job_id,
         )
-        .bind("macro|agent-a@example.com")
-        .bind(job_id)
         .fetch_optional(pool)
         .await
         .unwrap();
@@ -782,8 +782,8 @@ async fn a_pushed_job_file_is_indexed_for_the_dashboard(pool: PgPool) {
         indexed_status(&pool, "job-1").await.as_deref(),
         Some("blocked")
     );
-    let blocker: Option<String> =
-        sqlx::query_scalar("SELECT blocker_text FROM agent_job_index WHERE job_id = 'job-1'")
+    let blocker =
+        sqlx::query_scalar!("SELECT blocker_text FROM agent_job_index WHERE job_id = 'job-1'")
             .fetch_one(&pool)
             .await
             .unwrap();
@@ -809,11 +809,12 @@ async fn a_pushed_job_file_is_indexed_for_the_dashboard(pool: PgPool) {
         indexed_status(&pool, "job-2").await.as_deref(),
         Some("queued")
     );
-    let left: i64 =
-        sqlx::query_scalar("SELECT count(*) FROM agent_job_index WHERE job_id = 'job-1'")
-            .fetch_one(&pool)
-            .await
-            .unwrap();
+    let left = sqlx::query_scalar!(
+        r#"SELECT count(*) AS "count!" FROM agent_job_index WHERE job_id = 'job-1'"#
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
     assert_eq!(left, 0);
 }
 

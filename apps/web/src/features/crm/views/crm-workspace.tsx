@@ -314,6 +314,14 @@ export function CrmWorkspaceView(props: {
   const [importing, setImporting] = createSignal(false);
   const active = () => view.activeTab() ?? 'active';
   const peopleActive = () => active() === 'people';
+  // Every tab shares one selection, but a selection belongs to the list it was made in.
+  let selectionTab = active();
+  createEffect(() => {
+    const tab = active();
+    if (tab === selectionTab) return;
+    selectionTab = tab;
+    view.soup.selection.clear();
+  });
   const activityTab = () => {
     const tab = active();
     return isCrmActivityTab(tab) ? tab : undefined;
@@ -629,6 +637,7 @@ export function CrmWorkspaceView(props: {
                     >
                       <Button
                         variant="ghost"
+                        data-owns-enter
                         onClick={() => navigate('active')}
                       >
                         Back to companies
@@ -705,6 +714,7 @@ export function CrmWorkspaceView(props: {
                             <Show when={listsEnabled() && activeList()}>
                               <ButtonGroup.Button
                                 variant="ghost"
+                                data-owns-enter
                                 onClick={editActiveList}
                               >
                                 Edit list
@@ -779,6 +789,7 @@ export function CrmWorkspaceView(props: {
                     tooltip="Close settings"
                     variant="ghost"
                     size="icon-sm"
+                    data-owns-enter
                     onClick={settings.close}
                   >
                     <ArrowLeftIcon class="size-4" />

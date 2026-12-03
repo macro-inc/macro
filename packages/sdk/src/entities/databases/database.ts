@@ -24,7 +24,12 @@ import type {
   TakenId,
   UpdateSharePermissionRequestV2,
 } from '../../../generated/storage/types.gen';
-import { MacroApiError, MacroError, unwrap } from '../../utils';
+import {
+  MacroApiError,
+  MacroError,
+  MacroRateLimitedError,
+  unwrap,
+} from '../../utils';
 import type { MacroClient } from '../../utils/client';
 import type { Channel } from '../channels/channel';
 import { shareWithChannel } from '../channels/share';
@@ -40,6 +45,12 @@ import {
 } from './query';
 import type { DatabaseRow } from './row';
 import { SavedQuery, type SaveQueryOptions } from './saved-query';
+import {
+  DatabaseSync,
+  type DatabaseSyncSource,
+  sourceRecord,
+  syncSourceName,
+} from './sync';
 import { DatabaseTable } from './table';
 import type { DatabaseView } from './view';
 import { DatabaseWebhook } from './webhook';
@@ -258,6 +269,47 @@ export type CreateDatabaseOptions = {
    */
   firstTable?: string;
 };
+
+/** Tries at one idempotent create before its error is thrown. */
+const CREATE_TRIES = 3;
+/** The longest a create waits on a rate limit before trying again. */
+const MAX_CREATE_WAIT_MS = 60_000;
+/** The wait before repeating a create whose response was lost or failed. */
+const CREATE_RETRY_MS = 500;
+
+/** How long to wait before repeating a create that failed this way, or undefined to give up. */
+function createRetryWait(error: unknown): number | undefined {
+  if (error instanceof MacroRateLimitedError) {
+    const wait = (error.retryAfterSeconds ?? 1) * 1000;
+    return wait <= MAX_CREATE_WAIT_MS ? wait : undefined;
+  }
+  if (error instanceof MacroApiError) {
+    return error.status === 0 || error.status >= 500
+      ? CREATE_RETRY_MS
+      : undefined;
+  }
+  // fetch rejects with a TypeError when no response arrived.
+  return error instanceof TypeError ? CREATE_RETRY_MS : undefined;
+}
+
+/**
+ * Run a create whose ids the caller chose, repeating it with the same ids
+ * when the response was lost, the service failed or asked to slow down; the
+ * server answers a repeat with what the first attempt made.
+ */
+async function repeatingCreate<Created>(
+  create: () => Promise<Created>,
+): Promise<Created> {
+  for (let tries = 1; ; tries++) {
+    try {
+      return await create();
+    } catch (error) {
+      const wait = createRetryWait(error);
+      if (wait === undefined || tries >= CREATE_TRIES) throw error;
+      await new Promise((resolve) => setTimeout(resolve, wait));
+    }
+  }
+}
 
 /**
  * A Macro database: a named collection of tables, owned and shared as one
@@ -688,6 +740,69 @@ export class Database extends MacroEntity<DatabaseDetail> {
         path: { id: this.id, webhook_id: webhook.id },
       }),
     );
+  }
+
+  /**
+   * Its synced tables, oldest first. Takes edit access.
+   *
+   * @readonly
+   */
+  async syncs(): Promise<DatabaseSync[]> {
+    const { syncs } = unwrap(
+      await this.client.cognition.listDatabaseSyncs({ path: { id: this.id } }),
+    );
+    return syncs.map((record) =>
+      DatabaseSync.fromRecord(this.client, this, record),
+    );
+  }
+
+  /**
+   * Add a table synced with `source`. The first sync runs at once.
+   *
+   * The table is named after the source. Its writes act with the caller's
+   * access. Takes edit
+   * access; the source must be connected (see `macro.databases.syncSources()`).
+   *
+   * @write
+   * @openworld
+   * @mcp-exclude Takes a source handle built from a listing record, which an MCP call can't reference.
+   */
+  async addSync(source: DatabaseSyncSource): Promise<DatabaseSync> {
+    const id = uuidv7();
+    const record = await repeatingCreate(() =>
+      this.mutate((client) =>
+        client.cognition.createDatabaseSync({
+          path: { id: this.id },
+          body: { id, source: sourceRecord(source) },
+        }),
+      ),
+    );
+    return DatabaseSync.fromRecord(this.client, this, record);
+  }
+
+  /**
+   * @internal Create a database whose table syncs with `source`; the first
+   * sync runs at once. Reached through `macro.databases.createSynced`.
+   *
+   * The database and sync ids are chosen here and every request is repeated
+   * with them, so a lost response or a passing failure never makes a second
+   * database or sync. Nothing is deleted: the database keeps its empty first
+   * table, and if the sync still cannot be added the database stays and the
+   * error is thrown; `addSync` on it finishes the job.
+   */
+  static async createSynced(
+    client: MacroClient,
+    source: DatabaseSyncSource,
+  ): Promise<DatabaseSync> {
+    const databaseId = uuidv7();
+    const record = await repeatingCreate(async () =>
+      unwrap(
+        await client.storage.createDatabase({
+          body: { name: syncSourceName(source), id: databaseId },
+        }),
+      ),
+    );
+    return new Database(client, record.id).addSync(source);
   }
 
   /**

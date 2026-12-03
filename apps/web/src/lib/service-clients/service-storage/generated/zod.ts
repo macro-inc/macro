@@ -10315,6 +10315,7 @@ export const listCrmEmailPolicyHistoryResponse = zod
                     'mailbox_revoked',
                     'live_targets_changed',
                     'records_merged',
+                    'stopped_by_admin',
                   ])
                   .describe(
                     'Events in the member-only policy history; records never contain mail content.'
@@ -11054,6 +11055,97 @@ export const listCrmExcludedEmailThreadsResponse = zod
   .describe(
     "A bounded page of the caller's private threads, ordered by thread ID."
   );
+
+/**
+ * @summary Remove the companies and people a preview counted. They go to the CRM
+Trash for 30 days. An admin's removal from a mailbox that still shares
+stops it sharing first; its owner must stop sharing themselves. Refused
+with `removal_preview_stale` when the records changed since the preview.
+ */
+export const removeCrmMailboxRecordsBody = zod
+  .object({
+    linkId: zod.uuid().describe('The mailbox.'),
+    requestKey: zod
+      .uuid()
+      .describe(
+        'A key the caller chooses once per removal: sending the same request\nagain returns the first removal instead of removing twice.'
+      ),
+    revision: zod.string().describe("The preview's revision."),
+  })
+  .describe('A request to remove what one mailbox alone added.');
+
+export const removeCrmMailboxRecordsResponse = zod
+  .object({
+    companies: zod.array(zod.uuid()).describe('Removed companies.'),
+    contacts: zod.array(zod.uuid()).describe('Removed people.'),
+    purgeAfter: zod.iso
+      .datetime({})
+      .nullish()
+      .describe('When the Trash deletes them for good.'),
+    removalId: zod
+      .uuid()
+      .nullish()
+      .describe(
+        'The removal in the Trash; `None` when the mailbox added nothing that\ncould go.'
+      ),
+    stoppedSharing: zod
+      .boolean()
+      .describe('Whether this request stopped the mailbox sharing first.'),
+  })
+  .describe('What a removal did.');
+
+/**
+ * @summary Count the companies and people only this mailbox added that nobody has
+worked on. Read-only. The mailbox's owner, or an admin or owner for any
+mailbox.
+ */
+export const previewCrmMailboxRemovalBody = zod
+  .object({
+    linkId: zod.uuid().describe('The mailbox (`email_links.id`).'),
+  })
+  .describe('The mailbox whose records a removal would take.');
+
+export const previewCrmMailboxRemovalResponseArchivedCompaniesMin = 0;
+
+export const previewCrmMailboxRemovalResponseCompaniesMin = 0;
+
+export const previewCrmMailboxRemovalResponseContactsMin = 0;
+
+export const previewCrmMailboxRemovalResponse = zod
+  .object({
+    archivedCompanies: zod
+      .number()
+      .min(previewCrmMailboxRemovalResponseArchivedCompaniesMin)
+      .describe(
+        "Archived companies among them. Removing one ends its domains' team\nexclusion until it is restored."
+      ),
+    companies: zod
+      .number()
+      .min(previewCrmMailboxRemovalResponseCompaniesMin)
+      .describe('Companies that would be removed.'),
+    contacts: zod
+      .number()
+      .min(previewCrmMailboxRemovalResponseContactsMin)
+      .describe(
+        'People that would be removed, those of removed companies included.'
+      ),
+    mailbox: zod
+      .object({
+        email: zod.string().describe('Its address.'),
+        linkId: zod.uuid().describe('The mailbox (`email_links.id`).'),
+        sharing: zod.boolean().describe('Whether it shares with the team now.'),
+        userId: zod.string().describe('The member it belongs to.'),
+      })
+      .describe(
+        "A mailbox that shares, or has shared, a member's email with the team's CRM."
+      ),
+    revision: zod
+      .string()
+      .describe(
+        'Send it back with the removal; a removal whose records changed since\nis refused.'
+      ),
+  })
+  .describe("What removing a mailbox's records would take.");
 
 /**
  * @summary Read fresh authority without requiring CRM access.
@@ -19574,6 +19666,24 @@ export const putCrmTeamSettingsResponse = zod
   );
 
 /**
+ * @summary The team members' mailboxes that share with the team's CRM now, or added
+records to it before. Admins and owners only.
+ */
+export const listCrmSharedMailboxesResponseItem = zod
+  .object({
+    email: zod.string().describe('Its address.'),
+    linkId: zod.uuid().describe('The mailbox (`email_links.id`).'),
+    sharing: zod.boolean().describe('Whether it shares with the team now.'),
+    userId: zod.string().describe('The member it belongs to.'),
+  })
+  .describe(
+    "A mailbox that shares, or has shared, a member's email with the team's CRM."
+  );
+export const listCrmSharedMailboxesResponse = zod.array(
+  listCrmSharedMailboxesResponseItem
+);
+
+/**
  * @summary Replace the team's deal stages; requires `edit_stages_role` (403 otherwise).
  */
 export const putCrmTeamStagesBody = zod
@@ -19619,6 +19729,195 @@ export const putCrmTeamStagesResponse = zod
       .describe('Stages in pipeline order.'),
   })
   .describe("The team's custom stage set.");
+
+/**
+ * @summary The CRM Trash, newest first: every removal for an admin or owner, a
+member's own otherwise.
+ */
+export const listCrmTrashResponseCompaniesMin = 0;
+
+export const listCrmTrashResponseContactsMin = 0;
+
+export const listCrmTrashResponseItem = zod
+  .object({
+    companies: zod
+      .number()
+      .min(listCrmTrashResponseCompaniesMin)
+      .describe('Companies still in the Trash.'),
+    contacts: zod
+      .number()
+      .min(listCrmTrashResponseContactsMin)
+      .describe('People still in the Trash.'),
+    id: zod.uuid().describe('The removal.'),
+    linkId: zod
+      .uuid()
+      .describe('The mailbox whose records it removed; it may be gone since.'),
+    mailbox: zod.string().describe("That mailbox's address."),
+    mailboxUserId: zod.string().describe('The member the mailbox belongs to.'),
+    purgeAfter: zod.iso
+      .datetime({})
+      .describe('When the Trash deletes them for good.'),
+    removedAt: zod.iso.datetime({}).describe('When.'),
+    removedBy: zod.string().describe('Who removed them.'),
+  })
+  .describe('One removal in the Trash.');
+export const listCrmTrashResponse = zod.array(listCrmTrashResponseItem);
+
+/**
+ * @summary One removal in the Trash, with its companies and the people outside them.
+ */
+export const getCrmTrashRemovalParams = zod.object({
+  removal_id: zod.uuid().describe('The removal'),
+});
+
+export const getCrmTrashRemovalResponseCompaniesItemContactsMin = 0;
+
+export const getCrmTrashRemovalResponseRemovalCompaniesMin = 0;
+
+export const getCrmTrashRemovalResponseRemovalContactsMin = 0;
+
+export const getCrmTrashRemovalResponse = zod
+  .object({
+    companies: zod
+      .array(
+        zod
+          .object({
+            contacts: zod
+              .number()
+              .min(getCrmTrashRemovalResponseCompaniesItemContactsMin)
+              .describe('Its people in the same removal, restored with it.'),
+            domain: zod.string().nullish().describe('Its first domain.'),
+            hidden: zod.boolean().describe('Whether it was archived.'),
+            id: zod.uuid().describe('Its id, which a restore gives it back.'),
+            name: zod.string().nullish().describe('Its name, when it had one.'),
+          })
+          .describe('A removed company, as it was removed.')
+      )
+      .describe('Its companies, by name, at most [`TRASH_DETAIL_LIMIT`].'),
+    contacts: zod
+      .array(
+        zod
+          .object({
+            companyId: zod
+              .uuid()
+              .nullish()
+              .describe('The company they were under, which stayed.'),
+            email: zod.string().nullish().describe('Their primary address.'),
+            hidden: zod.boolean().describe('Whether they were archived.'),
+            id: zod
+              .uuid()
+              .describe('Their id, which a restore gives them back.'),
+            name: zod.string().nullish().describe('Their name.'),
+          })
+          .describe('A removed person whose company was not removed with them.')
+      )
+      .describe(
+        'Its people outside those companies, by name, at most\n[`TRASH_DETAIL_LIMIT`].'
+      ),
+    removal: zod
+      .object({
+        companies: zod
+          .number()
+          .min(getCrmTrashRemovalResponseRemovalCompaniesMin)
+          .describe('Companies still in the Trash.'),
+        contacts: zod
+          .number()
+          .min(getCrmTrashRemovalResponseRemovalContactsMin)
+          .describe('People still in the Trash.'),
+        id: zod.uuid().describe('The removal.'),
+        linkId: zod
+          .uuid()
+          .describe(
+            'The mailbox whose records it removed; it may be gone since.'
+          ),
+        mailbox: zod.string().describe("That mailbox's address."),
+        mailboxUserId: zod
+          .string()
+          .describe('The member the mailbox belongs to.'),
+        purgeAfter: zod.iso
+          .datetime({})
+          .describe('When the Trash deletes them for good.'),
+        removedAt: zod.iso.datetime({}).describe('When.'),
+        removedBy: zod.string().describe('Who removed them.'),
+      })
+      .describe('One removal in the Trash.'),
+  })
+  .describe('One removal with the records it holds.');
+
+/**
+ * @summary Put records from the Trash back under their own ids: every record of the
+removal, or the ones named. A company comes back with its people, and a
+person with their company. A record whose domain or address the CRM holds
+again is left out and leaves the Trash.
+ */
+export const restoreCrmTrashRecordsParams = zod.object({
+  removal_id: zod.uuid().describe('The removal'),
+});
+
+export const restoreCrmTrashRecordsBody = zod
+  .object({
+    records: zod
+      .array(
+        zod
+          .union([
+            zod
+              .object({
+                id: zod.uuid().describe('Its id.'),
+                type: zod.enum(['company']),
+              })
+              .describe('A company.'),
+            zod
+              .object({
+                id: zod.uuid().describe('Their id.'),
+                type: zod.enum(['contact']),
+              })
+              .describe('A person.'),
+          ])
+          .describe(
+            'A record to restore. A company comes back with its people in the\nremoval, and a person whose company is in the removal with that company.'
+          )
+      )
+      .nullish()
+      .describe(
+        'The records to restore; every record of the removal when absent.'
+      ),
+  })
+  .describe('What to restore from one removal.');
+
+export const restoreCrmTrashRecordsResponseRemainingCompaniesMin = 0;
+
+export const restoreCrmTrashRecordsResponseRemainingContactsMin = 0;
+
+export const restoreCrmTrashRecordsResponseSkippedCompaniesMin = 0;
+
+export const restoreCrmTrashRecordsResponseSkippedContactsMin = 0;
+
+export const restoreCrmTrashRecordsResponse = zod
+  .object({
+    remainingCompanies: zod
+      .number()
+      .min(restoreCrmTrashRecordsResponseRemainingCompaniesMin)
+      .describe('Companies still in the Trash.'),
+    remainingContacts: zod
+      .number()
+      .min(restoreCrmTrashRecordsResponseRemainingContactsMin)
+      .describe('People still in the Trash.'),
+    restoredCompanies: zod.array(zod.uuid()).describe('Companies back in CRM.'),
+    restoredContacts: zod.array(zod.uuid()).describe('People back in CRM.'),
+    skippedCompanies: zod
+      .number()
+      .min(restoreCrmTrashRecordsResponseSkippedCompaniesMin)
+      .describe(
+        'Companies left out because a company in CRM has their domain now;\nthey leave the Trash with their people.'
+      ),
+    skippedContacts: zod
+      .number()
+      .min(restoreCrmTrashRecordsResponseSkippedContactsMin)
+      .describe(
+        'People left out because someone in CRM has their address now, or\nbecause their company was.'
+      ),
+  })
+  .describe('What a restore did.');
 
 /**
  * @summary List the caller's databases.
@@ -19744,7 +20043,8 @@ export const listDatabasesResponse = zod.array(listDatabasesResponseItem);
 
 /**
  * @summary Create a database owned by the caller; its first table, "Table 1" unless
-`firstTable` names it, holds a "Name" text column.
+`firstTable` names it, holds a "Name" text column. With an `id`, a retry
+by the same owner answers the database the first attempt made.
  */
 export const createDatabaseBody = zod
   .object({
@@ -19753,6 +20053,12 @@ export const createDatabaseBody = zod
       .nullish()
       .describe(
         'The first table\'s display name; \"Table 1\" when omitted. Name it when\nyou are about to fill a table, and build into it rather than adding a\nsecond table beside an empty \"Table 1\".'
+      ),
+    id: zod
+      .uuid()
+      .nullish()
+      .describe(
+        'An id the client mints (UUIDv7) so a retry is safe: a create repeated\nwith it by the same owner answers the database the first one made.'
       ),
     name: zod.string().describe('Display name.'),
   })

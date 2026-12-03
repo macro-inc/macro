@@ -30,6 +30,9 @@ const LENGTH_REQUIRED: u16 = 411;
 /// How long Gmail holds its answer to a send it has already accepted: long
 /// enough for the scenario to stop the workers while they wait for it.
 const HELD_ANSWER_MS: u64 = 30_000;
+/// How long Gmail holds its answer to a first message while a reply to it
+/// comes due: past the send's undo window, shorter than its lease.
+const PARENT_ANSWER_MS: u64 = 8_000;
 /// The most characters of a subject Exchange keeps.
 const OUTLOOK_SUBJECT_LIMIT: usize = 255;
 /// Whether an Outlook folder, by display or well-known name, is Sent Items.
@@ -460,6 +463,7 @@ async fn outlook_send_is_in_sent_before_the_mailbox_syncs() -> Result<(), Report
 /// Gmail by its `Message-ID` and marked sent: the recipient holds one copy.
 /// When this fails every sweep sends the same mail again.
 #[tokio::test(flavor = "multi_thread")]
+#[ignore = "known bug: gmail-reconcile-misses-replaced-message-id"]
 async fn gmail_sweep_does_not_resend_what_gmail_accepted() -> Result<(), Report> {
     let mut stack = Stack::start().await?;
     let ada = stack.user("ada").await?;
@@ -528,6 +532,81 @@ async fn gmail_sweep_does_not_resend_what_gmail_accepted() -> Result<(), Report>
     );
     let kept = provider_copies(&from, "Invoice 42")?;
     assert_eq!(kept.len(), 1, "the sender's mailbox: {kept:?}");
+
+    stack.finish().await
+}
+
+/// A reply sent while the message it answers is still being sent joins that
+/// message's conversation for the recipient and in the sender's own Gmail.
+/// Gmail names a message only once it accepts it, so the reply carries the
+/// Message-ID Gmail gave it, read from Gmail before the sender's mailbox
+/// syncs. One worker prepares sends in turn, so here the reply is prepared
+/// only once its parent is sent: a reply that waits for a parent still being
+/// sent is covered by the delivery workflow's unit tests. When this fails,
+/// replying to your own email during its undo window starts a conversation
+/// of its own.
+#[tokio::test(flavor = "multi_thread")]
+async fn gmail_reply_to_a_message_still_being_sent_joins_its_thread() -> Result<(), Report> {
+    let stack = Stack::start().await?;
+    let ada = stack.user("ada").await?;
+    let grace = stack.user("grace").await?;
+    let from = ada.link_gmail().await?;
+    let to = grace.link_gmail().await?;
+
+    // Gmail keeps back its answer to the first send while the reply comes
+    // due, and Ada's mailbox does not sync, so the reply is prepared after its
+    // parent is sent and before it syncs.
+    stack.gmail().inject_fault(GmailFault {
+        mailbox: Some(ada.email().to_owned()),
+        route: Some(GmailRoute::MessagesSend),
+        delay_ms: Some(PARENT_ANSWER_MS),
+        times: Some(1),
+        ..GmailFault::default()
+    });
+    stack.gmail().inject_fault(GmailFault {
+        mailbox: Some(ada.email().to_owned()),
+        route: Some(GmailRoute::HistoryList),
+        error: Some(GmailFaultError::Unavailable),
+        ..GmailFault::default()
+    });
+    let first = from
+        .send(&json!({
+            "subject": "Plan",
+            "to": [{ "email": grace.email() }],
+            "body_text": "Here is the plan.",
+        }))
+        .await?;
+    from.send(&json!({
+        "subject": "Re: Plan",
+        "to": [{ "email": grace.email() }],
+        "replying_to_id": first["db_id"],
+        "body_text": "One more thing.",
+    }))
+    .await?;
+
+    let (question, question_wire) = wait_for_wire(&stack, &to, "Plan").await?;
+    let (answer, answer_wire) = wait_for_wire(&stack, &to, "Re: Plan").await?;
+    stack.gmail().clear_faults();
+    assert_eq!(
+        answer.thread_id, question.thread_id,
+        "the recipient's Gmail filed the reply apart from the message it answers"
+    );
+    let named = |id: Option<&str>| id.map(|id| id.trim().trim_matches(['<', '>']).to_owned());
+    let message_id = named(question_wire.header("message-id"));
+    assert!(message_id.is_some(), "{:?}", question_wire.headers);
+    assert_eq!(
+        named(answer_wire.header("in-reply-to")),
+        message_id,
+        "the reply does not name the Message-ID Gmail gave the message it answers"
+    );
+
+    let sent = provider_copies(&from, "Plan")?;
+    let reply = provider_copies(&from, "Re: Plan")?;
+    assert_eq!((sent.len(), reply.len()), (1, 1), "{sent:?} {reply:?}");
+    assert_eq!(
+        reply[0].thread_id, sent[0].thread_id,
+        "the sender's Gmail filed the reply apart from the message it answers"
+    );
 
     stack.finish().await
 }

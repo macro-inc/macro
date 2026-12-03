@@ -11,6 +11,7 @@ import { CREATOR_STEPS, type CreatorStep, stepNumber } from '../core/steps';
  */
 export function CreatorFooter(props: {
   step: CreatorStep;
+  /** Adding on the last step; saving the face's picture before it. */
   busy: boolean;
   onBack: () => void;
   /** Back is off while adding, and once the agent was added. */
@@ -20,7 +21,10 @@ export function CreatorFooter(props: {
 }) {
   const last = () => props.step === CREATOR_STEPS[CREATOR_STEPS.length - 1];
   return (
-    <div class="flex items-center justify-between gap-3">
+    <div
+      data-agent-creator-footer
+      class="flex items-center justify-between gap-3"
+    >
       <div class="flex min-w-0 flex-col">
         <span class="text-sm font-medium text-ink">
           {t('agentCreator.payAsItWorks')}
@@ -53,11 +57,13 @@ export function CreatorFooter(props: {
           aria-busy={props.busy || undefined}
           data-disabled={props.busy ? '' : undefined}
         >
-          <Show when={last()} fallback={t('agentCreator.next')}>
-            <Show when={props.busy} fallback={t('agentCreator.add')}>
-              <SpinnerIcon class="size-4 animate-spin" />
-              {t('agentCreator.adding')}
-            </Show>
+          {/* Busy says so here, in place of a status line that would move the card. */}
+          <Show
+            when={props.busy}
+            fallback={last() ? t('agentCreator.add') : t('agentCreator.next')}
+          >
+            <SpinnerIcon class="size-4 animate-spin" />
+            {last() ? t('agentCreator.adding') : t('agentCreator.saving')}
           </Show>
         </Button>
       </div>

@@ -213,6 +213,7 @@ const area = (
         id: () => `n${++noteIds}`,
       }),
     },
+    restores: { count: 0 },
   };
 };
 
@@ -1250,4 +1251,74 @@ test('the spending cap starts no new job, and says so on it', async () => {
   const [digest] = (await context.jobs.list()).digests;
   expect(digest?.waiting).toBe('held');
   expect(await context.work.inFlight()).toContain('held: no new task starts');
+});
+
+/** A wake `budgeted` ended out of AI credits (`creditsRefused`). */
+const outOfCredits: Woke = {
+  kind: 'failed',
+  error:
+    'out of AI credits: provider_error: 403 {"error":{"message":"out_of_ai_credits: Add credits."}}',
+};
+
+test('a run that ends out of AI credits pauses its job in place, says nothing, and frees the slot', async () => {
+  const order: string[] = [];
+  const context = area({
+    wake: async (text) => {
+      const which = text.includes('first') ? 'first' : 'second';
+      order.push(which);
+      return which === 'first' ? outOfCredits : { kind: 'done', reply: 'ok' };
+    },
+  });
+  await context.work.start({
+    task: 'first',
+    label: 'a',
+    channelId: 'dm1',
+    ack: 'On it.',
+  });
+  context.clock.advance(1_000);
+  await context.work.start({ task: 'second', label: 'b' });
+  await runAll(context);
+  const first = await digestOf(context, 'j1');
+  expect(first.status).toBe('paused');
+  expect(first.attempts).toBe(0);
+  expect(first.run?.outcome).toBe('paused');
+  expect(first.run?.fallback).toBeUndefined();
+  expect(first.pausedAt).toBeDefined();
+  expect(first.queuedAt).toBe(start);
+  // Nothing said for it: the owner and whoever asked are told elsewhere.
+  expect(context.posted.map(({ text }) => text)).toEqual(['On it.']);
+  // The next job ran; the paused one isn't picked again.
+  expect(order).toEqual(['first', 'second']);
+  expect(context.pool.running.size).toBe(0);
+});
+
+test('credits back while a run is being refused: the job goes straight back in line, not paused', async () => {
+  let runs = 0;
+  const context = area({
+    wake: async () => {
+      runs += 1;
+      if (runs > 1) return { kind: 'done', reply: 'ok' };
+      // `usage.restored` is handled between the refusal and the hold.
+      context.restores.count += 1;
+      return outOfCredits;
+    },
+  });
+  await context.work.start({ task: 't', label: 'tidy up', channelId: 'dm1' });
+  await runAll(context);
+  // Requeued, so the runner picked it again and it ran.
+  expect(runs).toBe(2);
+  expect((await digestOf(context, 'j1')).status).not.toBe('paused');
+});
+
+test('the daily cap’s refusal still ends the run as before', async () => {
+  const context = area({
+    wake: async () => ({
+      kind: 'failed',
+      error:
+        "budget (already told): I've spent $50.00 today, which reaches my daily cap.",
+    }),
+  });
+  await context.work.start({ task: 't', label: 'tidy up', channelId: 'dm1' });
+  await runAll(context);
+  expect((await digestOf(context, 'j1')).status).toBe('failed');
 });

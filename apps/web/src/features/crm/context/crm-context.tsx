@@ -52,6 +52,7 @@ import type {
   ExportDefinitionsSource,
   ItemListSource,
   ListsSource,
+  MailboxRemovalSource,
   PersonalViewsSource,
   PropertyCommands,
   TeamConfigSource,
@@ -74,6 +75,8 @@ export type CrmContext = {
   accessState: Accessor<'pending' | 'allowed' | 'denied' | 'error'>;
   retryAccess(): Promise<unknown>;
   createEmailPolicy(): EmailPolicySource;
+  /** Removing what only one mailbox added, and the CRM Trash. */
+  createMailboxRemoval(): MailboxRemovalSource;
   /** Opens the app's add-inbox flow; never changes CRM email consent. */
   connectMailbox(): void;
   /** Owner-scoped email reference, available independently of CRM viewing access. */
