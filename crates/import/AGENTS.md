@@ -711,7 +711,11 @@ clears it. Adoption reads the run under its row lock and reports it
 `AdoptedRun::unreceipted` unless the marker names the lease it takes over:
 the same owner and adoption count, or, once released, the same count and
 expiry. An older build moves the lease without touching the marker, so one
-holding the run at any point since a newer build counts. The adopted write
+holding the run at any point since a newer build counts. An adopter of an
+unreceipted run leaves the marker empty, so the run stays unreceipted for
+every later adopter until a fresh start, even when that adopter dies before
+refusing anything (marking it receipted after a finished refusal pass is a
+follow-up). The adopted write
 (`JobControl::unreceipted`) then refuses every keyless object still
 `importing` (`CrmObject::keyless`: a pipeline, a company with no domain, a
 contact with no address) with `ImportError::CrmStartedBeforeUpgrade` before

@@ -368,3 +368,85 @@ async fn an_adopted_run_this_build_held_writes_every_object(pool: PgPool) {
     assert_eq!(crm.contacts.lock().unwrap().len(), 4);
     assert_eq!(crm.entries.lock().unwrap().len(), 2);
 }
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn an_unreceipted_adopter_that_dies_leaves_its_run_unreceipted(pool: PgPool) {
+    let team = Uuid::now_v7();
+    let owner = teammate(&pool, "hubspot-adopter-died", team).await;
+    let crm = crm_for(team, &[&owner]);
+    let planned = plan(
+        &pool,
+        portal("hubspot-adopter-died@example.com"),
+        crm.clone(),
+        &owner,
+    )
+    .await;
+    stopped_write(&pool, &planned, &owner).await;
+    // An older build held the run, and the import journaled the company it
+    // made with no domain before it stopped.
+    sqlx::query!(
+        "UPDATE import_run SET crm_receipts_owner = NULL, crm_receipts_epoch = NULL, lease_expires_at = NOW() - INTERVAL '1 minute' WHERE user_id = $1",
+        owner.as_ref()
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let CrmCreated::Created(journaled) = crm
+        .create_company(
+            &owner,
+            "No domain",
+            None,
+            CrmCreateRequest::for_object(team, ImportSource::Hubspot, "248109388:company:13"),
+        )
+        .await
+        .unwrap()
+    else {
+        panic!("the company was made");
+    };
+    let row = row_id(&pool, &owner, "company:13").await;
+    PgImportRepo::new(pool.clone())
+        .record_written(
+            &owner,
+            &[WrittenObject::own(row, WrittenKind::CrmRecord, journaled)],
+        )
+        .await
+        .unwrap();
+    // A process adopts it and dies before refusing anything.
+    let adopted = PgImportRepo::new(pool.clone())
+        .for_source(ImportSource::Hubspot)
+        .adopt_stalled_runs(Some(&owner), Uuid::now_v7(), LEASE, LEASE, 1)
+        .await
+        .unwrap();
+    assert_eq!(adopted.len(), 1);
+    assert!(adopted[0].unreceipted);
+
+    adopt(&pool, planned, &owner).await;
+
+    // The next adopter still refuses the keyless objects, except the one the
+    // import journaled, which it reuses.
+    assert_eq!(
+        refused_for_a_check(&pool, &owner).await,
+        HashSet::from([
+            "248109388:pipeline:default".to_owned(),
+            "248109388:company:12".to_owned(),
+            "248109388:contact:21".to_owned(),
+        ])
+    );
+    let companies = crm.companies.lock().unwrap().clone();
+    assert_eq!(
+        companies
+            .iter()
+            .filter(|(_, name, _)| name == "No domain")
+            .count(),
+        1,
+        "{companies:?}"
+    );
+    let row = PgImportRepo::new(pool.clone())
+        .for_source(ImportSource::Hubspot)
+        .get(&owner, row)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(row.status, ImportStatus::Imported, "{row:?}");
+    assert_eq!(row.entity_id, Some(journaled.to_string()));
+}

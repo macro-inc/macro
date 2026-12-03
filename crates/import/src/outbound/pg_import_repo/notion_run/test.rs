@@ -200,6 +200,53 @@ async fn adopt_unreceipted(
     adopted[0].unreceipted
 }
 
+/// Start `user`'s HubSpot write afresh and take it with this build.
+async fn take_fresh_write(pool: &PgPool, repo: &PgImportRepo, user: &MacroUserIdStr<'static>) {
+    repo.start_run(
+        user,
+        ImportSource::Hubspot,
+        &[RunStatus::Importing, RunStatus::Failed],
+    )
+    .await
+    .unwrap();
+    repo.transition_run(
+        user,
+        ImportSource::Hubspot,
+        &[RunStatus::Running],
+        RunStatus::Importing,
+        None,
+    )
+    .await
+    .unwrap();
+    repo.take_run(
+        user,
+        Uuid::now_v7(),
+        LEASE,
+        &NotionJob::Write {
+            review_id: review(pool, user).await,
+        },
+    )
+    .await
+    .unwrap()
+    .unwrap();
+}
+
+/// The lease `user`'s run holds now.
+async fn held_lease(pool: &PgPool, user: &MacroUserIdStr<'static>) -> RunLease {
+    let held = sqlx::query!(
+        r#"SELECT lease_owner AS "owner!", adoptions FROM import_run WHERE user_id = $1"#,
+        user.as_ref(),
+    )
+    .fetch_one(pool)
+    .await
+    .unwrap();
+    RunLease {
+        owner: held.owner,
+        epoch: held.adoptions,
+        review: None,
+    }
+}
+
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn an_adoption_trusts_receipts_only_from_the_lease_it_takes_over(pool: PgPool) {
     let repo = PgImportRepo::new(pool.clone()).for_source(ImportSource::Hubspot);
@@ -228,7 +275,7 @@ async fn an_adoption_trusts_receipts_only_from_the_lease_it_takes_over(pool: PgP
     .await
     .unwrap();
     let marker = sqlx::query!(
-        "SELECT crm_receipts_owner, crm_receipts_epoch, crm_receipts_released_at FROM import_run WHERE user_id = $1",
+        "SELECT crm_receipts_owner, crm_receipts_epoch, crm_receipts_released_at, crm_receipts_failed_at FROM import_run WHERE user_id = $1",
         alice.as_ref(),
     )
     .fetch_one(&pool)
@@ -237,28 +284,36 @@ async fn an_adoption_trusts_receipts_only_from_the_lease_it_takes_over(pool: PgP
     assert_eq!(marker.crm_receipts_owner, None);
     assert_eq!(marker.crm_receipts_epoch, None);
     assert_eq!(marker.crm_receipts_released_at, None);
+    assert_eq!(marker.crm_receipts_failed_at, None);
     assert!(
         adopt_unreceipted(&pool, &repo, &alice).await,
         "an older build held it"
     );
+    // Its adopter may die before refusing anything: every later adopter
+    // still finds it unreceipted.
+    assert!(
+        adopt_unreceipted(&pool, &repo, &alice).await,
+        "an older build held it before the adopter before"
+    );
+    let released = held_lease(&pool, &alice).await;
+    assert!(repo.release_lease(&alice, released).await.unwrap());
+    assert!(
+        adopt_unreceipted(&pool, &repo, &alice).await,
+        "an older build held it before the adopter that released it"
+    );
 
-    // This build's own lease, lapsed or released, is trusted.
+    // This build's own lease from a fresh start, lapsed or released, is
+    // trusted.
+    take_fresh_write(&pool, &repo, &alice).await;
+    assert!(
+        !adopt_unreceipted(&pool, &repo, &alice).await,
+        "this build took it"
+    );
     assert!(
         !adopt_unreceipted(&pool, &repo, &alice).await,
         "this build's adopter held it"
     );
-    let held = sqlx::query!(
-        r#"SELECT lease_owner AS "owner!", adoptions FROM import_run WHERE user_id = $1"#,
-        alice.as_ref(),
-    )
-    .fetch_one(&pool)
-    .await
-    .unwrap();
-    let released = RunLease {
-        owner: held.owner,
-        epoch: held.adoptions,
-        review: None,
-    };
+    let released = held_lease(&pool, &alice).await;
     assert!(repo.release_lease(&alice, released).await.unwrap());
     assert!(
         !adopt_unreceipted(&pool, &repo, &alice).await,
@@ -280,20 +335,11 @@ async fn an_adoption_trusts_receipts_only_from_the_lease_it_takes_over(pool: PgP
         "an older build adopted it last"
     );
 
-    // This build releases it; an older build then holds it at the marker's
-    // own adoption count (as after it restarts the write) and releases it.
-    let held = sqlx::query!(
-        r#"SELECT lease_owner AS "owner!", adoptions FROM import_run WHERE user_id = $1"#,
-        alice.as_ref(),
-    )
-    .fetch_one(&pool)
-    .await
-    .unwrap();
-    let released = RunLease {
-        owner: held.owner,
-        epoch: held.adoptions,
-        review: None,
-    };
+    // This build releases a fresh take; an older build then holds it at the
+    // marker's own adoption count (as after it restarts the write) and
+    // releases it.
+    take_fresh_write(&pool, &repo, &alice).await;
+    let released = held_lease(&pool, &alice).await;
     assert!(repo.release_lease(&alice, released).await.unwrap());
     sqlx::query!(
         "UPDATE import_run SET lease_owner = $2, lease_expires_at = NOW() + interval '1 minute' WHERE user_id = $1",

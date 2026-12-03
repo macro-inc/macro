@@ -169,16 +169,23 @@ impl NotionRunRepo for PgImportRepo {
         stale_after: Duration,
         limit: u16,
     ) -> Result<Vec<AdoptedRun>> {
-        // `stalled` is the run as the adoption found it. Its CRM writes
-        // carried receipts only when the receipts marker names the lease
-        // taken over: the same owner and adoption count, or, once released,
-        // the same count and the release's own expiry. A build from before
-        // receipts moves the lease without touching the marker.
+        // `stalled` is the run as the adoption found it, under its row lock.
+        // Its CRM writes carried receipts only when the receipts marker
+        // names the lease taken over: the same owner and adoption count, or,
+        // once released, the same count and the release's own expiry. A
+        // build from before receipts moves the lease without touching the
+        // marker. An adopter of an unreceipted run leaves the marker empty,
+        // so the run stays unreceipted for every later adopter until a fresh
+        // start, even when this one dies before refusing anything.
         let rows = sqlx::query!(
             r#"
             WITH stalled AS (
-                SELECT user_id, lease_owner, lease_expires_at, adoptions,
-                       crm_receipts_owner, crm_receipts_epoch, crm_receipts_released_at
+                SELECT user_id,
+                       COALESCE(crm_receipts_epoch = adoptions
+                                AND (crm_receipts_owner = lease_owner
+                                     OR (lease_owner IS NULL
+                                         AND crm_receipts_released_at = lease_expires_at)),
+                                false) AS receipted
                 FROM import_run
                 WHERE source = $6 AND status IN ('running', 'importing')
                   AND ($1::text IS NULL OR user_id = $1)
@@ -194,21 +201,15 @@ impl NotionRunRepo for PgImportRepo {
                 lease_expires_at = NOW() + ($3::double precision * interval '1 second'),
                 adoptions = run.adoptions + 1,
                 updated_at = NOW(),
-                crm_receipts_owner = $2, crm_receipts_epoch = run.adoptions + 1,
-                crm_receipts_released_at = NULL
+                crm_receipts_owner = CASE WHEN stalled.receipted THEN $2::uuid END,
+                crm_receipts_epoch = CASE WHEN stalled.receipted THEN run.adoptions + 1 END,
+                crm_receipts_released_at = NULL, crm_receipts_failed_at = NULL
             FROM stalled
             WHERE run.user_id = stalled.user_id AND run.source = $6
             RETURNING run.user_id, run.status::text AS "status!", run.scope, run.sharing,
                       run.review_id,
                       run.adoptions,
-                      NOT COALESCE(
-                          stalled.crm_receipts_epoch = stalled.adoptions
-                          AND (stalled.crm_receipts_owner = stalled.lease_owner
-                               OR (stalled.lease_owner IS NULL
-                                   AND stalled.crm_receipts_released_at
-                                       = stalled.lease_expires_at)),
-                          false
-                      ) AS "unreceipted!"
+                      NOT stalled.receipted AS "unreceipted!"
             "#,
             user.map(|user| user.as_ref().to_string()) as Option<String>,
             owner,
