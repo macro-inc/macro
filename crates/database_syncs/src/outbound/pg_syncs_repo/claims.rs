@@ -9,7 +9,7 @@
 //! higher one:
 //!
 //! 0. the `"User"` row of the user the path acts as (`FOR KEY SHARE`, as the
-//!    claims', syncs' and rows' foreign keys take it);
+//!    syncs' and rows' foreign keys take it; a claim's `owner` has none);
 //! 1. the `database_entities` row (the database's lifecycle);
 //! 2. the `databases` row (its storage);
 //! 3. the `database_tables` row, which carries the table's version;

@@ -774,4 +774,16 @@ async fn two_profiles_with_claims_in_each_others_databases_both_delete(pool: PgP
     let (alices, bobs) = (alices_delete.await.unwrap(), bobs_delete.await.unwrap());
     assert!(alices.is_ok() && bobs.is_ok(), "{alices:?} {bobs:?}");
     assert_eq!(claim_rows(&pool).await, 0);
+    // A claim reaches a profile delete only through its database: its owner
+    // has no foreign key, so no second cascade path can cross the first.
+    let owner_keys = sqlx::query_scalar!(
+        r#"SELECT COUNT(*) AS "keys!" FROM pg_constraint c
+           JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = ANY (c.conkey)
+           WHERE c.conrelid = 'database_sync_claims'::regclass AND c.contype = 'f'
+               AND a.attname = 'owner'"#
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(owner_keys, 0);
 }
