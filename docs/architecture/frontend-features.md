@@ -575,8 +575,8 @@ current-user hook, or display resolvers.
 | Projection/decode/select | Wire fixtures passed to pure adapters | Domain output, missing versus empty, unsupported variants, malformed property payloads |
 | Query adapters | `createRoot` with a fake client; dispose roots after each test | Request variables, enabled gates, decoding, cursors, cache behavior, source lifecycle |
 | Primitives | `createRoot` with fake feature sources and controlled domain data/status | Loading/error/ready decisions, grouping, background failures, pagination actions, changing inputs |
-| Components/views | Testing Library; feature provider for composed views | Visible states, emitted callbacks, pagination controls, interaction behavior |
-| Host integration | Browser verification on the relevant surfaces | Flag gates, mounting, real mentions, navigation, focus/scroll behavior |
+| `@ui` primitives / stateful controls | Unmocked `.test.tsx` (zero `vi.mock()`) when DOM-event logic cannot live in pure TS | Accessible states, keyboard/focus transitions, emitted callbacks |
+| Composed views / host integration | Backend-free Playwright `browser-test/` over fake context (see FE-55) | Flag gates, mounting, layout/overflow, real mentions, navigation, focus/scroll behavior |
 
 The reference's
 [mock-context.ts](../../apps/web/src/features/activity/tests/mock-context.ts) supplies
