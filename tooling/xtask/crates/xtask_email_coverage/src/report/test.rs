@@ -4,10 +4,49 @@ use super::evidence::Evidence;
 use super::gaps::{ignored, judge_known_bugs, read_known_bugs};
 use super::graphql::Schema;
 use super::junit::Results;
-use super::ledger::{Atom, Ledger, Waivers, checks, functions, map, proofs};
+use super::ledger::{Atom, Ledger, PROOFS_PATH, Waivers, checks, functions, map, proofs};
 use super::seen::{Hit, Reader, matches};
 use super::{Status, build, render};
-use crate::{Sources, parse_tsv};
+use crate::{ENTRYPOINTS_PATH, Sources, check_source_paths, parse_tsv};
+
+#[test]
+fn coverage_source_check_finds_missing_entrypoint_and_secondary_proof_files() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let proofs_path = root.join(PROOFS_PATH);
+    std::fs::create_dir_all(proofs_path.parent().unwrap()).unwrap();
+    std::fs::write(
+        proofs_path,
+        "function\tprovider\tscenario\tbreak\n\
+         F-001\tgmail\tsearch finds_mail\tcrates/testing/mail_example/current.rs + `src/old.rs`: bypass indexing\n",
+    )
+    .unwrap();
+    std::fs::create_dir_all(root.join("crates/testing/mail_example")).unwrap();
+    std::fs::write(root.join("crates/testing/mail_example/current.rs"), "").unwrap();
+    let entrypoints = parse_tsv(
+        "kind\tkey\tproviders\tmatch\tsource\n\
+         http\tGET /email/search\tboth\t\tcrates/testing/mail_example/search.rs:42\n",
+        ENTRYPOINTS_PATH,
+    )
+    .unwrap();
+
+    let missing_entrypoint = check_source_paths(root, &entrypoints)
+        .unwrap_err()
+        .to_string();
+    assert!(missing_entrypoint.contains(ENTRYPOINTS_PATH));
+    assert!(missing_entrypoint.contains("crates/testing/mail_example/search.rs"));
+
+    std::fs::write(root.join("crates/testing/mail_example/search.rs"), "").unwrap();
+    let missing_proof = check_source_paths(root, &entrypoints)
+        .unwrap_err()
+        .to_string();
+    assert!(missing_proof.contains(PROOFS_PATH));
+    assert!(missing_proof.contains("src/old.rs"));
+
+    std::fs::create_dir_all(root.join("src")).unwrap();
+    std::fs::write(root.join("src/old.rs"), "").unwrap();
+    check_source_paths(root, &entrypoints).unwrap();
+}
 
 const ROWS: &str = "kind\tkey\tproviders\tmatch\tsource\n\
 http\tPATCH /email/threads/{id}/state\tboth\t\ta.rs:1\n\

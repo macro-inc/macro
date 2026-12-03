@@ -303,7 +303,9 @@ shared with the web app's suite) and backend entry points second.
   Add a row only after watching the scenario fail with the break in and
   pass with it out. A row that names an unknown function, provider or
   scenario fails the report; one whose scenario no longer performs and
-  checks the function is reported as stale.
+  checks the function is reported as stale. Cite source files with
+  repository-relative paths so `cargo x email-coverage list --check` can
+  verify them.
 - `coverage/waivers.toml` holds what is left uncovered, with the reason:
   functions and entry points waived for good (`[[function]]`,
   `[[entry_point]]`), entry points deferred to the full-stack tier

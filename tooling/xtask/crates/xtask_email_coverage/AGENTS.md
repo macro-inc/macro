@@ -51,7 +51,8 @@
 ## Checks
 
 - `cargo test -p xtask_email_coverage`
-- `cargo x email-coverage list --check` (passes when the checked-in list is current)
+- `cargo x email-coverage list --check` verifies the checked-in list and the
+  source files referenced by `entrypoints.tsv` and `proofs.tsv`.
 - After changing an email route, resolver, message type or tool:
   `cargo x email-coverage list`, commit the file, and give the new entry
   point a function in `crates/testing/email_e2e/coverage/functions.toml`.

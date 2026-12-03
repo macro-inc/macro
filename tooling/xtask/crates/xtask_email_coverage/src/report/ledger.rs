@@ -7,11 +7,12 @@ use std::collections::BTreeMap;
 use std::path::Path;
 use std::str::FromStr;
 
+use lazy_regex::regex;
 use rootcause::prelude::*;
 use serde::Deserialize;
 
 use super::seen::{Hit, scalar};
-use crate::Kind;
+use crate::{ENTRYPOINTS_PATH, Kind, Row};
 
 /// The functions of email, shared with the web app's suite.
 pub(crate) const FUNCTIONS_PATH: &str = "apps/web/tests/email-e2e/ledger/functions.tsv";
@@ -440,4 +441,35 @@ pub(crate) fn proofs(text: &str) -> Result<Vec<Proof>, Report> {
             })
         })
         .collect()
+}
+
+/// Verifies the files named by the checked-in entry points and proof descriptions.
+pub fn check_source_paths(root: &Path, entrypoints: &[Row]) -> Result<(), Report> {
+    for row in entrypoints {
+        let source = row.source_file();
+        if !root.join(source).is_file() {
+            bail!(
+                "{ENTRYPOINTS_PATH}: `{} {}` names missing source file `{source}`",
+                row.kind,
+                row.key
+            );
+        }
+    }
+
+    // The break column is prose. A single proof can cite more than one file.
+    let sources = regex!(r"(?:^|[^\w./:-])((?:[\w.-]+/)+[\w.-]+\.[A-Za-z0-9]+)\b");
+    for proof in proofs(&read(root, PROOFS_PATH)?)? {
+        for captures in sources.captures_iter(&proof.broke) {
+            let source = &captures[1];
+            if !root.join(source).is_file() {
+                bail!(
+                    "{PROOFS_PATH}: {} {} `{}` names missing source file `{source}`",
+                    proof.function,
+                    proof.provider,
+                    proof.scenario
+                );
+            }
+        }
+    }
+    Ok(())
 }
