@@ -1,4 +1,5 @@
 import { t } from '@app/lib/i18n';
+import type { Pipeline } from './pipeline';
 
 /** The record types the CRM sidebar lists; ids are workspace tabs. */
 export const CRM_RECORDS = [
@@ -61,6 +62,16 @@ export function pipelineIdOfTab(tab: string | undefined): string | undefined {
   return tab?.startsWith(PIPELINE_TAB_PREFIX)
     ? tab.slice(PIPELINE_TAB_PREFIX.length)
     : undefined;
+}
+
+/** The pipeline Customers opens on without CRM access: the last opened, else the first listed. */
+export function landingPipeline(
+  pipelines: readonly Pipeline[],
+  lastOpened: string | undefined
+): Pipeline | undefined {
+  return (
+    pipelines.find((pipeline) => pipeline.id === lastOpened) ?? pipelines[0]
+  );
 }
 
 export type CrmListConfig = {

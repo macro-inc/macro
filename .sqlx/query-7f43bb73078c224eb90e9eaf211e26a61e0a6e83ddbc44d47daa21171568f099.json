@@ -1,0 +1,61 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE task_date_firings AS firing\n            SET claim_token = $1,\n                claimed_at = $2\n            FROM (\n                SELECT task_id, date_kind, minutes_before\n                FROM task_date_firings\n                WHERE wake_at <= $2\n                  AND (claimed_at IS NULL OR claimed_at < $3)\n                ORDER BY wake_at\n                LIMIT $4\n                FOR UPDATE SKIP LOCKED\n            ) AS due\n            WHERE firing.task_id = due.task_id\n              AND firing.date_kind = due.date_kind\n              AND firing.minutes_before = due.minutes_before\n            RETURNING firing.task_id, firing.date_kind, firing.minutes_before,\n                      firing.date_at, firing.has_time, firing.set_at, firing.wake_at\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "task_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "date_kind",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "minutes_before",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 3,
+        "name": "date_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 4,
+        "name": "has_time",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 5,
+        "name": "set_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 6,
+        "name": "wake_at",
+        "type_info": "Timestamptz"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamptz",
+        "Timestamptz",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "7f43bb73078c224eb90e9eaf211e26a61e0a6e83ddbc44d47daa21171568f099"
+}

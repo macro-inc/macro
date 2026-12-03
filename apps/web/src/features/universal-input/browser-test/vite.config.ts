@@ -67,10 +67,8 @@ export default defineConfig({
         if (source === '@app/lib/analytics/posthog')
           return `${directory}/feature-flags-fixture.ts`;
         if (
-          (importer?.endsWith('/queries/soup/search.ts') &&
-            source === '@service-search/client') ||
-          (importer?.endsWith('/queries/soup/items.ts') &&
-            source === '@service-storage/client')
+          importer?.endsWith('/queries/soup/search.ts') &&
+          source === '@service-search/client'
         )
           return `${directory}/global-search-service-fixture.ts`;
 

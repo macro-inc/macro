@@ -74,10 +74,10 @@ function registerTabHotkeys(tabManager: TabManager) {
     runWithInputFocused: true,
   });
 
-  // Browser-style arrows. Skipped while typing, where shift+cmd+arrow selects
-  // to the line edge.
+  // Browser-style arrows. Cmd+Opt+Arrow has no text-editing meaning on macOS,
+  // so it switches tabs from fields and editors too.
   registerHotkey({
-    hotkey: 'shift+cmd+arrowright',
+    hotkey: 'opt+cmd+arrowright',
     scopeId: 'global',
     description: () => t('tabs.nextTab'),
     condition: () => tabManager.tabs().length > 1,
@@ -85,12 +85,12 @@ function registerTabHotkeys(tabManager: TabManager) {
       tabManager.activateNextTab(1);
       return true;
     },
-    runWithInputFocused: false,
+    runWithInputFocused: true,
     hide: true,
   });
 
   registerHotkey({
-    hotkey: 'shift+cmd+arrowleft',
+    hotkey: 'opt+cmd+arrowleft',
     scopeId: 'global',
     description: () => t('tabs.previousTab'),
     condition: () => tabManager.tabs().length > 1,
@@ -98,7 +98,7 @@ function registerTabHotkeys(tabManager: TabManager) {
       tabManager.activateNextTab(-1);
       return true;
     },
-    runWithInputFocused: false,
+    runWithInputFocused: true,
     hide: true,
   });
 

@@ -40,6 +40,7 @@ fn document_candidate(event_name: &str, document_id: &str) -> StreamCandidateEve
             entity_id: document_id.to_string(),
             entity_type: EntityType::Document,
         },
+        trace_context: None,
     }
 }
 
@@ -70,12 +71,14 @@ async fn private_call_event_streams_only_to_the_recipient() {
         audience: StreamAudience::User {
             user_id: "macro|other@example.com".to_string(),
         },
+        trace_context: None,
     });
     feed.publish(StreamCandidateEvent {
         event: normalized("call.invited", DOCUMENT_ID),
         audience: StreamAudience::User {
             user_id: SUBSCRIBER_ID.to_string(),
         },
+        trace_context: None,
     });
 
     let delivered: Vec<_> = stream.take(1).collect().await;
@@ -314,8 +317,24 @@ impl WebhookContactChecker for FakeContactChecker {
     }
 }
 
-type TestService =
-    WebhookEventStreamServiceImpl<FakeAccessService, FakeWorkspaceResolver, FakeContactChecker>;
+/// Whether the subscriber is an agent teammate; counts nothing, asked once.
+#[derive(Clone)]
+struct FakeTeamAgentChecker(bool);
+
+impl WebhookTeamAgentChecker for FakeTeamAgentChecker {
+    type Err = anyhow::Error;
+
+    async fn is_team_agent(&self, _user: MacroUserIdStr<'static>) -> Result<bool, Self::Err> {
+        Ok(self.0)
+    }
+}
+
+type TestService = WebhookEventStreamServiceImpl<
+    FakeAccessService,
+    FakeWorkspaceResolver,
+    FakeContactChecker,
+    FakeTeamAgentChecker,
+>;
 
 fn service(access: FakeAccessService) -> (TestService, StreamFeed) {
     service_with_team(access, Some(TEAM_WORKSPACE_ID.to_string()))
@@ -331,6 +350,7 @@ fn service_with_team(
         Arc::new(access),
         FakeWorkspaceResolver::with_team(team_workspace_id),
         FakeContactChecker::default(),
+        FakeTeamAgentChecker(false),
     );
     (service, feed)
 }
@@ -476,6 +496,7 @@ async fn a_lagging_live_only_stream_skips_missed_events_and_continues() {
         Arc::new(FakeAccessService::allowing(&[DOCUMENT_ID])),
         FakeWorkspaceResolver::with_team(Some(TEAM_WORKSPACE_ID.to_string())),
         FakeContactChecker::default(),
+        FakeTeamAgentChecker(false),
     );
     let mut stream = events(
         service
@@ -508,6 +529,7 @@ async fn a_lagging_resumed_stream_ends_so_the_subscriber_resumes_and_replays() {
         Arc::new(FakeAccessService::allowing(&[DOCUMENT_ID])),
         FakeWorkspaceResolver::with_team(Some(TEAM_WORKSPACE_ID.to_string())),
         FakeContactChecker::default(),
+        FakeTeamAgentChecker(false),
     );
     let since = cursor_at(Utc::now() - chrono::Duration::seconds(1));
     let mut stream = events(
@@ -607,7 +629,7 @@ async fn a_heartbeat_arrives_after_the_events_queued_before_it() {
     feed.heartbeat();
 
     match stream.next().await {
-        Some(StreamItem::Event(event)) => assert_eq!(event.event_id, id),
+        Some(StreamItem::Event(event)) => assert_eq!(event.candidate.event.event_id, id),
         other => panic!("expected the event first, got {other:?}"),
     }
     assert!(matches!(stream.next().await, Some(StreamItem::Heartbeat)));
@@ -633,7 +655,7 @@ async fn a_heartbeat_is_never_replayed_to_a_resuming_subscriber() {
         .expect("stream opens");
 
     match stream.next().await {
-        Some(StreamItem::Event(event)) => assert_eq!(event.event_id, id),
+        Some(StreamItem::Event(event)) => assert_eq!(event.candidate.event.event_id, id),
         other => panic!("expected the retained event, got {other:?}"),
     }
     assert!(
@@ -644,12 +666,137 @@ async fn a_heartbeat_is_never_replayed_to_a_resuming_subscriber() {
     );
 }
 
+/// A tracer recording into memory for the current thread, the W3C
+/// propagator, and a sender's sampled span to deliver under.
+fn sender_trace() -> (
+    opentelemetry_sdk::trace::InMemorySpanExporter,
+    tracing::subscriber::DefaultGuard,
+    opentelemetry::Context,
+) {
+    use opentelemetry::trace::{
+        SpanContext, SpanId, TraceContextExt as _, TraceFlags, TraceId, TraceState,
+        TracerProvider as _,
+    };
+    use tracing_subscriber::layer::SubscriberExt as _;
+
+    opentelemetry::global::set_text_map_propagator(
+        opentelemetry_sdk::propagation::TraceContextPropagator::new(),
+    );
+    let exporter = opentelemetry_sdk::trace::InMemorySpanExporter::default();
+    let provider = opentelemetry_sdk::trace::SdkTracerProvider::builder()
+        .with_simple_exporter(exporter.clone())
+        .build();
+    let guard = tracing::subscriber::set_default(
+        tracing_subscriber::registry()
+            .with(tracing_opentelemetry::layer().with_tracer(provider.tracer("test"))),
+    );
+    let sender = opentelemetry::Context::new().with_remote_span_context(SpanContext::new(
+        TraceId::from_hex(SENDER_TRACE).expect("trace id"),
+        SpanId::from_hex(SENDER_SPAN).expect("span id"),
+        TraceFlags::SAMPLED,
+        true,
+        TraceState::default(),
+    ));
+    (exporter, guard, sender)
+}
+
+const SENDER_TRACE: &str = "0af7651916cd43dd8448eb211c80319c";
+const SENDER_SPAN: &str = "b7ad6b7169203331";
+
+/// Opens a live and a resuming stream around one traced event, for an agent
+/// teammate or not, and returns the `traceparent` each delivery carried.
+async fn delivered_traceparents(
+    agent: bool,
+    sender: opentelemetry::Context,
+) -> Vec<Option<String>> {
+    let feed = StreamFeed::new(16, WEBHOOK_STREAM_REPLAY_CAPACITY);
+    let service = WebhookEventStreamServiceImpl::new(
+        feed.clone(),
+        Arc::new(FakeAccessService::allowing(&[DOCUMENT_ID])),
+        FakeWorkspaceResolver::with_team(None),
+        FakeContactChecker::default(),
+        FakeTeamAgentChecker(agent),
+    );
+    let since = cursor_at(Utc::now() - chrono::Duration::seconds(1));
+    let mut live = service
+        .open_stream(
+            subscriber(),
+            WebhookScope::User,
+            filter(&["document.updated"]),
+            None,
+        )
+        .await
+        .expect("stream opens");
+
+    feed.publish(StreamCandidateEvent {
+        trace_context: Some(sender),
+        ..document_candidate("document.updated", DOCUMENT_ID)
+    });
+    let mut resumed = service
+        .open_stream(
+            subscriber(),
+            WebhookScope::User,
+            filter(&["document.updated"]),
+            Some(since),
+        )
+        .await
+        .expect("stream opens");
+
+    let mut traceparents = Vec::new();
+    for stream in [&mut live, &mut resumed] {
+        match stream.next().await {
+            Some(StreamItem::Event(delivered)) => traceparents.push(delivered.traceparent),
+            other => panic!("expected the event, got {other:?}"),
+        }
+    }
+    traceparents
+}
+
+#[tokio::test]
+async fn an_agent_teammate_gets_a_deliver_span_in_the_senders_trace() {
+    let (exporter, _guard, sender) = sender_trace();
+
+    let traceparents = delivered_traceparents(true, sender).await;
+
+    let delivered: Vec<_> = exporter
+        .get_finished_spans()
+        .expect("spans")
+        .into_iter()
+        .filter(|span| span.name == "webhook.stream.deliver")
+        .collect();
+    assert_eq!(delivered.len(), 2, "one span per delivery");
+    for (traceparent, span) in traceparents.iter().zip(&delivered) {
+        assert_eq!(span.span_context.trace_id().to_string(), SENDER_TRACE);
+        assert_eq!(span.parent_span_id.to_string(), SENDER_SPAN);
+        assert_eq!(
+            traceparent.as_deref(),
+            Some(format!("00-{SENDER_TRACE}-{}-01", span.span_context.span_id()).as_str())
+        );
+    }
+}
+
+#[tokio::test]
+async fn any_other_subscriber_never_gets_the_senders_trace() {
+    let (exporter, _guard, sender) = sender_trace();
+
+    let traceparents = delivered_traceparents(false, sender).await;
+
+    assert_eq!(traceparents, vec![None, None]);
+    assert!(
+        exporter
+            .get_finished_spans()
+            .expect("spans")
+            .iter()
+            .all(|span| span.name != "webhook.stream.deliver")
+    );
+}
+
 /// Only the events of a stream, without its heartbeats.
 fn events(stream: BoxStream<'static, StreamItem>) -> BoxStream<'static, NormalizedWebhookEvent> {
     stream
         .filter_map(|item| {
             futures::future::ready(match item {
-                StreamItem::Event(event) => Some(event),
+                StreamItem::Event(delivered) => Some(delivered.candidate.event.clone()),
                 StreamItem::Heartbeat => None,
             })
         })
@@ -719,6 +866,7 @@ async fn team_membership_revocation_ends_the_stream() {
         Arc::new(FakeAccessService::allowing(&[])),
         resolver.clone(),
         FakeContactChecker::default(),
+        FakeTeamAgentChecker(false),
     );
     let mut stream = events(
         service
@@ -762,6 +910,7 @@ async fn agent_session_events_fall_back_to_access_level() {
             entity_id: SESSION_ID.to_string(),
             entity_type: EntityType::AgentSession,
         },
+        trace_context: None,
     });
 
     let delivered: Vec<NormalizedWebhookEvent> = stream.take(1).collect().await;
@@ -845,6 +994,7 @@ async fn picture_reaches(
         Arc::new(FakeAccessService::allowing(&[])),
         FakeWorkspaceResolver::with_team(Some(TEAM_WORKSPACE_ID.to_string())),
         contacts,
+        FakeTeamAgentChecker(false),
     );
     let mut stream = events(
         service
@@ -1278,6 +1428,7 @@ async fn the_feed_keeps_only_its_newest_events_for_replay() {
         Arc::new(FakeAccessService::allowing(&[DOCUMENT_ID])),
         FakeWorkspaceResolver::with_team(None),
         FakeContactChecker::default(),
+        FakeTeamAgentChecker(false),
     );
     let since = cursor_at(Utc::now() - chrono::Duration::seconds(1));
     let candidates: Vec<StreamCandidateEvent> = (0..3)

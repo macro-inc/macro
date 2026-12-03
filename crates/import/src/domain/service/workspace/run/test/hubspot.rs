@@ -11,13 +11,25 @@ use import_hubspot::domain::{
 };
 
 use super::*;
-use crate::domain::models::{HubspotLoss, HubspotLossCount, NotionImportReport};
+use crate::domain::models::{CrmLoss, CrmLossCount, NotionImportReport};
 use crate::domain::models::{WrittenKind, WrittenObject};
 use crate::domain::ports::ImportError;
 use crate::domain::ports::{
-    CrmImportWriter, CrmMember, CrmTeam, DealOutcome, NewCrmContact, NewDealEntry,
+    CrmCreateRequest, CrmCreated, CrmImportWriter, CrmMatch, CrmMember, CrmRecordKind,
+    CrmRequested, CrmResolved, CrmTarget, CrmTeam, DealOutcome, NewCrmContact, NewDealEntry,
 };
 use crate::domain::service::WorkspaceImporter;
+
+mod busy;
+mod cancel;
+mod contacts;
+mod deals;
+mod handoff;
+mod parked;
+mod recorded;
+mod resume;
+mod team;
+mod teammates;
 
 fn id(value: &str) -> RecordId {
     RecordId::try_from(value.to_owned()).unwrap()
@@ -201,15 +213,18 @@ impl HubspotConnections for Disconnected {
     }
 }
 
+/// Work a create runs first, once.
+pub(super) type Hook = std::pin::Pin<Box<dyn Future<Output = ()> + Send>>;
+
 /// A team's CRM in memory: natural keys behave like CRM's (one company per
 /// domain, one contact per address).
 #[derive(Default)]
-struct Crm {
+pub(super) struct Crm {
     team: Option<CrmTeam>,
-    pipelines: Mutex<Vec<(Uuid, String, Vec<String>)>>,
-    companies: Mutex<Vec<(Uuid, String, Option<String>)>>,
-    contacts: Mutex<Vec<(Uuid, NewCrmContact)>>,
-    entries: Mutex<Vec<(Uuid, Uuid, NewDealEntry)>>,
+    pub(super) pipelines: Mutex<Vec<(Uuid, String, Vec<String>)>>,
+    pub(super) companies: Mutex<Vec<(Uuid, String, Option<String>)>>,
+    pub(super) contacts: Mutex<Vec<(Uuid, NewCrmContact)>>,
+    pub(super) entries: Mutex<Vec<(Uuid, Uuid, NewDealEntry)>>,
     /// Contacts with these names fail to be created, once each.
     failing_contacts: Mutex<HashSet<String>>,
     /// Companies with these names fail to be created.
@@ -227,12 +242,80 @@ struct Crm {
     /// Creating the company with this name first settles this ledger row
     /// elsewhere, so the write finds it no longer importing.
     settle_on_create: Mutex<Option<(String, PgPool, String)>>,
-    /// When the first pipeline is created, this ledger row is linked to this
-    /// company, as a teammate's write finishing meanwhile would.
-    on_pipeline: Mutex<Option<(PgPool, Uuid, Uuid)>>,
+    /// Run when the first pipeline is created, as a teammate's write
+    /// finishing meanwhile would.
+    pub(super) on_pipeline: Mutex<Option<Hook>>,
+    /// Run when the first company is created, as a teammate's write
+    /// finishing meanwhile would.
+    pub(super) on_company: Mutex<Option<Hook>>,
+    /// The record each create request made, as CRM keeps it: a repeated
+    /// request gets that record back.
+    requests: Mutex<std::collections::HashMap<CrmCreateRequest, Uuid>>,
+    /// Requests CRM made the record of but did not finish (a contact's
+    /// further addresses).
+    unfinished: Mutex<HashSet<CrmCreateRequest>>,
+    /// The user's team changed since the plan: every request is refused.
+    team_changed: std::sync::atomic::AtomicBool,
+    /// Companies and contacts merged away, by the survivor each became.
+    pub(super) merged: Mutex<std::collections::HashMap<Uuid, Uuid>>,
+    /// Creating a company or contact with one of these names first says so
+    /// on the first notify and waits for the second, once each.
+    pub(super) pauses: Mutex<std::collections::HashMap<String, (Arc<Notify>, Arc<Notify>)>>,
+    /// Users from whom every recorded company is hidden.
+    pub(super) hidden_from: Mutex<HashSet<String>>,
+    /// Each user's team as CRM sees it: a resolve for any other team is a
+    /// team change, as CRM's is.
+    pub(super) memberships: Mutex<std::collections::HashMap<String, Uuid>>,
+    /// The user and team of every resolve, in order.
+    pub(super) resolved: Mutex<Vec<(String, Uuid)>>,
 }
 
 impl Crm {
+    /// The record an earlier create with `request` made.
+    fn made(&self, request: CrmCreateRequest) -> Option<Uuid> {
+        self.requests.lock().unwrap().get(&request).copied()
+    }
+
+    fn record(&self, request: CrmCreateRequest, id: Uuid) {
+        self.requests.lock().unwrap().insert(request, id);
+    }
+
+    /// Whether record `id` is still in this CRM.
+    fn live(&self, id: Uuid) -> bool {
+        self.companies
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|(c, ..)| *c == id)
+            || self.contacts.lock().unwrap().iter().any(|(c, _)| *c == id)
+            || self
+                .pipelines
+                .lock()
+                .unwrap()
+                .iter()
+                .any(|(p, ..)| *p == id)
+            || self.entries.lock().unwrap().iter().any(|(e, ..)| *e == id)
+    }
+
+    /// What an earlier create with `request` made, as CRM resolves it.
+    fn replay(&self, request: CrmCreateRequest) -> Option<CrmCreated> {
+        let id = self.made(request)?;
+        Some(if self.live(id) {
+            CrmCreated::Replayed(id)
+        } else {
+            CrmCreated::Unavailable
+        })
+    }
+
+    /// Hold a create of `name` until the test lets it go, when asked to.
+    async fn pause(&self, name: &str) {
+        let pause = self.pauses.lock().unwrap().remove(name);
+        if let Some((reached, resume)) = pause {
+            reached.notify_one();
+            resume.notified().await;
+        }
+    }
+
     fn crash(&self, name: &str) -> anyhow::Result<()> {
         if self.crash_after_create.lock().unwrap().remove(name) {
             anyhow::bail!("the process stopped");
@@ -256,22 +339,31 @@ impl CrmImportWriter for Crm {
     async fn company_by_domain(
         &self,
         _: &MacroUserIdStr<'static>,
+        _: Uuid,
         domain: &str,
-    ) -> anyhow::Result<Option<Uuid>> {
+    ) -> anyhow::Result<CrmMatch> {
+        if self.team_changed.load(std::sync::atomic::Ordering::SeqCst) {
+            return Ok(CrmMatch::TeamChanged);
+        }
         Ok(self
             .companies
             .lock()
             .unwrap()
             .iter()
             .find(|(_, _, d)| d.as_deref() == Some(domain))
-            .map(|(id, _, _)| *id))
+            .map_or(CrmMatch::Missing, |(id, _, _)| CrmMatch::Existing(*id)))
     }
     async fn create_company(
         &self,
         _: &MacroUserIdStr<'static>,
         name: &str,
         domain: Option<&str>,
-    ) -> anyhow::Result<Uuid> {
+        request: CrmCreateRequest,
+    ) -> anyhow::Result<CrmCreated> {
+        self.pause(name).await;
+        if let Some(made) = self.replay(request) {
+            return Ok(made);
+        }
         if self.failing_companies.lock().unwrap().contains(name) {
             anyhow::bail!("CRM refused the company");
         }
@@ -297,19 +389,28 @@ impl CrmImportWriter for Crm {
             .execute(&pool)
             .await?;
         }
+        let hook = self.on_company.lock().unwrap().take();
+        if let Some(hook) = hook {
+            hook.await;
+        }
         let id = Uuid::now_v7();
         self.companies
             .lock()
             .unwrap()
             .push((id, name.into(), domain.map(str::to_owned)));
+        self.record(request, id);
         self.crash(name)?;
-        Ok(id)
+        Ok(CrmCreated::Created(id))
     }
     async fn contact_by_email(
         &self,
         _: &MacroUserIdStr<'static>,
+        _: Uuid,
         email: &str,
-    ) -> anyhow::Result<Option<Uuid>> {
+    ) -> anyhow::Result<CrmMatch> {
+        if self.team_changed.load(std::sync::atomic::Ordering::SeqCst) {
+            return Ok(CrmMatch::TeamChanged);
+        }
         self.email_lookups.lock().unwrap().push(email.to_owned());
         Ok(self
             .contacts
@@ -317,42 +418,65 @@ impl CrmImportWriter for Crm {
             .unwrap()
             .iter()
             .find(|(_, c)| c.emails.iter().any(|e| e == email))
-            .map(|(id, _)| *id))
+            .map_or(CrmMatch::Missing, |(id, _)| CrmMatch::Existing(*id)))
     }
     async fn create_contact(
         &self,
         _: &MacroUserIdStr<'static>,
         contact: &NewCrmContact,
-    ) -> anyhow::Result<Uuid> {
+        request: CrmCreateRequest,
+    ) -> anyhow::Result<CrmCreated> {
+        self.pause(&contact.name).await;
+        if let Some(made) = self.replay(request) {
+            if let CrmCreated::Replayed(id) = made
+                && self.unfinished.lock().unwrap().remove(&request)
+            {
+                let mut contacts = self.contacts.lock().unwrap();
+                if let Some((_, existing)) = contacts.iter_mut().find(|(c, _)| *c == id) {
+                    for email in &contact.emails {
+                        if !existing.emails.contains(email) {
+                            existing.emails.push(email.clone());
+                        }
+                    }
+                }
+                return Ok(CrmCreated::Resumed(id));
+            }
+            return Ok(made);
+        }
         if self.failing_contacts.lock().unwrap().remove(&contact.name) {
             anyhow::bail!("CRM was unavailable");
         }
         let id = Uuid::now_v7();
         self.contacts.lock().unwrap().push((id, contact.clone()));
-        Ok(id)
+        self.record(request, id);
+        self.crash(&contact.name)?;
+        Ok(CrmCreated::Created(id))
     }
     async fn create_deal_pipeline(
         &self,
         _: &MacroUserIdStr<'static>,
         name: &str,
         stages: &[String],
-    ) -> anyhow::Result<Uuid> {
+        request: CrmCreateRequest,
+    ) -> anyhow::Result<CrmCreated> {
+        if self.team_changed.load(std::sync::atomic::Ordering::SeqCst) {
+            return Ok(CrmCreated::TeamChanged);
+        }
+        if let Some(made) = self.replay(request) {
+            return Ok(made);
+        }
         let hook = self.on_pipeline.lock().unwrap().take();
-        if let Some((pool, row, company)) = hook {
-            sqlx::query!(
-                "UPDATE import_entity SET status = 'imported', entity_id = $1, entity_type = 'crm_company', waiting_on = NULL WHERE id = $2",
-                company.to_string(),
-                row
-            )
-            .execute(&pool)
-            .await?;
+        if let Some(hook) = hook {
+            hook.await;
         }
         let id = Uuid::now_v7();
         self.pipelines
             .lock()
             .unwrap()
             .push((id, name.into(), stages.to_vec()));
-        Ok(id)
+        self.record(request, id);
+        self.crash(name)?;
+        Ok(CrmCreated::Created(id))
     }
     async fn deal_entries(
         &self,
@@ -376,14 +500,87 @@ impl CrmImportWriter for Crm {
         _: &MacroUserIdStr<'static>,
         pipeline: Uuid,
         deal: &NewDealEntry,
-    ) -> anyhow::Result<Uuid> {
+        request: CrmCreateRequest,
+    ) -> anyhow::Result<CrmCreated> {
+        if let Some(made) = self.replay(request) {
+            return Ok(made);
+        }
         let id = Uuid::now_v7();
         self.entries
             .lock()
             .unwrap()
             .push((id, pipeline, deal.clone()));
+        self.record(request, id);
         self.crash(&deal.name)?;
-        Ok(id)
+        Ok(CrmCreated::Created(id))
+    }
+    async fn requested(
+        &self,
+        _: &MacroUserIdStr<'static>,
+        _: CrmRecordKind,
+        request: CrmCreateRequest,
+        _: Option<Uuid>,
+    ) -> anyhow::Result<CrmRequested> {
+        if self.team_changed.load(std::sync::atomic::Ordering::SeqCst) {
+            return Ok(CrmRequested::TeamChanged);
+        }
+        Ok(match self.replay(request) {
+            None => CrmRequested::Fresh,
+            Some(CrmCreated::Replayed(id))
+                if self.unfinished.lock().unwrap().contains(&request) =>
+            {
+                CrmRequested::Unfinished(id)
+            }
+            Some(CrmCreated::Replayed(id)) => CrmRequested::Made(id),
+            Some(other) => {
+                anyhow::ensure!(other == CrmCreated::Unavailable, "unexpected {other:?}");
+                CrmRequested::Unavailable
+            }
+        })
+    }
+    async fn resolve(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        team: Uuid,
+        target: CrmTarget,
+    ) -> anyhow::Result<CrmResolved> {
+        self.resolved
+            .lock()
+            .unwrap()
+            .push((user.as_ref().to_owned(), team));
+        let member_of = self.memberships.lock().unwrap().get(user.as_ref()).copied();
+        if self.team_changed.load(std::sync::atomic::Ordering::SeqCst) || member_of != Some(team) {
+            return Ok(CrmResolved::TeamChanged);
+        }
+        if matches!(target, CrmTarget::Company(_))
+            && self.hidden_from.lock().unwrap().contains(user.as_ref())
+        {
+            return Ok(CrmResolved::Unavailable);
+        }
+        let live = match target {
+            CrmTarget::Company(id) => {
+                let now = self.merged.lock().unwrap().get(&id).copied().unwrap_or(id);
+                let companies = self.companies.lock().unwrap();
+                companies.iter().any(|(c, ..)| *c == now).then_some(now)
+            }
+            CrmTarget::Contact(id) => {
+                let now = self.merged.lock().unwrap().get(&id).copied().unwrap_or(id);
+                let contacts = self.contacts.lock().unwrap();
+                contacts.iter().any(|(c, _)| *c == now).then_some(now)
+            }
+            CrmTarget::Pipeline(id) => {
+                let pipelines = self.pipelines.lock().unwrap();
+                pipelines.iter().any(|(p, ..)| *p == id).then_some(id)
+            }
+            CrmTarget::DealEntry { pipeline, entry } => {
+                let entries = self.entries.lock().unwrap();
+                entries
+                    .iter()
+                    .any(|(e, p, _)| *e == entry && *p == pipeline)
+                    .then_some(entry)
+            }
+        };
+        Ok(live.map_or(CrmResolved::Unavailable, CrmResolved::Live))
     }
 }
 
@@ -394,7 +591,8 @@ fn hubspot_service(
     tracker: TaskTracker,
 ) -> Service {
     service(pool, Writer::default(), CancellationToken::new(), tracker)
-        .with_hubspot(Arc::new(Reader(inventory)), crm)
+        .with_hubspot(Arc::new(Reader(inventory)))
+        .with_crm_writer(crm)
 }
 
 /// A review for `owner`'s HubSpot plan, as the agent presents it.
@@ -508,7 +706,7 @@ async fn row_id(pool: &PgPool, owner: &MacroUserIdStr<'static>, key: &str) -> Uu
         .id
 }
 
-fn crm_for(team: Uuid, members: &[&MacroUserIdStr<'static>]) -> Arc<Crm> {
+pub(super) fn crm_for(team: Uuid, members: &[&MacroUserIdStr<'static>]) -> Arc<Crm> {
     Arc::new(Crm {
         team: Some(CrmTeam {
             team_id: team,
@@ -520,6 +718,12 @@ fn crm_for(team: Uuid, members: &[&MacroUserIdStr<'static>]) -> Arc<Crm> {
                 })
                 .collect(),
         }),
+        memberships: Mutex::new(
+            members
+                .iter()
+                .map(|member| (member.as_ref().to_owned(), team))
+                .collect(),
+        ),
         ..Crm::default()
     })
 }
@@ -635,32 +839,32 @@ async fn writes_a_portal_into_the_crm_and_reruns_add_nothing(pool: PgPool) {
     assert_eq!(
         hubspot.losses,
         [
-            HubspotLossCount {
-                loss: HubspotLoss::OwnerNotMember,
+            CrmLossCount {
+                loss: CrmLoss::OwnerNotMember,
                 count: 1
             },
-            HubspotLossCount {
-                loss: HubspotLoss::DealWithoutCompany,
+            CrmLossCount {
+                loss: CrmLoss::DealWithoutCompany,
                 count: 1
             },
-            HubspotLossCount {
-                loss: HubspotLoss::ExtraCompanyLinks,
+            CrmLossCount {
+                loss: CrmLoss::ExtraCompanyLinks,
                 count: 2
             },
-            HubspotLossCount {
-                loss: HubspotLoss::DomainRejected,
+            CrmLossCount {
+                loss: CrmLoss::DomainRejected,
                 count: 1
             },
-            HubspotLossCount {
-                loss: HubspotLoss::UnsupportedCurrency,
+            CrmLossCount {
+                loss: CrmLoss::UnsupportedCurrency,
                 count: 1
             },
-            HubspotLossCount {
-                loss: HubspotLoss::MergedCompany,
+            CrmLossCount {
+                loss: CrmLoss::MergedCompany,
                 count: 1
             },
-            HubspotLossCount {
-                loss: HubspotLoss::MergedContact,
+            CrmLossCount {
+                loss: CrmLoss::MergedContact,
                 count: 1
             },
         ]
@@ -713,25 +917,6 @@ async fn a_failed_object_is_reported_and_the_next_run_writes_only_it(pool: PgPoo
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-async fn a_teammate_importing_the_same_portal_links_the_team_copy(pool: PgPool) {
-    let team = Uuid::now_v7();
-    let first = teammate(&pool, "hubspot-first", team).await;
-    let second = teammate(&pool, "hubspot-second", team).await;
-    let crm = crm_for(team, &[&first, &second]);
-    let inventory = portal("hubspot-first@example.com");
-
-    import(&pool, inventory.clone(), crm.clone(), &first).await;
-    let report = import(&pool, inventory, crm.clone(), &second).await;
-
-    assert_eq!(crm.pipelines.lock().unwrap().len(), 1);
-    assert_eq!(crm.companies.lock().unwrap().len(), 3);
-    assert_eq!(crm.contacts.lock().unwrap().len(), 4);
-    assert_eq!(crm.entries.lock().unwrap().len(), 2);
-    assert!(report.failures.is_empty(), "{:?}", report.failures);
-    assert!(report.already_in_macro > 0, "{report:?}");
-}
-
-#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn without_crm_access_nothing_is_planned(pool: PgPool) {
     let owner = teammate(&pool, "hubspot-denied", Uuid::now_v7()).await;
     let service = hubspot_service(
@@ -767,7 +952,8 @@ async fn without_a_connection_the_user_is_asked_to_connect_and_no_import_fails(p
         CancellationToken::new(),
         TaskTracker::new(),
     )
-    .with_hubspot(Arc::new(Disconnected), crm);
+    .with_hubspot(Arc::new(Disconnected))
+    .with_crm_writer(crm);
 
     let result = service
         .prepare_workspace_import(&owner, ImportSource::Hubspot, None, Duration::from_secs(5))
@@ -789,325 +975,45 @@ async fn without_a_connection_the_user_is_asked_to_connect_and_no_import_fails(p
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-async fn a_contact_whose_company_failed_waits_for_it_instead_of_losing_it(pool: PgPool) {
+async fn a_row_staged_before_the_crm_import_was_shared_is_written(pool: PgPool) {
     let team = Uuid::now_v7();
-    let owner = teammate(&pool, "hubspot-orphan", team).await;
-    let crm = crm_for(team, &[&owner]);
-    crm.failing_companies
-        .lock()
-        .unwrap()
-        .extend(["Acme".to_owned(), "Acme EU".to_owned()]);
-    let mut inventory = portal("hubspot-orphan@example.com");
-    // No twin address: Ada's record must be her own.
-    inventory
-        .contacts
-        .retain(|contact| contact.id.as_str() != "23");
-
-    let report = import(&pool, inventory.clone(), crm.clone(), &owner).await;
-    let failed: HashSet<_> = report
-        .failures
-        .iter()
-        .map(|failure| failure.title.as_str())
-        .collect();
-    for name in ["Person 20", "Person 22", "Person 24", "Deal 30"] {
-        assert!(failed.contains(name), "{name} in {failed:?}");
-    }
-    // Nothing filed under Acme was created without it.
-    assert!(
-        crm.contacts
-            .lock()
-            .unwrap()
-            .iter()
-            .all(|(_, contact)| contact.name == "Person 21"),
-        "{:?}",
-        crm.contacts.lock().unwrap()
-    );
-
-    crm.failing_companies.lock().unwrap().clear();
-    let report = import(&pool, inventory, crm.clone(), &owner).await;
-    assert!(report.failures.is_empty(), "{:?}", report.failures);
-    let acme = crm
-        .companies
-        .lock()
-        .unwrap()
-        .iter()
-        .find(|(_, _, domain)| domain.as_deref() == Some("acme.example"))
-        .unwrap()
-        .0;
-    let contacts = crm.contacts.lock().unwrap().clone();
-    assert_eq!(contacts.len(), 4);
-    for (_, contact) in contacts.iter().filter(|(_, c)| c.name != "Person 21") {
-        assert_eq!(contact.company, Some(acme), "{contact:?}");
-    }
-}
-
-#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-async fn contacts_of_a_left_out_company_are_counted(pool: PgPool) {
-    let team = Uuid::now_v7();
-    let owner = teammate(&pool, "hubspot-excluded", team).await;
+    let owner = teammate(&pool, "hubspot-stored-row", team).await;
     let crm = crm_for(team, &[&owner]);
     let planned = plan(
         &pool,
-        portal("hubspot-excluded@example.com"),
+        portal("hubspot-stored-row@example.com"),
         crm.clone(),
         &owner,
     )
     .await;
-    let choices = NotionWriteChoices {
-        excluded: vec![
-            row_id(&pool, &owner, "company:10").await,
-            row_id(&pool, &owner, "company:11").await,
-        ],
-        ..NotionWriteChoices::default()
-    };
-    let report = finish(planned, &owner, choices).await;
-
-    // Ada, Bob and Carol are created without a company, and counted.
-    let contacts = crm.contacts.lock().unwrap().clone();
-    assert_eq!(contacts.len(), 4, "{contacts:?}");
-    assert!(
-        contacts
-            .iter()
-            .all(|(_, contact)| contact.company.is_none())
-    );
-    let losses = report.hubspot.unwrap().losses;
-    assert!(
-        losses.contains(&HubspotLossCount {
-            loss: HubspotLoss::ContactWithoutCompany,
-            count: 3
-        }),
-        "{losses:?}"
-    );
-    // The deal that tracks Acme cannot be written and says why.
-    assert!(
-        report
-            .failures
-            .iter()
-            .any(|failure| failure.title == "Deal 30"
-                && failure
-                    .reason
-                    .as_deref()
-                    .is_some_and(|r| r.contains("left out"))),
-        "{:?}",
-        report.failures
-    );
-}
-
-#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-async fn records_made_before_a_stop_are_found_again_not_duplicated(pool: PgPool) {
-    let team = Uuid::now_v7();
-    let owner = teammate(&pool, "hubspot-crash", team).await;
-    let crm = crm_for(team, &[&owner]);
-    // The process stops after CRM made these, before the ledger recorded them.
-    crm.crash_after_create
-        .lock()
-        .unwrap()
-        .extend(["Acme".to_owned(), "Deal 31".to_owned()]);
-    let inventory = portal("hubspot-crash@example.com");
-
-    let report = import(&pool, inventory.clone(), crm.clone(), &owner).await;
-    assert!(!report.failures.is_empty());
-    let report = import(&pool, inventory, crm.clone(), &owner).await;
-    assert!(report.failures.is_empty(), "{:?}", report.failures);
-
-    assert_eq!(crm.pipelines.lock().unwrap().len(), 1);
-    assert_eq!(crm.companies.lock().unwrap().len(), 3);
-    assert_eq!(crm.contacts.lock().unwrap().len(), 4);
-    assert_eq!(crm.entries.lock().unwrap().len(), 2);
-}
-
-#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-async fn a_record_a_stopped_write_recorded_is_reused(pool: PgPool) {
-    let team = Uuid::now_v7();
-    let owner = teammate(&pool, "hubspot-marker", team).await;
-    let crm = crm_for(team, &[&owner]);
-    let planned = plan(
-        &pool,
-        portal("hubspot-marker@example.com"),
-        crm.clone(),
-        &owner,
-    )
-    .await;
-    // A write that stopped after making the pipeline and recording it, before
-    // the ledger row was marked imported.
-    let pipeline = crm
-        .create_deal_pipeline(&owner, "Sales Pipeline", &[])
-        .await
-        .unwrap();
-    let row = row_id(&pool, &owner, "pipeline:default").await;
-    PgImportRepo::new(pool.clone())
-        .record_written(
-            &owner,
-            &[WrittenObject::own(row, WrittenKind::CrmRecord, pipeline)],
-        )
-        .await
-        .unwrap();
-
-    let report = finish(planned, &owner, NotionWriteChoices::default()).await;
-    assert!(report.failures.is_empty(), "{:?}", report.failures);
-    assert_eq!(crm.pipelines.lock().unwrap().len(), 1);
-    let entries = crm.entries.lock().unwrap().clone();
-    assert_eq!(entries.len(), 2);
-    assert!(entries.iter().all(|(_, p, _)| *p == pipeline));
-}
-
-#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-async fn a_companys_entries_are_read_once_per_write(pool: PgPool) {
-    let team = Uuid::now_v7();
-    let owner = teammate(&pool, "hubspot-entry-reads", team).await;
-    let crm = crm_for(team, &[&owner]);
-    let mut inventory = portal("hubspot-entry-reads@example.com");
-    // Four deals on Acme in one pipeline, one on the gmail company.
-    let acme = inventory.deals[0].clone();
-    for record in ["33", "34", "35"] {
-        inventory.deals.push(Deal {
-            id: id(record),
-            name: Some(format!("Deal {record}")),
-            ..acme.clone()
-        });
-    }
-
-    let report = import(&pool, inventory, crm.clone(), &owner).await;
-    assert!(report.failures.is_empty(), "{:?}", report.failures);
-    assert_eq!(crm.entries.lock().unwrap().len(), 5);
-    // One read per company and pipeline, not one per deal.
-    assert_eq!(crm.entry_reads.load(std::sync::atomic::Ordering::SeqCst), 2);
-}
-
-#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-async fn an_object_cut_short_by_shutdown_is_left_for_the_next_worker(pool: PgPool) {
-    let team = Uuid::now_v7();
-    let owner = teammate(&pool, "hubspot-handover", team).await;
-    let crm = crm_for(team, &[&owner]);
-    let shutdown = CancellationToken::new();
-    *crm.stop_on_create.lock().unwrap() = Some(("Acme".into(), shutdown.clone()));
-    let tracker = TaskTracker::new();
-    let service = service(&pool, Writer::default(), shutdown, tracker.clone()).with_hubspot(
-        Arc::new(Reader(portal("hubspot-handover@example.com"))),
-        crm.clone(),
-    );
-    service
-        .prepare_workspace_import(&owner, ImportSource::Hubspot, None, Duration::from_secs(60))
-        .await
-        .unwrap();
-    let review = present(&pool, &service, &owner).await;
-    service
-        .start_workspace_write(
-            &owner,
-            ImportSource::Hubspot,
-            review,
-            NotionWriteChoices::default(),
-        )
-        .await
-        .unwrap();
-    tracker.close();
-    tracker.wait().await;
-
-    let rows = PgImportRepo::new(pool)
-        .list(&owner, Some(ImportSource::Hubspot), None)
-        .await
-        .unwrap();
-    let acme = rows
-        .iter()
-        .find(|row| row.foreign_id == "248109388:company:10")
-        .unwrap();
-    // Still importing: the next process adopts the run and finishes it.
-    assert_eq!(acme.status, ImportStatus::Importing, "{acme:?}");
-}
-
-#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-async fn a_record_the_ledger_did_not_take_is_not_linked_to(pool: PgPool) {
-    let team = Uuid::now_v7();
-    let owner = teammate(&pool, "hubspot-settled", team).await;
-    let crm = crm_for(team, &[&owner]);
-    *crm.settle_on_create.lock().unwrap() =
-        Some(("Acme".into(), pool.clone(), "248109388:company:10".into()));
-
-    import(
-        &pool,
-        portal("hubspot-settled@example.com"),
-        crm.clone(),
-        &owner,
-    )
-    .await;
-
-    let acme = crm
-        .companies
-        .lock()
-        .unwrap()
-        .iter()
-        .find(|(_, name, _)| name == "Acme")
-        .map(|(id, ..)| *id)
-        .unwrap();
-    // Its row ended elsewhere, so nothing was filed under the company.
-    let contacts = crm.contacts.lock().unwrap();
-    assert!(
-        contacts
-            .iter()
-            .all(|(_, contact)| contact.company != Some(acme)),
-        "{contacts:?}"
-    );
-}
-
-#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-async fn a_company_a_teammate_finishes_during_the_write_is_filed_under(pool: PgPool) {
-    let team = Uuid::now_v7();
-    let owner = teammate(&pool, "hubspot-late-company", team).await;
-    let crm = crm_for(team, &[&owner]);
-    let planned = plan(
-        &pool,
-        portal("hubspot-late-company@example.com"),
-        crm.clone(),
-        &owner,
-    )
-    .await;
-    let acme_row = row_id(&pool, &owner, "company:10").await;
-    let pipeline_row = row_id(&pool, &owner, "pipeline:default").await;
-    // Acme waits on a teammate's copy when the write starts...
+    // The company row as a plan stored it before the plan and write moved out of the
+    // HubSpot module.
+    let stored = serde_json::json!({
+        "title": "Acme (stored)",
+        "url": "https://app.hubspot.com/contacts/248109388/record/0-2/10",
+        "plan": {"path": [], "shared": true, "decision": "copy", "shareable": false},
+        "object": {"type": "company", "value": {"domain": "stored.example"}},
+        "losses": ["company_owner"]
+    });
+    let acme = row_id(&pool, &owner, "company:10").await;
     sqlx::query!(
-        "UPDATE import_entity SET waiting_on = $1 WHERE id = $2",
-        pipeline_row,
-        acme_row
+        "UPDATE import_entity SET metadata = $1 WHERE id = $2",
+        stored,
+        acme
     )
     .execute(&pool)
     .await
     .unwrap();
-    // ...and the teammate's write links it while this one makes the pipeline.
-    let acme = Uuid::now_v7();
-    *crm.on_pipeline.lock().unwrap() = Some((pool.clone(), acme_row, acme));
 
-    finish(planned, &owner, NotionWriteChoices::default()).await;
-
-    // Its contacts are filed under the linked company, not failed.
-    let contacts = crm.contacts.lock().unwrap();
-    assert!(
-        contacts
-            .iter()
-            .any(|(_, contact)| contact.company == Some(acme)),
-        "{contacts:?}"
-    );
-}
-
-#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-async fn a_deal_entry_is_found_again_whatever_host_its_link_names(pool: PgPool) {
-    let team = Uuid::now_v7();
-    let owner = teammate(&pool, "hubspot-host", team).await;
-    let crm = crm_for(team, &[&owner]);
-    // The entry is made with the EU host, then the process stops before the
-    // ledger records it.
-    crm.crash_after_create
-        .lock()
-        .unwrap()
-        .insert("Deal 31".to_owned());
-    let mut eu = portal("hubspot-host@example.com");
-    eu.portal.ui_domain = Some("app-eu1.hubspot.com".into());
-    import(&pool, eu.clone(), crm.clone(), &owner).await;
-
-    // The next plan names no host, so links use the default one.
-    let mut unnamed = eu;
-    unnamed.portal.ui_domain = None;
-    let report = import(&pool, unnamed, crm.clone(), &owner).await;
+    let report = finish(planned, &owner, NotionWriteChoices::default()).await;
 
     assert!(report.failures.is_empty(), "{:?}", report.failures);
-    assert_eq!(crm.entries.lock().unwrap().len(), 2);
+    let companies = crm.companies.lock().unwrap();
+    assert!(
+        companies
+            .iter()
+            .any(|(_, name, domain)| name == "Acme (stored)"
+                && domain.as_deref() == Some("stored.example")),
+        "{companies:?}"
+    );
 }

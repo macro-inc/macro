@@ -265,6 +265,11 @@ pub enum SetPropertyValue {
         value: DateTime<Utc>,
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         has_time: bool,
+        /// The writer's time zone, which only the GraphQL input carries. In
+        /// it, a whole Start or Due Date compares with the other by calendar
+        /// day, so a start at any time on a whole day's due date is kept.
+        #[serde(skip)]
+        time_zone: Option<chrono_tz::Tz>,
     },
     /// Date range value
     DateRange { value: DateRange },

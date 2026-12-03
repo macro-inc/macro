@@ -14,9 +14,11 @@ use crate::{
         crm_association::{CrmAssociation, document_crm_associations},
         crm_company::CrmCompanyLiteral,
         crm_contact::CrmContactLiteral,
+        database::DatabaseLiteral,
         database_row::DatabaseRowLiteral,
         email::EmailLiteral,
         foreign_entity::ForeignEntityLiteral,
+        form::FormLiteral,
         github_pull_request::GithubPullRequestLiteral,
         initiative::InitiativeLiteral,
         project::ProjectLiteral,
@@ -46,6 +48,8 @@ pub mod crm_association;
 pub mod crm_company;
 /// CRM contact filter literals. Contacts are opt-in.
 pub mod crm_contact;
+/// Database filter literals. Databases are opt-in.
+pub mod database;
 /// Database row filter literals.
 pub mod database_row;
 /// contains the date comparison literal type
@@ -56,14 +60,19 @@ pub mod document;
 pub mod email;
 /// contains the ast literal value for foreign entities
 pub mod foreign_entity;
+/// Form filter literals. Forms are opt-in.
+pub mod form;
 /// contains the ast literal value for GitHub pull requests
 pub mod github_pull_request;
 /// Initiative filter literals.
 pub mod initiative;
+mod presence;
 /// contains the ast literal value for projects
 pub mod project;
 /// contains the ast literal value for property-based filtering
 pub mod properties;
+/// Viewer-relative share provenance filter values.
+pub mod share_source;
 
 #[cfg(test)]
 mod tests;
@@ -272,6 +281,14 @@ pub struct EntityFilterAst {
     #[serde(default, rename = "drf")]
     #[cfg_attr(feature = "schema", schema(value_type = serde_json::Value))]
     pub database_row_filter: LiteralTree<DatabaseRowLiteral>,
+    /// Database filter, absent for queries that do not request databases.
+    #[serde(default, rename = "dbf", skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "schema", schema(value_type = serde_json::Value))]
+    pub database_filter: LiteralTree<DatabaseLiteral>,
+    /// Form filter, absent for queries that do not request forms.
+    #[serde(default, rename = "fmf", skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "schema", schema(value_type = serde_json::Value))]
+    pub form_filter: LiteralTree<FormLiteral>,
     /// the filters that should be applied based on entity properties
     #[serde(default, rename = "propf")]
     #[cfg_attr(feature = "schema", schema(value_type = serde_json::Value))]
@@ -279,6 +296,24 @@ pub struct EntityFilterAst {
 }
 
 impl EntityFilterAst {
+    /// Read every DATE range Soup evaluates in the viewer's `zone`, or by
+    /// instant without one, replacing whatever zone the filter carried (a
+    /// continuation cursor holds the one its first page was read in).
+    pub fn with_whole_days_in(mut self, zone: Option<&properties::WholeDayZone>) -> Self {
+        self.properties_filter = self
+            .properties_filter
+            .map(|tree| Arc::new(tree.map_literals(|literal| literal.with_whole_days_in(zone))));
+        self.document_filter = self.document_filter.map(|tree| {
+            Arc::new(tree.map_literals(|literal| match literal {
+                DocumentLiteral::Property(literal) => {
+                    DocumentLiteral::Property(literal.with_whole_days_in(zone))
+                }
+                other => other,
+            }))
+        });
+        self
+    }
+
     /// expand the input [EntityFilters] into an ast representation
     pub fn new_from_filters(entity_filter: EntityFilters) -> Result<Option<Self>, ExpandErr> {
         if entity_filter.is_empty() {
@@ -334,6 +369,9 @@ impl EntityFilterAst {
             // Rows are requested through GraphQL only; the REST filters
             // cannot name a table.
             database_row_filter: None,
+            // Databases and forms are requested through GraphQL only.
+            database_filter: None,
+            form_filter: None,
             properties_filter: Vec::<PropertyFilter>::expand_ast(entity_filter.property_filters)?
                 .map(Arc::new),
         }))
@@ -392,6 +430,8 @@ impl EntityFilterAst {
             agent_session_filter: None,
             initiative_filter: None,
             database_row_filter: None,
+            database_filter: None,
+            form_filter: None,
             properties_filter: None,
         }
     }
@@ -432,6 +472,8 @@ impl IsEmpty for EntityFilterAst {
             agent_session_filter,
             initiative_filter,
             database_row_filter,
+            database_filter,
+            form_filter,
             properties_filter,
         } = self;
         favorites_only != &Some(true)
@@ -451,6 +493,8 @@ impl IsEmpty for EntityFilterAst {
             && agent_session_filter.is_none()
             && initiative_filter.is_none()
             && database_row_filter.is_none()
+            && database_filter.is_none()
+            && form_filter.is_none()
             && properties_filter.is_none()
     }
 }

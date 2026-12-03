@@ -145,7 +145,10 @@ fn build() -> Job {
         )
         .add_step(bucket(inputs(
             Step::new("Build, hash and publish the runtime")
-                .run(include_str!("scripts/agent_runtime_rollout_build.sh"))
+                .run(concat!(
+                    include_str!("scripts/agent_runtime_bundle.sh"),
+                    include_str!("scripts/agent_runtime_rollout_build.sh")
+                ))
                 .shell("bash"),
         )))
         .add_step(steps::upload_artifact(MANIFEST, ARTIFACT_DIR))

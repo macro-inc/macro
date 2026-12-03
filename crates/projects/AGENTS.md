@@ -40,7 +40,7 @@ soft delete/restore/purge, and bulk upload into a project tree.
 - Depends on: `entity_access`, `entity_access_management`, `entity_mutation`,
   `macro_event_broker`, `model_owner`, `models_permissions`.
 - Used by: `ai_tools` (project tools), `soup_realtime`,
-  `services/deleted_item_poller`, `services/search_processing_service`.
+  `services/deleted_item_poller_service`, `services/search_processing_service`.
 
 ## Recipes
 
@@ -66,6 +66,7 @@ soft delete/restore/purge, and bulk upload into a project tree.
 
 - Folder duplication copies at most `MAX_PROJECT_DUPLICATE_ENTRIES` subfolders,
   documents, and chats, and discards the whole copy if any part fails.
+  It returns the root first, followed by effects for each copied descendant.
   Email threads are filed by a link on the thread, not owned by the folder,
   so they stay with the source.
 - The bulk-upload extractor registers a whole folder in one request through

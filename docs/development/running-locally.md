@@ -309,6 +309,24 @@ emulator, not by a model provider. Image generation does not go through it.
 
 With a real Gemini key in the environment the emulator does not start.
 
+### CAPTCHA solving without CapSolver
+
+A stack whose environment names no real CapSolver key (`CAPSOLVER_API_KEY`
+absent, blank, or the `BootStubEnv` placeholder) starts the CapSolver emulator
+(`crates/capsolver_emulator`) as the `capsolver_emulator` service, and
+`OVERRIDE_CAPSOLVER_API_URL` points the agent harness's CAPTCHA gateway at it
+(`xtask_local`'s `capsolver_emulator.rs`). No task reaches CapSolver.
+
+- Every task is answered `ready` with an `emulated-token-<taskId>` token
+  until an outcome is scripted for its site key:
+  `PUT /_emulator/outcomes/{siteKey}` with `{"outcome": "..."}`.
+- The control API is at the `capsolver_emulator` port, `http://localhost:8484`
+  on the default instance and the window's port on a named one
+  (`docker compose port capsolver_emulator 8080`). `GET /_emulator/tasks`
+  lists what the harness sent. See the crate's `AGENTS.md`.
+
+With a real CapSolver key in the environment the emulator does not start.
+
 ### Recover an existing instance without resetting data
 
 `just run_local --detach --instance <name>` brings an existing instance back up over
@@ -651,9 +669,12 @@ Trust `infra/local/certs/ca.pem` in the visiting browser once (see the
 [certificate README](../../infra/local/certs/README.md)), then open that URL.
 The visiting machine must resolve the hostname and reach the proxy port over
 your network. Tailscale is not required. The generated certificate also covers
-`localhost`, `*.localhost`, `127.0.0.1`, and `::1`. Other aliases require a
-matching certificate and a Vite allowlist entry; arbitrary names are not
-accepted automatically.
+`localhost`, `*.localhost`, `127.0.0.1`, and `::1`. Vite also accepts Tailscale
+MagicDNS names (`*.ts.net`), so the app opens through Tailscale Serve pointed at
+the proxy port (`https+insecure://localhost:<proxy-port>`); file links and OAuth
+callbacks still use the hostname URL above. Other aliases require a matching
+certificate and a Vite allowlist entry; arbitrary names are not accepted
+automatically.
 
 An SSH forward to the HTTP Vite port still works for localhost-only access:
 `ssh -N -L 3000:127.0.0.1:20110 your-dev-host`, then open
@@ -688,10 +709,6 @@ document storage, app and egress URLs) that the harness resolves through
 `macro_service_urls` when it issues the enrollment; xtask sets the harness's
 `OVERRIDE_*` values to the addresses the fleet's guests reach.
 
-`COMPUTER_RETENTION_DAYS` (default `14`) and `COMPUTER_PAST_DUE_GRACE_DAYS`
-(default `7`) set Macro computers' retention and past-due grace in both
-authentication_service and agent_harness_service; set them only to override.
-
 Harness config required for a fleet:
 `COMPUTERS_CONTROL_PLANE_ID`, `COMPUTERS_HOST_NAME`, `COMPUTERS_IMAGE`,
 and `COMPUTERS_AGENT_IMAGE` (agent teammates' computers). The local Docker host's
@@ -710,25 +727,19 @@ plane drives every such row with the mTLS identity in
 
 Authentication does not read a fleet selector. It resolves physical attachment on
 every computer HTTP request from the owning host heartbeat (fresh within five
-minutes); without attachment these routes answer typed 503 before reads, billing
-or queued effects. The operator refreshes its heartbeat at startup and every
+minutes); without attachment these routes answer typed 503 before reads, plan
+checks or queued effects. The operator refreshes its heartbeat at startup and every
 60-second reconcile pass. PostHog `enable-macro-computers` is the product
 rollout gate. Absent attachment is not a feature switch.
 
-Configure all six
-`STRIPE_COMPUTER_{STANDARD,LARGE,XL}_{MONTHLY,YEARLY}_PRICE_ID` values or none;
-partial groups and malformed IDs fail startup and Doppler validation even without
-a fleet. Preserve configured prices when detaching a fleet: billing cleanup and
-reconciliation still need them. Pure catalog/spec access does not require prices
-or attachment. No size or interval receives a fallback price. Local Doppler supplies test-mode prices.
-`--no-doppler` supplies explicit
-placeholder price IDs for startup only; replace them with real test prices
-before buying a computer.
+Computers are free and have no prices. Getting one needs a team on a paid
+plan (a subscription that is not trialing); pure catalog/spec access needs
+neither a plan nor attachment.
 
 Provision the same required keys in each service's deployment Doppler config
 before enabling a fleet there. Request/connect/operation/state-change/shutdown
-deadlines are infrastructure config; lifecycle retention, retry and
-reconciliation timings remain named policy constants.
+deadlines are infrastructure config; lifecycle retry and reconciliation
+timings remain named policy constants.
 
 Select a fleet with:
 
@@ -738,21 +749,26 @@ Select a fleet with:
 | none, `--no-computers`, `--computers off` | off | nowhere; no control plane |
 
 Computers are off by default for `run_local` and `stack up`: with them on,
-every start builds two Nix images first. `stack update` keeps the fleet `up`
+every start also builds two Nix images. `stack update` keeps the fleet `up`
 recorded. `run_dev` never runs computers. A stack resumed without
 `--computers docker` keeps any `macro-computer-*` containers it ran before but
 drives none of them; `--fresh` removes them.
 
 ### Docker
 
-`run_local --computers docker` builds the images with `nix build
-.#macro-box-docker` and `.#macro-box-agent-docker` and loads them as
-`macro-box:latest` and `macro-box-agent:latest`. Nix caches the builds, and a
-load only runs again when the store path or the daemon's image changes
-(`infra/local/generated/.macro-box-image`, `.macro-box-agent-image`). macrod
-and harnessd build from their own crate closures (`.#macro-box-macrod`,
-`.#macro-box-harnessd`), so only a change to a crate they depend on rebuilds
-them; the first build is slow.
+`run_local --computers docker` builds the images with one `nix build
+.#macro-box-docker .#macro-box-agent-docker`, in the background for the whole
+bring-up: the service build, infra and the services start without waiting for
+it, and the run reports ready once the images are loaded. Each output is a script that streams the uncompressed image into
+`docker load`, which tags it `macro-box:latest` (`macro-box-agent:latest`) and
+`macro-box:nix-<store hash>`. Nix caches the builds, and the daemon is shared,
+so a build any worktree on the machine has loaded is only retagged `latest`
+(loads take a machine-wide lock in `~/.local/state/macro-local`);
+loading a new build untags the older `nix-*` ones. macrod and harnessd
+(`.#macro-box-macrod`, `.#macro-box-harnessd`) build from a workspace pruned
+to their crate closure, so only a change to a crate they depend on rebuilds
+them, and their third-party deps rebuild only when a guest manifest or a
+package they lock changes; the first build is slow.
 
 Computers are privileged `macro-box` containers named `macro-computer-<id>`
 on the instance's `<project>_services` network, so macrod dials the agent

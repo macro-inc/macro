@@ -1,19 +1,16 @@
 import {
-  compileToAst,
   defineQueryFilters,
-  queryStateFrom,
+  soupInputFromQuery,
 } from '@app/features/next-soup/filters/filter-store';
 import { TaskListEntity } from '@app/features/next-soup/soup-view/views/tasks/TaskListEntity';
 import { ListLayoutProvider } from '@entity';
 import CaretRightIcon from '@icon/system/regular/caret-right.svg';
 import CopyIcon from '@icon/system/regular/copy.svg';
 import { TagSetsQueryProvider } from '@property/tags/tag-sets-context';
-import {
-  type SoupAstItemsQueryArgs,
-  useSoupAstItemsQuery,
-} from '@queries/soup/items';
+import { useSoupItemsQuery } from '@queries/soup/items';
 import { useTaskSimilaritySearchQuery } from '@queries/storage/task-duplicates';
 import type { TaskSimilarityResult } from '@service-storage/client';
+import type { SoupInitialInput } from '@service-storage/graphql/generated/graphql';
 import { debounce } from '@solid-primitives/scheduled';
 import { cn } from '@ui';
 import {
@@ -32,17 +29,13 @@ const MAX_SIMILAR_TASKS = 2;
 type DebouncedInput = { title: string; markdown: string };
 
 /** The given tasks, read in full so they render like the task list. */
-export function taskDuplicatesArgs(taskIds: string[]): SoupAstItemsQueryArgs {
-  return {
-    params: { limit: 25 },
-    body: compileToAst(
-      queryStateFrom(
-        defineQueryFilters({
-          include: { documentId: taskIds, subType: ['task'] },
-        })
-      )
-    ),
-  };
+export function taskDuplicatesSoupInput(taskIds: string[]): SoupInitialInput {
+  return soupInputFromQuery(
+    defineQueryFilters({
+      include: { documentId: taskIds, subType: ['task'] },
+    }),
+    { limit: 25 }
+  ).initial;
 }
 
 /**
@@ -74,8 +67,8 @@ function SimilarTasksInner(props: {
 
   // Hydrate full soup entities (status, owner, assignees, …) for the matches so
   // they render identically to the soup task list.
-  const soup = useSoupAstItemsQuery(
-    () => taskDuplicatesArgs(ids()),
+  const soup = useSoupItemsQuery(
+    () => taskDuplicatesSoupInput(ids()),
     // Keep the shown matches while the next ids load, so the section never
     // collapses between keystrokes.
     () => ({

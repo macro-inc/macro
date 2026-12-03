@@ -1,4 +1,7 @@
-import type { FindBarController } from '@core/component/createFindBarController';
+import type {
+  FindBarController,
+  FindBarField,
+} from '@core/component/createFindBarController';
 import { FindBar } from '@core/component/FindBar';
 import { IS_MAC } from '@core/constant/isMac';
 import { createEffect, createSignal, onCleanup, Show, untrack } from 'solid-js';
@@ -18,7 +21,7 @@ export function SimpleSearch() {
   const jumpToResult = useJumpToResult();
   const closeSearchBar = useSearchClose();
   const locationPending = pdfViewer.searchNavigationPending;
-  const [inputEl, setInputEl] = createSignal<HTMLInputElement>();
+  const [inputEl, setInputEl] = createSignal<FindBarField>();
   const [isOpen, setIsOpen] = createSignal(false);
   const [searchText, setSearchText] = createSignal('');
   const [isPending, setIsPending] = createSignal(false);
@@ -98,7 +101,7 @@ export function SimpleSearch() {
     e.preventDefault();
     const input = inputEl();
     if (isOpen()) {
-      if (input === document.activeElement) {
+      if (input?.contains(document.activeElement)) {
         close();
       } else {
         input?.focus();

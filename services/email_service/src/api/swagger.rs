@@ -34,7 +34,8 @@ use ::email::inbound::axum::api_types::{
 };
 use ::email::inbound::axum::axum_impls::GetPreviewsCursorParams;
 use ::email::inbound::axum::email_filter_router::{
-    ApiEmailFilter, ListEmailFiltersResponse, UpsertEmailFilterRequest, UpsertEmailFilterResponse,
+    ApiEmailFilter, EmailFilterDeletePushStatus, ListEmailFiltersResponse,
+    UpsertEmailFilterRequest, UpsertEmailFilterResponse,
 };
 use ::email::inbound::axum::list_labels_router::ListLabelsResponse as HexListLabelsResponse;
 use ::email::inbound::axum::thread_labels_router::{
@@ -63,6 +64,14 @@ use utoipa::OpenApi;
         terms_of_service = "https://macro.com/terms",
     ),
     paths(
+        agent_mailbox::inbound::axum_router::get_own_mailbox,
+        agent_mailbox::inbound::axum_router::list_messages,
+        agent_mailbox::inbound::axum_router::read_message,
+        agent_mailbox::inbound::axum_router::list_arrivals,
+        agent_mailbox::inbound::axum_router::send_message,
+        agent_mailbox::inbound::axum_router::reply_to_message,
+        agent_mailbox::inbound::axum_router::cancel_queued,
+        agent_mailbox::inbound::axum_router::send_caps,
         crate::api::calendar_invitations::handler,
         crate::api::calendar_invitations::copy_handler,
         crate::api::calendar_event_forward::handler,
@@ -127,6 +136,21 @@ use utoipa::OpenApi;
     components(
         schemas(
             EmptyResponse,
+            agent_mailbox::wire::AgentMailboxResponse,
+            agent_mailbox::wire::AgentMailboxErrorBody,
+            agent_mailbox::wire::SendAgentMessageRequest,
+            agent_mailbox::wire::ReplyAgentMessageRequest,
+            agent_mailbox::domain::models::MessageList,
+            agent_mailbox::domain::models::MailMessage,
+            agent_mailbox::domain::models::SentMessage,
+            agent_mailbox::domain::models::SendOutcome,
+            agent_mailbox::domain::models::QueuedSend,
+            agent_mailbox::domain::models::SendState,
+            agent_mailbox::domain::models::SendCaps,
+            agent_mailbox::domain::models::CapUse,
+            agent_mailbox::domain::models::QueueUse,
+            agent_mailbox::domain::models::WakeArrivals,
+            agent_mailbox::domain::models::WakeArrival,
             // Backfill types
             CancelBackfillParams,
             GetBackfillJobResponse,
@@ -194,6 +218,7 @@ use utoipa::OpenApi;
             // Email filter types
             UpsertEmailFilterRequest,
             UpsertEmailFilterResponse,
+            EmailFilterDeletePushStatus,
             ListEmailFiltersResponse,
             ApiEmailFilter,
             // Sort/filter types

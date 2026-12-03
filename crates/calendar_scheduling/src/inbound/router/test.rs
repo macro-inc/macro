@@ -12,6 +12,29 @@ use std::sync::atomic::{AtomicBool, Ordering};
 /// start from an empty `public` schema.
 const EMPTY_PUBLIC_SCHEMA: &str = "DROP SCHEMA public CASCADE; CREATE SCHEMA public;";
 
+mod hang_up;
+
+/// The scheduling tables, and the host user and team tables they reference.
+async fn scheduling_schema(pool: &sqlx::PgPool) {
+    sqlx::raw_sql(EMPTY_PUBLIC_SCHEMA)
+        .execute(pool)
+        .await
+        .unwrap();
+    sqlx::raw_sql("CREATE TABLE \"User\" (id text PRIMARY KEY); CREATE TABLE team (id uuid PRIMARY KEY); INSERT INTO \"User\" VALUES ('macro|host@example.test');").execute(pool).await.unwrap();
+    sqlx::raw_sql(include_str!(
+        "../../../../macro_db_client/migrations/20260918164303_calendar_scheduling.sql"
+    ))
+    .execute(pool)
+    .await
+    .unwrap();
+    sqlx::raw_sql(include_str!(
+        "../../../../macro_db_client/migrations/20260918175703_scheduling_recovery.sql"
+    ))
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
 #[derive(Clone)]
 struct Identity;
 impl MacroAuthorizationService for Identity {
@@ -93,29 +116,18 @@ impl BookingAccounts for Calendar {
         &self,
         _: &str,
     ) -> Result<Vec<crate::domain::booking_link_models::BookingAccount>, Error> {
-        Ok(vec![])
+        // The host's connected calendar: a personal page starts only with one.
+        Ok(vec![crate::domain::booking_link_models::BookingAccount {
+            email_link_id: Uuid::from_u128(1),
+            email_address: "host@example.test".into(),
+            video_meetings: false,
+        }])
     }
 }
 
 #[sqlx::test(migrations = false)]
 async fn http_booking_receipt_recovery_reschedule_cancel_and_team_auth(pool: sqlx::PgPool) {
-    sqlx::raw_sql(EMPTY_PUBLIC_SCHEMA)
-        .execute(&pool)
-        .await
-        .unwrap();
-    sqlx::raw_sql("CREATE TABLE \"User\" (id text PRIMARY KEY); CREATE TABLE team (id uuid PRIMARY KEY); INSERT INTO \"User\" VALUES ('macro|host@example.test');").execute(&pool).await.unwrap();
-    sqlx::raw_sql(include_str!(
-        "../../../../macro_db_client/migrations/20260918164303_calendar_scheduling.sql"
-    ))
-    .execute(&pool)
-    .await
-    .unwrap();
-    sqlx::raw_sql(include_str!(
-        "../../../../macro_db_client/migrations/20260918175703_scheduling_recovery.sql"
-    ))
-    .execute(&pool)
-    .await
-    .unwrap();
+    scheduling_schema(&pool).await;
     let service = Arc::new(Service::new(
         PostgresRepository::new(pool.clone()),
         Calendar(AtomicBool::new(true)),
@@ -309,23 +321,7 @@ async fn http_booking_receipt_recovery_reschedule_cancel_and_team_auth(pool: sql
 
 #[sqlx::test(migrations = false)]
 async fn http_booking_links_require_confirmation_and_revision(pool: sqlx::PgPool) {
-    sqlx::raw_sql(EMPTY_PUBLIC_SCHEMA)
-        .execute(&pool)
-        .await
-        .unwrap();
-    sqlx::raw_sql("CREATE TABLE \"User\" (id text PRIMARY KEY); CREATE TABLE team (id uuid PRIMARY KEY); INSERT INTO \"User\" VALUES ('macro|host@example.test');").execute(&pool).await.unwrap();
-    sqlx::raw_sql(include_str!(
-        "../../../../macro_db_client/migrations/20260918164303_calendar_scheduling.sql"
-    ))
-    .execute(&pool)
-    .await
-    .unwrap();
-    sqlx::raw_sql(include_str!(
-        "../../../../macro_db_client/migrations/20260918175703_scheduling_recovery.sql"
-    ))
-    .execute(&pool)
-    .await
-    .unwrap();
+    scheduling_schema(&pool).await;
     let app: Router = router(RouterState::new(
         Arc::new(Service::new(
             PostgresRepository::new(pool.clone()),

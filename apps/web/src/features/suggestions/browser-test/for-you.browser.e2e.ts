@@ -115,8 +115,16 @@ test('the sidebar lists Today, To do, Suggestions and Done with their counts, an
   const done = row(page, 'suggestion-done');
   await expect(done).toHaveAttribute('data-suggestion-state', 'done');
   await expect(done.locator('[data-suggestion-time]')).toBeVisible();
-  // Pressing a done row's text opens what it left.
-  await done.getByRole('button').first().click();
+  // Pressing a done row opens its dialog: what its run did, and Open, which
+  // opens what it left.
+  const doneDialog = await openDialog(page, done);
+  await expect(doneDialog.locator('[data-suggestion-work]')).toContainText(
+    'Summarize this week and post it.'
+  );
+  await expect(doneDialog.locator('[data-suggestion-menu]')).toHaveCount(0);
+  await expect(doneDialog.locator('[data-suggestion-away]')).toHaveCount(0);
+  await button(doneDialog, 'Open').click();
+  await expect(doneDialog).toHaveCount(0);
   await expect(requests(page)).toContainText('open');
 });
 
@@ -378,13 +386,15 @@ test('pressing a row opens its dialog: what it does, what it sends, what it is a
   await expect(dialog.locator('[data-suggestion-sends]')).toHaveText(
     'Posts the weekly status summary in #ops'
   );
-  await expect(dialog).toContainText('What Macro will do');
+  // What it sends heads the card that holds what it will do.
+  await expect(
+    dialog.locator('[data-suggestion-work] [data-suggestion-sends]')
+  ).toBeVisible();
   await expect(button(dialog, 'Run')).toBeVisible();
+  // Dismiss is its own button; the rest is in "…".
+  await expect(button(dialog, 'Dismiss')).toBeVisible();
   await dialog.locator('[data-suggestion-menu]').click();
-  await expect(page.getByRole('menuitem')).toHaveText([
-    'Edit in chat',
-    'Dismiss',
-  ]);
+  await expect(page.getByRole('menuitem')).toHaveText(['Edit in chat']);
   await page.keyboard.press('Escape');
   await expect(page.getByRole('menu')).toHaveCount(0);
   await page.screenshot({ path: testInfo.outputPath('dialog-run.png') });
@@ -396,12 +406,60 @@ test('pressing a row opens its dialog: what it does, what it sends, what it is a
   ).toHaveCount(0);
 
   const reply = await openDialog(page, row(page, 'suggestion-drafted-reply'));
-  await expect(reply).toContainText('A reply is drafted');
+  // The draft is a card headed by who it answers, its thread beside it.
+  await expect(reply.locator('[data-suggestion-work]')).toContainText(
+    'Reply to Priya Shah'
+  );
+  await expect(reply.locator('[data-suggestion-work]')).toContainText(
+    'The terms are unchanged; only the price moved.'
+  );
   await expect(reply.locator('[data-suggestion-source]')).toHaveCount(1);
   await page.screenshot({ path: testInfo.outputPath('dialog-reply.png') });
   await reply.locator('[data-suggestion-source]').click();
   await expect(reply).toHaveCount(0);
   await expect(requests(page)).toContainText('open email_thread');
+});
+
+test('a draft with no text still names who it goes to, and keeps a cited message', async ({
+  page,
+}) => {
+  await page.goto('/?scenario=bare-draft');
+  const reply = await openDialog(page, row(page, 'suggestion-drafted-reply'));
+  await expect(reply.locator('[data-suggestion-work]')).toHaveText(
+    /Reply to Priya Shah/
+  );
+  // The thread beside the card, and the one message it cites under About.
+  await expect(
+    reply.locator('[data-suggestion-work] [data-suggestion-source]')
+  ).toHaveCount(1);
+  await expect(reply.getByText('About')).toBeVisible();
+  await expect(reply.locator('[data-suggestion-source]')).toHaveCount(2);
+  await expect(button(reply, 'Open draft')).toBeVisible();
+});
+
+test('a chat and a routine show what they open or turn on in the dialog’s card', async ({
+  page,
+}) => {
+  await page.goto('/');
+  const chat = await openDialog(page, row(page, 'suggestion-composer'));
+  const chatCard = chat.locator('[data-suggestion-work]');
+  await expect(chatCard).toContainText('Opens a chat with');
+  await expect(chatCard).toContainText(
+    'Draft a one-page brief for the budget review.'
+  );
+  await expect(button(chat, 'Open chat')).toBeVisible();
+  await button(chat, 'Close').click();
+  await expect(chat).toHaveCount(0);
+
+  await sidebarList(page, 'suggestions').click();
+  const routine = await openDialog(page, row(page, 'suggestion-routine'));
+  const routineCard = routine.locator('[data-suggestion-work]');
+  await expect(routineCard).toContainText('Runs Fridays at 9:00 AM');
+  await expect(routineCard).toContainText(
+    'list the deliveries vendors confirmed this week'
+  );
+  await expect(button(routine, 'Turn on')).toBeVisible();
+  await expect(button(routine, 'Dismiss')).toBeVisible();
 });
 
 test('marking a to-do done keeps it in place, struck through, with Undo there and in a toast', async ({
@@ -664,7 +722,7 @@ test('finishing the last thing in Today shows all caught up above what was finis
   );
 });
 
-test('the suggestion opened from Home is scrolled to, in its place', async ({
+test('the suggestion a link names is scrolled to, in its place', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 420 });
@@ -675,6 +733,24 @@ test('the suggestion opened from Home is scrolled to, in its place', async ({
     'data-suggestion',
     'suggestion-drafted-reply'
   );
+});
+
+test('a link to a suggestion For you already shows scrolls to it', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 420 });
+  await page.goto('/');
+  await expect(rows(page).first()).toBeInViewport();
+  await expect(row(page, 'suggestion-failed')).not.toBeInViewport();
+
+  // As the app's link does with For you open in another split: the same
+  // view, now naming one suggestion.
+  await page.evaluate(() => {
+    history.pushState(null, '', '/?suggestion=suggestion-failed');
+    dispatchEvent(new PopStateEvent('popstate'));
+  });
+
+  await expect(row(page, 'suggestion-failed')).toBeInViewport();
 });
 
 test('Run on a suggestion that changed shows the new text and starts nothing until pressed again', async ({
@@ -925,12 +1001,20 @@ test('marking done or dismissing from the keyboard leaves focus on Undo', async 
   await expect(composer).toHaveAttribute('data-suggestion-state', 'dismissed');
   await expect(button(composer, 'Undo')).toBeFocused();
 
-  // From the dialog's own menu too, once the dialog has closed.
+  // From the dialog's Dismiss too, once the dialog has closed.
   const reply = row(page, 'suggestion-drafted-reply');
   await reply.locator('[data-suggestion-press]').press('Enter');
   const dialog = page.getByRole('dialog');
-  await dialog.locator('[data-suggestion-menu]').press('Enter');
-  await page.getByRole('menuitem', { name: 'Dismiss' }).press('Enter');
+  // A dialog closed while it is still animating open stays mounted (shared
+  // Dialog), so press once it has finished opening, as a person would.
+  await dialog.evaluate((element) =>
+    Promise.all(
+      element
+        .getAnimations({ subtree: true })
+        .map((animation) => animation.finished)
+    )
+  );
+  await button(dialog, 'Dismiss').press('Enter');
   await expect(dialog).toHaveCount(0);
   await expect(reply).toHaveAttribute('data-suggestion-state', 'dismissed');
   await expect(button(reply, 'Undo')).toBeFocused();

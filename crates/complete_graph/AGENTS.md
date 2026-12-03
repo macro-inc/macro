@@ -14,6 +14,9 @@ load-bearing for cache correctness and API consistency. The cache's build
 validates *shapes* but cannot validate *semantics* — that's what schema
 review is for.
 
+The entity mutation extension gives each operation one folder-copy root.
+Keep it in the composed schema so aliased fields share the limit.
+
 ## 1. `id` is a reserved, semantic field name (presence-of-id convention)
 
 Clients key cache records by `__typename:id`. Consequences:
@@ -44,7 +47,11 @@ Clients key cache records by `__typename:id`. Consequences:
   the shared record, because the last view to fetch the thread would win.
   Expose the facts it derives from (`latestInboundMessageTs`,
   `reminderReturnedAt`, `latestOutboundMessageTs`, `latestNonSpamMessageTs`)
-  and let each view recompute its key.
+  and let each view recompute its key. When a view cannot recompute it (the
+  Spam and Trash folder date and message), return it from an embedded field
+  with a cache-key argument naming the list, as
+  `GraphqlSoupEmailThread.pagePreview(page:)` does: the cache stores it per
+  argument inside the thread, so lists never overwrite each other's value.
 - `id` fields must be exactly `ID!` (non-null, non-list); the cache build
   (`crates/client/cache-core/build.rs`) fails otherwise, and fails if
   the query root exposes an `id`.
@@ -74,9 +81,10 @@ account switches).
 ## 3. `GraphqlSoupEntity` owns the shared entity contract
 
 Every field implemented by all concrete Soup entity types belongs on the
-`GraphqlSoupEntity` interface. Today that contract is `id`, `entityType`,
-`displayName`, `metadata`, `properties`, `notifications`, `isFavorited`, and
-`viewerPermission`.
+`GraphqlSoupEntity` interface. Today that contract is `id`, `cacheProjection`,
+`entityType`, `displayName`, `metadata`, `properties`, `notifications`,
+`isFavorited`, `viewerPermission`, `frecencyScore`, `activity`, and
+`shareProvenance`.
 
 `content` is deliberately not part of the interface. Content has different
 domain shapes and loading policies across documents, email threads, channels,
@@ -98,9 +106,22 @@ entities and `SoupPatch::deleted` for explicit deletions. The subscription adapt
 coalesces realtime patches by entity type and ID (last operation wins), preserving
 last-occurrence order. Mutation adapters map their own domain effects directly;
 they must not depend on realtime patch types. Poll hydration futures concurrently
-so the DataLoader can batch them. Missing items are logged and omitted, never inferred
-to be deleted. Hydration service errors remain GraphQL errors. Do not reintroduce
-lazy nullable item lookup inside the update.
+so the DataLoader can batch them. Missing items are logged and omitted, never
+inferred to be deleted. Hydration service errors on `soupUpdates` remain GraphQL
+errors. An entity mutation keeps its committed outcome when its effects fail.
+It reports a hydration error or a changed Soup item that no longer loads at the
+`effects` path and returns the effects it could render, so the client reads its
+lists again. Do not reintroduce lazy nullable item lookup inside the update.
+
+The document and folder composers use `updateSoupEntityPropertyOptions`.
+It applies the same permission-checked option deltas as the property picker
+and hydrates the parent on the primary. The composer selects the preview
+fields without a notification snapshot. The client reads mounted Soup pages
+after commit because the cache cannot admit an unseen row from that reply.
+Composer batches accept up to 100 distinct properties and 500 option IDs per
+property, counting additions and removals together. If parent lookup fails
+after commit, the mutation returns `effect: null` with an error at the `effect`
+path so the client still recovers its mounted lists.
 
 ## Regenerating the SDL
 

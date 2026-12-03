@@ -18,6 +18,61 @@ its visible height and settle to natural sizing, with no clipped editor or
 attachments. Resizing the viewport and enabling reduced motion should settle
 immediately. Touch replies keep their existing drawer behavior.
 
+An open thread keeps the layout it opened with: each message's default
+expansion is decided the first time the thread shows it (expanded if it was the
+newest or unread then, or arrived after the thread opened), so later reads
+never fold a card the reader already sees. The newest message is always
+expanded, and one that becomes the newest (the newer one was deleted) stays
+expanded. Opening a thread marks its mail read before a cached copy's missing
+messages load, so arrivals are expanded whatever their read state. Mail that
+lands in it (its `new_email` notification reads the thread again) joins below,
+expanded, without collapsing the message being read, folding it into the
+hidden run or changing the hidden count. A reply sent from the thread joins
+below too and, as before, folds the cards the reader had seen above it; the
+thread knows it by the ids of this device's sends (`sends`, each send's draft
+handles and server id together), so mail the reader sent from another client
+or address folds nothing, and mail shown while a reply was being confirmed
+stays open when the server's copy replaces it. A reply box open at
+the bottom stays on the message it answers, keeping its focus and text, and the
+new message gets its own Reply buttons. That holds for a reply on your own sent
+reply when the server's copy takes its place under another id: each card, and
+the reply box under it, is keyed by the first id the thread showed among a
+send's ids (`messages.cardKey`). Reply checks follow a message to the copy
+shown in its place (`messages.shownAs`, `messages.sameMessage`), within one
+send only: a box opened on a reply that is then undone doesn't follow it to a
+new id when it is sent again, and while both copies show only the first has
+the box or the draft. The box saves and sends to the id its
+card shows now. The messages that were unread when the
+thread opened stay expanded and keep the hidden run open.
+
+Mail that arrives unread while the thread is open is marked read once its card
+is on screen, with the channel's message read visibility: inside the thread's
+scroll area, in a foreground tab, clear of the floating header and reply
+buttons on touch, and not in a pane an agent opened (`primitives/arrival-reads.ts`,
+`markArrivalSeen` in `thread-read-adapter.ts`). It follows "Mark as read when
+opened" as the thread opened, and stops once the reader marks the thread unread
+in it. Each arrival is marked once, by its own card: a card already read that
+stays on screen doesn't mark mail landing below it. The thread's notifications
+are marked read whatever the setting, as opening it marks them, and wait while
+an arrival is still below the visible area. The mark is thread-level (with the
+messages when the thread reads unread), so mail shown together is marked
+together, and marking a later arrival also reads mail the reader marked unread
+in another view, as reopening the thread would. Mail the thread opened with
+keeps what opening did. The `new-mail` browser fixture
+(`?unread`, `window.arrivalsSeen`) checks a background tab, mail below the
+visible area, and mail unread at open.
+
+Marking an unread thread read also brings back its messages' read flags
+(`markEmailThreadSeen` with `unread`), read from the primary after the write,
+so a thread read on an earlier visit opens folded instead of expanding its
+cached copies of mail that was unread then. To check on a local stack, open a long
+thread, scroll into its newest message, and deliver a reply into it through the
+Gmail or Outlook emulator (`POST /_emulator/mailboxes/{email}/messages` with
+`in_reply_to`): the new card appears below and nothing above it moves. Deliver
+two more while on the list, then open the thread: the cards its cached copy
+first shows stay as they are, and the two new messages appear below them,
+expanded.
+
 For an isolated check without account data, open
 `/src/features/email-message/browser-test/motion.html` on the Vite server. It
 uses the real message card and collapse transition with local sample content;
@@ -82,7 +137,7 @@ item, with pill tabs beside the Inbox title in the content header; with the Focu
 flags on, a `Focus` tab leads them. Selecting Inbox from another mailbox opens
 Signal; selecting it while in Focus or Noise keeps that tab.
 By default the desktop sidebar continues with `Favorites`, `Drafts`, `Sent`,
-`Scheduled`, and `Reminders` (when enabled), followed by **Library** (`All mail`,
+`Scheduled`, and `Reminders`, followed by **Library** (`All mail`,
 `Archived`, `Shared`, `Spam`, and `Trash`), **Labels** and **Saved views**
 (flagged, see [Saved email views](#saved-email-views)). Labels lists the labels
 people made in the inboxes the account picker shows, a row per inbox when it
@@ -104,7 +159,12 @@ field, in an open thread, and in another mailbox, whose header has no tabs,
 `Tab` is browser focus order. Leaving the
 search field (`Escape`, `ArrowDown`, `Enter`, or picking a recent search)
 hands the keyboard to the view; a search shows no tabs, so `Tab` and `1`–`3`
-switch them again once it closes. Calendar mail
+switch them again once it closes. `j`/`k`, `e` and `Cmd+K` keep working after
+a click on Saved views' `+` or Create view, and after the Save view or routine
+suggestions dialog closes, which hands focus back to the button that opened
+it, or to Mail's split when the empty list's Create view has gone; `Enter` on
+a focused button presses it.
+Calendar mail
 remains available through
 the calendar filter and existing Calendar route. Touch shows the same Inbox
 pills as desktop: Signal and Noise, with Focus first when enabled. Other
@@ -117,7 +177,7 @@ the window that never autoplays: the play pill
 (play disc, then the presenter's photo and name over "Watch demo · 1:27")
 starts it and brings up the native controls. When it ends, the last frame dims under a shelf, "More videos from Macro", of the other tutorials (each block's nav icon on a pastel tile with its length); a card switches the dialog to that video, paused, and Replay or a click on the frame restarts it. Under the video, three Macro team faces (stacked like a block's live viewers) and "Have questions about Macro Mail? **Talk to us in your support channel →**" open the person's own `Macro Support x …` channel and close the dialog; the line is left out when they own no such channel. The row's X (on hover or keyboard
 focus) hides it on that device for good (`localStorage`
-`email-tutorial-row-dismissed`). It is outside the virtualized rows, so list
+`email-tutorial-row-dismissed`). Closing the video (Escape or its X) puts the keyboard back on the entry that opened it, unless the support link closed it; dismissing any tutorial entry from the keyboard moves it to the next tutorial in a sidebar group, else the list beside the entry, else the view around it, while a mouse dismissal leaves it where it was. It is outside the virtualized rows, so list
 keyboard focus skips it.
 Compose via the `Email` button (or `Create` → `Email E`). On a fresh local user it
 shows `Connect your email`; Gmail/Google Workspace and enabled Outlook connections
@@ -125,7 +185,9 @@ use provider consent. Most functionality needs a connected account. Search is `C
 
 Email search covers all mail from every tab ("Search all mail"), as the All
 tab lists it, except Spam and Trash, which the search index leaves out (they
-have no search field). The tab you search from does not narrow it: a search
+have no search field). `in:trash` and `in:spam` in the field find nothing: the
+empty state reads "Search doesn't reach Trash" (or Spam) with an Open Trash
+(or Open Spam) action that switches to that tab. The tab you search from does not narrow it: a search
 from the Inbox finds archived and Noise mail too, and Focus, Scheduled and
 Reminders list the search's results while it runs. The Filters menu, the inbox
 picker, an alias and an open saved view's conditions still apply. To narrow a
@@ -289,6 +351,11 @@ or a soup view) that carry the Draft badge. The thread keeps its row and its
 place, even though its sort time falls back to the last real message, until
 the tab, filters, or sort change; only the badge and preview change back to
 that message. Check it on a reply draft in All: the row must not move.
+On a phone the same trash button sits first in the composer's header (Delete
+draft, or Discard for a reply not saved yet), and a draft row's long-press
+sheet, like the desktop right-click menu, lists Discard draft just above
+Delete. A row in Scheduled offers no Discard draft until its schedule is
+cancelled.
 From the list and from the composer alike, a discarded draft leaves Drafts (or
 drops its badge elsewhere) as the delete is queued, before the server answers;
 check it with a draft written on this device, whose client handle differs from
@@ -360,8 +427,9 @@ draft (`s0.email-compose.draft` for the first pane): reloading reopens it with
 its From, including after a From switch. The draft stays in the URL across
 further reloads, even while an offline edit is still queued.
 
-Opening an attachment opens it in a split from its Drive copy, except a
-calendar file: it opens its event (see the calendar invitations section of the
+Opening an attachment opens it in a split from its Drive copy (the chip shows a
+spinner until the split opens, and an image or PDF starts loading as soon as
+the copy is found), except a calendar file: it opens its event (see the calendar invitations section of the
 calendar guide), or downloads when Macro could not read one, and creates no
 Drive file. Every received attachment chip, of any file type, has a download
 button joined to the filename that saves the file without opening it. Images
@@ -402,7 +470,7 @@ search service. An empty favorites list shows `No favorite emails`.
 With `enable-email-focus` on, a `Focus` tab leads the
 desktop Inbox tabs and the mobile pills. It lists inbox
 threads from the last 30 days that the email focus worker
-(`services/email_focus_worker`) classified as worth attention, including inboxes
+(`services/email_focus_service`) classified as worth attention, including inboxes
 linked to the account, newest first by the thread's latest message in either
 direction, so a thread the owner replied to last sorts and dates by that reply.
 Day headers group the list and stay pinned while it scrolls: Today, Yesterday,
@@ -535,6 +603,18 @@ scrolling past the first 100 threads, then marking a thread done and letting new
 mail arrive (locally: insert a thread and publish `email.message_received` on
 `macro.email`).
 
+New mail reaches open lists through the Soup socket whichever view is on
+screen. Mail that arrives while the socket is down never reaches the cache, so
+five to ten seconds after it reconnects (a laptop or phone waking, a network
+change, a server restart) every open list that shows mail (Mail's lists,
+Home's Noise and its Signal on touch, a customer's email) reads its first page
+again; a hidden tab waits until it shows, and a list opened later reads the
+server as it opens.
+Verify with Mail open: go offline, close the Soup socket the way the liveness
+check does (`close(4499)`), deliver mail, go back online; the mail appears
+five to ten seconds after the reconnect, with no reload and without leaving
+Mail.
+
 When switching email tabs or inboxes, the list shows current-query cached results
 or a scoped `Loading email` spinner until they arrive—not the previous tab's rows
 under the new heading. Active searches also hide retained results and show loading
@@ -580,6 +660,17 @@ resolve. Verify a cold open and switching directly between threads with delayed
 cache reads: neither should flash "Sorry, an unexpected error has occurred" or
 show the previous email. A failed load must still show its error and Retry action;
 reconciling an already-open offline draft must preserve its composer and text.
+While a saved draft is read back, the reply area and the standalone composer
+keep the composer's frame with the shared skeleton where the recipients and
+text will be, never bare text. The phone composers keep their header actions,
+send time control included, disabled, so the header keeps its width and Back
+still closes the phone reply. A draft that cannot be
+read shows "Unable to load this draft" with Retry in place of the composer.
+After Retry the keyboard stays there: on the loading skeleton while the draft
+reloads, then on Retry again if it fails, or in the composer once it can be
+edited (the draft composer's To field, or on a phone its recipients summary
+when the draft has recipients; a reply's text; a forward's To),
+unless the user moved focus, pressed or typed meanwhile.
 If local cache initialization fails, ordinary server threads must still load
 through the session's uncached GraphQL client, including the thread being opened.
 In that fallback, leave a thread open and mark it Done/Not Done from its list:
@@ -684,8 +775,7 @@ before Undo, and repeat after reloading: an archived received thread can lose it
 inbox-sorting timestamp but must still be unarchivable. Sent-only threads and
 unsent drafts cannot be unarchived; sent mail addressed back to its sender can.
 Threads without received mail hide Mark Not Done in the header, row, menu, and
-hotkeys. REST Soup rows lack that fact, so their row action stays and then says
-the thread stays done. Older sent-only threads still offer it until their
+hotkeys. Older sent-only threads still offer it until their
 metadata is next recomputed, and the server rejects it.
 Bulk Mark Not Done settles per email: a rejected
 sent-only/draft thread stays done, while successful and durably queued siblings
@@ -738,8 +828,11 @@ The desktop sidebar and mobile tabs include **Spam** and **Trash**. Spam reads
 Gmail Spam or Outlook Junk; Trash reads Gmail Trash or Outlook Deleted Items.
 Account, alias, and facet filters stay within the selected folder. Mixed threads
 show their latest message in that folder, and folder membership is checked before
-pagination. These views load server pages; full-text search and offline predicate
-filtering are not available for them yet.
+pagination. These views read GraphQL server pages that the cache does not
+maintain: a page already read can show offline, but full-text search, offline
+membership and pages not yet read are not available for them. Rows share read state with the thread, so a
+read/unread change shows in the open folder without a reload, but keep their
+folder message and date: opening a mixed thread does not change its folder row.
 
 Opening a row loads the thread by id. A thread whose every message is in Spam or
 Trash renders as its folder row does, while All Mail lists and previews still leave
@@ -762,15 +855,29 @@ spam on Gmail files the thread under Spam, then takes it out of the inbox. The
 assistant adding or removing the SPAM label does the same.
 Gmail restores update the canonical preview and ordering immediately, before the
 queued provider write completes.
+Trash, Undo and folder restores use the same bounded GraphQL mailbox mutation.
+Each thread has its own write acknowledgement and Mail row. A committed write
+whose row cannot be loaded keeps its acknowledgement and reads the thread by ID
+within a fixed time budget. The durable queue can settle and retry that read
+afterward. If the retry misses too, the cache revalidates mounted queries. Each
+offline replayed trash write settles independently by thread.
+A rejected thread keeps its state and other acknowledged threads stay in Trash.
+Returned and recovered rows update Inbox and other locally maintained Mail lists.
+Spam and Trash still get membership and their list-specific preview from the
+server. The mutation queues those reads once per batch, including after offline
+replay. An offline trash removes the thread from locally maintained Mail as
+soon as the write is queued. A restore uses the server's returned previews
+to place the thread back in the right Mail views.
 Outlook uses pending mailbox operations, and the thread's operation notice shows
 provider confirmation or failure. Gmail uses the existing queued label-sync path
 and does not expose those operation notices. A success toast means the request was
-accepted, not that the provider has confirmed it. Read/unread actions and provider
-sync events refresh the isolated folder lists. Outlook operation polling runs
+accepted, not that the provider has confirmed it. Read/unread actions, provider
+sync events, inbox backfill and inbox removal read the open folder list again. Outlook operation polling runs
 while the thread is open; otherwise
 folder refresh follows the provider sync event. The unread facet remains
 thread-level, so an unread reply outside Spam can make its Spam row unread.
-Bulk restores limit concurrent requests. Failed requests remain retryable, and a partial
+Bulk restores send one write at a time through the durable cache queue and
+bound parallel requests when the cache is unavailable. Failed requests remain retryable, and a partial
 bulk failure does not undo successful restores. While a restore is pending, switch
 folders and select another row; completing the old restore must preserve the new
 selection. The same applies to selecting different rows in the original folder.
@@ -897,14 +1004,14 @@ must still refresh affected lists after commit. Scroll across a retained row and
 check that the next page remains ordered; a baseline beyond 5,000 rows returns to
 the live server list instead of freezing local membership.
 Tag selections use cached property postings;
-attachment filters list from the server, which has the thread flags this local
-profile lacks. Sender/recipient filters and
+attachment filters use the `mail-attachment` facts projected from each thread's
+attachment types, by the MIME prefixes of the server's thread flags. Sender/recipient filters and
 non-created/updated sorts remain outside this local profile. Grouping and sort-selector
 coverage are separate from the filter-selection matrix. No cache-format wipe is required: Mail uses a separate versioned profile
 and a new backfill checkpoint, preserving existing queued work. Deploy the backend
 schema additions before the client: it selects canonical message eligibility/recency
 fields, body-free canonical preview references, and viewer-relative share facts.
-The `soup-mail-v3` property-aware profile and new backfill checkpoint rebuild Mail proof without
+The property-aware profile (`soup-mail-v6` now) and new backfill checkpoint rebuild Mail proof without
 changing the persisted mutation queue format. Native Tauri maintains the same
 predicate projections and local page contract as the browser.
 Checkpoint v14 restarts older scans to populate property-aware indexes without wiping
@@ -998,6 +1105,16 @@ the thread open. Its envelope then offers **Mark as read**, including after
 the unread write reaches the mailbox. Mark as not done and Mark as read stay
 on the current thread.
 
+Opening a thread marks it read unless **Settings → Email → Behavior → Mark
+as read when opened** is off (a per-device preference that open tabs follow
+at once; a thread already open keeps the choice it opened with). With it off,
+neither the list row, the Notifications row nor the opened thread marks it
+read, and an unread thread's envelope offers **Mark as read** from the start.
+The envelope then follows the thread's read state, so a new message, or a
+read the mailbox refuses, offers **Mark as read** again. Opening still clears
+the thread's notifications, but the thread keeps its unread dot, the Mail
+badge and its Notifications row unread until it is marked read.
+
 On desktop, Mail returns to the list immediately and shows the unread
 write's success or failure once the mailbox answers. An unread write
 queued behind the opening read also reports its eventual result.
@@ -1088,8 +1205,13 @@ then Reply all drop to icon-only pills until it fits on one line; check at 320,
 Reply all, in the message header and on touch, shows only when it reaches
 someone Reply doesn't: a To or Cc recipient other than the sender and the
 inbox the reply sends from (with its aliases). A reply to a message that inbox
-sent already goes to everyone, so it has no Reply all; a message from another
+sent already goes to everyone it went to, so it has no Reply all; one the
+inbox sent only to itself goes back to it, as in other mail apps, rather than
+opening with no recipients. A message from another
 of the viewer's inboxes counts as someone else's, as it does in the composer.
+Send on a reply whose recipients were all removed sends nothing and shows
+"Please select at least one recipient" under To, opening the desktop reply's
+recipients, as the new-email composer does, until someone is added.
 Replies appear inline on desktop and in a full-screen composer on touch devices,
 including tablets. Reply, Reply all, and Forward use the same grouped header
 actions as new email: attach, schedule, and send. The schedule clock matches
@@ -1439,12 +1561,19 @@ still pending. It stays visible until the thread refresh confirms it, with no
 duplicate message. Failed delivery removes that message and restores the reply
 draft; a successful Undo Send removes it and reopens the draft. This temporary
 thread display uses the existing REST delivery path.
+Until it is delivered, a sent message sorts at the time it goes out, the end of
+its undo window; before the server accepts it, it sorts after everything the
+thread shows. Send two replies a few seconds apart: they stay in send order
+through both deliveries. Mail that arrives during a reply's undo window sorts
+above the reply and stays there once the reply is delivered.
 Sending must leave the new message's reply composer closed. After delivery,
 focus belongs to the sent message card in the same thread pane, even while
-the thread refresh is still pending. Replying again requires clicking Reply
+the thread refresh is still pending, unless the reader opened another reply
+box since Send: the card above the sent reply folds and closes the first
+composer, and the box opened since keeps the keyboard. Replying again requires clicking Reply
 or using a reply shortcut.
 Sending a new email opens its thread with the message already shown as sent; it
-must not show the draft or **Loading draft…** first. The thread opens by the
+must not show the draft or the composer's loading skeleton first. The thread opens by the
 server's id: a new email sent before its draft's first save is confirmed (paste
 the body and press `Cmd+Enter` at once, from **New**, `Create` → `Email` or
 `Cmd+K`) stays in the locked composer until the server accepts the send, then
@@ -1512,7 +1641,8 @@ notice into a persistent **Email failed to send**, and **Delivery unconfirmed**
 reports a send the provider did not confirm. An offline send shows **Email
 queued to send**, which expires as usual, and returns to the email list; once
 the send goes out a **Sending…** notice follows it the same way. The status panel shows a send only while it waits on this
-device (**Queued on this device**), needs attention, or is scheduled
+device (**Queued on this device**, or **Waiting for a connection.** once an
+attempt could not reach the server), needs attention, or is scheduled
 (**Scheduled**). On phones the panel sits below the safe area and the floating
 header. Only one active send can own a draft across tabs; queued composers
 remain read-only.

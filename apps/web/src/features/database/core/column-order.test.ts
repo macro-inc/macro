@@ -3,6 +3,8 @@ import {
   mergeDatabaseColumnOrder,
   reorderDatabaseColumns,
 } from './column-order';
+import { convertedColumnName } from './column-schema';
+import { moveBeside } from './move-beside';
 
 describe('column insertion edges', () => {
   const order = ['name', 'status', 'owner', 'due'];
@@ -75,5 +77,49 @@ describe('complete schema column order', () => {
         ['owner', 'removed', 'status', 'name']
       )
     ).toEqual(['owner', 'new-column', 'status', 'name']);
+  });
+});
+
+describe('converted column names', () => {
+  it('names the new column after the original and the type it converts to', () => {
+    expect(convertedColumnName('Score', 'Number', ['Name', 'Score'])).toBe(
+      'Score (Number)'
+    );
+  });
+
+  it('numbers the name from 2 while the table has it, ignoring case and spaces around', () => {
+    expect(
+      convertedColumnName('Score', 'Number', [
+        'Score',
+        ' score (number) ',
+        'SCORE (NUMBER) 2',
+      ])
+    ).toBe('Score (Number) 3');
+  });
+});
+
+describe('moving an id beside another', () => {
+  it('puts it on the side asked, whichever way it travels', () => {
+    expect(moveBeside(['a', 'b', 'c'], 'c', 'a', 'before')).toEqual([
+      'c',
+      'a',
+      'b',
+    ]);
+    expect(moveBeside(['a', 'b', 'c'], 'a', 'b', 'after')).toEqual([
+      'b',
+      'a',
+      'c',
+    ]);
+    expect(moveBeside(['a', 'b', 'c'], 'a', 'c', 'before')).toEqual([
+      'b',
+      'a',
+      'c',
+    ]);
+  });
+
+  it('moves nothing onto itself or beside an id the order lacks', () => {
+    expect(moveBeside(['a', 'b'], 'a', 'a', 'after')).toBeUndefined();
+    expect(moveBeside(['a', 'b'], 'a', 'gone', 'after')).toBeUndefined();
+    expect(moveBeside(['a', 'b'], 'gone', 'a', 'after')).toBeUndefined();
   });
 });

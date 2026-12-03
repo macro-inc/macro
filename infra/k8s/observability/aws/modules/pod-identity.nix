@@ -46,25 +46,70 @@ let
     mimir = bucketAccess [ (newBucket "mimir") ];
 
     # As the host's Grafana: CloudWatch reads for the prod alert rules and
-    # dashboards (prod is us-east-1), and the team email contact point.
-    grafana = [
+    # dashboards (prod is us-east-1), and the team email contact point. Plus
+    # CloudWatch Logs Insights, read-only, on `settings.grafanaLogGroups` in
+    # production's region (logs that reach only CloudWatch Logs): list log
+    # groups and stop queries anywhere there; start queries, read their
+    # results and read fields only on those groups.
+    grafana =
+      let
+        logs = settings.grafanaLogGroups;
+        logGroupArn = name: "arn:aws:logs:${logs.region}:${settings.accountId}:log-group:${name}";
+      in
+      [
+        {
+          Effect = "Allow";
+          Action = [
+            "cloudwatch:ListMetrics"
+            "cloudwatch:GetMetricData"
+            "cloudwatch:GetMetricStatistics"
+          ];
+          Resource = "*";
+          Condition.StringEquals."aws:RequestedRegion" = [
+            "us-east-1"
+            "us-east-2"
+          ];
+        }
+        {
+          Effect = "Allow";
+          Action = [
+            "logs:DescribeLogGroups"
+            "logs:StopQuery"
+          ];
+          Resource = "*";
+          Condition.StringEquals."aws:RequestedRegion" = logs.region;
+        }
+        {
+          Effect = "Allow";
+          Action = [
+            "logs:StartQuery"
+            "logs:GetLogGroupFields"
+            "logs:GetQueryResults"
+          ];
+          Resource = lib.concatMap (name: [
+            (logGroupArn name)
+            "${logGroupArn name}:*"
+          ]) logs.names;
+        }
+        {
+          Effect = "Allow";
+          Action = [ "sns:Publish" ];
+          Resource = ref "data.aws_sns_topic.alarms.arn";
+        }
+      ];
+
+    # The cluster's cloudwatch-metrics Alloy: finds prod's load balancer
+    # target groups by their tags and reads their metrics, in prod's region.
+    cloudwatchMetrics = [
       {
         Effect = "Allow";
         Action = [
           "cloudwatch:ListMetrics"
           "cloudwatch:GetMetricData"
-          "cloudwatch:GetMetricStatistics"
+          "tag:GetResources"
         ];
         Resource = "*";
-        Condition.StringEquals."aws:RequestedRegion" = [
-          "us-east-1"
-          "us-east-2"
-        ];
-      }
-      {
-        Effect = "Allow";
-        Action = [ "sns:Publish" ];
-        Resource = ref "data.aws_sns_topic.alarms.arn";
+        Condition.StringEquals."aws:RequestedRegion" = "us-east-1";
       }
     ];
 

@@ -35,10 +35,8 @@ import {
   getBackfillProgress,
 } from '@queries/email/backfill';
 import { useRemoveInboxMutation } from '@queries/email/link';
-import {
-  type Link as EmailLink,
-  SyncStatus,
-} from '@service-email/generated/schemas';
+import type { Link as EmailLink } from '@service-email/generated/schemas/link';
+import { SyncStatus } from '@service-email/generated/schemas/syncStatus';
 import { cn, Dialog, Panel, Tooltip } from '@ui';
 import { createMemo, createSignal, For, Match, Show, Switch } from 'solid-js';
 import { match } from 'ts-pattern';

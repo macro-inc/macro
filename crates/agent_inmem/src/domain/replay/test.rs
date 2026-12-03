@@ -147,7 +147,7 @@ fn said(entries: &[HistoryEntry]) -> Vec<String> {
         .filter_map(|entry| match entry {
             HistoryEntry::User { prompt, .. } => Some(prompt.text.clone()),
             HistoryEntry::Summary(text) => Some(format!("[{text}]")),
-            HistoryEntry::Assistant(_) => None,
+            HistoryEntry::Assistant(_) | HistoryEntry::GeminiReplay(_) => None,
         })
         .collect()
 }
@@ -157,7 +157,9 @@ fn said(entries: &[HistoryEntry]) -> Vec<String> {
 fn shown(entries: &[HistoryEntry]) -> Vec<String> {
     entries
         .iter()
+        .filter(|entry| !matches!(entry, HistoryEntry::GeminiReplay(_)))
         .map(|entry| match entry {
+            HistoryEntry::GeminiReplay(_) => unreachable!(),
             HistoryEntry::User { prompt, .. } => prompt.text.clone(),
             HistoryEntry::Summary(text) => format!("[{text}]"),
             HistoryEntry::Assistant(parts) => {
@@ -836,4 +838,45 @@ fn a_call_named_like_a_presentation_with_the_models_id_still_replays() {
         )),
         "the model's own call replays: {parts:#?}"
     );
+}
+
+#[test]
+fn gemini_cold_replay_joins_only_the_completed_prompt() {
+    let metadata: agent::GeminiReplay = serde_json::from_value(serde_json::json!({
+        "model": "google/gemini-4-hydrogen",
+        "responses": [{"digest": vec![0; 32], "parts": [
+            {"Text": {"bytes": 6, "signature": "cHJpdmF0ZQ=="}}
+        ]}]
+    }))
+    .unwrap();
+    let completed = turn("completed", "answer");
+    let requests = replay_request_ids(&completed);
+    assert_eq!(requests.len(), 1);
+    let sides = HashMap::from([(requests[0].clone(), metadata)]);
+    let recovered = replay_history_with_gemini(completed.clone(), sides.clone());
+    assert!(matches!(
+        recovered.as_slice(),
+        [
+            HistoryEntry::User { .. },
+            HistoryEntry::Assistant(_),
+            HistoryEntry::GeminiReplay(_)
+        ]
+    ));
+    let absent = replay_history(completed.clone());
+    assert!(
+        !absent
+            .iter()
+            .any(|item| matches!(item, HistoryEntry::GeminiReplay(_)))
+    );
+    let mut cancelled = completed.clone();
+    cancelled[2] = answer("completed", "cancelled");
+    let recovered = replay_history_with_gemini(cancelled, sides);
+    assert!(
+        !recovered
+            .iter()
+            .any(|item| matches!(item, HistoryEntry::GeminiReplay(_)))
+    );
+    let mut duplicated = completed.clone();
+    duplicated.extend(completed);
+    assert!(replay_request_ids(&duplicated).is_empty());
 }

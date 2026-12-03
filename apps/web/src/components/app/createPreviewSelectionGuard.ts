@@ -1,6 +1,7 @@
 import type { NavigationStackChangeReason } from '@app/components/navigation-stack/NavigationStack';
 import { goToChannelMessage } from '@block-channel/utils/link';
 import { toast } from '@core/component/Toast/Toast';
+import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { Telemetry } from '@macro-inc/observability';
 import { createSignal, onCleanup, untrack, useContext } from 'solid-js';
@@ -16,14 +17,41 @@ import { useSplitPanelOrThrow } from './split-layout/layoutUtils';
 /** A live row, or the block target a route already resolved it to. */
 export type PreviewSelectionInput = PreviewPanelSelection | PreviewBlockTarget;
 
+export type PreviewYieldOptions = {
+  /**
+   * Also hand keyboard focus to the pane that already shows the selection,
+   * for an explicit open (a click or Enter). A preview following the
+   * keyboard leaves focus in its list, or the next key would land in that
+   * pane's editor.
+   */
+  focus?: boolean;
+  /**
+   * Leave this pane active instead of bringing forward the pane that already
+   * shows the selection: the list stays the active split, so its keys keep
+   * working while focus stays in it.
+   */
+  keepActive?: boolean;
+};
+
 type SelectPreview = (
   selection: PreviewSelectionInput | undefined,
-  reason?: NavigationStackChangeReason
+  reason?: NavigationStackChangeReason,
+  options?: PreviewYieldOptions
 ) => boolean;
 
 export type PreviewSelectionGuard = SelectPreview & {
   /** Checks a requested selection without claiming it before navigation commits. */
   canSelect: SelectPreview;
+  /**
+   * Brings forward a pane the guard can't see that already shows the
+   * requested selection, as a yielded selection does.
+   */
+  bringForward: (show: () => void, options?: PreviewYieldOptions) => void;
+  /**
+   * Whether a pane other than this one already shows the selection, without
+   * yielding to it: no toast and no activation.
+   */
+  shownElsewhere: (selection: PreviewSelectionInput) => boolean;
 };
 
 /** Call after changing selection. Use canSelect before cancellable navigation. */
@@ -51,14 +79,25 @@ export function createPreviewSelectionGuard(): PreviewSelectionGuard {
     if (!target) return;
     return { type: target.blockType, id: target.blockId };
   };
-  const canSelect: SelectPreview = (selection, reason = 'navigate') =>
+  // A press on a row puts focus in this pane, and the split focus tracker
+  // would hand activation back to it, so an explicit open moves focus to the
+  // pane that shows the item, as opening it from Cmd+K does.
+  const bringForward = (
+    show: () => void,
+    options: PreviewYieldOptions = {}
+  ) => {
+    if (options.keepActive) return;
+    show();
+    if (options.focus && !isTouchDevice()) manager.returnFocus();
+  };
+  const canSelect: SelectPreview = (selection, reason = 'navigate', options) =>
     untrack(() => {
       const target = targetFor(selection);
       const next = identity(target);
       const existing = next && manager.findOpenView(next);
       if (existing && existing.owner !== owner) {
         if (reason === 'navigate') {
-          existing.activate?.();
+          if (existing.activate) bringForward(existing.activate, options);
           const params = target?.params;
           const messageId =
             params && 'channel_message_id' in params
@@ -106,13 +145,20 @@ export function createPreviewSelectionGuard(): PreviewSelectionGuard {
   let viewMounting = true;
   const select: SelectPreview = (
     selection,
-    reason = viewMounting ? 'restore' : 'navigate'
+    reason = viewMounting ? 'restore' : 'navigate',
+    options
   ) => {
     viewMounting = false;
-    if (!canSelect(selection, reason)) return false;
+    if (!canSelect(selection, reason, options)) return false;
     setCurrent(identity(targetFor(selection)));
     return true;
   };
 
-  return Object.assign(select, { canSelect });
+  const shownElsewhere = (selection: PreviewSelectionInput) => {
+    const next = identity(targetFor(selection));
+    const existing = next && manager.findOpenView(next);
+    return !!existing && existing.owner !== owner;
+  };
+
+  return Object.assign(select, { canSelect, bringForward, shownElsewhere });
 }

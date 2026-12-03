@@ -1,16 +1,13 @@
-import type { TaskTemplateContents } from '@app/features/task-templates/core/template';
+import type { TemplateContents } from '@app/features/templates/core/contents';
 import {
   createTaskComposerProperties,
   createTaskWithProperties,
   DEFAULT_TASK_COMPOSER_PROPERTY_IDS,
-  defaultTaskPropertyValues,
-  taskComposerProjectValue,
 } from '@block-md/util/taskComposerProperties';
 import {
   clearTaskComposerDraft,
   createTaskComposerLinkInSource,
   createTaskComposerSharing,
-  loadTaskComposerDraft,
   saveTaskComposerDraft,
   type TaskComposerDraft,
   taskComposerContextStorage,
@@ -23,7 +20,6 @@ import {
   taskSubmissionKey,
 } from '@block-md/util/taskComposerSubmissions';
 import { COMPOSER_STORAGE_CLEARED } from '@core/auth/clear-composer-storage';
-import { buildConfig } from '@core/component/LexicalMarkdown/builder/MarkdownConfigBuilder';
 import { addMediaFromFile } from '@core/component/LexicalMarkdown/plugins/media';
 import type { TagMentionLifecycle } from '@core/component/LexicalMarkdown/plugins/tags';
 import type { MentionLinkResolver } from '@core/component/LexicalMarkdown/plugins/text-paste/textPastePlugin';
@@ -41,10 +37,7 @@ import {
   getDefaultPinnedProperties,
   SYSTEM_PROPERTY_IDS,
 } from '@property/constants';
-import type {
-  PropertyApiValues,
-  PropertyDefinitionDomain,
-} from '@property/types';
+import type { PropertyDefinitionDomain } from '@property/types';
 import { queryReadyGate } from '@queries/gate';
 import { useUpsertToHistoryMutation } from '@queries/history/history';
 import { useUserTeamsQuery } from '@queries/team/teams';
@@ -62,7 +55,6 @@ import {
   untrack,
 } from 'solid-js';
 import { createStore, reconcile, unwrap } from 'solid-js/store';
-import { tabbable } from 'tabbable';
 import {
   freshTaskFromTemplate,
   type SavedTaskTemplate,
@@ -82,9 +74,12 @@ import {
   TASK_TEMPLATE_CONTEXTUAL_PROPERTY_IDS,
   templateContextualIds,
 } from '../property-defaults';
+import { initialTaskDraft } from './initial-draft';
 import { showTaskCreatedToast } from './taskCreatedToast';
+import { createTaskTemplateDates } from './template-dates';
 import {
   applyTemplateToEditor,
+  createTaskBodyEditor,
   removeTemplateAttachments,
 } from './template-editor';
 import { createTemplateWorkflow } from './template-workflow';
@@ -104,13 +99,13 @@ export type TaskComposerHost = {
   createTemplate(
     viewerId: string,
     selection: Extract<TaskTemplateSelection, { kind: 'new' }>,
-    contents: TaskTemplateContents,
+    contents: TemplateContents,
     definitions: readonly PropertyDefinitionDomain[]
   ): Promise<SavedTaskTemplate>;
   updateTemplate(
     viewerId: string,
     selection: Extract<TaskTemplateSelection, { kind: 'editing' }>,
-    contents: TaskTemplateContents,
+    contents: TemplateContents,
     definitions: readonly PropertyDefinitionDomain[]
   ): Promise<SavedTaskTemplate>;
   /** Whether the composer floats over the layout rather than filling a split. */
@@ -138,7 +133,7 @@ type TaskComposerDraftState = {
   title: string;
   content: string;
   templateSelection: TaskTemplateSelection;
-  templateBaseline: TaskTemplateContents | undefined;
+  templateBaseline: TemplateContents | undefined;
 };
 
 /**
@@ -166,83 +161,8 @@ export function createTaskComposer(
       ? taskComposerContextStorage(props.composerContext.key)
       : undefined;
 
-  const getDefaultPropertyValues = (): Record<string, PropertyApiValues> => {
-    const ids = (() => {
-      if (props.initialAssigneeIds && props.initialAssigneeIds.length > 0) {
-        return props.initialAssigneeIds;
-      }
-      const id = currentUserId();
-      return id ? [id] : [];
-    })();
-    return {
-      ...defaultTaskPropertyValues(ids),
-      ...props.composerContext?.initialPropertyValues,
-    };
-  };
-
-  // Contextual project and date values apply without discarding a restored draft.
-  const withInitialProperties = (
-    values: Record<string, PropertyApiValues>
-  ): Record<string, PropertyApiValues> => {
-    const next = { ...values };
-    if (props.initialProjectId) {
-      next[SYSTEM_PROPERTY_IDS.PROJECT] = taskComposerProjectValue(
-        props.initialProjectId
-      );
-    }
-    if (props.initialDueDate) {
-      next[SYSTEM_PROPERTY_IDS.DUE_DATE] = {
-        valueType: 'DATE',
-        value: props.initialDueDate,
-      };
-    }
-    return next;
-  };
-
-  // draft init logic
-  const initializeFromDraft = () => {
-    if (recovered) {
-      const draft = loadTaskComposerDraft(draftStorage) ?? recovered.draft;
-      return { ...draft, isDraftLoaded: true };
-    }
-    if (
-      !props.initialTitle &&
-      !props.initialContent &&
-      !props.initialAssigneeIds?.length
-    ) {
-      const draft = loadTaskComposerDraft(draftStorage);
-      if (draft) {
-        return {
-          title: draft.title,
-          shareWithTeam: draft.shareWithTeam,
-          templateSelection: draft.templateSelection,
-          templateEditor: draft.templateEditor,
-          templateBaseline: draft.templateBaseline,
-          content: draft.content,
-          editorState: draft.editorState,
-          propertyValues: withInitialProperties(draft.propertyValues),
-          visiblePropertyIds:
-            draft.visiblePropertyIds ??
-            props.composerContext?.visiblePropertyIds,
-          isDraftLoaded: true,
-        };
-      }
-    }
-    return {
-      title: props.initialTitle ?? '',
-      shareWithTeam: undefined,
-      templateSelection: undefined,
-      templateEditor: undefined,
-      templateBaseline: undefined,
-      content: props.initialContent ?? '',
-      editorState: undefined,
-      propertyValues: withInitialProperties(getDefaultPropertyValues()),
-      visiblePropertyIds: props.composerContext?.visiblePropertyIds,
-      isDraftLoaded: false,
-    };
-  };
-
-  const initialState = initializeFromDraft();
+  const { initialState, getDefaultPropertyValues, withInitialProperties } =
+    initialTaskDraft(props, currentUserId, draftStorage, recovered?.draft);
   // Replace snapshots with root patches; nested store writes would merge union variants
   // and mutate the identities used to reject stale template responses.
   const [draftState, setDraftState] = createStore<TaskComposerDraftState>({
@@ -271,7 +191,7 @@ export function createTaskComposer(
   };
   const templateBaseline = () =>
     draftState.templateBaseline && unwrap(draftState.templateBaseline);
-  const setTemplateBaseline = (contents: TaskTemplateContents | undefined) =>
+  const setTemplateBaseline = (contents: TemplateContents | undefined) =>
     setDraftState({ templateBaseline: contents });
   const isSavingTemplate = () =>
     host.templatesEnabled() && templateWorkflow.pending();
@@ -343,7 +263,6 @@ export function createTaskComposer(
   const {
     propertyValues,
     setPropertyValues,
-    setPropertyValue,
     properties,
     draftProperty,
     draftProperties,
@@ -353,7 +272,7 @@ export function createTaskComposer(
     writableProperties: templateProperties,
     definitionsReady: propertyDefinitionsReady,
     addProperty,
-    saveHandler,
+    saveHandler: rawSaveHandler,
     composerTags,
     clearComposerTags,
     createDefinitions,
@@ -363,9 +282,38 @@ export function createTaskComposer(
     hiddenPropertyIds: CUSTOMER_CONTACT_PROPERTY_IDS,
     allDefinitions: true,
   });
+  const dateDefaults = createTaskTemplateDates({
+    values: propertyValues,
+    write: (id, value) => {
+      setPropertyValues({ [id]: value });
+      if (
+        id === SYSTEM_PROPERTY_IDS.START_DATE ||
+        id === SYSTEM_PROPERTY_IDS.DUE_DATE
+      ) {
+        setVisiblePropertyIds([...new Set([...visiblePropertyIds(), id])]);
+      }
+    },
+    initial: initialState.templateDateState,
+    protectedIds: () => {
+      const selection = templateSelection();
+      return selection.kind === 'new' || selection.kind === 'editing'
+        ? new Set<string>()
+        : templateContextualIds(props);
+    },
+  });
+  const setPropertyValue = dateDefaults.write;
+  const saveHandler: typeof rawSaveHandler = {
+    saveProperty: async (property, value) =>
+      setPropertyValue(property.propertyDefinitionId, value),
+    saveDate: async (property, value) =>
+      setPropertyValue(property.propertyDefinitionId, {
+        valueType: 'DATE',
+        value,
+      }),
+  };
   const definitionsReady = () =>
     propertyDefinitionsReady() && !userTeams.isPending;
-  const originalTemplateContents: TaskTemplateContents = {
+  const originalTemplateContents: TemplateContents = {
     title: props.initialTitle ?? '',
     shareWithTeam: shareWithTeam(),
     propertyIds:
@@ -375,7 +323,8 @@ export function createTaskComposer(
     descriptionMarkdown: props.initialContent ?? '',
   };
   const contextualPropertyIds = templateContextualIds(props);
-  const currentTemplateState = (): TaskTemplateContents => ({
+  const currentTemplateState = (): TemplateContents => ({
+    dates: dateDefaults.dates(),
     title: title(),
     shareWithTeam: taskTemplateSharing(
       shareWithTeam(),
@@ -435,6 +384,7 @@ export function createTaskComposer(
     title: title(),
     shareWithTeam: shareWithTeam(),
     templateSelection: structuredClone(unwrap(templateSelection())),
+    templateDateState: dateDefaults.snapshot(),
     templateBaseline:
       templateBaseline() && structuredClone(unwrap(templateBaseline())),
     content: content(),
@@ -706,38 +656,7 @@ export function createTaskComposer(
     ed && initializeEditorEmpty(ed);
   };
 
-  const editorFocusChange = (e: KeyboardEvent, dir: 1 | -1) => {
-    const root = bodyEditor()?.getRootElement();
-    const container = containerRef();
-    if (!(root && container)) return;
-    const tabbables = tabbable(container);
-    const ndx = tabbables.indexOf(root);
-
-    let elem: Element | undefined;
-    if (ndx >= 0) {
-      // Editor is in tabbable list, navigate relative to it
-      const next = (ndx + dir + tabbables.length) % tabbables.length;
-      elem = tabbables.at(next);
-    } else {
-      // Editor not in tabbable list (contenteditable edge case)
-      // Go to first element when moving forward, last when moving backward
-      elem = dir === 1 ? tabbables.at(0) : tabbables.at(-1);
-    }
-
-    if (elem) {
-      (elem as HTMLElement).focus();
-      e.preventDefault();
-      e.stopPropagation();
-    }
-  };
-
-  onMount(() => {
-    host.setDisplayName('New task');
-    const container = containerRef();
-    if (container) {
-      attachHotkeys(container);
-    }
-  });
+  onMount(() => host.setDisplayName('New task'));
 
   registerHotkey({
     hotkey: 'cmd+enter',
@@ -750,7 +669,10 @@ export function createTaskComposer(
     runWithInputFocused: true,
   });
 
-  const replaceTemplateState = (template: TaskTemplateContents) => {
+  const replaceTemplateState = (
+    template: TemplateContents,
+    appliedAt?: string
+  ) => {
     const next =
       template.descriptionMarkdown === content()
         ? template
@@ -761,6 +683,7 @@ export function createTaskComposer(
         setShareWithTeam(next.shareWithTeam);
       setVisiblePropertyIds([...next.propertyIds]);
       setPropertyValues(reconcile(structuredClone(next.propertyDefaults)));
+      dateDefaults.apply(next.dates, appliedAt);
       setContent(next.descriptionMarkdown);
       setTemplateBaseline(currentTemplateState());
     });
@@ -786,7 +709,7 @@ export function createTaskComposer(
     );
     detachTemplate();
   };
-  const startNewTemplate = () =>
+  const startNewTemplate = () => {
     templateWorkflow.open(
       {
         kind: 'new',
@@ -796,6 +719,11 @@ export function createTaskComposer(
       },
       currentTemplateState()
     );
+    if (templateWorkflow.isTemplateMode()) {
+      dateDefaults.beginNew();
+      templateWorkflow.markPristine();
+    }
+  };
   const setTemplateName = (name: string) => {
     if (
       canChangeTemplate() &&
@@ -885,6 +813,7 @@ export function createTaskComposer(
     );
     setTemplateSelection(draft.templateSelection ?? { kind: 'none' });
     setTemplateBaseline(draft.templateBaseline);
+    dateDefaults.restore(draft.templateDateState);
   };
   const templateWorkflow = createTemplateWorkflow({
     enabled: host.templatesEnabled,
@@ -902,6 +831,7 @@ export function createTaskComposer(
     selection: templateSelection,
     setSelection: setTemplateSelection,
     captureTask: liveDraftSnapshot,
+    captureDateState: dateDefaults.snapshot,
     restoreTask,
     contents: currentTemplateState,
     replaceContents: replaceTemplateState,
@@ -942,41 +872,23 @@ export function createTaskComposer(
         setShareWithTeam(next.shareWithTeam);
       setVisiblePropertyIds([...next.propertyIds]);
       setPropertyValues(reconcile(next.propertyDefaults));
+      dateDefaults.apply(next.dates, dateDefaults.snapshot().appliedAt);
     });
   };
 
-  const editorConfig = buildConfig('markdown')
-    .withAppLinkResolver(host.resolveAppLink)
-    .withMentions()
-    .withTags({
-      applyTargetLabel: 'Task',
-      isApplied: (tag) => composerTags.isApplied(tag.optionId),
-      onCreate: (tag) => {
-        fireAndForget(
-          composerTags.applyTag(tag.scope, tag.optionId),
-          'compose-task'
-        );
-      },
-    })
-    .withEmojis()
-    .withActions()
-    .withCode()
-    .withMedia({ fileDrop: true })
-    .withSelectionData()
-    .withFloatingFormatMenu()
-    .withHistory()
-    .onChange(setContent)
-    .onFocusLeave({
-      onStart: (e) => editorFocusChange(e, -1),
-      onEnd: (e) => editorFocusChange(e, +1),
-    })
-    .onEscape(() => {
-      containerRef()?.focus();
-      return true;
-    });
-
-  setBodyEditor(editorConfig.buildHandle().lexical);
   const [bodyReady, setBodyReady] = createSignal(false);
+  const createEditorConfig = () => {
+    const config = createTaskBodyEditor({
+      resolveAppLink: host.resolveAppLink,
+      tags: composerTags,
+      onChange: setContent,
+      editor: bodyEditor,
+      container: containerRef,
+    });
+    setBodyReady(false);
+    setBodyEditor(config.buildHandle().lexical);
+    return config;
+  };
   createEffect(
     on(
       () => {
@@ -999,7 +911,8 @@ export function createTaskComposer(
       }
     )
   );
-  const portalScope = (): PortalScope => (host.isPopover() ? 'local' : 'block');
+  const portalScope = (): PortalScope =>
+    host.isPopover() || templateWorkflow.isTemplateMode() ? 'local' : 'block';
 
   const applyTitleTag = (tag: TagMentionLifecycle) => {
     setTagLayoutMode('title');
@@ -1022,7 +935,10 @@ export function createTaskComposer(
     bodyEditor,
     onBodyReady: () => setBodyReady(true),
     containerRef,
-    setContainerRef,
+    setContainerRef: (element: HTMLDivElement) => {
+      setContainerRef(element);
+      attachHotkeys(element);
+    },
     setTitleEditorRoot: (el: HTMLDivElement) => {
       titleEditorRoot = el;
     },
@@ -1033,7 +949,7 @@ export function createTaskComposer(
      * text (a task started from an email) waits for the user.
      */
     autofocusTitle: isTouchDevice() || !title().trim(),
-    editorConfig,
+    createEditorConfig,
     portalScope,
     isPopover: host.isPopover,
     fillSheet: host.fillSheet,
@@ -1070,11 +986,13 @@ export function createTaskComposer(
     editTemplate,
     selectTemplate,
     isTemplateMode: templateWorkflow.isTemplateMode,
+    hasUnsavedTemplateChanges: templateWorkflow.hasUnsavedChanges,
     cancelTemplateEdit: templateWorkflow.cancelTemplateEdit,
     saveTemplate: templateWorkflow.saveTemplate,
     areTemplateFieldsDirty,
     resetTemplateFields,
     updateTemplateFields: templateWorkflow.updateTemplateFields,
+    dateDefaults,
     submitKind,
     canSubmit,
     isSavingTemplate,

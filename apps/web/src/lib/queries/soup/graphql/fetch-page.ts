@@ -1,11 +1,12 @@
-import type { SoupPage } from '@service-storage/generated/schemas';
-import { SoupPreviewPageDocument } from '@service-storage/graphql/generated/graphql';
+import {
+  type SoupInput as GraphqlSoupInput,
+  SoupPreviewPageDocument,
+} from '@service-storage/graphql/generated/graphql';
 import {
   type FetchGraphqlSoupOptions,
-  fetchGraphqlSoup,
-} from '@service-storage/graphql-soup';
-import type { SoupAstBody, SoupParams } from '../items';
-import { makeGraphqlSoupInput } from './ast';
+  fetchGraphqlSoupRecords,
+  type GraphqlSoupRecordsPage,
+} from '@service-storage/graphql-soup-fetch';
 import {
   buildGraphqlEntitiesSoupInput,
   type SoupEntityRef,
@@ -13,21 +14,17 @@ import {
 
 /**
  * Reads one page of a Soup list over GraphQL, for imperative callers (exports,
- * preview batches). Reactive lists use `useSoupAstItemsQuery`. Throws
- * `UnsupportedGraphqlSoupError` when the request has no GraphQL translation.
- * Rows come without their notifications, which these readers never show.
+ * preview batches). Reactive lists use `useSoupItemsQuery`. Map each record
+ * with `graphqlSoupEntity`. Rows come without their notifications, which these
+ * readers never show.
  */
 export async function fetchGraphqlSoupPage(
-  args: {
-    params: SoupParams;
-    body: SoupAstBody;
-    cursor?: string | null;
-  },
+  input: GraphqlSoupInput,
   options: FetchGraphqlSoupOptions = {}
-): Promise<SoupPage> {
-  return await fetchGraphqlSoup(
+): Promise<GraphqlSoupRecordsPage> {
+  return await fetchGraphqlSoupRecords(
     SoupPreviewPageDocument,
-    { input: makeGraphqlSoupInput(args) },
+    { input },
     options
   );
 }
@@ -39,8 +36,8 @@ export async function fetchGraphqlSoupPage(
 export async function fetchGraphqlSoupEntities(
   entities: readonly SoupEntityRef[],
   options: FetchGraphqlSoupOptions = {}
-): Promise<SoupPage> {
+): Promise<GraphqlSoupRecordsPage> {
   const input = buildGraphqlEntitiesSoupInput(entities);
-  if (!input) return { items: [] };
-  return await fetchGraphqlSoup(SoupPreviewPageDocument, { input }, options);
+  if (!input) return { items: [], nextCursor: null };
+  return await fetchGraphqlSoupPage(input, options);
 }

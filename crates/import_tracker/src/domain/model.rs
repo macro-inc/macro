@@ -19,7 +19,7 @@ impl ObjectId {
                 .bytes()
                 .all(|c| c.is_ascii_alphanumeric() || b"-_:".contains(&c))
         {
-            return Err(TrackerError::Decode("invalid source identifier".into()));
+            return Err(TrackerError::Decode("invalid source identifier"));
         }
         Ok(Self(value))
     }
@@ -48,6 +48,15 @@ pub enum GroupKind {
     Project,
     /// A Jira epic, also represented as a task when it has content.
     Epic,
+    /// A ClickUp Workspace (the API's `team`), the root of its hierarchy.
+    Workspace,
+    /// A ClickUp Space inside a Workspace.
+    Space,
+    /// A ClickUp Folder inside a Space, or a subfolder inside a Folder.
+    Folder,
+    /// A ClickUp List: in a Folder, or directly in a Space. Every ClickUp
+    /// task has a home List.
+    List,
 }
 
 /// A collection whose issues become tasks in a Macro project.
@@ -127,6 +136,11 @@ pub struct Issue {
     pub assignee_email: Option<String>,
     /// ISO date.
     pub due_date: Option<String>,
+    /// The source's exact due instant, where `due_date` is only derived from
+    /// it (ClickUp, which does not say which due dates have a time). Kept in
+    /// the task body so nothing of the source is lost.
+    #[serde(default)]
+    pub due_at: Option<chrono::DateTime<chrono::Utc>>,
     /// Source labels.
     pub labels: Vec<String>,
     /// Estimate in source units.
@@ -143,6 +157,19 @@ pub struct Issue {
     pub url: String,
     /// All readable comments.
     pub comments: Vec<Comment>,
+    /// When the issue was created and last updated in the source, where the
+    /// provider exposes both. Snapshots staged before this was read have none.
+    #[serde(default)]
+    pub dates: Option<IssueDates>,
+}
+
+/// An issue's source timestamps.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct IssueDates {
+    /// When it was created.
+    pub created: chrono::DateTime<chrono::Utc>,
+    /// When it was last updated.
+    pub updated: chrono::DateTime<chrono::Utc>,
 }
 
 /// All readable objects in the requested workspace.
@@ -160,8 +187,10 @@ pub struct Inventory {
     pub warnings: Vec<String>,
 }
 
-/// Source API and transport errors.
-#[derive(Debug, thiserror::Error)]
+/// Source API and transport errors. Neither `Display` nor `Debug` carries
+/// the provider's text or a decoder's diagnostics: errors are recorded on
+/// spans and in logs, and both can quote people, projects or task content.
+#[derive(thiserror::Error)]
 pub enum TrackerError {
     /// The connection is disabled or missing.
     #[error("The issue tracker is not connected")]
@@ -175,20 +204,52 @@ pub enum TrackerError {
         /// never kept: it can name people or projects.
         reason: ForbiddenReason,
     },
-    /// A malformed response or stalled cursor.
+    /// A malformed response or stalled cursor, named by a fixed description
+    /// of what failed (never a decoder's message, which quotes values).
     #[error("Invalid issue tracker response: {0}")]
-    Decode(String),
+    Decode(&'static str),
     /// The source rejected the fixed read request.
-    #[error("Issue tracker request failed ({status}): {message}")]
+    #[error("Issue tracker request failed ({status})")]
     Upstream {
         /// HTTP status, or 200 for GraphQL errors.
         status: u16,
-        /// Bounded provider explanation.
-        message: String,
+        /// What the refusal means, as far as the provider adapter can tell.
+        /// The provider's text is never kept: it can quote names or content.
+        reason: UpstreamReason,
     },
     /// The connection lookup or the call through it failed.
     #[error("Issue tracker transport failed: {0}")]
     Transport(rootcause::Report),
+}
+
+/// What a provider's failed answer means.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UpstreamReason {
+    /// The workspace lacks a feature or field an optional read needs
+    /// (Linear's schema and permission errors).
+    FeatureUnavailable,
+    /// Any other failure.
+    Other,
+}
+
+impl std::fmt::Debug for TrackerError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::NotConnected => formatter.write_str("NotConnected"),
+            Self::Forbidden { status, reason } => formatter
+                .debug_struct("Forbidden")
+                .field("status", status)
+                .field("reason", reason)
+                .finish(),
+            Self::Decode(what) => formatter.debug_tuple("Decode").field(what).finish(),
+            Self::Upstream { status, reason } => formatter
+                .debug_struct("Upstream")
+                .field("status", status)
+                .field("reason", reason)
+                .finish(),
+            Self::Transport(report) => formatter.debug_tuple("Transport").field(report).finish(),
+        }
+    }
 }
 
 /// Why a provider refused a read.
@@ -196,6 +257,15 @@ pub enum TrackerError {
 pub enum ForbiddenReason {
     /// The grant lacks a scope the read needs (HubSpot's `MISSING_SCOPES`).
     MissingScopes,
+    /// The grant no longer exists: the user revoked it (ClickUp's token not
+    /// found codes).
+    AccessRevoked,
+    /// The user did not authorize the grant for the workspace being read
+    /// (ClickUp's team not authorized codes).
+    WorkspaceNotAuthorized,
+    /// The workspace's plan does not allow the read (Attio's
+    /// `billing_error`).
+    Billing,
     /// Any other refusal.
     Other,
 }

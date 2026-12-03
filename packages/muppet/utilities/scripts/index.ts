@@ -11,8 +11,10 @@
  *     const check = checker({ typescript, config });
  *     simple({ systemPrompt, load: loader({ ... }), signatures: async (file, names) => check.signatures(file, names) })
  */
+import { createHash } from 'node:crypto';
 import { dirname, join } from 'node:path';
 import type typescript from 'typescript';
+import { z } from 'zod';
 import type { Exported, Load } from '../../core/code.ts';
 
 export type Checker = {
@@ -218,13 +220,80 @@ export const checker = ({
   };
 };
 
+/** A checker whose work is done somewhere else, e.g. another thread. */
+export type RemoteChecker = {
+  readonly check: (
+    files: Readonly<Record<string, string>>
+  ) => Promise<string | undefined>;
+  readonly signatures: (
+    file: string,
+    names: readonly string[]
+  ) => Promise<string>;
+};
+
 /**
- * A `Load` that type-checks each script before running it. The script is
- * checked as the file it is about to be, beside a second file that assigns
- * its `main` to a function of `script`, the agent's `Script` type: so a
- * script whose `main` expects anything else is rejected too. Only a script
- * that passes is written, under a fresh name so the module cache never hands
- * back an old one, imported, and removed.
+ * The files a script is checked as: itself at `<directory>/<name>.ts`,
+ * beside a second file that assigns its `main` to a function of `script`,
+ * the agent's `Script` type, so a script whose `main` expects anything else
+ * is rejected too.
+ */
+export const scriptFiles = ({
+  directory,
+  name,
+  script,
+  source,
+}: {
+  readonly directory: string;
+  readonly name: string;
+  readonly script: Exported;
+  readonly source: string;
+}): Readonly<Record<string, string>> => {
+  const path = join(directory, `${name}.ts`);
+  return {
+    [path]: source,
+    [join(directory, `${name}.main.ts`)]: [
+      `import type { ${script.name} as Script } from ${JSON.stringify(script.file)};`,
+      `import { main } from ${JSON.stringify(path)};`,
+      'export const checked: (script: Script) => unknown = main;',
+    ].join('\n'),
+  };
+};
+
+/**
+ * What a script's text hashes to. A process that checked a script hands
+ * this to the one that runs it, which then runs that exact text unchecked.
+ */
+export const sourceHash = (source: string): string =>
+  createHash('sha256').update(source).digest('hex');
+
+type Checking = {
+  /** Where scripts are written: inside the agent's repository, so they can import its packages. */
+  readonly directory: string;
+  /** The agent's `Script` type, which every script's `main` must accept. */
+  readonly script: Exported;
+  readonly check: (
+    files: Readonly<Record<string, string>>
+  ) => Promise<string | undefined>;
+  /** A name no script has had before. */
+  readonly id: () => string;
+};
+
+/**
+ * A script's type errors, or undefined if it has none, checked as the
+ * `loader` checks it, without writing or running it: so a process with a
+ * warm checker can check a script another process will run.
+ */
+export const scriptCheck =
+  ({ directory, script, check, id }: Checking) =>
+  (source: string): Promise<string | undefined> =>
+    check(scriptFiles({ directory, name: id(), script, source }));
+
+/**
+ * A `Load` that type-checks each script before running it (`scriptFiles`).
+ * Only a script that passes is written, under a fresh name so the module
+ * cache never hands back an old one, imported, and removed. A script whose
+ * `sourceHash` is `checked` was checked already, and is loaded unchecked;
+ * any other text is checked.
  */
 export const loader =
   ({
@@ -232,19 +301,13 @@ export const loader =
     script,
     check,
     id,
+    checked,
     write,
     remove,
     load,
-  }: {
-    /** Where scripts are written: inside the agent's repository, so they can import its packages. */
-    readonly directory: string;
-    /** The agent's `Script` type, which every script's `main` must accept. */
-    readonly script: Exported;
-    readonly check: (
-      files: Readonly<Record<string, string>>
-    ) => Promise<string | undefined>;
-    /** A name no script has had before. */
-    readonly id: () => string;
+  }: Checking & {
+    /** The `sourceHash` of a script another process checked. */
+    readonly checked?: string;
     readonly write: (path: string, text: string) => Promise<void>;
     readonly remove: (path: string) => Promise<void>;
     /** Imports the module at a path. */
@@ -253,14 +316,10 @@ export const loader =
   async (source) => {
     const name = id();
     const path = join(directory, `${name}.ts`);
-    const errors = await check({
-      [path]: source,
-      [join(directory, `${name}.main.ts`)]: [
-        `import type { ${script.name} as Script } from ${JSON.stringify(script.file)};`,
-        `import { main } from ${JSON.stringify(path)};`,
-        'export const checked: (script: Script) => unknown = main;',
-      ].join('\n'),
-    });
+    const errors =
+      checked !== undefined && sourceHash(source) === checked
+        ? undefined
+        : await check(scriptFiles({ directory, name, script, source }));
     if (errors !== undefined) return { kind: 'rejected', errors };
     await write(path, source);
     try {
@@ -269,3 +328,149 @@ export const loader =
       await remove(path);
     }
   };
+
+/** A request to a checker on another thread. */
+export const CheckerRequest = z.discriminatedUnion('op', [
+  z.object({
+    op: z.literal('check'),
+    id: z.number(),
+    files: z.record(z.string(), z.string()),
+  }),
+  z.object({
+    op: z.literal('signatures'),
+    id: z.number(),
+    file: z.string(),
+    names: z.array(z.string()),
+  }),
+]);
+export type CheckerRequest = z.infer<typeof CheckerRequest>;
+
+/** What the checker's thread says: it is ready or couldn't start, or the answer to one request. */
+export const CheckerMessage = z.discriminatedUnion('op', [
+  z.object({ op: z.literal('ready') }),
+  z.object({ op: z.literal('failed'), error: z.string() }),
+  z.object({
+    op: z.literal('answer'),
+    id: z.number(),
+    value: z.string().optional(),
+  }),
+  z.object({ op: z.literal('error'), id: z.number(), error: z.string() }),
+]);
+export type CheckerMessage = z.infer<typeof CheckerMessage>;
+
+const messageOf = (error: unknown): string =>
+  error instanceof Error ? error.message : String(error);
+
+/**
+ * The checker's side of a thread: makes the checker (reading TypeScript and
+ * the config, the slow part), says it is ready or why it couldn't start,
+ * then answers each request in turn. One request's failure answers only it.
+ */
+export const serveChecker = ({
+  make,
+  send,
+  receive,
+}: {
+  readonly make: () => Checker | Promise<Checker>;
+  readonly send: (message: CheckerMessage) => void;
+  readonly receive: (handle: (message: unknown) => void) => void;
+}): Promise<void> =>
+  (async () => {
+    let made: Checker;
+    try {
+      made = await make();
+    } catch (error) {
+      send({ op: 'failed', error: messageOf(error) });
+      return;
+    }
+    receive((message) => {
+      const request = CheckerRequest.safeParse(message);
+      if (!request.success) return;
+      const { id } = request.data;
+      try {
+        const value =
+          request.data.op === 'check'
+            ? made.check(request.data.files)
+            : made.signatures(request.data.file, request.data.names);
+        send({ op: 'answer', id, ...(value === undefined ? {} : { value }) });
+      } catch (error) {
+        send({ op: 'error', id, error: messageOf(error) });
+      }
+    });
+    send({ op: 'ready' });
+  })();
+
+/**
+ * The caller's side: a `RemoteChecker` whose work is done by `serveChecker`
+ * on the other end, and `ready`, which settles once that checker is made or
+ * couldn't be. When the other end dies (`died`), every request waiting, and
+ * every later one, fails.
+ */
+export const checkerClient = ({
+  send,
+  receive,
+  died,
+}: {
+  readonly send: (request: CheckerRequest) => void;
+  readonly receive: (handle: (message: unknown) => void) => void;
+  readonly died: (handle: (error: Error) => void) => void;
+}): RemoteChecker & { readonly ready: Promise<void> } => {
+  const waiting = new Map<
+    number,
+    {
+      readonly resolve: (value: string | undefined) => void;
+      readonly reject: (error: Error) => void;
+    }
+  >();
+  let next = 1;
+  let dead: Error | undefined;
+  const { promise: ready, resolve, reject } = Promise.withResolvers<void>();
+  const fail = (error: Error) => {
+    dead ??= error;
+    reject(error);
+    for (const pending of waiting.values()) pending.reject(error);
+    waiting.clear();
+  };
+  died(fail);
+  receive((raw) => {
+    const message = CheckerMessage.safeParse(raw);
+    // Never dropped: the thread and this side disagree, so neither is trusted.
+    if (!message.success)
+      return fail(
+        new Error(
+          `the checker's thread sent what this side can't read: ${message.error.message}`
+        )
+      );
+    const data = message.data;
+    if (data.op === 'ready') return resolve();
+    if (data.op === 'failed') return fail(new Error(data.error));
+    const pending = waiting.get(data.id);
+    if (pending === undefined) return;
+    waiting.delete(data.id);
+    if (data.op === 'answer') pending.resolve(data.value);
+    else pending.reject(new Error(data.error));
+  });
+  const ask = (
+    request: (id: number) => CheckerRequest
+  ): Promise<string | undefined> => {
+    if (dead !== undefined) return Promise.reject(dead);
+    const id = next++;
+    const { promise, resolve, reject } = Promise.withResolvers<
+      string | undefined
+    >();
+    waiting.set(id, { resolve, reject });
+    send(request(id));
+    return promise;
+  };
+  return {
+    ready,
+    check: (files) => ask((id) => ({ op: 'check', id, files: { ...files } })),
+    signatures: async (file, names) =>
+      (await ask((id) => ({
+        op: 'signatures',
+        id,
+        file,
+        names: [...names],
+      }))) ?? '',
+  };
+};

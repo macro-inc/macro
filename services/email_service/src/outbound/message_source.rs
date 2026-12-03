@@ -53,7 +53,9 @@ fn provider_error(error: EmailApiError) -> AttachmentError {
         EmailApiError::NotFound => AttachmentError::NotFound,
         EmailApiError::AuthRequired => AttachmentError::Reauthorization,
         EmailApiError::Forbidden => AttachmentError::Forbidden,
-        EmailApiError::RateLimited { .. } => AttachmentError::RateLimited,
+        EmailApiError::RateLimited { retry_after, .. } => {
+            AttachmentError::RateLimited { retry_after }
+        }
         _ => AttachmentError::Infrastructure,
     }
 }

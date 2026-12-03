@@ -174,7 +174,7 @@ export const SoupViewCreateButton = () => {
       return;
     }
     if (option.id === 'import-file') {
-      openFilePicker({ multiple: true }, async (files) => {
+      openFilePicker({ multiple: true, nativeUpload: true }, async (files) => {
         await handleFileUpload(files, false);
       });
       return;

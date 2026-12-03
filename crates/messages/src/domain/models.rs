@@ -118,6 +118,42 @@ impl MessageParent {
     }
 }
 
+/// A rectangle on a video frame, in fractions of the frame's width and height
+/// measured from its top-left corner, so it holds at any playback size.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
+pub struct VideoRegion {
+    /// Left edge, as a fraction of the frame width.
+    pub x: f64,
+    /// Top edge, as a fraction of the frame height.
+    pub y: f64,
+    /// Width, as a fraction of the frame width.
+    pub width: f64,
+    /// Height, as a fraction of the frame height.
+    pub height: f64,
+}
+
+impl VideoRegion {
+    /// How far past the frame's far edge a rectangle may reach: two decimal
+    /// fractions that add up to the whole frame can sum a rounding error over.
+    const EDGE_TOLERANCE: f64 = 1e-9;
+
+    /// Whether the rectangle has an area and lies inside the frame.
+    pub fn is_valid(&self) -> bool {
+        [self.x, self.y, self.width, self.height]
+            .iter()
+            .all(|value| value.is_finite())
+            && self.x >= 0.0
+            && self.y >= 0.0
+            && self.width > 0.0
+            && self.height > 0.0
+            && self.x + self.width <= 1.0 + Self::EDGE_TOLERANCE
+            && self.y + self.height <= 1.0 + Self::EDGE_TOLERANCE
+    }
+}
+
 /// A thread's location within its document. PDF geometry remains annotation-owned.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
@@ -175,6 +211,16 @@ pub enum ThreadAnchor {
         x: f64,
         /// Vertical offset, measured like `x`.
         y: f64,
+    },
+    /// A moment in a video, and optionally a region of the frame shown then.
+    #[serde(rename_all = "camelCase")]
+    Video {
+        /// Playback position, in milliseconds from the start.
+        time_ms: u32,
+        /// The part of the frame the thread is about; absent for a thread on
+        /// the whole frame.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        region: Option<VideoRegion>,
     },
 }
 
@@ -239,6 +285,16 @@ pub enum NewThreadAnchor {
         /// Vertical offset, measured like `x`.
         y: f64,
     },
+    /// A moment in a video, and optionally a region of the frame shown then.
+    #[serde(rename_all = "camelCase")]
+    Video {
+        /// Playback position, in milliseconds from the start.
+        time_ms: u32,
+        /// The part of the frame the thread is about; absent or null for a
+        /// thread on the whole frame.
+        #[serde(default)]
+        region: Option<VideoRegion>,
+    },
 }
 
 /// Longest marked-text snapshot kept with a discussion. A comment marks a
@@ -299,6 +355,10 @@ impl NewThreadAnchor {
                 node_id: node_id.clone(),
                 x: *x,
                 y: *y,
+            },
+            Self::Video { time_ms, region } => ThreadAnchor::Video {
+                time_ms: *time_ms,
+                region: *region,
             },
         }
     }

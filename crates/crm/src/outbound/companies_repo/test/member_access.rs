@@ -253,6 +253,7 @@ async fn member_access_revocation_reaches_http_search_and_soup(pool: PgPool) -> 
                     MEMBER,
                     &[],
                     None,
+                    None,
                     CrmCompanyListSort::UpdatedAt,
                     None,
                     50

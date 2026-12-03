@@ -4,6 +4,7 @@ import {
   ViewSidebar,
 } from '@app/components/view-shell';
 import { useInlinePreviewLayout } from '@app/components/view-shell/use-inline-preview-layout';
+import { isAgentDraftId } from '@app/features/agent-creator/primitives/agent-drafts';
 import { SearchState } from '@app/features/command/mobile/mobileSearchState';
 import {
   type ChannelPreviewSelection,
@@ -34,6 +35,7 @@ import { StaticMarkdownContext } from '@core/component/LexicalMarkdown/component
 import { useIsAuthenticated } from '@core/context/user';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { fireAndForget } from '@core/util/fireAndForget';
+import { lazy } from '@core/util/lazy';
 import { type ChannelEntity, ListEntityMetadataQueryProvider } from '@entity';
 import SpinnerIcon from '@icon/system/regular/spinner.svg';
 import { hydrateChannelNotificationSelection } from '@queries/channel/notification-selection';
@@ -62,6 +64,7 @@ import { ChannelsRail } from './components/rail/ChannelsRail';
 import { createSectionSearchSource } from './components/rail/next/channel-discovery-source';
 import { MobileSectionsView } from './components/rail/next/mobile/MobileSectionsView';
 import { createChannelDetail } from './primitives/create-channel-detail';
+import { chatListSources, useListedInChat } from './primitives/teammate-dms';
 import {
   type ChannelsSources,
   deduplicateChannels,
@@ -191,6 +194,7 @@ function MobileChannelsList(props: {
 
 function DesktopChannelsRail(props: {
   sources: ChannelsSources;
+  listedInChat: (channel: ChannelEntity) => boolean;
   localChannels: Accessor<ChannelEntity[]>;
   searchOpen: boolean;
   onSearchOpenChange: (open: boolean) => void;
@@ -217,6 +221,8 @@ function DesktopChannelsRail(props: {
         ...props.sources,
         search: sectionsEnabled() ? sectionSearch : searchSource,
       }}
+      localChannels={listChannels}
+      listedInChat={props.listedInChat}
       searchQuery={searchQuery()}
       onSearchQueryChange={setSearchQuery}
       searchOpen={props.searchOpen}
@@ -307,6 +313,9 @@ function ChannelsViewRoot(props: {
     (group) => state.sortBy[group],
     localChannels
   );
+  // The lists leave agent teammates' DMs to the Agents view.
+  const listedInChat = useListedInChat();
+  const listSources = chatListSources(sources, listedInChat);
   onMount(() => {
     panel.handle.setDisplayName('Channels');
     panel.handle.updateMeta?.({ splitPanelLayout: 'composable' });
@@ -343,7 +352,8 @@ function ChannelsViewRoot(props: {
                   when={isTouchDevice()}
                   fallback={
                     <DesktopChannelsRail
-                      sources={sources}
+                      sources={listSources}
+                      listedInChat={listedInChat}
                       localChannels={localChannels}
                       searchOpen={railSearchOpen()}
                       onSearchOpenChange={setRailSearchOpen}
@@ -353,7 +363,7 @@ function ChannelsViewRoot(props: {
                   <ChannelsTouchSidebar>
                     <MaybeSoupEntityActionDrawerManager>
                       <MobileChannelsList
-                        sources={sources}
+                        sources={listSources}
                         localChannels={localChannels}
                       />
                     </MaybeSoupEntityActionDrawerManager>
@@ -377,7 +387,7 @@ function ChannelsViewRoot(props: {
                     fallback={<SpinnerIcon class="size-5 animate-spin" />}
                   >
                     <MobileChannelsList
-                      sources={sources}
+                      sources={listSources}
                       localChannels={localChannels}
                     />
                   </DebugSuspense>
@@ -560,6 +570,11 @@ function ChannelDetailRouteContent() {
   );
 }
 
+// Loaded once an agent is invited, not with every conversation.
+const AgentDraftDetail = lazy(async () => ({
+  default: (await import('./components/AgentDraftDetail')).AgentDraftDetail,
+}));
+
 export function ChannelDetailRouteView() {
   const { selectedChannel } = useChannelsView();
   // A DM its first message will create has nothing to load yet.
@@ -567,14 +582,31 @@ export function ChannelDetailRouteView() {
     const id = selectedChannel()?.id;
     return isPendingDirectMessageId(id) ? id : undefined;
   };
+  // Nor does an agent still being invited.
+  const draftId = () => {
+    const id = selectedChannel()?.id;
+    return isAgentDraftId(id) ? id : undefined;
+  };
 
   return (
     <DebugSuspense
       name="ChannelsView.detail-route"
       fallback={<ChannelLoading />}
     >
-      <Show when={pendingId()} keyed fallback={<ChannelDetailRouteContent />}>
-        {(id) => <PendingDirectMessageDetail pendingId={id} />}
+      <Show
+        when={draftId()}
+        keyed
+        fallback={
+          <Show
+            when={pendingId()}
+            keyed
+            fallback={<ChannelDetailRouteContent />}
+          >
+            {(id) => <PendingDirectMessageDetail pendingId={id} />}
+          </Show>
+        }
+      >
+        {(id) => <AgentDraftDetail draftId={id} />}
       </Show>
     </DebugSuspense>
   );

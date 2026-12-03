@@ -5,6 +5,7 @@ import {
 import { ShareDialog } from '@core/component/TopBar/ShareDialog';
 import { triggerFocusNewElement } from '@core/directive/focusInput';
 import { isMobile } from '@core/mobile/isMobile';
+import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { createControlledOpenSignal } from '@core/util/createControlledOpenSignal';
 import type { EntityData } from '@entity';
 import { RENAME_FIELD_SELECTOR } from '@entity/utils/rename-field-focus';
@@ -15,6 +16,7 @@ import {
   openDialog,
 } from '@ui';
 import { type Accessor, createSignal, type Owner, Show } from 'solid-js';
+import { match } from 'ts-pattern';
 import { BulkDeleteView, type PartialDeleteHandler } from './BulkDeleteView';
 import {
   BulkMoveToProjectView,
@@ -56,11 +58,30 @@ const BulkEditEntityModalContent = (props: {
   let content: HTMLDivElement | undefined;
   let deleteButton: HTMLButtonElement | undefined;
   const focusDialogOnDelete = (event: Event) => {
-    if (props.view !== 'delete') return;
     event.preventDefault();
     content?.focus();
     if (!isMobile()) setTimeout(() => deleteButton?.focus(), 0);
   };
+  // Rename opens on its name field, as Rename does elsewhere, once the opening
+  // keystroke finishes: a menu item chosen with Enter opens this dialog
+  // mid-keydown, and a field focused then would take that Enter and save the
+  // name unchanged. On touch the opening tap already hands the field the
+  // keyboard (`triggerFocusNewElement`).
+  const focusNameFieldOnRename = (event: Event) => {
+    if (isTouchDevice()) return;
+    event.preventDefault();
+    content?.focus();
+    setTimeout(
+      () => content?.querySelector<HTMLElement>(RENAME_FIELD_SELECTOR)?.focus(),
+      0
+    );
+  };
+  const focusOnOpen = (event: Event) =>
+    match(props.view)
+      .with('delete', () => focusDialogOnDelete(event))
+      .with('rename', () => focusNameFieldOnRename(event))
+      .with('moveToProject', 'share', () => undefined)
+      .exhaustive();
 
   return (
     <Show
@@ -68,7 +89,7 @@ const BulkEditEntityModalContent = (props: {
       fallback={
         <Dialog
           contentRef={(element) => (content = element)}
-          onOpenAutoFocus={focusDialogOnDelete}
+          onOpenAutoFocus={focusOnOpen}
           open={props.isOpen()}
           position={props.view === 'moveToProject' ? 'top' : 'center'}
           class={props.view === 'moveToProject' ? 'w-140' : 'w-110'}

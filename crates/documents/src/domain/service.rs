@@ -2,6 +2,7 @@
 
 mod content_events;
 mod lifecycle;
+mod upload_ready;
 
 #[cfg(test)]
 mod tests;
@@ -114,6 +115,9 @@ pub struct DocumentServiceImpl<
     pub foreign_entity_service: F,
     /// Macro event broker for publishing document lifecycle events
     pub macro_event_broker: B,
+    /// Who can see a document, read around a sharing change to name the users
+    /// it left out; without it, `updated` events name no one.
+    pub audience: Option<std::sync::Arc<dyn crate::domain::ports::DocumentAudience>>,
 }
 
 /// Blank native spreadsheets have no object upload; importing workbook bytes is
@@ -141,18 +145,8 @@ fn ready_content_for_file_type(file_type: Option<FileType>) -> DocumentContent {
     }
 }
 
-fn content_at_location(
-    state: DocumentContentState,
-    location: DocumentContentLocation,
-) -> DocumentContent {
-    DocumentContent {
-        state,
-        location: Some(location),
-    }
-}
-
 fn presigned_location_content(
-    state: DocumentContentState,
+    content: DocumentContent,
     file_type: Option<FileType>,
     get_converted_docx: bool,
 ) -> DocumentContent {
@@ -162,7 +156,7 @@ fn presigned_location_content(
         _ => DocumentContentLocation::ObjectStorage,
     };
 
-    content_at_location(state, location)
+    content.at_location(location)
 }
 
 fn pending_content_for_file_type(file_type: Option<FileType>) -> DocumentContent {
@@ -382,7 +376,34 @@ impl<
             entity_access_management_service,
             foreign_entity_service,
             macro_event_broker,
+            audience: None,
         }
+    }
+
+    /// Read who can see a document around sharing changes, so `updated`
+    /// events name the users a change left out.
+    #[must_use]
+    pub fn with_audience(
+        mut self,
+        audience: std::sync::Arc<dyn crate::domain::ports::DocumentAudience>,
+    ) -> Self {
+        self.audience = Some(audience);
+        self
+    }
+
+    /// The users who can see the document now; `None` without an audience
+    /// port or when the read fails. The write goes ahead either way: only the
+    /// unshared viewers' realtime removal is lost, so they keep a stale row
+    /// until their lists reload.
+    async fn document_audience(&self, document_id: &str) -> Option<Vec<MacroUserIdStr<'static>>> {
+        self.audience
+            .as_ref()?
+            .users(document_id)
+            .await
+            .inspect_err(|error| {
+                tracing::warn!(?error, document_id, "failed to read document audience");
+            })
+            .ok()
     }
 
     async fn authorize_document_team_share(
@@ -1002,6 +1023,94 @@ impl<
             file_type: file_type.map(|f| f.to_string()),
         })
     }
+
+    #[tracing::instrument(skip_all, fields(document_id = %document_id), err)]
+    async fn apply_task_properties(
+        &self,
+        principal: &CreationPrincipal,
+        document_id: &str,
+        request: &CreateTaskRequest,
+        strict: bool,
+    ) -> Result<(), DocumentError> {
+        // Use provided properties or assign default ones for task
+        let properties = if let Some(properties) = request.property_values.as_ref() {
+            properties
+        } else {
+            &principal
+                .user()
+                .map(|user| PropertyInput {
+                    property_id: ASSIGNEES_PROPERTY_ID.to_string(),
+                    value: SetPropertyValue::MultiEntityReference {
+                        references: vec![EntityReference {
+                            entity_id: user.as_ref().to_string(),
+                            entity_type: models_properties::EntityType::User,
+                            specific_message_id: None,
+                        }],
+                    },
+                })
+                .into_iter()
+                .chain([PropertyInput {
+                    property_id: STATUS_PROPERTY_ID.to_string(),
+                    value: SetPropertyValue::SelectOption {
+                        option_id: NOT_STARTED_STATUS_OPTION_ID,
+                    },
+                }])
+                .collect::<Vec<_>>()
+        };
+
+        let mut assigned = std::collections::HashSet::new();
+        for property_input in properties {
+            let property_uuid = match uuid::Uuid::parse_str(&property_input.property_id) {
+                Ok(id) => id,
+                Err(error) if strict => return Err(DocumentError::BadRequest(error.to_string())),
+                Err(_) => {
+                    tracing::warn!(property_id=?property_input.property_id, "invalid property_id UUID, skipping");
+                    continue;
+                }
+            };
+            assigned.insert(property_uuid);
+
+            let result = self
+                .task_properties_service
+                .set_entity_property(
+                    principal,
+                    document_id,
+                    property_uuid,
+                    Some(property_input.value.clone()),
+                )
+                .await;
+            if strict {
+                result.map_err(DocumentError::Internal)?;
+            } else if let Err(error) = result {
+                tracing::warn!(?error, ?property_uuid, "unable to set entity property");
+            }
+        }
+
+        // An empty selected field still belongs to the task. Persist its assignment
+        // so every authorized viewer reads the definition through this entity,
+        // rather than depending on the creator's personal definition list.
+        for definition_id in request.pinned_property_definition_ids.iter().flatten() {
+            let property_uuid = match uuid::Uuid::parse_str(definition_id) {
+                Ok(id) => id,
+                Err(error) if strict => return Err(DocumentError::BadRequest(error.to_string())),
+                Err(_) => continue,
+            };
+            if !assigned.insert(property_uuid) {
+                continue;
+            }
+            let result = self
+                .task_properties_service
+                .set_entity_property(principal, document_id, property_uuid, None)
+                .await;
+            if strict {
+                result.map_err(DocumentError::Internal)?;
+            } else if let Err(error) = result {
+                tracing::warn!(?error, %property_uuid, "unable to assign empty task property");
+            }
+        }
+
+        Ok(())
+    }
 }
 
 #[cfg(feature = "document_create")]
@@ -1023,6 +1132,65 @@ impl<
         job_id: Option<String>,
     ) -> Result<CreateDocumentResponseData, DocumentError> {
         <Self as DocumentService>::create_document(self, principal, document, job_id).await
+    }
+
+    async fn existing_task(
+        &self,
+        principal: &CreationPrincipal,
+        document_id: &str,
+    ) -> Result<Option<CreateDocumentResponseData>, DocumentError> {
+        let metadata = match self.repo.get_document_metadata(document_id).await {
+            Ok(metadata) => metadata,
+            Err(error) => match map_basic_document_error(document_id, error.into()) {
+                DocumentError::NotFound(_) => return Ok(None),
+                other => return Err(other),
+            },
+        };
+        if metadata.owner != principal.owner()
+            || metadata.file_type.as_deref() != Some(FileType::Md.as_str())
+            || metadata.sub_type != Some(DocumentSubType::Task)
+            || metadata.deleted_at.is_some()
+        {
+            return Err(DocumentError::Conflict(
+                "document ID belongs to a different task or owner".to_string(),
+            ));
+        }
+        let content = self
+            .content_for_document(document_id, Some(FileType::Md))
+            .await?;
+        let response_metadata = DocumentResponseMetadata::from_document_metadata(&metadata)
+            .map_err(DocumentError::Internal)?;
+        Ok(Some(CreateDocumentResponseData {
+            document_response: DocumentResponse {
+                document_metadata: DocumentResponseMetadataWithContent::new(
+                    response_metadata,
+                    content,
+                )
+                .with_team_task_metadata(self.team_task_metadata_for_document(document_id).await?),
+                presigned_url: None,
+            },
+            content_type: ContentType::from(Some(FileType::Md))
+                .mime_type()
+                .to_string(),
+            file_type: Some(FileType::Md.to_string()),
+        }))
+    }
+
+    async fn task_content_exists(&self, document_id: &str) -> Result<bool, DocumentError> {
+        self.sync_service_client
+            .exists(document_id)
+            .await
+            .map_err(DocumentError::Internal)
+    }
+
+    async fn apply_task_properties_strict(
+        &self,
+        principal: &CreationPrincipal,
+        document_id: &str,
+        request: &CreateTaskRequest,
+    ) -> Result<(), DocumentError> {
+        self.apply_task_properties(principal, document_id, request, true)
+            .await
     }
 
     #[tracing::instrument(skip(self), err)]
@@ -1214,6 +1382,7 @@ impl<
                     project_id: None,
                     file_type: None,
                     share_permission_updated: false,
+                    lost_access: Vec::new(),
                 },
             ));
         }
@@ -1325,11 +1494,8 @@ impl<
             .await
             .map(|response| match response {
                 LocationResponseData::PresignedUrl(url) => {
-                    let content = presigned_location_content(
-                        content.state,
-                        file_type,
-                        get_converted_docx_url,
-                    );
+                    let content =
+                        presigned_location_content(content, file_type, get_converted_docx_url);
                     LocationResponseV3::PresignedUrl {
                         presigned_url: url,
                         metadata: document_context.clone(),
@@ -1337,8 +1503,7 @@ impl<
                     }
                 }
                 LocationResponseData::PresignedUrls(urls) => {
-                    let content =
-                        content_at_location(content.state, DocumentContentLocation::DocxBomParts);
+                    let content = content.at_location(DocumentContentLocation::DocxBomParts);
                     LocationResponseV3::PresignedUrls {
                         presigned_urls: urls,
                         metadata: document_context.clone(),
@@ -1721,7 +1886,8 @@ impl<
         .await
     }
 
-    #[tracing::instrument(err, skip(self, document))]
+    // The principal names a user, whose id is an email: never recorded.
+    #[tracing::instrument(err, skip(self, principal, document))]
     async fn create_document(
         &self,
         principal: &CreationPrincipal,
@@ -1900,6 +2066,19 @@ impl<
         let share_permission_updated = args.share_permission.is_some();
         let revoke_non_owner_user_access =
             should_revoke_non_owner_user_access(args.share_permission.as_ref());
+        // A sharing change, or a move that drops the old folder's grants, can
+        // leave people out; they are named on the event, since current access
+        // no longer reaches them.
+        let moves_folder = args
+            .project_id
+            .as_ref()
+            .is_some_and(|project_id| Some(project_id) != document_context.project_id.as_ref());
+        let audience_before = if share_permission_updated || moves_folder {
+            self.document_audience(&entity_access_receipt.entity().entity_id)
+                .await
+        } else {
+            None
+        };
 
         self.repo
             .edit_document(EditDocumentRepoArgs {
@@ -1966,6 +2145,15 @@ impl<
                 tracing::error!(error=?e, "failed to send invalidation event");
             });
 
+        let lost_access = match audience_before {
+            Some(before) => self
+                .document_audience(&entity_access_receipt.entity().entity_id)
+                .await
+                .map(|after| entity_access::domain::models::users_left_out(before, &after))
+                .unwrap_or_default(),
+            None => Vec::new(),
+        };
+
         let PublishedDocumentActors {
             actor,
             on_behalf_of,
@@ -1985,6 +2173,7 @@ impl<
                 project_id: args.project_id,
                 file_type: args.file_type,
                 share_permission_updated,
+                lost_access,
             },
         ));
 
@@ -2431,81 +2620,8 @@ impl<
         document_id: &str,
         request: &CreateTaskRequest,
     ) -> Result<(), DocumentError> {
-        // Use provided properties or assign default ones for task
-        let properties = if let Some(properties) = request.property_values.as_ref() {
-            properties
-        } else {
-            &principal
-                .user()
-                .map(|user| PropertyInput {
-                    property_id: ASSIGNEES_PROPERTY_ID.to_string(),
-                    value: SetPropertyValue::MultiEntityReference {
-                        references: vec![EntityReference {
-                            entity_id: user.as_ref().to_string(),
-                            entity_type: models_properties::EntityType::User,
-                            specific_message_id: None,
-                        }],
-                    },
-                })
-                .into_iter()
-                .chain([PropertyInput {
-                    property_id: STATUS_PROPERTY_ID.to_string(),
-                    value: SetPropertyValue::SelectOption {
-                        option_id: NOT_STARTED_STATUS_OPTION_ID,
-                    },
-                }])
-                .collect::<Vec<_>>()
-        };
-
-        let mut assigned = std::collections::HashSet::new();
-        for property_input in properties {
-            let Ok(property_uuid) = uuid::Uuid::parse_str(&property_input.property_id) else {
-                tracing::warn!(property_id=?property_input.property_id, "invalid property_id UUID, skipping");
-                continue;
-            };
-            assigned.insert(property_uuid);
-
-            let _ = self
-                .task_properties_service
-                .set_entity_property(
-                    principal,
-                    document_id,
-                    property_uuid,
-                    Some(property_input.value.clone()),
-                )
-                .await
-                .inspect_err(|e| {
-                    tracing::warn!(
-                            error=?e,
-                            property_uuid=?property_uuid,
-                            "unable to set entity property")
-                });
-        }
-
-        // An empty selected field still belongs to the task. Persist its assignment
-        // so every authorized viewer reads the definition through this entity,
-        // rather than depending on the creator's personal definition list.
-        for definition_id in request.pinned_property_definition_ids.iter().flatten() {
-            let Ok(property_uuid) = uuid::Uuid::parse_str(definition_id) else {
-                continue;
-            };
-            if !assigned.insert(property_uuid) {
-                continue;
-            }
-            let _ = self
-                .task_properties_service
-                .set_entity_property(principal, document_id, property_uuid, None)
-                .await
-                .inspect_err(|error| {
-                    tracing::warn!(
-                        error = ?error,
-                        property_uuid = %property_uuid,
-                        "unable to assign empty task property"
-                    );
-                });
-        }
-
-        Ok(())
+        self.apply_task_properties(principal, document_id, request, false)
+            .await
     }
 
     #[tracing::instrument(err, skip(self, entity_access_receipt))]

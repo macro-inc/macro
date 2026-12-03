@@ -13,6 +13,7 @@ import {
 } from '../../components/over-limit-dialog';
 import type { TimeTrackingCapabilities } from '../../context/time-tracking-context';
 import { formatLength } from '../../core/format-length';
+import { loggedMinutes } from '../../core/timer-clock';
 import { createTimeEntryWrites } from '../../primitives/create-task-time';
 import type { RunningTimer } from '../../queries/timer';
 import type {
@@ -219,6 +220,7 @@ export function createTimerActions(capabilities: TimeTrackingCapabilities) {
   async function stop(): Promise<void> {
     const timer = runningTimer.timer();
     if (!timer) return;
+    const ranSeconds = runningTimer.seconds();
     const interaction = beginInteraction('time.timer.stop', {
       attributes: { 'task.id': timer.taskId },
     });
@@ -240,6 +242,8 @@ export function createTimerActions(capabilities: TimeTrackingCapabilities) {
         stopped.value.kind === 'committed' ? stopped.value.data : undefined;
       // No reply means the stop landed but its answer was lost: say nothing.
       if (reply?.entry) showLogged(reply.entry, name);
+      else if (reply && loggedMinutes(ranSeconds) === 0)
+        toast.alert(t('timeTracking.nothingLogged', { task: name }));
       else if (reply) toast.alert(t('timeTracking.timerDiscarded'));
     } finally {
       interaction.end();

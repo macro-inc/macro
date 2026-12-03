@@ -286,13 +286,12 @@ async fn verify_pending_link_owner(
             Some(sqlx::Error::RowNotFound)
         ) {
             tracing::warn!(link_id = %state.link_id, "pending account link not found");
-            error_response(StatusCode::NOT_FOUND, "pending account link not found")
+            lapsed_link_response(state).unwrap_or_else(|| {
+                error_response(StatusCode::NOT_FOUND, "pending account link not found")
+            })
         } else {
             tracing::error!(error=?error, "unable to load pending account link");
-            error_response(
-                StatusCode::INTERNAL_SERVER_ERROR,
-                "unable to load pending account link",
-            )
+            pending_link_unavailable_response(state)
         }
     })?;
 
@@ -308,6 +307,88 @@ async fn verify_pending_link_owner(
     }
 
     Ok(())
+}
+
+/// Why a Gmail or Outlook link that came back from the provider did not
+/// connect: the `email_link_error` the app explains.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum LinkFailure {
+    /// The attempt is gone: it expired, or a newer connect released it.
+    Lapsed,
+    /// The organization grants Macro's permissions only through an
+    /// administrator.
+    AdminConsentRequired,
+    /// The address is already connected to this account through a different
+    /// account at the provider.
+    IdentityConflict,
+    /// Anything else; the app says nothing was connected and to try again.
+    Failed,
+}
+
+impl LinkFailure {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Lapsed => "expired",
+            Self::AdminConsentRequired => ConsentFailure::AdminConsentRequired.as_str(),
+            Self::IdentityConflict => "identity_conflict",
+            Self::Failed => ConsentFailure::Failed.as_str(),
+        }
+    }
+}
+
+/// Sends a browser whose Gmail or Outlook link failed back to the app that
+/// started it, which explains the failure. `None` for a GitHub link, or one
+/// without a usable return URL: the caller answers with its error body.
+fn link_failure_response(
+    original_url: Option<&str>,
+    link_id: &uuid::Uuid,
+    provider: LinkProvider,
+    failure: LinkFailure,
+) -> Option<Response> {
+    match provider {
+        LinkProvider::Google | LinkProvider::Microsoft => {}
+        LinkProvider::Github => return None,
+    }
+    let original_url = original_url?;
+    validate_original_url(Some(original_url)).ok()?;
+    account_link::build_return_redirect(
+        original_url,
+        &[
+            ("link_id", &link_id.to_string()),
+            ("email_link_error", failure.as_str()),
+            ("provider", provider_query_value(provider)),
+        ],
+    )
+    .ok()
+}
+
+/// Sends a browser that finished a Gmail or Outlook consent whose attempt is
+/// gone back to the app that started it, which explains it and offers to
+/// connect again.
+fn lapsed_link_response(state: &AccountLinkState) -> Option<Response> {
+    link_failure_response(
+        state.original_url.as_deref(),
+        &state.link_id,
+        state.provider,
+        LinkFailure::Lapsed,
+    )
+}
+
+/// The pending link could not be read: the browser goes back to the app,
+/// which says the connect failed and to try again.
+fn pending_link_unavailable_response(state: &AccountLinkState) -> Response {
+    link_failure_response(
+        state.original_url.as_deref(),
+        &state.link_id,
+        state.provider,
+        LinkFailure::Failed,
+    )
+    .unwrap_or_else(|| {
+        error_response(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "unable to load pending account link",
+        )
+    })
 }
 
 /// Sends the administrator's browser back to the app with the result of a
@@ -408,16 +489,18 @@ pub(in crate::api) async fn handler(
         chrono::Utc::now().timestamp(),
     ) {
         Ok(state) => state,
-        Err(CallbackStateError::Signed(AccountLinkStateError::Expired { link_id })) => {
+        Err(CallbackStateError::Signed(AccountLinkStateError::Expired(link_state))) => {
             // The token is authentic, so the pending row it names is safe to
             // release instead of counting toward the user's in-progress cap
             // for the rest of the day.
-            tracing::warn!(%link_id, "account-link state expired before the provider called back");
-            account_link::cleanup_pending_link(&ctx, &link_id).await;
-            return Err(error_response(
-                StatusCode::BAD_REQUEST,
-                "account link request expired; start it again",
-            ));
+            tracing::warn!(link_id = %link_state.link_id, "account-link state expired before the provider called back");
+            account_link::cleanup_pending_link(&ctx, &link_state.link_id).await;
+            return Err(lapsed_link_response(&link_state).unwrap_or_else(|| {
+                error_response(
+                    StatusCode::BAD_REQUEST,
+                    "account link request expired; start it again",
+                )
+            }));
         }
         Err(error) => {
             tracing::error!(error=?error, "rejected oauth2 callback state");

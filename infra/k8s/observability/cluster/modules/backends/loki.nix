@@ -51,6 +51,12 @@ in
           # /var/loki, the volume.
           compactor = removeAttrs host.loki.compactor [ "working_directory" ];
           analytics = host.loki.analytics;
+          # Each stream goes to all three replicas and to a pattern ingester,
+          # mostly in other zones; Loki sends both uncompressed by default.
+          structuredConfig = {
+            ingester_client.grpc_client_config.grpc_compression = "snappy";
+            pattern_ingester.client_config.grpc_client_config.grpc_compression = "snappy";
+          };
         };
 
         singleBinary = {
@@ -97,6 +103,9 @@ in
         rbac.namespaced = true;
       };
     };
+
+    # Pushes and queries go to the replica in the client's zone.
+    resources.services.loki.spec = shared.sameZone;
 
     resources.networkPolicies.loki.spec = shared.policy {
       inherit selector;
