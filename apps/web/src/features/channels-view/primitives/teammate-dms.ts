@@ -6,6 +6,7 @@ import { isAgentAccount, isDeactivatedAccount, tryMacroId } from '@core/user';
 import { useCurrentTeamQuery } from '@queries/team/teams';
 import { useTeamAgentsQuery } from '@queries/team-agents/team-agents';
 import { createMemo } from 'solid-js';
+import { listedInChat } from '../core/teammate-dms';
 import type { ChannelsDataSource, ChannelsSources } from '../queries';
 
 /**
@@ -29,19 +30,17 @@ export function useListedInChat(): (channel: ChannelEntity) => boolean {
       )
   );
 
-  const elsewhere = (userId: string) => {
-    if (teammates().has(userId)) return true;
+  const isRemovedAgent = (userId: string) => {
     const id = tryMacroId(userId);
     return isAgentAccount(id) && isDeactivatedAccount(id);
   };
 
-  return (channel) => {
-    if (channel.channelType !== 'direct_message') return true;
-    const viewer = viewerId();
-    return !(channel.participantIds ?? []).some(
-      (userId) => userId !== viewer && elsewhere(userId)
-    );
-  };
+  return (channel) =>
+    listedInChat(channel, {
+      viewerId: viewerId(),
+      teammateIds: teammates(),
+      isRemovedAgent,
+    });
 }
 
 function listedOnly(

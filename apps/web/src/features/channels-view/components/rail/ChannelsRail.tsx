@@ -95,7 +95,6 @@ import {
   buildChannelRailRows as buildOriginalChannelRailRows,
   buildChannelSectionRows as buildOriginalChannelSectionRows,
 } from './build-channel-rail-rows';
-
 import {
   type ChannelLabelDragData,
   type ChannelLabelDropData,
