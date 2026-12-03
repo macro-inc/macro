@@ -7,12 +7,17 @@ use model_notifications::PasswordAccessRequestedMetadata;
 use notification::domain::{models::SendNotificationRequestBuilder, service::NotificationIngress};
 use password_events::{
     AccessRequestResolution, AccessRequestResolvedMetadata, CredentialChangedMetadata,
-    PasswordMacroEvent,
+    CredentialNeed, CredentialRequestAnsweredMetadata, CredentialRequestOutcome,
+    CredentialRequestedMetadata, PasswordMacroEvent,
 };
 use passwords::domain::{
     agent::{
         StoredRequestStatus,
-        ports::{AccessEvent, AccessEventSink, CredentialEvent},
+        credential_request::{self, CredentialRequestStatus},
+        ports::{
+            AccessEvent, AccessEventSink, CredentialEvent, CredentialRequestEvent,
+            CredentialRequestEventKind,
+        },
     },
     models::Error,
 };
@@ -67,6 +72,66 @@ impl<I: NotificationIngress + Send + Sync + 'static, B: MacroEventBroker> Access
                     item_id: event.item.0,
                 },
             ))
+            .map_err(|_| Error::Unavailable)?;
+        match published.await {
+            Ok(Ok(())) => Ok(()),
+            _ => Err(Error::Unavailable),
+        }
+    }
+
+    #[tracing::instrument(name = "passwords.agent.credential_request.deliver_one", skip_all, fields(event_id = %event.id, team_id = %event.request.team.0, request_id = %event.request.id), err)]
+    async fn deliver_credential_request(
+        &self,
+        event: &CredentialRequestEvent,
+    ) -> Result<(), Error> {
+        let request = &event.request;
+        let published = match event.kind {
+            CredentialRequestEventKind::Created => PasswordMacroEvent::credential_requested(
+                event.id,
+                CredentialRequestedMetadata {
+                    agent_user_id: request.agent.clone(),
+                    team_id: request.team.0,
+                    request_id: request.id,
+                    channel_id: request.channel,
+                    need: match request.need {
+                        credential_request::CredentialNeed::Login => CredentialNeed::Login,
+                        credential_request::CredentialNeed::Card => CredentialNeed::Card,
+                        credential_request::CredentialNeed::Code => CredentialNeed::Code,
+                        credential_request::CredentialNeed::ApiKey => CredentialNeed::ApiKey,
+                    },
+                    host: request.host.clone(),
+                    purpose: request.purpose.clone(),
+                    expires_at: request.expires_at,
+                    addressed_to: request.addressed_to.clone(),
+                },
+            ),
+            CredentialRequestEventKind::Answered => {
+                let status = match request.status {
+                    CredentialRequestStatus::Answered => CredentialRequestOutcome::Answered,
+                    CredentialRequestStatus::PendingReview => {
+                        CredentialRequestOutcome::PendingReview
+                    }
+                    CredentialRequestStatus::Declined => CredentialRequestOutcome::Declined,
+                    // Settled states are final; anything else was never settled.
+                    CredentialRequestStatus::Open | CredentialRequestStatus::Expired => {
+                        return Err(Error::Invalid);
+                    }
+                };
+                PasswordMacroEvent::credential_request_answered(
+                    event.id,
+                    CredentialRequestAnsweredMetadata {
+                        recipient_user_id: request.agent.clone(),
+                        team_id: request.team.0,
+                        request_id: request.id,
+                        status,
+                        item_id: request.item.map(|item| item.0),
+                    },
+                )
+            }
+        };
+        let published = self
+            .broker
+            .send_event(&published)
             .map_err(|_| Error::Unavailable)?;
         match published.await {
             Ok(Ok(())) => Ok(()),

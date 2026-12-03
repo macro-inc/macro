@@ -8,6 +8,7 @@ pub mod docx_export;
 pub mod entity_mutation;
 pub mod filed_items;
 pub mod passwords_access;
+pub mod passwords_channels;
 pub mod replica_position;
 pub mod saved_view_changes;
 pub mod stream_contacts;

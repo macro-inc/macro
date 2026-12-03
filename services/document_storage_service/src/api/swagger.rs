@@ -287,6 +287,11 @@ use email_policy::EmailPolicySchemas;
         passwords::inbound::agent_router::pending,
         passwords::inbound::agent_router::resolve,
         passwords::inbound::agent_router::revoke,
+        passwords::inbound::agent_router::request_credential,
+        passwords::inbound::agent_router::credential_request_state,
+        passwords::inbound::agent_router::credential_request_view,
+        passwords::inbound::agent_router::answer_credential_request,
+        passwords::inbound::agent_router::decline_credential_request,
 
         dictation::inbound::axum_router::transcribe_handler,
         health::health_handler,
