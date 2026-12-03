@@ -1,6 +1,9 @@
 use super::*;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
-use std::{process::Command, sync::Mutex};
+use std::{
+    process::Command,
+    sync::{Arc, Mutex},
+};
 use tracing::instrument::WithSubscriber;
 
 mod not_provisioned;

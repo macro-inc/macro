@@ -5,6 +5,9 @@ use crate::domain::{
 };
 use async_trait::async_trait;
 
+mod openbao;
+pub use openbao::OpenBaoVaultSetup;
+
 /// No provisioner: a missing namespace stays `NotProvisioned`, as before
 /// automatic setup existed, and no setup state is recorded.
 pub struct NoVaultSetup;

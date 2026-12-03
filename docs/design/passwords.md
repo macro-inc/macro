@@ -139,8 +139,9 @@ separate provisioning identity owns those operations; never ship a root token
 to the browser or use it for hosted runtime requests. That identity's root
 policy (`openbao-provisioner`) may create `team-*` namespaces and their pinned
 mounts, keys, policy and roles, but cannot read values, delete, or write root
-policies. A team's first write asks it, through DSS only, to create what is
-missing; a namespace that existed and vanished is recorded for recovery, never
+policies. DSS holds it: its provisioner logs in at `macro-provisioner` with a
+JWT from the Passwords signing key. A team's first write asks it to create what
+is missing; a namespace that existed and vanished is recorded for recovery, never
 recreated (`crates/passwords` AGENTS.md). Agents may become typed
 grantees later, but v1 exposes no agent tool, requests, approvals, or agent UI.
 

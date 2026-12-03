@@ -11,7 +11,10 @@ means this is a Macro-managed team vault.
 - `src/domain/models.rs`: public DTOs, zeroizing sensitive values.
 - `src/domain/service.rs`: human membership, grants, administrator policy and retry recovery.
 - `src/domain/ports.rs`: provider, metadata, lock and per-user rollout ports.
-- `src/outbound/openbao.rs`: team JWT login, KV v2 CAS/history, TOTP.
+- `src/outbound/openbao.rs`: team JWT login, KV v2 CAS/history, TOTP;
+  `openbao/jwt.rs` signs every login JWT (one RS256 key and issuer).
+- `src/outbound/vault_setup/openbao.rs`: `OpenBaoVaultSetup`, the scoped
+  provisioner run inside DSS (Rust port of `infra/openbao`'s `provision_team`).
 - `src/outbound/postgres.rs`: metadata index, durable intents and transaction-scoped locks.
 - `src/outbound/postgres/update_record.sql`: guarded update that locks the row by
   primary key and updates it by ctid (a Tid Scan; no team-wide index scan under
@@ -107,9 +110,26 @@ Do not add plaintext values to any metadata record, errors or tracing fields.
   authenticate span `outcome=not_provisioned`. `reconcile`, every write's first
   provider call, hands it to `domain/service/vault_setup.rs` behind the
   `VaultSetup` port; DSS is the provisioner's only caller.
-  - No provisioner (`NoVaultSetup`, today's composition): it stays 409
-    `vault_not_provisioned` and nothing is recorded. Locally,
-    `just passwords_provision` creates namespaces (`infra/local/openbao/README.md`).
+  - DSS composes `OpenBaoVaultSetup` whenever OpenBao is configured, and
+    `NoVaultSetup` otherwise: then it stays 409 `vault_not_provisioned` and
+    nothing is recorded.
+  - `OpenBaoVaultSetup` logs in per call at root `auth/macro-provisioner/login`
+    (role `provisioner`) with a JWT from the Passwords key and issuer, `sub` and
+    `aud` `macro-openbao-provisioner`, 60 s, no `team_id`. It is
+    `provision_team(overwrite=False)` step for step: redacting audit check, the
+    lifecycle role before the namespace, then mounts, KV config, `macro` auth,
+    JWT config (exactly DSS's own public key, `RS256`), policy and role; it
+    writes only what is missing, re-reads on 5xx and OpenBao's race messages
+    (`Cause::PathInUse`, `Cause::NamespaceBusy`), and a differing piece is
+    `Incompatible` with nothing written. A lifecycle role written by the
+    earlier per-team script (`user_claim=sub`, policy
+    `passwords-lifecycle-<team>`) counts as ready. Keep it in step with the Python and
+    with `render_provisioner_policy`, which pins every value it sends (numbers
+    as strings). Every other failure, including a denied login on a vault whose
+    provisioner mount isn't bootstrapped, is `Unavailable` for the resume
+    worker's backoff. `deadline` bounds the call; past it no namespace is
+    created. Span `passwords.vault.provision` (`outcome`, `piece`,
+    `created_count`, `created_pieces`); `passwords.vault.namespace_exists`.
   - The team's first write records `password_vault_setup` = `setting_up` and asks
     the provisioner for up to 8 s under the team lease, then the same save goes on.
     A timeout answers 409 `vault_setting_up` after releasing the lease explicitly
