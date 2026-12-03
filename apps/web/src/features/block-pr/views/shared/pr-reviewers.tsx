@@ -1,11 +1,10 @@
-import { CollapsibleSection } from '@app/components/view-shell/CollapsibleSection';
 import { t } from '@app/lib/i18n';
 import { CheckStateIcon } from '@entity/composed/list-entity/foreign';
 import Chat from '@icon/system/regular/chat.svg';
 import CircleDashed from '@icon/system/regular/circle-dashed.svg';
 import Prohibit from '@icon/system/regular/prohibit.svg';
 import { cn, Tooltip } from '@ui';
-import { createMemo, createSignal, For, Match, Show, Switch } from 'solid-js';
+import { createMemo, For, Match, Show, Switch } from 'solid-js';
 import { createStore } from 'solid-js/store';
 import type {
   PrPageReadModel,
@@ -14,6 +13,7 @@ import type {
 import { prPageReviewers } from '../../primitives/pr-merge-state';
 import type { PrListDensity } from '../../primitives/pr-page-state';
 import { orderPrReviewers } from '../../primitives/pr-reviewer-state';
+import { PrDetailsSection } from './pr-details-section';
 import { PrGithubAvatar } from './pr-header';
 
 function reviewerLabel(state: PrPageReviewer['state']) {
@@ -65,7 +65,7 @@ function PrReviewerRow(props: {
           as="span"
           class="size-4 shrink-0 justify-center"
           label={label()}
-          placement="right"
+          placement="bottom"
           open={interaction.hovered || interaction.focused}
         >
           <span
@@ -118,34 +118,18 @@ export function PrReviewerSection(props: {
   page: PrPageReadModel;
   density?: PrListDensity;
 }) {
-  const [open, setOpen] = createSignal(true);
   const reviewers = () => prPageReviewers(props.page) ?? [];
   const approved = () =>
     reviewers().filter((reviewer) => reviewer.state === 'approved').length;
   return (
-    <CollapsibleSection.Root
-      open={open()}
-      onOpenChange={setOpen}
-      style={{
-        '--sidebar-row-height': '1.5rem',
-        '--sidebar-item-inset': '0.5rem',
-      }}
+    <PrDetailsSection
+      title={t('prPage.reviewers')}
+      summary={t('prPage.reviewersProgress', {
+        count: approved(),
+        total: reviewers().length,
+      })}
     >
-      <CollapsibleSection.Header>
-        <CollapsibleSection.Trigger class="text-sm">
-          <span>{t('prPage.reviewers')}</span>
-          <CollapsibleSection.Indicator />
-          <span class="ml-auto text-xs font-normal text-ink-muted">
-            {t('prPage.reviewersProgress', {
-              count: approved(),
-              total: reviewers().length,
-            })}
-          </span>
-        </CollapsibleSection.Trigger>
-      </CollapsibleSection.Header>
-      <CollapsibleSection.Content>
-        <PrReviewerList page={props.page} density={props.density} />
-      </CollapsibleSection.Content>
-    </CollapsibleSection.Root>
+      <PrReviewerList page={props.page} density={props.density} />
+    </PrDetailsSection>
   );
 }

@@ -191,6 +191,7 @@ export function usePrPageContext(
       confirmStackChange && ((enabled) => confirmStackChange(enabled, owner)),
   });
   return {
+    account: userId,
     page,
     actions,
     lifecycle,

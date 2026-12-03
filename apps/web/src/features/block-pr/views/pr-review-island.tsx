@@ -1,5 +1,6 @@
 import { useChanges } from '@app/features/changes/changes';
 import { t } from '@app/lib/i18n';
+import { ScrollArea } from '@core/component/ScrollArea';
 import File from '@icon/system/regular/file.svg';
 import * as Popover from '@kobalte/core/popover';
 import { DropdownSearchInput } from '@property/editors/selectors/PropertyOptionSelector';
@@ -90,28 +91,33 @@ export function PrReviewIsland(props: { insetRight?: number }) {
                         onChange={(value) => setPicker('unviewed', value)}
                       />
                     </Show>
-                    <div class="min-h-0 overflow-y-auto p-2">
-                      <Show when={page()}>
-                        {(current) => (
-                          <PrFileList
-                            page={current()}
-                            showDuplicatePaths
-                            filter={(path) =>
-                              path
-                                .toLowerCase()
-                                .includes(picker.query.trim().toLowerCase()) &&
-                              (!hasViewed() ||
-                                !picker.unviewed ||
-                                !current().viewedFiles?.includes(path))
-                            }
-                            onFile={(path) => {
-                              openFile(path);
-                              setPicker('open', false);
-                            }}
-                          />
-                        )}
-                      </Show>
-                    </div>
+                    <ScrollArea.Root>
+                      <ScrollArea.Viewport class="p-2">
+                        <Show when={page()}>
+                          {(current) => (
+                            <PrFileList
+                              page={current()}
+                              showDuplicatePaths
+                              filter={(path) =>
+                                path
+                                  .toLowerCase()
+                                  .includes(
+                                    picker.query.trim().toLowerCase()
+                                  ) &&
+                                (!hasViewed() ||
+                                  !picker.unviewed ||
+                                  !current().viewedFiles?.includes(path))
+                              }
+                              onFile={(path) => {
+                                openFile(path);
+                                setPicker('open', false);
+                              }}
+                            />
+                          )}
+                        </Show>
+                      </ScrollArea.Viewport>
+                      <ScrollArea.Scrollbar />
+                    </ScrollArea.Root>
                   </Popover.Content>
                 </Popover.Portal>
               </Popover.Root>

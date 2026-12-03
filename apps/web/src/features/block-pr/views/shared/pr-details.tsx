@@ -1,27 +1,36 @@
 import { DiffCounts, StatusLetter } from '@app/components/diff-view';
-import { CollapsibleSection } from '@app/components/view-shell';
 import { useChanges } from '@app/features/changes/changes';
 import { t } from '@app/lib/i18n';
+import { useFlow } from '@app/observability/flow';
+import { toast } from '@core/component/Toast/Toast';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { GithubLabelPills } from '@entity/components/GithubLabelPill';
 import ArrowsClockwise from '@icon/system/regular/arrows-clockwise.svg';
 import CaretRight from '@icon/system/regular/caret-right.svg';
 import Chat from '@icon/system/regular/chat.svg';
+import { fetchPullRequestByGithubKey } from '@queries/storage/pr-mention';
 import { Button, cn } from '@ui';
 import { createMemo, createSignal, For, type JSX, Show } from 'solid-js';
 import { createStore } from 'solid-js/store';
 import { Dynamic } from 'solid-js/web';
 import { PrPriorityIcon } from '../../component/PrLinks';
 import { PrStatusIcon } from '../../component/PrStatus';
+import { useOpenFromSidePanel } from '../../component/sidepanel/open-from-side-panel';
 import { usePrPage } from '../../context/pr-page-context';
 import type { PrPageReadModel } from '../../context/pr-page-read-model';
 import { PrChecksDialog } from '../../pr-checks-dialog';
+import { createPrStackNavigation } from '../../primitives/create-pr-stack-navigation';
 import {
   type PrListDensity,
   prFileCommentCounts,
   prVisibleChecks,
 } from '../../primitives/pr-page-state';
+import { toGithubKey } from '../../util/prKey';
 import { PrCheckRunRow } from './pr-check-run-row';
+import { PrDetailsSection } from './pr-details-section';
+
+export { PrDetailsSection } from './pr-details-section';
+
 import type { PrPageViewProps } from './pr-page-view-props';
 import { PrReviewerSection } from './pr-reviewers';
 
@@ -29,7 +38,9 @@ type PrChecksDialogState = { open: boolean; trigger?: HTMLButtonElement };
 
 export function PrListRow(props: {
   as?: 'div' | 'button';
-  onClick?: () => void;
+  onClick?: (event: MouseEvent) => void;
+  'aria-current'?: 'page';
+  'aria-busy'?: boolean;
   'aria-expanded'?: boolean;
   density?: PrListDensity;
   children: JSX.Element;
@@ -41,6 +52,8 @@ export function PrListRow(props: {
       type={props.as === 'button' ? 'button' : undefined}
       onClick={props.onClick}
       aria-expanded={props['aria-expanded']}
+      aria-current={props['aria-current']}
+      aria-busy={props['aria-busy']}
       class={cn(
         'flex min-w-0 items-center gap-2 text-sm',
         props.density === 'touch' ? 'min-h-11' : 'min-h-[30px]',
@@ -49,44 +62,6 @@ export function PrListRow(props: {
     >
       {props.children}
     </Dynamic>
-  );
-}
-
-export function PrDetailsSection(props: {
-  title: string;
-  count?: number;
-  summary?: JSX.Element;
-  children: JSX.Element;
-  open?: boolean;
-  onOpenChange?: (open: boolean) => void;
-  sectionRef?: (element: HTMLElement) => void;
-}) {
-  const [localOpen, setLocalOpen] = createSignal(true);
-  const open = () => props.open ?? localOpen();
-  const setOpen = (next: boolean) => {
-    if (props.open === undefined) setLocalOpen(next);
-    props.onOpenChange?.(next);
-  };
-  return (
-    <CollapsibleSection.Root
-      ref={(element: HTMLDivElement) => props.sectionRef?.(element)}
-      open={open()}
-      onOpenChange={setOpen}
-    >
-      <CollapsibleSection.Header>
-        <CollapsibleSection.Trigger>
-          <span class="min-w-0 truncate">{props.title}</span>
-          <CollapsibleSection.Indicator />
-          <span class="flex-1" />
-          <Show when={props.summary !== undefined || props.count !== undefined}>
-            <span class="shrink-0 text-xs font-normal text-ink-muted">
-              {props.summary ?? props.count}
-            </span>
-          </Show>
-        </CollapsibleSection.Trigger>
-      </CollapsibleSection.Header>
-      <CollapsibleSection.Content>{props.children}</CollapsibleSection.Content>
-    </CollapsibleSection.Root>
   );
 }
 
@@ -180,15 +155,49 @@ export function PrChecksList(props: {
 export function PrStackList(props: {
   page: PrPageReadModel;
   density?: PrListDensity;
+  onOpen?: () => void;
 }) {
+  const open = useOpenFromSidePanel();
+  const context = usePrPage();
+  const flow = useFlow();
+  const navigation = createPrStackNavigation({
+    page: () => props.page,
+    account: () => context.account?.(),
+    resolve: (ref) =>
+      flow.task(
+        'pr.stack.resolve',
+        async () => (await fetchPullRequestByGithubKey(toGithubKey(ref)))?.id
+      ),
+    open: (id, newSplit) => {
+      props.onOpen?.();
+      open({ type: 'pr', id }, newSplit);
+    },
+    unavailable: () => toast.failure(t('prPage.prDetailsLoadError')),
+  });
   return (
-    <div class="flex flex-col">
+    <div
+      class={cn(
+        'flex flex-col',
+        props.density === 'touch' ? '-mx-3' : '-mx-[5px]'
+      )}
+    >
       <For each={props.page.stack?.items}>
         {(item) => (
           <PrListRow
+            as="button"
             density={props.density}
-            class={
-              item.id === props.page.id ? 'rounded-md bg-hover px-2' : undefined
+            aria-current={item.id === props.page.id ? 'page' : undefined}
+            aria-busy={navigation.opening() === item.id}
+            class={cn(
+              'rounded-md text-left not-touch:hover:bg-hover focus-visible:bg-hover focus-visible:outline-2 focus-visible:outline-accent',
+              props.density === 'touch' ? 'p-3' : 'p-[5px]',
+              item.id === props.page.id && 'bg-hover'
+            )}
+            onClick={(event) =>
+              fireAndForget(
+                navigation.open(item, event.shiftKey),
+                'pr-stack-open'
+              )
             }
           >
             <PrStatusIcon status={item.status} />
@@ -327,6 +336,7 @@ export function PrDetailsColumn(props: {
   onChecksOpenChange?: (open: boolean) => void;
   checksRef?: (element: HTMLElement) => void;
   agentSessions?: PrPageViewProps['agentSessions'];
+  onNavigate?: () => void;
 }) {
   const { model } = useChanges();
   return (
@@ -336,10 +346,6 @@ export function PrDetailsColumn(props: {
     >
       <PrDetailsSection
         title={t('prPage.checks')}
-        summary={t('prPage.sectionProgress', {
-          count: props.page.checks.passed,
-          total: props.page.pullRequest.checks?.length ?? 0,
-        })}
         open={props.checksOpen}
         onOpenChange={props.onChecksOpenChange}
         sectionRef={props.checksRef}
@@ -352,28 +358,33 @@ export function PrDetailsColumn(props: {
       <Show when={props.page.stack}>
         <PrDetailsSection
           title={t('prPage.stack')}
-          summary={t('prPage.sectionProgress', {
+          summary={t('prPage.stackPosition', {
             count: props.page.stack?.position ?? 0,
             total: props.page.stack?.total ?? 0,
           })}
         >
-          <PrStackList page={props.page} />
+          <PrStackList page={props.page} onOpen={props.onNavigate} />
         </PrDetailsSection>
       </Show>
       <Show when={props.page.pullRequest.labels?.length}>
-        <PrDetailsSection
-          title={t('prPage.labels')}
-          count={props.page.pullRequest.labels?.length}
-        >
+        <PrDetailsSection title={t('prPage.labels')}>
           <PrLabelList page={props.page} />
         </PrDetailsSection>
       </Show>
       <Show when={props.agentSessions}>
-        {(renderSessions) => (
-          <PrDetailsSection title={t('prPage.sessions')}>
-            {renderSessions()()}
-          </PrDetailsSection>
-        )}
+        {(renderSessions) =>
+          renderSessions()(
+            (headerAction, content) => (
+              <PrDetailsSection
+                title={t('prPage.sessions')}
+                headerAction={headerAction}
+              >
+                {content}
+              </PrDetailsSection>
+            ),
+            props.onNavigate
+          )
+        }
       </Show>
       <Show when={model.files().length}>
         <PrDetailsSection

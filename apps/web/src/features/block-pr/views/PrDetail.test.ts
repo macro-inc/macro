@@ -15,6 +15,18 @@ import { Dynamic, render } from 'solid-js/web';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { prForeignEntityDataFromSoup } from '../data/queries';
 
+beforeEach(() => {
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    }
+  );
+});
+afterEach(() => vi.unstubAllGlobals());
+
 const mocks = vi.hoisted(() => ({
   width: (): number | undefined => undefined,
   copyText: vi.fn(async (_text: string) => true),
@@ -904,6 +916,7 @@ describe('PR status strip D', () => {
     'sets the %s page status on the tint scope',
     (scenario, status) => {
       const container = document.createElement('div');
+      let scroller: HTMLDivElement | undefined;
       const dispose = render(() => {
         const source = createSamplePrPage(scenario);
         return createComponent(PrPageContent, {
@@ -912,13 +925,13 @@ describe('PR status strip D', () => {
           page: source.page(),
           tabs: () => null,
           children: null,
-          scrollerRef: () => {},
+          scrollerRef: (element) => {
+            scroller = element;
+          },
         });
       }, container);
       try {
-        expect(
-          container.firstElementChild?.getAttribute('data-pr-status')
-        ).toBe(status);
+        expect(scroller?.getAttribute('data-pr-status')).toBe(status);
       } finally {
         dispose();
       }
@@ -1756,6 +1769,7 @@ describe('phone PR drawer navigation', () => {
           url,
           prStatus: 'success',
           onOpen,
+          children: (headerAction, content) => [headerAction, content],
         }),
       container
     );
@@ -1800,6 +1814,7 @@ describe('phone PR drawer navigation', () => {
         createComponent(PrAgentSessionsContent, {
           url: 'https://github.com/org/repo/pull/7',
           prStatus: 'success',
+          children: (headerAction, content) => [headerAction, content],
         }),
       container
     );
@@ -1846,11 +1861,12 @@ describe('phone PR drawer navigation', () => {
                 page,
                 onOpenChange,
                 onTask: () => {},
-                agentSessions: (onOpen) =>
+                agentSessions: (children, onOpen) =>
                   createComponent(PrAgentSessionsContent, {
                     url: 'https://github.com/org/repo/pull/7',
                     prStatus: 'success',
                     onOpen,
+                    children,
                   }),
               });
             },

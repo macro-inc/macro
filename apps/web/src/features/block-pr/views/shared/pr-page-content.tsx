@@ -1,3 +1,4 @@
+import { ScrollArea } from '@core/component/ScrollArea';
 import { createResizeObserver } from '@solid-primitives/resize-observer';
 import { cn, Layer } from '@ui';
 import {
@@ -65,58 +66,64 @@ export function PrPageContent(props: {
     )
   );
   return (
-    <div
-      ref={(element) => {
-        setScroller(element);
-        props.scrollerRef(element);
-      }}
-      class="pr-status-tint group/pr-scroll relative isolate min-h-0 flex-1 overflow-y-auto bg-panel"
-      data-pr-status={prStatusFadeState(props.page)}
-      style={{
-        '--pr-tint-pin-offset': `${size.header > 0 ? size.header : PR_HEADER_FALLBACK_HEIGHT}px`,
-        '--pr-page-height': `${size.page}px`,
-        '--pr-tabs-height': `${size.tabs}px`,
-        '--pr-tabs-offset':
-          'calc(var(--pr-header-inset, 0px) + var(--pr-tabs-height))',
-      }}
-      onScroll={(event) => {
-        if (event.target !== event.currentTarget) return;
-        positions[props.tab] = event.currentTarget.scrollTop;
-        setSize('scrollTop', event.currentTarget.scrollTop);
-      }}
-    >
-      {/* Cap page paint within short panes without clipping its negative-top extension. */}
-      <div class="relative min-h-full">
-        <PrStatusFade />
-        <div
-          ref={(element) => props.bandRef?.(element)}
-          class="relative w-full pt-[var(--pr-header-inset,0px)]"
-        >
+    <ScrollArea.Root class="flex-1">
+      <ScrollArea.Viewport
+        ref={(element) => {
+          setScroller(element);
+          props.scrollerRef(element);
+        }}
+        class="pr-status-tint group/pr-scroll relative isolate bg-panel"
+        data-pr-status={prStatusFadeState(props.page)}
+        style={{
+          '--pr-tint-pin-offset': `${size.header > 0 ? size.header : PR_HEADER_FALLBACK_HEIGHT}px`,
+          '--pr-page-height': `${size.page}px`,
+          '--pr-tabs-height': `${size.tabs}px`,
+          '--pr-tabs-offset':
+            'calc(var(--pr-header-inset, 0px) + var(--pr-tabs-height))',
+        }}
+        onScroll={(event) => {
+          if (event.target !== event.currentTarget) return;
+          positions[props.tab] = event.currentTarget.scrollTop;
+          setSize('scrollTop', event.currentTarget.scrollTop);
+        }}
+      >
+        {/* Cap page paint within short panes without clipping its negative-top extension. */}
+        <div class="relative min-h-full">
+          <PrStatusFade />
           <div
-            ref={setHeader}
-            class="relative mx-auto w-full @min-[1441px]/pr-page:max-w-[1376px]"
+            ref={(element) => props.bandRef?.(element)}
+            class="relative w-full pt-[var(--pr-header-inset,0px)]"
           >
-            {props.header}
+            <div
+              ref={setHeader}
+              class="relative mx-auto w-full @min-[1441px]/pr-page:max-w-[1376px]"
+            >
+              {props.header}
+            </div>
           </div>
-        </div>
-        <div ref={setTabs} class="sticky top-[var(--pr-header-inset,0px)] z-20">
-          {props.tabs(scrolled, scrollToTop)}
-        </div>
-        <div
-          aria-hidden="true"
-          class="h-0 not-touch:@min-[720px]/pr-page:h-1 not-touch:@min-[1224px]/pr-page:h-2 not-touch:@min-[1441px]/pr-page:h-3"
-        />
-        <Layer depth={1}>
           <div
-            class={cn(
-              'relative mx-auto min-h-[calc(var(--pr-page-height)-var(--pr-tabs-offset))] w-full @min-[1441px]/pr-page:max-w-[1376px]',
-              props.contentClass
-            )}
+            ref={setTabs}
+            class="sticky top-[var(--pr-header-inset,0px)] z-20"
           >
-            {props.children}
+            {props.tabs(scrolled, scrollToTop)}
           </div>
-        </Layer>
-      </div>
-    </div>
+          <div
+            aria-hidden="true"
+            class="h-0 not-touch:@min-[720px]/pr-page:h-1 not-touch:@min-[1224px]/pr-page:h-2 not-touch:@min-[1441px]/pr-page:h-3"
+          />
+          <Layer depth={1}>
+            <div
+              class={cn(
+                'relative mx-auto min-h-[calc(var(--pr-page-height)-var(--pr-tabs-offset))] w-full @min-[1441px]/pr-page:max-w-[1376px]',
+                props.contentClass
+              )}
+            >
+              {props.children}
+            </div>
+          </Layer>
+        </div>
+      </ScrollArea.Viewport>
+      <ScrollArea.Scrollbar class="z-30" />
+    </ScrollArea.Root>
   );
 }

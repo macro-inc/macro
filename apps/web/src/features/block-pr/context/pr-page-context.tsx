@@ -12,6 +12,8 @@ export type PrPageContext = {
   page: Accessor<PrPageReadModel | undefined>;
   actions: PrPageActions;
   changesSource: ChangesSource;
+  /** Production account fence for asynchronous page navigation. */
+  account?: Accessor<string | undefined>;
   /** Read lifecycle, independent of optional linked metadata. */
   status?: Accessor<'pending' | 'error' | 'success'>;
   retry?: () => void;

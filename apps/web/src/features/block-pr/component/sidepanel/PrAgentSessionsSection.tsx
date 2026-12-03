@@ -16,7 +16,7 @@ import {
 } from '@queries/agent-session/pull-requests';
 import { useQuickAccessAgentSessionsQuery } from '@queries/soup/quick-access-agent-sessions';
 import { Button, Dropdown, Tooltip } from '@ui';
-import { For, Match, Show, Switch } from 'solid-js';
+import { For, type JSX, Match, Show, Switch } from 'solid-js';
 import { useOpenFromSidePanel } from './open-from-side-panel';
 
 const pullRequestKey = (url: string) =>
@@ -104,6 +104,7 @@ function LinkedSessionRow(props: {
 function LinkSessionPicker(props: {
   url: string;
   linkedSessionIds: readonly string[];
+  iconOnly?: boolean;
 }) {
   const sessions = useQuickAccessAgentSessionsQuery();
   const link = useLinkAgentSessionPullRequestMutation();
@@ -123,12 +124,12 @@ function LinkSessionPicker(props: {
         <Dropdown.Trigger
           aria-label={t('prPage.linkAgentSession')}
           tooltip={t('prPage.linkAgentSession')}
-          variant="ghost"
-          size="xs"
+          variant={props.iconOnly ? 'ghost' : 'secondary'}
+          size={props.iconOnly ? 'icon-xs' : 'md'}
           disabled={link.isPending}
         >
           <PlusIcon class="size-3 touch:size-6 shrink-0 pointer-events-none" />
-          {t('prPage.linkSession')}
+          <Show when={!props.iconOnly}>{t('prPage.linkSession')}</Show>
         </Dropdown.Trigger>
       }
       groups={[
@@ -158,12 +159,13 @@ export function PrAgentSessionsContent(props: {
   url?: string;
   prStatus: 'pending' | 'error' | 'success';
   onOpen?: () => void;
+  children: (headerAction: JSX.Element, content: JSX.Element) => JSX.Element;
 }) {
   const sessions = usePullRequestAgentSessionsQuery(() => props.url);
   usePending('pr.linked-sessions', () => !!props.url && sessions.isPending);
   const sessionIds = () => (sessions.isSuccess ? sessions.data : []);
 
-  return (
+  const content = () => (
     <Switch>
       <Match when={props.prStatus === 'error'}>
         <div class="text-ink-placeholder">{t('prPage.prDetailsLoadError')}</div>
@@ -198,8 +200,19 @@ export function PrAgentSessionsContent(props: {
             <Show
               when={sessionIds().length > 0}
               fallback={
-                <div class="text-ink-placeholder">
-                  {t('prPage.noAgentSessions')}
+                <div class="flex flex-col items-start gap-2 py-1">
+                  <div class="space-y-1">
+                    <p class="text-xs font-medium text-ink">
+                      {t('prPage.agentSessionsEmptyTitle')}
+                    </p>
+                    <p class="text-xs text-ink-muted">
+                      {t('prPage.agentSessionsEmptyDescription')}
+                    </p>
+                  </div>
+                  <LinkSessionPicker
+                    url={url()}
+                    linkedSessionIds={sessionIds()}
+                  />
                 </div>
               }
             >
@@ -213,14 +226,23 @@ export function PrAgentSessionsContent(props: {
                 )}
               </For>
             </Show>
-            <div>
-              <LinkSessionPicker url={url()} linkedSessionIds={sessionIds()} />
-            </div>
           </div>
         )}
       </Match>
     </Switch>
   );
+  const headerAction = () => (
+    <Show when={sessions.isSuccess && sessionIds().length > 0 && props.url}>
+      {(url) => (
+        <LinkSessionPicker
+          url={url()}
+          linkedSessionIds={sessionIds()}
+          iconOnly
+        />
+      )}
+    </Show>
+  );
+  return props.children(headerAction(), content());
 }
 
 /** Legacy side panel keeps its section chrome and the original content. */
@@ -233,8 +255,11 @@ export function PrAgentSessionsSection(props: {
       id="pr-agent-sessions"
       title={t('prPage.sessions')}
       order={30}
-    >
-      <PrAgentSessionsContent {...props} />
-    </SidePanel.Section>
+      render={(layout) => (
+        <PrAgentSessionsContent {...props}>
+          {(headerAction, content) => layout(() => content, headerAction)}
+        </PrAgentSessionsContent>
+      )}
+    />
   );
 }

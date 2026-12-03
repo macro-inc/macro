@@ -3,6 +3,7 @@ import { useChanges } from '@app/features/changes/changes';
 import { t } from '@app/lib/i18n';
 import { SidePanel } from '@components/app/side-panel';
 import { SidePanelContext } from '@components/app/side-panel/context';
+import { ScrollArea } from '@core/component/ScrollArea';
 import * as Popover from '@kobalte/core/popover';
 import { Button } from '@ui';
 import { createSignal, Match, Show, Switch, useContext } from 'solid-js';
@@ -217,37 +218,42 @@ export function PrPageView(props: PrPageViewProps) {
               aria-label={t('prPage.details')}
               aria-hidden={!dockedDetails()}
               inert={!dockedDetails()}
-              class="sticky flex w-[360px] shrink-0 flex-col self-start overflow-x-hidden overflow-y-auto"
+              class="sticky flex w-[360px] shrink-0 flex-col self-start overflow-hidden"
               style={{
                 top: 'var(--pr-tabs-height)',
                 'max-height':
                   'calc(var(--pr-page-height) - var(--pr-tabs-height))',
               }}
             >
-              <Transition
-                appear={animateDetails()}
-                enterActiveClass={
-                  animateDetails()
-                    ? 'transition-[opacity,translate] duration-120 ease-out motion-reduce:duration-0'
-                    : 'transition-none'
-                }
-                enterClass="opacity-0 translate-x-full"
-                enterToClass="opacity-100 translate-x-0"
-                exitActiveClass={
-                  animateDetails()
-                    ? 'transition-[opacity,translate] duration-70 ease-out motion-reduce:duration-0'
-                    : 'transition-none'
-                }
-                exitClass="opacity-100 translate-x-0"
-                exitToClass="opacity-0 translate-x-full"
-                onAfterExit={finishDockedExit}
-              >
-                <Show when={dockedDetails()}>
-                  <div class="w-[360px] shrink-0">
-                    <Details />
-                  </div>
-                </Show>
-              </Transition>
+              <ScrollArea.Root>
+                <ScrollArea.Viewport class="overflow-x-hidden">
+                  <Transition
+                    appear={animateDetails()}
+                    enterActiveClass={
+                      animateDetails()
+                        ? 'transition-[opacity,translate] duration-120 ease-out motion-reduce:duration-0'
+                        : 'transition-none'
+                    }
+                    enterClass="opacity-0 translate-x-full"
+                    enterToClass="opacity-100 translate-x-0"
+                    exitActiveClass={
+                      animateDetails()
+                        ? 'transition-[opacity,translate] duration-70 ease-out motion-reduce:duration-0'
+                        : 'transition-none'
+                    }
+                    exitClass="opacity-100 translate-x-0"
+                    exitToClass="opacity-0 translate-x-full"
+                    onAfterExit={finishDockedExit}
+                  >
+                    <Show when={dockedDetails()}>
+                      <div class="w-[360px] shrink-0">
+                        <Details />
+                      </div>
+                    </Show>
+                  </Transition>
+                </ScrollArea.Viewport>
+                <ScrollArea.Scrollbar />
+              </ScrollArea.Root>
             </aside>
           </Show>
         </div>
@@ -269,15 +275,16 @@ export function PrPageView(props: PrPageViewProps) {
 }
 
 function PrStackPopover(props: { page: PrPageReadModel; class?: string }) {
+  const [open, setOpen] = createSignal(false);
   return (
-    <Popover.Root placement="bottom-end">
+    <Popover.Root placement="bottom-end" open={open()} onOpenChange={setOpen}>
       <Popover.Trigger as={PrStackPill} page={props.page} class={props.class} />
       <Popover.Portal>
         <Popover.Content
           class="menu-surface z-modal min-w-64 max-w-[min(400px,90vw)] rounded-xl p-3"
           aria-label={t('prPage.stack')}
         >
-          <PrStackList page={props.page} />
+          <PrStackList page={props.page} onOpen={() => setOpen(false)} />
         </Popover.Content>
       </Popover.Portal>
     </Popover.Root>

@@ -7,6 +7,7 @@ import { MobileDrawer } from '@components/app/mobile/MobileDrawer';
 import { PickerSheet } from '@components/app/mobile/PickerSheet';
 import { MobileHeader } from '@components/app/mobile-header/mobile-header';
 import { useSplitHeaderScope } from '@components/app/SplitHeaderScope';
+import { ScrollArea } from '@core/component/ScrollArea';
 import { isMobile } from '@core/mobile/isMobile';
 import { fireAndForget } from '@core/util/fireAndForget';
 import Info from '@icon/system/regular/info.svg';
@@ -269,9 +270,12 @@ export function PrPageMobile(props: PrPageViewProps) {
           <MobileDrawer.Overlay />
           <MobileDrawer.Content maxHeight={85} aria-label={t('prPage.review')}>
             <MobileDrawer.Handle />
-            <MobileDrawer.ScrollBody>
-              <PrReviewForm onSubmit={() => closeSheet('review', false)} />
-            </MobileDrawer.ScrollBody>
+            <ScrollArea.Root class="flex-auto">
+              <ScrollArea.Viewport as={MobileDrawer.ScrollBody}>
+                <PrReviewForm onSubmit={() => closeSheet('review', false)} />
+              </ScrollArea.Viewport>
+              <ScrollArea.Scrollbar />
+            </ScrollArea.Root>
           </MobileDrawer.Content>
         </MobileDrawer.Portal>
       </MobileDrawer>
@@ -301,23 +305,26 @@ export function PrPageMobile(props: PrPageViewProps) {
               value={state.fileQuery}
               onValueChange={(value) => setState('fileQuery', value)}
             />
-            <MobileDrawer.ScrollBody class="px-4">
-              <Show when={page()}>
-                {(current) => (
-                  <PrFileList
-                    page={current()}
-                    density="touch"
-                    showDuplicatePaths
-                    onFile={openFile}
-                    filter={(path) =>
-                      path
-                        .toLowerCase()
-                        .includes(state.fileQuery.trim().toLowerCase())
-                    }
-                  />
-                )}
-              </Show>
-            </MobileDrawer.ScrollBody>
+            <ScrollArea.Root class="flex-auto">
+              <ScrollArea.Viewport as={MobileDrawer.ScrollBody} class="px-4">
+                <Show when={page()}>
+                  {(current) => (
+                    <PrFileList
+                      page={current()}
+                      density="touch"
+                      showDuplicatePaths
+                      onFile={openFile}
+                      filter={(path) =>
+                        path
+                          .toLowerCase()
+                          .includes(state.fileQuery.trim().toLowerCase())
+                      }
+                    />
+                  )}
+                </Show>
+              </ScrollArea.Viewport>
+              <ScrollArea.Scrollbar />
+            </ScrollArea.Root>
           </MobileDrawer.Content>
         </MobileDrawer.Portal>
       </MobileDrawer>

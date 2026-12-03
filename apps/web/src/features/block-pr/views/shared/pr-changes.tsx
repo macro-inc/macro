@@ -9,6 +9,7 @@ import { parsePatch } from '@app/components/diff-view/model/patch';
 import { useChanges } from '@app/features/changes/changes';
 import { t } from '@app/lib/i18n';
 import { useFlow } from '@app/observability/flow';
+import { ScrollArea } from '@core/component/ScrollArea';
 import { fireAndForget } from '@core/util/fireAndForget';
 import ArrowsClockwise from '@icon/system/regular/arrows-clockwise.svg';
 import ArrowsIn from '@icon/system/regular/arrows-in.svg';
@@ -343,50 +344,54 @@ export function PrChangesView(props: {
           />
         </div>
       </Show>
-      <div class="min-h-0 flex-1 overflow-y-auto p-2">
-        <FileTree.Root
-          aria-label={t('prPage.files')}
-          items={files()}
-          path={(file) => file.path}
-          selected={review.active()}
-          closedPaths={tree.closedFolders}
-          onClosedPathsChange={(paths) => setTree('closedFolders', paths)}
-          showDirectoryDisclosure={false}
-          onSelect={(file) => {
-            activateFile(file.path);
-            setTree('popover', false);
-          }}
-        >
-          {(node) => (
-            <>
-              <FileTree.Icon>
-                <File class="size-4" />
-              </FileTree.Icon>
-              <FileTree.Name
-                class={
-                  viewed()?.includes(node.path) && review.active() !== node.path
-                    ? 'text-ink-extra-muted'
-                    : undefined
-                }
-              />
-              <Show when={counts()[node.path]}>
-                <span class="inline-flex items-center gap-1 text-xs text-ink-muted">
-                  <Chat class="size-3" />
-                  {counts()[node.path]}
-                </span>
-              </Show>
-              <DiffCounts
-                additions={node.item.additions}
-                deletions={node.item.deletions}
-              />
-              <StatusLetter kind={node.item.kind} />
-            </>
-          )}
-        </FileTree.Root>
-        <Show when={files().length === 0}>
-          <p class="p-3 text-sm text-ink-muted">{t('prPage.noFiles')}</p>
-        </Show>
-      </div>
+      <ScrollArea.Root class="flex-1">
+        <ScrollArea.Viewport class="p-2">
+          <FileTree.Root
+            aria-label={t('prPage.files')}
+            items={files()}
+            path={(file) => file.path}
+            selected={review.active()}
+            closedPaths={tree.closedFolders}
+            onClosedPathsChange={(paths) => setTree('closedFolders', paths)}
+            showDirectoryDisclosure={false}
+            onSelect={(file) => {
+              activateFile(file.path);
+              setTree('popover', false);
+            }}
+          >
+            {(node) => (
+              <>
+                <FileTree.Icon>
+                  <File class="size-4" />
+                </FileTree.Icon>
+                <FileTree.Name
+                  class={
+                    viewed()?.includes(node.path) &&
+                    review.active() !== node.path
+                      ? 'text-ink-extra-muted'
+                      : undefined
+                  }
+                />
+                <Show when={counts()[node.path]}>
+                  <span class="inline-flex items-center gap-1 text-xs text-ink-muted">
+                    <Chat class="size-3" />
+                    {counts()[node.path]}
+                  </span>
+                </Show>
+                <DiffCounts
+                  additions={node.item.additions}
+                  deletions={node.item.deletions}
+                />
+                <StatusLetter kind={node.item.kind} />
+              </>
+            )}
+          </FileTree.Root>
+          <Show when={files().length === 0}>
+            <p class="p-3 text-sm text-ink-muted">{t('prPage.noFiles')}</p>
+          </Show>
+        </ScrollArea.Viewport>
+        <ScrollArea.Scrollbar />
+      </ScrollArea.Root>
     </div>
   );
   return (

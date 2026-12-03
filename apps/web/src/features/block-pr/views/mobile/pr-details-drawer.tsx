@@ -1,5 +1,6 @@
 import { MobileDrawer } from '@app/components/app/mobile/MobileDrawer';
 import { t } from '@app/lib/i18n';
+import { ScrollArea } from '@core/component/ScrollArea';
 import { Show } from 'solid-js';
 import { createStore } from 'solid-js/store';
 import type { PrPageReadModel } from '../../context/pr-page-read-model';
@@ -66,78 +67,95 @@ function PrDetailsDrawerSession(
               aria-label={t('prPage.details')}
             >
               <MobileDrawer.Handle class="pt-4 pb-6" />
-              <MobileDrawer.ScrollBody class="gap-4">
-                <PrDetailsActions
-                  page={props.page}
-                  onAction={() => props.onOpenChange(false)}
-                />
-                <Show when={props.page.stack}>
-                  <div>
-                    <MobileDrawer.Label>{t('prPage.stack')}</MobileDrawer.Label>
-                    <MobileDrawer.Section class="px-3">
-                      <PrStackList page={props.page} density="touch" />
-                    </MobileDrawer.Section>
-                  </div>
-                </Show>
-                <Show
-                  when={props.page.reviewers || props.page.requestedReviewers}
-                >
-                  <div>
-                    <MobileDrawer.Label>
-                      {t('prPage.reviewers')}
-                    </MobileDrawer.Label>
-                    <MobileDrawer.Section class="px-3">
-                      <PrReviewerList page={props.page} density="touch" />
-                    </MobileDrawer.Section>
-                  </div>
-                </Show>
-                <div>
-                  <MobileDrawer.Label>{t('prPage.checks')}</MobileDrawer.Label>
-                  <MobileDrawer.Section class="px-3">
-                    <PrChecksList
-                      page={props.page}
-                      density="touch"
-                      onViewAll={openChecks}
-                    />
-                  </MobileDrawer.Section>
-                </div>
-                <Show when={props.page.pullRequest.labels?.length}>
-                  <div>
-                    <MobileDrawer.Label>
-                      {t('prPage.labels')}
-                    </MobileDrawer.Label>
-                    <MobileDrawer.Section class="px-3 py-3">
-                      <PrLabelList page={props.page} />
-                    </MobileDrawer.Section>
-                  </div>
-                </Show>
-                <Show when={props.agentSessions}>
-                  {(renderSessions) => (
+              <ScrollArea.Root class="flex-auto">
+                <ScrollArea.Viewport as={MobileDrawer.ScrollBody} class="gap-4">
+                  <PrDetailsActions
+                    page={props.page}
+                    onAction={() => props.onOpenChange(false)}
+                  />
+                  <Show when={props.page.stack}>
                     <div>
                       <MobileDrawer.Label>
-                        {t('prPage.sessions')}
+                        {t('prPage.stack')}
                       </MobileDrawer.Label>
                       <MobileDrawer.Section class="px-3">
-                        {renderSessions()(() => props.onOpenChange(false))}
+                        <PrStackList
+                          page={props.page}
+                          density="touch"
+                          onOpen={() => props.onOpenChange(false)}
+                        />
                       </MobileDrawer.Section>
                     </div>
-                  )}
-                </Show>
-                <Show when={props.page.links?.tasks.length}>
+                  </Show>
+                  <Show
+                    when={props.page.reviewers || props.page.requestedReviewers}
+                  >
+                    <div>
+                      <MobileDrawer.Label>
+                        {t('prPage.reviewers')}
+                      </MobileDrawer.Label>
+                      <MobileDrawer.Section class="px-3">
+                        <PrReviewerList page={props.page} density="touch" />
+                      </MobileDrawer.Section>
+                    </div>
+                  </Show>
                   <div>
                     <MobileDrawer.Label>
-                      {t('prPage.linkedWork')}
+                      {t('prPage.checks')}
                     </MobileDrawer.Label>
                     <MobileDrawer.Section class="px-3">
-                      <PrLinkedWorkList
+                      <PrChecksList
                         page={props.page}
                         density="touch"
-                        onTask={props.onTask}
+                        onViewAll={openChecks}
                       />
                     </MobileDrawer.Section>
                   </div>
-                </Show>
-              </MobileDrawer.ScrollBody>
+                  <Show when={props.page.pullRequest.labels?.length}>
+                    <div>
+                      <MobileDrawer.Label>
+                        {t('prPage.labels')}
+                      </MobileDrawer.Label>
+                      <MobileDrawer.Section class="px-3 py-3">
+                        <PrLabelList page={props.page} />
+                      </MobileDrawer.Section>
+                    </div>
+                  </Show>
+                  <Show when={props.agentSessions}>
+                    {(renderSessions) =>
+                      renderSessions()(
+                        (headerAction, content) => (
+                          <div>
+                            <MobileDrawer.Label class="flex items-center justify-between gap-2">
+                              <span>{t('prPage.sessions')}</span>
+                              {headerAction}
+                            </MobileDrawer.Label>
+                            <MobileDrawer.Section class="px-3">
+                              {content}
+                            </MobileDrawer.Section>
+                          </div>
+                        ),
+                        () => props.onOpenChange(false)
+                      )
+                    }
+                  </Show>
+                  <Show when={props.page.links?.tasks.length}>
+                    <div>
+                      <MobileDrawer.Label>
+                        {t('prPage.linkedWork')}
+                      </MobileDrawer.Label>
+                      <MobileDrawer.Section class="px-3">
+                        <PrLinkedWorkList
+                          page={props.page}
+                          density="touch"
+                          onTask={props.onTask}
+                        />
+                      </MobileDrawer.Section>
+                    </div>
+                  </Show>
+                </ScrollArea.Viewport>
+                <ScrollArea.Scrollbar />
+              </ScrollArea.Root>
             </MobileDrawer.Content>
           }
         >

@@ -22,6 +22,7 @@ import { NotificationReadMarker } from '@notifications';
 import {
   type Accessor,
   createEffect,
+  type JSX,
   on,
   onCleanup,
   Show,
@@ -179,12 +180,20 @@ function PrPageSource(props: {
     },
     get agentSessions() {
       if (prSamplesEnabled()) return undefined;
-      return (onOpen?: () => void) => (
+      return (
+        render: (
+          headerAction: JSX.Element,
+          content: JSX.Element
+        ) => JSX.Element,
+        onOpen?: () => void
+      ) => (
         <PrAgentSessionsContent
           url={source.page()?.pullRequest.url}
           prStatus={source.status?.() ?? 'pending'}
           onOpen={onOpen}
-        />
+        >
+          {render}
+        </PrAgentSessionsContent>
       );
     },
     get shareEnabled() {

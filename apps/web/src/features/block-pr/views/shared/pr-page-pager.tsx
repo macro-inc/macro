@@ -1,3 +1,4 @@
+import { ScrollArea } from '@core/component/ScrollArea';
 import { createResizeObserver } from '@solid-primitives/resize-observer';
 import { Layer } from '@ui';
 import { createPager, Pager, PagerSwipeGestures } from '@ui/components/Pager';
@@ -319,97 +320,103 @@ export function PrPagePager(props: {
   };
   return (
     <Pager.Root controller={phone.pager}>
-      <div
-        ref={phone.setScroller}
-        class="pr-status-tint group/pr-scroll relative isolate min-h-0 flex-1 overflow-y-auto bg-panel [overflow-anchor:none]"
-        classList={{ 'pr-status-tint--phone': phone.enabled() }}
-        data-pr-status={prStatusFadeState(props.page)}
-        style={{
-          '--pr-tint-pin-offset': `${phone.geometry.header ?? 0}px`,
-          'overflow-y': phone.moving() ? 'hidden' : 'auto',
-          '--pr-page-height': `${phone.geometry.viewport}px`,
-          '--pr-tabs-height': `${phone.geometry.tabs}px`,
-        }}
-        onScroll={phone.onScroll}
-      >
-        {/* Cap page paint within short panes without clipping its negative-top extension. */}
-        <div class="relative min-h-full">
-          <PrStatusFade />
-          <div
-            ref={(element) => {
-              setBand(element);
-              props.bandRef?.(element);
-            }}
-            class="pointer-events-none sticky top-0 z-20"
-            style={{
-              height:
-                phone.geometry.header === undefined
-                  ? undefined
-                  : `calc(var(--pr-header-inset, 0px) + ${phone.geometry.header + phone.geometry.tabs}px)`,
-            }}
-          >
+      <ScrollArea.Root class="flex-1">
+        <ScrollArea.Viewport
+          ref={phone.setScroller}
+          class="pr-status-tint group/pr-scroll relative isolate bg-panel [overflow-anchor:none]"
+          classList={{ 'pr-status-tint--phone': phone.enabled() }}
+          data-pr-status={prStatusFadeState(props.page)}
+          style={{
+            '--pr-tint-pin-offset': `${phone.geometry.header ?? 0}px`,
+            'overflow-y': phone.moving() ? 'hidden' : 'auto',
+            '--pr-page-height': `${phone.geometry.viewport}px`,
+            '--pr-tabs-height': `${phone.geometry.tabs}px`,
+          }}
+          onScroll={phone.onScroll}
+        >
+          {/* Cap page paint within short panes without clipping its negative-top extension. */}
+          <div class="relative min-h-full">
+            <PrStatusFade />
             <div
-              ref={setVisibleHeader}
-              class="pointer-events-auto relative overflow-clip pt-[var(--pr-header-inset,0px)]"
-              classList={{ 'bg-panel': pinned() }}
+              ref={(element) => {
+                setBand(element);
+                props.bandRef?.(element);
+              }}
+              class="pointer-events-none sticky top-0 z-20"
+              style={{
+                height:
+                  phone.geometry.header === undefined
+                    ? undefined
+                    : `calc(var(--pr-header-inset, 0px) + ${phone.geometry.header + phone.geometry.tabs}px)`,
+              }}
             >
-              <Show when={pinned()}>
-                <PrStatusFade strip />
-              </Show>
               <div
-                class="relative overflow-clip"
-                inert={collapsed()}
-                aria-hidden={collapsed()}
-                style={{
-                  height:
-                    phone.geometry.header === undefined
-                      ? undefined
-                      : `${phone.geometry.header - phone.collapse()}px`,
-                }}
+                ref={setVisibleHeader}
+                class="pointer-events-auto relative overflow-clip pt-[var(--pr-header-inset,0px)]"
+                classList={{ 'bg-panel': pinned() }}
               >
+                <Show when={pinned()}>
+                  <PrStatusFade strip />
+                </Show>
                 <div
-                  ref={setHeader}
-                  style={{ transform: `translateY(${-phone.collapse()}px)` }}
+                  class="relative overflow-clip"
+                  inert={collapsed()}
+                  aria-hidden={collapsed()}
+                  style={{
+                    height:
+                      phone.geometry.header === undefined
+                        ? undefined
+                        : `${phone.geometry.header - phone.collapse()}px`,
+                  }}
                 >
-                  {props.header}
+                  <div
+                    ref={setHeader}
+                    style={{ transform: `translateY(${-phone.collapse()}px)` }}
+                  >
+                    {props.header}
+                  </div>
                 </div>
-              </div>
-              <div ref={setTabs} class="relative">
-                {props.tabs(collapsed)}
+                <div ref={setTabs} class="relative">
+                  {props.tabs(collapsed)}
+                </div>
               </div>
             </div>
+            <Layer depth={1}>
+              <Pager.Viewport
+                style={{ height: `${phone.pagerHeight()}px`, overflow: 'clip' }}
+              >
+                <Pager.Page id="overview">
+                  <div
+                    ref={setOverview}
+                    class="relative [--mobile-content-inset-top:0px]"
+                    classList={{
+                      'flex flex-col': phone.enabled(),
+                      'pb-[var(--mobile-content-inset-bottom,var(--safe-bottom,0px))]':
+                        !props.overviewInsetInside?.(),
+                    }}
+                    style={bodyStyle('overview')}
+                  >
+                    {props.overview}
+                  </div>
+                </Pager.Page>
+                <Pager.Page id="changes">
+                  <div
+                    ref={setChanges}
+                    class="relative [--mobile-content-inset-top:0px] pb-[var(--mobile-content-inset-bottom,var(--safe-bottom,0px))]"
+                    style={bodyStyle('changes')}
+                  >
+                    {props.changes}
+                  </div>
+                </Pager.Page>
+              </Pager.Viewport>
+            </Layer>
           </div>
-          <Layer depth={1}>
-            <Pager.Viewport
-              style={{ height: `${phone.pagerHeight()}px`, overflow: 'clip' }}
-            >
-              <Pager.Page id="overview">
-                <div
-                  ref={setOverview}
-                  class="relative [--mobile-content-inset-top:0px]"
-                  classList={{
-                    'flex flex-col': phone.enabled(),
-                    'pb-[var(--mobile-content-inset-bottom,var(--safe-bottom,0px))]':
-                      !props.overviewInsetInside?.(),
-                  }}
-                  style={bodyStyle('overview')}
-                >
-                  {props.overview}
-                </div>
-              </Pager.Page>
-              <Pager.Page id="changes">
-                <div
-                  ref={setChanges}
-                  class="relative [--mobile-content-inset-top:0px] pb-[var(--mobile-content-inset-bottom,var(--safe-bottom,0px))]"
-                  style={bodyStyle('changes')}
-                >
-                  {props.changes}
-                </div>
-              </Pager.Page>
-            </Pager.Viewport>
-          </Layer>
-        </div>
-      </div>
+        </ScrollArea.Viewport>
+        <ScrollArea.Scrollbar
+          class="z-30"
+          insets={{ start: phone.visibleHeaderHeight(), end: 0 }}
+        />
+      </ScrollArea.Root>
       <PagerSwipeGestures
         edgeInset={24}
         canStart={() => phone.enabled() && !props.blocked()}

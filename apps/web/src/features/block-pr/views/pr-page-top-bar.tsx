@@ -8,6 +8,7 @@ import {
   SplitHeaderLeft,
   SplitHeaderRight,
 } from '@components/app/split-layout/components/SplitHeader';
+import { ScrollArea } from '@core/component/ScrollArea';
 import { ShareTrigger } from '@core/component/TopBar/ShareButton';
 import * as Popover from '@kobalte/core/popover';
 import { children, type JSX, Match, onCleanup, Show, Switch } from 'solid-js';
@@ -135,24 +136,30 @@ function FloatingDetailsToggle(props: Parameters<typeof PrPageTopBar>[0]) {
         >
           <Show when={props.detailsOpen}>
             <Popover.Content
-              class="menu-surface z-modal w-80 max-w-[calc(100vw-24px)] max-h-[70dvh] overflow-y-auto rounded-xl"
+              class="menu-surface z-modal flex w-80 max-w-[calc(100vw-24px)] max-h-[70dvh] flex-col overflow-hidden rounded-xl"
               aria-label={t('prPage.details')}
               inert={!props.detailsOpen}
             >
-              <Show when={props.page}>
-                {(current) => (
-                  <PrDetailsColumn
-                    page={current()}
-                    onFile={props.onFile}
-                    onTask={props.onTask}
-                    checksOpen={props.checksOpen}
-                    agentSessions={props.agentSessions}
-                    onChecksOpenChange={(open) =>
-                      props.onChecksOpenChange(open)
-                    }
-                  />
-                )}
-              </Show>
+              <ScrollArea.Root>
+                <ScrollArea.Viewport>
+                  <Show when={props.page}>
+                    {(current) => (
+                      <PrDetailsColumn
+                        page={current()}
+                        onFile={props.onFile}
+                        onTask={props.onTask}
+                        checksOpen={props.checksOpen}
+                        agentSessions={props.agentSessions}
+                        onNavigate={() => props.onDetailsOpenChange(false)}
+                        onChecksOpenChange={(open) =>
+                          props.onChecksOpenChange(open)
+                        }
+                      />
+                    )}
+                  </Show>
+                </ScrollArea.Viewport>
+                <ScrollArea.Scrollbar />
+              </ScrollArea.Root>
             </Popover.Content>
           </Show>
         </Transition>
