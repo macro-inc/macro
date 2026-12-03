@@ -506,7 +506,11 @@ keep their own Space; backend-free, desktop only:
 `bunx playwright test --config src/features/block-email/browser-test/playwright.config.ts`.
 The same suite delivers new mail into an open thread under a reply being
 written and checks that it lands below without moving or folding a card, and
-the reply keeps its text and focus. Both pages mount `thread-fixture.tsx`.
+the reply keeps its text and focus. Its `reply-keys.browser.e2e.ts` checks,
+at desktop and 390px widths, that Escape in a reply hands the keyboard back to
+the message it answers (keeping a draft with text, closing an empty one, after
+an open emoji search takes the first Escape), and that `n` and `p` pass over an
+open reply. Every page mounts `thread-fixture.tsx`.
 
 The email reminder menu reads typed times through the real natural-time wasm
 package; its backend-free desktop/phone regression, at a fixed New York clock,

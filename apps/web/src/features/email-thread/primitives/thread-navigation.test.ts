@@ -161,7 +161,10 @@ it.each(['next', 'previous'] as const)(
   }
 );
 
-it('stops at a reply under its own card after newer mail arrives', () => {
+const key = (name: string) => new KeyboardEvent('keydown', { key: name });
+
+/** A reply open under `b`, before newer mail `c` arrived below it. */
+function replyUnderOwnCard() {
   const state = navigationWithList(['a', 'b']);
   const editor = document.createElement('div');
   editor.setAttribute('contenteditable', 'true');
@@ -170,22 +173,47 @@ it('stops at a reply under its own card after newer mail arrives', () => {
   const newer = document.createElement('div');
   newer.dataset.messageBodyId = 'c';
   state.container.append(newer);
+  state.context.messages.setBottomReplyOpen(true);
+  state.setSnapshot(
+    thread([message('a'), message('b'), message('c', { is_read: false })])
+  );
+  return { state, editor };
+}
+
+it('stops arrows at a reply under its own card after newer mail arrives', () => {
+  const { state, editor } = replyUnderOwnCard();
   try {
-    state.context.messages.setBottomReplyOpen(true);
-    state.setSnapshot(
-      thread([message('a'), message('b'), message('c', { is_read: false })])
-    );
     const handlers = state.handlers();
 
     state.context.messages.setFocused('b');
-    expect(handlers?.navigateToNextMessage()).toBe(true);
+    expect(handlers?.navigateToNextMessage(key('ArrowDown'))).toBe(true);
     expect(document.activeElement).toBe(editor);
 
-    expect(handlers?.navigateToNextMessage()).toBe(true);
+    expect(handlers?.navigateToNextMessage(key('ArrowDown'))).toBe(true);
     expect(state.context.messages.focusedId()).toBe('c');
 
-    expect(handlers?.navigateToPreviousMessage()).toBe(true);
+    expect(handlers?.navigateToPreviousMessage(key('ArrowUp'))).toBe(true);
     expect(document.activeElement).toBe(editor);
+  } finally {
+    state.dispose();
+  }
+});
+
+// When this fails, N or P puts the text cursor in the reply and the next
+// letter types into it.
+it('steps N and P over a reply under its own card', () => {
+  const { state, editor } = replyUnderOwnCard();
+  try {
+    const handlers = state.handlers();
+
+    state.context.messages.setFocused('b');
+    expect(handlers?.navigateToNextMessage(key('n'))).toBe(true);
+    expect(state.context.messages.focusedId()).toBe('c');
+    expect(document.activeElement).not.toBe(editor);
+
+    expect(handlers?.navigateToPreviousMessage(key('p'))).toBe(true);
+    expect(state.context.messages.focusedId()).toBe('b');
+    expect(document.activeElement).not.toBe(editor);
   } finally {
     state.dispose();
   }
