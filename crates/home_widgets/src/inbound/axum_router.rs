@@ -123,7 +123,7 @@ pub struct HomeWidgetSettings {
     #[serde(default)]
     pub height: Option<u32>,
     /// The cells it spans on desktop Home's grid; `null` or absent until the
-    /// person resizes it, when it spans the grid at its content's height.
+    /// person resizes it, when it spans half the grid at its content's height.
     #[serde(default)]
     pub size: Option<HomeWidgetSize>,
 }

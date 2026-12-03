@@ -9,6 +9,7 @@ import {
   sizedHeight,
   slotUnits,
   startingSize,
+  widgetColumns,
 } from './widget-grid';
 
 // A 4-column grid 712px wide: columns of 166px, 182px apart.
@@ -24,17 +25,24 @@ describe('slotUnits', () => {
 });
 
 describe('startingSize', () => {
-  it('keeps a size, or spans the grid at the height it shows', () => {
+  it('keeps a size, or spans half the grid at the height it shows', () => {
     expect(startingSize({ columns: 1, rows: 4 }, 900)).toEqual({
       columns: 1,
       rows: 4,
     });
     expect(startingSize(undefined, sizedHeight(5))).toEqual({
-      columns: 4,
+      columns: 2,
       rows: 5,
     });
-    expect(startingSize(undefined, 10)).toEqual({ columns: 4, rows: 2 });
-    expect(startingSize(undefined, 5000)).toEqual({ columns: 4, rows: 12 });
+    expect(startingSize(undefined, 10)).toEqual({ columns: 2, rows: 2 });
+    expect(startingSize(undefined, 5000)).toEqual({ columns: 2, rows: 12 });
+  });
+});
+
+describe('widgetColumns', () => {
+  it('lays an unsized widget out two to a row', () => {
+    expect(widgetColumns(undefined)).toBe(2);
+    expect(widgetColumns({ columns: 3, rows: 4 })).toBe(3);
   });
 });
 

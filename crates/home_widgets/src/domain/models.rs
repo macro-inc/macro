@@ -199,7 +199,7 @@ impl WidgetSettings {
     }
 
     /// These settings with the grid cells the widget spans; `None` fits it
-    /// across the grid at its content's height.
+    /// half the grid at its content's height.
     #[must_use]
     pub fn with_size(self, size: Option<WidgetSize>) -> Self {
         Self { size, ..self }

@@ -17,7 +17,7 @@ export default {
   resize: 'Resize {{name}}',
   resizeHint: 'Drag to resize, or use the arrow keys',
   resizeFailed: 'Couldn’t resize the widget.',
-  fitToContent: 'Fit to content',
+  resetSize: 'Reset size',
   actions: 'Widget actions for {{name}}',
   failed: 'Couldn’t load {{name}}',
   show: 'Show widgets',

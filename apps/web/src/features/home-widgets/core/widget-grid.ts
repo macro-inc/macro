@@ -1,7 +1,7 @@
 /**
  * Desktop Home's widget grid: four columns of rows a fixed height apart. A
- * widget the person resized spans whole cells; one they haven't spans the
- * grid at its content's height. The grid's rows are a fine unit so a fitted
+ * widget the person resized spans whole cells; one they haven't spans half
+ * the grid, two to a row, at its content's height. The grid's rows are a fine unit so a fitted
  * widget takes only the height it needs, and a sized one a whole number of
  * rows. Dragging a widget lands it before or after the one under the
  * pointer, in the grid's left-to-right, top-to-bottom order.
@@ -11,6 +11,8 @@ import type { InsertionEdge } from '@app/components/drag-drop/horizontal-inserti
 
 /** Columns across the grid; the server holds a size to the same bounds. */
 export const GRID_COLUMNS = 4;
+/** The columns a widget the person never resized spans: half the grid. */
+export const DEFAULT_WIDGET_COLUMNS = 2;
 /** The fewest and most rows a sized widget spans. */
 export const MIN_WIDGET_ROWS = 2;
 export const MAX_WIDGET_ROWS = 12;
@@ -50,6 +52,11 @@ export function columnWidth(gridWidth: number): number {
   return (gridWidth - GRID_GAP_PX * (GRID_COLUMNS - 1)) / GRID_COLUMNS;
 }
 
+/** The columns a widget spans: its own, or half the grid. */
+export function widgetColumns(size: WidgetSize | undefined): number {
+  return size?.columns ?? DEFAULT_WIDGET_COLUMNS;
+}
+
 /** The size a widget starts a resize at: its own, or what it shows now. */
 export function startingSize(
   size: WidgetSize | undefined,
@@ -57,7 +64,7 @@ export function startingSize(
 ): WidgetSize {
   if (size) return size;
   return {
-    columns: GRID_COLUMNS,
+    columns: DEFAULT_WIDGET_COLUMNS,
     rows: clamp(
       Math.round((height + GRID_GAP_PX) / GRID_ROW_PX),
       MIN_WIDGET_ROWS,

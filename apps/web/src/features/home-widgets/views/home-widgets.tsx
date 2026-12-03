@@ -2,9 +2,9 @@
  * The person's items on desktop Home, under the composer, on a four-column
  * grid: each live (an artifact's page, a database's table, a note or canvas
  * in its editor, any other document as its card) with its name, its owner
- * when that isn't them, Open, and a menu to move, fit or remove it; then Add
- * widget. A widget's header drags it to a new place, and its corner resizes
- * it in whole cells (the arrow keys do too, from the corner). They start once
+ * when that isn't them, Open, and a menu to move, reset or remove it; then Add
+ * widget. Widgets sit two to a row until resized. A widget's header drags it
+ * to a new place, and its corner resizes it in whole cells (the arrow keys do too, from the corner). They start once
  * Home has painted and the browser is idle, and one that fails collapses to
  * one line, so Home never waits on a widget or goes blank because of one.
  */
@@ -64,6 +64,7 @@ import {
   slotUnits,
   startingSize,
   type WidgetSize,
+  widgetColumns,
 } from '../core/widget-grid';
 import {
   createIdleStart,
@@ -95,7 +96,7 @@ type WidgetActions = {
   open: (widget: HomeWidget, shiftKey: boolean) => void;
   move: (itemId: string, delta: -1 | 1) => void;
   remove: (itemId: string) => void;
-  /** `null` fits it to its content again; `done` runs once it is saved or not. */
+  /** `null` resets it to half width at its content's height; `done` runs once it is saved or not. */
   resize: (
     widget: HomeWidget,
     size: WidgetSize | null,
@@ -149,9 +150,7 @@ function WidgetMenu(props: {
               onSelect={() => props.actions.resize(props.widget, null)}
             >
               <ArrowsInSimple class="size-4 shrink-0" />
-              <span class="flex-1 truncate">
-                {t('homeWidgets.fitToContent')}
-              </span>
+              <span class="flex-1 truncate">{t('homeWidgets.resetSize')}</span>
             </Dropdown.Item>
           </Show>
           <Dropdown.Item
@@ -418,7 +417,7 @@ function DesktopHomeWidget(props: {
 
 /**
  * A widget's place on the grid: it spans the columns and rows of its size,
- * or the whole grid at its content's height. Its header drags it; the whole
+ * or half the grid at its content's height. Its header drags it; the whole
  * cell is where others land.
  */
 function GridCell(props: {
@@ -452,7 +451,7 @@ function GridCell(props: {
         draft() && 'z-1'
       )}
       style={{
-        'grid-column': `span ${size()?.columns ?? GRID_COLUMNS}`,
+        'grid-column': `span ${widgetColumns(size())}`,
         'grid-row': `span ${slotUnits(size(), height())}`,
       }}
       data-home-widget-cell={props.widget.itemId}

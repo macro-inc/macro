@@ -63,10 +63,11 @@ order and how each shows; the web app draws each by its kind.
   (`core/widget-grid.ts`): each widget in its own `HomeSectionBoundary`, a
   header with the name, the owner when it is someone else's (with **Remix to
   keep your own copy** for an artifact), Open (in the focused split, a new
-  one with Shift) and a menu to move, fit or remove it, then the item. The
+  one with Shift) and a menu to move, reset or remove it, then the item. The
   grid's rows are an 8px unit: a widget the person sized spans whole 56px
-  rows, and one they haven't spans the grid at its measured height, up to
-  480px of item, so sizes pack without holes from rounding. The header drags
+  rows, and one they haven't spans two of the four columns (two to a row) at
+  its measured height, up to 480px of item, so sizes pack without holes from
+  rounding. The header drags
   the widget (`solid-dnd` through `components/drag-drop`'s `createReorder`,
   landing before or after the widget nearest the pointer, saved with the
   order route); the item's corner resizes it in whole cells by pointer or
