@@ -183,6 +183,9 @@ export interface CacheWorkerCoreOptions {
 
 // A burst that keeps arriving must not hold back the requests already here.
 const MAX_ARRIVAL_YIELDS = 256;
+// How long the reads between two slices of a write may run before the write
+// takes its next slice, so a stream of reads can't hold its commit back.
+const READS_BETWEEN_SLICES_MS = 50;
 
 /** Runs `resume` in a later task, after a message that was already waiting. */
 function afterArrivedMessages(resume: () => void): void {
@@ -379,8 +382,10 @@ export class CacheWorkerCore {
   /** The operations the network write between its slices is about: their
    * reads wait for its commit. */
   private runningWriteOps: readonly string[] = [];
-  /** How each write run in slices spent its time, until it is reported. */
-  private readonly writeSlices = new WeakMap<CacheRequest, WriteSlices>();
+  /** How the write run in slices last spent its time, until it is reported. */
+  private writeSlices: WriteSlices | undefined;
+  /** The priority the write between its slices runs at, lent included. */
+  private runningWritePriority = BACKGROUND_HYDRATION_PRIORITY;
   /** A request that can write ran since the last WAL checkpoint. */
   private checkpointPending = false;
   /** The engine may hold Mail attachment facts still to write. */
@@ -1204,6 +1209,13 @@ export class CacheWorkerCore {
     const finishedAt = this.now();
     // A sync run reports its own write time.
     if (queued.request.kind === 'sync-task') return;
+    // Only a hydrate or a write runs in slices, and reads between its slices
+    // are reported while it runs.
+    const slices =
+      queued.request.kind === 'hydrate' || queued.request.kind === 'write'
+        ? this.writeSlices
+        : undefined;
+    if (slices) this.writeSlices = undefined;
     const proof = 'result' in outcome ? writeProof(outcome.result) : undefined;
     // A failed proof is reported however fast the write was: it costs every
     // live view a read, which no other signal shows.
@@ -1214,7 +1226,6 @@ export class CacheWorkerCore {
       return;
     const failure = 'error' in outcome ? outcome : undefined;
     const proofMs = proof?.ms;
-    const slices = this.writeSlices.get(queued.request);
     this.telemetry.record({
       name: 'graphql_cache.slow_request',
       operationCategory: operationCategoryForRequest(queued.request),
@@ -1358,6 +1369,8 @@ export class CacheWorkerCore {
    * a read of an operation the write is about (`operation-order.ts`).
    */
   private pickReadBeforeWriteCommit(): number | undefined {
+    // A flush the WAL owes waits for nothing but this write's commit.
+    if (this.walFlushOverdue()) return undefined;
     let segmentEnd = this.queue.findIndex((queued) =>
       isOrderingBarrier(queued.request)
     );
@@ -1367,7 +1380,7 @@ export class CacheWorkerCore {
       priorityAt: (index: number) => number | undefined
     ) => {
       let index = -1;
-      let priority = BACKGROUND_HYDRATION_PRIORITY;
+      let priority = this.priorityBetweenSlices(end);
       for (let i = 0; i < end; i += 1) {
         const candidatePriority = priorityAt(i);
         if (candidatePriority === undefined || candidatePriority <= priority) {
@@ -1395,16 +1408,38 @@ export class CacheWorkerCore {
   }
 
   /**
+   * The priority a read must beat to run between the slices of a write:
+   * the write's own, or that of a queued request that is not a read. Such a
+   * request can't run before the write commits, and would have run before
+   * the read had the write not started, so a local change queued meanwhile
+   * still shows in every read after it. A teardown holds back only its own
+   * operation's requests (`operation-order.ts`). Over the requests before
+   * the first teardown, it is what a typed search must beat there
+   * (`typedSearchBeforeTeardown`).
+   */
+  private priorityBetweenSlices(segmentEnd: number): number {
+    let floor = this.runningWritePriority;
+    for (let i = 0; i < segmentEnd; i += 1) {
+      const queued = this.queue[i];
+      if (queued && !queued.readOnly && queued.request.kind !== 'teardown')
+        floor = Math.max(floor, queued.priority);
+    }
+    return floor;
+  }
+
+  /**
    * Runs the reads that arrived while a step of a hydrate or a network
    * write ran, before its next step. A write runs in wasm without yielding,
    * so a read sent meanwhile used to wait for all of it; now it waits for
-   * one step.
+   * one step. Reads that keep coming wait for the next step once these ran
+   * for `READS_BETWEEN_SLICES_MS`.
    */
   private async runReadsBeforeWriteCommit(): Promise<void> {
     // A failed request forgets the authority so the next one checks it
     // again, in case it committed a transition. A read commits nothing, so
     // the write's notifications keep the authority it ran under.
     const authority = this.executingAuthority;
+    const startedAt = this.now();
     for (let yields = 0; yields < MAX_ARRIVAL_YIELDS; yields += 1) {
       try {
         await new Promise<void>((resume) => this.afterArrivedMessages(resume));
@@ -1415,7 +1450,7 @@ export class CacheWorkerCore {
       let ran = false;
       for (
         let index = this.pickReadBeforeWriteCommit();
-        index !== undefined;
+        index !== undefined && this.now() - startedAt < READS_BETWEEN_SLICES_MS;
         index = this.pickReadBeforeWriteCommit()
       ) {
         const queued = this.dequeue(index);
@@ -1434,7 +1469,7 @@ export class CacheWorkerCore {
         }
       }
       // More may have arrived while these ran.
-      if (!ran) return;
+      if (!ran || this.now() - startedAt >= READS_BETWEEN_SLICES_MS) return;
     }
   }
 
@@ -1456,7 +1491,7 @@ export class CacheWorkerCore {
       );
     }
     const startedAt = this.now();
-    const slices = this.startSlices(request);
+    const slices = this.startSlices();
     await prepare(
       request.query,
       request.operationName,
@@ -1466,7 +1501,7 @@ export class CacheWorkerCore {
       request.hydrationScope
     );
     slices.prepareMs = this.now() - startedAt;
-    await this.readBetweenSlices(engine, slices);
+    await this.readBetweenSlices(engine, slices, request);
     return await this.commitSlices(slices, commit);
   }
 
@@ -1495,7 +1530,7 @@ export class CacheWorkerCore {
       );
     }
     const startedAt = this.now();
-    const slices = this.startSlices(request);
+    const slices = this.startSlices();
     await prepare(
       context,
       request.query,
@@ -1507,7 +1542,7 @@ export class CacheWorkerCore {
     slices.prepareMs = this.now() - startedAt;
     this.runningWriteOps = operationsOf(request);
     try {
-      await this.readBetweenSlices(engine, slices);
+      await this.readBetweenSlices(engine, slices, request);
     } finally {
       this.runningWriteOps = [];
     }
@@ -1515,7 +1550,7 @@ export class CacheWorkerCore {
   }
 
   /** Starts timing the slices of `request`, kept for its `slow_request`. */
-  private startSlices(request: CacheRequest): WriteSlices {
+  private startSlices(): WriteSlices {
     const slices = {
       prepareMs: 0,
       slices: 0,
@@ -1523,7 +1558,7 @@ export class CacheWorkerCore {
       writeCommitMs: 0,
       readsBetweenMs: 0,
     };
-    this.writeSlices.set(request, slices);
+    this.writeSlices = slices;
     return slices;
   }
 
@@ -1548,6 +1583,19 @@ export class CacheWorkerCore {
    * the write before any read runs.
    */
   private async readBetweenSlices(
+    engine: CacheEngine,
+    slices: WriteSlices,
+    request: QueuedWork
+  ): Promise<void> {
+    this.runningWritePriority = requestPriority(request);
+    try {
+      await this.sliceAndRead(engine, slices);
+    } finally {
+      this.runningWritePriority = BACKGROUND_HYDRATION_PRIORITY;
+    }
+  }
+
+  private async sliceAndRead(
     engine: CacheEngine,
     slices: WriteSlices
   ): Promise<void> {

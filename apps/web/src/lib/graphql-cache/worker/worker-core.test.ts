@@ -6092,7 +6092,11 @@ describe('CacheWorkerCore', () => {
       return { core, port, messages };
     }
 
-    const write = (id: number, query: string, opId?: string): CacheRequest => ({
+    const write = (
+      id: number,
+      query: string,
+      opId?: string
+    ): Extract<CacheRequest, { kind: 'write' }> => ({
       generation: TEST_AUTHORITY_GENERATION,
       id,
       kind: 'write',
@@ -6116,6 +6120,16 @@ describe('CacheWorkerCore', () => {
       fragmentName: 'Item',
       keys: [`GraphqlSoupDocument:${key}`],
       priority: 'typed-search',
+    });
+    const optimisticCommit = (id: number): CacheRequest => ({
+      generation: TEST_AUTHORITY_GENERATION,
+      id,
+      kind: 'commit-optimistic-write',
+      transactionId: '1',
+      leaseOwner: 'runner',
+      leaseGeneration: '1',
+      query: 'mutation Update { update }',
+      data: { update: true },
     });
     const localChange = (id: number): CacheRequest => ({
       generation: TEST_AUTHORITY_GENERATION,
@@ -6254,6 +6268,73 @@ describe('CacheWorkerCore', () => {
       ]);
     });
 
+    it('answers no read between its slices ahead of a local change queued meanwhile', async () => {
+      const order: string[] = [];
+      const { engine, prepareStarted, release } = slicedEngine(order);
+      const { core, port } = await start(engine);
+
+      const sent = [core.handleRequest(port, write(2, 'first'))];
+      await prepareStarted;
+      sent.push(
+        core.handleRequest(port, optimisticCommit(3)),
+        core.handleRequest(port, read(4, 'client:visible', true)),
+        core.handleRequest(port, typedRows(5, 'typed'))
+      );
+      release();
+      await Promise.all(sent);
+
+      // The commit can't run before the write's, and every read waits for it.
+      expect(order).toEqual([
+        'prepare:first',
+        'step:1',
+        'step:2',
+        'stage',
+        'commit',
+        'commit-optimistic',
+        'read:client:visible',
+        // A typed search's rows queued behind a local change rank as a read.
+        'rows:GraphqlSoupDocument:typed',
+      ]);
+    });
+
+    it('takes its next slice once the reads between two ran for 50 ms', async () => {
+      let monotonicNow = 0;
+      const order: string[] = [];
+      const { engine, prepareStarted, release } = slicedEngine(order);
+      const reads = engine.readQuery.getMockImplementation();
+      engine.readQuery.mockImplementation(async (opId: string | undefined) => {
+        monotonicNow += 30;
+        return await reads!(opId);
+      });
+      loadCacheWasmMock.mockResolvedValue({
+        openCache: vi.fn().mockResolvedValue(engine),
+      });
+      const core = new CacheWorkerCore({ monotonicNow: () => monotonicNow });
+      const port = { postMessage: vi.fn() };
+      await core.handleRequest(port, { id: 1, kind: 'init', scope: 'scope-1' });
+
+      const sent = [core.handleRequest(port, write(2, 'first'))];
+      await prepareStarted;
+      sent.push(
+        core.handleRequest(port, read(3, 'client:a')),
+        core.handleRequest(port, read(4, 'client:b')),
+        core.handleRequest(port, read(5, 'client:c'))
+      );
+      release();
+      await Promise.all(sent);
+
+      expect(order).toEqual([
+        'prepare:first',
+        'read:client:a',
+        'read:client:b',
+        'step:1',
+        'read:client:c',
+        'step:2',
+        'stage',
+        'commit',
+      ]);
+    });
+
     it('fails the write on a failed slice before any read runs, and writes nothing', async () => {
       const order: string[] = [];
       const { engine, prepareStarted, release } = slicedEngine(order, true);
@@ -6330,7 +6411,8 @@ describe('CacheWorkerCore', () => {
       });
       const port = { postMessage: vi.fn() };
       await core.handleRequest(port, { id: 1, kind: 'init', scope: 'scope-1' });
-      await core.handleRequest(port, write(2, 'first'));
+      // The core sends the engine a copy of a request with variables.
+      await core.handleRequest(port, { ...write(2, 'first'), variables: {} });
 
       expect(
         observations.filter(
