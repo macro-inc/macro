@@ -3811,6 +3811,41 @@
         ]
       }
     },
+    "/computers/agents/me/next-wake": {
+      "put": {
+        "tags": ["computers"],
+        "summary": "Tell Macro when this agent teammate next has something scheduled, so its\ncomputer is awake for it.",
+        "operationId": "set_agent_next_wake",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NextWakeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NextWakeRecorded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in"
+          },
+          "503": {
+            "description": "Storage unavailable"
+          }
+        }
+      }
+    },
     "/computers/{harness_id}/screen/tickets": {
       "post": {
         "tags": ["computers"],
@@ -4176,6 +4211,623 @@
           },
           "504": {
             "description": ""
+          }
+        }
+      }
+    },
+    "/team_agents/me/browser_network": {
+      "get": {
+        "tags": ["team-agents"],
+        "summary": "The calling computer's browser network, with the computer's browser\nnetwork key (403 for any other credential): the residential proxy its\nagent leases (taken now when one is free), with its sign-in, or direct\nwhile the pool has none free. Never cached. 404 for an agent without a\nlive computer.",
+        "operationId": "get_own_team_agent_browser_network",
+        "parameters": [
+          {
+            "name": "x-macro-browser-network-key",
+            "in": "header",
+            "description": "The computer's browser network key, issued with its enrollment",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentBrowserNetwork"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/team_agents/me/browser_network/failed": {
+      "post": {
+        "tags": ["team-agents"],
+        "summary": "The computer reports its proxy failing, at the generation it ran on.\nMacro checks it at once; a failed check makes it bad and moves the agent\nto another proxy, which its next renewal sees. A report for a lease the\nagent no longer holds is ignored.",
+        "operationId": "report_own_team_agent_browser_proxy_failed",
+        "parameters": [
+          {
+            "name": "x-macro-browser-network-key",
+            "in": "header",
+            "description": "The computer's browser network key, issued with its enrollment",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProxyFailed"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": ""
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/team_agents/me/browser_network/renew": {
+      "post": {
+        "tags": ["team-agents"],
+        "summary": "The computer renews the lease its browser runs on (the proxy and its\ngeneration), every few minutes while it runs, or asks, browsing directly,\nwhether a proxy freed up. `kept` only when both match the agent's lease;\n`changed` means read the network again and restart the browser on it.",
+        "operationId": "renew_own_team_agent_browser_proxy",
+        "parameters": [
+          {
+            "name": "x-macro-browser-network-key",
+            "in": "header",
+            "description": "The computer's browser network key, issued with its enrollment",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RenewLease"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeaseRenewed"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/team_agents/{agent_user_id}/browser_network/events": {
+      "get": {
+        "tags": ["team-agents"],
+        "summary": "An agent's browser network events, newest first: when it leased a\nresidential IP, moved to another, lost one, or browsed directly for\nwant of one. Requires a team admin or owner of the agent's team.",
+        "operationId": "list_team_agent_browser_network_events",
+        "parameters": [
+          {
+            "name": "agent_user_id",
+            "in": "path",
+            "description": "The agent's Macro user id.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "beforeAt",
+            "in": "query",
+            "description": "The previous page's `nextCursor.at`.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "beforeId",
+            "in": "query",
+            "description": "The previous page's `nextCursor.id`.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "At most this many (default and most: 100).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrowserNetworkEvents"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/teammates/me/connected-apps": {
+      "get": {
+        "tags": ["teammates"],
+        "summary": "The connected apps and custom MCP servers the calling teammate has.",
+        "operationId": "list_own_connected_apps",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ConnectedApp"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/teammates/me/connected-apps/tools": {
+      "get": {
+        "tags": ["teammates"],
+        "summary": "Find tools across the calling teammate's connected apps by keywords.",
+        "operationId": "search_own_connected_app_tools",
+        "parameters": [
+          {
+            "name": "query",
+            "in": "query",
+            "description": "Keywords matched against tool names and descriptions, e.g. `linear issue`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectedToolSearch"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/teammates/me/connected-apps/{kind}/{key}/calls": {
+      "post": {
+        "tags": ["teammates"],
+        "summary": "Call one tool of the calling teammate's connected app, as the teammate.",
+        "operationId": "call_own_connected_app_tool",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ConnectedAppKind"
+            }
+          },
+          {
+            "name": "key",
+            "in": "path",
+            "description": "The app's slug or custom server key",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CallConnectedTool"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectedToolResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/teammates/me/connected-apps/{kind}/{key}/tools": {
+      "get": {
+        "tags": ["teammates"],
+        "summary": "The tools one of the calling teammate's connected apps serves.",
+        "operationId": "list_own_connected_app_tools",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ConnectedAppKind"
+            }
+          },
+          {
+            "name": "key",
+            "in": "path",
+            "description": "The app's slug or custom server key",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ConnectedTool"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
           }
         }
       }
@@ -4641,6 +5293,84 @@
             "description": "The person it acts for."
           }
         }
+      },
+      "AgentBrowserNetwork": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "Through the forwarder to the proxy the agent leases.",
+            "required": [
+              "proxyId",
+              "generation",
+              "country",
+              "timeZone",
+              "locale",
+              "upstream",
+              "bypass",
+              "mode"
+            ],
+            "properties": {
+              "bypass": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Hosts the browser reaches directly: Macro's own, as the computer\naddresses them."
+              },
+              "country": {
+                "$ref": "#/components/schemas/ProxyCountry",
+                "description": "Where the exit is: the proxy's country."
+              },
+              "generation": {
+                "type": "integer",
+                "format": "int64",
+                "description": "The lease's generation, which the computer names with the proxy:\na new lease or a new sign-in changes it."
+              },
+              "locale": {
+                "type": "string",
+                "description": "The browser's locale, the country's."
+              },
+              "mode": {
+                "type": "string",
+                "enum": ["residential"]
+              },
+              "proxyId": {
+                "type": "string",
+                "description": "The leased proxy, which the computer names when it renews or\nreports it failing."
+              },
+              "timeZone": {
+                "type": "string",
+                "description": "The browser's IANA time zone, the country's."
+              },
+              "upstream": {
+                "$ref": "#/components/schemas/ProxyUpstream",
+                "description": "Where the forwarder connects."
+              },
+              "validForSeconds": {
+                "type": ["integer", "null"],
+                "format": "int32",
+                "description": "Seconds the proxy may still be used, by its provider's expiry at\nMacro's clock; absent when the provider gave none. The computer\nstops using it then, whatever the network does.",
+                "minimum": 0
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "No proxy: the computer's own address, time zone and `en-US`.",
+            "required": ["reason", "mode"],
+            "properties": {
+              "mode": {
+                "type": "string",
+                "enum": ["direct"]
+              },
+              "reason": {
+                "$ref": "#/components/schemas/DirectReason",
+                "description": "Why."
+              }
+            }
+          }
+        ],
+        "description": "What an agent's computer starts its browser with."
       },
       "AgentConfigKindDto": {
         "oneOf": [
@@ -5626,6 +6356,93 @@
       "BotId": {
         "type": "string"
       },
+      "BrowserNetworkEvent": {
+        "type": "object",
+        "description": "One change of an agent's browser network.",
+        "required": ["id", "at", "kind"],
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When, by the database's clock."
+          },
+          "country": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ProxyCountry",
+                "description": "The exit country, for a lease."
+              }
+            ]
+          },
+          "id": {
+            "type": "string",
+            "description": "Its id (v7), the cursor's tiebreak."
+          },
+          "kind": {
+            "$ref": "#/components/schemas/BrowserNetworkEventKind",
+            "description": "What."
+          },
+          "reason": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/BrowserNetworkEventReason",
+                "description": "Why, when it says more than the kind."
+              }
+            ]
+          }
+        }
+      },
+      "BrowserNetworkEventKind": {
+        "type": "string",
+        "description": "What happened to an agent's browser network, for its Activity.",
+        "enum": ["leased", "moved", "released", "direct", "resumed"]
+      },
+      "BrowserNetworkEventReason": {
+        "type": "string",
+        "description": "Why an agent's browser network changed.",
+        "enum": [
+          "none_free",
+          "unreachable",
+          "probe_failed",
+          "forwarder_exited",
+          "country",
+          "bad",
+          "lapsed",
+          "stale",
+          "paused_grace"
+        ]
+      },
+      "BrowserNetworkEvents": {
+        "type": "object",
+        "description": "A page of an agent's browser network events, newest first.",
+        "required": ["entries"],
+        "properties": {
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BrowserNetworkEvent"
+            },
+            "description": "The events."
+          },
+          "nextCursor": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EventCursor",
+                "description": "Where the next page starts, when there may be one."
+              }
+            ]
+          }
+        }
+      },
       "CalendarSuggestions": {
         "type": "object",
         "description": "Editable fields for calendar inference, before submission and identity resolution.",
@@ -6577,6 +7394,11 @@
         "description": "Surface of a review decision.",
         "enum": ["card", "chat", "inbox"]
       },
+      "DirectReason": {
+        "type": "string",
+        "description": "Why an agent's browser runs directly from its computer.",
+        "enum": ["noResidentialIp"]
+      },
       "DiscoverAgentCapabilitiesRequest": {
         "type": "object",
         "description": "HTTP request selecting one provider to probe.",
@@ -6971,6 +7793,22 @@
           }
         }
       },
+      "EventCursor": {
+        "type": "object",
+        "description": "Where a page of events continues: before this event.",
+        "required": ["at", "id"],
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "The last event's time."
+          },
+          "id": {
+            "type": "string",
+            "description": "The last event's id."
+          }
+        }
+      },
       "ExecutionActivity": {
         "type": "object",
         "description": "A bounded SDK operation observed during execution; not an authorization or write receipt.",
@@ -7156,6 +7994,40 @@
         ],
         "description": "Validated suggestions for a particular client draft revision."
       },
+      "FailureReason": {
+        "type": "string",
+        "description": "How a proxy failed on the computer.",
+        "enum": ["probeFailed", "forwarderExited"]
+      },
+      "FallbackReason": {
+        "type": "string",
+        "description": "Why a computer runs its agent's browser directly though residential was\nwanted, as it tells Macro.",
+        "enum": ["unreachable", "probeFailed", "forwarderExited"]
+      },
+      "FallbackReport": {
+        "type": "object",
+        "description": "A fallback to direct, as the computer reports it while it lasts.",
+        "required": ["reason", "id"],
+        "properties": {
+          "generation": {
+            "type": ["integer", "null"],
+            "format": "int64",
+            "description": "That lease's generation."
+          },
+          "id": {
+            "type": "string",
+            "description": "Its id, made by the computer when it fell back: recorded once."
+          },
+          "proxyId": {
+            "type": ["string", "null"],
+            "description": "The proxy it fell back from, if it held one."
+          },
+          "reason": {
+            "$ref": "#/components/schemas/FallbackReason",
+            "description": "Why."
+          }
+        }
+      },
       "FileChangeKindDto": {
         "type": "string",
         "description": "What happened to a file, on the wire.",
@@ -7340,6 +8212,28 @@
             "type": "number",
             "format": "float",
             "description": "Independent probability between zero and one."
+          }
+        }
+      },
+      "LeaseRenewal": {
+        "type": "string",
+        "description": "What a computer's lease renewal found.",
+        "enum": ["kept", "changed", "none"]
+      },
+      "LeaseRenewed": {
+        "type": "object",
+        "description": "The renewal's answer.",
+        "required": ["lease"],
+        "properties": {
+          "lease": {
+            "$ref": "#/components/schemas/LeaseRenewal",
+            "description": "What the renewal found."
+          },
+          "validForSeconds": {
+            "type": ["integer", "null"],
+            "format": "int32",
+            "description": "For a kept lease, the seconds the proxy may still be used by its\nprovider's expiry at Macro's clock, if it gave one.",
+            "minimum": 0
           }
         }
       },
@@ -7621,6 +8515,29 @@
         },
         "additionalProperties": false
       },
+      "NextWakeRecorded": {
+        "type": "object",
+        "description": "Whether it was recorded.",
+        "required": ["recorded"],
+        "properties": {
+          "recorded": {
+            "type": "boolean",
+            "description": "False when no Macro computer runs the caller as its agent."
+          }
+        }
+      },
+      "NextWakeRequest": {
+        "type": "object",
+        "description": "When the agent next has something scheduled.",
+        "properties": {
+          "at": {
+            "type": ["string", "null"],
+            "format": "date-time",
+            "description": "The earliest scheduled firing, or null when nothing is scheduled."
+          }
+        },
+        "additionalProperties": false
+      },
       "NoteSuggestions": {
         "type": "object",
         "description": "Editable fields for note inference, before submission and identity resolution.",
@@ -7760,6 +8677,85 @@
           "uri": {
             "type": "string",
             "description": "Where the agent can fetch the file."
+          }
+        }
+      },
+      "ProxyCountry": {
+        "type": "string",
+        "description": "A country a residential exit can be in: one of the ISO 3166-1 countries\nMacro buys exits in, as its alpha-2 code.",
+        "enum": [
+          "AU",
+          "BR",
+          "CA",
+          "DE",
+          "ES",
+          "FR",
+          "GB",
+          "IE",
+          "IN",
+          "IT",
+          "JP",
+          "MX",
+          "NL",
+          "SG",
+          "US"
+        ]
+      },
+      "ProxyFailed": {
+        "type": "object",
+        "description": "The computer's report that its proxy stopped working.",
+        "required": ["proxyId", "generation", "reason", "fallbackId"],
+        "properties": {
+          "fallbackId": {
+            "type": "string",
+            "description": "The id of the fallback it applied for it: recorded once."
+          },
+          "generation": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The lease generation it ran on; a report for an older one is\nignored."
+          },
+          "proxyId": {
+            "type": "string",
+            "description": "The proxy the browser ran on."
+          },
+          "reason": {
+            "$ref": "#/components/schemas/FailureReason",
+            "description": "How it failed; the browser runs directly meanwhile."
+          }
+        }
+      },
+      "ProxyScheme": {
+        "type": "string",
+        "description": "The protocol the computer's forwarder speaks to the pool.",
+        "enum": ["http", "https", "socks5"]
+      },
+      "ProxyUpstream": {
+        "type": "object",
+        "description": "Where a leased proxy is and how to sign in to it.",
+        "required": ["scheme", "host", "port", "username", "password"],
+        "properties": {
+          "host": {
+            "type": "string",
+            "description": "The proxy's host."
+          },
+          "password": {
+            "type": "string",
+            "description": "The password."
+          },
+          "port": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The proxy's port.",
+            "minimum": 0
+          },
+          "scheme": {
+            "$ref": "#/components/schemas/ProxyScheme",
+            "description": "How the forwarder talks to the proxy."
+          },
+          "username": {
+            "type": "string",
+            "description": "The username."
           }
         }
       },
@@ -8060,6 +9056,32 @@
           "name": {
             "type": "string",
             "description": "New user-facing name. Leading and trailing whitespace is discarded."
+          }
+        }
+      },
+      "RenewLease": {
+        "type": "object",
+        "description": "The computer's renewal: the proxy and generation it runs on, or none\nwhile direct.",
+        "properties": {
+          "fallback": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/FallbackReport",
+                "description": "The fallback the browser is in, if it runs directly though\nresidential was wanted: its lease (if any) is still named above and\nkept."
+              }
+            ]
+          },
+          "generation": {
+            "type": ["integer", "null"],
+            "format": "int64",
+            "description": "The lease generation the browser runs on, or none."
+          },
+          "proxyId": {
+            "type": ["string", "null"],
+            "description": "The proxy the browser runs on, or none."
           }
         }
       },
@@ -9286,6 +10308,10 @@
       "description": "Agent sessions"
     },
     {
+      "name": "teammates",
+      "description": "An agent teammate's own connected apps"
+    },
+    {
       "name": "agent-models",
       "description": "Fresh provider model discovery"
     },
@@ -9304,6 +10330,10 @@
     {
       "name": "voices",
       "description": "Voices agent teammates speak with on calls"
+    },
+    {
+      "name": "team-agents",
+      "description": "Agent teammates' browser networks: residential proxy leases and their events"
     }
   ]
 }

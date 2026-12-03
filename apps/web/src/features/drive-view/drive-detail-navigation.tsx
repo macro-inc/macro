@@ -136,8 +136,10 @@ export function DriveDetailNavigationProvider(
     | undefined => {
     if (!opensInline(inlinePreviewLayout(), options)) return;
 
+    // An open from Drive is a click or Enter: a split already showing the
+    // item comes forward with the keyboard.
     if (target.type === 'database' || target.type === 'form') {
-      if (!selectPreview(target)) return;
+      if (!selectPreview(target, undefined, { focus: true })) return;
       return {
         target: {
           type: target.type,
@@ -151,7 +153,7 @@ export function DriveDetailNavigationProvider(
 
     const blockType = entityDetailBlockType(target);
     if (!blockType) return;
-    if (!selectPreview(target)) return;
+    if (!selectPreview(target, undefined, { focus: true })) return;
 
     return {
       target,

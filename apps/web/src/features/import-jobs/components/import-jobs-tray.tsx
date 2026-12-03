@@ -6,6 +6,7 @@ import IconJira from '@icon/import/jira.svg';
 import IconNotion from '@icon/import/notion.svg';
 import IconLinear from '@icon/mcp-linear.svg';
 import IconSlack from '@icon/slack-color.svg';
+import IconAddressBook from '@icon/system/regular/address-book.svg';
 import ArrowSquareOut from '@icon/system/regular/arrow-square-out.svg';
 import CaretUp from '@icon/system/regular/caret-up.svg';
 import X from '@icon/system/regular/x.svg';
@@ -32,6 +33,7 @@ const SOURCES: Record<ImportSource, SourceDisplay> = {
   jira: { name: 'Jira', icon: IconJira },
   slack: { name: 'Slack', icon: IconSlack },
   hubspot: { name: 'HubSpot', icon: IconHubSpot },
+  attio: { name: 'Attio', icon: IconAddressBook },
   asana: { name: 'Asana', icon: IconAsana },
   clickup: { name: 'ClickUp', icon: ClickUpIcon },
 };
@@ -45,7 +47,7 @@ function phaseLabel(source: ImportSource, phase: ImportJobPhase): string {
           t('importJobs.scanningIssues', { count: found })
         )
         .with('asana', () => t('importJobs.scanningTasks', { count: found }))
-        .with('hubspot', () =>
+        .with('hubspot', 'attio', () =>
           t('importJobs.scanningRecords', { count: found })
         )
         .with('slack', () => t('importJobs.findingChannels'))
@@ -133,6 +135,12 @@ function failedAction(job: ImportJob): 'reconnect' | 'details' | null {
   return job.sessionId ? 'details' : null;
 }
 
+/**
+ * Keeps a mouse press on a row's Dismiss from taking the keyboard: the row
+ * goes away under it, and focus would fall to the page.
+ */
+const keepKeyboard = (event: MouseEvent) => event.preventDefault();
+
 function ImportJobRow(props: {
   job: ImportJob;
   onOpen: (job: ImportJob) => void;
@@ -209,6 +217,7 @@ function ImportJobRow(props: {
             })}
             tooltip={t('importJobs.dismissImport', { source: source().name })}
             onClick={() => props.onDismiss(props.job)}
+            onMouseDown={keepKeyboard}
           >
             <X class="size-4 shrink-0" />
           </Button>

@@ -85,7 +85,7 @@ prodMonitor('computer-fleet-capacity', {
   monitorThresholds: { critical: '85', warning: '70' },
   pages: false,
   description:
-    'Order another bare-metal box. Computers hold {{value}}% of the units the fleet can sell; at 100% every size is sold out and purchases are refused. Units sold and fleet capacity are on the dashboard.',
+    'Order another bare-metal box. Computers hold {{value}}% of the units the fleet can sell; at 100% computers are sold out and purchases are refused. Units sold and fleet capacity are on the dashboard.',
   dashboard: dashboard.url,
   runbook: 'docs/runbooks/computer-capacity.md#order-another-box',
 });
@@ -97,7 +97,7 @@ prodMonitor('computer-host-capacity', {
   monitorThresholds: { critical: '85', warning: '70' },
   pages: false,
   description:
-    'Order another bare-metal box. Computers hold {{value}}% of the units {{host.name}} ({{host_id.name}}) can sell; once full, sizes it cannot fit are sold out unless another host has room. Units sold and capacity per host are on the dashboard.',
+    'Order another bare-metal box. Computers hold {{value}}% of the units {{host.name}} ({{host_id.name}}) can sell; once full, it sells no more computers; another host with room still does. Units sold and capacity per host are on the dashboard.',
   dashboard: dashboard.url,
   runbook: 'docs/runbooks/computer-capacity.md#order-another-box',
 });

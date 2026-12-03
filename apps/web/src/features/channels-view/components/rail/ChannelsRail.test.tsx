@@ -1978,7 +1978,7 @@ describe('composer focus on opening a conversation', () => {
     );
   });
 
-  it('previews a conversation reached by arrowing without asking for focus', () => {
+  it('previews a conversation reached by arrowing without asking for focus or another split', () => {
     vi.useFakeTimers();
     document.documentElement.dataset.modality = 'keyboard';
     mount();
@@ -1994,7 +1994,10 @@ describe('composer focus on opening a conversation', () => {
       },
     });
     vi.advanceTimersByTime(150);
-    expect(mocks.select).toHaveBeenCalledExactlyOnceWith(channel);
+    // Another split already showing it keeps the rail's split, and its keys.
+    expect(mocks.select).toHaveBeenCalledExactlyOnceWith(channel, {
+      keepActive: true,
+    });
   });
 
   it('keeps a rail that fills a narrow split on screen while arrowing', () => {

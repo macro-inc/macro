@@ -3,7 +3,7 @@
 // the service refuses it.
 
 import type { Page } from '@playwright/test';
-import { loadAppSteadily } from './harness/drafts';
+import { loadAppSteadily, READ_MARKS } from './harness/drafts';
 import { expect, type Mailbox, test } from './harness/fixtures';
 import { isSyncStreamPath } from './harness/front';
 import { rowIds, seenRequestsInFlight } from './harness/list';
@@ -106,7 +106,7 @@ test.describe("the notices of an open thread's header", () => {
       const read = readAt(mailbox, 'Question');
       const actions = page.getByRole('group', { name: 'Email actions' });
       const openingRead = queued
-        ? await holdOperation(page, 'MarkEmailThreadSeen')
+        ? await holdOperation(page, READ_MARKS)
         : undefined;
       await mailbox.open();
       await openFromList(page, ids.Question, 'About Question.');
@@ -222,7 +222,7 @@ test.describe('the read notices of a thread in the reading pane', () => {
     const seenInFlight = seenRequestsInFlight(page);
     const readAtProvider = readAt(mailbox, 'Minutes');
     let refusing = false;
-    await refuseOperation(page, 'MarkEmailThreadSeen', () => refusing);
+    await refuseOperation(page, READ_MARKS, () => refusing);
 
     await openFromList(page, ids.Minutes, 'About Minutes.');
     await expect.poll(readAtProvider).toBe(true);

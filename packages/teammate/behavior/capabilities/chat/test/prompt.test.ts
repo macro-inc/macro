@@ -37,9 +37,16 @@ test('the prompt is what it was without telemetry', () => {
   expect(rescueTask(conversation, 'failed')).toBe(rescueTask(plain, 'failed'));
 });
 
-test('a malformed trace context is dropped when a queued message is read back', () => {
+test('a malformed or all-zero trace context is dropped when a queued message is read back', () => {
   expect(
     QueuedSchema.parse({ ...message, traceparent: 'not-a-trace' }).traceparent
   ).toBeUndefined();
+  for (const zeroed of [
+    `00-${'0'.repeat(32)}-${'2'.repeat(16)}-01`,
+    `00-${'1'.repeat(32)}-${'0'.repeat(16)}-01`,
+  ])
+    expect(
+      QueuedSchema.parse({ ...message, traceparent: zeroed }).traceparent
+    ).toBeUndefined();
   expect(QueuedSchema.parse(message).traceparent).toBe(traceparent);
 });

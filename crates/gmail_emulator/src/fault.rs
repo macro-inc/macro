@@ -295,6 +295,13 @@ pub struct Fault {
     /// Wait this long before answering.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub delay_ms: Option<u64>,
+    /// Hold the answer until [`GmailEmulator::release_held_answers`]. Only
+    /// when the answer arrives changes: without an `error` the request takes
+    /// effect at once, and with one it has none, as without holding.
+    ///
+    /// [`GmailEmulator::release_held_answers`]: crate::GmailEmulator::release_held_answers
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub held: bool,
     /// How many requests the fault applies to. Until removed when absent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub times: Option<u32>,

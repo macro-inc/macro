@@ -1,5 +1,6 @@
 import { createRoot } from 'solid-js';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { departedSendHeld } from './departed-sends';
 import { setQueuedSendSession, useQueuedEmailSends } from './queued-sends';
 import type { EmailSendIntent } from './send-queue';
 
@@ -188,4 +189,24 @@ it('ignores a late failed read after a newer journal refresh succeeds', async ()
   expect(queue.intents()).toEqual([intent]);
   expect(mocks.warn).not.toHaveBeenCalled();
   dispose();
+});
+
+it('holds back a send that leaves the queue for any panel that reads it later, until the session changes', async () => {
+  mocks.read.mockResolvedValue([intent]);
+  let dispose = () => {};
+  const queue = createRoot((cleanup) => {
+    dispose = cleanup;
+    return useQueuedEmailSends();
+  });
+  try {
+    await queue.refresh();
+    expect(departedSendHeld('attempt')).toBe(false);
+    mocks.read.mockResolvedValue([]);
+    await queue.refresh();
+    expect(departedSendHeld('attempt')).toBe(true);
+    setQueuedSendSession(undefined);
+    expect(departedSendHeld('attempt')).toBe(false);
+  } finally {
+    dispose();
+  }
 });

@@ -6,15 +6,18 @@ import {
 } from '@tanstack/solid-query';
 import { type Accessor, createSignal } from 'solid-js';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { useNamedPeople } from './named-people';
+import { type NamedPeople, useNamedPeople } from './named-people';
 
 const directory = vi.hoisted(() => ({
   people: {} as Record<string, string[] | 'fail'>,
   asked: [] as string[],
+  delayMs: 0,
 }));
 vi.mock('@service-storage/graphql-contacts', () => ({
   fetchContactNamedPeople: async ({ search }: { search: string }) => {
     directory.asked.push(search);
+    if (directory.delayMs > 0)
+      await new Promise((resolve) => setTimeout(resolve, directory.delayMs));
     const people = directory.people[search];
     if (people === 'fail') throw new Error('directory unavailable');
     return {
@@ -29,6 +32,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   directory.people = {};
   directory.asked = [];
+  directory.delayMs = 0;
 });
 afterEach(() => vi.useRealTimers());
 
@@ -36,7 +40,7 @@ function mount(
   names: Accessor<readonly string[]>,
   viewer: Accessor<string> = () => 'macro|viewer@example.com'
 ) {
-  let people: ((name: string) => readonly string[] | undefined) | undefined;
+  let people: NamedPeople | undefined;
   const Probe = () => {
     people = useNamedPeople(viewer, names);
     return null;
@@ -121,6 +125,22 @@ it('asks a name whose read failed again on reconnect, not minutes later', async 
   directory.people = { zed: ['macro|zed@example.com'] };
   onlineManager.setOnline(false);
   onlineManager.setOnline(true);
+  await settle();
+  expect(people('zed')).toEqual(['macro|zed@example.com']);
+});
+
+it('asks a failed name again when retried, as a repeated submit does', async () => {
+  directory.people = { zed: 'fail' };
+  const [names] = createSignal<readonly string[]>(['zed']);
+  const people = mount(names);
+  await settle();
+  expect(people('zed')).toEqual([]);
+
+  directory.people = { zed: ['macro|zed@example.com'] };
+  directory.delayMs = 100;
+  people.retryFailed();
+  await vi.advanceTimersByTimeAsync(10);
+  expect(people('zed'), 'being asked again, not nobody').toBeUndefined();
   await settle();
   expect(people('zed')).toEqual(['macro|zed@example.com']);
 });

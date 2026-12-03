@@ -10,10 +10,11 @@ import {
   type WithSearch,
 } from '@entity';
 import { queryClient } from '@queries/client';
+import { useNamedPeople } from '@queries/contacts/named-people';
 import { threadRepliesQueryOptions } from '@queries/messages/thread-replies';
 import { messageTimelineQueryOptions } from '@queries/messages/timeline';
 import { useSearchChannelQuery } from '@queries/soup/search';
-import { ChannelSortTimestamp } from '@service-search/generated/models';
+import { ChannelSortTimestamp } from '@service-search/generated/models/channelSortTimestamp';
 import {
   type Accessor,
   createEffect,
@@ -21,7 +22,10 @@ import {
   createSelector,
 } from 'solid-js';
 import type { SearchHighlightTermsLookup } from '../Message/context';
-import { readChannelFindQuery } from './channel-find-query';
+import {
+  channelFindPersonNames,
+  readChannelFindQuery,
+} from './channel-find-query';
 
 const FIND_BAR_PAGE_SIZE = 50;
 const FIND_BAR_PREFETCH_THRESHOLD = 10;
@@ -32,6 +36,8 @@ type CreateChannelFindBarOptions = {
   channelId: Accessor<string>;
   /** Who `from:me` names. */
   viewerId: Accessor<string | undefined>;
+  /** The channel's members, empty while they load. */
+  members: Accessor<readonly { id: string; name: string }[]>;
   goToMessage: (messageId: string, replyId?: string) => void;
   clearSelection: () => void;
   isMessageLoaded: (messageId: string) => boolean;
@@ -49,13 +55,27 @@ export function createChannelFindBar(
 ): ChannelFindBar {
   let activeMatch: Accessor<ActiveMatch | undefined> = () => undefined;
 
+  // Asks again the names whose last read failed, as Enter on the same text
+  // would otherwise leave them naming nobody.
+  let retryFailedNames = () => {};
   const controller = createFindBarController<WithSearch<ChannelMessageEntity>>(
     ({ isOpen, submittedQuery, activeIndex }) => {
       // Channel-only search with thread sort so results paginate monotonically
       // through the channel's thread list (replies cluster with their parent
       // thread instead of jumping around when sorted strictly by message_id).
+      // A name after `from:` names the people the Search view's rule names.
+      // The query changes only on Enter, so the names are asked at once.
+      const named = useNamedPeople(
+        options.viewerId,
+        () => channelFindPersonNames(submittedQuery()),
+        0
+      );
+      retryFailedNames = named.retryFailed;
       const findQuery = createMemo(() =>
-        readChannelFindQuery(submittedQuery(), options.viewerId())
+        readChannelFindQuery(submittedQuery(), options.viewerId(), {
+          named,
+          members: options.members,
+        })
       );
       const searchQuery = useSearchChannelQuery(
         () => {
@@ -82,7 +102,7 @@ export function createChannelFindBar(
       );
 
       const results = createMemo<WithSearch<ChannelMessageEntity>[]>(() => {
-        if (findQuery().kind === 'nothing') return [];
+        if (findQuery().kind !== 'search') return [];
         if (searchQuery.isPlaceholderData) return [];
         if (!searchQuery.isSuccess) return [];
         const data = searchQuery.data;
@@ -112,7 +132,7 @@ export function createChannelFindBar(
       });
 
       const totalCount = createMemo<number | undefined>(() => {
-        if (findQuery().kind === 'nothing') return undefined;
+        if (findQuery().kind !== 'search') return undefined;
         if (searchQuery.isPlaceholderData) return undefined;
         if (!searchQuery.isSuccess) return undefined;
         return searchQuery.data?.totalCount;
@@ -195,7 +215,9 @@ export function createChannelFindBar(
       return {
         results,
         totalCount,
-        isFetching: () => searchQuery.isFetching,
+        // A name still being looked up is searching too, not "0/0".
+        isFetching: () =>
+          searchQuery.isFetching || findQuery().kind === 'waiting',
         // Only wrap past the most recent result once every page is loaded —
         // otherwise wrapping would jump to a "last" result that isn't truly
         // the global oldest hit.
@@ -210,7 +232,10 @@ export function createChannelFindBar(
       };
     },
     {
-      onBeforeSubmit: () => options.clearSelection(),
+      onBeforeSubmit: () => {
+        options.clearSelection();
+        retryFailedNames();
+      },
     }
   );
 

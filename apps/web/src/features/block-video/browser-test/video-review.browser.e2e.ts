@@ -95,6 +95,35 @@ test.describe('desktop', () => {
     await expect(page.getByTestId('video-region')).toHaveCount(1);
   });
 
+  test('a region fades in before its moment and out after it', async ({
+    page,
+  }) => {
+    await openPaused(page, 'seed');
+    const region = page.getByTestId('video-region');
+    const opacity = () =>
+      region.evaluate((element) => Number(getComputedStyle(element).opacity));
+    const seek = (seconds: number) =>
+      video(page).evaluate((element: HTMLVideoElement, to: number) => {
+        element.currentTime = to;
+      }, seconds);
+
+    // The comment with a region is at 4s; the clip is held at 2s.
+    await expect(region).toHaveCount(0);
+
+    await seek(3);
+    await expect(region).toHaveCount(1);
+    await expect.poll(opacity).toBeCloseTo(0.5, 1);
+
+    await seek(4);
+    await expect.poll(opacity).toBe(1);
+
+    await seek(5.5);
+    await expect.poll(opacity).toBeCloseTo(0.25, 1);
+
+    await seek(6);
+    await expect(region).toHaveCount(0);
+  });
+
   test('a comment sits at the moment playback is paused on', async ({
     page,
   }) => {

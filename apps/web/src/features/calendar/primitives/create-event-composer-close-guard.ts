@@ -1,25 +1,31 @@
+import { createStore } from 'solid-js/store';
+
 export interface EventComposerCloseGuardOptions {
   confirmDiscard: () => Promise<boolean>;
   onBeforeClose?: () => void;
 }
 
-/** One close decision shared by every dismissal path of one composer session. */
+/**
+ * One close decision shared by every dismissal path of one composer session.
+ * Its state is reactive, so an effect that reads `needsConfirmation` (the
+ * automatic reload hold) follows edits, saves and closes.
+ */
 export function createEventComposerCloseGuard(
   options: EventComposerCloseGuardOptions
 ) {
-  const state = {
+  const [state, setState] = createStore({
     saved: false,
     dirty: false,
     pending: false,
     closed: false,
     disposed: false,
-  };
+  });
   const needsConfirmation = () => state.dirty && !state.saved && !state.closed;
 
   // Navigation asks first but leaves the draft intact until navigation commits.
   const confirmClose = async (): Promise<boolean> => {
     if (state.closed || state.disposed || state.pending) return false;
-    state.pending = true;
+    setState('pending', true);
     try {
       if (needsConfirmation()) {
         const discard = await options.confirmDiscard();
@@ -27,7 +33,7 @@ export function createEventComposerCloseGuard(
       }
       return !state.disposed;
     } finally {
-      state.pending = false;
+      setState('pending', false);
     }
   };
 
@@ -35,22 +41,22 @@ export function createEventComposerCloseGuard(
     if (state.closed || state.disposed) return false;
     options.onBeforeClose?.();
     finishClose();
-    state.closed = true;
+    setState('closed', true);
     return true;
   };
 
   return {
     setDirty: (dirty: boolean) => {
-      state.dirty = dirty;
+      setState('dirty', dirty);
     },
     markSaved: () => {
-      state.saved = true;
+      setState('saved', true);
     },
     needsConfirmation,
     confirmClose,
     completeClose,
     dispose: () => {
-      state.disposed = true;
+      setState('disposed', true);
     },
   };
 }

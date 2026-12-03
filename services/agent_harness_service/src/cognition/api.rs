@@ -129,6 +129,7 @@ fn api_router(api_context: ApiContext) -> Router {
             post(structured_completion::structured_completion),
         )
         .route("/decisions", decisions::route())
+        .route("/decisions/batch", decisions::batch_route())
         .route(
             "/email/send-confirmed",
             post(confirmed_actions::send_confirmed_email),
@@ -189,6 +190,10 @@ fn api_router(api_context: ApiContext) -> Router {
         ))
         .merge(skills::inbound::axum_router::skills_router(skill_state))
         .merge(connectors::inbound::axum_router::connectors_router(
+            api_context.connectors_state.clone(),
+        ))
+        // An agent teammate's owner connects its apps for it.
+        .merge(connectors::inbound::managed::managed_connectors_router(
             api_context.connectors_state.clone(),
         ))
         .with_state(api_context.clone());

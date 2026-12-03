@@ -27,7 +27,7 @@ const websocketKey = 'OVERRIDE_CONNECTION_GATEWAY_WEBSOCKET_URL';
 /** `macro_service_urls::AgentHarnessEgressUrl`'s override, which enrollment writes. */
 const egressKey = 'OVERRIDE_AGENT_HARNESS_EGRESS_URL';
 const egressRoute = '/agent-harness-egress';
-/** The speech gateway enrollment gives (`authentication_service` `agent_addresses`). */
+/** The speech gateway enrollment gives (`team_agents` `outbound::agent_addresses`). */
 const speechKey = 'MACRO_SPEECH_URL';
 /** `macro_service_urls::AppServiceUrl`'s override, which enrollment writes. */
 const webAppKey = 'OVERRIDE_APP_SERVICE_URL';
@@ -119,7 +119,7 @@ const swapped = (url: string, from: string, to: string): string =>
 
 /**
  * Where the agent reaches Macro, from its credentials (enrollment's
- * `agent.env`, or a self-hosted agent's secrets). It needs `MACRO_GATEWAY`;
+ * `agent.env`). It needs `MACRO_GATEWAY`;
  * nothing falls back to Macro's production hosts. A message names a key,
  * never its value.
  */

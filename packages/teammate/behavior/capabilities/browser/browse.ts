@@ -8,13 +8,17 @@
  * (`redaction`), wrapped as untrusted data.
  */
 import type { Page } from 'playwright-core';
-import type { Trace } from '../../agent/claude.ts';
+import { match, P } from 'ts-pattern';
 import {
   type ComputerOutcome,
   computerAttributes,
 } from '../../agent/computer.ts';
+import type { Trace } from '../../agent/trace.ts';
 import { type Masked, maskedJson, maskSecrets } from '../../redaction/index.ts';
 import { type Driver, refusal } from './driver.ts';
+import { type BrowserEvent, eventLine } from './events.ts';
+import type { Executed } from './fast/candidates.ts';
+import type { Observed } from './fast/observe.ts';
 
 /**
  * An element: by its `ref` from the latest snapshot (best), or by its role and
@@ -37,7 +41,11 @@ export type AriaRole = Parameters<Page['getByRole']>[0];
 
 export type Step =
   | { readonly kind: 'open'; readonly url: string }
-  | { readonly kind: 'snapshot' }
+  | {
+      readonly kind: 'snapshot';
+      /** Values shown as a placeholder too, like a secret: the codes the fast loop typed. */
+      readonly hidden?: readonly string[];
+    }
   | {
       readonly kind: 'click';
       readonly target: Target;
@@ -79,7 +87,32 @@ export type Step =
       readonly fullPage?: boolean;
     }
   | { readonly kind: 'fullscreen' }
-  | { readonly kind: 'page' };
+  | { readonly kind: 'page' }
+  /** The fast loop's view: the visible controls of one snapshot with boxes. */
+  | { readonly kind: 'observe' }
+  /** One fast-loop operation on an observed node, then the next observation. */
+  | { readonly kind: 'act'; readonly act: FastAct };
+
+/** How a fast-loop step decided on a page that has since changed starts its error: the loop observes and decides again. */
+export const staleMark = 'stale:';
+
+/** A fast-loop operation, checked against the page it was decided on before it runs. */
+export type FastAct = {
+  readonly operation: Executed;
+  /** The observed node, for CLICK, TYPE_TEXT and SELECT. */
+  readonly ref?: string;
+  readonly text?: string;
+  /** Type `text` key by key from a click on the element (a code split over several boxes), rather than set it. */
+  readonly keys?: boolean;
+  /** SELECT's option, by label. */
+  readonly option?: string;
+  /** What the node was when the decision was made: a step on a changed page refuses. */
+  readonly expect?: {
+    readonly url: string;
+    readonly role: string;
+    readonly name: string;
+  };
+};
 
 export type StepKind = Step['kind'];
 
@@ -105,6 +138,8 @@ export const stepKinds: readonly StepKind[] = [
   'screenshot',
   'fullscreen',
   'page',
+  'observe',
+  'act',
 ];
 
 /** A dialog the page is waiting on: nothing else on it runs until it is answered. */
@@ -126,7 +161,7 @@ export type Seen = {
   readonly url: string;
   readonly title: string;
   /** Tabs opened or closed, downloads saved, dialogs shown, since the last step. */
-  readonly events: readonly string[];
+  readonly events: readonly BrowserEvent[];
   readonly dialog?: OpenDialog;
   /** The accessibility snapshot, cut at `mostSnapshot`. */
   readonly snapshot?: string;
@@ -140,6 +175,8 @@ export type Seen = {
   readonly path?: string;
   /** For `page`: where a script's own connection attaches, and to which tab. */
   readonly attach?: { readonly endpoint: string; readonly targetId: string };
+  /** For `observe` and `act`: the fast loop's view of the page, its title and text wrapped as untrusted. */
+  readonly observed?: Observed;
 };
 
 /** What a step returns to the agent: `Seen`, with what pages say wrapped as untrusted data. */
@@ -247,12 +284,36 @@ export const maskSeen = (seen: Seen): Masked<Seen> => {
     count += masked.count;
     return masked.value;
   };
+  // Each event counts once, by the words its line shows (`eventLine`).
+  const maskEvent = (event: BrowserEvent): BrowserEvent =>
+    match(event)
+      // The browser names the dialog's type; the page can't put words in it.
+      .with({ name: 'computer.browser.dialog' }, (dialog) => dialog)
+      .with({ name: 'computer.browser.tab' }, (tab) => ({
+        ...tab,
+        url: mask(tab.url),
+      }))
+      .with(
+        { name: 'computer.browser.download', change: 'saved', path: P.string },
+        // The line shows the path, which holds the file's name: the name is
+        // masked too, but counted once.
+        (saved) => ({
+          ...saved,
+          path: mask(saved.path),
+          file: maskSecrets(saved.file).value,
+        })
+      )
+      .with({ name: 'computer.browser.download' }, (download) => ({
+        ...download,
+        file: mask(download.file),
+      }))
+      .exhaustive();
 
   const value: Seen = {
     ...seen,
     url: mask(seen.url),
     title: mask(seen.title),
-    events: seen.events.map(mask),
+    events: seen.events.map(maskEvent),
     ...(seen.snapshot === undefined ? {} : { snapshot: mask(seen.snapshot) }),
     ...(seen.text === undefined ? {} : { text: mask(seen.text) }),
     ...(seen.dialog === undefined
@@ -306,7 +367,18 @@ export const wrapped = ({
     : {
         tabs: seen.tabs.map((tab) => ({ ...tab, title: pageSays(tab.title) })),
       }),
-  ...(events.length === 0 ? {} : { events: untrusted(events.join('\n')) }),
+  ...(events.length === 0
+    ? {}
+    : { events: untrusted(events.map(eventLine).join('\n')) }),
+  ...(seen.observed === undefined
+    ? {}
+    : {
+        observed: {
+          ...seen.observed,
+          title: pageSays(seen.observed.title),
+          text: pageSays(seen.observed.text),
+        },
+      }),
 });
 
 /**
@@ -402,6 +474,8 @@ export type PagePorts<PageLike> = {
     readonly cancel: () => void;
   };
   readonly trace: Trace;
+  /** Marks the browser busy for the whole run (`busy.ts`). */
+  readonly hold: <Value>(use: () => Promise<Value>) => Promise<Value>;
 };
 
 /** The longest `withPage` runs before its connection is closed under it. */
@@ -418,60 +492,70 @@ export const driverCheckEveryMs = 1_000;
  * JSON, wrapped as untrusted data.
  */
 export const onPage = async <PageLike>(
-  { step: ask, attach, driver, sleep, deadline, trace }: PagePorts<PageLike>,
+  {
+    step: ask,
+    attach,
+    driver,
+    sleep,
+    deadline,
+    trace,
+    hold,
+  }: PagePorts<PageLike>,
   run: (page: PageLike) => Promise<unknown>
-): Promise<string> => {
-  const { attach: at } = await ask({ kind: 'page' });
-  if (at === undefined) throw new Error("your browser didn't name its tab");
-  return trace('browser.with_page', async (span) => {
-    const attached = await attach(at);
-    let finished = false;
-    let stop: (reason: string) => void = () => undefined;
-    // Fails `run` the moment a reason is known; the connection closes after.
-    const stopped = new Promise<never>((_, reject) => {
-      stop = (reason) => {
-        if (finished) return;
-        reject(new Error(reason));
-        attached.close().catch(() => undefined);
+): Promise<string> =>
+  // The run uses the browser from this process, outside the session's steps.
+  hold(async () => {
+    const { attach: at } = await ask({ kind: 'page' });
+    if (at === undefined) throw new Error("your browser didn't name its tab");
+    return trace('browser.with_page', async (span) => {
+      const attached = await attach(at);
+      let finished = false;
+      let stop: (reason: string) => void = () => undefined;
+      // Fails `run` the moment a reason is known; the connection closes after.
+      const stopped = new Promise<never>((_, reject) => {
+        stop = (reason) => {
+          if (finished) return;
+          reject(new Error(reason));
+          attached.close().catch(() => undefined);
+        };
+      });
+      const timer = deadline(withPageWithinMs);
+      timer.elapsed.then(() =>
+        stop(
+          `withPage ran past ${withPageWithinMs / 1_000} s: do less in one run`
+        )
+      );
+      const watch = async () => {
+        while (!finished) {
+          const refused = refusal(await driver());
+          if (refused !== undefined) return stop(refused);
+          await sleep(driverCheckEveryMs);
+        }
       };
-    });
-    const timer = deadline(withPageWithinMs);
-    timer.elapsed.then(() =>
-      stop(
-        `withPage ran past ${withPageWithinMs / 1_000} s: do less in one run`
-      )
-    );
-    const watch = async () => {
-      while (!finished) {
-        const refused = refusal(await driver());
-        if (refused !== undefined) return stop(refused);
-        await sleep(driverCheckEveryMs);
+      // Not knowing who drives is no reason to carry on.
+      watch().catch((error: unknown) =>
+        stop(
+          `couldn't tell who drives your screen: ${error instanceof Error ? error.message : String(error)}`
+        )
+      );
+      try {
+        const value = await Promise.race([run(attached.page), stopped]);
+        span.set('browser.with_page_outcome', 'ok');
+        const masked = maskedJson(value ?? null);
+        if (masked.count > 0) span.set(maskedAttribute, masked.count);
+        return untrusted(masked.value);
+      } catch (error) {
+        span.set('browser.with_page_outcome', 'error');
+        span.fail?.('browser_with_page_failed');
+        if (attached.dialogOpened())
+          throw new Error(
+            'a dialog opened on the page, which ended withPage: see it with snapshot and answer it with answerDialog, then carry on'
+          );
+        throw error;
+      } finally {
+        finished = true;
+        timer.cancel();
+        await attached.close().catch(() => undefined);
       }
-    };
-    // Not knowing who drives is no reason to carry on.
-    watch().catch((error: unknown) =>
-      stop(
-        `couldn't tell who drives your screen: ${error instanceof Error ? error.message : String(error)}`
-      )
-    );
-    try {
-      const value = await Promise.race([run(attached.page), stopped]);
-      span.set('browser.with_page_outcome', 'ok');
-      const masked = maskedJson(value ?? null);
-      if (masked.count > 0) span.set(maskedAttribute, masked.count);
-      return untrusted(masked.value);
-    } catch (error) {
-      span.set('browser.with_page_outcome', 'error');
-      span.fail?.('browser_with_page_failed');
-      if (attached.dialogOpened())
-        throw new Error(
-          'a dialog opened on the page, which ended withPage: see it with snapshot and answer it with answerDialog, then carry on'
-        );
-      throw error;
-    } finally {
-      finished = true;
-      timer.cancel();
-      await attached.close().catch(() => undefined);
-    }
+    });
   });
-};

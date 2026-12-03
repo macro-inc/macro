@@ -9,13 +9,14 @@ function listWithRows(rows: string[]) {
   const [featured, setFeatured] = createSignal<string[]>([]);
   const [settled, setSettled] = createSignal(true);
   const [enabled, setEnabled] = createSignal(true);
-  let focused: string | undefined;
+  // The view's focus is reactive: the person moves it as well as the list.
+  const [focused, setFocused] = createSignal<string | undefined>();
   let inList = false;
   const focusFirst = vi.fn(() => {
-    focused = ids()[0];
+    setFocused(ids()[0]);
   });
   const focus = createFirstRowFocus({
-    focusedId: () => focused,
+    focusedId: focused,
     focusFirst,
     keyboardInList: () => inList,
   });
@@ -33,7 +34,7 @@ function listWithRows(rows: string[]) {
     focusFirst,
     setFeatured,
     setEnabled,
-    focused: () => focused,
+    focused,
     /** A new search: its rows load while the last search's stay on screen. */
     search: () => {
       setSettled(false);
@@ -48,7 +49,11 @@ function listWithRows(rows: string[]) {
     setRows: setIds,
     moveTo: (id: string) => {
       inList = true;
-      focused = id;
+      setFocused(id);
+    },
+    /** The focused row left the list, and the list dropped the focus. */
+    dropFocus: () => {
+      setFocused(undefined);
     },
     leaveList: () => {
       inList = false;
@@ -169,5 +174,36 @@ it('puts nothing back before the view turns its focus effects on', () => {
   list.search();
   list.land(['event-1']);
   expect(list.focused()).toBe('task-1');
+  list.dispose();
+});
+
+it("moves the focus from the last search's first row when the new rows land", () => {
+  const list = listWithRows(['task-1', 'task-2']);
+  list.search();
+  // Enter from the field put the keyboard in the list on the last search's
+  // first row while the next search loaded; the new search lists it lower.
+  list.moveTo('task-1');
+  list.land(['event-1', 'task-1']);
+  expect(list.focused()).toBe('event-1');
+  list.dispose();
+});
+
+it('keeps the first row the person arrowed back to while the new search loaded', () => {
+  const list = listWithRows(['task-1', 'task-2']);
+  list.search();
+  list.moveTo('task-2');
+  list.moveTo('task-1');
+  list.land(['event-1', 'task-1']);
+  expect(list.focused()).toBe('task-1');
+  list.dispose();
+});
+
+it('focuses the new first row when the focused row left with the last search', () => {
+  const list = listWithRows(['task-1', 'task-2']);
+  list.search();
+  list.moveTo('task-1');
+  list.dropFocus();
+  list.land(['event-1', 'event-2']);
+  expect(list.focused()).toBe('event-1');
   list.dispose();
 });

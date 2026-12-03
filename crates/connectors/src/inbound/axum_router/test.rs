@@ -477,8 +477,9 @@ async fn removing_github_unlinks_the_account() {
 }
 
 #[tokio::test]
-async fn an_internal_service_removes_every_connection_of_an_account() {
-    let agent = user("agent");
+async fn an_internal_service_removes_every_connection_of_an_agent_account() {
+    const AGENT: &str = "teammate@agents.macro.invalid";
+    let agent = user(AGENT);
     let fake = FakeConnectors::new()
         .with_connection(&agent, FakeConnection::app("github"))
         .with_connection(&agent, FakeConnection::app("linear"))
@@ -508,15 +509,15 @@ async fn an_internal_service_removes_every_connection_of_an_account() {
             .is_client_error()
     );
     // Not even the account itself: a person removes one at a time.
-    let (as_agent, _) = harness.send("DELETE", &path, "agent", None).await;
+    let (as_agent, _) = harness.send("DELETE", &path, AGENT, None).await;
     assert!(as_agent.is_client_error());
-    assert_eq!(harness.list("agent").await.len(), 2);
+    assert_eq!(harness.list(AGENT).await.len(), 2);
 
     assert_eq!(
         remove(Some(INTERNAL_KEY)).await.unwrap().status(),
         StatusCode::NO_CONTENT
     );
-    assert!(harness.list("agent").await.is_empty());
+    assert!(harness.list(AGENT).await.is_empty());
     assert_eq!(harness.list("owner").await.len(), 1);
     assert_eq!(harness.removed.lock().unwrap().len(), 2);
 
@@ -524,6 +525,25 @@ async fn an_internal_service_removes_every_connection_of_an_account() {
         remove(Some(INTERNAL_KEY)).await.unwrap().status(),
         StatusCode::NO_CONTENT
     );
+}
+
+#[tokio::test]
+async fn a_persons_account_is_not_closed_at_once() {
+    let person = user("owner");
+    let fake = FakeConnectors::new().with_connection(&person, FakeConnection::app("linear"));
+    let harness = harness(&fake);
+    let request = Request::builder()
+        .method("DELETE")
+        .uri("/internal/connectors/user/macro%7Cowner%40example.com")
+        .header(macro_authorization::INTERNAL_API_KEY_HEADER, INTERNAL_KEY)
+        .body(Body::empty())
+        .unwrap();
+
+    let response = harness.router.clone().oneshot(request).await.unwrap();
+
+    assert_eq!(response.status(), StatusCode::NOT_FOUND);
+    assert_eq!(harness.list("owner").await.len(), 1);
+    assert!(harness.removed.lock().unwrap().is_empty());
 }
 
 #[tokio::test]

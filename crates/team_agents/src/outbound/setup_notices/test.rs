@@ -15,6 +15,7 @@ use serde::Serialize;
 use serde_json::json;
 
 use super::*;
+use crate::domain::browser_network::ProxyCountry;
 
 fn ready() -> SetupNotice {
     SetupNotice {
@@ -117,7 +118,31 @@ impl TeamAgentRepository for Agents {
         Err(Unused)
     }
 
+    async fn update_profile(
+        &self,
+        _: &MacroUserIdStr<'_>,
+        _: Uuid,
+        _: &crate::domain::models::TeamAgentProfileChange,
+    ) -> Result<bool, Unused> {
+        Err(Unused)
+    }
+
     async fn mark_online(&self, _: &MacroUserIdStr<'_>) -> Result<(), Unused> {
+        Err(Unused)
+    }
+
+    async fn set_browser_country(
+        &self,
+        _: &MacroUserIdStr<'_>,
+        _: ProxyCountry,
+    ) -> Result<(), Unused> {
+        Err(Unused)
+    }
+    async fn set_browser_network_key(
+        &self,
+        _: &MacroUserIdStr<'_>,
+        _: Option<crate::domain::browser_network::key::BrowserNetworkKeyHash>,
+    ) -> Result<(), Unused> {
         Err(Unused)
     }
 }
@@ -136,6 +161,8 @@ fn ada(created_by: Option<&str>) -> TeamAgentRecord {
         },
         created_at: chrono::DateTime::UNIX_EPOCH,
         first_online_at: None,
+        browser_country: ProxyCountry::US,
+        activity: None,
     }
 }
 
@@ -180,6 +207,7 @@ async fn an_agent_invited_before_online_reports_is_still_told_about_when_macrod_
     // ready notice is the only one it gets.
     let legacy = TeamAgentRecord {
         first_online_at: Some(chrono::DateTime::UNIX_EPOCH),
+        activity: None,
         ..ada(Some("macro|inviter@example.com"))
     };
 

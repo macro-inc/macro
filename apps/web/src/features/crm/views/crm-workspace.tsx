@@ -67,6 +67,7 @@ import {
 } from '../core/navigation';
 import type { CrmRecordRef } from '../core/record';
 import { createCrmExportLoader } from '../primitives/export-source';
+import { createSharedPipelineNavigation } from '../primitives/shared-pipelines';
 import { CrmActivityView } from './activity';
 import { useApplyCrmView } from './apply-view';
 import { Crm as CrmSettings } from './crm-settings';
@@ -314,10 +315,31 @@ export function CrmWorkspaceView(props: {
   const [importing, setImporting] = createSignal(false);
   const active = () => view.activeTab() ?? 'active';
   const peopleActive = () => active() === 'people';
+  // Every tab shares one selection, but a selection belongs to the list it was made in.
+  let selectionTab = active();
+  createEffect(() => {
+    const tab = active();
+    if (tab === selectionTab) return;
+    selectionTab = tab;
+    view.soup.selection.clear();
+  });
   const activityTab = () => {
     const tab = active();
     return isCrmActivityTab(tab) ? tab : undefined;
   };
+  const sharedPipelines = createSharedPipelineNavigation({
+    denied: () => accessState() === 'denied',
+    onDefaultTab: () =>
+      active() === 'active' &&
+      records().length === 0 &&
+      !itemOpen() &&
+      !settings.isOpen(),
+    pipelineId,
+    source: pipelines,
+    lastOpened: useCrmContext().createLastPipeline(),
+    land: (id) =>
+      view.withReplaceHistory(() => view.setActiveTab(pipelineTab(id))),
+  });
   const [exporting, setExporting] = createSignal(false);
   createEffect(() => {
     if (accessState() !== 'denied') return;
@@ -568,7 +590,10 @@ export function CrmWorkspaceView(props: {
               <Show
                 when={canAccess() || !!pipelineId()}
                 fallback={
-                  <>
+                  <Show
+                    when={!sharedPipelines.landing()}
+                    fallback={<CrmListSkeleton label="Loading pipeline" />}
+                  >
                     <Show when={!isTouchDevice()}>
                       <ViewShell.Header>
                         <CrmNavigationControls />
@@ -578,7 +603,7 @@ export function CrmWorkspaceView(props: {
                       state={accessState()}
                       onRetry={retryAccess}
                     />
-                  </>
+                  </Show>
                 }
               >
                 <Show when={pipelineId()} keyed>
@@ -607,7 +632,7 @@ export function CrmWorkspaceView(props: {
                 </Show>
                 <Show when={pipelineId() && !activePipeline()}>
                   <Show
-                    when={!pipelines.loading()}
+                    when={!pipelines.loading() && !sharedPipelines.lookingUp()}
                     fallback={<CrmListSkeleton label="Loading pipeline" />}
                   >
                     <CrmListError
@@ -629,6 +654,7 @@ export function CrmWorkspaceView(props: {
                     >
                       <Button
                         variant="ghost"
+                        data-owns-enter
                         onClick={() => navigate('active')}
                       >
                         Back to companies
@@ -705,6 +731,7 @@ export function CrmWorkspaceView(props: {
                             <Show when={listsEnabled() && activeList()}>
                               <ButtonGroup.Button
                                 variant="ghost"
+                                data-owns-enter
                                 onClick={editActiveList}
                               >
                                 Edit list
@@ -779,6 +806,7 @@ export function CrmWorkspaceView(props: {
                     tooltip="Close settings"
                     variant="ghost"
                     size="icon-sm"
+                    data-owns-enter
                     onClick={settings.close}
                   >
                     <ArrowLeftIcon class="size-4" />

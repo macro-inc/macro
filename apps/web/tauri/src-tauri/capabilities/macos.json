@@ -3,6 +3,7 @@
   "platforms": ["macOS"],
   "windows": ["main"],
   "permissions": [
+    "core:window:allow-set-badge-label",
     "core:window:allow-start-dragging",
     "core:window:allow-internal-toggle-maximize"
   ]

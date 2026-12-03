@@ -11,6 +11,8 @@ pub struct ScheduleFacts {
     pub delivery_claim_id: Option<Uuid>,
     pub delivery_started_at: Option<chrono::DateTime<chrono::Utc>>,
     pub delivery_message_id: Option<String>,
+    pub delivery_provider_id: Option<String>,
+    pub delivery_provider_thread_id: Option<String>,
     pub delivery_status: String,
     pub approved_attachments: serde_json::Value,
     pub available: bool,
@@ -19,6 +21,51 @@ pub struct ScheduleFacts {
 pub struct AttemptFacts {
     pub request: Option<serde_json::Value>,
     pub prepared_content: Option<serde_json::Value>,
+}
+/// The message a reply answers, in the reply's inbox, with its scheduled
+/// send when it has one.
+pub struct ReplyParent {
+    pub provider_id: Option<String>,
+    pub provider_thread_id: Option<String>,
+    pub schedule: Option<ParentScheduleRow>,
+}
+/// The parent's scheduled send.
+pub struct ParentScheduleRow {
+    pub send_time: chrono::DateTime<chrono::Utc>,
+    pub sent: bool,
+    pub delivery_status: String,
+}
+
+/// Read the message a reply answers when it is in the same inbox, without
+/// locking it: the reply only decides whether to wait for it.
+pub async fn reply_parent(
+    pool: &PgPool,
+    link_id: Uuid,
+    message_id: Uuid,
+) -> anyhow::Result<Option<ReplyParent>> {
+    let row = sqlx::query!(
+        r#"SELECT m.provider_id, m.provider_thread_id,
+                  s.send_time AS "send_time?", s.sent AS "sent?", s.delivery_status AS "delivery_status?"
+           FROM email_messages m
+           LEFT JOIN email_scheduled_messages s ON s.link_id = m.link_id AND s.message_id = m.id
+           WHERE m.id = $1 AND m.link_id = $2"#,
+        message_id,
+        link_id,
+    )
+    .fetch_optional(pool)
+    .await?;
+    Ok(row.map(|row| ReplyParent {
+        provider_id: row.provider_id,
+        provider_thread_id: row.provider_thread_id,
+        schedule: match (row.send_time, row.sent, row.delivery_status) {
+            (Some(send_time), Some(sent), Some(delivery_status)) => Some(ParentScheduleRow {
+                send_time,
+                sent,
+                delivery_status,
+            }),
+            _ => None,
+        },
+    }))
 }
 
 /// Lock the message before its schedule and return its sent flag.
@@ -62,7 +109,8 @@ pub async fn schedule_facts(
 ) -> anyhow::Result<Option<ScheduleFacts>> {
     let row = sqlx::query!(
         r#"SELECT send_time, sent, processing, actor_id, agent_correlation_id, delivery_claim_id,
-                  delivery_started_at, delivery_message_id, delivery_status, approved_attachments,
+                  delivery_started_at, delivery_message_id, delivery_provider_id,
+                  delivery_provider_thread_id, delivery_status, approved_attachments,
                   (send_time <= NOW() AND NOT sent AND delivery_status <> 'failed'
                    AND (CASE WHEN processing THEN
                         COALESCE(delivery_lease_expires_at, updated_at + make_interval(secs => $3)) <= NOW()
@@ -78,6 +126,8 @@ pub async fn schedule_facts(
         delivery_claim_id: row.delivery_claim_id,
         delivery_started_at: row.delivery_started_at,
         delivery_message_id: row.delivery_message_id,
+        delivery_provider_id: row.delivery_provider_id,
+        delivery_provider_thread_id: row.delivery_provider_thread_id,
         delivery_status: row.delivery_status,
         approved_attachments: row.approved_attachments,
         available: row.available,
@@ -139,6 +189,34 @@ pub async fn begin_submission(
         link_id,
         token,
         f64::from(lease_seconds),
+    )
+    .execute(pool)
+    .await?;
+    Ok(changed.rows_affected())
+}
+
+/// Record the provider's ids for the submission that wrote `header`, while the
+/// schedule still holds it unsent. Fenced by the submission rather than the
+/// claim: a worker that answers after its lease passed still leaves the ids for
+/// the one reconciling the same submission.
+pub async fn record_acceptance(
+    pool: &PgPool,
+    message_id: Uuid,
+    link_id: Uuid,
+    header: &str,
+    provider_id: &str,
+    provider_thread_id: Option<&str>,
+) -> anyhow::Result<u64> {
+    let changed = sqlx::query!(
+        r#"UPDATE email_scheduled_messages SET delivery_provider_id = $4,
+           delivery_provider_thread_id = $5, updated_at = NOW()
+           WHERE message_id = $1 AND link_id = $2 AND delivery_message_id = $3
+             AND NOT sent AND delivery_started_at IS NOT NULL"#,
+        message_id,
+        link_id,
+        header,
+        provider_id,
+        provider_thread_id,
     )
     .execute(pool)
     .await?;

@@ -10,7 +10,7 @@ const COPY = new Proxy({} as AgentSetupCopy, {
 });
 
 describe('agentSetupMarkdown', () => {
-  it('sends the agent through macrod setup with clickable docs and source', () => {
+  it('gives the token, the SDK and docs, with no step that pairs a local agent', () => {
     const markdown = agentSetupMarkdown({
       copy: COPY,
       apiKey: 'token',
@@ -18,18 +18,16 @@ describe('agentSetupMarkdown', () => {
       openAppUrl: 'https://app.test/done',
     });
 
-    expect(markdown).toContain(
-      '--config ~/.macrod/agent.toml --agent <agent id>'
-    );
-    expect(markdown).toContain("harnesses.pairing('<code>').approve()");
+    expect(markdown).toContain('npm install @macro-inc/sdk');
+    expect(markdown).not.toContain('macrod');
     expect(
       markdownParts(markdown).flatMap((part) =>
         part.t === 'link' ? [part.url] : []
       )
     ).toEqual(
       expect.arrayContaining([
-        'https://macro.com/docs/AI/bring-your-own',
-        'https://github.com/macro-inc/macro/tree/main/crates/coding_agent_worker',
+        'https://macro.com/docs',
+        'https://sdk.macro.com',
       ])
     );
   });

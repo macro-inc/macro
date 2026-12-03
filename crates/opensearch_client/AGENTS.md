@@ -258,7 +258,10 @@ projects.
   own id in the last key a page that ends inside the tie skips the rest. A new
   index of that shape maps its per-hit id as `message_id` (keyword, doc
   values) and returns it from `hit_id`; `tests/content_search/cursor_ties.rs`
-  pages through such ties.
+  pages through such ties. A hit's `updated_at` is the time that sort gives
+  it (an email's sent time, else its updated time), and a hit with neither
+  mints its cursor at 0, where the sort script puts it: a cursor at any other
+  time resumes somewhere else, and one at the current time starts over.
 - Document content has two matching shapes (`DocumentTermMatching`). `All`
   is one `has_child` per term: every term somewhere in the document, each a
   prefix. `Dynamic` is one `has_child` for queries of three or more terms:

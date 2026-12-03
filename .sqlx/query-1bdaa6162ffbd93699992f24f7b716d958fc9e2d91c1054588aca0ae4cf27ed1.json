@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH kept AS (\n                   INSERT INTO crm_removed_records (removal_id, record_type, record_id, company_id, snapshot)\n                   SELECT $1, 'contact', ct.id,\n                          CASE WHEN EXISTS (SELECT 1 FROM crm_removed_records r\n                                            WHERE r.removal_id = $1 AND r.record_type = 'company'\n                                              AND r.record_id = ct.company_id)\n                               THEN ct.company_id END,\n                          jsonb_build_object(\n                              'contact', to_jsonb(ct.*),\n                              'emails', COALESCE((SELECT jsonb_agg(to_jsonb(e.*) ORDER BY e.created_at, e.email)\n                                                  FROM crm_contact_emails e WHERE e.contact_id = ct.id), '[]'::jsonb),\n                              'sources', COALESCE((SELECT jsonb_agg(to_jsonb(s.*) ORDER BY s.created_at, s.id)\n                                                   FROM crm_contact_sources s WHERE s.contact_id = ct.id), '[]'::jsonb))\n                   FROM crm_contacts ct WHERE ct.id = ANY($2)\n               )\n               DELETE FROM crm_contacts WHERE id = ANY($2)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "1bdaa6162ffbd93699992f24f7b716d958fc9e2d91c1054588aca0ae4cf27ed1"
+}

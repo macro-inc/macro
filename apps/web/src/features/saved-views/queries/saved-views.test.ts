@@ -1,5 +1,5 @@
 import { createRoot } from 'solid-js';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useSavedViews } from './saved-views';
 
 const list = vi.hoisted(() => ({
@@ -9,7 +9,7 @@ const list = vi.hoisted(() => ({
   hasNextPage: false,
   isFetchingNextPage: false,
   fetchNextPage: async () => {},
-  refetch: async () => {},
+  refetch: vi.fn(async (_options?: unknown) => ({ error: undefined })),
 }));
 
 vi.mock('@app/lib/urql-solid/create-urql-infinite-query', () => ({
@@ -32,5 +32,37 @@ describe('useSavedViews', () => {
       expect(views.loading()).toBe(false);
       dispose();
     });
+  });
+});
+
+describe('saved view revalidation', () => {
+  const visibility = vi.spyOn(document, 'visibilityState', 'get');
+  afterEach(() => visibility.mockReset());
+
+  it('reads again when the tab becomes visible, not on window focus', async () => {
+    list.refetch.mockClear();
+    const dispose = createRoot((dispose) => {
+      useSavedViews({ viewerId: () => 'viewer', kind: 'email' });
+      return dispose;
+    });
+    await Promise.resolve();
+
+    visibility.mockReturnValue('visible');
+    window.dispatchEvent(new Event('focus'));
+    expect(list.refetch).not.toHaveBeenCalled();
+
+    visibility.mockReturnValue('hidden');
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(list.refetch).not.toHaveBeenCalled();
+
+    visibility.mockReturnValue('visible');
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(list.refetch).toHaveBeenCalledExactlyOnceWith({
+      requestPolicy: 'network-only',
+    });
+    dispose();
+
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(list.refetch).toHaveBeenCalledOnce();
   });
 });

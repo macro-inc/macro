@@ -77,6 +77,42 @@ pub struct UserName {
     /// Whether this is an agent account rather than a person.
     #[serde(default)]
     pub is_agent: bool,
+    /// Whether the account can still act. A removed agent teammate's account
+    /// is deactivated: it stays, with what it shared, but answers nothing.
+    #[serde(default)]
+    pub status: AccountStatus,
+}
+
+/// Whether an account is active or deactivated.
+#[derive(
+    serde::Serialize,
+    serde::Deserialize,
+    Clone,
+    Copy,
+    Default,
+    Eq,
+    PartialEq,
+    Debug,
+    utoipa::ToSchema,
+)]
+#[serde(rename_all = "snake_case")]
+pub enum AccountStatus {
+    /// The account can act.
+    #[default]
+    Active,
+    /// The account was deactivated (`"User"."deactivatedAt"` is set).
+    Deactivated,
+}
+
+impl AccountStatus {
+    /// The status an account's deactivation time gives it.
+    pub fn from_deactivated(deactivated: bool) -> Self {
+        if deactivated {
+            Self::Deactivated
+        } else {
+            Self::Active
+        }
+    }
 }
 
 // HACK: the zod generator on the FE only likes objects, not arrays, so we build silly structs like these

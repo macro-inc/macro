@@ -7,7 +7,7 @@ use crate::{
         builder::{SearchQueryConfig, updated_at_sort},
         calendar_events::{
             CalendarEventIndex, CalendarEventQueryBuilder, CalendarEventSearchArgs,
-            CalendarEventSearchConfig,
+            CalendarEventSearchConfig, OrganizerCalendars,
         },
         call_records::{
             CallRecordIndex, CallRecordQueryBuilder, CallRecordSearchArgs, CallRecordSearchConfig,
@@ -36,7 +36,7 @@ use crate::{
         utils::millis_to_datetime,
     },
 };
-use chrono::Utc;
+use chrono::DateTime;
 use models_search_cursor::{SearchCursorOption, SearchMethodCursor};
 
 use models_opensearch::{OpenSearchEntityType, SearchEntityType};
@@ -239,6 +239,7 @@ impl From<UnifiedSearchArgs> for CalendarEventSearchArgs {
             link_ids: args.calendar_event_search_args.link_ids,
             statuses: args.calendar_event_search_args.statuses,
             organizer_emails: args.calendar_event_search_args.organizer_emails,
+            organizer_calendars: args.calendar_event_search_args.organizer_calendars,
             attendee_emails: args.calendar_event_search_args.attendee_emails,
             tag_groups: args.calendar_event_search_args.tag_groups,
         }
@@ -338,6 +339,8 @@ pub struct UnifiedCalendarEventSearchArgs {
     pub link_ids: Vec<String>,
     pub statuses: Vec<String>,
     pub organizer_emails: Vec<String>,
+    /// Calendars whose events count as organized by whoever made them there.
+    pub organizer_calendars: OrganizerCalendars,
     pub attendee_emails: Vec<String>,
     pub ids_only: bool,
     pub tag_groups: Vec<Vec<String>>,
@@ -682,7 +685,9 @@ impl From<Hit<UnifiedSearchIndex>> for SearchHit {
                         sender: a.sender,
                         recipients: a.recipients,
                     })),
-                    updated_at: millis_to_datetime(a.sent_at_millis),
+                    // The time the sort puts it at (`updated_at_sort`), so a
+                    // page that ends on it resumes there.
+                    updated_at: millis_to_datetime(a.sent_at_millis.or(a.updated_at_millis)),
                 }
             }
             UnifiedSearchIndex::Chat(a) => SearchHit {
@@ -790,6 +795,15 @@ fn entity_name_clause<'a>(entity: &OpenSearchEntityType) -> QueryType<'a> {
     clause.build().into()
 }
 
+/// Whether the search lists channel senders' messages with no word.
+fn lists_senders_alone(args: &UnifiedSearchArgs) -> bool {
+    let channels = &args.channel_message_search_args;
+    args.search_indices
+        .contains(&OpenSearchEntityType::Channels)
+        && channels.terms.is_empty()
+        && !channels.sender_ids.is_empty()
+}
+
 #[tracing::instrument(skip(args), err)]
 fn build_unified_search_request(args: &UnifiedSearchArgs) -> Result<SearchRequest<'static>> {
     // We don't support searching over an exhausted (done) cursor
@@ -846,9 +860,12 @@ fn build_unified_search_request(args: &UnifiedSearchArgs) -> Result<SearchReques
         .contains(&OpenSearchEntityType::Channels)
     {
         let channel_message_search_args: ChannelMessageSearchArgs = args.clone().into();
+        // The channels are the caller's own (`ids_only`), so a sender with no
+        // word lists their messages there, as find in a channel does.
         let channel_message_query_builder =
             ChannelMessageQueryBuilder::from(channel_message_search_args)
-                .excluded_terms(args.excluded_terms.clone());
+                .excluded_terms(args.excluded_terms.clone())
+                .lists_senders_alone();
         let mut channel_message_bool_query = channel_message_query_builder.build_bool_query()?;
         channel_message_bool_query.filter(entity_name_clause(&OpenSearchEntityType::Channels));
         let query_type: QueryType = channel_message_bool_query.build().into();
@@ -896,9 +913,12 @@ fn build_unified_search_request(args: &UnifiedSearchArgs) -> Result<SearchReques
         .contains(&OpenSearchEntityType::CalendarEvents)
     {
         let calendar_event_search_args: CalendarEventSearchArgs = args.clone().into();
+        // Like a channel sender, an organizer with no word lists their
+        // events among those the caller can see.
         let calendar_event_query_builder =
             CalendarEventQueryBuilder::from(calendar_event_search_args)
-                .excluded_terms(args.excluded_terms.clone());
+                .excluded_terms(args.excluded_terms.clone())
+                .lists_organizers_alone();
         let mut calendar_event_bool_query = calendar_event_query_builder.build_bool_query()?;
         calendar_event_bool_query.filter(entity_name_clause(&OpenSearchEntityType::CalendarEvents));
         let query_type: QueryType = calendar_event_bool_query.build().into();
@@ -928,10 +948,19 @@ fn build_unified_search_request(args: &UnifiedSearchArgs) -> Result<SearchReques
             .pre_tags(vec![MacroEm::Open.to_string()])
             .post_tags(vec![MacroEm::Close.to_string()])
     };
+    // A message listed by its sender with no word matched no text, so its
+    // text comes back from the start of the message instead.
+    let content_field = if lists_senders_alone(args) {
+        em_field()
+            .number_of_fragments(1)
+            .no_match_size(super::SENDERS_ALONE_CONTENT_CHARS)
+    } else {
+        em_field().number_of_fragments(1)
+    };
     let highlight = Highlight::new()
         .require_field_match(true)
         .max_analyzer_offset(super::HIGHLIGHT_MAX_ANALYZER_OFFSET)
-        .field("content", em_field().number_of_fragments(1))
+        .field("content", content_field)
         .field(LINKS_KEY, em_field().number_of_fragments(1))
         .field("document_name", em_field().number_of_fragments(0))
         .field("name", em_field().number_of_fragments(0))
@@ -955,6 +984,17 @@ fn build_unified_search_request(args: &UnifiedSearchArgs) -> Result<SearchReques
     search_request_builder.query(built_query);
 
     Ok(search_request_builder.build())
+}
+
+/// Drops the text `no_match_size` gave mail hits in a search listing senders
+/// alone: no word matched their bodies, and a mail row shows its own snippet,
+/// so only the messages listed by their sender carry text.
+fn drop_unmatched_mail_text(results: &mut [SearchHit]) {
+    for hit in results {
+        if hit.entity_type == SearchEntityType::Emails {
+            hit.highlight.content.clear();
+        }
+    }
 }
 
 /// Leaves the labels on an email hit only when the caller may read its
@@ -1036,7 +1076,8 @@ fn paginate_unified_hits(
         Some(last) if has_more && page_size > 0 => {
             SearchCursorOption::NotDone(Some(SearchMethodCursor::UpdatedAt {
                 entity_id: last.entity_id,
-                updated_at: last.updated_at.unwrap_or_else(Utc::now),
+                // A hit without a time sorts at 0 (`updated_at_sort`).
+                updated_at: last.updated_at.unwrap_or(DateTime::UNIX_EPOCH),
                 hit_id: last.hit_id(),
             }))
         }
@@ -1120,6 +1161,9 @@ pub(crate) async fn search_unified(
 
     let (mut results, cursor) = paginate_unified_hits(result.hits.hits, args.page_size as usize);
     keep_readable_labels(&mut results, &args.email_search_args.label_link_ids);
+    if lists_senders_alone(&args) {
+        drop_unmatched_mail_text(&mut results);
+    }
 
     Ok((results, cursor))
 }
