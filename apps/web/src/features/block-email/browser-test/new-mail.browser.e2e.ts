@@ -68,6 +68,89 @@ test('new mail lands below a reply being written without folding a card or takin
   await expect(kept).toHaveText('Half a reply, finished');
 });
 
+const arrivalsSeen = (page: Page) =>
+  page.evaluate(() => window.arrivalsSeen ?? 0);
+
+/** Lets visibility observers report what the last frames painted. */
+const settleFrames = (page: Page) =>
+  page.evaluate(
+    () =>
+      new Promise((resolve) => {
+        let frames = 5;
+        const tick = () =>
+          --frames ? requestAnimationFrame(tick) : resolve(0);
+        requestAnimationFrame(tick);
+      })
+  );
+
+const setTabHidden = (page: Page, hidden: boolean) =>
+  page.evaluate((value) => {
+    Object.defineProperty(document, 'hidden', {
+      configurable: true,
+      get: () => value,
+    });
+    document.dispatchEvent(new Event('visibilitychange'));
+  }, hidden);
+
+// When these fail, new mail in an open thread stays unread while the reader
+// sees it, or is marked read before they can: in a background tab, below the
+// screen, or mail the thread opened with that opening it did not mark.
+test('new mail is marked read once it is on screen in a foreground tab', async ({
+  page,
+}) => {
+  await setTabHidden(page, true);
+  await page.evaluate(() => window.deliverNewMail());
+  await expect(page.getByText('Message 7 of the thread.')).toBeVisible();
+  await settleFrames(page);
+  expect(await arrivalsSeen(page)).toBe(0);
+
+  await setTabHidden(page, false);
+  await expect.poll(() => arrivalsSeen(page)).toBe(1);
+});
+
+test('new mail below the screen is marked read once it is scrolled into view', async ({
+  page,
+}) => {
+  // A short pane, its list scrolled to the oldest mail: new mail lands below
+  // what the reader sees.
+  await page.getByTestId('thread-frame').evaluate((frame) => {
+    const pane = frame.parentElement;
+    if (pane) pane.style.height = '300px';
+  });
+  await page.locator('[data-message-body-id="message-1"]').evaluate((card) => {
+    let list = card.parentElement;
+    while (list && getComputedStyle(list).overflowY !== 'scroll') {
+      list = list.parentElement;
+    }
+    list?.scrollTo({ top: 0, behavior: 'instant' });
+  });
+  await settleFrames(page);
+  await page.evaluate(() => window.deliverNewMail());
+  await expect(page.getByText('Message 7 of the thread.')).toBeAttached();
+  await settleFrames(page);
+  expect(await arrivalsSeen(page)).toBe(0);
+
+  await page.getByText('Message 7 of the thread.').scrollIntoViewIfNeeded();
+  await expect.poll(() => arrivalsSeen(page)).toBe(1);
+});
+
+test('mail that is unread when the thread opens is not marked as new mail, mail after it is', async ({
+  page,
+}) => {
+  await page.goto(
+    '/src/features/block-email/browser-test/new-mail.html?unread'
+  );
+  await expect(page.getByText('Message 6 of the thread.')).toBeVisible();
+  await settleFrames(page);
+  expect(await arrivalsSeen(page)).toBe(0);
+
+  await page.evaluate(() => window.deliverNewMail());
+  await expect(page.getByText('Message 7 of the thread.')).toBeVisible();
+  await expect.poll(() => arrivalsSeen(page)).toBe(1);
+  await settleFrames(page);
+  expect(await arrivalsSeen(page)).toBe(1);
+});
+
 const selectedText = (page: Page) =>
   page.evaluate(() => getSelection()?.toString() ?? '');
 
