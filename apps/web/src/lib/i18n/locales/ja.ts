@@ -1013,10 +1013,10 @@ export default {
   },
   calendar: {
     moreEvents: {
-      other: '他 {{count}} 件',
+      other: '他{{count}}件',
     },
     showMoreEvents: {
-      other: 'さらに {{count}} 件の予定を表示',
+      other: 'さらに{{count}}件の予定を表示',
     },
   },
 } satisfies PartialDictionary;

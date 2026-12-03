@@ -1043,7 +1043,7 @@ export default {
   calendar: {
     moreEvents: {
       one: '+{{count}} mere',
-      other: '+{{count}} flere',
+      other: '+{{count}} mere',
     },
     showMoreEvents: {
       one: 'Vis {{count}} begivenhed mere',

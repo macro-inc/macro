@@ -51,8 +51,8 @@ const WORDINGS: Wording[] = [
   },
   {
     locale: 'ja-JP',
-    link: (count) => `他 ${count} 件`,
-    hint: (count) => `さらに ${count} 件の予定を表示`,
+    link: (count) => `他${count}件`,
+    hint: (count) => `さらに${count}件の予定を表示`,
     close: '閉じる',
   },
   {

@@ -1035,8 +1035,8 @@ export default {
       other: '+{{count}} और',
     },
     showMoreEvents: {
-      one: '{{count}} और इवेंट दिखाएँ',
-      other: '{{count}} और इवेंट दिखाएँ',
+      one: '{{count}} और इवेंट दिखाएं',
+      other: '{{count}} और इवेंट दिखाएं',
     },
   },
 } satisfies PartialDictionary;

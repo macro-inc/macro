@@ -1014,7 +1014,7 @@ export default {
   },
   calendar: {
     moreEvents: {
-      other: '+thêm {{count}}',
+      other: '+{{count}} mục khác',
     },
     showMoreEvents: {
       other: 'Hiển thị thêm {{count}} sự kiện',

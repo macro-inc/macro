@@ -992,7 +992,7 @@ export default {
   },
   calendar: {
     moreEvents: {
-      other: 'อีก {{count}} รายการ',
+      other: '+{{count}} รายการ',
     },
     showMoreEvents: {
       other: 'แสดงกิจกรรมอีก {{count}} รายการ',

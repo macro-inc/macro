@@ -1009,7 +1009,7 @@ export default {
   },
   calendar: {
     moreEvents: {
-      other: '{{count}}개 더보기',
+      other: '외 {{count}}개',
     },
     showMoreEvents: {
       other: '일정 {{count}}개 더보기',

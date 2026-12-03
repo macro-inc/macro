@@ -1084,9 +1084,9 @@ export default {
   },
   calendar: {
     moreEvents: {
-      one: '+{{count}} autre',
-      many: '+{{count}} autres',
-      other: '+{{count}} autres',
+      one: '+{{count}} de plus',
+      many: '+{{count}} de plus',
+      other: '+{{count}} de plus',
     },
     showMoreEvents: {
       one: 'Afficher {{count}} autre événement',

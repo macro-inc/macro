@@ -1108,10 +1108,10 @@ export default {
   },
   calendar: {
     moreEvents: {
-      one: '+ещё {{count}}',
-      few: '+ещё {{count}}',
-      many: '+ещё {{count}}',
-      other: '+ещё {{count}}',
+      one: 'Ещё {{count}}',
+      few: 'Ещё {{count}}',
+      many: 'Ещё {{count}}',
+      other: 'Ещё {{count}}',
     },
     showMoreEvents: {
       one: 'Показать ещё {{count}} событие',

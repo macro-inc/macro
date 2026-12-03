@@ -986,7 +986,7 @@ export default {
   },
   calendar: {
     moreEvents: {
-      other: '還有 {{count}} 個',
+      other: '還有 {{count}} 項',
     },
     showMoreEvents: {
       other: '顯示其餘 {{count}} 個活動',
