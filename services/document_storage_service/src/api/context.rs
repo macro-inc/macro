@@ -1215,8 +1215,8 @@ impl From<&ApiContext> for PropertiesHandlerState {
 }
 
 /// Team property definitions another feature owns, which the generic property
-/// writes (REST and GraphQL) refuse: the CRM's "Deal Stage" stays as it is
-/// while companies still hold their own Stage on it.
+/// writes (REST and GraphQL) refuse: the CRM's "Deal Stage", which companies
+/// held their own Stage on, stays as it is until the cleanup release drops it.
 pub(crate) fn managed_team_property_definitions() -> [String; 1] {
     [crm::domain::stages::CRM_TEAM_STAGE_DEFINITION_NAME.to_string()]
 }

@@ -14,8 +14,7 @@ events to the `macro.properties` Kafka topic.
   a property or option.
 - `src/domain/service_impl.rs` + `src/domain/ports.rs`: the service and the
   writer/notification/permission ports it composes.
-- `src/domain/model.rs`: `EntityPropertiesKey`, `PropertyTargetKey`, and the
-  CRM team-stage definition constant.
+- `src/domain/model.rs`: `EntityPropertiesKey` and `PropertyTargetKey`.
 - `src/outbound/properties_pg_repo.rs` +
   `src/outbound/*_queries.rs`: the Postgres adapters, one file per concern
   (definitions, options, entity values, metadata, tag promotion).
