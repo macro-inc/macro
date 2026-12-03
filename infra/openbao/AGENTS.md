@@ -41,7 +41,15 @@ replaces secret values.
   service's Doppler values, so they match what it signs with.
 - `overwrite=False` must stay create-only: a healthy team gets zero writes, and
   anything that differs raises `Incompatible` untouched. Write the lifecycle role
-  before the namespace, so every namespace can be erased.
+  before the namespace, so every namespace can be erased. A team set up by the
+  earlier per-team script keeps its own lifecycle role (`user_claim=sub`,
+  policy `passwords-lifecycle-<team>`); `overwrite=False` accepts it as ready.
+- The document storage service runs this path itself:
+  `crates/passwords/src/outbound/vault_setup/openbao.rs` ports `provision_team`
+  (`overwrite=False`) to Rust. Change the two together, and keep what it sends
+  inside `render_provisioner_policy`'s pins. It signs provisioner JWTs with its
+  Passwords key and issuer (`RS256`), so bootstrap the provisioner identity
+  with that public key, issuer and `provisioner_algorithms=["RS256"]`.
 - The provisioner policy pins every parameter. OpenBao 2.7.2 matches a list only
   against a whole allowed list (pin `[["a", "b"]]`) and never matches JSON
   numbers (send `"100"`, `"-1"`). A key or issuer change re-renders the policy.

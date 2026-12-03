@@ -179,6 +179,13 @@ def lifecycle_role(team_id):
     }
 
 
+def legacy_lifecycle_role(team_id):
+    """What the earlier per-team provisioning wrote: `user_claim=sub` and a policy of
+    its own that may read and delete exactly this namespace. Purge logs in to it the
+    same way, so the create-only path accepts it as ready."""
+    return {**lifecycle_role(team_id), "user_claim": "sub", "token_policies": [f"{LIFECYCLE_POLICY}-{team_id}"]}
+
+
 def provisioner_role():
     return {
         "role_type": "jwt",
@@ -318,7 +325,8 @@ class TeamSetup:
         # The lifecycle role comes first, so any namespace that exists can always
         # be erased by the document storage service's purge.
         lifecycle = self.piece("lifecycle role", f"auth/{LIFECYCLE_MOUNT}/role/{ns}", None,
-                               lifecycle_role(self.team_id), "POST", apply, overwrite)
+                               lifecycle_role(self.team_id), "POST", apply, overwrite,
+                               also_accept=None if overwrite else legacy_lifecycle_role(self.team_id))
         if lifecycle == "partial":
             return "partial", created
         if lifecycle == "created":
@@ -381,8 +389,10 @@ class TeamSetup:
                 created.append(name)
         return "ready", created
 
-    def piece(self, name, path, namespace, body, method, apply, overwrite):
-        """Create-if-missing one config, policy, or role: "ok", "created", "kept", or "partial"."""
+    def piece(self, name, path, namespace, body, method, apply, overwrite, also_accept=None):
+        """Create-if-missing one config, policy, or role: "ok", "created", "kept", or "partial".
+
+        `also_accept` is an older role form that counts as ready without a write."""
         if "policy" in body:
             matches = lambda found: found.get("policy") == body["policy"]
         elif "jwt_validation_pubkeys" in body:
@@ -391,7 +401,7 @@ class TeamSetup:
             matches = lambda found: role_matches(found, body)
         found = self.get(path, namespace)
         data = (found or {}).get("data")
-        if data and matches(data):
+        if data and (matches(data) or (also_accept is not None and role_matches(data, also_accept))):
             return "ok"
         if data and not overwrite:
             raise Incompatible(self.namespace, name)
@@ -518,12 +528,14 @@ def ensure_jwt_mount(client, path):
     return existing["accessor"]
 
 
-def bootstrap_root(client, public_keys, issuer, algorithms, provisioner_public_key=None, provisioner_issuer=None):
+def bootstrap_root(client, public_keys, issuer, algorithms, provisioner_public_key=None, provisioner_issuer=None,
+                   provisioner_algorithms=None):
     """Root-only, once per vault (root token): audit header, lifecycle and provisioner auth.
 
     Idempotent; re-run it on a key rotation so the lifecycle mount and the
     provisioner policy trust the new keys. Without a provisioner key it skips
-    the provisioner mount, role, and policy and returns False.
+    the provisioner mount, role, and policy and returns False. The document
+    storage service signs its provisioner JWTs with its Passwords key (RS256).
     """
     require_redacting_audit(client)
     client.request("POST", "sys/config/auditing/request-headers/x-macro-audit-id", {"hmac": False})
@@ -535,10 +547,11 @@ def bootstrap_root(client, public_keys, issuer, algorithms, provisioner_public_k
     })
     if not provisioner_public_key:
         return False
-    if not provisioner_issuer:
-        raise ValueError("a provisioner public key needs its issuer")
+    if not provisioner_issuer or not provisioner_algorithms:
+        raise ValueError("a provisioner public key needs its issuer and JWT algorithms")
     ensure_jwt_mount(client, PROVISIONER_MOUNT)
-    client.request("POST", f"auth/{PROVISIONER_MOUNT}/config", jwt_config([provisioner_public_key], provisioner_issuer, ["ES256"]))
+    client.request("POST", f"auth/{PROVISIONER_MOUNT}/config",
+                   jwt_config([provisioner_public_key], provisioner_issuer, provisioner_algorithms))
     client.request("PUT", f"sys/policies/acl/{PROVISIONER_POLICY}", {
         "policy": render_provisioner_policy(issuer, public_keys, algorithms),
     })

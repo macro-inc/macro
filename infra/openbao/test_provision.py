@@ -182,6 +182,18 @@ class CreateOnly(unittest.TestCase):
         self.assertEqual(raised.exception.piece, "passwords-service policy")
         self.assertEqual(fake.writes, [])
 
+    def test_legacy_lifecycle_role_is_ready_without_writes(self):
+        from openbao_provisioning import legacy_lifecycle_role
+        fake = FakeOpenBao()
+        self.provision(fake)
+        team = "00000000-0000-0000-0000-000000000001"
+        fake.store[(None, f"auth/macro-lifecycle/role/team-{team}")] = {
+            **legacy_lifecycle_role(team), "clock_skew_leeway": -1, "expiration_leeway": -1,
+            "not_before_leeway": -1, "token_ttl": 60, "token_max_ttl": 60, "token_explicit_max_ttl": 60}
+        fake.writes.clear()
+        self.assertFalse(self.provision(fake).created)
+        self.assertEqual(fake.writes, [])
+
     def test_provisioner_policy_pins_keys_issuer_and_algorithms_as_whole_lists(self):
         from openbao_provisioning import render_provisioner_policy
         policy = render_provisioner_policy("issuer", ["-----BEGIN PUBLIC KEY-----\nold\n", "new\n"], ["RS256", "ES256"])
@@ -189,6 +201,28 @@ class CreateOnly(unittest.TestCase):
         self.assertIn('"bound_issuer" = ["issuer"]', policy)
         self.assertIn('"jwt_supported_algs" = [["RS256", "ES256"]]', policy)
         self.assertNotIn("sys/policies/acl/passwords-lifecycle", policy)
+
+
+class RootBootstrap(unittest.TestCase):
+    def test_provisioner_mount_trusts_the_algorithms_it_is_given(self):
+        from openbao_provisioning import bootstrap_root
+        writes = {}
+
+        class Root:
+            def request(self, method, path, data=None, namespace=None, missing=False):
+                if path == "sys/audit":
+                    return {"data": {"passwords/": {"options": {"log_raw": "false"}}}}
+                if path == "sys/auth":
+                    return {"data": {"macro-lifecycle/": {"type": "jwt", "accessor": "auth_jwt_1"},
+                                     "macro-provisioner/": {"type": "jwt", "accessor": "auth_jwt_2"}}}
+                writes[path] = data
+                return {}
+
+        key = "-----BEGIN PUBLIC KEY-----\nk\n-----END PUBLIC KEY-----\n"
+        self.assertTrue(bootstrap_root(Root(), [key], "issuer", ["RS256"], key, "issuer", ["RS256"]))
+        self.assertEqual(writes["auth/macro-provisioner/config"]["jwt_supported_algs"], ["RS256"])
+        with self.assertRaises(ValueError):
+            bootstrap_root(Root(), [key], "issuer", ["RS256"], key, "issuer")
 
 
 if __name__ == "__main__":

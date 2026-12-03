@@ -76,7 +76,7 @@ class ProvisionerFixture(unittest.TestCase):
         cls.provisioner_key = Key(cls.directory.name)
         cls.root = client(ROOT_TOKEN)
         bootstrap_root(cls.root, [cls.service_key.public], ISSUER, ALGORITHMS,
-                       cls.provisioner_key.public, PROVISIONER_ISSUER)
+                       cls.provisioner_key.public, PROVISIONER_ISSUER, ALGORITHMS)
 
     @classmethod
     def tearDownClass(cls):

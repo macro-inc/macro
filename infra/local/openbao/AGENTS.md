@@ -58,7 +58,8 @@ stack generator owns the container, instance volumes, and generated credentials.
 - `bootstrap.py` runs `bootstrap_root` before the teams: parent JWT mount
   `macro-lifecycle` with the templated `passwords-lifecycle` policy (read/delete
   on `team-<team_id claim>` only), plus the scoped provisioner identity when
-  given `--provisioner-public-key`. Each team gets a `team-<team-id>` role bound
+  given `--provisioner-public-key` (the stack passes the service's Passwords
+  public key and issuer, `RS256`, so its provisioner can log in). Each team gets a `team-<team-id>` role bound
   to the lifecycle subject/audience and that exact team claim, with
   `user_claim=team_id`, no default policy, and 60-second maximum token TTL.
   Runtime services never receive the local bootstrap token.

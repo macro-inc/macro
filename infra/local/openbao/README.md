@@ -32,12 +32,13 @@ environment files are ignored by git. Applications receive no OpenBao root token
 
 ## Team vaults
 
-Creating a team does not create its vault namespace; until it exists, every
-Passwords action for that team fails with `vault_not_provisioned` ("This team's
-vault isn't set up yet."). As a stopgap until a provisioner does this
-automatically, `just run_local` and `just stack up` provision every existing
-team during stack startup through `bring_up`. `just stack update` does not
-provision team vaults. For a team created after startup, run:
+Creating a team does not create its vault namespace. The document storage
+service's provisioner sets it up on the team's first write, once the scoped
+provisioner identity exists: `just run_local` and `just stack up` bootstrap it
+with the service's Passwords public key, and provision every existing team,
+during stack startup through `bring_up` (only when the stack has a team).
+`just stack update` does neither. If the stack had no team at startup, create
+one and run this once (it also sets up that team directly):
 
 ```sh
 just passwords_provision                   # default instance
@@ -148,8 +149,9 @@ claim (`user_claim=team_id`). The shared templated `passwords-lifecycle` policy
 limits its token to read/delete on `sys/namespaces/team-<team_id claim>`, with a
 60-second maximum TTL and no default policy. `bootstrap.py` sets up these
 root-level pieces with `bootstrap_root` before the teams; pass
-`--provisioner-public-key` and `--provisioner-issuer` to also create the scoped
-provisioner identity (`infra/openbao/README.md`). Services sign short-lived JWTs; the local
+`--provisioner-public-key` and `--provisioner-issuer` (the service's Passwords
+public key and issuer; it trusts `RS256`) to also create the scoped provisioner
+identity (`infra/openbao/README.md`). Services sign short-lived JWTs; the local
 bootstrap token remains local and is never used at runtime. Hosted environments
 require equivalent role provisioning before enabling namespace cleanup.
 

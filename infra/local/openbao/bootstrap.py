@@ -51,7 +51,8 @@ def main():
     client = LocalOpenBao(arguments.address, token)
     public_keys = [arguments.jwt_public_key.read_text()]
     provisioner_key = arguments.provisioner_public_key and arguments.provisioner_public_key.read_text()
-    if not bootstrap_root(client, public_keys, arguments.jwt_issuer, ["RS256"], provisioner_key, arguments.provisioner_issuer):
+    if not bootstrap_root(client, public_keys, arguments.jwt_issuer, ["RS256"], provisioner_key, arguments.provisioner_issuer,
+                          ["RS256"]):
         print("No --provisioner-public-key: skipped the scoped provisioner identity")
     for team_id in arguments.team_id:
         result = provision_team(client, team_id, public_keys, arguments.jwt_issuer, ["RS256"], overwrite=True)

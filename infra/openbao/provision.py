@@ -85,7 +85,8 @@ def main():
     client = HostedOpenBao(token, arguments.connect)
     public_keys = [arguments.jwt_public_key.read_text()]
     provisioner_key = arguments.provisioner_public_key and arguments.provisioner_public_key.read_text()
-    bootstrap_root(client, public_keys, arguments.jwt_issuer, ["RS256"], provisioner_key, arguments.provisioner_issuer)
+    bootstrap_root(client, public_keys, arguments.jwt_issuer, ["RS256"], provisioner_key, arguments.provisioner_issuer,
+                   ["RS256"])
     # Operators re-apply config (key rotation); the scoped provisioner never overwrites.
     result = provision_team(client, arguments.team_id, public_keys, arguments.jwt_issuer, ["RS256"], overwrite=True)
     print(f"Provisioned hosted Passwords namespace {result.namespace}")
