@@ -658,6 +658,53 @@ async fn logging_a_session_twice_logs_once() {
 }
 
 #[tokio::test]
+async fn a_replayed_log_on_a_task_the_planner_no_longer_sees_is_not_found() {
+    let h = harness();
+    h.repo.put_entry(&entry(1, OUTSIDER, TASK, 20));
+
+    let replayed = h
+        .service
+        .log_session(
+            &user(OUTSIDER),
+            Uuid::from_u128(1),
+            LogPlannedSession::default(),
+        )
+        .await;
+
+    assert!(matches!(
+        replayed,
+        Err(TimeTrackingError::NotFound(MISSING_SESSION))
+    ));
+}
+
+#[tokio::test]
+async fn planning_again_under_a_logged_sessions_id_plans_nothing() {
+    let h = harness();
+    let receipt = edit_receipt(AUTHOR, TASK);
+    h.service
+        .plan_session(&receipt, plan(1, today(9, 0), today(10, 0)))
+        .await
+        .unwrap();
+    h.service
+        .log_session(
+            &user(AUTHOR),
+            Uuid::from_u128(1),
+            LogPlannedSession::default(),
+        )
+        .await
+        .unwrap();
+
+    let replanned = h
+        .service
+        .plan_session(&receipt, plan(1, today(9, 0), today(10, 0)))
+        .await;
+
+    assert!(matches!(replanned, Err(TimeTrackingError::Conflict(_))));
+    assert_eq!(h.repo.stored_session(Uuid::from_u128(1)), None);
+    assert_eq!(h.repo.entry_count(), 1);
+}
+
+#[tokio::test]
 async fn a_planner_who_can_only_view_the_task_cannot_log_the_session() {
     let h = harness();
     let session = planned_by(&h.repo, 1, VIEWER, TASK, today(9, 0), today(10, 0)).await;

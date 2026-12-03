@@ -252,6 +252,9 @@ pub enum InsertSessionOutcome {
     Existing(PlannedSession),
     /// The task is not a live task.
     TaskUnavailable,
+    /// An entry has the id: the session was logged, so a replay of its plan
+    /// does not plan it again. Nothing was stored.
+    Logged,
 }
 
 /// Result of moving a planned session.
