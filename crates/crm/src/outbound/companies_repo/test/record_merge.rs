@@ -2292,13 +2292,12 @@ async fn a_merged_person_named_like_the_one_kept_is_named_with_their_address(poo
         )
         .await
         .unwrap();
-    let payload: Value = sqlx::query_scalar(
-        "SELECT action_payload FROM activity_events WHERE entity_type = 'crm_contact' AND entity_id = $1 AND action = 'record_merged'",
-    )
-    .bind(stays.to_string())
-    .fetch_one(&pool)
-    .await
-    .unwrap();
+    let payload: Value = world
+        .scalar(
+            "SELECT action_payload FROM activity_events WHERE entity_type = 'crm_contact' AND entity_id = $1::text AND action = 'record_merged'",
+            stays,
+        )
+        .await;
     let mut names: Vec<(String, String)> = payload["merged"]
         .as_array()
         .unwrap()
