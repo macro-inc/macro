@@ -145,5 +145,10 @@ Attio) `CrmImportWriter`: CRM records and pipeline entries through
 for owner matching. It maps the import's `CrmCreateRequest` (team and id) to
 CRM's `ImportRequest`, and CRM's `Imported`/`Requested` to the port's
 `CrmCreated`/`CrmRequested`. Every host that builds the import service registers it
-with the `import_hubspot` and `import_attio` readers.
+with the `import_hubspot` and `import_attio` readers, and the Fusion reader
+`fusion_reader` builds (Autodesk's API, or the stand-in
+`OVERRIDE_AUTODESK_API_URL` names, read from the process like
+`macro_service_urls` overrides). `WorkspaceWriter::create_file` creates an
+imported file document from its bytes through `DocumentCreator::create_file`,
+under the import's stable id; an existing id is the earlier attempt's copy.
 

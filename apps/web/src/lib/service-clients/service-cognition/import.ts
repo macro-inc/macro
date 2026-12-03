@@ -171,6 +171,7 @@ export const importClient = {
       | 'attio'
       | 'asana'
       | 'clickup'
+      | 'fusion'
   ) {
     return await importFetch<NotionImportReport>(
       `/import/workspaces/${source}`,
@@ -187,6 +188,7 @@ export const importClient = {
       | 'attio'
       | 'asana'
       | 'clickup'
+      | 'fusion'
   ) {
     return await importFetch<NotionImportReport>(
       `/import/workspaces/${source}/cancel`,

@@ -1,0 +1,380 @@
+{
+  "jsonapi": {
+    "version": "1.0"
+  },
+  "links": {
+    "self": {
+      "href": "/data/v1/projects/a.c3ludGhldGljLXByb2plY3QtMQ/folders/urn%3Aadsk.wipprod%3Afs.folder%3Aco.SyntheticTopFolder1/contents?page%5Bnumber%5D=1&page%5Blimit%5D=50"
+    },
+    "first": {
+      "href": "/data/v1/projects/a.c3ludGhldGljLXByb2plY3QtMQ/folders/urn%3Aadsk.wipprod%3Afs.folder%3Aco.SyntheticTopFolder1/contents?page%5Bnumber%5D=0&page%5Blimit%5D=50"
+    },
+    "prev": {
+      "href": "/data/v1/projects/a.c3ludGhldGljLXByb2plY3QtMQ/folders/urn%3Aadsk.wipprod%3Afs.folder%3Aco.SyntheticTopFolder1/contents?page%5Bnumber%5D=0&page%5Blimit%5D=50"
+    }
+  },
+  "data": [
+    {
+      "type": "folders",
+      "id": "urn:adsk.wipprod:fs.folder:co.SyntheticSiblingFolder1",
+      "attributes": {
+        "name": "Synthetic Archive",
+        "displayName": "Synthetic Archive",
+        "createTime": "2026-01-05T10:00:00.000Z",
+        "createUserId": "SYNTHETICUSER1",
+        "lastModifiedTime": "2026-01-06T09:30:00.000Z",
+        "lastModifiedUserId": "SYNTHETICUSER1",
+        "objectCount": 0,
+        "hidden": false,
+        "extension": {
+          "type": "folders:autodesk.core:Folder",
+          "version": "1.0",
+          "schema": {
+            "href": "/schema/v1/versions/folders%3Aautodesk.core%3AFolder-1.0"
+          },
+          "data": {}
+        }
+      },
+      "links": {
+        "self": {
+          "href": "/data/v1/projects/a.c3ludGhldGljLXByb2plY3QtMQ/folders/urn%3Aadsk.wipprod%3Afs.folder%3Aco.SyntheticSiblingFolder1"
+        }
+      },
+      "relationships": {
+        "parent": {
+          "data": {
+            "type": "folders",
+            "id": "urn:adsk.wipprod:fs.folder:co.SyntheticTopFolder1"
+          }
+        },
+        "contents": {
+          "links": {
+            "related": {
+              "href": "/data/v1/projects/a.c3ludGhldGljLXByb2plY3QtMQ/folders/urn%3Aadsk.wipprod%3Afs.folder%3Aco.SyntheticSiblingFolder1/contents"
+            }
+          }
+        }
+      }
+    },
+    {
+      "type": "items",
+      "id": "urn:adsk.wipprod:dm.lineage:SyntheticItemB",
+      "attributes": {
+        "displayName": "Plate",
+        "createTime": "2026-01-05T10:00:00.000Z",
+        "createUserId": "SYNTHETICUSER1",
+        "lastModifiedTime": "2026-01-06T09:30:00.000Z",
+        "lastModifiedUserId": "SYNTHETICUSER1",
+        "hidden": false,
+        "reserved": false,
+        "extension": {
+          "type": "items:autodesk.core:File",
+          "version": "1.0",
+          "schema": {
+            "href": "/schema/v1/versions/items%3Aautodesk.core%3AFile-1.0"
+          },
+          "data": {}
+        }
+      },
+      "links": {
+        "self": {
+          "href": "/data/v1/projects/a.c3ludGhldGljLXByb2plY3QtMQ/items/urn%3Aadsk.wipprod%3Adm.lineage%3ASyntheticItemB"
+        }
+      },
+      "relationships": {
+        "tip": {
+          "data": {
+            "type": "versions",
+            "id": "urn:adsk.wipprod:fs.file:vf.SyntheticItemB?version=1"
+          },
+          "links": {
+            "related": {
+              "href": "/data/v1/projects/a.c3ludGhldGljLXByb2plY3QtMQ/items/urn%3Aadsk.wipprod%3Adm.lineage%3ASyntheticItemB/tip"
+            }
+          }
+        },
+        "parent": {
+          "data": {
+            "type": "folders",
+            "id": "urn:adsk.wipprod:fs.folder:co.SyntheticTopFolder1"
+          }
+        }
+      }
+    },
+    {
+      "type": "items",
+      "id": "urn:adsk.wipprod:dm.lineage:SyntheticItemC",
+      "attributes": {
+        "displayName": "Gearbox",
+        "createTime": "2026-01-05T10:00:00.000Z",
+        "createUserId": "SYNTHETICUSER1",
+        "lastModifiedTime": "2026-01-06T09:30:00.000Z",
+        "lastModifiedUserId": "SYNTHETICUSER1",
+        "hidden": false,
+        "reserved": false,
+        "extension": {
+          "type": "items:autodesk.fusion360:Design",
+          "version": "1.0",
+          "schema": {
+            "href": "/schema/v1/versions/items%3Aautodesk.fusion360%3ADesign-1.0"
+          },
+          "data": {}
+        }
+      },
+      "links": {
+        "self": {
+          "href": "/data/v1/projects/a.c3ludGhldGljLXByb2plY3QtMQ/items/urn%3Aadsk.wipprod%3Adm.lineage%3ASyntheticItemC"
+        }
+      },
+      "relationships": {
+        "tip": {
+          "data": {
+            "type": "versions",
+            "id": "urn:adsk.wipprod:fs.file:vf.SyntheticItemC?version=12"
+          },
+          "links": {
+            "related": {
+              "href": "/data/v1/projects/a.c3ludGhldGljLXByb2plY3QtMQ/items/urn%3Aadsk.wipprod%3Adm.lineage%3ASyntheticItemC/tip"
+            }
+          }
+        },
+        "parent": {
+          "data": {
+            "type": "folders",
+            "id": "urn:adsk.wipprod:fs.folder:co.SyntheticTopFolder1"
+          }
+        }
+      }
+    },
+    {
+      "type": "items",
+      "id": "urn:adsk.wipprod:dm.lineage:SyntheticItemD",
+      "attributes": {
+        "displayName": "Hidden Part",
+        "createTime": "2026-01-05T10:00:00.000Z",
+        "createUserId": "SYNTHETICUSER1",
+        "lastModifiedTime": "2026-01-06T09:30:00.000Z",
+        "lastModifiedUserId": "SYNTHETICUSER1",
+        "hidden": true,
+        "reserved": false,
+        "extension": {
+          "type": "items:autodesk.fusion360:Design",
+          "version": "1.0",
+          "schema": {
+            "href": "/schema/v1/versions/items%3Aautodesk.fusion360%3ADesign-1.0"
+          },
+          "data": {}
+        }
+      },
+      "links": {
+        "self": {
+          "href": "/data/v1/projects/a.c3ludGhldGljLXByb2plY3QtMQ/items/urn%3Aadsk.wipprod%3Adm.lineage%3ASyntheticItemD"
+        }
+      },
+      "relationships": {
+        "tip": {
+          "data": {
+            "type": "versions",
+            "id": "urn:adsk.wipprod:fs.file:vf.SyntheticItemD?version=1"
+          },
+          "links": {
+            "related": {
+              "href": "/data/v1/projects/a.c3ludGhldGljLXByb2plY3QtMQ/items/urn%3Aadsk.wipprod%3Adm.lineage%3ASyntheticItemD/tip"
+            }
+          }
+        },
+        "parent": {
+          "data": {
+            "type": "folders",
+            "id": "urn:adsk.wipprod:fs.folder:co.SyntheticTopFolder1"
+          }
+        }
+      }
+    },
+    {
+      "type": "items",
+      "id": "urn:adsk.wipprod:dm.lineage:SyntheticItemE",
+      "attributes": {
+        "displayName": "Missing Tip",
+        "createTime": "2026-01-05T10:00:00.000Z",
+        "createUserId": "SYNTHETICUSER1",
+        "lastModifiedTime": "2026-01-06T09:30:00.000Z",
+        "lastModifiedUserId": "SYNTHETICUSER1",
+        "hidden": false,
+        "reserved": false,
+        "extension": {
+          "type": "items:autodesk.fusion360:Design",
+          "version": "1.0",
+          "schema": {
+            "href": "/schema/v1/versions/items%3Aautodesk.fusion360%3ADesign-1.0"
+          },
+          "data": {}
+        }
+      },
+      "links": {
+        "self": {
+          "href": "/data/v1/projects/a.c3ludGhldGljLXByb2plY3QtMQ/items/urn%3Aadsk.wipprod%3Adm.lineage%3ASyntheticItemE"
+        }
+      },
+      "relationships": {
+        "tip": {
+          "data": {
+            "type": "versions",
+            "id": "urn:adsk.wipprod:fs.file:vf.SyntheticItemE?version=4"
+          },
+          "links": {
+            "related": {
+              "href": "/data/v1/projects/a.c3ludGhldGljLXByb2plY3QtMQ/items/urn%3Aadsk.wipprod%3Adm.lineage%3ASyntheticItemE/tip"
+            }
+          }
+        },
+        "parent": {
+          "data": {
+            "type": "folders",
+            "id": "urn:adsk.wipprod:fs.folder:co.SyntheticTopFolder1"
+          }
+        }
+      }
+    }
+  ],
+  "included": [
+    {
+      "type": "versions",
+      "id": "urn:adsk.wipprod:fs.file:vf.SyntheticItemB?version=1",
+      "attributes": {
+        "name": "Plate",
+        "versionNumber": 1,
+        "storageSize": 4096,
+        "createTime": "2026-01-05T10:00:00.000Z",
+        "createUserId": "SYNTHETICUSER1",
+        "lastModifiedTime": "2026-01-06T09:30:00.000Z",
+        "lastModifiedUserId": "SYNTHETICUSER1",
+        "extension": {
+          "type": "versions:autodesk.core:File",
+          "version": "1.0",
+          "schema": {
+            "href": "/schema/v1/versions/versions%3Aautodesk.core%3AFile-1.0"
+          },
+          "data": {}
+        }
+      },
+      "links": {
+        "self": {
+          "href": "/data/v1/projects/a.c3ludGhldGljLXByb2plY3QtMQ/versions/urn%3Aadsk.wipprod%3Afs.file%3Avf.SyntheticItemB%3Fversion%3D1"
+        }
+      },
+      "relationships": {
+        "item": {
+          "data": {
+            "type": "items",
+            "id": "urn:adsk.wipprod:dm.lineage:SyntheticItemB"
+          }
+        },
+        "storage": {
+          "data": {
+            "type": "objects",
+            "id": "urn:adsk.objects:os.object:wip.dm.prod/folder/sub/synthetic-b.STL"
+          },
+          "meta": {
+            "link": {
+              "href": "/oss/v2/buckets/wip.dm.prod/objects/folder%2Fsub%2Fsynthetic-b.STL"
+            }
+          }
+        }
+      }
+    },
+    {
+      "type": "versions",
+      "id": "urn:adsk.wipprod:fs.file:vf.SyntheticItemC?version=12",
+      "attributes": {
+        "name": "Gearbox",
+        "displayName": "Gearbox",
+        "versionNumber": 12,
+        "storageSize": 3500000,
+        "createTime": "2026-01-05T10:00:00.000Z",
+        "createUserId": "SYNTHETICUSER1",
+        "lastModifiedTime": "2026-01-06T09:30:00.000Z",
+        "lastModifiedUserId": "SYNTHETICUSER1",
+        "extension": {
+          "type": "versions:autodesk.fusion360:Design",
+          "version": "1.0",
+          "schema": {
+            "href": "/schema/v1/versions/versions%3Aautodesk.fusion360%3ADesign-1.0"
+          },
+          "data": {}
+        }
+      },
+      "links": {
+        "self": {
+          "href": "/data/v1/projects/a.c3ludGhldGljLXByb2plY3QtMQ/versions/urn%3Aadsk.wipprod%3Afs.file%3Avf.SyntheticItemC%3Fversion%3D12"
+        }
+      },
+      "relationships": {
+        "item": {
+          "data": {
+            "type": "items",
+            "id": "urn:adsk.wipprod:dm.lineage:SyntheticItemC"
+          }
+        },
+        "storage": {
+          "data": {
+            "type": "objects",
+            "id": "urn:adsk.objects:os.object:wip.dm.prod/synthetic-c"
+          },
+          "meta": {
+            "link": {
+              "href": "/oss/v2/buckets/wip.dm.prod/objects/synthetic-c"
+            }
+          }
+        }
+      }
+    },
+    {
+      "type": "versions",
+      "id": "urn:adsk.wipprod:fs.file:vf.SyntheticItemD?version=1",
+      "attributes": {
+        "name": "Hidden Part",
+        "displayName": "Hidden Part",
+        "versionNumber": 1,
+        "fileType": "f3d",
+        "storageSize": 10,
+        "createTime": "2026-01-05T10:00:00.000Z",
+        "createUserId": "SYNTHETICUSER1",
+        "lastModifiedTime": "2026-01-06T09:30:00.000Z",
+        "lastModifiedUserId": "SYNTHETICUSER1",
+        "extension": {
+          "type": "versions:autodesk.fusion360:Design",
+          "version": "1.0",
+          "schema": {
+            "href": "/schema/v1/versions/versions%3Aautodesk.fusion360%3ADesign-1.0"
+          },
+          "data": {}
+        }
+      },
+      "links": {
+        "self": {
+          "href": "/data/v1/projects/a.c3ludGhldGljLXByb2plY3QtMQ/versions/urn%3Aadsk.wipprod%3Afs.file%3Avf.SyntheticItemD%3Fversion%3D1"
+        }
+      },
+      "relationships": {
+        "item": {
+          "data": {
+            "type": "items",
+            "id": "urn:adsk.wipprod:dm.lineage:SyntheticItemD"
+          }
+        },
+        "storage": {
+          "data": {
+            "type": "objects",
+            "id": "urn:adsk.objects:os.object:wip.dm.prod/synthetic-d.f3d"
+          },
+          "meta": {
+            "link": {
+              "href": "/oss/v2/buckets/wip.dm.prod/objects/synthetic-d.f3d"
+            }
+          }
+        }
+      }
+    }
+  ]
+}

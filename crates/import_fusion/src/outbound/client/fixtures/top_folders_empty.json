@@ -1,0 +1,11 @@
+{
+  "jsonapi": {
+    "version": "1.0"
+  },
+  "links": {
+    "self": {
+      "href": "/project/v1/hubs/a.c3ludGhldGljLWh1Yi0x/projects/a.c3ludGhldGljLXByb2plY3QtMg/topFolders"
+    }
+  },
+  "data": []
+}

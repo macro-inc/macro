@@ -49,6 +49,8 @@ pub enum ImportReviewSource {
     Asana,
     /// A ClickUp plan, staged by ImportFromClickup.
     Clickup,
+    /// An Autodesk Fusion plan, staged by ImportFromFusion.
+    Fusion,
 }
 
 impl From<ImportReviewSource> for import::domain::models::ImportSource {
@@ -61,6 +63,7 @@ impl From<ImportReviewSource> for import::domain::models::ImportSource {
             ImportReviewSource::Attio => Self::Attio,
             ImportReviewSource::Asana => Self::Asana,
             ImportReviewSource::Clickup => Self::Clickup,
+            ImportReviewSource::Fusion => Self::Fusion,
         }
     }
 }

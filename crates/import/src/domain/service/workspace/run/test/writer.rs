@@ -74,6 +74,20 @@ pub(super) struct Writer {
     /// Runs on every lifecycle read of an imported target, as a change
     /// landing while planning awaits that read.
     pub(super) on_target_read: Option<Arc<dyn Fn() + Send + Sync>>,
+    /// Each file document written, once per id: its name, type, size,
+    /// folder and visibility.
+    pub(super) files: Mutex<Vec<WrittenFile>>,
+}
+
+/// A file document the writer made.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct WrittenFile {
+    pub(super) id: Uuid,
+    pub(super) name: String,
+    pub(super) file_type: model_file_type::FileType,
+    pub(super) bytes: usize,
+    pub(super) folder: Option<Uuid>,
+    pub(super) visibility: crate::domain::ports::ImportVisibility,
 }
 
 impl crate::domain::ports::ImportedTargetReader for Writer {
@@ -91,6 +105,11 @@ impl crate::domain::ports::ImportedTargetReader for Writer {
                 .unwrap()
                 .iter()
                 .any(|(created, _, _)| *created == id)
+        {
+            return Ok(true);
+        }
+        if let crate::domain::ports::ImportedTarget::Document(id) = target
+            && self.files.lock().unwrap().iter().any(|file| file.id == id)
         {
             return Ok(true);
         }
@@ -130,6 +149,29 @@ impl crate::domain::ports::ImportedTargetReader for Writer {
 }
 
 impl WorkspaceWriter for Writer {
+    async fn create_file(
+        &self,
+        _: &MacroUserIdStr<'static>,
+        id: Uuid,
+        name: &str,
+        file_type: model_file_type::FileType,
+        bytes: Vec<u8>,
+        folder: Option<Uuid>,
+        visibility: crate::domain::ports::ImportVisibility,
+    ) -> anyhow::Result<String> {
+        let mut files = self.files.lock().unwrap();
+        if !files.iter().any(|file| file.id == id) {
+            files.push(WrittenFile {
+                id,
+                name: name.to_owned(),
+                file_type,
+                bytes: bytes.len(),
+                folder,
+                visibility,
+            });
+        }
+        Ok(id.to_string())
+    }
     async fn create_tracker_project(
         &self,
         _: &MacroUserIdStr<'static>,

@@ -420,7 +420,11 @@ export type ImportKind =
 /**  A ClickUp List. */
 "clickup_list" |
 /**  A ClickUp task or subtask. */
-"clickup_task";
+"clickup_task" |
+/**  An Autodesk Fusion hub, project or folder. */
+"fusion_folder" |
+/**  An Autodesk Fusion file (its latest version). */
+"fusion_file";
 
 /**  Which source's staged plan an import review presents. */
 export type ImportReviewSource =
@@ -437,7 +441,9 @@ export type ImportReviewSource =
 /**  An Asana plan, staged by ImportFromAsana. */
 "asana" |
 /**  A ClickUp plan, staged by ImportFromClickup. */
-"clickup";
+"clickup" |
+/**  An Autodesk Fusion plan, staged by ImportFromFusion. */
+"fusion";
 
 /**  Review item state, shared with notification consumers. */
 export type ItemStatus =

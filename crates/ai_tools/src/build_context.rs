@@ -714,8 +714,9 @@ pub async fn build_tool_service_context_from_env(
                 Arc::clone(&connections),
             )))
             .with_attio(Arc::new(import_attio::outbound::client::AttioApi::new(
-                connections,
+                Arc::clone(&connections),
             )))
+            .with_fusion(fusion_reader(connections)?)
             .with_crm_writer(Arc::new(crate::CrmRecordWriter::new(
                 &crm_tool_context,
                 &pipeline_tool_context,
@@ -830,6 +831,30 @@ pub fn import_rollout(
         Some(flags) => Arc::new(import::outbound::import_rollout::FlaggedImports(flags)),
         None => Arc::new(import::domain::ports::ImportsOff),
     }
+}
+
+/// The process environment variable naming a stand-in for Autodesk's API
+/// (Macro Connect's local vendor mock), read like `macro_service_urls`'
+/// `OVERRIDE_<NAME>` overrides: from the process, never from Doppler.
+const AUTODESK_API_OVERRIDE: &str = "OVERRIDE_AUTODESK_API_URL";
+
+/// The Autodesk Fusion reader over `connections`' `autodesk` app: Autodesk's
+/// API, or the stand-in `OVERRIDE_AUTODESK_API_URL` names, whose origin is
+/// then the one signed downloads may also use over plain http.
+pub fn fusion_reader<S: connectors::ApiConnectionsService>(
+    connections: Arc<S>,
+) -> anyhow::Result<Arc<dyn import_fusion::domain::FusionConnections>> {
+    let base = import_fusion::domain::ApiBase::from_override(
+        macro_service_urls::read_override_env(AUTODESK_API_OVERRIDE)?.as_deref(),
+    )
+    .context("OVERRIDE_AUTODESK_API_URL is not a plain http(s) URL")?;
+    let download = import_fusion::outbound::signed::HttpSignedDownload::new()
+        .context("the signed download client could not be built")?;
+    Ok(Arc::new(import_fusion::outbound::client::FusionApi::new(
+        connections,
+        base,
+        Arc::new(download),
+    )))
 }
 
 /// The vendor behind `WebSearch` and `WebFetch`: Tavily, keyed by

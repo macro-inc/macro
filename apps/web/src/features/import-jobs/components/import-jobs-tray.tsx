@@ -1,5 +1,6 @@
 import { t } from '@app/lib/i18n';
 import IconAsana from '@icon/import/asana.svg';
+import IconAutodeskFusion from '@icon/import/autodesk-fusion.svg';
 import { ClickUpIcon } from '@icon/import/clickup-icon';
 import IconHubSpot from '@icon/import/hubspot.svg';
 import IconJira from '@icon/import/jira.svg';
@@ -36,6 +37,7 @@ const SOURCES: Record<ImportSource, SourceDisplay> = {
   attio: { name: 'Attio', icon: IconAddressBook },
   asana: { name: 'Asana', icon: IconAsana },
   clickup: { name: 'ClickUp', icon: ClickUpIcon },
+  fusion: { name: 'Autodesk Fusion', icon: IconAutodeskFusion },
 };
 
 function phaseLabel(source: ImportSource, phase: ImportJobPhase): string {
@@ -47,6 +49,7 @@ function phaseLabel(source: ImportSource, phase: ImportJobPhase): string {
           t('importJobs.scanningIssues', { count: found })
         )
         .with('asana', () => t('importJobs.scanningTasks', { count: found }))
+        .with('fusion', () => t('importJobs.scanningFiles', { count: found }))
         .with('hubspot', 'attio', () =>
           t('importJobs.scanningRecords', { count: found })
         )

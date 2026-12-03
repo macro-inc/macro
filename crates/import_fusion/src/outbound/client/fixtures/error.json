@@ -1,0 +1,14 @@
+{
+  "jsonapi": {
+    "version": "1.0"
+  },
+  "errors": [
+    {
+      "id": "00000000-0000-0000-0000-000000000001",
+      "status": "403",
+      "code": "SYNTHETIC_ERROR",
+      "title": "Synthetic refusal",
+      "detail": "sentinel provider text"
+    }
+  ]
+}

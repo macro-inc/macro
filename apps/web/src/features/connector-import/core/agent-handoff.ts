@@ -82,6 +82,20 @@ const ATTIO_HANDOFF: AgentImportHandoff = {
   ].join(' '),
 };
 
+/**
+ * Autodesk Fusion runs Macro's files importer: the latest version of each
+ * design and file, in their folders, read through the user's Autodesk
+ * connection with ImportFromFusion.
+ */
+const FUSION_HANDOFF: AgentImportHandoff = {
+  input: 'Import my Autodesk Fusion files into Macro.',
+  instructions: [
+    "The user started this from Macro's import dialog and has just connected Autodesk.",
+    'Use ImportFromFusion to plan it, ask who should see it if the tool says to, and present the import review right away.',
+    'Never recreate files or folders with other tools, and never change anything in Autodesk.',
+  ].join(' '),
+};
+
 export function agentImportHandoff(
   config: ImportCategoryConfig,
   provider: ImportProvider
@@ -89,6 +103,7 @@ export function agentImportHandoff(
   if (provider.ledger === 'notion') return NOTION_WORKSPACE_HANDOFF;
   if (provider.ledger === 'hubspot') return HUBSPOT_HANDOFF;
   if (provider.ledger === 'attio') return ATTIO_HANDOFF;
+  if (provider.ledger === 'fusion') return FUSION_HANDOFF;
   const trackerTool = match(provider.ledger)
     .with('linear', () => 'ImportFromLinear')
     .with('jira', () => 'ImportFromJira')

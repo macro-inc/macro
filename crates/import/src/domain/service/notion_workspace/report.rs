@@ -225,7 +225,8 @@ pub(in crate::domain::service) fn report(
             | ImportKind::ClickupWorkspace
             | ImportKind::ClickupSpace
             | ImportKind::ClickupFolder
-            | ImportKind::ClickupList => report.projects += 1,
+            | ImportKind::ClickupList
+            | ImportKind::FusionFolder => report.projects += 1,
             ImportKind::Page
             | ImportKind::Database
             | ImportKind::Row
@@ -238,7 +239,8 @@ pub(in crate::domain::service) fn report(
             | ImportKind::AttioPipeline
             | ImportKind::AttioCompany
             | ImportKind::AttioPerson
-            | ImportKind::AttioDeal => report.pages += 1,
+            | ImportKind::AttioDeal
+            | ImportKind::FusionFile => report.pages += 1,
         }
         if let Some(copy) = &plan.already_imported {
             report.already_in_macro += 1;
@@ -270,7 +272,8 @@ pub(in crate::domain::service) fn report(
                 | ImportKind::ClickupWorkspace
                 | ImportKind::ClickupSpace
                 | ImportKind::ClickupFolder
-                | ImportKind::ClickupList,
+                | ImportKind::ClickupList
+                | ImportKind::FusionFolder,
             ) => {
                 report.copy += 1;
             }

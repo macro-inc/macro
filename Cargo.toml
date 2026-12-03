@@ -145,6 +145,7 @@ members = [
   "crates/import_linear",
   "crates/import_hubspot",
   "crates/import_attio",
+  "crates/import_fusion",
   "crates/import_clickup",
   "crates/import_jira",
   "crates/import_asana",

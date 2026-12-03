@@ -13,6 +13,7 @@ import_linear = { path = "../import_linear" }
 import_clickup = { path = "../import_clickup" }
 import_hubspot = { path = "../import_hubspot" }
 import_attio = { path = "../import_attio" }
+import_fusion = { path = "../import_fusion" }
 import_jira = { path = "../import_jira" }
 import_asana = { path = "../import_asana" }
 

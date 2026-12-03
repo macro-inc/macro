@@ -15,7 +15,8 @@ export type WorkspaceSource =
   | 'hubspot'
   | 'attio'
   | 'asana'
-  | 'clickup';
+  | 'clickup'
+  | 'fusion';
 
 /** Where one import job stands, as the tray shows it. */
 export type ImportJobPhase =
@@ -78,7 +79,8 @@ export function isWorkspaceSource(
     source === 'hubspot' ||
     source === 'attio' ||
     source === 'asana' ||
-    source === 'clickup'
+    source === 'clickup' ||
+    source === 'fusion'
   );
 }
 

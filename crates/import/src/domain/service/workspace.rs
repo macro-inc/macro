@@ -130,7 +130,8 @@ fn workspace_source(source: ImportSource) -> Result<()> {
         | ImportSource::Asana
         | ImportSource::Hubspot
         | ImportSource::Attio
-        | ImportSource::Clickup => Ok(()),
+        | ImportSource::Clickup
+        | ImportSource::Fusion => Ok(()),
         ImportSource::Slack => Err(ImportError::NotReady(
             "Slack uses channel discovery, not workspace plans.",
         )),
@@ -262,6 +263,7 @@ where
             | ImportSource::Clickup => self.plan_tracker(user, sharing, control).await,
             ImportSource::Hubspot => self.plan_hubspot(user, control).await,
             ImportSource::Attio => self.plan_attio(user, control).await,
+            ImportSource::Fusion => self.plan_fusion(user, sharing, control).await,
             ImportSource::Slack => workspace_source(self.workspace_source),
         }
     }
@@ -282,6 +284,7 @@ where
             | ImportSource::Clickup => self.write_tracker(user, review, control).await,
             ImportSource::Hubspot => self.write_hubspot(user, review, control).await,
             ImportSource::Attio => self.write_attio(user, review, control).await,
+            ImportSource::Fusion => self.write_fusion(user, review, control).await,
             ImportSource::Slack => Err(ImportError::NotReady("Slack uses channel discovery.")),
         }
     }

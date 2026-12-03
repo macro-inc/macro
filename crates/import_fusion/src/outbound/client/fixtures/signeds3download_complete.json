@@ -1,0 +1,10 @@
+{
+  "status": "complete",
+  "url": "https://synthetic-bucket.s3.example.test/2b/0c/synthetic-object?response-content-disposition=attachment%3B%20filename%3D%22synthetic-object%22&X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Date=20260105T100000Z&X-Amz-SignedHeaders=host&X-Amz-Expires=600&X-Amz-Signature=synthetic-signature",
+  "params": {
+    "content-type": "application/octet-stream",
+    "content-disposition": "attachment; filename=\"synthetic-object\""
+  },
+  "size": 8,
+  "sha1": "0000000000000000000000000000000000000000"
+}

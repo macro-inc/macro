@@ -6,6 +6,7 @@ import {
 } from '@core/constant/featureFlags';
 import IconAirtable from '@icon/import/airtable.svg';
 import IconAsana from '@icon/import/asana.svg';
+import IconAutodeskFusion from '@icon/import/autodesk-fusion.svg';
 import IconBox from '@icon/import/box.svg';
 import { ClickUpIcon } from '@icon/import/clickup-icon';
 import IconClose from '@icon/import/close.svg';
@@ -51,6 +52,13 @@ export const IMPORT_CATEGORIES: Record<ImportCategory, ImportCategoryConfig> = {
         detail: 'Pages and wikis',
         icon: IconNotion as ImportIcon,
         ledger: 'notion',
+      },
+      {
+        appSlug: 'autodesk',
+        name: 'Autodesk Fusion',
+        detail: 'Designs and files, latest versions',
+        icon: IconAutodeskFusion as ImportIcon,
+        ledger: 'fusion',
       },
       {
         appSlug: 'google_drive',
