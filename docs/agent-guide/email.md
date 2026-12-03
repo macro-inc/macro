@@ -37,6 +37,23 @@ the bottom stays on the message it answers, keeping its focus and text, and the
 new message gets its own Reply buttons. The messages that were unread when the
 thread opened stay expanded and keep the hidden run open.
 
+Mail that arrives unread while the thread is open is marked read once its card
+is on screen, with the channel's message read visibility: inside the thread's
+scroll area, in a foreground tab, clear of the floating header and reply
+buttons on touch, and not in a pane an agent opened (`primitives/arrival-reads.ts`,
+`markArrivalSeen` in `thread-read-adapter.ts`). It follows "Mark as read when
+opened" as the thread opened, and stops once the reader marks the thread unread
+in it. Each arrival is marked once, by its own card: a card already read that
+stays on screen doesn't mark mail landing below it. The thread's notifications
+are marked read whatever the setting, as opening it marks them, and wait while
+an arrival is still below the visible area. The mark is thread-level (with the
+messages when the thread reads unread), so mail shown together is marked
+together, and marking a later arrival also reads mail the reader marked unread
+in another view, as reopening the thread would. Mail the thread opened with
+keeps what opening did. The `new-mail` browser fixture
+(`?unread`, `window.arrivalsSeen`) checks a background tab, mail below the
+visible area, and mail unread at open.
+
 Marking an unread thread read also brings back its messages' read flags
 (`markEmailThreadSeen` with `unread`), read from the primary after the write,
 so a thread read on an earlier visit opens folded instead of expanding its
@@ -152,7 +169,7 @@ the window that never autoplays: the play pill
 (play disc, then the presenter's photo and name over "Watch demo · 1:27")
 starts it and brings up the native controls. When it ends, the last frame dims under a shelf, "More videos from Macro", of the other tutorials (each block's nav icon on a pastel tile with its length); a card switches the dialog to that video, paused, and Replay or a click on the frame restarts it. Under the video, three Macro team faces (stacked like a block's live viewers) and "Have questions about Macro Mail? **Talk to us in your support channel →**" open the person's own `Macro Support x …` channel and close the dialog; the line is left out when they own no such channel. The row's X (on hover or keyboard
 focus) hides it on that device for good (`localStorage`
-`email-tutorial-row-dismissed`). It is outside the virtualized rows, so list
+`email-tutorial-row-dismissed`). Closing the video (Escape or its X) puts the keyboard back on the entry that opened it, unless the support link closed it; dismissing any tutorial entry from the keyboard moves it to the next tutorial in a sidebar group, else the list beside the entry, else the view around it, while a mouse dismissal leaves it where it was. It is outside the virtualized rows, so list
 keyboard focus skips it.
 Compose via the `Email` button (or `Create` → `Email E`). On a fresh local user it
 shows `Connect your email`; Gmail/Google Workspace and enabled Outlook connections

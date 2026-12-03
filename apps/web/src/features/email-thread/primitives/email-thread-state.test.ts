@@ -402,9 +402,18 @@ describe('what an open thread keeps as mail arrives', () => {
 
     // Mail the reader sent from another client, then more mail, keeps every
     // arrival open too.
-    open.setSnapshot(thread([...withG, message('sent')]));
+    const sent = () =>
+      message('sent', { internal_date_ts: '2026-09-01T10:00:01Z' });
+    open.setSnapshot(thread([...withG, sent()]));
     open.setSnapshot(
-      thread([...withG, message('sent'), message('h', { is_read: false })])
+      thread([
+        ...withG,
+        sent(),
+        message('h', {
+          is_read: false,
+          internal_date_ts: '2026-09-01T10:00:02Z',
+        }),
+      ])
     );
     expect(open.cards()).toEqual(['a…', 'e…', 'f', 'g', 'sent', 'h']);
   });
@@ -516,12 +525,21 @@ describe('what a reply the reader sends folds', () => {
     expect(open.cards()).toEqual(['a…', 'b', 'g']);
 
     // Sent from one of the reader's other addresses.
-    const reply = message('reply', { from: { email: 'alias@example.com' } });
+    const reply = message('reply', {
+      from: { email: 'alias@example.com' },
+      internal_date_ts: '2026-09-01T10:00:01Z',
+    });
     setSent([['reply']]);
     open.setSnapshot(thread([...read, reply]));
     expect(open.cards()).toEqual(['a…', 'b…', 'g…', 'reply']);
 
-    open.setSnapshot(thread([...read, reply, message('h')]));
+    open.setSnapshot(
+      thread([
+        ...read,
+        reply,
+        message('h', { internal_date_ts: '2026-09-01T10:00:02Z' }),
+      ])
+    );
     expect(open.cards()).toEqual(['a…', 'b…', 'g…', 'reply', 'h']);
   });
 

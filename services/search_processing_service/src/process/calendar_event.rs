@@ -87,6 +87,7 @@ pub async fn upsert_calendar_event(
                 start_date: event.start_date.map(|d| d.to_string()),
                 end_date: event.end_date.map(|d| d.to_string()),
                 organizer_email: event.organizer_email,
+                creator_email: event.creator_email,
                 attendee_emails: event.attendee_emails,
                 created_at_millis: EpochMillis::new(event.created_at.timestamp_millis())?,
                 updated_at_millis: EpochMillis::new(event.updated_at.timestamp_millis())?,

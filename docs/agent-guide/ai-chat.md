@@ -500,7 +500,10 @@ the shimmer.
   badge (working, waiting on you, online, setting up, setup failed, offline,
   no computer), its name, and its live status line while working or else the
   newest DM line. The most recently active teammates lead; five show before
-  **N more**, and the sidebar search filters them by name. A row opens the
+  **N more**, and the sidebar search filters them by name. For owners and
+  admins a row's ⋯ (on hover or focus; always shown on touch) holds **Remove
+  agent**, with the Members confirmation; the row goes and an open DM stays,
+  read only. A row opens the
   teammate's DM in the Agents main pane at `/app/agents/dm/<channelId>`, with
   the teammate's right sidebar; in a narrow pane that link opens the channel
   itself. **Invite agent** (`+`, for admins and owners) opens the agent

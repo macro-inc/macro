@@ -8,10 +8,12 @@ use ai_usage::financial::RunId;
 use bytes::Bytes;
 use tracing::{Instrument, Span};
 
-use super::metering::UsageMeter;
+use super::metering::{EndStamp, UsageMeter};
 use super::models::BrainModel;
 use super::notices;
-use super::ports::{BrainCallers, CallerRefusal, ProviderCall, ProviderWire, ScreenNotices};
+use super::ports::{
+    BrainCallers, CallerRefusal, ProviderCall, ProviderWire, ScreenNotices, WakeStamps,
+};
 use super::rejection::Rejection;
 use super::request::{self, Target};
 use super::stream::{self, CallerBody, Carried};
@@ -27,6 +29,8 @@ pub struct BrainRequest {
     /// The brain's own id for the wake or turn (`x-macro-invocation`), which
     /// the usage journal keeps as the call's run.
     pub invocation: Option<uuid::Uuid>,
+    /// The teammate's wake the call is part of (`agent_wake::WAKE_HEADER`).
+    pub wake: Option<agent_wake::WakeId>,
     /// The JSON body.
     pub body: Bytes,
 }
@@ -51,6 +55,8 @@ pub struct BrainGateway<Wire, Callers, Notices: ScreenNotices> {
     callers: Callers,
     notices: Arc<Notices>,
     recorder: Arc<dyn UsageRecorder>,
+    /// The teammates' wakes each call is stamped on.
+    wakes: Arc<dyn WakeStamps>,
     /// Where stream pumps and journal writes run; shutdown waits for it.
     tasks: tokio_util::task::TaskTracker,
 }
@@ -67,6 +73,7 @@ where
         callers: Callers,
         notices: Arc<Notices>,
         recorder: Arc<dyn UsageRecorder>,
+        wakes: Arc<dyn WakeStamps>,
         tasks: tokio_util::task::TaskTracker,
     ) -> Self {
         Self {
@@ -74,6 +81,7 @@ where
             callers,
             notices,
             recorder,
+            wakes,
             tasks,
         }
     }
@@ -91,6 +99,7 @@ where
             key,
             main_loop,
             invocation,
+            wake,
             body,
         } = request;
         let key = key.ok_or(Rejection::from(CallerRefusal::Unauthenticated))?;
@@ -123,11 +132,24 @@ where
         let run = invocation
             .and_then(|id| RunId::try_from(id).ok())
             .unwrap_or_default();
+        // The call's start; its answer's end is stamped when its meter drops.
+        let end = match wake {
+            Some(wake) => {
+                self.wakes.stamp(wake, caller.clone()).await;
+                Some(EndStamp {
+                    wakes: self.wakes.clone(),
+                    wake,
+                    caller: caller.clone(),
+                })
+            }
+            None => None,
+        };
         let meter = UsageMeter::begin(
             self.recorder.clone(),
             &caller,
             checked.model,
             run,
+            end,
             self.tasks.clone(),
             span.clone(),
         )

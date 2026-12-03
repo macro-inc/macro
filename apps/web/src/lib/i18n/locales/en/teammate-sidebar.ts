@@ -12,6 +12,7 @@ export default {
   loading: 'Loading',
   retry: 'Try again',
   adminsOnly: 'Only team owners and admins can see this.',
+  actionsFor: 'Actions for {{name}}',
 
   tasks: 'Tasks',
   computer: 'Computer',

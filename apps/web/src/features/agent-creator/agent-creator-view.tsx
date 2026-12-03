@@ -3,6 +3,7 @@ import {
   isAgentsWorkspaceRoute,
 } from '@app/features/agents-view/core/route';
 import { t } from '@app/lib/i18n';
+import { FloatRegion } from '@components/app/mobile/float-regions/FloatRegion';
 import { useSplitLayout } from '@components/app/split-layout/layout';
 import type { SplitContent } from '@components/app/split-layout/layoutManager';
 import { useSplitPanelOrThrow } from '@components/app/split-layout/layoutUtils';
@@ -73,40 +74,45 @@ export function AgentCreatorView(props: {
     });
 
   return (
-    <Switch>
-      <Match when={access() === 'allowed' && teamId()} keyed>
-        {(id) => (
-          <ProductionAgentCreator
-            teamId={id}
-            draftId={props.draftId}
-            host={props.host}
-          />
-        )}
-      </Match>
-      <Match when={team.isError && !team.data}>
-        {message(
-          <>
-            <span>{t('agentCreator.teamFailed')}</span>
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              onClick={() =>
-                fireAndForget(team.refetch(), 'agent-creator.team')
-              }
-            >
-              {t('agentCreator.tryAgain')}
-            </Button>
-          </>
-        )}
-      </Match>
-      <Match when={queryReadyGate(team) && access() === 'not_admin'}>
-        {message(t('agentCreator.notAllowed'))}
-      </Match>
-      <Match when={access() === 'not_enabled'}>
-        {message(t('teamAgents.notEnabled'))}
-      </Match>
-    </Switch>
+    <>
+      {/* A page of its own on phones: the floating New button stands down
+          while it shows. */}
+      <FloatRegion region="accessory" />
+      <Switch>
+        <Match when={access() === 'allowed' && teamId()} keyed>
+          {(id) => (
+            <ProductionAgentCreator
+              teamId={id}
+              draftId={props.draftId}
+              host={props.host}
+            />
+          )}
+        </Match>
+        <Match when={team.isError && !team.data}>
+          {message(
+            <>
+              <span>{t('agentCreator.teamFailed')}</span>
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={() =>
+                  fireAndForget(team.refetch(), 'agent-creator.team')
+                }
+              >
+                {t('agentCreator.tryAgain')}
+              </Button>
+            </>
+          )}
+        </Match>
+        <Match when={queryReadyGate(team) && access() === 'not_admin'}>
+          {message(t('agentCreator.notAllowed'))}
+        </Match>
+        <Match when={access() === 'not_enabled'}>
+          {message(t('teamAgents.notEnabled'))}
+        </Match>
+      </Switch>
+    </>
   );
 }
 

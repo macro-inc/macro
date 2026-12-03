@@ -4,7 +4,8 @@
 # refuses ApplyAgent without it). macro-agent-apply, a root unit, checks the
 # role again and installs it as /var/lib/macrod/agent.env, where the agent's
 # own path unit (`_agent.nix`) picks it up, without the computer's browser
-# network key: that, with the two addresses the browser network needs, goes
+# network key: that, with the addresses the browser network needs and the
+# agent's key for its usage reports, goes
 # to /var/lib/macrod/browser-network.env (root's, 0600), which only the
 # browser network's unit loads, so the agent never reads a proxy's sign-in.
 #
@@ -175,14 +176,15 @@ in
               fi
             fi
             # The computer's browser network key (MACRO_BROWSER_NETWORK_KEY,
-            # team_agents' `env_keys::BROWSER_NETWORK_KEY`) never reaches the
-            # agent: it and the addresses the browser network needs go to
+            # the enrollment's own `browser_network_key`) never reaches the
+            # agent: it, the addresses the browser network needs and the
+            # agent's key (for its usage reports) go to
             # root's own file first, then agent.env goes in without it, so
             # the browser network restarts (agent.env's path unit) onto the
             # new key. An environment without one leaves none: the browser
             # network doesn't start and the browser browses directly.
             if grep -q '^MACRO_BROWSER_NETWORK_KEY=' ${installed}.new; then
-              grep -E '^(MACRO_BROWSER_NETWORK_KEY|OVERRIDE_AGENT_HARNESS_SERVICE_URL|MACRO_GATEWAY)=' \
+              grep -E '^(MACRO_BROWSER_NETWORK_KEY|OVERRIDE_AGENT_HARNESS_SERVICE_URL|MACRO_GATEWAY|OVERRIDE_AGENT_HARNESS_EGRESS_URL|MACRO_API_KEY)=' \
                 ${installed}.new > ${browserNetworkInstalled}.new
               chmod 0600 ${browserNetworkInstalled}.new
               mv ${browserNetworkInstalled}.new ${browserNetworkInstalled}

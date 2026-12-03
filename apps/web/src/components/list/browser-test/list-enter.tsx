@@ -6,6 +6,7 @@ import {
 } from '@app/components/list';
 import { ListColumnHeader } from '@app/components/list/ListColumnHeader';
 import { MultiSelectCheckbox } from '@app/features/entity/components/MultiSelectCheckbox';
+import { registerHomeComposerEnter } from '@app/features/home/home-composer-enter';
 import { useSoupViewHotkeys } from '@app/features/next-soup/soup-view/use-soup-view-hotkeys';
 import { TaskListContinuationRow } from '@app/features/tasks-view/components/task-list/TaskListContinuationRow';
 import {
@@ -223,6 +224,50 @@ function HomePane(props: { scopeId: string }) {
 }
 
 /**
+ * Home's start screen: Filter and Search beside the grid, the sidebar tutorial
+ * above its rows, and the chat composer where a preview would open, which
+ * takes Enter from the rest of the screen through Home's own key. The Start
+ * region stands in for the split itself, where focus rests between controls.
+ */
+function HomeStartPane(props: { scopeId: string }) {
+  const [grid, setGrid] = createSignal<HTMLDivElement>();
+  const list = useFixtureList(props.scopeId, grid);
+  let chat: HTMLDivElement | undefined;
+  registerHomeComposerEnter(props.scopeId, () => chat?.focus());
+  return (
+    <>
+      <PaneButton name="Filter Home" />
+      <PaneButton name="Search Home" />
+      <div
+        ref={setGrid}
+        role="grid"
+        aria-label="Home"
+        aria-activedescendant={list.focus.key()}
+        tabIndex={0}
+        class="flex flex-col gap-2 outline-none"
+      >
+        <TutorialSidebarItemView {...tutorialProps} />
+        <GridRows list={list} />
+      </div>
+      <section
+        aria-label="Start"
+        tabIndex={-1}
+        class="flex flex-col gap-2 rounded-lg p-3 outline-none"
+      >
+        <p>What should we get done in Macro?</p>
+        <div
+          ref={chat}
+          role="textbox"
+          aria-label="Chat"
+          contentEditable
+          class="min-h-8 rounded-md border border-edge px-2 py-1 text-sm"
+        />
+      </section>
+    </>
+  );
+}
+
+/**
  * Chat: a tree whose rows are buttons, and the empty conversation beside it
  * with the tutorial pill and a header control.
  */
@@ -371,6 +416,7 @@ function SoupPane(props: { scopeId: string }) {
 const PANES: Record<string, (props: { scopeId: string }) => JSX.Element> = {
   tasks: TasksPane,
   home: HomePane,
+  'home-start': HomeStartPane,
   chat: ChatPane,
   reviews: ReviewsPane,
   plain: PlainPane,
