@@ -19,7 +19,7 @@ use crate::domain::ports::{HeldClaim, HeldFinish, HeldWrite, ImportError, Result
 /// Begin a ledger transaction; a fenced one is bounded as reviewed approval
 /// is, so it never holds its run row's share lock, which renewal, release,
 /// cancellation and settlement wait for, past a few seconds of lock waits.
-pub(super) async fn begin_held(
+pub(in crate::outbound::pg_import_repo) async fn begin_held(
     pool: &sqlx::PgPool,
     fenced: bool,
 ) -> sqlx::Result<sqlx::Transaction<'static, sqlx::Postgres>> {
@@ -38,7 +38,7 @@ pub(super) async fn begin_held(
 /// A lock wait past its timeout (55P03), a statement past its timeout
 /// (57014) or a deadlock victim (40P01) is [`ImportError::LedgerBusy`]: the
 /// write changed nothing and can be retried; any other error stays one.
-pub(super) fn bounded(error: sqlx::Error) -> ImportError {
+pub(in crate::outbound::pg_import_repo) fn bounded(error: sqlx::Error) -> ImportError {
     let code = error
         .as_database_error()
         .and_then(|error| error.code())

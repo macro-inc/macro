@@ -11,10 +11,11 @@ use macro_user_id::cowlike::CowLike;
 use macro_user_id::user_id::MacroUserIdStr;
 use uuid::Uuid;
 
+use super::plan::held::{begin_held, bounded};
 use super::{PgImportRepo, run_status_strings};
 use crate::domain::models::{
-    AdoptedRun, ImportSource, NotionJob, NotionSharing, ReviewedRun, RunErrorKind, RunReview,
-    RunStatus, WrittenKind, WrittenObject,
+    AdoptedRun, CancelledRun, ImportSource, NotionJob, NotionSharing, ReviewedRun, RunErrorKind,
+    RunReview, RunStatus, WrittenKind, WrittenObject,
 };
 use crate::domain::ports::{ImportError, NotionRunRepo, Result, RunLease, WrittenObjects};
 
@@ -290,6 +291,124 @@ impl NotionRunRepo for PgImportRepo {
         }
         transaction.commit().await?;
         Ok(Some(run))
+    }
+
+    #[tracing::instrument(skip(self, event, user), fields(released = tracing::field::Empty, notified = tracing::field::Empty), err)]
+    async fn cancel_reviewed_run<Event>(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        event: Event,
+    ) -> Result<Option<CancelledRun>>
+    where
+        Event: FnOnce(&ReviewedRun) -> Option<PendingNotification> + Send,
+    {
+        let source = self.workspace_source.as_ref();
+        let mut transaction = begin_held(&self.pool, true).await.map_err(bounded)?;
+        let Some(row) = sqlx::query!(
+            r#"
+            UPDATE import_run AS run
+            SET status = 'dismissed', error = 'Cancelled', error_kind = NULL, updated_at = NOW(),
+                lease_owner = NULL, lease_expires_at = NULL
+            FROM (
+                SELECT user_id, source, status FROM import_run
+                WHERE user_id = $1 AND source = $2 AND status IN ('running', 'importing')
+                FOR UPDATE
+            ) AS before
+            WHERE run.user_id = before.user_id AND run.source = before.source
+            RETURNING before.status::text AS "was!", run.error, run.review_id,
+                      run.review_session_id
+            "#,
+            user.as_ref(),
+            source,
+        )
+        .fetch_optional(&mut *transaction)
+        .await
+        .map_err(bounded)?
+        else {
+            return Ok(None);
+        };
+        let mut released = Vec::new();
+        let writing = row.was == "importing";
+        if let Some(review) = row.review_id.filter(|_| writing) {
+            // The run, then the rows waiting on the review's rows, then those
+            // rows: waiters before the rows they wait on, the order a claim,
+            // a wait registration and a held failure or finish take.
+            sqlx::query_scalar!(
+                r#"
+                SELECT waiter.id FROM import_entity AS waiter
+                WHERE waiter.status = 'importing' AND waiter.waiting_on IN (
+                    SELECT id FROM import_entity
+                    WHERE user_id = $1 AND source = $2 AND review_id = $3 AND status = 'importing'
+                )
+                ORDER BY waiter.id
+                FOR UPDATE OF waiter
+                "#,
+                user.as_ref(),
+                source,
+                review,
+            )
+            .fetch_all(&mut *transaction)
+            .await
+            .map_err(bounded)?;
+            let own = sqlx::query_scalar!(
+                r#"
+                SELECT id FROM import_entity
+                WHERE user_id = $1 AND source = $2 AND review_id = $3 AND status = 'importing'
+                ORDER BY id
+                FOR UPDATE
+                "#,
+                user.as_ref(),
+                source,
+                review,
+            )
+            .fetch_all(&mut *transaction)
+            .await
+            .map_err(bounded)?;
+            // Parked rows too: nothing is left writing them.
+            sqlx::query!(
+                r#"
+                UPDATE import_entity
+                SET status = 'staged', last_error = 'Cancelled', team_id = NULL,
+                    waiting_on = NULL, updated_at = NOW()
+                WHERE id = ANY($1::uuid[]) AND status = 'importing'
+                "#,
+                &own,
+            )
+            .execute(&mut *transaction)
+            .await
+            .map_err(bounded)?;
+            released = super::release_waiters(
+                &mut transaction,
+                &own,
+                crate::domain::models::TEAMMATE_STOPPED,
+            )
+            .await
+            .map_err(bounded)?;
+        }
+        let run = ReviewedRun {
+            status: RunStatus::Dismissed,
+            error: row.error,
+            review: row
+                .review_id
+                .zip(row.review_session_id)
+                .map(|(review_id, session_id)| RunReview {
+                    review_id,
+                    session_id: AgentSessionId::new_from_uuid(session_id),
+                }),
+        };
+        // Only a write settles its review; a cancelled plan was never approved.
+        let pending = if writing { event(&run) } else { None };
+        let span = tracing::Span::current();
+        span.record("released", released.len());
+        span.record("notified", pending.is_some());
+        if let (Some(pending), Some(notifications)) = (pending, &self.notifications) {
+            notifications
+                .produce(&mut *transaction, &pending)
+                .await
+                .map_err(|error| ImportError::Db(rootcause::report!(error).into_dynamic()))?;
+        }
+        transaction.commit().await.map_err(bounded)?;
+        Ok(Some(CancelledRun { run, released }))
     }
 
     #[tracing::instrument(skip(self, user), err)]

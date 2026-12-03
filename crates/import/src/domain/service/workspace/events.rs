@@ -23,8 +23,8 @@ use super::super::notion_workspace::{
     add_plan_warnings, confirmed_import_ids, notice_import_ids, report,
 };
 use crate::domain::models::{
-    ImportSource, ImportStatus, NotionImportReport, NotionReportItem, ReviewedRun, RunErrorKind,
-    RunStatus, WrittenKind, explain_failure,
+    CancelledRun, ImportSource, ImportStatus, NotionImportReport, NotionReportItem, ReviewedRun,
+    RunErrorKind, RunStatus, WrittenKind, explain_failure,
 };
 use crate::domain::ports::{
     CanonicalImportRepo, EntityCreator, ImportRepo, NotionPlanRepo, NotionRunRepo, Result,
@@ -64,23 +64,33 @@ where
         .await
     }
 
-    /// End a write its owner cancelled: the cancel moved the run to
-    /// `dismissed` and dropped its lease, so this settles only a dismissed
-    /// run (one nobody adopts), with no lease to match, and tells the
-    /// session it was cancelled. Returns whether the run was settled.
-    pub(in crate::domain::service) async fn end_cancelled_write(
+    /// Cancel the user's plan or write. A write settles here, in the
+    /// cancel's own transaction: its rows go back to staged and the session
+    /// presenting its review hears that it was cancelled, so the settlement
+    /// never waits for a job that may be gone. Returns the cancelled run.
+    pub(in crate::domain::service) async fn cancel_write(
         &self,
         user: &MacroUserIdStr<'static>,
-    ) -> Result<bool> {
-        self.settle_write(
-            user,
-            &[RunStatus::Dismissed],
-            RunStatus::Dismissed,
-            Some("Cancelled"),
-            None,
-            None,
-        )
-        .await
+    ) -> Result<Option<CancelledRun>> {
+        // Read before the run moves, as a write's end reads it.
+        let report = self.report_with_write_counts(user, true).await?;
+        let root_folder = self.repo.root_folder(user).await?;
+        let source = self.workspace_source;
+        self.repo
+            .cancel_reviewed_run(user, |run| {
+                let review = run.review?;
+                let settlement = settlement(source, &report, root_folder, run, None)?;
+                produce(ProduceNotification {
+                    session_id: review.session_id,
+                    subject_id: review.review_id.to_string(),
+                    event: NotificationEvent::ReviewSettled(ReviewSettlement::Import {
+                        import: settlement,
+                    }),
+                    dedupe_key: None,
+                    wake: true,
+                })
+            })
+            .await
     }
 
     async fn settle_write(

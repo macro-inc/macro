@@ -1,10 +1,11 @@
 //! Ports (traits) the import domain depends on.
 
 use super::models::{
-    AdoptedRun, ImportEntity, ImportKind, ImportRun, ImportSource, ImportSourceBinding,
-    ImportStatus, ImportTargetKey, ImportTargetKind, ImportTargetReservation, Initiator, NotionJob,
-    ReviewedRun, RunErrorKind, RunStatus, ScanCounts, SlackConversationId, SlackConversationPage,
-    SlackMemberPage, SlackUserPage, SlackWorkspaceId, TeamClaim, WrittenObject,
+    AdoptedRun, CancelledRun, ImportEntity, ImportKind, ImportRun, ImportSource,
+    ImportSourceBinding, ImportStatus, ImportTargetKey, ImportTargetKind, ImportTargetReservation,
+    Initiator, NotionJob, ReviewedRun, RunErrorKind, RunStatus, ScanCounts, SlackConversationId,
+    SlackConversationPage, SlackMemberPage, SlackUserPage, SlackWorkspaceId, TeamClaim,
+    WrittenObject,
 };
 use agent_session::domain::model::AgentSessionId;
 use agent_session::domain::notifications::PendingNotification;
@@ -1570,6 +1571,22 @@ pub trait NotionRunRepo: Send + Sync + 'static {
         held: Option<RunLease>,
         event: Event,
     ) -> impl Future<Output = Result<Option<ReviewedRun>>> + Send
+    where
+        Event: FnOnce(&ReviewedRun) -> Option<PendingNotification> + Send;
+
+    /// Cancel the user's run while it plans or writes: move it to
+    /// `dismissed` ("Cancelled"), dropping its lease. A write's review settles
+    /// in the same transaction: its rows still `importing`, parked ones too,
+    /// go back to staged as cancelled, teammates' rows waiting on them are
+    /// released, and the event `event` makes of the cancelled run is
+    /// produced. Bounded like a fenced write: [`ImportError::LedgerBusy`]
+    /// when the rows stay locked, and then nothing changed. Returns the
+    /// cancelled run, or `None` when nothing was planning or writing.
+    fn cancel_reviewed_run<Event>(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        event: Event,
+    ) -> impl Future<Output = Result<Option<CancelledRun>>> + Send
     where
         Event: FnOnce(&ReviewedRun) -> Option<PendingNotification> + Send;
 

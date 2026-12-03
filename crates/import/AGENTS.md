@@ -212,7 +212,8 @@ from this import's other databases into it are not linked.
   (`with_job_shutdown`) and survive their process (`workspace/run.rs`):
   the running process holds a lease on the run row (`lease_owner`,
   `lease_expires_at`, renewed by the heartbeat, recording the job: `scope` or
-  `review_id`). A cancel from any process flips the run to `dismissed`; on
+  `review_id`). A cancel from any process dismisses the run and settles its
+  write in the same transaction (below); on
   shutdown the job stops at its next checkpoint and releases the lease. A run
   whose lease lapsed is adopted (`FOR UPDATE SKIP LOCKED`) by the next report
   read for that user or by the harness's sweeper (`agent_harness_service::cognition`): planning
@@ -292,13 +293,20 @@ from this import's other databases into it are not linked.
   its write ends however it ended; both carry the workspace (`source`:
   Notion, Linear or Jira, Notion when absent) so tracker counts read as
   projects and tasks, including a resumed write and a stalled
-  one given up on. A cancel from another process keeps the run `dismissed`,
-  so the write's end reports it cancelled. `attach_review` records the
+  one given up on. A cancel settles a write itself, whatever its job does
+  or whether it started: `cancel_reviewed_run` dismisses the run, sends the
+  review's rows still `importing` (parked ones too) back to staged as
+  `Cancelled`, releases teammates' rows waiting on them
+  (`TEAMMATE_STOPPED`, their users nudged) and produces `review.settled` as
+  cancelled, in one transaction bounded like a fenced write and locking the
+  run, then the waiters, then the review's rows. A cancel that finds them
+  locked past the bound changes nothing and answers 503 "The import is busy;
+  try cancelling again." (`CANCEL_BUSY`, also the tools' answer).
+  `attach_review` records the
   session (`import_run.review_session_id`, returned on the run by
   `/import/state` so the web's import tray can open it); hosts that run Notion imports
   build the ledger with `ai_tools::build_import_repo`, which wires the
-  writer. Left open: a writer whose process dies after a cancel never ends,
-  so that cancel is not reported.
+  writer.
 - The inventory counts each data source's rows, and takes its sample titles,
   from the pages `/v1/search` already returned (every row is a page there);
   only a data source search showed no rows for (a root fetched by id, or an
@@ -700,10 +708,9 @@ lease gone (`HeldWrite::LeaseLost`, adopted or lapsed) stops the job as
 failures, linked finishes, cancellation cleanup and the run's settlement are
 all fenced on the same lease (`fail_held`, `transition_reviewed_run` with
 the lease), so a superseded job can change nothing of its successor's. A
-cancel moves the run to `dismissed` and drops its lease, and nobody adopts a
-dismissed run, so the cancelled job settles it on its own path
-(`end_cancelled_write`, from `dismissed` only): its pending rows go back to
-staged and the session hears `ReviewSettled` as cancelled.
+cancel settles the write in its own transaction and drops the lease, so the
+cancelled job's fenced writes miss and it stops without cleanup or
+settlement.
 CRM keeps the receipts forever (`crates/crm/AGENTS.md`). A record recorded
 without a request, a stopped write's `CrmRecord` marker or a teammate's
 linked copy, is read through CRM (`CrmImportWriter::resolve`, the way a

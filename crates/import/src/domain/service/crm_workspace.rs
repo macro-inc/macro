@@ -9,7 +9,6 @@ use std::collections::{HashMap, HashSet};
 
 use connectors::McpConnectionsService;
 use import_notion::domain::ports::NotionConnections;
-use macro_user_id::cowlike::CowLike;
 use macro_user_id::user_id::MacroUserIdStr;
 use serde::{Deserialize, Serialize};
 use strum::IntoEnumIterator;
@@ -700,18 +699,6 @@ where
             CrmResolved::Live(now) => Ok(now),
             CrmResolved::Unavailable => Err(ImportError::CrmRecordUnavailable),
             CrmResolved::TeamChanged => Err(ImportError::CrmTeamChanged),
-        }
-    }
-
-    /// Nudge the users whose waiting rows a finish released, so a review of
-    /// theirs that already stopped polling shows the release.
-    async fn notify_released(&self, released: &[String]) {
-        let users: HashSet<&str> = released.iter().map(String::as_str).collect();
-        for user in users {
-            match MacroUserIdStr::parse_from_str(user) {
-                Ok(user) => self.notify(&user.into_owned()).await,
-                Err(_) => tracing::warn!("a released row's user could not be read"),
-            }
         }
     }
 

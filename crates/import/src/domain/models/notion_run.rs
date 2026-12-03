@@ -57,6 +57,20 @@ pub struct ReviewedRun {
     pub review: Option<RunReview>,
 }
 
+/// What a cancel that found the import's ledger rows locked tells the
+/// caller: nothing changed, and cancelling again can succeed.
+pub const CANCEL_BUSY: &str = "The import is busy; try cancelling again.";
+
+/// A run its owner cancelled, and the users whose rows were waiting on the
+/// rows its write left and went back to staged.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CancelledRun {
+    /// The cancelled run.
+    pub run: ReviewedRun,
+    /// The users whose waiting rows were released.
+    pub released: Vec<String>,
+}
+
 /// The review a Notion run is tied to, and the agent session presenting it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct RunReview {

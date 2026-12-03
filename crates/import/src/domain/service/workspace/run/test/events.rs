@@ -515,7 +515,6 @@ async fn cancellation_preserves_partial_rows_and_marks_sampled_settlement(pool: 
     assert_eq!(confirmed.databases, 0);
     assert_eq!(confirmed.database_rows, 2);
     assert_eq!(confirmed.partial_database_rows, 2);
-    assert!(service.end_cancelled_write(&owner).await.unwrap());
 
     let produced = sessions.0.lock().unwrap();
     assert_eq!(produced.len(), 1);

@@ -292,18 +292,12 @@ where
     }
 
     async fn cancel_notion_import(&self, user: &MacroUserIdStr<'static>) -> Result<bool> {
-        let cancelled = self
-            .repo
-            .transition_run(
-                user,
-                self.workspace_source,
-                &[RunStatus::Running, RunStatus::Importing],
-                RunStatus::Dismissed,
-                Some("Cancelled"),
-            )
-            .await?;
+        let cancelled = self.cancel_write(user).await?;
         self.notify(user).await;
-        Ok(cancelled)
+        if let Some(cancelled) = &cancelled {
+            self.notify_released(&cancelled.released).await;
+        }
+        Ok(cancelled.is_some())
     }
 }
 
@@ -605,14 +599,10 @@ where
         if let Some(reason) = control.reason() {
             tracing::Span::current().record("stopped", reason.as_ref());
         }
-        // A cancel moved the run to dismissed and dropped its lease, so a
-        // fenced write may have reported the lease lost: nobody adopts a
-        // dismissed run, so this job settles it, on the cancel's own path.
-        // (A stop for any reason also trips `control.cancel`, so the run's
-        // own state says whether it was the owner's cancel.)
-        let cancelled = control.reason() == Some(Stop::Cancelled) || self.cancelled(user).await;
-        if cancelled {
-            self.end_cancelled(user, &set).await;
+        // The cancel settled the write, its rows and its review when it
+        // dismissed the run, and dropped the lease, so every fenced write
+        // below would miss: nothing is left for this job to do.
+        if control.reason() == Some(Stop::Cancelled) {
             return;
         }
         // The rows still `importing` belong to whoever resumes the write.
@@ -694,32 +684,6 @@ where
                 .repo
                 .settle_importing(user, "The import stopped before this object finished")
                 .await;
-        }
-        self.notify(user).await;
-    }
-
-    /// Settle a write its owner cancelled: its pending rows go back to
-    /// staged, the dismissed run settles as cancelled and its session hears
-    /// of it. No lease fences this: the cancel dropped it, and a dismissed
-    /// run has no successor.
-    async fn end_cancelled(&self, user: &MacroUserIdStr<'static>, set: &WriteSet) {
-        for item in &set.pending {
-            if let Ok(Some(row)) = self.repo.get(user, item.import_id).await
-                && row.status == ImportStatus::Importing
-                && row.waiting_on.is_none()
-            {
-                let _ = self
-                    .repo
-                    .mark_import_failed(user, item.import_id, "Cancelled")
-                    .await;
-            }
-        }
-        let settled = self.end_cancelled_write(user).await;
-        if let Err(error) = &settled {
-            tracing::warn!(error = ?error, "could not record the cancelled write");
-        }
-        if self.workspace_source != ImportSource::Notion && matches!(settled, Ok(true)) {
-            let _ = self.repo.settle_importing(user, "Cancelled").await;
         }
         self.notify(user).await;
     }

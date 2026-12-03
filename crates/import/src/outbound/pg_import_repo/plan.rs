@@ -17,7 +17,7 @@ use crate::domain::ports::{
 };
 use std::str::FromStr;
 
-mod held;
+pub(super) mod held;
 #[cfg(test)]
 mod test;
 
