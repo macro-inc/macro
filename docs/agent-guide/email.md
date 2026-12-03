@@ -34,7 +34,15 @@ handles and server id together), so mail the reader sent from another client
 or address folds nothing, and mail shown while a reply was being confirmed
 stays open when the server's copy replaces it. A reply box open at
 the bottom stays on the message it answers, keeping its focus and text, and the
-new message gets its own Reply buttons. The messages that were unread when the
+new message gets its own Reply buttons. That holds for a reply on your own sent
+reply when the server's copy takes its place under another id: each card, and
+the reply box under it, is keyed by the first id the thread showed among a
+send's ids (`messages.cardKey`). Reply checks follow a message to the copy
+shown in its place (`messages.shownAs`, `messages.sameMessage`), within one
+send only: a box opened on a reply that is then undone doesn't follow it to a
+new id when it is sent again, and while both copies show only the first has
+the box or the draft. The box saves and sends to the id its
+card shows now. The messages that were unread when the
 thread opened stay expanded and keep the hidden run open.
 
 Mail that arrives unread while the thread is open is marked read once its card
@@ -1545,7 +1553,9 @@ draft; a successful Undo Send removes it and reopens the draft. This temporary
 thread display uses the existing REST delivery path.
 Sending must leave the new message's reply composer closed. After delivery,
 focus belongs to the sent message card in the same thread pane, even while
-the thread refresh is still pending. Replying again requires clicking Reply
+the thread refresh is still pending, unless the reader opened another reply
+box since Send: the card above the sent reply folds and closes the first
+composer, and the box opened since keeps the keyboard. Replying again requires clicking Reply
 or using a reply shortcut.
 Sending a new email opens its thread with the message already shown as sent; it
 must not show the draft or the composer's loading skeleton first. The thread opens by the

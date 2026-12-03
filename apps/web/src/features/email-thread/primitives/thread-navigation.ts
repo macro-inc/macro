@@ -622,7 +622,12 @@ export function createThreadNavigation(
     }
 
     // If there's an active reply, just clear it (don't collapse the message)
-    if (context.messages.replyingToMessageId() === focusedId) {
+    if (
+      context.messages.sameMessage(
+        context.messages.replyingToMessageId(),
+        focusedId
+      )
+    ) {
       context.messages.setReplyingToMessageId(undefined);
       return true;
     }
