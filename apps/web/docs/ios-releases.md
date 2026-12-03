@@ -14,6 +14,11 @@ sheet. The web bundle probes availability and keeps Web Share on older binaries,
 so it does not raise the native floor. The picker itself still needs an App Store
 release; see [file exports](../tauri/file_export_plugin/AGENTS.md).
 
+The optional `app_review_plugin` asks StoreKit for the App Store rating
+prompt. Older binaries reject its command and the web bundle stops asking, so
+it does not raise the native floor; see
+[the rating prompt](../tauri/app_review_plugin/AGENTS.md).
+
 (The Android counterpart — `android-update`, `Android Native Check`, Google
 Play as the source of truth — is described in `docs/development/android.md`.)
 

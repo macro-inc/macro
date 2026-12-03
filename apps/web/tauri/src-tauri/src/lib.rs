@@ -305,6 +305,7 @@ pub fn run_with(builder: tauri::Builder<AppRuntime>, configure_window: Configure
     #[cfg(target_os = "ios")]
     {
         builder = builder
+            .plugin(tauri_plugin_app_review::init())
             .plugin(tauri_plugin_auth::init())
             .plugin(tauri_plugin_virtual_keyboard::init())
             .plugin(tauri_plugin_edit_menu::init())

@@ -193,6 +193,7 @@ tauri-plugin-network-status = { path = "../network_status_plugin" }
 tauri-plugin-auth = { git = "https://github.com/macro-inc/tauri-plugins", rev = "6ddd6600e20436388f169e936b610fe93944b7b0" }
 tauri-plugin-virtual-keyboard = { git = "https://github.com/voxelbee/tauri-plugin-virtual-keyboard", branch = "main" }
 tracing-oslog = { version = "0.3" }
+tauri-plugin-app-review = { path = "../app_review_plugin" }
 tauri-plugin-call-kit = { path = "../callkit_plugin" }
 tauri-plugin-edit-menu = { path = "../edit_menu_plugin" }
 tauri-plugin-file-export = { path = "../file_export_plugin" }

@@ -1,6 +1,7 @@
 import { useAnalytics } from '@app/lib/analytics/analytics-context';
 import type { OptimisticPostMessageAttachment } from '@channel/Input/message-payload';
 import { toast } from '@core/component/Toast/Toast';
+import { noteAppReviewMoment } from '@core/mobile/appReview';
 import type { DateValue } from '@core/util/date';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { markMessageSent } from '@core/util/message-send-motion';
@@ -510,6 +511,8 @@ export function useSendMessageMutation(
               isThreadReply: threadId !== undefined,
             });
           applyMessage(data, 'posted');
+          if (variables.parent.type === 'channel')
+            noteAppReviewMoment('channel_message_sent');
         },
         onError(error, vars, context) {
           console.error('failed to send message', error);
