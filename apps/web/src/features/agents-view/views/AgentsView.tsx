@@ -60,6 +60,7 @@ import { enableAgentUpdates } from '@core/constant/featureFlags';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { writeClipboardData } from '@core/util/dataTransfer';
 import { fireAndForget } from '@core/util/fireAndForget';
+import { openTeamAgentDirectMessage } from '@core/util/open-team-agent-direct-message';
 import { openExternalUrl } from '@core/util/url';
 import type { AgentSessionEntity } from '@entity';
 import { Telemetry } from '@macro-inc/observability';
@@ -530,6 +531,14 @@ function AgentsWorkspace(props: AgentsViewProps) {
     layout,
     currentId: () => panel.handle.content().id,
   });
+  // The creator is the new teammate's DM: Chat beside the channels on
+  // desktop, the DM itself with its sidebar as a sheet on a phone.
+  const openChannel = (channelId: string) =>
+    layout.openWithSplit(
+      { type: 'channel', id: channelId },
+      { referredFrom: 'agents' }
+    );
+  const openAgentCreator = () => openChannel(openAgentDraftId());
   const actions: ConversationActions = {
     openPullRequest: (pr, event) => {
       if (pr.id) {
@@ -595,13 +604,7 @@ function AgentsWorkspace(props: AgentsViewProps) {
           search={search()}
           activeChannelId={props.dmChannelId}
           onOpenChannel={teammateDm.show}
-          // The creator is the new teammate's DM in Chat, beside the channels.
-          onInvite={() =>
-            layout.openWithSplit(
-              { type: 'channel', id: openAgentDraftId() },
-              { referredFrom: 'agents' }
-            )
-          }
+          onInvite={openAgentCreator}
           onOpenTeammate={teammateDm.openTeammate}
         />
       }
@@ -951,6 +954,24 @@ function AgentsWorkspace(props: AgentsViewProps) {
                   }
                   roster={rosterSource.roster()}
                   rosterLoading={rosterSource.loading()}
+                  // A phone opens a teammate's DM on its own page.
+                  teammates={
+                    <TeammateAgentsSection
+                      search={search()}
+                      onOpenChannel={openChannel}
+                      onInvite={openAgentCreator}
+                      onOpenTeammate={(agentUserId) =>
+                        fireAndForget(
+                          openTeamAgentDirectMessage(agentUserId, (content) =>
+                            layout.openWithSplit(content, {
+                              referredFrom: 'agents',
+                            })
+                          ),
+                          'agents-view.teammate-dm'
+                        )
+                      }
+                    />
+                  }
                   search={page() === 'archived' ? archivedSearch() : search()}
                   onSearchChange={
                     page() === 'archived' ? setArchivedSearch : setSearch
