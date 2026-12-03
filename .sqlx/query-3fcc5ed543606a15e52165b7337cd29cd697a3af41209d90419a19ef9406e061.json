@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, link_id, mailbox, mailbox_user_id, removed_by, removed_at, purge_after,\n                      company_count, contact_count\n               FROM crm_record_removals\n               WHERE team_id = $1 AND ($2::text IS NULL OR removed_by = $2)\n               ORDER BY removed_at DESC, id DESC\n               LIMIT $3",
+  "query": "SELECT id, link_id, mailbox, mailbox_user_id, removed_by, removed_at, purge_after,\n                      company_count, contact_count\n               FROM crm_record_removals\n               WHERE id = $1 AND team_id = $2 AND ($3::text IS NULL OR removed_by = $3)\n                 AND purge_after > now()",
   "describe": {
     "columns": [
       {
@@ -52,8 +52,8 @@
     "parameters": {
       "Left": [
         "Uuid",
-        "Text",
-        "Int8"
+        "Uuid",
+        "Text"
       ]
     },
     "nullable": [
@@ -68,5 +68,5 @@
       false
     ]
   },
-  "hash": "59ebfc2e207e8bd088346e8a35a015c585ff22b69a7a4cd00ad79aee4dd62234"
+  "hash": "3fcc5ed543606a15e52165b7337cd29cd697a3af41209d90419a19ef9406e061"
 }

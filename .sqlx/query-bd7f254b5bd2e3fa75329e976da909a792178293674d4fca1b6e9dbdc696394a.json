@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT removed_by FROM crm_record_removals WHERE id = $1 AND team_id = $2 FOR UPDATE",
+  "query": "SELECT removed_by FROM crm_record_removals\n               WHERE id = $1 AND team_id = $2 AND purge_after > now() FOR UPDATE",
   "describe": {
     "columns": [
       {
@@ -19,5 +19,5 @@
       false
     ]
   },
-  "hash": "3e17a19a270882e38bc547e927d5b677488d7ca0bac5710a1607227fdadd6ebd"
+  "hash": "bd7f254b5bd2e3fa75329e976da909a792178293674d4fca1b6e9dbdc696394a"
 }

@@ -121,6 +121,19 @@ impl CompaniesRepositoryImpl {
         }))
     }
 
+    /// A retry that overlapped its first attempt finds the records gone once it
+    /// has waited for them. Each statement sees what committed meanwhile, so
+    /// the first attempt's removal answers it instead of a stale preview.
+    async fn stale_unless_replayed(
+        conn: &mut PgConnection,
+        scope: &RemovalScope,
+        command: &RemovalCommand,
+    ) -> Result<RemovalCommitted, RemovalError> {
+        Self::replayed_removal(conn, scope, command)
+            .await?
+            .ok_or(RemovalError::PreviewStale)
+    }
+
     /// Copy the records into the removal and delete them. Companies are copied
     /// first so each person's copy can tell, by a key lookup that holds under
     /// any plan, whether their company goes with them; people are deleted
@@ -186,7 +199,8 @@ impl CompaniesRepositoryImpl {
             r#"SELECT id, link_id, mailbox, mailbox_user_id, removed_by, removed_at, purge_after,
                       company_count, contact_count
                FROM crm_record_removals
-               WHERE id = $1 AND team_id = $2 AND ($3::text IS NULL OR removed_by = $3)"#,
+               WHERE id = $1 AND team_id = $2 AND ($3::text IS NULL OR removed_by = $3)
+                 AND purge_after > now()"#,
             removal_id,
             team_id,
             removed_by,
@@ -563,7 +577,7 @@ impl MailboxRemovalRepository for CompaniesRepositoryImpl {
         span.record("phase", "qualify");
         let found = Self::qualify_in(&mut tx, scope.team_id, mailbox.link_id).await?;
         if found.revision(mailbox.link_id) != command.revision {
-            return Err(RemovalError::PreviewStale);
+            return Self::stale_unless_replayed(&mut tx, scope, command).await;
         }
         if found.is_empty() {
             tx.commit().await.map_err(db)?;
@@ -593,7 +607,7 @@ impl MailboxRemovalRepository for CompaniesRepositoryImpl {
         .await
         .map_err(db)?;
         if Self::qualify_in(&mut tx, scope.team_id, mailbox.link_id).await? != found {
-            return Err(RemovalError::PreviewStale);
+            return Self::stale_unless_replayed(&mut tx, scope, command).await;
         }
 
         span.record("phase", "delete");
@@ -643,6 +657,7 @@ impl MailboxRemovalRepository for CompaniesRepositoryImpl {
                       company_count, contact_count
                FROM crm_record_removals
                WHERE team_id = $1 AND ($2::text IS NULL OR removed_by = $2)
+                 AND purge_after > now()
                ORDER BY removed_at DESC, id DESC
                LIMIT $3"#,
             team_id,
@@ -775,7 +790,8 @@ impl MailboxRemovalRepository for CompaniesRepositoryImpl {
         .map_err(db)?;
         Self::lock_email_privacy(&mut tx, scope.team_id, true).await?;
         let removal = sqlx::query!(
-            r#"SELECT removed_by FROM crm_record_removals WHERE id = $1 AND team_id = $2 FOR UPDATE"#,
+            r#"SELECT removed_by FROM crm_record_removals
+               WHERE id = $1 AND team_id = $2 AND purge_after > now() FOR UPDATE"#,
             removal_id,
             scope.team_id,
         )

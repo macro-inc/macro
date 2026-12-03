@@ -4,7 +4,8 @@
 -- A person qualifies when the mailbox is their only source and nobody made,
 -- edited, noted, favorited, set a reminder on, shared by rule or referenced
 -- them. A company qualifies when it has people, every one qualifies, and
--- nobody made, renamed, edited, noted, favorited, listed or referenced it. A
+-- nobody made, renamed, edited, noted, favorited, listed or referenced it, or
+-- turned its email sync off (the team's opt-out, which teardown keeps too). A
 -- company kept because someone worked on it keeps its people. Archiving is
 -- not work: archived records qualify.
 --
@@ -80,6 +81,7 @@ untouched AS MATERIALIZED (
     JOIN crm_companies c ON c.id = cc.id
     WHERE NOT c.manually_created
       AND c.custom_name IS NULL
+      AND (c.email_sync OR c.hidden)
       AND NOT EXISTS (SELECT 1 FROM listed l WHERE l.id = c.id::text)
       AND NOT EXISTS (SELECT 1 FROM entity_properties ep
                       WHERE ep.entity_id = c.id::text AND ep.entity_type = 'COMPANY'

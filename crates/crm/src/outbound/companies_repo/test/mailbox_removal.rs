@@ -594,3 +594,128 @@ async fn a_renamed_person_is_kept(pool: PgPool) {
     assert!(!found.contacts.contains(&friend(1)));
     assert_eq!(found.contacts.len(), 7);
 }
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures("fixtures/mailbox_removal.sql")
+)]
+async fn a_company_whose_email_sync_was_turned_off_is_kept_with_its_people(pool: PgPool) {
+    let repo = CompaniesRepositoryImpl::new(pool.clone());
+    sqlx::query!(
+        "UPDATE crm_companies SET email_sync = FALSE WHERE id = $1",
+        company(2),
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let found = repo.qualify(TEAM, SAM_MAILBOX).await.unwrap();
+    // The archived company's sync is off too, but archiving is not work.
+    assert_eq!(found.companies, [company(1)]);
+    assert!(!found.contacts.contains(&person(2, 1)));
+    assert!(!found.contacts.contains(&person(2, 2)));
+    assert_eq!(found.contacts.len(), 6);
+}
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures("fixtures/mailbox_removal.sql")
+)]
+async fn a_removal_past_its_time_is_gone_before_the_purge_runs(pool: PgPool) {
+    let repo = CompaniesRepositoryImpl::new(pool.clone());
+    let removal_id = repo
+        .remove(
+            &scope(SAM, false),
+            &sams_mailbox(),
+            &command(&repo, SAM_MAILBOX).await,
+        )
+        .await
+        .unwrap()
+        .removal_id
+        .unwrap();
+    sqlx::query!(
+        "UPDATE crm_record_removals SET purge_after = now() - interval '1 minute' WHERE id = $1",
+        removal_id,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert!(repo.removals(TEAM, None).await.unwrap().is_empty());
+    assert!(
+        repo.removal(TEAM, removal_id, None)
+            .await
+            .unwrap()
+            .is_none()
+    );
+    assert!(matches!(
+        repo.restore(&scope(ADMIN, true), removal_id, None).await,
+        Err(RemovalError::RemovalUnavailable)
+    ));
+    assert_eq!(existing(&pool, &removable_people()).await, 0);
+}
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures("fixtures/mailbox_removal.sql")
+)]
+async fn a_retry_that_waited_on_its_first_attempt_returns_that_removal(pool: PgPool) {
+    let repo = CompaniesRepositoryImpl::new(pool.clone());
+    let retry = command(&repo, SAM_MAILBOX).await;
+    // Stands in for the first attempt: it holds a person the retry must lock,
+    // then commits its removal under the same request key.
+    let mut first = pool.begin().await.unwrap();
+    sqlx::query!(
+        "SELECT id FROM crm_contacts WHERE id = $1 FOR UPDATE",
+        friend(1)
+    )
+    .fetch_one(&mut *first)
+    .await
+    .unwrap();
+
+    let waiting = tokio::spawn({
+        let repo = repo.clone();
+        let retry = retry.clone();
+        async move {
+            repo.remove(&scope(SAM, false), &sams_mailbox(), &retry)
+                .await
+        }
+    });
+    let mut blocked = false;
+    for _ in 0..200 {
+        blocked = sqlx::query_scalar!(
+            r#"SELECT EXISTS (SELECT 1 FROM pg_locks WHERE NOT granted) AS "blocked!""#
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        if blocked {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+    }
+    assert!(blocked, "the retry never waited on the first attempt");
+
+    let first_id = Uuid::now_v7();
+    sqlx::query!(
+        r#"INSERT INTO crm_record_removals
+           (id, team_id, link_id, mailbox, mailbox_user_id, removed_by, request_key,
+            purge_after, company_count, contact_count)
+           VALUES ($1, $2, $3, 'sam@removal.example', $4, $4, $5, now() + interval '30 days', 0, 1)"#,
+        first_id,
+        TEAM,
+        SAM_MAILBOX,
+        SAM,
+        retry.request_key,
+    )
+    .execute(&mut *first)
+    .await
+    .unwrap();
+    sqlx::query!("DELETE FROM crm_contacts WHERE id = $1", friend(1))
+        .execute(&mut *first)
+        .await
+        .unwrap();
+    first.commit().await.unwrap();
+
+    let answered = waiting.await.unwrap().unwrap();
+    assert!(answered.replayed);
+    assert_eq!(answered.removal_id, Some(first_id));
+}

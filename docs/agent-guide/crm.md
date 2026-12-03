@@ -989,7 +989,8 @@ N companies and M people only your mailbox added?** with **Remove** and
 **Keep**; nothing is asked when the counts are zero. A person qualifies when
 every source of theirs is that mailbox, a company when all of its people
 qualify; a record anyone edited, commented on, put in a pipeline or created by
-hand stays, and a kept company keeps its people. Archived records qualify.
+hand stays, as does a company someone turned **Email sync** off for, and a kept
+company keeps its people. Archived records qualify.
 **Remove** sends the preview's revision; if the records changed since, the
 dialog shows the new counts with **What this mailbox added changed since you
 were asked.** and removes nothing until confirmed again. A removal whose answer

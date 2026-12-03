@@ -591,7 +591,9 @@ tools/HTTP/GraphQL surfaces over them.
   its revision and a request key (`POST /crm/mailbox-removals`), the Trash
   under `/crm/trash`. `mailbox_removal/qualify.sql` is the one rule both use:
   a person whose only source is the mailbox and whom nobody worked on, a
-  company whose people all qualify and nobody worked on. A new way to work on
+  company whose people all qualify and nobody worked on (a visible company
+  with `email_sync` off is the team's opt-out and stays, as teardown keeps
+  it; an archived one qualifies). A new way to work on
   a record (a new owner of rows that name it) adds a probe there, or a
   removal deletes work: an `AND NOT EXISTS` on an index, never an `OR`, which
   turned a 20,000-person mailbox's qualification from under a second into
