@@ -133,6 +133,13 @@ async fn qualifies_what_only_the_mailbox_added_and_nobody_worked_on(pool: PgPool
 )]
 async fn a_removal_moves_them_to_the_trash_and_a_restore_puts_them_back_as_they_were(pool: PgPool) {
     let repo = CompaniesRepositoryImpl::new(pool.clone());
+    sqlx::query!(
+        "UPDATE crm_contacts SET hidden = TRUE WHERE id = $1",
+        friend(10)
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
     let before = records(&pool).await;
     let removed = repo
         .remove(
@@ -202,6 +209,18 @@ async fn a_removal_moves_them_to_the_trash_and_a_restore_puts_them_back_as_they_
             (person(5, 2), Some(company(5))),
         ]
     );
+    // A member reads no archived records elsewhere, so their Trash lists none
+    // of them; its counts and Restore all still cover them.
+    let sams = repo
+        .removal(TEAM, removal_id, Some(SAM))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!((sams.removal.companies, sams.removal.contacts), (2, 8));
+    let listed: Vec<_> = sams.companies.iter().map(|c| c.id).collect();
+    assert_eq!(listed, [company(2)]);
+    let listed: Vec<_> = sams.contacts.iter().map(|c| c.id).collect();
+    assert_eq!(listed, [friend(1), person(4, 1), person(5, 2)]);
 
     let restored = repo
         .restore(&scope(SAM, false), removal_id, None)

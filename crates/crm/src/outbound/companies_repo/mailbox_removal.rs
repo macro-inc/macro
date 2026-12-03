@@ -721,6 +721,9 @@ impl MailboxRemovalRepository for CompaniesRepositoryImpl {
         else {
             return Ok(None);
         };
+        // A member never reads archived records elsewhere, so their Trash
+        // lists none; Restore all still brings them back.
+        let members_view = removed_by.is_some();
         let companies = sqlx::query!(
             r#"WITH people AS (
                    SELECT company_id, count(*) AS n FROM crm_removed_records
@@ -742,10 +745,12 @@ impl MailboxRemovalRepository for CompaniesRepositoryImpl {
                ) dir ON TRUE
                LEFT JOIN people ON people.company_id = r.record_id
                WHERE r.removal_id = $1 AND r.record_type = 'company'
+                 AND NOT ($3 AND COALESCE((r.snapshot->'company'->>'hidden')::boolean, FALSE))
                ORDER BY lower(COALESCE(r.snapshot->'company'->>'custom_name', dir.name, first.domain)), r.record_id
                LIMIT $2"#,
             removal_id,
             TRASH_DETAIL_LIMIT,
+            members_view,
         )
         .fetch_all(&mut *tx)
         .await
@@ -758,10 +763,12 @@ impl MailboxRemovalRepository for CompaniesRepositoryImpl {
                       COALESCE((r.snapshot->'contact'->>'hidden')::boolean, FALSE) AS "hidden!"
                FROM crm_removed_records r
                WHERE r.removal_id = $1 AND r.record_type = 'contact' AND r.company_id IS NULL
+                 AND NOT ($3 AND COALESCE((r.snapshot->'contact'->>'hidden')::boolean, FALSE))
                ORDER BY lower(COALESCE(r.snapshot->'contact'->>'name', r.snapshot->'contact'->>'email')), r.record_id
                LIMIT $2"#,
             removal_id,
             TRASH_DETAIL_LIMIT,
+            members_view,
         )
         .fetch_all(&mut *tx)
         .await
