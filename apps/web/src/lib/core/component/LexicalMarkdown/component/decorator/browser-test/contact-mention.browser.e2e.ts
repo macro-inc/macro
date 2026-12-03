@@ -62,6 +62,60 @@ for (const layout of LAYOUTS) {
         : { viewport: { width: 1280, height: 800 } }
     );
 
+    test(`contact chips open their CRM record on ${layout.name}`, async ({
+      page,
+    }) => {
+      await page.route('https://**', (route) => route.abort());
+      await page.route(
+        (url) => url.pathname.endsWith('/crm/contacts/by-email'),
+        (route) =>
+          route.fulfill({
+            json:
+              new URL(route.request().url()).searchParams.get('email') ===
+              'pat@example.com'
+                ? { contact: { id: '01a239bd-1c42-7baf-8000-000000000004' } }
+                : { contact: null },
+          })
+      );
+      await page.goto(`${fixture}${layout.query}`);
+      const chip = (label: string) =>
+        page
+          .getByRole('region', { name: label, exact: true })
+          .locator('[data-contact-mention]');
+      const opened = page.getByLabel('Opened split');
+
+      // A company without a domain shows its name.
+      await expect(chip('Company without a domain')).toHaveText(
+        'Harbor Supply'
+      );
+
+      const expected = [
+        // A person opens by their CRM id, not their address.
+        ['Person', 'contact', '01a239bd-1c42-7baf-8000-000000000001'],
+        ['Company', 'company', '01a239bd-1c42-7baf-8000-000000000002'],
+        [
+          'Company without a domain',
+          'company',
+          '01a239bd-1c42-7baf-8000-000000000003',
+        ],
+        // A chip without a CRM id finds the person by address.
+        [
+          'Person without a CRM id',
+          'contact',
+          '01a239bd-1c42-7baf-8000-000000000004',
+        ],
+      ] as const;
+      for (const [label, type, id] of expected) {
+        await chip(label).click();
+        // Leave the chip, so its hover card can't cover the next one.
+        await page.mouse.move(0, 0);
+        // Desktop opens a mention beside the current split; touch, in place.
+        await expect(opened).toHaveText(
+          JSON.stringify({ type, id, preferNewSplit: !layout.touch })
+        );
+      }
+    });
+
     test(`a long contact mention fits the message on ${layout.name}`, async ({
       page,
     }) => {
