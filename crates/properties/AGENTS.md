@@ -66,6 +66,10 @@ events to the `macro.properties` Kafka topic.
 
 ## Gotchas
 
+- Deploy option-value conflict recognition for both the SHA256 and replacement
+  string index names before replacing the unique string index; retain both
+  names during rollout so duplicate-option writes return typed conflicts.
+
 - `outbound/record_merge` moves a merged CRM record's values and the
   references to it inside the merging domain's transaction, taking each
   row's writer lock in key order first. It never touches database cells,

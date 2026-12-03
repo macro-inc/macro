@@ -32,8 +32,9 @@ pub(super) const DEFINITION_NAME_INDEXES: [&str; 4] = [
 ];
 
 /// The unique indexes that hold one option per value of a definition.
-pub(super) const OPTION_VALUE_INDEXES: [&str; 2] = [
+pub(super) const OPTION_VALUE_INDEXES: [&str; 3] = [
     "unique_property_options_number_value",
+    "unique_property_options_string_value",
     "unique_property_options_string_value_sha256",
 ];
 
