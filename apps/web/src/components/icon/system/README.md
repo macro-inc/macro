@@ -155,7 +155,7 @@ a separate icon registry. Icons describe the action, not its containing view.
 | Mark done | `regular/check-circle.svg` |
 | Mark not done | `regular/arrow-counter-clockwise.svg` |
 | Mark read | `regular/envelope-open.svg` |
-| Mark unread | `regular/envelope.svg` |
+| Mark unread | `regular/envelope-dot.svg` |
 | Mute notifications | `regular/bell-slash.svg` |
 | Unmute notifications / Remind me | `regular/bell-simple.svg` |
 | Sender to Signal | `regular/wave-sine.svg` |
@@ -164,6 +164,11 @@ a separate icon registry. Icons describe the action, not its containing view.
 | Ask Macro / Chat with Agent | `regular/sparkle.svg` |
 | Stop a call's recording | `regular/stop.svg` |
 | Resume a call's recording | `regular/record.svg` |
+
+Mark unread's `envelope-dot` opens the envelope's top-right corner around a
+filled dot, so the action shows the unread state it sets. The dot is part of
+the glyph, in `currentColor` like the envelope; the gap around it is drawn,
+not a colored cutout.
 
 Notification mute icons describe the offered action: use the slashed bell for
 Mute and the unslashed bell for Unmute. Keep mute-duration choices text-only.

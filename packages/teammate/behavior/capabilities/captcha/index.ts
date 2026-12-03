@@ -197,6 +197,20 @@ export const nextStep = (result: SolveCaptchaResult, left = 0): string => {
     : handOff(result);
 };
 
+/**
+ * What kind of page shows the check, from its address alone: Google's
+ * "unusual traffic" page (`/sorry/`), which blocks the whole page and comes
+ * from the exit's reputation, or any other page.
+ */
+export const pageKind = (url: string): 'google_sorry' | 'other' => {
+  if (!URL.canParse(url)) return 'other';
+  const { hostname, pathname } = new URL(url);
+  return /(^|\.)google\.[a-z.]+$/.test(hostname) &&
+    pathname.startsWith('/sorry/')
+    ? 'google_sorry'
+    : 'other';
+};
+
 /** Where the check is, for the lines below: the page's host, or "the page" when it has none. */
 export const placeOf = (url: string): string => {
   const host = new URL(url).hostname;
@@ -518,6 +532,13 @@ export const solveCaptcha = (
     } catch {
       return answer({ outcome: 'browserUnavailable' });
     }
+    span.set('captcha.page_kind', pageKind(url));
+    if ('challenge' in found)
+      span.set(
+        'captcha.data_s',
+        found.challenge.kind === 'recaptchaV2' &&
+          found.challenge.dataS !== undefined
+      );
     // The work log shows each token check met and how it came out; written
     // by this code, never the model. A failed write is logged by the work log
     // and never changes the answer. A picture puzzle isn't one of the

@@ -34,7 +34,7 @@ import {
 } from './land.ts';
 import { stuckRequest, tickRequest } from './prompt.ts';
 import { prune, type Rule } from './prune.ts';
-import { gitCommand, githubRepo, type Repository } from './repository.ts';
+import { githubRepo, type Repository } from './repository.ts';
 import { watchedFile } from './schedules.ts';
 import { type Misplaced, misplaced } from './state.ts';
 import {
@@ -92,23 +92,9 @@ export const repositoryOf = (context: RepositoryNeeds): Repository => {
   const { config, heartbeat, disk, clock, log, chat } = context;
   // Commits are the agent's own whether or not it has a GitHub account: its
   // name and email come from its settings. The remote authenticates through
-  // the credential helper its supervisor set up, never a token here.
-  // TypeScript 7.1.0-beta drops the contextual type of a destructured
-  // parameter with a default (fixed in 7.1 nightlies); annotate until 7.1 ships.
-  const git: Repository['git'] = async (
-    args,
-    { cwd, env }: Parameters<Repository['git']>[1] = {}
-  ) =>
-    context.shell.run(gitCommand(settings.git, cwd ?? config.root, args), {
-      env: {
-        ...(await context.environment()),
-        ...env,
-        GIT_AUTHOR_NAME: config.identity.name,
-        GIT_AUTHOR_EMAIL: config.identity.email,
-        GIT_COMMITTER_NAME: config.identity.name,
-        GIT_COMMITTER_EMAIL: config.identity.email,
-      },
-    });
+  // the credential helper its supervisor set up, never a token here, and
+  // only in the agent's own process (`heartbeat.git`).
+  const git = heartbeat.git;
   return {
     git,
     remote: settings.remote,

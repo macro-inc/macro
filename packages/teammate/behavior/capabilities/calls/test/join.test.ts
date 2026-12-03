@@ -114,7 +114,8 @@ test("Macro's refusal is classified and is not retried within the same join", as
   expect(refusalExits.ended).toBe(0);
 });
 
-test('the agent leaves 30 s after the last human, 60 s if nobody came, and a call it placed rings out', () => {
+test('the agent leaves as the last human goes, 60 s if nobody came, and a call it placed rings out', () => {
+  expect(aloneMs).toBeLessThanOrEqual(2000);
   const alone = (humanCame: boolean, placing: boolean, aloneForMs: number) =>
     leaveReason({ humanCame, placing, aloneForMs });
   expect(alone(true, false, aloneMs)).toBeUndefined();
@@ -133,6 +134,7 @@ const harness = (
     readonly pending?: Placed;
     readonly files?: Readonly<Record<string, string>>;
     readonly playout?: Promise<void>;
+    readonly monotonic?: () => number;
   } = {}
 ) => {
   const events: CallEvent[] = [];
@@ -206,7 +208,7 @@ const harness = (
     },
     appraise: (call) => appraised.push(call),
     clock,
-    monotonic: () => 0,
+    monotonic: options.monotonic ?? (() => 0),
     paths,
     disk: {
       read: async (path) => files.get(path),
@@ -458,6 +460,21 @@ test('a placed call that is answered is marked answered, then ended', async () =
   ]);
   expect(h.told).toEqual([]);
   expect(h.types()).toContain('call.answered');
+});
+
+test('the last human leaving takes the agent out within the reconnect grace, not 30 s later', async () => {
+  let now = 0;
+  const h = harness({ monotonic: () => now });
+  const over = h.run({ callId: 'call-1' });
+  await h.settle();
+  h.humans.push('macro|ann@example.com');
+  h.captured.handlers?.joined('macro|ann@example.com', 'Ann');
+  h.humans.length = 0;
+  h.captured.handlers?.left('macro|ann@example.com');
+  now = aloneMs + 1;
+  const outcome = await over;
+  expect(outcome.why).toBe('everyone left');
+  expect(h.counts.left).toBe(1);
 });
 
 test("every human's microphone reaches the session's listeners, by name, uninvited too; a leaver's listener goes", async () => {

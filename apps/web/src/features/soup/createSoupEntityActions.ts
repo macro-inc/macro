@@ -71,7 +71,7 @@ import SplitIcon from '@icon/system/regular/columns.svg';
 import CopyIcon from '@icon/system/regular/copy.svg';
 import CubeIcon from '@icon/system/regular/cube.svg';
 import DownloadIcon from '@icon/system/regular/download-simple.svg';
-import EnvelopeIcon from '@icon/system/regular/envelope.svg';
+import EnvelopeDotIcon from '@icon/system/regular/envelope-dot.svg';
 import EnvelopeOpenIcon from '@icon/system/regular/envelope-open.svg';
 import FolderIcon from '@icon/system/regular/folder.svg';
 import GitBranchIcon from '@icon/system/regular/git-branch.svg';
@@ -356,7 +356,7 @@ export function createSoupEntityActions(
     if (canExecuteAll(markUnread.canExecute)) {
       topItems.push({
         id: 'mark-unread',
-        icon: EnvelopeIcon,
+        icon: EnvelopeDotIcon,
         label: t('entityActions.markUnread'),
         hotkeyToken: TOKENS.entity.action.markUnread,
         onClick: handle(markUnread.executeWithSoup),

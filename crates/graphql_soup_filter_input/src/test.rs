@@ -39,7 +39,7 @@ fn document_missing_dates_preserve_negation() {
         ast.document_filter.as_deref(),
         Some(Expr::Not(inner)) if matches!(inner.as_ref(),
             Expr::Literal(DocumentLiteral::Property(PropertiesLiteral {
-                value: PropertyMatchValue::DateRange(item_filters::ast::properties::DateRange { start: None, end: None }), ..
+                value: PropertyMatchValue::DateRange(item_filters::ast::properties::DateRange { start: None, end: None, whole_days_in: None }), ..
             }))
         )
     ));

@@ -900,17 +900,25 @@ Stopped, the owner's pill stays as **Recording stopped**, a button
 tooltip), and the desktop More menu offers **Resume recording** instead of
 Stop recording; the owner joining a stopped call gets `canResumeRecording`.
 Everyone else's pill reads Recording stopped briefly and goes away. Resuming
-has no confirm. `POST /call/record/{call_id}/recording/resume` (owner only;
+asks the owner to confirm ("Resume recording?": everyone's audio and video are
+recorded and transcribed again). `POST /call/record/{call_id}/recording/resume` (owner only;
 programs 403; 404 once the call ended; 409 for an unrecorded call or one never
 stopped; repeating it answers with the same resume and starts nothing new)
 clears `recording_stopped_at`, starts a new part, tells the room first
 (`{"recordingStopped":false,"consentRequired":<owner asks>}` and the
 `call_recording_resumed` socket event, which carries `consent_required`), and
 then starts a new egress for the part and dispatches the transcription agent
-again. What was said while it was stopped is a gap: the transcript drops it,
+again. If the announcement, the egress or the agent fails, the resume puts the
+call back to stopped with the stop's own steps (the part closes, whatever
+started is stopped, and the room and the `call_recording_stopped` event say it
+stopped) before it answers 500, so every pill reads Recording stopped and the
+owner's offers Resume again; the owner's client follows the room and the
+events, not the failed request. What was said while it was stopped is a gap: the transcript drops it,
 and the record lists `recordingParts` (each with times and its own
 `recordingUrl`). Stop and resume can repeat; each holds the call's recording
-while it runs, and one sent meanwhile gets 409. Every pill goes back to
+while it runs, and one sent meanwhile gets 409; so does the call's start-up
+agent dispatch, which dispatches nothing once the owner has stopped the
+recording. Every pill reads **Recording resumed** briefly, then
 **Recording**.
 
 When the owner asks people to agree, a resume asks again everyone who never
@@ -927,14 +935,17 @@ time in the same player: **Part 1**, **Part 2** … tabs under the video (their
 tooltips give each part's times) switch parts, and a part that ends plays the
 next. The transcript keeps one timeline across parts, with a **Recording paused
 10:15–10:20** line where each gap was; choosing a transcript row or chat
-timestamp in another part switches to it. The header's Download saves part 0
-(the call's own recording); `GET /call/record/{id}/recording?part=N` reads any
-part.
+timestamp in another part switches to it. The header's Download follows the
+part that plays (**Download part 2**, saved as "<call> Part 2");
+`GET /call/record/{id}/recording?part=N` reads any part. A part 0 whose own
+row has no file yet plays the call's own recording.
 
 The backend-free regressions are the full call host:
 `CALL_FULL_HOST=true bunx playwright test --config src/features/channel/Call/discussion/browser-test/playwright.config.ts stop-recording.browser.e2e.ts resume-recording.browser.e2e.ts`
 (`?recording=owner` for the owner, otherwise a participant; `stopped=true`
-joins a stopped call; `recordingStop=fail`, `recordingResume=fail`; the
+joins a stopped call; `recordingStop=fail`, `recordingResume=fail`,
+`recordingResume=rollback` (announces the resume and the stop that undoes it,
+then fails); the
 `fixture-recording-stopped` and `fixture-recording-resumed` window events are
 the owner acting elsewhere; `STOP_RECORDING_SCREENSHOT_DIR` and
 `RESUME_RECORDING_SCREENSHOT_DIR` save screenshots). A real stop or resume
@@ -968,20 +979,6 @@ their microphone status. Their own muted microphone keeps a crossed-out micropho
 with a **Microphone off** tooltip. When both states apply, both indicators remain
 visible on tiles, avatars and in the player and roster. Raising volume clears only
 the personal-mute badge across call views.
-
-### Work in a call
-
-Behind `enable-agent-work`, the call panel gains a **Work** tab, after Chat and
-Participants, while any other participant has registered work you can open.
-Chat stays the default tab. Each participant with work gets a section; rows keep
-their order, and clicking one opens the session in a new split so the call stays
-live. Registering is SDK-only (`session.registerAsWork()`).
-
-A dot marks the Work tab while you're elsewhere and the panel button while the
-panel is closed. A **View active work** prompt with the participants' pictures
-appears above your video tile when someone's work first shows, for eight seconds
-or until dismissed; clicking it opens the tab. It belongs to the call rather than
-the toast system.
 
 ### Browser call diagnostics
 

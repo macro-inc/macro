@@ -2056,6 +2056,7 @@ impl ToolEntityCreator {
                             Some(SetPropertyValue::Date {
                                 value,
                                 has_time: false,
+                                time_zone: None,
                             }),
                         )
                         .await

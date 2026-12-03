@@ -469,7 +469,7 @@ function Fixture() {
               routines={routines}
               parts={PARTS}
               refresh={refresh}
-              focusedId={PARAMS.get('suggestion') ?? undefined}
+              focusedId={params().get('suggestion') ?? undefined}
               onRetry={source.retry}
             />
           </div>

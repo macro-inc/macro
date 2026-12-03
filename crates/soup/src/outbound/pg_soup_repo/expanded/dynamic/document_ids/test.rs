@@ -187,10 +187,12 @@ fn arrays_follow_fixed_binds(item_source: ItemSource) {
         DynamicSort::Property {
             property_definition_id: SystemPropertyKey::DUE_DATE_UUID,
             direction: SoupSortDirection::Asc,
+            whole_days_in: None,
         },
         DynamicSort::Property {
             property_definition_id: SystemPropertyKey::DUE_DATE_UUID,
             direction: SoupSortDirection::Desc,
+            whole_days_in: None,
         },
     ] {
         let flat_first = first_document_id_slot(sort, false);
@@ -281,6 +283,7 @@ fn category_ids_reserve_a_slot_before_document_ids() {
         DynamicSort::Property {
             property_definition_id: SystemPropertyKey::DUE_DATE_UUID,
             direction: SoupSortDirection::Asc,
+            whole_days_in: None,
         },
     ] {
         for shared in [false, true] {

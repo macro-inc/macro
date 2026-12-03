@@ -1,10 +1,8 @@
 import { MobileDrawer } from '@components/app/mobile/MobileDrawer';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
-import BellIcon from '@icon/system/regular/bell-simple.svg';
 import EyeSlashIcon from '@icon/system/regular/eye-slash.svg';
-import { Button, ButtonGroup, Dropdown } from '@ui';
+import { Button, Dropdown } from '@ui';
 import { createSignal, Show } from 'solid-js';
-import { ThreadExclusionButton } from '../../components/thread-exclusion-button';
 import { useThreadExclusionAction } from '../../thread-exclusion-adapter';
 import { mailboxId } from './preview-adapters';
 
@@ -28,20 +26,10 @@ export function ThreadMenuFixture() {
   };
   return (
     <>
-      <Show when={!isTouchDevice()}>
-        <ButtonGroup aria-label="Email actions" size="md" variant="secondary">
-          <ThreadExclusionButton
-            visible={action.visible()}
-            excluded={action.excluded()}
-            label={action.label()}
-            disabledReason={action.disabledReason()}
-            onClick={action.toggle}
-          />
-          <ButtonGroup.Button size="icon-md" aria-label="Remind me">
-            <BellIcon class="size-4" />
-          </ButtonGroup.Button>
-        </ButtonGroup>
-      </Show>
+      {/* Stands in for the same thread's menu in another open view. */}
+      <Button variant="ghost" onClick={action.toggle}>
+        Toggle exclusion in another view
+      </Button>
       <Show
         when={isTouchDevice()}
         fallback={

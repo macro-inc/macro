@@ -128,6 +128,8 @@ export type DropdownMultiSelectItemProps = Omit<
   label: string;
   onChange: (checked: boolean) => void;
   onOnly: () => void;
+  onlyLabel?: string;
+  onlyAriaLabel?: string;
 };
 export type DropdownSubProps = ComponentProps<typeof KobalteDropdownMenu.Sub>;
 
@@ -435,6 +437,8 @@ function DropdownMultiSelectItem(props: DropdownMultiSelectItemProps) {
     'label',
     'onChange',
     'onOnly',
+    'onlyLabel',
+    'onlyAriaLabel',
     'class',
     'children',
     'ref',
@@ -464,6 +468,8 @@ function DropdownMultiSelectItem(props: DropdownMultiSelectItemProps) {
         label={local.label}
         disabled={rest.disabled}
         onOnly={local.onOnly}
+        onlyLabel={local.onlyLabel}
+        onlyAriaLabel={local.onlyAriaLabel}
       >
         {local.children}
       </MultiSelectItemContent>
