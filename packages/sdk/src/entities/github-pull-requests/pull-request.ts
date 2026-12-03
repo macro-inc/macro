@@ -177,21 +177,27 @@ export class PullRequestChangeset {
 }
 
 /**
- * A pull request by its github.com URL, as a chip or a card, when you have
- * the URL but no Macro id: `msg\`Review ${card(pullRequestCard(url))}\``.
+ * A pull request by its github.com URL, as a card: in a msg template
+ * `${pullRequestCard(url)}` and `${card(pullRequestCard(url))}` both make
+ * the card. For an inline chip, use the pull request's own `toMention()`.
  */
 export function pullRequestCard(url: string): {
   toMention(): MentionPart;
   toCard(): MentionPart;
 } {
+  const asCard = (): MentionPart =>
+    documentCard({
+      documentId: url,
+      documentName: '',
+      blockName: 'pr',
+      blockParams: { url },
+    });
   return {
-    toMention: () => ({ tag: wrapXml('m-pr-mention', { url, label: '' }) }),
-    toCard: () =>
-      documentCard({
-        documentId: url,
-        documentName: '',
-        blockName: 'pr',
-        blockParams: { url },
-      }),
+    // A card is a block of its own, as card() writes it.
+    toMention: () => {
+      const part = asCard();
+      return { ...part, tag: `\n\n${part.tag}\n\n` };
+    },
+    toCard: asCard,
   };
 }

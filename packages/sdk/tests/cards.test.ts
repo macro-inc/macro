@@ -92,6 +92,13 @@ describe('cards and chips in a message', () => {
     expect(body.mentions).toEqual([]);
   });
 
+  test('a pull request by URL is a card whether or not it is wrapped in card()', () => {
+    const url = 'https://github.com/acme/app/pull/7';
+    expect(msg`${pullRequestCard(url)}`.content).toBe(
+      msg`${card(pullRequestCard(url))}`.content,
+    );
+  });
+
   test("a pull request's card needs its URL loaded, and says how", () => {
     expect(() => GithubPullRequest.byId(client, 'pr-1').toCard()).toThrow(
       'await pr.url()',
