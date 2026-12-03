@@ -1,4 +1,8 @@
 import type { RoutineTemplate } from '@service-scheduled-action/generated/schemas';
+import type {
+  RoutineTemplateUpdate,
+  VersionedRoutineTemplate,
+} from '@service-scheduled-action/template-update';
 
 /** The author: whoever shared the template. */
 export const AUTHOR = 'macro|ana@example.com';
@@ -184,8 +188,64 @@ export const TEMPLATE: RoutineTemplate = {
   ],
 };
 
+/**
+ * The template's second version, after the viewer made a routine from the
+ * first: its code reads a roadmap too (a new document knob, whose item the
+ * viewer can't open) and no longer has a shortest update, and the Ask AI
+ * step's instructions now also ask for risks.
+ */
+const SECOND_VERSION: VersionedRoutineTemplate = {
+  ...TEMPLATE,
+  version: 2,
+  updated_at: '2026-12-02T09:00:00Z',
+  description:
+    'Every Monday, gathers what changed in the launch channel and on the roadmap and writes a short digest for the team.',
+  task: {
+    steps: [
+      {
+        type: 'code',
+        id: 'gather',
+        title: 'Gather launch and roadmap updates',
+        summary: 'Reads the launch channel, the launch plan and the roadmap.',
+        source: SOURCE.replace('knobs.minLength', '1'),
+        sentence:
+          'Read the last {days} days of {channel}, {plan} and {roadmap}, and tell {person}.',
+        knobs: [
+          ...('steps' in TEMPLATE.task
+            ? (TEMPLATE.task.steps[0]?.type === 'code'
+                ? (TEMPLATE.task.steps[0].knobs ?? [])
+                : []
+              ).filter((knob) => knob.name !== 'minLength')
+            : []),
+          {
+            type: 'entity',
+            name: 'roadmap',
+            label: 'Roadmap',
+            entity_types: ['document'],
+            value: { type: 'document', id: 'document-roadmap' },
+          },
+        ],
+      },
+      {
+        type: 'agent',
+        agent: { bot_id: PRIVATE_AGENT },
+        instructions: `Write a digest of the updates for ${ANA}, with a Risks section. Call out anything blocked in ${TRACKER}, ask ${JORDAN} about open design questions, and post the digest in ${CRIT}.`,
+      },
+    ],
+  },
+};
+
+/** The update the viewer's routine is offered: version 2, after version 1. */
+export const TEMPLATE_UPDATE: RoutineTemplateUpdate = {
+  template: SECOND_VERSION,
+  previous: { ...TEMPLATE, version: 1 },
+  accepted_version: 1,
+  ignored_version: null,
+};
+
 /** Which of the template's items the viewer can open. */
 export const ACCESS = new Map([
+  ['document-roadmap', false],
   ['doc-tracker', true],
   ['channel-launch', true],
   ['document-plan', false],

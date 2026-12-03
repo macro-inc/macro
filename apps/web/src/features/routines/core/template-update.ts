@@ -45,29 +45,35 @@ function slotKeys(triggers: readonly RoutineTriggerDraft[]): string[] {
 }
 
 /**
- * The template's new triggers, each one the routine already has in the same
- * slot taken as its owner set it (schedule, time zone, watched items,
- * condition). A new schedule runs in the owner's time zone.
+ * The template's new triggers. Each one the routine already has in the same
+ * slot is taken as its owner set it (schedule, time zone, watched items,
+ * condition), in the owner's order; the ones the update adds follow, a new
+ * schedule in the owner's time zone. The owner's triggers whose slot the
+ * update dropped go.
  */
 function mergeTriggers(
   fresh: readonly RoutineTriggerDraft[],
   current: readonly RoutineTriggerDraft[]
 ): RoutineTriggerDraft[] {
-  const owned = new Map(
-    slotKeys(current).map((key, index) => [key, current[index]])
-  );
+  const freshKeys = slotKeys(fresh);
+  const currentKeys = slotKeys(current);
+  const offered = new Map(freshKeys.map((key, index) => [key, fresh[index]]));
+  // Each kept trigger takes the new draft's id, which its references
+  // point at.
+  const kept = current.flatMap((trigger, index) => {
+    const same = offered.get(currentKeys[index] ?? '');
+    return same ? [{ ...trigger, id: same.id }] : [];
+  });
   const zone = current.find(
     (trigger) => trigger.kind === 'schedule' && trigger.frequency !== 'once'
   );
-  const keys = slotKeys(fresh);
-  return fresh.map((trigger, index) => {
-    const kept = owned.get(keys[index] ?? '');
-    // The trigger keeps the new draft's id, which its references point at.
-    if (kept) return { ...kept, id: trigger.id };
+  const added = fresh.flatMap((trigger, index) => {
+    if (currentKeys.includes(freshKeys[index] ?? '')) return [];
     if (trigger.kind === 'schedule' && zone?.kind === 'schedule')
-      return { ...trigger, timezone: zone.timezone };
-    return trigger;
+      return [{ ...trigger, timezone: zone.timezone }];
+    return [trigger];
   });
+  return [...kept, ...added];
 }
 
 /**

@@ -10,9 +10,11 @@ import { MissingValueList } from './template-missing';
  * A routine opened from someone's shared template, above its page: whose
  * template it is, how many of its values were filled in from the viewer's
  * workspace, and either what still needs their attention or Create routine
- * with everything as filled in.
+ * with everything as filled in. `updating`: the viewer's own routine
+ * brought up to the template's new version, saved by Update routine.
  */
 export function TemplateReview(props: {
+  updating?: boolean;
   authorName: string;
   /** Every value the template sets. */
   total: number;
@@ -24,12 +26,20 @@ export function TemplateReview(props: {
   onShow(fields: readonly string[]): void;
 }) {
   const heading = () =>
-    t('routineTemplates.fromTemplateHeading', { name: props.authorName });
+    props.updating
+      ? t('routineTemplates.updateHeading', { name: props.authorName })
+      : t('routineTemplates.fromTemplateHeading', { name: props.authorName });
   const inferred = () =>
     t('routineTemplates.valuesInferred', {
       count: Math.max(0, props.total - props.asked),
     });
   const summary = () => {
+    if (props.updating)
+      return props.missing.length
+        ? t('routineTemplates.updateAttention', {
+            count: props.missing.length,
+          })
+        : t('routineTemplates.updateKept');
     if (props.missing.length)
       return t('routineTemplates.attentionSummary', {
         count: props.missing.length,
@@ -64,9 +74,18 @@ export function TemplateReview(props: {
               disabled={props.pending}
               onClick={() => props.onCreate()}
             >
-              {props.pending
-                ? t('routineTemplates.creating')
-                : t('routineTemplates.createRoutine')}
+              <Show
+                when={props.updating}
+                fallback={
+                  props.pending
+                    ? t('routineTemplates.creating')
+                    : t('routineTemplates.createRoutine')
+                }
+              >
+                {props.pending
+                  ? t('routineTemplates.updating')
+                  : t('routineTemplates.updateRoutine')}
+              </Show>
             </Button>
           </Show>
         </div>

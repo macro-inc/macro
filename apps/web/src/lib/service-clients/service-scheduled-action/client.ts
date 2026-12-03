@@ -91,11 +91,15 @@ import type {
   SuggestionFeed,
   UnusableKnob,
 } from './generated/schemas';
-
 import {
   type ROUTINE_LIMIT_ERROR,
   routineLimitErrorResponseHandler,
 } from './routine-limit';
+import type {
+  AcceptTemplateUpdate,
+  IgnoreTemplateUpdate,
+  TemplateUpdateResponse,
+} from './template-update';
 
 /** How `POST /suggestions/regenerate` answered. */
 export type RegenerateAnswer =
@@ -335,6 +339,40 @@ export const scheduledActionClient = {
   activateTemplate: (args: { templateId: string; body: ActionConfiguration }) =>
     fetchWithToken<ScheduledAction, typeof ROUTINE_LIMIT_ERROR>(
       `${scheduledActionHost}/scheduled-actions/${args.templateId}/template/activate`,
+      {
+        method: 'POST',
+        body: JSON.stringify(args.body),
+        errorResponseHandler: routineLimitErrorResponseHandler,
+      }
+    ),
+
+  /**
+   * A newer version of the template the routine was made from, for its
+   * owner; `update` is null when there is none to offer.
+   */
+  getTemplateUpdate: (scheduleId: string) =>
+    scheduledActionFetch<TemplateUpdateResponse>(
+      `/scheduled-actions/${scheduleId}/template-update`,
+      { method: 'GET' }
+    ),
+
+  /** Stop offering the template's `version` (and older ones). */
+  ignoreTemplateUpdate: (args: {
+    scheduleId: string;
+    body: IgnoreTemplateUpdate;
+  }) =>
+    scheduledActionFetch(
+      `/scheduled-actions/${args.scheduleId}/template-update/ignore`,
+      { method: 'POST', body: JSON.stringify(args.body) }
+    ),
+
+  /** Update the routine to the template's `version` with `routine`. */
+  acceptTemplateUpdate: (args: {
+    scheduleId: string;
+    body: AcceptTemplateUpdate;
+  }) =>
+    fetchWithToken<ScheduledAction, typeof ROUTINE_LIMIT_ERROR>(
+      `${scheduledActionHost}/scheduled-actions/${args.scheduleId}/template-update/accept`,
       {
         method: 'POST',
         body: JSON.stringify(args.body),

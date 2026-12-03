@@ -20,8 +20,18 @@ import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { writeClipboardData } from '@core/util/dataTransfer';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { useSystemSkillsQuery } from '@queries/storage/system-skills';
-import { getOwner, type JSX, onMount, Show } from 'solid-js';
+import type { RoutineTemplateUpdate } from '@service-scheduled-action/template-update';
+import {
+  createSignal,
+  getOwner,
+  type JSX,
+  Match,
+  onMount,
+  Show,
+  Switch,
+} from 'solid-js';
 import { EntityAppearanceTrigger } from '../entity-appearance/entity-appearance';
+import { TemplateUpdateNotice } from './components/template-update-notice';
 import { getErrorMessage } from './core/routine-draft';
 import {
   createAgentHistoryMetadata,
@@ -42,7 +52,9 @@ import {
   openShareRoutineDialog,
   RoutineFromTemplate,
 } from './routine-template';
+import { RoutineTemplateUpdateReview } from './routine-template-update';
 import { RoutineTriggers } from './routine-triggers';
+import { createTemplateUpdateOffer } from './template-update-offer';
 import { MobileRoutineEditorHeader } from './views/mobile/routine-editor-header';
 import { RoutineDetailView } from './views/routine-detail';
 
@@ -161,6 +173,14 @@ export function RoutineDetail(props: {
     if (routine) return routine.ownerId === userId();
     return !source.readRefused();
   };
+  // A newer version of the routine's template, offered to its owner, and
+  // the review it opens in place of the page.
+  const templateUpdate = createTemplateUpdateOffer(
+    () => props.scheduleId,
+    source.routine,
+    userId
+  );
+  const [reviewing, setReviewing] = createSignal<RoutineTemplateUpdate>();
   /** The routine's icon as the owner's Change icon button. */
   const changeIcon = (icon: JSX.Element) => (
     <Show when={source.entity()}>
@@ -172,80 +192,101 @@ export function RoutineDetail(props: {
     </Show>
   );
   return (
-    <Show
-      when={ownedByViewer()}
-      fallback={
+    <Switch>
+      <Match when={!ownedByViewer()}>
         <RoutineFromTemplate
           scheduleId={props.scheduleId}
           onCreated={open}
           onCancel={back}
         />
-      }
-    >
-      <RoutineDetailView
-        mobileHeader={(header) => <MobileRoutineEditorHeader {...header} />}
-        source={source}
-        userId={userId}
-        identityIcon={
-          appearanceFlag().enabled && ownedByViewer() && source.entity()
-            ? changeIcon
-            : undefined
-        }
-        appearanceMenu={
-          <Show
-            when={
-              appearanceFlag().enabled && ownedByViewer() && source.entity()
-            }
-          >
-            {(entity) => <EntityAppearanceMenu entity={entity()} />}
-          </Show>
-        }
-        defaultModel={defaultModelForPlan(hasPaidAccess())}
-        decisionsEnabled
-        initialTab={props.initialTab}
-        onBack={back}
-        onDelete={remove}
-        onRename={(name) => {
-          if (!props.onBack) panel.handle.setDisplayName(name);
-        }}
-        onOpenRun={(resource, newSplit) =>
-          layout.openWithSplit(resource, {
-            activate: true,
-            preferNewSplit: newSplit,
-          })
-        }
-        onOpenItem={(item, newSplit) =>
-          layout.openWithSplit(
-            { type: item.block, id: item.id },
-            { activate: true, preferNewSplit: newSplit }
-          )
-        }
-        onCopyPrompt={async (prompt) => {
-          const copied = await writeClipboardData({ 'text/plain': prompt });
-          if (!copied) toast.alert('Could not copy prompt');
-          return copied;
-        }}
-        onShare={sharing().enabled ? share : undefined}
-        onCompose={compose}
-        onOpenTemplate={sharing().enabled ? open : undefined}
-        onOpenRoutine={open}
-        slots={{
-          PromptEditor: RoutinePromptEditor,
-          ExecutionPicker: RoutineExecutionPicker,
-          Triggers: RoutineTriggers,
-          Apps: RoutineApps,
-          ConnectApp: RoutineConnectApp,
-          createConnectedApps: createRoutineConnectedApps,
-          createStepAuthor: createRoutineStepAuthor,
-          get changeSubRoutineIcon() {
-            return appearanceFlag().enabled && ownedByViewer()
-              ? changeSubRoutineIcon
-              : undefined;
-          },
-          createChatMetadata: createChatHistoryMetadata,
-          createAgentMetadata: createAgentHistoryMetadata,
-        }}
-      />
-    </Show>
+      </Match>
+      <Match when={reviewing()} keyed>
+        {(update) => (
+          <RoutineTemplateUpdateReview
+            scheduleId={props.scheduleId}
+            update={update}
+            onDone={() => setReviewing(undefined)}
+            onCancel={() => setReviewing(undefined)}
+          />
+        )}
+      </Match>
+      <Match when={ownedByViewer()}>
+        <RoutineDetailView
+          templateUpdate={
+            <Show when={templateUpdate.update()}>
+              {(update) => (
+                <TemplateUpdateNotice
+                  templateName={update().template.name}
+                  onReview={() => setReviewing(update())}
+                  onIgnore={() => templateUpdate.ignore(update())}
+                />
+              )}
+            </Show>
+          }
+          mobileHeader={(header) => <MobileRoutineEditorHeader {...header} />}
+          source={source}
+          userId={userId}
+          identityIcon={
+            appearanceFlag().enabled && ownedByViewer() && source.entity()
+              ? changeIcon
+              : undefined
+          }
+          appearanceMenu={
+            <Show
+              when={
+                appearanceFlag().enabled && ownedByViewer() && source.entity()
+              }
+            >
+              {(entity) => <EntityAppearanceMenu entity={entity()} />}
+            </Show>
+          }
+          defaultModel={defaultModelForPlan(hasPaidAccess())}
+          decisionsEnabled
+          initialTab={props.initialTab}
+          onBack={back}
+          onDelete={remove}
+          onRename={(name) => {
+            if (!props.onBack) panel.handle.setDisplayName(name);
+          }}
+          onOpenRun={(resource, newSplit) =>
+            layout.openWithSplit(resource, {
+              activate: true,
+              preferNewSplit: newSplit,
+            })
+          }
+          onOpenItem={(item, newSplit) =>
+            layout.openWithSplit(
+              { type: item.block, id: item.id },
+              { activate: true, preferNewSplit: newSplit }
+            )
+          }
+          onCopyPrompt={async (prompt) => {
+            const copied = await writeClipboardData({ 'text/plain': prompt });
+            if (!copied) toast.alert('Could not copy prompt');
+            return copied;
+          }}
+          onShare={sharing().enabled ? share : undefined}
+          onCompose={compose}
+          onOpenTemplate={sharing().enabled ? open : undefined}
+          onOpenRoutine={open}
+          slots={{
+            PromptEditor: RoutinePromptEditor,
+            ExecutionPicker: RoutineExecutionPicker,
+            Triggers: RoutineTriggers,
+            Apps: RoutineApps,
+            ConnectApp: RoutineConnectApp,
+            createConnectedApps: createRoutineConnectedApps,
+            createStepAuthor: createRoutineStepAuthor,
+            get changeSubRoutineIcon() {
+              return appearanceFlag().enabled && ownedByViewer()
+                ? changeSubRoutineIcon
+                : undefined;
+            },
+            createChatMetadata: createChatHistoryMetadata,
+            createAgentMetadata: createAgentHistoryMetadata,
+          }}
+        />
+      </Match>
+    </Switch>
   );
 }

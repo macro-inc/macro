@@ -4,22 +4,33 @@ import { applyTheme } from '@app/features/theme/utils/themeUtils';
 import { AnalyticsContextProvider } from '@app/lib/analytics/analytics-context';
 import { PosthogProvider } from '@app/lib/analytics/posthog';
 import { DocumentMention } from '@core/component/LexicalMarkdown/component/decorator/DocumentMention';
+import { ToastRegion } from '@core/component/Toast/ToastRegion';
+import type { ScheduledAction } from '@service-scheduled-action/generated/schemas';
+import type { RoutineTemplateUpdate } from '@service-scheduled-action/template-update';
+import { QueryClientProvider } from '@tanstack/solid-query';
 import { createSignal, For, type JSX, Match, Show, Switch } from 'solid-js';
 import { render } from 'solid-js/web';
 import { RoutineTriggers as TriggerList } from '../components/routine-triggers';
 import { TemplateCard } from '../components/template-card';
+import { TemplateUpdateNotice } from '../components/template-update-notice';
 import type { RoutineEditorSlots } from '../context/routine-slots';
 import type { ScheduleDraft } from '../core/draft';
 import { type Knob, withKnobValue } from '../core/knobs';
 import { parseMention } from '../core/template';
 import { templateDraftFor } from '../core/template-draft';
 import {
+  draftFromSchedule,
   draftFromTemplateDraft,
+  draftFromTemplateUpdate,
   draftToCreateBody,
 } from '../queries/routine-draft';
+import { createTemplateUpdateSource } from '../queries/template-update';
+import { createTemplateUpdateOffer } from '../template-update-offer';
 import { RoutineDetailView } from '../views/routine-detail';
 import { RoutineNewView } from '../views/routine-new';
 import { ENTITY_NAMES } from './stubs/entities';
+import { queryClient } from './stubs/query-client';
+import { lastAccepted } from './stubs/template-update-client';
 import {
   ACCESS,
   PRIVATE_AGENT,
@@ -103,6 +114,19 @@ function withKnob(draft: ScheduleDraft, name: string, value: Knob['value']) {
   };
 }
 
+/** The viewer's own channel in place of the one they couldn't open. */
+function withOwnChannel(instructions: string) {
+  const ownChannel = `<m-document-mention>${JSON.stringify({
+    documentId: VIEWER_CHANNEL,
+    documentName: 'growth-weekly',
+    blockName: 'channel',
+  })}</m-document-mention>`;
+  return instructions.replace(
+    /<m-document-mention>[^<]*"blockName":"missing"[^<]*<\/m-document-mention>/,
+    ownChannel
+  );
+}
+
 /**
  * Each stage of opening the template, as the screenshots show it: as opened,
  * with the viewer's own document and channel picked (`mapped`), or opened by
@@ -115,12 +139,6 @@ function stagedDraft(stage: string | null): ScheduleDraft {
     type: 'document',
     id: 'document-mine',
   });
-  // The viewer's own channel in place of the one they couldn't open.
-  const ownChannel = `<m-document-mention>${JSON.stringify({
-    documentId: VIEWER_CHANNEL,
-    documentName: 'growth-weekly',
-    blockName: 'channel',
-  })}</m-document-mention>`;
   return {
     ...picked,
     triggers: picked.triggers?.map((trigger) => {
@@ -139,10 +157,7 @@ function stagedDraft(stage: string | null): ScheduleDraft {
         ? {
             ...step,
             target: { kind: 'agent' as const, agentId: VIEWER_AGENT },
-            instructions: step.instructions.replace(
-              /<m-document-mention>[^<]*"blockName":"missing"[^<]*<\/m-document-mention>/,
-              ownChannel
-            ),
+            instructions: withOwnChannel(step.instructions),
           }
         : step
     ),
@@ -268,7 +283,11 @@ function Message(props: { children: JSX.Element }) {
 }
 
 /** The viewer's new routine, as its page shows it once created. */
-function Created(props: { draft: ScheduleDraft }) {
+function Created(props: {
+  draft: ScheduleDraft;
+  /** A newer version of its template, offered above the page. */
+  templateUpdate?: JSX.Element;
+}) {
   const routine = {
     id: 'created',
     name: props.draft.name,
@@ -326,7 +345,145 @@ function Created(props: { draft: ScheduleDraft }) {
       onOpenTemplate={() => {}}
       onOpenRoutine={() => {}}
       onOpenRun={() => {}}
+      templateUpdate={props.templateUpdate}
     />
+  );
+}
+
+const ROUTINE_ID = 'routine-sam';
+
+/** An update's draft with the viewer's own roadmap and channel. */
+function filledUpdate(draft: ScheduleDraft): ScheduleDraft {
+  const picked = withKnob(draft, 'roadmap', {
+    type: 'document',
+    id: 'document-mine',
+  });
+  return {
+    ...picked,
+    steps: picked.steps?.map((step) =>
+      step.kind === 'agent'
+        ? { ...step, instructions: withOwnChannel(step.instructions) }
+        : step
+    ),
+  };
+}
+
+/** The routine the viewer made from the template's first version. */
+function ownedRoutine(): ScheduledAction {
+  const { template: _template, ...draft } = stagedDraft('mapped');
+  return {
+    ...draftToCreateBody(draft),
+    name: 'Sam’s launch digest',
+    run_visibility: 'unlisted',
+    id: ROUTINE_ID,
+    owner: VIEWER.userId,
+    template_id: TEMPLATE.id,
+    created_at: '2026-11-29T10:00:00Z',
+    updated_at: '2026-11-29T10:00:00Z',
+    configuration_revision: 1,
+  };
+}
+
+/**
+ * The viewer's routine and the template's new version, reviewed on the new
+ * routine page; Update routine accepts it for this routine.
+ */
+function UpdateReview(props: {
+  routine: ScheduledAction;
+  update: RoutineTemplateUpdate;
+  onDone(): void;
+  onCancel(): void;
+}) {
+  const { template, previous } = props.update;
+  const draft = draftFromTemplateUpdate({
+    routine: props.routine,
+    opened: templateDraftFor({
+      template,
+      viewer: VIEWER,
+      access: ACCESS,
+      agents: new Set([VIEWER_AGENT]),
+      now: NOW,
+    }),
+    template,
+    previous,
+    version: template.version,
+  });
+  if (!draft) throw new Error('The fixture update has no draft');
+  // `?stage=filled`: the values the update couldn't fill in, filled in.
+  const opened = params.get('stage') === 'filled' ? filledUpdate(draft) : draft;
+  return (
+    <div class="@container/routine h-screen bg-page text-ink">
+      <RoutineNewView
+        updating
+        storage={{ load: () => opened, save: () => {}, clear: () => {} }}
+        slots={SLOTS}
+        defaultModel="anthropic/claude-sonnet-5-5"
+        decisionsEnabled
+        CreatedItem={() => null}
+        nameOf={(id) => ENTITY_NAMES[id] ?? 'Someone'}
+        source={createTemplateUpdateSource(props.routine, {
+          templateId: template.id,
+          version: template.version,
+        })}
+        onCreated={props.onDone}
+        onCancel={props.onCancel}
+      />
+    </div>
+  );
+}
+
+/**
+ * The viewer's routine page with its template's update offered (the real
+ * offer over in-memory routes), the review it opens, and the page again once
+ * the update is accepted.
+ */
+function UpdateFixture() {
+  const [routine, setRoutine] = createSignal(ownedRoutine());
+  const [reviewing, setReviewing] = createSignal<RoutineTemplateUpdate>();
+  const offer = createTemplateUpdateOffer(
+    () => ROUTINE_ID,
+    () => ({ ownerId: VIEWER.userId, templateId: TEMPLATE.id }),
+    () => VIEWER.userId
+  );
+  return (
+    <Switch>
+      <Match when={reviewing()} keyed>
+        {(update) => (
+          <UpdateReview
+            routine={routine()}
+            update={update}
+            onDone={() => {
+              const saved = lastAccepted();
+              if (saved) setRoutine(saved);
+              setReviewing(undefined);
+            }}
+            onCancel={() => setReviewing(undefined)}
+          />
+        )}
+      </Match>
+      <Match when={!reviewing()}>
+        <Show when={draftFromSchedule(routine())} keyed>
+          {(draft) => (
+            <div class="@container/routine h-screen bg-page text-ink">
+              <Created
+                draft={{ ...draft, name: routine().name }}
+                templateUpdate={
+                  <Show when={offer.update()}>
+                    {(update) => (
+                      <TemplateUpdateNotice
+                        templateName={update().template.name}
+                        onReview={() => setReviewing(update())}
+                        onIgnore={() => offer.ignore(update())}
+                      />
+                    )}
+                  </Show>
+                }
+              />
+            </div>
+          )}
+        </Show>
+      </Match>
+    </Switch>
   );
 }
 
@@ -387,6 +544,13 @@ render(
 );
 
 function Fixture() {
+  if (params.get('view') === 'update')
+    return (
+      <QueryClientProvider client={queryClient}>
+        <UpdateFixture />
+        <ToastRegion />
+      </QueryClientProvider>
+    );
   return params.get('view') === 'card' ? (
     <Message>
       <TemplateCard

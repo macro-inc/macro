@@ -66,13 +66,16 @@ export function MissingValueList(props: {
   );
 }
 
-/** The same list above a new routine's Create button, under how many. */
+/** The same list above a new routine's Create (or Update) button, under how many. */
 export function TemplateMissingValues(props: {
   missing: readonly MissingValue[];
+  updating?: boolean;
   onShow(fields: readonly string[]): void;
 }) {
   const heading = () =>
-    t('routineTemplates.fillIn', { count: props.missing.length });
+    props.updating
+      ? t('routineTemplates.fillInToUpdate', { count: props.missing.length })
+      : t('routineTemplates.fillIn', { count: props.missing.length });
   return (
     <section
       aria-label={heading()}

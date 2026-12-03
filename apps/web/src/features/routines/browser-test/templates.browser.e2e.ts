@@ -11,6 +11,27 @@ function review(page: Page) {
   return page.getByRole('region', { name: 'From Ana Ruiz’s template' });
 }
 
+const UPDATE = `${FIXTURE}?view=update`;
+
+function offer(page: Page) {
+  return page.getByRole('region', {
+    name: 'An update to Weekly launch digest is available',
+  });
+}
+
+function updateReview(page: Page) {
+  return page.getByRole('region', {
+    name: 'Update from Ana Ruiz’s template',
+  });
+}
+
+/** What the page asked the scheduler's template update routes. */
+function calls(page: Page) {
+  return page.evaluate(() =>
+    JSON.parse(JSON.stringify(Reflect.get(window, 'templateUpdateCalls') ?? []))
+  ) as Promise<{ call: string; body?: unknown }[]>;
+}
+
 for (const device of DEVICES) {
   test.describe(device.name, () => {
     test.use({ viewport: device.viewport, hasTouch: device.touch });
@@ -185,5 +206,147 @@ for (const device of DEVICES) {
       expect(posted).not.toContain('"blockName":"missing"');
       expect(posted).not.toContain('design-crit');
     });
+
+    test('the owner is offered the template’s new version, and Ignore hides it', async ({
+      page,
+    }) => {
+      await page.goto(UPDATE, { waitUntil: 'networkidle' });
+      await expect(offer(page)).toBeVisible();
+      await offer(page).getByRole('button', { name: 'Ignore' }).click();
+      await expect(offer(page)).toHaveCount(0);
+      expect(
+        (await calls(page)).filter((call) => call.call === 'ignore')
+      ).toEqual([{ call: 'ignore', body: { version: 2 } }]);
+    });
+
+    test('a refused Ignore brings the update back and says so', async ({
+      page,
+    }) => {
+      await page.goto(`${UPDATE}&ignore=fail`, { waitUntil: 'networkidle' });
+      await offer(page).getByRole('button', { name: 'Ignore' }).click();
+      await expect(page.getByText('Could not ignore the update')).toBeVisible();
+      await expect(offer(page)).toBeVisible();
+    });
+
+    test('nothing is offered without a newer version, or with sharing off', async ({
+      page,
+    }) => {
+      await page.goto(`${UPDATE}&update=none`, { waitUntil: 'networkidle' });
+      await expect(page.getByText('Owned by')).toBeVisible();
+      await expect(offer(page)).toHaveCount(0);
+
+      await page.goto(`${UPDATE}&flag=off`, { waitUntil: 'networkidle' });
+      await expect(page.getByText('Owned by')).toBeVisible();
+      await expect(offer(page)).toHaveCount(0);
+      expect(await calls(page)).toEqual([]);
+    });
+
+    test('reviewing an update keeps the routine’s values and requires what is new', async ({
+      page,
+    }) => {
+      await page.goto(UPDATE, { waitUntil: 'networkidle' });
+      await offer(page).getByRole('button', { name: 'Review update' }).click();
+      const missing = page.getByRole('region', {
+        name: 'Fill in 2 values to update it',
+      });
+      await expect(missing.getByRole('button')).toHaveText([
+        'Roadmap',
+        'Missing channel in the instructions',
+      ]);
+      await expect(
+        page.getByRole('button', { name: 'Update routine' })
+      ).toBeDisabled();
+      await expect(page.locator('[data-missing-field]')).toHaveCount(2);
+      // The owner's picks and scope stay; the dropped knob is gone.
+      const steps = page.getByRole('region', { name: 'Steps' });
+      await expect(steps.getByText('Spring launch plan').first()).toBeVisible();
+      await expect(page.getByText('Shortest update')).toHaveCount(0);
+      await expect(page.getByText('Spring launch').first()).toBeVisible();
+
+      // Cancel leaves the routine as it was, still offered the update.
+      await page.getByRole('button', { name: 'Cancel' }).click();
+      await expect(offer(page)).toBeVisible();
+      expect((await calls(page)).filter((call) => call.call !== 'get')).toEqual(
+        []
+      );
+    });
+
+    test('Update routine accepts the version for this routine, and creates none', async ({
+      page,
+    }) => {
+      await page.goto(`${UPDATE}&stage=filled`, { waitUntil: 'networkidle' });
+      await offer(page).getByRole('button', { name: 'Review update' }).click();
+      await expect(page.getByRole('region', { name: /^Fill in/ })).toHaveCount(
+        0
+      );
+      await expect(updateReview(page).getByRole('status')).toHaveText(
+        'Your values are kept wherever the update still has them'
+      );
+      await page.getByRole('button', { name: 'Update routine' }).last().click();
+      await expect(page.getByText('Owned by')).toBeVisible();
+      await expect(offer(page)).toHaveCount(0);
+
+      const sent = (await calls(page)).filter((call) => call.call !== 'get');
+      expect(sent.map((call) => call.call)).toEqual(['accept']);
+      const body = JSON.stringify(sent[0]?.body);
+      expect(sent[0]?.body).toMatchObject({
+        version: 2,
+        routine: { name: 'Sam’s launch digest' },
+      });
+      expect(body).toContain('roadmap');
+      expect(body).toContain('document-mine');
+      expect(body).toContain('0192f0c4-7d1e-7a40-9c1e-2b9a6f3d1a02');
+      expect(body).toContain('0192f0c4-7d1e-7a40-9c1e-2b9a6f3d1a06');
+      expect(body).not.toContain('minLength');
+      expect(body).not.toContain('"blockName":"missing"');
+    });
   });
 }
+
+// Screenshots of a template update, offered, reviewed and accepted, on
+// desktop and phone in both themes, when this names a directory.
+const SHOTS = process.env.ROUTINE_TEMPLATE_UPDATE_SCREENSHOT_DIR;
+
+test.describe('template update screenshots', () => {
+  test.skip(!SHOTS, 'ROUTINE_TEMPLATE_UPDATE_SCREENSHOT_DIR is not set');
+  for (const device of DEVICES)
+    for (const theme of ['light', 'dark'])
+      test(`${device.name} ${theme}`, async ({ browser }) => {
+        const context = await browser.newContext({
+          viewport: device.viewport,
+          hasTouch: device.touch,
+        });
+        const page = await context.newPage();
+        const shot = (name: string) =>
+          page.screenshot({
+            path: `${SHOTS}/${name}-${device.name}-${theme}.png`,
+          });
+
+        await page.goto(`${UPDATE}&theme=${theme}`, {
+          waitUntil: 'networkidle',
+        });
+        await expect(offer(page)).toBeVisible();
+        await shot('popup');
+
+        await offer(page)
+          .getByRole('button', { name: 'Review update' })
+          .click();
+        await expect(updateReview(page)).toBeVisible();
+        await shot('review');
+
+        await page.goto(`${UPDATE}&theme=${theme}&stage=filled`, {
+          waitUntil: 'networkidle',
+        });
+        await offer(page)
+          .getByRole('button', { name: 'Review update' })
+          .click();
+        await page
+          .getByRole('button', { name: 'Update routine' })
+          .last()
+          .click();
+        await expect(offer(page)).toHaveCount(0);
+        await expect(page.getByText('Owned by')).toBeVisible();
+        await shot('accepted');
+        await context.close();
+      });
+});

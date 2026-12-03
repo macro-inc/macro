@@ -44,4 +44,30 @@ export default {
   // Who shared a template, when their name isn't known.
   someone: 'Someone',
   cannotOpen: 'This template can’t be opened in this version of Macro.',
+  // A new version of the template a routine was made from, offered to the
+  // routine's owner. {{name}} is the template's name.
+  updateAvailable: 'An update to {{name}} is available',
+  updateAvailableDetail:
+    'Review what changed. Your values are kept wherever the update still has them.',
+  reviewUpdate: 'Review update',
+  ignoreUpdate: 'Ignore',
+  ignoreFailed: 'Could not ignore the update',
+  // {{name}} is the template's author.
+  updateHeading: 'Update from {{name}}’s template',
+  updateAttention: {
+    one: 'Your values are kept wherever the update still has them; {{count}} new value requires your attention',
+    other:
+      'Your values are kept wherever the update still has them; {{count}} new values require your attention',
+  },
+  updateKept: 'Your values are kept wherever the update still has them',
+  fillInToUpdate: {
+    one: 'Fill in {{count}} value to update it',
+    other: 'Fill in {{count}} values to update it',
+  },
+  updateRoutine: 'Update routine',
+  updating: 'Updating…',
+  updated: 'Routine updated',
+  discardUpdateTitle: 'Discard this update?',
+  discardUpdateBody:
+    'Your routine stays as it is, and the update is offered again.',
 };

@@ -24,8 +24,8 @@ import {
   draftFromSchedule,
   draftFromTemplateDraft,
   draftFromTemplateUpdate,
-  draftToTemplateUpdateBody,
   draftToCreateBody,
+  draftToTemplateUpdateBody,
   draftToUpdateBody,
   isUnchangedUpdate,
   MissingMentionError,
@@ -1591,15 +1591,16 @@ describe('a routine brought up to its template’s new version', () => {
     description: 'Gathers launch updates.',
     trigger: {
       type: 'multiple',
+      // The owner moved the channel trigger first.
       triggers: [
+        {
+          type: 'events',
+          filters: [{ events: ['channel.mentioned'], ids: [OWN_CHANNEL] }],
+        },
         {
           type: 'cron',
           schedule: '0 30 8 * * 3',
           timezone: 'America/Chicago',
-        },
-        {
-          type: 'events',
-          filters: [{ events: ['channel.mentioned'], ids: [OWN_CHANNEL] }],
         },
       ],
     },
@@ -1690,7 +1691,8 @@ describe('a routine brought up to its template’s new version', () => {
       instructions: 'Write my digest, short.',
     });
 
-    const [schedule, channel, project] = draft.triggers ?? [];
+    // The owner's triggers in their order, then the one the update adds.
+    const [channel, schedule, project] = draft.triggers ?? [];
     expect(schedule).toMatchObject({
       kind: 'schedule',
       timezone: 'America/Chicago',
