@@ -214,6 +214,8 @@ After a pre-commit hook restores unstaged frontend files, verify the dev server 
 
 Any user-visible change should be exercised in a browser before you call it fixed — type-check, biome, and vitest all pass on code that still has the interaction bug.
 
+Keep Share dialog group-participant tooltips width-bounded and comma-separated, with the full names available on hover and keyboard focus.
+
 Keep the view-shell browser fixture's Vite cache separate from the native preview so simultaneous servers cannot invalidate each other's optimized modules.
 
 On Linux, run Vite and Playwright together through `tests/view-parity/isolated-network.sh` when host interface changes cause `net::ERR_NETWORK_CHANGED`; pass an empty port list for fixture-only suites or forward the explicit host service ports needed by a stack suite.
