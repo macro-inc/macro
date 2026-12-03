@@ -151,7 +151,10 @@ block is
   share, only while it is still View.
 - A remix copies files into its own prefix (`ArtifactObjects::copy`) and its
   database as structure only; never let it point at the original's bytes or
-  rows, and remove its document and database when any step fails.
+  rows, and remove its document and database when any step fails. Its shared
+  reads of the original's database name copies of their saved queries over
+  its own copy (`ArtifactDatabases::duplicate_queries`); never re-point a
+  read of any other database.
 - A refresh request passes the routine nothing and never runs it for a
   visitor; check `enabled` and the pinned revision before every run (a paused
   routine still runs by hand). Approving, revoking and the preview are

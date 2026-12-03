@@ -696,4 +696,26 @@ where
         self.publish(receipt_attribution(&receipt), &changes).await;
         Ok(copy)
     }
+    #[tracing::instrument(
+        skip_all,
+        fields(
+            database_id = %receipt.entity().entity_id,
+            copy_id = %copy,
+            queries = queries.len(),
+            copied = tracing::field::Empty,
+        ),
+        err
+    )]
+    async fn duplicate_queries(
+        &self,
+        receipt: EntityAccessReceipt<ViewAccessLevel>,
+        copy: DatabaseId,
+        owner: MacroUserIdStr<'static>,
+        queries: Vec<QueryId>,
+    ) -> Result<Vec<(QueryId, QueryId)>, SavedQueryError> {
+        let source = receipt_database_id(&receipt).map_err(|_| SavedQueryError::NotFound)?;
+        let copied = self.copy_queries(source, copy, owner, queries).await?;
+        tracing::Span::current().record("copied", copied.len());
+        Ok(copied)
+    }
 }
