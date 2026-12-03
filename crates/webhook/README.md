@@ -260,7 +260,10 @@ to wildcard and preview matches and checks `entity_types`.
   across entities or topics.
 - Webhooks are at least once from ingestion (below). Live streams are at
   least once inside the one-hour replay window when the client resumes with
-  its cursor, best effort beyond it.
+  its cursor, or asks to `resume=true` with its last event id, best effort
+  beyond it. Live streams also send heartbeats, open with an `: open`
+  comment and give agent teammates a `traceparent`: see
+  `crates/event_stream/AGENTS.md`.
 - Upstream publication is at most once relative to the write: producers
   publish after commit with no outbox, so a committed change can have no
   event. Clients that need certainty reconcile through the list APIs.

@@ -16,8 +16,11 @@ Stream `events:v1` (1 h, MAXLEN ~1.5M). Every DSS process tails it from `$`
 (`outbound/redis_log.rs`) and `domain/fan_out.rs` delivers each entry once:
 filter index → resolve the audience once for all matching local streams
 (`domain/access.rs`) → per-stream buffer. `domain/stream.rs` replays from a
-cursor (SSE `id` = Redis entry id), then goes live, and closes with a control
-event (`lagged`, `revoked`, `reset`).
+cursor (SSE `id` = Redis entry id), or by mint time from a broker event id
+when asked to `resume`, then goes live, and closes with a control event
+(`lagged`, `revoked`, `reset`). The writer appends a heartbeat entry every
+20 s while its Kafka consumer progresses (`kafka_util::progress`); fan-out
+turns it into an `event: heartbeat` on every stream.
 
 ## Start here
 
@@ -26,7 +29,10 @@ event (`lagged`, `revoked`, `reset`).
   `catalog/test.rs` checks it against every producer's `access()` using
   `catalog/access_samples.json`.
 - `src/domain/access.rs`: audience rules per class and the caches.
-- `src/domain/stream.rs`: open, replay, live, close.
+- `src/domain/stream.rs`: open, replay (cursor or `resume` by mint time),
+  live, close; an agent teammate's `traceparent`.
+- `src/inbound/stream_router.rs`: the SSE wire (`: open` comment, heartbeat
+  header and event, `resume` and `Last-Event-ID`).
 - `src/topics.rs`: public topics (`DeclaredMacroEvent`), the log's topics
   (`LogMacroEvent`) and `INTERNAL_TOPICS`.
 
@@ -98,10 +104,30 @@ event (`lagged`, `revoked`, `reset`).
   `team.member_removed`) add a `Snapshot` of who was removed.
 - A stream re-validates the headers it opened with every 60 s, so an expired
   session closes it as `revoked`; clients reconnect with a fresh credential.
-- The writer's kill switch stops every live stream's events, flagged or not
-  (the old per-process consumer is gone); webhooks are unaffected.
-- Without the flag a stream behaves as before: no cursors, SSE ids are event
-  ids, `*` matches every stable event (main's contract; agents rely on it),
+- The writer's kill switch stops every live stream's events and heartbeats,
+  flagged or not, agent triggers, DMs and agent mail included (the old
+  per-process consumer is gone); webhooks are unaffected.
+- Resuming (main's contract, which macrod, teammates and the SDK's
+  `listen({ resume })` rely on): `resume=true` with a `Last-Event-ID` works
+  on every stream. A UUIDv7 broker event id, or a floor macrod mints from a
+  timestamp, replays retained events minted from 5 s before it on, except
+  that event; clients drop repeats by id. A cursor (flagged streams) resumes
+  after it. Never refused: an unreadable id opens live, one older than the
+  log replays what is retained. Such a stream closes as `lagged` when its
+  buffer fills; a live-only unflagged stream skips instead.
+- Heartbeats: every response carries `x-macro-stream-heartbeat: 20`; streams
+  hear `event: heartbeat` (data `{}`, no id) after the entries before it, at
+  most once per 10 s however many writers append them, and none while no
+  writer progresses or this process cannot read the log. Every stream opens
+  with an `: open` comment so the gateway forwards its headers at once.
+- A stream whose user is an agent teammate (`TeamAgentDirectory`, a
+  `team_agents` row, checked once per stream) gets a top-level `traceparent`
+  in each event's `data`, from a `webhook.stream.deliver` span under the
+  fan-out (or replay) span. Nobody else gets one; persisted webhooks never.
+- `ContactsOf` admits a subscriber who has the user in their directory
+  (directed; DSS reads it through the `contacts-list-reads` flag).
+- Without the flag a stream behaves as before: no cursors (but `resume`
+  above), SSE ids are event ids, `*` matches every stable event (main's contract; agents rely on it),
   `family.*` is a literal name, preview events are never delivered, and any
   `*` string passes validation as a literal. `filters::WildcardSupport` says
   which wildcards each delivery honours.

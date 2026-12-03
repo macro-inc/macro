@@ -74,6 +74,13 @@ is never in its audience (`EntityAccessService::is_accessor` and
 `get_users_by_entity_uncached` in `crates/entity_access/src/domain/ports.rs`;
 `crates/event_stream/src/outbound/entity_access.rs`).
 
+This differs from Soup and Activity for initiatives: their audience
+(`entity_audiences`, matching Soup's initiative reads) counts an
+initiative's `TEAM` link share, so team members who can open it only
+through that link see it in lists but receive none of its public events.
+That is deliberate: a link share grants nothing, here as for every other
+entity.
+
 ## Audiences
 
 `Audience` (`crates/event_access/src/lib.rs`) says whose current access
