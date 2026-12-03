@@ -22,6 +22,7 @@ import { starterPrinciples } from '../../capabilities/identity/principles.ts';
 import {
   introduce,
   known,
+  packagedHello,
   unknown,
 } from '../../capabilities/identity/prompt.ts';
 import { request } from '../../capabilities/later/index.ts';
@@ -104,18 +105,10 @@ test('identity sections', () => {
   expect(known('# Ada\n\nI keep the launch on track.')).toMatchSnapshot(
     'known'
   );
-  // Fixed paths, so the snapshot doesn't depend on this checkout.
-  const hello = {
-    script: {
-      file: '/agent/node_modules/@macro-inc/teammate/behavior/index.ts',
-      name: 'Script',
-    },
-    chat: {
-      file: '/agent/node_modules/@macro-inc/teammate/behavior/capabilities/chat/index.ts',
-    },
-  };
-  expect(introduce(false, hello)).toMatchSnapshot('introduce');
-  expect(introduce(true, hello)).toMatchSnapshot('introduce, described');
+  expect(introduce(false, packagedHello)).toMatchSnapshot('introduce');
+  expect(introduce(true, packagedHello)).toMatchSnapshot(
+    'introduce, described'
+  );
 });
 
 test('wake requests', () => {

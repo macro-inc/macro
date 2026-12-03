@@ -1,5 +1,4 @@
 import { expect, test } from 'bun:test';
-import { join } from 'node:path';
 import type { Agent } from '@macro-inc/muppet/core/agent';
 import { behavior } from '@macro-inc/muppet/core/behavior';
 import { source } from '@macro-inc/muppet/core/event';
@@ -14,19 +13,16 @@ import {
   showIdentity,
 } from '../../../events/handlers/identity.ts';
 import { sectionsInOrder } from '../../../events/handlers/prompt.ts';
-import { chatModule } from '../../chat/index.ts';
 import { identityModule, readIdentity, writeIdentity } from '../index.ts';
-import { helloScript, introduce, known } from '../prompt.ts';
+import {
+  helloPlaceholder,
+  helloScript,
+  introduce,
+  known,
+  packagedHello,
+} from '../prompt.ts';
 
 const now = Temporal.Instant.from('2026-01-05T10:00:00Z');
-/** The real hello script's parts, as the agent's process gives them. */
-const hello = {
-  script: {
-    file: join(import.meta.dir, '..', '..', '..', 'index.ts'),
-    name: 'Script',
-  },
-  chat: chatModule,
-};
 const clock = { now: () => now, sleep: async () => {} };
 
 const fake = () => {
@@ -89,7 +85,7 @@ test.each([
       },
     };
     const wakes = async function* () {
-      yield introduce(false, hello);
+      yield introduce(false, packagedHello);
       yield 'Reply to the owner';
     };
 
@@ -170,14 +166,14 @@ test('an empty identity is refused, and what was there stays', async () => {
 test('a new agent with nothing described is woken on its first start to say hello and ask what it is for', async () => {
   const context = fake();
   const schedules = scheduler({ store: memoryStore(), clock, tz: 'UTC' });
-  await ensureIntroduction(context, schedules, hello);
+  await ensureIntroduction(context, schedules);
   expect(
     (await schedules.list()).map(({ name, schedule }) => [name, schedule.data])
   ).toEqual([
     [
       introduction,
       {
-        wake: introduce(false, hello),
+        wake: introduce(false, packagedHello),
         owesOwnerDm: {
           fallback:
             "Hi, I'm Sam, your new agent. I don't know yet what I'm here to do: what would you like me to take on first?",
@@ -193,14 +189,14 @@ test('a new agent with nothing described is woken on its first start to say hell
 test('a restart before the hello keeps the introduction it has; once the owner has it, nothing is set again', async () => {
   const context = fake();
   const schedules = scheduler({ store: memoryStore(), clock, tz: 'UTC' });
-  await ensureIntroduction(context, schedules, hello);
+  await ensureIntroduction(context, schedules);
   // A retry the handler armed: a restart leaves it as it is.
   const [first] = await schedules.list();
   await schedules.set(introduction, {
     at: '2026-11-09T15:01:00Z',
     data: first?.schedule.data,
   });
-  await ensureIntroduction(context, schedules, hello);
+  await ensureIntroduction(context, schedules);
   expect(
     (await schedules.list()).map(({ schedule }) =>
       'at' in schedule ? schedule.at : undefined
@@ -213,7 +209,7 @@ test('a restart before the hello keeps the introduction it has; once the owner h
     '2026-11-09T15:01:30Z\n'
   );
   await schedules.remove(introduction);
-  await ensureIntroduction(context, schedules, hello);
+  await ensureIntroduction(context, schedules);
   expect(await schedules.list()).toEqual([]);
 });
 
@@ -224,14 +220,14 @@ test('an agent its owner described when they invited it still says hello on its 
     JSON.stringify({ jobDescription: 'Books venues.', personality: 'Concise.' })
   );
   const schedules = scheduler({ store: memoryStore(), clock, tz: 'UTC' });
-  await ensureIntroduction(context, schedules, hello);
+  await ensureIntroduction(context, schedules);
   expect(
     (await schedules.list()).map(({ name, schedule }) => [name, schedule.data])
   ).toEqual([
     [
       introduction,
       {
-        wake: introduce(true, hello),
+        wake: introduce(true, packagedHello),
         owesOwnerDm: {
           fallback:
             "Hi, I'm Sam, your new agent. What would you like me to take on first?",
@@ -242,17 +238,26 @@ test('an agent its owner described when they invited it still says hello on its 
       },
     ],
   ]);
-  expect(introduce(true, hello)).toContain(
+  expect(introduce(true, packagedHello)).toContain(
     'in your own words from that description'
   );
 });
 
-test('the first wake is handed a hello script that runs as written, against the real dmOwner and the eval stand-in', () => {
-  expect(introduce(false, hello)).toContain(helloScript(hello));
-  expect(introduce(true, hello)).toContain(helloScript(hello));
-  expect(scriptErrors(hello.script, helloScript(hello))).toBeUndefined();
+test("the first wake's hello script posts once the agent's words are in it, against the real dmOwner and the eval stand-in, and never as it is handed over", () => {
+  const filled = (hello: Parameters<typeof helloScript>[0]) =>
+    helloScript(hello).replace(
+      helloPlaceholder,
+      "`Hi, I'm Sam, your new agent: what should I take on first?`"
+    );
+  expect(introduce(false, packagedHello)).toContain(helloScript(packagedHello));
+  expect(
+    scriptErrors(packagedHello.script, filled(packagedHello))
+  ).toBeUndefined();
+  expect(
+    scriptErrors(packagedHello.script, helloScript(packagedHello))
+  ).toContain(`Cannot find name '${helloPlaceholder}'`);
   const inEval = { script: worldScript, chat: standInChat };
-  expect(scriptErrors(inEval.script, helloScript(inEval))).toBeUndefined();
+  expect(scriptErrors(inEval.script, filled(inEval))).toBeUndefined();
 });
 
 test("until it writes its own, the invite's description is who it is", async () => {

@@ -54,17 +54,29 @@ export type HelloScript = {
 };
 
 /**
+ * Where an agent's repository finds the hello's imports: package paths,
+ * not this checkout's files, since the request is stored in its schedule
+ * and must still resolve after the runtime under it changes.
+ */
+export const packagedHello: HelloScript = {
+  script: { file: '@macro-inc/teammate/behavior/index.ts', name: 'Script' },
+  chat: { file: '@macro-inc/teammate/capabilities/chat' },
+};
+
+/** What the agent replaces with its words; left in, the script doesn't type-check, so it never posts. */
+export const helloPlaceholder = 'HELLO';
+
+/**
  * The script that DMs the owner the hello, ready to run but for its words:
  * the first wake needs no round trip to look up how. It starts as every
- * script does (`scriptStart`) and imports from the chat module's own file,
- * as DescribeCapabilities would show it; a test type-checks it against the
- * real `dmOwner`.
+ * script does (`scriptStart`); a test type-checks it, filled in, against
+ * the real `dmOwner`.
  */
 export const helloScript = ({ script, chat }: HelloScript): string =>
   [
     `import { dmOwner } from ${JSON.stringify(chat.file)};`,
     scriptStart(script),
-    '  return dmOwner(context, { text: `<your hello>` });',
+    `  return dmOwner(context, { text: ${helloPlaceholder} });`,
     '}',
   ].join('\n');
 
