@@ -155,6 +155,44 @@ describe('sign-out', () => {
     );
     fetch.mockRestore();
   });
+
+  test('keeps no tokens from a refresh the sign-out overtook', async () => {
+    const expired = jwt(Math.floor(Date.now() / 1000) - 60);
+    const fresh = jwt(Math.floor(Date.now() / 1000) + 3600);
+    const refreshAnswer = Promise.withResolvers<Response>();
+    const fetch = vi
+      .spyOn(window, 'fetch')
+      .mockImplementation(async (input) => {
+        const url = String(input);
+        if (url.includes('/oauth/passwordless/'))
+          return Response.json({ access_token: expired, refresh_token: 'r1' });
+        if (url.endsWith('/jwt/refresh')) return refreshAnswer.promise;
+        return Response.json({});
+      });
+    await authServiceClient.passwordlessCallback({
+      code: '424242',
+      email: 'member@example.com',
+    });
+
+    const tokenRead = authServiceClient.macroApiToken();
+    await vi.waitFor(() =>
+      expect(fetch).toHaveBeenCalledWith(
+        expect.stringMatching(/\/jwt\/refresh$/),
+        expect.anything()
+      )
+    );
+    await authServiceClient.logout();
+    refreshAnswer.resolve(
+      Response.json({ access_token: fresh, refresh_token: 'r2' })
+    );
+    await tokenRead;
+
+    fetch.mockClear();
+    await authServiceClient.macroApiToken();
+    const [, init] = fetch.mock.calls[0] ?? [];
+    expect(new Headers(init?.headers).has('Authorization')).toBe(false);
+    fetch.mockRestore();
+  });
 });
 
 describe('GitHub reconnect', () => {
