@@ -32,7 +32,7 @@ function Separator() {
 /**
  * Glyph-rail activity line for a single event or a collapsed run. Reads
  * "<actor> <verb> [connector] <entity> [count] · <time>" on one line; long
- * content truncates. The glyph is a plain icon; `rail` says which connector
+ * content truncates, except a merge's, which wraps. The glyph is a plain icon; `rail` says which connector
  * segments run from it toward the neighbouring rows, so the rows read as one
  * line with a gap around each glyph. Mentions and click-to-open handlers
  * arrive already resolved so this leaf stays presentational. `compact` is
@@ -65,6 +65,9 @@ export function ActivityTimelineRow(props: {
   // folds it in instead ("made 5 edits").
   const countSuffix = () =>
     props.display || propertyChange() ? described().countLabel : undefined;
+  // A merge's line names what tells namesakes apart (an address, a domain),
+  // so it wraps instead of cutting that off.
+  const wraps = () => action().kind === 'record-merged';
 
   return (
     <div
@@ -114,7 +117,8 @@ export function ActivityTimelineRow(props: {
           'flex min-w-0 flex-1 items-center whitespace-nowrap rounded-lg hover:bg-hover/30',
           props.compact
             ? 'min-h-8 gap-1 px-1'
-            : 'min-h-10 gap-1.5 px-2 touch:min-h-11'
+            : 'min-h-10 gap-1.5 px-2 touch:min-h-11',
+          wraps() && 'py-1'
         )}
       >
         <Show when={showActor()}>
@@ -134,7 +138,12 @@ export function ActivityTimelineRow(props: {
           <Show
             when={props.display}
             fallback={
-              <span class="min-w-0 truncate text-ink-muted">
+              <span
+                class={cn(
+                  'min-w-0 text-ink-muted',
+                  wraps() ? 'whitespace-normal wrap-anywhere' : 'truncate'
+                )}
+              >
                 <ActionPhrase
                   action={action()}
                   count={entrySize(props.entry)}
