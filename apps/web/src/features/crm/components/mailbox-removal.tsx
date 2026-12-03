@@ -79,7 +79,9 @@ export function RemovalConfirmDialog(props: {
       title={title()}
       tone="danger"
       confirmLabel={t('crm.removalRemove')}
-      cancelLabel={props.audience === 'own' ? t('crm.removalKeep') : undefined}
+      cancelLabel={
+        props.audience === 'own' ? t('crm.removalKeep') : t('crm.cancel')
+      }
       pending={props.pending}
       onConfirm={props.onConfirm}
       body={

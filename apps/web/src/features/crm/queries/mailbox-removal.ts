@@ -114,6 +114,7 @@ function sharedMailboxesOptions(
   return queryOptions({
     queryKey: crmKeys.sharedMailboxes(teamId).queryKey,
     enabled: !!teamId && enabled,
+    reconcile: 'linkId',
     queryFn: async ({ signal }) =>
       (await throwOnErr(() => deps.removals.sharedMailboxes(signal))).map(
         (mailbox) => ({
@@ -135,6 +136,7 @@ function trashOptions(
   return queryOptions({
     queryKey: crmKeys.trash(teamId, userId).queryKey,
     enabled: !!teamId && !!userId && enabled,
+    reconcile: 'id',
     queryFn: async ({ signal }) =>
       (await throwOnErr(() => deps.removals.trash(signal))).map(trashRemoval),
   });
@@ -149,6 +151,7 @@ function trashRemovalOptions(
   return queryOptions({
     queryKey: crmKeys.trashRemoval(teamId, userId, removalId).queryKey,
     enabled: !!teamId && !!userId && !!removalId,
+    reconcile: 'id',
     queryFn: async ({ signal }) =>
       trashRemovalDetail(
         await throwOnErr(() =>
