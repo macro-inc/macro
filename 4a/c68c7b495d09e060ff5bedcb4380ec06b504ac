@@ -1,0 +1,21 @@
+crates/agent_harness/AGENTS.md
+  s_358b1b114da181::t_43c7d01de1a816 240
+crates/agent_harness/src/domain/model_load.rs
+  s_358b1b114da181::t_43c7d01de1a816 310-314
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "4ac68c7b495d09e060ff5bedcb4380ec06b504ac",
+  "prompts": {},
+  "sessions": {
+    "s_358b1b114da181": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9efef398-4f5b-446d-9963-c41d670542d3",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
