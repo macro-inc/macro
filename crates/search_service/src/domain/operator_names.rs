@@ -3,7 +3,8 @@
 //! `in:#` to the channels they are in, and a person's name after `from:`,
 //! `assignee:` or `author:` to the people it names in their directory, and
 //! `me` as an event's organizer to the organizers of the events the caller
-//! organizes: their own inboxes' addresses and the calendars those can write.
+//! made: their own inboxes' addresses, and the Google group calendars those
+//! can write, whose events are theirs when they created them.
 //! Each read runs only when a search typed a name it resolves.
 
 use std::future::Future;
@@ -51,6 +52,17 @@ pub(crate) struct InboxAddress {
     pub address: String,
 }
 
+/// The organizers of the events the caller made.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub(crate) struct OwnOrganizers {
+    /// The address of each of the caller's own inboxes.
+    pub addresses: Vec<String>,
+    /// The Google group calendars those inboxes can write. Google names one
+    /// as the organizer of every event made on it, whoever made it, so such
+    /// an event is the caller's only when one of `addresses` created it.
+    pub group_calendars: Vec<String>,
+}
+
 /// The reads behind [`OperatorNamesService`].
 pub(crate) trait OperatorNameSource: Send + Sync {
     /// The tag options the caller can see.
@@ -65,14 +77,14 @@ pub(crate) trait OperatorNameSource: Send + Sync {
         user: &MacroUserId<Lowercase<'_>>,
     ) -> impl Future<Output = Result<Vec<InboxAddress>, Report>> + Send;
 
-    /// The organizers of the events the caller organizes: the address of each
-    /// of their own inboxes and every calendar those inboxes can write, as the
-    /// calendar counts an inbox organizing an event. Delegated inboxes are
-    /// someone else's.
+    /// The organizers of the events the caller made: the address of each of
+    /// their own inboxes and the Google group calendars those inboxes can
+    /// write. A calendar whose id is a person's address is never theirs, and
+    /// delegated inboxes are someone else's.
     fn own_organizers(
         &self,
         user: &MacroUserId<Lowercase<'_>>,
-    ) -> impl Future<Output = Result<Vec<String>, Report>> + Send;
+    ) -> impl Future<Output = Result<OwnOrganizers, Report>> + Send;
 
     /// At most `limit` channels the caller is in, other than DMs, whose name
     /// is `name` ignoring case.
@@ -100,8 +112,8 @@ pub(crate) struct TypedNames {
     pub inboxes: Vec<String>,
     pub channels: Vec<String>,
     pub people: Vec<String>,
-    /// `me` named an event's organizer: one of the caller's own inboxes or a
-    /// calendar it can write.
+    /// `me` named an event's organizer: one of the caller's own inboxes, or a
+    /// group calendar one can write for the events the caller made there.
     pub own_organizers: bool,
 }
 
@@ -123,7 +135,7 @@ pub(crate) struct NamedIds {
     inboxes: Vec<(String, Vec<Uuid>)>,
     channels: Vec<(String, Vec<Uuid>)>,
     people: Vec<(String, Vec<String>)>,
-    own_organizers: Vec<String>,
+    own_organizers: OwnOrganizers,
 }
 
 fn ids_named<'a, T>(named: &'a [(String, Vec<T>)], name: &str) -> &'a [T] {
@@ -155,9 +167,9 @@ impl NamedIds {
         ids_named(&self.people, name)
     }
 
-    /// The lowercased organizers of the events the caller organizes, when the
-    /// search asked for them.
-    pub(crate) fn own_organizers(&self) -> &[String] {
+    /// The organizers of the events the caller made, lowercased and
+    /// distinct, when the search asked for them.
+    pub(crate) fn own_organizers(&self) -> &OwnOrganizers {
         &self.own_organizers
     }
 }
@@ -175,7 +187,7 @@ impl NamedIds {
             inboxes,
             channels,
             people: Vec::new(),
-            own_organizers: Vec::new(),
+            own_organizers: OwnOrganizers::default(),
         }
     }
 
@@ -185,7 +197,7 @@ impl NamedIds {
     }
 
     /// These names with the organizers of the caller's events, lowercased.
-    pub(crate) fn with_own_organizers(self, own_organizers: Vec<String>) -> Self {
+    pub(crate) fn with_own_organizers(self, own_organizers: OwnOrganizers) -> Self {
         Self {
             own_organizers,
             ..self
@@ -285,9 +297,13 @@ impl<S: OperatorNameSource> OperatorNamesService<S> {
         };
         let own_organizers = async {
             if !names.own_organizers {
-                return Ok(Vec::new());
+                return Ok(OwnOrganizers::default());
             }
-            Ok::<_, Report>(distinct(&self.0.own_organizers(user).await?))
+            let own = self.0.own_organizers(user).await?;
+            Ok::<_, Report>(OwnOrganizers {
+                addresses: distinct(&own.addresses),
+                group_calendars: distinct(&own.group_calendars),
+            })
         };
         let channels = async {
             let mut named = Vec::with_capacity(channel_names.len());

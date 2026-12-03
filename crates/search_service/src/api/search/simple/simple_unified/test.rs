@@ -1294,8 +1294,11 @@ impl calendar_events::domain::ports::CalendarEventLabelReader for NoLabels {
     fn own_organizers<'a>(
         &'a self,
         _requester_id: &'a str,
-    ) -> futures::future::BoxFuture<'a, Result<Vec<String>, rootcause::Report>> {
-        Box::pin(async { Ok(Vec::new()) })
+    ) -> futures::future::BoxFuture<
+        'a,
+        Result<calendar_events::domain::models::OwnOrganizers, rootcause::Report>,
+    > {
+        Box::pin(async { Ok(calendar_events::domain::models::OwnOrganizers::default()) })
     }
 }
 

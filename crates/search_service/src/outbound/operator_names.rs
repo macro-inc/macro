@@ -19,7 +19,7 @@ use uuid::Uuid;
 
 use crate::domain::email_search::TagOption;
 use crate::domain::operator_names::{
-    InboxAddress, OperatorNameSource, SearchPeopleNames, as_typed,
+    InboxAddress, OperatorNameSource, OwnOrganizers, SearchPeopleNames, as_typed,
 };
 use crate::outbound::email_search::caller_tag_options;
 
@@ -93,8 +93,12 @@ impl OperatorNameSource for OperatorNamesPgSource {
     async fn own_organizers(
         &self,
         user: &MacroUserId<Lowercase<'_>>,
-    ) -> Result<Vec<String>, Report> {
-        self.calendar.own_organizers(user.as_ref()).await
+    ) -> Result<OwnOrganizers, Report> {
+        let own = self.calendar.own_organizers(user.as_ref()).await?;
+        Ok(OwnOrganizers {
+            addresses: own.addresses,
+            group_calendars: own.group_calendars,
+        })
     }
 
     async fn channels_named(

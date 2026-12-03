@@ -6,7 +6,7 @@ use uuid::Uuid;
 
 use super::{
     InboxAddress, MAX_CHANNELS_NAMED, MAX_PEOPLE_NAMED, OperatorNameSource, OperatorNamesService,
-    TypedNames,
+    OwnOrganizers, TypedNames,
 };
 use crate::domain::email_search::TagOption;
 
@@ -14,7 +14,7 @@ use crate::domain::email_search::TagOption;
 struct FakeNames {
     tags: Vec<TagOption>,
     inboxes: Vec<InboxAddress>,
-    own_organizers: Vec<String>,
+    own_organizers: OwnOrganizers,
     channels: Vec<(String, Uuid)>,
     people: Vec<(String, String)>,
     reads: Mutex<Vec<String>>,
@@ -41,7 +41,10 @@ impl OperatorNameSource for FakeNames {
         Ok(self.inboxes.clone())
     }
 
-    async fn own_organizers(&self, _: &MacroUserId<Lowercase<'_>>) -> Result<Vec<String>, Report> {
+    async fn own_organizers(
+        &self,
+        _: &MacroUserId<Lowercase<'_>>,
+    ) -> Result<OwnOrganizers, Report> {
         self.read("own organizers".to_string());
         Ok(self.own_organizers.clone())
     }
@@ -228,13 +231,18 @@ async fn a_name_whose_read_fails_names_nobody_and_the_rest_still_resolve() {
 }
 
 #[tokio::test]
-async fn an_organizer_me_is_each_own_inbox_and_each_calendar_it_writes_lowercased() {
+async fn an_organizer_me_is_each_own_inbox_and_each_group_calendar_lowercased_and_distinct() {
     let service = OperatorNamesService(FakeNames {
-        own_organizers: vec![
-            "Viewer@Example.com".to_string(),
-            "Team123@group.calendar.example.com".to_string(),
-            "viewer@example.com".to_string(),
-        ],
+        own_organizers: OwnOrganizers {
+            addresses: vec![
+                "Viewer@Example.com".to_string(),
+                "viewer@example.com".to_string(),
+            ],
+            group_calendars: vec![
+                "Team123@group.calendar.example.com".to_string(),
+                "team123@group.calendar.example.com".to_string(),
+            ],
+        },
         ..FakeNames::default()
     });
     let names = TypedNames {
@@ -247,7 +255,10 @@ async fn an_organizer_me_is_each_own_inbox_and_each_calendar_it_writes_lowercase
 
     assert_eq!(
         named.own_organizers(),
-        ["viewer@example.com", "team123@group.calendar.example.com"]
+        &OwnOrganizers {
+            addresses: vec!["viewer@example.com".to_string()],
+            group_calendars: vec!["team123@group.calendar.example.com".to_string()],
+        }
     );
     assert_eq!(service.0.reads(), ["own organizers"]);
 }
@@ -259,7 +270,10 @@ async fn own_organizers_are_read_only_when_the_search_asks_for_them() {
             link_id: Uuid::from_u128(1),
             address: "viewer@example.com".to_string(),
         }],
-        own_organizers: vec!["viewer@example.com".to_string()],
+        own_organizers: OwnOrganizers {
+            addresses: vec!["viewer@example.com".to_string()],
+            group_calendars: Vec::new(),
+        },
         ..FakeNames::default()
     });
     let names = TypedNames {
@@ -269,7 +283,7 @@ async fn own_organizers_are_read_only_when_the_search_asks_for_them() {
 
     let named = service.resolve(&viewer(), &names).await.unwrap();
 
-    assert!(named.own_organizers().is_empty());
+    assert_eq!(named.own_organizers(), &OwnOrganizers::default());
     assert_eq!(named.inbox("viewer@example.com"), [Uuid::from_u128(1)]);
     assert_eq!(service.0.reads(), ["inboxes"]);
 }

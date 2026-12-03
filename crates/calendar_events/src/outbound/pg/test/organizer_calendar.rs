@@ -1,6 +1,7 @@
 //! Events Google says a calendar organizes: the inbox that can write that
 //! calendar organizes them, whichever of its copies it holds.
 use super::*;
+use crate::domain::models::OwnOrganizers;
 
 /// The id Google gives a secondary calendar, which it names as the organizer
 /// of the events made on it.
@@ -563,16 +564,27 @@ async fn the_capability_backfill_logs_only_events_a_writable_calendar_organizes(
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-async fn the_owners_organizers_hold_a_meeting_made_on_their_secondary_calendar(pool: PgPool) {
+async fn the_owners_organizers_are_their_address_and_their_group_calendars_not_a_colleagues_primary(
+    pool: PgPool,
+) {
     let repo = PgCalendarRepository::new(pool.clone());
     let meeting =
         SecondaryMeeting::new(&pool, &repo, "macro|organizer-calendar-search@example.com").await;
-    repo.upsert_calendar_fixture(
-        meeting.account_id,
-        secondary_calendar("c_shared@group.calendar.example.com", "reader"),
-    )
-    .await
-    .unwrap();
+    for (calendar_id, access_role) in [
+        ("c_shared@group.calendar.example.com", "reader"),
+        // Colleagues' primary calendars shared with edit rights: Google names
+        // a primary calendar by its owner's address, and gives manage rights
+        // the `owner` role.
+        ("olivia@example.com", "writer"),
+        ("liam@example.com", "owner"),
+    ] {
+        repo.upsert_calendar_fixture(
+            meeting.account_id,
+            secondary_calendar(calendar_id, access_role),
+        )
+        .await
+        .unwrap();
+    }
     let delegate_id = "macro|organizer-calendar-search-delegate@example.com";
     insert_user(&pool, meeting.owner_id).await;
     insert_user(&pool, delegate_id).await;
@@ -590,18 +602,13 @@ async fn the_owners_organizers_hold_a_meeting_made_on_their_secondary_calendar(p
     .unwrap();
     let service = CalendarService::new(repo.clone());
 
-    let mut organizers = service.own_organizers(meeting.owner_id).await.unwrap();
-    organizers.sort();
+    let own = service.own_organizers(meeting.owner_id).await.unwrap();
 
-    let mut expected = vec![
-        meeting.inbox_email.clone(),
-        SECONDARY.to_string(),
-        "primary".to_string(),
-    ];
-    expected.sort();
+    assert_eq!(own.addresses, [meeting.inbox_email.clone()]);
     assert_eq!(
-        organizers, expected,
-        "the inbox's address and each calendar it writes, not one it only reads"
+        own.group_calendars,
+        [SECONDARY],
+        "the group calendar the inbox writes, not one it only reads nor a colleague's primary"
     );
     assert_eq!(
         repo.meeting_copies(meeting.owner_id, meeting.event_id)
@@ -613,12 +620,9 @@ async fn the_owners_organizers_hold_a_meeting_made_on_their_secondary_calendar(p
         [true],
         "the calendar counts the owner as this meeting's organizer too"
     );
-    assert!(
-        service
-            .own_organizers(delegate_id)
-            .await
-            .unwrap()
-            .is_empty(),
+    assert_eq!(
+        service.own_organizers(delegate_id).await.unwrap(),
+        OwnOrganizers::default(),
         "a delegated inbox organizes nothing for its delegate"
     );
 }

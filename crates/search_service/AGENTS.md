@@ -246,13 +246,18 @@ per-entity-type search plus a unified search across them — mounted into
   `from_me`), and the organizer of a calendar event, as `author:` beside a
   calendar type names it: `CalendarEventFilters::organizers`, by address
   (`opensearch_client` indexes and matches `organizer_email` lowercased),
-  `me` being every address of the caller's own inboxes and every calendar
-  those inboxes can write, as `calendar_events`' `OwnedInbox::organizes`
-  counts an organizer, so an event on a secondary Google calendar, whose
-  organizer is the calendar's id, matches (`NamedIds::own_organizers`, read
+  `me` being every address of the caller's own inboxes, plus the events the
+  caller made (`creator_email` one of those addresses) on a Google group
+  calendar (`…@group.calendar.google.com`) those inboxes can write, since
+  Google names that calendar as the organizer of every event made on it
+  (`OrganizerCalendars`, applied only while every organizer group names
+  `me`, `own_organizer_calendars`). A colleague's address is never the
+  caller's, even on a calendar they share with edit rights, and an access
+  role cannot tell a team calendar from the caller's own: Google makes
+  everyone who can edit one its owner. `NamedIds::own_organizers` is read
   through `CalendarEventLabelReader::own_organizers` in the lane turn only
   for an organizer `me` on events still searched; delegated inboxes don't
-  count) and a person their Macro address. A typed address stays that
+  count. A person is their Macro address. A typed address stays that
   address alone. Each kind keeps its own filter;
   mail meets one sender or one label, so a group of two joined by `OR`
   leaves email out (`Group::reaches_email`). Elsewhere (Mail's own field,

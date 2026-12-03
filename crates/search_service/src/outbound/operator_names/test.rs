@@ -5,7 +5,9 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use super::OperatorNamesPgSource;
-use crate::domain::operator_names::{OperatorNameSource, OperatorNamesService, TypedNames};
+use crate::domain::operator_names::{
+    OperatorNameSource, OperatorNamesService, OwnOrganizers, TypedNames,
+};
 
 fn viewer() -> MacroUserId<Lowercase<'static>> {
     MacroUserId::parse_from_str("macro|viewer@example.com")
@@ -28,8 +30,8 @@ impl crate::SearchPeopleNames for NoPeople {
     }
 }
 
-/// The calendar's answer for whose events the viewer organizes: their inbox
-/// and a secondary calendar it writes, as `calendar_events` reads them.
+/// The calendar's answer for whose events the viewer made: their inbox and a
+/// group calendar it writes, as `calendar_events` reads them.
 struct ViewerOrganizes;
 
 impl calendar_events::domain::ports::CalendarEventLabelReader for ViewerOrganizes {
@@ -50,15 +52,18 @@ impl calendar_events::domain::ports::CalendarEventLabelReader for ViewerOrganize
     fn own_organizers<'a>(
         &'a self,
         requester_id: &'a str,
-    ) -> futures::future::BoxFuture<'a, Result<Vec<String>, rootcause::Report>> {
+    ) -> futures::future::BoxFuture<
+        'a,
+        Result<calendar_events::domain::models::OwnOrganizers, rootcause::Report>,
+    > {
         Box::pin(async move {
             Ok(if requester_id == viewer().as_ref() {
-                vec![
-                    "Viewer@Example.com".to_string(),
-                    "team123@group.calendar.example.com".to_string(),
-                ]
+                calendar_events::domain::models::OwnOrganizers {
+                    addresses: vec!["Viewer@Example.com".to_string()],
+                    group_calendars: vec!["team123@group.calendar.example.com".to_string()],
+                }
             } else {
-                Vec::new()
+                calendar_events::domain::models::OwnOrganizers::default()
             })
         })
     }
@@ -198,7 +203,10 @@ async fn names_resolve_to_the_viewers_own_tags_and_inboxes(pool: PgPool) {
     );
     assert_eq!(
         named.own_organizers(),
-        ["viewer@example.com", "team123@group.calendar.example.com"],
+        &OwnOrganizers {
+            addresses: vec!["viewer@example.com".to_string()],
+            group_calendars: vec!["team123@group.calendar.example.com".to_string()],
+        },
         "the calendar's organizers for the viewer, in lower case"
     );
 }

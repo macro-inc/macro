@@ -21,8 +21,9 @@
 //! caller's directory once the search has its turn. On a calendar event,
 //! `from:` and `author:` name its organizer, by address: an address as
 //! typed, a person by their Macro address, and `me` by the address of each
-//! of the caller's own inboxes, as Mail's `from:me` reads it, and each
-//! calendar those inboxes can write, as the calendar counts its organizer.
+//! of the caller's own inboxes, as Mail's `from:me` reads it, and by each
+//! Google group calendar those inboxes can write for the events the caller
+//! created there, since Google names the calendar as their organizer.
 
 use item_filters::ast::document::resolve_file_types;
 use item_filters::{CallFilters, CallStatus};
@@ -33,6 +34,7 @@ use nom::{
     IResult, Parser, bytes::complete::take_while1, character::complete::char,
     combinator::all_consuming,
 };
+use opensearch_client::search::calendar_events::OrganizerCalendars;
 use opensearch_client::search::documents::PropertyFilterArg;
 use system_properties::{PriorityOption, StatusOption, SystemPropertyKey};
 use uuid::Uuid;
@@ -1113,6 +1115,33 @@ fn narrow_organizers(filters: &mut SearchEntityFilters, addresses: &[String]) {
     }
 }
 
+/// The group calendars whose events an organizer `me` also reaches when the
+/// caller created them: Google names a group calendar as the organizer of
+/// every event made on it, whoever made it. Only while every operator naming
+/// an organizer names `me`, since an address or a person stands for that
+/// address alone and an event has one organizer.
+pub(in crate::api::search) fn own_organizer_calendars(
+    read: &SearchOperators,
+    named: &NamedIds,
+    filters: &SearchEntityFilters,
+) -> OrganizerCalendars {
+    let mut organizers = read
+        .groups
+        .iter()
+        .filter(|group| group.names_organizer())
+        .peekable();
+    let every_one_names_me =
+        organizers.peek().is_some() && organizers.all(|group| group.names_me());
+    if !filters.should_include_calendar_events || !every_one_names_me {
+        return OrganizerCalendars::default();
+    }
+    let own = named.own_organizers();
+    OrganizerCalendars {
+        calendars: own.group_calendars.clone(),
+        creators: own.addresses.clone(),
+    }
+}
+
 /// The mail a `from:` of one person reaches: from that address, or a sender
 /// that name names, as Mail's `from:` reads them (so a name finds external
 /// senders too), or for `me` from one of the caller's own inboxes.
@@ -1175,8 +1204,9 @@ impl TagFilter {
 /// operator gives: assignees come back as a property filter, authors narrow
 /// the documents' owners, and senders the channel messages and call
 /// segments. A `from:` or `author:` with `me` or a name narrows calendar
-/// events to those organized from the caller's own inbox addresses, the
-/// calendars those inboxes can write, or the people's addresses. A name that reaches nothing leaves out the kinds its
+/// events to those organized from the caller's own inbox addresses or the
+/// people's addresses ([`own_organizer_calendars`] adds the events the caller
+/// made on their group calendars). A name that reaches nothing leaves out the kinds its
 /// operator narrows, as a `label:` naming nothing does, so no kind the
 /// operators kept can match; mail keeps Mail's own match of a sender's name.
 pub(in crate::api::search) fn apply_names(
@@ -1216,7 +1246,7 @@ pub(in crate::api::search) fn apply_names(
     {
         let mut organizers = group.addresses();
         let own = if group.names_me() {
-            named.own_organizers()
+            named.own_organizers().addresses.as_slice()
         } else {
             &[]
         };

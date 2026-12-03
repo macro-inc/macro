@@ -4,6 +4,7 @@
 use comms_db_client::model::SimpleMention;
 use item_filters::{EmailTextMatch, EmailTextPart};
 use models_search::calendar_event::CalendarEventSearchScope;
+use opensearch_client::search::calendar_events::OrganizerCalendars;
 use opensearch_client::search::emails::{
     EmailLabelCondition, EmailSenderCondition, EmailTextCondition, EmailTextFields,
 };
@@ -376,10 +377,12 @@ impl FilterVariantToSearchArgs for item_filters::CallFilters {
     }
 }
 
-/// Calendar event filters with the set of events the request searches, which
-/// lives on the request rather than in the soup-shaped filters.
+/// Calendar event filters with what lives on the request rather than in the
+/// soup-shaped filters: the set of events it searches, and the calendars
+/// whose events an organizer `me` reaches when the caller made them.
 pub(super) struct ScopedCalendarEventFilters {
     pub filters: item_filters::CalendarEventFilters,
+    pub organizer_calendars: OrganizerCalendars,
     pub scope: CalendarEventSearchScope,
 }
 
@@ -405,6 +408,7 @@ impl FilterVariantToSearchArgs for ScopedCalendarEventFilters {
             ids_only: response.ids_only,
             statuses: self.filters.statuses.clone(),
             organizer_emails: self.filters.organizers.clone(),
+            organizer_calendars: self.organizer_calendars.clone(),
             attendee_emails: self.filters.attendees.clone(),
             ..Default::default()
         })
