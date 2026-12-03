@@ -139,6 +139,71 @@ test('desktop keyboard navigation, extension-preserving inline rename, trash, un
   await expect(page.getByText('Trash is empty')).toBeVisible();
 });
 
+test('desktop inline rename and new folder fields stay usable after a commit fails', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(FIXTURE_URL);
+  const failNextCommit = () =>
+    page.evaluate(() => {
+      window.failNextDriveInlineCommit = true;
+    });
+
+  const grid = page.getByRole('grid', { name: 'Drive files' });
+  await expect(grid).toBeVisible({ timeout: 15_000 });
+
+  const startRename = async () => {
+    const pdfRow = page.getByRole('row', { name: /Employee Handbook\.pdf/ });
+    await pdfRow.hover();
+    await pdfRow.getByRole('button', { name: 'More actions' }).click();
+    await page.getByRole('menuitem', { name: 'Rename' }).click();
+    // Type only once the closed menu has handed focus back to the field.
+    await expect(page.getByRole('menu')).toHaveCount(0);
+    const input = page.getByLabel('Rename Employee Handbook.pdf');
+    await expect(input).toBeFocused();
+    return input;
+  };
+
+  // A failed rename keeps the field, its text and the keyboard; Escape cancels.
+  const renameInput = await startRename();
+  await renameInput.fill('Team Handbook.pdf');
+  await failNextCommit();
+  await renameInput.press('Enter');
+  await expect(renameInput).toBeEnabled();
+  await expect(renameInput).toBeFocused();
+  await expect(renameInput).toHaveValue('Team Handbook.pdf');
+  await renameInput.press('Escape');
+  await expect(renameInput).toHaveCount(0);
+  await expect(
+    page.getByRole('row', { name: /Employee Handbook\.pdf/ })
+  ).toBeVisible();
+
+  // A failed new folder keeps the field; Enter retries and creates it.
+  await grid.focus();
+  await page.keyboard.press('Control+Shift+N');
+  const newFolderInput = page.getByLabel('New folder name');
+  await newFolderInput.fill('Roadmap 2027');
+  await failNextCommit();
+  await newFolderInput.press('Enter');
+  await expect(newFolderInput).toBeFocused();
+  await expect(newFolderInput).toHaveValue('Roadmap 2027');
+  await newFolderInput.press('Enter');
+  await expect(newFolderInput).toHaveCount(0);
+  await expect(page.getByRole('row', { name: /Roadmap 2027/ })).toBeVisible();
+
+  // After a failed rename, leaving the field commits it again.
+  const retryInput = await startRename();
+  await retryInput.fill('Team Handbook.pdf');
+  await failNextCommit();
+  await retryInput.press('Enter');
+  await expect(retryInput).toBeFocused();
+  await retryInput.blur();
+  await expect(retryInput).toHaveCount(0);
+  await expect(
+    page.getByRole('row', { name: /Team Handbook\.pdf/ })
+  ).toBeVisible();
+});
+
 test('desktop large folder, empty folder, folder-scoped search with Search all of Drive, and dark mode', async ({
   page,
 }) => {

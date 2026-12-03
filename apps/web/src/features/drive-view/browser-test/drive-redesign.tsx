@@ -91,6 +91,17 @@ import { folderToProjectEntity } from '../views/shared/use-drive-display-items';
 
 const params = new URLSearchParams(location.search);
 const isMobileFixture = params.get('mobile') === '1';
+declare global {
+  interface Window {
+    /** Rejects the next inline rename or folder create, as a throwing write does. */
+    failNextDriveInlineCommit?: boolean;
+  }
+}
+const failInlineCommitIfAsked = () => {
+  if (!window.failNextDriveInlineCommit) return;
+  window.failNextDriveInlineCommit = false;
+  throw new Error('Inline commit failed (fixture)');
+};
 if (isMobileFixture) {
   document.documentElement.dataset.touchDevice = 'true';
   document.documentElement.dataset.platform = 'ios';
@@ -679,6 +690,7 @@ function DriveRedesignFixture() {
   let createdSeq = 1;
   const host: DriveRedesignHostActions = {
     createFolderInline: async (name, parentId) => {
+      failInlineCommitIfAsked();
       const id = `folder-created-${createdSeq++}`;
       setFolders((prev) => [
         ...prev,
@@ -695,6 +707,7 @@ function DriveRedesignFixture() {
     },
     openCreateFolderWithFiles: () => {},
     renameEntityInline: async (entity, nextName) => {
+      failInlineCommitIfAsked();
       const previousName = entity.name;
       if (entity.type === 'project') {
         setFolders((prev) =>
