@@ -224,7 +224,9 @@ export const CredentialRequestState = z.object({
       kind: ItemKind,
       version: z.number().int(),
     })
-    .nullable(),
+    .nullable()
+    // Left out while unanswered.
+    .default(null),
   expiresAt: z.string(),
 });
 export type CredentialRequestState = z.infer<typeof CredentialRequestState>;

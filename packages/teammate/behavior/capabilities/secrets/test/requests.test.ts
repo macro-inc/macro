@@ -128,3 +128,29 @@ test('a card says what it is for and where, or it is refused before anything is 
   // A site is optional: a card can ask for a code with no site.
   expect(await ask({ purpose: 'The code your bank sent.' })).toBe('posted');
 });
+
+test('a card in a conversation the agent is not in, or past the rate limit, is refused with what to do', async () => {
+  const { context, stub } = setup();
+  const ask = (channelId: string) =>
+    requestFromPeople(context, {
+      kind: 'credential',
+      need: 'login',
+      purpose: 'Signing in to export the report.',
+      channelId,
+    }).then(
+      () => 'posted',
+      (error: unknown) => String(error)
+    );
+  stub.outside.add('c-elsewhere');
+  expect(await ask('c-elsewhere')).toBe(
+    "Error: you aren't in that conversation, or secrets aren't turned on for this team: ask where you are a member"
+  );
+  stub.cardBudget.left = 1;
+  expect(await ask('c-1')).toBe('posted');
+  // The open card is answered again without counting against the limit.
+  expect(await ask('c-1')).toBe('posted');
+  expect(await ask('c-2')).toBe(
+    'Error: you have posted too many request cards: try again in about 2 min'
+  );
+  expect(stub.cards.size).toBe(1);
+});

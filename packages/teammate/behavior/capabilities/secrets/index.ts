@@ -670,12 +670,26 @@ export const requestFromPeople = async (
       outcome: answer.code,
     });
     throw new Error(
-      refusal(answer.code, {
-        name: 'a request card',
-        scope: 'team',
-        doing: 'post',
-        retryAfterMs: answer.retryAfterMs,
-      })
+      match(answer.code)
+        .with(
+          'not_found',
+          () =>
+            "you aren't in that conversation, or secrets aren't turned on for this team: ask where you are a member"
+        )
+        .with('rate_limited', () => {
+          const minutes = Math.max(
+            1,
+            Math.ceil((answer.retryAfterMs ?? 60_000) / 60_000)
+          );
+          return `you have posted too many request cards: try again in about ${minutes} min`;
+        })
+        .otherwise((code) =>
+          refusal(code, {
+            name: 'a request card',
+            scope: 'team',
+            doing: 'post',
+          })
+        )
     );
   }
   const { requestId, status, item, expiresAt } = answer.value;

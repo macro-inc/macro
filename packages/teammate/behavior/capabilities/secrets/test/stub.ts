@@ -220,6 +220,10 @@ export const stubVault = ({
   const items = new Map<string, Item>();
   const grants = new Map<string, Grant>();
   const cards = new Map<string, Card>();
+  /** Conversations the agent isn't in: a card there is refused as not found. */
+  const outside = new Set<string>();
+  /** How many more new cards the vault takes before it rate-limits. */
+  const cardBudget = { left: Number.POSITIVE_INFINITY };
   const cardState = ({ requestId, status, item, expiresAt }: Card) => ({
     requestId,
     status,
@@ -443,6 +447,7 @@ export const stubVault = ({
         const parsed = CredentialAsk.safeParse(await body(request));
         if (!parsed.success) return refuse('invalid_request');
         const ask = parsed.data;
+        if (outside.has(ask.channelId)) return refuse('not_found');
         // One open card per need and host in a channel: asking again answers with it.
         const open = [...cards.values()].find(
           (card) =>
@@ -452,6 +457,8 @@ export const stubVault = ({
             card.host === ask.host
         );
         if (open !== undefined) return json(200, cardState(open));
+        if (cardBudget.left <= 0) return refuse('rate_limited', 90_000);
+        cardBudget.left -= 1;
         const card: Card = {
           requestId: newId(),
           ...ask,
@@ -639,6 +646,8 @@ export const stubVault = ({
     flags,
     /** The request cards the agent posted, by id. */
     cards,
+    outside,
+    cardBudget,
     /** A person answers card `requestId` with the item `itemId`: the agent gets its handle only. */
     answerCard: (requestId: string, itemId: string) => {
       const card = cards.get(requestId);
