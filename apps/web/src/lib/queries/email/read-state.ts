@@ -13,7 +13,7 @@ import { getUnmaintainedGraphqlSoupRevalidations } from '../soup/graphql/active-
 export type MarkThreadAsSeenParams = {
   threadId: string;
   /** The thread reads as unread: the mark changes its messages too. */
-  unread?: boolean;
+  unread: boolean;
 };
 export type MarkThreadAsUnreadParams = { threadId: string };
 
@@ -35,7 +35,7 @@ export async function markEmailThreadSeen(
     getGraphqlSoupClient(),
     params.threadId,
     getUnmaintainedGraphqlSoupRevalidations(),
-    params.unread === true
+    params.unread
   );
 }
 

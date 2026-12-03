@@ -207,7 +207,10 @@ describe('email read state with GraphQL Soup', () => {
             : useMarkThreadAsUnreadMutation(),
         client
       );
-      const result = mutation.mutateAsync({ threadId: 'thread' });
+      const result = mutation.mutateAsync({
+        threadId: 'thread',
+        unread: false,
+      });
       try {
         await vi.waitFor(() =>
           expect(mocks.graphqlMutation).toHaveBeenCalledOnce()
@@ -325,7 +328,7 @@ describe('email read state with GraphQL Soup', () => {
       });
       try {
         const mutation = mountEmailMutation(() => useMutation(), client);
-        await mutation.mutateAsync({ threadId: 'thread' });
+        await mutation.mutateAsync({ threadId: 'thread', unread: false });
         // The client's exchange read the list before the write settled;
         // nothing reads it a second time.
         expect(server.reads('Soup')).toBe(2);
@@ -360,7 +363,7 @@ describe('email read state with GraphQL Soup', () => {
       });
       try {
         const mutation = mountEmailMutation(() => useMutation(), client);
-        await mutation.mutateAsync({ threadId: 'thread' });
+        await mutation.mutateAsync({ threadId: 'thread', unread: false });
         // Replay commits the record, which the maintained list reads; only
         // the list the cache cannot keep current is read again.
         expect(

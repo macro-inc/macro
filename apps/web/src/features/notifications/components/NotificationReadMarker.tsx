@@ -62,6 +62,8 @@ function ReadMarkerOnMount(props: NotificationReadMarkerProps) {
         notificationSource={props.notificationSource}
         debounceTime={props.debounceTime ?? 0}
         threadId={props.entity.id}
+        // No thread read state here: the mark leaves its messages' flags.
+        unread={() => false}
       />
     );
   }
@@ -142,7 +144,7 @@ type EmailReadMarkerProps = {
   debounceTime?: number;
   threadId: string;
   /** Whether the thread reads as unread when the mark is sent. */
-  unread?: () => boolean;
+  unread: () => boolean;
 };
 
 /** Marks an email thread seen; waits, like the others, in a pane an agent opened. */
@@ -175,7 +177,7 @@ function EmailSeenOnMount(props: EmailReadMarkerProps & { markRead: boolean }) {
           if (!props.markRead) return;
           markSeenMutation.mutate({
             threadId: props.threadId,
-            unread: props.unread?.(),
+            unread: props.unread(),
           });
         }}
       />
