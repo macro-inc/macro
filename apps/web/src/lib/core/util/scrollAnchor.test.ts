@@ -266,6 +266,43 @@ describe('element scroll anchor', () => {
     expect(captureElementScrollAnchor(element)?.scroller).toBe(scroller);
   });
 
+  it('holds the nearest ancestor with a box once the element loses its own', () => {
+    vi.useFakeTimers();
+    const resize = stubResizeObserver();
+    const { scroller, element } = setupScrolledElement(450);
+    const control = document.createElement('button');
+    element.replaceWith(control);
+    control.append(element);
+    const controlPosition = { top: 440 };
+    vi.spyOn(control, 'getBoundingClientRect').mockImplementation(() =>
+      rect(controlPosition.top, controlPosition.top + 40, 100)
+    );
+    const { anchor } = captureElementScrollAnchor(element)!;
+
+    // The split opens: the label is hidden and the button rewraps lower.
+    vi.spyOn(element, 'getBoundingClientRect').mockReturnValue(rect(0, 0));
+    controlPosition.top = 700;
+    holdScrollAnchor(scroller, anchor);
+    expect(scroller.scrollTop).toBe(1260);
+
+    controlPosition.top = 440;
+    resize.notify();
+    expect(scroller.scrollTop).toBe(1260);
+  });
+
+  it('keeps measuring an element that still has a box at the top edge', () => {
+    const { scroller, position, element } = setupScrolledElement(450);
+    const parent = element.parentElement!;
+    vi.spyOn(parent, 'getBoundingClientRect').mockReturnValue(
+      rect(300, 600, 100)
+    );
+    const { anchor } = captureElementScrollAnchor(element)!;
+
+    position.top = 0;
+    restoreScrollAnchor(scroller, anchor);
+    expect(scroller.scrollTop).toBe(550);
+  });
+
   it('holds the element in place through later reflows', () => {
     vi.useFakeTimers();
     const resize = stubResizeObserver();
