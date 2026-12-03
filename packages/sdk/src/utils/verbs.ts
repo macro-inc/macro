@@ -169,7 +169,7 @@ const methods: Record<string, Partial<Record<SdkVerb, string>>> = {
     read: `
       getAttachment getAttachmentDocumentId messageOperationStatus resolveMessageOperation
       getMessage getMessageEml mailboxSettingsOperations getThread getThreadCalendarInvitations
-      getThreadReadReceipts getAgentMailbox readAgentMailboxMessage getAgentMailboxSendCaps
+      getThreadReadReceipts getAgentMailbox readAgentMailboxMessage getAgentMailboxSendCaps getAgentMailSnapshot
     `,
     listed: `
       listAgentMailboxMessages listAgentMailboxArrivals listContacts listBlockedSenders getScheduledMessages listEmailFilters listLabels listLinks
@@ -178,7 +178,7 @@ const methods: Record<string, Partial<Record<SdkVerb, string>>> = {
     blocked: 'blockSender',
     unblocked: 'unblockSender',
     restored: 'recoverDraftTransfer',
-    created: 'createDraft createLabel',
+    created: 'createDraft createLabel createAgentMailSnapshot',
     scheduled: 'upsertScheduledMessage',
     deleted: 'deleteScheduledDraft deleteDraft deleteEmailFilter deleteLabel',
     added: 'addDraftAttachment addForwardedAttachment',

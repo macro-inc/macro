@@ -6,8 +6,10 @@ import type {
 } from '../../../generated/email/types.gen';
 import { unwrap } from '../../utils';
 import type { MacroClient } from '../../utils/client';
+import type { Channel } from '../channels/channel';
 import { MacroEntity } from '../entity';
 import { AgentMailQueued } from './queued';
+import { AgentMailSnapshot } from './snapshot';
 
 /**
  * What a send or reply came to: `sent` with the message, or `queued` past
@@ -145,5 +147,24 @@ export class AgentMailMessage extends MacroEntity<MailMessage> {
       }),
     );
     return sendResult(this.client, outcome);
+  }
+
+  /**
+   * Snapshot this message for a card in `channel`, a channel the agent is
+   * in: Macro reads the message from the agent's own mailbox and keeps its
+   * subject, sender, recipients, date, a 280-character excerpt and its
+   * attachment count, which the channel's members can read. Taking it again
+   * for the same channel answers the snapshot taken before.
+   *
+   * @write
+   * @idempotent
+   */
+  async snapshotFor(channel: Channel): Promise<AgentMailSnapshot> {
+    const created = unwrap(
+      await this.client.email.createAgentMailSnapshot({
+        body: { messageId: this.id, channelId: channel.id },
+      }),
+    );
+    return AgentMailSnapshot.byId(this.client, created.snapshotId);
   }
 }

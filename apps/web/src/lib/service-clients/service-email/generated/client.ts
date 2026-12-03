@@ -27,6 +27,7 @@ import type {
   CreateDraftResponse,
   CreateLabelRequest,
   CreateLabelResponse,
+  CreateMailSnapshotRequest,
   DeleteDraftParams,
   DeleteEmailFilterParams,
   DeleteScheduledDraftParams,
@@ -62,6 +63,8 @@ import type {
   MailboxOperation,
   MailboxSettingsOperation,
   MailMessage,
+  MailSnapshot,
+  MailSnapshotCreated,
   MessageList,
   MessageOperationResponse,
   ParsedMessage,
@@ -290,6 +293,93 @@ export const getAgentMailboxSendCaps = async (
     status: res.status,
     headers: res.headers,
   } as getAgentMailboxSendCapsResponse;
+};
+
+/**
+ * @summary Snapshot a message in the caller's own mailbox for a card in a channel
+the caller is in. The server reads the message and fills the snapshot;
+the same message and channel answer the snapshot taken before (`200`).
+ */
+export type createAgentMailSnapshotResponse200 = {
+  data: MailSnapshotCreated;
+  status: 200;
+};
+
+export type createAgentMailSnapshotResponse201 = {
+  data: MailSnapshotCreated;
+  status: 201;
+};
+
+export type createAgentMailSnapshotResponse400 = {
+  data: AgentMailboxErrorBody;
+  status: 400;
+};
+
+export type createAgentMailSnapshotResponse403 = {
+  data: AgentMailboxErrorBody;
+  status: 403;
+};
+
+export type createAgentMailSnapshotResponse404 = {
+  data: AgentMailboxErrorBody;
+  status: 404;
+};
+
+export type createAgentMailSnapshotResponse502 = {
+  data: AgentMailboxErrorBody;
+  status: 502;
+};
+
+export type createAgentMailSnapshotResponse503 = {
+  data: AgentMailboxErrorBody;
+  status: 503;
+};
+
+export type createAgentMailSnapshotResponseSuccess = (
+  | createAgentMailSnapshotResponse200
+  | createAgentMailSnapshotResponse201
+) & {
+  headers: Headers;
+};
+export type createAgentMailSnapshotResponseError = (
+  | createAgentMailSnapshotResponse400
+  | createAgentMailSnapshotResponse403
+  | createAgentMailSnapshotResponse404
+  | createAgentMailSnapshotResponse502
+  | createAgentMailSnapshotResponse503
+) & {
+  headers: Headers;
+};
+
+export type createAgentMailSnapshotResponse =
+  | createAgentMailSnapshotResponseSuccess
+  | createAgentMailSnapshotResponseError;
+
+export const getCreateAgentMailSnapshotUrl = () => {
+  return `/email/agent-mailbox/me/snapshots`;
+};
+
+export const createAgentMailSnapshot = async (
+  createMailSnapshotRequest: CreateMailSnapshotRequest,
+  options?: RequestInit
+): Promise<createAgentMailSnapshotResponse> => {
+  const res = await fetch(getCreateAgentMailSnapshotUrl(), {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(createMailSnapshotRequest),
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: createAgentMailSnapshotResponse['data'] = body
+    ? JSON.parse(body)
+    : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as createAgentMailSnapshotResponse;
 };
 
 /**
@@ -697,6 +787,59 @@ export const cancelAgentMailboxQueuedSend = async (
     status: res.status,
     headers: res.headers,
   } as cancelAgentMailboxQueuedSendResponse;
+};
+
+/**
+ * @summary One snapshot of an agent's mail, for a participant of the channel it was
+posted to; `404` for anyone else. Its fields are mail from outside Macro:
+untrusted, and never more of the body than the excerpt.
+ */
+export type getAgentMailSnapshotResponse200 = {
+  data: MailSnapshot;
+  status: 200;
+};
+
+export type getAgentMailSnapshotResponse404 = {
+  data: AgentMailboxErrorBody;
+  status: 404;
+};
+
+export type getAgentMailSnapshotResponseSuccess =
+  getAgentMailSnapshotResponse200 & {
+    headers: Headers;
+  };
+export type getAgentMailSnapshotResponseError =
+  getAgentMailSnapshotResponse404 & {
+    headers: Headers;
+  };
+
+export type getAgentMailSnapshotResponse =
+  | getAgentMailSnapshotResponseSuccess
+  | getAgentMailSnapshotResponseError;
+
+export const getGetAgentMailSnapshotUrl = (snapshotId: string) => {
+  return `/email/agent-mailbox/snapshots/${snapshotId}`;
+};
+
+export const getAgentMailSnapshot = async (
+  snapshotId: string,
+  options?: RequestInit
+): Promise<getAgentMailSnapshotResponse> => {
+  const res = await fetch(getGetAgentMailSnapshotUrl(snapshotId), {
+    ...options,
+    method: 'GET',
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: getAgentMailSnapshotResponse['data'] = body
+    ? JSON.parse(body)
+    : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as getAgentMailSnapshotResponse;
 };
 
 /**

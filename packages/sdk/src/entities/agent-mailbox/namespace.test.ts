@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import type { MacroClient } from '../../utils/client';
+import { Channel } from '../channels/channel';
 import { AgentMailMessage } from './message';
 import { AgentMailboxNamespace } from './namespace';
 import { AgentMailQueued, QueuedSendInProgressError } from './queued';
@@ -240,5 +241,48 @@ describe('agentMailbox', () => {
     await expect(
       AgentMailQueued.byId(client, 'queued-1').cancel(),
     ).rejects.toBeInstanceOf(QueuedSendInProgressError);
+  });
+
+  test('snapshots a message for a channel and reads the snapshot back', async () => {
+    const requests: unknown[] = [];
+    const client = {
+      email: {
+        createAgentMailSnapshot: async (request: unknown) => {
+          requests.push(request);
+          return { data: { snapshotId: 'snap-1' } };
+        },
+        getAgentMailSnapshot: async (request: unknown) => {
+          requests.push(request);
+          return {
+            data: {
+              snapshotId: 'snap-1',
+              agentUserId: 'macro|ada@agents.example.com',
+              channelId: 'channel-1',
+              messageId: 'm-1',
+              subject: 'Quarterly numbers',
+              from: 'sender@example.com',
+              to: ['ada@example.net'],
+              date: null,
+              excerpt: 'The numbers are in.',
+              attachmentCount: 2,
+              createdAt: '2026-12-03T10:00:00Z',
+            },
+          };
+        },
+      },
+    } as unknown as MacroClient;
+    const channel = Channel.byId(client, 'channel-1');
+
+    const snapshot = await AgentMailMessage.byId(client, 'm-1').snapshotFor(
+      channel,
+    );
+
+    expect(snapshot.id).toBe('snap-1');
+    expect(await snapshot.excerpt()).toBe('The numbers are in.');
+    expect(await snapshot.date()).toBeUndefined();
+    expect(requests).toEqual([
+      { body: { messageId: 'm-1', channelId: 'channel-1' } },
+      { path: { snapshotId: 'snap-1' } },
+    ]);
   });
 });

@@ -487,6 +487,7 @@ export {
   AgentMailQueued,
   QueuedSendInProgressError,
 } from './entities/agent-mailbox/queued';
+export { AgentMailSnapshot } from './entities/agent-mailbox/snapshot';
 export {
   type AgentActivity,
   type AgentActivityOptions,
