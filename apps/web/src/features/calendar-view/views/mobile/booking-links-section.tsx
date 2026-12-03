@@ -69,7 +69,7 @@ export function MobileCalendarBookingLinksSection() {
         </Button>
       </div>
       <Switch>
-        <Match when={source.isLoading}>
+        <Match when={source.isPending}>
           <ListSkeleton.Root
             class="px-3"
             label={t('calendar.loadingBookingLinks')}

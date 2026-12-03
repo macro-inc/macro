@@ -8,6 +8,7 @@ import { queryClient } from '@queries/client';
 import { QueryClientProvider } from '@tanstack/solid-query';
 import { render } from 'solid-js/web';
 import { MobileCalendarBookingLinksSection } from '../../calendar-view/views/mobile/booking-links-section';
+import { useLoadedBookingAccounts } from '../../scheduling/queries/booking-accounts';
 import { VIEWER_ID } from './stubs/user-context';
 
 document.documentElement.dataset.touchDevice = String(isTouchDevice());
@@ -23,15 +24,27 @@ const ROUTER = {
 
 /**
  * The phone calendar sidebar's Booking links over the real booking page,
- * calendar list and inbox queries.
+ * calendar list and inbox queries. `data-calendars-read` says when the
+ * section knows whether a calendar can take bookings, so a test can check
+ * what it leaves out.
  */
+function Section() {
+  const accounts = useLoadedBookingAccounts();
+  return (
+    <main
+      class="w-80 bg-menu p-2 text-ink"
+      data-calendars-read={String(accounts() !== undefined)}
+    >
+      <MobileCalendarBookingLinksSection />
+    </main>
+  );
+}
+
 function Fixture() {
   return (
     <QueryClientProvider client={queryClient}>
       <SplitRouterProvider router={ROUTER}>
-        <main class="w-80 bg-menu p-2 text-ink">
-          <MobileCalendarBookingLinksSection />
-        </main>
+        <Section />
       </SplitRouterProvider>
     </QueryClientProvider>
   );

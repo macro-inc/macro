@@ -70,8 +70,9 @@ const UNSAVED_PAGE = {
 };
 
 /**
- * Answers the viewer's calendars, inboxes and booking page. `hold` leaves the
- * booking page unanswered until the returned `release`.
+ * Answers the viewer's calendars, inboxes and booking page, saving what the
+ * app writes to it. `hold` leaves the booking page unanswered until the
+ * returned `release`.
  */
 async function answerBooking(
   page: Page,
@@ -88,8 +89,15 @@ async function answerBooking(
   );
   const held: Route[] = [];
   let holding = state.hold ?? false;
+  const saves: { eventTypes: { title: string }[] }[] = [];
   await page.route('**/scheduling/settings', (route) => {
-    if (route.request().method() !== 'GET') return route.fallback();
+    const request = route.request();
+    if (request.method() === 'PUT') {
+      const body = request.postDataJSON() as (typeof saves)[number];
+      saves.push(body);
+      return route.fulfill({ json: { profile: { ...body, revision: 1 } } });
+    }
+    if (request.method() !== 'GET') return route.fallback();
     if (holding) {
       held.push(route);
       return;
@@ -97,6 +105,7 @@ async function answerBooking(
     return route.fulfill({ json: { profile: state.profile } });
   });
   return {
+    saves,
     release: async () => {
       holding = false;
       await Promise.all(
@@ -108,6 +117,10 @@ async function answerBooking(
 
 const section = (page: Page) =>
   page.getByRole('region', { name: 'Booking links' });
+
+/** Until the calendars and inboxes are read, no Connect calendar can show. */
+const calendarsRead = (page: Page) =>
+  expect(page.locator('main[data-calendars-read="true"]')).toBeAttached();
 
 test.use({
   viewport: { width: 390, height: 844 },
@@ -131,6 +144,7 @@ test('lists saved booking links while calendar access is off', async ({
   const intro = links.getByRole('button', { name: 'Intro call' });
   await expect(intro).toBeVisible();
   await expect(links.getByRole('button', { name: 'Old link' })).toHaveCount(0);
+  await calendarsRead(page);
   await expect(
     links.getByRole('button', { name: 'Connect calendar' })
   ).toHaveCount(0);
@@ -160,6 +174,7 @@ test('keeps Connect calendar out while a saved page loads', async ({
   await expect(
     links.getByRole('status', { name: 'Loading booking links…' })
   ).toBeVisible();
+  await calendarsRead(page);
   await expect(
     links.getByRole('button', { name: 'Connect calendar' })
   ).toHaveCount(0);
@@ -190,17 +205,25 @@ test('offers Connect calendar before a booking page is saved', async ({
   );
 });
 
-test('lists booking links once a calendar takes bookings', async ({ page }) => {
-  await answerBooking(page, {
+test('lists the first booking link once a calendar takes bookings', async ({
+  page,
+}) => {
+  const booking = await answerBooking(page, {
     calendars: [outlookCalendar()],
     links: [inbox(true)],
-    profile: SAVED_PAGE,
+    profile: UNSAVED_PAGE,
   });
   await openFixture(page, '/booking-links.html');
 
   const links = section(page);
-  await expect(links.getByRole('button', { name: 'Intro call' })).toBeVisible();
+  await expect(
+    links.getByRole('button', { name: "Vera's Booking Link" })
+  ).toBeVisible();
+  await calendarsRead(page);
   await expect(
     links.getByRole('button', { name: 'Connect calendar' })
   ).toHaveCount(0);
+  expect(
+    booking.saves.map((save) => save.eventTypes.map((event) => event.title))
+  ).toEqual([["Vera's Booking Link"]]);
 });
