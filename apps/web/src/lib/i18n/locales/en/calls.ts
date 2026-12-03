@@ -265,6 +265,7 @@ export default {
   recording: 'Recording',
   recordingDescription: 'This call is being recorded and transcribed',
   recordingStopped: 'Recording stopped',
+  recordingStopAction: 'Recording, stop recording',
   stopRecording: 'Stop recording',
   stopRecordingTitle: 'Stop recording?',
   stopRecordingBody:

@@ -871,11 +871,13 @@ second client.
 ### Stopping a call's recording
 
 While a recorded call runs, its owner can stop the recording for the rest of
-the call: **Stop recording** in the desktop call **More** menu, or beside the
-**Recording** pill in the call stage on phones, then confirm. Nobody else gets
-the action (join responses carry `canStopRecording`, true only for the owner
-while the call is recorded). `POST
-/call/record/{call_id}/recording/stop` (owner only; programs get 403; 404 once
+the call: click or tap the **Recording** pill in the call stage (for the owner
+it is a button, "Recording, stop recording"; desktop shows a Stop recording
+tooltip), or **Stop recording** in the desktop call **More** menu (phones have
+no More menu, so the pill is their way), then confirm. Nobody else gets the
+action, and their pill stays a plain status (join responses carry
+`canStopRecording`, true only for the owner while the call is recorded).
+`POST /call/record/{call_id}/recording/stop` (owner only; programs get 403; 404 once
 the call ended; 409 for an unrecorded call; repeating it answers with the first
 stop) stores `calls.recording_stopped_at`, stops the egress, cancels the
 transcription agent's LiveKit dispatch and disconnects the agent, and refuses

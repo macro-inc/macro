@@ -501,9 +501,7 @@ export function CallOverlay(props: {
           <RecordingIndicator
             status={callCtx.recording.status()}
             onStop={
-              isMobile() && callCtx.recording.canStop()
-                ? stopRecording.request
-                : undefined
+              callCtx.recording.canStop() ? stopRecording.request : undefined
             }
             class="absolute top-2 left-2 z-30"
           />
