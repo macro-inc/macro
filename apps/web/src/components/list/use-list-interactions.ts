@@ -99,8 +99,10 @@ const ITEM_ROW = '[role="row"], [role="treeitem"], [role="option"], li';
 /**
  * A focused button or link answers Enter itself, as a click would (a tab, a
  * pane header's Filter or New, a tutorial, a column header, a Try again),
- * unless it sits in one of the list's item rows: a checkbox a click left
- * focused there still leaves Enter to the list.
+ * unless it sits in one of the list's item rows: a button there that a click
+ * left focused, such as the row's checkbox, still leaves Enter to the list. A
+ * button marked `data-owns-enter` inside a row (a Retry on a row that loads
+ * more) answers Enter itself.
  */
 function listKeepsEnter(
   event: KeyboardEvent | undefined,
@@ -109,7 +111,7 @@ function listKeepsEnter(
   const target = event?.target;
   if (!(target instanceof Element)) return true;
   if (!target.closest('button, a[href]')) return true;
-  if (target.closest('[role="columnheader"]')) return false;
+  if (target.closest('[role="columnheader"], [data-owns-enter]')) return false;
   const row = target.closest(ITEM_ROW);
   return Boolean(row && element?.contains(row));
 }
@@ -136,9 +138,9 @@ export function useListInteractions<TItem, TMetadata = unknown>(
 
   // The keyboard follows the highlight, so Enter opens the item it lands on,
   // not the button that had focus, even when an arrow at either end of the
-  // list leaves the highlight where it was.
-  const bringKeyboardIn = (result: ListItemResult<TItem> | undefined) => {
-    if (result || list.focus.key() !== undefined) {
+  // list, or one held while a page loads, leaves the highlight where it was.
+  const bringKeyboardIn = () => {
+    if (list.focus.key() !== undefined) {
       options.element?.()?.focus({ preventScroll: true });
     }
   };
@@ -155,11 +157,12 @@ export function useListInteractions<TItem, TMetadata = unknown>(
         current: list.focus.result(),
       }) === false
     ) {
+      bringKeyboardIn();
       return true;
     }
 
     const result = list.navigate.by(offset, options.navigation?.move);
-    bringKeyboardIn(result);
+    bringKeyboardIn();
     options.navigation?.onNavigate?.({
       kind: 'move',
       direction: offset,
@@ -173,7 +176,7 @@ export function useListInteractions<TItem, TMetadata = unknown>(
 
   const first = () => {
     const result = list.navigate.toFirst(options.navigation?.first);
-    bringKeyboardIn(result);
+    bringKeyboardIn();
     options.navigation?.onNavigate?.({ kind: 'first', result });
     if (!result) return false;
 
@@ -183,7 +186,7 @@ export function useListInteractions<TItem, TMetadata = unknown>(
 
   const last = () => {
     const result = list.navigate.toLast(options.navigation?.last);
-    bringKeyboardIn(result);
+    bringKeyboardIn();
     options.navigation?.onNavigate?.({ kind: 'last', result });
     if (!result) return false;
 
@@ -208,6 +211,7 @@ export function useListInteractions<TItem, TMetadata = unknown>(
   const extendSelection = (offset: 1 | -1) => {
     const currentKey = list.focus.key();
     if (currentKey === undefined) return false;
+    bringKeyboardIn();
 
     if (!list.selection.isSelectable(currentKey)) {
       const firstSelectable = list.navigate.by(

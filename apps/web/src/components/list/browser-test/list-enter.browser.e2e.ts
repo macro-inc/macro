@@ -122,19 +122,57 @@ for (const list of ['tasks', 'reviews']) {
     page,
   }) => {
     const { opened } = await open(page, list);
-    const checkbox = page.getByRole('checkbox').first();
+    const checkbox = page.getByRole('checkbox').nth(1);
 
     await checkbox.click();
     await expect(checkbox).toBeFocused();
-    await expect(page.getByTestId('checked')).toHaveText('Budget 2026');
+    await expect(page.getByTestId('checked')).toHaveText('Hiring plan');
 
     await page.keyboard.press('Enter');
-    await expect(opened).toHaveText('Budget 2026');
+    await expect(opened).toHaveText('Hiring plan');
 
     await page.keyboard.press('Shift+Enter');
-    await expect(opened).toHaveText('Budget 2026 in a new split');
+    await expect(opened).toHaveText('Hiring plan in a new split');
   });
 }
+
+test('Tasks: an arrow held while a page loads still moves the keyboard into the list', async ({
+  page,
+}) => {
+  const { opened } = await open(page, 'tasks&hold');
+
+  await page.getByRole('button', { name: 'All tasks', exact: true }).click();
+  await page.keyboard.press('ArrowDown');
+  await expect(page.getByRole('grid', { name: 'Tasks' })).toBeFocused();
+
+  await page.keyboard.press('Enter');
+  await expect(opened).toHaveText('Budget 2026');
+});
+
+test('Tasks: Shift+Down after a click on a pane control moves the keyboard into the list', async ({
+  page,
+}) => {
+  const { opened, pressed } = await open(page, 'tasks');
+
+  await page.getByRole('button', { name: 'All tasks', exact: true }).click();
+  await expect(pressed).toHaveText('All tasks');
+  await page.keyboard.press('Shift+ArrowDown');
+  await expect(page.getByRole('grid', { name: 'Tasks' })).toBeFocused();
+
+  await page.keyboard.press('Enter');
+  await expect(opened).toHaveText('Hiring plan');
+});
+
+test("Tasks: Enter on Retry in a group's row that loads more retries", async ({
+  page,
+}) => {
+  const { opened, pressed } = await open(page, 'tasks');
+
+  await page.getByRole('button', { name: 'Retry', exact: true }).focus();
+  await page.keyboard.press('Enter');
+  await expect(pressed).toHaveText('Retry');
+  await expect(opened).toBeEmpty();
+});
 
 test('Tasks: Enter on a column header sorts instead of opening the task', async ({
   page,

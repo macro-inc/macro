@@ -7,6 +7,7 @@ import {
 import { ListColumnHeader } from '@app/components/list/ListColumnHeader';
 import { MultiSelectCheckbox } from '@app/features/entity/components/MultiSelectCheckbox';
 import { useSoupViewHotkeys } from '@app/features/next-soup/soup-view/use-soup-view-hotkeys';
+import { TaskListContinuationRow } from '@app/features/tasks-view/components/task-list/TaskListContinuationRow';
 import {
   TutorialPillView,
   TutorialRowView,
@@ -22,7 +23,7 @@ import {
 import type { BlockOrchestrator } from '@core/orchestrator';
 import type { NotificationSource } from '@notifications';
 import { Button } from '@ui';
-import { createSignal, For, type JSX, type ParentProps } from 'solid-js';
+import { createSignal, For, type JSX, type ParentProps, Show } from 'solid-js';
 import { render } from 'solid-js/web';
 
 const ITEMS = ['Budget 2026', 'Hiring plan', 'Roadmap'];
@@ -56,10 +57,13 @@ function PaneButton(props: { name: string }) {
   );
 }
 
+const PARAMS = new URLSearchParams(location.search);
+
 /**
  * A list over the real controller and hotkey engine, highlighting its first
  * item. `element` is the list's own element, as the app's lists pass it;
- * without it the list keeps the keys it had before.
+ * without it the list keeps the keys it had before. With `?hold`, a move is
+ * held, as Tasks holds one at a group's last task while its next page loads.
  */
 function useFixtureList(
   scopeId: string,
@@ -81,6 +85,7 @@ function useFixtureList(
     scopeId,
     scrollHandle: () => undefined,
     ...(element ? { element } : {}),
+    navigation: { onBeforeMove: () => !PARAMS.has('hold') },
     activation: {
       createMetadata: (intent) => ({ newSplit: intent === 'alternate' }),
     },
@@ -88,8 +93,14 @@ function useFixtureList(
   return list;
 }
 
-/** Grid rows with a selection checkbox, as Tasks', Home's and Drive's rows. */
-function GridRows(props: { highlighted: string | undefined }) {
+/**
+ * Grid rows that take the highlight under the pointer, as Tasks' do, with a
+ * selection checkbox where the app's desktop rows have one (Tasks, not Home).
+ */
+function GridRows(props: {
+  list: ReturnType<typeof useFixtureList>;
+  checkbox?: boolean;
+}) {
   return (
     <For each={ITEMS}>
       {(name) => (
@@ -97,14 +108,17 @@ function GridRows(props: { highlighted: string | undefined }) {
           id={name}
           role="row"
           class="flex items-center gap-2 rounded-md px-2 py-1.5 text-sm"
-          classList={{ 'bg-hover': props.highlighted === name }}
+          classList={{ 'bg-hover': props.list.focus.key() === name }}
+          onMouseMove={() => props.list.focus.set(name)}
         >
-          <div role="gridcell" class="size-5">
-            <MultiSelectCheckbox
-              checked={checked().includes(name)}
-              onChecked={(on) => toggleChecked(name, on)}
-            />
-          </div>
+          <Show when={props.checkbox}>
+            <div role="gridcell" class="size-5">
+              <MultiSelectCheckbox
+                checked={checked().includes(name)}
+                onChecked={(on) => toggleChecked(name, on)}
+              />
+            </div>
+          </Show>
           <div role="gridcell">{name}</div>
         </div>
       )}
@@ -114,7 +128,8 @@ function GridRows(props: { highlighted: string | undefined }) {
 
 /**
  * Tasks: a sidebar view, then the grid holding the column header row, the
- * tutorial row above the tasks, and the task rows.
+ * tutorial row above the tasks, the task rows, and a group's row that failed
+ * to load more.
  */
 function TasksPane(props: { scopeId: string }) {
   const [grid, setGrid] = createSignal<HTMLDivElement>();
@@ -138,7 +153,14 @@ function TasksPane(props: { scopeId: string }) {
           />
         </div>
         <TutorialRowView {...tutorialProps} />
-        <GridRows highlighted={list.focus.key()} />
+        <GridRows list={list} checkbox />
+        <TaskListContinuationRow
+          id="more-tasks"
+          columnCount={2}
+          isLoading={false}
+          failed
+          onLoad={() => setPressed('Retry')}
+        />
       </div>
     </>
   );
@@ -160,7 +182,7 @@ function HomePane(props: { scopeId: string }) {
         class="flex flex-col gap-2 outline-none"
       >
         <TutorialSidebarItemView {...tutorialProps} />
-        <GridRows highlighted={list.focus.key()} />
+        <GridRows list={list} />
       </div>
     </>
   );
@@ -209,7 +231,8 @@ function ChatPane(props: { scopeId: string }) {
 
 /**
  * Reviews: a focusable group holding the tutorial row, then a list whose
- * items are button rows with a selection checkbox.
+ * items are button rows with a selection checkbox, which take the highlight
+ * when anything in them takes focus.
  */
 function ReviewsPane(props: { scopeId: string }) {
   const [group, setGroup] = createSignal<HTMLDivElement>();
@@ -237,6 +260,7 @@ function ReviewsPane(props: { scopeId: string }) {
                   aria-label={name}
                   class="flex items-center gap-2 rounded-md px-2 py-1.5 text-sm"
                   classList={{ 'bg-hover': list.focus.key() === name }}
+                  onFocusIn={() => list.focus.set(name)}
                 >
                   <MultiSelectCheckbox
                     checked={checked().includes(name)}
@@ -266,7 +290,7 @@ function PlainPane(props: { scopeId: string }) {
         tabIndex={0}
         class="flex flex-col gap-2 outline-none"
       >
-        <GridRows highlighted={list.focus.key()} />
+        <GridRows list={list} />
       </div>
     </>
   );
@@ -336,7 +360,7 @@ function Providers(props: ParentProps) {
 function Fixture() {
   useHotKeyRoot();
   const [attachPane, scopeId] = useHotkeyDOMScope('pane');
-  const Pane = PANES[new URLSearchParams(location.search).get('list') ?? ''];
+  const Pane = PANES[PARAMS.get('list') ?? ''];
   return (
     <div
       ref={(element) => attachGlobalDOMScope(element)}

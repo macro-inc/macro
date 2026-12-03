@@ -294,8 +294,10 @@ The list controller's `element` option across Tasks, Home, Chat and Reviews
 header and tutorial row, pill and sidebar item), and tutorial entries beside
 the Soup list keys, have a backend-free regression: Enter on a tutorial plays
 or dismisses it, Enter on a pane control or column header does what a click
-does, a row's checkbox or Chat's row button still leaves Enter to the list, and
-an arrow after a click moves the keyboard into the list:
+does, a row's checkbox or Chat's row button still leaves Enter to the list, a
+Retry marked `data-owns-enter` on Tasks' load-more row answers its own Enter,
+and an arrow after a click, held while a page loads or with Shift, moves the
+keyboard into the list:
 `bunx playwright test --config src/components/list/browser-test/playwright.config.ts`.
 
 The universal input's search (operators written into **Search for**, an

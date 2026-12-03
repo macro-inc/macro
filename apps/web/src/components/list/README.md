@@ -99,10 +99,13 @@ the list shares its split's keys with the controls around it. Enter and
 Shift+Enter then leave a focused button or link to itself, as a click would (a
 sidebar view, a header's Filter or New, a column header, a tutorial, a Try
 again), unless it sits in one of the list's item rows (`role` row, treeitem or
-option, or an `li`), where a checkbox a click left focused still leaves Enter to
-the list. Moving the highlight with the arrows, j/k, Home or End, at either end
-included, brings the keyboard back into `element`, so Enter opens the item the
-highlight lands on. A list's own `activation.shouldHandleKeyEvent` takes
+option, or an `li`): a button there that a click left focused, such as the
+row's checkbox, still leaves Enter to the list. Mark a button inside a row that
+must answer Enter itself (a Retry on a row that loads more) `data-owns-enter`.
+Moving the highlight with the arrows, j/k, Home or End, at either end or held
+while a page loads, and extending the selection with Shift+Arrow, bring the
+keyboard back into `element`, so Enter opens the item the highlight lands on.
+A list's own `activation.shouldHandleKeyEvent` takes
 precedence (Mail, Agents, Notifications); a list without either keeps Enter over
 every control in its scope.
 
