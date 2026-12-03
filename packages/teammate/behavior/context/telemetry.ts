@@ -584,6 +584,9 @@ export const traceStart = <Value>(
     : Telemetry.remoteContext(traceparent).run(start);
 };
 
+/** The longest a command's process waits for its spans' export before it exits: less than `stopGraceMs` (`shell.ts`). */
+export const exitFlushLimitMs = 3_000;
+
 /** Runs `run` under the span a parent process passed in TRACEPARENT, if any. */
 export const underParent = <Value>(
   environment: Environment,
