@@ -39,9 +39,8 @@ channels_core = {workspace = true, default-features = false, features = ["schema
 macro_authorization_core = {workspace = true, default-features = false}
 macro_authorization_inbound = {workspace = true, default-features = false}
 macro_event_broker_core = {workspace = true, default-features = false}
-macro_event_broker_outbound = {workspace = true, default-features = false}
+macro_event_broker_inbound = { workspace = true }
 messages_core = {workspace = true, features = ["broker", "schema"], default-features = false}
-messages_outbound = {workspace = true, features = ["broker"], default-features = false}
 rate_limit_core = {workspace = true, default-features = false}
 rate_limit_inbound = {workspace = true, default-features = false}
 agent_session_core = {workspace = true, default-features = false, features = ["schema"]}

@@ -4,6 +4,10 @@ name = "soup_realtime_inbound"
 publish = false
 version = "0.1.0"
 
+[features]
+# Independent Kafka consumer of recipient-targeted patches.
+consumer = []
+
 [dependencies]
 futures = { workspace = true }
 kafka_util = { workspace = true }
@@ -25,9 +29,8 @@ email_core = {workspace = true, default-features = false}
 github_pull_requests_core = {workspace = true, default-features = false}
 project_core = {workspace = true, default-features = false}
 macro_event_broker_core = {workspace = true, default-features = false}
-macro_event_broker_outbound = {workspace = true,  default-features = false}
+macro_event_broker_inbound = { workspace = true }
 messages_core = {workspace = true, features = ["broker"], default-features = false}
-messages_outbound = {workspace = true, features = ["broker"], default-features = false}
 folder_core = {workspace = true, features = ["service"], default-features = false}
 properties_core = {workspace = true, default-features = false}
 system_properties_core = {workspace = true, default-features = false}

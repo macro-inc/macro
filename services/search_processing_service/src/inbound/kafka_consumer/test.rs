@@ -23,7 +23,7 @@ use shared_types::document::FileType;
 use uuid::Uuid;
 
 use messages_core::models::MessageParent;
-use messages_outbound::broker::MessageTopicEvent;
+use messages_core::events::MessageTopicEvent;
 
 use super::{
     call::{CallEventDescription, CallIndexAction, describe_call_event},

@@ -13,8 +13,11 @@ use documents_core::events::DocumentMacroEvent;
 use email_core::events::EmailMacroEvent;
 use github_core::broker::GithubWebhookMacroEvent;
 use kafka_util::{GroupName, InitialOffset, KafkaEventConsumer};
-use {macro_event_broker_core::EventBrokerError, macro_event_broker_core::EventConsumer, macro_event_broker_outbound::kafka_event_consumer::KafkaConsumerAdapter, macro_event_broker_core::MacroEvent as _, macro_event_broker_core::MacroEventCollection as _, macro_event_broker_core::MacroEventConsumerService, macro_event_broker_core::MessageWrapper};
-use {messages_outbound::broker::MessageMacroEvent, messages_outbound::broker::MessageTopicEvent};
+use macro_event_broker_core::{
+    EventBrokerError, EventConsumer, MacroEvent as _, MacroEventCollection as _, MacroEventConsumerService, MessageWrapper,
+};
+use macro_event_broker_inbound::kafka_event_consumer::KafkaConsumerAdapter;
+use messages_core::events::{MessageMacroEvent, MessageTopicEvent};
 use properties_core::events::PropertyMacroEvent;
 use rdkafka::consumer::CommitMode;
 use rdkafka::message::{BorrowedMessage, Message};
@@ -60,7 +63,7 @@ trait CommittingConsumer: EventConsumer<DeclaredMacroEvent> {
 impl CommittingConsumer for ScheduledActionKafkaAdapter {
     fn commit(
         &self,
-        message: &macro_event_broker_outbound::KafkaMessage<BorrowedMessage<'_>>,
+        message: &macro_event_broker_inbound::KafkaMessage<BorrowedMessage<'_>>,
     ) -> Result<(), Report> {
         // Async commits only report enqueueing, not broker acknowledgment. Stop
         // on a synchronous commit failure and let a fresh consumer redeliver.

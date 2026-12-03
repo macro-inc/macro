@@ -209,7 +209,7 @@ impl WebhookEventIngestionService for FlakyIngestionService {
 
     async fn ingest_message_event(
         &self,
-        _event: Event<messages_outbound::broker::MessageTopicEvent>,
+        _event: Event<messages_core::events::MessageTopicEvent>,
     ) -> Result<(), WebhookEventIngestionError> {
         Ok(())
     }

@@ -18,7 +18,10 @@ use channels_core::{
     teammate_dms::{TeammateDirectMessages, TeammateDmError, ensure_joined_member_dms},
 };
 use kafka_util::{GroupName, KafkaEventConsumer};
-use {macro_event_broker_core::Event, macro_event_broker_outbound::kafka_event_consumer::KafkaConsumerAdapter, macro_event_broker_core::MacroEvent, macro_event_broker_core::MacroEventCollection as _, macro_event_broker_core::MacroEventConsumerService, macro_event_broker_core::TopicEvent};
+use macro_event_broker_core::{
+    Event, MacroEvent, MacroEventCollection as _, MacroEventConsumerService, TopicEvent,
+};
+use macro_event_broker_inbound::kafka_event_consumer::KafkaConsumerAdapter;
 use macro_event_topics::MacroTeamsTopic;
 use macro_user_id::user_id::MacroUserIdStr;
 use rdkafka::consumer::CommitMode;

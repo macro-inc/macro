@@ -6,7 +6,7 @@ version = "0.1.0"
 
 [features]
 json_schema = ["activity_core/reads", "activity_core/json_schema"]
-consumer = ["dep:kafka_util", "dep:tokio-util", "dep:rdkafka", "dep:rootcause", "activity_core/consumer"]
+consumer = ["dep:tokio-util", "dep:rootcause", "activity_core/consumer"]
 default = ["consumer", "realtime", "activity_core/default"]
 realtime = ["dep:rootcause", "activity_core/realtime"]
 
@@ -16,9 +16,7 @@ activity_core = {workspace = true, default-features = false, features = ["reads"
 chrono = { workspace = true }
 entity_access_core = {workspace = true, default-features = false}
 entity_kind = { workspace = true }
-kafka_util = { workspace = true, optional = true }
 macro_user_id = { workspace = true }
-rdkafka = { workspace = true, optional = true }
 rootcause = { workspace = true, optional = true }
 serde_json = { workspace = true }
 sqlx = {workspace = true, features = ["json"]}
@@ -26,7 +24,6 @@ tokio-util = { workspace = true, features = ["rt"], optional = true }
 tracing = { workspace = true }
 uuid = { workspace = true }
 macro_event_broker_core = {workspace = true, default-features = false}
-macro_event_broker_outbound = {workspace = true, default-features = false}
 
 [dev-dependencies]
 bot_id = { workspace = true }

@@ -9,14 +9,8 @@ workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
 kafka_util = { workspace = true }
 macro_event_broker_core = { workspace = true, default-features = false }
 macro_event_topics = { workspace = true }
-rdkafka = { workspace = true }
-rootcause = { workspace = true }
-tokio = { workspace = true, features = ["macros", "rt", "time"] }
+tokio = { workspace = true, features = ["rt"] }
 tokio-util = { workspace = true, features = ["rt"] }
-tracing = { workspace = true }
 
 [dev-dependencies]
-tokio = { workspace = true, features = ["test-util", "time"] }
-uuid = { workspace = true }
-agent_attribution = {workspace = true}
-serde = {workspace = true, features = ["derive"]}
+tokio = { workspace = true, features = ["macros"] }

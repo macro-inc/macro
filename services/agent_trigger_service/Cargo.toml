@@ -48,6 +48,7 @@ bots_outbound = {workspace = true,  default-features = false}
 entity_access_core = {workspace = true,  default-features = true}
 entity_registry_core = {workspace = true, default-features = false}
 macro_event_broker_core = {workspace = true, default-features = false}
+macro_event_broker_inbound = { workspace = true }
 macro_event_broker_outbound = {workspace = true,  default-features = true}
 messages_core = {workspace = true, features = ["broker"], default-features = false}
 messages_outbound = {workspace = true, features = ["broker", "delivery"], default-features = false}

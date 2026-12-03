@@ -17,8 +17,10 @@ distribution.
   and the ports it depends on.
 - `outbound/src/pg_activity_repo.rs`: the single `activity_events` table.
 - Use `AppearanceUpdate` and `pg_activity_repo::insert_activities` to commit attributed appearance history in the entity transaction; the adapter preserves agent correlation and SDK verbs, and appearance broker events must not insert duplicate history. `pg_activity_repo::appearance_changes_exceed` reads, in the same transaction, whether an entity's history holds more appearance changes than the domain counted, reading at most one entry past that count.
-- `inbound/src/kafka_consumer.rs` + `outbound/src/activity_topic_consumer.rs`:
-  generic Kafka consumer wired to per-domain event mappings.
+- `inbound/src/kafka_consumer.rs`: grouped Kafka consumption wired to
+  per-domain event mappings.
+- `inbound/src/activity_topic_consumer.rs`: independent realtime consumer
+  for activity subscriptions.
 - `core/src/activity_range.rs` (`reads`) and `inbound/src/axum_router.rs`
   (`axum`, mounted by cognition): `GET /activity`, the acting user's own
   activity through `ReadActivityResponse::read`, which the SDK's

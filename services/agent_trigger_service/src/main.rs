@@ -34,7 +34,11 @@ use kafka_util::{GroupName, InitialOffset, KafkaEventConsumer, consumer_span, re
 use lexical_client::LexicalClient;
 use lexical_service_url::LexicalServiceUrl;
 use macro_entrypoint::{MacroEntrypoint, shutdown_signal};
-use {macro_event_broker_outbound::kafka_event_consumer::KafkaConsumerAdapter, macro_event_broker_outbound::kafka_event_publisher::KafkaEventPublisher, macro_event_broker_core::MacroEventBrokerService, macro_event_broker_core::MacroEventCollection, macro_event_broker_core::MacroEventConsumerService};
+use macro_event_broker_core::{
+    MacroEventBrokerService, MacroEventCollection, MacroEventConsumerService,
+};
+use macro_event_broker_inbound::kafka_event_consumer::KafkaConsumerAdapter;
+use macro_event_broker_outbound::kafka_event_publisher::KafkaEventPublisher;
 use messages_core::api::MessageCommands;
 use messages_outbound::pg_message_repo::PgMessageRepository;
 use {properties_outbound::permission_service::PermissionServiceImpl, properties_outbound::properties_pg_repo::PropertiesPgRepo, properties_core::PropertiesService, properties_core::PropertiesServiceImpl};

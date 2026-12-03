@@ -137,6 +137,7 @@ pagination_types = { workspace = true, features = [
 permissions_types = { workspace = true }
 properties_types = { workspace = true }
 soup_types = { workspace = true, features = ["schema"] }
+notification_inbound = { workspace = true, features = ["kafka"] }
 notification_outbound = { workspace = true, default-features = true }
 opensearch_client = { workspace = true }
 rayon = "1.10.0"
@@ -156,8 +157,8 @@ secretsmanager_client = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 soup_realtime_core = { workspace = true }
-soup_realtime_inbound = { workspace = true }
-soup_realtime_outbound = { workspace = true, features = ["consumer"] }
+soup_realtime_inbound = { workspace = true, features = ["consumer"] }
+soup_realtime_outbound = { workspace = true }
 soup_sync_stream = { workspace = true }
 sqlx = { workspace = true }
 sqs_client = { workspace = true, features = [

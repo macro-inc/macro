@@ -11,7 +11,10 @@ use std::time::Duration;
 
 use chrono::Utc;
 use kafka_util::{GroupName, InitialOffset, KafkaEventConsumer};
-use {macro_event_broker_outbound::kafka_event_consumer::KafkaConsumerAdapter, macro_event_broker_core::MacroEvent as _, macro_event_broker_core::MacroEventCollection as _, macro_event_broker_core::MacroEventConsumerService};
+use macro_event_broker_core::{
+    MacroEvent as _, MacroEventCollection as _, MacroEventConsumerService,
+};
+use macro_event_broker_inbound::kafka_event_consumer::KafkaConsumerAdapter;
 use properties_core::events::{PropertyMacroEvent, PropertyTopicEvent};
 use properties_types::EntityType;
 use properties_types::service::property_value::PropertyValue;

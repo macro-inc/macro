@@ -72,8 +72,9 @@ use folder_core::events::ProjectMacroEvent;
 use kafka_util::{
     GroupName, InitialOffset, KafkaEventConsumer, Prefetch, consumer_span, record_span_error,
 };
-use {macro_event_broker_outbound::kafka_event_consumer::KafkaConsumerAdapter, macro_event_broker_core::MacroEvent as _, macro_event_broker_core::MacroEventCollection, macro_event_broker_core::MacroEventConsumerService};
-use messages_outbound::broker::MessageMacroEvent;
+use macro_event_broker_core::{MacroEvent as _, MacroEventCollection, MacroEventConsumerService};
+use macro_event_broker_inbound::kafka_event_consumer::KafkaConsumerAdapter;
+use messages_core::events::MessageMacroEvent;
 use properties_core::events::PropertyMacroEvent;
 use rdkafka::{
     Offset, TopicPartitionList,

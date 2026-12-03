@@ -58,7 +58,7 @@ impl EntityType {
         use channels_core::broker_events::ChannelMacroEvent;
         use documents_core::events::DocumentMacroEvent;
         use folder_core::events::ProjectMacroEvent;
-        use messages_outbound::broker::MessageMacroEvent;
+        use messages_core::events::MessageMacroEvent;
         use properties_core::events::PropertyMacroEvent;
 
         match self {

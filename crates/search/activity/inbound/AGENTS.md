@@ -7,10 +7,11 @@ Part of `activity` (see [the family's AGENTS.md](../AGENTS.md)): the inbound ada
 ## Boundaries
 
 - Depends on: `activity_core`.
-- Used by: the `activity` facade and composition roots.
+- Used by: composition roots.
 
 HTTP and Kafka adapters forward verified identities and materialized envelopes
-to core services. Preserve agent correlation and verb context before ingest.
+to core services. The independent activity-topic listener uses both the
+`consumer` and `realtime` features. Preserve agent correlation and verb context before ingest.
 
 ## Checks
 

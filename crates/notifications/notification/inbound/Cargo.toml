@@ -13,7 +13,17 @@ ai_tool = [
   "dep:schemars",
   "notification_core/ai_tool",
 ]
-# The HTTP routes.
+# The independent Kafka listener for WebSocket notifications.
+kafka = [
+  "dep:kafka_util",
+  "dep:macro_event_broker_core",
+  "dep:macro_event_broker_inbound",
+  "dep:rdkafka",
+  "dep:tokio-util",
+  "tokio/macros",
+  "tokio/rt",
+  "tokio/sync",
+]
 
 [dependencies]
 notification_core = {workspace = true, default-features = false, features = ["schema"]}
@@ -24,11 +34,15 @@ axum = {workspace = true}
 chrono = { workspace = true }
 cowlike = { workspace = true }
 hmac = { workspace = true }
+kafka_util = { workspace = true, optional = true }
+macro_event_broker_core = { workspace = true, default-features = false, optional = true }
+macro_event_broker_inbound = { workspace = true, optional = true }
 macro_user_id = { workspace = true }
 entity_kind = { workspace = true }
 model_error_response = {workspace = true}
 model_user = {workspace = true}
 pagination_types = {workspace = true, features = ["axum"]}
+rdkafka = { workspace = true, optional = true }
 reqwest = { workspace = true }
 rootcause = { workspace = true }
 schemars = { workspace = true, optional = true }
@@ -37,6 +51,7 @@ serde_json = { workspace = true }
 serde_with = {workspace = true}
 sha2 = { workspace = true }
 tokio = { workspace = true, features = ["time"] }
+tokio-util = { workspace = true, features = ["rt"], optional = true }
 tracing = { workspace = true }
 url = { workspace = true }
 utoipa = {workspace = true}

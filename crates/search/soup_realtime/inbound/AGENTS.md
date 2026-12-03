@@ -10,6 +10,8 @@ crate: a mapping edit rebuilds only this crate and DSS.
 
 ## Start here
 
+- `src/soup_consumer.rs` (feature `consumer`): independent Kafka listener for
+  recipient-targeted patches in local GraphQL subscriptions.
 - `src/kafka_consumer.rs`: `run_entity_update_consumer` (the loop DSS
   starts) and `process_event`, one `patches_from_<kind>_event` per source.
 

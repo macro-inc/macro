@@ -14,15 +14,12 @@ Part of the Soup query feature (Home/Recent/Signal): the adapters behind
 - `src/agent_sessions.rs`: pull-request session lookups and
   `SoupWorkRegistrationSignal`, which the harness uses to patch registered
   work.
-- `src/soup_consumer.rs` (feature `consumer`): `SoupTopicConsumer`, the
-  Kafka consumer of recipient-targeted patches for local subscriptions.
 
 ## Boundaries
 
-- Depends on: `soup_realtime_core`, `agent_session`, `entity_access`
-  (ports), `macro_event_broker`; `kafka_util`/`rdkafka` with `consumer`.
-- Used by: the composition roots `services/document_storage_service`
-  (with `consumer`) and `services/agent_harness_service`.
+- Depends on: `soup_realtime_core`, `agent_session_core`,
+  `entity_access_core`, and `macro_event_broker_core`.
+- Used by: `services/document_storage_service` and `services/agent_harness_service`.
 
 ## Checks
 

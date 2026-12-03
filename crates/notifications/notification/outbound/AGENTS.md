@@ -14,8 +14,6 @@ snooze/mute, and a channel's mentions-only level), `retention.rs` (bounded 30-da
 ## Start here
 
 - `src/repository.rs`: the Postgres queries.
-- `src/notification_consumer/health.rs`: periodic per-instance Kafka backlog
-  and telemetry-health logs; offsets stay uncommitted.
 - `src/bulk_action.rs`: storage for bulk actions over one user's
   notifications and their per-notification ledger. Every state-changing step
   is one transaction over the action row, the ledger and `user_notification`;
@@ -24,10 +22,10 @@ snooze/mute, and a channel's mentions-only level), `retention.rs` (bounded 30-da
 
 ## Boundaries
 
-- Depends on: `notification_core` (domain), `kafka_util`/`rdkafka` (feature
-  `kafka`, on by default), Redis, SNS, SES, SQS.
+- Depends on: `notification_core`, `macro_event_broker_core` (feature
+  `kafka`, on by default), Redis, SNS, SES, and SQS.
 - Used by: the composition roots, `agent_tools`, `properties_service`,
-  `tooling/notification_sandbox`. Never on `macrod`'s path (librdkafka).
+  `tooling/notification_sandbox`.
 
 ## Checks
 

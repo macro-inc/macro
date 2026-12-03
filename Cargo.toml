@@ -402,6 +402,7 @@ members = [
   "crates/platform/macro_authorization/outbound",
   "crates/platform/macro_config",
   "crates/platform/macro_event_broker/core",
+  "crates/platform/macro_event_broker/inbound",
   "crates/platform/macro_event_broker/outbound",
   "crates/platform/macro_event_topics",
   "crates/platform/macro_queues",
@@ -1368,6 +1369,7 @@ macro_entrypoint = { path = "crates/platform/macro_entrypoint" }
 macro_env = { path = "crates/platform/macro_env" }
 macro_env_var = { path = "crates/platform/macro_env_var" }
 macro_event_broker_core = { path = "crates/platform/macro_event_broker/core", default-features = false }
+macro_event_broker_inbound = { path = "crates/platform/macro_event_broker/inbound" }
 macro_event_broker_outbound = { path = "crates/platform/macro_event_broker/outbound", default-features = false }
 macro_event_topics = { path = "crates/platform/macro_event_topics" }
 macro_middleware = { path = "crates/platform/macro_middleware", default-features = false }

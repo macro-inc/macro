@@ -10,7 +10,8 @@ mod test;
 use std::time::Duration;
 
 use kafka_util::{InitialOffset, KafkaEventConsumer, Ungrouped};
-use {macro_event_broker_core::EventBrokerError, macro_event_broker_outbound::kafka_event_consumer::KafkaConsumerAdapter, macro_event_broker_core::MacroEventCollection, macro_event_broker_core::MacroEventConsumerService};
+use macro_event_broker_core::{EventBrokerError, MacroEventCollection, MacroEventConsumerService};
+use macro_event_broker_inbound::kafka_event_consumer::KafkaConsumerAdapter;
 use rdkafka::message::Message as _;
 use rootcause::prelude::{Report, ResultExt as _};
 

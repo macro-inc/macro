@@ -18,7 +18,7 @@ section below is one place, in order; past misses are called out inline.
 | Events on a topic | `crates/integrations/github_pull_requests/core/src/broker.rs` (one variant), `crates/comms/messages/core/src/events.rs` (several envelopes), `crates/comms/messages/outbound/src/broker.rs` (publication) | Topic enum, keyed envelope, broker-backed adapter for a domain port |
 | A durable consumer | `crates/databases/crm/inbound/src/call_archived.rs` | Smallest grouped consumer: poison commit, bounded retry, commit after work, cancel-safe |
 | An at-least-once consumer that must not skip | `crates/integrations/webhook/inbound/src/kafka_consumer.rs` | Transient vs permanent errors; exits uncommitted so a restart redelivers |
-| A per-process fan-out (GraphQL subscription, SSE) | `crates/search/soup_realtime/outbound/src/soup_consumer.rs` | Ungrouped, starts at `Latest`, commits nothing |
+| A per-process fan-out (GraphQL subscription, SSE) | `crates/search/soup_realtime/inbound/src/soup_consumer.rs` | Ungrouped, starts at `Latest`, commits nothing |
 
 Background: `crates/platform/macro_event_broker/AGENTS.md` maps the broker crate;
 `crates/databases/properties/README.md` ("Delivery semantics and compatibility") states the
@@ -60,9 +60,9 @@ Put the types next to the domain that owns the fact
 - Metadata carries ids and the committed state consumers need; consumers should
   not have to read back the database to act. Never put secrets or header values
   in metadata (see the webhook README's management events).
-- Domain crates depend on `macro_event_broker` with `default-features = false`.
-  Only composition roots pull in the Kafka adapters; event types consumed by the
-  self-hosted daemon once dragged `rdkafka` into its build.
+- Domain crates depend on `macro_event_broker_core`. Kafka listeners use
+  `macro_event_broker_inbound`. Composition roots use
+  `macro_event_broker_outbound` to build a publisher.
 
 ## 3. Publish after the commit
 
