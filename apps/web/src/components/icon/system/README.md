@@ -163,10 +163,10 @@ a separate icon registry. Icons describe the action, not its containing view.
 | Block sender | `regular/prohibit.svg` |
 | Ask Macro / Chat with Agent | `regular/sparkle.svg` |
 
-Mark unread's `envelope-dot` opens the envelope's top-right corner around a dot
-filled with `var(--color-accent)`, the color of the app's unread marker
-(`UnreadIndicator`), so the action shows the state it sets; the envelope keeps
-`currentColor`. It is the one action icon with a fixed second color.
+Mark unread's `envelope-dot` opens the envelope's top-right corner around a
+filled dot, so the action shows the unread state it sets. The dot is part of
+the glyph, in `currentColor` like the envelope; the gap around it is drawn,
+not a colored cutout.
 
 Notification mute icons describe the offered action: use the slashed bell for
 Mute and the unslashed bell for Unmute. Keep mute-duration choices text-only.

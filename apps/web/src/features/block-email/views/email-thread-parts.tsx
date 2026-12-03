@@ -44,7 +44,7 @@ function EmailThreadControls(props: EmailThreadControlState) {
   return (
     <>
       {props.reminder}
-      {/* Match the title menu's action glyph; retain accent ink for unread threads. */}
+      {/* Match the title menu's action glyph. */}
       <Show when={props.isOwnThread}>
         <ButtonGroup.Button
           variant="ghost"
@@ -65,7 +65,7 @@ function EmailThreadControls(props: EmailThreadControlState) {
             when={props.isUnread}
             fallback={<EnvelopeDotIcon class="size-4" />}
           >
-            <EnvelopeOpenIcon class="size-4 text-accent" />
+            <EnvelopeOpenIcon class="size-4" />
           </Show>
         </ButtonGroup.Button>
       </Show>
