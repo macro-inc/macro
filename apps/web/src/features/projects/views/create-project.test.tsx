@@ -11,7 +11,10 @@ import { Dynamic } from 'solid-js/web';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { ProjectTemplates } from '../../project-templates/context/project-templates';
 import type { SavedProjectTemplate } from '../../project-templates/core/template';
-import { TemplatePicker } from '../../templates/components/template-picker';
+import {
+  TemplateDropdown,
+  TemplatePicker,
+} from '../../templates/components/template-picker';
 import { createTemplateDiscardGuard } from '../../templates/views/shared/template-discard';
 import {
   type ProjectsContext,
@@ -801,3 +804,51 @@ it('does not offer an active Edit action while template fields are loading', () 
   );
   expect(edit).not.toHaveBeenCalled();
 });
+
+it.each([TemplatePicker, TemplateDropdown])(
+  'keeps loaded template selection open until property definitions are ready (%#)',
+  (Picker) => {
+    const [loading, setLoading] = createSignal(true);
+    const [open, setOpen] = createSignal(true);
+    const [selected, setSelected] = createSignal('none');
+    render(() => (
+      <Picker
+        open={open()}
+        onOpenChange={setOpen}
+        disabled={false}
+        items={[
+          {
+            key: 'template',
+            label: 'Template',
+            shared: false,
+            select: () => setSelected('template'),
+          },
+        ]}
+        selectedKey={selected()}
+        selectedLabel="None"
+        teamName="Team"
+        dirty={false}
+        pending={false}
+        loading={loading()}
+        error={false}
+        onSelectNone={() => setSelected('none')}
+        onRetry={() => {}}
+      />
+    ));
+
+    const option = screen.getByRole(
+      Picker === TemplatePicker ? 'button' : 'menuitemradio',
+      { name: 'Template' }
+    );
+    fireEvent.click(option);
+    fireEvent.keyDown(option, { key: 'Enter' });
+    expect(selected()).toBe('none');
+    expect(open()).toBe(true);
+    setLoading(false);
+    if (Picker === TemplateDropdown)
+      fireEvent.keyDown(option, { key: 'Enter' });
+    else fireEvent.click(option);
+    expect(selected()).toBe('template');
+    expect(open()).toBe(false);
+  }
+);

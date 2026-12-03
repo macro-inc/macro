@@ -4,7 +4,7 @@ import { createSignal, Match, Show, Switch } from 'solid-js';
 import { match } from 'ts-pattern';
 import { RescheduleForm } from '../components/reschedule-form';
 import type { ChangeStatus } from '../core/booking-change';
-import type { ReceiptFailure } from '../core/booking-error';
+import type { LinkFailure } from '../core/booking-error';
 import { bookingAbandoned } from '../core/booking-list';
 import type { Booking, BookingReceipt } from '../core/types';
 
@@ -59,7 +59,7 @@ function changeFailure(kind: ChangeKind) {
 }
 
 function ReceiptFallback(props: {
-  failure?: ReceiptFailure;
+  failure?: LinkFailure;
   onRetry: () => void;
 }) {
   return (
@@ -88,7 +88,7 @@ function ReceiptFallback(props: {
 export function BookingReceiptView(props: {
   receipt?: BookingReceipt;
   /** Why the receipt could not be read, once its reads have given up. */
-  failure?: ReceiptFailure;
+  failure?: LinkFailure;
   onRetry: () => void;
   /** The visitor's own change whose answer was lost, while the receipt follows it. */
   change?: ChangeStatus;

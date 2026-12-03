@@ -225,15 +225,14 @@ export type Upcoming = {
 export const upcoming = ({
   schedules,
   digests,
-  internal,
 }: {
   readonly schedules: readonly ScheduleStatus[];
   readonly digests: readonly Digest[];
-  /** Whether a schedule is the agent's own machinery (the heartbeat, the job scan). */
-  readonly internal: (name: string) => boolean;
 }): readonly Upcoming[] => [
-  ...schedules.flatMap(({ name, next, paused }) =>
-    paused || next === null || internal(name)
+  // A schedule marked `internal` is the runtime's own machinery (the
+  // heartbeat, the job scan, the migrations check): never what is next.
+  ...schedules.flatMap(({ name, schedule, next, paused }) =>
+    paused || next === null || schedule.internal === true
       ? []
       : [{ label: plainName(name), at: Temporal.Instant.from(next) }]
   ),

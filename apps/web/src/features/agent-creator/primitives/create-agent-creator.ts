@@ -203,9 +203,17 @@ export function createAgentCreator(capabilities: AgentCreatorCapabilities) {
       const avatarUrl =
         state.faceStore.kind === 'stored' ? state.faceStore.url : null;
       span.setAttr('agent.has_avatar', avatarUrl !== null);
+      // The look the stored picture was drawn from, so its editor reopens on it.
+      const portrait =
+        avatarUrl !== null && state.face.kind === 'portrait'
+          ? state.face.look
+          : null;
       let agent: TeamAgent;
       try {
-        agent = await capabilities.create({ ...request, avatarUrl }, span);
+        agent = await capabilities.create(
+          { ...request, avatarUrl, portrait },
+          span
+        );
       } catch (error) {
         refuse(span, error);
         return;

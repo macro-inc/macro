@@ -21,6 +21,15 @@ export type ScreenPorts = {
   readonly interrupt: (driveId: string) => Promise<void>;
   /** Whether a step was refused in `driveId`. */
   readonly interrupted: (driveId: string) => Promise<boolean>;
+  /** The agent asked a person to take over its screen (a human check it couldn't clear). */
+  readonly ask: () => Promise<void>;
+  /**
+   * Whether the agent had asked for the take-over that began at `takenAt`:
+   * it asked before then, within two hours.
+   */
+  readonly askedBefore: (takenAt: string) => Promise<boolean>;
+  /** Forgets the ask, once a hand-back answered it. */
+  readonly answered: () => Promise<void>;
 };
 
 /** A file's JSON as `schema`, or undefined when it's missing or isn't that. */
@@ -38,6 +47,28 @@ const parsed = <Value>(
 };
 
 const Interrupted = z.object({ driveId: z.string() });
+const Asked = z.object({ at: z.string() });
+
+/**
+ * How long an ask for a take-over stands: long enough for an owner to see
+ * it and take over, short enough that an ask nobody answered doesn't label
+ * an unrelated drive later.
+ */
+const askStands = Temporal.Duration.from({ hours: 2 });
+
+/** Whether an ask at `asked` led to a take-over at `takenAt`. */
+export const askLed = (asked: string, takenAt: string): boolean => {
+  try {
+    const at = Temporal.Instant.from(asked);
+    const taken = Temporal.Instant.from(takenAt);
+    return (
+      Temporal.Instant.compare(at, taken) <= 0 &&
+      Temporal.Instant.compare(at.add(askStands), taken) >= 0
+    );
+  } catch {
+    return false;
+  }
+};
 
 const makePorts = (base: Base): ScreenPorts => {
   const config = screenConfig(base);
@@ -59,6 +90,13 @@ const makePorts = (base: Base): ScreenPorts => {
     interrupted: async (driveId) =>
       parsed(Interrupted, await disk.read(config.interrupted))?.driveId ===
       driveId,
+    ask: () =>
+      disk.write(config.asked, jsonLine({ at: isoText(base.clock.now()) })),
+    askedBefore: async (takenAt) => {
+      const asked = parsed(Asked, await disk.read(config.asked));
+      return asked !== undefined && askLed(asked.at, takenAt);
+    },
+    answered: () => disk.remove(config.asked),
   };
 };
 

@@ -83,6 +83,9 @@ pub struct ArchivedCall {
     pub duration_ms: i64,
     /// Whether a recording egress was started before the call was archived.
     pub has_recording: bool,
+    /// Whether the recorder had already finished and its file was stored
+    /// before the call was archived, e.g. because its owner stopped it.
+    pub recording_ready: bool,
     /// Macro accounts that joined the call over its lifetime, once each.
     pub participants: Vec<String>,
     /// Whether the call's discussion is a thread in its channel.
@@ -132,6 +135,109 @@ pub struct CallTokenResponse {
     pub room_name: String,
     /// The RTC server URL for the frontend SDK to connect to.
     pub server_url: String,
+    /// Whether the call is recorded and transcribed, so the client can say so
+    /// for as long as the participant is in it.
+    pub recording_enabled: bool,
+    /// Whether this participant must agree to be recorded before their
+    /// microphone, camera or screen is published. Only on a recorded call
+    /// whose owner asked for it, and never for the owner.
+    pub consent_required: bool,
+    /// Whether this participant may stop the recording: the call's owner,
+    /// while the call is recorded.
+    pub can_stop_recording: bool,
+}
+
+/// A person's recording choices for the calls they own: channel calls they
+/// start and meetings they organize. Each call keeps the choices its owner
+/// had when it started.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[serde(rename_all = "camelCase")]
+pub struct CallRecordingSettings {
+    /// Record and transcribe calls. Off starts no recording, transcript or
+    /// AI summary.
+    pub recording_enabled: bool,
+    /// Ask everyone else who joins to agree to be recorded before their
+    /// microphone, camera or screen is published. Has no effect while
+    /// recording is off.
+    pub require_consent: bool,
+}
+
+impl Default for CallRecordingSettings {
+    /// Calls are recorded, and nobody is asked, as before the setting.
+    fn default() -> Self {
+        Self {
+            recording_enabled: true,
+            require_consent: false,
+        }
+    }
+}
+
+impl CallRecordingSettings {
+    /// Whether someone other than the owner must agree before publishing.
+    pub fn asks_consent(&self) -> bool {
+        self.recording_enabled && self.require_consent
+    }
+}
+
+/// A live call's recording: the choices it started with, and whether its
+/// owner has since stopped it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CallRecordingState {
+    /// The owner's choices when the call started.
+    pub settings: CallRecordingSettings,
+    /// When the owner stopped the recording and transcription, if they did.
+    pub stopped_at: Option<DateTime<Utc>>,
+}
+
+impl From<CallRecordingSettings> for CallRecordingState {
+    /// A call that started with these choices and was never stopped.
+    fn from(settings: CallRecordingSettings) -> Self {
+        Self {
+            settings,
+            stopped_at: None,
+        }
+    }
+}
+
+impl CallRecordingState {
+    /// Whether the call is recorded and transcribed right now.
+    pub fn is_recording(&self) -> bool {
+        self.settings.recording_enabled && self.stopped_at.is_none()
+    }
+
+    /// Whether someone other than the owner must agree before publishing.
+    /// Not once the recording has stopped: nothing is recorded to agree to.
+    pub fn asks_consent(&self) -> bool {
+        self.settings.asks_consent() && self.stopped_at.is_none()
+    }
+
+    /// Whether a transcript segment that ended at `ended_at` belongs to the
+    /// recorded part of the call. Nothing said after the stop is kept.
+    pub fn transcribes(&self, ended_at: DateTime<Utc>) -> bool {
+        self.settings.recording_enabled && self.stopped_at.is_none_or(|stopped| ended_at <= stopped)
+    }
+}
+
+/// A live call whose recording was just marked stopped.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StoppedCallRecording {
+    /// When the recording stopped: the first stop, however often it is asked.
+    pub stopped_at: DateTime<Utc>,
+    /// The recorder to stop, if one was attached to the call.
+    pub egress_id: Option<String>,
+}
+
+/// The answer to stopping a call's recording.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[serde(rename_all = "camelCase")]
+pub struct CallRecordingStopped {
+    /// The call whose recording stopped.
+    pub call_id: Uuid,
+    /// When it stopped. The recording, transcript and AI summary cover only
+    /// the call before this.
+    pub stopped_at: DateTime<Utc>,
 }
 
 /// Options for an authenticated call join.
@@ -721,6 +827,12 @@ pub struct CallRecord {
     pub share_with_team: bool,
     /// Whether the call is currently active (from `calls` table).
     pub is_active: bool,
+    /// Whether the call's owner recorded it. When false, no recording,
+    /// transcript or AI summary was made. Imported calls are always true.
+    pub recording_enabled: bool,
+    /// When the call's owner stopped its recording partway through, if they
+    /// did. The recording and transcript end there.
+    pub recording_stopped_at: Option<DateTime<Utc>>,
     /// Viewer-relative call status when fetched in the context of a specific user.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub status: Option<CallStatus>,

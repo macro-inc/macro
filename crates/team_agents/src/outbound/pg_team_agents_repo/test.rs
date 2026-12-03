@@ -1,7 +1,9 @@
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 
 use super::*;
-use crate::domain::models::{AgentName, PurchaseKey};
+use crate::domain::models::{
+    AgentName, AgentPicture, AgentPortrait, PortraitBackground, PortraitColour, PurchaseKey,
+};
 use crate::domain::ports::TeamAgentManagers;
 
 const TEAM: Uuid = Uuid::from_u128(0x0193_a1b2_0000_7000_8000_0000_0000_00aa);
@@ -56,6 +58,7 @@ fn sam() -> NewAgentAccount {
             job_description: "Runs vendor relations.".to_owned(),
             personality: "Dry, direct, kind.".to_owned(),
             voice: None,
+            portrait: None,
         },
         purchase_key: PurchaseKey::try_new("invite-1".to_owned()).unwrap(),
     }
@@ -398,7 +401,10 @@ async fn an_edit_changes_the_seed_and_the_names_and_picture_macro_shows(pool: Pg
 
     let renamed = TeamAgentProfileChange {
         name: Some(AgentName::try_new("Ada Lovelace").unwrap()),
-        avatar_url: Some(Some("https://static.example.com/ada.png".to_owned())),
+        picture: Some(AgentPicture {
+            url: Some("https://static.example.com/ada.png".to_owned()),
+            portrait: None,
+        }),
         job_description: None,
     };
     assert!(
@@ -427,7 +433,10 @@ async fn an_edit_changes_the_seed_and_the_names_and_picture_macro_shows(pool: Pg
 
     let rejobbed = TeamAgentProfileChange {
         name: None,
-        avatar_url: Some(None),
+        picture: Some(AgentPicture {
+            url: None,
+            portrait: None,
+        }),
         job_description: Some("Runs payroll.".to_owned()),
     };
     assert!(
@@ -449,6 +458,101 @@ async fn an_edit_changes_the_seed_and_the_names_and_picture_macro_shows(pool: Pg
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_generated_picture_stores_its_portrait_until_the_picture_changes(pool: PgPool) {
+    insert_team(&pool).await;
+    let repo = PgTeamAgentsRepo::new(pool.clone());
+    let account = sam();
+    repo.create_account(&account).await.unwrap();
+    let teal_dunes = AgentPortrait {
+        colour: PortraitColour::Teal,
+        background: PortraitBackground::Dunes,
+    };
+
+    let drawn = TeamAgentProfileChange {
+        name: None,
+        picture: Some(AgentPicture {
+            url: Some("https://static.example.com/drawn.png".to_owned()),
+            portrait: Some(teal_dunes),
+        }),
+        job_description: None,
+    };
+    assert!(
+        repo.update_profile(&account.user_id, TEAM, &drawn)
+            .await
+            .unwrap()
+    );
+    let stored = repo.get(&account.user_id).await.unwrap().unwrap();
+    assert_eq!(stored.persona_seed.portrait, Some(teal_dunes));
+    assert_eq!(stored.persona_seed.name, "Sam Rivera");
+    assert_eq!(repo.list_for_team(TEAM).await.unwrap(), vec![stored]);
+
+    let renamed = TeamAgentProfileChange {
+        name: Some(AgentName::try_new("Ada Lovelace").unwrap()),
+        picture: None,
+        job_description: None,
+    };
+    repo.update_profile(&account.user_id, TEAM, &renamed)
+        .await
+        .unwrap();
+    let seed = repo
+        .get(&account.user_id)
+        .await
+        .unwrap()
+        .unwrap()
+        .persona_seed;
+    assert_eq!(seed.portrait, Some(teal_dunes));
+
+    let uploaded = TeamAgentProfileChange {
+        name: None,
+        picture: Some(AgentPicture {
+            url: Some("https://static.example.com/photo.png".to_owned()),
+            portrait: None,
+        }),
+        job_description: None,
+    };
+    repo.update_profile(&account.user_id, TEAM, &uploaded)
+        .await
+        .unwrap();
+    let seed = repo
+        .get(&account.user_id)
+        .await
+        .unwrap()
+        .unwrap()
+        .persona_seed;
+    assert_eq!(seed.portrait, None);
+    assert_eq!(seed.name, "Ada Lovelace");
+    let stored_keys: serde_json::Value = sqlx::query_scalar!(
+        "SELECT persona_seed FROM team_agents WHERE user_id = $1",
+        account.user_id.as_ref()
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(stored_keys.get("portrait"), None);
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn an_invite_seed_keeps_its_portrait(pool: PgPool) {
+    insert_team(&pool).await;
+    let repo = PgTeamAgentsRepo::new(pool.clone());
+    let account = NewAgentAccount {
+        avatar_url: Some("https://static.example.com/drawn.png".to_owned()),
+        persona_seed: PersonaSeed {
+            portrait: Some(AgentPortrait {
+                colour: PortraitColour::Magenta,
+                background: PortraitBackground::Orbit,
+            }),
+            ..sam().persona_seed
+        },
+        ..sam()
+    };
+    repo.create_account(&account).await.unwrap();
+
+    let stored = repo.get(&account.user_id).await.unwrap().unwrap();
+    assert_eq!(stored.persona_seed, account.persona_seed);
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn an_edit_of_another_teams_or_a_removed_agent_changes_nothing(pool: PgPool) {
     insert_team(&pool).await;
     let repo = PgTeamAgentsRepo::new(pool.clone());
@@ -456,7 +560,7 @@ async fn an_edit_of_another_teams_or_a_removed_agent_changes_nothing(pool: PgPoo
     repo.create_account(&account).await.unwrap();
     let rename = TeamAgentProfileChange {
         name: Some(AgentName::try_new("Ada Lovelace").unwrap()),
-        avatar_url: None,
+        picture: None,
         job_description: None,
     };
 

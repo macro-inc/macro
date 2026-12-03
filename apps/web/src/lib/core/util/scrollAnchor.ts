@@ -161,9 +161,14 @@ function verticalScrollParent(element: Element): HTMLElement | undefined {
   return styled;
 }
 
+const hasBox = (rect: DOMRect) => rect.width > 0 || rect.height > 0;
+
 /**
  * Anchors on `element` when any of it is on screen in the nearest container
- * that scrolls it vertically.
+ * that scrolls it vertically. The element can lose its box as the container
+ * narrows (a button label a container query hides), and a box-less element
+ * measures at the viewport's top: the anchor then follows the nearest
+ * ancestor that still has a box, at the offset it had when captured.
  */
 export function captureElementScrollAnchor(
   element: Element | undefined
@@ -176,11 +181,28 @@ export function captureElementScrollAnchor(
   const { top, bottom } = element.getBoundingClientRect();
   if (bottom < view.top || top > view.bottom) return undefined;
 
+  const ancestors: { node: Element; offset: number }[] = [];
+  for (
+    let node = element.parentElement;
+    node && node !== scroller;
+    node = node.parentElement
+  ) {
+    const rect = node.getBoundingClientRect();
+    if (hasBox(rect)) ancestors.push({ node, offset: top - rect.top });
+  }
+
   return {
     scroller,
-    anchor: relativeTo(scroller, view, top, () =>
-      element.isConnected ? element.getBoundingClientRect().top : undefined
-    ),
+    anchor: relativeTo(scroller, view, top, () => {
+      if (!element.isConnected) return undefined;
+      const rect = element.getBoundingClientRect();
+      if (hasBox(rect)) return rect.top;
+      for (const { node, offset } of ancestors) {
+        const ancestorRect = node.getBoundingClientRect();
+        if (hasBox(ancestorRect)) return ancestorRect.top + offset;
+      }
+      return undefined;
+    }),
   };
 }
 

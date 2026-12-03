@@ -1,4 +1,5 @@
 import { throwOnErr } from '@core/util/result';
+import { agentHarnessServiceClient } from '@service-agent-harness/client';
 import { teamAgentsClient } from '@service-auth/team-agents';
 import {
   infiniteQueryOptions,
@@ -58,6 +59,40 @@ function costsQueryOptions(agentUserId: string, month: string) {
     queryFn: () => throwOnErr(() => teamAgentsClient.costs(agentUserId, month)),
     refetchInterval: OVERSIGHT_POLL_MS,
   });
+}
+
+/**
+ * Enough of a teammate's browser network changes to say how it browses now
+ * and in which country (`browserNetworkState`).
+ */
+const BROWSER_NETWORK_EVENTS = 20;
+
+function browserNetworkQueryOptions(agentUserId: string) {
+  return queryOptions({
+    queryKey: teamAgentKeys.browserNetwork(agentUserId).queryKey,
+    queryFn: () =>
+      throwOnErr(() =>
+        agentHarnessServiceClient.browserNetworkEvents(
+          agentUserId,
+          BROWSER_NETWORK_EVENTS
+        )
+      ),
+    refetchInterval: OVERSIGHT_POLL_MS,
+  });
+}
+
+/**
+ * An agent teammate's latest browser network changes, newest first; its
+ * team's owner and admins only.
+ */
+export function useTeamAgentBrowserNetworkQuery(
+  agentUserId: Accessor<string>,
+  enabled: Accessor<boolean>
+) {
+  return useQuery(() => ({
+    ...browserNetworkQueryOptions(agentUserId()),
+    enabled: enabled(),
+  }));
 }
 
 /** An agent teammate's mailbox address; its team's owner and admins only. */

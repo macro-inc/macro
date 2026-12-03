@@ -195,7 +195,6 @@ export function CompanyViewsMenu(
         variant="ghost"
         size={triggerSize()}
         aria-label={props.hideLabel ? 'Views' : undefined}
-        data-owns-enter
       >
         <StackIcon class="size-4 touch:size-6 shrink-0 pointer-events-none" />
         <Show when={!props.hideLabel}>
@@ -340,7 +339,6 @@ export function CompanyDisplayMenu(props: { grouped?: boolean } = {}) {
           as={props.grouped ? ButtonGroup.Button : Button}
           variant="ghost"
           size="icon-md"
-          data-owns-enter
         >
           <SlidersIcon class="size-4 touch:size-6 shrink-0 pointer-events-none" />
         </Dropdown.Trigger>

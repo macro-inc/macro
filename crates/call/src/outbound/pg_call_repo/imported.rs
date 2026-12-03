@@ -159,6 +159,8 @@ pub(super) async fn read_imported_call_record(
         channel_name: None,
         custom_name: call.title,
         summary: call.summary,
+        recording_enabled: true,
+        recording_stopped_at: None,
         share_with_team: call.team_share_access_level.is_some(),
         team_share_access_level: call.team_share_access_level,
         is_active: false,

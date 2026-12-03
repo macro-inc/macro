@@ -669,9 +669,12 @@ Trust `infra/local/certs/ca.pem` in the visiting browser once (see the
 [certificate README](../../infra/local/certs/README.md)), then open that URL.
 The visiting machine must resolve the hostname and reach the proxy port over
 your network. Tailscale is not required. The generated certificate also covers
-`localhost`, `*.localhost`, `127.0.0.1`, and `::1`. Other aliases require a
-matching certificate and a Vite allowlist entry; arbitrary names are not
-accepted automatically.
+`localhost`, `*.localhost`, `127.0.0.1`, and `::1`. Vite also accepts Tailscale
+MagicDNS names (`*.ts.net`), so the app opens through Tailscale Serve pointed at
+the proxy port (`https+insecure://localhost:<proxy-port>`); file links and OAuth
+callbacks still use the hostname URL above. Other aliases require a matching
+certificate and a Vite allowlist entry; arbitrary names are not accepted
+automatically.
 
 An SSH forward to the HTTP Vite port still works for localhost-only access:
 `ssh -N -L 3000:127.0.0.1:20110 your-dev-host`, then open

@@ -439,6 +439,32 @@ it('binds a channel picked from several of one name', async () => {
   });
 });
 
+// As in Mail's field, Escape closes the rows for the edit it was pressed in:
+// the same text typed again is a new edit, so its rows show.
+it('offers rows closed with Escape again when the same text is typed again', async () => {
+  const editor = await mountField(
+    { operators: true, label: 'Search' },
+    'from:'
+  );
+  await waitFor(() => expect(screen.getAllByRole('option').length).toBe(3));
+  press({ key: 'Escape' });
+  expect(screen.queryAllByRole('option')).toHaveLength(0);
+
+  for (const text of ['from', 'from:']) {
+    editor.update(
+      () => {
+        const paragraph = $getRoot().getFirstChildOrThrow<ParagraphNode>();
+        paragraph.clear();
+        const node = $createTextNode(text);
+        paragraph.append(node);
+        node.select();
+      },
+      { discrete: true }
+    );
+  }
+  await waitFor(() => expect(screen.getAllByRole('option').length).toBe(3));
+});
+
 // Rows closed with Escape stay closed when focus comes back, as a dialog
 // hands it back after its own keys move it; rows the keyboard left come back.
 it('keeps rows closed with Escape, and offers rows left again, when focus returns', async () => {
