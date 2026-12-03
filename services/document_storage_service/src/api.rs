@@ -19,6 +19,8 @@ use utoipa_swagger_ui::SwaggerUi;
 
 // Utilities
 pub(crate) mod context;
+#[cfg(test)]
+mod delegated_search_test;
 mod project_templates;
 mod saved_views;
 mod sync;

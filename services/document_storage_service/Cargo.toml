@@ -371,6 +371,10 @@ task_dedup_core = {workspace = true, default-features = false}
 task_dedup_outbound = {workspace = true, default-features = false}
 
 [dev-dependencies]
+item_filters = { workspace = true, default-features = true }
+macro_db_migrator = { workspace = true }
+search_service_core = { workspace = true, default-features = false, features = ["test-utils"] }
+search_types = { workspace = true }
 tokio = { workspace = true, features = ["test-util"] }
 bebop = { workspace = true }
 sync_service_bebop_schema = { workspace = true }

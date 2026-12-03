@@ -141,6 +141,9 @@ threads, pins, recents, notifications, folders, activity.
 
 ## Checks
 
+- With Postgres and a search index at `SEARCH_TEST_OPENSEARCH_URL`, run
+  `cargo test -p document_storage_service --lib a_delegate_searches_only_the_inboxes_delegated_to_them -- --ignored`.
+  The test drives both search routes and removes its indexed mail afterward.
 - `cargo test -p document_storage_service` (`SQLX_OFFLINE` unset; needs
   MacroDB + Redis — `just run_dbs` from repo root; DynamoDB local via
   `just ensure::ensure_dynamodb` from `services/document_storage_service`,

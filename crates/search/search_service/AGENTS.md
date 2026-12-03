@@ -59,13 +59,10 @@ per-entity-type search plus a unified search across them — mounted into
 
 ## Checks
 
-- `cargo test -p search_service` (`SQLX_OFFLINE` unset).
-- `tests/delegated_inbox.rs` searches through both routes
-  against Postgres and OpenSearch, so it is ignored: run it with
-  `SEARCH_TEST_OPENSEARCH_URL` set to an OpenSearch with the search indices
-  (set up as `opensearch_client`'s AGENTS.md describes) and `--ignored`. It
-  cleans up the mail it indexes, so the content search tests can run after
-  it on the same node.
+- Run `cargo test -p search_service_core -p search_service_inbound -p search_service_outbound`
+  with `SQLX_OFFLINE` unset and the test database configured.
+- The delegated-inbox integration test lives in
+  `services/document_storage_service/src/api/delegated_search_test.rs`.
 - `SQLX_OFFLINE=true cargo check` (`just check` recipe in `justfile`).
 
 ## Gotchas
