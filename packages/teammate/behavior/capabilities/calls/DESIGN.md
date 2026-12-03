@@ -336,8 +336,8 @@ A write that blocks the call's one JS thread is silence at the far end.
   directory and a failure before the room shows in `callReport`.
 - After a failure the watcher rejoins the still-live call after 1, 2, 4, then
   8 s (`rejoinDelay`); after a clean exit it waits 15 s.
-- The agent leaves 30 s after the last human, 60 s if nobody came, and a call
-  it placed after the 40 s ring.
+- The agent leaves as soon as the last human goes (1.5 s, for a reconnect
+  blip), 60 s if nobody came, and a call it placed after the 40 s ring.
 
 ## Placing calls
 
