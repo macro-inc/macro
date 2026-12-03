@@ -948,7 +948,9 @@ they open it. Booking links, an invitation card's `Connect calendar` (shown
 when the viewer has no calendar) and an agent draft's (shown when its
 requested calendar's account is gone) open it only to connect a new account,
 and go straight to the consent of the viewer's own inbox without working
-calendar access (`useConnectCalendar`). Every other
+calendar access (`useConnectCalendar`). A draft's `Reconnect calendar` (shown
+when its requested calendar's inbox lost access) goes straight to that inbox's
+consent. Every other
 entry point, the universal composer's Connect Google included, titles it
 `Connect email`. A Google consent that leaves the email
 permissions unchecked connects nothing: the callback returns to the calendar

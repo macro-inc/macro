@@ -422,7 +422,10 @@ describe('AI calendar draft account selection', () => {
   });
 
   it('rejects a cached writable calendar whose Google grant expired and reconnects the right account', async () => {
-    mocks.links = [link('personal'), link('work', { needs_reauth: true })];
+    mocks.links = [
+      link('personal'),
+      link('work', { needs_reauth: true, provider: 'GMAIL' }),
+    ];
     showDraft('work-calendar');
     expect(screen.getByRole('button', { name: 'Create event' })).toHaveProperty(
       'disabled',
@@ -434,6 +437,8 @@ describe('AI calendar draft account selection', () => {
     );
     expect(mocks.startAddInbox).toHaveBeenCalledExactlyOnceWith({
       scopes: 'gmail_and_calendar',
+      provider: 'GMAIL',
+      reconnectLinkId: 'work',
       emailAddress: 'work@example.com',
       purpose: 'calendar',
     });

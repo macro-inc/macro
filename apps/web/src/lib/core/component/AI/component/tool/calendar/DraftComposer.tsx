@@ -329,6 +329,8 @@ function CalendarDraftComposerContent(props: CalendarDraftComposerProps) {
                       fireAndForget(
                         startAddInbox({
                           scopes: calendarConsentScopes(link()),
+                          provider: link().provider,
+                          reconnectLinkId: link().id,
                           emailAddress: link().email_address,
                           purpose: 'calendar',
                         }),
