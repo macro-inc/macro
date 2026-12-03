@@ -75,6 +75,7 @@ export default {
   railNoComputer: 'No computer',
   railMore: { one: '{{count}} more', other: '{{count}} more' },
   railFewer: 'Show fewer',
+  railDraft: 'Not added yet',
   connectClaudeTitle: 'Connect {{name}} to your Claude plan',
   connectClaudeBody:
     '{{name}} uses your Claude Pro or Max plan instead of Macro credits, starting with its next task.',

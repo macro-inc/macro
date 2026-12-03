@@ -92,13 +92,10 @@ import type {
   ChannelsTab,
 } from '../../types';
 import {
-  agentDraftChannels,
-  forgetListedAgentDrafts,
-} from './agent-draft-rows';
-import {
   buildChannelRailRows as buildOriginalChannelRailRows,
   buildChannelSectionRows as buildOriginalChannelSectionRows,
 } from './build-channel-rail-rows';
+
 import {
   type ChannelLabelDragData,
   type ChannelLabelDropData,
@@ -158,6 +155,11 @@ export type ChannelsRailProps = {
   searchQuery: string;
   onSearchQueryChange: (query: string) => void;
   onSearchOpenChange: (open: boolean) => void;
+  /**
+   * Whether the rail lists a conversation the unread projection brings in;
+   * `sources` already leave out the ones it doesn't.
+   */
+  listedInChat?: (channel: ChannelEntity) => boolean;
 };
 
 export function ChannelsRail(props: ChannelsRailProps) {
@@ -371,16 +373,10 @@ export function ChannelsRail(props: ChannelsRailProps) {
 
   const channelCalls = useChannelCalls();
 
-  // An added agent's draft row goes once the list has its DM.
-  createEffect(() =>
-    forgetListedAgentDrafts(props.sources.direct_messages.items())
-  );
-
   const channels = createMemo(() =>
     deduplicateChannels([
       props.sources.team_channels.items(),
       props.sources.channels.items(),
-      agentDraftChannels(props.sources.direct_messages.items()),
       props.sources.direct_messages.items(),
       props.sources.recents.items(),
       props.sources.search.items(),
@@ -878,10 +874,11 @@ export function ChannelsRail(props: ChannelsRailProps) {
         ),
       ]),
       direct_messages: deduplicateChannels([
-        agentDraftChannels(props.sources.direct_messages.items()),
         props.sources.direct_messages.items(),
         unreadForCollapsedGroup('direct_messages').filter(
-          (channel) => channel.channelType === 'direct_message'
+          (channel) =>
+            channel.channelType === 'direct_message' &&
+            (props.listedInChat?.(channel) ?? true)
         ),
       ]),
       recents: props.sources.recents.items(),

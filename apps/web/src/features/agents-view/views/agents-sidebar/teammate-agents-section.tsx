@@ -2,6 +2,12 @@
 // #12978, here over the team's agent teammates.
 import { CollapsibleSection, ViewSidebar } from '@app/components/view-shell';
 import { ListSkeleton } from '@app/components/view-shell/ListSkeleton';
+import { AgentFaceAvatar } from '@app/features/agent-creator/components/agent-face-avatar';
+import {
+  type AgentDraft,
+  agentDrafts,
+  forgetAgentDraft,
+} from '@app/features/agent-creator/primitives/agent-drafts';
 import { WorkingDots } from '@app/features/block-agent/ui/WorkingDots';
 import { useCanInviteAgents } from '@app/features/settings/primitives/can-invite-agents';
 import { useFeatureFlag } from '@app/lib/analytics/posthog';
@@ -10,6 +16,7 @@ import { UserIcon } from '@core/component/UserIcon';
 import { enableAgentTeammates } from '@core/constant/featureFlags';
 import { useChannelDirectory } from '@core/context/channels';
 import { useUserId } from '@core/context/user';
+import { agentInitial } from '@core/user/agent-initial';
 import CaretDownIcon from '@icon/system/regular/caret-down.svg';
 import PlusIcon from '@icon/system/regular/plus.svg';
 import { getTypingUsers } from '@queries/messages/typing';
@@ -17,7 +24,15 @@ import { useCurrentTeamQuery, useIsTeamAdmin } from '@queries/team/teams';
 import { useTeamAgentsQuery } from '@queries/team-agents/team-agents';
 import { Key } from '@solid-primitives/keyed';
 import { cn, pressHandlers } from '@ui';
-import { createMemo, createSignal, For, Match, Show, Switch } from 'solid-js';
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  For,
+  Match,
+  Show,
+  Switch,
+} from 'solid-js';
 import { match } from 'ts-pattern';
 import {
   foldTeammates,
@@ -128,6 +143,46 @@ function TeammateAgentRow(props: {
   );
 }
 
+/** An agent being invited: its face and its name as typed so far. */
+function AgentDraftRow(props: {
+  draft: AgentDraft;
+  active: boolean;
+  onOpen: () => void;
+}) {
+  const name = () => props.draft.name.trim() || t('agentCreator.newAgent');
+  return (
+    <ViewSidebar.Item
+      as="div"
+      active={props.active}
+      class="relative h-[58px] items-center gap-3 py-2 text-ink touch:h-16"
+      data-agent-draft={props.draft.id}
+    >
+      <button
+        type="button"
+        class="absolute inset-0 rounded-lg outline-none focus-visible:outline-2 focus-visible:outline-accent"
+        aria-label={name()}
+        aria-description={t('teamAgents.railDraft')}
+        aria-current={props.active ? 'page' : undefined}
+        {...pressHandlers(() => props.onOpen())}
+      />
+      <span class="pointer-events-none relative block size-[42px] shrink-0">
+        <AgentFaceAvatar
+          face={props.draft.face}
+          initial={agentInitial(name())}
+        />
+      </span>
+      <span class="pointer-events-none relative flex min-w-0 flex-1 flex-col gap-1">
+        <span class="min-w-0 truncate text-[15px] leading-5 font-medium text-ink">
+          {name()}
+        </span>
+        <span class="min-w-0 truncate text-[13.5px] leading-[18px] text-ink-muted">
+          {t('teamAgents.railDraft')}
+        </span>
+      </span>
+    </ViewSidebar.Item>
+  );
+}
+
 function TeammateSkeleton() {
   return (
     <ListSkeleton.Root label={t('teamAgents.railLoading')} class="shrink-0">
@@ -221,6 +276,25 @@ export function TeammateAgentsSection(props: TeammateAgentsSectionProps) {
     )
   );
   const matching = createMemo(() => matchTeammates(rows(), props.search));
+
+  // The agents being invited in this tab, above the teammates. An added one
+  // keeps its row, now opening its DM, until a teammate's row has that DM.
+  const listedDms = () =>
+    new Set(rows().flatMap((row) => (row.dm ? [row.dm.channelId] : [])));
+  createEffect(() => {
+    const listed = listedDms();
+    for (const draft of agentDrafts()) {
+      if (draft.channelId && listed.has(draft.channelId))
+        forgetAgentDraft(draft.id);
+    }
+  });
+  const drafts = createMemo(() => {
+    if (!enabled() || props.search.trim()) return [];
+    const listed = listedDms();
+    return agentDrafts().filter(
+      (draft) => !draft.channelId || !listed.has(draft.channelId)
+    );
+  });
   const folded = () => foldTeammates(matching(), expanded());
 
   const loading = () => !flag().loading && enabled() && agents.isPending;
@@ -232,7 +306,7 @@ export function TeammateAgentsSection(props: TeammateAgentsSectionProps) {
     if (!enabled()) return false;
     if (loading() || failed()) return !searching();
     if (searching()) return matching().length > 0;
-    return rows().length > 0 || canInvite();
+    return rows().length > 0 || drafts().length > 0 || canInvite();
   };
 
   const openRow = (row: TeammateRow) => {
@@ -255,7 +329,7 @@ export function TeammateAgentsSection(props: TeammateAgentsSectionProps) {
             <Show when={!loading() && !failed()}>
               <span class="text-ink-extra-muted tabular-nums">
                 {new Intl.NumberFormat(formatLocale()).format(
-                  matching().length
+                  matching().length + drafts().length
                 )}
               </span>
             </Show>
@@ -278,6 +352,21 @@ export function TeammateAgentsSection(props: TeammateAgentsSectionProps) {
             aria-label={t('teamAgents.railYourAgents')}
             aria-busy={loading()}
           >
+            <For each={drafts()}>
+              {(draft) => (
+                <AgentDraftRow
+                  draft={draft}
+                  active={
+                    props.activeChannelId === draft.id ||
+                    (!!draft.channelId &&
+                      props.activeChannelId === draft.channelId)
+                  }
+                  onOpen={() =>
+                    props.onOpenChannel(draft.channelId ?? draft.id)
+                  }
+                />
+              )}
+            </For>
             <Switch>
               <Match when={loading()}>
                 <TeammateSkeleton />
@@ -287,7 +376,7 @@ export function TeammateAgentsSection(props: TeammateAgentsSectionProps) {
                   {t('teamAgents.railLoadFailed')}
                 </p>
               </Match>
-              <Match when={rows().length === 0}>
+              <Match when={rows().length === 0 && drafts().length === 0}>
                 <ViewSidebar.Item
                   class="h-auto gap-3 py-2"
                   onClick={invite}
