@@ -25151,19 +25151,6 @@ schema command is refused before anything runs, so a caller held to reads
  */
 export const readDatabasesBody = zod
   .object({
-    baseVersions: zod
-      .record(
-        zod.string(),
-        zod
-          .number()
-          .describe(
-            "Monotonic per-table version, bumped once by every committed change to a\ntable's schema or rows. Schema edits name the version they were made\nagainst, and change events carry the new one."
-          )
-      )
-      .optional()
-      .describe(
-        'Expected version for each table a subsequent statement writes.'
-      ),
     databaseId: zod
       .union([
         zod.null(),
@@ -25174,15 +25161,19 @@ export const readDatabasesBody = zod
           ),
       ])
       .optional(),
+    onlyDatabase: zod
+      .boolean()
+      .optional()
+      .describe(
+        "Read `databaseId` alone: no other database and none of the platform\ntables (people, documents and the like), so the answer holds nothing\nelse of the caller's. Requires `databaseId`. An artifact's preview\nrender sets it, since its picture is shown to every reader."
+      ),
     sql: zod
       .string()
       .describe(
-        'One supported SQL statement. Writes execute once, without automatic retries.'
+        'One `SELECT`; anything that writes or changes schema is refused.'
       ),
   })
-  .describe(
-    'One SQL statement with an optional default database and optimistic write guards.'
-  );
+  .describe('One `SELECT` with an optional default database.');
 
 export const readDatabasesResponseChangesAppliedMin = 0;
 

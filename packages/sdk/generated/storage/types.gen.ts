@@ -7444,6 +7444,24 @@ export type DatabaseQueryRequest = {
 };
 
 /**
+ * One `SELECT` with an optional default database.
+ */
+export type DatabaseReadRequest = {
+    databaseId?: null | DatabaseId;
+    /**
+     * Read `databaseId` alone: no other database and none of the platform
+     * tables (people, documents and the like), so the answer holds nothing
+     * else of the caller's. Requires `databaseId`. An artifact's preview
+     * render sets it, since its picture is shown to every reader.
+     */
+    onlyDatabase?: boolean;
+    /**
+     * One `SELECT`; anything that writes or changes schema is refused.
+     */
+    sql: string;
+};
+
+/**
  * A view of one table, as stored.
  */
 export type DatabaseView = {
@@ -33782,7 +33800,7 @@ export type QueryDatabasesResponses = {
 export type QueryDatabasesResponse = QueryDatabasesResponses[keyof QueryDatabasesResponses];
 
 export type ReadDatabasesData = {
-    body: DatabaseQueryRequest;
+    body: DatabaseReadRequest;
     path?: never;
     query?: never;
     url: '/databases/query/read';
@@ -33795,7 +33813,7 @@ export type ReadDatabasesErrors = {
     400: ErrorResponse;
     401: ErrorResponse;
     /**
-     * The database is missing or not visible
+     * The database is missing or not visible, or `onlyDatabase` names none
      */
     404: ErrorResponse;
     500: ErrorResponse;

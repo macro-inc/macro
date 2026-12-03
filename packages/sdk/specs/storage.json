@@ -15216,7 +15216,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/DatabaseQueryRequest"
+                "$ref": "#/components/schemas/DatabaseReadRequest"
               }
             }
           },
@@ -15254,7 +15254,7 @@
             }
           },
           "404": {
-            "description": "The database is missing or not visible",
+            "description": "The database is missing or not visible, or `onlyDatabase` names none",
             "content": {
               "application/json": {
                 "schema": {
@@ -46651,6 +46651,32 @@
           }
         }
       },
+      "DatabaseReadRequest": {
+        "type": "object",
+        "description": "One `SELECT` with an optional default database.",
+        "required": ["sql"],
+        "properties": {
+          "databaseId": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/DatabaseId",
+                "description": "Default database for resolving unqualified table names; other visible\ndatabases remain joinable unless `onlyDatabase` is set."
+              }
+            ]
+          },
+          "onlyDatabase": {
+            "type": "boolean",
+            "description": "Read `databaseId` alone: no other database and none of the platform\ntables (people, documents and the like), so the answer holds nothing\nelse of the caller's. Requires `databaseId`. An artifact's preview\nrender sets it, since its picture is shown to every reader."
+          },
+          "sql": {
+            "type": "string",
+            "description": "One `SELECT`; anything that writes or changes schema is refused."
+          }
+        }
+      },
       "DatabaseView": {
         "type": "object",
         "description": "A view of one table, as stored.",
@@ -58310,7 +58336,7 @@
               },
               {
                 "$ref": "#/components/schemas/HomeWidgetSize",
-                "description": "The cells it spans on desktop Home's grid; `null` or absent until the\nperson resizes it, when it spans the grid at its content's height."
+                "description": "The cells it spans on desktop Home's grid; `null` or absent until the\nperson resizes it, when it spans half the grid at its content's height."
               }
             ]
           }
