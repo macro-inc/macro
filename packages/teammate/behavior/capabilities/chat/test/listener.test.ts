@@ -259,3 +259,15 @@ test("a message elsewhere, or a DM, is not a running task's even if the task rep
   expect(await direct.left.take(jobId)).toEqual([]);
   expect(direct.pushed.map(({ id }) => id)).toEqual(['m1']);
 });
+
+test('a passed-on message replayed before it was recorded is not passed on twice', async () => {
+  const { context, left, checks } = listening([job]);
+  const replaying = {
+    ...context,
+    history: { ...context.history, recorded: async () => false },
+  };
+  await listen(threadMessage, replaying);
+  await listen(threadMessage, replaying);
+  expect(await left.take(jobId)).toHaveLength(1);
+  expect(checks).toHaveLength(1);
+});

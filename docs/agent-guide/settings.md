@@ -373,6 +373,17 @@ the row's ⋯ (**Change voice**), which also holds **Remove agent**: **Save voic
 agent's repository and applies from its next call; a failed save keeps the
 pick for retry.
 
+The person who invited an agent (the team agent's `created_by`) also finds
+**Connections** in its ⋯ (a sheet item on touch), which opens **Connections
+for <name>**: the apps and servers it uses as itself. It lists what the agent
+holds (`GET /teammates/{agent}/connectors`, the same rows and statuses as
+`/connectors`), each with a switch while it is connected or off, **Connect**
+or **Sign in** while it needs a sign-in, and an X that removes it after a
+confirmation (removal revokes the grant). **Connect an app** searches the
+catalog for apps it doesn't hold, and **Add a server** takes a name and URL.
+The viewer signs in to the vendor for the agent, with any account they choose.
+Anyone else gets 404 from these routes and never sees the item.
+
 When the agent itself first reports online (not when its computer connects),
 its inviter (the team agent's `created_by`) gets the `computer_setup`
 notification with the agent's `agent { userId, name }`, and a failed first

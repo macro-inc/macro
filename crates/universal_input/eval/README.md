@@ -1,6 +1,6 @@
 # Universal Input behavior baseline
 
-`baseline.json` holds 29 input variants and their expected intent and fields.
+`baseline.json` holds 31 input variants and their expected intent and fields.
 It preserves multiline messages and checks the complete requested message body,
 task title/body/priority/deadline, event start/invitees, note body, and search
 category/sender/query. It also checks email To/Cc/subject/body separation and a

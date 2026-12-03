@@ -14,7 +14,7 @@ use super::admission::AgentAccountFacts;
 use super::models::{
     AgentApiKey, AgentReady, AgentRepo, ComputerDetails, ComputerId, ComputerPurchase,
     ComputerState, CreateTeamAgent, CreatedAccount, NewAgentAccount, PersonaSeed, TeamAgent,
-    TeamAgentError, TeamAgentRecord, TeamAgents, VoiceModel,
+    TeamAgentError, TeamAgentManager, TeamAgentRecord, TeamAgents, VoiceModel,
 };
 use super::voice::AgentVoice;
 
@@ -81,6 +81,20 @@ pub trait AgentAccounts: Send + Sync + 'static {
     ) -> impl Future<Output = Result<Option<AgentAccountFacts>, Self::Err>> + Send;
 }
 
+/// Who manages an agent teammate: the person who invited it, while they
+/// are on its team. Services that let a teammate's owner change what it may
+/// use (its connections) ask here.
+pub trait TeamAgentManagers: Send + Sync + 'static {
+    /// Storage failure.
+    type Err: std::error::Error + Send + Sync + 'static;
+
+    /// Who manages `user`, if it is a teammate.
+    fn manager(
+        &self,
+        user: &MacroUserIdStr<'_>,
+    ) -> impl Future<Output = Result<TeamAgentManager, Self::Err>> + Send;
+}
+
 /// Team membership through the teams domain.
 pub trait TeamMembership: Send + Sync + 'static {
     /// Join the agent to the receipt's team with an included seat.
@@ -134,6 +148,13 @@ pub trait AgentApiKeys: Send + Sync + 'static {
 
 /// The agent's own email mailbox, hosted by email_service.
 pub trait AgentMailboxes: Send + Sync + 'static {
+    /// Make the agent's mailbox now. A failure is recorded and retried in
+    /// the background by the mailbox's owner; the caller only logs it.
+    fn provision(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+    ) -> impl Future<Output = Result<(), TeamAgentError>> + Send;
+
     /// Delete the agent's mailbox and its mail; an agent without one is
     /// success, and so is a repeat.
     fn release(

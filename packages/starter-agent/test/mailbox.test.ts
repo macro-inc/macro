@@ -95,6 +95,7 @@ beforeAll(async () => {
     targets: { email: `${macro.url.origin}/email` },
     speech: `${macro.url.origin}/agent-harness-egress/brain/inference`,
     apiKey: realKey,
+    gate: async () => undefined,
   });
   workspace = await mkdtemp(join(tmpdir(), 'starter-agent-mailbox-'));
   for (const name of linked)

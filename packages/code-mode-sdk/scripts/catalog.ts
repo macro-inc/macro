@@ -45,6 +45,7 @@ export const entityDirectories: readonly string[] = [
   'notifications',
   'pins',
   'projects',
+  'project-templates',
   'properties',
   'referrals',
   'saved-views',

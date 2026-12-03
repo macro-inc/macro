@@ -25,6 +25,12 @@ import type { Sdk as StorageSdk } from '../../generated/storage/sdk.gen';
 import type { Sdk as UnfurlSdk } from '../../generated/unfurl/sdk.gen';
 
 export const agentHarnessExcluded = [
+  // An agent teammate's own connected apps: called by the teammate runtime
+  // (packages/teammate), not by SDK users.
+  'callOwnConnectedAppTool',
+  'listOwnConnectedAppTools',
+  'listOwnConnectedApps',
+  'searchOwnConnectedAppTools',
   'classify', // Command K inference is app-internal.
   'extract', // Command K inference is app-internal.
   'loadAgentModelsHandler',
@@ -199,6 +205,13 @@ export const cognitionExcluded = [
   'removeConnector',
   'startConnectorConnect',
   'updateConnector',
+  // The same, for an agent teammate's connections, by its owner.
+  'addManagedConnectorServer',
+  'completeManagedConnectorConnect',
+  'listManagedConnectors',
+  'removeManagedConnector',
+  'startManagedConnectorConnect',
+  'updateManagedConnector',
   'callTool',
   'getBatchPreview',
   'getChatHistoryBatchMessagesHandler',

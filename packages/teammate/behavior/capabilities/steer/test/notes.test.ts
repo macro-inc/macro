@@ -210,3 +210,31 @@ test("a job's run is known by the request it is asked: several run at once, each
   expect(await running.expected('Do job one.')).toBeUndefined();
   expect(await running.expected('Do job two.')).toEqual(two);
 });
+
+test('a note claimed but never read when the process stopped goes back to waiting at the next start', async () => {
+  const { left, disk } = store();
+  const note = await left.add(wakeId, { kind: 'message', text: 'stop' });
+  // A taker renamed it, then the process stopped before it read it.
+  await disk.rename(
+    `/run/steer/notes/${wakeId}/${note.id}.json`,
+    `/run/steer/notes/${wakeId}/${note.id}.taken`
+  );
+  expect(await left.take(wakeId)).toEqual([]);
+  expect(await left.recover()).toBe(1);
+  expect((await left.take(wakeId)).map(({ text }) => text)).toEqual(['stop']);
+});
+
+test('a note that could not be published is never reported as left', async () => {
+  const { disk } = store();
+  const refusing = notes({
+    disk: { ...disk, rename: async () => false },
+    join,
+    directory: '/run/steer/notes',
+    orphaned: '/run/steer/orphaned',
+    clock: clockAt('2026-12-01T10:00:00Z').clock,
+    id: () => 'note-x',
+  });
+  await expect(
+    refusing.add(wakeId, { kind: 'message', text: 'stop' })
+  ).rejects.toThrow('was not published');
+});

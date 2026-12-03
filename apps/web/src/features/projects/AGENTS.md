@@ -15,6 +15,7 @@ Task projects are initiatives, not legacy Drive folders. `projects.tsx` composes
 - `add-project-tasks.tsx`: shared creation/assignment composition; `primitives/add-project-tasks.ts` owns eligible selection, retry state, lifetime guards, and assignment tracing; platform views compose the menus.
 - `project-detail.tsx` and `project-title-menu.tsx`: shared sources and actions above desktop/mobile header compositions.
 - `project-property-creation.ts` and `create-project-dialog.tsx`: creating a project from a task's Project picker (`EntityEditor`) through `createProjectMutation`, and the project composer in a dialog that stays open until the server answers; a refused create opens a new dialog with the draft and reason rather than remounting the composer in place.
+- `../project-templates/`: gated template picker, independent editor, capture, and replay-safe starter-task application; starter authoring stays unmounted in the web UI. See its `AGENTS.md` and `docs/guides/project-templates.md`.
 - `project-row.tsx`: row entry; `views/project-row.tsx`, `views/mobile/project-row.tsx`, and `views/shared/` own responsive presentation.
 
 ## Gotchas
@@ -44,6 +45,7 @@ Task projects are initiatives, not legacy Drive folders. `projects.tsx` composes
 - Keep existing-task assignment failures selected for retry and reject stale completion after the project or picker lifetime changes.
 - Use PickerSheet for touch Add existing tasks, with search and actions pinned around a filling list; use accent InlineCheckbox rows, eligible-selection counts, stable selection order, 16px group gaps, and no dividers.
 - Capture read-only property-cell clicks as project navigation before inert property triggers swallow the event; leave editable cells to their property editors.
+- Route template creation through the application ledger, not ordinary initiative creation; retain the creation identity, date rules, and launch presets in failed drafts.
 
 ## Checks
 

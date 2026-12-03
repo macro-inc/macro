@@ -53,7 +53,7 @@ test('a message passed on to a running task reaches its run once, and a task not
     wakeId: jobWake,
     event: 'digests',
     startedAt: '2026-12-01T09:59:00Z',
-    job: { taskId: 'later-1', label: 'sign up for Slack' },
+    job: { taskId: 'later-1', label: 'sign up for Slack', channelId: 'c1' },
   });
   expect(await steerJob({ steer }, { taskId: 'later-2', text: 'x' })).toEqual({
     running: false,
@@ -76,7 +76,7 @@ test('a script reads the messages of the run it belongs to, and only a run has a
     wakeId: jobWake,
     event: 'digests',
     startedAt: '2026-12-01T09:59:00Z',
-    job: { taskId: 'later-1', label: 'sign up for Slack' },
+    job: { taskId: 'later-1', label: 'sign up for Slack', channelId: 'c1' },
   });
   await steer.notes.add('later-1', {
     kind: 'message',
@@ -96,7 +96,7 @@ test('running tasks are listed, and other runs are not', async () => {
     wakeId: jobWake,
     event: 'digests',
     startedAt: '2026-12-01T09:59:00Z',
-    job: { taskId: 'later-1', label: 'sign up for Slack' },
+    job: { taskId: 'later-1', label: 'sign up for Slack', channelId: 'c1' },
   });
   await steer.running.started({
     wakeId: scriptWake,
@@ -180,4 +180,48 @@ test('messages a job finished without reading are answered by a run of their own
   // Answered once: nothing left for a second end.
   await answerOrphans(job, context);
   expect(started).toHaveLength(1);
+});
+
+test('a task that reports back nowhere is not passed messages: the reply run answers itself', async () => {
+  const steer = ports(undefined);
+  await steer.running.started({
+    wakeId: jobWake,
+    event: 'digests',
+    startedAt: '2026-12-01T09:59:00Z',
+    job: { taskId: 'later-9', label: 'tidy notes' },
+  });
+  expect(
+    await steerJob({ steer }, { taskId: 'later-9', text: 'Ada: "stop"' })
+  ).toEqual({ running: false });
+  expect(await steer.notes.take('later-9')).toEqual([]);
+});
+
+test('messages a finished job left go back if the job answering them cannot be saved', async () => {
+  const { answerOrphans } = await import('../../../events/handlers/steer.ts');
+  const steer = ports(undefined);
+  await steer.notes.add('later-1', {
+    kind: 'message',
+    text: 'use the work email',
+  });
+  const context = {
+    steer,
+    work: {
+      start: async () => {
+        throw new Error('disk full');
+      },
+    },
+    log: { event: async () => {} },
+    trace: <Value>(
+      _name: string,
+      run: (span: {
+        set: () => void;
+        traceparent: () => undefined;
+      }) => Promise<Value>
+    ) => run({ set: () => {}, traceparent: () => undefined }),
+  };
+  const job = { taskId: 'later-1', label: 'sign up', channelId: 'c1' };
+  await expect(answerOrphans(job, context)).rejects.toThrow('disk full');
+  expect(
+    (await steer.notes.orphans('later-1')).map(({ text }) => text)
+  ).toEqual(['use the work email']);
 });

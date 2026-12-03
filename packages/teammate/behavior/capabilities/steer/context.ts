@@ -71,10 +71,12 @@ export type SteerContext = ContextOf<ReturnType<typeof steerContext>>;
 /**
  * At the agent's start, before any wake: no wake of an earlier process is
  * running, so their records go. Notes stay: they are a job's, and the job
- * runs again. Never in a script's process.
+ * runs again; one a taker claimed but never read goes back to waiting.
+ * Never in a script's process.
  */
 export const resetSteer = async (
-  ports: Pick<SteerPorts, 'running'>
-): Promise<{ readonly running: number }> => ({
+  ports: Pick<SteerPorts, 'running' | 'notes'>
+): Promise<{ readonly running: number; readonly recovered: number }> => ({
   running: await ports.running.reset(),
+  recovered: await ports.notes.recover(),
 });

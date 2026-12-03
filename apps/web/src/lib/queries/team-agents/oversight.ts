@@ -12,12 +12,23 @@ import { teamAgentKeys } from './keys';
 
 /** New mail and the day's costs are read again this often while shown. */
 const OVERSIGHT_POLL_MS = 60_000;
+/** A mailbox being set up (at Add) is read again this often until it has an address. */
+const MAILBOX_SETUP_POLL_MS = 5_000;
+/** A setup that failed is retried by the server on its own schedule; read it less often. */
+const MAILBOX_FAILED_POLL_MS = 30_000;
 
 // Cached callbacks outlive the hooks; keep hook scope out of these closures.
 function mailboxQueryOptions(agentUserId: string) {
   return queryOptions({
     queryKey: teamAgentKeys.mailbox(agentUserId).queryKey,
     queryFn: () => throwOnErr(() => teamAgentsClient.mailbox(agentUserId)),
+    refetchInterval: (query) => {
+      const mailbox = query.state.data;
+      if (!mailbox || mailbox.address) return false;
+      return mailbox.setup.state === 'failed'
+        ? MAILBOX_FAILED_POLL_MS
+        : MAILBOX_SETUP_POLL_MS;
+    },
   });
 }
 

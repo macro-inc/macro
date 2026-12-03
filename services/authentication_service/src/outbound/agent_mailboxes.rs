@@ -16,7 +16,7 @@ use team_agents::domain::{
     models::TeamAgentError,
     oversight::{
         AgentMailboxReader, MailList, MailPageRequest, TeamAgentMail, TeamAgentMailDirection,
-        TeamAgentMailbox,
+        TeamAgentMailbox, TeamAgentMailboxFailure, TeamAgentMailboxSetup,
     },
     ports::AgentMailboxes,
 };
@@ -30,7 +30,7 @@ mod test;
 /// before it answers.
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 
-/// Deletes and reads agent mailboxes through email_service.
+/// Makes, deletes and reads agent mailboxes through email_service.
 #[derive(Clone)]
 pub struct EmailServiceAgentMailboxes {
     cleanup: InternalCleanup,
@@ -58,6 +58,12 @@ impl EmailServiceAgentMailboxes {
             base_url: base_url.as_str().trim_end_matches('/').to_owned(),
             internal_key,
         })
+    }
+
+    /// Make the agent's mailbox now. Safe to repeat.
+    #[tracing::instrument(name = "agent_mailbox.provision_request", skip_all, err)]
+    pub async fn provision(&self, agent: &MacroUserIdStr<'_>) -> Result<(), Report> {
+        self.cleanup.put(agent).await
     }
 
     /// Delete the agent's mailbox and its mail. Safe to repeat; an agent
@@ -133,6 +139,32 @@ impl EmailServiceAgentMailboxes {
     }
 }
 
+fn setup(setup: agent_mailbox::domain::models::MailboxSetup) -> TeamAgentMailboxSetup {
+    use agent_mailbox::domain::models::{MailboxSetup, ProvisionFailure};
+    match setup {
+        MailboxSetup::Ready { .. } => TeamAgentMailboxSetup::Ready,
+        MailboxSetup::Pending => TeamAgentMailboxSetup::Pending,
+        MailboxSetup::Failed {
+            reason,
+            attempts,
+            retry_at,
+        } => TeamAgentMailboxSetup::Failed {
+            reason: match reason {
+                ProvisionFailure::MailboxLimit => TeamAgentMailboxFailure::MailboxLimit,
+                ProvisionFailure::ProviderUnavailable => {
+                    TeamAgentMailboxFailure::ProviderUnavailable
+                }
+                ProvisionFailure::Rejected => TeamAgentMailboxFailure::Rejected,
+                ProvisionFailure::KeyRefused => TeamAgentMailboxFailure::KeyRefused,
+                ProvisionFailure::TeammatesOff => TeamAgentMailboxFailure::TeammatesOff,
+                ProvisionFailure::Internal => TeamAgentMailboxFailure::Internal,
+            },
+            attempts,
+            retry_at,
+        },
+    }
+}
+
 fn mail(message: agent_mailbox::domain::models::MailMessage) -> TeamAgentMail {
     use agent_mailbox::domain::models::MessageDirection;
     TeamAgentMail {
@@ -174,6 +206,7 @@ impl AgentMailboxReader for EmailServiceAgentMailboxes {
         Ok(TeamAgentMailbox {
             address: mailbox.address,
             notice: mailbox.notice,
+            setup: setup(mailbox.setup),
         })
     }
 
@@ -258,6 +291,12 @@ impl AgentMailboxReader for EmailServiceAgentMailboxes {
 }
 
 impl AgentMailboxes for EmailServiceAgentMailboxes {
+    async fn provision(&self, agent: &MacroUserIdStr<'_>) -> Result<(), TeamAgentError> {
+        EmailServiceAgentMailboxes::provision(self, agent)
+            .await
+            .map_err(TeamAgentError::Internal)
+    }
+
     async fn release(&self, agent: &MacroUserIdStr<'_>) -> Result<(), TeamAgentError> {
         EmailServiceAgentMailboxes::release(self, agent)
             .await
