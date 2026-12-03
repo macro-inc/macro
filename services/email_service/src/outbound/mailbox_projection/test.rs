@@ -276,6 +276,94 @@ async fn a_throttled_download_is_never_counted_against_the_attachment(db: PgPool
     assert!(!state.claimed && !state.abandoned);
 }
 
+/// The request gate refusing the first download, as it does while the
+/// mailbox's import reads hold its slots, then Graph answering every download.
+#[derive(Default)]
+struct RefusedFirst {
+    count: AtomicUsize,
+}
+
+impl MailboxAttachmentAccess for RefusedFirst {
+    async fn download(&self, _: MailboxKey, _: &str, _: &str) -> Result<Vec<u8>, MailboxError> {
+        if self.count.fetch_add(1, Ordering::SeqCst) == 0 {
+            return Err(MailboxError::Provider(EmailApiError::RateLimited {
+                retry_after: Some(std::time::Duration::from_secs(1)),
+                origin: RateLimitOrigin::Gate(
+                    email_api_client::domain::models::GateLimit::Concurrency,
+                ),
+            }));
+        }
+        Ok(b"file".to_vec())
+    }
+}
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(
+        path = "../../../../../crates/email_db_client/fixtures",
+        scripts("upload_claim_tests")
+    )
+)]
+async fn a_pass_stopped_by_a_refused_download_leaves_its_other_attachments_unclaimed(db: PgPool) {
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    let storage = MockServer::start().await;
+    Mock::given(method("PUT"))
+        .and(path("/internal/file"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "upload_url": format!("{}/upload", storage.uri()),
+            "file_location": format!("{}/file/stored", storage.uri()),
+            "id": Uuid::from_u128(0x5f5).to_string(),
+        })))
+        .mount(&storage)
+        .await;
+    Mock::given(method("PUT"))
+        .and(path("/upload"))
+        .respond_with(ResponseTemplate::new(200))
+        .mount(&storage)
+        .await;
+    let effects = effects(db.clone(), RefusedFirst::default(), &storage.uri());
+
+    // The message has two attachments; the first download is refused.
+    let error = effects
+        .attachments(MAILBOX, &context(), false)
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(
+            error,
+            MailboxError::Provider(EmailApiError::RateLimited { .. })
+        ),
+        "{error:?}"
+    );
+    let claimed = sqlx::query_scalar!(
+        r#"SELECT count(*) AS "count!" FROM email_attachments
+        WHERE message_id = $1 AND upload_claimed_at IS NOT NULL"#,
+        MESSAGE_ID
+    )
+    .fetch_one(&db)
+    .await
+    .unwrap();
+    assert_eq!(claimed, 0);
+
+    // The retry a second later stores both, rather than finding the second
+    // still claimed and waiting out the claim.
+    effects
+        .attachments(MAILBOX, &context(), false)
+        .await
+        .unwrap();
+    let stored = sqlx::query_scalar!(
+        r#"SELECT count(*) AS "count!" FROM email_attachments_sfs WHERE attachment_id IN ($1,$2)"#,
+        IMAGE_ID,
+        VIDEO_ID
+    )
+    .fetch_one(&db)
+    .await
+    .unwrap();
+    assert_eq!(stored, 2);
+}
+
 /// A pass whose claim goes stale while it downloads: another pass takes the
 /// attachment over and abandons it before this download fails.
 struct OvertakenDownload<E> {

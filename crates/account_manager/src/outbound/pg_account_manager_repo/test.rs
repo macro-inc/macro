@@ -14,10 +14,12 @@ fn user(id: &'static str) -> MacroUserIdStr<'static> {
 }
 
 async fn seed_users(pool: &PgPool) {
-    for (id, email, is_agent) in [
-        (AGENT, "agent@example.com", true),
-        (PERSON, "person@example.com", false),
-    ] {
+    seed(pool, &[(AGENT, true), (PERSON, false)]).await;
+}
+
+async fn seed(pool: &PgPool, users: &[(&str, bool)]) {
+    for &(id, is_agent) in users {
+        let email = id.trim_start_matches("macro|");
         let macro_user_id = Uuid::now_v7();
         sqlx::query!(
             "INSERT INTO macro_user (id, username, email, stripe_customer_id) VALUES ($1, $2, $2, $3)",
@@ -227,4 +229,68 @@ async fn deleting_either_account_removes_the_grant(pool: PgPool) {
         .unwrap();
 
     assert!(repo.get(grant.id).await.unwrap().is_none());
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn the_pair_reads_the_newest_grant_from_either_side(pool: PgPool) {
+    const OTHER_AGENT: &str = "macro|other-agent@example.com";
+    seed_users(&pool).await;
+    seed(&pool, &[(OTHER_AGENT, true)]).await;
+    let repo = PgAccountManagerRepo::new(pool);
+
+    assert!(
+        repo.latest_between(&user(PERSON), &user(AGENT))
+            .await
+            .unwrap()
+            .is_none()
+    );
+
+    let old = open(&repo, Utc::now() + Duration::days(7)).await.grant;
+    for (caller, counterparty) in [(PERSON, AGENT), (AGENT, PERSON)] {
+        let pair = repo
+            .latest_between(&user(caller), &user(counterparty))
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(pair.id, old.id, "{caller}");
+        assert_eq!(pair.status, AccountManagerGrantStatus::Pending);
+    }
+
+    repo.revoke(old.id).await.unwrap().unwrap();
+    let new = repo
+        .open_request(
+            Uuid::now_v7(),
+            &user(PERSON),
+            &user(AGENT),
+            AccountManagerRole::Managed,
+            Utc::now() + Duration::days(7),
+        )
+        .await
+        .unwrap()
+        .grant;
+    repo.open_request(
+        Uuid::now_v7(),
+        &user(PERSON),
+        &user(OTHER_AGENT),
+        AccountManagerRole::Manager,
+        Utc::now() + Duration::days(7),
+    )
+    .await
+    .unwrap();
+
+    for (caller, counterparty) in [(PERSON, AGENT), (AGENT, PERSON)] {
+        let pair = repo
+            .latest_between(&user(caller), &user(counterparty))
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(pair.id, new.id, "{caller}");
+        assert_eq!(pair.requested_by, AccountManagerRole::Managed);
+    }
+    assert!(
+        repo.latest_between(&user(AGENT), &user(OTHER_AGENT))
+            .await
+            .unwrap()
+            .is_none()
+    );
 }

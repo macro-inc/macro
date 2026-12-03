@@ -17,6 +17,7 @@ use crate::domain::ports::{DocumentContentEventService, MockDocumentRepo};
 use super::*;
 
 mod sync_content;
+mod upload_ready;
 
 fn make_test_metadata() -> DocumentMetadata {
     DocumentMetadata {
@@ -120,6 +121,9 @@ struct TestUploadUrlPort;
 impl PresignedUploadUrlPort for TestUploadUrlPort {
     async fn delete_object(&self, _key: &str) -> anyhow::Result<()> {
         Ok(())
+    }
+    async fn document_object_exists(&self, _key: &str) -> anyhow::Result<bool> {
+        Ok(false)
     }
     async fn put_document_storage_presigned_url(
         &self,
@@ -2043,6 +2047,199 @@ async fn test_edit_document_publishes_document_updated_event() {
     );
 }
 
+/// Answers successive audience reads in order; once they run out, reads fail.
+#[derive(Default)]
+struct ScriptedAudience(Mutex<std::collections::VecDeque<Vec<MacroUserIdStr<'static>>>>);
+
+impl crate::domain::ports::DocumentAudience for ScriptedAudience {
+    fn users<'a>(
+        &'a self,
+        _document_id: &'a str,
+    ) -> std::pin::Pin<
+        Box<
+            dyn std::future::Future<Output = Result<Vec<MacroUserIdStr<'static>>, DocumentError>>
+                + Send
+                + 'a,
+        >,
+    > {
+        Box::pin(async move {
+            self.0
+                .lock()
+                .unwrap()
+                .pop_front()
+                .ok_or_else(|| DocumentError::Internal(anyhow::anyhow!("audience unavailable")))
+        })
+    }
+}
+
+fn audience_user(name: &str) -> MacroUserIdStr<'static> {
+    MacroUserIdStr::parse_from_str(&format!("macro|{name}@example.com"))
+        .unwrap()
+        .into_owned()
+}
+
+async fn edit_with_audience(
+    share_permission: Option<UpdateSharePermissionRequestV2>,
+    audiences: Vec<Vec<MacroUserIdStr<'static>>>,
+) -> (serde_json::Value, usize) {
+    let mut repo = make_mock_repo();
+    repo.expect_edit_document()
+        .times(1)
+        .returning(|_| Box::pin(std::future::ready(Ok(()))));
+    let audience = Arc::new(ScriptedAudience::default());
+    audience.0.lock().unwrap().extend(audiences);
+    let (service, event_broker) = make_test_service_with_event_broker(repo);
+    service
+        .with_audience(audience.clone())
+        .edit_document(
+            edit_receipt("doc-1"),
+            task_document_context("doc-1"),
+            EditDocumentServiceArgs {
+                document_name: None,
+                project_id: None,
+                share_permission,
+                file_type: None,
+            },
+        )
+        .await
+        .unwrap();
+    let published = event_broker.published();
+    let published = published.lock().unwrap();
+    assert_eq!(published.len(), 1);
+    let remaining = audience.0.lock().unwrap().len();
+    (published[0].payload["metadata"].clone(), remaining)
+}
+
+fn link_share_off() -> UpdateSharePermissionRequestV2 {
+    UpdateSharePermissionRequestV2 {
+        link_share: Some(None),
+        link_share_access_level: None,
+        team_share_access_level: None,
+        channel_share_permissions: None,
+    }
+}
+
+#[tokio::test]
+async fn unsharing_a_document_names_the_viewers_it_left_out() {
+    let (metadata, remaining) = edit_with_audience(
+        Some(link_share_off()),
+        vec![
+            vec![
+                audience_user("owner"),
+                audience_user("viewer"),
+                audience_user("teammate"),
+            ],
+            vec![audience_user("owner"), audience_user("teammate")],
+        ],
+    )
+    .await;
+    assert_eq!(
+        metadata["lost_access"],
+        serde_json::json!(["macro|viewer@example.com"])
+    );
+    assert_eq!(remaining, 0, "read before and after the write");
+}
+
+#[tokio::test]
+async fn an_edit_that_keeps_sharing_reads_no_audience_and_names_no_one() {
+    let (metadata, remaining) = edit_with_audience(None, vec![vec![audience_user("owner")]]).await;
+    assert!(metadata.get("lost_access").is_none());
+    assert_eq!(remaining, 1, "no audience read");
+}
+
+/// Answers as current access would: the old folder's viewer sees the
+/// document until it is taken out of that folder.
+struct FolderAudience(TestEntityAccessManagementService);
+
+impl crate::domain::ports::DocumentAudience for FolderAudience {
+    fn users<'a>(
+        &'a self,
+        _document_id: &'a str,
+    ) -> std::pin::Pin<
+        Box<
+            dyn std::future::Future<Output = Result<Vec<MacroUserIdStr<'static>>, DocumentError>>
+                + Send
+                + 'a,
+        >,
+    > {
+        Box::pin(async move {
+            let mut users = vec![audience_user("owner")];
+            if self.0.removed_from_projects.lock().unwrap().is_empty() {
+                users.push(audience_user("folder-viewer"));
+            }
+            Ok(users)
+        })
+    }
+}
+
+#[tokio::test]
+async fn moving_a_document_names_the_folder_viewers_it_left_out() {
+    let document_id = uuid::Uuid::new_v4().to_string();
+    let mut repo = make_mock_repo();
+    repo.expect_edit_document()
+        .times(1)
+        .returning(|_| Box::pin(std::future::ready(Ok(()))));
+    repo.expect_update_project_modified()
+        .times(2)
+        .returning(|_| Box::pin(std::future::ready(Ok(()))));
+    let entity_access = TestEntityAccessManagementService::default();
+    let event_broker = TestEventBroker::default();
+    let service = DocumentServiceImpl::new(
+        repo,
+        test_cloudfront_config(),
+        sync_service_client::SyncServiceClient::new(
+            "test-sync-key".to_string(),
+            "http://sync-service.test".to_string(),
+        ),
+        TestUploadUrlPort,
+        TestTaskPropertiesPort,
+        TestConnectionService::default(),
+        entity_access.clone(),
+        TestForeignEntityService::default(),
+        event_broker.clone(),
+    )
+    .with_audience(Arc::new(FolderAudience(entity_access.clone())));
+    let mut context = task_document_context(&document_id);
+    context.project_id = Some(uuid::Uuid::new_v4().to_string());
+
+    service
+        .edit_document(
+            edit_receipt(&document_id),
+            context,
+            EditDocumentServiceArgs {
+                document_name: None,
+                project_id: Some(uuid::Uuid::new_v4().to_string()),
+                share_permission: None,
+                file_type: None,
+            },
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(entity_access.removed_from_projects.lock().unwrap().len(), 1);
+    let published = event_broker.published();
+    let published = published.lock().unwrap();
+    let [event] = published.as_slice() else {
+        panic!("one event, got {}", published.len())
+    };
+    assert_eq!(
+        event.payload["metadata"]["lost_access"],
+        serde_json::json!(["macro|folder-viewer@example.com"])
+    );
+}
+
+#[tokio::test]
+async fn an_unreadable_audience_still_saves_and_names_no_one() {
+    // Only the read before the write answers: anyone it named may still
+    // have access, so nobody is named.
+    let (metadata, _) = edit_with_audience(
+        Some(link_share_off()),
+        vec![vec![audience_user("owner"), audience_user("viewer")]],
+    )
+    .await;
+    assert!(metadata.get("lost_access").is_none());
+}
+
 #[tokio::test]
 async fn test_edit_document_rename_only_keeps_project_access() {
     let document_id = uuid::Uuid::new_v4().to_string();
@@ -2196,7 +2393,9 @@ struct RecordingUploadUrlPort {
     copies: Arc<Mutex<Vec<(String, String)>>>,
     deletions: Arc<Mutex<Vec<String>>>,
     uploads: Arc<Mutex<Vec<(String, String)>>>,
+    lookups: Arc<Mutex<Vec<String>>>,
     fail_delete: bool,
+    stored: bool,
 }
 
 impl PresignedUploadUrlPort for RecordingUploadUrlPort {
@@ -2206,6 +2405,10 @@ impl PresignedUploadUrlPort for RecordingUploadUrlPort {
             anyhow::bail!("storage cleanup unavailable");
         }
         Ok(())
+    }
+    async fn document_object_exists(&self, key: &str) -> anyhow::Result<bool> {
+        self.lookups.lock().unwrap().push(key.to_string());
+        Ok(self.stored)
     }
     async fn put_document_storage_presigned_url(
         &self,
@@ -2784,6 +2987,7 @@ type PropertyWrite = (CreationPrincipal, uuid::Uuid, Option<SetPropertyValue>);
 #[derive(Default, Clone)]
 struct RecordingTaskPropertiesPort {
     writes: Arc<Mutex<Vec<PropertyWrite>>>,
+    fail_on: Option<uuid::Uuid>,
 }
 
 impl TaskPropertiesPort for RecordingTaskPropertiesPort {
@@ -2812,6 +3016,9 @@ impl TaskPropertiesPort for RecordingTaskPropertiesPort {
             .lock()
             .unwrap()
             .push((principal.clone(), property_definition_id, value));
+        if self.fail_on == Some(property_definition_id) {
+            anyhow::bail!("property write failed");
+        }
         Ok(())
     }
 
@@ -4097,4 +4304,51 @@ async fn appearance_records_team_and_channel_bot_attribution() {
             .await
             .unwrap();
     }
+}
+
+#[tokio::test]
+async fn strict_task_properties_report_failed_blank_pins_and_invalid_ids() {
+    let empty = uuid::Uuid::now_v7();
+    let properties = RecordingTaskPropertiesPort {
+        fail_on: Some(empty),
+        ..Default::default()
+    };
+    let service = DocumentServiceImpl::new(
+        make_mock_repo(),
+        test_cloudfront_config(),
+        sync_service_client::SyncServiceClient::new(
+            "test-sync-key".to_string(),
+            "http://sync-service.test".to_string(),
+        ),
+        TestUploadUrlPort,
+        properties.clone(),
+        TestConnectionService::default(),
+        TestEntityAccessManagementService::default(),
+        TestForeignEntityService::default(),
+        TestEventBroker::default(),
+    );
+    let principal = CreationPrincipal::User(test_user());
+    let mut request = CreateTaskRequest {
+        task_name: "Template task".to_string(),
+        markdown: None,
+        project_id: None,
+        team_id: None,
+        property_values: Some(vec![]),
+        pinned_property_definition_ids: Some(vec![empty.to_string()]),
+        share_with_team: false,
+    };
+    let result =
+        crate::domain::ports::create::DocumentCreationService::apply_task_properties_strict(
+            &service, &principal, "task-1", &request,
+        )
+        .await;
+    assert!(matches!(result, Err(DocumentError::Internal(_))));
+    assert_eq!(properties.writes.lock().unwrap().len(), 1);
+    request.pinned_property_definition_ids = Some(vec!["bad-id".to_string()]);
+    let result =
+        crate::domain::ports::create::DocumentCreationService::apply_task_properties_strict(
+            &service, &principal, "task-1", &request,
+        )
+        .await;
+    assert!(matches!(result, Err(DocumentError::BadRequest(_))));
 }

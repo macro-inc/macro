@@ -45,3 +45,30 @@ fn search_rejects_more_folders_than_it_scopes_to() {
     assert!(error.to_string().contains("project_ids"));
     assert_eq!(error.into_response().status(), StatusCode::BAD_REQUEST);
 }
+
+#[test]
+fn from_me_asks_for_mail_from_the_callers_own_inboxes() {
+    let own = vec!["ana@example.com".to_string(), "ana@example.org".to_string()];
+
+    assert_eq!(mail_senders(None, Vec::new()), MailSenders::Anyone);
+    assert_eq!(
+        mail_senders(Some(true), own.clone()),
+        MailSenders::Only(EmailSenderCondition {
+            addresses: own.clone(),
+            exclude: false,
+        })
+    );
+    assert_eq!(
+        mail_senders(Some(false), own.clone()),
+        MailSenders::Only(EmailSenderCondition {
+            addresses: own,
+            exclude: true,
+        })
+    );
+    assert_eq!(
+        mail_senders(Some(true), Vec::new()),
+        MailSenders::Nobody,
+        "a caller who owns no inbox sent no mail"
+    );
+    assert_eq!(mail_senders(Some(false), Vec::new()), MailSenders::Anyone);
+}

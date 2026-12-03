@@ -10,6 +10,7 @@ import { Button, cn, Spinner } from '@ui';
 import type { Component, JSX } from 'solid-js';
 import { createSignal, For, onCleanup, onMount, Show } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
+import { keepKeyboardOnNoticePress } from './notice-press-focus';
 
 export enum ToastType {
   SUCCESS = 'success',
@@ -48,6 +49,10 @@ interface ToastAction {
   trailingIcon?: boolean;
   variant?: 'primary' | 'secondary' | 'danger' | 'accent';
   onClick: () => void;
+  /** A mouse press leaves the keyboard where it was, for an action that hands
+   *  it on itself: the button would otherwise close with its notice and drop
+   *  the keyboard on the page. */
+  keepFocus?: boolean;
 }
 
 type ToastActionLayout = 'stacked' | 'inline';
@@ -219,6 +224,7 @@ function dismiss(toastId: number) {
   // can't be what closes it.
   const open = openToasts.get(toastId);
   openToasts.delete(toastId);
+  openOrder.delete(toastId);
   if (open && !open.mounted()) open.close();
   toaster.dismiss(toastId);
 }
@@ -239,6 +245,12 @@ function alert(
   return createToast(message, ToastType.ALERT, options);
 }
 
+/**
+ * Keeps a mouse press on a notice's button from taking the keyboard: the
+ * notice closes under it, and focus would fall to the page.
+ */
+const keepKeyboard = (event: MouseEvent) => event.preventDefault();
+
 function ActionButtons(props: {
   actions: ToastAction[];
   showDismiss: boolean;
@@ -254,6 +266,7 @@ function ActionButtons(props: {
           variant="secondary"
           aria-label={props.dismissLabel}
           onClick={() => props.onDismiss?.()}
+          onMouseDown={keepKeyboard}
         >
           {props.dismissLabel}
         </Toast.CloseButton>
@@ -263,6 +276,7 @@ function ActionButtons(props: {
           <Button
             size="sm"
             onClick={action.onClick}
+            onMouseDown={action.keepFocus ? keepKeyboard : undefined}
             variant={action.variant ?? 'primary'}
             class="max-w-full"
           >
@@ -377,6 +391,7 @@ function ToastFrame(props: ToastContentProps & { replaced: boolean }) {
   return (
     <Toast
       toastId={props.toastId}
+      onMouseDown={keepKeyboardOnNoticePress}
       data-macro-toast
       data-toast-id={props.toastId}
       data-replaced={props.replaced ? '' : undefined}
@@ -499,6 +514,7 @@ function ToastFrame(props: ToastContentProps & { replaced: boolean }) {
                 singleRow() ? 'top-1/2 -translate-y-1/2' : 'top-2'
               )}
               onClick={() => props.onUserDismiss?.()}
+              onMouseDown={keepKeyboard}
             >
               <XIcon class="size-4" />
             </Toast.CloseButton>
@@ -539,15 +555,20 @@ async function promise<T>(
         subtext={options.subtext}
         persistent={true}
         showCloseButton={options.showCloseButton}
-        onDismiss={() => clearTrackedToast(region, props.toastId)}
+        onDismiss={() => {
+          openOrder.delete(props.toastId);
+          clearTrackedToast(region, props.toastId);
+        }}
       />
     ),
     { region }
   );
+  openOrder.set(toastId, region);
   setActiveToastId(region, toastId);
 
   return promiseArg
     .then((result) => {
+      openOrder.delete(toastId);
       toaster.dismiss(toastId);
 
       if (options.success) {
@@ -568,6 +589,7 @@ async function promise<T>(
       return result;
     })
     .catch((error) => {
+      openOrder.delete(toastId);
       toaster.dismiss(toastId);
       if (options.error) {
         const errorMessage =
@@ -597,6 +619,12 @@ const openToasts = new Map<
     close: () => void;
   }
 >();
+
+/**
+ * Every open toast's region, in the order the toasts opened, whichever way
+ * they were shown. A toast changed in place keeps its place.
+ */
+const openOrder = new Map<number, string>();
 
 /**
  * Show a toast in `region`, or change the open toast `replace` names in place.
@@ -635,6 +663,7 @@ function showToast(
     if (closed) return;
     closed = true;
     openToasts.delete(toastId);
+    openOrder.delete(toastId);
     clearTrackedToast(region, toastId);
     current().onDismiss?.();
   };
@@ -651,6 +680,7 @@ function showToast(
     },
     { region }
   );
+  openOrder.set(toastId, region);
   openToasts.set(toastId, {
     region,
     update: (next) =>
@@ -660,6 +690,21 @@ function showToast(
   });
   trackActiveToast(region, toastId, !holdsSlot);
   return toastId;
+}
+
+/**
+ * Whether an open toast is still the newest in its region. A toast changed in
+ * place (`replace`) keeps its place, so once a later toast opens in front of
+ * it, changing it would change a card the later one covers.
+ */
+function isNewest(toastId: number): boolean {
+  const region = openOrder.get(toastId);
+  if (region === undefined) return false;
+  let newest: number | undefined;
+  for (const [id, other] of openOrder) {
+    if (other === region) newest = id;
+  }
+  return newest === toastId;
 }
 
 // ─── createToast (internal) ──────────────────────────────────────────────────
@@ -761,11 +806,15 @@ function embed(
         persistent={options?.persistent}
         duration={options?.duration}
         showCloseButton={options?.showCloseButton}
-        onDismiss={() => clearTrackedToast(region, props.toastId)}
+        onDismiss={() => {
+          openOrder.delete(props.toastId);
+          clearTrackedToast(region, props.toastId);
+        }}
       />
     ),
     { region }
   );
+  openOrder.set(toastId, region);
   trackActiveToast(region, toastId, options?.persistent);
   return toastId;
 }
@@ -820,4 +869,5 @@ export const toast = {
   embed,
   custom,
   dismiss,
+  isNewest,
 };

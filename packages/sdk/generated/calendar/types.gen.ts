@@ -1569,6 +1569,20 @@ export type RefreshCalendarEvent = {
 export type ReplacementStatus = 'needs_confirmation' | 'in_progress' | 'complete';
 
 /**
+ * The one answer to "what is this person's time zone", for every reader.
+ */
+export type ResolvedTimeZone = {
+    /**
+     * Where it came from.
+     */
+    source: TimeZoneSource;
+    /**
+     * The IANA zone.
+     */
+    timeZone: string;
+};
+
+/**
  * Request body answering a join request.
  */
 export type RespondToJoinRequestRequest = {
@@ -1609,6 +1623,32 @@ export type RsvpCalendarEventRequest = {
 export type SchedulingMode = 'individual' | 'collective' | 'roundRobin';
 
 /**
+ * The requester's own color for one of their calendars.
+ */
+export type SetCalendarColorBody = {
+    /**
+     * `#rrggbb`, or `null` to show the provider's color again.
+     */
+    color?: string | null;
+};
+
+/**
+ * A change to the caller's settings; an absent field is kept.
+ */
+export type SetTimeZoneSettingsBody = {
+    /**
+     * Whether to ask when the device's zone differs.
+     */
+    askToUpdate?: boolean | null;
+    /**
+     * The IANA zone to store as the caller's, such as `America/New_York`.
+     * Omit to keep the current one; pass `null` to forget it, so the
+     * primary calendar's zone answers again.
+     */
+    timeZone?: string | null;
+};
+
+/**
  * Available start times.
  */
 export type SlotsResponse = {
@@ -1632,6 +1672,22 @@ export type TeamCalendarSharingBody = {
      */
     sharing: TeamCalendarSharing;
 };
+
+/**
+ * A person's time zone as calendar settings show it.
+ */
+export type TimeZoneSettings = {
+    /**
+     * Whether to ask when the device's zone differs.
+     */
+    askToUpdate: boolean;
+    timeZone?: null | ResolvedTimeZone;
+};
+
+/**
+ * Where a person's time zone came from.
+ */
+export type TimeZoneSource = 'setting' | 'primaryCalendar';
 
 /**
  * Request body patching an event; omitted fields are left untouched.
@@ -1741,6 +1797,12 @@ export type VisibleCalendar = {
      */
     contributesToAvailability?: boolean;
     /**
+     * The requester's own color for this calendar, as lowercase `#rrggbb`,
+     * shown instead of [`Self::color`]. Each viewer chooses their own, and
+     * provider sync never changes it.
+     */
+    customColor?: string | null;
+    /**
      * Default reminders applied to events that keep `useDefault`.
      */
     defaultReminders: Array<EventReminderOverride>;
@@ -1842,6 +1904,48 @@ export type ListCalendarsResponses = {
 };
 
 export type ListCalendarsResponse2 = ListCalendarsResponses[keyof ListCalendarsResponses];
+
+export type SetCalendarColorData = {
+    body: SetCalendarColorBody;
+    path: {
+        /**
+         * Calendar id
+         */
+        calendar_id: string;
+    };
+    query?: never;
+    url: '/calendars/{calendar_id}/color';
+};
+
+export type SetCalendarColorErrors = {
+    /**
+     * The color is not #rrggbb
+     */
+    400: CalendarMutationApiError;
+    /**
+     * Authentication required
+     */
+    401: unknown;
+    /**
+     * Calendar not found
+     */
+    404: CalendarMutationApiError;
+    /**
+     * Transient failure
+     */
+    503: CalendarMutationApiError;
+};
+
+export type SetCalendarColorError = SetCalendarColorErrors[keyof SetCalendarColorErrors];
+
+export type SetCalendarColorResponses = {
+    /**
+     * The color was saved
+     */
+    204: void;
+};
+
+export type SetCalendarColorResponse = SetCalendarColorResponses[keyof SetCalendarColorResponses];
 
 export type CreateCalendarEventData = {
     body: CreateCalendarEventRequest;
@@ -2609,3 +2713,36 @@ export type SetTeamSharingResponses = {
 };
 
 export type SetTeamSharingResponse = SetTeamSharingResponses[keyof SetTeamSharingResponses];
+
+export type GetTimeZoneData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/time-zone';
+};
+
+export type GetTimeZoneResponses = {
+    200: TimeZoneSettings;
+};
+
+export type GetTimeZoneResponse = GetTimeZoneResponses[keyof GetTimeZoneResponses];
+
+export type SetTimeZoneData = {
+    body: SetTimeZoneSettingsBody;
+    path?: never;
+    query?: never;
+    url: '/time-zone';
+};
+
+export type SetTimeZoneErrors = {
+    /**
+     * The zone is not an IANA time zone name
+     */
+    400: unknown;
+};
+
+export type SetTimeZoneResponses = {
+    200: TimeZoneSettings;
+};
+
+export type SetTimeZoneResponse = SetTimeZoneResponses[keyof SetTimeZoneResponses];

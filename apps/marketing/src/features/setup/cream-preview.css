@@ -84,11 +84,31 @@ html[data-palette='cream'] .benefit-graphic {
   --benefit-block-share: 40%;
 }
 
-/* ---- Dark app screens --------------------------------------------------
-   The product pages' app screens are dark captures with no light counterpart
-   yet. Their flat stage is translucent black, which reads as a deliberate
-   mat on the dark page but as grey fog on cream, so make it solid here. */
+/* ---- App screens -------------------------------------------------------
+   A product-page screen with a Macro Light frame (`data-light`) shows it on a
+   light stage. A screen without one stays dark; its flat stage is translucent
+   black, which reads as a deliberate mat on the dark page but as grey fog on
+   cream, so make it solid here. */
 html[data-palette='cream'] { --feature-screenshot-stage: #141414; }
+html[data-palette='cream'] .feature-screenshot[data-light] { --feature-screenshot-stage: #e8e3d9; }
+html[data-palette='cream'] .feature-screenshot[data-light] .feature-screenshot-frame {
+  box-shadow: 0 0 0 1px rgb(29 28 26 / 10%);
+}
+html[data-palette='cream'] .feature-screenshot--wallpaper[data-light] .feature-screenshot-frame {
+  box-shadow: 0 12px 32px -12px rgb(29 28 26 / 30%), 0 0 0 1px rgb(29 28 26 / 10%);
+}
+html[data-palette='cream'] .feature-screenshot--wallpaper[data-light] .feature-screenshot-backdrop .tutorial-wallpaper {
+  filter: none;
+}
+html[data-palette='cream'] .feature-screenshot--wallpaper[data-light] .feature-screenshot-backdrop::before {
+  background: radial-gradient(ellipse 90% 75% at 18% 12%, rgb(255 255 255 / 18%), transparent 60%);
+  box-shadow: inset 0 0 0 1px rgb(29 28 26 / 10%);
+}
+/* A light phone screen keeps its bezel but takes the light app's background. */
+html[data-palette='cream'] .feature-phone-screens li[data-light] .feature-phone-screen {
+  background: #fcfcfc;
+  box-shadow: 0 0 0 1px #cfc9be, 0 0 0 7px #ebe6dd, 0 0 0 8px #d6d0c5, 0 26px 40px -26px rgb(29 28 26 / 35%);
+}
 
 /* ---- Pills over the homepage's app windows -------------------------------
    Light glass with ink text, an ink hairline and a soft shadow, so the pair
@@ -444,9 +464,6 @@ html[data-palette='cream'] .home-hero-cta {
   background: #f8f6f3 !important;
   color: #1d1c1a !important;
 }
-/* This pill sits on a video poster and stays dark, so its label takes a light
-   ink instead of the page's muted one. */
-html[data-palette='cream'] .pricing-customer-video button { color: var(--color-surface-1); }
 html[data-palette='cream'] :is(.pricing-savings-note, .partners-terms-link) {
   color: #54524f;
 }
@@ -749,4 +766,96 @@ html[data-theme-light='true'] :is(.feature-page, .product-page) :is(
   .mail-sharing-stage .mail-app
 ) {
   box-shadow: none;
+}
+
+/* ---- Controls that were still dark on the light palette ------------------
+   The homepage tour's tab strip and next button, the hero's Book a demo, the
+   Email hero's provider buttons, the pricing video's play pill and the
+   tutorial video dialog all take the same light glass as the pills over the
+   homepage's app windows: a pale fill, ink text, an ink hairline and a soft
+   shadow. Dark mode is unchanged. */
+html[data-palette='cream'] {
+  --light-control-fill: color-mix(in srgb, var(--color-surface-2) 90%, transparent);
+  --light-control-fill-hover: var(--color-surface-4);
+  --light-control-edge: color-mix(in srgb, var(--color-ink) 12%, transparent);
+  --light-control-edge-hover: color-mix(in srgb, var(--color-ink) 24%, transparent);
+  --light-control-shadow:
+    inset 0 1px 0 var(--color-surface-4),
+    0 1px 2px color-mix(in srgb, var(--color-ink) 12%, transparent),
+    0 8px 24px color-mix(in srgb, var(--color-ink) 22%, transparent);
+}
+
+/* Homepage tour: the strip and the next button over the wallpaper. */
+html[data-palette='cream'] :is(.homepage-tour-tabs, .homepage-tour .homepage-tour-next) {
+  background: var(--light-control-fill);
+  box-shadow: inset 0 0 0 1px var(--light-control-edge), 0 8px 24px color-mix(in srgb, var(--color-ink) 16%, transparent);
+}
+html[data-palette='cream'] .homepage-tour .homepage-tour-tabs button { color: var(--color-ink); }
+html[data-palette='cream'] .homepage-tour .homepage-tour-tabs button:hover { background: color-mix(in srgb, var(--color-ink) 7%, transparent); }
+html[data-palette='cream'] .homepage-tour .homepage-tour-tabs button[aria-selected='true'] {
+  background: var(--color-ink);
+  color: var(--color-surface-2);
+}
+html[data-palette='cream'] .homepage-tour .homepage-tour-next { color: var(--color-ink); }
+html[data-palette='cream'] .homepage-tour .homepage-tour-next:hover { background: var(--light-control-fill-hover); }
+html[data-palette='cream'] .homepage-tour :is(button):focus-visible { outline-color: var(--color-ink); }
+
+/* Homepage hero: Book a demo beside Get Macro. */
+html[data-palette='cream'] .macro-home-actions .macro-home-demo {
+  background: var(--light-control-fill);
+  color: var(--color-ink);
+  box-shadow: 0 0 0 1px var(--light-control-edge), var(--light-control-shadow);
+}
+html[data-palette='cream'] .macro-home-actions .macro-home-demo::after { display: none; }
+
+/* Email hero: Continue with Google / Microsoft. */
+html[data-palette='cream'] .feature-page .email-page-provider-button {
+  background: var(--light-control-fill);
+  color: var(--color-ink);
+  box-shadow: 0 0 0 1px var(--light-control-edge), var(--light-control-shadow);
+}
+html[data-palette='cream'] .feature-page .email-page-provider-button:hover {
+  opacity: 1;
+  background: var(--light-control-fill-hover);
+  box-shadow: 0 0 0 1px var(--light-control-edge-hover), var(--light-control-shadow);
+}
+
+/* Pricing: the play pill over the customer video. */
+html[data-palette='cream'] .pricing-customer .pricing-customer-video button {
+  border-color: var(--light-control-edge);
+  background: var(--light-control-fill);
+  color: var(--color-ink);
+  box-shadow: var(--light-control-shadow);
+}
+html[data-palette='cream'] .pricing-customer .pricing-customer-video button:hover { background: var(--light-control-fill-hover); border-color: var(--light-control-edge-hover); }
+html[data-palette='cream'] .pricing-customer .pricing-customer-video button:focus-visible { outline: 2px solid var(--color-ink); outline-offset: 2px; }
+
+/* Tutorial video dialog: a cream scrim, a light window, and the light play
+   pill over the paused video. The video itself stays as filmed. */
+html[data-palette='cream'] .tutorial-video-overlay { background: color-mix(in srgb, var(--color-surface-0) 78%, transparent); }
+html[data-palette='cream'] .tutorial-video-dialog {
+  border-color: var(--color-edge);
+  background: var(--color-surface-1);
+  color: var(--color-ink);
+  box-shadow: 0 32px 120px color-mix(in srgb, var(--color-ink) 28%, transparent);
+}
+html[data-palette='cream'] .tutorial-video-dialog .tutorial-video-titlebar h2 { color: var(--color-ink); }
+html[data-palette='cream'] .tutorial-video-dialog .tutorial-video-close { color: var(--color-ink-muted); }
+html[data-palette='cream'] .tutorial-video-dialog .tutorial-video-close:hover { color: var(--color-ink); }
+html[data-palette='cream'] .tutorial-video-dialog .tutorial-video-stage { background: var(--color-surface-3); }
+html[data-palette='cream'] .tutorial-video-dialog .tutorial-video-scrim { background: color-mix(in srgb, var(--color-surface-0) 30%, transparent); }
+html[data-palette='cream'] .tutorial-video-dialog .tutorial-video-play {
+  border-color: var(--light-control-edge);
+  background: var(--light-control-fill);
+  color: var(--color-ink);
+  box-shadow: var(--light-control-shadow);
+}
+html[data-palette='cream'] .tutorial-video-dialog .tutorial-video-divider { background: color-mix(in srgb, var(--color-ink) 14%, transparent); }
+html[data-palette='cream'] .tutorial-video-dialog .tutorial-video-byline > :last-child { color: var(--color-ink-muted); }
+html[data-palette='cream'] .tutorial-video-dialog :is(.tutorial-video-play, .tutorial-video-close, video):focus-visible { outline-color: var(--color-ink); }
+@media (hover: hover) and (pointer: fine) {
+  html[data-palette='cream'] .tutorial-video-dialog .tutorial-video-play:hover {
+    background: var(--light-control-fill-hover);
+    border-color: var(--light-control-edge-hover);
+  }
 }

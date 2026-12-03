@@ -114,3 +114,18 @@ async fn apps_that_refuse_macro_are_not_overlaid(pool: PgPool) {
             .is_none()
     );
 }
+
+/// ClickUp is served by Pipedream so its grant backs the ClickUp importer's
+/// REST reads; nothing at ClickUp's MCP server is an app any more.
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn clickup_is_handed_back_to_pipedream(pool: PgPool) {
+    let overlays = PgOverlayCatalog::new(pool).overlays().await.unwrap();
+
+    assert!(!overlays.is_overlaid(&ConnectorId::parse("clickup").unwrap()));
+    assert!(
+        overlays
+            .apps_at(&ServerUrl::parse("https://mcp.clickup.com/mcp").unwrap())
+            .next()
+            .is_none()
+    );
+}

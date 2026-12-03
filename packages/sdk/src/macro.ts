@@ -1,6 +1,7 @@
 import type { MacroOpts } from './config';
 import { AccountManagerNamespace } from './entities/account-managers/namespace';
 import { ActivityNamespace } from './entities/activity/namespace';
+import { AgentMailboxNamespace } from './entities/agent-mailbox/namespace';
 import { AgentSessionNamespace } from './entities/agent-sessions/namespace';
 import { AgentNamespace } from './entities/agents/namespace';
 import { AiNamespace } from './entities/ai/namespace';
@@ -31,6 +32,7 @@ import { MemoryNamespace } from './entities/memory/namespace';
 import { NotificationNamespace } from './entities/notifications/namespace';
 import { PasswordNamespace } from './entities/passwords/namespace';
 import { PinsNamespace } from './entities/pins/namespace';
+import { ProjectTemplateNamespace } from './entities/project-templates/namespace';
 import { ProjectNamespace } from './entities/projects/namespace';
 import { PropertiesNamespace } from './entities/properties/namespace';
 import { ReferralNamespace } from './entities/referrals/namespace';
@@ -57,6 +59,8 @@ export type {
   AppearanceColor,
   AppearanceIcon,
   EntityAppearance,
+  TemplateDate,
+  TemplateDates,
 } from '../generated/storage/types.gen';
 export type { MacroOpts } from './config';
 export type { AccountManagerGrant } from './entities/account-managers/grant';
@@ -124,6 +128,19 @@ export type {
   CrmEmailRuleSet,
 } from './entities/crm-email-privacy/email-rules';
 export {
+  type CrmMailboxRemoval,
+  type CrmMailboxRemovalOutcome,
+  type CrmMailboxRemovalPreview,
+  type CrmSharedMailbox,
+  CrmSharedMailboxNamespace,
+  type CrmTrashCompany,
+  type CrmTrashContact,
+  type CrmTrashEntry,
+  CrmTrashNamespace,
+  CrmTrashRemoval,
+  type CrmTrashRestoreOutcome,
+} from './entities/crm-mailbox-removal/mailbox-removal';
+export {
   type CrmCompanyMerge,
   type CrmCompanyMergeCommit,
   type CrmContactMerge,
@@ -145,6 +162,15 @@ export {
   type OpResultOf,
 } from './entities/databases/database';
 export type { DatabaseRow } from './entities/databases/row';
+export {
+  DatabaseSync,
+  type DatabaseSyncColumn,
+  type DatabaseSyncDetachedColumn,
+  type DatabaseSyncJSON,
+  type DatabaseSyncSource,
+  type DatabaseSyncSources,
+  NotionDataSource,
+} from './entities/databases/sync';
 export type { DatabaseTable } from './entities/databases/table';
 export type { DatabaseView } from './entities/databases/view';
 export type { DatabaseWebhook } from './entities/databases/webhook';
@@ -182,6 +208,17 @@ export { FormSection } from './entities/forms/section';
 export type { ImportEntry } from './entities/imports/entry';
 export type { DiscussionComment } from './entities/messages/discussion';
 export type { Notification } from './entities/notifications/notification';
+export type { CapturedProjectTemplate } from './entities/project-templates/namespace';
+export {
+  type CreateProjectTemplateOptions,
+  type ProjectStarterConfiguration,
+  type ProjectStarterTask,
+  ProjectTemplate,
+  type ProjectTemplateApplication,
+  type ProjectTemplateOptions,
+  type StarterAssignee,
+  type UpdateProjectTemplateOptions,
+} from './entities/project-templates/project-template';
 export type { Project } from './entities/projects/project';
 export type { PropertyDefinition } from './entities/properties/property-definition';
 export type { PropertyOption } from './entities/properties/property-option';
@@ -212,6 +249,7 @@ export {
   wrapXml,
 } from './mentions';
 export type { RequestActivity } from './utils/activity';
+export { MacroRateLimitedError } from './utils/unwrap';
 /**
  * The authenticated SDK client; every namespace hangs off it.
  *
@@ -269,6 +307,9 @@ export class Macro<T extends MacroOpts = MacroOpts> {
   /** The current user's WhatsApp account and chat list; add chats from it. */
   readonly whatsapp: WhatsAppNamespace;
 
+  /** An agent teammate's own mailbox: its address, messages, sends and replies. */
+  readonly agentMailbox: AgentMailboxNamespace;
+
   readonly chats: ChatNamespace;
 
   readonly crm: CrmNamespace;
@@ -312,6 +353,9 @@ export class Macro<T extends MacroOpts = MacroOpts> {
   readonly pins: PinsNamespace;
 
   readonly projects: ProjectNamespace;
+
+  /** Reusable project defaults and starter tasks. */
+  readonly projectTemplates: ProjectTemplateNamespace;
 
   readonly properties: PropertiesNamespace;
 
@@ -378,6 +422,7 @@ export class Macro<T extends MacroOpts = MacroOpts> {
     this.channels = new ChannelNamespace(client);
     this.externalChats = new ExternalChatsNamespace(client);
     this.whatsapp = new WhatsAppNamespace(client);
+    this.agentMailbox = new AgentMailboxNamespace(client);
     this.chats = new ChatNamespace(client);
     this.crm = new CrmNamespace(client);
     this.databases = new DatabaseNamespace(client);
@@ -396,6 +441,7 @@ export class Macro<T extends MacroOpts = MacroOpts> {
     this.notifications = new NotificationNamespace(client);
     this.pins = new PinsNamespace(client);
     this.projects = new ProjectNamespace(client);
+    this.projectTemplates = new ProjectTemplateNamespace(client);
     this.properties = new PropertiesNamespace(client);
     this.referrals = new ReferralNamespace(client);
     this.savedViews = new SavedViewsNamespace(client);
@@ -434,6 +480,22 @@ export class Macro<T extends MacroOpts = MacroOpts> {
   }
 }
 
+export {
+  AgentMailMessage,
+  type AgentMailReplyOptions,
+  type AgentMailSendResult,
+} from './entities/agent-mailbox/message';
+export type {
+  AgentMailArrival,
+  AgentMailCapUse,
+  AgentMailPage,
+  AgentMailSendCaps,
+  AgentMailSendOptions,
+} from './entities/agent-mailbox/namespace';
+export {
+  AgentMailQueued,
+  QueuedSendInProgressError,
+} from './entities/agent-mailbox/queued';
 export {
   type AgentActivity,
   type AgentActivityOptions,
@@ -636,13 +698,23 @@ export type { TimelineOptions } from './entities/messages/thread';
 export { type MessageParent, MessageThread } from './entities/messages/thread';
 export type {
   AgentAccessRequest,
+  AgentAttribution,
+  AgentRun,
   AgentWake,
+  CredentialUse,
   DisclosedSecret,
+  FetchedCredential,
   SecretSelector,
+  VaultItemKind,
+  VaultRefusalCode,
   VerificationCode,
 } from './entities/passwords/item';
 export { PasswordItem } from './entities/passwords/item';
-export { AgentVault, PasswordNamespace } from './entities/passwords/namespace';
+export {
+  type AgentRunVault,
+  AgentVault,
+  PasswordNamespace,
+} from './entities/passwords/namespace';
 export type { EntityReference } from './entities/reference';
 export type { ReferralLink } from './entities/referrals/namespace';
 export type {
@@ -705,7 +777,11 @@ export {
   type TaskTemplateProperty,
   type UpdateTaskTemplateOptions,
 } from './entities/task-templates/task-template';
-export type { TaskSummary } from './entities/tasks/task';
+export type {
+  TaskPriority,
+  TaskStatus,
+  TaskSummary,
+} from './entities/tasks/task';
 export { TeamInvite } from './entities/teams/invite';
 export {
   NotTimeEntryAuthorError,

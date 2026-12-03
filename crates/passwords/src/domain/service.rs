@@ -36,6 +36,7 @@ impl PasswordService {
                 matches!(grant.kind, GranteeKind::Team)
                     && grant.id == record.metadata.team_id.0.to_string()
             }),
+            credential_use: record.credential_use,
             metadata: record.metadata,
         }
     }
@@ -425,6 +426,7 @@ impl PasswordService {
             deleting: false,
             revision: 0,
             totp_key_id: None,
+            credential_use: None,
             metadata: ItemMetadata {
                 id,
                 team_id: team,
@@ -699,6 +701,27 @@ impl PasswordService {
             .await?;
         self.repository
             .audit(team, item, actor, Action::Share, Uuid::now_v7())
+            .await
+    }
+    /// Clear the item's pinned agent credential use with normal human edit
+    /// access. Agents then refuse to fetch it until one pins a use again.
+    #[tracing::instrument(skip_all,err,name="passwords.credential_use.clear",fields(team_id=%team.0,item_id=%item.0))]
+    pub async fn clear_credential_use(
+        &self,
+        actor: &Actor,
+        team: TeamId,
+        item: ItemId,
+    ) -> Result<(), Error> {
+        let _lock = self.admit(actor, team, item).await?;
+        let mut record = self.access(actor, team, item, true).await?;
+        if record.credential_use.take().is_none() {
+            return Ok(());
+        }
+        self.repository
+            .save(&record, Some(record.metadata.version))
+            .await?;
+        self.repository
+            .audit(team, item, actor, Action::Update, Uuid::now_v7())
             .await
     }
     /// List grants for the creator and current team administrators to manage sharing.

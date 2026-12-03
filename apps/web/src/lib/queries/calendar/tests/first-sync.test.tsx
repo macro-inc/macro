@@ -4,14 +4,13 @@
 
 import { cleanup, render, screen } from '@solidjs/testing-library';
 import { QueryClient, QueryClientProvider } from '@tanstack/solid-query';
-import { ok } from 'neverthrow';
 import { createSignal } from 'solid-js';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { useCalendarFirstSync } from '../first-sync';
 import { calendarKeys } from '../keys';
 
 const mocks = vi.hoisted(() => ({
-  listOccurrences: vi.fn(),
+  fetchUncached: vi.fn(),
   links: [] as {
     id: string;
     is_sync_active: boolean;
@@ -37,9 +36,13 @@ vi.mock('../../auth/use-query-account', () => ({
   useQueryAccount: () => () => ({ userId: 'viewer', session: 1 }),
 }));
 vi.mock('../../auth/account-scope', () => ({ assertQueryAccount: vi.fn() }));
-vi.mock('@service-storage/client', () => ({
-  storageServiceClient: { listCalendarOccurrences: mocks.listOccurrences },
+vi.mock('../graphql/network', () => ({
+  fetchUncached: mocks.fetchUncached,
 }));
+
+const statusPage = (syncStatus: 'READY' | 'SYNCING') => ({
+  user: { calendarOccurrences: { syncStatus } },
+});
 
 const connectedLink = {
   id: 'connected',
@@ -59,9 +62,7 @@ beforeEach(() => {
   mocks.links = [connectedLink];
   mocks.calendars = [];
   mocks.getLinks.mockReset().mockImplementation(() => mocks.links);
-  mocks.listOccurrences
-    .mockReset()
-    .mockResolvedValue(ok({ syncStatus: 'syncing' }));
+  mocks.fetchUncached.mockReset().mockResolvedValue(statusPage('SYNCING'));
 });
 afterEach(() => {
   cleanup();
@@ -80,9 +81,11 @@ it('checks ingestion only while a connected inbox has no discovered calendar', a
   openProbe();
 
   await screen.findByText('Syncing');
-  expect(mocks.listOccurrences).toHaveBeenCalledOnce();
-  expect(mocks.listOccurrences).toHaveBeenCalledWith(
-    expect.objectContaining({ limit: 1 })
+  expect(mocks.fetchUncached).toHaveBeenCalledOnce();
+  expect(mocks.fetchUncached).toHaveBeenCalledWith(
+    expect.anything(),
+    { input: expect.objectContaining({ first: 1 }) },
+    expect.any(AbortSignal)
   );
 });
 
@@ -91,7 +94,7 @@ it('does not wait for a settled read-only inbox', () => {
   openProbe();
 
   expect(screen.getByText('Idle')).toBeTruthy();
-  expect(mocks.listOccurrences).not.toHaveBeenCalled();
+  expect(mocks.fetchUncached).not.toHaveBeenCalled();
 });
 
 it('does not wait for an inbox that needs calendar access', () => {
@@ -99,13 +102,13 @@ it('does not wait for an inbox that needs calendar access', () => {
   openProbe();
 
   expect(screen.getByText('Idle')).toBeTruthy();
-  expect(mocks.listOccurrences).not.toHaveBeenCalled();
+  expect(mocks.fetchUncached).not.toHaveBeenCalled();
 });
 
 it('reads fresh status when another inbox receives calendar access', async () => {
   const [links, setLinks] = createSignal(mocks.links);
   mocks.getLinks.mockImplementation(links);
-  mocks.listOccurrences.mockResolvedValueOnce(ok({ syncStatus: 'ready' }));
+  mocks.fetchUncached.mockResolvedValueOnce(statusPage('READY'));
   openProbe();
   await vi.waitFor(() => {
     const cached = client.getQueriesData({
@@ -117,5 +120,5 @@ it('reads fresh status when another inbox receives calendar access', async () =>
   setLinks([...links(), { ...connectedLink, id: 'new-inbox' }]);
 
   await screen.findByText('Syncing');
-  expect(mocks.listOccurrences).toHaveBeenCalledTimes(2);
+  expect(mocks.fetchUncached).toHaveBeenCalledTimes(2);
 });

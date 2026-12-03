@@ -555,17 +555,31 @@ where
         // Mobile push: one message with all platforms grouped by recipient.
         if let Some(build_apns) = notification.build_apns.take() {
             let recipients_vec: Vec<_> = notification.req.recipient_ids.iter().cloned().collect();
-            let device_endpoints = self
+            let mut device_endpoints = self
                 .repository
                 .get_device_endpoints(&recipients_vec)
                 .await
                 .context(SendNotificationError::Other)?;
 
+            if let Some(preference) = build_apns.preference {
+                let opted_out = self
+                    .repository
+                    .get_users_with_type_disabled(preference.type_name(), &recipients_vec)
+                    .await
+                    .context(SendNotificationError::Other)?;
+                device_endpoints.retain(|user_id, _| !opted_out.contains(user_id));
+                tracing::debug!(
+                    preference = preference.type_name(),
+                    opted_out_count = opted_out.len(),
+                    "applied mobile push preference"
+                );
+            }
+
             let mobile_endpoints =
                 group_mobile_endpoints(device_endpoints, &notification.mobile_push_exclusions);
 
             if !mobile_endpoints.is_empty() {
-                let BuildApnsOutput { notif, attr } = build_apns;
+                let BuildApnsOutput { notif, attr, .. } = build_apns;
                 apns_collapse_key = Some(attr.collapse_key.clone());
                 messages.push(QueueMessage::new_from_apns(
                     APNSTargets {

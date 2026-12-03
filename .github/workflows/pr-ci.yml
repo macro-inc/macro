@@ -19,6 +19,7 @@ jobs:
       statuses: write
     outputs:
       analytics_proxy: ${{ steps.filter.outputs.analytics_proxy }}
+      transcription: ${{ steps.filter.outputs.transcription }}
       infra: ${{ steps.filter.outputs.infra }}
       conventions: ${{ steps.filter.outputs.conventions }}
       cargo_deny: ${{ steps.filter.outputs.cargo_deny }}
@@ -27,6 +28,7 @@ jobs:
       node_modules_nix: ${{ steps.filter.outputs.node_modules_nix }}
       deploy_nix_sources: ${{ steps.filter.outputs.deploy_nix_sources }}
       tauri_lockfiles: ${{ steps.filter.outputs.tauri_lockfiles }}
+      teammate_runtime_version: ${{ steps.filter.outputs.teammate_runtime_version }}
       desktop: ${{ steps.filter.outputs.desktop }}
       sdk: ${{ steps.filter.outputs.sdk }}
       observability_aws: ${{ steps.filter.outputs.observability_aws }}
@@ -487,8 +489,11 @@ jobs:
         with:
           filters: |
             analytics_proxy:
-              - 'services/analytics-proxy/**'
+              - 'services/analytics_proxy_service/**'
               - '.github/workflows/code_check_analytics_proxy.yml'
+            transcription:
+              - 'services/transcription_service/**'
+              - '.github/workflows/code_check_transcription.yml'
             infra:
               - 'infra/**'
               - 'flake.nix'
@@ -503,6 +508,7 @@ jobs:
               - 'apps/web/**'
               - 'packages/**'
               - 'rules/**'
+              - 'checks/**'
               - 'sgconfig.yml'
               - '.github/actions/teardown-nix/**'
               - '.github/workflows/code_check_conventions.yml'
@@ -568,6 +574,10 @@ jobs:
               - 'flake.nix'
               - 'flake.lock'
               - '.github/workflows/check_tauri_lockfiles.yml'
+            teammate_runtime_version:
+              - 'packages/teammate/package.json'
+              - 'packages/starter-agent/package.json'
+              - '.github/workflows/check_teammate_runtime_version.yml'
             desktop:
               - 'apps/web/tauri/**'
               - 'crates/bot_id/**'
@@ -657,6 +667,12 @@ jobs:
     if: needs.start.outputs.analytics_proxy == 'true'
     name: Analytics Proxy
     uses: ./.github/workflows/code_check_analytics_proxy.yml
+  transcription:
+    needs:
+      - start
+    if: needs.start.outputs.transcription == 'true'
+    name: Transcription agent
+    uses: ./.github/workflows/code_check_transcription.yml
   infra:
     needs:
       - start
@@ -713,6 +729,12 @@ jobs:
     name: Tauri lockfiles
     uses: ./.github/workflows/check_tauri_lockfiles.yml
     secrets: inherit
+  teammate-runtime-version:
+    needs:
+      - start
+    if: needs.start.outputs.teammate_runtime_version == 'true'
+    name: Teammate runtime version
+    uses: ./.github/workflows/check_teammate_runtime_version.yml
   desktop:
     needs:
       - start
@@ -768,6 +790,7 @@ jobs:
       - cloud-storage
       - web-app
       - analytics-proxy
+      - transcription
       - infra
       - conventions
       - cargo-deny
@@ -776,6 +799,7 @@ jobs:
       - node-modules-nix
       - deploy-nix-sources
       - tauri-lockfiles
+      - teammate-runtime-version
       - desktop
       - sdk
       - observability-aws

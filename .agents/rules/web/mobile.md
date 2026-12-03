@@ -161,7 +161,7 @@ read their code, and follow that pattern rather than inventing a new one.
 - Size against the keyboard with `var(--dvh,1dvh)` and
   `var(--virtual-keyboard-height,0px)`, fallback included (Android leaves it
   unset); in JS read `virtualKeyboardVisible()`. Sheets with inputs call
-  `scrollToFocusedInput` from `onFocusIn`.
+  `scrollToFocusedInput` from the scroll body's `onFocusIn` to reveal only covered fields, never to reposition visible fields or scroll the sheet's chrome.
   Native iOS viewport clearance must be remeasured on fold/rotation even when
   the keyboard does not emit another show event.
 - Never remount a focused editor (keys on content ids, Suspense around it).
@@ -181,13 +181,17 @@ read their code, and follow that pattern rather than inventing a new one.
   and draw nothing when it is 0, so panes without a top safe area or floating
   chrome (the iPhone Duo) get no fade; place them where that inset is set.
   They draw only on touch devices: desktop split panes set the inset to their
-  in-flow header's height, which would paint a band under the header.
+  in-flow header's height, which would paint a band under the header. A fade
+  whose pane reaches a side safe area continues across it, so the Duo's clock
+  column matches the pane.
 - Safe areas come from the `--safe-*` CSS variables (e.g.
   `bottom-[var(--safe-bottom,0px)]`); `getSafeAreaInset` only when JS needs
   the number. Never measure insets yourself.
 - Fixed overlays outside the app frame (sheets, toasts) stay between
   `--safe-left` and `--safe-right`: the iPhone Duo's clock and camera column
-  is a right safe area. Only scrims cover the whole screen.
+  is a right safe area. Only scrims cover the whole screen. Chrome inside a
+  pane is already inside the frame's side padding: position it from the pane
+  edge with the gutter, never adding `--safe-left` / `--safe-right` again.
 - Show a detail beside a list on wide touch through `SplitHeaderScope`, which
   hosts the detail's own mobile header (`MobileEmailThread`,
   `HostedMarkdownHeader`, `MobileAgentSessionHeader`) in the pane's top bar,
@@ -204,7 +208,9 @@ read their code, and follow that pattern rather than inventing a new one.
   taps outside islands). Bottom chrome goes through `FloatRegion` or
   `FloatRegionOrInline` with `px-(--mobile-chrome-gutter)` and
   `pointer-events-auto`. Style it with `island` / `glass`, size it with the
-  px `--mobile-chrome-*` tokens (not rem), and use Button's size and finish props.
+  px `--mobile-chrome-*` tokens (not rem), and use Button's size and finish props;
+  an action in a chrome row is `Button variant="ghost" finish="island"`
+  ([FE-75](design-system.md)).
 - Mark selection with `ink`, never `accent`: a selected pill is `bg-ink
   text-surface`, a selected dock button or drawer row stays at full ink while
   its siblings dim (`text-ink-extra-muted`, `aria-current="page"`). Keep the

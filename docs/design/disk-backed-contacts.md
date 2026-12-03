@@ -448,7 +448,11 @@ The runner uses 250 ms between pages, a 15-minute maintenance cadence, and a
 15-minute minimum between completed scans. Invalidations do not interrupt or
 rewind an active pass. Hourly passes refresh profile/address-book names even
 without graph events. Leadership/account/generation changes interrupt the job;
-interrupted scans resume from their last durable cursor.
+interrupted scans resume from their last durable cursor. A restart after an
+engine replacement keeps the invalidation the last complete scan covered, so
+without a new invalidation it waits out the hour like any other scan. A change
+that says `storage: 'reset'` forgets it, since a page back from the
+back-forward cache or a freeze missed the invalidations sent while it was away.
 
 An invalidation that names its changed contacts (`{"changed": [ids]}`, at most
 500; the contacts worker sends the other end of each connection it wrote) also

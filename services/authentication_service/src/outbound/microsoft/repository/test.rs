@@ -462,3 +462,80 @@ async fn a_refused_refresh_keeps_the_grant_until_a_refresh_works(db: PgPool) {
     assert_eq!(working.refresh_refused_at, None);
     assert_eq!(working.revision, 1);
 }
+
+async fn pending_attempts(db: &PgPool, owner: Uuid) -> Vec<Uuid> {
+    sqlx::query_scalar!(
+        "SELECT id FROM in_progress_user_link WHERE macro_user_id = $1 ORDER BY id",
+        owner
+    )
+    .fetch_all(db)
+    .await
+    .unwrap()
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn abandoned_outlook_attempts_never_lock_the_owner_out(db: PgPool) {
+    let repo = PgMicrosoftGrants::new(db.clone());
+    let owner = owner(&db).await;
+    let returned = pending(owner);
+    repo.begin_link(&returned).await.unwrap();
+    repo.claim_link(returned.id).await.unwrap();
+
+    let mut latest = pending(owner);
+    for _ in 0..6 {
+        latest = pending(owner);
+        repo.begin_link(&latest).await.unwrap();
+    }
+
+    assert_eq!(
+        pending_attempts(&db, owner).await,
+        vec![returned.id, latest.id],
+        "each start releases the attempts Microsoft never sent back, not one that came back"
+    );
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_full_cap_counts_every_provider_and_says_when_a_place_frees(db: PgPool) {
+    let repo = PgMicrosoftGrants::new(db.clone());
+    let owner = owner(&db).await;
+    let mut returned = Vec::new();
+    for _ in 0..4 {
+        let attempt = pending(owner);
+        repo.begin_link(&attempt).await.unwrap();
+        repo.claim_link(attempt.id).await.unwrap();
+        returned.push(attempt.id);
+    }
+    sqlx::query!(
+        "INSERT INTO in_progress_user_link (id, macro_user_id, linked_email, identity_link_created, refused_at) VALUES ($1, $2, 'refused@example.com', true, now())",
+        macro_uuid::generate_uuid_v7(),
+        owner
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+
+    repo.begin_link(&pending(owner))
+        .await
+        .expect("a refused Gmail attempt does not count");
+
+    let oldest = sqlx::query_scalar!(
+        "UPDATE in_progress_user_link SET created_at = now() - interval '23 hours' WHERE id = $1 RETURNING created_at",
+        returned[0]
+    )
+    .fetch_one(&db)
+    .await
+    .unwrap();
+    let refused = macro_db_client::in_progress_user_link::begin_google_link(
+        &db,
+        owner,
+        &["openid".to_string(), "email".to_string()],
+    )
+    .await
+    .unwrap_err();
+    match refused {
+        macro_db_client::in_progress_user_link::BeginInboxLinkError::TooManyPending {
+            retry_at,
+        } => assert_eq!(retry_at, oldest.and_utc() + Duration::hours(24)),
+        other => panic!("expected the cap, got {other:?}"),
+    }
+}

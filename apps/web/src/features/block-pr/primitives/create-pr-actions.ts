@@ -6,8 +6,6 @@ import Eye from '@icon/system/regular/eye.svg';
 import FileDashed from '@icon/system/regular/file-dashed.svg';
 import GitMerge from '@icon/system/regular/git-merge.svg';
 import XCircle from '@icon/system/regular/x-circle.svg';
-import { queryClient } from '@queries/client';
-import { soupKeys } from '@queries/soup/keys';
 import { useSetGithubPullRequestDraftMutation } from '@queries/storage/pr-draft';
 import { useSetGithubPullRequestStateMutation } from '@queries/storage/pr-state';
 import {
@@ -70,12 +68,11 @@ export function createPrActions(
   ) => Promise<boolean>
 ): PrActions {
   const owner = getOwner();
-  // The routes patch the stored pull request first, so refetches see the
-  // change: the detail itself and the lists showing it.
+  // The routes patch the stored pull request first, so a refetch of the
+  // detail sees the change.
   const refresh = () => {
     const id = detail()?.id;
     if (id) invalidatePrForeignEntity(id);
-    queryClient.invalidateQueries({ queryKey: soupKeys.astItems._def });
   };
   const merge = createMergePullRequestAction({
     confirm: (target) => confirmMerge(target, owner),

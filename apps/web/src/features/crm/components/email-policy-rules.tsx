@@ -20,14 +20,23 @@ export function policyActor(actor: EmailPolicyAudit['entry']['actor_kind']) {
     .exhaustive(() => t('crm.policyActorUnknown'));
 }
 
-export function policyAction(action: EmailPolicyAudit['entry']['action']) {
-  return match(action)
+/** What a sharing history entry did; a merge says which records it merged. */
+export function policyAction(entry: EmailPolicyAudit['entry']) {
+  const mergedPeople =
+    (entry.details as { record_type?: unknown } | null)?.record_type ===
+    'contact';
+  return match(entry.action)
     .with('rules_activated', () => t('crm.policyActionRules'))
     .with('all_mail_enabled', () => t('crm.policyActionAll'))
     .with('withdrawn', () => t('crm.policyActionWithdraw'))
     .with('mailbox_revoked', () => t('crm.policyActionRevoke'))
     .with('live_targets_changed', () => t('crm.policyActionTargets'))
-    .with('records_merged', () => t('crm.policyActionMerged'))
+    .with('records_merged', () =>
+      mergedPeople
+        ? t('crm.policyActionPeopleMerged')
+        : t('crm.policyActionMerged')
+    )
+    .with('stopped_by_admin', () => t('crm.policyActionStoppedByAdmin'))
     .exhaustive(() => t('crm.policyActionUnknown'));
 }
 

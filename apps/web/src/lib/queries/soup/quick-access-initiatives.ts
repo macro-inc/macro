@@ -1,15 +1,17 @@
 import {
-  compileToAst,
+  compileGraphqlFilterTrees,
   defineQueryFilters,
   queryStateFrom,
+  soupInputFromTrees,
 } from '@app/features/next-soup/filters/filter-store';
 import type { InitiativeEntity } from '@entity';
 import { queryReadyGate } from '@queries/gate';
+import { literalTree } from '@queries/soup/graphql/filter-ast';
 import {
   QUICK_ACCESS_FEED_OPTIONS,
-  type SoupAstItemsQueryArgs,
-  useSoupAstItemsQuery,
+  useSoupItemsQuery,
 } from '@queries/soup/items';
+import type { SoupInitialInput } from '@service-storage/graphql/generated/graphql';
 import { createMemo } from 'solid-js';
 
 const STALE_TIME = 5 * 60 * 1000;
@@ -18,13 +20,16 @@ const STALE_TIME = 5 * 60 * 1000;
  * Initiatives only, recently opened first. Initiatives are opt-in server-side
  * and have no filter field, so the include literal is written directly.
  */
-export const QUICK_ACCESS_INITIATIVES_ARGS: SoupAstItemsQueryArgs = {
-  params: { limit: 500, sort_method: 'viewed_updated' },
-  body: {
-    ...compileToAst(queryStateFrom(defineQueryFilters({}))),
-    if: { l: 'inc' },
-  },
-};
+export const QUICK_ACCESS_INITIATIVES_INPUT: SoupInitialInput = (() => {
+  const trees = compileGraphqlFilterTrees(
+    queryStateFrom(defineQueryFilters({}))
+  );
+  trees.if = literalTree({ include: true });
+  return soupInputFromTrees(trees, {
+    limit: 500,
+    sort: { method: 'VIEWED_UPDATED' },
+  }).initial;
+})();
 
 /**
  * Quick Access feed of the task projects (initiatives) the user can access.
@@ -34,8 +39,8 @@ export const QUICK_ACCESS_INITIATIVES_ARGS: SoupAstItemsQueryArgs = {
  * other entity.
  */
 export function useQuickAccessInitiativesQuery() {
-  const query = useSoupAstItemsQuery(
-    () => QUICK_ACCESS_INITIATIVES_ARGS,
+  const query = useSoupItemsQuery(
+    () => QUICK_ACCESS_INITIATIVES_INPUT,
     () => ({ ...QUICK_ACCESS_FEED_OPTIONS, staleTime: STALE_TIME })
   );
 

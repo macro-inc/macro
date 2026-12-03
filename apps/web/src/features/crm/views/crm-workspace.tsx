@@ -67,6 +67,7 @@ import {
 } from '../core/navigation';
 import type { CrmRecordRef } from '../core/record';
 import { createCrmExportLoader } from '../primitives/export-source';
+import { createSharedPipelineNavigation } from '../primitives/shared-pipelines';
 import { CrmActivityView } from './activity';
 import { useApplyCrmView } from './apply-view';
 import { Crm as CrmSettings } from './crm-settings';
@@ -278,11 +279,11 @@ export function CrmWorkspaceView(props: {
     return true;
   };
   // Touch shows records in their own split, as the lists do.
+  // A member denied CRM access gets the record's access-denied state.
   const openPipelineRecord = (record: {
     type: 'company' | 'contact';
     id: string;
   }) => {
-    if (accessState() === 'denied') return;
     if (inlinePreviewLayout()) showRecord({ ...record, name: '' });
     else openWithSplit(record, { activate: true });
   };
@@ -314,10 +315,31 @@ export function CrmWorkspaceView(props: {
   const [importing, setImporting] = createSignal(false);
   const active = () => view.activeTab() ?? 'active';
   const peopleActive = () => active() === 'people';
+  // Every tab shares one selection, but a selection belongs to the list it was made in.
+  let selectionTab = active();
+  createEffect(() => {
+    const tab = active();
+    if (tab === selectionTab) return;
+    selectionTab = tab;
+    view.soup.selection.clear();
+  });
   const activityTab = () => {
     const tab = active();
     return isCrmActivityTab(tab) ? tab : undefined;
   };
+  const sharedPipelines = createSharedPipelineNavigation({
+    denied: () => accessState() === 'denied',
+    onDefaultTab: () =>
+      active() === 'active' &&
+      records().length === 0 &&
+      !itemOpen() &&
+      !settings.isOpen(),
+    pipelineId,
+    source: pipelines,
+    lastOpened: useCrmContext().createLastPipeline(),
+    land: (id) =>
+      view.withReplaceHistory(() => view.setActiveTab(pipelineTab(id))),
+  });
   const [exporting, setExporting] = createSignal(false);
   createEffect(() => {
     if (accessState() !== 'denied') return;
@@ -387,12 +409,16 @@ export function CrmWorkspaceView(props: {
       // Re-applying would clear a search the People search bar still shows.
       if (peopleActive()) return;
       const people = getViewPreset('companies', 'people');
-      apply({
-        kind: 'crm',
-        activeTab: id,
-        filters: people?.filters,
-        clientFilters: people?.clientFilters,
-      });
+      // Companies, People and lists share one sort; switching keeps it.
+      apply(
+        {
+          kind: 'crm',
+          activeTab: id,
+          filters: people?.filters,
+          clientFilters: people?.clientFilters,
+        },
+        { keepSort: true }
+      );
       return;
     }
     const preset = getViewPreset('companies');
@@ -405,13 +431,16 @@ export function CrmWorkspaceView(props: {
           ? list.config.companyIds
           : [NIL_UUID],
       };
-    apply({
-      kind: 'crm',
-      activeTab: id,
-      filters,
-      clientFilters: preset?.clientFilters,
-      groupBy: preset?.groupBy,
-    });
+    apply(
+      {
+        kind: 'crm',
+        activeTab: id,
+        filters,
+        clientFilters: preset?.clientFilters,
+        groupBy: preset?.groupBy,
+      },
+      { keepSort: true }
+    );
   };
   onMount(() => {
     if (!listsFlag() && active().startsWith('list:')) navigate('active');
@@ -444,11 +473,7 @@ export function CrmWorkspaceView(props: {
           }}
           leading={<ViewSidebar.Toggle action="expand" presentation="pill" />}
         />
-        <Show
-          when={
-            canAccess() && !peopleActive() && !pipelineId() && !activityTab()
-          }
-        >
+        <Show when={canAccess() && !pipelineId() && !activityTab()}>
           <Suspense>
             <MobileFilterDrawer />
           </Suspense>
@@ -554,6 +579,12 @@ export function CrmWorkspaceView(props: {
       </ViewShell.Aside>
       <CollectionPanes
         hasDetail={settings.isOpen() || recordOpen() || itemOpen()}
+        // Settings, a record, and an item opened from one all close, so the
+        // press lands on the tab's list even from Settings over a record.
+        returnToList={() => {
+          settings.close();
+          view.host.record.close();
+        }}
         list={
           <>
             <Show when={canAccess()}>
@@ -565,7 +596,10 @@ export function CrmWorkspaceView(props: {
               <Show
                 when={canAccess() || !!pipelineId()}
                 fallback={
-                  <>
+                  <Show
+                    when={!sharedPipelines.landing()}
+                    fallback={<CrmListSkeleton label="Loading pipeline" />}
+                  >
                     <Show when={!isTouchDevice()}>
                       <ViewShell.Header>
                         <CrmNavigationControls />
@@ -575,7 +609,7 @@ export function CrmWorkspaceView(props: {
                       state={accessState()}
                       onRetry={retryAccess}
                     />
-                  </>
+                  </Show>
                 }
               >
                 <Show when={pipelineId()} keyed>
@@ -604,7 +638,7 @@ export function CrmWorkspaceView(props: {
                 </Show>
                 <Show when={pipelineId() && !activePipeline()}>
                   <Show
-                    when={!pipelines.loading()}
+                    when={!pipelines.loading() && !sharedPipelines.lookingUp()}
                     fallback={<CrmListSkeleton label="Loading pipeline" />}
                   >
                     <CrmListError
@@ -626,6 +660,7 @@ export function CrmWorkspaceView(props: {
                     >
                       <Button
                         variant="ghost"
+                        data-owns-enter
                         onClick={() => navigate('active')}
                       >
                         Back to companies
@@ -702,6 +737,7 @@ export function CrmWorkspaceView(props: {
                             <Show when={listsEnabled() && activeList()}>
                               <ButtonGroup.Button
                                 variant="ghost"
+                                data-owns-enter
                                 onClick={editActiveList}
                               >
                                 Edit list
@@ -776,6 +812,7 @@ export function CrmWorkspaceView(props: {
                     tooltip="Close settings"
                     variant="ghost"
                     size="icon-sm"
+                    data-owns-enter
                     onClick={settings.close}
                   >
                     <ArrowLeftIcon class="size-4" />

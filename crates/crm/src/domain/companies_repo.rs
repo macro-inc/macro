@@ -1,5 +1,6 @@
 //! Port for persistence operations on CRM companies.
 
+use crate::domain::import_requests::{ImportMark, ImportReceipt, ImportRecordKind, ImportRequest};
 use crate::domain::model::{
     CrmBlockedDomain, CrmCompanyContactsPage, CrmCompanyContactsQuery, CrmCompanyForSoup,
     CrmCompanyWithContacts, CrmContact, CrmContactDetail, CrmError, CrmScopePrecheck,
@@ -13,7 +14,7 @@ use chrono::{DateTime, Utc};
 /// per-user); rows the user has never opened sort to NULL (`ViewedAt`
 /// drops them to the bottom; `ViewedUpdated` falls back to
 /// `last_interaction`).
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CrmCompanyListSort {
     /// Sort by `crm_companies.last_interaction` DESC.
     UpdatedAt,
@@ -26,21 +27,33 @@ pub enum CrmCompanyListSort {
     /// — recently viewed bubble up, with a graceful fallback to
     /// activity recency for unviewed rows.
     ViewedUpdated,
+    /// Sort by the name the list shows, case-insensitively in ICU's root
+    /// collation, as Soup's name sort orders other items: a company's name,
+    /// else its primary domain; a contact's name, else its primary address.
+    /// Records with neither sort last in both directions, and equal names
+    /// tiebreak on `last_interaction DESC`, then `id DESC`.
+    Name {
+        /// A to Z when true, Z to A otherwise.
+        ascending: bool,
+    },
 }
 
 /// Keyset cursor for [`CompaniesRepository::list_companies_for_soup`].
 /// Carries the sort timestamp + id of the previous soup page's last row
 /// so the next page seeks strictly past it. `None` = first page.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 pub struct CrmCompanySoupCursor {
     /// Sort timestamp of the previous page's last row, expressed in the
     /// sort method's units: `first_interaction` for `CreatedAt`,
-    /// `last_interaction` for `UpdatedAt`, `UserHistory."updatedAt"` for
-    /// `ViewedAt`, and `COALESCE(uh."updatedAt", last_interaction)` for
-    /// `ViewedUpdated`.
+    /// `last_interaction` for `UpdatedAt` and `Name`,
+    /// `UserHistory."updatedAt"` for `ViewedAt`, and
+    /// `COALESCE(uh."updatedAt", last_interaction)` for `ViewedUpdated`.
     pub last_sort_ts: DateTime<Utc>,
     /// Id of the previous page's last row; tiebreaks equal timestamps.
     pub last_id: uuid::Uuid,
+    /// The previous page's last name under a `Name` sort, as the list shows
+    /// it (`None` for a record without one); timestamp sorts ignore it.
+    pub last_name: Option<String>,
 }
 
 /// The CompaniesRepository defines persistence operations for CRM
@@ -190,6 +203,20 @@ pub trait CompaniesRepository:
         email: Option<&str>,
         name: &str,
         now: DateTime<Utc>,
+    ) -> impl Future<Output = Result<CrmContact, CrmError>> + Send {
+        self.create_contact_for_team_with_id(team_id, email, name, now, None, None)
+    }
+
+    /// Create a manual record, reusing the same ID on replay when supplied.
+    /// `import` stamps an import request's receipt in the same transaction.
+    fn create_contact_for_team_with_id(
+        &self,
+        team_id: &uuid::Uuid,
+        email: Option<&str>,
+        name: &str,
+        now: DateTime<Utc>,
+        id: Option<uuid::Uuid>,
+        import: Option<ImportMark>,
     ) -> impl Future<Output = Result<CrmContact, CrmError>> + Send;
 
     /// [`Self::create_contact_for_team`] for an address on a company domain:
@@ -208,6 +235,20 @@ pub trait CompaniesRepository:
         email: &str,
         name: &str,
         now: DateTime<Utc>,
+    ) -> impl Future<Output = Result<CrmContact, CrmError>> + Send {
+        self.create_contact_for_email_domain_with_id(team_id, email, name, now, None, None)
+    }
+
+    /// Create a manual record, reusing the same ID on replay when supplied.
+    /// `import` stamps an import request's receipt in the same transaction.
+    fn create_contact_for_email_domain_with_id(
+        &self,
+        team_id: &uuid::Uuid,
+        email: &str,
+        name: &str,
+        now: DateTime<Utc>,
+        id: Option<uuid::Uuid>,
+        import: Option<ImportMark>,
     ) -> impl Future<Output = Result<CrmContact, CrmError>> + Send;
 
     /// The domains `team_id` keeps out of email sync, alphabetically.
@@ -250,6 +291,20 @@ pub trait CompaniesRepository:
         domain: Option<&str>,
         name: &str,
         now: DateTime<Utc>,
+    ) -> impl Future<Output = Result<CrmCompanyWithContacts, CrmError>> + Send {
+        self.create_company_for_team_with_id(team_id, domain, name, now, None, None)
+    }
+
+    /// Create a manual record, reusing the same ID on replay when supplied.
+    /// `import` stamps an import request's receipt in the same transaction.
+    fn create_company_for_team_with_id(
+        &self,
+        team_id: &uuid::Uuid,
+        domain: Option<&str>,
+        name: &str,
+        now: DateTime<Utc>,
+        id: Option<uuid::Uuid>,
+        import: Option<ImportMark>,
     ) -> impl Future<Output = Result<CrmCompanyWithContacts, CrmError>> + Send;
 
     /// Manually creates a contact under `company_id` (scoped to
@@ -290,7 +345,67 @@ pub trait CompaniesRepository:
         name: &str,
         now: DateTime<Utc>,
         include_hidden: bool,
+    ) -> impl Future<Output = Result<CrmContact, CrmError>> + Send {
+        self.create_contact_for_company_with_id(
+            team_id,
+            company_id,
+            email,
+            name,
+            now,
+            include_hidden,
+            None,
+            None,
+        )
+    }
+
+    /// Create a manual record, reusing the same ID on replay when supplied.
+    /// `import` stamps an import request's receipt in the same transaction.
+    #[allow(clippy::too_many_arguments)]
+    fn create_contact_for_company_with_id(
+        &self,
+        team_id: &uuid::Uuid,
+        company_id: &uuid::Uuid,
+        email: Option<&str>,
+        name: &str,
+        now: DateTime<Utc>,
+        include_hidden: bool,
+        id: Option<uuid::Uuid>,
+        import: Option<ImportMark>,
     ) -> impl Future<Output = Result<CrmContact, CrmError>> + Send;
+
+    /// Reserve `request` for a record of `kind`, or read its receipt when it
+    /// was reserved before (refusing another kind).
+    fn reserve_import_request(
+        &self,
+        request: &ImportRequest,
+        kind: ImportRecordKind,
+    ) -> impl Future<Output = Result<ImportReceipt, CrmError>> + Send;
+
+    /// The receipt `request` was reserved with for a record of `kind`, if it
+    /// was; a receipt of another kind is refused.
+    fn read_import_request(
+        &self,
+        request: &ImportRequest,
+        kind: ImportRecordKind,
+    ) -> impl Future<Output = Result<Option<ImportReceipt>, CrmError>> + Send;
+
+    /// Finish `request`'s made contact, once its further addresses were
+    /// added; the receipt is read under the team row, so a deleted team is
+    /// [`CrmError::ImportTeamChanged`].
+    fn complete_import_request(
+        &self,
+        request: &ImportRequest,
+        member: Option<&str>,
+    ) -> impl Future<Output = Result<(), CrmError>> + Send;
+
+    /// The company or contact `record_id` of `team_id` is now: itself while
+    /// it is live, else the survivor it was merged into; `None` once deleted.
+    fn import_record_now(
+        &self,
+        team_id: &uuid::Uuid,
+        kind: ImportRecordKind,
+        record_id: &uuid::Uuid,
+    ) -> impl Future<Output = Result<Option<uuid::Uuid>, CrmError>> + Send;
 
     /// Read the cached [`DomainMetadata`] for `domain` from
     /// `crm_domain_directory`, if any. `domain` is matched
@@ -545,7 +660,9 @@ pub trait CompaniesRepository:
     /// callers can't reach a hidden contact or a contact under a
     /// hidden company. Returns [`CrmError::ContactNotFoundForTeam`]
     /// when the contact doesn't exist, belongs to another team, or is
-    /// hidden from the caller.
+    /// hidden from the caller. A renamed contact is marked
+    /// `manually_created`, as every other edit marks it: someone worked on
+    /// it, so removing a mailbox's records keeps it.
     ///
     /// [`get_contact_for_team`]: CompaniesRepository::get_contact_for_team
     fn set_contact_name(
@@ -616,6 +733,8 @@ pub trait CompaniesRepository:
     /// is responsible for enforcing admin/owner role before reaching
     /// this method (soup's axum router does this). Empty `company_ids`
     /// = all rows matching the `hidden` filter; non-empty = whitelist.
+    /// `search` keeps the companies whose shown name or any domain
+    /// contains it, case-insensitively, in the same sort and paging.
     /// `cursor` seeks strictly past the previous soup page's last row
     /// (`None` = first page). All sort orders tiebreak on `id DESC`.
     ///
@@ -631,6 +750,7 @@ pub trait CompaniesRepository:
         user_id: &str,
         company_ids: &[uuid::Uuid],
         hidden: Option<bool>,
+        search: Option<&str>,
         sort: CrmCompanyListSort,
         cursor: Option<CrmCompanySoupCursor>,
         limit: i64,

@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
   done: vi.fn(async (_ids: string[]) => {}),
   undone: vi.fn(async (_ids: string[]) => {}),
+  redo: vi.fn(async (_ids: string[]) => {}),
   override: vi.fn((_ids: readonly string[], _done: boolean | undefined) =>
     Object.assign(vi.fn(), { release: vi.fn() })
   ),
@@ -16,6 +17,7 @@ const mocks = vi.hoisted(() => ({
     success: vi.fn(() => 7),
     dismiss: vi.fn(),
     failure: vi.fn(),
+    isNewest: vi.fn(() => true),
   },
 }));
 
@@ -37,7 +39,7 @@ vi.mock(
   () => ({ default: () => null })
 );
 vi.mock('@notifications', () => ({
-  executeMarkNotificationsDone: vi.fn(async () => {}),
+  executeMarkNotificationsDone: mocks.redo,
   executeMarkNotificationsUndone: mocks.undone,
   getAllNotificationsFromGroup: () => [{ id: 'n1' }, { id: 'n2' }],
   setDoneOverride: mocks.override,
@@ -103,7 +105,11 @@ describe('useNotificationStackActions', () => {
     expect(mocks.override).toHaveBeenCalledExactlyOnceWith(['n1', 'n2'], true);
     expect(mocks.toast.success).toHaveBeenCalledExactlyOnceWith(
       'Marked as done',
-      expect.anything()
+      expect.objectContaining({ duration: 3_000 })
+    );
+    expect(mocks.toast.success.mock.calls[0]).toHaveProperty(
+      '1.hideOnMobile',
+      true
     );
     expect(mocks.done).toHaveBeenCalledWith(['n1', 'n2']);
 
@@ -184,4 +190,57 @@ describe('useNotificationStackActions', () => {
       expect(undo.canRedo()).toBe(false);
     }
   );
+
+  it('announces a redo before its write lands; its Undo waits for the redo', async () => {
+    const { actions, undo, client } = mount();
+    actions.markStackAsDone();
+    await vi.waitFor(() => expect(client.isMutating()).toBe(0));
+    await undo.undo();
+    mocks.undone.mockClear();
+
+    let land!: () => void;
+    mocks.redo.mockReturnValueOnce(
+      new Promise<void>((resolve) => {
+        land = resolve;
+      })
+    );
+    const redone = undo.redo();
+    expect(mocks.redo).toHaveBeenCalledExactlyOnceWith(['n1', 'n2']);
+    expect(mocks.toast.success).toHaveBeenCalledTimes(2);
+    expect(undo.canUndo()).toBe(true);
+
+    const reversal = undo.undo();
+    expect(mocks.toast.dismiss).toHaveBeenCalledTimes(2);
+    expect(mocks.undone).not.toHaveBeenCalled();
+
+    land();
+    await redone;
+    await reversal;
+    expect(mocks.undone).toHaveBeenCalledExactlyOnceWith(['n1', 'n2']);
+    expect(undo.canRedo()).toBe(true);
+  });
+
+  it('takes the notice of a failed redo back and keeps the redo to try again', async () => {
+    const { actions, undo, client } = mount();
+    actions.markStackAsDone();
+    await vi.waitFor(() => expect(client.isMutating()).toBe(0));
+    await undo.undo();
+
+    let fail!: (error: Error) => void;
+    mocks.redo.mockReturnValueOnce(
+      new Promise<void>((_resolve, reject) => {
+        fail = reject;
+      })
+    );
+    const onError = vi.fn();
+    const redone = undo.redo({ onError });
+    expect(mocks.toast.success).toHaveBeenCalledTimes(2);
+
+    fail(new Error('rejected'));
+    await redone;
+    expect(onError).toHaveBeenCalledOnce();
+    expect(mocks.toast.dismiss).toHaveBeenCalledTimes(2);
+    expect(undo.canUndo()).toBe(false);
+    expect(undo.canRedo()).toBe(true);
+  });
 });

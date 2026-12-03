@@ -1,0 +1,46 @@
+# `agent-browser <applied> <forwarder port> <direct pages> <chromium> <args...>`:
+# the agent's Chromium, started as root's snapshot <applied> says
+# (files/agent-browser-check, written just before; neither the sandbox nor
+# the browser network's user can write it). It always starts.
+#
+# - `{"agent": false}`: no agent on this computer; Chromium as given.
+# - `residential`: Chromium through `agent-browser-net`'s forwarder on
+#   127.0.0.1:<port>, which holds the proxy's credentials (Chromium never
+#   sees them), Macro's hosts bypassed, no QUIC, no WebRTC UDP outside the
+#   proxy, and the country's time zone and locale.
+# - `direct` (or no snapshot at all): Chromium with no proxy, in `en-US`
+#   and the computer's own time zone, its first tab
+#   <direct pages>/<reason>.html, which says why on the agent's screen.
+applied=$1
+port=$2
+pages=$3
+shift 3
+
+snapshot=$(cat "$applied" 2>/dev/null) || snapshot=
+if [[ $(jq -r '.agent' <<<"$snapshot" 2>/dev/null) == false ]]; then
+  exec "$@"
+fi
+
+if [[ $(jq -r '.mode' <<<"$snapshot" 2>/dev/null) == residential ]]; then
+  time_zone=$(jq -r '.timeZone' <<<"$snapshot")
+  locale=$(jq -r '.locale' <<<"$snapshot")
+  echo "browser network: residential ($(jq -r '.country' <<<"$snapshot"))"
+  TZ=$time_zone LANGUAGE=${locale//-/_} exec "$@" \
+    "--proxy-server=http://127.0.0.1:$port" \
+    "--proxy-bypass-list=$(jq -r '.bypass | join(";")' <<<"$snapshot")" \
+    --disable-quic \
+    --force-webrtc-ip-handling-policy=disable_non_proxied_udp \
+    "--lang=$locale" \
+    "--accept-lang=$locale,${locale%%-*}"
+fi
+
+reason=$(jq -r '.reason' <<<"$snapshot" 2>/dev/null) || reason=
+case $reason in
+  noResidentialIp) echo "browser network: direct (no residential IP)" ;;
+  probeFailed | forwarderExited) echo "browser network: browsing directly ($reason)" ;;
+  *)
+    reason=unreachable
+    echo "browser network: browsing directly ($reason)"
+    ;;
+esac
+exec "$@" --lang=en-US --accept-lang=en-US,en "file://$pages/$reason.html"

@@ -12,6 +12,7 @@ export {
   getInitials,
   getInitialsFromName,
   isAgentAccount,
+  isDeactivatedAccount,
   seedMockDisplayNames,
   useDisplayName,
   useDisplayNameParts,

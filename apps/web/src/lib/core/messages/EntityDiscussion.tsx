@@ -117,9 +117,9 @@ export function EntityDiscussion(props: {
           scrolledKey = request.key;
         };
         if (!ready) {
-          // A reader can take over even before the editor is ready to scroll.
+          // A reader can take over even before the editor is ready to scroll;
+          // otherwise the scroll waits for it, however long the host takes.
           const stopWaiting = () => {
-            clearTimeout(timer);
             for (const type of USER_SCROLL_EVENTS)
               window.removeEventListener(type, settleWaiting, true);
           };
@@ -127,7 +127,6 @@ export function EntityDiscussion(props: {
             onSettled();
             stopWaiting();
           };
-          const timer = setTimeout(settleWaiting, 10_000);
           for (const type of USER_SCROLL_EVENTS)
             window.addEventListener(type, settleWaiting, {
               capture: true,

@@ -16,10 +16,10 @@ export function shouldUseUniversalInput(text: string, active = false): boolean {
 }
 
 /**
- * The phone Search's rule, whose field reads search operators: they say how
- * to search, not what, so neither whole ones nor ones still being typed count
- * toward the length that promotes a search, and a search narrowed by several
- * of them stays a search.
+ * Command K's and phone Search's rule, whose fields read search operators:
+ * they say how to search, not what, so neither whole ones nor ones still being
+ * typed count toward the length that promotes a search, and a search narrowed
+ * by several of them stays a search.
  */
 export function shouldUseUniversalInputForSearch(
   text: string,

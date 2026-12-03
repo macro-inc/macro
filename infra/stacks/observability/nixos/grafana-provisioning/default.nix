@@ -121,6 +121,13 @@ in
         dashboard = (import ./error-tracking.nix { inherit lib; }).dashboard;
       }
     ])
+    # Grafana's own speed, from its metrics and request log.
+    (provider "macro-grafana" [
+      {
+        name = "grafana-performance.json";
+        dashboard = dashboard ./grafana-performance.nix;
+      }
+    ])
     (provider "macro" [
       {
         name = "dev.json";

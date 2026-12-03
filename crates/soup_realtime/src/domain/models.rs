@@ -49,12 +49,12 @@ pub struct SoupRealtimePatch {
     /// their access ended with the change, as when an entity is hard-deleted
     /// before its event is consumed.
     pub named_recipients: Vec<MacroUserIdStr<'static>>,
-    /// Channel whose active members are left out of `named_recipients`: the
-    /// event named them for a membership it ended, and they are members again
-    /// by the time it is consumed. Its roster is read when the patch is
-    /// delivered, past the audience cache, and also answers for the patches
-    /// whose access source is this channel.
-    pub named_unless_member_of: Option<Entity<'static>>,
+    /// Entity whose current accessors are kept out of `named_recipients`. A
+    /// channel's roster is read at delivery, past the audience cache, and also
+    /// answers for patches that use the channel as their access source; any
+    /// other entity's accessors come from the batch's audience lookup, which
+    /// reads grants as they are.
+    pub named_unless_accessor_of: Option<Entity<'static>>,
 }
 
 impl SoupRealtimePatch {
@@ -64,7 +64,7 @@ impl SoupRealtimePatch {
             patch,
             access_source: Some(access_source),
             named_recipients: Vec::new(),
-            named_unless_member_of: None,
+            named_unless_accessor_of: None,
         }
     }
 
@@ -82,25 +82,33 @@ impl SoupRealtimePatch {
             patch,
             access_source: None,
             named_recipients: users,
-            named_unless_member_of: None,
+            named_unless_accessor_of: None,
         }
     }
 
-    /// Creates a patch of a channel for `users` whose membership of it the
-    /// source event ended, leaving out those who are members again when the
-    /// patch is delivered: they were added back before the event was consumed,
-    /// so the patches for its members reach them instead.
-    pub fn only_for_former_members(
+    /// Creates a patch of an entity for `users` whose access to it the source
+    /// event ended (a channel's removed members, a project's or document's
+    /// unshared viewers), leaving out those who can see it again when the
+    /// patch is delivered: they were given access back before the event was
+    /// consumed, so the patches for its current accessors reach them instead.
+    pub fn only_for_former_accessors(
         patch: Patch<Entity<'static>>,
         users: Vec<MacroUserIdStr<'static>>,
     ) -> Self {
-        let channel = patch.value().clone();
+        let entity = patch.value().clone();
         Self {
             patch,
             access_source: None,
             named_recipients: users,
-            named_unless_member_of: Some(channel),
+            named_unless_accessor_of: Some(entity),
         }
+    }
+
+    /// Refresh the channel for its current roster after a committed import.
+    pub fn for_current_channel_members(channel: Entity<'static>) -> Self {
+        let mut patch = Self::for_entity(Patch::Updated(channel.clone()));
+        patch.named_unless_accessor_of = Some(channel);
+        patch
     }
 
     /// Also delivers the patch to `users`, whatever their current access.

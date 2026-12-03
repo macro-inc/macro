@@ -50,6 +50,9 @@ github = { path = "../github", default-features = false, features = [
   "ports",
   "sync",
 ] }
+github_pull_requests = { path = "../github_pull_requests", default-features = false, features = [
+  "ports",
+] }
 feature_flags = { path = "../feature_flags" }
 jev = { path = "../jev" }
 macro_env_var = { path = "../macro_env_var" }

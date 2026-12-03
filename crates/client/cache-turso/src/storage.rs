@@ -1,5 +1,6 @@
 use crate::driver::{self, Db, WalCheckpoint, WalPosition};
 use crate::key::RecordKey;
+use crate::sql::{Ordinals, Sql, SqlPart, UnreportedSql};
 use crate::{PhysicalResetReason, TursoStorageError};
 use cache_core::codec::{
     CACHE_FORMAT_VERSION, MIGRATABLE_CACHE_FORMAT_VERSIONS, cache_namespace,
@@ -46,8 +47,6 @@ use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 #[cfg(not(target_arch = "wasm32"))]
 use std::sync::Mutex;
-#[cfg(not(target_arch = "wasm32"))]
-use std::sync::atomic::AtomicU64;
 #[cfg(not(target_arch = "wasm32"))]
 use turso_core::{Database, IO, MemoryIO, OpenOptions, PlatformIO, SqliteDialect, TempStore};
 #[cfg(target_arch = "wasm32")]
@@ -221,6 +220,9 @@ pub struct TursoStorage {
     /// The storage version this open upgraded the file from.
     #[cfg(not(target_arch = "wasm32"))]
     storage_upgraded_from: Option<u32>,
+    /// The batch of Mail attachment facts [`Self::write_attachment_facts`]
+    /// writes next; `None` once every document has them.
+    attachment_facts: std::sync::Mutex<Option<mail_attachments::Position>>,
     #[cfg(all(test, not(target_arch = "wasm32")))]
     fault: Mutex<Option<TestFault>>,
 }
@@ -253,14 +255,18 @@ impl TursoStorage {
         scope: &str,
     ) -> Result<(Self, TursoStorageOpenOutcome), TursoStorageOpenFailure> {
         let fresh = session.disposition() == OpenDisposition::Fresh;
-        let connection = Db::uncached(session.connection());
-        let result = initialize(&connection, scope, fresh, OlderStorage::Reset);
-        drop(connection);
+        let wal_flush: driver::WalFlush = {
+            let flusher = session.wal_flusher();
+            Arc::new(move || flusher.flush().map(|_| ()).map_err(|_| ()))
+        };
+        let result =
+            initialize_deferred(session.connection(), Arc::clone(&wal_flush), scope, fresh);
         match result {
-            Ok(_) => Ok((
+            Ok(initialized) => Ok((
                 Self {
                     health: AtomicU8::new(0),
-                    connection: Db::cached(session.connection()),
+                    connection: Db::cached(session.connection()).with_wal_flush(wal_flush),
+                    attachment_facts: std::sync::Mutex::new(initialized.attachment_facts),
                     session,
                 },
                 if fresh {
@@ -291,7 +297,7 @@ impl TursoStorage {
     pub fn browser_test_make_namespace_incompatible(&mut self) -> Result<(), TursoStorageError> {
         self.require_healthy()?;
         let connection = self.connection();
-        self.latch_result(driver::write_transaction(&connection, || {
+        self.latch_result(driver::write_transaction(&connection, driver::Durability::Cache, || {
             require_changed(
                 driver::execute(
                     &connection,
@@ -309,42 +315,46 @@ impl TursoStorage {
     pub fn browser_test_corrupt_queue_payload(&mut self) -> Result<(), TursoStorageError> {
         self.require_healthy()?;
         let connection = self.connection();
-        self.latch_result(driver::write_transaction(&connection, || {
-            require_changed(
-                driver::execute(
-                    &connection,
-                    QUEUE_INSERT,
-                    vec![
-                        text("00000000-0000-4000-8000-000000000001"),
-                        text("mutation BrowserTestCorrupt { __typename }"),
-                        Value::Null,
-                        text("{}"),
-                        Value::Null,
-                        Value::from_i64(0),
-                        Value::Null,
-                        Value::Null,
-                        Value::from_i64(0),
-                        Value::Null,
-                        Value::Null,
-                        Value::from_i64(1),
-                    ],
-                )?,
-                1,
-            )?;
-            let id = mutation_id_from_row(connection.last_insert_rowid())?;
-            require_changed(
-                driver::execute(
-                    &connection,
-                    LAYER_INSERT,
-                    vec![
-                        Value::from_i64(mutation_id_to_sql(id)?),
-                        text("{}"),
-                        Value::from_blob(vec![0xff]),
-                    ],
-                )?,
-                1,
-            )
-        }))
+        self.latch_result(driver::write_transaction(
+            &connection,
+            driver::Durability::Cache,
+            || {
+                require_changed(
+                    driver::execute(
+                        &connection,
+                        QUEUE_INSERT,
+                        vec![
+                            text("00000000-0000-4000-8000-000000000001"),
+                            text("mutation BrowserTestCorrupt { __typename }"),
+                            Value::Null,
+                            text("{}"),
+                            Value::Null,
+                            Value::from_i64(0),
+                            Value::Null,
+                            Value::Null,
+                            Value::from_i64(0),
+                            Value::Null,
+                            Value::Null,
+                            Value::from_i64(1),
+                        ],
+                    )?,
+                    1,
+                )?;
+                let id = mutation_id_from_row(connection.last_insert_rowid())?;
+                require_changed(
+                    driver::execute(
+                        &connection,
+                        LAYER_INSERT,
+                        vec![
+                            Value::from_i64(mutation_id_to_sql(id)?),
+                            text("{}"),
+                            Value::from_blob(vec![0xff]),
+                        ],
+                    )?,
+                    1,
+                )
+            },
+        ))
     }
 
     /// Consumes storage and closes Turso into a health-typed OPFS capability.
@@ -354,13 +364,18 @@ impl TursoStorage {
     /// Close failure exposes no recoverable session and requires replacing the
     /// worker before a recovery wipe.
     pub fn try_close(self) -> Result<TursoStorageCloseOutcome, TursoStorageCloseFailure> {
-        let reason = self.latched_reason();
+        let latched = self.latched_reason();
         let Self {
             session,
             connection,
             ..
         } = self;
+        // After a failed sync the OS may have dropped dirty WAL pages, and a
+        // later sync can still succeed, so no copy may move that WAL into the
+        // database: the pair closes as reset-required, as `flush_wal` latches.
+        let reason = latched.or_else(|| session.flush_wal().err().map(|_| PhysicalResetReason::Io));
         if reason.is_none() {
+            // A copy that fails or finds the log busy leaves it as it was.
             connection.checkpoint_before_close();
         }
         connection.release_statements();
@@ -377,8 +392,59 @@ impl TursoStorage {
         })
     }
 
+    /// Flushes the WAL when a COMMIT appended to it since the last flush,
+    /// making every write so far survive an OS crash or power loss. Returns
+    /// whether it flushed. The engine worker calls it once writes go quiet;
+    /// durable writes already flushed themselves. A failed flush latches a
+    /// reset, as a failed sync inside a COMMIT did: after a failed sync the OS
+    /// may drop the dirty pages, so a retry cannot be trusted. The reason is
+    /// `Io` because the COMMIT had answered; the shell reopens it the same way
+    /// as `TransactionOutcomeUncertain`.
+    pub fn flush_wal(&self) -> Result<bool, TursoStorageError> {
+        self.require_healthy()?;
+        let result = self
+            .session
+            .flush_wal()
+            .map_err(|_| TursoStorageError::reset(PhysicalResetReason::Io));
+        self.latch_result(result)
+    }
+
     fn connection(&self) -> Db {
         self.connection.clone()
+    }
+}
+
+impl TursoStorage {
+    fn put_records(
+        &mut self,
+        entries: Vec<(EntityKey<'static>, Record)>,
+        durability: driver::Durability,
+    ) -> Result<(), TursoStorageError> {
+        self.require_healthy()?;
+        let result = (|| {
+            let mut entries = prepare_records(entries)?;
+            if entries.is_empty() {
+                return Ok(());
+            }
+            let connection = self.connection();
+            driver::write_transaction(&connection, durability, || {
+                let mut statement = driver::prepare(&connection, RECORD_UPSERT)?;
+                for (index, entry) in entries.iter_mut().enumerate() {
+                    let changed = driver::execute_prepared(
+                        &mut statement,
+                        vec![
+                            text(&entry.key.typename),
+                            text(&entry.key.id),
+                            Value::from_blob(std::mem::take(&mut entry.value)),
+                        ],
+                    )?;
+                    require_changed(changed, 1)?;
+                    self.fault_after(TestFaultSite::Put, index)?;
+                }
+                write_derived_rows(&connection, &entries)
+            })
+        })();
+        self.latch_result(result)
     }
 }
 
@@ -401,7 +467,7 @@ pub fn count_queued_mutations(
     session: &ConnectedOpfsSession,
 ) -> Result<QueuedMutationCount, TursoStorageError> {
     let connection = Db::uncached(session.connection());
-    let count = |sql: &str| -> Result<u64, TursoStorageError> {
+    let count = |sql: &'static str| -> Result<u64, TursoStorageError> {
         let rows = driver::query(&connection, sql, Vec::new())?;
         let [row] = rows.as_slice() else {
             return Err(invariant());
@@ -714,7 +780,7 @@ impl TursoFileDatabase {
             .and_then(|compact_path| {
                 driver::execute(
                     &storage.connection(),
-                    &format!("VACUUM INTO {}", sql_literal(compact_path)),
+                    &UnreportedSql::new(format!("VACUUM INTO {}", sql_literal(compact_path))),
                     Vec::new(),
                 )
             })
@@ -911,6 +977,7 @@ fn open_native_database(
             database,
             connection: Db::cached(connection),
             storage_upgraded_from: initialized.storage_upgraded_from,
+            attachment_facts: std::sync::Mutex::new(initialized.attachment_facts),
             #[cfg(all(test, not(target_arch = "wasm32")))]
             fault: Mutex::new(None),
         },
@@ -986,7 +1053,8 @@ pub enum TursoStorageCloseOutcome {
 impl TursoStorage {
     /// Opens a one-use isolated Turso `MemoryIO` database.
     pub fn open_in_memory(scope: &str) -> Result<Self, TursoStorageError> {
-        static NEXT_MEMORY_DATABASE: AtomicU64 = AtomicU64::new(1);
+        static NEXT_MEMORY_DATABASE: std::sync::atomic::AtomicU64 =
+            std::sync::atomic::AtomicU64::new(1);
         let id = NEXT_MEMORY_DATABASE.fetch_add(1, Ordering::Relaxed);
         TursoMemoryDatabase::new(format!("cache-turso-memory-{id}.db")).open(scope)
     }
@@ -1011,6 +1079,13 @@ impl TursoStorage {
 
     fn connection(&self) -> Db {
         self.connection.clone()
+    }
+
+    /// Flushes the WAL with `flush` after each durable write, as the browser's
+    /// connection does.
+    #[cfg(test)]
+    pub(crate) fn set_wal_flush(&mut self, flush: driver::WalFlush) {
+        self.connection = self.connection.clone().with_wal_flush(flush);
     }
 
     /// The storage version this open upgraded the file from, when an older
@@ -1079,6 +1154,70 @@ impl TursoStorage {
         self.connection.checkpoint_over(due)
     }
 
+    /// Writes the next batch of the Mail attachment facts a cache stored
+    /// before it had them (`storage/mail_attachments.rs`), in a transaction of
+    /// its own: at most 64 threads' documents, or the Mail shadows, whose
+    /// kinds it marks uncertain (the open writes the queued writes' Mail
+    /// documents). Run it
+    /// between requests, or before reading a page that reads the facts as
+    /// evidence ([`PredicateIndexStorage::finish_backfill`]), until it reports
+    /// [`AttachmentFactsStep::done`]; until then the storage reports the
+    /// attribute as backfilling ([`PredicateIndexStorage::backfilling`]), so
+    /// hosts answer the lists that read it from the server, and after it while
+    /// a shadow the last batch marked is left
+    /// ([`PredicateIndexStorage::doubted_shadows`]). Later calls write nothing,
+    /// unless they find no marked shadow left: then they record the facts
+    /// written. A failed batch writes nothing, and the next call tries it
+    /// again.
+    pub fn write_attachment_facts(&self) -> Result<AttachmentFactsStep, TursoStorageError> {
+        self.require_healthy()?;
+        let mut position = self
+            .attachment_facts
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let Some(at) = *position else {
+            return Ok(AttachmentFactsStep {
+                documents: 0,
+                done: true,
+            });
+        };
+        let step = if at == mail_attachments::Position::Doubted
+            && !self
+                .latch_result(mail_attachments::doubted(&self.connection))?
+                .is_empty()
+        {
+            mail_attachments::Step {
+                next: Some(at),
+                documents: 0,
+            }
+        } else {
+            self.latch_result(driver::write_transaction(
+                &self.connection,
+                driver::Durability::Cache,
+                || {
+                    let step = mail_attachments::step(&self.connection, at)?;
+                    derived_sorts::save_attachment_position(&self.connection, step.next)?;
+                    Ok(step)
+                },
+            ))?
+        };
+        *position = step.next;
+        Ok(AttachmentFactsStep {
+            documents: step.documents,
+            done: step
+                .next
+                .is_none_or(|next| next == mail_attachments::Position::Doubted),
+        })
+    }
+
+    /// Whether [`Self::write_attachment_facts`] has batches left to write.
+    pub fn attachment_facts_pending(&self) -> bool {
+        self.attachment_facts
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .is_some_and(|at| at != mail_attachments::Position::Doubted)
+    }
+
     /// The end of the WAL. A caller that computed something from storage
     /// compares two positions to learn whether anything was committed to the
     /// file in between, through this connection or another.
@@ -1096,6 +1235,96 @@ impl TursoStorage {
     fn require_healthy(&self) -> Result<(), TursoStorageError> {
         self.latched_reason()
             .map_or(Ok(()), |reason| Err(TursoStorageError::reset(reason)))
+    }
+
+    /// Writes a mutation, its layer and its shadows inside the caller's
+    /// transaction.
+    fn upsert_in_transaction(
+        &self,
+        connection: &Db,
+        entry: &NewQueuedMutation,
+        mutation_values: Vec<Value>,
+        updates: Vec<u8>,
+        now_ms: i64,
+        reconciliation: OptimisticUpsertReconciliation,
+    ) -> Result<MutationUpsertResult, TursoStorageError> {
+        if let Some(expected) = &reconciliation.expected_queue
+            && !queue_snapshot_matches(connection, expected)?
+        {
+            return Err(TursoStorageError::InvalidInput);
+        }
+        let collision = driver::query(
+            connection,
+            "SELECT m.id, m.lease_expires_at_ms, m.attempt_count, o.optimistic_data_json FROM mutation_queue m JOIN optimistic_layers o ON o.mutation_id = m.id WHERE m.uuid = ?1 AND m.superseded = 0",
+            vec![text(&entry.uuid.to_string())],
+        )?;
+        let kind = match collision.as_slice() {
+            [] => MutationUpsertKind::Inserted,
+            [row] if row.len() == 4 => {
+                let existing = mutation_id_from_row(required_i64(row, 0)?)?;
+                if cache_core::queue::collision_stays_active(
+                    nullable_i64(row, 1)?,
+                    now_ms,
+                    required_i64(row, 2)? > 0,
+                    &required_text(row, 3)?,
+                ) {
+                    require_changed(
+                        driver::execute(
+                            connection,
+                            "UPDATE mutation_queue SET superseded = 1 WHERE id = ?1 AND superseded = 0",
+                            vec![Value::from_i64(mutation_id_to_sql(existing)?)],
+                        )?,
+                        1,
+                    )?;
+                    MutationUpsertKind::AppendedAfterActive {
+                        active_id: existing,
+                    }
+                } else {
+                    require_changed(
+                        driver::execute(
+                            connection,
+                            "DELETE FROM mutation_queue WHERE id = ?1 AND superseded = 0",
+                            vec![Value::from_i64(mutation_id_to_sql(existing)?)],
+                        )?,
+                        1,
+                    )?;
+                    mutation_retry::remove(connection, mutation_id_to_sql(existing)?)?;
+                    MutationUpsertKind::ReplacedPending {
+                        removed_id: existing,
+                    }
+                }
+            }
+            _ => return Err(invariant()),
+        };
+        self.fault_after(TestFaultSite::Enqueue, 0)?;
+        require_changed(
+            driver::execute(connection, QUEUE_INSERT, mutation_values)?,
+            1,
+        )?;
+        let id = mutation_id_from_row(connection.last_insert_rowid())?;
+        mutation_retry::save(
+            connection,
+            mutation_id_to_sql(id)?,
+            entry.mutation.server_failure_count,
+        )?;
+        self.fault_after(TestFaultSite::Enqueue, 1)?;
+        require_changed(
+            driver::execute(
+                connection,
+                LAYER_INSERT,
+                vec![
+                    Value::from_i64(mutation_id_to_sql(id)?),
+                    text(&entry.optimistic.optimistic_data_json),
+                    Value::from_blob(updates),
+                ],
+            )?,
+            1,
+        )?;
+        self.fault_after(TestFaultSite::Enqueue, 2)?;
+        write_upsert_shadow_reconciliation(connection, id, reconciliation, |index| {
+            self.fault_after(TestFaultSite::Enqueue, index + 3)
+        })?;
+        Ok(MutationUpsertResult { id, kind })
     }
 
     fn latch_result<T>(
@@ -1265,31 +1494,14 @@ impl Storage for TursoStorage {
         &mut self,
         entries: Vec<(EntityKey<'static>, Record)>,
     ) -> Result<(), Self::Error> {
-        self.require_healthy()?;
-        let result = (|| {
-            let mut entries = prepare_records(entries)?;
-            if entries.is_empty() {
-                return Ok(());
-            }
-            let connection = self.connection();
-            driver::write_transaction(&connection, || {
-                let mut statement = driver::prepare(&connection, RECORD_UPSERT)?;
-                for (index, entry) in entries.iter_mut().enumerate() {
-                    let changed = driver::execute_prepared(
-                        &mut statement,
-                        vec![
-                            text(&entry.key.typename),
-                            text(&entry.key.id),
-                            Value::from_blob(std::mem::take(&mut entry.value)),
-                        ],
-                    )?;
-                    require_changed(changed, 1)?;
-                    self.fault_after(TestFaultSite::Put, index)?;
-                }
-                write_derived_rows(&connection, &entries)
-            })
-        })();
-        self.latch_result(result)
+        self.put_records(entries, driver::Durability::Cache)
+    }
+
+    async fn put_batch_durable(
+        &mut self,
+        entries: Vec<(EntityKey<'static>, Record)>,
+    ) -> Result<(), Self::Error> {
+        self.put_records(entries, driver::Durability::Durable)
     }
 
     async fn put_batch_with_projections(
@@ -1322,7 +1534,7 @@ impl Storage for TursoStorage {
                 return Ok(());
             }
             let connection = self.connection();
-            driver::write_transaction(&connection, || {
+            driver::write_transaction(&connection, driver::Durability::Cache, || {
                 let mut record_statement = driver::prepare(&connection, RECORD_DELETE)?;
                 let mut search_rowid_statement = driver::prepare(&connection, SEARCH_ROWID)?;
                 let mut search_delete_statement = driver::prepare(&connection, SEARCH_DELETE)?;
@@ -1360,7 +1572,7 @@ impl Storage for TursoStorage {
         self.require_healthy()?;
         let (sql, values) = search::statement(profile, bucket);
         let mut key = String::new();
-        let result = driver::query_each(&self.connection(), &sql, values, |row| {
+        let result = driver::query_each(&self.connection(), sql, values, |row| {
             search::visit_row(row, profile, query, &mut key, &mut visit)
         });
         self.latch_result(result)
@@ -1460,87 +1672,74 @@ impl Storage for TursoStorage {
             let mutation_values = mutation_values(&entry)?;
             let updates = encode_record_updates(&entry.optimistic.normalized_updates);
             let connection = self.connection();
-            driver::write_transaction(&connection, || {
-                if let Some(expected) = &reconciliation.expected_queue
-                    && !queue_snapshot_matches(&connection, expected)?
-                {
-                    return Err(TursoStorageError::InvalidInput);
-                }
-                let collision = driver::query(
+            driver::write_transaction(&connection, driver::Durability::Durable, || {
+                self.upsert_in_transaction(
                     &connection,
-                    "SELECT m.id, m.lease_expires_at_ms, m.attempt_count, o.optimistic_data_json FROM mutation_queue m JOIN optimistic_layers o ON o.mutation_id = m.id WHERE m.uuid = ?1 AND m.superseded = 0",
-                    vec![text(&entry.uuid.to_string())],
-                )?;
-                let kind = match collision.as_slice() {
-                    [] => MutationUpsertKind::Inserted,
-                    [row] if row.len() == 4 => {
-                        let existing = mutation_id_from_row(required_i64(row, 0)?)?;
-                        if cache_core::queue::collision_stays_active(
-                            nullable_i64(row, 1)?,
-                            now_ms,
-                            required_i64(row, 2)? > 0,
-                            &required_text(row, 3)?,
-                        ) {
-                            require_changed(
-                                driver::execute(
-                                    &connection,
-                                    "UPDATE mutation_queue SET superseded = 1 WHERE id = ?1 AND superseded = 0",
-                                    vec![Value::from_i64(mutation_id_to_sql(existing)?)],
-                                )?,
-                                1,
-                            )?;
-                            MutationUpsertKind::AppendedAfterActive {
-                                active_id: existing,
-                            }
-                        } else {
-                            require_changed(
-                                driver::execute(
-                                    &connection,
-                                    "DELETE FROM mutation_queue WHERE id = ?1 AND superseded = 0",
-                                    vec![Value::from_i64(mutation_id_to_sql(existing)?)],
-                                )?,
-                                1,
-                            )?;
-                            mutation_retry::remove(&connection, mutation_id_to_sql(existing)?)?;
-                            MutationUpsertKind::ReplacedPending {
-                                removed_id: existing,
-                            }
-                        }
-                    }
-                    _ => return Err(invariant()),
-                };
-                self.fault_after(TestFaultSite::Enqueue, 0)?;
-                require_changed(
-                    driver::execute(&connection, QUEUE_INSERT, mutation_values)?,
-                    1,
-                )?;
-                let id = mutation_id_from_row(connection.last_insert_rowid())?;
-                mutation_retry::save(
-                    &connection,
-                    mutation_id_to_sql(id)?,
-                    entry.mutation.server_failure_count,
-                )?;
-                self.fault_after(TestFaultSite::Enqueue, 1)?;
-                require_changed(
-                    driver::execute(
-                        &connection,
-                        LAYER_INSERT,
-                        vec![
-                            Value::from_i64(mutation_id_to_sql(id)?),
-                            text(&entry.optimistic.optimistic_data_json),
-                            Value::from_blob(updates),
-                        ],
-                    )?,
-                    1,
-                )?;
-                self.fault_after(TestFaultSite::Enqueue, 2)?;
-                write_upsert_shadow_reconciliation(&connection, id, reconciliation, |index| {
-                    self.fault_after(TestFaultSite::Enqueue, index + 3)
-                })?;
-                Ok(MutationUpsertResult { id, kind })
+                    &entry,
+                    mutation_values,
+                    updates,
+                    now_ms,
+                    reconciliation,
+                )
             })
         })();
         self.latch_result(result)
+    }
+
+    /// One transaction, so one durable flush, for the upsert and its claim.
+    async fn upsert_mutation_and_claim(
+        &mut self,
+        entry: NewQueuedMutation,
+        now_ms: i64,
+        reconciliation: OptimisticUpsertReconciliation,
+        claim: MutationClaimRequest,
+    ) -> Result<cache_core::store::UpsertAndClaim<Self::Error>, Self::Error> {
+        self.require_healthy()?;
+        let alone = reconciliation.clone();
+        let mut claim_failure = None;
+        let result = (|| {
+            reconciliation
+                .validate()
+                .map_err(|_| TursoStorageError::InvalidInput)?;
+            let mutation_values = mutation_values(&entry)?;
+            let updates = encode_record_updates(&entry.optimistic.normalized_updates);
+            let connection = self.connection();
+            driver::write_transaction(&connection, driver::Durability::Durable, || {
+                let upsert = self.upsert_in_transaction(
+                    &connection,
+                    &entry,
+                    mutation_values,
+                    updates,
+                    now_ms,
+                    reconciliation,
+                )?;
+                match self
+                    .fault_after(TestFaultSite::Claim, 0)
+                    .and_then(|()| claim_head(&connection, &claim))
+                {
+                    Ok(claimed) => Ok((upsert, claimed)),
+                    Err(error) => {
+                        // Roll the upsert back with it; it is written alone below.
+                        claim_failure = Some(error);
+                        Err(TursoStorageError::Database)
+                    }
+                }
+            })
+        })();
+        match (result, claim_failure) {
+            (Ok((upsert, claimed)), _) => Ok((upsert, Ok(claimed))),
+            // A failed claim whose rollback went through does not cost the
+            // upsert: write it on its own, as the separate calls would have,
+            // and report the claim under it. A failed rollback is a reset,
+            // and the enqueue is not acknowledged.
+            (Err(TursoStorageError::Database), Some(claim_error)) => {
+                let upsert = self
+                    .upsert_mutation_with_shadow(entry, now_ms, alone)
+                    .await?;
+                Ok((upsert, self.latch_result(Err(claim_error))))
+            }
+            (Err(error), _) => self.latch_result(Err(error)),
+        }
     }
 
     async fn load_projection_states(
@@ -1574,7 +1773,9 @@ impl Storage for TursoStorage {
     ) -> Result<(), Self::Error> {
         self.require_healthy()?;
         let connection = self.connection();
-        let result = driver::write_transaction(&connection, || {
+        // The layers belong to queued mutations, which a crash must not take
+        // back to their old data.
+        let result = driver::write_transaction(&connection, driver::Durability::Durable, || {
             for (id, layer) in layers {
                 let id = mutation_id_to_sql(*id)?;
                 driver::execute(
@@ -1662,63 +1863,8 @@ impl Storage for TursoStorage {
         self.require_healthy()?;
         let result = {
             let connection = self.connection();
-            driver::write_transaction(&connection, || {
-                let rows = driver::query(&connection, QUEUE_HEAD_SELECT, Vec::new())?;
-                let Some(row) = rows.first() else {
-                    if !driver::query(&connection, ANY_LAYER_SELECT, Vec::new())?.is_empty() {
-                        return Err(invariant());
-                    }
-                    return Ok(None);
-                };
-                if rows.len() != 1 {
-                    return Err(invariant());
-                }
-                let mut parsed = parse_queue_row(row)?;
-                let optimistic = parsed.optimistic.take().ok_or_else(invariant)?;
-                if parsed
-                    .mutation
-                    .next_attempt_at_ms
-                    .is_some_and(|next| next > request.now_ms)
-                    || parsed
-                        .mutation
-                        .lease_expires_at_ms
-                        .is_some_and(|expiry| expiry > request.now_ms)
-                {
-                    return Ok(None);
-                }
-
-                parsed.mutation.attempt_count = parsed.mutation.attempt_count.saturating_add(1);
-                parsed.mutation.lease_generation =
-                    parsed.mutation.lease_generation.saturating_add(1);
-                let generation =
-                    generation_to_sql(parsed.mutation.lease_generation).map_err(|_| invariant())?;
-                parsed.mutation.next_attempt_at_ms = None;
-                parsed.mutation.lease_owner = Some(request.owner.clone());
-                parsed.mutation.lease_expires_at_ms = Some(request.lease_expires_at_ms);
-                require_changed(
-                    driver::execute(
-                        &connection,
-                        "UPDATE mutation_queue SET attempt_count = ?2, next_attempt_at_ms = NULL, lease_owner = ?3, lease_generation = ?4, lease_expires_at_ms = ?5 WHERE id = ?1",
-                        vec![
-                            Value::from_i64(mutation_id_to_sql(parsed.id)?),
-                            Value::from_i64(i64::from(parsed.mutation.attempt_count)),
-                            text(&request.owner),
-                            Value::from_i64(generation),
-                            Value::from_i64(request.lease_expires_at_ms),
-                        ],
-                    )?,
-                    1,
-                )?;
-                Ok(Some(ClaimedMutation {
-                    queued: QueuedMutation {
-                        id: parsed.id,
-                        uuid: parsed.uuid,
-                        superseded: parsed.superseded,
-                        mutation: parsed.mutation,
-                        optimistic,
-                    },
-                    lease_generation: u64::try_from(generation).map_err(|_| invariant())?,
-                }))
+            driver::write_transaction(&connection, driver::Durability::Durable, || {
+                claim_head(&connection, &request)
             })
         };
         self.latch_result(result)
@@ -1737,7 +1883,7 @@ impl Storage for TursoStorage {
             let id = mutation_id_to_sql(id)?;
             let generation = generation_to_sql(claim.generation)?;
             let connection = self.connection();
-            driver::write_transaction(&connection, || {
+            driver::write_transaction(&connection, driver::Durability::Durable, || {
                 let changed = driver::execute(
                     &connection,
                     "UPDATE mutation_queue SET next_attempt_at_ms = ?4, lease_owner = NULL, lease_expires_at_ms = NULL, last_error = ?5 WHERE id = ?1 AND lease_owner = ?2 AND lease_generation = ?3",
@@ -1782,7 +1928,7 @@ impl Storage for TursoStorage {
             generation_to_sql(claim.generation)?;
             let entries = prepare_records(entries)?;
             let connection = self.connection();
-            driver::write_transaction(&connection, || {
+            driver::write_transaction(&connection, driver::Durability::Durable, || {
                 if !claim_is_current(&connection, sql_id, &claim)? {
                     return Ok(false);
                 }
@@ -1836,7 +1982,7 @@ impl Storage for TursoStorage {
             generation_to_sql(claim.generation)?;
             let entries = prepare_records(entries)?;
             let connection = self.connection();
-            driver::write_transaction(&connection, || {
+            driver::write_transaction(&connection, driver::Durability::Durable, || {
                 if !claim_is_current(&connection, sql_id, &claim)?
                     || !queue_identity_matches(&connection, &reconciliation.expected_queue)?
                 {
@@ -1891,7 +2037,7 @@ impl Storage for TursoStorage {
             let sql_id = mutation_id_to_sql(id)?;
             generation_to_sql(claim.generation)?;
             let connection = self.connection();
-            driver::write_transaction(&connection, || {
+            driver::write_transaction(&connection, driver::Durability::Durable, || {
                 if !claim_is_current(&connection, sql_id, &claim)? {
                     return Ok(false);
                 }
@@ -1924,7 +2070,7 @@ impl Storage for TursoStorage {
             let sql_id = mutation_id_to_sql(id)?;
             generation_to_sql(claim.generation)?;
             let connection = self.connection();
-            driver::write_transaction(&connection, || {
+            driver::write_transaction(&connection, driver::Durability::Durable, || {
                 if !claim_is_current(&connection, sql_id, &claim)?
                     || !queue_identity_matches(&connection, &reconciliation.expected_queue)?
                 {
@@ -1963,7 +2109,7 @@ impl Storage for TursoStorage {
         let result = (|| {
             let entries = prepare_records(entries)?;
             let connection = self.connection();
-            driver::write_transaction(&connection, || {
+            driver::write_transaction(&connection, driver::Durability::Durable, || {
                 driver::execute(&connection, "DELETE FROM optimistic_layers", Vec::new())?;
                 self.fault_after(TestFaultSite::Clear, 0)?;
                 driver::execute(&connection, "DELETE FROM mutation_queue", Vec::new())?;
@@ -1999,6 +2145,41 @@ impl Storage for TursoStorage {
 }
 
 impl PredicateIndexStorage for TursoStorage {
+    fn backfilling(&self, attribute: &Token) -> bool {
+        attribute.as_str() == item_filter_index::mail::ATTACHMENT_ATTRIBUTE
+            && self.attachment_facts_pending()
+    }
+
+    fn finish_backfill(&self, attribute: &Token) -> Result<u64, Self::Error> {
+        let mut batches = 0;
+        while self.backfilling(attribute) {
+            self.write_attachment_facts()?;
+            batches += 1;
+        }
+        Ok(batches)
+    }
+
+    fn doubted_shadows(&self, attribute: &Token) -> Result<Vec<PredicateRecordKey>, Self::Error> {
+        if attribute.as_str() != item_filter_index::mail::ATTACHMENT_ATTRIBUTE {
+            return Ok(Vec::new());
+        }
+        let mut position = self
+            .attachment_facts
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if *position != Some(mail_attachments::Position::Doubted) {
+            return Ok(Vec::new());
+        }
+        self.require_healthy()?;
+        let doubted = self.latch_result(mail_attachments::doubted(&self.connection))?;
+        // Only the last batch marks shadows, so once none is left none will
+        // be; the next open records it.
+        if doubted.is_empty() {
+            *position = None;
+        }
+        Ok(doubted)
+    }
+
     async fn reconcile_predicate_index(
         &self,
         query: &ValidatedIndexQuery,
@@ -2082,7 +2263,7 @@ impl PredicateIndexStorage for TursoStorage {
                 .map(RecordKey::from_entity)
                 .collect::<Result<Vec<_>, _>>()?;
             let connection = self.connection();
-            driver::write_transaction(&connection, || {
+            driver::write_transaction(&connection, driver::Durability::Cache, || {
                 let mut record_statement = driver::prepare(&connection, RECORD_DELETE)?;
                 let mut search_rowid_statement = driver::prepare(&connection, SEARCH_ROWID)?;
                 let mut search_delete_statement = driver::prepare(&connection, SEARCH_DELETE)?;
@@ -2220,6 +2401,69 @@ fn write_shadow_reconciliation(
         after_write(index)?;
     }
     Ok(())
+}
+
+/// Leases the queue head when it is runnable and not leased, inside the
+/// caller's transaction.
+fn claim_head(
+    connection: &Db,
+    request: &MutationClaimRequest,
+) -> Result<Option<ClaimedMutation>, TursoStorageError> {
+    let rows = driver::query(connection, QUEUE_HEAD_SELECT, Vec::new())?;
+    let Some(row) = rows.first() else {
+        if !driver::query(connection, ANY_LAYER_SELECT, Vec::new())?.is_empty() {
+            return Err(invariant());
+        }
+        return Ok(None);
+    };
+    if rows.len() != 1 {
+        return Err(invariant());
+    }
+    let mut parsed = parse_queue_row(row)?;
+    let optimistic = parsed.optimistic.take().ok_or_else(invariant)?;
+    if parsed
+        .mutation
+        .next_attempt_at_ms
+        .is_some_and(|next| next > request.now_ms)
+        || parsed
+            .mutation
+            .lease_expires_at_ms
+            .is_some_and(|expiry| expiry > request.now_ms)
+    {
+        return Ok(None);
+    }
+
+    parsed.mutation.attempt_count = parsed.mutation.attempt_count.saturating_add(1);
+    parsed.mutation.lease_generation = parsed.mutation.lease_generation.saturating_add(1);
+    let generation =
+        generation_to_sql(parsed.mutation.lease_generation).map_err(|_| invariant())?;
+    parsed.mutation.next_attempt_at_ms = None;
+    parsed.mutation.lease_owner = Some(request.owner.clone());
+    parsed.mutation.lease_expires_at_ms = Some(request.lease_expires_at_ms);
+    require_changed(
+        driver::execute(
+            connection,
+            "UPDATE mutation_queue SET attempt_count = ?2, next_attempt_at_ms = NULL, lease_owner = ?3, lease_generation = ?4, lease_expires_at_ms = ?5 WHERE id = ?1",
+            vec![
+                Value::from_i64(mutation_id_to_sql(parsed.id)?),
+                Value::from_i64(i64::from(parsed.mutation.attempt_count)),
+                text(&request.owner),
+                Value::from_i64(generation),
+                Value::from_i64(request.lease_expires_at_ms),
+            ],
+        )?,
+        1,
+    )?;
+    Ok(Some(ClaimedMutation {
+        queued: QueuedMutation {
+            id: parsed.id,
+            uuid: parsed.uuid,
+            superseded: parsed.superseded,
+            mutation: parsed.mutation,
+            optimistic,
+        },
+        lease_generation: u64::try_from(generation).map_err(|_| invariant())?,
+    }))
 }
 
 fn write_upsert_shadow_reconciliation(
@@ -2674,7 +2918,10 @@ impl PendingFacts {
         ] {
             insert_rows(
                 connection,
-                &format!("INSERT INTO {table} (document_id, attribute, value) VALUES "),
+                &crate::sql!(
+                    "INSERT INTO {table} (document_id, attribute, value) VALUES ",
+                    table
+                ),
                 "",
                 3,
                 values,
@@ -2703,18 +2950,21 @@ pub(super) fn insert_batches(mut rows: usize) -> impl Iterator<Item = usize> {
 /// inserts.
 fn insert_rows(
     connection: &Db,
-    prefix: &str,
-    suffix: &str,
+    prefix: impl SqlPart + Copy,
+    suffix: &'static str,
     width: usize,
     values: Vec<Value>,
 ) -> Result<(), TursoStorageError> {
     if !values.len().is_multiple_of(width) {
         return Err(invariant());
     }
-    let row = format!("({})", vec!["?"; width].join(", "));
+    let row = crate::sql!("({placeholders})", placeholders = Sql::placeholders(width));
     let mut values = values.into_iter();
     for size in insert_batches(values.len() / width) {
-        let sql = format!("{prefix}{}{suffix}", vec![row.as_str(); size].join(", "));
+        let mut sql = Sql::new();
+        sql.push(prefix)
+            .push(Sql::repeat(&row, size, ", "))
+            .push(suffix);
         let changed = driver::execute(
             connection,
             &sql,
@@ -2797,8 +3047,8 @@ fn write_changed_facts<F: Ord>(
     connection: &Db,
     old: &[F],
     next: &[F],
-    delete: &str,
-    insert: &str,
+    delete: &'static str,
+    insert: &'static str,
     parameters: impl Fn(&F) -> Vec<Value>,
 ) -> Result<(), TursoStorageError> {
     let old_set = old.iter().collect::<BTreeSet<_>>();
@@ -2865,8 +3115,9 @@ fn load_projection_states(
     let placeholders = sql_placeholders(keys.len());
     let rows = driver::query(
         connection,
-        &format!(
-            "SELECT id, record_key, profile, partition, state FROM index_documents WHERE record_key IN ({placeholders})"
+        &crate::sql!(
+            "SELECT id, record_key, profile, partition, state FROM index_documents WHERE record_key IN ({placeholders})",
+            placeholders
         ),
         keys.iter().map(|key| text(key.as_str())).collect(),
     )?;
@@ -2937,8 +3188,9 @@ fn load_optimistic_projections(
     let placeholders = sql_placeholders(keys.len());
     let rows = driver::query(
         connection,
-        &format!(
-            "SELECT id, owner_mutation_id, record_key, profile, partition, state, incomplete_kind FROM optimistic_index_documents WHERE record_key IN ({placeholders})"
+        &crate::sql!(
+            "SELECT id, owner_mutation_id, record_key, profile, partition, state, incomplete_kind FROM optimistic_index_documents WHERE record_key IN ({placeholders})",
+            placeholders
         ),
         keys.iter().map(|key| text(key.as_str())).collect(),
     )?;
@@ -3010,8 +3262,9 @@ fn load_optimistic_projections(
     let id_parameters = || ids.iter().copied().map(Value::from_i64).collect::<Vec<_>>();
     for row in driver::query(
         connection,
-        &format!(
-            "SELECT document_id, attribute, value FROM optimistic_exact_facts WHERE document_id IN ({id_placeholders})"
+        &crate::sql!(
+            "SELECT document_id, attribute, value FROM optimistic_exact_facts WHERE document_id IN ({id_placeholders})",
+            id_placeholders
         ),
         id_parameters(),
     )? {
@@ -3027,8 +3280,9 @@ fn load_optimistic_projections(
     }
     for row in driver::query(
         connection,
-        &format!(
-            "SELECT document_id, attribute, value FROM optimistic_integer_facts WHERE document_id IN ({id_placeholders})"
+        &crate::sql!(
+            "SELECT document_id, attribute, value FROM optimistic_integer_facts WHERE document_id IN ({id_placeholders})",
+            id_placeholders
         ),
         id_parameters(),
     )? {
@@ -3043,8 +3297,9 @@ fn load_optimistic_projections(
     }
     for row in driver::query(
         connection,
-        &format!(
-            "SELECT document_id, attribute, value FROM optimistic_sort_facts WHERE document_id IN ({id_placeholders})"
+        &crate::sql!(
+            "SELECT document_id, attribute, value FROM optimistic_sort_facts WHERE document_id IN ({id_placeholders})",
+            id_placeholders
         ),
         id_parameters(),
     )? {
@@ -3060,8 +3315,9 @@ fn load_optimistic_projections(
     let mut raw_uncertainty: HashMap<i64, Vec<String>> = HashMap::new();
     for row in driver::query(
         connection,
-        &format!(
-            "SELECT document_id, attribute FROM optimistic_uncertain_attributes WHERE document_id IN ({id_placeholders})"
+        &crate::sql!(
+            "SELECT document_id, attribute FROM optimistic_uncertain_attributes WHERE document_id IN ({id_placeholders})",
+            id_placeholders
         ),
         id_parameters(),
     )? {
@@ -3127,11 +3383,8 @@ fn parse_optimistic_uncertainty(
     })
 }
 
-fn sql_placeholders(count: usize) -> String {
-    (1..=count)
-        .map(|index| format!("?{index}"))
-        .collect::<Vec<_>>()
-        .join(", ")
+fn sql_placeholders(count: usize) -> Sql {
+    Sql::numbered_placeholders(1, count)
 }
 
 /// Fills the facts of complete index documents, keyed by their row ids.
@@ -3148,8 +3401,9 @@ fn load_index_facts(
     let id_parameters = || ids.iter().copied().map(Value::from_i64).collect::<Vec<_>>();
     for row in driver::query(
         connection,
-        &format!(
-            "SELECT document_id, attribute, value FROM exact_facts WHERE document_id IN ({id_placeholders})"
+        &crate::sql!(
+            "SELECT document_id, attribute, value FROM exact_facts WHERE document_id IN ({id_placeholders})",
+            id_placeholders
         ),
         id_parameters(),
     )? {
@@ -3166,8 +3420,9 @@ fn load_index_facts(
     }
     for row in driver::query(
         connection,
-        &format!(
-            "SELECT document_id, attribute, value FROM integer_facts WHERE document_id IN ({id_placeholders})"
+        &crate::sql!(
+            "SELECT document_id, attribute, value FROM integer_facts WHERE document_id IN ({id_placeholders})",
+            id_placeholders
         ),
         id_parameters(),
     )? {
@@ -3183,8 +3438,9 @@ fn load_index_facts(
     }
     for row in driver::query(
         connection,
-        &format!(
-            "SELECT document_id, attribute, value FROM sort_facts WHERE document_id IN ({id_placeholders})"
+        &crate::sql!(
+            "SELECT document_id, attribute, value FROM sort_facts WHERE document_id IN ({id_placeholders})",
+            id_placeholders
         ),
         id_parameters(),
     )? {
@@ -3219,9 +3475,10 @@ fn present_predicate_records(
             let parsed = RecordKey::from_entity(&EntityKey(key.as_str().into()))?;
             parameters.extend([text(&parsed.typename), text(&parsed.id)]);
         }
-        let values = vec!["(?, ?)"; batch.len()].join(", ");
-        let sql = format!(
-            "WITH requested(typename, id) AS (VALUES {values}) SELECT r.__typename, r.id FROM requested AS q JOIN records AS r ON r.__typename = q.typename AND r.id = q.id"
+        let values = Sql::repeat("(?, ?)", batch.len(), ", ");
+        let sql = crate::sql!(
+            "WITH requested(typename, id) AS (VALUES {values}) SELECT r.__typename, r.id FROM requested AS q JOIN records AS r ON r.__typename = q.typename AND r.id = q.id",
+            values
         );
         for row in driver::query(connection, &sql, parameters)? {
             if row.len() != 2 {
@@ -3269,20 +3526,20 @@ fn optimistic_query_status(
     query: &ValidatedIndexQuery,
 ) -> Result<OptimisticQueryStatus, TursoStorageError> {
     let descriptor = query.as_query();
-    let current_clauses = descriptor
-        .partitions
-        .iter()
-        .map(|_| "(d.profile = ? AND d.partition = ?)")
-        .collect::<Vec<_>>()
-        .join(" OR ");
-    let authority_clauses = descriptor
-        .partitions
-        .iter()
-        .map(|_| "(a.profile = ? AND a.partition = ?)")
-        .collect::<Vec<_>>()
-        .join(" OR ");
-    let sql = format!(
-        "SELECT d.id, d.profile, d.partition, d.state, u.attribute FROM optimistic_index_documents AS d LEFT JOIN optimistic_uncertain_attributes AS u ON u.document_id = d.id WHERE ({current_clauses}) OR EXISTS (SELECT 1 FROM index_documents AS a WHERE a.record_key = d.record_key AND ({authority_clauses})) ORDER BY d.id, u.attribute"
+    let current_clauses = Sql::repeat(
+        "(d.profile = ? AND d.partition = ?)",
+        descriptor.partitions.len(),
+        " OR ",
+    );
+    let authority_clauses = Sql::repeat(
+        "(a.profile = ? AND a.partition = ?)",
+        descriptor.partitions.len(),
+        " OR ",
+    );
+    let sql = crate::sql!(
+        "SELECT d.id, d.profile, d.partition, d.state, u.attribute FROM optimistic_index_documents AS d LEFT JOIN optimistic_uncertain_attributes AS u ON u.document_id = d.id WHERE ({current_clauses}) OR EXISTS (SELECT 1 FROM index_documents AS a WHERE a.record_key = d.record_key AND ({authority_clauses})) ORDER BY d.id, u.attribute",
+        current_clauses,
+        authority_clauses
     );
     let mut parameters = Vec::with_capacity(descriptor.partitions.len() * 4);
     for _ in 0..2 {
@@ -3331,7 +3588,7 @@ fn optimistic_query_status(
     Ok(status)
 }
 
-fn compile_predicate_sql(query: &ValidatedIndexQuery) -> (String, Vec<Value>) {
+fn compile_predicate_sql(query: &ValidatedIndexQuery) -> (Sql, Vec<Value>) {
     compile_predicate_selection(query, &[], false)
 }
 
@@ -3339,7 +3596,7 @@ fn compile_predicate_selection(
     query: &ValidatedIndexQuery,
     excluded_optimistic: &[i64],
     include_sort: bool,
-) -> (String, Vec<Value>) {
+) -> (Sql, Vec<Value>) {
     let descriptor = query.as_query();
     let mut compiler = SqlPredicateCompiler::new(excluded_optimistic);
     let roots = descriptor
@@ -3354,13 +3611,16 @@ fn compile_predicate_selection(
         })
         .collect::<Vec<_>>();
     let matches = compiler.next_name();
-    let union = roots
-        .iter()
-        .map(|root| format!("SELECT source, document_id FROM {root}"))
-        .collect::<Vec<_>>()
-        .join(" UNION ");
-    compiler.ctes.push(format!(
-        "{matches}(source, document_id) AS MATERIALIZED ({union})"
+    let union = Sql::join(
+        roots
+            .iter()
+            .map(|root| crate::sql!("SELECT source, document_id FROM {root}", root)),
+        " UNION ",
+    );
+    compiler.ctes.push(crate::sql!(
+        "{matches}(source, document_id) AS MATERIALIZED ({union})",
+        matches,
+        union
     ));
     let hits = compiler.next_name();
     compiler
@@ -3373,9 +3633,7 @@ fn compile_predicate_selection(
     // Without both constraints Turso prefers the (attribute, value, document_id)
     // lookup index using only attribute, rescanning all sort facts for each match.
     // The composite primary keys are part of the validated storage schema.
-    compiler.ctes.push(format!(
-        "{hits}(record_key, value) AS MATERIALIZED (SELECT d.record_key, s.value FROM {matches} AS m CROSS JOIN index_documents AS d ON m.source = 0 AND d.id = m.document_id CROSS JOIN sort_facts AS s INDEXED BY sqlite_autoindex_sort_facts_1 ON s.document_id = m.document_id AND s.attribute = ? UNION ALL SELECT d.record_key, s.value FROM {matches} AS m CROSS JOIN optimistic_index_documents AS d ON m.source = 1 AND d.id = m.document_id CROSS JOIN optimistic_sort_facts AS s INDEXED BY sqlite_autoindex_optimistic_sort_facts_1 ON s.document_id = m.document_id AND s.attribute = ?)"
-    ));
+    compiler.ctes.push(crate::sql!("{hits}(record_key, value) AS MATERIALIZED (SELECT d.record_key, s.value FROM {matches} AS m CROSS JOIN index_documents AS d ON m.source = 0 AND d.id = m.document_id CROSS JOIN sort_facts AS s INDEXED BY sqlite_autoindex_sort_facts_1 ON s.document_id = m.document_id AND s.attribute = ? UNION ALL SELECT d.record_key, s.value FROM {matches} AS m CROSS JOIN optimistic_index_documents AS d ON m.source = 1 AND d.id = m.document_id CROSS JOIN optimistic_sort_facts AS s INDEXED BY sqlite_autoindex_optimistic_sort_facts_1 ON s.document_id = m.document_id AND s.attribute = ?)", hits, matches));
     compiler
         .parameters
         .push(Value::from_i64(i64::from(descriptor.limit)));
@@ -3388,9 +3646,13 @@ fn compile_predicate_selection(
         SortDirection::Desc => "DESC",
     };
     let sort_selection = if include_sort { ", value" } else { "" };
-    let sql = format!(
-        "WITH {} SELECT record_key{sort_selection} FROM {hits} ORDER BY value {sort_direction}, record_key {tie_direction} LIMIT ?",
-        compiler.ctes.join(", ")
+    let sql = crate::sql!(
+        "WITH {ctes} SELECT record_key{sort_selection} FROM {hits} ORDER BY value {sort_direction}, record_key {tie_direction} LIMIT ?",
+        ctes = Sql::join(&compiler.ctes, ", "),
+        sort_selection,
+        hits,
+        sort_direction,
+        tie_direction
     );
     (sql, compiler.parameters)
 }
@@ -3404,41 +3666,40 @@ fn compile_predicate_selection(
 // point-probe residual facts instead of materializing every posting list.
 // Application predicates remain unchanged in the IR.
 struct SqlPredicateCompiler {
-    ctes: Vec<String>,
+    ctes: Vec<Sql>,
     parameters: Vec<Value>,
-    next_id: usize,
+    names: Ordinals,
 }
 
 impl SqlPredicateCompiler {
     fn new(excluded_optimistic: &[i64]) -> Self {
         let exclusion = if excluded_optimistic.is_empty() {
-            String::new()
+            Sql::new()
         } else {
-            format!(
-                " AND o.id NOT IN ({})",
-                sql_placeholders(excluded_optimistic.len())
+            crate::sql!(
+                " AND o.id NOT IN ({placeholders})",
+                placeholders = sql_placeholders(excluded_optimistic.len())
             )
         };
         Self {
-            ctes: vec![format!(
-                "optimistic_documents(document_id, record_key, profile, partition) AS MATERIALIZED (SELECT o.id, o.record_key, o.profile, o.partition FROM optimistic_index_documents AS o WHERE o.state = 0{exclusion})"
+            ctes: vec![crate::sql!(
+                "optimistic_documents(document_id, record_key, profile, partition) AS MATERIALIZED (SELECT o.id, o.record_key, o.profile, o.partition FROM optimistic_index_documents AS o WHERE o.state = 0{exclusion})",
+                exclusion
             )],
             parameters: excluded_optimistic
                 .iter()
                 .copied()
                 .map(Value::from_i64)
                 .collect(),
-            next_id: 0,
+            names: Ordinals::new(),
         }
     }
 
-    fn next_name(&mut self) -> String {
-        let name = format!("expr_{}", self.next_id);
-        self.next_id += 1;
-        name
+    fn next_name(&mut self) -> Sql {
+        Sql::numbered("expr_", self.names.take())
     }
 
-    fn compile(&mut self, expr: &PredicateExpr, profile: &Profile, partition: &Token) -> String {
+    fn compile(&mut self, expr: &PredicateExpr, profile: &Profile, partition: &Token) -> Sql {
         if let Some((seed, terms)) = conjunction::split(expr) {
             return self.conjunction(seed, &terms, profile, partition);
         }
@@ -3451,8 +3712,9 @@ impl SqlPredicateCompiler {
             PredicateExpr::All => self.universe(profile, partition),
             PredicateExpr::None => {
                 let name = self.next_name();
-                self.ctes.push(format!(
-                    "{name}(source, document_id) AS MATERIALIZED (SELECT 0, 0 WHERE 0)"
+                self.ctes.push(crate::sql!(
+                    "{name}(source, document_id) AS MATERIALIZED (SELECT 0, 0 WHERE 0)",
+                    name
                 ));
                 name
             }
@@ -3466,9 +3728,7 @@ impl SqlPredicateCompiler {
                     self.parameters.push(text(partition.as_str()));
                     self.parameters.push(text(attribute.as_str()));
                 }
-                self.ctes.push(format!(
-                    "{name}(source, document_id) AS MATERIALIZED (SELECT 0, f.document_id FROM exact_facts AS f JOIN index_documents AS d ON d.id = f.document_id WHERE d.state = 0 AND NOT EXISTS (SELECT 1 FROM optimistic_index_documents AS o WHERE o.record_key = d.record_key) AND d.profile = ? AND d.partition = ? AND f.attribute = ? UNION SELECT 1, f.document_id FROM optimistic_documents AS d CROSS JOIN optimistic_exact_facts AS f INDEXED BY sqlite_autoindex_optimistic_exact_facts_1 ON f.document_id = d.document_id WHERE d.profile = ? AND d.partition = ? AND f.attribute = ?)"
-                ));
+                self.ctes.push(crate::sql!("{name}(source, document_id) AS MATERIALIZED (SELECT 0, f.document_id FROM exact_facts AS f JOIN index_documents AS d ON d.id = f.document_id WHERE d.state = 0 AND NOT EXISTS (SELECT 1 FROM optimistic_index_documents AS o WHERE o.record_key = d.record_key) AND d.profile = ? AND d.partition = ? AND f.attribute = ? UNION SELECT 1, f.document_id FROM optimistic_documents AS d CROSS JOIN optimistic_exact_facts AS f INDEXED BY sqlite_autoindex_optimistic_exact_facts_1 ON f.document_id = d.document_id WHERE d.profile = ? AND d.partition = ? AND f.attribute = ?)", name));
                 name
             }
             PredicateExpr::I64Range {
@@ -3477,14 +3737,14 @@ impl SqlPredicateCompiler {
                 upper,
             } => {
                 let name = self.next_name();
-                let mut range = String::new();
+                let mut range = Sql::new();
                 if let Some(bound) = lower {
                     let (operator, _) = sql_bound(*bound, true);
-                    range.push_str(&format!(" AND f.value {operator} ?"));
+                    range.push(crate::sql!(" AND f.value {operator} ?", operator));
                 }
                 if let Some(bound) = upper {
                     let (operator, _) = sql_bound(*bound, false);
-                    range.push_str(&format!(" AND f.value {operator} ?"));
+                    range.push(crate::sql!(" AND f.value {operator} ?", operator));
                 }
                 for _ in 0..2 {
                     self.parameters.push(text(profile.token().as_str()));
@@ -3499,9 +3759,7 @@ impl SqlPredicateCompiler {
                             .push(Value::from_i64(sql_bound(*bound, false).1));
                     }
                 }
-                self.ctes.push(format!(
-                    "{name}(source, document_id) AS MATERIALIZED (SELECT 0, f.document_id FROM integer_facts AS f JOIN index_documents AS d ON d.id = f.document_id WHERE d.state = 0 AND NOT EXISTS (SELECT 1 FROM optimistic_index_documents AS o WHERE o.record_key = d.record_key) AND d.profile = ? AND d.partition = ? AND f.attribute = ?{range} UNION SELECT 1, f.document_id FROM optimistic_documents AS d CROSS JOIN optimistic_integer_facts AS f INDEXED BY sqlite_autoindex_optimistic_integer_facts_1 ON f.document_id = d.document_id WHERE d.profile = ? AND d.partition = ? AND f.attribute = ?{range})"
-                ));
+                self.ctes.push(crate::sql!("{name}(source, document_id) AS MATERIALIZED (SELECT 0, f.document_id FROM integer_facts AS f JOIN index_documents AS d ON d.id = f.document_id WHERE d.state = 0 AND NOT EXISTS (SELECT 1 FROM optimistic_index_documents AS o WHERE o.record_key = d.record_key) AND d.profile = ? AND d.partition = ? AND f.attribute = ?{range} UNION SELECT 1, f.document_id FROM optimistic_documents AS d CROSS JOIN optimistic_integer_facts AS f INDEXED BY sqlite_autoindex_optimistic_integer_facts_1 ON f.document_id = d.document_id WHERE d.profile = ? AND d.partition = ? AND f.attribute = ?{range})", name, range));
                 name
             }
             PredicateExpr::After {
@@ -3532,7 +3790,7 @@ impl SqlPredicateCompiler {
                         text(key.as_str()),
                     ]);
                 }
-                self.ctes.push(format!("{name}(source, document_id) AS MATERIALIZED (SELECT 0, f.document_id FROM sort_facts f JOIN index_documents d ON d.id = f.document_id WHERE d.state = 0 AND NOT EXISTS (SELECT 1 FROM optimistic_index_documents o WHERE o.record_key = d.record_key) AND d.profile = ? AND d.partition = ? AND f.attribute = ? AND (f.value {cmp} ? OR (f.value = ? AND d.record_key {tie} ?)) UNION SELECT 1, f.document_id FROM optimistic_documents d CROSS JOIN optimistic_sort_facts f INDEXED BY sqlite_autoindex_optimistic_sort_facts_1 ON f.document_id = d.document_id WHERE d.profile = ? AND d.partition = ? AND f.attribute = ? AND (f.value {cmp} ? OR (f.value = ? AND d.record_key {tie} ?)))"));
+                self.ctes.push(crate::sql!("{name}(source, document_id) AS MATERIALIZED (SELECT 0, f.document_id FROM sort_facts f JOIN index_documents d ON d.id = f.document_id WHERE d.state = 0 AND NOT EXISTS (SELECT 1 FROM optimistic_index_documents o WHERE o.record_key = d.record_key) AND d.profile = ? AND d.partition = ? AND f.attribute = ? AND (f.value {cmp} ? OR (f.value = ? AND d.record_key {tie} ?)) UNION SELECT 1, f.document_id FROM optimistic_documents d CROSS JOIN optimistic_sort_facts f INDEXED BY sqlite_autoindex_optimistic_sort_facts_1 ON f.document_id = d.document_id WHERE d.profile = ? AND d.partition = ? AND f.attribute = ? AND (f.value {cmp} ? OR (f.value = ? AND d.record_key {tie} ?)))", name, cmp, tie));
                 name
             }
             PredicateExpr::And(left, right) | PredicateExpr::Or(left, right) => {
@@ -3551,18 +3809,14 @@ impl SqlPredicateCompiler {
                 let left = self.compile(left, profile, partition);
                 let right = self.compile(right, profile, partition);
                 let name = self.next_name();
-                self.ctes.push(format!(
-                    "{name}(source, document_id) AS MATERIALIZED (SELECT source, document_id FROM {left} {operator} SELECT source, document_id FROM {right})"
-                ));
+                self.ctes.push(crate::sql!("{name}(source, document_id) AS MATERIALIZED (SELECT source, document_id FROM {left} {operator} SELECT source, document_id FROM {right})", name, left, operator, right));
                 name
             }
             PredicateExpr::Not(expr) => {
                 let universe = self.universe(profile, partition);
                 let child = self.compile(expr, profile, partition);
                 let name = self.next_name();
-                self.ctes.push(format!(
-                    "{name}(source, document_id) AS MATERIALIZED (SELECT source, document_id FROM {universe} EXCEPT SELECT source, document_id FROM {child})"
-                ));
+                self.ctes.push(crate::sql!("{name}(source, document_id) AS MATERIALIZED (SELECT source, document_id FROM {universe} EXCEPT SELECT source, document_id FROM {child})", name, universe, child));
                 name
             }
         }
@@ -3574,13 +3828,13 @@ impl SqlPredicateCompiler {
         terms: &[&PredicateExpr],
         profile: &Profile,
         partition: &Token,
-    ) -> String {
+    ) -> Sql {
         let seed = self.compile(seed, profile, partition);
         let mut branches = Vec::new();
         for (source, table, facts) in [
-            (0, "index_documents", conjunction::FactSource::Authority),
+            ("0", "index_documents", conjunction::FactSource::Authority),
             (
-                1,
+                "1",
                 "optimistic_index_documents",
                 conjunction::FactSource::Optimistic,
             ),
@@ -3588,14 +3842,15 @@ impl SqlPredicateCompiler {
             let condition = terms
                 .iter()
                 .map(|expr| conjunction::condition(expr, facts, &mut self.parameters))
-                .collect::<Vec<_>>()
-                .join(" AND ");
-            branches.push(format!("SELECT {source}, m.document_id FROM {seed} AS m CROSS JOIN {table} AS d ON d.id = m.document_id WHERE m.source = {source} AND ({condition})"));
+                .collect::<Vec<_>>();
+            let condition = Sql::join(condition, " AND ");
+            branches.push(crate::sql!("SELECT {source}, m.document_id FROM {seed} AS m CROSS JOIN {table} AS d ON d.id = m.document_id WHERE m.source = {source} AND ({condition})", source, seed, table, condition));
         }
         let name = self.next_name();
-        self.ctes.push(format!(
-            "{name}(source, document_id) AS MATERIALIZED ({})",
-            branches.join(" UNION ALL ")
+        self.ctes.push(crate::sql!(
+            "{name}(source, document_id) AS MATERIALIZED ({branches})",
+            name,
+            branches = Sql::join(&branches, " UNION ALL ")
         ));
         name
     }
@@ -3606,7 +3861,7 @@ impl SqlPredicateCompiler {
         values: &[&predicate_index::ExactValue],
         profile: &Profile,
         partition: &Token,
-    ) -> String {
+    ) -> Sql {
         if values.len() > 1 {
             return self.exact_alternatives(attribute, values, profile, partition);
         }
@@ -3622,9 +3877,7 @@ impl SqlPredicateCompiler {
                     .map(|value| Value::from_blob(value.as_bytes().to_vec())),
             );
         }
-        self.ctes.push(format!(
-            "{name}(source, document_id) AS MATERIALIZED (SELECT 0, f.document_id FROM exact_facts AS f JOIN index_documents AS d ON d.id = f.document_id WHERE d.state = 0 AND NOT EXISTS (SELECT 1 FROM optimistic_index_documents AS o WHERE o.record_key = d.record_key) AND d.profile = ? AND d.partition = ? AND f.attribute = ? AND f.value {condition} UNION SELECT 1, f.document_id FROM optimistic_documents AS d CROSS JOIN optimistic_exact_facts AS f INDEXED BY sqlite_autoindex_optimistic_exact_facts_1 ON f.document_id = d.document_id WHERE d.profile = ? AND d.partition = ? AND f.attribute = ? AND f.value {condition})"
-        ));
+        self.ctes.push(crate::sql!("{name}(source, document_id) AS MATERIALIZED (SELECT 0, f.document_id FROM exact_facts AS f JOIN index_documents AS d ON d.id = f.document_id WHERE d.state = 0 AND NOT EXISTS (SELECT 1 FROM optimistic_index_documents AS o WHERE o.record_key = d.record_key) AND d.profile = ? AND d.partition = ? AND f.attribute = ? AND f.value {condition} UNION SELECT 1, f.document_id FROM optimistic_documents AS d CROSS JOIN optimistic_exact_facts AS f INDEXED BY sqlite_autoindex_optimistic_exact_facts_1 ON f.document_id = d.document_id WHERE d.profile = ? AND d.partition = ? AND f.attribute = ? AND f.value {condition})", name, condition));
         name
     }
 
@@ -3638,7 +3891,7 @@ impl SqlPredicateCompiler {
         values: &[&predicate_index::ExactValue],
         profile: &Profile,
         partition: &Token,
-    ) -> String {
+    ) -> Sql {
         // Each value once: a repeated one would seek and read its facts again.
         let mut values = values.to_vec();
         values.sort_by(|left, right| left.as_bytes().cmp(right.as_bytes()));
@@ -3649,9 +3902,10 @@ impl SqlPredicateCompiler {
                 .iter()
                 .map(|value| Value::from_blob(value.as_bytes().to_vec())),
         );
-        self.ctes.push(format!(
-            "{wanted}(value) AS MATERIALIZED (VALUES {})",
-            vec!["(?)"; values.len()].join(", ")
+        self.ctes.push(crate::sql!(
+            "{wanted}(value) AS MATERIALIZED (VALUES {rows})",
+            wanted,
+            rows = Sql::repeat("(?)", values.len(), ", ")
         ));
         let name = self.next_name();
         self.parameters.extend([
@@ -3662,13 +3916,11 @@ impl SqlPredicateCompiler {
             text(partition.as_str()),
             text(attribute.as_str()),
         ]);
-        self.ctes.push(format!(
-            "{name}(source, document_id) AS MATERIALIZED (SELECT 0, f.document_id FROM {wanted} AS w CROSS JOIN exact_facts AS f INDEXED BY exact_facts_lookup_idx ON f.attribute = ? AND f.value = w.value CROSS JOIN index_documents AS d ON d.id = f.document_id WHERE d.state = 0 AND NOT EXISTS (SELECT 1 FROM optimistic_index_documents AS o WHERE o.record_key = d.record_key) AND d.profile = ? AND d.partition = ? UNION SELECT 1, f.document_id FROM optimistic_documents AS d CROSS JOIN optimistic_exact_facts AS f INDEXED BY sqlite_autoindex_optimistic_exact_facts_1 ON f.document_id = d.document_id WHERE d.profile = ? AND d.partition = ? AND f.attribute = ? AND f.value IN (SELECT value FROM {wanted}))"
-        ));
+        self.ctes.push(crate::sql!("{name}(source, document_id) AS MATERIALIZED (SELECT 0, f.document_id FROM {wanted} AS w CROSS JOIN exact_facts AS f INDEXED BY exact_facts_lookup_idx ON f.attribute = ? AND f.value = w.value CROSS JOIN index_documents AS d ON d.id = f.document_id WHERE d.state = 0 AND NOT EXISTS (SELECT 1 FROM optimistic_index_documents AS o WHERE o.record_key = d.record_key) AND d.profile = ? AND d.partition = ? UNION SELECT 1, f.document_id FROM optimistic_documents AS d CROSS JOIN optimistic_exact_facts AS f INDEXED BY sqlite_autoindex_optimistic_exact_facts_1 ON f.document_id = d.document_id WHERE d.profile = ? AND d.partition = ? AND f.attribute = ? AND f.value IN (SELECT value FROM {wanted}))", name, wanted));
         name
     }
 
-    fn universe(&mut self, profile: &Profile, partition: &Token) -> String {
+    fn universe(&mut self, profile: &Profile, partition: &Token) -> Sql {
         let name = self.next_name();
         for _ in 0..2 {
             self.parameters.push(text(profile.token().as_str()));
@@ -3677,9 +3929,7 @@ impl SqlPredicateCompiler {
         // Apply scope before materialization, using the validated scope index.
         // Any shadow still suppresses authority, including a shadow that moved
         // outside this scope or whose facts are excluded as uncertain.
-        self.ctes.push(format!(
-            "{name}(source, document_id) AS MATERIALIZED (SELECT 0, d.id FROM index_documents AS d INDEXED BY index_documents_scope_idx WHERE d.profile = ? AND d.partition = ? AND d.state = 0 AND NOT EXISTS (SELECT 1 FROM optimistic_index_documents AS o WHERE o.record_key = d.record_key) UNION ALL SELECT 1, d.document_id FROM optimistic_documents AS d WHERE d.profile = ? AND d.partition = ?)"
-        ));
+        self.ctes.push(crate::sql!("{name}(source, document_id) AS MATERIALIZED (SELECT 0, d.id FROM index_documents AS d INDEXED BY index_documents_scope_idx WHERE d.profile = ? AND d.partition = ? AND d.state = 0 AND NOT EXISTS (SELECT 1 FROM optimistic_index_documents AS o WHERE o.record_key = d.record_key) UNION ALL SELECT 1, d.document_id FROM optimistic_documents AS d WHERE d.profile = ? AND d.partition = ?)", name));
         name
     }
 }
@@ -3716,7 +3966,7 @@ fn migrate_previous_format(
         3 => decode_format_3_record,
         _ => return Err(TursoStorageError::reset(PhysicalResetReason::Compatibility)),
     };
-    driver::write_transaction(connection, || {
+    driver::write_transaction(connection, driver::Durability::Cache, || {
         // The adoption after the open resets the cache in place, which takes
         // the shadows and overlays the previous format composed too.
         schema_store::mark_unreadable(connection)?;
@@ -3772,6 +4022,21 @@ fn meta_value(row: &[Value], key: &str) -> Result<String, TursoStorageError> {
     }
 }
 
+/// Opens a database on a connection whose COMMITs do not flush (the
+/// browser's), resetting an older storage version. Its durable writes, such
+/// as the queued writes' Mail attachment fact batch, flush through
+/// `wal_flush` before it returns, as the storage's own do.
+#[cfg(any(test, target_arch = "wasm32"))]
+fn initialize_deferred(
+    connection: Arc<turso_core::Connection>,
+    wal_flush: driver::WalFlush,
+    scope: &str,
+    fresh: bool,
+) -> Result<Initialized, TursoStorageError> {
+    let connection = Db::uncached(connection).with_wal_flush(wal_flush);
+    initialize(&connection, scope, fresh, OlderStorage::Reset)
+}
+
 /// What opening an existing or fresh database changed.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 struct Initialized {
@@ -3780,6 +4045,19 @@ struct Initialized {
     format_migrated: bool,
     /// The storage version an older database was upgraded from.
     storage_upgraded_from: Option<u32>,
+    /// The batch of Mail attachment facts to write next; `None` once every
+    /// document has them, as in a new database.
+    attachment_facts: Option<mail_attachments::Position>,
+}
+
+/// What one call of [`TursoStorage::write_attachment_facts`] did.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct AttachmentFactsStep {
+    /// The Mail documents its batch read, or the Mail shadows it marked.
+    pub documents: u64,
+    /// Whether no batch is left to write. Shadows the last one marked may be
+    /// left ([`PredicateIndexStorage::doubted_shadows`]).
+    pub done: bool,
 }
 
 /// What opening does with a file written at an older storage version.
@@ -3813,7 +4091,7 @@ fn initialize(
 ) -> Result<Initialized, TursoStorageError> {
     enable_foreign_keys(connection).map_err(TursoStorageError::initialization)?;
     if fresh {
-        driver::write_transaction(connection, || {
+        driver::write_transaction(connection, driver::Durability::Cache, || {
             for sql in fresh_schema_statements() {
                 driver::execute(connection, sql, Vec::new())?;
             }
@@ -3916,13 +4194,14 @@ fn initialize(
     validate_queue_consistency(connection)?;
     validate_optimistic_shadow_consistency(connection)?;
     page_retention::compact_legacy_pages(connection)?;
-    derived_sorts::ensure_version(connection)?;
+    let attachment_facts = mail_attachments::open(connection)?;
     ensure_search_projection_version(connection)?;
     calendar::ensure_projection_version(connection)?;
     people_sql::open(connection)?;
     Ok(Initialized {
         format_migrated,
         storage_upgraded_from,
+        attachment_facts,
     })
 }
 
@@ -4059,7 +4338,7 @@ fn ensure_search_projection_version(connection: &Db) -> Result<(), TursoStorageE
 
     // Regenerate disposable search rows atomically without replacing normalized
     // records, the data generation marker, or pending optimistic mutations.
-    driver::write_transaction(connection, || {
+    driver::write_transaction(connection, driver::Durability::Cache, || {
         driver::execute(
             connection,
             "DELETE FROM search_documents WHERE profile = ?1",
@@ -4730,7 +5009,7 @@ fn validate_support_table(
     let escaped = table.replace('\'', "''");
     let rows = driver::query(
         connection,
-        &format!("PRAGMA table_xinfo('{escaped}')"),
+        &UnreportedSql::new(format!("PRAGMA table_xinfo('{escaped}')")),
         Vec::new(),
     )
     .map_err(TursoStorageError::initialization)?;
@@ -4769,14 +5048,14 @@ fn validate_support_table(
     }
     if !driver::query(
         connection,
-        &format!("PRAGMA index_list('{escaped}')"),
+        &UnreportedSql::new(format!("PRAGMA index_list('{escaped}')")),
         Vec::new(),
     )
     .map_err(TursoStorageError::initialization)?
     .is_empty()
         || !driver::query(
             connection,
-            &format!("PRAGMA foreign_key_list('{escaped}')"),
+            &UnreportedSql::new(format!("PRAGMA foreign_key_list('{escaped}')")),
             Vec::new(),
         )
         .map_err(TursoStorageError::initialization)?
@@ -4792,7 +5071,7 @@ fn validate_table_columns(
     table: &str,
     expected: &[ColumnSpec],
 ) -> Result<(), TursoStorageError> {
-    let sql = format!("PRAGMA table_xinfo('{table}')");
+    let sql = UnreportedSql::new(format!("PRAGMA table_xinfo('{table}')"));
     let rows =
         driver::query(connection, &sql, Vec::new()).map_err(TursoStorageError::initialization)?;
     if rows.len() != expected.len() {
@@ -4980,7 +5259,7 @@ fn validate_mutation_index_columns(
 ) -> Result<(), TursoStorageError> {
     let rows = driver::query(
         connection,
-        &format!("PRAGMA index_xinfo('{index}')"),
+        &UnreportedSql::new(format!("PRAGMA index_xinfo('{index}')")),
         Vec::new(),
     )
     .map_err(TursoStorageError::initialization)?;
@@ -5013,7 +5292,10 @@ fn validate_table_indexes(
 ) -> Result<(), TursoStorageError> {
     let rows = driver::query(
         connection,
-        &format!("PRAGMA index_list('{}')", table.replace('\'', "''")),
+        &UnreportedSql::new(format!(
+            "PRAGMA index_list('{}')",
+            table.replace('\'', "''")
+        )),
         Vec::new(),
     )
     .map_err(TursoStorageError::initialization)?;
@@ -5045,7 +5327,10 @@ fn validate_primary_index(
     let index_name = required_text(row, 1).map_err(|_| compatibility())?;
     let index_rows = driver::query(
         connection,
-        &format!("PRAGMA index_xinfo('{}')", index_name.replace('\'', "''")),
+        &UnreportedSql::new(format!(
+            "PRAGMA index_xinfo('{}')",
+            index_name.replace('\'', "''")
+        )),
         Vec::new(),
     )
     .map_err(TursoStorageError::initialization)?;
@@ -5287,7 +5572,7 @@ fn validate_predicate_indexes(connection: &Db) -> Result<(), TursoStorageError> 
     ] {
         let indexes = driver::query(
             connection,
-            &format!("PRAGMA index_list('{table}')"),
+            &crate::sql!("PRAGMA index_list('{table}')", table),
             Vec::new(),
         )
         .map_err(TursoStorageError::initialization)?;
@@ -5300,7 +5585,7 @@ fn validate_predicate_indexes(connection: &Db) -> Result<(), TursoStorageError> 
         }
         let columns = driver::query(
             connection,
-            &format!("PRAGMA index_info('{index}')"),
+            &crate::sql!("PRAGMA index_info('{index}')", index),
             Vec::new(),
         )
         .map_err(TursoStorageError::initialization)?;
@@ -5361,7 +5646,7 @@ fn validate_optimistic_predicate_indexes(connection: &Db) -> Result<(), TursoSto
         }
         let columns = driver::query(
             connection,
-            &format!("PRAGMA index_info('{index}')"),
+            &crate::sql!("PRAGMA index_info('{index}')", index),
             Vec::new(),
         )
         .map_err(TursoStorageError::initialization)?;
@@ -5384,7 +5669,7 @@ fn validate_no_foreign_keys(connection: &Db, table: &str) -> Result<(), TursoSto
     let escaped = table.replace('\'', "''");
     if driver::query(
         connection,
-        &format!("PRAGMA foreign_key_list('{escaped}')"),
+        &UnreportedSql::new(format!("PRAGMA foreign_key_list('{escaped}')")),
         Vec::new(),
     )
     .map_err(TursoStorageError::initialization)?
@@ -5448,7 +5733,10 @@ fn validate_cascade_foreign_key(
 ) -> Result<(), TursoStorageError> {
     let rows = driver::query(
         connection,
-        &format!("PRAGMA foreign_key_list('{}')", table.replace('\'', "''")),
+        &UnreportedSql::new(format!(
+            "PRAGMA foreign_key_list('{}')",
+            table.replace('\'', "''")
+        )),
         Vec::new(),
     )
     .map_err(TursoStorageError::initialization)?;
@@ -5570,7 +5858,7 @@ impl TursoStorage {
         let result = (|| {
             let mut entries = prepare()?;
             let connection = self.connection();
-            driver::write_transaction(&connection, || {
+            driver::write_transaction(&connection, driver::Durability::Cache, || {
                 self.insert_records(&connection, &mut entries)?;
                 write_derived_rows(&connection, &entries)?;
                 write_projection_mutations(&connection, projections)
@@ -5679,9 +5967,7 @@ fn delete_search_documents_batch(
     keys: &[&RecordKey],
 ) -> Result<(), TursoStorageError> {
     for keys in keys.chunks(SEARCH_WRITE_BATCH_SIZE) {
-        let lookup_sql = std::iter::repeat_n(SEARCH_ROWID, keys.len())
-            .collect::<Vec<_>>()
-            .join(" UNION ALL ");
+        let lookup_sql = Sql::repeat(SEARCH_ROWID, keys.len(), " UNION ALL ");
         let mut parameters = Vec::with_capacity(keys.len() * 3);
         for key in keys {
             parameters.push(text(profile.as_str()));
@@ -5699,9 +5985,9 @@ fn delete_search_documents_batch(
         require_changed(
             driver::execute(
                 connection,
-                &format!(
-                    "DELETE FROM search_documents WHERE rowid IN ({})",
-                    sql_placeholders(rowids.len())
+                &crate::sql!(
+                    "DELETE FROM search_documents WHERE rowid IN ({placeholders})",
+                    placeholders = sql_placeholders(rowids.len())
                 ),
                 rowids.into_iter().map(Value::from_i64).collect(),
             )?,
@@ -5716,9 +6002,7 @@ fn upsert_search_documents_batch(
     documents: &[(&RecordKey, &SearchDocument)],
 ) -> Result<(), TursoStorageError> {
     for documents in documents.chunks(SEARCH_WRITE_BATCH_SIZE) {
-        let values_sql = std::iter::repeat_n(SEARCH_UPSERT_ROW, documents.len())
-            .collect::<Vec<_>>()
-            .join(", ");
+        let values_sql = Sql::repeat(SEARCH_UPSERT_ROW, documents.len(), ", ");
         let mut parameters = Vec::with_capacity(documents.len() * 7);
         for (key, document) in documents {
             parameters.push(text(document.profile.as_str()));
@@ -5732,7 +6016,12 @@ fn upsert_search_documents_batch(
         require_changed(
             driver::execute(
                 connection,
-                &format!("{SEARCH_UPSERT_PREFIX}{values_sql}{SEARCH_UPSERT_SUFFIX}"),
+                &crate::sql!(
+                    "{prefix}{values_sql}{suffix}",
+                    prefix = SEARCH_UPSERT_PREFIX,
+                    values_sql,
+                    suffix = SEARCH_UPSERT_SUFFIX
+                ),
                 parameters,
             )?,
             i64::try_from(documents.len()).map_err(|_| invariant())?,
@@ -6020,6 +6309,8 @@ enum TestFaultSite {
     Put,
     Delete,
     Enqueue,
+    /// The claim an upsert makes in its own transaction.
+    Claim,
     Complete,
     Discard,
     Clear,
@@ -6124,6 +6415,7 @@ mod conjunction;
 mod contact_search;
 mod derived_sorts;
 mod integrity;
+mod mail_attachments;
 mod migration;
 mod mutation_retry;
 mod name_search;

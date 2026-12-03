@@ -284,15 +284,9 @@ fn first_pass() -> Vec<LaneSpec> {
             kind: SoupLaneKind::HydrateWhole,
             ..soup_hydrate(CHANNELS, &CHANNELS_QUERY, |_| channels_input())
         }),
-        hydrate_lane(TASKS, &MINIMAL_ROWS_QUERY, |_| {
-            rows(task_filters(), Sort::UpdatedAt, HYDRATE_PAGE)
-        }),
         // Project chips answer from these records once the lane completed.
         hydrate_lane(TASK_PROJECTS, &SOUP_BACKFILL_QUERY, |_| {
             rows(task_project_filters(), Sort::ViewedUpdated, HYDRATE_PAGE)
-        }),
-        hydrate_lane("email-recent", &SOUP_MAIL_BACKFILL_QUERY, |now| {
-            mail_rows(EMAIL_RECENT_DAYS, HYDRATE_PAGE, now)
         }),
         // Shared threads, both windows, refreshed in full every run;
         // `email-shared-ids` reconciles the scope.
@@ -306,16 +300,25 @@ fn first_pass() -> Vec<LaneSpec> {
                 )
             })
         }),
+        hydrate_lane("email-recent", &SOUP_MAIL_BACKFILL_QUERY, |now| {
+            mail_rows(EMAIL_RECENT_DAYS, HYDRATE_PAGE, now)
+        }),
+        LaneSpec::Calendar {
+            id_prefix: "calendar-near",
+            months: CALENDAR_NEAR_MONTHS,
+        },
         LaneSpec::Soup(SoupLaneSpec {
             max_items: Some(DOCUMENTS_RECENT_MAX_ITEMS),
             ..soup_hydrate(DOCUMENTS_RECENT, &MINIMAL_ROWS_QUERY, |_| {
                 rows(document_filters(), Sort::ViewedUpdated, HYDRATE_PAGE)
             })
         }),
-        LaneSpec::Calendar {
-            id_prefix: "calendar-near",
-            months: CALENDAR_NEAR_MONTHS,
-        },
+        // Every task, minimal rows (the details follow in the second pass).
+        // The largest first-pass lane, so it runs after the lanes the app
+        // shows first.
+        hydrate_lane(TASKS, &MINIMAL_ROWS_QUERY, |_| {
+            rows(task_filters(), Sort::UpdatedAt, HYDRATE_PAGE)
+        }),
         // ID scans sort by creation, which never changes mid-scan, so a
         // moving row cannot be missed and then deleted. The scopes name every
         // lane that hydrates the listed records, details included: a listed
@@ -360,9 +363,6 @@ fn first_pass() -> Vec<LaneSpec> {
 
 fn second_pass() -> Vec<LaneSpec> {
     vec![
-        hydrate_lane("crm-contacts", &CRM_CONTACTS_QUERY, |_| {
-            crm_contacts_input()
-        }),
         // Core entities except documents and tasks (their own lanes), plus
         // CRM companies and foreign entities.
         hydrate_lane("core-rest", &SOUP_BACKFILL_QUERY, |_| {
@@ -380,6 +380,9 @@ fn second_pass() -> Vec<LaneSpec> {
             ..soup_hydrate("email-older", &SOUP_MAIL_BACKFILL_QUERY, |now| {
                 mail_rows(EMAIL_OLDER_DAYS, HYDRATE_PAGE, now)
             })
+        }),
+        hydrate_lane("crm-contacts", &CRM_CONTACTS_QUERY, |_| {
+            crm_contacts_input()
         }),
         hydrate_lane(TASKS_DETAILS, &SOUP_BACKFILL_QUERY, |_| {
             rows(task_filters(), Sort::UpdatedAt, HYDRATE_PAGE)
@@ -507,6 +510,8 @@ fn non_email_excluded() -> Filters {
         agent_session_filter: None,
         initiative_filter: None,
         database_row_filter: None,
+        database_filter: None,
+        form_filter: None,
         properties_filter: None,
     }
 }
@@ -597,6 +602,8 @@ fn core_rest_filters() -> Filters {
         agent_session_filter: None,
         initiative_filter: None,
         database_row_filter: None,
+        database_filter: None,
+        form_filter: None,
         properties_filter: None,
     }
 }

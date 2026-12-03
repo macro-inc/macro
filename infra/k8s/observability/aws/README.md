@@ -51,7 +51,7 @@ removed first.
 
 ## Contract with the cluster layer
 
-- Pod Identity service accounts: `observability/{loki,tempo,mimir,grafana}`,
+- Pod Identity service accounts: `observability/{loki,tempo,mimir,grafana,cloudwatch-metrics}`,
   `external-secrets/external-secrets`, `kube-system/aws-load-balancer-controller`,
   `kube-system/ebs-csi-controller-sa` (bound by the EBS CSI add-on). Each role
   trusts only its own namespace and service account in this cluster.
@@ -59,6 +59,8 @@ removed first.
   CloudWatch Logs Insights queries (read-only) on the log groups in
   `settings.grafanaLogGroups` (us-east-1), and publish to the alarm topic. A
   rule on another log group adds it there first.
+- cloudwatch-metrics (an Alloy copying CloudWatch metrics into Mimir) may read
+  CloudWatch metrics and resource tags in us-east-1, nothing else.
 - External Secrets may read `observability/prod`, the RDS-managed Grafana
   database secret (`grafana_db_secret_arn` output) and any secret under
   `observability/k8s/` (for cluster-only secrets such as Argo CD's deploy key).

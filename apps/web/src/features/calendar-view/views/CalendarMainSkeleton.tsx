@@ -1,31 +1,51 @@
-import { useViewShell, ViewShell } from '@app/components/view-shell';
+import { ViewShell } from '@app/components/view-shell';
 import { ViewSkeleton } from '@app/components/view-shell/ViewSkeleton';
 import { CALENDAR_PERIODS } from '@app/features/calendar/core/periods';
 import type { CalendarPeriodView } from '@app/features/calendar/types';
-import { calendarPeriodLabel } from '@app/features/calendar/utils/calendar-label';
-import { For, type ParentProps, Show } from 'solid-js';
+import {
+  calendarMonthLabel,
+  calendarPeriodLabel,
+} from '@app/features/calendar/utils/calendar-label';
+import { createLabelCollapse } from '@core/signal/create-label-collapse';
+import { createSignal, For, type ParentProps } from 'solid-js';
 
 /** Match the desktop header while retaining the touch host's existing chrome. */
 export function CalendarMainSkeleton(
-  props: ParentProps<{ title: string; period: CalendarPeriodView }>
+  props: ParentProps<{ date: Date; period: CalendarPeriodView }>
 ) {
-  const shell = useViewShell();
-  // The toolbar's 20px inline inset offsets the pane's 760px/304px breakpoints.
+  const [controls, setControls] = createSignal<HTMLDivElement>();
+  const collapsed = createLabelCollapse(controls, () => [
+    'views',
+    'new',
+    'title',
+    'year',
+    'today',
+  ]);
+  const title = () => {
+    if (collapsed('year')) return calendarMonthLabel(props.date, 'month');
+    if (collapsed('title')) return calendarMonthLabel(props.date, 'short');
+    return calendarMonthLabel(props.date);
+  };
   return (
     <ViewSkeleton.Main>
-      <ViewShell.TopBar class="h-auto min-h-12 flex-wrap items-start gap-x-2 not-touch:gap-y-4 py-2">
-        <div class="flex min-w-0 flex-1 items-center gap-2">
+      <ViewShell.TopBar class="min-h-12 gap-2 py-2">
+        <div
+          ref={setControls}
+          class="flex min-w-0 flex-1 flex-wrap items-center gap-2"
+        >
           <ViewSkeleton.Control control={2} />
-          <ViewSkeleton.Control
-            control="Today"
-            class="hidden @min-[284px]/split-header:inline-flex"
-          />
-          <ViewSkeleton.Control
-            control={1}
-            class="@min-[284px]/split-header:hidden"
-          />
+          <ViewSkeleton.Control control={collapsed('today') ? 1 : 'Today'} />
+          <h1 class="min-w-0 max-w-full shrink-0 truncate text-xl font-semibold">
+            {title()}
+          </h1>
           <div class="flex-1" />
-          <div class="hidden items-center gap-1 @min-[740px]/split-header:flex">
+          <div
+            class="items-center gap-1"
+            classList={{
+              hidden: collapsed('views'),
+              flex: !collapsed('views'),
+            }}
+          >
             <For each={CALENDAR_PERIODS}>
               {(view) => (
                 <ViewSkeleton.Control control={calendarPeriodLabel(view)} />
@@ -34,21 +54,9 @@ export function CalendarMainSkeleton(
           </div>
           <ViewSkeleton.Control
             control={calendarPeriodLabel(props.period)}
-            class="max-w-18 @min-[740px]/split-header:hidden"
+            class={collapsed('views') ? 'max-w-18' : 'hidden'}
           />
-          <ViewSkeleton.Control
-            control={1}
-            class="@min-[740px]/split-header:w-52"
-          />
-        </div>
-        <div class="flex min-h-9 min-w-0 basis-full items-center gap-2">
-          <h1 class="min-w-0 flex-1 truncate pl-1 text-xl font-semibold">
-            {props.title}
-          </h1>
-          <Show when={!shell.breakpoints.narrow?.()}>
-            <ViewSkeleton.Control control="Booking links ⌄" />
-          </Show>
-          <ViewSkeleton.Control control="+ New ⌄" />
+          <ViewSkeleton.Control control={collapsed('new') ? 1 : '+ New ⌄'} />
         </div>
       </ViewShell.TopBar>
       {props.children}

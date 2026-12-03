@@ -52,9 +52,29 @@ where
         viewer: Viewer,
         batch: OpBatch,
     ) -> Result<Vec<OpResult>, DatabaseError> {
-        self.apply_batch(&receipt, &viewer, &batch, &Restoration::default())
+        self.apply_batch(&receipt, &viewer, &batch, &Restoration::default(), None)
             .await
             .map(|applied| applied.results)
+    }
+
+    /// [`Self::apply_database_ops`] for a synced table, fenced by its sync's
+    /// lease when `fence` is given.
+    pub(super) async fn apply_sync_database_ops(
+        &self,
+        receipt: EntityAccessReceipt<EditAccessLevel>,
+        viewer: Viewer,
+        batch: OpBatch,
+        fence: Option<SyncWriteFence>,
+    ) -> Result<Vec<OpResult>, DatabaseError> {
+        self.apply_batch(
+            &receipt,
+            &viewer,
+            &batch,
+            &Restoration::default(),
+            fence.as_ref(),
+        )
+        .await
+        .map(|applied| applied.results)
     }
 
     /// Apply a batch as an undo does: its row inserts put rows back under
@@ -66,10 +86,11 @@ where
         viewer: &Viewer,
         batch: &OpBatch,
         restoration: &Restoration,
+        fence: Option<&SyncWriteFence>,
     ) -> Result<AppliedOps, DatabaseError> {
         for _ in 0..MAX_PLANNING_ATTEMPTS {
             if let Some(applied) = self
-                .plan_and_apply(receipt, viewer, batch, restoration)
+                .plan_and_apply(receipt, viewer, batch, restoration, fence)
                 .await?
             {
                 return Ok(applied);
@@ -87,6 +108,7 @@ where
         viewer: &Viewer,
         batch: &OpBatch,
         restoration: &Restoration,
+        fence: Option<&SyncWriteFence>,
     ) -> Result<Option<AppliedOps>, DatabaseError> {
         let database_id = receipt_database_id(receipt)?;
         let grant = receipt_grant(receipt, AccessLevel::Edit);
@@ -104,11 +126,11 @@ where
         let (writes, planner) = self
             .prepare_storage_batch(database_id, &entries, viewer, batch, restoration)
             .await?;
-        let outcome = self
-            .cells
-            .apply_writes(&writes)
-            .await
-            .map_err(repository_error)?;
+        let outcome = match fence {
+            Some(fence) => self.cells.apply_fenced_writes(&writes, fence).await,
+            None => self.cells.apply_writes(&writes).await,
+        }
+        .map_err(repository_error)?;
         if let WritesOutcome::SchemaMoved(_) = outcome {
             return Ok(None);
         }
@@ -557,6 +579,7 @@ fn applied(
         )),
         WritesOutcome::SchemaMoved(_) => Err(DatabaseError::VersionConflict),
         WritesOutcome::TableNotFound(_) => Err(DatabaseError::NotFound),
+        WritesOutcome::SyncLeaseLost => Err(DatabaseError::SyncLeaseLost),
         WritesOutcome::VersionConflict(_) | WritesOutcome::TablesChanged { .. } => {
             Err(DatabaseError::VersionConflict)
         }

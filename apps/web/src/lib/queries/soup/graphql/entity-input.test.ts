@@ -1,7 +1,11 @@
+import type { GraphqlEntityFilterAst } from '@service-storage/graphql/generated/graphql';
 import { describe, expect, it } from 'vitest';
 import {
+  buildGraphqlCrmContactSoupInput,
   buildGraphqlEntitiesSoupInput,
   buildGraphqlEntitySoupInput,
+  soupEntityRefKey,
+  soupFiltersForKind,
 } from './entity-input';
 
 const nil = '00000000-0000-0000-0000-000000000000';
@@ -142,5 +146,142 @@ describe('database rows', () => {
         },
       },
     });
+  });
+});
+
+describe('CRM contacts', () => {
+  it('are looked up one at a time through their opt-in filter, with every other kind excluded', () => {
+    expect(buildGraphqlCrmContactSoupInput('maya')).toEqual({
+      initial: {
+        limit: 1,
+        expand: true,
+        sortMethod: 'UPDATED_AT',
+        emailView: 'ALL',
+        filters: {
+          crmContactFilter: { literal: { id: 'maya' } },
+          calendarEventFilter: { literal: { id: nil } },
+          documentFilter: { literal: { id: nil } },
+          projectFilter: { literal: { projectIdSelf: nil } },
+          chatFilter: { literal: { chatId: nil } },
+          emailFilter: { tree: { literal: { threadId: nil } } },
+          channelFilter: { literal: { channelId: nil } },
+          channelThreadFilter: { literal: { threadId: nil } },
+          callFilter: { literal: { callId: nil } },
+          crmCompanyFilter: { literal: { id: nil } },
+          foreignEntityFilter: { literal: { id: nil } },
+        },
+      },
+    });
+  });
+
+  it('stay out of the lookup by entity type, which other callers rely on', () => {
+    expect(buildGraphqlEntitySoupInput('CONTACT', 'maya')).toBeUndefined();
+  });
+});
+
+describe('agent sessions', () => {
+  const session = (n: number) => `80000000-0000-0000-0000-00000000000${n}`;
+
+  it('join a batch by their own ids, beside other kinds', () => {
+    const initial = buildGraphqlEntitiesSoupInput([
+      { entityType: 'AGENT_SESSION', entityId: session(2) },
+      { entityType: 'AGENT_SESSION', entityId: session(1) },
+      { entityType: 'AGENT_SESSION', entityId: session(1) },
+      { entityType: 'DOCUMENT', entityId: 'doc-1' },
+    ])?.initial;
+    expect(initial?.limit).toBe(3);
+    expect(initial?.filters?.agentSessionFilter).toEqual({
+      or: {
+        left: { literal: { id: session(1) } },
+        right: { literal: { id: session(2) } },
+      },
+    });
+    expect(initial?.filters?.documentFilter).toEqual({
+      literal: { id: 'doc-1' },
+    });
+  });
+
+  it('stay out of a batch that names none', () => {
+    expect(
+      buildGraphqlEntitiesSoupInput([
+        { entityType: 'DOCUMENT', entityId: 'doc-1' },
+      ])?.initial?.filters
+    ).not.toHaveProperty('agentSessionFilter');
+  });
+
+  it('are looked up one at a time by id with every other kind excluded', () => {
+    expect(
+      buildGraphqlEntitySoupInput('AGENT_SESSION', session(1))?.initial?.filters
+    ).toEqual({
+      agentSessionFilter: { literal: { id: session(1) } },
+      calendarEventFilter: { literal: { id: nil } },
+      documentFilter: { literal: { id: nil } },
+      projectFilter: { literal: { projectIdSelf: nil } },
+      chatFilter: { literal: { chatId: nil } },
+      emailFilter: { tree: { literal: { threadId: nil } } },
+      channelFilter: { literal: { channelId: nil } },
+      channelThreadFilter: { literal: { threadId: nil } },
+      callFilter: { literal: { callId: nil } },
+      crmCompanyFilter: { literal: { id: nil } },
+      foreignEntityFilter: { literal: { id: nil } },
+    });
+  });
+
+  it('share the normalized identity of their Soup records', () => {
+    expect(
+      soupEntityRefKey({ entityType: 'AGENT_SESSION', entityId: session(1) })
+    ).toBe(`GraphqlSoupAgentSession:${session(1)}`);
+  });
+});
+
+describe('filters for one kind', () => {
+  const active = { literal: { notificationState: 'UNSEEN' as const } };
+  const home: GraphqlEntityFilterAst = {
+    calendarEventFilter: active,
+    documentFilter: active,
+    initiativeFilter: active,
+    channelFilter: active,
+    callFilter: { literal: { callId: nil } },
+    favoritesOnly: false,
+  };
+
+  it('keeps the kind and the shared fields and excludes every other kind', () => {
+    const filters = soupFiltersForKind(home, 'GraphqlSoupDocument');
+    expect(filters).toMatchObject({
+      documentFilter: active,
+      favoritesOnly: false,
+      calendarEventFilter: { literal: { id: nil } },
+      emailFilter: { tree: { literal: { threadId: nil } } },
+      channelFilter: { literal: { channelId: nil } },
+    });
+    expect(filters).not.toHaveProperty('initiativeFilter');
+  });
+
+  it('keeps every row of a default kind the list names no filter for', () => {
+    const filters = soupFiltersForKind(home, 'GraphqlSoupChat');
+    expect(filters).not.toHaveProperty('chatFilter');
+    expect(filters?.documentFilter).toEqual({ literal: { id: nil } });
+  });
+
+  it('selects nothing for a kind the list excludes or does not opt into', () => {
+    expect(soupFiltersForKind(home, 'GraphqlSoupCall')).toBeUndefined();
+    expect(
+      soupFiltersForKind(
+        {
+          documentFilter: {
+            and: { left: active, right: { literal: { id: nil } } },
+          },
+        },
+        'GraphqlSoupDocument'
+      )
+    ).toBeUndefined();
+    expect(soupFiltersForKind({}, 'GraphqlSoupDatabaseRow')).toBeUndefined();
+    expect(soupFiltersForKind(home, 'GraphqlSoupUnknown')).toBeUndefined();
+  });
+
+  it('keeps an opt-in kind the list names', () => {
+    expect(
+      soupFiltersForKind(home, 'GraphqlSoupInitiative')?.initiativeFilter
+    ).toEqual(active);
   });
 });

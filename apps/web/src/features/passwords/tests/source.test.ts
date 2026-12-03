@@ -680,6 +680,40 @@ it('sets and removes a private favorite with no credential payload and accepts 2
   ]);
 });
 
+it('clears an agent host pin with the vault header and accepts 204', async () => {
+  mocks.fetch.mockResolvedValueOnce(new Response(null, { status: 204 }));
+  const source = createPasswordSource('team', CURRENT);
+  expect((await source.clearCredentialUse('item')).isOk()).toBe(true);
+  const [url, options] = mocks.fetch.mock.calls[0];
+  expect(String(url)).toBe(
+    'https://storage.example.test/passwords/teams/team/items/item/credential-use'
+  );
+  expect(options.method).toBe('DELETE');
+  expect(options.body).toBeUndefined();
+  expect(new Headers(options.headers).get('X-Macro-Passwords')).toBe('1');
+  expect(mocks.attributes).toHaveBeenCalledWith('passwords.item_id', 'item');
+});
+
+it('records a refused clear on its span without dropping the failure', async () => {
+  mocks.fetch.mockResolvedValueOnce(
+    new Response(JSON.stringify({ code: PasswordErrorCode.forbidden }), {
+      status: 403,
+      headers: { 'Content-Type': 'application/json' },
+    })
+  );
+  const result = await createPasswordSource('team', CURRENT).clearCredentialUse(
+    'item'
+  );
+  expect(result.isErr()).toBe(true);
+  expect(mocks.attributes).toHaveBeenCalledWith(
+    'passwords.error_code',
+    PasswordErrorCode.forbidden
+  );
+  expect(mocks.spanError).toHaveBeenCalledWith(
+    'passwords.credential_use.clear failed'
+  );
+});
+
 it('tells a gateway that got no answer from a service that answered 503', async () => {
   const username = async (answer: Response | TypeError) => {
     if (answer instanceof TypeError) mocks.fetch.mockRejectedValueOnce(answer);

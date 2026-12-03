@@ -67,11 +67,14 @@ where
                 }
             }
         }
-        let _ = self
-            .repo
-            .mark_import_failed(user, item.import_id, KEPT_MOVING)
-            .await;
-        Outcome::Failed
+        match self
+            .fail_row(user, item.import_id, KEPT_MOVING, control)
+            .await
+        {
+            // The job handed over: the row is its successor's.
+            Ok(false) => Outcome::Done,
+            Ok(true) | Err(_) => Outcome::Failed,
+        }
     }
 
     /// Write one object, recording a failure on its row.
@@ -108,15 +111,18 @@ where
             Err(_) if control.handed_over() => Outcome::Done,
             Err(error) => {
                 tracing::warn!(error = ?error, kind = item.kind.as_ref(), "notion object was not imported");
-                let _ = self
-                    .repo
-                    .mark_import_failed(
+                match self
+                    .fail_row(
                         user,
                         item.import_id,
                         &failure_text(&error, self.workspace_source),
+                        control,
                     )
-                    .await;
-                Outcome::Failed
+                    .await
+                {
+                    Ok(false) => Outcome::Done,
+                    Ok(true) | Err(_) => Outcome::Failed,
+                }
             }
         }
     }

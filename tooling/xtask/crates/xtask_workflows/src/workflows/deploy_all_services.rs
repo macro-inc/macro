@@ -187,7 +187,7 @@ pub fn deploy_all_services() -> Workflow {
 fn setup() -> Job {
     Job::default()
         .name("Setup Deployment Matrix")
-        .runs_on(runners::Runner::TinyNoCache.to_string())
+        .runs_on(runners::Runner::TinyNoCache.with_environment_priority(input("environment")))
         .add_output(
             SETUP.outputs.services.name(),
             SET_MATRIX.outputs.services.read(),
@@ -247,7 +247,7 @@ fn warm_job(
         .name(name)
         .needs(vec![SETUP.to_string()])
         .cond(gate.read().ne("[]"))
-        .runs_on(runners::Runner::Mid.to_string())
+        .runs_on(runners::Runner::Mid.with_environment_priority(input("environment")))
         .add_step(steps::checkout_v4())
         .add_step(steps::mount_nix_cache_volume())
         .add_step(steps::setup_nix_with_cache())
@@ -265,7 +265,7 @@ fn build_job(name: &str, warm_job: &JobHandle<()>, gate: &JobOutput<Str>) -> Job
         .name(name)
         .needs(vec![SETUP.to_string(), warm_job.to_string()])
         .cond(gate.read().ne("[]"))
-        .runs_on(runners::Runner::Mid.to_string())
+        .runs_on(runners::Runner::Mid.with_environment_priority(input("environment")))
         .strategy(Strategy {
             fail_fast: Some(false),
             matrix: Some(serde_json::json!({
@@ -423,7 +423,7 @@ fn migration_runner_watchdog() -> Job {
         .name(MIGRATION_RUNNER_WATCHDOG_NAME)
         .needs(migrate_db_needs())
         .cond(migrate_db_cond())
-        .runs_on(runners::Runner::TinyNoCache.to_string())
+        .runs_on(runners::Runner::TinyNoCache.with_environment_priority(input("environment")))
         .timeout_minutes(MIGRATION_RUNNER_WAIT_MINUTES + MIGRATION_RUNNER_DRAIN_MINUTES + 10)
         .permissions(Permissions {
             actions: Some(Level::Write),
@@ -470,7 +470,7 @@ fn deploy_services() -> Job {
                 .and(!all_needs_results().contains("failure"))
                 .and(!all_needs_results().contains("cancelled")),
         )
-        .runs_on(runners::Runner::Small.to_string())
+        .runs_on(runners::Runner::Small.with_environment_priority(input("environment")))
         .add_env(("PULUMI_HOME", "/pulumi"))
         .strategy(Strategy {
             fail_fast: Some(false),
@@ -547,7 +547,7 @@ fn handoff_tar_path(has: &StepOutput<Flag>, file: &str) -> Expr<Str> {
 fn deployment_summary() -> Job {
     Job::default()
         .name("Deployment Summary")
-        .runs_on(runners::Runner::TinyNoCache.to_string())
+        .runs_on(runners::Runner::TinyNoCache.with_environment_priority(input("environment")))
         .needs(vec![
             SETUP.to_string(),
             WARM_BINARIES.to_string(),

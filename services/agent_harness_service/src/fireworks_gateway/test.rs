@@ -38,6 +38,7 @@ impl BrainAuthenticator for OneAgent {
             Ok((key == "mak_agent").then(|| BrainCaller {
                 user_id: MacroUserIdStr::parse_from_str(AGENT).unwrap().into_owned(),
                 team_id: TEAM,
+                payer: MacroUserIdStr::parse_from_str(AGENT).unwrap().into_owned(),
             }))
         })
     }
@@ -186,15 +187,11 @@ fn access(teammates_on: bool) -> BrainAccess {
         brains: Arc::new(OneAgent),
         rollout: rollout(teammates_on),
         admission: Arc::new(DisabledAiAdmissionService),
+        credit_pauses: Arc::new(crate::teammates::RecordedPauses::default()),
     }
 }
 
-fn gateway_with(
-    pool: &PgPool,
-    upstream_url: &str,
-    teammates_on: bool,
-    key: Option<&str>,
-) -> (Router, Recorded) {
+fn gateway(pool: &PgPool, upstream_url: &str, teammates_on: bool) -> (Router, Recorded) {
     let (events, usage) = tokio::sync::mpsc::unbounded_channel();
     let (finals_sender, finals) = tokio::sync::mpsc::unbounded_channel();
     let tracking = Arc::new(Observations {
@@ -209,7 +206,7 @@ fn gateway_with(
         }),
         Arc::new(PgSolverRuns::new(pool.clone(), RunLimits::default())),
         upstream_url,
-        key,
+        "firework-key",
         tokio_util::task::TaskTracker::new(),
     )
     .unwrap();
@@ -221,10 +218,6 @@ fn gateway_with(
             tracking,
         },
     )
-}
-
-fn gateway(pool: &PgPool, upstream_url: &str, teammates_on: bool) -> (Router, Recorded) {
-    gateway_with(pool, upstream_url, teammates_on, Some("firework-key"))
 }
 
 /// The agent exists and has a live run.
@@ -298,6 +291,7 @@ async fn a_completion_is_forwarded_with_macros_key_a_default_cap_and_billed_to_t
             "model": KIMI_K3,
             "messages": [{ "role": "user", "content": "hi" }],
             "max_tokens": 2048,
+            "reasoning_effort": "none",
         })
     );
     let event = recorded.usage.recv().await.unwrap();
@@ -331,7 +325,9 @@ async fn a_completion_is_forwarded_with_macros_key_a_default_cap_and_billed_to_t
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-async fn a_stream_is_capped_asked_for_its_usage_and_passed_through_unchanged(pool: PgPool) {
+async fn a_stream_is_capped_reasoning_off_asked_for_its_usage_and_passed_through_unchanged(
+    pool: PgPool,
+) {
     let run = run(&pool).await;
     let (upstream_url, seen) = fake_fireworks().await;
     let (app, mut recorded) = gateway(&pool, &upstream_url, true);
@@ -347,6 +343,7 @@ async fn a_stream_is_capped_asked_for_its_usage_and_passed_through_unchanged(poo
                 "stream_options": { "include_usage": false, "other": 1 },
                 "max_tokens": 20000,
                 "max_completion_tokens": 100,
+                "reasoning_effort": "high",
             }),
         ))
         .await
@@ -367,6 +364,7 @@ async fn a_stream_is_capped_asked_for_its_usage_and_passed_through_unchanged(poo
             "stream_options": { "include_usage": true, "other": 1 },
             "max_tokens": 2048,
             "max_completion_tokens": 100,
+            "reasoning_effort": "none",
         })
     );
     let event = recorded.usage.recv().await.unwrap();
@@ -425,11 +423,21 @@ async fn a_null_output_cap_is_unset_and_gets_the_default(pool: PgPool) {
     let seen = seen.lock().unwrap().clone();
     assert_eq!(
         seen[0].body,
-        json!({ "model": KIMI_K3, "messages": [], "max_tokens": 2048 })
+        json!({
+            "model": KIMI_K3,
+            "messages": [],
+            "max_tokens": 2048,
+            "reasoning_effort": "none",
+        })
     );
     assert_eq!(
         seen[1].body,
-        json!({ "model": KIMI_K3, "messages": [], "max_completion_tokens": 2048 })
+        json!({
+            "model": KIMI_K3,
+            "messages": [],
+            "max_completion_tokens": 2048,
+            "reasoning_effort": "none",
+        })
     );
 }
 
@@ -628,22 +636,25 @@ async fn two_calls_of_a_run_may_run_at_once(pool: PgPool) {
     assert_eq!(seen.lock().unwrap().len(), 3);
 }
 
-#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-async fn without_a_key_every_call_is_not_configured(pool: PgPool) {
-    let run = run(&pool).await;
-    let (upstream_url, seen) = fake_fireworks().await;
-    let (app, _) = gateway_with(&pool, &upstream_url, true, None);
-
-    let response = app
-        .oneshot(chat_request(
-            "mak_agent",
-            &run,
-            json!({ "model": KIMI_K3, "messages": [] }),
-        ))
-        .await
-        .unwrap();
-
-    assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
-    assert_eq!(error_of(response).await["type"], "not_configured");
-    assert!(seen.lock().unwrap().is_empty());
+#[tokio::test]
+async fn a_payer_out_of_credits_is_refused_with_the_code() {
+    let response = IntoResponse::into_response(Rejection::refused(BrainRefusal::OutOfAiCredits(
+        ai_billing::DenyReason::AllowanceExhausted,
+    )));
+    assert_eq!(response.status(), StatusCode::FORBIDDEN);
+    assert_eq!(response.headers()["x-macro-refusal"], "out_of_ai_credits");
+    let body: serde_json::Value = serde_json::from_slice(
+        &axum::body::to_bytes(response.into_body(), usize::MAX)
+            .await
+            .unwrap(),
+    )
+    .unwrap();
+    assert!(
+        body["error"]["message"]
+            .as_str()
+            .unwrap()
+            .starts_with("out_of_ai_credits: "),
+        "{body}"
+    );
+    assert_eq!(body["error"]["code"], "out_of_ai_credits");
 }

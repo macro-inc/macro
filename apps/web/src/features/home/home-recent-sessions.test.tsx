@@ -1,8 +1,11 @@
-import { soupRestFallback } from '@queries/soup/graphql/rest-fallback';
+import {
+  firstPageRecord,
+  recordedFirstPage,
+} from '@queries/soup/graphql/first-page-golden';
 import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
 import { afterEach, expect, it, vi } from 'vitest';
 import {
-  RECENT_CHATS_ARGS,
+  RECENT_CHATS_INPUT,
   RecentSessionsSection,
 } from './home-recent-sessions';
 
@@ -28,7 +31,7 @@ vi.mock('@core/component/EntityIcon', () => ({
 }));
 vi.mock('@queries/soup/items', () => ({
   QUICK_ACCESS_FEED_OPTIONS: { ignoresNotifications: true },
-  useSoupAstItemsQuery: (_args: unknown, options?: () => unknown) => {
+  useSoupItemsQuery: (_input: unknown, options?: () => unknown) => {
     soup.options.push(options?.());
     return {
       data: {
@@ -95,8 +98,10 @@ it('keeps normal clicks in the source split and opens Shift-clicks in a new spli
   );
 });
 
-it('reads recent chats over GraphQL, not the REST soup list', () => {
-  expect(soupRestFallback(RECENT_CHATS_ARGS)).toBeUndefined();
+it('sends the first page and input key recent chats sent before', () => {
+  expect(firstPageRecord(RECENT_CHATS_INPUT, 'preview')).toEqual(
+    recordedFirstPage('home.recent-chats')
+  );
 });
 
 it('reads recent chats without notifications, which it never shows', () => {

@@ -6,11 +6,7 @@ import type {
   GroupSoupQuery,
   SoupItemFieldsFragment,
 } from '../../../service-clients/service-storage/graphql/generated/graphql';
-import { mapGraphqlSoupItem } from '../../../service-clients/service-storage/graphql-soup';
-import {
-  computeGroupKeysForItem,
-  resolveGroupMetaForKey,
-} from '../grouped/api';
+import { resolveGroupMetaForKey } from '../grouped/api';
 import {
   localSoupGroupKeys,
   mergeGroupedSoupBins,
@@ -481,12 +477,6 @@ describe('local grouped Soup projection', () => {
       groupBy: { field: 'PROJECT' },
     };
     expect(localSoupGroupKeys(task, projectInput, now)).toEqual([
-      'initiative-1',
-    ]);
-    const apiTask = mapGraphqlSoupItem(task);
-    expect(apiTask).toBeDefined();
-    if (!apiTask) throw new Error('Task must map to the REST item shape');
-    expect(computeGroupKeysForItem(apiTask, { type: 'project' })).toEqual([
       'initiative-1',
     ]);
     expect(resolveGroupMetaForKey({ type: 'project' }, '')?.label).toBe(

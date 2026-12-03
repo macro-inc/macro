@@ -263,8 +263,22 @@ reminder dispatch, team availability, and provider/Postgres persistence.
   the hit instead of resolving to the viewer's copy, so there a snapshot does
   not count as holding the meeting.
 - `ListCalendarEvents` and `ReadCalendarEvent` return `startLocal` and `endLocal`,
-  the times spelled out with their weekdays in the user's primary calendar zone
+  the times spelled out with their weekdays in the user's time zone
   (`local_time_fields`), because models misname the weekday of an ISO date.
+- A person's time zone has one answer: `CalendarOccurrenceService::time_zone`,
+  the default they set (`calendar_time_zone_preferences`, `GET`/`PUT
+  /time-zone` on the calendar service, the SDK's `calendar.setTimeZone`),
+  else their primary calendar's zone, else none
+  (`domain::time_zone::TimeZoneFacts::resolve`). Agents' current time, channel
+  bots, routine runs, these tools, Focus and anything new that asks for "the
+  person's zone" read it there; never read `calendars.time_zone` for that.
+  `time_zone_facts` reads both in one statement and `resolve` alone picks,
+  so a stored name the tz database stops knowing counts as unset. `PUT` with
+  `timeZone: null` forgets the stored zone (`TimeZoneUpdate::Clear`); a
+  missing key keeps it. The stored zone is Macro's own: nothing writes it to
+  Google or Outlook, and a primary calendar's zone change stops mattering
+  once the person picks one. The row's `ask_to_update` is their switch for
+  the web's prompt when the device's zone differs.
 - Google names the calendar an event was made on as its organizer, so an
   event on a secondary calendar has that calendar's id
   (`…@group.calendar.google.com`) as `organizer_email`; Google's
@@ -272,7 +286,15 @@ reminder dispatch, team availability, and provider/Postgres persistence.
   organizer is its address or a calendar it can write
   (`OwnedInbox::organizes`, fed by `owned_inboxes`' `writable_calendar_ids`),
   as Google allows, and the mention preview's `inbox_organizes` and
-  `meeting_copies` apply the same rule in SQL. When such an event also lists
+  `meeting_copies` apply the same rule in SQL. Search's organizer `me`
+  (`type:meeting from:me`) is narrower, since it names a person and not an
+  inbox: `CalendarEventLabelReader::own_organizers` returns `OwnOrganizers`,
+  the requester's own inbox addresses and the Google group calendars
+  (`OwnedInbox::group_calendars`) those inboxes write, and search counts an
+  event on one of those calendars only when its `creator_email` is one of
+  the addresses. A colleague's primary calendar shared with edit rights has
+  the colleague's address as its id and is never the requester's.
+  When such an event also lists
   the inbox's address, Google invites its primary calendar too, and both
   copies share one entity whose canonical copy is that invitation. Changes
   only the organizer may make (details, guests, guest policy, deleting) go
@@ -301,7 +323,12 @@ reminder dispatch, team availability, and provider/Postgres persistence.
   leaves cached events with the old ones until each changes; ship it with a
   migration that logs an upsert for every event it affects, as
   `20261026184741_log_events_organized_by_a_writable_calendar.sql` does for
-  events a writable calendar organizes. Each connected inbox gets its own copy
+  events a writable calendar organizes. Migrations run before services roll,
+  so a cache that refetches while an older instance answers takes the old
+  read and moves past the entry: merge that migration only after the release
+  carrying the read is live in production, or log once more then, as
+  `20261201001618_log_subscription_calendars_after_release.sql` does for
+  calendars added by URL or subscribed from the web. Each connected inbox gets its own copy
   (entity) of an event, written through that inbox's grant, so the viewer
   organizes or attends a copy only as its inbox: another of their inboxes on the
   same event lends it nothing, and only that inbox's row is `is_self`. Mutations
@@ -460,7 +487,9 @@ reminder dispatch, team availability, and provider/Postgres persistence.
   and the agent's `isSubscription`, reads it for Outlook and the calendar id
   for Google (`is_google_subscription`: system calendars, and calendars added
   by URL under `@import.calendar.google.com`, whatever role Google reports).
-  The sync's cadence still follows `system_calendar` only. A first import (a calendar never synced, in a scan from
+  `20261201001618_log_subscription_calendars_after_release.sql` logs both
+  kinds once more for caches that refetched from an older instance during the
+  release that introduced them. The sync's cadence still follows `system_calendar` only. A first import (a calendar never synced, in a scan from
   scratch) lists this month and next first (`OccurrenceRange::near_window`,
   a `calendarView` snapshot on any calendar, with
   `OutlookCalendarLease::near_window` set), then the whole window in a scan of
@@ -529,6 +558,18 @@ reminder dispatch, team availability, and provider/Postgres persistence.
   Outlook logged none before November 2026;
   `20261105002046_log_outlook_calendars_for_their_sync_error.sql` logs every
   visible Outlook calendar once so caches that missed a change refetch it.
+- A person's own color for a calendar lives in `calendar_color_preferences`
+  (user, calendar), never in `calendars.color`, which every Google and
+  Outlook sync overwrites; `upsert_calendar_tx` is that column's only writer.
+  Both calendar list readers (`list_visible_calendars` and the change log's
+  `list_calendars_by_ids`) join it for the viewer as `custom_color`, so add a
+  column to both. `set_calendar_color` (`src/outbound/pg/calendar_color.rs`)
+  checks the calendar is the requester's (owned or delegated inbox), writes or
+  deletes the row and, only when it changed, logs `UpsertCalendar` for the
+  calendar's inbox in the same transaction; the domain then nudges the inbox's
+  viewers (`calendar_changed`, no out-of-office hint). Every viewer of the
+  inbox rereads the calendar with their own color, so a delegate's choice is
+  theirs alone. The provider never sees it.
 - Every calendar failure writer stores its `CalendarSyncFailure` in
   `calendars.last_sync_error_kind` beside `last_sync_error`, and each round that
   clears the error clears it; a failure stored without one reads as permanent.

@@ -227,9 +227,9 @@ pub(crate) struct Hit<T> {
     /// nothing enforces, so it must not be used to identify the entity.
     #[serde(rename = "_index")]
     pub index: String,
-    /// Names of the query clauses this hit matched. The unified query names
-    /// each entity's clause after that entity, which is how a hit is resolved
-    /// to a type. Absent when the query named no clauses.
+    /// Names of the query clauses this hit matched. The unified query gives
+    /// each entity's clause a filter named after that entity, which is how a
+    /// hit is resolved to a type. Absent when the query named no clauses.
     #[serde(default)]
     pub matched_queries: Vec<String>,
     #[serde(rename = "_score")]
@@ -505,4 +505,17 @@ pub struct SearchHit {
     /// Timestamp for sorting across sources (None sorts to bottom)
     #[serde(skip_serializing_if = "Option::is_none")]
     pub updated_at: Option<DateTime<Utc>>,
+}
+
+impl SearchHit {
+    /// The message this hit is, where several hits share one entity (a
+    /// channel's messages, an email thread's): the last key a page sorts and
+    /// resumes by. `None` for a hit that is its entity.
+    pub fn hit_id(&self) -> Option<uuid::Uuid> {
+        match &self.goto {
+            Some(SearchGotoContent::Channels(goto)) => Some(goto.channel_message_id),
+            Some(SearchGotoContent::Emails(goto)) => Some(goto.email_message_id),
+            _ => None,
+        }
+    }
 }

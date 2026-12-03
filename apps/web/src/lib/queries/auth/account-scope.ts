@@ -15,6 +15,7 @@ import { authKeys } from './keys';
 
 const ACCOUNT_SOURCE_PREFIXES = [
   channelKeys.directory._def,
+  channelKeys.joinedNames._def,
   channelKeys.quickAccessGraphql._def,
   emailKeys.links._def,
   emailKeys.linksHealthProbe._def,

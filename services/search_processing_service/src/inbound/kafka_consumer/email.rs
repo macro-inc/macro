@@ -13,9 +13,12 @@ use super::{
 };
 use crate::{
     EmailIndexer,
-    domain::email_index::{EmailWriter, LeasePool, MessageReconcile},
+    domain::email_index::{EmailWriter, LeasePool, MessageReconcile, ThreadResume},
     process::email::mailbox_delete::MailboxDeletes,
 };
+
+#[cfg(test)]
+mod test;
 
 /// What an email event asks of the index. Every action rereads the source
 /// under the thread's lease: the event names what to reread, never what to
@@ -320,6 +323,7 @@ async fn process_email_index_action(
     mailbox_deletes: &MailboxDeletes,
     action: EmailIndexAction,
     writer: EmailWriter,
+    resume: &ThreadResume,
 ) -> Result<Handled, EmailActionError> {
     let message = |message_id, thread_id, remove_moved_copies| MessageReconcile {
         message_id,
@@ -351,12 +355,14 @@ async fn process_email_index_action(
         }
         EmailIndexAction::ReindexThread { thread_id } => {
             email_indexer
-                .reconcile_threads(&[thread_id], None, writer, LeasePool::Live)
+                .reconcile_threads_resuming(&[thread_id], None, writer, LeasePool::Live, resume)
                 .await?
         }
+        // A request naming one thread pages it and resumes like a thread
+        // event; several threads are read whole, and the resume is unused.
         EmailIndexAction::ReindexThreads { thread_ids } => {
             email_indexer
-                .reconcile_threads(&thread_ids, None, writer, LeasePool::Live)
+                .reconcile_threads_resuming(&thread_ids, None, writer, LeasePool::Live, resume)
                 .await?
         }
         EmailIndexAction::RemoveLink { link_id } => {
@@ -396,6 +402,9 @@ pub(super) async fn process_email_event(
     }
 
     let writer = description.writer();
+    // A thread reindex's later attempts go on from the last page an earlier
+    // one wrote in full.
+    let resume = &ThreadResume::default();
     attempts
         .run_handled(|attempt| {
             let action = description.action.clone();
@@ -408,7 +417,8 @@ pub(super) async fn process_email_event(
                     attempt,
                     "processing email search-index event"
                 );
-                process_email_index_action(email_indexer, mailbox_deletes, action, writer).await
+                process_email_index_action(email_indexer, mailbox_deletes, action, writer, resume)
+                    .await
             }
         })
         .await

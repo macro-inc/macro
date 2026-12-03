@@ -43,7 +43,7 @@ return { data: {
   inbox: await each(threads, async (t) => {
     const drafts = new Set((await t.entity.drafts()).map((d) => d.id));
     const sent = (await t.entity.messages()).filter((m) => !drafts.has(m.id));
-    const last = sent[sent.length - 1]; const from = await last.from();
+    const last = sent[0]; const from = await last.from();
     return [t.id, t.subject, `${sent.length} sent`, drafts.size ? 'has an unsent draft' : '', from?.name ?? from?.email,
       day(await last.sentAt()), cut(await last.body(), 400)]; }),
 }, reviews: [] };
@@ -68,7 +68,7 @@ Then think, before any more reading, about what the map and the documents show t
 5. What doesn't agree: a tracker or list that went stale against what mail, calls and channels say, two people doing the same work, two prices or dates for the same thing, questions people keep asking in a channel that a document already answers.
 6. What already exists (routines, agents, databases in the map), so you never propose a duplicate.
 
-Program 3 follows the promising signals and checks every candidate, in one program: targeted searches (`macro.search.all(query)`, `macro.email.search(query)`, 1 to 3 literal words, at least 3 characters; older material counts when it still matters), the other recent threads of the people most waiting on them, and for every item you mean to suggest acting on, all its sent messages in full plus a search of mail and channels for its subject. A suggestion is stale when a task is completed, a reply was sent, or a message anywhere says it is signed, done, sent or handled. Some items look actionable and aren't; drop those. Run a fourth research program only when the third leaves a real question open.
+Program 3 follows the promising signals and checks every candidate, in one program: targeted searches (`macro.search.all(query)`, `macro.email.search(query)`, 1 to 3 literal words; older material counts when it still matters), the other recent threads of the people most waiting on them, and for every item you mean to suggest acting on, all its sent messages in full plus a search of mail and channels for its subject. A suggestion is stale when a task is completed, a reply was sent, or a message anywhere says it is signed, done, sent or handled. Some items look actionable and aren't; drop those. Run a fourth research program only when the third leaves a real question open.
 
 ## 2. What makes a good suggestion
 
@@ -138,13 +138,16 @@ results.push(await told(macro.suggestions.suggest({ kind: 'entity', action: 'rep
 const out = await macro.suggestions.suggest({ kind: 'entity', action: 'reply', ...rest, about: [{ entity: thread }] });
 results.push({ ok: out.ok, problems: out.problems });
 if (out.suggestion && (await thread.drafts()).length === 0) {
-  const all = await thread.messages(); const last = all[all.length - 1]; const from = await last.from();
-  const draft = await macro.email.createDraft({ thread, replyingTo: last, to: from ? [{ email: from.email, name: from.name }] : [], subject, bodyText }, await thread.link());
-  results.push(await told(out.suggestion.attachDraft(draft, reason)));
+  const mine = new Set(await Promise.all((await macro.email.links()).map(async (l) => (await l.emailAddress()).toLowerCase())));
+  const [newest] = await thread.messages(); const from = await newest.from();
+  if (from && !mine.has(from.email.toLowerCase())) {
+    const draft = await macro.email.createDraft({ thread, replyingTo: newest, to: [{ email: from.email, name: from.name }], subject, bodyText }, await thread.link());
+    results.push(await told(out.suggestion.attachDraft(draft, reason)));
+  }
 }
 ```
 
-  Write it short, in the user's voice, from what the thread and their workspace say, and leave out what you would have to guess. Write no draft in a thread that already holds one: it may be the user's, and a reply draft to the same message overwrites it. Never change, send, schedule or delete a draft once written; when a suggestion's draft (`suggestion.draft`) no longer loads, the user deleted it, so don't write another for that suggestion.
+  Reply to the thread's newest message (`thread.messages()` lists newest first), and write no draft when the user sent it from one of their inboxes (`macro.email.links()`, each with its `emailAddress()`). Write it short, in the user's voice, from what the thread and their workspace say, and leave out what you would have to guess. Write no draft in a thread that already holds one: it may be the user's, and a reply draft to the same message overwrites it. Never change, send, schedule or delete a draft once written; when a suggestion's draft (`suggestion.draft`) no longer loads, the user deleted it, so don't write another for that suggestion.
 - At most {open_limit} open suggestions at once and {new_per_generation} added or brought back per run; `review()` says how many are left. A suggestion without evidence never earns its place; one with evidence does.
 
 Writes answer `{ ok, problems }`; when `ok` is false, fix what `problems` says and try again. Before writing, shorten each title and summary and replace jargon without changing the meaning.

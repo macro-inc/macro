@@ -76,10 +76,13 @@ export function createReplyComposerFocus(options: {
     );
   });
 
+  // `stillWanted` lets a caller drop the focus if the user moves on during
+  // the layout delay.
   return {
-    forward() {
+    forward(stillWanted: () => boolean = () => true) {
       options.expandRecipients();
       afterQuoteLayout(() => {
+        if (!stillWanted()) return;
         if (options.toInput()) {
           bounceEditorFocusGrabs = true;
           options.toInput()?.focus();
@@ -87,8 +90,9 @@ export function createReplyComposerFocus(options: {
         options.footer()?.scrollIntoView({ block: 'nearest' });
       });
     },
-    reply() {
+    reply(stillWanted: () => boolean = () => true) {
       afterQuoteLayout(() => {
+        if (!stillWanted()) return;
         options.editor()?.focus();
         options.footer()?.scrollIntoView({ block: 'nearest' });
       });

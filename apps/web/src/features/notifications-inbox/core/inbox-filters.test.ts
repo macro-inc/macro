@@ -7,6 +7,7 @@ import {
   DEFAULT_INBOX_FILTERS,
   INBOX_CATEGORIES,
   parseInboxFilters,
+  rowCategory,
   rowTypesFor,
 } from './inbox-filters';
 import type { InboxRowType } from './inbox-row';
@@ -255,4 +256,11 @@ describe('clearIncludes', () => {
       true
     );
   });
+});
+
+it('files a change to CRM email sharing under Email', () => {
+  expect(rowCategory('email_sharing_changed')).toBe('email');
+  expect(rowTypesFor({ status: 'all', selectedCategories: ['email'] })).toEqual(
+    ['email', 'email_sharing_changed']
+  );
 });

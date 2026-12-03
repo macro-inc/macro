@@ -20,11 +20,23 @@ impl MailboxProjectionRepository for PgMailboxSync {
         &self,
         lease_id: Uuid,
     ) -> Result<Option<ProjectionLease>, MailboxError> {
+        // Every event that is not an import's message (new mail, removals,
+        // organization and link changes) goes first, then import messages,
+        // each in the order they came due: claimed in one line, new mail's
+        // projection waited behind every queued import message. The order is
+        // `email_projection_outbox_claim`'s expression; keep the two
+        // identical. Naming both of its values lets `available_at <= now()`
+        // end the index scan for each, as the message claim does. The link
+        // is checked per row, which keeps the index read in order even when
+        // statistics are stale; as a join, stale statistics can read every
+        // queued event of every link.
         let row = sqlx::query!(r#"
             WITH candidate AS (
-                SELECT o.id FROM email_projection_outbox o JOIN email_links l ON l.id = o.link_id
-                WHERE l.is_sync_active AND o.available_at <= now() AND (o.lease_until IS NULL OR o.lease_until < now())
-                ORDER BY o.available_at,o.id LIMIT 1 FOR UPDATE OF o SKIP LOCKED
+                SELECT o.id FROM email_projection_outbox o
+                WHERE COALESCE(o.payload->>'is_import' = 'true', false) IN (false,true)
+                    AND o.available_at <= now() AND (o.lease_until IS NULL OR o.lease_until < now())
+                    AND (SELECT l.is_sync_active FROM email_links l WHERE l.id = o.link_id)
+                ORDER BY COALESCE(o.payload->>'is_import' = 'true', false),o.available_at,o.id LIMIT 1 FOR UPDATE OF o SKIP LOCKED
             )
             -- Every recorded outcome deletes the entry or clears its lease, so a
             -- lease still set here expired under a worker that stopped.

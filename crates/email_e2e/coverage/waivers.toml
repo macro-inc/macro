@@ -147,6 +147,30 @@ reason = "served by the emulator, never called by the product: an upload session
 entry = "http GET /health"
 reason = "the load balancer's health check, not a function of email; the harness polls it on the service's own port to wait for the start, past the proxy that records"
 
+[[entry_point]]
+entry = "http GET /email/agent-mailbox"
+reason = "an agent teammate's own mailbox at the mail vendor (crates/agent_mailbox, whose router, service and vendor client have their own tests), not a function of a user's Gmail or Outlook inbox; the stack starts no double of the vendor"
+
+[[entry_point]]
+entry = "http GET /email/agent-mailbox/messages"
+reason = "an agent teammate's own mailbox at the mail vendor (crates/agent_mailbox, whose router, service and vendor client have their own tests), not a function of a user's Gmail or Outlook inbox; the stack starts no double of the vendor"
+
+[[entry_point]]
+entry = "http GET /email/agent-mailbox/messages/{message_id}"
+reason = "an agent teammate's own mailbox at the mail vendor (crates/agent_mailbox, whose router, service and vendor client have their own tests), not a function of a user's Gmail or Outlook inbox; the stack starts no double of the vendor"
+
+[[entry_point]]
+entry = "http POST /email/agent-mailbox/messages"
+reason = "an agent teammate's own mailbox at the mail vendor (crates/agent_mailbox, whose router, service and vendor client have their own tests), not a function of a user's Gmail or Outlook inbox; the stack starts no double of the vendor"
+
+[[entry_point]]
+entry = "http POST /email/agent-mailbox/messages/{message_id}/reply"
+reason = "an agent teammate's own mailbox at the mail vendor (crates/agent_mailbox, whose router, service and vendor client have their own tests), not a function of a user's Gmail or Outlook inbox; the stack starts no double of the vendor"
+
+[[entry_point]]
+entry = "http DELETE /internal/agent-mailboxes/user/{user_id}"
+reason = "an agent teammate's own mailbox at the mail vendor (crates/agent_mailbox, whose router, service and vendor client have their own tests), not a function of a user's Gmail or Outlook inbox; the stack starts no double of the vendor"
+
 # ------------------------------------------------------- not reached yet
 #
 # The product does call these; the harness or an emulator cannot yet make

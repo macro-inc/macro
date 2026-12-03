@@ -1,0 +1,920 @@
+/**
+ * The real session: one Playwright connection to the agent's Chromium, kept
+ * for as long as the agent's process runs (reconnected if it drops), so the
+ * refs of a snapshot stay good from one step to the next. It follows the
+ * current tab (a tab the page opens becomes current), keeps what happened
+ * (tabs, downloads, dialogs) until the next step reports it, holds a dialog
+ * until it is answered, and after each action waits for the page to settle
+ * and takes its snapshot. Only `context.ts` uses it.
+ */
+import { mkdir, rename, writeFile } from 'node:fs/promises';
+import {
+  type Browser,
+  type BrowserContext,
+  type Dialog,
+  errors,
+  type Locator,
+  type Page,
+  chromium as playwright,
+} from 'playwright-core';
+import { z } from 'zod';
+import { maskSecrets } from '../../redaction/index.ts';
+import {
+  type AriaRole,
+  type FastAct,
+  maskSeen,
+  mostSnapshot,
+  mostText,
+  type Places,
+  type Seen,
+  type Step,
+  staleMark,
+  type TabInfo,
+  type Target,
+  wrapped,
+} from './browse.ts';
+import type { BrowserEvent } from './events.ts';
+import {
+  type FieldKind,
+  fieldRefs,
+  type Observed,
+  observe,
+} from './fast/observe.ts';
+import { readWithin, writeWithin } from './files.ts';
+
+/** How long an action waits for its element before it fails with the page as it is. */
+export const actionTimeoutMs = 5_000;
+const navigationTimeoutMs = 30_000;
+const loadedWithinMs = 10_000;
+/** How long the network must have been quiet for a page to count as settled, at most. */
+const quietWithinMs = 2_500;
+const snapshotWithinMs = 10_000;
+/** How long after an action settles a tab it opened may still appear. */
+const popupGraceMs = 300;
+/** How long a page with no dialog takes to answer a probe, at most. */
+const dialogProbeMs = 500;
+
+type Live = {
+  readonly browser: Browser;
+  readonly context: BrowserContext;
+  page: Page;
+  readonly events: BrowserEvent[];
+  dialog: Dialog | undefined;
+  /** The tab the open dialog is on. */
+  dialogPage: Page | undefined;
+  /** Resolves the wait of a step that a dialog interrupts. */
+  dialogShown: (() => void) | undefined;
+  snapshots: number;
+};
+
+export type SessionPorts = {
+  /** The browser's DevTools endpoint. */
+  readonly endpoint: string;
+  /** Where downloads are saved. */
+  readonly downloads: string;
+  /** Where a snapshot too long to return whole is written. */
+  readonly snapshots: string;
+  readonly join: (...parts: readonly string[]) => string;
+  /** Where a screenshot and an upload may really be, for a sandboxed script; anywhere when absent. */
+  readonly places?: Places;
+};
+
+/** An error for a browser that never answered: the step didn't reach it. */
+const unreachable = (error: unknown): Error =>
+  Object.assign(
+    new Error(
+      `your browser isn't answering: ${error instanceof Error ? error.message : String(error)}`
+    ),
+    { reached: false }
+  );
+
+const locate = (page: Page, target: Target): Locator => {
+  if ('ref' in target) return page.getByRef(target.ref);
+  if ('role' in target)
+    return page.getByRole(target.role, {
+      ...(target.name === undefined ? {} : { name: target.name }),
+      ...(target.exact === undefined ? {} : { exact: target.exact }),
+    });
+  if ('text' in target)
+    return page.getByText(target.text, { exact: target.exact ?? false });
+  if ('label' in target) return page.getByLabel(target.label);
+  if ('placeholder' in target) return page.getByPlaceholder(target.placeholder);
+  return page.locator(target.selector);
+};
+
+const control = 2;
+
+/** How long a fast-loop action waits for its element: the loop decides again rather than wait. */
+const fastActionMs = 2_500;
+/** How long after typing into a combobox the loop waits for its suggestions, at most. */
+const suggestionsWithinMs = 400;
+/** How long a fast-loop WAIT waits. */
+const fastWaitMs = 500;
+/** How far a fast-loop scroll goes, as a share of the viewport's height. */
+const scrollShare = 0.8;
+
+/** A wait that may run out: the loop goes on with the page as it is. Anything else is an error. */
+const unlessTimedOut = (error: unknown): void => {
+  if (!(error instanceof errors.TimeoutError)) throw error;
+};
+
+/** A navigation the action started destroys the page's scripts mid-wait: the page has moved on, which is settled enough. */
+const unlessNavigated = (error: unknown): void => {
+  if (
+    !(
+      error instanceof Error &&
+      /context was destroyed|navigat/i.test(error.message)
+    )
+  )
+    throw error;
+};
+
+/** What a snapshot shows in place of a hidden value: the code the fast loop typed. */
+const hiddenValue = '…[hidden: the code from your mailbox]';
+
+/** What a field takes, from its `type`, `autocomplete` and `inputmode`: never typed by a model when a password. */
+const fieldKind = async (field: Locator): Promise<FieldKind | undefined> => {
+  const [type, autocomplete, inputMode] = await Promise.all([
+    field.getAttribute('type', { timeout: fastActionMs }),
+    field.getAttribute('autocomplete', { timeout: fastActionMs }),
+    field.getAttribute('inputmode', { timeout: fastActionMs }),
+  ]);
+  if (
+    type === 'password' ||
+    /current-password|new-password/.test(autocomplete ?? '')
+  )
+    return 'password';
+  if (/one-time-code/.test(autocomplete ?? '')) return 'code';
+  if (
+    type === 'email' ||
+    /\bemail\b/.test(autocomplete ?? '') ||
+    inputMode === 'email'
+  )
+    return 'email';
+  return undefined;
+};
+
+const ViewportSchema = z.object({ width: z.number(), height: z.number() });
+
+/** A role the snapshot named, as Playwright's getByRole takes it. */
+const RoleSchema = z.custom<AriaRole>((value) => typeof value === 'string');
+
+/** Elements whose value is their `value`, not their text. */
+const formFields: readonly string[] = ['input', 'textarea', 'select'];
+
+/** Opens the session; nothing connects until the first step. */
+export const browserSession = ({
+  endpoint,
+  downloads,
+  snapshots,
+  join,
+  places,
+}: SessionPorts) => {
+  let live: Promise<Live> | undefined;
+
+  const watch = (session: Live, page: Page) => {
+    page.on('dialog', (dialog) => {
+      session.dialog = dialog;
+      session.dialogPage = page;
+      session.events.push({
+        name: 'computer.browser.dialog',
+        type: dialog.type(),
+      });
+      session.dialogShown?.();
+    });
+    // Answered elsewhere (the owner, a script's own connection): only that dialog.
+    page.on('dialogclosed', (dialog) => {
+      if (session.dialog !== dialog) return;
+      session.dialog = undefined;
+      session.dialogPage = undefined;
+    });
+    page.on('close', () => {
+      session.events.push({
+        name: 'computer.browser.tab',
+        change: 'closed',
+        url: page.url(),
+      });
+      if (session.dialogPage === page) {
+        session.dialog = undefined;
+        session.dialogPage = undefined;
+      }
+      if (session.page !== page) return;
+      const last = session.context.pages().at(-1);
+      if (last !== undefined) session.page = last;
+    });
+  };
+
+  const connect = async (): Promise<Live> => {
+    const browser = await playwright
+      .connectOverCDP(endpoint)
+      .catch((error: unknown) => {
+        throw unreachable(error);
+      });
+    try {
+      return await prepare(browser);
+    } catch (error) {
+      // A connection nobody listens on would dismiss every dialog the page shows.
+      await browser.close().catch(() => undefined);
+      throw error;
+    }
+  };
+
+  const prepare = async (browser: Browser): Promise<Live> => {
+    const [context] = browser.contexts();
+    if (context === undefined) throw unreachable('the browser has no window');
+    const page = context.pages().at(-1) ?? (await context.newPage());
+    const session: Live = {
+      browser,
+      context,
+      page,
+      events: [],
+      dialog: undefined,
+      dialogPage: undefined,
+      dialogShown: undefined,
+      snapshots: 0,
+    };
+    for (const each of context.pages()) watch(session, each);
+    context.on('page', (opened) => {
+      watch(session, opened);
+      session.page = opened;
+      session.events.push({
+        name: 'computer.browser.tab',
+        change: 'opened',
+        url: opened.url(),
+      });
+    });
+    // Playwright doesn't take over downloads in a browser it attached to, so
+    // the browser saves them itself, here, and says when each is done.
+    await mkdir(downloads, { recursive: true });
+    const cdp = await browser.newBrowserCDPSession();
+    const names = new Map<string, string>();
+    cdp.on('Browser.downloadWillBegin', ({ guid, suggestedFilename }) => {
+      names.set(guid, suggestedFilename);
+    });
+    cdp.on('Browser.downloadProgress', async ({ guid, state }) => {
+      const name = names.get(guid);
+      if (name === undefined || state === 'inProgress') return;
+      names.delete(guid);
+      if (state !== 'completed') {
+        session.events.push({
+          name: 'computer.browser.download',
+          change: 'canceled',
+          file: name,
+        });
+        return;
+      }
+      // Saved under its guid; named so two downloads of one file never collide.
+      const path = join(
+        downloads,
+        `${guid.slice(0, 8)}-${name.replace(/[/\\]/g, '_')}`
+      );
+      const moved = await rename(join(downloads, guid), path).then(
+        () => true,
+        () => false
+      );
+      session.events.push(
+        moved
+          ? {
+              name: 'computer.browser.download',
+              change: 'saved',
+              file: name,
+              path,
+            }
+          : { name: 'computer.browser.download', change: 'failed', file: name }
+      );
+    });
+    await cdp.send('Browser.setDownloadBehavior', {
+      behavior: 'allowAndName',
+      downloadPath: downloads,
+      eventsEnabled: true,
+    });
+    return session;
+  };
+
+  const session = (): Promise<Live> => {
+    if (live !== undefined) return live;
+    const connecting: Promise<Live> = connect().then(
+      (made) => {
+        made.browser.on('disconnected', () => {
+          // Only this connection's: a newer one may have replaced it.
+          if (live === connecting) live = undefined;
+        });
+        if (!made.browser.isConnected() && live === connecting)
+          live = undefined;
+        return made;
+      },
+      (error: unknown) => {
+        if (live === connecting) live = undefined;
+        throw error;
+      }
+    );
+    live = connecting;
+    return connecting;
+  };
+
+  /** The current tab, or another if it closed, or a new one if none is left. */
+  const current = async (live: Live): Promise<void> => {
+    if (!live.page.isClosed()) return;
+    live.page =
+      live.context.pages().find((page) => !page.isClosed()) ??
+      (await live.context.newPage());
+  };
+
+  /**
+   * Whether the dialog the session holds is still open: another connection
+   * (the owner's, a script's own) may have answered it. A page with a dialog
+   * open runs no script, so one that answers has none.
+   */
+  const stillOpen = async (live: Live): Promise<boolean> => {
+    const page = live.dialogPage;
+    if (live.dialog === undefined || page === undefined) return false;
+    const answers = await Promise.race([
+      page.evaluate('1').then(
+        () => true,
+        () => false
+      ),
+      Bun.sleep(dialogProbeMs).then(() => false),
+    ]);
+    if (!answers) return true;
+    live.dialog = undefined;
+    live.dialogPage = undefined;
+    return false;
+  };
+
+  /** Waits for the page to settle after an action: its load, then a short quiet network. */
+  const settle = async (page: Page) => {
+    await page
+      .waitForLoadState('domcontentloaded', { timeout: loadedWithinMs })
+      .catch(() => undefined);
+    await page
+      .waitForLoadState('networkidle', { timeout: quietWithinMs })
+      .catch(() => undefined);
+  };
+
+  /** Resolves when a dialog opens, and stops listening when `done` is called. */
+  const dialogOpens = (live: Live) => {
+    const shown = new Promise<'dialog'>((resolve) => {
+      live.dialogShown = () => resolve('dialog');
+    });
+    const done = () => {
+      live.dialogShown = undefined;
+    };
+    return { shown, done };
+  };
+
+  const seen = async (
+    live: Live,
+    more: Partial<Seen> = {},
+    {
+      snapshot = true,
+      from = live.page,
+      hidden = [],
+    }: {
+      readonly snapshot?: boolean;
+      /** The tab the result describes: the one its data came from. */
+      readonly from?: Page;
+      /** Values the snapshot shows as `hiddenValue`. */
+      readonly hidden?: readonly string[];
+    } = {}
+  ): Promise<Seen> => {
+    const page = from;
+    const title = await page.title().catch(() => '');
+    const dialog =
+      live.dialog === undefined
+        ? undefined
+        : {
+            type: live.dialog.type(),
+            message: live.dialog.message(),
+            defaultValue: live.dialog.defaultValue(),
+          };
+    const base = { url: page.url(), title, ...more };
+    const events = () => ({ events: live.events.splice(0) });
+    if (dialog !== undefined) return { ...base, ...events(), dialog };
+    if (!snapshot) return { ...base, ...events() };
+    // A dialog that opens while the snapshot is taken would hang it.
+    const opens = dialogOpens(live);
+    const taken = await Promise.race([
+      page.ariaSnapshot({ mode: 'ai', timeout: snapshotWithinMs }),
+      opens.shown,
+    ]).finally(opens.done);
+    if (taken === 'dialog')
+      return seen(live, more, { snapshot: false, from: page });
+    // Masked before it is cut or written: a cut can't split a token, and the
+    // file the agent reads has none either. `step` counts them on its span.
+    const { value: masked, count: snapshotMasked } = maskSecrets(taken);
+    const full = hidden.reduce(
+      (text, value) => text.replaceAll(value, hiddenValue),
+      masked
+    );
+    live.snapshots++;
+    if (full.length <= mostSnapshot)
+      return { ...base, ...events(), snapshot: full, snapshotMasked };
+    await mkdir(snapshots, { recursive: true });
+    const path = join(snapshots, `${Date.now()}-${live.snapshots}.yaml`);
+    await writeFile(path, full);
+    return {
+      ...base,
+      ...events(),
+      snapshot: `${full.slice(0, mostSnapshot)}\n… (cut at ${mostSnapshot} of ${full.length} characters: the whole snapshot is in fullSnapshot)`,
+      fullSnapshot: path,
+      snapshotMasked,
+    };
+  };
+
+  /**
+   * Does an action on the current tab, stopping early if it raised a dialog,
+   * then waits for the page and returns what it saw. A failed action's error
+   * carries the page as it is now, so the next step can use fresh refs.
+   */
+  const act = async (
+    live: Live,
+    run: (page: Page) => Promise<unknown>
+  ): Promise<Seen> => {
+    await refuseWhileDialog(live);
+    const opens = dialogOpens(live);
+    // A tab the action opens becomes current: wait for it rather than the old one.
+    const opened = live.context
+      .waitForEvent('page', { timeout: loadedWithinMs })
+      .catch(() => undefined);
+    try {
+      await Promise.race([run(live.page), opens.shown]);
+    } catch (error) {
+      opens.done();
+      throw await failed(live, error);
+    }
+    opens.done();
+    if (live.dialog === undefined) {
+      const before = live.page;
+      await Promise.race([settle(before), opened]);
+      // A tab opens a moment after the click that opened it, often after the old page settled.
+      if (live.page === before)
+        await Promise.race([opened, Bun.sleep(popupGraceMs)]);
+      if (live.page !== before) await settle(live.page);
+    }
+    return seen(live);
+  };
+
+  /**
+   * A failed step's error, carrying the page as it is now so the next step
+   * can use fresh refs, with the secrets in both masked like a result's.
+   */
+  const failed = async (live: Live, error: unknown): Promise<Error> => {
+    const now = await seen(live).catch(() => undefined);
+    const why = maskSecrets(
+      error instanceof Error
+        ? (error.message.split('\n')[0] ?? '')
+        : String(error)
+    ).value;
+    return new Error(
+      `${why}\nThe page may have changed: use the refs of the page as it is now.${now === undefined ? '' : `\n${JSON.stringify(wrapped(maskSeen(now).value))}`}`
+    );
+  };
+
+  const refuseWhileDialog = async (live: Live) => {
+    if (await stillOpen(live))
+      throw new Error(
+        'a dialog is open: answer it (answerDialog) before anything else'
+      );
+  };
+
+  const tabs = async (live: Live): Promise<readonly TabInfo[]> =>
+    Promise.all(
+      live.context.pages().map(async (page, index) => ({
+        index,
+        url: page.url(),
+        title: await page.title().catch(() => ''),
+        current: page === live.page,
+      }))
+    );
+
+  const paste = async (page: Page, locator: Locator) => {
+    await locator.focus({ timeout: actionTimeoutMs });
+    const cdp = await page.context().newCDPSession(page);
+    const key = { key: 'v', code: 'KeyV', modifiers: control };
+    try {
+      await cdp.send('Input.dispatchKeyEvent', {
+        type: 'keyDown',
+        ...key,
+        commands: ['paste'],
+      });
+      await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', ...key });
+    } finally {
+      await cdp.detach().catch(() => undefined);
+    }
+  };
+
+  const upload = async (
+    page: Page,
+    locator: Locator,
+    paths: readonly string[]
+  ) => {
+    const isInput =
+      (await locator.getAttribute('type', { timeout: actionTimeoutMs })) ===
+      'file';
+    // For a sandboxed script, read here, where each file really is.
+    const files =
+      places === undefined
+        ? [...paths]
+        : await Promise.all(
+            paths.map((path) => readWithin(path, places.reads))
+          );
+    if (isInput) return locator.setInputFiles(files);
+    const [chooser] = await Promise.all([
+      page.waitForEvent('filechooser', { timeout: actionTimeoutMs }),
+      locator.click({ timeout: actionTimeoutMs }),
+    ]);
+    await chooser.setFiles(files);
+  };
+
+  const answer = async (
+    live: Live,
+    accept: boolean,
+    text?: string
+  ): Promise<Seen> => {
+    const dialog = live.dialog;
+    if (dialog === undefined) throw new Error('no dialog is open');
+    live.dialog = undefined;
+    const opens = dialogOpens(live);
+    // Someone else may have answered it already (a script's own Playwright, the owner).
+    await (accept ? dialog.accept(text) : dialog.dismiss()).catch(
+      () => undefined
+    );
+    // One dialog can follow another: a confirm, then a prompt.
+    await Promise.race([settle(live.page), opens.shown]).finally(opens.done);
+    return seen(live);
+  };
+
+  const targetOf = async (page: Page): Promise<string> => {
+    const cdp = await page.context().newCDPSession(page);
+    try {
+      const { targetInfo } = await cdp.send('Target.getTargetInfo');
+      return targetInfo.targetId;
+    } finally {
+      await cdp.detach().catch(() => undefined);
+    }
+  };
+
+  /** The fast loop's view of the current tab: one snapshot with boxes, then the secret fields' types. */
+  const observed = async (live: Live): Promise<Observed> => {
+    const page = live.page;
+    const opens = dialogOpens(live);
+    const read = Promise.all([
+      page.ariaSnapshot({ mode: 'ai', boxes: true, timeout: snapshotWithinMs }),
+      page
+        .evaluate('({ width: innerWidth, height: innerHeight })')
+        .then((value) => ViewportSchema.parse(value)),
+    ]);
+    const got = await Promise.race([read, opens.shown]).finally(opens.done);
+    if (got === 'dialog')
+      throw new Error(
+        'a dialog is open: answer it (answerDialog) before anything else'
+      );
+    const [taken, viewport] = got;
+    // Masked before any model reads it: refs and roles stay, so steps still act on the real element.
+    const snapshot = maskSecrets(taken).value;
+    live.snapshots++;
+    const kinds = await Promise.all(
+      fieldRefs(snapshot, viewport).map(
+        async (ref) =>
+          [
+            ref,
+            // A field whose kind can't be read counts as a password: never typed by a model.
+            await fieldKind(page.getByRef(ref)).catch(
+              (): FieldKind => 'password'
+            ),
+          ] as const
+      )
+    );
+    const of = (kind: FieldKind) =>
+      kinds.flatMap(([ref, each]) => (each === kind ? [ref] : []));
+    return observe({
+      url: page.url(),
+      title: maskSecrets(await page.title().catch(() => '')).value,
+      snapshot,
+      viewport,
+      secrets: of('password'),
+      codes: of('code'),
+      emails: of('email'),
+    });
+  };
+
+  /** A short settle for the fast loop: a navigation's DOM, two frames, and a combobox's suggestions. */
+  const settleQuickly = async (page: Page, typedInCombobox: boolean) => {
+    await page
+      .waitForLoadState('domcontentloaded', { timeout: loadedWithinMs })
+      .catch(unlessTimedOut);
+    if (typedInCombobox)
+      await page
+        .getByRole('option')
+        .first()
+        .waitFor({ state: 'visible', timeout: suggestionsWithinMs })
+        .catch(unlessTimedOut);
+    else
+      await page
+        .evaluate(
+          'new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))'
+        )
+        .catch(unlessNavigated);
+  };
+
+  /**
+   * One fast-loop operation on the node it was decided on. It refuses
+   * (`Stale`) when the tab moved to another URL or the node is gone or now
+   * something else; Playwright's own checks refuse a hidden, disabled or
+   * covered one. Then the next observation.
+   */
+  const fastAct = async (live: Live, act: FastAct): Promise<Seen> => {
+    await refuseWhileDialog(live);
+    const page = live.page;
+    if (act.expect !== undefined && page.url() !== act.expect.url)
+      throw new Error(`${staleMark} the page moved on since the decision`);
+    const node = act.ref === undefined ? undefined : page.getByRef(act.ref);
+    if (node !== undefined && act.expect !== undefined) {
+      // A locator's own ariaSnapshot would forget the page's refs: match by role and name instead.
+      const role = RoleSchema.parse(act.expect.role);
+      const same = await node
+        .and(
+          page.getByRole(role, {
+            name: act.expect.name,
+            exact: true,
+          })
+        )
+        .count();
+      if (same === 0)
+        throw new Error(`${staleMark} the element changed since the decision`);
+    }
+    const opens = dialogOpens(live);
+    const run = async (): Promise<void> => {
+      const target = () => {
+        if (node === undefined)
+          throw new Error(`${act.operation} needs an element`);
+        return node;
+      };
+      const given = (value: string | undefined, what: string): string => {
+        if (value === undefined)
+          throw new Error(`${act.operation} needs ${what}`);
+        return value;
+      };
+      switch (act.operation) {
+        case 'CLICK':
+          return target().click({ timeout: fastActionMs });
+        case 'TYPE_TEXT':
+          // A code split over one box per character moves focus on each key.
+          if (act.keys === true) {
+            await target().click({ timeout: fastActionMs });
+            return target().pressSequentially(given(act.text, 'text'), {
+              delay: 40,
+              timeout: fastActionMs * 4,
+            });
+          }
+          return target().fill(given(act.text, 'text'), {
+            timeout: fastActionMs,
+          });
+        case 'SELECT':
+          await target().selectOption(
+            { label: given(act.option, 'an option') },
+            { timeout: fastActionMs }
+          );
+          return;
+        case 'SCROLL_UP':
+        case 'SCROLL_DOWN': {
+          // The agent's own browser has no fixed viewport: ask the page.
+          const { height } = ViewportSchema.parse(
+            await page.evaluate('({ width: innerWidth, height: innerHeight })')
+          );
+          const sign = act.operation === 'SCROLL_UP' ? -1 : 1;
+          return page.mouse.wheel(0, sign * height * scrollShare);
+        }
+        case 'WAIT':
+          return page.waitForTimeout(fastWaitMs);
+      }
+    };
+    try {
+      await Promise.race([run(), opens.shown]);
+    } catch (error) {
+      opens.done();
+      throw await failed(live, error);
+    }
+    opens.done();
+    if (live.dialog !== undefined) return seen(live, {}, { snapshot: false });
+    await settleQuickly(
+      live.page,
+      act.operation === 'TYPE_TEXT' && act.expect?.role === 'combobox'
+    );
+    return seen(live, { observed: await observed(live) }, { snapshot: false });
+  };
+
+  const run = async (live: Live, action: Step): Promise<Seen> => {
+    switch (action.kind) {
+      case 'open':
+        return act(live, (page) =>
+          page.goto(action.url, { timeout: navigationTimeoutMs })
+        );
+      case 'snapshot':
+        return seen(live, {}, { hidden: action.hidden ?? [] });
+      case 'click':
+        return act(live, (page) =>
+          action.double === true
+            ? locate(page, action.target).dblclick({ timeout: actionTimeoutMs })
+            : locate(page, action.target).click({ timeout: actionTimeoutMs })
+        );
+      case 'fill':
+        return act(live, (page) =>
+          locate(page, action.target).fill(action.text, {
+            timeout: actionTimeoutMs,
+          })
+        );
+      case 'type':
+        // Like fill, it replaces what the field held.
+        return act(live, async (page) => {
+          const field = locate(page, action.target);
+          // Select what it holds and delete it: unlike fill, this works on any focusable widget.
+          await field.press('ControlOrMeta+a', { timeout: actionTimeoutMs });
+          await field.press('Delete', { timeout: actionTimeoutMs });
+          await field.pressSequentially(action.text, {
+            delay: 30,
+            timeout: actionTimeoutMs,
+          });
+        });
+      case 'paste':
+        return act(live, (page) => paste(page, locate(page, action.target)));
+      case 'select':
+        return act(live, (page) =>
+          locate(page, action.target).selectOption([...action.values], {
+            timeout: actionTimeoutMs,
+          })
+        );
+      case 'check':
+        return act(live, (page) =>
+          locate(page, action.target).setChecked(action.checked, {
+            timeout: actionTimeoutMs,
+          })
+        );
+      case 'hover':
+        return act(live, (page) =>
+          locate(page, action.target).hover({ timeout: actionTimeoutMs })
+        );
+      case 'press': {
+        const { key, target } = action;
+        return act(live, (page) =>
+          target === undefined
+            ? page.keyboard.press(key)
+            : locate(page, target).press(key, { timeout: actionTimeoutMs })
+        );
+      }
+      case 'upload':
+        return act(live, (page) =>
+          upload(page, locate(page, action.target), action.paths)
+        );
+      case 'dialog':
+        return answer(live, action.accept, action.text);
+      case 'wait': {
+        const { text, ms } = action;
+        return act(live, (page) =>
+          text === undefined
+            ? page.waitForTimeout(ms ?? 1_000)
+            : page
+                .getByText(text)
+                .first()
+                .waitFor({ timeout: ms ?? 15_000 })
+        );
+      }
+      case 'back':
+        return act(live, (page) =>
+          page.goBack({ timeout: navigationTimeoutMs })
+        );
+      case 'tabs':
+        return seen(live, { tabs: await tabs(live) }, { snapshot: false });
+      case 'switchTab': {
+        const page = live.context.pages()[action.index];
+        if (page === undefined)
+          throw new Error(`there is no tab ${action.index}`);
+        live.page = page;
+        await page.bringToFront();
+        return seen(live);
+      }
+      case 'read': {
+        await refuseWhileDialog(live);
+        const page = live.page;
+        const text = await (action.target === undefined
+          ? page.innerText('body', { timeout: actionTimeoutMs })
+          : locate(page, action.target).innerText({
+              timeout: actionTimeoutMs,
+            })
+        ).catch(async (error: unknown) => {
+          throw await failed(live, error);
+        });
+        return seen(
+          live,
+          { text: text.slice(0, mostText) },
+          { snapshot: false, from: page }
+        );
+      }
+      case 'screenshot': {
+        await refuseWhileDialog(live);
+        const page = live.page;
+        const fullPage = action.fullPage ?? false;
+        if (places === undefined)
+          await page.screenshot({ path: action.path, fullPage });
+        else
+          await writeWithin(
+            action.path,
+            places.writes,
+            await page.screenshot({ fullPage })
+          );
+        return seen(
+          live,
+          { path: action.path },
+          { snapshot: false, from: page }
+        );
+      }
+      case 'fullscreen': {
+        await live.page.bringToFront();
+        const cdp = await live.context.newCDPSession(live.page);
+        try {
+          const { windowId } = await cdp.send('Browser.getWindowForTarget');
+          await cdp.send('Browser.setWindowBounds', {
+            windowId,
+            bounds: { windowState: 'fullscreen' },
+          });
+        } finally {
+          await cdp.detach().catch(() => undefined);
+        }
+        return seen(live, {}, { snapshot: false });
+      }
+      case 'observe':
+        await refuseWhileDialog(live);
+        return seen(
+          live,
+          { observed: await observed(live) },
+          { snapshot: false }
+        );
+      case 'act':
+        return fastAct(live, action.act);
+      case 'page': {
+        const page = live.page;
+        return seen(
+          live,
+          { attach: { endpoint, targetId: await targetOf(page) } },
+          { snapshot: false, from: page }
+        );
+      }
+    }
+  };
+
+  // One step at a time: two scripts' steps on one tab would take each other's
+  // events, dialogs and current tab.
+  let queue: Promise<unknown> = Promise.resolve();
+  const inTurn = <Value>(
+    work: (live: Live) => Promise<Value>,
+    ready?: () => Promise<void>
+  ): Promise<Value> => {
+    const one = async (): Promise<Value> => {
+      const live = await session();
+      await current(live);
+      // Its turn has come: who drives may have changed while it waited.
+      await ready?.();
+      return work(live);
+    };
+    const next = queue.then(one, one);
+    queue = next.catch(() => undefined);
+    return next;
+  };
+
+  /**
+   * The value of a field (an input's value, else its text) on the current
+   * tab: for the agent's own process to store in the vault, never to return
+   * to a script or the model.
+   */
+  const fieldValue = async (live: Live, target: Target): Promise<string> => {
+    await refuseWhileDialog(live);
+    const locator = locate(live.page, target);
+    // A form field holds its value; anything else (a token shown as text)
+    // holds it as its text.
+    const element = await locator.evaluate(
+      (found: { readonly localName: string }) => found.localName,
+      undefined,
+      { timeout: actionTimeoutMs }
+    );
+    return formFields.includes(element)
+      ? locator.inputValue({ timeout: actionTimeoutMs })
+      : locator.innerText({ timeout: actionTimeoutMs });
+  };
+
+  return {
+    /** Does one step on the current tab, after any step already running. */
+    step: (action: Step, ready?: () => Promise<void>): Promise<Seen> =>
+      inTurn((live) => run(live, action), ready),
+    /** Reads one element's value, in turn with the steps. Never for a script or the model. */
+    read: (target: Target, ready?: () => Promise<void>): Promise<string> =>
+      inTurn((live) => fieldValue(live, target), ready),
+    /** Disconnects; the browser keeps running. */
+    close: async () => {
+      const current = live;
+      live = undefined;
+      if (current !== undefined) await (await current).browser.close();
+    },
+  };
+};
+
+export type BrowserSession = ReturnType<typeof browserSession>;

@@ -202,7 +202,7 @@ fn a_link_stands_in_for_text_that_did_not_match() {
         HashMap::from([("links".to_string(), vec![link.clone()])]),
         keys(),
     );
-    assert_eq!(link_only.content, [link.clone()]);
+    assert_eq!(link_only.content, std::slice::from_ref(&link));
 
     let both = parse_highlight_hit(
         HashMap::from([

@@ -52,6 +52,7 @@ import type {
   ExportDefinitionsSource,
   ItemListSource,
   ListsSource,
+  MailboxRemovalSource,
   PersonalViewsSource,
   PropertyCommands,
   TeamConfigSource,
@@ -61,6 +62,7 @@ import type {
 import type { EmailPolicySource } from './email-policy';
 import type {
   AddToPipelineSource,
+  LastPipeline,
   PipelineEditor,
   PipelineEntriesView,
   PipelineSharing,
@@ -74,6 +76,8 @@ export type CrmContext = {
   accessState: Accessor<'pending' | 'allowed' | 'denied' | 'error'>;
   retryAccess(): Promise<unknown>;
   createEmailPolicy(): EmailPolicySource;
+  /** Removing what only one mailbox added, and the CRM Trash. */
+  createMailboxRemoval(): MailboxRemovalSource;
   /** Opens the app's add-inbox flow; never changes CRM email consent. */
   connectMailbox(): void;
   /** Owner-scoped email reference, available independently of CRM viewing access. */
@@ -90,8 +94,16 @@ export type CrmContext = {
     update: CrmMutation<EmailPrivacyChange, EmailPrivacy>;
   };
   createPipelines(teamId: Accessor<string | undefined>): PipelinesSource;
+  createLastPipeline(): LastPipeline;
   PipelineEditor: PipelineEditor;
   PipelineEntries: PipelineEntriesView;
+  /**
+   * Whether the record's Pipelines card has yet to answer. Reads the card's
+   * own query cache-first, so it sends no request of its own.
+   */
+  createPipelineEntriesLoading(
+    record: Accessor<PipelineEntryRecord>
+  ): Accessor<boolean>;
   /** Call when the record page's Add to pipeline menu first opens. */
   createAddToPipeline(
     record: Accessor<PipelineEntryRecord>
@@ -180,6 +192,8 @@ export type CrmContext = {
   ): ItemListSource;
   /** The record's Tasks tab, scoped to tasks associated with it. */
   RecordTasks: Component<{ scope: CrmRecordScope }>;
+  /** The record's Projects tab, scoped to projects linked to it. */
+  RecordProjects: Component<{ scope: CrmRecordScope }>;
   /** The record's Activity section in its side panel. */
   RecordActivity: Component<{
     record: { type: 'company' | 'contact'; id: string };
@@ -193,7 +207,6 @@ export type CrmContext = {
     propertyId: string,
     value: unknown
   ) => string | undefined;
-  hydrateCompany(company: CrmCompanyEntity): CrmCompanyEntity;
   createSettingsCommands(): CrmMutation<
     { enabled: boolean; backfill?: boolean },
     { enabled: boolean }
@@ -293,14 +306,15 @@ export type CrmContext = {
   createPersonalViews(): PersonalViewsSource;
   createTeamViews(): TeamViewsSource;
   createLists(teamId: Accessor<string | undefined>): ListsSource;
-  createCompany(): CrmMutation<
-    { name: string; domain?: string },
-    { id: string }
-  >;
+  createCompany(
+    allowQueue?: boolean
+  ): CrmMutation<{ name: string; domain?: string }, { id?: string }>;
   createCompanyImporter(): CompanyImporter;
-  createContact(): CrmMutation<
+  createContact(
+    allowQueue?: boolean
+  ): CrmMutation<
     { companyId?: string; name: string; email?: string },
-    { id: string }
+    { id?: string }
   >;
   renameCompany(): CrmMutation<{ companyId: string; name: string }>;
   renameContact(): CrmMutation<{

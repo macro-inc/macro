@@ -39,6 +39,7 @@ sync = [
   "dep:model_notifications",
   "dep:notification",
   "dep:reqwest",
+  "dep:tokio",
   "github_pull_requests/ports",
   "ports",
 ]
@@ -94,7 +95,7 @@ macro_user_id = { path = "../macro_user_id" }
 models_properties = { path = "../models_properties" }
 macro_uuid = { path = "../macro_uuid" }
 redis = { workspace = true, features = ["aio", "tokio-comp"], optional = true }
-tokio = { workspace = true, features = ["sync"], optional = true }
+tokio = { workspace = true, features = ["rt", "sync", "time"], optional = true }
 
 axum = { workspace = true, optional = true }
 model-error-response = { path = "../model-error-response", optional = true }
@@ -118,5 +119,5 @@ model_owner = { path = "../model_owner" }
 model_user = { path = "../model_user" }
 models_permissions = { path = "../models_permissions" }
 rootcause = { workspace = true }
-tokio = { workspace = true }
+tokio = { workspace = true, features = ["test-util"] }
 tower = { workspace = true }

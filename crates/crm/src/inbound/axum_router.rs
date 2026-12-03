@@ -322,6 +322,12 @@ impl IntoResponse for CrmError {
                     message: reason.to_string().into(),
                 }),
             ),
+            CrmError::ImportTeamChanged | CrmError::ImportRequestAlreadyMade => (
+                StatusCode::CONFLICT,
+                Json(ErrorResponse {
+                    message: self.to_string().into(),
+                }),
+            ),
             CrmError::AccessDenied => (
                 StatusCode::FORBIDDEN,
                 Json(ErrorResponse {

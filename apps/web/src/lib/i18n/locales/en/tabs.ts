@@ -24,6 +24,7 @@ export default {
   'record-emails': 'Emails',
   'record-files': 'Files',
   'record-tasks': 'Tasks',
+  'record-projects': 'Projects',
   'record-calls': 'Calls',
 
   // Project sections.

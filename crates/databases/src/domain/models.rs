@@ -304,6 +304,34 @@ pub struct RowRef {
     pub position: Position,
 }
 
+/// How many rows an entity lists as referencing it; a project named by more
+/// lists the first ones the viewer can read.
+pub const MAX_REFERENCING_ROWS: usize = 200;
+
+/// How many referencing rows are read for each entity before access is
+/// checked, so rows of databases the viewer cannot read rarely crowd out
+/// the [`MAX_REFERENCING_ROWS`] it can.
+pub const MAX_REFERENCING_CANDIDATES: u16 = 2_000;
+
+/// A row of a live database whose cell, in a column of its table, references
+/// an entity (a project, say): what the entity lists as Referenced by.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReferencingRow {
+    /// The referenced entity's id, as the cell holds it.
+    pub referenced_id: String,
+    /// The row.
+    pub row_id: RowId,
+    /// The row's table.
+    pub table_id: TableId,
+    /// The table's database.
+    pub database_id: DatabaseId,
+    /// The database's name.
+    pub database_name: String,
+    /// The row's title when its first column holds text; `None` when that
+    /// cell is empty or holds another kind of value.
+    pub title: Option<String>,
+}
+
 /// What a new database starts with: one table whose only column, a text
 /// column that infers its type from its first value, holds each row's title.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -334,6 +362,44 @@ impl FirstTableIds {
                 database.as_uuid(),
                 b"import/title-column",
             )),
+        }
+    }
+}
+
+/// A synced table's write, checked in its own transaction after the batch
+/// takes the database's lock: a sync deleted, taken over or stopped
+/// meanwhile waits for the write to commit or roll back, and nothing it
+/// wrote lands after. A refused write is [`WritesOutcome::SyncLeaseLost`].
+#[derive(Debug, Clone, PartialEq)]
+pub enum SyncWriteFence {
+    /// A run's write: it commits only while its sync still holds the lease
+    /// it ran under, and records the rows it wrote in the sync's ledger in
+    /// the same transaction, through the `database_sync_fenced_write`
+    /// function the synced tables' migration owns.
+    Lease {
+        /// The sync.
+        sync_id: uuid::Uuid,
+        /// The lease its run holds.
+        lease: uuid::Uuid,
+        /// The rows the write leaves the sync's ledger with, as that
+        /// function reads them.
+        ledger_rows: serde_json::Value,
+    },
+    /// A create's write of a new synced table: it commits only while the
+    /// create's claim on the sync id stands, through the
+    /// `database_sync_claim_fenced_write` function the claims' migration
+    /// owns.
+    Claim {
+        /// The claimed sync id.
+        sync_id: uuid::Uuid,
+    },
+}
+
+impl SyncWriteFence {
+    /// The sync the write is for.
+    pub fn sync_id(&self) -> uuid::Uuid {
+        match self {
+            Self::Lease { sync_id, .. } | Self::Claim { sync_id } => *sync_id,
         }
     }
 }
@@ -754,6 +820,9 @@ pub enum WritesOutcome {
     SchemaMoved(TableId),
     /// The database is gone or trashed, or a written table is gone.
     TableNotFound(TableId),
+    /// A synced table's write whose sync no longer holds its lease, or whose
+    /// create's claim ended.
+    SyncLeaseLost,
     /// A table is no longer at the version it was expected at.
     VersionConflict(TableId),
     /// A write created something under an id that already names something.
@@ -1180,9 +1249,33 @@ pub enum DatabaseError {
     /// An op of a batch was refused, so none of the batch was written.
     #[error("{0}")]
     InvalidOp(OpRefusal),
+    /// A synced table's write whose sync no longer holds its lease, or whose
+    /// create's claim ended: nothing was written.
+    #[error("the sync writing this table no longer holds it")]
+    SyncLeaseLost,
     /// Persistence failure.
     #[error("repository error: {0}")]
     Repo(rootcause::Report),
+}
+
+impl DatabaseError {
+    /// What kind of failure this is, for telemetry: unlike its message, it
+    /// never quotes a cell's value, such as a refused URL or label.
+    pub fn kind(&self) -> &'static str {
+        match self {
+            DatabaseError::RowInUse => "row_in_use",
+            DatabaseError::OptionInUse => "option_in_use",
+            DatabaseError::NotFound => "not_found",
+            DatabaseError::Unauthorized => "unauthorized",
+            DatabaseError::InvalidAppearance(_) => "invalid_appearance",
+            DatabaseError::InvalidSchemaOperation(_) => "invalid_schema_operation",
+            DatabaseError::InvalidSharing(_) => "invalid_sharing",
+            DatabaseError::VersionConflict => "version_conflict",
+            DatabaseError::InvalidOp(_) => "invalid_op",
+            DatabaseError::SyncLeaseLost => "sync_lease_lost",
+            DatabaseError::Repo(_) => "repo",
+        }
+    }
 }
 
 impl From<SchemaError> for DatabaseError {

@@ -1238,6 +1238,7 @@ where
                     limit: crm_company_ids.len() as i64,
                     company_ids: crm_company_ids,
                     hidden: None,
+                    search: None,
                     sort: CrmCompanyListSort::UpdatedAt,
                     cursor: None,
                 });
@@ -1482,6 +1483,7 @@ where
             user_id,
             company_ids,
             hidden,
+            search,
             sort,
             cursor,
             limit,
@@ -1494,6 +1496,7 @@ where
                 user_id.as_ref(),
                 &company_ids,
                 hidden,
+                search.as_deref(),
                 sort,
                 cursor,
                 limit,
@@ -1973,24 +1976,44 @@ where
             });
         }
         let sort_direction = req.sort_direction;
+        let name_sort_reads_crm = req.name_sort_reads_crm();
 
         let output: Result<SoupOutput<R, SoupCandidate>, SoupErr> = match req.cursor {
             SoupQuery::Property(cursor) => {
                 let sort = *cursor.sort_method();
-                let items = self
-                    .soup_storage
-                    .expanded_generic_cursor_soup_with_projection(SimpleSortRequest {
-                        user_id: req.user,
-                        limit: limit.saturating_add(1),
-                        cursor: SimpleSortQuery::Property(
-                            cursor.map_filter(Option::unwrap_or_default),
-                        ),
-                    })
-                    .await
-                    .map_err(anyhow::Error::from)?;
+                // A CRM tab's name sort reads its one CRM listing, which pages in
+                // the same name order the dynamic query keeps. Any other
+                // property or name sort leaves CRM records out.
+                let items: Vec<SoupCandidate> = match (
+                    name_sort_reads_crm,
+                    crm_company_request,
+                    crm_contact_request,
+                ) {
+                    (true, Some(companies), None) => self
+                        .handle_crm_company_request(Some(companies))
+                        .await?
+                        .collect(),
+                    (true, None, Some(contacts)) => self
+                        .handle_crm_contact_request(Some(contacts))
+                        .await?
+                        .collect(),
+                    _ => self
+                        .soup_storage
+                        .expanded_generic_cursor_soup_with_projection(SimpleSortRequest {
+                            user_id: req.user,
+                            limit: limit.saturating_add(1),
+                            cursor: SimpleSortQuery::Property(
+                                cursor.map_filter(Option::unwrap_or_default),
+                            ),
+                        })
+                        .await
+                        .map_err(anyhow::Error::from)?
+                        .into_iter()
+                        .map(SoupCandidate::from_projection_hydration)
+                        .collect(),
+                };
                 let page = items
                     .into_iter()
-                    .map(SoupCandidate::from_projection_hydration)
                     .paginate(limit.into(), |item: &SoupCandidate| CursorVal {
                         sort_type: sort,
                         last_val: sort.position(
@@ -2273,6 +2296,20 @@ where
     {
         let output = self.get_user_soup_internal(req, team_receipt, true).await?;
         Ok(Self::into_projection_output(output))
+    }
+
+    #[tracing::instrument(err, skip(self, req, team_receipt))]
+    async fn get_user_soup_with_stamps_and_projection<R>(
+        &self,
+        req: SoupRequest<R>,
+        team_receipt: Option<EntityAccessReceipt<MemberTeamRole>>,
+    ) -> Result<SoupOutput<R, SoupProjectionHydration<EnrichedSoupItem>>, SoupErr>
+    where
+        SoupRequest<R>: IntoSoupReqAst,
+        R: Clone + Serialize + Send,
+    {
+        let output = self.get_user_soup_internal(req, team_receipt, true).await?;
+        Ok(Self::into_enriched_projection_output(output))
     }
 
     #[tracing::instrument(err, skip(self, req, team_receipt))]

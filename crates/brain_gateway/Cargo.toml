@@ -1,0 +1,32 @@
+[package]
+edition = "2024"
+name = "brain_gateway"
+publish = false
+version = "0.1.0"
+
+[dependencies]
+agent = { path = "../agent" }
+agent_wake = { path = "../agent_wake" }
+ai_usage = { path = "../ai_usage" }
+axum = { workspace = true }
+axum-extra = { workspace = true, features = ["typed-header"] }
+bytes = { workspace = true }
+chrono = { workspace = true }
+futures = { workspace = true }
+lazy-regex = { workspace = true }
+macro_tower_layers = { path = "../macro_tower_layers" }
+macro_user_id = { path = "../macro_user_id" }
+reqwest = { workspace = true, features = ["stream"] }
+rootcause = { workspace = true }
+serde_json = { workspace = true }
+strum = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true }
+tokio-stream = { workspace = true }
+tokio-util = { workspace = true, features = ["rt"] }
+tracing = { workspace = true }
+uuid = { workspace = true, features = ["v7"] }
+workspace-hack = { version = "0.1", path = "../workspace-hack" }
+
+[dev-dependencies]
+tower = { workspace = true }
