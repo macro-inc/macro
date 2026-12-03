@@ -471,8 +471,9 @@ where
         // Marked first: a create whose answer is lost may still have made
         // the repo, and deleting a missing one is a no-op.
         undo.repo = true;
-        let ((), bought) = futures::join!(
+        let ((), (), bought) = futures::join!(
             self.seed_repo(&user_id, team_id, &seed),
+            self.provision_mailbox(&user_id),
             self.join_and_buy(&receipt, &user_id, purchase, &mut undo),
         );
         let computer_id = match bought {
@@ -512,6 +513,35 @@ where
         self.membership.add_agent(receipt.clone(), agent).await?;
         undo.joined_team = true;
         self.computers.purchase(purchase).await
+    }
+
+    /// Make the agent's mailbox beside the rest of the invite, so it has its
+    /// address from the start. Safe beside the join: the mailbox needs only
+    /// the agent's seat (its `team_agents` row), made in `prepare` before. Never fails the invite: a failure is retried
+    /// in the background (agent_mailbox's reconciler) and shown in its Mail
+    /// pane. A failed invite's undo releases it with its credentials.
+    async fn provision_mailbox(&self, agent: &MacroUserIdStr<'_>) {
+        let span = tracing::info_span!(
+            "team_agents.invite.mailbox",
+            outcome = tracing::field::Empty,
+            otel.status_code = tracing::field::Empty,
+        );
+        let provisioned = self
+            .mailboxes
+            .provision(agent)
+            .instrument(span.clone())
+            .await;
+        match provisioned {
+            Ok(()) => {
+                span.record("outcome", "ok");
+            }
+            Err(error) => {
+                span.record("outcome", "error");
+                span.record("otel.status_code", "ERROR");
+                tracing::warn!(parent: &span, error = ?error,
+                    "could not make the agent's mailbox; it is retried in the background");
+            }
+        }
     }
 
     /// Create the agent's repository ahead of its enrollment, beside the

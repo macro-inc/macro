@@ -498,6 +498,16 @@ impl AgentConnections for FakeConnections {
 }
 
 impl AgentMailboxes for FakeMailboxes {
+    async fn provision(&self, _: &MacroUserIdStr<'_>) -> Result<(), TeamAgentError> {
+        self.journal.record("mailbox.provision");
+        if self.fail.load(Ordering::SeqCst) {
+            return Err(TeamAgentError::Internal(rootcause::report!(
+                "email_service unavailable"
+            )));
+        }
+        Ok(())
+    }
+
     async fn release(&self, _: &MacroUserIdStr<'_>) -> Result<(), TeamAgentError> {
         self.journal.record("mailbox.release");
         if self.fail.load(Ordering::SeqCst) {
@@ -582,12 +592,13 @@ async fn inviting_an_agent_creates_its_account_then_its_repo_beside_its_seat_and
     assert!(agent.user_id.as_ref().starts_with("macro|sam-rivera-"));
     assert!(agent.user_id.as_ref().ends_with("@agents.macro.invalid"));
     let entries = journal.entries();
-    assert_eq!(entries.len(), 4);
+    assert_eq!(entries.len(), 5);
     assert!(entries[0].starts_with("account.create sam-rivera-"));
-    // The repo is seeded beside the join and the purchase, which stay in
-    // that order.
+    // The repo is seeded and the mailbox made beside the join and the
+    // purchase, which stay in that order.
     let position = |entry: &str| entries.iter().position(|made| made == entry);
     assert!(position("repo.seed Sam Rivera").is_some(), "{entries:?}");
+    assert!(position("mailbox.provision").is_some(), "{entries:?}");
     assert!(
         position("team.add") < position("computer.purchase Sam Rivera by macro|admin@example.com"),
         "{entries:?}"
@@ -683,7 +694,7 @@ async fn a_refused_purchase_takes_back_the_repo_seat_and_account() {
     ));
     let entries = journal.entries();
     assert_eq!(
-        entries[3..],
+        entries[4..],
         [
             "computer.purchase Sam Rivera by macro|admin@example.com".to_owned(),
             // Its computer may have been handed the agent before the
@@ -721,6 +732,7 @@ async fn an_invite_whose_repo_create_fails_still_buys_the_computer() {
         entries[1..],
         [
             format!("repo.seed {LOST_REPO_ANSWER}"),
+            "mailbox.provision".to_owned(),
             "team.add".to_owned(),
             format!("computer.purchase {LOST_REPO_ANSWER} by macro|admin@example.com"),
         ]
@@ -1029,7 +1041,7 @@ async fn removing_an_agent_deactivates_it_and_keeps_its_account() {
     // routines), stays, deactivated: its seat, keys, connections, mailbox,
     // repository and membership go.
     assert_eq!(
-        journal.entries()[4..],
+        journal.entries()[5..],
         [
             "computer.release".to_owned(),
             "api_key.revoke_all".to_owned(),
@@ -1056,14 +1068,14 @@ async fn an_undone_invite_takes_the_agent_back_and_again_is_a_no_op() {
         .undo_invite(Uuid::nil(), &created.user_id)
         .await
         .unwrap();
-    assert_eq!(journal.entries().len(), 4);
+    assert_eq!(journal.entries().len(), 5);
 
     service
         .undo_invite(team_id, &created.user_id)
         .await
         .unwrap();
     assert_eq!(
-        journal.entries()[4..],
+        journal.entries()[5..],
         [
             "api_key.revoke_all".to_owned(),
             "connections.revoke_all".to_owned(),
@@ -1079,7 +1091,7 @@ async fn an_undone_invite_takes_the_agent_back_and_again_is_a_no_op() {
         .undo_invite(team_id, &created.user_id)
         .await
         .unwrap();
-    assert_eq!(journal.entries().len(), 10);
+    assert_eq!(journal.entries().len(), 11);
 }
 
 /// A connection that would not go leaves the agent on its team, where its
@@ -1120,6 +1132,23 @@ async fn removing_an_agent_finishes_when_its_mailbox_cannot_be_deleted() {
     assert!(journal.entries().contains(&"mailbox.release".to_owned()));
     assert!(journal.entries().contains(&"seat.remove".to_owned()));
     assert!(service.list(receipt()).await.unwrap().agents.is_empty());
+}
+
+/// The mailbox is made beside the invite and never fails it: email_service
+/// retries a failed one in the background.
+#[tokio::test]
+async fn an_invite_whose_mailbox_cannot_be_made_still_adds_the_agent() {
+    let (service, journal) = service(true, FakeComputers::default());
+    service.mailboxes.fail.store(true, Ordering::SeqCst);
+
+    let agent = service
+        .create(receipt(), request())
+        .await
+        .expect("the invite succeeds");
+
+    assert_eq!(agent.computer_id, Some(ComputerId::new_from_uuid(COMPUTER)));
+    assert!(journal.entries().contains(&"mailbox.provision".to_owned()));
+    assert!(!journal.entries().contains(&"account.delete".to_owned()));
 }
 
 #[tokio::test]
@@ -1255,7 +1284,7 @@ async fn an_agents_computer_enrolls_with_fresh_credentials_and_its_addresses() {
     assert_eq!(env["MACRO_REPO_URL"], "https://git.example.com/ada.git");
     assert!(env["MACRO_REPO_TOKEN"].len() > 20);
     assert_eq!(
-        journal.entries()[4..],
+        journal.entries()[5..],
         [
             "api_key.mint".to_owned(),
             "repo.create Sam Rivera".to_owned()

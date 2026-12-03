@@ -13,9 +13,10 @@ use uuid::Uuid;
 
 use crate::domain::models::{
     AgentMailbox, CancelQueued, CapUse, DueSend, IndexCursor, IndexedMessage, MailboxWalk,
-    MessageDirection, OutgoingMessage, ProviderMailboxId, ProviderMessageId, ProvisionedMailbox,
-    QueueEntry, QueueUse, QueuedMessage, QueuedSend, ReplyMessage, SendCaps, SendFailure,
-    SendLimits, SendOutcome, SendRecord, SendReservation, SendState, SentMessage, WakeArrival,
+    MessageDirection, OutgoingMessage, ProviderMailboxId, ProviderMessageId, ProvisionAttempt,
+    ProvisionFailure, ProvisionedMailbox, QueueEntry, QueueUse, QueuedMessage, QueuedSend,
+    ReplyMessage, SendCaps, SendFailure, SendLimits, SendOutcome, SendRecord, SendReservation,
+    SendState, SentMessage, WakeArrival,
 };
 use crate::domain::ports::{AgentDirectory, AgentMailboxRepository};
 
@@ -23,6 +24,11 @@ use crate::domain::ports::{AgentDirectory, AgentMailboxRepository};
 const HOURLY_WINDOW: Duration = Duration::hours(1);
 /// How long the daily cap counts a send.
 const DAILY_WINDOW: Duration = Duration::hours(24);
+/// The wait before the second attempt to make a mailbox; it doubles each
+/// time.
+const FIRST_RETRY_SECONDS: f64 = 30.0;
+/// The longest wait between attempts to make a mailbox.
+const MAX_RETRY_SECONDS: f64 = 3600.0;
 /// Send rows older than this are deleted as new ones are counted.
 const SEND_RETENTION: Duration = Duration::days(2);
 
@@ -597,6 +603,168 @@ impl AgentMailboxRepository for PgAgentMailboxRepository {
         .fetch_optional(&self.pool)
         .await?;
         row.map(IndexedMessage::try_from).transpose()
+    }
+
+    /// Claims by upserting the agent's provisioning row with its retry put
+    /// past the lease in the same statement: a replica claiming next waits on
+    /// the row, then finds it not due.
+    #[tracing::instrument(skip_all, fields(claimed = tracing::field::Empty), err)]
+    async fn claim_provisioning(
+        &self,
+        limit: u8,
+        lease: Duration,
+    ) -> Result<Vec<MacroUserIdStr<'static>>, Self::Err> {
+        let lease =
+            sqlx::postgres::types::PgInterval::try_from(lease).map_err(sqlx::Error::Encode)?;
+        let rows = sqlx::query_scalar!(
+            r#"
+            INSERT INTO agent_mailbox_provisioning (user_id, retry_after)
+            SELECT seat.user_id, now() + $2::interval
+            FROM team_agents AS seat
+            JOIN "User" AS account ON account.id = seat.user_id AND account."isAgent"
+            LEFT JOIN agent_mailboxes AS mailbox ON mailbox.user_id = seat.user_id
+            LEFT JOIN agent_mailbox_provisioning AS attempt ON attempt.user_id = seat.user_id
+            WHERE (mailbox.user_id IS NULL OR NOT mailbox.ready)
+              AND (attempt.user_id IS NULL OR attempt.retry_after <= now())
+            ORDER BY attempt.retry_after NULLS FIRST
+            LIMIT $1
+            ON CONFLICT (user_id) DO UPDATE SET retry_after = EXCLUDED.retry_after
+            WHERE agent_mailbox_provisioning.retry_after <= now()
+            RETURNING user_id
+            "#,
+            i64::from(limit),
+            lease,
+        )
+        .fetch_all(&self.pool)
+        .await?;
+        tracing::Span::current().record("claimed", rows.len());
+        rows.iter()
+            .map(|user_id| {
+                MacroUserIdStr::parse_from_str(user_id)
+                    .map(CowLike::into_owned)
+                    .map_err(|_| PgAgentMailboxError::CorruptUserId)
+            })
+            .collect()
+    }
+
+    #[tracing::instrument(skip_all, err)]
+    async fn record_provision_failure(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        failure: ProvisionFailure,
+    ) -> Result<(), Self::Err> {
+        sqlx::query!(
+            r#"
+            INSERT INTO agent_mailbox_provisioning (user_id, attempts, retry_after, last_failure)
+            VALUES ($1, 1, now() + make_interval(secs => $3), $2)
+            ON CONFLICT (user_id) DO UPDATE
+            SET attempts = agent_mailbox_provisioning.attempts + 1,
+                last_failure = EXCLUDED.last_failure,
+                retry_after = now() + make_interval(secs => LEAST(
+                    $4,
+                    $3 * power(2, LEAST(agent_mailbox_provisioning.attempts, 12))
+                ))
+            "#,
+            agent.as_ref(),
+            failure.as_ref(),
+            FIRST_RETRY_SECONDS,
+            MAX_RETRY_SECONDS,
+        )
+        .execute(&self.pool)
+        .await?;
+        Ok(())
+    }
+
+    #[tracing::instrument(skip_all, err)]
+    async fn clear_provisioning(&self, agent: &MacroUserIdStr<'_>) -> Result<(), Self::Err> {
+        sqlx::query!(
+            "DELETE FROM agent_mailbox_provisioning WHERE user_id = $1",
+            agent.as_ref(),
+        )
+        .execute(&self.pool)
+        .await?;
+        Ok(())
+    }
+
+    #[tracing::instrument(skip_all, err)]
+    async fn provision_attempt(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+    ) -> Result<Option<ProvisionAttempt>, Self::Err> {
+        let row = sqlx::query!(
+            r#"
+            SELECT attempts, retry_after, last_failure AS "last_failure!"
+            FROM agent_mailbox_provisioning
+            WHERE user_id = $1 AND last_failure IS NOT NULL
+            "#,
+            agent.as_ref(),
+        )
+        .fetch_optional(&self.pool)
+        .await?;
+        row.map(|row| {
+            Ok(ProvisionAttempt {
+                failure: row
+                    .last_failure
+                    .parse()
+                    .map_err(|_| PgAgentMailboxError::Corrupt("provision failure"))?,
+                attempts: u32::try_from(row.attempts)
+                    .map_err(|_| PgAgentMailboxError::Corrupt("provision attempts"))?,
+                retry_at: row.retry_after,
+            })
+        })
+        .transpose()
+    }
+
+    #[tracing::instrument(skip_all, fields(found = tracing::field::Empty), err)]
+    async fn unseated(&self, limit: u8) -> Result<Vec<MacroUserIdStr<'static>>, Self::Err> {
+        let rows = sqlx::query_scalar!(
+            r#"
+            SELECT mailbox.user_id
+            FROM agent_mailboxes AS mailbox
+            WHERE NOT EXISTS (
+                SELECT 1
+                FROM team_agents AS seat
+                JOIN "User" AS account ON account.id = seat.user_id AND account."isAgent"
+                WHERE seat.user_id = mailbox.user_id
+            )
+            ORDER BY mailbox.created_at
+            LIMIT $1
+            "#,
+            i64::from(limit),
+        )
+        .fetch_all(&self.pool)
+        .await?;
+        tracing::Span::current().record("found", rows.len());
+        rows.iter()
+            .map(|user_id| {
+                MacroUserIdStr::parse_from_str(user_id)
+                    .map(CowLike::into_owned)
+                    .map_err(|_| PgAgentMailboxError::CorruptUserId)
+            })
+            .collect()
+    }
+
+    #[tracing::instrument(skip_all, err)]
+    async fn recorded_mailboxes(
+        &self,
+    ) -> Result<Vec<(ProviderMailboxId, MacroUserIdStr<'static>)>, Self::Err> {
+        let rows = sqlx::query!(
+            r#"
+            SELECT provider_mailbox_id AS "provider_mailbox_id!", user_id
+            FROM agent_mailboxes
+            WHERE provider_mailbox_id IS NOT NULL
+            "#,
+        )
+        .fetch_all(&self.pool)
+        .await?;
+        rows.into_iter()
+            .map(|row| {
+                let agent = MacroUserIdStr::parse_from_str(&row.user_id)
+                    .map(CowLike::into_owned)
+                    .map_err(|_| PgAgentMailboxError::CorruptUserId)?;
+                Ok((ProviderMailboxId(row.provider_mailbox_id), agent))
+            })
+            .collect()
     }
 
     /// Counts under the mailbox row's lock, so concurrent sends never pass

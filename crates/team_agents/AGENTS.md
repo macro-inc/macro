@@ -22,7 +22,11 @@ placeholder `@agents.macro.invalid` address, no sign-in) →
 repo on agent_git (served by agent_harness_service) → `ComputerService::purchase_for_agent`, the normal
 per-computer purchase with the computer linked to the agent
 (`hosted_runtime.agent_user_id`); the computer is free, so nothing is
-charged. A failure before the purchase completes undoes the repo, membership
+charged. The agent's email mailbox is made beside the join
+and purchase (`AgentMailboxes::provision`, email_service's internal `PUT`):
+a failure is logged on `team_agents.invite.mailbox`, never fails the invite,
+and email_service's reconciler retries it; the team admins' mailbox read
+carries where it stands (`TeamAgentMailbox.setup`) for the Mail pane. A failure before the purchase completes undoes the repo, membership
 and account, newest first. The computer is handed the agent's credentials
 when macrod connects, so that undo also revokes the agent's keys and
 mailbox, and `issue_enrollment` issues nothing to a released computer (and
@@ -280,8 +284,10 @@ the report's trace.
   earlier guest can no longer act as the agent.
 - Removing an agent (and taking back a failed invite) deletes its email
   mailbox and mail through the `AgentMailboxes` port, after its keys are
-  revoked, best effort: a failure is logged on `team_agents.release_mailbox`
-  and removal goes on. A re-added agent is a new account with a fresh mailbox.
+  revoked: a failure is logged on `team_agents.release_mailbox` and removal
+  goes on, and email_service's reconciler releases the mailbox of any agent
+  no longer seated, retrying until it succeeds. A re-added agent is a new
+  account with a fresh mailbox.
 - Removing an agent (and taking back a failed invite) removes and revokes
   every connection its account holds through the `AgentConnections` port,
   after its computer and keys are gone and before it leaves the team. Unlike
