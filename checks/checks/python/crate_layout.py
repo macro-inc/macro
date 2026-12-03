@@ -1,20 +1,22 @@
 """Every workspace member under crates/ sits at `crates/<group>/<name>`, or at
-`crates/<group>/<name>/{core,inbound,outbound}` for a hexagonal family.
+`crates/<group>/<name>/{core,inbound,outbound,cli}` for a hexagonal family.
 
 Groups keep the tree navigable: no package sits loose under crates/, and there
 is one client group, `crates/clients`. The workspace member list in the root
-Cargo.toml is the truth. `crates/workspace-hack` is the only exemption.
+Cargo.toml is the truth. `crates/workspace_hack` is the only exemption.
 
 Every Cargo package under crates/ or services/ is a workspace member or sits
 under a path the root `exclude` lists (a standalone workspace such as a fuzz
 crate). A package that is neither is built and checked by nothing.
 """
+import os
+import subprocess
 import sys
 import tomllib
 from pathlib import Path
 
-EXEMPT = {"crates/workspace-hack"}
-SIDES = ("core", "inbound", "outbound")
+EXEMPT = {"crates/workspace_hack"}
+LAYERS = ("core", "inbound", "outbound", "cli")
 
 
 def dependency_tables(manifest: dict) -> list[tuple[str, dict]]:
@@ -107,20 +109,37 @@ def unlisted_packages(root: Path) -> list[str]:
     return found
 
 
+def dashed_directories(root: Path) -> list[str]:
+    """Tracked top-level directories and every ancestor of a Cargo manifest."""
+    tracked = subprocess.check_output(
+        ["git", "ls-files", "-z", "--", "crates", "services", "tooling"], cwd=root,
+    )
+    directories = set()
+    for file in os.fsdecode(tracked).split("\0"):
+        parts = file.split("/")
+        if len(parts) <= 2:
+            continue
+        directories.add("/".join(parts[:2]))
+        if parts[-1] == "Cargo.toml":
+            directories.update("/".join(parts[:end]) for end in range(3, len(parts)))
+    return sorted(directory for directory in directories if "-" in directory.rsplit("/", 1)[1])
+
+
 def problems(root: Path) -> list[str]:
     found = [
         f"{package}: add it to the root workspace members, or list it in the"
         " workspace `exclude` if it is a standalone workspace"
         for package in unlisted_packages(root)
     ]
+    found.extend(f"{path}: use underscores in directory names" for path in dashed_directories(root))
     for member in workspace_members(root):
         parts = member.split("/")
         if parts[0] != "crates" or member in EXEMPT:
             continue
-        if len(parts) == 3 or (len(parts) == 4 and parts[3] in SIDES):
+        if len(parts) == 3 or (len(parts) == 4 and parts[3] in LAYERS):
             continue
         found.append(f"{member}: move to crates/<group>/<name>"
-                     " or crates/<group>/<name>/{core,inbound,outbound}")
+                     " or crates/<group>/<name>/{core,inbound,outbound,cli}")
     if (root / "crates/client").exists():
         found.append("crates/client: merge into crates/clients, the one client group")
     return found

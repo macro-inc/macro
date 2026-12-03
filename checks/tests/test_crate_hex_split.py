@@ -30,16 +30,7 @@ def package(root: Path, path: str, name: str, dependencies: str = "",
 
 
 def split_family(root: Path) -> None:
-    """crates/things/widget, split with a facade, and nothing wrong."""
-    package(root, "crates/things/widget", "widget", lib="""\
-        //! Widgets.
-        #![deny(missing_docs)]
-        pub use widget_core::*;
-        #[cfg(feature = "inbound")]
-        pub mod inbound {
-            pub use widget_inbound::{router, State};
-        }
-        """)
+    """A widget family with two adapters."""
     package(root, "crates/things/widget/core", "widget_core",
             '[dev-dependencies]\nsqlx = "0.8"\n')
     package(root, "crates/things/widget/inbound", "widget_inbound",
@@ -56,13 +47,17 @@ class Tree(unittest.TestCase):
         write(self.root, "Cargo.toml", """\
             [workspace]
             members = ["crates/*/*", "crates/*/*/core", "crates/*/*/inbound",
-                       "crates/*/*/outbound", "crates/workspace-hack"]
+                       "crates/*/*/outbound", "crates/*/*/cli", "crates/workspace_hack",
+                       "services/*"]
             """)
-        package(self.root, "crates/workspace-hack", "workspace-hack")
+        package(self.root, "crates/workspace_hack", "workspace-hack")
         split_family(self.root)
         self.exclusions = mock.patch.object(crate_hex_split, "EXCLUSIONS", {})
         self.exclusions.start()
         self.addCleanup(self.exclusions.stop)
+        allowlist = mock.patch.object(crate_hex_split, "COMPOSITION_ALLOWLIST", {})
+        allowlist.start()
+        self.addCleanup(allowlist.stop)
 
     def hex(self) -> list[str]:
         return crate_hex_split.problems(self.root)
@@ -85,7 +80,7 @@ class HexSplit(Tree):
 
     def test_a_core_depending_on_sqlx_fails(self) -> None:
         package(self.root, "crates/things/widget/core", "widget_core",
-                '[dependencies]\nsqlx = "0.8"\n')
+                '[dependencies]\nsqlx = { version = "0.8", optional = true }\n')
         self.assertFlags(self.hex(), "core depends on sqlx")
 
     def test_a_core_depending_on_an_aws_sdk_through_the_workspace_fails(self) -> None:
@@ -130,34 +125,93 @@ other_adapter = { package = "other_outbound", version = "1" }
                 '[target.\'cfg(unix)\'.dev-dependencies]\nother_adapter = { workspace = true }\n')
         self.assertFlags(self.hex(), "inbound depends on other_outbound (dev-dependencies)")
 
-    def test_a_facade_with_code_fails(self) -> None:
-        write(self.root, "crates/things/widget/src/lib.rs",
-              "pub use widget_core::*;\npub fn helper() {}\n")
-        self.assertFlags(self.hex(), "a facade only re-exports")
+    def test_a_family_root_manifest_fails_even_if_not_a_package(self) -> None:
+        write(self.root, "crates/things/widget/Cargo.toml", "[workspace]")
+        self.assertFlags(self.hex(), "widget/Cargo.toml: remove it")
 
-    def test_facade_docs_and_lint_attributes_pass(self) -> None:
-        write(self.root, "crates/things/widget/src/lib.rs", """\
-            #![doc = "See https://example.invalid/reference and the `]` token."]
-            #[doc = r#"Example containing /* and } in the documentation."#]
-            /* Nested /* comment */ around a bracket ]. */
-            #[cfg_attr(all(unix, test), allow(unused_imports), doc(hidden))]
-            pub mod r#type {
-                pub use widget_core::*;
-            }
-            """)
+    def test_a_family_root_source_directory_fails(self) -> None:
+        write(self.root, "crates/things/widget/src/notes.txt")
+        self.assertFlags(self.hex(), "widget/src: remove it")
+
+    def test_a_dependency_on_a_removed_facade_fails(self) -> None:
+        package(self.root, "services/gizmo_service", "gizmo_service",
+                '[dependencies]\nlegacy = { package = "widget", version = "1" }\n')
+        self.assertFlags(self.hex(), "depends on removed facade widget")
+
+    def test_operational_binaries_go_in_cli(self) -> None:
+        source = "crates/things/widget/outbound/src/bin/backfill.rs"
+        write(self.root, source, "fn main() {}")
+        self.assertFlags(self.hex(), "move operational binary backfill to crates/things/widget/cli")
+        write(self.root, "crates/things/widget/cli/Cargo.toml",
+              '[package]\nname = "widget_cli"\nversion = "0.1.0"\n')
+        (self.root / source).unlink()
+        write(self.root, "crates/things/widget/cli/src/bin/backfill.rs", "fn main() {}")
         self.assertEqual(self.hex(), [])
 
-    def test_a_facade_cannot_load_a_module_through_cfg_attr(self) -> None:
-        write(self.root, "crates/things/widget/src/lib.rs", """\
-            #[cfg_attr(unix, path = "implementation.rs")]
-            pub mod implementation {}
-            """)
-        self.assertFlags(self.hex(), "a facade only re-exports; found attribute `path")
+    def test_schema_exporters_stay_in_their_layer(self) -> None:
+        write(self.root, "crates/things/widget/core/src/bin/export_types.rs", "fn main() {}")
+        write(self.root, "crates/things/widget/inbound/src/bin/widget_openapi.rs", "fn main() {}")
+        self.assertEqual(self.hex(), [])
 
-    def test_facade_code_at_a_custom_library_path_fails(self) -> None:
-        package(self.root, "crates/things/widget", "widget", '[lib]\npath = "facade.rs"')
-        write(self.root, "crates/things/widget/facade.rs", "pub struct Hidden;")
-        self.assertFlags(self.hex(), "facade.rs: a facade only re-exports")
+    def test_normal_cli_dependency_fails_even_from_its_own_family(self) -> None:
+        package(self.root, "crates/things/widget/outbound", "widget_outbound",
+                '[dependencies]\nwidget_cli = "1"\n')
+        self.assertFlags(self.hex(), "cli is only for its own tests")
+
+    def test_a_library_may_not_depend_on_all_three_layers(self) -> None:
+        package(self.root, "crates/things/gizmo", "gizmo",
+                '[dependencies]\nwidget_core = "1"\nwidget_inbound = "1"\nwidget_outbound = "1"\n')
+        crate_hex_split.EXCLUSIONS["crates/things/gizmo"] = "not_hexagonal"
+        self.assertFlags(self.hex(), "depends on all three widget layers")
+        package(self.root, "crates/things/gizmo", "gizmo",
+                '[dev-dependencies]\nwidget_core = "1"\nwidget_inbound = "1"\nwidget_outbound = "1"\n')
+        self.assertEqual(self.hex(), [])
+
+    def test_an_outbound_depending_on_an_inbound_fails(self) -> None:
+        package(self.root, "crates/things/widget/outbound", "widget_outbound",
+                '[dependencies]\nwidget_inbound = "1"\n')
+        self.assertFlags(self.hex(), "outbound depends on widget_inbound")
+
+    def test_composition_allowance_must_match_a_real_composition(self) -> None:
+        package(self.root, "crates/things/gizmo", "gizmo",
+                '[dependencies]\nwidget_core = "1"\nwidget_inbound = "1"\nwidget_outbound = "1"\n')
+        crate_hex_split.EXCLUSIONS["crates/things/gizmo"] = "not_hexagonal"
+        crate_hex_split.COMPOSITION_ALLOWLIST["crates/things/gizmo"] = "composition"
+        self.assertEqual(self.hex(), [])
+        (self.root / "crates/things/gizmo/Cargo.toml").write_text(
+            '[package]\nname = "gizmo"\nversion = "0.1.0"\n'
+            '[dependencies]\nwidget_core = "1"\nwidget_inbound = "1"\n')
+        self.assertFlags(self.hex(), "stale composition allowance")
+        crate_hex_split.COMPOSITION_ALLOWLIST.clear()
+        self.assertEqual(self.hex(), [])
+
+    def test_banned_feature_forwarding_is_reported_even_on_a_service(self) -> None:
+        package(self.root, "services/gizmo_service", "gizmo_service",
+                '[dependencies]\naliased = { package = "widget_core", version = "1" }\n'
+                '[features]\nstale = ["aliased/inbound"]\n')
+        self.assertFlags(self.hex(), "remove request for layer feature widget_core/inbound")
+
+    def test_layer_features_and_core_axum_fail(self) -> None:
+        package(self.root, "crates/things/widget/core", "widget_core",
+                '[features]\ninbound = []\naxum = []\n')
+        self.assertFlags(self.hex(), "remove layer feature inbound")
+        self.assertFlags(self.hex(), "remove layer feature axum")
+
+    def test_unused_or_ineffective_features_fail(self) -> None:
+        package(self.root, "crates/things/widget/core", "widget_core",
+                '[features]\nunused = []\nempty = []\ndefault = ["empty"]\n',
+                '#[cfg(feature = "unused")]\npub const UNUSED: bool = true;\n')
+        self.assertFlags(self.hex(), "feature unused is never enabled")
+        self.assertFlags(self.hex(), "feature empty switches no optional behaviour")
+
+    def test_dependency_forwarding_enables_a_real_feature(self) -> None:
+        package(self.root, "crates/things/widget/core", "widget_core",
+                '[features]\nschema = ["dep:utoipa"]\n'
+                '[dependencies]\nutoipa = { version = "5", optional = true }\n')
+        package(self.root, "services/gizmo_service", "gizmo_service",
+                '[features]\ndefault = ["aliased/schema"]\n'
+                '[dependencies]\naliased = { package = "widget_core", version = "1" }\n')
+        self.assertEqual(self.hex(), [])
 
     def test_a_split_family_missing_a_side_fails_until_excluded(self) -> None:
         shutil.rmtree(self.root / "crates/things/widget/inbound")

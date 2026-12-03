@@ -1,24 +1,28 @@
-"""Every crate family under crates/ is split hexagonally, or says why not.
+"""Check the shape and Cargo dependency boundaries of hexagonal families.
 
-A family `crates/<group>/<name>` is split when it has `core/` (`<name>_core`),
-`inbound/` and `outbound/` (`<name>_inbound`, `<name>_outbound`) for the sides
-it has, and a facade package at the root that only re-exports. The domain lives
-in core, so no library keeps `src/domain`, `src/inbound` or `src/outbound`.
-Dependencies point inward: core depends on no adapter, and inbound may use
-only its own family's outbound as a dev-dependency.
-
-A family that is not split, or a split one without a side, is listed in
-EXCLUSIONS with one reason from REASONS. Entries that no longer apply fail, so
-the list shrinks as families are split.
+Reusable layers live in core/, inbound/ and outbound/. Operational binaries
+live in cli/. Family roots hold guidance and assets. Unsplit packages and
+missing adapter sides require current, applicable entries in EXCLUSIONS.
 """
+from collections import defaultdict
+from dataclasses import dataclass
 import re
 import sys
 import tomllib
 from pathlib import Path
 
-from crate_layout import dependency_tables, workspace_members
+from crate_layout import LAYERS, dependency_tables, workspace_members
 
-SIDES = ("core", "inbound", "outbound")
+SIDES = ("inbound", "outbound")
+LAYER_FEATURES = {"domain", "inbound", "outbound", "ports", "sqlx"}
+
+# This operational target already belonged to a layer before the facade removal.
+EXISTING_LAYER_BINARIES = {("entity_access_outbound", "explain_access")}
+COMPOSITION_ALLOWLIST = {
+    "crates/ai/agent_tools": "composition",
+    "crates/databases/properties_service": "composition",
+    "crates/graphql/complete_graph": "composition",
+}
 
 # Why a family is not split (the first seven), or which side a split family
 # never had (the last two).
@@ -91,12 +95,12 @@ EXCLUSIONS: dict[str, str | tuple[str, ...]] = {
     "crates/clients/analytics_client": "client",
     "crates/clients/anthropic": "client",
     "crates/clients/authentication_service_client": "client",
-    "crates/clients/cache-bench": "testing",
-    "crates/clients/cache-core": "not_hexagonal",
-    "crates/clients/cache-diff-fuzz": "testing",
-    "crates/clients/cache-schema": "not_hexagonal",
-    "crates/clients/cache-turso": "not_hexagonal",
-    "crates/clients/cache-wasm": "wasm",
+    "crates/clients/cache_bench": "testing",
+    "crates/clients/cache_core": "not_hexagonal",
+    "crates/clients/cache_diff_fuzz": "testing",
+    "crates/clients/cache_schema": "not_hexagonal",
+    "crates/clients/cache_turso": "not_hexagonal",
+    "crates/clients/cache_wasm": "wasm",
     "crates/clients/computer_wake_client": "client",
     "crates/clients/connect_client": "client",
     "crates/clients/connection_gateway_client": "client",
@@ -118,7 +122,7 @@ EXCLUSIONS: dict[str, str | tuple[str, ...]] = {
     "crates/clients/static_file_service_client": "client",
     "crates/clients/stripe_sdk_types": "types",
     "crates/clients/sync_service_client": "client",
-    "crates/clients/turso-opfs": "not_hexagonal",
+    "crates/clients/turso_opfs": "not_hexagonal",
     "crates/comms/comms_db_client": "not_hexagonal",
     "crates/comms/connection": "no_inbound",
     "crates/comms/media_shape": "not_hexagonal",
@@ -241,53 +245,7 @@ EXCLUSIONS: dict[str, str | tuple[str, ...]] = {
     "crates/search/soup_types": "types",
     "crates/search/source_items": "not_hexagonal",
     "crates/search/work_feed": ("no_inbound", "no_outbound"),
-    "crates/service_urls/agent_git_service_url": "platform",
-    "crates/service_urls/agent_harness_egress_url": "platform",
-    "crates/service_urls/agent_harness_service_url": "platform",
-    "crates/service_urls/ai_editing_worker_url": "platform",
-    "crates/service_urls/api_gateway_url": "platform",
-    "crates/service_urls/app_service_url": "platform",
-    "crates/service_urls/auth_service_url": "platform",
-    "crates/service_urls/calendar_service_url": "platform",
-    "crates/service_urls/cognition_public_url": "platform",
-    "crates/service_urls/connect_api_url": "platform",
-    "crates/service_urls/connection_gateway_url": "platform",
-    "crates/service_urls/connection_gateway_websocket_url": "platform",
-    "crates/service_urls/contacts_service_url": "platform",
-    "crates/service_urls/convert_service_url": "platform",
-    "crates/service_urls/dead_simple_api_url": "platform",
-    "crates/service_urls/document_cognition_service_url": "platform",
-    "crates/service_urls/document_storage_service_url": "platform",
-    "crates/service_urls/email_service_url": "platform",
-    "crates/service_urls/gmail_api_url": "platform",
-    "crates/service_urls/google_calendar_api_url": "platform",
-    "crates/service_urls/google_generative_ai_api_url": "platform",
-    "crates/service_urls/google_oauth_authorization_url": "platform",
-    "crates/service_urls/google_oauth_certs_url": "platform",
-    "crates/service_urls/google_oauth_revoke_url": "platform",
-    "crates/service_urls/google_oauth_token_info_url": "platform",
-    "crates/service_urls/google_oauth_token_url": "platform",
-    "crates/service_urls/google_people_api_url": "platform",
-    "crates/service_urls/image_proxy_service_url": "platform",
-    "crates/service_urls/lexical_service_url": "platform",
-    "crates/service_urls/macro_service_urls": "platform",
-    "crates/service_urls/mcp_chatgpt_service_url": "platform",
-    "crates/service_urls/mcp_public_url": "platform",
-    "crates/service_urls/mcp_service_url": "platform",
-    "crates/service_urls/microsoft_graph_url": "platform",
-    "crates/service_urls/microsoft_login_page_url": "platform",
-    "crates/service_urls/microsoft_login_url": "platform",
-    "crates/service_urls/notification_service_url": "platform",
-    "crates/service_urls/preview_gateway_url": "platform",
-    "crates/service_urls/scheduled_action_service_url": "platform",
-    "crates/service_urls/search_processing_service_url": "platform",
-    "crates/service_urls/service_url": "platform",
-    "crates/service_urls/static_file_public_url": "platform",
-    "crates/service_urls/static_file_service_url": "platform",
-    "crates/service_urls/sync_service_url": "platform",
-    "crates/service_urls/telemetry_intake_url": "platform",
-    "crates/service_urls/typesafe_api_url": "platform",
-    "crates/service_urls/unfurl_service_url": "platform",
+    "crates/service_urls/service_urls": "platform",
     "crates/testing/agent_mailbox_fake_vendor": "testing",
     "crates/testing/capsolver_emulator": "testing",
     "crates/testing/connectors_e2e": "testing",
@@ -373,40 +331,55 @@ EXCLUSIONS: dict[str, str | tuple[str, ...]] = {
 }
 
 
-def family_roots(members: list[str]) -> list[str]:
-    """`crates/<group>/<name>` for every package at that depth or below it."""
-    return sorted({"/".join(m.split("/")[:3]) for m in members
-                   if m.startswith("crates/") and len(m.split("/")) >= 3})
+@dataclass
+class Dependency:
+    kind: str
+    key: str
+    name: str
+    spec: dict
 
 
-def manifest(path: Path) -> dict:
-    return tomllib.loads((path / "Cargo.toml").read_text())
+def dependencies(manifest: dict, shared: dict) -> list[Dependency]:
+    found = []
+    for kind, table in dependency_tables(manifest):
+        for key, spec in table.items():
+            if isinstance(spec, str):
+                spec = {}
+            if spec.get("workspace"):
+                inherited = shared.get(key, {})
+                if isinstance(inherited, dict):
+                    spec = {
+                        **inherited,
+                        **spec,
+                        "features": [*inherited.get("features", []), *spec.get("features", [])],
+                    }
+            found.append(Dependency(kind, key, spec.get("package", key), spec))
+    return found
 
 
-def package_name(path: Path) -> str:
-    return manifest(path)["package"]["name"]
+def has_lib(path: Path, manifest: dict) -> bool:
+    return "lib" in manifest or (
+        manifest["package"].get("autolib", True) and (path / "src/lib.rs").is_file()
+    )
 
 
-def lib_source(path: Path) -> Path | None:
-    data = manifest(path)
-    default = path / "src/lib.rs"
-    if "lib" in data:
-        return path / data["lib"].get("path", "src/lib.rs")
-    if data["package"].get("autolib", True) and default.is_file():
-        return default
-    return None
+def binaries(path: Path, manifest: dict) -> set[str]:
+    names = {target["name"] for target in manifest.get("bin", [])}
+    if manifest["package"].get("autobins", True):
+        explicit_paths = {target.get("path") for target in manifest.get("bin", [])}
+        if (path / "src/main.rs").is_file() and "src/main.rs" not in explicit_paths:
+            names.add(manifest["package"]["name"])
+        for pattern in ("src/bin/*.rs", "src/bin/*/main.rs"):
+            for source in path.glob(pattern):
+                if source.is_file() and source.relative_to(path).as_posix() not in explicit_paths:
+                    names.add(source.parent.name if pattern.endswith("/main.rs") else source.stem)
+    return names
 
 
-def has_bin(path: Path) -> bool:
-    data = manifest(path)
-    if data.get("bin"):
-        return True
-    if not data["package"].get("autobins", True):
-        return False
+def is_exporter(name: str) -> bool:
     return (
-        (path / "src/main.rs").is_file()
-        or any(source.is_file() for source in path.glob("src/bin/*.rs"))
-        or any(source.is_file() for source in path.glob("src/bin/*/main.rs"))
+        name in {"openapi", "export_types"}
+        or name.endswith(("_types", "_openapi"))
     )
 
 
@@ -414,241 +387,278 @@ def has_module(path: Path, module: str) -> bool:
     return (path / "src" / module).is_dir() or (path / "src" / f"{module}.rs").is_file()
 
 
-def dependencies(path: Path, shared: dict) -> list[tuple[str, str]]:
-    """(kind, package name) for every dependency, renames resolved."""
-    found = []
-    for kind, table in dependency_tables(manifest(path)):
-        for key, spec in table.items():
-            if isinstance(spec, dict) and spec.get("workspace"):
-                spec = shared.get(key, {})
-            name = spec.get("package", key) if isinstance(spec, dict) else key
-            found.append((kind, name))
+def family_problems(root: Path, family: str, layers: dict[str, str], manifests: dict) -> list[str]:
+    path = root / family
+    reasons = EXCLUSIONS.get(family, ())
+    reasons = (reasons,) if isinstance(reasons, str) else reasons
+    found = [
+        f"{family}: unknown exclusion reason `{reason}`" for reason in reasons
+        if reason not in REASONS
+    ]
+    if not layers:
+        if not UNSPLIT_REASONS.intersection(reasons):
+            found.append(f"{family}: split into core/inbound/outbound, or add it "
+                         "to EXCLUSIONS with a reason")
+        for side in SIDES:
+            if f"no_{side}" in reasons:
+                found.append(f"{family}: excluded as no_{side} but has no core/")
+        if "not_hexagonal" in reasons and (has_module(path, "ports")
+                                          or (path / "src/domain").is_dir()):
+            found.append(f"{family}: excluded as not_hexagonal but has ports or src/domain; split it")
+        if "binary" in reasons:
+            if has_lib(path, manifests[family]) or has_module(path, "domain"):
+                found.append(f"{family}: excluded as binary but has a lib target or src/domain")
+            if not binaries(path, manifests[family]):
+                found.append(f"{family}: excluded as binary but has no bin target")
+        return found
+
+    if "core" not in layers:
+        found.append(f"{family}: split family has no core package")
+    for entry in ("Cargo.toml", "src"):
+        if (path / entry).exists() or (path / entry).is_symlink():
+            found.append(f"{family}/{entry}: remove it from the split family root")
+    for reason in UNSPLIT_REASONS.intersection(reasons):
+        found.append(f"{family}: excluded as {reason} but already split; remove the entry")
+    for side in SIDES:
+        if side in layers and f"no_{side}" in reasons:
+            found.append(f"{family}: excluded as no_{side} but has {side}/; remove the entry")
+        if side not in layers and f"no_{side}" not in reasons:
+            found.append(f"{family}: has no {side}/; add it, or exclude the family as no_{side}")
+
+    name = path.name
+    for layer, member in layers.items():
+        manifest = manifests[member]
+        package = manifest["package"]["name"]
+        if package != f"{name}_{layer}":
+            found.append(f"{member}: name the package {name}_{layer}")
+        bins = binaries(root / member, manifest)
+        if layer == "cli":
+            if has_lib(root / member, manifest) or not bins:
+                found.append(f"{member}: cli must have bin targets and no library")
+        for bin_name in sorted(bins):
+            if (layer != "cli" and not is_exporter(bin_name)
+                    and (package, bin_name) not in EXISTING_LAYER_BINARIES):
+                found.append(f"{member}: move operational binary {bin_name} to {family}/cli")
+            if layer == "cli" and is_exporter(bin_name):
+                found.append(f"{member}: move schema exporter {bin_name} to its owning layer")
     return found
 
 
-COMMENT_OR_STRING = re.compile(
-    r'(?P<block>/\*)|//[^\n]*|(?P<string>r(?P<hashes>\#*)"(?s:.*?)"(?P=hashes)(?!\#)'
-    r'|"(?:[^"\\]|\\[\s\S])*")'
-)
-BLOCK_DELIMITER = re.compile(r"/\*|\*/")
+def dependency_problems(member: str, layer: str, family: str, dep: Dependency,
+                        facade_names: set[str]) -> list[str]:
+    name = dep.name
+    kind = dep.kind
+    dev = kind == "dev-dependencies"
+    found = []
+    if name in facade_names:
+        found.append(f"{member}: depends on removed facade {name}; depend on its layers")
+    if name.endswith("_cli") and (not dev or name != f"{family}_cli"):
+        found.append(f"{member}: depends on {name} ({kind}); cli is only for its own tests")
+    if layer == "core":
+        if name == f"{family}_outbound":
+            found.append(f"{member}: core depends on its own outbound ({kind})")
+        elif name.endswith(("_inbound", "_outbound")):
+            found.append(f"{member}: core depends on adapter {name} ({kind})")
+        elif not dev and (name in ADAPTER_CRATES or name.startswith("aws-sdk-")):
+            found.append(f"{member}: core depends on {name}; keep it in an adapter")
+    if layer == "inbound" and name.endswith("_outbound"):
+        if not dev or name != f"{family}_outbound":
+            found.append(f"{member}: inbound depends on {name} ({kind}); "
+                         "tests may only use their own family's outbound")
+    if layer == "outbound" and name.endswith("_inbound") and not dev:
+        found.append(f"{member}: outbound depends on {name} ({kind}); "
+                     "inbound belongs at the composition root")
+    return found
 
 
-def mask_comments_and_strings(source: str) -> str:
-    """Hide brackets and comment markers in Rust docs and attribute strings."""
-    parts = []
-    index = 0
-    while match := COMMENT_OR_STRING.search(source, index):
-        parts.append(source[index:match.start()])
-        index = match.end()
-        if match.group("block"):
-            depth = 1
-            while depth:
-                delimiter = BLOCK_DELIMITER.search(source, index)
-                if delimiter is None:
-                    raise ValueError("unclosed block comment")
-                depth += 1 if delimiter.group() == "/*" else -1
-                index = delimiter.end()
-        parts.append('""' if match.group("string") else " ")
-    parts.append(source[index:])
-    return "".join(parts)
+def layer_feature_bans(layer: str, deps: list[Dependency]) -> set[str]:
+    axum_transport = layer in SIDES and any(
+        dep.name == "axum" and dep.kind == "dependencies" for dep in deps
+    )
+    return LAYER_FEATURES | ({"axum"} if layer == "core" or axum_transport else set())
 
 
-def balanced(source: str, start: int, open_: str, close: str) -> int:
-    """Index just past the bracket that closes the one at `start`."""
-    depth = 0
-    for index in range(start, len(source)):
-        if source[index] == open_:
-            depth += 1
-        elif source[index] == close:
-            depth -= 1
-            if depth == 0:
-                return index + 1
-    raise ValueError("unbalanced brackets")
+def required_features(manifest: dict) -> set[str]:
+    return {
+        feature
+        for kind in ("bin", "example", "test", "bench")
+        for target in manifest.get(kind, [])
+        for feature in target.get("required-features", [])
+    }
 
 
-# Attributes a facade may carry: conditions, docs, and lints and limits that
-# add no code.
-FACADE_ATTRIBUTES = {"cfg", "cfg_attr", "doc", "allow", "expect", "warn", "deny",
-                     "forbid", "recursion_limit"}
-ATTRIBUTE = re.compile(r"#!?\[")
-ATTRIBUTE_NAME = re.compile(r"(\w+)\s*(?=\(|=|$)")
-USE = re.compile(r"pub\s+use\b[^;{]*(\{)?")
-MODULE = re.compile(r"pub\s+mod\s+(?:r#)?\w+\s*\{")
+def requested_features(manifests: dict, all_dependencies: dict) -> dict:
+    """Follow feature requests from Cargo defaults, targets and dependencies."""
+    enabled = defaultdict(set)
+    for member, manifest in manifests.items():
+        name = manifest["package"]["name"]
+        enabled[name].add("default")
+        enabled[name].update(required_features(manifest))
+        for dep in all_dependencies[member]:
+            enabled[dep.name].update(dep.spec.get("features", []))
+
+    changed = True
+    while changed:
+        changed = False
+        for member, manifest in manifests.items():
+            name = manifest["package"]["name"]
+            aliases = {dep.key: dep.name for dep in all_dependencies[member]}
+            features = manifest.get("features", {})
+            for feature in enabled[name].copy():
+                for activation in features.get(feature, []):
+                    if activation.startswith("dep:"):
+                        continue
+                    key, _, forwarded = activation.partition("/")
+                    package = aliases.get(key.rstrip("?")) if forwarded else name
+                    target = forwarded or key
+                    if package and target not in enabled[package]:
+                        enabled[package].add(target)
+                        changed = True
+    return enabled
 
 
-def facade_problem(source: str) -> str | None:
-    """None when `source` holds only `pub use`, `pub mod x { pub use ... }`,
-    FACADE_ATTRIBUTES and comments; otherwise the first other item."""
-    try:
-        return facade_items_problem(mask_comments_and_strings(source))
-    except ValueError as error:
-        return str(error)
+def implicit_features(features: dict, deps: list[Dependency]) -> set[str]:
+    optional = {dep.key for dep in deps if dep.spec.get("optional")}
+    explicit_optional = {
+        entry.removeprefix("dep:")
+        for entries in features.values()
+        for entry in entries if entry.startswith("dep:")
+    }
+    return optional - explicit_optional
 
 
-def attribute_problem(attribute: str) -> str | None:
-    match = ATTRIBUTE_NAME.match(attribute.strip())
-    if not match or match.group(1) not in FACADE_ATTRIBUTES:
-        return f"attribute `{attribute.strip()}`"
-    if match.group(1) != "cfg_attr":
-        return None
+def features_with_effects(path: Path, manifest: dict, deps: list[Dependency]) -> set[str]:
+    """Find dependency and target switches, plus flags used in Rust cfgs."""
+    features = manifest.get("features", {})
+    aliases = {dep.key for dep in deps}
+    optional = {dep.key for dep in deps if dep.spec.get("optional")}
+    active = required_features(manifest) | implicit_features(features, deps)
+    for name, entries in features.items():
+        if any(
+            (entry.startswith("dep:") and entry.removeprefix("dep:") in optional)
+            or ("/" in entry and entry.split("/", 1)[0].rstrip("?") in aliases)
+            for entry in entries
+        ):
+            active.add(name)
 
-    # The first argument is the condition. Check every attribute it can enable.
-    arguments = attribute[attribute.index("(") + 1:attribute.rindex(")")]
-    index = start = 0
-    segments = []
-    while index < len(arguments):
-        char = arguments[index]
-        if char == "(":
-            index = balanced(arguments, index, "(", ")")
-            continue
-        if char == ",":
-            segments.append(arguments[start:index])
-            start = index + 1
-        index += 1
-    segments.append(arguments[start:])
-    for nested in segments[1:]:
-        if nested.strip() and (problem := attribute_problem(nested)):
-            return problem
-    return None
+    pending = features.keys() - active
+    if pending:
+        pattern = re.compile(r'\bfeature\s*=\s*"([^"]+)"')
+        sources = [path / "build.rs"]
+        for folder in ("src", "tests", "examples", "benches"):
+            sources.extend((path / folder).rglob("*.rs"))
+        for source in sources:
+            if source.is_file():
+                active.update(pattern.findall(source.read_text()))
 
-
-def facade_items_problem(source: str) -> str | None:
-    index = 0
-    while True:
-        while index < len(source) and source[index].isspace():
-            index += 1
-        if index == len(source):
-            return None
-        rest = source[index:]
-        if (match := ATTRIBUTE.match(rest)):
-            close = balanced(source, index + match.end() - 1, "[", "]")
-            if problem := attribute_problem(source[index + match.end():close - 1]):
-                return problem
-            index = close
-            continue
-        if (match := USE.match(rest)):
-            if match.group(1):
-                index = balanced(source, index + match.end() - 1, "{", "}")
-            else:
-                index += match.end()
-            end = source.find(";", index)
-            if end < 0 or source[index:end].strip():
-                return "`pub use` without `;`"
-            index = end + 1
-            continue
-        if (match := MODULE.match(rest)):
-            close = balanced(source, index + match.end() - 1, "{", "}")
-            inner = facade_items_problem(source[index + match.end():close - 1])
-            if inner:
-                return inner
-            index = close
-            continue
-        return f"`{' '.join(rest.split()[:3])}`"
+    while aliases_of_active := {
+        name for name, entries in features.items()
+        if name not in active and active.intersection(entries)
+    }:
+        active.update(aliases_of_active)
+    return active
 
 
 def problems(root: Path) -> list[str]:
-    root_manifest = tomllib.loads((root / "Cargo.toml").read_text())
-    shared = root_manifest["workspace"].get("dependencies", {})
-    members = [m for m in workspace_members(root) if m.startswith("crates/")]
-    member_set = set(members)
+    shared = tomllib.loads((root / "Cargo.toml").read_text())["workspace"].get("dependencies", {})
+    manifests = {
+        member: tomllib.loads((root / member / "Cargo.toml").read_text())
+        for member in workspace_members(root)
+    }
+    families: dict[str, dict[str, str]] = {}
+    for member in manifests:
+        parts = member.split("/")
+        if parts[0] != "crates" or len(parts) < 3:
+            continue
+        family = "/".join(parts[:3])
+        if len(parts) == 3:
+            families.setdefault(family, {})
+        if len(parts) == 4 and parts[-1] in LAYERS:
+            families.setdefault(family, {})[parts[-1]] = member
+
     found = []
+    used_composition_entries = set()
+    layer_members = {
+        member: (family, layer)
+        for family, layers in families.items()
+        for layer, member in layers.items()
+    }
+    layer_names = {
+        manifests[member]["package"]["name"]: layer
+        for member, (_, layer) in layer_members.items()
+    }
+    facade_names = {Path(family).name for family, layers in families.items() if layers}
+    all_dependencies = {member: dependencies(data, shared) for member, data in manifests.items()}
 
-    # B1: no library keeps the hexagonal modules in one package.
-    for member in members:
+    for family, layers in families.items():
+        found.extend(family_problems(root, family, layers, manifests))
+    for family in sorted(EXCLUSIONS.keys() - families.keys()):
+        found.append(f"{family}: excluded but no such crate family; remove the entry")
+
+    enabled = requested_features(manifests, all_dependencies)
+    banned_features = {
+        manifests[member]["package"]["name"]: layer_feature_bans(layer, all_dependencies[member])
+        for member, (_, layer) in layer_members.items()
+    }
+    for member, manifest in manifests.items():
+        name = manifest["package"]["name"]
         path = root / member
-        if lib_source(path) is None:
-            continue
-        modules = [m for m in ("domain", "inbound", "outbound") if has_module(path, m)]
-        if modules:
-            listed = ", ".join(f"src/{m}" for m in modules)
-            found.append(f"{member}: library has {listed}; split it into "
-                         "core/inbound/outbound")
+        deps = all_dependencies[member]
+        family_path, layer = layer_members.get(member, (member, ""))
+        family = Path(family_path).name
+        is_library = has_lib(path, manifest)
+        if member.startswith("crates/") and (is_library or EXCLUSIONS.get(member) != "binary"):
+            modules = [f"src/{m}" for m in ("domain", *SIDES) if has_module(path, m)]
+            if modules:
+                found.append(f"{member}: library has {', '.join(modules)}; split it into "
+                             "core/inbound/outbound")
 
-    # B2: every family is split or excluded, with a reason that holds.
-    roots = [r for r in family_roots(members) if r != "crates/workspace-hack"]
-    for family in roots:
-        path = root / family
-        reasons = EXCLUSIONS.get(family, ())
-        reasons = (reasons,) if isinstance(reasons, str) else reasons
-        for reason in reasons:
-            if reason not in REASONS:
-                found.append(f"{family}: unknown exclusion reason `{reason}`")
-        split = f"{family}/core" in member_set
-        name = family.rsplit("/", 1)[1]
-        if not split:
-            if any(f"{family}/{side}" in member_set for side in ("inbound", "outbound")):
-                found.append(f"{family}: split family has no core package")
-            if family not in member_set:
-                continue  # Packages nested deeper: crate_layout.py reports them.
-            if not UNSPLIT_REASONS.intersection(reasons):
-                found.append(f"{family}: split into core/inbound/outbound, or add it "
-                             "to EXCLUSIONS with a reason")
-            for reason in ("no_inbound", "no_outbound"):
-                if reason in reasons:
-                    found.append(f"{family}: excluded as {reason} but has no core/")
-            if "not_hexagonal" in reasons and (has_module(path, "ports")
-                                               or (path / "src/domain").is_dir()):
-                found.append(f"{family}: excluded as not_hexagonal but has "
-                             "ports or src/domain; split it")
-            if "binary" in reasons:
-                if lib_source(path) is not None or has_module(path, "domain"):
-                    found.append(f"{family}: excluded as binary but has a lib target "
-                                 "or src/domain")
-                if not has_bin(path):
-                    found.append(f"{family}: excluded as binary but has no bin target")
-            continue
-        for reason in reasons:
-            if reason in UNSPLIT_REASONS:
-                found.append(f"{family}: excluded as {reason} but already split; "
-                             "remove the entry")
-        if family not in member_set:
-            found.append(f"{family}: split family has no facade package at its root")
-        for side in SIDES:
-            side_path = f"{family}/{side}"
-            if side_path in member_set:
-                if package_name(root / side_path) != f"{name}_{side}":
-                    found.append(f"{side_path}: name the package {name}_{side}")
-                if side != "core" and f"no_{side}" in reasons:
-                    found.append(f"{family}: excluded as no_{side} but has {side}/; "
-                                 "remove the entry")
-            elif side != "core" and f"no_{side}" not in reasons:
-                found.append(f"{family}: has no {side}/; add it, or exclude the "
-                             f"family as no_{side}")
-        if family in member_set:
-            lib = lib_source(path)
-            if lib is None or not lib.is_file():
-                found.append(f"{family}: facade package has no library source")
-            else:
-                problem = facade_problem(lib.read_text())
-                if problem:
-                    found.append(f"{lib.relative_to(root)}: a facade only re-exports; found {problem}")
+        composition_root = (
+            layer == "cli" or member.startswith(("services/", "crates/testing/"))
+            or EXCLUSIONS.get(member) == "testing"
+            or (not is_library and bool(binaries(path, manifest)))
+        )
+        features = manifest.get("features", {})
+        if layer:
+            active = features_with_effects(path, manifest, deps)
+            for feature in sorted(features.keys() | implicit_features(features, deps)):
+                if feature in banned_features[name]:
+                    found.append(f"{member}: remove layer feature {feature}")
+                elif feature not in active:
+                    found.append(f"{member}: feature {feature} switches no optional behaviour")
+                elif feature not in enabled[name]:
+                    found.append(f"{member}: feature {feature} is never enabled")
 
-    for family in EXCLUSIONS:
-        if family not in roots:
-            found.append(f"{family}: excluded but no such crate family; remove the entry")
+        forwarded = defaultdict(set)
+        for entries in features.values():
+            for entry in entries:
+                alias, slash, dependency_feature = entry.partition("/")
+                if slash:
+                    forwarded[alias.rstrip("?")].add(dependency_feature)
 
-    # B4: dependencies point inward.
-    for member in members:
-        name = package_name(root / member)
-        for side in ("core", "inbound"):
-            if not name.endswith(f"_{side}"):
-                continue
-            family = name[: -len(side) - 1]
-            for kind, dependency in dependencies(root / member, shared):
-                adapter = dependency.endswith(("_inbound", "_outbound"))
-                if side == "core" and dependency == f"{family}_outbound":
-                    found.append(f"{member}: core depends on its own outbound "
-                                 f"({kind}); move the shared types into core")
-                elif side == "core" and adapter:
-                    found.append(f"{member}: core depends on adapter {dependency} ({kind})")
-                elif (side == "core" and kind != "dev-dependencies"
-                      and (dependency in ADAPTER_CRATES or dependency.startswith("aws-sdk-"))):
-                    found.append(f"{member}: core depends on {dependency}; "
-                                 "keep it in an adapter")
-                elif (side == "inbound" and dependency.endswith("_outbound")
-                      and (kind != "dev-dependencies" or dependency != f"{family}_outbound")):
-                    found.append(f"{member}: inbound depends on {dependency} ({kind}); "
-                                 "tests may only use their own family's outbound")
+        used_layers = defaultdict(set)
+        for dep in deps:
+            found.extend(dependency_problems(member, layer, family, dep, facade_names))
+            requested = set(dep.spec.get("features", [])) | forwarded[dep.key]
+            for feature in sorted(requested & banned_features.get(dep.name, set())):
+                found.append(f"{member}: remove request for layer feature {dep.name}/{feature}")
+            dependency_layer = layer_names.get(dep.name)
+            if dependency_layer in {"core", *SIDES} and dep.kind != "dev-dependencies":
+                used_layers[dep.name.rsplit("_", 1)[0]].add(dependency_layer)
+        if not composition_root:
+            for other_family, layers in sorted(used_layers.items()):
+                if layers == {"core", *SIDES}:
+                    if COMPOSITION_ALLOWLIST.get(member) == "composition":
+                        used_composition_entries.add(member)
+                    else:
+                        found.append(f"{member}: depends on all three {other_family} layers; "
+                                     "compose them in a service, binary or test")
+
+    for member, reason in COMPOSITION_ALLOWLIST.items():
+        if reason != "composition":
+            found.append(f"{member}: unknown composition allowance `{reason}`")
+        elif member not in used_composition_entries:
+            found.append(f"{member}: stale composition allowance; remove the entry")
     return found
 
 
