@@ -592,3 +592,52 @@ async fn failing_a_holder_and_claiming_its_waiter_never_deadlock(pool: PgPool) {
     assert_eq!(bos_row.status, ImportStatus::Staged);
     assert_eq!(bos_row.waiting_on, None);
 }
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_lease_that_runs_out_while_its_run_is_locked_journals_nothing(pool: PgPool) {
+    let repo = PgImportRepo::new(pool.clone());
+    let team = Uuid::now_v7();
+    let ana = member(&pool, "locked-run-ana", team).await;
+    let anas = roadmap_plan(&repo, &ana).await;
+    let lease = writing_as(&repo, &ana, Uuid::now_v7(), Duration::from_secs(2)).await;
+    repo.claim_importing(&ana, &[anas], &[anas], Some(team))
+        .await
+        .unwrap();
+    // Another statement locks the run row without changing it.
+    let mut locker = pool.begin().await.unwrap();
+    let locker_pid = sqlx::query_scalar!(r#"SELECT pg_backend_pid() AS "pid!""#)
+        .fetch_one(&mut *locker)
+        .await
+        .unwrap();
+    sqlx::query!(
+        "SELECT user_id FROM import_run WHERE user_id = $1 FOR NO KEY UPDATE",
+        ana.as_ref()
+    )
+    .fetch_one(&mut *locker)
+    .await
+    .unwrap();
+    let journal = tokio::spawn({
+        let repo = repo.clone();
+        let ana = ana.clone();
+        async move {
+            repo.record_held_written(
+                &ana,
+                &WrittenObject::own(anas, WrittenKind::CrmRecord, Uuid::now_v7()),
+                HeldClaim {
+                    team: Some(team),
+                    lease,
+                },
+            )
+            .await
+            .unwrap()
+        }
+    });
+    blocked_by(&pool, locker_pid).await;
+    // The lease runs out while the journal waits, and the locker lets go of
+    // the run unchanged.
+    outlive_lease(&pool, &ana).await;
+    locker.rollback().await.unwrap();
+
+    assert_eq!(journal.await.unwrap(), HeldWrite::LeaseLost);
+    assert!(repo.written(&ana, &[anas]).await.unwrap().is_empty());
+}

@@ -73,25 +73,25 @@ async fn lock_waiters(
 
 /// Share-lock the run of the user's ledger row `import_id` while `lease`
 /// still holds it: the run is `importing` under that owner and adoption
-/// count, and its lease has not run out by the clock now (`clock_timestamp`,
-/// not the transaction's start, since the lock can be waited for). Returns
-/// whether it does.
+/// count, and, checked once the lock is held, its lease has not run out by
+/// the clock now. The expiry is its own statement: a row qualifies before
+/// the lock is waited for, and a locker that releases it unchanged leaves
+/// nothing to recheck. Returns whether it does.
 async fn lock_lease(
     transaction: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     user: &MacroUserIdStr<'static>,
     import_id: Uuid,
     lease: RunLease,
 ) -> sqlx::Result<bool> {
-    let held = sqlx::query_scalar!(
+    let expires = sqlx::query_scalar!(
         r#"
-        SELECT 1 AS "held!" FROM import_run AS run
+        SELECT run.lease_expires_at FROM import_run AS run
         WHERE run.user_id = $1
           AND run.source = (
               SELECT entity.source FROM import_entity AS entity
               WHERE entity.id = $2 AND entity.user_id = $1
           )
           AND run.status = 'importing' AND run.lease_owner = $3 AND run.adoptions = $4
-          AND run.lease_expires_at > clock_timestamp()
         FOR SHARE OF run
         "#,
         user.as_ref(),
@@ -101,7 +101,16 @@ async fn lock_lease(
     )
     .fetch_optional(&mut **transaction)
     .await?;
-    Ok(held.is_some())
+    let Some(Some(expires)) = expires else {
+        return Ok(false);
+    };
+    let live = sqlx::query_scalar!(
+        r#"SELECT $1::timestamptz > clock_timestamp() AS "live!""#,
+        expires,
+    )
+    .fetch_one(&mut **transaction)
+    .await?;
+    Ok(live)
 }
 
 impl PgImportRepo {
