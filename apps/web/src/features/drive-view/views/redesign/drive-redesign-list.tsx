@@ -958,7 +958,7 @@ export function DriveRedesignList(props: { onStartInlineFolder: () => void }) {
   });
 
   const allSelected = () =>
-    rows().length > 0 && browse.selectedIds().length === rows().length;
+    rows().length > 0 && browse.selectedEntities().length === rows().length;
 
   const emptyReason = () => {
     if (source.error() && !source.hasData()) return 'error' as const;
