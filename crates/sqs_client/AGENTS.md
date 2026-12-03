@@ -23,8 +23,8 @@ crate that produces or consumes an SQS queue.
 - Owns: SQS send/receive plumbing and the message schema for each queue this
   crate produces or consumes.
 - Not here: the Lambda/service handlers that drain these queues — each queue's
-  consuming service (e.g. `services/email_sfs_delete_handler`,
-  `services/upload_extractor_lambda_handler`) owns its own receive loop.
+  consuming service (e.g. `services/email_sfs_delete_service`,
+  `services/upload_extractor_service`) owns its own receive loop.
 
 ## Boundaries
 

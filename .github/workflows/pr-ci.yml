@@ -489,7 +489,7 @@ jobs:
         with:
           filters: |
             analytics_proxy:
-              - 'services/analytics-proxy/**'
+              - 'services/analytics_proxy_service/**'
               - '.github/workflows/code_check_analytics_proxy.yml'
             transcription:
               - 'services/transcription/**'
