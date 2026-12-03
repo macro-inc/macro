@@ -230,11 +230,8 @@ export function CreateProject(props: {
                 <TemplateNameStrip
                   mode={() => editor().mode}
                   name={editor().name}
-                  teamId={editor().teamId}
-                  team={editor().team}
                   saving={editor().saving}
                   onNameChange={editor().setName}
-                  onTeamIdChange={editor().setTeamId}
                   labels={{
                     name: t('create.projectTemplateName'),
                     placeholder: t('create.projectTemplateName'),

@@ -7,7 +7,7 @@ Reusable task and project template presentation and calendar-date rules. Feature
 ## Start here
 
 - `components/template-picker.tsx`: searchable desktop choices and touch picker sheets, extracted from task templates.
-- `components/template-name-strip.tsx`: neutral layout-icon tile, wide 120-character name with a persistent underline, and immutable team-sharing toggle; omit ownership menus and avatars.
+- `components/template-name-strip.tsx`: bare neutral layout icon and wide 120-character name with a persistent neutral underline; omit header sharing, ownership menus, and avatars.
 - `core/dates.ts`: fixed calendar labels and whole-day offset arithmetic in the user's time zone.
 - `core/contents.ts`: shared blank-field application and reusable field capture, extracted from task templates.
 - `queries/configuration.ts`: shared wire/default conversion and retention of unavailable fields, extracted from task templates.
@@ -34,7 +34,8 @@ Reusable task and project template presentation and calendar-date rules. Feature
 - Confirm dirty template dismissal from Close, Cancel, Escape, and outside interaction; keep pristine and completed saves prompt-free.
 - Keep Custom date and Clear date pinned below the scrolling options; the date list never hides its actions behind scrolling.
 - Align date-menu search glyphs with the option-row inset, reuse the canonical unpadded menu search input, and keep standard group-label spacing.
-- Align created-entity sharing switches with footer actions; keep Cancel/Save together when a narrow footer wraps, and keep template ownership in the name strip.
+- Label date menus with their property name on desktop and phone; reuse `Property.Empty` for unset date pills.
+- Keep the created-entity sharing switch in the footer only, aligned with Cancel/Save.
 
 ## Checks
 
