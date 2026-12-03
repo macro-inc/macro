@@ -1,4 +1,4 @@
-import { formatLocale, t } from '@app/lib/i18n';
+import { t } from '@app/lib/i18n';
 import { useSplitLayout } from '@components/app/split-layout/layout';
 import { toast } from '@core/component/Toast/Toast';
 import { isMobile } from '@core/mobile/isMobile';
@@ -8,38 +8,11 @@ import {
   crmAccessAuthority,
 } from '@service-storage/crm-access-authority';
 import { createEffect, on, Show } from 'solid-js';
-import { match } from 'ts-pattern';
 import { CrmProvider } from './context/crm-context';
-import {
-  type MergeRecord,
-  type MergeRecordType,
-  mergeName,
-} from './core/merge';
+import { mergedNotice } from './core/merge';
 import { createAppCrmContext } from './crm-adapter';
 import { recordMerge } from './crm-merge';
 import { MergeDialog } from './views/merge-dialog';
-
-function mergedNotice(
-  recordType: MergeRecordType,
-  survivor: MergeRecord,
-  merged: MergeRecord[]
-) {
-  const names = new Intl.ListFormat(formatLocale(), {
-    style: 'long',
-    type: 'conjunction',
-  }).format(merged.map(mergeName));
-  const detail = { count: merged.length, names, name: mergeName(survivor) };
-  return match(recordType)
-    .with('company', () => ({
-      title: t('crm.mergeDone'),
-      subtext: t('crm.mergeDoneDetail', detail),
-    }))
-    .with('contact', () => ({
-      title: t('crm.mergePeopleDone'),
-      subtext: t('crm.mergePeopleDoneDetail', detail),
-    }))
-    .exhaustive();
-}
 
 /** The app's one merge dialog, opened by `openMerge`. */
 export function CrmMergeModal() {

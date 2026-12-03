@@ -14,6 +14,7 @@ import {
   type MergePeopleGroup,
   type MergeRecordType,
   type MergeReview,
+  mergedNotice,
   mergeName,
 } from '../core/merge';
 import { MergeDialog } from '../views/merge-dialog';
@@ -30,8 +31,8 @@ import { MergeDialog } from '../views/merge-dialog';
 // archives one of them, which keeps the block until she is restored;
 // `people=grows` files a third Imani with the address before the second
 // review, so her group grows. `namesakes=1` gives both people one name, and
-// the review names each with their address, as the server tells namesakes
-// apart.
+// the review names each record with its address or domain, as the server
+// tells namesakes apart. `Announced` shows what the app's toast says.
 const params = new URLSearchParams(location.search);
 applyTheme(params.get('theme') === 'dark' ? 'Macro Dark' : 'Macro Light');
 document.documentElement.dataset.touchDevice = String(isTouchDevice());
@@ -265,6 +266,7 @@ function Fixture() {
   const [open, setOpen] = createSignal(true);
   const [calls, setCalls] = createSignal<string[]>([]);
   const [merged, setMerged] = createSignal('');
+  const [announced, setAnnounced] = createSignal('');
   const seen = { review: 0, commit: 0 };
   const log = (call: string) => setCalls((current) => [...current, call]);
   // A lost answer carries no merge code; the dialog reads it as unanswered.
@@ -361,6 +363,7 @@ function Fixture() {
           <For each={calls()}>{(call) => <li>{call}</li>}</For>
         </ol>
         <p aria-label="Merged">{merged()}</p>
+        <p aria-label="Announced">{announced()}</p>
         <ul aria-label="Records">
           <For each={RECORDS[recordType]}>
             {(record) => (
@@ -377,11 +380,12 @@ function Fixture() {
         onOpenChange={setOpen}
         recordType={recordType}
         records={RECORDS[recordType]}
-        onMerged={({ survivor, merged: gone }) =>
+        onMerged={({ survivor, merged: gone }) => {
           setMerged(
             `${gone.map(mergeName).join(', ')} into ${mergeName(survivor)}`
-          )
-        }
+          );
+          setAnnounced(mergedNotice(recordType, survivor, gone).subtext);
+        }}
         onClosedMergeFailed={(message) => toast.failure(message)}
         returnFocus={returnFocus}
       />

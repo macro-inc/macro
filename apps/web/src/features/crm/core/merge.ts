@@ -1,3 +1,6 @@
+import { formatLocale, t } from '@app/lib/i18n';
+import { match } from 'ts-pattern';
+
 /** The kind of record a merge folds together. */
 export type MergeRecordType = 'company' | 'contact';
 
@@ -14,6 +17,29 @@ export type MergeRecord = {
 
 /** How a merge names a record: with what tells it apart, when it needs it. */
 export const mergeName = (record: MergeRecord) => record.label ?? record.name;
+
+/** What a finished merge announces: its records as the review named them. */
+export function mergedNotice(
+  recordType: MergeRecordType,
+  survivor: MergeRecord,
+  merged: MergeRecord[]
+) {
+  const names = new Intl.ListFormat(formatLocale(), {
+    style: 'long',
+    type: 'conjunction',
+  }).format(merged.map(mergeName));
+  const detail = { count: merged.length, names, name: mergeName(survivor) };
+  return match(recordType)
+    .with('company', () => ({
+      title: t('crm.mergeDone'),
+      subtext: t('crm.mergeDoneDetail', detail),
+    }))
+    .with('contact', () => ({
+      title: t('crm.mergePeopleDone'),
+      subtext: t('crm.mergePeopleDoneDetail', detail),
+    }))
+    .exhaustive();
+}
 
 /** A record offered for a merge, with what tells duplicates apart. */
 export type MergeCandidate = MergeRecord & {

@@ -663,42 +663,6 @@ it('merges the people the companies share an address with, keeping the one under
   );
 });
 
-it('tells companies with one name apart where it lists the people they share', async () => {
-  fixture.commands = {
-    review: vi.fn(async () => ({
-      ok: true as const,
-      value: {
-        ...sharedPeopleReview('pat-kept'),
-        survivor: {
-          id: 'kept',
-          name: 'Kept Co',
-          label: 'Kept Co (kept.example.com)',
-        },
-        sources: [
-          { id: 'old', name: 'Old Co', label: 'Old Co (old.example.com)' },
-        ],
-      },
-    })),
-    commit: vi.fn(),
-  };
-  open();
-  await reviewKeeping('Kept Co');
-
-  const keep = screen.getByRole('radiogroup', {
-    name: 'Person to keep for pat@shared.example.com',
-  });
-  expect(
-    within(keep).getByRole('radio', {
-      name: /Pat Kept in Kept Co \(kept\.example\.com\)/,
-    })
-  ).toBeTruthy();
-  expect(
-    within(keep).getByRole('radio', {
-      name: /Pat Old in Old Co \(old\.example\.com\)/,
-    })
-  ).toBeTruthy();
-});
-
 it('reviews again in place when someone else is kept, and merges that review', async () => {
   let answer: (value: MergeAnswer<MergeReview>) => void = () => {};
   const reviewMerge = vi
@@ -1290,53 +1254,6 @@ it('reviews a merge of people: their addresses, what moves, and who stays', asyn
   expect(commit).toHaveBeenCalledWith(
     expect.objectContaining({ survivorId: 'pat', sourceIds: ['pat-l'] }),
     expect.any(Function)
-  );
-});
-
-it('tells people with one name apart in the summary and what it announces', async () => {
-  const robin = {
-    id: 'robin',
-    name: 'Robin Okafor',
-    identifiers: ['robin@harbor.example.com'],
-  };
-  const namesake = {
-    id: 'r-okafor',
-    name: 'Robin Okafor',
-    identifiers: ['r.okafor@mail.example.com'],
-  };
-  const survivor = {
-    id: 'robin',
-    name: 'Robin Okafor',
-    label: 'Robin Okafor (robin@harbor.example.com)',
-  };
-  const sources = [
-    {
-      id: 'r-okafor',
-      name: 'Robin Okafor',
-      label: 'Robin Okafor (r.okafor@mail.example.com)',
-    },
-  ];
-  fixture.commands = {
-    review: vi.fn(async () => ({
-      ok: true as const,
-      value: peopleReview({ survivor, sources }),
-    })),
-    commit: vi.fn(async () => ({
-      ok: true as const,
-      value: { survivorId: 'robin', mergedIds: ['r-okafor'] },
-    })),
-  };
-  open([robin, namesake], 'contact');
-
-  // Both radios read Robin Okafor; the address tells them apart.
-  await reviewKeeping('robin@harbor.example.com');
-
-  expect(document.body.textContent).toContain(
-    'Robin Okafor (r.okafor@mail.example.com) goes away. Links to them open Robin Okafor (robin@harbor.example.com).'
-  );
-  fireEvent.click(screen.getByRole('button', { name: 'Merge 2 people' }));
-  await vi.waitFor(() =>
-    expect(onMerged).toHaveBeenCalledWith({ survivor, merged: sources })
   );
 });
 
