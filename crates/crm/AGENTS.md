@@ -634,7 +634,10 @@ tools/HTTP/GraphQL surfaces over them.
   53 s. Mailbox teardown (`depopulate_link_in_team`, on mailbox deletion and
   when a member leaves the team) deletes the same set, archived companies kept,
   then drops the link's remaining sources, so worked-on records stay without
-  them; never give teardown an orphan rule of its own. A member removes for
+  them; never give teardown an orphan rule of its own. Like a removal, it
+  locks the set's people after the companies and qualifies again before
+  deleting: a rename locks only the person, and a deleted company takes its
+  people with it. A member removes for
   their own mailbox, an admin for any;
   an admin's removal stops a still-sharing mailbox first (`stopped_by_admin`
   in its sharing history and a notice to its owner). A removal that took

@@ -91,6 +91,61 @@ impl CompaniesRepositoryImpl {
         Ok(records)
     }
 
+    /// Locks the people `found` holds, for a caller that already locked the
+    /// team's companies, and qualifies again until every person in the set is
+    /// locked. A rename that committed meanwhile makes its person worked on,
+    /// and deleting a company takes its people with it, so only a set read
+    /// under these locks is safe to delete. Returns it and the rounds taken.
+    #[tracing::instrument(
+        name = "crm.mailbox_records.lock_people",
+        skip_all,
+        fields(team_id = %team_id, link_id = %link_id, rounds = tracing::field::Empty),
+        err
+    )]
+    pub(in crate::outbound::companies_repo) async fn lock_qualified_people(
+        conn: &mut PgConnection,
+        team_id: Uuid,
+        link_id: Uuid,
+        mut found: QualifiedRecords,
+    ) -> Result<QualifiedRecords, CrmError> {
+        // Each round only adds locks; a set still growing after this many
+        // fails the teardown rather than hold the team's companies longer.
+        const ROUNDS: u32 = 3;
+        let db = |e: sqlx::Error| CrmError::StorageLayerError(e.into());
+        let mut locked = HashSet::new();
+        for round in 1..=ROUNDS {
+            let unlocked: Vec<Uuid> = found
+                .contacts
+                .iter()
+                .filter(|id| !locked.contains(*id))
+                .copied()
+                .collect();
+            if unlocked.is_empty() {
+                tracing::Span::current().record("rounds", round - 1);
+                return Ok(found);
+            }
+            sqlx::query!(
+                "SELECT id FROM crm_contacts WHERE id = ANY($1) ORDER BY id FOR UPDATE",
+                &unlocked,
+            )
+            .fetch_all(&mut *conn)
+            .await
+            .map_err(db)?;
+            locked.extend(unlocked);
+            found = Self::qualify_in(conn, team_id, link_id, false)
+                .await
+                .map_err(db)?;
+        }
+        tracing::Span::current().record("rounds", ROUNDS);
+        if found.contacts.iter().all(|id| locked.contains(id)) {
+            Ok(found)
+        } else {
+            Err(CrmError::StorageLayerError(anyhow::anyhow!(
+                "the people a mailbox teardown qualified kept changing"
+            )))
+        }
+    }
+
     /// The actor's role and CRM access, re-read under a share lock so a
     /// demotion, a revoked access or a removal from the team waits for the
     /// transaction. `None` once they left the team; a member whose CRM access

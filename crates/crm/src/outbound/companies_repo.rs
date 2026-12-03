@@ -81,7 +81,7 @@ pub struct CompaniesRepositoryImpl {
     #[cfg(test)]
     after_depopulate_source: Option<std::sync::Arc<test::ContactWriteGate>>,
     #[cfg(test)]
-    before_unreferenced_teardown: Option<std::sync::Arc<test::ContactWriteGate>>,
+    before_teardown_locks_people: Option<std::sync::Arc<test::ContactWriteGate>>,
     #[cfg(test)]
     after_personal_company: Option<std::sync::Arc<test::ContactWriteGate>>,
     #[cfg(test)]
@@ -97,7 +97,7 @@ impl CompaniesRepositoryImpl {
             #[cfg(test)]
             after_depopulate_source: None,
             #[cfg(test)]
-            before_unreferenced_teardown: None,
+            before_teardown_locks_people: None,
             #[cfg(test)]
             after_personal_company: None,
             #[cfg(test)]
@@ -1990,21 +1990,26 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
         let found = Self::qualify_in(&mut tx, *team_id, *link_id, false)
             .await
             .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+        let contacts_referenced = Self::has_contact_rule_references(&mut tx, *team_id).await?;
+        #[cfg(test)]
+        if let Some(gate) = &self.before_teardown_locks_people {
+            gate.entered.notify_one();
+            gate.resume.notified().await;
+        }
+
+        // 2. Lock those people and read the set again, so a person renamed
+        //    since stays; a rule activated before the lock is reconciled below.
+        let found = Self::lock_qualified_people(&mut tx, *team_id, *link_id, found).await?;
         let span = tracing::Span::current();
         span.record("companies", found.companies.len());
         span.record("contacts", found.contacts.len());
 
-        // 2. Delete those people (their sources cascade), then those
+        // 3. Delete those people (their sources cascade), then those
         //    companies (crm_domains cascades).
         let mut unreferenced_deleted = false;
-        if Self::has_contact_rule_references(&mut tx, *team_id).await? {
+        if contacts_referenced {
             Self::delete_referenced_contacts(&mut tx, *team_id, &found.contacts).await?;
         } else {
-            #[cfg(test)]
-            if let Some(gate) = &self.before_unreferenced_teardown {
-                gate.entered.notify_one();
-                gate.resume.notified().await;
-            }
             unreferenced_deleted |= sqlx::query!(
                 "DELETE FROM crm_contacts WHERE id = ANY($1)",
                 &found.contacts,
@@ -2029,7 +2034,7 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
                 > 0;
         }
 
-        // 3. Everyone else the link found stays, without its source.
+        // 4. Everyone else the link found stays, without its source.
         sqlx::query!(
             r#"
             DELETE FROM crm_contact_sources cs

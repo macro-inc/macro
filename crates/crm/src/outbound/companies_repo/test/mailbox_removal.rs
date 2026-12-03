@@ -955,6 +955,49 @@ async fn a_member_whose_crm_access_was_revoked_removes_and_restores_nothing(pool
     migrator = "MACRO_DB_MIGRATIONS",
     fixtures("fixtures/mailbox_removal.sql")
 )]
+async fn mailbox_teardown_keeps_a_person_renamed_after_it_qualified_them(pool: PgPool) {
+    use crate::domain::companies_repo::CompaniesRepository as _;
+    let gate = std::sync::Arc::new(super::ContactWriteGate::default());
+    let mut repo = CompaniesRepositoryImpl::new(pool.clone());
+    repo.before_teardown_locks_people = Some(gate.clone());
+    let tearing_down = repo.clone();
+    let teardown = tokio::spawn(async move {
+        tearing_down
+            .depopulate_link_in_team(&TEAM, &SAM_MAILBOX)
+            .await
+    });
+    gate.entered.notified().await;
+    // Renaming takes the person's row, never the company locks teardown holds.
+    repo.set_contact_name(&TEAM, &person(2, 1), "Renamed", true)
+        .await
+        .unwrap();
+    gate.resume.notify_one();
+    teardown.await.unwrap().unwrap();
+
+    let gone: Vec<Uuid> = members_removable_people()
+        .into_iter()
+        .filter(|id| *id != person(2, 1))
+        .collect();
+    assert_eq!(existing(&pool, &gone).await, 0);
+    assert_eq!(
+        existing(&pool, &[person(2, 1), company(2)]).await,
+        2,
+        "the renamed person stays, and their company with them"
+    );
+    let sources = sqlx::query_scalar!(
+        "SELECT link_id FROM crm_contact_sources WHERE contact_id = $1",
+        person(2, 1),
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert!(sources.is_empty(), "without the mailbox's source");
+}
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures("fixtures/mailbox_removal.sql")
+)]
 async fn mailbox_teardown_deletes_what_a_members_removal_takes_and_keeps_the_rest_without_it(
     pool: PgPool,
 ) {
