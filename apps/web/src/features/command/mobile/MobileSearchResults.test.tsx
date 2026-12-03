@@ -212,6 +212,7 @@ vi.mock(
       people: [],
       tags: [],
       inboxes: [],
+      ownInboxes: [],
       channels: [],
     }),
   })
