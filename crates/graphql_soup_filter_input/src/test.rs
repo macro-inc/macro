@@ -549,3 +549,44 @@ fn web_crm_scoped_email_filters_match_the_rest_expansion() {
         );
     }
 }
+
+#[test]
+fn materializes_share_source_for_every_drive_kind() {
+    use item_filters::ast::{
+        database::DatabaseLiteral, form::FormLiteral, share_source::ShareSource,
+    };
+
+    let input: GraphqlEntityFilterAst = serde_json::from_value(serde_json::json!({
+        "documentFilter": { "literal": { "shareSource": "DIRECT" } },
+        "projectFilter": { "literal": { "shareSource": "TEAM_OR_CHANNEL" } },
+        "databaseFilter": { "literal": { "shareSource": "DIRECT" } },
+        "formFilter": { "literal": { "shareSource": "TEAM_OR_CHANNEL" } }
+    }))
+    .expect("deserialize GraphqlEntityFilterAst");
+
+    let ast = input.into_ast().expect("materialize EntityFilterAst");
+    assert!(matches!(
+        ast.document_filter.as_deref(),
+        Some(Expr::Literal(DocumentLiteral::ShareSource(
+            ShareSource::Direct
+        )))
+    ));
+    assert!(matches!(
+        ast.project_filter.as_deref(),
+        Some(Expr::Literal(ProjectLiteral::ShareSource(
+            ShareSource::TeamOrChannel
+        )))
+    ));
+    assert!(matches!(
+        ast.database_filter.as_deref(),
+        Some(Expr::Literal(DatabaseLiteral::ShareSource(
+            ShareSource::Direct
+        )))
+    ));
+    assert!(matches!(
+        ast.form_filter.as_deref(),
+        Some(Expr::Literal(FormLiteral::ShareSource(
+            ShareSource::TeamOrChannel
+        )))
+    ));
+}

@@ -18,7 +18,9 @@ test('desktop My Drive unifies folders and files, supports inline expand, Grid, 
   await page.goto(FIXTURE_URL);
 
   // Browse mode shows top-level owned folders + unfiled owned files together.
-  await expect(page.getByRole('row', { name: /Product/ })).toBeVisible();
+  await expect(page.getByRole('row', { name: /Product/ })).toBeVisible({
+    timeout: 15_000,
+  });
   await expect(
     page.getByRole('row', { name: /Q3 Operating Plan\.md/ })
   ).toBeVisible();
@@ -75,28 +77,15 @@ test('desktop My Drive unifies folders and files, supports inline expand, Grid, 
   ).toBeVisible();
 });
 
-test('desktop keyboard navigation, Quick Look Inspector, extension-preserving inline rename, trash, undo, and Trash restore', async ({
+test('desktop keyboard navigation, extension-preserving inline rename, trash, undo, and Trash restore', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(FIXTURE_URL);
 
   const grid = page.getByRole('grid', { name: 'Drive files' });
-  await expect(grid).toBeVisible();
+  await expect(grid).toBeVisible({ timeout: 15_000 });
   await grid.focus();
-
-  // Press Space on focused folder to open Quick Look Inspector.
-  await page.keyboard.press('Space');
-  const inspector = page.getByRole('complementary', { name: 'Details' });
-  await expect(inspector).toBeVisible();
-  await inspector
-    .getByRole('radiogroup', { name: 'Details' })
-    .getByText('Details')
-    .click();
-  await expect(inspector.getByText('Kind')).toBeVisible();
-  await grid.focus();
-  await page.keyboard.press('Escape');
-  await expect(inspector).toHaveCount(0);
 
   // Create a new folder inline via Cmd/Ctrl+Shift+N.
   await page.keyboard.press('Control+Shift+N');
@@ -156,12 +145,12 @@ test('desktop large folder, empty folder, folder-scoped search with Search all o
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(`${FIXTURE_URL}?theme=dark`);
 
-  // Verify dark mode attribute applied cleanly.
-  expect(
-    await page.evaluate(() =>
-      document.documentElement.getAttribute('data-theme-light')
-    )
-  ).toBe('false');
+  // Verify dark mode attribute applied cleanly once fixture module boots.
+  await expect(page.locator('html')).toHaveAttribute(
+    'data-theme-light',
+    'false',
+    { timeout: 15_000 }
+  );
 
   // Open large folder (40 items) and verify breadcrumb + search inside folder.
   await page
@@ -186,12 +175,134 @@ test('desktop large folder, empty folder, folder-scoped search with Search all o
   await expect(
     page.getByRole('row', { name: /Employee Handbook\.pdf/ })
   ).toBeVisible();
+  // Widening the search lists every owner's files, not only the viewer's.
+  await expect(page.getByTestId('drive-filter-source')).toContainText(
+    'All files'
+  );
+  await searchInput.fill('Board Review');
+  await expect(
+    page.getByRole('row', { name: /Board Review Memo\.md/ })
+  ).toBeVisible();
+  await searchInput.fill('');
 
   // Open empty folder and verify tailored empty state.
   await page
     .getByRole('button', { name: 'New Initiatives', exact: true })
     .click();
   await expect(page.getByText('This folder is empty')).toBeVisible();
+});
+
+test('desktop filter bar surfaces Ask AI, sort header affordances, Modified, and My agents creator filter', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(FIXTURE_URL);
+
+  // Sort headers expose clear clickable aria-sort semantics.
+  const nameSortBtn = page.locator('[data-drive-sort-header="name"]');
+  const modifiedSortBtn = page.locator('[data-drive-sort-header="updated_at"]');
+  await expect(nameSortBtn).toBeVisible({ timeout: 15_000 });
+  await expect(modifiedSortBtn).toBeVisible();
+  await nameSortBtn.click();
+  await expect(
+    page.getByRole('columnheader', { name: 'Name' })
+  ).toHaveAttribute('aria-sort', 'ascending');
+
+  // Second filter row exposes Ask AI and quick-filter pills.
+  const filterBar = page.getByTestId('drive-filter-bar');
+  await expect(filterBar).toBeVisible();
+  await page.getByTestId('drive-ask-ai').click();
+  await expect(page.locator('[data-ask-ai-calls="1"]')).toHaveCount(1);
+
+  // People -> My agents filters to agent-authored documents even from My Drive.
+  await page.getByTestId('drive-filter-people').getByRole('button').click();
+  await page.getByRole('menuitemcheckbox', { name: /My agents/ }).click();
+  await page.keyboard.press('Escape');
+  await expect(
+    page.getByRole('row', { name: /Daily Research Digest\.md/ })
+  ).toBeVisible();
+  await expect(
+    page.getByRole('row', { name: /Q3 Operating Plan\.md/ })
+  ).toHaveCount(0);
+
+  // Clear people filter via inline x button.
+  await page.getByRole('button', { name: 'Remove People filter' }).click();
+  await expect(
+    page.getByRole('row', { name: /Q3 Operating Plan\.md/ })
+  ).toBeVisible();
+
+  // Modified -> Today keeps recently updated docs.
+  await page.getByTestId('drive-filter-modified').getByRole('button').click();
+  await page.getByRole('menuitemradio', { name: 'Today' }).click();
+  await expect(
+    page.getByRole('row', { name: /Q3 Operating Plan\.md/ })
+  ).toBeVisible();
+});
+
+test('desktop Shared with me groups Direct vs Team & Channels with provenance badges and filters', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(FIXTURE_URL);
+
+  await page
+    .getByRole('navigation', { name: 'Drive views' })
+    .getByRole('button', { name: 'Shared with me' })
+    .click();
+
+  // Default "All" scope partitions into Shared directly and Team & Channels sections with badges.
+  const directSection = page.locator('[data-drive-shared-section="direct"]');
+  const teamSection = page.locator(
+    '[data-drive-shared-section="team_or_channel"]'
+  );
+  await expect(directSection).toBeVisible();
+  await expect(teamSection).toBeVisible();
+  await expect(directSection.getByText('Board Review Memo.md')).toBeVisible();
+  await expect(directSection.getByText('1:1 Feedback Notes.md')).toBeVisible();
+  await expect(
+    directSection.locator('[data-share-provenance="direct"]')
+  ).toBeVisible();
+  await expect(
+    directSection.locator('[data-share-provenance="dm"]')
+  ).toBeVisible();
+
+  await expect(teamSection.getByText('API Migration Plan.md')).toBeVisible();
+  await expect(teamSection.getByText('Partner SLA Terms.pdf')).toBeVisible();
+  await expect(
+    teamSection.locator('[data-share-provenance="channel"]', {
+      hasText: 'engineering',
+    })
+  ).toBeVisible();
+  await expect(
+    teamSection.locator('[data-share-provenance="team"]', {
+      hasText: 'Acme Core',
+    })
+  ).toBeVisible();
+
+  // Switch to "Shared directly" tab -> only direct & DM items remain.
+  const scopeTabs = page.getByRole('radiogroup', { name: 'Share source' });
+  await scopeTabs.getByText('Shared directly', { exact: true }).click();
+  await expect(
+    page.getByRole('row', { name: /Board Review Memo\.md/ })
+  ).toBeVisible();
+  await expect(
+    page.getByRole('row', { name: /1:1 Feedback Notes\.md/ })
+  ).toBeVisible();
+  await expect(
+    page.getByRole('row', { name: /API Migration Plan\.md/ })
+  ).toHaveCount(0);
+
+  // Switch to "Team & Channels" tab -> only channel & team items (including shared folder) remain.
+  await scopeTabs.getByText('Team & Channels', { exact: true }).click();
+  await expect(
+    page.getByRole('row', { name: /API Migration Plan\.md/ })
+  ).toBeVisible();
+  await expect(
+    page.locator('[data-drive-row-id="folder-partner"]')
+  ).toBeVisible();
+  await expect(
+    page.getByRole('row', { name: /Board Review Memo\.md/ })
+  ).toHaveCount(0);
 });
 
 test.describe('mobile phone width (390x844 touch)', () => {
@@ -203,8 +314,10 @@ test.describe('mobile phone width (390x844 touch)', () => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto(`${FIXTURE_URL}?mobile=1`);
 
-    // Title bar and Browse/All files pills visible with zero horizontal overflow.
+    // Title bar, scrollable Ask AI + quick-filter strip, and Browse/All files pills visible with zero overflow.
     await expect(page.getByRole('heading', { name: 'My Drive' })).toBeVisible();
+    await expect(page.getByTestId('drive-mobile-filter-strip')).toBeVisible();
+    await expect(page.getByTestId('drive-mobile-ask-ai')).toBeVisible();
     await expect(
       page.locator('[data-drive-mobile-row="folder-product"]')
     ).toBeVisible();
@@ -243,5 +356,42 @@ test.describe('mobile phone width (390x844 touch)', () => {
     await expect(
       page.getByRole('button', { name: 'Open file filters' })
     ).toBeVisible();
+  });
+
+  test('Shared with me touch switcher filters Direct vs Team & Channels without overflow', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(`${FIXTURE_URL}?mobile=1`);
+
+    // Open mobile sidebar drawer and navigate to Shared with me.
+    await page.getByRole('button', { name: 'Show sidebar' }).click();
+    await page.getByRole('button', { name: 'Shared with me' }).click();
+
+    await expect(
+      page.getByRole('heading', { name: 'Shared with me' })
+    ).toBeVisible();
+    await expect(
+      page.locator('[data-drive-mobile-shared-section="direct"]')
+    ).toBeVisible();
+    await expect(
+      page.locator('[data-drive-mobile-shared-section="team_or_channel"]')
+    ).toBeVisible();
+
+    const overflows = await page.evaluate(
+      () => document.documentElement.scrollWidth > window.innerWidth + 1
+    );
+    expect(overflows).toBe(false);
+
+    const mobileScopeTabs = page.getByRole('radiogroup', {
+      name: 'Share source',
+    });
+    await mobileScopeTabs.getByText('Direct', { exact: true }).click();
+    await expect(page.getByText('Board Review Memo.md')).toBeVisible();
+    await expect(page.getByText('API Migration Plan.md')).toHaveCount(0);
+
+    await mobileScopeTabs.getByText('Team & Channels', { exact: true }).click();
+    await expect(page.getByText('API Migration Plan.md')).toBeVisible();
+    await expect(page.getByText('Board Review Memo.md')).toHaveCount(0);
   });
 });

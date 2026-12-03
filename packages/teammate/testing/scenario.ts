@@ -25,9 +25,10 @@ const worldFiles = {
   chat: join(here, '..', 'eval', 'world', 'chat.ts'),
   mailbox: join(here, '..', 'eval', 'world', 'mailbox.ts'),
   self: join(here, '..', 'eval', 'world', 'self.ts'),
+  about: join(here, '..', 'eval', 'world', 'about.ts'),
 } as const;
 
-const worldAreas = ['chat', 'mailbox', 'self'] as const;
+const worldAreas = ['chat', 'mailbox', 'self', 'about'] as const;
 export type WorldArea = (typeof worldAreas)[number];
 
 /**

@@ -1,10 +1,12 @@
 use super::CompaniesRepositoryImpl;
 use crate::domain::{
+    email_policy_api::EmailPolicyActor,
     email_privacy::{
         EmailBlockScope, EmailContributionConsent, EmailContributionMailbox, EmailPrivacyChange,
         EmailPrivacyRepository, EmailPrivacySettings, ExcludedEmailThread, ExcludedEmailThreads,
         mailbox_domains::{self, ConnectedMailboxDomain},
     },
+    email_rules::EmailPolicyAuditAction,
     model::CrmError,
 };
 use chrono::{DateTime, Utc};
@@ -634,6 +636,7 @@ impl EmailPrivacyRepository for CompaniesRepositoryImpl {
         &self,
         team: Uuid,
         user: &str,
+        actor: &EmailPolicyActor,
         change: EmailPrivacyChange,
     ) -> Result<(), CrmError> {
         let mut tx = self
@@ -708,8 +711,36 @@ impl EmailPrivacyRepository for CompaniesRepositoryImpl {
             }
             EmailPrivacyChange::SetConsent { enabled: false, .. } => {
                 // Withdrawal is independent of the current connection state.
-                sqlx::query!("UPDATE crm_email_consent SET enabled = FALSE, updated_at = now() WHERE team_id = $1 AND user_id = $2", team, user)
-                    .execute(&mut *tx).await.map_err(|e| CrmError::StorageLayerError(e.into()))?;
+                let before = sqlx::query_scalar!(
+                    "SELECT policy_version FROM crm_email_consent WHERE team_id = $1 AND user_id = $2 FOR NO KEY UPDATE",
+                    team, user
+                ).fetch_optional(&mut *tx).await.map_err(|e| CrmError::StorageLayerError(e.into()))?;
+                let stopped = sqlx::query!(
+                    r#"UPDATE crm_email_consent SET enabled = FALSE, updated_at = now() WHERE team_id = $1 AND user_id = $2
+                       RETURNING link_id, consent_incarnation, policy_version, mode, active_rule_revision"#,
+                    team, user
+                ).fetch_optional(&mut *tx).await.map_err(|e| CrmError::StorageLayerError(e.into()))?;
+                // The history entry the policy API's withdrawal writes. The
+                // version moves only when sharing was on, so stopping again
+                // records nothing.
+                if let (Some(before), Some(stopped)) = (before, stopped)
+                    && stopped.policy_version != before
+                {
+                    let action = serde_json::to_value(EmailPolicyAuditAction::Withdrawn)
+                        .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+                    let actor_kind = serde_json::to_value(actor.kind)
+                        .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+                    sqlx::query!(
+                        r#"INSERT INTO crm_email_policy_audit
+                           (team_id, user_id, event_id, link_id, consent_incarnation, policy_version,
+                            action, actor_kind, agent_id, agent_session_id, previous_revision, next_revision, details)
+                           VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb #>> '{}', $8::jsonb #>> '{}', $9, $10, $11, $11, $12)"#,
+                        team, user, Uuid::now_v7(), stopped.link_id, stopped.consent_incarnation,
+                        stopped.policy_version, action, actor_kind, actor.agent_id, actor.session_id,
+                        stopped.active_rule_revision,
+                        serde_json::json!({ "mode": stopped.mode, "enabled": false, "consent_wording_version": 1 }),
+                    ).execute(&mut *tx).await.map_err(|e| CrmError::StorageLayerError(e.into()))?;
+                }
                 // Do not wait for an outbox publisher holding its row lock
                 // through a network request. It and its consumer recheck consent.
                 backfill_user = false;

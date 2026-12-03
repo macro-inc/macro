@@ -4,7 +4,6 @@ import {
   graphqlFiltersFromFacetTrees,
   mergeGraphqlFacetTrees,
   NIL_UUID,
-  type TagFacetContext,
 } from '@app/features/soup/filters';
 import {
   chainTrees,
@@ -19,18 +18,58 @@ import type {
   GraphqlDatabaseLiteral,
   GraphqlDocumentLiteral,
   GraphqlFormLiteral,
+  GraphqlShareSource,
   SoupInitialInput,
 } from '@service-storage/graphql/generated/graphql';
 import type { DriveSelection } from '../context/drive-source';
-import { DRIVE_FACETS } from '../filters/drive-facets';
+import { resolveCreatorOptionIds } from '../core/drive-filters';
+import {
+  DRIVE_SHARE_SOURCE_FACET_ID,
+  isDriveShareSourceFilter,
+} from '../core/drive-share-provenance';
+import type { DriveSortDirection } from '../core/drive-view-mode';
+import { DRIVE_FACETS, type DriveFacetContext } from '../filters/drive-facets';
 
 export type BuildDriveQueryOptions = {
   selection: DriveSelection;
   userId: string | undefined;
-  facetContext: TagFacetContext;
+  facetContext: DriveFacetContext;
+  /**
+   * The redesign lets a creator filter on My files reach other owners' items
+   * (agents, teammates); legacy Drive keeps My files to the viewer's own.
+   */
+  allowCrossOwnerCreatorFilter?: boolean;
+  /**
+   * The redesign's direction for a name sort; A to Z when unset. Soup orders
+   * timestamp sorts newest first only.
+   */
+  nameSortDirection?: DriveSortDirection;
 };
 
+/** Whether a creator filter replaces My files' owner restriction. */
+function hasExplicitCreatorFilter(
+  selection: DriveSelection,
+  allowCrossOwnerCreatorFilter: boolean
+): boolean {
+  return (
+    allowCrossOwnerCreatorFilter &&
+    (selection.facets['created-by']?.length ?? 0) > 0
+  );
+}
+
 type DocumentTree = FilterTree<GraphqlDocumentLiteral>;
+
+/**
+ * Shared with me's share-source filter as Soup's literal, or none when every
+ * share is listed. Soup decides it from the viewer's grants on each item.
+ */
+function shareSourceFilter(
+  selection: DriveSelection
+): GraphqlShareSource | undefined {
+  const value = selection.facets[DRIVE_SHARE_SOURCE_FACET_ID]?.[0];
+  if (!isDriveShareSourceFilter(value)) return undefined;
+  return value === 'direct' ? 'DIRECT' : 'TEAM_OR_CHANNEL';
+}
 
 type DriveSoupTrees = {
   trees: FacetFilterTrees;
@@ -76,7 +115,8 @@ function attachmentScopeTree(
 /** The documents a Drive tab lists. */
 function tabDocumentScopeTree(
   selection: DriveSelection,
-  userId: string | undefined
+  userId: string | undefined,
+  allowCrossOwnerCreatorFilter: boolean
 ): DocumentTree {
   const trees: DocumentTree[] = [notTree(documentTree({ subType: 'TASK' }))];
 
@@ -88,7 +128,11 @@ function tabDocumentScopeTree(
 
   if (location.kind !== 'tab') return andAll(trees);
 
-  if (location.tab === 'owned' && selection.scope === 'default') {
+  if (
+    location.tab === 'owned' &&
+    selection.scope === 'default' &&
+    !hasExplicitCreatorFilter(selection, allowCrossOwnerCreatorFilter)
+  ) {
     if (!userId) return documentTree({ id: NIL_UUID });
 
     trees.push(documentTree({ owner: userId }));
@@ -98,6 +142,9 @@ function tabDocumentScopeTree(
     if (!userId) return documentTree({ id: NIL_UUID });
 
     trees.push(notTree(documentTree({ owner: userId })));
+
+    const shareSource = shareSourceFilter(selection);
+    if (shareSource) trees.push(documentTree({ shareSource }));
   }
 
   return andAll(trees);
@@ -106,14 +153,19 @@ function tabDocumentScopeTree(
 /** The entities a Drive location lists. */
 function baseTrees(
   selection: DriveSelection,
-  userId: string | undefined
+  userId: string | undefined,
+  allowCrossOwnerCreatorFilter: boolean
 ): DriveSoupTrees {
   const trees = excludedEntityTargetTrees();
 
   const location = selection.location;
 
   if (location.kind === 'tab') {
-    trees.df = tabDocumentScopeTree(selection, userId);
+    trees.df = tabDocumentScopeTree(
+      selection,
+      userId,
+      allowCrossOwnerCreatorFilter
+    );
 
     return { trees };
   }
@@ -148,10 +200,8 @@ type CatalogTrees = Pick<GraphqlTargetTrees, 'dbf' | 'formf'>;
  * root lists only folders. Soup itself keeps trashed ones and those kept out
  * of Drive (a poll's form and its database) out of these listings.
  */
-function catalogTrees(
-  selection: DriveSelection,
-  userId: string | undefined
-): CatalogTrees {
+function catalogTrees(options: BuildDriveQueryOptions): CatalogTrees {
+  const { selection, userId, facetContext } = options;
   const { location, scope, facets } = selection;
 
   if (!userId || scope === 'attachments') return {};
@@ -169,26 +219,44 @@ function catalogTrees(
 
   if (location.kind === 'folder' && location.id)
     trees.push(literalTree({ projectId: location.id }));
-  else if (location.kind === 'tab' && location.tab === 'shared')
+  else if (location.kind === 'tab' && location.tab === 'shared') {
     trees.push(notTree(literalTree({ owner: userId })));
-  else if (
+    const shareSource = shareSourceFilter(selection);
+    if (shareSource) trees.push(literalTree<CatalogLiteral>({ shareSource }));
+  } else if (
     location.kind === 'tab' &&
     location.tab === 'owned' &&
-    scope === 'default'
+    scope === 'default' &&
+    !hasExplicitCreatorFilter(
+      selection,
+      Boolean(options.allowCrossOwnerCreatorFilter)
+    )
   )
     trees.push(literalTree({ owner: userId }));
 
   // The type and creator facets' clauses name document, chat and folder
   // fields only; apply their meaning to these kinds here. Tags have none to
-  // match, which Soup's properties filter already decides for them.
-  const creators = [...new Set(facets['created-by'] ?? [])];
-  if (creators.length > 0)
+  // match, which Soup's properties filter already decides for them. Creator
+  // presets (me, my agents, team agents) expand to their owners; one that
+  // names nobody matches nothing.
+  const selectedCreators = facets['created-by'] ?? [];
+  if (selectedCreators.length > 0) {
+    const owners = [
+      ...new Set(
+        selectedCreators.flatMap((id) =>
+          resolveCreatorOptionIds(id, facetContext)
+        )
+      ),
+    ];
     trees.push(
-      chainTrees(
-        'or',
-        creators.map((owner) => literalTree<CatalogLiteral>({ owner }))
-      )
+      owners.length > 0
+        ? chainTrees(
+            'or',
+            owners.map((owner) => literalTree<CatalogLiteral>({ owner }))
+          )
+        : literalTree<CatalogLiteral>({ id: NIL_UUID })
     );
+  }
 
   const tree = chainTrees('and', trees);
   const types = facets.type ?? [];
@@ -215,7 +283,11 @@ export function buildDriveSoupInput(
 ): SoupInitialInput {
   const { selection } = options;
 
-  const base = baseTrees(selection, options.userId);
+  const base = baseTrees(
+    selection,
+    options.userId,
+    Boolean(options.allowCrossOwnerCreatorFilter)
+  );
   const trees = mergeGraphqlFacetTrees(
     base.trees,
     compileGraphqlFacets(selection.facets, DRIVE_FACETS, options.facetContext)
@@ -242,12 +314,18 @@ export function buildDriveSoupInput(
     limit: 100,
     expand: true,
     sortMethod: DRIVE_SORT_METHODS[sortMethod],
-    // Names read A to Z; every other Drive sort is newest first.
-    sortDirection: sortMethod === 'name' ? 'ASC' : 'DESC',
+    // Names read A to Z unless the redesign reverses them; every other Drive
+    // sort is newest first.
+    sortDirection:
+      sortMethod !== 'name'
+        ? 'DESC'
+        : options.nameSortDirection === 'desc'
+          ? 'DESC'
+          : 'ASC',
     emailView,
     filters: {
       ...graphqlFiltersFromFacetTrees(trees),
-      ...graphqlTargetFilters(catalogTrees(selection, options.userId)),
+      ...graphqlTargetFilters(catalogTrees(options)),
     },
   };
 }
@@ -260,7 +338,7 @@ export function buildDriveSoupInput(
 export function buildDriveCatalogSearchInput(
   options: BuildDriveQueryOptions
 ): SoupInitialInput | undefined {
-  const catalog = catalogTrees(options.selection, options.userId);
+  const catalog = catalogTrees(options);
   if (!catalog.dbf && !catalog.formf) return undefined;
 
   return {
