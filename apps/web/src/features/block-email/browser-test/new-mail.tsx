@@ -23,7 +23,11 @@ const mail = (index: number, isRead: boolean) => {
   });
 };
 
-const READ = [1, 2, 3, 4, 5, 6].map((index) => mail(index, true));
+// `?unread` opens the thread with its newest message still unread.
+const unreadAtOpen = new URLSearchParams(location.search).has('unread');
+const READ = [1, 2, 3, 4, 5, 6].map((index) =>
+  mail(index, !(unreadAtOpen && index === 6))
+);
 const [current, setCurrent] = createSignal(thread(READ));
 window.deliverNewMail = () => setCurrent(thread([...READ, mail(7, false)]));
 

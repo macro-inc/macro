@@ -37,6 +37,19 @@ the bottom stays on the message it answers, keeping its focus and text, and the
 new message gets its own Reply buttons. The messages that were unread when the
 thread opened stay expanded and keep the hidden run open.
 
+Mail that arrives unread while the thread is open is marked read once its card
+is on screen, with the channel's message read visibility: inside the thread's
+scroll area, in a foreground tab, clear of the floating header and reply
+buttons on touch, and not in a pane an agent opened (`primitives/arrival-reads.ts`,
+`markArrivalSeen` in `thread-read-adapter.ts`). The mark is thread-level and
+follows "Mark as read when opened" as the thread opened; it stops once the
+reader marks the thread unread in it, and each arrival is marked once, so mail
+the reader marks unread elsewhere stays unread. The thread's notifications are
+marked read whatever the setting, as opening it marks them. Mail the thread
+opened with keeps what opening did. The `new-mail` browser fixture
+(`?unread`, `window.arrivalsSeen`) checks a background tab, mail below the
+visible area, and mail unread at open.
+
 Marking an unread thread read also brings back its messages' read flags
 (`markEmailThreadSeen` with `unread`), read from the primary after the write,
 so a thread read on an earlier visit opens folded instead of expanding its

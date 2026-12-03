@@ -17,6 +17,13 @@ import { createThreadContext } from '../../email-thread/tests/fixtures';
 import { EmailThreadSurface } from '../../email-thread/views/email-thread-surface';
 import { registerEmailHotkeys } from '../util/emailHotkeys';
 
+declare global {
+  interface Window {
+    /** How many times mail that arrived in the open thread was marked read. */
+    arrivalsSeen?: number;
+  }
+}
+
 const compose: EmailComposeContext = {
   createRecipientSource: undefined,
   drafts: {
@@ -103,6 +110,17 @@ const compose: EmailComposeContext = {
 function Thread(props: { thread: Accessor<EmailThread> }) {
   const [attachHotkeys, scopeId] = useHotkeyDOMScope('fixture-split');
   const [headerClicks, setHeaderClicks] = createSignal(0);
+  const base = createThreadContext({ thread: props.thread });
+  const threadContext: typeof base = {
+    ...base,
+    createCommands: (snapshot) => ({
+      ...base.createCommands(snapshot),
+      markArrivalSeen: () => {
+        window.arrivalsSeen = (window.arrivalsSeen ?? 0) + 1;
+        return true;
+      },
+    }),
+  };
   let split!: HTMLDivElement;
   let frame: HTMLDivElement | undefined;
   onMount(() => {
@@ -115,7 +133,7 @@ function Thread(props: { thread: Accessor<EmailThread> }) {
         title="Quarterly update"
         threadId={() => 'thread'}
         context={{
-          thread: createThreadContext({ thread: props.thread }),
+          thread: threadContext,
           compose,
           rendering: {},
         }}
