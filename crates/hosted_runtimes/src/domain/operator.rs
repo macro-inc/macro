@@ -23,6 +23,8 @@ use crate::domain::ports::{
 use crate::domain::service::{Clock, ComputerError};
 
 mod effects;
+mod goldens;
+pub use goldens::GoldensPass;
 mod hosts;
 mod image_upgrade;
 pub use image_upgrade::start_image_upgrade;
@@ -84,6 +86,13 @@ pub struct ComputerOperator<Repo, Machines, Registry, Time, SetupNotifier> {
     staging_requested: std::sync::Mutex<
         std::collections::HashSet<(crate::domain::image_upgrade::UpgradeId, HostId)>,
     >,
+    /// Hosts this replica asked to build each upgrade's goldens.
+    goldens_requested: std::sync::Mutex<
+        std::collections::HashSet<(crate::domain::image_upgrade::UpgradeId, HostId)>,
+    >,
+    /// Images new computers are created from, whose goldens the goldens
+    /// pass keeps ready on every admitting Firecracker host.
+    golden_images: Vec<crate::domain::image::GuestImage>,
 }
 
 #[derive(Default)]
@@ -126,6 +135,8 @@ where
             relief: relief::Relief::default(),
             upgrade_holder: uuid::Uuid::now_v7(),
             staging_requested: std::sync::Mutex::default(),
+            goldens_requested: std::sync::Mutex::default(),
+            golden_images: Vec::new(),
         };
         // Fleet connectivity is independent of the harness's other routes.
         // Keep the operator so its periodic passes can recover registration.

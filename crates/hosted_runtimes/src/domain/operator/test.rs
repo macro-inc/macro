@@ -76,6 +76,11 @@ struct FakeFleet {
     stage_failures: Mutex<u32>,
     /// What `staged_image` answers, first to last; the last one repeats.
     staged: Mutex<Vec<crate::domain::image_upgrade::StagedImage>>,
+    /// What `golden` and `build_golden` answer, first to last; the last
+    /// repeats, and every golden is ready when it is empty.
+    goldens: Mutex<Vec<crate::domain::image_upgrade::GoldenState>>,
+    /// Images `build_golden` refuses: the host lacks their files.
+    missing_images: Mutex<Vec<String>>,
     /// Images whose system disk does not boot.
     broken_images: Mutex<Vec<String>>,
     /// Images whose golden is still being built.
