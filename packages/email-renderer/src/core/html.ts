@@ -73,7 +73,10 @@ function isQuoted(node: Element) {
       return true;
   return false;
 }
-/** True when text or an image remains in `root` outside `excluded`. */
+/**
+ * True when text or an image of the message itself remains in `root` outside
+ * `excluded`; a quoted message doesn't count.
+ */
 function hasContentOutside(root: Parent, excluded: Element) {
   const pending: Node[] = [...root.childNodes];
   while (pending.length) {
@@ -83,7 +86,13 @@ function hasContentOutside(root: Parent, excluded: Element) {
       if ((node as DefaultTreeAdapterMap['textNode']).value.trim()) return true;
     } else if (isElement(node)) {
       if (node.tagName === 'img') return true;
-      if (node.tagName !== 'style') pending.push(...node.childNodes);
+      if (
+        node.tagName !== 'style' &&
+        node.tagName !== 'blockquote' &&
+        !hasClass(node, 'gmail_quote') &&
+        !hasClass(node, 'gmail_quote_container')
+      )
+        pending.push(...node.childNodes);
     }
   }
   return false;

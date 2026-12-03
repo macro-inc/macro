@@ -154,9 +154,10 @@ describe('prepareEmailBody in Node, without a DOM', () => {
       '<div class="moz-cite-prefix">On Monday, Sam wrote:</div><blockquote type="cite">Hi<div class="moz-signature">-- <br>Sam</div></blockquote><p>Reply below</p>'
     );
   });
-  it('keeps a signature block that holds the whole message', () => {
-    const html =
-      '<div id="AppleMailSignature" dir="ltr">Sounds good, see you then.<br><br>Sent from my iPhone</div>';
+  it.each([
+    '<div id="AppleMailSignature" dir="ltr">Sounds good, see you then.<br><br>Sent from my iPhone</div>',
+    '<div id="AppleMailSignature" dir="ltr">Sounds good, see you then.<br><br>Sent from my iPhone</div><div dir="ltr"><br><blockquote type="cite">On Monday, Sam wrote:<br>Hi</blockquote></div>',
+  ])('keeps a signature block that holds the whole message: %s', (html) => {
     expect(prepareEmailBody({ html })).toMatchObject({
       html,
       hasHiddenContent: false,
@@ -182,7 +183,11 @@ describe('prepareEmailBody in Node, without a DOM', () => {
     ],
     [
       'a pasted signature card',
-      '<div>Thanks, see you Friday.</div><div style="display:none">Preview</div><table style="border-collapse:collapse"><tr><td width="100%">Alex Example</td></tr></table><table><tr><td>example.com</td></tr></table>',
+      '<div>Thanks, see you Friday.</div><div style="display:none">Preview</div><table style="border-collapse:collapse"><tr><td width="100%"><div style="max-width:500px">Alex Example</div></td></tr></table><table><tr><td>example.com</td></tr></table>',
+    ],
+    [
+      'a responsive signature with a confidentiality notice',
+      `<head><style>@media only screen and (max-width: 480px) { .sig td { display:block } } @media (max-device-width: 600px) { .sig { font-size:14px } }</style></head><body><p>Thanks, see you Friday.</p><table class="sig"><tr><td>Alex Example<br>Director, Example Co</td></tr><tr><td>${'This message is confidential and intended only for its recipient. '.repeat(9)}</td></tr></table></body>`,
     ],
   ])(
     'ignores a narrow table after all of the text, without collapsing it: %s',
@@ -240,7 +245,7 @@ describe('prepareEmailBody in Node, without a DOM', () => {
     ],
     [
       'holding more text than a signature',
-      `<p>See below.</p><table><tr><td>${'Item and price. '.repeat(30)}</td></tr></table>`,
+      `<p>See below.</p><table><tr><td>${'Item and price. '.repeat(60)}</td></tr></table>`,
     ],
     [
       'in a forwarded message',

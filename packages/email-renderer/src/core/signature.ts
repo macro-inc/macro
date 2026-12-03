@@ -60,8 +60,8 @@ const HIDDEN =
 const QUOTE_CLASSES = ['gmail_quote', 'gmail_quote_container', 'macro_quote'];
 const WIDE_PX = 480;
 const WIDE_PERCENT = 90;
-/** More text than a signature holds: a forwarded receipt, say. */
-const SIGNATURE_MAX_TEXT = 400;
+/** More text than a signature holds, even with a confidentiality notice. */
+const SIGNATURE_MAX_TEXT = 800;
 const PX_PER_UNIT: Record<string, number> = {
   '': 1,
   px: 1,
@@ -73,7 +73,12 @@ const PX_PER_UNIT: Record<string, number> = {
   em: 16,
   rem: 16,
 };
-const WIDTH = /(?:min-|max-)?width\s*:\s*([^;}]*)/gi;
+/**
+ * A width declaration in a style attribute or a rule body. Anchoring it to the
+ * start of a declaration skips border-width, max-device-width and the
+ * conditions of a media query.
+ */
+const WIDTH = /(?:^|[{;])\s*(min-|max-)?width\s*:\s*([^;}]*)/gi;
 
 /**
  * True when a declared width is page-wide: at least 480px, or at least 90%
@@ -89,12 +94,18 @@ function isWideWidth(width: string, percent: boolean): boolean {
   return scale === undefined || value * scale >= WIDE_PX;
 }
 
-/** Widths an element declares in its HTML attribute and inline style. */
-function widths<N>(tree: HtmlTree<N>, node: N): string[] {
+/**
+ * Widths an element declares in its HTML attribute and inline style. A
+ * max-width counts only when `caps`: on the table it bounds a page, but inside
+ * a signature card it only caps a block.
+ */
+function widths<N>(tree: HtmlTree<N>, node: N, caps: boolean): string[] {
   const style = tree.attr(node, 'style') ?? '';
   return [
     tree.attr(node, 'width') ?? '',
-    ...Array.from(style.matchAll(WIDTH), (match) => match[1]),
+    ...Array.from(style.matchAll(WIDTH))
+      .filter((match) => caps || match[1]?.toLowerCase() !== 'max-')
+      .map((match) => match[2]),
   ];
 }
 
@@ -127,12 +138,12 @@ function textOf<N>(tree: HtmlTree<N>, root: N): string {
  * still narrow.
  */
 function isPageTable<N>(tree: HtmlTree<N>, table: N): boolean {
-  if (widths(tree, table).some((width) => isWideWidth(width, true)))
+  if (widths(tree, table, true).some((width) => isWideWidth(width, true)))
     return true;
   const wideInside = descendants(tree, table).some(
     (node) =>
       ['table', 'td', 'th', 'div'].includes(tree.tag(node) ?? '') &&
-      widths(tree, node).some((width) => isWideWidth(width, false))
+      widths(tree, node, false).some((width) => isWideWidth(width, false))
   );
   return (
     wideInside ||
@@ -155,7 +166,7 @@ export function hasLayoutTable<N>(tree: HtmlTree<N>, root: N): boolean {
     (node) =>
       tree.tag(node) === 'style' &&
       Array.from(textOf(tree, node).matchAll(WIDTH)).some((match) =>
-        isWideWidth(match[1], false)
+        isWideWidth(match[2], false)
       )
   );
   let seenText = false;

@@ -137,8 +137,8 @@ There is no implicit fetch client or native-platform detection in this package.
   classic Outlook's or a pasted signature card. A table is narrow when neither
   it nor a table or cell inside it declares a width of 480px or more (or the
   table 90% or more), and it holds no more text than a signature. The
-  exception never applies inside a quoted message or when a style sheet sizes
-  anything 480px or wider. These unmarked tables are never collapsed. Sender
+  exception never applies inside a quoted message or when a style sheet rule
+  sizes anything 480px or wider (media query conditions don't count). These unmarked tables are never collapsed. Sender
   classification and Macro-specific rendering stay in the app.
 - In a dark theme, an email whose dark-scheme rules paint a background is
   shown in that dark design and adapted for contrast, never on the white
