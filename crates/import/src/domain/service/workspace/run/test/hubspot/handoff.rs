@@ -336,8 +336,7 @@ async fn an_unreceipted_adopter_that_dies_leaves_its_run_unreceipted(pool: PgPoo
     )
     .await;
     stopped_write(&pool, &planned, &owner).await;
-    // An older build held the run, and the import journaled the company it
-    // made with no domain before it stopped.
+    // An older build held the run.
     sqlx::query!(
         "UPDATE import_run SET crm_receipts_owner = NULL, crm_receipts_epoch = NULL, lease_expires_at = NOW() - INTERVAL '1 minute' WHERE user_id = $1",
         owner.as_ref()
@@ -345,18 +344,14 @@ async fn an_unreceipted_adopter_that_dies_leaves_its_run_unreceipted(pool: PgPoo
     .execute(&pool)
     .await
     .unwrap();
-    let CrmCreated::Created(journaled) = crm
-        .create_company(
-            &owner,
-            "No domain",
-            None,
-            CrmCreateRequest::for_object(team, ImportSource::Hubspot, "248109388:company:13"),
-        )
-        .await
+    // The import journaled the company that build made with no domain before
+    // it stopped, and CRM holds no request receipt for it: only the journal
+    // can find that company again.
+    let journaled = Uuid::now_v7();
+    crm.companies
+        .lock()
         .unwrap()
-    else {
-        panic!("the company was made");
-    };
+        .push((journaled, "No domain".into(), None));
     let row = row_id(&pool, &owner, "company:13").await;
     PgImportRepo::new(pool.clone())
         .record_written(

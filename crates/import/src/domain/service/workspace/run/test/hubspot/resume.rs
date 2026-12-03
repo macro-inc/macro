@@ -558,19 +558,14 @@ async fn an_unreceipted_retry_that_dies_leaves_its_write_unreceipted(pool: PgPoo
     approve(&pool, &planned, &owner).await;
     take_with_an_older_build(&pool, &owner).await;
     fail_with_an_older_build(&pool, &owner).await;
-    // The import journaled the company with no domain before the failure.
-    let CrmCreated::Created(journaled) = crm
-        .create_company(
-            &owner,
-            "No domain",
-            None,
-            CrmCreateRequest::for_object(team, ImportSource::Hubspot, "248109388:company:13"),
-        )
-        .await
+    // The import journaled the company it made with no domain before the
+    // failure, and CRM holds no request receipt for it: only the journal can
+    // find that company again.
+    let journaled = Uuid::now_v7();
+    crm.companies
+        .lock()
         .unwrap()
-    else {
-        panic!("the company was made");
-    };
+        .push((journaled, "No domain".into(), None));
     let row = row_id(&pool, &owner, "company:13").await;
     PgImportRepo::new(pool.clone())
         .record_written(
