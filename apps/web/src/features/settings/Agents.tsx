@@ -810,11 +810,28 @@ function AgentEditorPage(props: {
     }
     return data.models[0]?.id ?? '';
   };
+  // A machine that could not report its models (an agent slow to start
+  // times out) still runs the agent on its own default model, as one with
+  // no model picker does. Kept out of `preferredModelId`, so a later
+  // successful load replaces it with the machine's current model.
+  const modelsFailedOnMachine = (id: string) => {
+    const harness = props.connectedHarnesses.find(
+      (candidate) => candidate.id === id
+    );
+    return (
+      harness?.kind === 'macrod' &&
+      !harness.computer &&
+      modelQueryForHarness(id)?.isError === true
+    );
+  };
+  const fallbackModelId = (id: string) =>
+    preferredModelId(id) ||
+    (modelsFailedOnMachine(id) ? DEFAULT_HARNESS_MODEL : '');
   const [defaultModelId, setDefaultModelId] = createSignal(
     props.agent ? savedModelId(props.agent) : ''
   );
   const selectedDefaultModelId = () =>
-    defaultModelId() || preferredModelId(harnessId());
+    defaultModelId() || fallbackModelId(harnessId());
   const selectedModelQuery = () => modelQueryForHarness(harnessId());
   const selectedModelData = () => modelDataForHarness(harnessId());
   const selectedModelOptions = () => {
@@ -991,6 +1008,12 @@ function AgentEditorPage(props: {
                     <p class="min-w-0 flex-1 text-xs text-negative">
                       Could not load models for{' '}
                       {selectedHarness()?.name ?? 'this machine'}.
+                      <Show when={modelsFailedOnMachine(harnessId())}>
+                        {' '}
+                        <span class="text-ink-muted">
+                          The agent will use the machine's default model.
+                        </span>
+                      </Show>
                     </p>
                     <Button
                       type="button"

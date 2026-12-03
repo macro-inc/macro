@@ -1726,6 +1726,120 @@ describe('Agents', () => {
     expect(within(dialog).getByText('Loading models…')).toBeTruthy();
   });
 
+  it("creates a machine's agent on its default model when its models fail to load", async () => {
+    harnessMocks.query.data = [MACROD_HARNESS];
+    const retry = vi.fn();
+    modelMocks.queries[`macrod:${MACROD_HARNESS.id}`] = {
+      isPending: false,
+      isError: true,
+      isSuccess: false,
+      refetch: retry,
+    };
+
+    render(() => <Agents {...agentsPageProps} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Add agent' }));
+    const dialog = screen.getByRole('region', { name: /^(New|Edit) agent$/ });
+    fireEvent.input(within(dialog).getByLabelText('Name'), {
+      target: { value: 'Slow starter' },
+    });
+    fireEvent.click(
+      within(dialog).getByRole('radio', { name: 'On your machine' })
+    );
+    expect(
+      within(dialog).getByText(/Could not load models for Dev box/)
+    ).toBeTruthy();
+    fireEvent.click(
+      within(dialog).getByRole('button', { name: 'Retry models for Dev box' })
+    );
+    expect(retry).toHaveBeenCalledOnce();
+
+    fireEvent.click(
+      within(dialog).getByRole('button', { name: 'Create agent' })
+    );
+    await waitFor(() =>
+      expect(agentMocks.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          defaultModel: 'default',
+          harness: 'macrod',
+          harnessId: MACROD_HARNESS.id,
+        })
+      )
+    );
+  });
+
+  it("uses the machine's current model once a retried load succeeds", async () => {
+    harnessMocks.query.data = [MACROD_HARNESS];
+    let loads = 0;
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    vi.mocked(useAgentModelsQueries).mockImplementationOnce(() => []);
+    vi.mocked(useAgentModelsQueries).mockImplementationOnce((targets) =>
+      targets().map((target) =>
+        useQuery(() => ({
+          queryKey: ['retried-models', target.harness],
+          queryFn: () => {
+            if (target.harness !== 'macrod') {
+              return Promise.resolve(successfulModels([]).data);
+            }
+            loads += 1;
+            // The first probe times out while the agent starts.
+            return loads === 1
+              ? Promise.reject(new Error('model probe timed out'))
+              : Promise.resolve(
+                  successfulModels(
+                    [
+                      { id: 'fast', name: 'Fast' },
+                      { id: 'smart', name: 'Smart' },
+                    ],
+                    'smart'
+                  ).data
+                );
+          },
+        }))
+      )
+    );
+
+    const view = render(() => (
+      <QueryClientProvider client={client}>
+        <Agents {...agentsPageProps} />
+      </QueryClientProvider>
+    ));
+    fireEvent.click(screen.getByRole('button', { name: 'Add agent' }));
+    const dialog = screen.getByRole('region', { name: /^(New|Edit) agent$/ });
+    fireEvent.input(within(dialog).getByLabelText('Name'), {
+      target: { value: 'Slow starter' },
+    });
+    fireEvent.click(
+      within(dialog).getByRole('radio', { name: 'On your machine' })
+    );
+    await waitFor(() =>
+      expect(
+        within(dialog).getByText(/Could not load models for Dev box/)
+      ).toBeTruthy()
+    );
+
+    fireEvent.click(
+      within(dialog).getByRole('button', { name: 'Retry models for Dev box' })
+    );
+    await waitFor(() =>
+      expect(within(dialog).getByLabelText('Default model')).toHaveProperty(
+        'textContent',
+        'Smart'
+      )
+    );
+    fireEvent.click(
+      within(dialog).getByRole('button', { name: 'Create agent' })
+    );
+    await waitFor(() =>
+      expect(agentMocks.create).toHaveBeenCalledWith(
+        expect.objectContaining({ defaultModel: 'smart' })
+      )
+    );
+    view.unmount();
+    client.clear();
+  });
+
   it('uses the discovered model selector for macrod harnesses', () => {
     harnessMocks.query.data = [MACROD_HARNESS];
     modelMocks.queries[`macrod:${MACROD_HARNESS.id}`] = successfulModels(
