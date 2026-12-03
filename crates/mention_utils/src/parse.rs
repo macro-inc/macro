@@ -3,8 +3,8 @@ use channel_sender::ChannelSender;
 use nom::{
     Finish, IResult, Parser,
     branch::alt,
-    bytes::complete::{tag, tag_no_case, take_till1, take_while1},
-    character::complete::anychar,
+    bytes::complete::{tag, tag_no_case, take_till1, take_until, take_while1},
+    character::complete::{anychar, multispace0},
     combinator::{eof, not, peek, recognize, verify},
     multi::{many_till, many0},
     sequence::{delimited, preceded, terminated},
@@ -16,6 +16,24 @@ use std::{
     marker::PhantomData,
 };
 use thiserror::Error;
+
+const REPLY_TARGET_OPEN: &str = "<m-reply-target>";
+const REPLY_TARGET_CLOSE: &str = "</m-reply-target>";
+
+/// A message's own words: what follows the `<m-reply-target>` quotes a reply
+/// opens with, exactly as written. A quote that never closes is kept.
+pub fn without_leading_reply_targets(content: &str) -> &str {
+    let quote = delimited(
+        tag(REPLY_TARGET_OPEN),
+        take_until(REPLY_TARGET_CLOSE),
+        tag(REPLY_TARGET_CLOSE),
+    );
+    let quotes: IResult<&str, Vec<&str>> = many0(preceded(multispace0, quote)).parse(content);
+    match quotes {
+        Ok((rest, _)) => rest,
+        Err(_) => content,
+    }
+}
 
 fn xml_tag(
     start_delimiter: &'static str,

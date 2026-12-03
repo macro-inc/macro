@@ -4,7 +4,7 @@ use crate::parse::{
     NullXmlFormatter, ParsedAgentSessionMention, ParsedBookingLinkMention, ParsedContactMention,
     ParsedDateMention, ParsedDocumentMention, ParsedGroupMention, ParsedLink,
     ParsedPullRequestMention, ParsedUserMention, ParsedXmlText, PlainTextFormatter, TextSegment,
-    XmlFormatter, XmlTag,
+    XmlFormatter, XmlTag, without_leading_reply_targets,
 };
 
 // =============================================================================
@@ -1057,4 +1057,22 @@ fn lenient_parse_of_valid_markup_matches_strict_parse() {
     let input = r#"<m-user-mention>{"userId":"macro|user@example.com","email":"user@example.com"}</m-user-mention> see <m-link>{"text":"docs","url":"https://example.com"}</m-link>"#;
     let strict = PlainTextFormatter::format_xml_text(ParsedXmlText::parse(input).unwrap()).0;
     assert_eq!(lenient_plain_text(input), strict);
+}
+
+#[test]
+fn leading_reply_targets_leave_the_rest_as_written() {
+    let quote = r#"<m-reply-target>{"parent":{"type":"channel","id":"c1"},"targetMessageId":"m1","displayText":"Is a < b?"}</m-reply-target>"#;
+    let link = r#"<m-link>{"text":"the plan","url":"https://example.com"}</m-link>"#;
+    assert_eq!(
+        without_leading_reply_targets(&format!("{quote}\n\n{quote}\nIs x < y? **See** {link}")),
+        format!("\nIs x < y? **See** {link}")
+    );
+    assert_eq!(without_leading_reply_targets("No quote"), "No quote");
+    // A quote later in the message is part of what it says.
+    assert_eq!(
+        without_leading_reply_targets(&format!("First {quote}")),
+        format!("First {quote}")
+    );
+    let unclosed = "<m-reply-target>{\"displayText\":\"cut\"}";
+    assert_eq!(without_leading_reply_targets(unclosed), unclosed);
 }

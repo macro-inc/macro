@@ -11,7 +11,9 @@ AI editors, lexical, and notification text.
 
 - `src/parse.rs`: `nom` parsers for each mention chip XML tag, and the
   formatters (`PlainTextFormatter`) that turn tagged text into plain text for
-  notification bodies, digests, and search.
+  notification bodies, digests, and search. `without_leading_reply_targets`
+  drops the `<m-reply-target>` quotes a reply opens with and keeps the rest as
+  written, for text that is shown without being parsed (invite emails).
 - `src/serialize.rs`: writes mentions as chip XML.
 - `src/tests.rs`: round-trip parse/serialize cases.
 

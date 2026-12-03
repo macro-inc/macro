@@ -151,6 +151,11 @@ async fn invite_shows_a_reply_without_the_quote_it_opens_with() {
     let quote = r#"<m-reply-target>{"parent":{"type":"channel","id":"c1"},"targetMessageId":"m1","targetThreadId":"m1","displayText":"Quoted words","senderId":"macro|someone@example.com"}</m-reply-target>"#;
     for (content, expected) in [
         (format!("{quote}\n\nOn it"), json!("On it")),
+        // Text the markup parser can't read keeps everything after the quote.
+        (
+            format!("{quote}\n\nIs x < y? **Yes**"),
+            json!("Is x < y? **Yes**"),
+        ),
         // A reply of nothing but its quote sends the DM wording without a message.
         (format!("{quote}\n\n"), Value::Null),
     ] {

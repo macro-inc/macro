@@ -2085,16 +2085,17 @@ fn channel_reply_body_leaves_out_the_quoted_message() {
 }
 
 #[test]
-fn channel_message_plain_text_leaves_out_quotes() {
+fn channel_message_without_reply_quotes_keeps_the_rest() {
     assert_eq!(
-        channel_message_plain_text(&format!("{REPLY_TARGET}\n\nOn it")).as_deref(),
-        Some("On it")
+        channel_message_without_reply_quotes(&format!("{REPLY_TARGET}\n\nIs x < y? **On it**"))
+            .as_deref(),
+        Some("Is x < y? **On it**")
     );
     assert_eq!(
-        channel_message_plain_text(&format!("{REPLY_TARGET}\n\n")),
+        channel_message_without_reply_quotes(&format!("{REPLY_TARGET}\n\n")),
         None
     );
-    assert_eq!(channel_message_plain_text("  "), None);
+    assert_eq!(channel_message_without_reply_quotes("  "), None);
 }
 
 #[test]

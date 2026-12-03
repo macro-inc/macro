@@ -200,11 +200,11 @@ async fn send_invite_notifications(
             model_notifications::ChannelType::DirectMessage
         ),
         sender_profile_picture_url,
-        // The invite email and inbox show the message as plain words, without
-        // the quotes a reply opens with.
+        // The invite email and inbox show the message without the quotes a
+        // reply opens with.
         message_content: message_content
             .as_deref()
-            .and_then(model_notifications::channel_message_plain_text),
+            .and_then(model_notifications::channel_message_without_reply_quotes),
     };
     let _ = tokio::try_join!(
         ingress.send_notification(
