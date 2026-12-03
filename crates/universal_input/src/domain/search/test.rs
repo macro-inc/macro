@@ -301,6 +301,33 @@ fn doc_and_docs_name_documents() {
     }
 }
 
+#[test]
+fn what_a_person_did_names_the_type_that_can_hold_them() {
+    for (scope, expected) in [
+        ("wrote", SearchType::DocumentOrFile),
+        ("written", SearchType::DocumentOrFile),
+        ("Shared", SearchType::DocumentOrFile),
+        ("sent", SearchType::DocumentOrFile),
+        ("made", SearchType::DocumentOrFile),
+        ("put together", SearchType::DocumentOrFile),
+        ("emailed", SearchType::Email),
+        ("messaged", SearchType::Channels),
+        ("posted", SearchType::Channels),
+        ("said", SearchType::Channels),
+        ("null", SearchType::All),
+    ] {
+        assert_eq!(
+            SearchType::from_scope(Some(scope)).unwrap(),
+            expected,
+            "{scope}"
+        );
+    }
+    // A word that names neither a category nor what someone did is still refused.
+    for scope in ["contract", "everything", "slides"] {
+        assert!(SearchType::from_scope(Some(scope)).is_err(), "{scope}");
+    }
+}
+
 /// Answers every search as a document search with the given fields.
 struct Documents(DocumentSearchSuggestions);
 impl FieldExtractor for Documents {

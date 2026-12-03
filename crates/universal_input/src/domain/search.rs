@@ -35,7 +35,8 @@ impl SearchType {
     /// Normalize a provider-selected category span, never the source draft itself.
     pub fn from_scope(scope: Option<&str>) -> Result<Self, InputError> {
         match scope.map(str::trim).map(str::to_lowercase).as_deref() {
-            None | Some("all") => Ok(Self::All),
+            // The fallback model sometimes writes JSON null as a string.
+            None | Some("all" | "null") => Ok(Self::All),
             Some(
                 "channel" | "channels" | "message" | "messages" | "channel message"
                 | "channel messages" | "dm" | "dms" | "direct message" | "direct messages",
@@ -51,6 +52,38 @@ impl SearchType {
             Some("agent" | "agents" | "ai chat" | "ai chats") => Ok(Self::Agent),
             Some("calendar" | "event" | "events" | "calendar event" | "calendar events") => {
                 Ok(Self::Calendar)
+            }
+            // A draft naming no category answers with what the person did, in
+            // its own words ("wrote", "written", "sent"); Clairic can only answer
+            // words the draft holds. Mail and messages keep their own types;
+            // anything else they wrote, made, shared or sent is a document, the
+            // only one of these types whose search can be narrowed to them.
+            Some(verb) if ["email", "mail"].iter().any(|stem| verb.starts_with(stem)) => {
+                Ok(Self::Email)
+            }
+            Some(verb)
+                if ["messag", "post", "said", "say", "text"]
+                    .iter()
+                    .any(|stem| verb.starts_with(stem)) =>
+            {
+                Ok(Self::Channels)
+            }
+            Some(verb)
+                if [
+                    "wrote",
+                    "writ",
+                    "made",
+                    "mak",
+                    "creat",
+                    "shar",
+                    "sent",
+                    "send",
+                    "put together",
+                ]
+                .iter()
+                .any(|stem| verb.starts_with(stem)) =>
+            {
+                Ok(Self::DocumentOrFile)
             }
             _ => Err(InputError::Extraction),
         }
