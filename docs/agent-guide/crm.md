@@ -127,7 +127,11 @@ newest interaction, the next click reverses it, and the arrow turns up. Only
 the sorted column shows its arrow; another sortable header shows it on hover
 or keyboard focus. Enter on a header reached by keyboard sorts like Space
 instead of opening the list's highlighted row; after a mouse click focus
-returns to the list. Companies, People and lists share one sort, kept when one
+returns to the list. The same holds for the other Customers controls reached
+by keyboard: a sidebar view or section, New, the header's menus and the
+selection toolbar's Merge. Enter presses them as Space does. The shared
+sidebar toggle, header search, filter bar and the selection toolbar's Actions
+and Clear still open the highlighted row (MACRO-7424). Companies, People and lists share one sort, kept when one
 of them is picked in the sidebar (even the open one); applying a saved or
 default view sets its own. Names
 are ordered on the server (case-insensitive, accents with their letter): a

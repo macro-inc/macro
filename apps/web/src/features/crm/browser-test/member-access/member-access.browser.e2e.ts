@@ -1,4 +1,4 @@
-import { expect, type Page, test } from '@playwright/test';
+import { expect, type Locator, type Page, test } from '@playwright/test';
 
 test.beforeEach(async ({ context }) => {
   await context.route('https://**', (route) => route.abort());
@@ -269,4 +269,59 @@ test('another list clears the selection made in the one left', async ({
     .getByRole('button', { name: 'Companies', exact: true })
     .click();
   await expect(page.getByText('2 selected')).toHaveCount(0);
+});
+
+test('Enter on a Customers control does what a click does, not open the highlighted row', async ({
+  context,
+  page,
+}, info) => {
+  // A touch device runs no list keys.
+  test.skip(info.project.name === 'phone');
+  await context.route('**/fixture-authority', (route) =>
+    route.fulfill({
+      status: 200,
+      headers: {
+        'x-macro-crm-access': '00000000-0000-7000-8000-000000000001:allowed',
+      },
+      body: '{}',
+    })
+  );
+  await openFixture(page, '/?keys&admin');
+  await expect(page.getByText('Private record content')).toBeVisible();
+  const opened = page.getByTestId('opened-row');
+  const sidebar = page.locator('aside[data-view-sidebar]');
+  const press = async (control: Locator) => {
+    await control.focus();
+    await page.keyboard.press('Enter');
+  };
+
+  const records = sidebar.getByRole('button', { name: 'Records', exact: true });
+  await press(records);
+  await expect(records).toHaveAttribute('aria-expanded', 'false');
+  await press(records);
+  await expect(records).toHaveAttribute('aria-expanded', 'true');
+
+  const people = sidebar.getByRole('button', { name: 'People', exact: true });
+  await press(people);
+  await expect(people).toHaveAttribute('aria-current', 'page');
+
+  for (const name of ['Create CRM record', 'Visibility']) {
+    await press(page.getByRole('button', { name, exact: true }).last());
+    await expect(page.getByRole('menu')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('menu')).toHaveCount(0);
+  }
+
+  await press(sidebar.getByRole('button', { name: 'CRM settings' }));
+  await expect(page.getByText('In-workspace CRM settings')).toBeVisible();
+  await expect(opened).toBeEmpty();
+
+  // The list's own Enter still opens the highlighted company.
+  await page.getByRole('button', { name: 'Open records route' }).click();
+  await press(page.getByRole('grid', { name: 'Companies' }));
+  await expect(opened).toHaveText('company-a');
+
+  await page.getByRole('button', { name: 'Select two companies' }).click();
+  await press(page.getByRole('button', { name: 'Merge', exact: true }));
+  await expect(page.getByTestId('merge-open')).toHaveText('true');
 });

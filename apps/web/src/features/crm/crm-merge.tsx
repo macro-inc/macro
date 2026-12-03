@@ -186,6 +186,7 @@ export function CrmMergeSelectionButton(props: {
         <Button
           variant="secondary"
           class="p-1 px-2 bg-surface"
+          data-owns-enter
           onClick={(event) =>
             openMerge(current(), {
               onMerged: props.onMerged,
