@@ -96,4 +96,4 @@ by key, pager and filmstrip, restyling a picked heading and undoing it, speaker
 notes, adding, copying and removing slides, presenting with fragments, and
 artboards that run their component logic and imports. `artifact-sandbox` and
 `text-layout` run under `render.playwright.config.ts`, which serves
-`canvas-render.html`; this config's server does not.
+`canvas-render.html`; this config's server does not, so it leaves them out.
