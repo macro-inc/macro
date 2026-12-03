@@ -15,7 +15,6 @@ workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
 aws-sdk-s3 = { workspace = true }
 bot_id = {workspace = true, features = ["schema"]}
 chrono = { workspace = true, features = ["serde"] }
-computer_id = {workspace = true, features = ["schema"]}
 firecracker_host_api = { workspace = true, features = ["client"] }
 harness_id = { workspace = true }
 hosted_runtimes_core = {workspace = true, default-features = false, features = ["schema"]}

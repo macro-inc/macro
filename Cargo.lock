@@ -757,7 +757,6 @@ dependencies = [
  "thiserror 2.0.18",
  "tokio",
  "tracing",
- "utoipa",
 ]
 
 [[package]]
@@ -819,6 +818,7 @@ dependencies = [
  "tracing-opentelemetry",
  "tracing-subscriber",
  "uuid",
+ "workspace-hack",
 ]
 
 [[package]]
@@ -1624,6 +1624,7 @@ dependencies = [
  "tower 0.5.3",
  "urlencoding",
  "uuid",
+ "workspace-hack",
 ]
 
 [[package]]
@@ -1891,6 +1892,7 @@ dependencies = [
  "tokio",
  "tokio-tungstenite 0.28.0",
  "trigger_context",
+ "workspace-hack",
 ]
 
 [[package]]
@@ -4833,7 +4835,6 @@ dependencies = [
  "macro_user_id",
  "macro_uuid",
  "messages_core",
- "messages_outbound",
  "model_owner",
  "model_user",
  "permissions_types",
@@ -6023,7 +6024,6 @@ dependencies = [
  "entity_access_inbound",
  "entity_mutation_core",
  "ip_extractor",
- "item_filters",
  "macro_authorization_core",
  "macro_authorization_inbound",
  "macro_user_id",
@@ -6820,6 +6820,7 @@ dependencies = [
  "tempfile",
  "tokio",
  "uuid",
+ "workspace-hack",
  "zeroize",
 ]
 
@@ -7004,7 +7005,6 @@ dependencies = [
  "axum",
  "collab_surface_core",
  "entity_access_core",
- "entity_access_inbound",
  "entity_kind",
  "macro_authorization_core",
  "macro_authorization_inbound",
@@ -8437,6 +8437,7 @@ dependencies = [
  "tokio",
  "tracing",
  "tracing-subscriber",
+ "workspace-hack",
 ]
 
 [[package]]
@@ -8917,6 +8918,7 @@ dependencies = [
  "sqlx",
  "tokio",
  "tracing",
+ "workspace-hack",
 ]
 
 [[package]]
@@ -10070,6 +10072,7 @@ dependencies = [
  "tokio",
  "tracing",
  "tracing-subscriber",
+ "workspace-hack",
 ]
 
 [[package]]
@@ -11367,7 +11370,6 @@ name = "entity_access_db_utils"
 version = "0.1.0"
 dependencies = [
  "agent_attribution",
- "agent_correlation_inbound",
  "anyhow",
  "entity_access_management_types",
  "entity_kind",
@@ -14577,6 +14579,7 @@ dependencies = [
  "tokio",
  "url",
  "uuid",
+ "workspace-hack",
  "zeroize",
 ]
 
@@ -14649,7 +14652,6 @@ dependencies = [
  "aws-sdk-s3",
  "bot_id",
  "chrono",
- "computer_id",
  "firecracker_host_api",
  "futures",
  "harness_id",
@@ -22337,7 +22339,6 @@ dependencies = [
  "chrono",
  "email_core",
  "entity_access_core",
- "entity_access_inbound",
  "entity_kind",
  "macro_authorization_core",
  "macro_authorization_inbound",
@@ -23270,7 +23271,6 @@ dependencies = [
  "macro_user_id",
  "macro_uuid",
  "messages_core",
- "messages_outbound",
  "model_owner",
  "opentelemetry",
  "opentelemetry_sdk",
@@ -25826,6 +25826,7 @@ dependencies = [
  "stream_core",
  "stream_outbound",
  "tokio",
+ "workspace-hack",
 ]
 
 [[package]]
@@ -26758,6 +26759,7 @@ dependencies = [
  "task_dedup_outbound",
  "tokio",
  "uuid",
+ "workspace-hack",
 ]
 
 [[package]]

@@ -18,7 +18,6 @@ call_core = { workspace = true, default-features = false  }
 chrono = { workspace = true }
 entity_mutation_core = { workspace = true }
 ip_extractor = {workspace = true}
-item_filters = {workspace = true, default-features = true, features = ["schema"]}
 model_error_response = {workspace = true}
 schemars = { workspace = true, optional = true }
 serde = { workspace = true }

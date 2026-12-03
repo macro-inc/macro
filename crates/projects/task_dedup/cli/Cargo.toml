@@ -26,6 +26,7 @@ sqlx = {workspace = true, features = ["chrono", "postgres", "runtime-tokio-rustl
 task_dedup_core = {workspace = true}
 task_dedup_outbound = {workspace = true}
 tokio = {workspace = true, features = ["macros", "rt-multi-thread"]}
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
 
 [dev-dependencies]
 ai_usage_outbound = {workspace = true}

@@ -22,6 +22,7 @@ sqlx = {workspace = true, features = ["chrono", "json", "postgres", "runtime-tok
 thiserror = {workspace = true}
 tokio = {workspace = true, features = ["macros", "rt", "rt-multi-thread", "sync"]}
 trigger_context = {workspace = true, features = ["schema"]}
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
 
 [dev-dependencies]
 agent-client-protocol = {workspace = true, features = ["unstable_elicitation"]}

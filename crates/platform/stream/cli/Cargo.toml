@@ -13,3 +13,4 @@ sqlx = {workspace = true, features = ["chrono", "postgres", "runtime-tokio-rustl
 stream_core = {workspace = true}
 stream_outbound = {workspace = true}
 tokio = {workspace = true, features = ["macros", "rt", "rt-multi-thread", "sync", "time"]}
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }

@@ -24,7 +24,6 @@ utoipa = {workspace = true}
 uuid = { workspace = true }
 email_core = {workspace = true,  default-features = false}
 entity_access_core = {workspace = true,  default-features = false}
-entity_access_inbound = {workspace = true, default-features = false}
 macro_authorization_core = {workspace = true, default-features = false}
 macro_authorization_inbound = {workspace = true, default-features = false}
 

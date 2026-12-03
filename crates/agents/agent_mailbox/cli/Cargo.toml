@@ -12,6 +12,7 @@ service_urls = { workspace = true }
 macro_env = {workspace = true}
 rootcause = {workspace = true, features = ["compat-anyhow1"]}
 tokio = {workspace = true, features = ["macros", "rt-multi-thread"]}
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
 
 [dev-dependencies]
 agent_mailbox_core = {workspace = true, features = ["wire"]}

@@ -13,3 +13,4 @@ macro_entrypoint = {workspace = true}
 sqlx = {workspace = true, features = ["chrono", "postgres", "runtime-tokio-rustls", "uuid"]}
 tokio = {workspace = true, features = ["macros", "rt", "rt-multi-thread"]}
 tracing = {workspace = true}
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }

@@ -61,8 +61,7 @@ macro_db_migrator = { workspace = true }
 macro_event_broker_core = { workspace = true }
 macro_user_id = { workspace = true }
 macro_uuid = { workspace = true }
-messages_core = { workspace = true, features = ["schema", "test-utils"] }
-messages_outbound = { workspace = true, features = ["broker"] }
+messages_core = { workspace = true, features = ["broker", "schema", "test-utils"] }
 model_owner = { workspace = true }
 model_user = { workspace = true }
 permissions_types = { workspace = true }

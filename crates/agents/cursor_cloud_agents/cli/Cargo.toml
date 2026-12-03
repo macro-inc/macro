@@ -12,3 +12,4 @@ macro_env_var = {workspace = true}
 tokio = {workspace = true, features = ["io-std", "io-util", "macros", "net", "rt-multi-thread", "sync", "time"]}
 tracing = {workspace = true}
 tracing-subscriber = {workspace = true, features = ["env-filter", "json"]}
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }

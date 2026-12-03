@@ -19,6 +19,7 @@ sqlx = {workspace = true, features = ["chrono", "postgres", "runtime-tokio-rustl
 sync_service_client = {workspace = true}
 tokio = {workspace = true, features = ["macros", "rt-multi-thread"]}
 tracing = {workspace = true}
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
 
 [dev-dependencies]
 kafka_util = {workspace = true}

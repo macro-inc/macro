@@ -1131,7 +1131,6 @@ document_sync_router_core = { path = "crates/documents/document_sync_router/core
 document_sync_router_inbound = { path = "crates/documents/document_sync_router/inbound", default-features = false }
 document_sync_router_outbound = { path = "crates/documents/document_sync_router/outbound", default-features = false }
 documents_core = { path = "crates/documents/documents/core", default-features = false }
-documents_hex = { package = "documents", path = "crates/documents/documents" }
 documents_inbound = { path = "crates/documents/documents/inbound", default-features = false }
 documents_outbound = { path = "crates/documents/documents/outbound", default-features = false }
 docx_engine = { path = "crates/engines/docx_engine" }
@@ -1331,7 +1330,6 @@ native_app_service_outbound = { path = "crates/accounts/native_app_service/outbo
 non_empty = { path = "crates/types/non_empty" }
 notification_core = { path = "crates/notifications/notification/core", default-features = false }
 notification_db_client = { path = "crates/notifications/notification_db_client" }
-notification_hex = { package = "notification", path = "crates/notifications/notification" }
 notification_inbound = { path = "crates/notifications/notification/inbound", default-features = false }
 notification_inbox_core = { path = "crates/notifications/notification_inbox/core", default-features = false }
 notification_inbox_outbound = { path = "crates/notifications/notification_inbox/outbound", default-features = false }
@@ -1363,7 +1361,6 @@ project_inbound = { path = "crates/projects/project/inbound", default-features =
 project_outbound = { path = "crates/projects/project/outbound", default-features = false }
 project_templates_core = { path = "crates/projects/project_templates/core", default-features = false }
 project_templates_outbound = { path = "crates/projects/project_templates/outbound", default-features = false }
-projects_hex = { package = "folder", path = "crates/projects/folder" }
 properties_core = { path = "crates/databases/properties/core", default-features = false }
 properties_inbound = { path = "crates/databases/properties/inbound", default-features = false }
 properties_outbound = { path = "crates/databases/properties/outbound", default-features = false }
@@ -1401,6 +1398,7 @@ search_service_outbound = { path = "crates/search/search_service/outbound", defa
 search_types = { path = "crates/search/search_types" }
 secretsmanager_client = { path = "crates/aws/secretsmanager_client" }
 serde_utils = { path = "crates/platform/serde_utils" }
+service_urls = { path = "crates/service_urls/service_urls" }
 ses_client = { path = "crates/aws/ses_client" }
 sfs_types = { path = "crates/types/sfs_types" }
 share_permission_db_utils = { path = "crates/entities/share_permission_db_utils" }
@@ -1519,7 +1517,6 @@ xtask_graph = { path = "tooling/xtask/crates/xtask_graph" }
 xtask_local_telemetry = { path = "tooling/xtask/crates/xtask_local_telemetry" }
 xtask_paths = { path = "tooling/xtask/crates/xtask_paths" }
 xtask_ports = { path = "tooling/xtask/crates/xtask_ports" }
-service_urls = { path = "crates/service_urls/service_urls" }
 
 [patch.crates-io]
 # Only replaces tungstenite 0.27 (GraphQL subscriptions); 0.28/0.29 stay upstream.
