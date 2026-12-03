@@ -17,7 +17,7 @@ export function MobileEmailCompose(props: {
     const id = context.messages.shownAs(messageId) ?? messageId;
     const replyingTo = context.messages
       .unfiltered()
-      .find((message) => message.db_id === id);
+      .find((message) => message.db_id === id && !message.is_draft);
     if (!replyingTo?.db_id) return;
 
     return {

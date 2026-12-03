@@ -685,21 +685,29 @@ describe('a reply opened at the bottom of the thread', () => {
 
     // Sent in the same second, the server's copy sorts first by id.
     setSent([['z-local', 'a-server']]);
+    const draft = message('reply-draft', {
+      is_draft: true,
+      replying_to_id: 'z-local',
+    });
     open.setSnapshot(
-      thread([...read, message('z-local'), message('a-server')])
+      thread([...read, message('z-local'), message('a-server'), draft])
     );
     const keys = open.state.messages
       .list()
       .map((shown) => open.state.messages.cardKey(shown));
     expect(new Set(keys).size).toBe(keys.length);
     expect(open.state.messages.cardKey(message('z-local'))).toBe(card);
-    // One reply box: on the card it was opened on.
+    // One reply box, with its draft: on the card it was opened on.
     expect(open.state.messages.bottomReplyOpenOn('z-local')).toBe(true);
     expect(open.state.messages.bottomReplyOpenOn('a-server')).toBe(false);
+    expect(open.state.drafts.getDraftForMessage('a-server')).toBeUndefined();
 
-    open.setSnapshot(thread([...read, message('a-server')]));
+    open.setSnapshot(thread([...read, message('a-server'), draft]));
     expect(open.state.messages.cardKey(message('a-server'))).toBe(card);
     expect(open.state.messages.bottomReplyOpenOn('a-server')).toBe(true);
+    expect(open.state.drafts.getDraftForMessage('a-server')?.db_id).toBe(
+      'reply-draft'
+    );
   });
 
   it('keeps one card for a reply undone and sent again, and leaves its reply closed', () => {
@@ -721,10 +729,15 @@ describe('a reply opened at the bottom of the thread', () => {
       ['local', 'resolved'],
       ['resolved', 'server'],
     ]);
-    open.setSnapshot(thread([...read, message('server')]));
+    const draft = message('reply-draft', {
+      is_draft: true,
+      replying_to_id: 'local',
+    });
+    open.setSnapshot(thread([...read, message('server'), draft]));
     expect(open.state.messages.cardKey(message('server'))).toBe(card);
     expect(open.state.messages.sameMessage('local', 'server')).toBe(false);
     expect(open.state.messages.bottomReplyOpen()).toBe(false);
+    expect(open.state.drafts.getDraftForMessage('server')).toBeUndefined();
   });
 
   it('forgets its replies when closed while another thread loads, so the thread reopens without them', () => {

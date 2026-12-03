@@ -419,18 +419,24 @@ export function createEmailThreadState(
 
   const threadDrafts = createThreadDrafts(selected);
   // A reply to a sent message answers the server's id, even while the thread
-  // still shows that message under the id it was sent under.
+  // still shows that message under the id it was sent under. It belongs to
+  // the card that copy stands in for, as an open reply does.
   const drafts = {
     ...threadDrafts,
     getDraftForMessage: (messageId: string) =>
       threadDrafts.getDraftForMessage(messageId) ??
       sendIds(messageId)
-        .filter((id) => id !== messageId)
+        .filter((id) => id !== messageId && sameMessage(id, messageId))
         .map((id) => threadDrafts.getDraftForMessage(id))
         .find((draft) => !!draft),
     deleteDraftForMessage: (messageId: string) => {
       for (const id of sendIds(messageId))
-        threadDrafts.deleteDraftForMessage(id);
+        if (
+          id === messageId ||
+          sameMessage(id, messageId) ||
+          sameMessage(messageId, id)
+        )
+          threadDrafts.deleteDraftForMessage(id);
     },
   };
 

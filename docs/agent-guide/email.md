@@ -39,8 +39,9 @@ reply when the server's copy takes its place under another id: each card, and
 the reply box under it, is keyed by the first id the thread showed among a
 send's ids (`messages.cardKey`). Reply checks follow a message to the copy
 shown in its place (`messages.shownAs`, `messages.sameMessage`), within one
-send only: a reply undone and sent again leaves its box closed, and while both
-copies show only the first has the box. The box saves and sends to the id its
+send only: a box opened on a reply that is then undone doesn't follow it to a
+new id when it is sent again, and while both copies show only the first has
+the box or the draft. The box saves and sends to the id its
 card shows now. The messages that were unread when the
 thread opened stay expanded and keep the hidden run open.
 

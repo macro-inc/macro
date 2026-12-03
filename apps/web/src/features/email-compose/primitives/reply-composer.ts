@@ -208,7 +208,9 @@ export function createReplyComposer(
         : undefined
   );
   const sourceEntityId = props.sourceEntityId;
-  const undoKey = `${sourceEntityId}:${replyTarget?.db_id ?? draftSeed?.replying_to_id ?? draftSeed?.db_id ?? 'new'}`;
+  // The box an Undo reopens shows the id the reply's card shows by then.
+  const undoKey = () =>
+    `${sourceEntityId}:${replyTargetId() ?? draftSeed?.replying_to_id ?? draftSeed?.db_id ?? 'new'}`;
   const userEmail = props.viewerEmail;
 
   const primaryInboxId = props.accounts.primaryId;
@@ -274,7 +276,7 @@ export function createReplyComposer(
   );
   // A pending undo-send restore that belongs to this thread (inline reply
   // remount case). It carries a just-undone send. Consumed below.
-  const restoredSnapshot = replyUndo.takePending(undoKey);
+  const restoredSnapshot = replyUndo.takePending(undoKey());
   // A retried load takes the keyboard once the reply can be edited, not as it
   // mounts: editing can still wait on draft readers recovering from the same
   // failure.
@@ -487,7 +489,7 @@ export function createReplyComposer(
     if (snapshot.replyAppended) setQuoteCollapsed(false);
   };
   let mounted = true;
-  const unregisterUndo = replyUndo.register(undoKey, restoreMountedReply);
+  const unregisterUndo = replyUndo.register(undoKey(), restoreMountedReply);
   onCleanup(() => {
     mounted = false;
     unregisterUndo();
@@ -540,10 +542,10 @@ export function createReplyComposer(
       // Keep the recovery snapshot available if restoring the server draft
       // fails. Consume it only after the authoritative restore succeeds.
       replyUndo.take(draftId);
-      if (draftRestored) replyUndo.notifyMounted(undoKey, snapshot);
+      if (draftRestored) replyUndo.notifyMounted(undoKey(), snapshot);
       else {
         // Resolve the legacy restore after cache updates and unmounts settle.
-        setTimeout(() => replyUndo.restore(undoKey, snapshot), 0);
+        setTimeout(() => replyUndo.restore(undoKey(), snapshot), 0);
       }
       props.setShowReply?.(true);
     }
