@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, type Page, test } from '@playwright/test';
 import { fixtureConnectorIcon } from '../tests/connector-icons';
 import {
   accentSwatch,
@@ -73,7 +73,8 @@ test('a new user signs up, connects everything, and starts the trial', async ({
     tutorialComplete: true,
     licensed: true,
   });
-  expect(world.teams).toEqual([{ name: 'Acme' }]);
+  // The team the viewer created is their own.
+  expect(world.teams).toEqual([{ name: 'Acme', ownerId: world.viewer?.id }]);
   expect(world.connectors).toEqual([{ slug: 'linear', status: 'connected' }]);
 });
 
@@ -146,6 +147,121 @@ test('a work-email link shows the inbox that is already connected', async ({
 test('an unknown step link starts at welcome', async ({ page }) => {
   await openFixture(page, '/?view=flow&step=not-a-step');
   await expect(heading(page, 'Create your workspace')).toBeVisible();
+});
+
+// Screenshots for the change's proof page, when PROOF_DIR is set.
+async function proofShot(page: Page, name: string) {
+  const directory = process.env.PROOF_DIR;
+  if (!directory) return;
+  await page.evaluate(() => document.fonts.ready);
+  await page.screenshot({
+    animations: 'disabled',
+    path: `${directory}/${name}.png`,
+  });
+}
+
+/** Every page heading the document shows from its first load on. */
+async function recordHeadings(page: Page) {
+  await page.addInitScript(() => {
+    const seen: string[] = [];
+    Object.assign(window, { seenHeadings: seen });
+    new MutationObserver(() => {
+      for (const element of document.querySelectorAll('h1')) {
+        const text = element.textContent?.trim();
+        if (text && !seen.includes(text)) seen.push(text);
+      }
+    }).observe(document, {
+      childList: true,
+      subtree: true,
+      characterData: true,
+    });
+  });
+  return () =>
+    page.evaluate(
+      () => (window as unknown as { seenHeadings: string[] }).seenHeadings
+    );
+}
+
+test('someone who joined a team is welcomed to it, never to workspace creation', async ({
+  page,
+}) => {
+  const seenHeadings = await recordHeadings(page);
+  // The team list arrives after the rest of the flow, as a fresh read does.
+  await openFixture(page, '/?view=flow&teamsLatency=800', {
+    teams: [{ name: 'Northwind', ownerId: 'macro|owner@example.com' }],
+  });
+
+  await expect(heading(page, 'Welcome to Northwind')).toBeVisible();
+  await expect(
+    page.getByText(
+      'Choose your accent color. You’ll connect your accounts and tools next.'
+    )
+  ).toBeVisible();
+  await expect(page.getByText(/invite teammates/)).toHaveCount(0);
+  expect(await seenHeadings()).toEqual(['Welcome to Northwind']);
+  await proofShot(page, 'teammate-welcome-desktop');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await proofShot(page, 'teammate-welcome-phone');
+
+  await page.getByRole('button', { name: 'Get started' }).click();
+  await expect(
+    heading(page, 'Which features do you want to try first?')
+  ).toBeVisible();
+});
+
+test('a long team name wraps inside a phone screen', async ({ page }) => {
+  const name = 'Northwindtradingcompanyinternational';
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openFixture(page, '/?view=flow', {
+    teams: [{ name, ownerId: 'macro|owner@example.com' }],
+  });
+  const welcome = heading(page, `Welcome to ${name}`);
+  await expect(welcome).toBeVisible();
+  const fit = await welcome.evaluate((element) => {
+    const box = element.getBoundingClientRect();
+    return {
+      overflows: element.scrollWidth > element.clientWidth,
+      left: box.left,
+      right: box.right,
+      viewport: window.innerWidth,
+    };
+  });
+  expect(fit.overflows).toBe(false);
+  expect(fit.left).toBeGreaterThanOrEqual(0);
+  expect(fit.right).toBeLessThanOrEqual(fit.viewport);
+  await proofShot(page, 'teammate-long-name-phone');
+});
+
+test('a team list that cannot be read promises neither a team nor a workspace', async ({
+  page,
+}) => {
+  const seenHeadings = await recordHeadings(page);
+  // Offline, or the read failed: the viewer may have joined a team.
+  await openFixture(page, '/?view=flow&teamsLatency=800', {
+    teams: [{ name: 'Northwind', ownerId: 'macro|owner@example.com' }],
+    failures: { teams: 'Offline' },
+  });
+  await expect(heading(page, 'Welcome to Macro')).toBeVisible();
+  await expect(
+    page.getByText(
+      'Choose your accent color. You’ll connect your accounts and tools next.'
+    )
+  ).toBeVisible();
+  expect(await seenHeadings()).toEqual(['Welcome to Macro']);
+  await proofShot(page, 'unread-teams-welcome-desktop');
+});
+
+test('a new user without a team still creates a workspace', async ({
+  page,
+}) => {
+  await openFixture(page, '/?view=flow&teamsLatency=800');
+  await expect(heading(page, 'Create your workspace')).toBeVisible();
+  await expect(
+    page.getByText(
+      'Choose your workspace color. You’ll connect accounts and invite teammates next.'
+    )
+  ).toBeVisible();
+  await proofShot(page, 'new-user-welcome-desktop');
 });
 
 test('Free, Pro, Business, and Max appear below the unchanged trial offer', async ({
@@ -299,7 +415,9 @@ test('an invite’s free months replace the trial and keep its promotion', async
 });
 
 test('an existing team member just confirms and moves on', async ({ page }) => {
-  await openFixture(page, '/?view=flow', { teams: [{ name: 'Acme' }] });
+  await openFixture(page, '/?view=flow', {
+    teams: [{ name: 'Acme', ownerId: 'macro|owner@example.com' }],
+  });
   await page.evaluate(() => {
     localStorage.setItem(
       'onboarding-flow-step',

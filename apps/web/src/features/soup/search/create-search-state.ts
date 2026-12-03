@@ -17,10 +17,10 @@ import {
   untrack,
 } from 'solid-js';
 import type { SoupSearchPoolEntry } from './context';
+import { SERVICE_SEARCH_DEBOUNCE_MS } from './service-debounce';
 import { createSoupFreshSearch, nameFuzzySearchFilter } from './utils';
 
 const LOCAL_SEARCH_DEBOUNCE_MS = 20;
-const SERVICE_SEARCH_DEBOUNCE_MS = 300;
 const FEATURED_RESULT_COUNT = 3;
 /** A query whose results stay unreplaced this long counts as one search. */
 const SEARCH_SETTLE_MS = 1500;
@@ -47,6 +47,12 @@ export type CreateSearchStateOptions = {
   disableLocalSearch?: Accessor<boolean>;
   hideLocalResults?: Accessor<boolean>;
   searchPaused?: Accessor<boolean>;
+  /**
+   * Keeps the last search's service results while the next one waits or
+   * loads, so the list doesn't drop to the few name matches, or to nothing,
+   * for a moment that reads as a final answer.
+   */
+  keepRowsWhileSearching?: Accessor<boolean>;
 };
 
 export function soupSearchMatchType(query: string): SoupSearchMatchType {
@@ -168,9 +174,22 @@ export function createSearchState(options: CreateSearchStateOptions) {
     return [...channels, ...nonChannels];
   });
 
-  const serviceSearchResults = createMemo<EntityData[]>(() => {
+  const serviceSearchResults = createMemo<EntityData[]>((previous) => {
+    // A cleared field drops what it kept, even while the debounce still
+    // holds the old query.
+    if (!isSearching() || isServiceDisabled()) return [];
+
+    if (options.keepRowsWhileSearching?.()) {
+      // Until the next search has rows of its own, the last ones stay; rows
+      // it already has stay through a refetch, and through one that fails.
+      const waiting =
+        !isServiceDebounceSettled() ||
+        searchQuery.isPending ||
+        searchQuery.isPlaceholderData;
+      return waiting ? previous : (searchQuery.data ?? []);
+    }
+
     if (
-      isServiceDisabled() ||
       !isServiceDebounceSettled() ||
       !searchQuery.isSuccess ||
       searchQuery.isPlaceholderData
@@ -180,7 +199,7 @@ export function createSearchState(options: CreateSearchStateOptions) {
     if (searchQuery.isFetching && !searchQuery.isFetchingNextPage) return [];
 
     return searchQuery.data ?? [];
-  });
+  }, []);
 
   trackSettledSearches(options.surface, queryEnabled, () => {
     const query = serviceText();
@@ -260,6 +279,8 @@ export function createSearchState(options: CreateSearchStateOptions) {
     searchQuery,
     isSearchServiceLoading,
     isLocalSearchSettling,
+    /** The service's text has caught up with the typed text. */
+    isServiceDebounceSettled,
     isSettling: () => isLocalSearchSettling() || isSearchServiceLoading(),
     usesServiceSearch: queryEnabled,
     isLoading: () => isSearchServiceLoading() && data().length === 0,

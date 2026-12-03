@@ -6,7 +6,8 @@ use uuid::Uuid;
 use super::PgUserApiKeysRepo;
 use crate::domain::models::UserApiKey;
 use crate::domain::models::UserApiKeyId;
-use crate::domain::ports::UserApiKeysRepo;
+use crate::domain::ports::{UserApiKeyService, UserApiKeysRepo};
+use crate::domain::service::UserApiKeyServiceImpl;
 
 const USER_A: &str = "macro|user-a@macro.com";
 const USER_B: &str = "macro|user-b@macro.com";
@@ -260,4 +261,69 @@ async fn racing_replacements_leave_exactly_one_live_key(pool: PgPool) {
     let live = repo.list_keys(&user).await.unwrap();
     assert_eq!(live.len(), 1);
     assert!(live[0].id == first_id || live[0].id == second_id);
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn repeating_a_one_time_key_keeps_the_first_live_until_replaced(pool: PgPool) {
+    insert_user(&pool, USER_A).await;
+    let repo = PgUserApiKeysRepo::new(pool.clone());
+    let service = UserApiKeyServiceImpl::new(repo.clone());
+    let user = user(USER_A);
+
+    let first = service
+        .create_key_once(&user, "Agent signup")
+        .await
+        .unwrap()
+        .expect("the first call mints a key");
+    let repeat = service
+        .create_key_once(&user, "Agent signup")
+        .await
+        .unwrap();
+
+    assert!(repeat.is_none());
+    let first_key = UserApiKey::from_raw(first.key.clone());
+    let first_owner = repo.find_user_id_by_key(&first_key).await.unwrap();
+    assert_eq!(
+        first_owner.as_ref().map(|owner| owner.as_ref()),
+        Some(USER_A)
+    );
+
+    let replaced = service.replace_key(&user, "Agent signup").await.unwrap();
+
+    assert!(
+        repo.find_user_id_by_key(&first_key)
+            .await
+            .unwrap()
+            .is_none()
+    );
+    let replaced_owner = repo
+        .find_user_id_by_key(&UserApiKey::from_raw(replaced.key))
+        .await
+        .unwrap();
+    assert_eq!(
+        replaced_owner.as_ref().map(|owner| owner.as_ref()),
+        Some(USER_A)
+    );
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn racing_one_time_keys_mint_exactly_one(pool: PgPool) {
+    insert_user(&pool, USER_A).await;
+    let repo = PgUserApiKeysRepo::new(pool.clone());
+    let user = user(USER_A);
+    let (first_hash, second_hash) = (UserApiKey::generate().hash(), UserApiKey::generate().hash());
+
+    let (first, second) = tokio::join!(
+        repo.insert_key_unless_named(&user, UserApiKeyId::generate(), "Agent signup", &first_hash),
+        repo.insert_key_unless_named(
+            &user,
+            UserApiKeyId::generate(),
+            "Agent signup",
+            &second_hash
+        ),
+    );
+
+    let minted = [first.unwrap(), second.unwrap()];
+    assert_eq!(minted.iter().flatten().count(), 1);
+    assert_eq!(repo.list_keys(&user).await.unwrap().len(), 1);
 }

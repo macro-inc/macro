@@ -3,19 +3,39 @@ use std::{
     sync::Arc,
 };
 
-use async_graphql::dataloader::{DataLoader, Loader};
+use async_graphql::dataloader::{DataLoader, HashMapCache, Loader};
 use email::domain::{
     models::{EmailThreadMailProjection, EmailThreadMetadata, Message, ParsedMessage},
     ports::{EmailContentService, EmailThreadMailProjectionService, EmailThreadMetadataService},
 };
-use entity_access::domain::{models::AccessError, ports::EntityAccessService};
+use entity_access::domain::ports::EntityAccessService;
 use futures::future::{BoxFuture, join_all};
 use macro_user_id::user_id::MacroUserIdStr;
 use tracing::Instrument;
 use uuid::Uuid;
 
-pub(crate) const MAX_EMAIL_CONTENT_KEYS: usize = 20;
-pub(crate) const MAX_EMAIL_CONTENT_MESSAGES: usize = 100;
+use self::thread_access::{
+    ThreadAccess, ThreadAccessKey, ThreadAccessLoader, thread_access_loader,
+};
+
+mod thread_access;
+
+/// How much message content one email-content batch may request.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct EmailContentLimits {
+    /// Most threads (or latest-message requests) in one batch.
+    pub max_keys: usize,
+    /// Most messages requested across one batch.
+    pub max_messages: usize,
+}
+
+impl EmailContentLimits {
+    /// One GraphQL operation: 20 threads, 100 messages.
+    pub const PER_OPERATION: Self = Self {
+        max_keys: 20,
+        max_messages: 100,
+    };
+}
 const MAX_EMAIL_THREAD_METADATA_KEYS: usize = 500;
 const MAX_EMAIL_THREAD_MAIL_PROJECTION_KEYS: usize = 500;
 
@@ -276,17 +296,42 @@ impl SoupEmailThreadMailProjectionEdgeReader for NoOpSoupEmailContentEdgeReader 
 #[derive(Clone)]
 pub struct EmailServiceEmailContentReader<S, A> {
     email_service: Arc<S>,
-    entity_access_service: Arc<A>,
+    thread_access: Arc<DataLoader<ThreadAccessLoader<A>>>,
 }
 
-impl<S, A> EmailServiceEmailContentReader<S, A> {
-    /// Create an email-content reader from services supplied by the application
-    /// composition root.
-    pub fn new(email_service: Arc<S>, entity_access_service: Arc<A>) -> Self {
+impl<S, A: EntityAccessService> EmailServiceEmailContentReader<S, A> {
+    /// Create one request's email-content reader from services supplied by the
+    /// application composition root. Its readers share one access check per
+    /// batch of threads.
+    ///
+    /// `viewer_id` is the viewer's opaque account id (`macro_user.id`), recorded
+    /// on the access check's span instead of the email-bearing user id.
+    pub fn new(
+        email_service: Arc<S>,
+        entity_access_service: Arc<A>,
+        viewer_id: Option<Uuid>,
+    ) -> Self {
         Self {
             email_service,
-            entity_access_service,
+            thread_access: Arc::new(thread_access_loader(entity_access_service, viewer_id)),
         }
+    }
+
+    /// Each requested thread's View access for `user_id`.
+    async fn thread_access(
+        &self,
+        user_id: &MacroUserIdStr<'static>,
+        thread_ids: &HashSet<Uuid>,
+    ) -> HashMap<Uuid, ThreadAccess> {
+        let keys = thread_ids.iter().map(|thread_id| ThreadAccessKey {
+            user_id: user_id.clone(),
+            thread_id: *thread_id,
+        });
+        let Ok(access) = self.thread_access.load_many(keys).await;
+        access
+            .into_iter()
+            .map(|(key, access)| (key.thread_id, access))
+            .collect()
     }
 }
 
@@ -301,34 +346,24 @@ where
         thread_ids: Vec<Uuid>,
     ) -> HashMap<Uuid, EmailThreadMetadataLoad> {
         let thread_ids = thread_ids.into_iter().collect::<HashSet<_>>();
-        let thread_id_strings = thread_ids.iter().map(Uuid::to_string).collect::<Vec<_>>();
-        let mut access_results = self
-            .entity_access_service
-            .generate_email_thread_view_access_receipts(user_id, None, &thread_id_strings)
-            .await;
+        let mut access = self.thread_access(user_id, &thread_ids).await;
         let mut loads = HashMap::with_capacity(thread_ids.len());
         let mut authorized = Vec::new();
         let mut authorized_ids = Vec::new();
 
         for thread_id in thread_ids {
-            match access_results
-                .remove(&thread_id.to_string())
-                .unwrap_or_else(|| {
-                    Err(AccessError::internal(
-                        "bulk access resolution missing entry",
-                    ))
-                }) {
-                Ok(receipt) => {
+            match access.remove(&thread_id).unwrap_or(ThreadAccess::Failed) {
+                ThreadAccess::Granted(receipt) => {
                     authorized.push(receipt);
                     authorized_ids.push(thread_id);
                 }
-                Err(AccessError::Unauthorized | AccessError::UnauthorizedWithMessage(_)) => {
+                ThreadAccess::NoAccess => {
                     loads.insert(
                         thread_id,
                         EmailThreadMetadataLoad::Unavailable(EmailThreadUnavailable::NoAccess),
                     );
                 }
-                Err(AccessError::NotFound(_)) => {
+                ThreadAccess::NotFound => {
                     loads.insert(
                         thread_id,
                         EmailThreadMetadataLoad::Unavailable(
@@ -336,8 +371,7 @@ where
                         ),
                     );
                 }
-                Err(error) => {
-                    tracing::error!(%thread_id, error = ?error, "email thread metadata access check failed");
+                ThreadAccess::Failed => {
                     loads.insert(
                         thread_id,
                         EmailThreadMetadataLoad::Unavailable(
@@ -392,28 +426,18 @@ where
         thread_ids: Vec<Uuid>,
     ) -> HashMap<Uuid, EmailThreadMailProjectionLoad> {
         let thread_ids = thread_ids.into_iter().collect::<HashSet<_>>();
-        let thread_id_strings = thread_ids.iter().map(Uuid::to_string).collect::<Vec<_>>();
-        let mut access_results = self
-            .entity_access_service
-            .generate_email_thread_view_access_receipts(user_id, None, &thread_id_strings)
-            .await;
+        let mut access = self.thread_access(user_id, &thread_ids).await;
         let mut loads = HashMap::with_capacity(thread_ids.len());
         let mut authorized = Vec::new();
         let mut authorized_ids = Vec::new();
 
         for thread_id in thread_ids {
-            match access_results
-                .remove(&thread_id.to_string())
-                .unwrap_or_else(|| {
-                    Err(AccessError::internal(
-                        "bulk access resolution missing entry",
-                    ))
-                }) {
-                Ok(receipt) => {
+            match access.remove(&thread_id).unwrap_or(ThreadAccess::Failed) {
+                ThreadAccess::Granted(receipt) => {
                     authorized.push(receipt);
                     authorized_ids.push(thread_id);
                 }
-                Err(AccessError::Unauthorized | AccessError::UnauthorizedWithMessage(_)) => {
+                ThreadAccess::NoAccess => {
                     loads.insert(
                         thread_id,
                         EmailThreadMailProjectionLoad::Unavailable(
@@ -421,7 +445,7 @@ where
                         ),
                     );
                 }
-                Err(AccessError::NotFound(_)) => {
+                ThreadAccess::NotFound => {
                     loads.insert(
                         thread_id,
                         EmailThreadMailProjectionLoad::Unavailable(
@@ -429,8 +453,7 @@ where
                         ),
                     );
                 }
-                Err(error) => {
-                    tracing::error!(%thread_id, error = ?error, "email thread Mail projection access check failed");
+                ThreadAccess::Failed => {
                     loads.insert(
                         thread_id,
                         EmailThreadMailProjectionLoad::Unavailable(
@@ -487,36 +510,21 @@ where
         keys: Vec<EmailContentKey>,
     ) -> HashMap<EmailContentKey, EmailContentLoad> {
         let thread_ids = keys.iter().map(|key| key.thread_id).collect::<HashSet<_>>();
-        let thread_id_strings = thread_ids.iter().map(Uuid::to_string).collect::<Vec<_>>();
-        let mut access_results = self
-            .entity_access_service
-            .generate_email_thread_view_access_receipts(user_id, None, &thread_id_strings)
-            .await;
+        let mut access = self.thread_access(user_id, &thread_ids).await;
 
         let mut authorized = HashMap::with_capacity(thread_ids.len());
         let mut missing = HashSet::new();
         let mut failed = HashSet::new();
 
         for thread_id in thread_ids {
-            match access_results
-                .remove(&thread_id.to_string())
-                .unwrap_or_else(|| {
-                    Err(AccessError::internal(
-                        "bulk access resolution missing entry",
-                    ))
-                }) {
-                Ok(receipt) => {
+            match access.remove(&thread_id).unwrap_or(ThreadAccess::Failed) {
+                ThreadAccess::Granted(receipt) => {
                     authorized.insert(thread_id, receipt);
                 }
-                Err(
-                    AccessError::Unauthorized
-                    | AccessError::UnauthorizedWithMessage(_)
-                    | AccessError::NotFound(_),
-                ) => {
+                ThreadAccess::NoAccess | ThreadAccess::NotFound => {
                     missing.insert(thread_id);
                 }
-                Err(error) => {
-                    tracing::error!(%thread_id, error = ?error, "email content access check failed");
+                ThreadAccess::Failed => {
                     failed.insert(thread_id);
                 }
             }
@@ -718,22 +726,35 @@ where
     }
 }
 
+/// The request's canonical email-thread metadata loader. It can cache, but
+/// its cache starts off: see [`email_thread_metadata_loader`].
+pub type EmailThreadMetadataDataLoader<R> = DataLoader<EmailThreadMetadataLoader<R>, HashMapCache>;
+
+/// The request's Mail projection loader. It can cache, but its cache starts
+/// off: see [`email_thread_mail_projection_loader`].
+pub type EmailThreadMailProjectionDataLoader<R> =
+    DataLoader<EmailThreadMailProjectionLoader<R>, HashMapCache>;
+
 /// Build a canonical email-thread metadata DataLoader scoped to the requesting user.
+///
+/// Its cache starts off: subscription connection data outlives one payload,
+/// and a request may mutate a thread between two reads. A query-only request
+/// (a streamed sync page) turns it on with `enable_all_cache(true)` so a
+/// page's prefetched metadata serves its threads' fields.
 pub fn email_thread_metadata_loader<R>(
     user_id: MacroUserIdStr<'static>,
     viewer_id: Option<Uuid>,
     reader: R,
-) -> DataLoader<EmailThreadMetadataLoader<R>>
+) -> EmailThreadMetadataDataLoader<R>
 where
     R: SoupEmailThreadMetadataEdgeReader,
 {
-    let loader = DataLoader::new(
+    let loader = DataLoader::with_cache(
         EmailThreadMetadataLoader::new(user_id, viewer_id, reader),
         spawn_in_current_span,
+        HashMapCache::default(),
     )
     .max_batch_size(MAX_EMAIL_THREAD_METADATA_KEYS);
-    // Subscription connection data outlives one payload. Coalesce concurrent
-    // fields, but do not retain mutable timestamps across update events.
     loader.enable_all_cache(false);
     loader
 }
@@ -786,21 +807,22 @@ where
 }
 
 /// Build a Mail projection DataLoader scoped to the requesting user.
+///
+/// Its cache starts off, as [`email_thread_metadata_loader`]'s does.
 pub fn email_thread_mail_projection_loader<R>(
     user_id: MacroUserIdStr<'static>,
     viewer_id: Option<Uuid>,
     reader: R,
-) -> DataLoader<EmailThreadMailProjectionLoader<R>>
+) -> EmailThreadMailProjectionDataLoader<R>
 where
     R: SoupEmailThreadMailProjectionEdgeReader,
 {
-    let loader = DataLoader::new(
+    let loader = DataLoader::with_cache(
         EmailThreadMailProjectionLoader::new(user_id, viewer_id, reader),
         spawn_in_current_span,
+        HashMapCache::default(),
     )
     .max_batch_size(MAX_EMAIL_THREAD_MAIL_PROJECTION_KEYS);
-    // Subscription connection data outlives one payload. Coalesce concurrent
-    // fields, but do not retain mutable projection facts across update events.
     loader.enable_all_cache(false);
     loader
 }
@@ -809,6 +831,7 @@ where
 pub struct EmailContentLoader<R> {
     user_id: MacroUserIdStr<'static>,
     reader: R,
+    limits: EmailContentLimits,
 }
 
 /// Error returned when a GraphQL operation exceeds the email-content cost cap.
@@ -816,22 +839,23 @@ pub struct EmailContentLoader<R> {
 pub struct EmailContentLoaderError {
     key_count: usize,
     message_count: usize,
+    limits: EmailContentLimits,
 }
 
 impl std::fmt::Display for EmailContentLoaderError {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        if self.key_count > MAX_EMAIL_CONTENT_KEYS {
+        if self.key_count > self.limits.max_keys {
             return write!(
                 formatter,
-                "email content edge supports at most {MAX_EMAIL_CONTENT_KEYS} requests per operation (received {})",
-                self.key_count
+                "email content edge supports at most {} requests per operation (received {})",
+                self.limits.max_keys, self.key_count
             );
         }
 
         write!(
             formatter,
-            "email content edge supports at most {MAX_EMAIL_CONTENT_MESSAGES} requested messages per operation (received {})",
-            self.message_count
+            "email content edge supports at most {} requested messages per operation (received {})",
+            self.limits.max_messages, self.message_count
         )
     }
 }
@@ -840,8 +864,12 @@ impl std::error::Error for EmailContentLoaderError {}
 
 impl<R> EmailContentLoader<R> {
     /// Create a DataLoader scoped to the requesting user.
-    pub fn new(user_id: MacroUserIdStr<'static>, reader: R) -> Self {
-        Self { user_id, reader }
+    pub fn new(user_id: MacroUserIdStr<'static>, reader: R, limits: EmailContentLimits) -> Self {
+        Self {
+            user_id,
+            reader,
+            limits,
+        }
     }
 }
 
@@ -857,17 +885,19 @@ where
         keys: &[EmailContentKey],
     ) -> Result<HashMap<EmailContentKey, Self::Value>, Self::Error> {
         let message_count = keys.iter().map(|key| key.requested_message_count()).sum();
-        if keys.len() > MAX_EMAIL_CONTENT_KEYS || message_count > MAX_EMAIL_CONTENT_MESSAGES {
+        let limits = self.limits;
+        if keys.len() > limits.max_keys || message_count > limits.max_messages {
             tracing::warn!(
                 key_count = keys.len(),
                 message_count,
-                max_key_count = MAX_EMAIL_CONTENT_KEYS,
-                max_message_count = MAX_EMAIL_CONTENT_MESSAGES,
+                max_key_count = limits.max_keys,
+                max_message_count = limits.max_messages,
                 "rejecting oversized Soup email content batch"
             );
             return Err(Arc::new(EmailContentLoaderError {
                 key_count: keys.len(),
                 message_count,
+                limits,
             }));
         }
 
@@ -878,16 +908,19 @@ where
     }
 }
 
-/// Build an email-content DataLoader scoped to the requesting user.
+/// Build an email-content DataLoader scoped to the requesting user. A batch
+/// over `limits` fails whole: the loader takes no `max_batch_size`, which
+/// would split an oversized operation into batches that each pass.
 pub fn email_content_loader<R>(
     user_id: MacroUserIdStr<'static>,
     reader: R,
+    limits: EmailContentLimits,
 ) -> DataLoader<EmailContentLoader<R>>
 where
     R: SoupEmailContentEdgeReader,
 {
     DataLoader::new(
-        EmailContentLoader::new(user_id, reader),
+        EmailContentLoader::new(user_id, reader, limits),
         spawn_in_current_span,
     )
 }

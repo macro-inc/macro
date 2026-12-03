@@ -2,15 +2,14 @@
  * The cache benchmark (`crates/client/cache-bench`) replays the Mail tabs'
  * list reads from a fixture so its Rust and browser halves send the same
  * inputs. This keeps that fixture equal to what the app sends:
- * `buildEmailQuery`, then `makeGraphqlSoupInput`. Regenerate it with
+ * `buildEmailSoupInput`. Regenerate it with
  * `UPDATE_CACHE_BENCH_TABS=1 bun run test -- cache-bench-mail-tabs`.
  */
 import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { EMPTY_TAG_FACET_CONTEXT } from '@app/features/soup';
-import { makeGraphqlSoupInput } from '@queries/soup/graphql/ast';
 import { describe, expect, it, vi } from 'vitest';
-import { buildEmailQuery } from './email-query';
+import { buildEmailSoupInput } from './email-query';
 
 vi.mock('@app/features/soup', async () => ({
   ...(await import('@app/features/soup/filters')),
@@ -46,14 +45,12 @@ describe('cache benchmark Mail tab inputs', () => {
     const inputs = Object.fromEntries(
       TABS.map((tab) => [
         tab,
-        makeGraphqlSoupInput(
-          buildEmailQuery({
-            tab,
-            inboxIds: undefined,
-            facets: {},
-            facetContext: EMPTY_TAG_FACET_CONTEXT,
-          })
-        ).initial,
+        buildEmailSoupInput({
+          tab,
+          inboxIds: undefined,
+          facets: {},
+          facetContext: EMPTY_TAG_FACET_CONTEXT,
+        }),
       ])
     );
     const text = `${JSON.stringify(inputs, null, 2)}\n`;

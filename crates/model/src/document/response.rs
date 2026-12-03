@@ -151,7 +151,8 @@ impl DocumentResponseMetadata {
         }
     }
 
-    #[instrument]
+    // The metadata names the owner, whose id is an email: never recorded.
+    #[instrument(skip(document_metadata), fields(document_id = %document_metadata.document_id))]
     pub fn from_document_metadata(document_metadata: &DocumentMetadata) -> anyhow::Result<Self> {
         // Initialize document response
         let mut document_response_metadata =

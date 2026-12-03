@@ -142,6 +142,11 @@ impl<
         };
         let rollout = async {
             let events = self.rollout.enabled_for(owner).await?;
+            // A task date trigger needs its own rollout too; without it the
+            // run is cancelled like one without event routines.
+            let events = events
+                && (!pending.event.event_name().is_task_date()
+                    || self.rollout.task_dates_enabled_for(owner).await?);
             if !events || pending.event.labels_gained().is_empty() {
                 return Ok((events, true));
             }

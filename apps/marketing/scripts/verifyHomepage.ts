@@ -93,11 +93,11 @@ export async function verifyHomepage(
             `Homepage SSR root height is ${rootHeight}, expected viewport height ${viewport.height} (${label})`
           );
 
-        await expect(page.locator('.feature-page-section')).toHaveCount(11);
+        await expect(page.locator('.feature-page-section')).toHaveCount(12);
         if (viewport.width < 768) {
           await expect(page.locator('#pricing')).toBeVisible();
           await expect(page.locator('.homepage-modules a[href]')).toHaveCount(
-            12
+            13
           );
         } else {
           await expect(page.locator('#pricing')).toBeHidden();
@@ -284,7 +284,7 @@ async function verifyStoredLightPalette(
     const scrollRoot = page.locator('#app-scroll-root');
     await expect(scrollRoot).toHaveCSS(
       'background-color',
-      'rgb(245, 241, 232)'
+      'rgb(243, 239, 232)'
     );
     const lightWindow = page.locator(
       '.homepage-tour-screen img.palette-light-only[data-active="true"]'
@@ -301,7 +301,7 @@ async function verifyStoredLightPalette(
     });
     await expect(scrollRoot).toHaveCSS(
       'background-color',
-      'rgb(245, 241, 232)'
+      'rgb(243, 239, 232)'
     );
     await expect(lightWindow).toBeVisible();
 

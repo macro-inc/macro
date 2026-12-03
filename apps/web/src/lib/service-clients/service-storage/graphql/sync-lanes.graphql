@@ -1,0 +1,95 @@
+# Operations only the streamed cache sync runs. The server plans which lanes
+# run them and with what input; the app sends these documents with each
+# stream request (`src/lib/queries/soup/sync/lane-queries.ts`).
+
+query SoupBackfillSyncChannels($input: SoupInput!) {
+  user {
+    id
+    soup(input: $input) {
+      items {
+        __typename
+        id
+        cacheProjection
+        notifications {
+          __typename
+          id
+          entityId
+          entityType
+          state
+        }
+        # Every field the channel directory reads: a record without one is
+        # left out of it.
+        ... on GraphqlSoupChannel {
+          ...ChannelDirectoryFields
+        }
+      }
+      nextCursor
+    }
+  }
+}
+
+# Task and document rows for the first pass: what a row renders plus every
+# field the local filter index needs to filter, sort or group it
+# (soup_filter_cache_adapter's sync_minimal_fields test pins the selection).
+query SoupBackfillSyncMinimalRows($input: SoupInput!) {
+  user {
+    id
+    soup(input: $input) {
+      items {
+        __typename
+        id
+        cacheProjection
+        ... on GraphqlSoupDocument {
+          name
+          ownerId
+          fileType
+          projectId
+          createdAt
+          updatedAt
+          viewedAt
+          deletedAt
+          isFavorited
+          subType {
+            __typename
+            ... on GraphqlTaskSubType {
+              isCompleted
+            }
+          }
+          properties {
+            id
+            propertyDefinitionId
+            value {
+              ...SoupPropertyValueFields
+            }
+          }
+          notifications {
+            __typename
+            id
+            entityId
+            entityType
+            state
+          }
+        }
+      }
+      nextCursor
+    }
+  }
+}
+
+# The records a membership listing names, with when each was created: one
+# created after its scope lanes' passes started is not a record they missed.
+query SoupSyncIds($input: SoupInput!) {
+  user {
+    id
+    soup(input: $input) {
+      items {
+        __typename
+        id
+        metadata {
+          createdAt
+        }
+      }
+      nextCursor
+    }
+  }
+}

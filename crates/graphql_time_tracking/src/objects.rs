@@ -297,8 +297,8 @@ impl<E: SoupEntityEdges> StartTimerPayload<E> {
         &self.time_tracking
     }
 
-    /// The entry saved for the timer this start stopped; null when none ran
-    /// or the start was a replay.
+    /// The entry saved for the timer this start stopped; null when none ran,
+    /// it ran under half a minute, or the start was a replay.
     async fn stopped_entry(&self) -> Option<&GraphqlTimeEntry> {
         self.stopped_entry.as_ref()
     }
@@ -330,7 +330,7 @@ impl<E: SoupEntityEdges> StopTimerPayload<E> {
     }
 
     /// The saved entry; a timer stopped before returns the entry it saved,
-    /// and a discarded one returns null.
+    /// and a discarded one or one that ran under half a minute returns null.
     async fn entry(&self) -> Option<&GraphqlTimeEntry> {
         self.entry.as_ref()
     }

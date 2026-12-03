@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            INSERT INTO agent_mailboxes (user_id, create_key)\n            VALUES ($1, $2)\n            ON CONFLICT (user_id) DO NOTHING\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "f7a2c5e140ff65a3ef448bf08395441f0681f160389c33770ea2810402cf4f1e"
+}

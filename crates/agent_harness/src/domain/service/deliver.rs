@@ -2,6 +2,7 @@
 //! channel, compose it with channel context, and prompt the runtime.
 
 use super::*;
+use crate::domain::model::SandboxEgress;
 
 /// How long a session goes without user-visible activity before a runtime's
 /// dial stops restoring it.
@@ -122,24 +123,82 @@ where
             if session.harness == harness_id::MACROD_HARNESS_SLUG {
                 attachment = attachment.initial_model(session.model.clone());
             }
-            let egress = self
-                .egress
-                .provision(session_id, session.owner_user()?, &session.mcp_servers)
-                .await?;
-            self.sessions
-                .set_egress_token_hash(session_id, &egress.session_token_hash)
-                .await?;
+            let egress = self.external_egress(&session).await?;
             self.sessions
                 .attach_session(
                     session_id,
                     attachment
                         .permission_policy(permission_policy)
-                        .mcp_servers(self.egress.external_mcp_servers(&egress.sandbox)),
+                        .mcp_servers(self.egress.external_mcp_servers(&egress)),
                 )
                 .await?;
             self.restore_queue(session_id).await?;
         }
         Ok(session)
+    }
+
+    /// The egress environment an external session binds with.
+    ///
+    /// The runtime's agent may still be running from an earlier bind, holding
+    /// the token it was launched with; it cannot be handed a new one without
+    /// a relaunch. So the runtime is asked for that token first, and when it
+    /// is the session's current one (its hash is the stored hash) it is
+    /// restored, as a container's is: nothing is minted or stored, and the
+    /// servers are listed fresh. Otherwise a new token is minted and stored,
+    /// and any stale-credential mark left from an earlier agent is cleared:
+    /// the runtime reports again after this load. The token is never recorded,
+    /// only whether one was presented and matched.
+    #[tracing::instrument(
+        err,
+        skip_all,
+        fields(
+            agent.session.id = %session.id,
+            agent.session.credential_presented = tracing::field::Empty,
+            agent.session.credential_matched = tracing::field::Empty,
+            agent.session.credential = tracing::field::Empty,
+        )
+    )]
+    async fn external_egress(&self, session: &AgentSession) -> Result<SandboxEgress> {
+        let span = tracing::Span::current();
+        let owner = session.owner_user()?;
+        let presented = match &session.acp_session_id {
+            Some(acp) => self.runtimes.session_credential(session.bot_id, acp).await,
+            None => None,
+        };
+        span.record("agent.session.credential_presented", presented.is_some());
+        if let Some(presented) = presented {
+            let token = agent_egress::domain::model::SessionToken::new(presented.expose());
+            let matched = self
+                .sessions
+                .egress_token_hash(session.id)
+                .await?
+                .is_some_and(|stored| token.matches_hash(&stored));
+            span.record("agent.session.credential_matched", matched);
+            if matched {
+                span.record("agent.session.credential", "restored");
+                return self
+                    .egress
+                    .restore(owner, token.as_str().to_owned(), &session.mcp_servers)
+                    .await;
+            }
+            tracing::warn!(
+                "the runtime's agent holds a credential that is no longer the session's"
+            );
+        }
+        let egress = self
+            .egress
+            .provision(session.id, owner, &session.mcp_servers)
+            .await?;
+        self.sessions
+            .set_egress_token_hash(session.id, &egress.session_token_hash)
+            .await?;
+        if session.runtime_credential_stale {
+            self.sessions
+                .set_runtime_credential_stale(session.id, false)
+                .await?;
+        }
+        span.record("agent.session.credential", "provisioned");
+        Ok(egress.sandbox)
     }
 
     /// Load a live external session onto its runtime's new connection.
@@ -392,11 +451,14 @@ where
     /// The owner a waking batch acts for: only a batch that continues their
     /// own work
     /// ([`continues_for_owner`](crate::domain::app_connections::continues_for_owner)),
-    /// picking up the turn that asked for those apps: the latest one, which
-    /// acted for the owner and ended offering every app's connect button.
+    /// picking up the turns that asked for those apps: the latest turn acted
+    /// for the owner, and every connected app's button was offered by it or
+    /// by an earlier turn with only prompts for the owner since, so the
+    /// owner may have asked something else before connecting.
     /// The owner connecting an app is not their word on what a bot or
-    /// someone else asked for, so continuing anyone else's turn, or an older
-    /// button from one, acts for nobody and its calls wait for the owner.
+    /// someone else asked for, so continuing anyone else's turn, or a button
+    /// with anyone else's turn or a system turn after it, acts for nobody
+    /// and its calls wait for the owner.
     /// A batch sent again after an interruption already opened its turn, so
     /// it keeps the authority that turn was given at dispatch.
     async fn continuing_owner(
@@ -423,21 +485,43 @@ where
         if previous.acting_user() != Some(owner) {
             return Ok(None);
         }
-        let Some(agent_session::domain::action_history::RecordedAction::Finished {
-            last_text: Some(reply),
-            ..
-        }) = self
-            .sessions
-            .recorded_action(session_id, previous.action_id)
-            .await?
-        else {
-            return Ok(None);
-        };
-        let offered = crate::domain::app_connections::connect_buttons(&reply);
-        let asked = notifications
+        let mut unoffered: Vec<&str> = notifications
             .iter()
-            .all(|notification| offered.contains(&notification.subject_id));
-        Ok(asked.then(|| owner.clone()))
+            .map(|notification| notification.subject_id.as_str())
+            .collect();
+        let turns = self
+            .sessions
+            .recorded_turns(session_id, previous.action_id)
+            .await?;
+        // Walks the whole log on purpose: a card offered any number of the
+        // owner's turns ago still continues their own work.
+        let mut decided = "not_offered";
+        for (walked, turn) in turns.iter().rev().enumerate() {
+            // The latest turn's authority is its recorded prompter, checked
+            // above; an older one counts only when it was prompted for the
+            // owner, never a system turn.
+            let latest = turn.action == previous.action_id;
+            if !latest && turn.system {
+                decided = "system_turn";
+                break;
+            }
+            if !latest && turn.actor.as_ref() != Some(owner) {
+                decided = "other_prompter";
+                break;
+            }
+            let offered = turn
+                .last_text
+                .as_deref()
+                .map(crate::domain::app_connections::connect_buttons)
+                .unwrap_or_default();
+            unoffered.retain(|app| !offered.iter().any(|button| button == app));
+            if unoffered.is_empty() {
+                tracing::info!(%session_id, turns_walked = walked + 1, "app.connected continues the owner's turn");
+                return Ok(Some(owner.clone()));
+            }
+        }
+        tracing::info!(%session_id, reason = decided, "app.connected continuation acts for nobody");
+        Ok(None)
     }
 
     /// Attach quiet events, or recover the prior turn before dispatching this

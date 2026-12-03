@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            DELETE FROM agent_mailbox_messages\n            WHERE user_id = $1 AND message_id = $2 AND send_state = 'queued'\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "d496a868eb7da2940b1802d07baf84acf75b8fbd53fa31e6845c4c3782ace7c6"
+}

@@ -1,13 +1,15 @@
 import { withEntityNotifications } from '@app/features/soup/entity-notifications';
 import {
   clause,
-  compileClause,
+  compileGraphqlClause,
   confine,
+  graphqlFiltersFromFacetTrees,
   type TargetExpr,
 } from '@app/features/soup/filters';
 import { useGlobalNotificationSource } from '@components/app/GlobalAppState';
 import { isGithubPrEntity } from '@entity';
-import { useSoupAstItemsQuery } from '@queries/soup/items';
+import { useSoupItemsQuery } from '@queries/soup/items';
+import type { SoupInitialInput } from '@service-storage/graphql/generated/graphql';
 import type { Accessor } from 'solid-js';
 import type {
   ReviewsFilterSelection,
@@ -30,14 +32,14 @@ export type ReviewsServerFilter = {
 
 const REVIEWS_SORTS: Record<
   ReviewsSortId,
-  { sort_method: 'updated_at' | 'created_at'; sort_direction: 'asc' | 'desc' }
+  Pick<SoupInitialInput, 'sortMethod' | 'sortDirection'>
 > = {
   // Priority comes from links, so loaded rows are ordered on the client.
-  priority: { sort_method: 'updated_at', sort_direction: 'desc' },
-  recently_updated: { sort_method: 'updated_at', sort_direction: 'desc' },
-  least_recently_updated: { sort_method: 'updated_at', sort_direction: 'asc' },
-  newest: { sort_method: 'created_at', sort_direction: 'desc' },
-  oldest: { sort_method: 'created_at', sort_direction: 'asc' },
+  priority: { sortMethod: 'UPDATED_AT', sortDirection: 'DESC' },
+  recently_updated: { sortMethod: 'UPDATED_AT', sortDirection: 'DESC' },
+  least_recently_updated: { sortMethod: 'UPDATED_AT', sortDirection: 'ASC' },
+  newest: { sortMethod: 'CREATED_AT', sortDirection: 'DESC' },
+  oldest: { sortMethod: 'CREATED_AT', sortDirection: 'ASC' },
 };
 
 const anyOf = (field: string, ids: readonly string[]) =>
@@ -69,8 +71,14 @@ const SCOPE_FIELDS: Partial<Record<ReviewsScope, string>> = {
   review_requests: 'githubPullRequestReviewRequested',
 };
 
-/** Backend participant matching requires the viewer's linked GitHub user ID. */
-export const reviewsQueryBody = (filter: ReviewsServerFilter) => {
+/**
+ * The Reviews list input. Backend participant matching requires the viewer's
+ * linked GitHub user ID.
+ */
+export function reviewsSoupInput(
+  sort: ReviewsSortId,
+  filter: ReviewsServerFilter
+): SoupInitialInput {
   const { filters, viewerGithubUserId: viewer } = filter;
   const pullRequest: TargetExpr[] = [];
   if (filters.status.length > 0)
@@ -92,19 +100,28 @@ export const reviewsQueryBody = (filter: ReviewsServerFilter) => {
   const scopeField = SCOPE_FIELDS[filter.scope];
   if (scopeField && viewer) pullRequest.push(clause.eq(scopeField, viewer));
 
-  return compileClause(
-    confine({
-      fef:
-        filter.scope === 'involving'
-          ? clause.and(
-              clause.eq('foreignEntitySource', 'github_pull_request'),
-              clause.eq('foreignEntityIncludesMe', true)
-            )
-          : clause.eq('foreignEntitySource', 'github_pull_request'),
-      ...(pullRequest.length > 0 ? { ghprf: clause.and(...pullRequest) } : {}),
-    })
-  );
-};
+  return {
+    limit: 100,
+    expand: true,
+    ...REVIEWS_SORTS[sort],
+    filters: graphqlFiltersFromFacetTrees(
+      compileGraphqlClause(
+        confine({
+          fef:
+            filter.scope === 'involving'
+              ? clause.and(
+                  clause.eq('foreignEntitySource', 'github_pull_request'),
+                  clause.eq('foreignEntityIncludesMe', true)
+                )
+              : clause.eq('foreignEntitySource', 'github_pull_request'),
+          ...(pullRequest.length > 0
+            ? { ghprf: clause.and(...pullRequest) }
+            : {}),
+        })
+      )
+    ),
+  };
+}
 
 /** GitHub pull requests accessible through Soup, with pagination. */
 export function useReviewsQuery(
@@ -113,23 +130,24 @@ export function useReviewsQuery(
   enabled: Accessor<boolean>
 ) {
   const notificationSource = useGlobalNotificationSource();
-  const query = useSoupAstItemsQuery(
-    () => ({
-      params: {
-        expand: true,
-        limit: 100,
-        ...REVIEWS_SORTS[sort()],
-      },
-      body: reviewsQueryBody(filter()),
-    }),
+  const query = useSoupItemsQuery(
+    () => reviewsSoupInput(sort(), filter()),
     () => ({ enabled: enabled(), showSupportedForeignEntities: true })
   );
 
   const reviews = () => {
     if (!query.isEnabled || query.isLoading) return [];
-    return (query.data?.entities ?? [])
-      .filter(isGithubPrEntity)
-      .map((entity) => withEntityNotifications(entity, notificationSource));
+    const statuses = filter().filters.status;
+    return (
+      (query.data?.entities ?? [])
+        .filter(isGithubPrEntity)
+        // Gateway metadata can arrive before Soup reconciles page membership.
+        .filter(
+          (entity) =>
+            statuses.length === 0 || statuses.includes(entity.metadata.status)
+        )
+        .map((entity) => withEntityNotifications(entity, notificationSource))
+    );
   };
   return {
     reviews,

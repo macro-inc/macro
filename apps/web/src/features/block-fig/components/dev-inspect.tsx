@@ -18,28 +18,35 @@ import {
   codeFor,
 } from '../core/code-snippets';
 import { cssColor } from '../core/css';
+import { CopyIconButton } from './copy-icon-button';
+
+/**
+ * Copies text. Value rows, which have no icon to check, confirm with the
+ * host's notice; `silent` copy buttons check in place.
+ */
+type CopyText = (text: string, options?: { silent?: boolean }) => unknown;
+
 import { exportFileName } from '../core/export-settings';
 import { formatMeasure } from '../core/measure';
 import { formatLetterSpacing, formatLineHeight } from '../core/type';
 import { Section } from './panel-section';
 
+/** Copies `text`; the icon checks in place, so the copy is silent. */
 function CopyButton(props: {
   text: string;
   label: string;
   testId?: string;
-  onCopy: (text: string) => void;
+  onCopy: CopyText;
 }) {
   return (
-    <button
-      type="button"
-      aria-label={props.label}
+    <CopyIconButton
+      label={props.label}
       title={props.label}
       class="rounded p-0.5 text-ink-muted hover:bg-hover hover:text-ink"
-      data-testid={props.testId}
-      onClick={() => props.onCopy(props.text)}
-    >
-      <Copy class="size-3" />
-    </button>
+      testId={props.testId}
+      icon={<Copy class="size-3" />}
+      onCopy={() => props.onCopy(props.text, { silent: true })}
+    />
   );
 }
 
@@ -48,7 +55,7 @@ function Row(props: {
   label: string;
   value: string;
   testId?: string;
-  onCopy: (text: string) => void;
+  onCopy: CopyText;
 }) {
   return (
     <div class="flex items-center gap-2">
@@ -80,7 +87,7 @@ function ColorRow(props: {
   paint: PaintInfo;
   /** A style or variable the color comes from. */
   source?: string;
-  onCopy: (text: string) => void;
+  onCopy: CopyText;
 }) {
   const value = () => {
     const p = props.paint;
@@ -153,7 +160,7 @@ export function DevInspect(props: {
   design?: DesignInfo;
   /** The layer and layers inside it with export presets. */
   assets?: readonly Exportable[];
-  onCopy: (text: string) => void;
+  onCopy: CopyText;
   onDownload?: (id: string, setting: ExportSetting) => void;
 }) {
   const [language, setLanguage] = createSignal<CodeLanguage>('css');

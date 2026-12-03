@@ -1,252 +1,383 @@
-import { DatePickerUI } from '@core/component/DatePicker/DatePickerUI';
-import ClockIcon from '@icon/system/regular/clock.svg';
-import { cn } from '@ui';
-import { startOfDay } from 'date-fns';
-import { createSignal, type JSX, Show } from 'solid-js';
+import { formatLocale, t } from '@app/lib/i18n';
+import { parseTime } from '@core/util/dateSearch/parseTime';
 import {
+  type DateOption,
+  useDateSearch,
+} from '@core/util/dateSearch/useDateSearch';
+import { useKeyPressed } from '@core/util/useKeyPressed';
+import CalendarIcon from '@icon/system/regular/calendar-blank.svg';
+import ClockIcon from '@icon/system/regular/clock.svg';
+import SearchIcon from '@icon/system/regular/magnifying-glass.svg';
+import XIcon from '@icon/system/regular/x.svg';
+import { cn } from '@ui';
+import { differenceInCalendarDays, format } from 'date-fns';
+import { createMemo, createSignal, createUniqueId, For, Show } from 'solid-js';
+import { useSearchInputFocus } from '../../utils/focus';
+import {
+  addTime,
+  clearDate,
   clockIs12Hour,
   type DateField,
+  hasTimeAt,
+  type PickedDates,
   pickDay,
+  pickMoment,
+  removeTime,
   type StartDue,
-  startDueLength,
-  withoutTimes,
-  withTimes,
 } from '../../utils/start-due';
-import { PropertyDateSelector } from './PropertyDateSelector';
 import { StartDueTimes } from './StartDueTimes';
+import {
+  focusCalendarDay,
+  type PickerAction,
+  PickerButton,
+  PickerOption,
+  StartDueCalendar,
+  weekdayAndDay,
+} from './start-due-parts';
 
 type StartDueSelectorProps = {
   dates: StartDue;
-  /** The end the picker sets first. */
+  /** The date this picker sets; the other one follows the rules between them. */
   field: DateField;
-  /** The two properties' names, for the search field's placeholder. */
-  names: Record<DateField, string>;
   /** Saves the ends in `changed`; `dates` holds both ends after the change. */
   onChange: (dates: StartDue, changed: DateField[]) => void;
   onClose?: () => void;
   fillHeight?: boolean;
 };
 
-const FIELD_DAY_FORMAT = new Intl.DateTimeFormat('en-US', {
-  weekday: 'short',
-  month: 'short',
-  day: 'numeric',
-});
-
-const ENDS: DateField[] = ['start', 'due'];
+const keepSearchFocus = (event: Event) => event.preventDefault();
 
 /**
- * The dates picker of a task or project: a Start and a Due field over the
- * date suggestions, which set the field that is active, and a calendar that
- * picks the range. A suggestion closes the picker, as a due date's does. In
- * the calendar a start moves on to the due date and a due date closes it.
- * Add time gives both ends a time of day and turns the list into clock
- * times; Remove time makes them whole days again.
+ * The picker a Start Date or Due Date pill or row opens: the date menu (the
+ * suggestions, Pick a date…, Add time, Clear date), or once the date has a
+ * time, its times. A pick saves this date, and the other one when a rule
+ * between them moves it.
  */
 export function StartDueSelector(props: StartDueSelectorProps) {
-  const [field, setField] = createSignal(props.field);
-  const keepSearchFocus = (event: Event) => event.preventDefault();
-
-  // A start is kept at the start of its day, so a start and a due date on
-  // the same day never read as a start after the due date. A due date keeps
-  // the moment the suggestion gives it, as it always has.
-  const select = (date: Date | null) => {
-    if (!date) {
-      props.onChange({ ...props.dates, [field()]: null }, [field()]);
-      return;
-    }
-    const day = field() === 'start' ? startOfDay(date) : date;
-    const picked = pickDay(props.dates, field(), day);
+  const apply = (picked: PickedDates) =>
     props.onChange(picked.dates, picked.changed);
-  };
-
-  // A first start moves on to the due date, setting a range; a start that
-  // existed stays active, so a second click corrects it.
-  const pickFromCalendar = (day: Date) => {
-    const active = field();
-    const hadStart = props.dates.start != null;
-    const picked = pickDay(props.dates, active, day);
-    props.onChange(picked.dates, picked.changed);
-    if (active === 'due' && picked.changed.includes('due')) {
+  const isSet = () => props.dates[props.field] != null;
+  const clearAndClose: PickerAction = {
+    id: 'clear',
+    label: t('taskDates.clearDate'),
+    icon: XIcon,
+    run: () => {
+      apply(clearDate(props.dates, props.field));
       props.onClose?.();
-      return;
-    }
-    if (active === 'start' && picked.changed.includes('start') && !hadStart) {
-      setField('due');
-    }
+    },
   };
-
-  const fieldTime = (date: Date) =>
-    new Intl.DateTimeFormat('en-US', {
-      hour: 'numeric',
-      minute: '2-digit',
-      hour12: clockIs12Hour(),
-    })
-      .format(date)
-      .replace(/\u202f/g, ' ');
-
-  const setTimes = (next: StartDue) => {
-    props.onChange(
-      next,
-      ENDS.filter((end) => next[end] != null)
-    );
-    const active = field();
-    if (!next[active]) setField(active === 'start' ? 'due' : 'start');
-  };
-
-  const fieldButton = (end: DateField, label: string) => {
-    const value = () => props.dates[end];
-    return (
-      <button
-        type="button"
-        class={cn(
-          'flex min-w-0 flex-col items-start rounded-md border px-2 py-1 text-left touch:min-h-12',
-          field() === end
-            ? 'border-ink ring-1 ring-ink'
-            : 'border-edge-muted not-touch:hover:bg-hover'
-        )}
-        aria-pressed={field() === end}
-        onClick={() => setField(end)}
-      >
-        <span
-          class={cn(
-            'text-xs',
-            field() === end ? 'font-medium text-ink' : 'text-ink-muted'
-          )}
-        >
-          {label}
-        </span>
-        <span class={cn('truncate', !value() && 'text-ink-muted')}>
-          {value() ? FIELD_DAY_FORMAT.format(value()!) : 'None'}
-        </span>
-        <Show
-          when={props.dates.timed && props.dates.wholeDay !== end && value()}
-        >
-          {(at) => <span class="text-ink-muted">{fieldTime(at())}</span>}
-        </Show>
-      </button>
-    );
-  };
-
-  const clear = (ends: DateField[]) => {
-    const next = { ...props.dates };
-    for (const end of ends) next[end] = null;
-    if (next.wholeDay && ends.includes(next.wholeDay))
-      next.wholeDay = undefined;
-    props.onChange(next, ends);
-  };
-
-  const header = () => (
-    <div
-      class="grid shrink-0 grid-cols-2 gap-1.5 border-b border-edge-muted p-1.5"
-      onPointerDown={keepSearchFocus}
-      onMouseDown={keepSearchFocus}
-    >
-      {fieldButton('start', 'Start')}
-      {fieldButton('due', 'Due')}
-    </div>
-  );
-
-  const footerLink = (label: string, onClick: () => void) => (
-    <button
-      type="button"
-      class="rounded px-1 py-0.5 not-touch:hover:bg-hover touch:min-h-11"
-      onClick={onClick}
-    >
-      {label}
-    </button>
-  );
-
-  const footer = (links: JSX.Element) => (
-    <div
-      class="flex shrink-0 items-center justify-between gap-2 border-t border-edge-muted px-3 py-2 text-xs"
-      onPointerDown={keepSearchFocus}
-      onMouseDown={keepSearchFocus}
-    >
-      <span class="font-medium">{startDueLength(props.dates)}</span>
-      <span class="flex items-center gap-1 text-ink-muted">{links}</span>
-    </div>
-  );
 
   return (
     <Show
-      when={!props.dates.timed}
+      when={hasTimeAt(props.dates, props.field)}
       fallback={
-        <Show when={field()} keyed>
-          {(active) => (
-            <StartDueTimes
-              dates={props.dates}
-              field={active}
-              onFieldChange={setField}
-              hour12={clockIs12Hour()}
-              onChange={props.onChange}
-              onClose={props.onClose}
-              fillHeight={props.fillHeight}
-              header={header()}
-              footer={footer(
-                <>
-                  {footerLink('Remove time', () =>
-                    setTimes(withoutTimes(props.dates))
-                  )}
-                  <Show when={props.dates.start && props.dates.due}>
-                    <span aria-hidden="true">·</span>
-                    {footerLink('Clear both', () => clear(ENDS))}
-                  </Show>
-                </>
-              )}
-            />
-          )}
-        </Show>
+        <DateMenu
+          field={props.field}
+          dates={props.dates}
+          placeholder={
+            props.field === 'start'
+              ? t('taskDates.setStartDate')
+              : t('taskDates.setDueDate')
+          }
+          onPick={(date, withTime) => {
+            apply(
+              withTime
+                ? pickMoment(props.dates, props.field, date)
+                : pickDay(props.dates, props.field, date)
+            );
+            props.onClose?.();
+          }}
+          actions={[
+            {
+              id: 'add-time',
+              label: t('taskDates.addTime'),
+              icon: ClockIcon,
+              run: () => apply(addTime(props.dates, props.field)),
+            },
+            ...(isSet() ? [clearAndClose] : []),
+          ]}
+          onClear={() => {
+            if (isSet()) apply(clearDate(props.dates, props.field));
+          }}
+          onClose={props.onClose}
+          fillHeight={props.fillHeight}
+        />
       }
     >
-      <PropertyDateSelector
-        property={{ displayName: props.names[field()] }}
-        selectedDate={props.dates[field()]}
-        onSelectDate={select}
+      <StartDueTimes
+        dates={props.dates}
+        field={props.field}
+        hour12={clockIs12Hour()}
+        onChange={props.onChange}
         onClose={props.onClose}
         fillHeight={props.fillHeight}
-        header={header()}
-        calendar={
-          // Remounted per active end so the calendar opens on that end's month.
-          <Show when={field()} keyed>
-            {(active) => (
-              <DatePickerUI
-                value={props.dates[active] ?? props.dates.start ?? new Date()}
-                range={{ start: props.dates.start, end: props.dates.due }}
-                onChange={pickFromCalendar}
-              />
-            )}
-          </Show>
-        }
-        footer={
+        actions={
           <>
-            <button
-              type="button"
-              class="flex w-full shrink-0 items-center justify-between gap-2 border-t border-edge-muted px-3 py-2 text-left not-touch:hover:bg-hover touch:min-h-12"
-              onPointerDown={keepSearchFocus}
-              onMouseDown={keepSearchFocus}
-              onClick={() => setTimes(withTimes(props.dates))}
-            >
-              <span class="flex items-center gap-2">
-                <ClockIcon class="size-4 text-ink-muted" />
-                Add time
-              </span>
-              <span class="text-xs text-ink-muted">Whole days</span>
-            </button>
-            <Show when={props.dates.start}>
-              {footer(
-                <>
-                  {footerLink('Clear start', () => clear(['start']))}
-                  <Show when={props.dates.due}>
-                    <span aria-hidden="true">·</span>
-                    {footerLink('Clear both', () => clear(ENDS))}
-                  </Show>
-                </>
-              )}
-            </Show>
+            <PickerButton
+              action={{
+                id: 'remove-time',
+                label: t('taskDates.removeTime'),
+                icon: ClockIcon,
+                run: () => apply(removeTime(props.dates, props.field)),
+              }}
+            />
+            <PickerButton action={clearAndClose} />
           </>
         }
       />
     </Show>
+  );
+}
+
+/**
+ * A suggestion's right-hand text: the day it lands on, only where the label
+ * does not already say it. Today, Tomorrow and Yesterday name their day; a
+ * label with the date keeps the weekday, and one with the weekday the date.
+ */
+function suggestionDetail(label: string, date: Date, now = new Date()) {
+  const days = differenceInCalendarDays(date, now);
+  if (days >= -1 && days <= 1) return undefined;
+  const text = label.toLowerCase();
+  if (text.includes(format(date, 'MMM d').toLowerCase())) {
+    return new Intl.DateTimeFormat(formatLocale(), { weekday: 'short' }).format(
+      date
+    );
+  }
+  if (text.includes(format(date, 'EEEE').toLowerCase())) {
+    return new Intl.DateTimeFormat(formatLocale(), {
+      month: 'short',
+      day: 'numeric',
+      ...(date.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' }),
+    }).format(date);
+  }
+  return weekdayAndDay(date, now);
+}
+
+/** The date suggestions for `query`, one per day: "fri" and Friday are one pick. */
+function useSuggestions(query: () => string) {
+  const options = useDateSearch({ query, showTimeInResults: false });
+  return createMemo(() => {
+    const byDay = new Map<string, DateOption>();
+    for (const option of options()) {
+      const day = format(option.date, 'yyyy-MM-dd');
+      const kept = byDay.get(day);
+      if (!kept || (kept.type !== 'preset' && option.type === 'preset')) {
+        byDay.set(day, option);
+      }
+    }
+    return [...byDay.values()];
+  });
+}
+
+/**
+ * The search, then the suggestions and the actions as one list the arrows
+ * walk, as in the app's other command menus; Pick a date… puts the calendar
+ * in its place (opened from the keyboard, with focus on its day; the arrows
+ * move there from the search too), and typing brings the list back. Backspace in an empty search clears the date. A typed time (`fri
+ * 3pm`) picks the date with that time.
+ */
+function DateMenu(props: {
+  field: DateField;
+  dates: StartDue;
+  placeholder: string;
+  onPick: (date: Date, withTime: boolean) => void;
+  actions: PickerAction[];
+  onClear: () => void;
+  onClose?: () => void;
+  fillHeight?: boolean;
+}) {
+  const [query, setQuery] = createSignal('');
+  const [selected, setSelected] = createSignal(0);
+  const [showCalendar, setShowCalendar] = createSignal(false);
+  const keyboardMode = useKeyPressed(100);
+  const listId = createUniqueId();
+  const rowId = (index: number) => `${listId}-${index}`;
+  let input!: HTMLInputElement;
+  let list: HTMLDivElement | undefined;
+  let calendar: HTMLDivElement | undefined;
+
+  const openCalendar = () => {
+    setShowCalendar(true);
+    if (keyboardMode()) focusCalendarDay(calendar);
+  };
+
+  const suggestions = useSuggestions(query);
+  const typedTime = () => parseTime(query()) !== null;
+  const suggestionRows = createMemo(() =>
+    suggestions().map(
+      (option): PickerAction => ({
+        id: option.id,
+        label: option.displayText,
+        detail: suggestionDetail(option.displayText, option.date),
+        run: () => props.onPick(option.date, typedTime()),
+      })
+    )
+  );
+  const actionRows = (): PickerAction[] => [
+    {
+      id: 'calendar',
+      label: t('taskDates.pickDate'),
+      icon: CalendarIcon,
+      run: openCalendar,
+    },
+    ...props.actions,
+  ];
+  const rows = () => [...suggestionRows(), ...actionRows()];
+  const highlighted = () => Math.min(selected(), rows().length - 1);
+
+  const move = (step: number) => {
+    const count = rows().length;
+    const next = (highlighted() + step + count) % count;
+    setSelected(next);
+    list
+      ?.querySelector(`[data-row-index="${next}"]`)
+      ?.scrollIntoView({ block: 'nearest' });
+  };
+
+  const onKeyDown = (event: KeyboardEvent) => {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      event.stopPropagation();
+      props.onClose?.();
+    } else if (
+      showCalendar() &&
+      (event.key === 'ArrowDown' || event.key === 'ArrowUp')
+    ) {
+      event.preventDefault();
+      focusCalendarDay(calendar);
+    } else if (
+      event.key === 'ArrowDown' ||
+      (event.ctrlKey && event.key === 'j')
+    ) {
+      event.preventDefault();
+      move(1);
+    } else if (
+      event.key === 'ArrowUp' ||
+      (event.ctrlKey && event.key === 'k')
+    ) {
+      event.preventDefault();
+      move(-1);
+    } else if (event.key === 'Enter') {
+      event.preventDefault();
+      if (!showCalendar()) rows()[highlighted()]?.run();
+    } else if (
+      (event.key === 'Backspace' || event.key === 'Delete') &&
+      !query()
+    ) {
+      event.preventDefault();
+      props.onClear();
+    }
+  };
+
+  useSearchInputFocus(() => input);
+
+  return (
+    <div
+      class={cn(
+        'relative flex min-h-0 flex-col not-touch:min-w-70',
+        props.fillHeight && 'flex-1'
+      )}
+    >
+      <div class="flex w-full shrink-0 items-center gap-2 border-b border-edge-muted px-2 py-2">
+        <SearchIcon class="size-4 text-ink-muted" />
+        <input
+          ref={input}
+          class="w-full caret-accent"
+          type="text"
+          role="combobox"
+          aria-autocomplete="list"
+          aria-expanded={!showCalendar()}
+          aria-controls={showCalendar() ? undefined : listId}
+          aria-activedescendant={
+            showCalendar() ? undefined : rowId(highlighted())
+          }
+          value={query()}
+          onInput={(event) => {
+            setQuery(event.currentTarget.value);
+            setSelected(0);
+            setShowCalendar(false);
+          }}
+          onKeyDown={onKeyDown}
+          placeholder={props.placeholder}
+        />
+      </div>
+      {/* Picking a row keeps focus in the search, so the phone keyboard stays
+          up. iOS devices still send mousedown after a cancelled pointerdown. */}
+      <div
+        class="flex min-h-0 flex-1 flex-col"
+        onPointerDown={keepSearchFocus}
+        onMouseDown={keepSearchFocus}
+      >
+        <Show
+          when={!showCalendar()}
+          fallback={
+            <div ref={calendar} class="min-h-0 overflow-y-auto pt-1.5">
+              <StartDueCalendar
+                dates={props.dates}
+                field={props.field}
+                onPick={(day) => props.onPick(day, false)}
+              />
+            </div>
+          }
+        >
+          <Show when={query().trim() && suggestionRows().length === 0}>
+            <div class="px-1.5 pt-3 pb-1 text-center text-sm text-ink-muted">
+              {t('taskDates.noDatesMatch', { query: query() })}
+            </div>
+          </Show>
+          <div
+            ref={list}
+            id={listId}
+            role="listbox"
+            aria-label={
+              props.field === 'start'
+                ? t('taskDates.startDates')
+                : t('taskDates.dueDates')
+            }
+            class={cn(
+              'min-h-0 flex-1 overflow-y-auto overflow-x-hidden scrollbar-hidden p-1.5',
+              !props.fillHeight && 'max-h-96'
+            )}
+          >
+            <For each={suggestionRows()}>
+              {(row, index) => (
+                <PickerOption
+                  id={rowId(index())}
+                  action={row}
+                  index={index()}
+                  highlighted={index() === highlighted()}
+                  onHover={() => {
+                    if (!keyboardMode()) setSelected(index());
+                  }}
+                />
+              )}
+            </For>
+            <div
+              class={cn(
+                suggestionRows().length > 0 &&
+                  'mt-1 border-t border-edge-muted pt-1'
+              )}
+            >
+              <For each={actionRows()}>
+                {(row, index) => {
+                  const at = () => suggestionRows().length + index();
+                  return (
+                    <PickerOption
+                      id={rowId(at())}
+                      action={row}
+                      index={at()}
+                      highlighted={at() === highlighted()}
+                      onHover={() => {
+                        if (!keyboardMode()) setSelected(at());
+                      }}
+                    />
+                  );
+                }}
+              </For>
+            </div>
+          </div>
+        </Show>
+      </div>
+    </div>
   );
 }

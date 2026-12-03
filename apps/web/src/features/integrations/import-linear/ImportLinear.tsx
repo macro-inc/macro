@@ -11,9 +11,7 @@ import {
   type QueryAccount,
 } from '@queries/auth/account-scope';
 import { useQueryAccount } from '@queries/auth/use-query-account';
-import { useQueryClient } from '@queries/client';
 import { useUpsertToHistoryMutation } from '@queries/history/history';
-import { soupKeys } from '@queries/soup/keys';
 import { Button } from '@ui';
 import {
   batch,
@@ -53,7 +51,6 @@ function ImportFile(props: { account: QueryAccount }) {
   });
   const current = () => !disposed && isCurrentQueryAccount(props.account);
   const upsertToHistory = useUpsertToHistoryMutation();
-  const queryClient = useQueryClient();
 
   let fileInput: HTMLInputElement | undefined;
   const [fileName, setFileName] = createSignal<string>('');
@@ -247,9 +244,6 @@ function ImportFile(props: { account: QueryAccount }) {
 
           setProgress({ type: 'running', done: i + 1, total: rows.length });
         }
-
-        // Refresh soup items so the new tasks appear.
-        queryClient.invalidateQueries({ queryKey: soupKeys.astItems._def });
 
         setCreatedIds(createdList);
         setProgress({ type: 'done', created, skipped, failed });

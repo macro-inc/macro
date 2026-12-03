@@ -1,4 +1,4 @@
-import type { useSoupAstItemsQuery } from '@queries/soup/items';
+import type { useSoupItemsQuery } from '@queries/soup/items';
 import type { Accessor } from 'solid-js';
 import {
   EMPTY_TAG_FACET_CONTEXT,
@@ -7,11 +7,11 @@ import {
 } from '../../soup';
 import type { CrmActivityViewState } from '../core/activity-view';
 import type { CrmActivityTab } from '../core/navigation';
-import { buildCrmActivityQuery } from './activity-options';
+import { buildCrmActivitySoupInput } from './activity-options';
 
 /** A bounded query for the complete authorized CRM activity feed. */
 export function useCrmActivityQuery(
-  createQuery: typeof useSoupAstItemsQuery,
+  createQuery: typeof useSoupItemsQuery,
   tab: Accessor<CrmActivityTab>,
   userId: Accessor<string | undefined>,
   options?: Accessor<CrmActivityViewState>,
@@ -19,7 +19,7 @@ export function useCrmActivityQuery(
   tagsReady: Accessor<boolean> = () => true
 ) {
   return createQuery(
-    () => buildCrmActivityQuery(tab(), options?.(), facetContext()),
+    () => buildCrmActivitySoupInput(tab(), options?.(), facetContext()),
     () => ({
       enabled:
         !!userId() && tagFacetReady(options?.().facets ?? {}, tagsReady()),

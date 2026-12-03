@@ -404,7 +404,7 @@ export const driveTabRoute = defineRoute({
   id: 'drive-tab',
   path: ':tab',
   aliases: ['tab/:tab'],
-  params: z.object({ tab: z.enum(['recent', 'shared']) }),
+  params: z.object({ tab: z.enum(['recent', 'shared', 'starred', 'trash']) }),
   state: driveDetailTrailSchema,
 });
 
@@ -491,6 +491,17 @@ export const agentChatsRoute = defineRoute({
   claim: ({ id }) => ({ namespace: 'chat', id }),
   search: [changesSearch.namespace],
   toReference: ({ id }) => uuidRouteReference(id, 'chat'),
+});
+
+/** The Agents workspace with an agent's direct message beside its sidebar. */
+export const agentDmsRoute = defineRoute({
+  info: OPEN_TO_AGENTS,
+  id: 'agent-dms',
+  path: 'agents/dm/:id',
+  params: z.object({ id: z.string() }),
+  mountKey: AGENTS_WORKSPACE_MOUNT,
+  claim: ({ id }) => ({ namespace: 'block', id: `channel:${id}` }),
+  toReference: ({ id }) => uuidRouteReference(id, 'channel'),
 });
 
 export const channelDetailRoute = defineRoute({
@@ -650,6 +661,7 @@ export const routinesRoute = defineRoute({
   info: OPEN_TO_AGENTS,
   id: ROUTINES_ROUTE_ID,
   path: 'routines',
+  mountKey: AGENTS_WORKSPACE_MOUNT,
   claim: () => ({ namespace: 'component', id: 'routines' }),
 });
 
@@ -1125,6 +1137,9 @@ export const legacyContentRoute = defineRoute({
 
     if (content.type === 'component') {
       const [section, conversationId] = agentsRouteSegments(content.id) ?? [];
+      if (section === 'agent-dms' && conversationId) {
+        return { namespace: 'block', id: `channel:${conversationId}` };
+      }
       if (section && conversationId) {
         return {
           namespace: section === 'agent-chats' ? 'chat' : 'agent',

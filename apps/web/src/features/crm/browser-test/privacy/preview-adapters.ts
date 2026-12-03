@@ -11,6 +11,7 @@ import { EmailThreadMention } from '../../email-thread-mention';
 import { createEmailPolicySource } from '../../queries/email-policy';
 import { createEmailPrivacySource } from '../../queries/email-privacy';
 import { connectPolicyMailbox, policyClient } from './policy-adapter';
+import { removalSource } from './removal-adapter';
 
 // Rich mentions import the same optional capabilities as other app references.
 export * from '@app/lib/analytics/posthog.tsx';
@@ -154,6 +155,10 @@ export const useCrmContext = () => ({
       useUserId()
     ),
   createNavigation: useSplitLayout,
+  createMailboxRemoval: () => removalSource,
+  isTeamAdmin: () => () => params.has('admin'),
+  userId: () => 'macro|member@example.com',
+  feedback: toast,
 });
 
 export const useCurrentTeamQuery = () => ({

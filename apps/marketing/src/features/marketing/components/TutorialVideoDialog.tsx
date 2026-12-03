@@ -13,15 +13,15 @@ import {
 } from '../core/tutorial-videos';
 import './tutorial-video-dialog.css';
 
-/** The app's play disc: a translucent circle with a rounded white triangle. */
+/** The app's play disc: a translucent circle with a rounded triangle, in the pill's text color. */
 function PlayDisc() {
   return (
     <svg viewBox="0 0 96 96" aria-hidden="true" class="tutorial-video-disc">
-      <circle cx="48" cy="48" r="48" fill="white" fill-opacity="0.16" />
+      <circle cx="48" cy="48" r="48" fill="currentColor" fill-opacity="0.16" />
       <path
         d="M39 32 L67 48 L39 64 Z"
-        fill="white"
-        stroke="white"
+        fill="currentColor"
+        stroke="currentColor"
         stroke-width="6"
         stroke-linejoin="round"
       />

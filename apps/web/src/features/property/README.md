@@ -253,6 +253,17 @@ Its list is uncapped for kinds without an explicit pool (every channel, say), so
 it virtualizes and mounts only the rows in view (`PropertyEntityRow`). Browser
 tests reach a row further down with `browser-test/entity-list.ts`.
 
+A picker given `config.creation` (`EntityCreation` in `editors/selectors/types.ts`)
+ends with a create row below its scroller (`EntityCreationRow`), last in keyboard
+order: the creation's own label with nothing typed, which closes the picker and
+opens a composer, and its named label for a typed name no listed entity has,
+offered only once that search has answered. A named create keeps the picker open
+until it resolves, then selects the entity like a listed one. `EntityEditor`
+supplies one only for the system Project property, from
+`features/projects/project-property-creation.ts`; the composer dialog belongs to
+the editor's owner, which outlives each opening, and its project saves through
+`Property.Root`.
+
 ## References kept across updates
 
 A property read from a query is a store, and an update rewrites the objects of
@@ -338,6 +349,33 @@ The empty dedicated Tags section shows one compact, tag-icon Add tags outline bu
 without a separate message, card, title, or description. The existing tag picker
 handles the action; read-only sections show “No tags added yet” instead.
 Inline Tags property rows retain their compact treatment.
+
+## Side-panel placeholder rows
+
+`EntityPropertiesSection` lists `defaultProperties` placeholders (`pending:`
+ids) for definitions the item doesn't carry yet; a fetched row of the same
+definition replaces its placeholder, and the first save upserts the real row.
+A task's panel (`block-md/component/sidepanel/markdown-panel-rows.ts`)
+passes Project, Start Date with start dates on, and Companies and Contacts
+for people who can use CRM (`useCanUseCrm`, the gate of the task composer's
+Customer / Contact pill); a project's panel (`projects/views/shared/project-workspace-layout.tsx`)
+adds the same Companies and Contacts rows (`crm/crm-record-properties.ts`). For
+everyone else the task, project, plain document and file panels pass the two
+definitions as `hidePropertyDefinitionIds`, which drops fetched rows too, so a
+value set by someone who can use CRM never shows as an unknown record. A placeholder offers
+no remove action until it holds a value; removing the set row brings the
+placeholder back, and a default row whose last value was removed is that
+placeholder again, with nothing to remove on desktop or touch. A Companies or
+Contacts row emptied that way also offers no pin, as its placeholder can't be
+pinned, unless it is pinned (`unpinnablePlaceholder` on `PropertyRowActions`). Companies and
+Contacts placeholders are collection rows, ranked first among them so a row
+doesn't move when it is set, and are never pinned by default.
+`addPropertyHiddenDefinitionIds` keeps definitions the panel always shows out of
+its Add property (through `openPropertyEditor`'s `hiddenDefinitionIds`). The
+task panel passes its placeholder list, so a task showing Companies and Contacts
+doesn't offer them there, as no selector offers Project or Start Date. The
+create dialog still names such a property for a look-alike name, without its
+**Use …** button (`hiddenBuiltInIds`).
 
 ## Side-panel row actions
 

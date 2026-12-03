@@ -295,7 +295,7 @@ fn listing_harness() -> (
         AgentSessionServiceImpl::new(
             repo.clone(),
             FoldedMessageService::new(repo.clone()),
-            NoOpRealtime,
+            FollowersAtPublish::new(repo.clone()),
             NoOpAgentSessionNameGenerator,
             turn_observer.clone(),
             Arc::new(RecordingLifecyclePublisher::new()),
@@ -319,7 +319,8 @@ fn listing_harness() -> (
         RecordingLifecyclePublisher::new(),
         crate::domain::pending::PendingCommands::new(),
         NotifierMock::new(),
-    );
+    )
+    .with_session_funding(admitting_funding());
     turn_observer.bind(NoOpTurnObserver);
     (service, repo, runtimes, reports)
 }

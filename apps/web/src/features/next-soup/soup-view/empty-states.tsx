@@ -26,6 +26,7 @@ import { EmptyStatePanel, FilteredHiddenBanner } from '@ui';
 import { getNormalizedKeyString } from '@ui/components/Hotkey';
 import { type Component, type JSXElement, Match, Show, Switch } from 'solid-js';
 import { FolderDropZone } from './FolderDropZone';
+import { SearchEmptyState } from './search-empty-state';
 import { useSoupView } from './soup-view-context';
 
 type FallbackContent = {
@@ -98,6 +99,10 @@ export function EmptyState(props: {
 
   return (
     <Switch>
+      <Match when={props.search && props.listView === 'search'}>
+        <SearchEmptyState />
+      </Match>
+
       <Match when={props.search}>
         <EmptyStatePanel
           centered

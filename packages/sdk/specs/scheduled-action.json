@@ -1554,6 +1554,16 @@
               }
             }
           },
+          "422": {
+            "description": "The routine's apps aren't all connected, or its agent can't use apps",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoutineAppsErrorBody"
+                }
+              }
+            }
+          },
           "500": {
             "description": "",
             "content": {
@@ -4658,6 +4668,8 @@
           "task.status_changed",
           "task.priority_changed",
           "task.property_changed",
+          "task.due",
+          "task.starting",
           "email.message_received",
           "email.labeled",
           "channel.created",
@@ -5407,6 +5419,32 @@
           }
         },
         "additionalProperties": false
+      },
+      "RoutineAppsCode": {
+        "type": "string",
+        "description": "Stable code clients match on.",
+        "enum": ["apps_not_connected", "apps_unsupported"]
+      },
+      "RoutineAppsErrorBody": {
+        "type": "object",
+        "description": "A run refused over the apps its routine requires.",
+        "required": ["error", "code", "apps"],
+        "properties": {
+          "apps": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The routine's apps by name, each once."
+          },
+          "code": {
+            "$ref": "#/components/schemas/RoutineAppsCode"
+          },
+          "error": {
+            "type": "string",
+            "description": "Human-readable explanation naming the apps."
+          }
+        }
       },
       "RoutineCheck": {
         "type": "object",

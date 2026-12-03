@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
 import { createSignal } from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DateField, StartDue } from '../../utils/start-due';
+import { PropertyDateSelector } from './PropertyDateSelector';
 import { StartDueSelector } from './StartDueSelector';
 
 type Change = { dates: StartDue; changed: DateField[] };
@@ -20,7 +21,6 @@ function renderSelector(initial: StartDue, field: DateField) {
     <StartDueSelector
       dates={dates()}
       field={field}
-      names={{ start: 'Start Date', due: 'Due Date' }}
       onChange={(next, changed) => {
         changes.push({ dates: next, changed });
         setDates(next);
@@ -31,15 +31,24 @@ function renderSelector(initial: StartDue, field: DateField) {
   return { changes, onClose };
 }
 
-function day(date: number) {
-  return screen.getByRole('button', { name: String(date) });
-}
+const search = () => screen.getByPlaceholderText(/^Set /);
+const rows = () =>
+  screen.getAllByRole('option').map((row) => row.textContent ?? '');
+// Days of the months either side are drawn too, disabled.
+const day = (date: number) => {
+  const cell = screen
+    .getAllByRole('gridcell', { name: String(date) })
+    .find((candidate) => !candidate.hasAttribute('disabled'));
+  if (!cell) throw new Error(`No day ${date} in this month`);
+  return cell;
+};
 
 describe('StartDueSelector', () => {
   beforeEach(() => {
     vi.stubGlobal('IntersectionObserver', ObserverStub);
     Element.prototype.scrollIntoView = vi.fn();
     vi.useFakeTimers({ toFake: ['Date'] });
+    // A Friday, 10am.
     vi.setSystemTime(new Date(2026, 10, 20, 10));
   });
 
@@ -49,165 +58,346 @@ describe('StartDueSelector', () => {
     vi.unstubAllGlobals();
   });
 
-  it('sets the due date from a suggestion in one click, as before', () => {
-    const { changes, onClose } = renderSelector(
-      { start: null, due: null },
-      'due'
-    );
+  it("lists this date's suggestions, one per day, with no text the row already says", () => {
+    renderSelector({ start: new Date(2026, 10, 18), due: null }, 'due');
 
-    fireEvent.click(screen.getByText('Tomorrow', { selector: 'p' }));
-
-    expect(changes).toEqual([
-      {
-        dates: { start: null, due: new Date(2026, 10, 21, 23, 59, 59, 999) },
-        changed: ['due'],
-      },
+    expect(search().getAttribute('placeholder')).toBe('Set due date…');
+    expect(rows()).toEqual([
+      'Today',
+      'Tomorrow',
+      'In 2 daysSun, Nov 22',
+      'In 1 weekFri, Nov 27',
+      'Pick a date…',
+      'Add time',
     ]);
-    expect(onClose).toHaveBeenCalled();
+    expect(screen.queryByText(/Current/)).toBeNull();
   });
 
-  it('sets the start, at the start of its day, once its field is active', () => {
-    const { changes } = renderSelector(
-      { start: null, due: new Date(2026, 10, 27) },
-      'due'
-    );
+  it('lists a typed weekday once, with the date it lands on', () => {
+    renderSelector({ start: null, due: new Date(2026, 10, 25) }, 'start');
 
-    fireEvent.click(screen.getByRole('button', { name: /Start/ }));
-    expect(screen.getByPlaceholderText('Set start date...')).toBeTruthy();
-    fireEvent.click(screen.getByText('Tomorrow', { selector: 'p' }));
+    fireEvent.input(search(), { target: { value: 'fri' } });
 
-    expect(changes.at(-1)).toEqual({
-      dates: { start: new Date(2026, 10, 21), due: new Date(2026, 10, 27) },
-      changed: ['start'],
-    });
+    expect(rows()).toEqual(['FridayNov 27', 'Pick a date…', 'Add time']);
   });
 
-  it('picks a range in the calendar, start then due', () => {
+  it('sets only this date from a suggestion, a start at the start of its day, and closes', () => {
     const { changes, onClose } = renderSelector(
-      { start: null, due: null },
+      { start: null, due: new Date(2026, 10, 30, 23, 59) },
       'start'
     );
 
-    fireEvent.click(screen.getByText('Custom date...'));
-    fireEvent.click(day(23));
-    expect(onClose).not.toHaveBeenCalled();
-    fireEvent.click(day(27));
+    fireEvent.click(screen.getByRole('option', { name: 'Tomorrow' }));
 
     expect(changes).toEqual([
       {
-        dates: { start: new Date(2026, 10, 23), due: null },
+        dates: {
+          start: new Date(2026, 10, 21),
+          due: new Date(2026, 10, 30, 23, 59),
+        },
         changed: ['start'],
       },
+    ]);
+    expect(onClose).toHaveBeenCalled();
+  });
+
+  it('marks the other date in the calendar and tints the span to it', () => {
+    renderSelector(
+      { start: new Date(2026, 10, 23), due: new Date(2026, 10, 25) },
+      'due'
+    );
+
+    fireEvent.click(screen.getByRole('option', { name: 'Pick a date…' }));
+
+    expect(day(25).getAttribute('aria-selected')).toBe('true');
+    expect(day(23).getAttribute('aria-selected')).toBe('false');
+    expect(day(23).hasAttribute('data-highlighted-range')).toBe(true);
+    expect(day(24).hasAttribute('data-highlighted-range')).toBe(true);
+    expect(day(26).hasAttribute('data-highlighted-range')).toBe(false);
+  });
+
+  it('pulls the start back to a due day picked before it, and keeps the pick as the due date', () => {
+    const { changes, onClose } = renderSelector(
+      { start: new Date(2026, 10, 23), due: new Date(2026, 10, 25) },
+      'due'
+    );
+
+    fireEvent.click(screen.getByRole('option', { name: 'Pick a date…' }));
+    fireEvent.click(day(18));
+
+    expect(changes).toEqual([
       {
-        dates: { start: new Date(2026, 10, 23), due: new Date(2026, 10, 27) },
-        changed: ['due'],
+        dates: { start: new Date(2026, 10, 18), due: new Date(2026, 10, 18) },
+        changed: ['start', 'due'],
       },
     ]);
     expect(onClose).toHaveBeenCalled();
   });
 
-  it('keeps Start active after changing a start that existed, so a second click corrects it', () => {
-    const { changes, onClose } = renderSelector(
-      { start: new Date(2026, 10, 21), due: new Date(2026, 10, 27) },
+  it('moves the due date with a start day picked after it, keeping the days between', () => {
+    const { changes } = renderSelector(
+      { start: new Date(2026, 10, 23), due: new Date(2026, 10, 27) },
       'start'
     );
 
-    fireEvent.click(screen.getByText('Custom date...'));
-    fireEvent.click(day(23));
-    fireEvent.click(day(24));
+    fireEvent.click(screen.getByRole('option', { name: 'Pick a date…' }));
+    fireEvent.click(day(30));
 
-    expect(changes.map((change) => change.changed)).toEqual([
-      ['start'],
-      ['start'],
+    expect(changes).toEqual([
+      {
+        dates: { start: new Date(2026, 10, 30), due: new Date(2026, 11, 4) },
+        changed: ['start', 'due'],
+      },
     ]);
-    expect(changes.at(-1)?.dates).toEqual({
-      start: new Date(2026, 10, 24),
-      due: new Date(2026, 10, 27),
-    });
-    expect(
-      screen
-        .getByRole('button', { name: /^Start/ })
-        .getAttribute('aria-pressed')
-    ).toBe('true');
-    expect(onClose).not.toHaveBeenCalled();
   });
 
-  it("shows the active end's month when switching ends in the calendar", () => {
+  it('gives only this date a time with Add time, then lists its times', () => {
+    const { changes, onClose } = renderSelector(
+      { start: new Date(2026, 10, 23), due: new Date(2026, 10, 27) },
+      'start'
+    );
+
+    fireEvent.click(screen.getByRole('option', { name: 'Add time' }));
+
+    expect(changes).toEqual([
+      {
+        dates: {
+          start: new Date(2026, 10, 23, 11),
+          due: new Date(2026, 10, 27),
+          timed: true,
+          wholeDay: 'due',
+        },
+        changed: ['start'],
+      },
+    ]);
+    expect(onClose).not.toHaveBeenCalled();
+    expect(search().getAttribute('placeholder')).toBe('Set start time…');
+    expect(
+      screen.getByRole('button', { name: /^Change day/ }).textContent
+    ).toBe('Change dayMon, Nov 23');
+    screen.getByRole('button', { name: 'Remove time' });
+    screen.getByRole('button', { name: 'Clear date' });
+  });
+
+  it("lists due times on a timed start's day with the length each gives", () => {
     renderSelector(
-      { start: new Date(2026, 10, 23), due: new Date(2026, 11, 9) },
+      {
+        start: new Date(2026, 10, 26, 14),
+        due: new Date(2026, 10, 26, 16),
+        timed: true,
+      },
       'due'
     );
 
-    fireEvent.click(screen.getByText('Custom date...'));
-    expect(screen.getByText('December 2026')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: /Start/ }));
-    expect(screen.getByText('November 2026')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: /Due/ }));
-    expect(screen.getByText('December 2026')).toBeTruthy();
+    expect(search().getAttribute('placeholder')).toBe('Set due time…');
+    expect(screen.getByRole('option', { name: /^4:00 PM/ }).textContent).toBe(
+      '4:00 PM2h'
+    );
   });
 
-  it('shows no time on an end saved as a whole day', () => {
-    renderSelector(
+  it('makes the date a whole day again with Remove time, back on the date menu', () => {
+    const { changes } = renderSelector(
       {
-        start: new Date(2026, 10, 20, 19),
-        due: new Date(2026, 10, 30, 15),
+        start: new Date(2026, 10, 24),
+        due: new Date(2026, 10, 27, 16),
         timed: true,
         wholeDay: 'start',
       },
       'due'
     );
 
-    expect(screen.getByRole('button', { name: /^Start/ }).textContent).toBe(
-      'StartFri, Nov 20'
-    );
-    expect(screen.getByRole('button', { name: /^Due/ }).textContent).toBe(
-      'DueMon, Nov 303:00 PM'
-    );
+    fireEvent.click(screen.getByRole('button', { name: 'Remove time' }));
+
+    expect(changes).toEqual([
+      {
+        dates: { start: new Date(2026, 10, 24), due: new Date(2026, 10, 27) },
+        changed: ['due'],
+      },
+    ]);
+    expect(search().getAttribute('placeholder')).toBe('Set due date…');
   });
 
-  it('makes a due day before the start the new start instead', () => {
+  it('clears only this date and closes', () => {
+    const { changes, onClose } = renderSelector(
+      {
+        start: new Date(2026, 10, 26, 14),
+        due: new Date(2026, 10, 27, 16),
+        timed: true,
+      },
+      'start'
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Clear date' }));
+
+    expect(changes).toEqual([
+      {
+        dates: { start: null, due: new Date(2026, 10, 27, 16), timed: true },
+        changed: ['start'],
+      },
+    ]);
+    expect(onClose).toHaveBeenCalled();
+  });
+
+  it('walks the rows with the arrows, picks with Enter and closes with Escape', () => {
+    const { changes, onClose } = renderSelector(
+      { start: null, due: null },
+      'due'
+    );
+
+    fireEvent.keyDown(search(), { key: 'ArrowDown' });
+    expect(
+      screen
+        .getByRole('option', { name: 'Tomorrow' })
+        .getAttribute('aria-selected')
+    ).toBe('true');
+    fireEvent.keyDown(search(), { key: 'ArrowUp' });
+    fireEvent.keyDown(search(), { key: 'ArrowUp' });
+    expect(
+      screen
+        .getByRole('option', { name: 'Add time' })
+        .getAttribute('aria-selected')
+    ).toBe('true');
+    fireEvent.keyDown(search(), { key: 'ArrowDown' });
+    fireEvent.keyDown(search(), { key: 'Enter' });
+
+    expect(changes.at(-1)?.dates.due).toEqual(
+      new Date(2026, 10, 20, 23, 59, 59, 999)
+    );
+    expect(onClose).toHaveBeenCalledTimes(1);
+
+    fireEvent.keyDown(search(), { key: 'Escape' });
+    expect(onClose).toHaveBeenCalledTimes(2);
+  });
+
+  it('gives the date a typed time, and only that date', () => {
+    const { changes } = renderSelector(
+      { start: new Date(2026, 10, 18), due: null },
+      'due'
+    );
+
+    fireEvent.input(search(), { target: { value: 'tomorrow 3pm' } });
+    fireEvent.keyDown(search(), { key: 'Enter' });
+
+    expect(changes).toEqual([
+      {
+        dates: {
+          start: new Date(2026, 10, 18),
+          due: new Date(2026, 10, 21, 15),
+          timed: true,
+          wholeDay: 'start',
+        },
+        changed: ['due'],
+      },
+    ]);
+  });
+
+  it('moves the keyboard onto the calendar when it opens from the keyboard', () => {
+    renderSelector(
+      { start: new Date(2026, 10, 23), due: new Date(2026, 10, 25) },
+      'due'
+    );
+
+    // Up from the first row wraps to Clear date, then Add time, then Pick a date….
+    fireEvent.keyDown(search(), { key: 'ArrowUp' });
+    fireEvent.keyDown(search(), { key: 'ArrowUp' });
+    fireEvent.keyDown(search(), { key: 'ArrowUp' });
+    fireEvent.keyDown(search(), { key: 'Enter' });
+
+    expect(document.activeElement).toBe(day(25));
+    expect(search().getAttribute('aria-controls')).toBeNull();
+  });
+
+  it("puts the keyboard on the calendar's month when it shows the other date's", () => {
+    renderSelector({ start: new Date(2027, 0, 12), due: null }, 'due');
+
+    // Up from the first row wraps to Add time, then Pick a date….
+    fireEvent.keyDown(search(), { key: 'ArrowUp' });
+    fireEvent.keyDown(search(), { key: 'ArrowUp' });
+    fireEvent.keyDown(search(), { key: 'Enter' });
+
+    expect(document.activeElement).toBe(day(12));
+  });
+
+  it('keeps typing in the search when the calendar opens from a click', () => {
+    renderSelector(
+      { start: new Date(2026, 10, 23), due: new Date(2026, 10, 25) },
+      'due'
+    );
+    search().focus();
+
+    fireEvent.click(screen.getByRole('option', { name: 'Pick a date…' }));
+
+    day(25);
+    expect(document.activeElement).toBe(search());
+  });
+
+  it('returns the keyboard to the times after Change day picks a day', () => {
+    renderSelector(
+      {
+        start: new Date(2026, 10, 23),
+        due: new Date(2026, 10, 25, 15),
+        timed: true,
+        wholeDay: 'start',
+      },
+      'due'
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /^Change day/ }));
+    expect(document.activeElement).toBe(day(25));
+    fireEvent.click(day(26));
+
+    expect(document.activeElement).toBe(search());
+    expect(search().getAttribute('placeholder')).toBe('Set due time…');
+  });
+
+  it('clears the date with Backspace in an empty search and stays open', () => {
     const { changes, onClose } = renderSelector(
       { start: new Date(2026, 10, 23), due: new Date(2026, 10, 27) },
       'due'
     );
 
-    fireEvent.click(screen.getByText('Custom date...'));
-    fireEvent.click(day(18));
+    fireEvent.keyDown(search(), { key: 'Backspace' });
 
     expect(changes).toEqual([
-      {
-        dates: { start: new Date(2026, 10, 18), due: new Date(2026, 10, 27) },
-        changed: ['start'],
-      },
+      { dates: { start: new Date(2026, 10, 23), due: null }, changed: ['due'] },
     ]);
     expect(onClose).not.toHaveBeenCalled();
+    expect(rows()).not.toContain('Clear date');
+  });
+  it('keeps the committed date checked while keyboard focus moves to a date action', () => {
+    render(() => (
+      <PropertyDateSelector
+        property={{ displayName: 'Due date' }}
+        selectedDate={new Date(2026, 10, 20)}
+        onSelectDate={() => {}}
+      />
+    ));
+    const input = screen.getByRole('combobox');
+    input.focus();
+    expect(screen.getAllByRole('option', { selected: true })).toHaveLength(1);
+    fireEvent.keyDown(input, { key: 'ArrowUp' });
+    expect(screen.getAllByRole('option', { selected: true })).toHaveLength(1);
+    const activeId = input.getAttribute('aria-activedescendant');
+    expect(
+      activeId && document.getElementById(activeId)?.textContent
+    ).toContain('Clear date');
   });
 
-  it('shows the length and clears the start or both', () => {
-    const { changes } = renderSelector(
-      { start: new Date(2026, 10, 23), due: new Date(2026, 10, 27) },
-      'due'
-    );
-
-    expect(screen.getByText('5 days')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Clear start' }));
-    expect(changes.at(-1)).toEqual({
-      dates: { start: null, due: new Date(2026, 10, 27) },
-      changed: ['start'],
-    });
-    expect(screen.queryByText('5 days')).toBeNull();
-  });
-
-  it('clears both ends at once', () => {
-    const { changes } = renderSelector(
-      { start: new Date(2026, 10, 23), due: new Date(2026, 10, 27) },
-      'start'
-    );
-
-    fireEvent.click(screen.getByRole('button', { name: 'Clear both' }));
-
-    expect(changes).toEqual([
-      { dates: { start: null, due: null }, changed: ['start', 'due'] },
-    ]);
+  it('prepends and selects a current date that is absent from the default options', () => {
+    const selected = new Date(2026, 0, 1, 15, 30);
+    const onSelectDate = vi.fn();
+    render(() => (
+      <PropertyDateSelector
+        property={{ displayName: 'Due date' }}
+        selectedDate={selected}
+        onSelectDate={onSelectDate}
+      />
+    ));
+    const options = screen.getAllByRole('option');
+    expect(options[0].getAttribute('aria-selected')).toBe('true');
+    const input = screen.getByRole('combobox');
+    input.focus();
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(onSelectDate).toHaveBeenCalledWith(selected);
   });
 });

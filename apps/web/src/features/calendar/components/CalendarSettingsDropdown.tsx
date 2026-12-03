@@ -13,6 +13,7 @@ import {
   useCalendarAccounts,
 } from '../hooks/use-calendar-accounts';
 import type { CalendarTimeFormat, CalendarWeekStart } from '../types';
+import { closeMenuWithoutCreatingEvent } from '../utils/open-event-outside-press';
 import { useCalendarView } from './CalendarViewContext';
 import {
   TurnOffCalendarDialog,
@@ -111,7 +112,7 @@ export function createCalendarSettingsControls() {
   const connectAnotherAccount = () => {
     calendarView.closeEventDetails();
     fireAndForget(
-      startAddInbox({ scopes: 'gmail_and_calendar' }),
+      startAddInbox({ scopes: 'gmail_and_calendar', purpose: 'calendar' }),
       'calendar-settings'
     );
   };
@@ -161,7 +162,10 @@ function DesktopCalendarSettings(props: {
           <span class="min-w-0 truncate">Settings</span>
         </Show>
       </Dropdown.Trigger>
-      <Dropdown.Content class="w-60 max-w-[calc(100vw-1rem)]">
+      <Dropdown.Content
+        class="w-60 max-w-[calc(100vw-1rem)]"
+        onPointerDownOutside={closeMenuWithoutCreatingEvent}
+      >
         <Dropdown.Group>
           <Dropdown.GroupLabel>Display</Dropdown.GroupLabel>
           <Dropdown.CheckboxItem

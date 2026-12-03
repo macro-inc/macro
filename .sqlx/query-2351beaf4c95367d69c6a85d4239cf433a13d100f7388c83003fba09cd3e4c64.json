@@ -1,0 +1,39 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT kind AS \"kind: WorkLogKind\"\n            FROM teammate_work_log\n            WHERE id = $1 AND agent_user_id = $2\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "kind: WorkLogKind",
+        "type_info": {
+          "Custom": {
+            "name": "teammate_work_log_kind",
+            "kind": {
+              "Enum": [
+                "note",
+                "take_over",
+                "hand_back",
+                "captcha",
+                "sign_in",
+                "self_change",
+                "revert_requested",
+                "tests"
+              ]
+            }
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "2351beaf4c95367d69c6a85d4239cf433a13d100f7388c83003fba09cd3e4c64"
+}

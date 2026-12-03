@@ -68,3 +68,43 @@ async fn any_other_not_found_stays_a_failure() {
         "got {result:?}"
     );
 }
+
+async fn upload_ready_answered_by(response: ResponseTemplate) -> anyhow::Result<bool> {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/internal/documents/uploaded-document/upload-ready"))
+        .respond_with(response)
+        .expect(1)
+        .mount(&server)
+        .await;
+    DocumentStorageServiceClient::new("internal-key".to_string(), server.uri())
+        .mark_document_upload_ready("uploaded-document")
+        .await
+}
+
+#[tokio::test]
+async fn upload_ready_posts_to_the_internal_route() {
+    assert!(
+        upload_ready_answered_by(ResponseTemplate::new(200))
+            .await
+            .unwrap()
+    );
+}
+
+#[tokio::test]
+async fn upload_ready_reports_bytes_storage_does_not_hold() {
+    assert!(
+        !upload_ready_answered_by(ResponseTemplate::new(409))
+            .await
+            .unwrap()
+    );
+}
+
+#[tokio::test]
+async fn upload_ready_fails_on_any_other_answer() {
+    assert!(
+        upload_ready_answered_by(ResponseTemplate::new(500))
+            .await
+            .is_err()
+    );
+}

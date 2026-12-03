@@ -21,7 +21,7 @@ export const Run = z.strictObject({
   missed: z.number().optional(),
   /** Paused by hand: it doesn't fire until it is resumed. */
   paused: z.boolean().optional(),
-  /** Nothing left to do: an `at` that has fired, or was too late to. */
+  /** Nothing left to do: an `at` that has fired, or once was too late to. */
   spent: z.boolean().optional(),
 });
 export type Run = z.infer<typeof Run>;
@@ -97,9 +97,11 @@ export type Fire = {
   readonly name: string;
   readonly due: Temporal.Instant;
   readonly kind: Kind;
+  /** Past its grace: an `at`, or a rule that catches up, fired anyway. */
+  readonly late?: true;
 };
 
-/** A firing that won't happen because it is too late: passed over, or for an `at`, spent. */
+/** A rule's firing passed over because it is too late. */
 export type Miss = Fire;
 
 export type Verdict = {
@@ -127,11 +129,12 @@ const decide = (
       return { kind: 'wait' };
     const late = now.epochMilliseconds - next.when.epochMilliseconds;
     const firing = { name, due: next.when, kind: next.kind };
+    if (next.kind === 'every' || late <= graceOf(entry.schedule, next.kind))
+      return { kind: 'fire', fire: firing };
+    // A one-off is never lost: it fires late. A rule catches up only if it says so.
     const catchUp = 'rule' in entry.schedule && entry.schedule.catchUp === true;
-    return next.kind === 'every' ||
-      catchUp ||
-      late <= graceOf(entry.schedule, next.kind)
-      ? { kind: 'fire', fire: firing }
+    return next.kind === 'once' || catchUp
+      ? { kind: 'fire', fire: { ...firing, late: true } }
       : { kind: 'miss', miss: firing };
   } catch (error) {
     return { kind: 'error', error: errorMessage(error) };
@@ -141,8 +144,8 @@ const decide = (
 /**
  * The whole decision, for every schedule, at one instant. A schedule never
  * runs twice at once. A firing that came due while nothing was watching
- * happens if it is within its grace, or the rule says to catch up;
- * otherwise it is missed.
+ * happens if it is within its grace. Past it, an `at` still fires, marked
+ * late, as does a rule that says to catch up; any other rule's is missed.
  */
 export const due = (
   table: Table,

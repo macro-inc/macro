@@ -27,4 +27,5 @@ spec:
     app.kubernetes.io/component: single-binary
     app.kubernetes.io/instance: loki
     app.kubernetes.io/name: loki
+  trafficDistribution: PreferSameZone
   type: ClusterIP

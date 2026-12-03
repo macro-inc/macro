@@ -5,6 +5,7 @@ edition = "2024"
 publish = false
 
 [dependencies]
+agent_wake = { path = "../agent_wake" }
 futures = { workspace = true }
 openbao_client = { workspace = true }
 tokio = { workspace = true, features = ["sync", "time"] }
@@ -16,7 +17,9 @@ jsonwebtoken = { workspace = true }
 lru = { workspace = true }
 lazy-regex = { workspace = true }
 password_import = { path = "../password_import" }
+rsa = { workspace = true }
 macro_user_id = { path = "../macro_user_id" }
+agent_credentials = { path = "../agent_credentials" }
 feature_flags = { path = "../feature_flags" }
 macro_authorization = { path = "../macro_authorization", default-features = false, features = ["axum"] }
 macro_db_client = { path = "../macro_db_client" }
@@ -37,7 +40,6 @@ workspace-hack = { version = "0.1", path = "../workspace-hack" }
 log = { workspace = true }
 opentelemetry_sdk = { workspace = true, features = ["trace"] }
 opentelemetry-otlp = { workspace = true }
-rsa = { workspace = true }
 url = { workspace = true }
 tokio = { workspace = true, features = ["test-util"] }
 macro_db_migrator = { path = "../macro_db_migrator" }
