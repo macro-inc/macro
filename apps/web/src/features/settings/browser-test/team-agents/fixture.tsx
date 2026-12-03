@@ -3,6 +3,7 @@ import '../../../../index.css';
 import { AgentCreatorView } from '@app/features/agent-creator/agent-creator-view';
 import { isAgentDraftId } from '@app/features/agent-creator/primitives/agent-drafts';
 import { parseAgentDmRoute } from '@app/features/agents-view/core/route';
+import { TeammateSidebarFrame } from '@app/features/teammate-sidebar/views/teammate-sidebar';
 import { analytics } from '@app/lib/analytics/analytics';
 import { AnalyticsContextProvider } from '@app/lib/analytics/analytics-context';
 import { PosthogProvider } from '@app/lib/analytics/posthog';
@@ -304,8 +305,10 @@ if (root)
                         <div class="h-[calc(100dvh-3rem)]">
                           <AgentCreatorView
                             draftId={draftId}
+                            // As the app's hosts do: the frame puts the
+                            // teammate sidebar beside the conversation.
                             host={(parts) => (
-                              <>
+                              <TeammateSidebarFrame>
                                 <SplitHeaderLeft>
                                   <HeaderIsland class="shrink">
                                     {parts.title}
@@ -317,7 +320,7 @@ if (root)
                                   </HeaderIsland>
                                 </SplitHeaderRight>
                                 {parts.body}
-                              </>
+                              </TeammateSidebarFrame>
                             )}
                           />
                         </div>
