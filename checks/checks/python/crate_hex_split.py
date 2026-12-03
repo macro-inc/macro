@@ -387,6 +387,16 @@ def has_module(path: Path, module: str) -> bool:
     return (path / "src" / module).is_dir() or (path / "src" / f"{module}.rs").is_file()
 
 
+def has_ports(path: Path, manifest: dict) -> bool:
+    if has_module(path, "ports"):
+        return True
+    lib = path / manifest.get("lib", {}).get("path", "src/lib.rs")
+    return has_lib(path, manifest) and lib.is_file() and bool(
+        re.search(r"^\s*(?:pub(?:\([^)]*\))?\s+)?mod\s+ports\s*[;{]",
+                  lib.read_text(), re.MULTILINE)
+    )
+
+
 def family_problems(root: Path, family: str, layers: dict[str, str], manifests: dict) -> list[str]:
     path = root / family
     reasons = EXCLUSIONS.get(family, ())
@@ -402,7 +412,7 @@ def family_problems(root: Path, family: str, layers: dict[str, str], manifests: 
         for side in SIDES:
             if f"no_{side}" in reasons:
                 found.append(f"{family}: excluded as no_{side} but has no core/")
-        if "not_hexagonal" in reasons and (has_module(path, "ports")
+        if "not_hexagonal" in reasons and (has_ports(path, manifests[family])
                                           or (path / "src/domain").is_dir()):
             found.append(f"{family}: excluded as not_hexagonal but has ports or src/domain; split it")
         if "binary" in reasons:
@@ -488,15 +498,23 @@ def required_features(manifest: dict) -> set[str]:
 
 
 def requested_features(manifests: dict, all_dependencies: dict) -> dict:
-    """Follow feature requests from Cargo defaults, targets and dependencies."""
+    """Follow feature requests from Cargo defaults, targets and active dependencies."""
     enabled = defaultdict(set)
-    for member, manifest in manifests.items():
+    active_deps = {
+        member: {dep.key for dep in deps if not dep.spec.get("optional")}
+        for member, deps in all_dependencies.items()
+    }
+    implicit = {
+        member: implicit_features(manifest.get("features", {}), all_dependencies[member])
+        for member, manifest in manifests.items()
+    }
+    for manifest in manifests.values():
         name = manifest["package"]["name"]
         enabled[name].add("default")
         enabled[name].update(required_features(manifest))
-        for dep in all_dependencies[member]:
-            enabled[dep.name].update(dep.spec.get("features", []))
 
+    # Propagate local features, dependency activation and dependency features to
+    # a fixed point. Weak forwarding (dep?/feature) only acts on active deps.
     changed = True
     while changed:
         changed = False
@@ -504,16 +522,33 @@ def requested_features(manifests: dict, all_dependencies: dict) -> dict:
             name = manifest["package"]["name"]
             aliases = {dep.key: dep.name for dep in all_dependencies[member]}
             features = manifest.get("features", {})
+            local_deps = active_deps[member]
+            active_before = len(local_deps)
+            local_deps.update(implicit[member] & enabled[name])
             for feature in enabled[name].copy():
                 for activation in features.get(feature, []):
-                    if activation.startswith("dep:"):
+                    key, slash, forwarded = activation.partition("/")
+                    if key.startswith("dep:"):
+                        local_deps.add(key.removeprefix("dep:"))
                         continue
-                    key, _, forwarded = activation.partition("/")
-                    package = aliases.get(key.rstrip("?")) if forwarded else name
-                    target = forwarded or key
+                    if slash and not key.endswith("?"):
+                        local_deps.add(key)
+                    alias = key.rstrip("?")
+                    if slash and alias not in local_deps:
+                        continue
+                    package = aliases.get(alias) if slash else name
+                    target = forwarded if slash else key
                     if package and target not in enabled[package]:
                         enabled[package].add(target)
                         changed = True
+            changed |= len(local_deps) != active_before
+            for dep in all_dependencies[member]:
+                if dep.key not in local_deps:
+                    continue
+                requested = set(dep.spec.get("features", []))
+                if not requested <= enabled[dep.name]:
+                    enabled[dep.name].update(requested)
+                    changed = True
     return enabled
 
 
@@ -525,6 +560,33 @@ def implicit_features(features: dict, deps: list[Dependency]) -> set[str]:
         for entry in entries if entry.startswith("dep:")
     }
     return optional - explicit_optional
+
+
+# Consume comments and strings as tokens so a doc example or string containing
+# a feature predicate does not make an empty feature look useful.
+RUST_FEATURE_TOKEN = re.compile(
+    r'(?P<comment>/\*)|//[^\n]*|r(?P<hashes>#*)"(?s:.*?)"(?P=hashes)(?!#)'
+    r'|\bfeature\s*=\s*"(?P<feature>[^"]+)"|"(?:[^"\\]|\\.)*"'
+)
+BLOCK_COMMENT_TOKEN = re.compile(r"/\*|\*/")
+
+
+def rust_features(source: str) -> set[str]:
+    found = set()
+    offset = 0
+    while match := RUST_FEATURE_TOKEN.search(source, offset):
+        offset = match.end()
+        if feature := match.group("feature"):
+            found.add(feature)
+        if match.group("comment"):
+            depth = 1
+            while depth:
+                token = BLOCK_COMMENT_TOKEN.search(source, offset)
+                if token is None:
+                    return found
+                offset = token.end()
+                depth += 1 if token.group() == "/*" else -1
+    return found
 
 
 def features_with_effects(path: Path, manifest: dict, deps: list[Dependency]) -> set[str]:
@@ -543,13 +605,12 @@ def features_with_effects(path: Path, manifest: dict, deps: list[Dependency]) ->
 
     pending = features.keys() - active
     if pending:
-        pattern = re.compile(r'\bfeature\s*=\s*"([^"]+)"')
         sources = [path / "build.rs"]
         for folder in ("src", "tests", "examples", "benches"):
             sources.extend((path / folder).rglob("*.rs"))
         for source in sources:
             if source.is_file():
-                active.update(pattern.findall(source.read_text()))
+                active.update(rust_features(source.read_text()))
 
     while aliases_of_active := {
         name for name, entries in features.items()

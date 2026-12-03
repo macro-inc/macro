@@ -200,7 +200,10 @@ other_adapter = { package = "other_outbound", version = "1" }
     def test_unused_or_ineffective_features_fail(self) -> None:
         package(self.root, "crates/things/widget/core", "widget_core",
                 '[features]\nunused = []\nempty = []\ndefault = ["empty"]\n',
-                '#[cfg(feature = "unused")]\npub const UNUSED: bool = true;\n')
+                '#[cfg(feature = "unused")]\npub const UNUSED: bool = true;\n'
+                '// #[cfg(feature = "empty")]\n'
+                '/* /* Nested comment */ #[cfg(feature = "empty")] */\n'
+                'const DOCUMENTATION: &str = r#"#[cfg(feature = "empty")]"#;\n')
         self.assertFlags(self.hex(), "feature unused is never enabled")
         self.assertFlags(self.hex(), "feature empty switches no optional behaviour")
 
@@ -237,6 +240,21 @@ other_adapter = { package = "other_outbound", version = "1" }
         write(self.root, "crates/things/gizmo/src/ports.rs")
         crate_hex_split.EXCLUSIONS["crates/things/gizmo"] = "not_hexagonal"
         self.assertFlags(self.hex(), "excluded as not_hexagonal but has ports")
+
+    def test_an_unsplit_crate_with_inline_ports_fails(self) -> None:
+        package(self.root, "crates/things/gizmo", "gizmo", lib="pub mod ports {}")
+        crate_hex_split.EXCLUSIONS["crates/things/gizmo"] = "not_hexagonal"
+        self.assertFlags(self.hex(), "excluded as not_hexagonal but has ports")
+
+    def test_inactive_optional_dependency_does_not_enable_features(self) -> None:
+        package(self.root, "crates/things/widget/core", "widget_core",
+                '[features]\nschema = ["dep:utoipa"]\n'
+                '[dependencies]\nutoipa = { version = "5", optional = true }\n')
+        package(self.root, "services/gizmo_service", "gizmo_service",
+                '[features]\ndefault = ["aliased?/schema"]\n'
+                '[dependencies]\naliased = { package = "widget_core", version = "1", '
+                'optional = true, features = ["schema"] }\n')
+        self.assertFlags(self.hex(), "feature schema is never enabled")
 
     def test_a_binary_crate_with_a_lib_target_fails(self) -> None:
         package(self.root, "crates/things/gizmo", "gizmo")

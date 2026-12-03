@@ -4,7 +4,9 @@ Repository rules that a short script can check: file layout, naming, the shape
 of the tree. Code structure belongs in [`rules/ast-grep/`](../rules/ast-grep/).
 
 Run them all with `just checks` (or `python3 checks/run.py`); `just check` and
-CI's Conventions workflow run them too.
+CI's Conventions workflow run them too. The Cargo layout check uses Git's
+tracked paths to check directory names without scanning build output or
+untracked fixtures.
 
 ## Layout
 
