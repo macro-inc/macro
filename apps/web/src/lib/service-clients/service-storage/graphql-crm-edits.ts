@@ -102,15 +102,15 @@ function hasAllEffects(payload: EffectPayload) {
   }
   const result = payload.result;
   if (result?.__typename !== 'GraphqlMutationSuccess') return false;
-  const updated = (id: string) =>
-    result.effects.some(
-      (effect) => effect.__typename === 'SoupUpdated' && effect.item.id === id
-    );
-  const deleted = (id: string) =>
-    result.effects.some(
-      (effect) =>
-        effect.__typename === 'GraphqlCacheDeletion' && effect.entityId === id
-    );
+  const updatedIds = new Set<string>();
+  const deletedIds = new Set<string>();
+  for (const effect of result.effects) {
+    if (effect.__typename === 'SoupUpdated') updatedIds.add(effect.item.id);
+    else if (effect.__typename === 'GraphqlCacheDeletion')
+      deletedIds.add(effect.entityId);
+  }
+  const updated = (id: string) => updatedIds.has(id);
+  const deleted = (id: string) => deletedIds.has(id);
   if ('companyIds' in payload)
     return [...payload.companyIds, ...payload.contactIds].every(deleted);
   if ('restoredCompanyIds' in payload)
