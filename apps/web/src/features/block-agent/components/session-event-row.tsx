@@ -67,6 +67,7 @@ function importLabel(source: ImportWorkspace = 'notion') {
     .with('hubspot', () => 'HubSpot import')
     .with('attio', () => 'Attio import')
     .with('clickup', () => 'ClickUp import')
+    .with('fusion', () => 'Autodesk Fusion import')
     .exhaustive();
 }
 
@@ -86,6 +87,8 @@ function importPlanSummary(plan: ImportPlan) {
       ].join(' · ')
     )
     .with('hubspot', 'attio', () => countLabel(plan.copy, 'record', 'records'))
+    // Fusion plans copy folders and files as they are; no task lists.
+    .with('fusion', () => `${plan.copy} to copy`)
     .exhaustive();
   let summary = `${importLabel(plan.source)} plan ready · ${counts}`;
   if (plan.byHand)
