@@ -367,10 +367,14 @@ function SessionContent(props: {
                           centered
                           title="The agent could not be started"
                           description={error()}
-                          primaryAction={{
-                            label: 'Retry',
-                            onClick: retryStartup,
-                          }}
+                          primaryAction={
+                            retryStartup()
+                              ? {
+                                  label: 'Retry',
+                                  onClick: () => retryStartup()?.(),
+                                }
+                              : undefined
+                          }
                         />
                       )}
                     </Show>

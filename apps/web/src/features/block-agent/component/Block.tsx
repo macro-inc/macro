@@ -177,7 +177,11 @@ function AgentBlockContent(props: {
               centered
               title="Unable to start this agent"
               description={error()}
-              primaryAction={{ label: 'Retry', onClick: retryStartup }}
+              primaryAction={
+                retryStartup()
+                  ? { label: 'Retry', onClick: () => retryStartup()?.() }
+                  : undefined
+              }
             />
           )}
         </Show>

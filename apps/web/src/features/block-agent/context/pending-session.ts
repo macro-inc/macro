@@ -72,8 +72,10 @@ export type PendingSession = {
   /**
    * Starts a failed create again, with the same id and first prompt, so the
    * block that shows the failure can recover without the user going back.
+   * Absent unless the create itself failed: once the server has the session,
+   * creating it again cannot succeed.
    */
-  retry: () => void;
+  retry: Accessor<(() => void) | undefined>;
 };
 
 type PendingSessionEntry = PendingSession & { dispose: () => void };
@@ -184,6 +186,7 @@ export function startPendingSession(
   const promptClientId = typedInClientId();
   const [sessionId, setSessionId] = createSignal<string>();
   const [error, setError] = createSignal<string>();
+  const [created, setCreated] = createSignal(false);
   let navigation: AgentSession | undefined;
   let disposed = false;
   const releaseNavigation = () => {
@@ -207,10 +210,12 @@ export function startPendingSession(
     prompt: options.prompt?.trim() || undefined,
     initialInput: options.initialInput,
     retry: () => {
-      if (error() === undefined) return;
-      setError(undefined);
-      trace = startTrace();
-      run();
+      if (error() === undefined || created()) return undefined;
+      return () => {
+        setError(undefined);
+        trace = startTrace();
+        run();
+      };
     },
     dispose: () => {
       disposed = true;
@@ -265,6 +270,7 @@ export function startPendingSession(
               return;
             }
             trace?.stage('created');
+            setCreated(true);
             // Normally the id this tab minted; an older service may mint its own.
             const created = result.value.session.id;
             // Before anything acquires it: `AgentSession`'s constructor reads the

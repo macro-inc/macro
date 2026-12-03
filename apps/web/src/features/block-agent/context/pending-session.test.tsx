@@ -383,7 +383,7 @@ describe('pending navigation ownership', () => {
     expect(destination.getByText('Network error occurred')).toBeDefined();
     expect(onFailure).toHaveBeenCalledOnce();
 
-    pendingSession(id)?.retry();
+    pendingSession(id)?.retry()?.();
     await settle();
 
     expect(harness.create).toHaveBeenCalledTimes(2);
@@ -395,6 +395,16 @@ describe('pending navigation ownership', () => {
     expect(onDelivered).toHaveBeenCalledOnce();
     expect(destination.getByText('New session')).toBeDefined();
     expect(pendingSession(id)).toBeUndefined();
+  });
+
+  it('offers no retry once the session exists and its first prompt failed', async () => {
+    harness.control.mockResolvedValue(
+      err([{ code: 'HTTP_ERROR', message: 'Runtime is disconnected.' }])
+    );
+    const id = startPendingSession({ botId: 'persona', prompt: 'Hello' });
+    await settle();
+    expect(pendingSession(id)?.error()).toBe('Runtime is disconnected.');
+    expect(pendingSession(id)?.retry()).toBeUndefined();
   });
 });
 

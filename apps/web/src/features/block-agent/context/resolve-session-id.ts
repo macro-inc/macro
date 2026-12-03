@@ -19,8 +19,8 @@ export type ResolvedSessionId = {
   /** The create failed. */
   failed: Accessor<boolean>;
   error: Accessor<string | undefined>;
-  /** Starts a failed create again. */
-  retry: () => void;
+  /** Starts a failed create again; absent when it cannot be retried. */
+  retry: Accessor<(() => void) | undefined>;
   /** The first prompt of a create this block started, to show as sent while
    *  the create is still on the wire. */
   pendingPrompt: Accessor<string | undefined>;
