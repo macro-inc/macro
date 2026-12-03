@@ -176,7 +176,9 @@ test.describe('Slides', () => {
       SLIDE_COUNT + 2
     );
     expect(
-      Object.keys(await page.evaluate(() => window.slidesFixture.styles()))
+      Object.keys(
+        await page.evaluate(() => window.slidesFixture.styles())
+      ).sort()
     ).toEqual(['deck', 'deck-2']);
 
     await page.getByRole('option', { name: /^Slide 1\b/ }).click();
