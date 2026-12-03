@@ -61,6 +61,14 @@ in `packages/sdk`:
 
 ## Gotchas
 
+- `capabilities/profile`: the agent changes its own face (`updateMyProfile`:
+  a portrait drawn from `@macro-inc/agent-portrait` with sharp, or an image
+  of its own squared to 256 px, stored with `macro.me.uploadProfilePicture`),
+  name, role and call voice (`listVoices`, `setVoice`) through
+  `macro.me.updateAgentProfile` (`PATCH /team_agents/me`). `setVoice`
+  resolves once Macro has committed `config/voice.json` to the repository's
+  main, which the next call reads at join.
+
 - `capabilities/<area>/index.ts` re-exports `behavior/capabilities/<area>`:
   the path models guess for a capability (`@macro-inc/teammate/capabilities/chat`),
   named in the charter's "How you run". A new area gets its file there too

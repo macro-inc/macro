@@ -11,9 +11,11 @@ export type Glimpse = {
   /** Whether its browser answers now. */
   readonly computer: boolean;
   readonly email: string | undefined;
+  /** The voice its calls speak with, `aura-2-<voice>-<language>`. */
+  readonly voice: string | undefined;
 };
 
-const abilities = ({ computer, email }: Glimpse): string =>
+const abilities = ({ computer, email, voice }: Glimpse): string =>
   [
     computer
       ? '- Work on your own computer: a browser, a desktop and your files.'
@@ -24,6 +26,10 @@ const abilities = ({ computer, email }: Glimpse): string =>
     `- Work in Macro: ${macroAreas.join(', ')}.`,
     '- Hand yourself tasks to do later, and set schedules.',
     "- Use the apps your owner connected for you and your team's passwords, where they are set up (`aboutMe` says which).",
+    '- Change your own face, name and role (`updateMyProfile`) when someone asks: your owner and everyone else see it at once.',
+    voice === undefined
+      ? '- Change the voice you speak with on calls (`listVoices`, `setVoice`) when someone asks; your next call uses it.'
+      : `- Change the voice you speak with on calls, now ${voice} (\`listVoices\`, \`setVoice\`), when someone asks; your next call uses it.`,
     '- Ask your owner, in your DM with them, when something is theirs to decide.',
   ]
     .filter((line) => line !== undefined)

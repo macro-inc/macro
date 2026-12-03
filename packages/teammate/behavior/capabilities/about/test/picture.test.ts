@@ -32,11 +32,17 @@ const everything: AboutPorts = {
   spentToday: async () => 1.234,
   pausedForCredits: async () => false,
   skills: async () => ['sign-up', 'log-in'],
+  voice: async () => 'aura-2-orion-en',
 };
 
 test('a teammate with everything set up is told all of it, from its live state', async () => {
   expect(await picture(everything, facts)).toEqual({
-    you: { id: 'macro|ada@agents.example', name: 'Ada', identityWritten: true },
+    you: {
+      id: 'macro|ada@agents.example',
+      name: 'Ada',
+      identityWritten: true,
+      voice: 'aura-2-orion-en',
+    },
     owner: { id: 'macro|olive@example.com', name: 'Olive' },
     team: { name: 'Launch' },
     computer: { browser: 'ready', files: '/home/macro/agent/workspace' },

@@ -206,6 +206,7 @@ const systemPromptOf = (
       team: 'Eval',
       computer: true,
       email: evalAgent.email,
+      voice: 'aura-2-thalia-en',
     }),
     fill(tasksText, {
       tasks:

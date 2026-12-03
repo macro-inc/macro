@@ -120,6 +120,7 @@ test('what you are', () => {
       team: 'Launch',
       computer: true,
       email: 'ada@example.net',
+      voice: 'aura-2-orion-en',
     })
   ).toMatchSnapshot('everything known');
   expect(
@@ -129,6 +130,7 @@ test('what you are', () => {
       team: undefined,
       computer: false,
       email: undefined,
+      voice: undefined,
     })
   ).toMatchSnapshot('nothing known');
 });
