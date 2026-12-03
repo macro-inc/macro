@@ -43,6 +43,9 @@ DOWN = "/run/test-browser-network-down"
 GET_DOWN = "/run/test-browser-network-get-down"
 FAILED_DOWN = "/run/test-browser-network-failed-down"
 BASE = "/team_agents/me/browser_network"
+# The harness's egress route the forwarder reports its bytes to, logged as
+# `usage <session> <total bytes>`.
+USAGE = "/egress/brain/proxy/usage"
 FALLBACKS = {"unreachable", "probeFailed", "forwarderExited"}
 REASONS = {"probeFailed", "forwarderExited"}
 
@@ -118,6 +121,16 @@ class Macro(BaseHTTPRequestHandler):
         self.answer(200, json.dumps(with_validity(answer, current)).encode())
 
     def do_POST(self):
+        if self.path == USAGE:
+            # The forwarder's byte count, with the agent's brain key.
+            if self.headers.get("authorization") != "Bearer mak_test":
+                self.answer(403)
+                return
+            length = int(self.headers.get("content-length", "0"))
+            body = json.loads(self.rfile.read(length))
+            print(f"usage {body.get('sessionId')} {body.get('totalBytes')}", flush=True)
+            self.answer(204)
+            return
         if not self.path.startswith(BASE):
             self.answer(404)
             return

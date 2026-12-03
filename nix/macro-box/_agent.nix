@@ -19,7 +19,8 @@ let
   uid = toString user.uid;
   agentEnvironment = "/var/lib/macrod/agent.env";
   # The browser network's own credential: the computer's browser network
-  # key and the two addresses it needs, split out of the agent's
+  # key, the addresses it needs and the agent's key for its usage reports,
+  # split out of the agent's
   # environment by macro-agent-apply (`_agent-inbox.nix`), root's and 0600,
   # loaded only by macro-agent-browser-net.
   browserNetworkCredential = "/var/lib/macrod/browser-network.env";
