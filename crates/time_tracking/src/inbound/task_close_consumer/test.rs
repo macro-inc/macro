@@ -1,7 +1,9 @@
 use chrono::{DateTime, Utc};
 use models_properties::EntityType;
 use models_properties::service::property_value::PropertyValue;
-use properties::domain::events::{EntityPropertyDeletedMetadata, EntityPropertyUpdatedMetadata, PropertyTopicEvent};
+use properties::domain::events::{
+    EntityPropertyDeletedMetadata, EntityPropertyUpdatedMetadata, PropertyTopicEvent,
+};
 use system_properties::{StatusOption, SystemPropertyKey};
 use uuid::Uuid;
 

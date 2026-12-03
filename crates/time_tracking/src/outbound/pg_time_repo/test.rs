@@ -514,10 +514,13 @@ async fn a_start_can_drop_the_running_timer_without_saving_it(pool: PgPool) -> a
         .start_timer(&user(AUTHOR), &second, Some(PreviousTimer::Drop(first.id)))
         .await?;
 
-    assert_eq!(outcome, StartTimerOutcome::Started {
+    assert_eq!(
+        outcome,
+        StartTimerOutcome::Started {
             stopped: None,
             replaced_session_id: None,
-        });
+        }
+    );
     assert_eq!(repo.timer(&user(AUTHOR)).await?, Some(second.clone()));
     assert_eq!(repo.entry(first.id).await?, None);
     assert_eq!(stored_sum(&pool, TASK).await, 0);
@@ -600,7 +603,9 @@ async fn a_timer_on_a_task_trashed_meanwhile_still_stops(pool: PgPool) -> anyhow
         .stop_timer(&timer_entry(&running, AUTHOR, at(9, 20)))
         .await?;
 
-    assert!(matches!(stopped, StopTimerOutcome::Stopped { logged, .. } if logged.total_minutes == 20));
+    assert!(
+        matches!(stopped, StopTimerOutcome::Stopped { logged, .. } if logged.total_minutes == 20)
+    );
     Ok(())
 }
 
@@ -812,10 +817,13 @@ async fn two_people_starting_one_timer_id_at_once_get_one_timer(
     release.send(()).unwrap();
     let late = late_start.await??;
 
-    assert_eq!(first, StartTimerOutcome::Started {
+    assert_eq!(
+        first,
+        StartTimerOutcome::Started {
             stopped: None,
             replaced_session_id: None,
-        });
+        }
+    );
     assert_eq!(late, StartTimerOutcome::IdTaken);
     let repo = PgTimeTrackingRepository::new(pool.clone());
     assert_eq!(repo.timer(&user(AUTHOR)).await?, None);

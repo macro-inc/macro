@@ -1479,7 +1479,9 @@ async fn run_server() -> anyhow::Result<()> {
                     break;
                 }
                 match result {
-                    Ok(()) => tracing::error!("planned session release consumer exited unexpectedly"),
+                    Ok(()) => {
+                        tracing::error!("planned session release consumer exited unexpectedly")
+                    }
                     Err(error) => tracing::error!(
                         error = ?error,
                         "planned session release consumer exited unexpectedly"

@@ -445,10 +445,15 @@ async fn a_timer_started_from_a_session_replaces_it_with_its_entry_when_stopped(
     let session = planned(&repo, 1, AUTHOR, TASK, at(20, 9, 0), at(20, 10, 0)).await;
     let timer = timer_from(0x71, TASK, Some(&session));
 
-    assert_eq!(repo.start_timer(&user(AUTHOR), &timer, None).await?, NOT_REPLACED);
+    assert_eq!(
+        repo.start_timer(&user(AUTHOR), &timer, None).await?,
+        NOT_REPLACED
+    );
     assert_eq!(repo.timer(&user(AUTHOR)).await?, Some(timer.clone()));
 
-    let stopped = repo.stop_timer(&timer_row(&timer, AUTHOR, at(20, 9, 50))).await?;
+    let stopped = repo
+        .stop_timer(&timer_row(&timer, AUTHOR, at(20, 9, 50)))
+        .await?;
     let StopTimerOutcome::Stopped {
         logged,
         replaced_session_id,
@@ -482,7 +487,11 @@ async fn starting_the_next_timer_replaces_the_session_the_last_one_came_from(
         .start_timer(
             &user(AUTHOR),
             &next,
-            Some(PreviousTimer::Stop(&timer_row(&first, AUTHOR, at(20, 9, 40)))),
+            Some(PreviousTimer::Stop(&timer_row(
+                &first,
+                AUTHOR,
+                at(20, 9, 40),
+            ))),
         )
         .await?;
 
@@ -545,7 +554,11 @@ async fn restarting_from_the_session_the_running_timer_replaces_changes_nothing(
         repo.start_timer(
             &user(AUTHOR),
             &timer_from(0x72, TASK, Some(&session)),
-            Some(PreviousTimer::Stop(&timer_row(&first, AUTHOR, at(20, 9, 40)))),
+            Some(PreviousTimer::Stop(&timer_row(
+                &first,
+                AUTHOR,
+                at(20, 9, 40)
+            ))),
         )
         .await?,
         StartTimerOutcome::SessionUnavailable
@@ -574,7 +587,9 @@ async fn a_session_removed_while_its_timer_runs_leaves_the_timer_unlinked(
         repo.timer(&user(AUTHOR)).await?,
         Some(timer_from(0x71, TASK, None))
     );
-    let stopped = repo.stop_timer(&timer_row(&timer, AUTHOR, at(20, 9, 50))).await?;
+    let stopped = repo
+        .stop_timer(&timer_row(&timer, AUTHOR, at(20, 9, 50)))
+        .await?;
     assert!(
         matches!(
             stopped,

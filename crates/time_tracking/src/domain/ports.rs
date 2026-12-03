@@ -136,6 +136,10 @@ impl PreviousTimer<'_> {
 
 /// Result of starting a timer.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[expect(
+    clippy::large_enum_variant,
+    reason = "returned once per write and matched at once; boxing would only move the entry"
+)]
 pub enum StartTimerOutcome {
     /// The new timer runs; the previous one's entry was saved with it.
     Started {
@@ -158,6 +162,10 @@ pub enum StartTimerOutcome {
 
 /// Result of stopping a timer.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[expect(
+    clippy::large_enum_variant,
+    reason = "returned once per write and matched at once; boxing would only move the entry"
+)]
 pub enum StopTimerOutcome {
     /// The timer is gone and its entry saved.
     Stopped {
