@@ -953,6 +953,7 @@ impl<B: BotFacts + 'static> DocumentRepo for PgDocumentRepo<B> {
             SET "uploaded" = TRUE,
                 "contentState" = $2,
                 "contentLocation" = $3,
+                "contentFailure" = $5,
                 "updatedAt" = $4
             WHERE id = $1 AND NOT "uploaded"
             "#,
@@ -960,6 +961,7 @@ impl<B: BotFacts + 'static> DocumentRepo for PgDocumentRepo<B> {
             content.state_db_value(),
             content.location_db_value(),
             edited_at.naive_utc(),
+            content.failure_db_value(),
         )
         .execute(&self.pool)
         .await?;

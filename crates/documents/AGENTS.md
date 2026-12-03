@@ -23,9 +23,11 @@ word docs, Illustrator/Photoshop files).
 - `src/domain/content.rs`: document content storage model (markdown vs legacy
   Office formats, S3 locations) and lifecycle: `unknown`, `pending`, `ready`,
   or `failed` with a `failure` reason (`"contentFailure"`, set exactly when
-  `"contentState"` is `failed`, which a DB check enforces). A writer that
-  moves a document out of `failed` clears the reason; `set_document_content`
-  and `mark_document_uploaded` do.
+  `"contentState"` is `failed`, which a DB check enforces). Every statement
+  that writes `"contentState"` writes `"contentFailure"` too (NULL unless
+  failed), or the check rejects it on a failed row: `set_document_content`,
+  `mark_document_uploaded`, `ready_imported_document`, the markdown backfill,
+  `macro_db_client::docx_unzip::update_uploaded_status` and seed_cli.
 - `src/domain/docx_export.rs`: DOCX export readiness policy; empty parts mean
   extraction is pending. Its entry point requires a checked document receipt.
 - Native Canvas creation follows markdown: metadata → canonical shared snapshot →

@@ -1227,6 +1227,34 @@ async fn failed_content_keeps_its_reason_until_the_document_is_uploaded(pool: Po
     migrator = "MACRO_DB_MIGRATIONS",
     fixtures(path = "../../../fixtures", scripts("documents_test_data"))
 )]
+async fn an_import_readies_a_failed_document_without_its_reason(pool: Pool<Postgres>) {
+    use crate::domain::content::{
+        DocumentContent, DocumentContentFailure, DocumentContentLocation,
+    };
+
+    let repo = test_repo(pool);
+    let document = "d0000000-0000-0000-0000-000000000001";
+    repo.set_document_content(
+        document,
+        DocumentContent::failed(DocumentContentFailure::Damaged),
+    )
+    .await
+    .unwrap();
+
+    repo.ready_imported_document(document, chrono::Utc::now())
+        .await
+        .unwrap();
+
+    assert_eq!(
+        repo.get_persisted_document_content(document).await.unwrap(),
+        Some(DocumentContent::ready(DocumentContentLocation::SyncService))
+    );
+}
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../fixtures", scripts("documents_test_data"))
+)]
 async fn test_get_latest_document_version_id(pool: Pool<Postgres>) {
     let repo = test_repo(pool);
 
