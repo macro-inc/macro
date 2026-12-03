@@ -438,10 +438,24 @@ where
                         Err(_) if control.handed_over() => return Ok(phase_failed),
                         Err(error) => {
                             phase_failed += 1;
-                            let failed = self
+                            let failed = match self
                                 .repo
                                 .fail_held(user, row.id, &error.to_string(), control.lease())
-                                .await?;
+                                .await
+                            {
+                                Ok(failed) => failed,
+                                // Its failure could not be recorded either:
+                                // the row stays importing for a retry, and
+                                // the rest of the import goes on.
+                                Err(ImportError::LedgerBusy) => {
+                                    tracing::warn!(
+                                        error.kind = "busy",
+                                        "a CRM object's failure was not recorded"
+                                    );
+                                    HeldWrite::Skipped
+                                }
+                                Err(error) => return Err(error),
+                            };
                             if failed == HeldWrite::LeaseLost {
                                 control.lose_lease();
                                 return Ok(phase_failed);
