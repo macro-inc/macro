@@ -6,7 +6,7 @@ mod test;
 use anyhow::Context as _;
 use models_properties::service::{entity_property::EntityProperty, property_value::PropertyValue};
 use models_properties::{EntityReference, EntityType};
-use sqlx::{PgExecutor, Pool, Postgres};
+use sqlx::{Pool, Postgres};
 use std::collections::HashMap;
 use uuid::Uuid;
 
