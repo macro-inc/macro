@@ -161,6 +161,7 @@ impl TeamAgentRepository for World {
                 job_description: String::new(),
                 personality: String::new(),
                 voice: None,
+                portrait: None,
             },
             created_at: at(0),
             first_online_at: None,
