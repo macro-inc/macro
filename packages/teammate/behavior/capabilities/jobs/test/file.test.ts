@@ -55,7 +55,10 @@ describe('a job as a file', () => {
     };
     const again = resumed(blocked, 'm9', now.add({ minutes: 1 }));
     expect(again.answeredBlocker?.messageId).toBe('p2');
-    expect(fromFile(toFile(again), 'j4')).toEqual({ kind: 'ok', digest: again });
+    expect(fromFile(toFile(again), 'j4')).toEqual({
+      kind: 'ok',
+      digest: again,
+    });
   });
 
   test('is the fixture, byte for byte, and reads back as the same job', async () => {

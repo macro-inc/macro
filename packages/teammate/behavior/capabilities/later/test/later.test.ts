@@ -687,7 +687,7 @@ test('a message about something else resumes a blocked job, whose blocker said t
   expect(runs).toBe(2);
 });
 
-test('a reply in the old blocker\'s thread after a still-waiting run resumes the job', async () => {
+test("a reply in the old blocker's thread after a still-waiting run resumes the job", async () => {
   let runs = 0;
   const context = area({
     wake: async () => {

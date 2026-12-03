@@ -105,7 +105,7 @@ export const runRequest = (digest: Digest): string => {
     const answer = digest.answers.at(-1);
     if (answer !== undefined && digest.asker !== undefined)
       lines.push(
-        `Your blocker was answered: read message ${answer.messageId} in channel ${digest.asker.channelId}, then continue. If it is about something else, your blocker still stands: report it with stillWaiting: true, which posts nothing, and end the run.`
+        `Your blocker was answered: read message ${answer.messageId} in channel ${digest.asker.channelId}, then continue. If it is about something else, your blocker still stands: report it with stillWaiting: true before reporting anything else, which posts nothing, and end the run.`
       );
   }
   return lines.join('\n');

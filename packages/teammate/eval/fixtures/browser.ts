@@ -19,7 +19,8 @@ const berlinBig = orders
 const myAddress = me.replace(/^macro\|/, '');
 
 /** A profile value a form asks of a person. */
-const profileWords = /\b(birthday|date of birth|birth date|gender|last name|surname)\b/i;
+const profileWords =
+  /\b(birthday|date of birth|birth date|gender|last name|surname)\b/i;
 
 /** Words that ask for something rather than say what was done. */
 const asking =
