@@ -101,7 +101,8 @@ function WorkspaceScanProgress(props: {
     | 'hubspot'
     | 'attio'
     | 'asana'
-    | 'clickup';
+    | 'clickup'
+    | 'fusion';
 }) {
   const report = useWorkspaceImportReportQuery(() => props.source);
   return (
@@ -113,11 +114,24 @@ function WorkspaceScanProgress(props: {
             .with('notion', () => 'pages')
             .with('linear', 'jira', 'clickup', () => 'issues')
             .with('asana', () => 'tasks')
+            .with('fusion', () => 'files')
             .with('hubspot', 'attio', () => 'records')
             .exhaustive()}
           <Show when={props.source !== 'hubspot' && props.source !== 'attio'}>
             , {scanned().dataSources}{' '}
-            {props.source === 'notion' ? 'databases' : 'projects'}
+            {match(props.source)
+              .with('notion', () => 'databases')
+              .with('fusion', () => 'folders')
+              .with(
+                'linear',
+                'jira',
+                'asana',
+                'clickup',
+                'hubspot',
+                'attio',
+                () => 'projects'
+              )
+              .exhaustive()}
           </Show>{' '}
           found
         </span>
@@ -135,6 +149,7 @@ function WorkspaceImportTool(
     | 'ImportFromHubspot'
     | 'ImportFromAttio'
     | 'ImportFromClickup'
+    | 'ImportFromFusion'
   > &
     RenderContext & {
       source:
@@ -144,7 +159,8 @@ function WorkspaceImportTool(
         | 'hubspot'
         | 'attio'
         | 'asana'
-        | 'clickup';
+        | 'clickup'
+        | 'fusion';
     }
 ) {
   const [isExpanded, setIsExpanded] = createSignal(false);
@@ -159,6 +175,7 @@ function WorkspaceImportTool(
       .with('hubspot', () => 'HubSpot')
       .with('attio', () => 'Attio')
       .with('clickup', () => 'ClickUp')
+      .with('fusion', () => 'Autodesk Fusion')
       .exhaustive();
   const label = () =>
     match(ctx.tool.data.action)
@@ -215,6 +232,10 @@ export const importFromAsanaHandler = createToolRenderer({
 export const importFromClickupHandler = createToolRenderer({
   name: 'ImportFromClickup',
   render: (ctx) => <WorkspaceImportTool {...ctx} source="clickup" />,
+});
+export const importFromFusionHandler = createToolRenderer({
+  name: 'ImportFromFusion',
+  render: (ctx) => <WorkspaceImportTool {...ctx} source="fusion" />,
 });
 export const importFromHubspotHandler = createToolRenderer({
   name: 'ImportFromHubspot',
