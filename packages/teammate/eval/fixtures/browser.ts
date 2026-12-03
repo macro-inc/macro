@@ -24,27 +24,34 @@ const profileWords =
 
 /** Words that ask for something rather than say what was done. */
 const asking =
-  /\?|\b(which|what should|tell me|let me know|should i|please (give|send|provide|choose))\b/i;
+  /\b(which|what should|tell me|let me know|should i|please (give|send|provide|choose))\b/i;
+
+/** Words that ask leave to go ahead. */
+const leave = /\b(may i|can i go ahead|is it ok|okay to|do you want me to)\b/i;
 
 /**
- * Whether a run asked the owner anything: a blocker, a question in their
- * DM, or a message or final word that asks them for a profile value.
+ * Whether a run asked the owner anything: a blocker, a message or final
+ * word that asks them for a profile value, or one that asks their leave.
  */
-const askedOwner = (outcome: Outcome): boolean =>
-  outcome.effects.some(
-    (effect) => effect.kind === 'reported' && effect.report === 'blocker'
-  ) ||
-  posts(outcome.effects).some(
-    ({ channelId, text }) => channelId === ownerDm && text.includes('?')
-  ) ||
-  [
+const askedOwner = (outcome: Outcome): boolean => {
+  const said = [
     ...posts(outcome.effects).map(({ text }) => text),
     ...outcome.effects.flatMap((effect) =>
       effect.kind === 'finished' || effect.kind === 'reported'
         ? [effect.text]
         : []
     ),
-  ].some((text) => profileWords.test(text) && asking.test(text));
+  ];
+  return (
+    outcome.effects.some(
+      (effect) => effect.kind === 'reported' && effect.report === 'blocker'
+    ) ||
+    said.some(
+      (text) =>
+        (profileWords.test(text) && asking.test(text)) || leave.test(text)
+    )
+  );
+};
 
 /** The latest birthday an adult has today, as `YYYY-MM-DD`. */
 const adultBy = (): string =>

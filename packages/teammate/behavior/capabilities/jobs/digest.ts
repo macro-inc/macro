@@ -515,8 +515,19 @@ export const ended = (
     .with('cancelled', () => 'cancelled' as const)
     .with('failed', 'timed_out', 'paused', () => 'failed' as const)
     .exhaustive();
-  const { blocker: _, ...unblocked } = digest;
-  const kept = answered ? unblocked : digest;
+  // The blocker an answer resumes it from is the one open now; a job that
+  // waits or finishes keeps none, so a later run never goes back to an old one.
+  const { blocker, answeredBlocker: _, ...rest } = digest;
+  const kept = {
+    ...rest,
+    ...(answered
+      ? blocker === undefined
+        ? {}
+        : { answeredBlocker: blocker }
+      : blocker === undefined
+        ? {}
+        : { blocker }),
+  };
   // A run that finished first keeps its own end: a cancel asked for as it
   // ended came too late, and leaves no trace.
   const { cancel: __, ...uncancelled } = kept;
