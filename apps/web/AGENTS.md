@@ -1324,6 +1324,7 @@ stays cut off.
 
 ### General
 
+- Use `@core/component/ScrollArea` Root/Viewport/Scrollbar for visible scrolling over the existing CustomScrollbar; attach native refs, sticky children, and scroll handlers to Viewport, and keep MobileDrawer.ScrollBody as its `as` part on phone.
 - Reuse `InlineTitleEditor` for borderless entity renames; use a bare shared `Input` with focus styling for borderless draft names.
 - Reuse `EntityComposer.Expand` immediately before `EntityComposer.Close` in task/project composer headers; keep both in the shared header's action row.
 - Keep a visible record's Archive at the foot of the details panel's Record
