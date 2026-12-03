@@ -140,8 +140,7 @@ const methods: Record<string, Partial<Record<SdkVerb, string>>> = {
     cancelled: 'discardCalendarReplacement',
   },
   cognition: {
-    listed:
-      'listSkills listImportEntities listDatabaseSyncSources listDatabaseSyncs',
+    listed: 'listSkills listImportEntities',
     added: 'trackImportEntity',
     rejected: 'declineImportEntity',
     imported: 'importNotionPage',
@@ -151,8 +150,8 @@ const methods: Record<string, Partial<Record<SdkVerb, string>>> = {
     `,
     searched: 'searchWeb',
     queried: 'decisions decisionsBatch structuredCompletion',
-    created: 'createConfirmedCalendarEvent createChat createDatabaseSync',
-    deleted: 'deleteChat permanentlyDeleteChat deleteDatabaseSync',
+    created: 'createConfirmedCalendarEvent createChat',
+    deleted: 'deleteChat permanentlyDeleteChat',
     edited: `
       patchChat
       editExplicitMemory
@@ -162,7 +161,6 @@ const methods: Record<string, Partial<Record<SdkVerb, string>>> = {
     sent: 'sendConfirmedEmail sendChatMessage',
     generated: 'generateImage',
     stopped: 'stopChatStream',
-    ran: 'runDatabaseSync',
   },
   contacts: { searched: 'searchPeople', listed: 'listContactListMembers' },
   email: {

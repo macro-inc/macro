@@ -41,6 +41,8 @@ export type DriveContext = {
   actions: DriveHostActions;
   /** The Block tutorials Drive's sidebar offers: Docs, plus rolled-out Blocks listed in Drive. */
   tutorials: Accessor<readonly TutorialId[]>;
+  /** Whether the redesigned Drive workspace flag is enabled. */
+  redesignEnabled?: Accessor<boolean>;
 };
 
 const Context = createContext<DriveContext>();

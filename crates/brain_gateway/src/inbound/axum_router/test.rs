@@ -1176,6 +1176,21 @@ const OUT_OF_CREDITS: CallerRefusal = CallerRefusal::OutOfAiCredits {
     message: "You've used this period's included AI.",
 };
 
+/// The refusal contract a runtime relies on (`contract/refusals.json`).
+fn refusal_contract() -> Value {
+    serde_json::from_str(include_str!("../../../contract/refusals.json")).unwrap()
+}
+
+#[test]
+fn the_refusal_contract_names_every_refusal_code_and_the_header() {
+    let contract = refusal_contract();
+    assert_eq!(contract["header"], crate::domain::rejection::REFUSAL_HEADER);
+    assert_eq!(
+        contract["codes"],
+        json!([crate::domain::rejection::RefusalCode::OutOfAiCredits.as_str()])
+    );
+}
+
 #[tokio::test]
 async fn an_agent_whose_payer_is_out_of_credits_gets_the_code_on_openai() {
     let rig = rig(Answer::Normal, Some(OUT_OF_CREDITS), Vec::new()).await;
@@ -1193,6 +1208,10 @@ async fn an_agent_whose_payer_is_out_of_credits_gets_the_code_on_openai() {
     assert_eq!(
         body["error"]["message"],
         "out_of_ai_credits: You've used this period's included AI."
+    );
+    assert_eq!(
+        body,
+        refusal_contract()["outOfAiCredits"]["bodies"]["openai"]
     );
     assert!(rig.seen.lock().unwrap().is_empty());
 }
@@ -1217,6 +1236,10 @@ async fn an_agent_whose_payer_is_out_of_credits_gets_the_code_on_google() {
     assert_eq!(
         body["error"]["message"],
         "out_of_ai_credits: You've used this period's included AI."
+    );
+    assert_eq!(
+        body,
+        refusal_contract()["outOfAiCredits"]["bodies"]["google"]
     );
     assert!(rig.seen.lock().unwrap().is_empty());
 }

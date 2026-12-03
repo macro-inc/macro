@@ -4,6 +4,7 @@ import { FloatRegion } from '@components/app/mobile/float-regions/FloatRegion';
 import { DEFAULT_SIDE_PANEL_WIDTH } from '@components/app/side-panel/sizing';
 import { Resize } from '@core/component/Resize';
 import type { ResizeZoneCtx } from '@core/component/Resize/types';
+import { toast } from '@core/component/Toast/Toast';
 import { UserIcon } from '@core/component/UserIcon';
 import { useAuthor, useUserId } from '@core/context/user';
 import { useHotkeyDOMScope } from '@core/hotkey/hotkeys';
@@ -40,6 +41,8 @@ import { CallMoreMenu } from './components/CallMoreMenu';
 import { CallReactionLayer } from './components/CallReactionLayer';
 import { CallReactionMenu } from './components/CallReactionMenu';
 import { CallWaveform } from './components/CallWaveform';
+import { RecordingIndicator } from './components/RecordingIndicator';
+import { StopRecordingDialog } from './components/StopRecordingDialog';
 import { callStageGridStyle } from './core/call-layout';
 import { createControlsVisibility } from './create-controls-visibility';
 import type { CallPanelState } from './discussion/CallDiscussionContent';
@@ -49,6 +52,7 @@ import { createCallFullscreen } from './primitives/call-fullscreen';
 import { createCallHotkeys } from './primitives/call-hotkeys';
 import { createCallPanel } from './primitives/create-call-panel';
 import { createCallReactions } from './primitives/create-call-reactions';
+import { createStopRecordingConfirm } from './primitives/create-call-recording';
 import { createCallStage } from './primitives/create-call-stage';
 import { useActiveCallTeamShare } from './use-toggle-share-with-team';
 import {
@@ -86,6 +90,11 @@ export function CallOverlay(props: {
   };
 }) {
   const callCtx = useCallContext();
+  const stopRecording = createStopRecordingConfirm({
+    canStop: callCtx.recording.canStop,
+    stop: callCtx.recording.stop,
+    onFailed: () => toast.failure(t('calls.stopRecordingFailed')),
+  });
   const [callRoot, setCallRoot] = createSignal<HTMLDivElement>();
   const fullscreen =
     useCallFullscreenOptional()?.fullscreen ?? createCallFullscreen(callRoot);
@@ -445,6 +454,14 @@ export function CallOverlay(props: {
           ref={setOverlayMount}
           class="relative min-h-0 flex-1 overflow-hidden"
         >
+          {/* Say a recorded call is recorded for as long as it lasts. */}
+          <RecordingIndicator
+            status={callCtx.recording.status()}
+            onStop={
+              callCtx.recording.canStop() ? stopRecording.request : undefined
+            }
+            class="absolute top-2 left-2 z-30"
+          />
           <Resize.Zone
             direction="horizontal"
             gutter={12}
@@ -781,6 +798,10 @@ export function CallOverlay(props: {
                               />
                             </Dropdown.Group>
                             <Dropdown.Group>
+                              <CallMoreMenu.StopRecording
+                                canStop={callCtx.recording.canStop()}
+                                onSelect={stopRecording.request}
+                              />
                               <CallMoreMenu.Shortcuts />
                             </Dropdown.Group>
                           </CallMoreMenu.Root>
@@ -855,6 +876,14 @@ export function CallOverlay(props: {
             </CallChatPanel>
           </Show>
         </div>
+        <StopRecordingDialog
+          open={stopRecording.open()}
+          pending={stopRecording.pending()}
+          onOpenChange={stopRecording.setOpen}
+          onConfirm={() =>
+            fireAndForget(stopRecording.confirm(), 'call-stop-recording')
+          }
+        />
       </div>
     </CallFullscreenPortal>
   );

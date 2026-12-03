@@ -770,7 +770,6 @@ async fn applying_each_inverse_newest_first_puts_the_table_back_as_it_was(pool: 
                 &person(WOLF),
                 &OpBatch::from(inverse.ops.clone()),
                 &inverse.restoration(),
-                None,
             )
             .await
             .unwrap();

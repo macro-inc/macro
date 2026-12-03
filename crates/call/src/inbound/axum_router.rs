@@ -13,6 +13,12 @@ mod test;
 /// Meeting invitation HTTP endpoints.
 pub mod meetings;
 
+/// The caller's call recording settings.
+pub mod recording_settings;
+
+/// The owner stopping a live call's recording.
+pub mod stop_recording;
+
 use std::borrow::Cow;
 use std::future::Future;
 use std::pin::Pin;
@@ -143,6 +149,8 @@ impl<S, Svc, Auth> FromRef<CallRouterState<S, Svc, Auth>> for MacroAuthorization
 /// - `DELETE /record/{call_id}` — delete a call record
 /// - `POST /record/{call_id}/share-with-team/toggle` — flip the live call's share-with-team toggle
 /// - `POST /record/preview` — batch-fetch lightweight previews for many call ids
+/// - `GET|PUT /settings` — the caller's recording settings for calls they own
+/// - `POST /record/{call_id}/recording/stop` — the owner stops a live call's recording
 pub fn call_router<S, Svc, Auth, T>(state: CallRouterState<S, Svc, Auth>) -> Router<T>
 where
     S: CallService,
@@ -151,6 +159,11 @@ where
     T: Send + Sync,
 {
     Router::new()
+        .route(
+            "/settings",
+            get(recording_settings::get_recording_settings_handler::<S, Svc, Auth>)
+                .put(recording_settings::set_recording_settings_handler::<S, Svc, Auth>),
+        )
         .route("/meetings/prepare", post(meetings::prepare::<S, Svc, Auth>))
         .route(
             "/meetings/prepare/{preparation_id}",
@@ -232,6 +245,10 @@ where
         .route(
             "/record/{call_id}/recording",
             get(get_call_recording_handler::<S, Svc, Auth>),
+        )
+        .route(
+            "/record/{call_id}/recording/stop",
+            post(stop_recording::stop_recording_handler::<S, Svc, Auth>),
         )
         .route(
             "/record/{call_id}",

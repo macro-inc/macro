@@ -528,7 +528,12 @@ and sharing the document. A message's image documents share one gallery, like
 uploaded images; they carry no size, so each tile is a square (400px alone,
 200px among others), the image contained in it. The tile appears with the
 document's chip, before its file's URL arrives, and the message does not grow
-as the images load. Hovering an inline image, or focusing
+as the images load. An image document mentioned in a message's text gets a
+card below it with a fixed 448×256 preview (narrower in a narrow pane), the
+image contained in it; when the mention names an image file type, as agents'
+mentions do, a placeholder of the card (`Preparing preview`, not clickable)
+is there from the first frame until the preview confirms an image, and only a
+mention that doesn't say what it points at waits for the document's preview. Hovering an inline image, or focusing
 it with the keyboard, reveals a small toolbar at its top right with
 `Copy image` and `Download image`, the same two actions the lightbox offers;
 it fades out when the pointer leaves and stays up while an action runs. Copy writes the full-resolution image to the
@@ -1042,7 +1047,8 @@ above the picture,
 inside the message's `[data-message-mentioned-images]` element. The chip stays;
 clicking the card opens the image document in a split. The same image mentioned
 twice unfurls once, mentions of other document types, channels, and chats never
-unfurl, and inaccessible images show nothing. This applies to every channel
+unfurl, and an inaccessible image shows no card (a mention that names an
+image file type holds its card until the preview says so, then drops it). This applies to every channel
 message, not only bot replies, so a person sharing an image document by `@`
 mention sees the same card. The preview shows `Preparing preview` until storage
 has the bytes. Document mentions and preview cards load
@@ -2305,6 +2311,12 @@ an agent picker and **Run**. See [Prompt blocks](documents.md#prompt-blocks).
 When Databases is enabled, type `/query` in a channel message or thread reply and choose **Query** to insert a live question. Ask with Enter or the Ask button, then accept the answer before sending the message. Enter in the question box belongs to the question and must not send the channel draft. Recipients can read the live answer subject to their database access. Database @ mentions in message composers remain compact; **Expand** turns one into an editable database card.
 
 ## Downloading channel videos
+
+A message video holds one box from its first frame: its stored shape, at most
+480px on its longer side but never under 160×80 (room for its controls), or
+480×270 (16:9) when the attachment carries no size, the video contained in it.
+The message does not change size as the video's metadata loads or when it
+plays inline.
 
 Video messages show **Download** over the player on hover or keyboard focus;
 the control stays visible on touch devices. There is no footer below the video.

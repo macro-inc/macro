@@ -4050,6 +4050,87 @@
         }
       }
     },
+    "/call/record/{call_id}/recording/stop": {
+      "post": {
+        "tags": ["call::inbound::axum_router::stop_recording"],
+        "summary": "Handler for `POST /call/record/{call_id}/recording/stop`. Stops recording\nand transcribing the rest of a live call; what was recorded so far is kept.\nOnly the call's owner may; stopping again answers with the first stop.",
+        "operationId": "stop_call_recording",
+        "parameters": [
+          {
+            "name": "call_id",
+            "in": "path",
+            "description": "The live call",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CallRecordingStopped"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not the call's owner, or an agent's program",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No live call with this id",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The call isn't recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/call/record/{call_id}/ring": {
       "get": {
         "tags": ["call::inbound::axum_router"],
@@ -4313,6 +4394,102 @@
           },
           "404": {
             "description": "The call is no longer ringing",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/call/settings": {
+      "get": {
+        "tags": ["call::inbound::axum_router::recording_settings"],
+        "summary": "Handler for `GET /call/settings`.",
+        "operationId": "get_call_recording_settings",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CallRecordingSettings"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": ["call::inbound::axum_router::recording_settings"],
+        "summary": "Handler for `PUT /call/settings`. Calls already running keep the choices\nthey started with.",
+        "operationId": "set_call_recording_settings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CallRecordingSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CallRecordingSettings"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
             "content": {
               "application/json": {
                 "schema": {
@@ -37870,6 +38047,7 @@
           "startedAt",
           "shareWithTeam",
           "isActive",
+          "recordingEnabled",
           "participants",
           "guests",
           "transcript"
@@ -37933,6 +38111,10 @@
             },
             "description": "Macro-account participants (both active and historic)."
           },
+          "recordingEnabled": {
+            "type": "boolean",
+            "description": "Whether the call's owner recorded it. When false, no recording,\ntranscript or AI summary was made. Imported calls are always true."
+          },
           "recordingPreviewUrl": {
             "type": ["string", "null"],
             "description": "Presigned URL for the call recording preview image, if available."
@@ -37941,6 +38123,11 @@
             "type": ["string", "null"],
             "format": "date-time",
             "description": "When the egress recording actually began. `None` until the\n`egress_started` webhook arrives (typically a few seconds after\n`started_at`). Frontend should anchor transcript-to-audio sync to\nthis value when present, falling back to `started_at` otherwise."
+          },
+          "recordingStoppedAt": {
+            "type": ["string", "null"],
+            "format": "date-time",
+            "description": "When the call's owner stopped its recording partway through, if they\ndid. The recording and transcript end there."
           },
           "recordingUrl": {
             "type": ["string", "null"],
@@ -38208,6 +38395,38 @@
           }
         }
       },
+      "CallRecordingSettings": {
+        "type": "object",
+        "description": "A person's recording choices for the calls they own: channel calls they\nstart and meetings they organize. Each call keeps the choices its owner\nhad when it started.",
+        "required": ["recordingEnabled", "requireConsent"],
+        "properties": {
+          "recordingEnabled": {
+            "type": "boolean",
+            "description": "Record and transcribe calls. Off starts no recording, transcript or\nAI summary."
+          },
+          "requireConsent": {
+            "type": "boolean",
+            "description": "Ask everyone else who joins to agree to be recorded before their\nmicrophone, camera or screen is published. Has no effect while\nrecording is off."
+          }
+        }
+      },
+      "CallRecordingStopped": {
+        "type": "object",
+        "description": "The answer to stopping a call's recording.",
+        "required": ["callId", "stoppedAt"],
+        "properties": {
+          "callId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The call whose recording stopped."
+          },
+          "stoppedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When it stopped. The recording, transcript and AI summary cover only\nthe call before this."
+          }
+        }
+      },
       "CallStatus": {
         "type": "string",
         "description": "Viewer-relative attendance status for a call record.\nSerializes as `ATTENDED`, `MISSED`, or `UNATTENDED`.",
@@ -38222,7 +38441,10 @@
           "callId",
           "token",
           "roomName",
-          "serverUrl"
+          "serverUrl",
+          "recordingEnabled",
+          "consentRequired",
+          "canStopRecording"
         ],
         "properties": {
           "callId": {
@@ -38230,14 +38452,26 @@
             "format": "uuid",
             "description": "The call identifier."
           },
+          "canStopRecording": {
+            "type": "boolean",
+            "description": "Whether this participant may stop the recording: the call's owner,\nwhile the call is recorded."
+          },
           "channelId": {
             "type": ["string", "null"],
             "format": "uuid",
             "description": "The channel this call is associated with."
           },
+          "consentRequired": {
+            "type": "boolean",
+            "description": "Whether this participant must agree to be recorded before their\nmicrophone, camera or screen is published. Only on a recorded call\nwhose owner asked for it, and never for the owner."
+          },
           "participantId": {
             "type": "string",
             "description": "RTC participant identity."
+          },
+          "recordingEnabled": {
+            "type": "boolean",
+            "description": "Whether the call is recorded and transcribed, so the client can say so\nfor as long as the participant is in it."
           },
           "roomName": {
             "type": "string",

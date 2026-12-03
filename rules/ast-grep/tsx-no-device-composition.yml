@@ -62,6 +62,7 @@ ignores:
   - apps/web/src/features/block-write/DocxBlock.tsx
   - apps/web/src/features/crm/add-to-pipeline.tsx
   - apps/web/src/features/crm/mailbox-removal-settings.tsx
+  - apps/web/src/features/drive-view/drive-redesign-entry.tsx
   - apps/web/src/features/email-view/components/EmailComposeRouteView.tsx
   - apps/web/src/features/email-view/components/EmailDetailView.tsx
   - apps/web/src/features/entity-appearance/appearance-menu.tsx

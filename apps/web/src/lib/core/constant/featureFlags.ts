@@ -196,9 +196,9 @@ export const enableGantt = defineFlag({
 
 /**
  * Redesigned Drive workspace (unified My Drive hierarchy, List/Grid/Columns
- * views, inline rename and folder creation, Quick Look inspector, Trash, and
- * undoable moves/deletes). Visible in local previews; deployed apps defer to
- * PostHog. Override with VITE_ENABLE_DRIVE_REDESIGN.
+ * views, inline rename and folder creation, Shared with me provenance, Trash,
+ * and undoable moves/deletes). Visible in local previews; deployed apps defer
+ * to PostHog. Override with VITE_ENABLE_DRIVE_REDESIGN.
  */
 export const enableDriveRedesign = defineFlag({
   key: 'enable-drive-redesign',

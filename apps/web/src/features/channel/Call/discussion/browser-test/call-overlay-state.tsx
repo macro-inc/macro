@@ -1,8 +1,11 @@
 import type { BackgroundEffect } from '@core/media/background-effect';
 import { fireAndForget } from '@core/util/fireAndForget';
-import { createSignal, type ParentProps } from 'solid-js';
+import { err, ok } from 'neverthrow';
+import { createRoot, createSignal, type ParentProps } from 'solid-js';
 import { createCallMediaPermissions } from '../../primitives/call-media-permissions';
 import { createCallPin } from '../../primitives/create-call-pin';
+import { createCallRecording } from '../../primitives/create-call-recording';
+import { createRecordingConsent } from '../../primitives/create-recording-consent';
 
 const params = new URLSearchParams(location.search);
 if (params.has('layout'))
@@ -203,8 +206,83 @@ async function captureMedia(
     }
   );
 }
+// The join answer: the call is recorded unless `recording=off`, and
+// `consent=ask` is a participant whose call owner asks them to agree before
+// publishing. The real consent primitive gates every publish, as CallContext
+// does.
+const recordingConsent = createRecordingConsent();
+const recorded = params.get('recording') !== 'off';
+recordingConsent.connecting({
+  callId,
+  recordingEnabled: recorded,
+  consentRequired: recorded && params.get('consent') === 'ask',
+});
+if (!recordingConsent.hasConsent(callId))
+  recordingConsent.joined(callId, { microphone: true, camera: false });
+// `recording=owner` joins as the call's owner, who may stop the recording;
+// `recordingStop=fail` refuses the stop, and the `fixture-recording-stopped`
+// event is the owner stopping it from elsewhere.
+const recording = createRoot(() =>
+  createCallRecording({
+    connect: async () => {},
+    activeCallId: () => callId,
+    room: () => null,
+    stopCallRecording: async (id) => {
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      return params.get('recordingStop') === 'fail'
+        ? err([{ code: 'INTERNAL_SERVER_ERROR', message: 'stop failed' }])
+        : ok({ callId: id, stoppedAt: new Date().toISOString() });
+    },
+    onStopped: recordingConsent.stopped,
+  })
+);
+// `recording=stopped` joins a call whose owner already stopped its recording.
+async function joinFixtureCall() {
+  await recording.connectWithToken({
+    started: false,
+    callId,
+    channelId,
+    participantId: 'macro|member@example.com',
+    shareToken: null,
+    token: 'fixture-token',
+    roomName: callId,
+    serverUrl: 'wss://fixture.invalid',
+    recordingEnabled: recorded,
+    consentRequired: recorded && params.get('consent') === 'ask',
+    canStopRecording: recorded && params.get('recording') === 'owner',
+  });
+  if (params.get('recording') === 'stopped') recording.markStopped(callId);
+}
+fireAndForget(joinFixtureCall(), 'call-fixture-recording');
+window.addEventListener('fixture-recording-stopped', () =>
+  recording.markStopped(callId)
+);
+function blockedByRecordingConsent(device?: 'microphone' | 'camera') {
+  if (recordingConsent.hasConsent(callId)) return false;
+  recordingConsent.attempted(callId, device);
+  return true;
+}
+async function toggleAudio(enabled?: boolean) {
+  const on = enabled ?? audioMuted();
+  if (on && blockedByRecordingConsent('microphone')) return;
+  await captureMedia('microphone', on);
+}
+async function toggleVideo(enabled?: boolean) {
+  const on = enabled ?? videoMuted();
+  if (on && blockedByRecordingConsent('camera')) return;
+  await captureMedia('camera', on);
+}
 const call = {
   activeCallId: () => callId,
+  hasRecordingConsent: () => recordingConsent.hasConsent(callId),
+  isRecorded: () => recordingConsent.recorded(callId),
+  recordingNoticeOpen: () => recordingConsent.noticeOpen(callId),
+  consentToRecording: async () => {
+    const media = recordingConsent.consent(callId);
+    if (media.microphone) await toggleAudio(true);
+    if (media.camera) await toggleVideo(true);
+  },
+  declineRecording: () => recordingConsent.decline(),
   get pin() {
     pin ??= createCallPin({
       callId: () => callId,
@@ -246,11 +324,10 @@ const call = {
     permissions?.cancelRecovery(device),
   isVideoMuted: videoMuted,
   isScreenSharing: screenSharing,
-  toggleAudio: async (enabled?: boolean) =>
-    captureMedia('microphone', enabled ?? audioMuted()),
-  toggleVideo: async (enabled?: boolean) =>
-    captureMedia('camera', enabled ?? videoMuted()),
+  toggleAudio,
+  toggleVideo,
   toggleScreenShare: async () => {
+    if (!screenSharing() && blockedByRecordingConsent()) return;
     setScreenSharing(!screenSharing());
   },
   shareScreenAudio: shareAudio,
@@ -276,11 +353,18 @@ const call = {
     setBackgroundEffect(effect);
   },
   isSharedWithTeam: () => false,
+  recording: {
+    status: recording.status,
+    canStop: recording.canStop,
+    stop: recording.stop,
+    markStopped: recording.markStopped,
+  },
 };
 export const CallProvider = (props: ParentProps) => props.children;
 export const useCallContext = () => {
   permissions ??= createCallMediaPermissions({
-    onGranted: (device) => captureMedia(device, true),
+    onGranted: (device) =>
+      device === 'microphone' ? toggleAudio(true) : toggleVideo(true),
   });
   return call;
 };

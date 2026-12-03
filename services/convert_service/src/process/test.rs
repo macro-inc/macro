@@ -14,14 +14,14 @@ fn docx_detection_requires_the_final_extension() {
 
 mod legacy_upgrade {
     //! Real LibreOfficeKit conversions of legacy Office fixtures, checked by
-    //! opening the results in the engines that serve them.
+    //! opening the results in the engines that serve them, and of damaged
+    //! copies of them, which must fail instead of waiting until the timeout.
     //!
     //! Needs LibreOffice (with Writer, Calc and Impress) on the host:
     //! `LOK_PATH=/usr/lib/libreoffice/program cargo test -p convert_service -- --ignored`.
 
     use std::io::Read;
     use std::path::{Path, PathBuf};
-    use std::sync::Mutex;
     use std::time::Duration;
 
     use model::document::FileType;
@@ -54,21 +54,34 @@ mod legacy_upgrade {
         db
     }
 
-    /// LibreOffice shares one user profile per host, so conversions run one
-    /// at a time, as the worker does.
-    static LOK: Mutex<()> = Mutex::new(());
-
     /// Upgrades a fixture and returns the OpenXML bytes.
     fn upgrade(name: &str, from: FileType, to: FileType) -> Vec<u8> {
         convert_bytes(&std::fs::read(fixture(name)).unwrap(), from, to)
     }
 
     fn convert_bytes(input_bytes: &[u8], from: FileType, to: FileType) -> Vec<u8> {
-        let _lok = LOK.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-        let lok_path = LokPath::new().expect("set LOK_PATH to LibreOffice's program directory");
         let dir = tempfile::tempdir().unwrap();
-        let input = dir.path().join(format!("IN.{}", from.as_str()));
-        let output = dir.path().join(format!("OUT.{}", to.as_str()));
+        convert_in(
+            dir.path(),
+            input_bytes,
+            from,
+            to,
+            conversion_timeout(&from, &to),
+        )
+        .unwrap()
+    }
+
+    /// Converts `input_bytes` in the job folder `dir`, as the worker does.
+    fn convert_in(
+        dir: &Path,
+        input_bytes: &[u8],
+        from: FileType,
+        to: FileType,
+        max_wait: Duration,
+    ) -> anyhow::Result<Vec<u8>> {
+        let lok_path = LokPath::new().expect("set LOK_PATH to LibreOffice's program directory");
+        let input = dir.join(format!("IN.{}", from.as_str()));
+        let output = dir.join(format!("OUT.{}", to.as_str()));
         std::fs::write(&input, input_bytes).unwrap();
 
         let filter = get_lok_filter_from_file_types(&from, &to).unwrap();
@@ -79,10 +92,9 @@ mod legacy_upgrade {
             output.to_str().unwrap(),
             to.as_str(),
             &filter,
-            conversion_timeout(&from, &to),
-        )
-        .unwrap();
-        std::fs::read(output).unwrap()
+            max_wait,
+        )?;
+        Ok(std::fs::read(output)?)
     }
 
     fn zip_part(bytes: &[u8], name: &str) -> String {
@@ -240,7 +252,6 @@ mod legacy_upgrade {
     #[test]
     #[ignore = "needs LibreOfficeKit; see module docs"]
     fn unreadable_input_fails_instead_of_hanging() {
-        let _lok = LOK.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         let lok_path = LokPath::new().expect("set LOK_PATH to LibreOffice's program directory");
         let dir = tempfile::tempdir().unwrap();
         let input = dir.path().join("IN.ppt");
@@ -296,12 +307,284 @@ mod legacy_upgrade {
 
     #[test]
     #[ignore = "needs LibreOfficeKit; see module docs"]
+    fn each_conversion_keeps_its_libreoffice_profile_in_its_job_folder() {
+        let docx = upgrade("memo.doc", FileType::Doc, FileType::Docx);
+        let root = tempfile::tempdir().unwrap();
+        let job = root.path().join("job");
+        std::fs::create_dir(&job).unwrap();
+
+        convert_in(
+            &job,
+            &docx,
+            FileType::Docx,
+            FileType::Pdf,
+            Duration::from_secs(30),
+        )
+        .unwrap();
+
+        assert!(
+            job.join("lok-profile/user").is_dir(),
+            "no profile in the job folder"
+        );
+        crate::utils::remove_job_folder(job.to_str().unwrap()).unwrap();
+        assert!(!job.exists());
+    }
+
+    #[test]
+    #[ignore = "needs LibreOfficeKit; see module docs"]
+    fn concurrent_conversions_start_without_crashing() {
+        // The worker converts up to five messages at once; children that
+        // shared one profile crashed while starting about once in 40.
+        let docx = upgrade("memo.doc", FileType::Doc, FileType::Docx);
+
+        let failures: Vec<String> = std::thread::scope(|scope| {
+            let workers: Vec<_> = (0..5)
+                .map(|_| {
+                    scope.spawn(|| {
+                        (0..20)
+                            .filter_map(|_| {
+                                let dir = tempfile::tempdir().unwrap();
+                                convert_in(
+                                    dir.path(),
+                                    &docx,
+                                    FileType::Docx,
+                                    FileType::Pdf,
+                                    Duration::from_secs(30),
+                                )
+                                .err()
+                                .map(|e| format!("{e:#}"))
+                            })
+                            .collect::<Vec<_>>()
+                    })
+                })
+                .collect();
+            workers
+                .into_iter()
+                .flat_map(|worker| worker.join().unwrap())
+                .collect()
+        });
+
+        assert!(
+            failures.is_empty(),
+            "{} of 100 failed: {failures:?}",
+            failures.len()
+        );
+    }
+
+    #[test]
+    #[ignore = "needs LibreOfficeKit; see module docs"]
+    fn a_timeout_logs_the_child_threads_before_killing_it() {
+        let logs = std::sync::Arc::new(std::sync::Mutex::new(Vec::<u8>::new()));
+        let writer = {
+            let logs = logs.clone();
+            move || LogWriter(logs.clone())
+        };
+        let subscriber = tracing_subscriber::fmt()
+            .with_writer(writer)
+            .with_ansi(false)
+            .finish();
+        // The forked child starts as a copy of this thread, under its name.
+        let thread = std::fs::read_to_string("/proc/thread-self/comm").unwrap();
+        let dir = tempfile::tempdir().unwrap();
+
+        let result = tracing::subscriber::with_default(subscriber, || {
+            convert_in(
+                dir.path(),
+                &std::fs::read(fixture("memo.doc")).unwrap(),
+                FileType::Doc,
+                FileType::Docx,
+                Duration::ZERO,
+            )
+        });
+
+        assert!(result.is_err());
+        let logs = String::from_utf8(logs.lock().unwrap().clone()).unwrap();
+        let line = logs
+            .lines()
+            .find(|line| line.contains("conversion timed out"))
+            .unwrap_or_else(|| panic!("no timeout logged: {logs}"));
+        let (_, sites) = line
+            .split_once("wait_sites=")
+            .unwrap_or_else(|| panic!("no wait sites: {line}"));
+        assert!(
+            sites.contains(&format!("{} wchan=", thread.trim())),
+            "{line}"
+        );
+    }
+
+    struct LogWriter(std::sync::Arc<std::sync::Mutex<Vec<u8>>>);
+
+    impl std::io::Write for LogWriter {
+        fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+            self.0.lock().unwrap().extend_from_slice(buf);
+            Ok(buf.len())
+        }
+
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    /// `docx` written again with only the entries `keep` accepts.
+    fn rezipped(docx: &[u8], keep: impl Fn(&str) -> bool) -> Vec<u8> {
+        let mut archive = zip::ZipArchive::new(std::io::Cursor::new(docx)).unwrap();
+        let mut out = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+        for index in 0..archive.len() {
+            let mut entry = archive.by_index(index).unwrap();
+            let name = entry.name().unwrap().into_owned();
+            if !keep(&name) {
+                continue;
+            }
+            let mut content = Vec::new();
+            entry.read_to_end(&mut content).unwrap();
+            out.start_file(name, zip::write::SimpleFileOptions::default())
+                .unwrap();
+            std::io::Write::write_all(&mut out, &content).unwrap();
+        }
+        out.finish().unwrap().into_inner()
+    }
+
+    /// Converts a damaged file and checks it fails on its own, well before the
+    /// timeout: LibreOffice asks to repair such files, and an unanswered
+    /// dialog holds the conversion until it is killed.
+    fn assert_fails_before_its_timeout(input: &[u8], from: FileType, to: FileType) {
+        let dir = tempfile::tempdir().unwrap();
+        let max_wait = Duration::from_secs(60);
+        let started = std::time::Instant::now();
+
+        let result = convert_in(dir.path(), input, from, to, max_wait);
+
+        assert!(result.is_err(), "a damaged {} converted", from.as_str());
+        assert!(
+            started.elapsed() < max_wait / 2,
+            "a damaged {} took {:?} to fail",
+            from.as_str(),
+            started.elapsed()
+        );
+    }
+
+    #[test]
+    #[ignore = "needs LibreOfficeKit; see module docs"]
+    fn a_truncated_docx_fails_instead_of_waiting_for_repair() {
+        let docx = upgrade("memo.doc", FileType::Doc, FileType::Docx);
+
+        assert_fails_before_its_timeout(
+            &docx[..docx.len() * 6 / 10],
+            FileType::Docx,
+            FileType::Pdf,
+        );
+    }
+
+    #[test]
+    #[ignore = "needs LibreOfficeKit; see module docs"]
+    fn a_docx_without_content_types_fails_instead_of_waiting_for_repair() {
+        let docx = upgrade("memo.doc", FileType::Doc, FileType::Docx);
+
+        assert_fails_before_its_timeout(
+            &rezipped(&docx, |name| name != "[Content_Types].xml"),
+            FileType::Docx,
+            FileType::Pdf,
+        );
+    }
+
+    #[test]
+    #[ignore = "needs LibreOfficeKit; see module docs"]
+    fn a_docx_without_package_relationships_fails_instead_of_waiting_for_repair() {
+        let docx = upgrade("memo.doc", FileType::Doc, FileType::Docx);
+
+        assert_fails_before_its_timeout(
+            &rezipped(&docx, |name| name != "_rels/.rels"),
+            FileType::Docx,
+            FileType::Pdf,
+        );
+    }
+
+    #[test]
+    #[ignore = "needs LibreOfficeKit; see module docs"]
+    fn a_truncated_doc_fails_instead_of_waiting_for_repair() {
+        let doc = std::fs::read(fixture("memo.doc")).unwrap();
+
+        assert_fails_before_its_timeout(&doc[..doc.len() * 6 / 10], FileType::Doc, FileType::Docx);
+    }
+
+    #[test]
+    #[ignore = "needs LibreOfficeKit; see module docs"]
+    fn a_doc_holding_a_partial_docx_package_fails_instead_of_waiting_for_repair() {
+        let docx = upgrade("memo.doc", FileType::Doc, FileType::Docx);
+        let document_only = rezipped(&docx, |name| name == "word/document.xml");
+
+        assert_fails_before_its_timeout(&document_only, FileType::Doc, FileType::Docx);
+    }
+
+    #[test]
+    #[ignore = "needs LibreOfficeKit; see module docs"]
     fn upgraded_pptx_still_exports_to_pdf() {
         let pptx = upgrade("deck.ppt", FileType::Ppt, FileType::Pptx);
 
         let pdf = convert_bytes(&pptx, FileType::Pptx, FileType::Pdf);
 
         assert!(pdf.starts_with(b"%PDF-"));
+    }
+}
+
+mod lok_profile {
+    use std::path::Path;
+
+    use crate::process::convert::lok_user_installation;
+
+    #[test]
+    fn each_conversion_gets_a_profile_inside_its_job_folder() {
+        assert_eq!(
+            lok_user_installation(Path::new("/srv/jobs/0193")).unwrap(),
+            "file:///srv/jobs/0193/lok-profile"
+        );
+    }
+
+    #[test]
+    fn the_profile_url_escapes_the_folder_path() {
+        assert_eq!(
+            lok_user_installation(Path::new("/srv/job folder#1")).unwrap(),
+            "file:///srv/job%20folder%231/lok-profile"
+        );
+    }
+
+    #[test]
+    fn a_relative_job_folder_is_rejected() {
+        assert!(lok_user_installation(Path::new("./0193")).is_err());
+    }
+}
+
+#[cfg(target_os = "linux")]
+mod wait_sites {
+    use nix::unistd::Pid;
+
+    use crate::process::wait_sites::describe;
+
+    #[test]
+    fn names_each_thread_with_its_wait_channel() {
+        let thread = std::fs::read_to_string("/proc/thread-self/comm").unwrap();
+
+        let sites = describe(Pid::this());
+
+        // This thread is running its read of its own `syscall` file, so it
+        // has no wait channel.
+        assert!(
+            sites.contains(&format!(
+                "{} wchan=0 syscall={} x",
+                thread.trim(),
+                nix::libc::SYS_read
+            )),
+            "{sites}"
+        );
+    }
+
+    #[test]
+    fn a_reaped_child_is_reported_gone() {
+        let mut child = std::process::Command::new("true").spawn().unwrap();
+        let pid = Pid::from_raw(i32::try_from(child.id()).unwrap());
+        child.wait().unwrap();
+
+        assert_eq!(describe(pid), "process gone");
     }
 }
 

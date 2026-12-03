@@ -16,6 +16,7 @@ import type { CallRecordGuest } from './callRecordGuest';
 import type { CallRecordParticipant } from './callRecordParticipant';
 import type { CallRecordRecordingPreviewUrl } from './callRecordRecordingPreviewUrl';
 import type { CallRecordRecordingStartedAt } from './callRecordRecordingStartedAt';
+import type { CallRecordRecordingStoppedAt } from './callRecordRecordingStoppedAt';
 import type { CallRecordRecordingUrl } from './callRecordRecordingUrl';
 import type { CallRecordRoomName } from './callRecordRoomName';
 import type { CallRecordSourceProperty } from './callRecordSourceProperty';
@@ -56,6 +57,9 @@ on standalone meeting calls, never on channel calls. */
   isActive: boolean;
   /** Macro-account participants (both active and historic). */
   participants: CallRecordParticipant[];
+  /** Whether the call's owner recorded it. When false, no recording,
+transcript or AI summary was made. Imported calls are always true. */
+  recordingEnabled: boolean;
   /** Presigned URL for the call recording preview image, if available. */
   recordingPreviewUrl?: CallRecordRecordingPreviewUrl;
   /** When the egress recording actually began. `None` until the
@@ -63,6 +67,9 @@ on standalone meeting calls, never on channel calls. */
 `started_at`). Frontend should anchor transcript-to-audio sync to
 this value when present, falling back to `started_at` otherwise. */
   recordingStartedAt?: CallRecordRecordingStartedAt;
+  /** When the call's owner stopped its recording partway through, if they
+did. The recording and transcript end there. */
+  recordingStoppedAt?: CallRecordRecordingStoppedAt;
   /** Presigned URL for the call recording, if available. */
   recordingUrl?: CallRecordRecordingUrl;
   /** The RTC room name. `None` for imported calls, which never had a room. */
