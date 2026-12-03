@@ -585,8 +585,14 @@ describe('GraphQL Soup browser cache session gate', () => {
         soup.getGraphqlSoupClient();
         expect(mocks.initializeCrmCacheOwner).toHaveBeenCalledTimes(2);
       }
-      owner.reject(new CacheHostDisposedError());
-      await new Promise((resolve) => setTimeout(resolve, 0));
+      vi.useFakeTimers();
+      try {
+        owner.reject(new CacheHostDisposedError());
+        // Settles everything the rejected owner read sets off.
+        await vi.advanceTimersByTimeAsync(0);
+      } finally {
+        vi.useRealTimers();
+      }
 
       expect(mocks.telemetryError).not.toHaveBeenCalled();
       expect(mocks.replaceSubscriptions).not.toHaveBeenCalled();
@@ -2021,21 +2027,21 @@ describe('GraphQL Soup browser cache session gate', () => {
         check?.sink.complete();
         await vi.advanceTimersByTimeAsync(0);
 
-        if (delivered) {
-          expect(publishNotificationPatch).toHaveBeenCalledOnce();
-          // Released under the identity check's span: the receive span ended.
-          const [published, release] =
-            vi.mocked(publishNotificationPatch).mock.calls[0] ?? [];
-          expect(published).toBe(patch);
-          expect(release).not.toBe(span);
-          expect(release).toEqual(
-            expect.objectContaining({ error: expect.any(Function) })
-          );
-          expect(mocks.websocketTerminations).not.toHaveBeenCalled();
-        } else {
-          expect(publishNotificationPatch).not.toHaveBeenCalled();
-          expect(mocks.websocketTerminations).toHaveBeenCalledOnce();
-        }
+        const published = vi
+          .mocked(publishNotificationPatch)
+          .mock.calls.map(([published, release]) => ({ published, release }));
+        // Released under the identity check's span: the receive span ended.
+        const released = [
+          {
+            published: patch,
+            release: expect.objectContaining({ error: expect.any(Function) }),
+          },
+        ];
+        expect(published).toEqual(delivered ? released : []);
+        expect(published.map(({ release }) => release)).not.toContain(span);
+        expect(mocks.websocketTerminations).toHaveBeenCalledTimes(
+          delivered ? 0 : 1
+        );
       } finally {
         mocks.websocketTerminations.mockReset();
         vi.useRealTimers();

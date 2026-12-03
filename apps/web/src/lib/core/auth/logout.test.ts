@@ -667,14 +667,17 @@ describe('signing the device out of the server', () => {
     vi.mocked(resumeSessionRefresh).mockImplementationOnce(() => {
       order.push('resume');
     });
+    vi.useFakeTimers();
     try {
       const signingOut = signOutDevice();
-      await new Promise((resolve) => setTimeout(resolve, 0));
+      // Settles everything the sign-out can do before the server answers.
+      await vi.advanceTimersByTimeAsync(0);
       expect(order).toEqual([]);
       serverDone.resolve();
       await expect(signingOut).rejects.toThrow('wipe failed');
       expect(order).toEqual(['server logout', 'resume']);
     } finally {
+      vi.useRealTimers();
       vi.mocked(authServiceClient.logout).mockClear();
       vi.mocked(resumeSessionRefresh).mockClear();
     }

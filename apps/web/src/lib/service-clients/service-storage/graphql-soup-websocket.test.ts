@@ -229,7 +229,10 @@ describe('GraphQL Soup websocket retry policy', () => {
     setVisibility('hidden');
     setNativeStatus('offline');
     const resolved = vi.fn();
-    const waiting = waitToRetryGraphqlSoupWebSocket(10).then(resolved);
+    const waiting = (async () => {
+      await waitToRetryGraphqlSoupWebSocket(10);
+      resolved();
+    })();
     await vi.advanceTimersByTimeAsync(1_000);
     expect(resolved).not.toHaveBeenCalled();
 
