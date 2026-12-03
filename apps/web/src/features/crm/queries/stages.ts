@@ -1,16 +1,40 @@
 import { throwOnErr } from '@core/util/result';
-import { refreshPropertyDefinitions } from '@queries/properties/definitions';
 import type { CrmStageInput } from '@service-storage/generated/schemas/crmStageInput';
-import { useMutation } from '@tanstack/solid-query';
-import { soupKeys } from '../../../lib/queries/soup/keys';
+import { queryOptions, useMutation, useQuery } from '@tanstack/solid-query';
+import type { DefaultStagesSource } from '../context/crm-sources';
 import type { CrmQueryDependencies } from './dependencies';
 import { CRM_TEAM_SETTINGS_QUERY_KEY } from './team-config';
 
+export const CRM_DEFAULT_STAGES_QUERY_KEY = ['crm', 'default-stages'] as const;
+
+function defaultStagesQueryOptions(deps: CrmQueryDependencies) {
+  return queryOptions({
+    queryKey: CRM_DEFAULT_STAGES_QUERY_KEY,
+    queryFn: async () =>
+      await throwOnErr(() => deps.storage.getCrmTeamStages()),
+  });
+}
+
+/** The stages the team's new pipelines start with, from CRM settings. */
+export function useCrmDefaultStages(
+  deps: CrmQueryDependencies
+): DefaultStagesSource {
+  const query = useQuery(
+    () => defaultStagesQueryOptions(deps),
+    () => deps.client
+  );
+  return {
+    stages: () => query.data?.stages ?? [],
+    isCustomized: () => query.data?.customized ?? false,
+    isLoading: () => query.isLoading,
+    isError: () => query.isError && query.data === undefined,
+  };
+}
+
 function invalidateStageReaders(deps: CrmQueryDependencies) {
   return Promise.all([
-    // Stages are the options of the stage property: reload the lists showing them.
-    refreshPropertyDefinitions(),
-    deps.client.invalidateQueries({ queryKey: soupKeys._def }),
+    deps.client.invalidateQueries({ queryKey: CRM_DEFAULT_STAGES_QUERY_KEY }),
+    // A removed stage leaves the team's closed stages.
     deps.client.invalidateQueries({ queryKey: CRM_TEAM_SETTINGS_QUERY_KEY }),
   ]);
 }
@@ -22,8 +46,8 @@ export function useReplaceCrmStagesMutation(deps: CrmQueryDependencies) {
         throwOnErr(() => deps.storage.replaceCrmTeamStages({ stages })),
       onSuccess: () => invalidateStageReaders(deps),
       onError: (error: Error) => {
-        console.error('Failed to update deal stages', error);
-        deps.feedback.failure('Failed to update deal stages');
+        console.error('Failed to update default stages', error);
+        deps.feedback.failure('Failed to update default stages');
       },
     }),
     () => deps.client
@@ -36,8 +60,8 @@ export function useResetCrmStagesMutation(deps: CrmQueryDependencies) {
       mutationFn: () => throwOnErr(() => deps.storage.resetCrmTeamStages()),
       onSuccess: () => invalidateStageReaders(deps),
       onError: (error: Error) => {
-        console.error('Failed to reset deal stages', error);
-        deps.feedback.failure('Failed to reset deal stages');
+        console.error('Failed to reset default stages', error);
+        deps.feedback.failure('Failed to reset default stages');
       },
     }),
     () => deps.client

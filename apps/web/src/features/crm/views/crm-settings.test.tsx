@@ -118,7 +118,7 @@ vi.mock('./use-crm', () => {
       companies: () => [],
       query: { isLoading: false },
     }),
-    useDealStages: () => {
+    useDefaultStages: () => {
       trackSource('stages');
       return {
         stages: () => DEFAULT_STAGES,

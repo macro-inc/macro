@@ -230,8 +230,15 @@ export type PropertyCommands = {
 };
 export type CrmStageInput = { id?: string | null; label: string };
 export type CrmStagesResult = {
-  definition_id: string;
+  customized: boolean;
   stages: { id: string; label: string }[];
+};
+/** The stages the team's new pipelines start with. */
+export type DefaultStagesSource = {
+  stages: Accessor<DealStage[]>;
+  isCustomized: Accessor<boolean>;
+  isLoading: Accessor<boolean>;
+  isError: Accessor<boolean>;
 };
 export type ExportDefinition = {
   definition: { id: string; display_name: string; is_metadata: boolean };

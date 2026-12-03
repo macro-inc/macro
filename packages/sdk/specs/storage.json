@@ -12469,9 +12469,56 @@
       }
     },
     "/crm/stages": {
+      "get": {
+        "tags": ["crm::inbound::axum_router::stages"],
+        "summary": "The stages the team's new pipelines start with, Macro's when it has none\nof its own.",
+        "operationId": "get_crm_team_stages",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CrmStagesResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
       "put": {
         "tags": ["crm::inbound::axum_router::stages"],
-        "summary": "Replace the team's deal stages; requires `edit_stages_role` (403 otherwise).",
+        "summary": "Replace the stages the team's new pipelines start with; existing pipelines\nand companies keep theirs. Requires `edit_stages_role` (403 otherwise).",
         "operationId": "put_crm_team_stages",
         "requestBody": {
           "content": {
@@ -12538,7 +12585,7 @@
       },
       "delete": {
         "tags": ["crm::inbound::axum_router::stages"],
-        "summary": "Reset the team's deal stages to the defaults; gated like `PUT /crm/stages`.",
+        "summary": "Start the team's new pipelines with Macro's default stages again; existing\npipelines and companies keep theirs. Gated like `PUT /crm/stages`.",
         "operationId": "reset_crm_team_stages",
         "responses": {
           "204": {
@@ -43590,13 +43637,13 @@
       },
       "CrmStageResponse": {
         "type": "object",
-        "description": "One stage of the team's custom pipeline.",
+        "description": "One of the team's default stages.",
         "required": ["id", "label"],
         "properties": {
           "id": {
             "type": "string",
             "format": "uuid",
-            "description": "Property option id companies carry as their stage value."
+            "description": "Stable id, kept through renames and moves."
           },
           "label": {
             "type": "string",
@@ -43606,13 +43653,12 @@
       },
       "CrmStagesResponse": {
         "type": "object",
-        "description": "The team's custom stage set.",
-        "required": ["definition_id", "stages"],
+        "description": "The stages the team's new pipelines start with.",
+        "required": ["customized", "stages"],
         "properties": {
-          "definition_id": {
-            "type": "string",
-            "format": "uuid",
-            "description": "Team-scoped stage definition id."
+          "customized": {
+            "type": "boolean",
+            "description": "Whether the team chose its own; otherwise these are Macro's."
           },
           "stages": {
             "type": "array",
@@ -64939,7 +64985,7 @@
       },
       "ReplaceCrmStagesRequest": {
         "type": "object",
-        "description": "Request body for `PUT /crm/stages`: the whole stage set in order.",
+        "description": "Request body for `PUT /crm/stages`: the whole list in order.",
         "required": ["stages"],
         "properties": {
           "stages": {

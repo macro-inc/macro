@@ -2934,6 +2934,12 @@ export const storageServiceClient = {
       body: JSON.stringify(body),
     });
   },
+  async getCrmTeamStages() {
+    return await dssFetch<CrmStagesResponse>('/crm/stages', {
+      method: 'GET',
+      cache: 'no-store',
+    });
+  },
   async replaceCrmTeamStages(body: ReplaceCrmStagesRequest) {
     return await dssFetch<CrmStagesResponse>('/crm/stages', {
       method: 'PUT',

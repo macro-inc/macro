@@ -2086,9 +2086,7 @@ async fn run_server() -> anyhow::Result<()> {
         ),
         databases_service.clone(),
         entity_access_service.clone(),
-        crm::outbound::stage_definitions::PropertiesStageDefinitionStore::new(
-            properties_service.clone(),
-        ),
+        crm::outbound::companies_repo::CompaniesRepositoryImpl::new(db.clone()),
     ));
 
     // Gated per user; the merge publishes the property rows it rewrote.
@@ -3183,9 +3181,6 @@ async fn run_server() -> anyhow::Result<()> {
             service: Arc::new(crm_service),
             stage_service: Arc::new(crm::domain::stages::CrmStageServiceImpl::new(
                 crm::outbound::companies_repo::CompaniesRepositoryImpl::new(db.clone()),
-                crm::outbound::stage_definitions::PropertiesStageDefinitionStore::new(
-                    properties_service.clone(),
-                ),
             )),
             entity_access_service: entity_access_service.clone(),
             authorization_state: authorization_state.clone(),

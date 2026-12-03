@@ -613,6 +613,16 @@ tools/HTTP/GraphQL surfaces over them.
   (`provider_missing`, an Outlook deletion) counts nowhere: not there, not in
   the email service's cleanup gate, not in `interactions.sql`; keep the three
   in step, as a Gmail deletion removes the row.
+- The stages new pipelines start with are the team's
+  `team_crm_settings.default_stages` (`domain/stages.rs`, `GET`/`PUT`/`DELETE
+  /crm/stages`; NULL is Macro's seven). They are only a template: editing or
+  resetting them changes no pipeline and no company. Customized teams'
+  companies still hold their own Stage on the team "Deal Stage" definition,
+  which nothing writes any more (the properties service refuses value writes
+  of it and of Stage, Owner and Revenue), and `legacy_stage_ids` still maps
+  those values for display until they are removed. `crm_company_deal_copies`
+  records their copy into Company deals pipelines (`SALES_BACKFILL.md`): the
+  cleanup deletes a value only while it equals the ledger's `source_values`.
 - The Sales migration (`SALES_BACKFILL.md`) is forward-only and additive —
   its down migration refuses to erase completion or user edits; never revert
   it to undo a bad migration, only the application code that reads it.

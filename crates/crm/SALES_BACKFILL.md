@@ -27,3 +27,50 @@ or user edits. Revert application code without undoing this additive migration.
 Column protections reuse the shared database engine used by Forms. Company
 cells are non-nullable, single-company references; CRM checks the editor's record
 access, without requiring the record and pipeline to belong to the same team.
+
+## Companies' own deal fields → Company deals
+
+Companies stop holding their own Stage, Owner and Revenue: deals live on
+pipeline entries. Migration `20261203164427_copy_company_deal_fields.sql`
+copies the values companies still hold into one team-shared **Company deals**
+pipeline per team, owned by its team owner and shaped as new company pipelines
+are (Company, Stage, Outcome, Owner, Revenue, Revenue currency).
+
+- A company's values count as present when a live entry of a company pipeline
+  of its team already holds them (each value the company has: the Stage label,
+  case-insensitively, the Owner and the Revenue amount). Present companies are
+  recorded, not copied. Every other company with a value gets one entry. A team
+  whose values all sit in pipelines already gets no pipeline.
+- Stage reads as the company record showed it: a customized team's "Deal
+  Stage" value, else the system stage through `legacy_stage_ids`, else the
+  system label. A value none of those name is copied as no stage. Outcome is
+  Won or Lost for a "Closed won" or "Closed lost" stage, else Open; currency is
+  USD. A malformed value aborts the migration.
+- Hidden companies are skipped, as the Sales copy skipped them. Teams with CRM
+  off are included.
+- `crm_company_deal_copies` is the ledger: one row per company the copy dealt
+  with, naming the entry (`copied` true when the copy wrote it, false when one
+  already held the values) and `source_values`, the company's values by
+  definition id as the copy read them. A company with a ledger row is never
+  considered again, whatever happened to its entry since.
+- Reruns are safe: the migration copies only companies without a ledger row,
+  into the team's live Company deals pipeline (a new one if that was trashed),
+  appends any stage label the pipeline lacks, and journals the rows so open
+  editors reload. A team whose pipeline stays locked for five seconds is skipped
+  with a notice and copied by the next run.
+- No table is locked: a value written by code still running during the deploy
+  is caught by the next run. From this release the properties service refuses
+  every write of these values, and Reset in CRM settings no longer reaches them
+  (the team's default stages moved to `team_crm_settings.default_stages`; the
+  "Deal Stage" definition stays unchanged).
+
+The stored values stay until the copy is verified in production. The cleanup
+release runs the copy again first, then deletes a company's value only while it
+still equals the ledger's `source_values` for that company. It must not delete
+anything the ledger did not copy: hidden companies, companies with nothing to
+copy, and teams skipped on a lock have no ledger row, and a value changed after
+the copy no longer matches. The cleanup either copies those values too or keeps
+them. It drops the ledger and the "Deal Stage" definitions in the same release.
+
+On a 10,000-company team (one transaction, 2 million unrelated property rows)
+the copy takes about 4.4 s on a local Postgres 14; an idle rerun about 0.15 s.

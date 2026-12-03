@@ -39,7 +39,7 @@ use crate::domain::record_merge::{
     service::{RecordMergeRepository, SharingOwner},
 };
 use crate::domain::service::CrmServiceImpl;
-use crate::domain::stages::{StageDefinitionStore, StageReplacePlan, TeamStage, TeamStageSet};
+use crate::domain::stages::{DefaultStageStore, TeamStage};
 use crate::outbound::{
     companies_repo::CompaniesRepositoryImpl, no_op_resolver::NoOpCompanyMetadataResolver,
     pipelines::PgPipelineRepo, record_merge::PgRecordMergeRepository,
@@ -60,41 +60,15 @@ type Workflows = PipelineWorkflowServiceImpl<
 
 struct Stages;
 
-impl StageDefinitionStore for Stages {
-    async fn get_team_stage_set(
+impl DefaultStageStore for Stages {
+    async fn default_stages(
         &self,
         _: &CrmTeamReceipt<MemberTeamRole>,
-    ) -> Result<Option<TeamStageSet>, CrmError> {
-        Ok(Some(TeamStageSet {
-            definition_id: Uuid::nil(),
-            stages: vec![TeamStage {
-                id: Uuid::nil(),
-                label: "Lead".into(),
-                display_order: 0,
-            }],
-        }))
-    }
-    async fn create_team_stage_set(
-        &self,
-        _: &CrmTeamReceipt<MemberTeamRole>,
-        _: &[String],
-    ) -> Result<TeamStageSet, CrmError> {
-        unreachable!()
-    }
-    async fn replace_stages(
-        &self,
-        _: &CrmTeamReceipt<MemberTeamRole>,
-        _: Uuid,
-        _: StageReplacePlan,
-    ) -> Result<TeamStageSet, CrmError> {
-        unreachable!()
-    }
-    async fn delete_team_stage_set(
-        &self,
-        _: &CrmTeamReceipt<MemberTeamRole>,
-        _: Uuid,
-    ) -> Result<(), CrmError> {
-        unreachable!()
+    ) -> Result<Option<Vec<TeamStage>>, CrmError> {
+        Ok(Some(vec![TeamStage {
+            id: Uuid::nil(),
+            label: "Lead".into(),
+        }]))
     }
 }
 

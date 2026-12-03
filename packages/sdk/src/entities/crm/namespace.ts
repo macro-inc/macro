@@ -38,7 +38,7 @@ import { PipelineNamespace } from './pipelines';
  *
  * An organization that mails from several domains (a school's `.edu` and `.com`) is one company: add each further domain to it with `company.addDomain` instead of creating a company for it, and `removeDomain` one added by mistake. `addDomain` refuses a domain another company of the team already tracks.
  *
- * A company also has its own Stage, Owner and Revenue properties on its CRM page. They are separate from every pipeline and not kept in sync with it. When the user has pipelines, deal and stage requests mean pipeline entries; change the company's own properties only when the user asks for those properties specifically.
+ * A company has no deal fields of its own: setting its old Stage, Owner or Revenue properties is refused. A deal's stage, owner and revenue live on its pipeline entry.
  *
  * Companies and contacts both take the team's custom properties, such as a phone number or a LinkedIn link: create the definition once with `properties.create` (scope `team`), then call `setProperty` on each company or contact and read them back with `properties()`.
  */
@@ -240,7 +240,19 @@ export class CrmNamespace {
   }
 
   /**
-   * Replace the caller's current team's deal stages, in pipeline order.
+   * The stages the caller's current team's new pipelines start with: the
+   * team's own once customized, otherwise Macro's. Existing pipelines keep
+   * their own stages; change those with the pipeline's `edit`.
+   *
+   * @readonly
+   */
+  async stages(): Promise<CrmStagesResponse> {
+    return unwrap(await this.client.storage.getCrmTeamStages());
+  }
+
+  /**
+   * Replace the stages the caller's current team's new pipelines start with,
+   * in pipeline order. No existing pipeline or company changes.
    *
    * @destructive
    * @idempotent
@@ -250,7 +262,8 @@ export class CrmNamespace {
   }
 
   /**
-   * Reset the caller's current team's deal stages to the defaults.
+   * Start the caller's current team's new pipelines with Macro's default
+   * stages again. No existing pipeline or company changes.
    *
    * @destructive
    * @idempotent

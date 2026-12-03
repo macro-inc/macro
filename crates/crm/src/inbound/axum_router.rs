@@ -289,7 +289,8 @@ where
         )
         .route(
             "/stages",
-            put(stages::replace_handler::<C, St, Eas, Auth>)
+            get(stages::get_handler::<C, St, Eas, Auth>)
+                .put(stages::replace_handler::<C, St, Eas, Auth>)
                 .delete(stages::reset_handler::<C, St, Eas, Auth>),
         )
         .with_state(state)

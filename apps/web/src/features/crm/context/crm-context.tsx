@@ -49,6 +49,7 @@ import type {
   CrmStageInput,
   CrmStagesResult,
   DealStages,
+  DefaultStagesSource,
   ExportDefinitionsSource,
   ItemListSource,
   ListsSource,
@@ -211,6 +212,7 @@ export type CrmContext = {
     { enabled: boolean; backfill?: boolean },
     { enabled: boolean }
   >;
+  createDefaultStages(): DefaultStagesSource;
   createReplaceStages(): CrmMutation<CrmStageInput[], CrmStagesResult>;
   createResetStages(): CrmMutation<void>;
   createExportDefinitions(enabled: Accessor<boolean>): ExportDefinitionsSource;

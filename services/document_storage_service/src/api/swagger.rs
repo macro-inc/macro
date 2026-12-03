@@ -816,6 +816,7 @@ use email_policy::EmailPolicySchemas;
         crm::inbound::axum_router::member_access::handler,
         crm::inbound::axum_router::team_settings::get_handler,
         crm::inbound::axum_router::team_settings::update_handler,
+        crm::inbound::axum_router::stages::get_handler,
         crm::inbound::axum_router::stages::replace_handler,
         crm::inbound::axum_router::stages::reset_handler,
     ),
