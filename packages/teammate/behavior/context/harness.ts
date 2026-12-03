@@ -4,7 +4,7 @@
  * agent's relay, which swaps the relay's capability for the agent's key.
  * Every call answers with a value, never a throw.
  */
-import type { z } from 'zod';
+import { z } from 'zod';
 import type { Trace } from '../agent/trace.ts';
 import { wakeHeader } from './wake-header.ts';
 
@@ -30,8 +30,12 @@ export type HarnessPorts = {
 /** What a route answered, read against its Rust response type. */
 export type Answer<Value> =
   | { readonly outcome: 'answered'; readonly value: Value }
-  /** The harness refused it: its status. */
-  | { readonly outcome: 'refused'; readonly status: number }
+  /** The harness refused it: its status, and its reason when it gave one. */
+  | {
+      readonly outcome: 'refused';
+      readonly status: number;
+      readonly reason?: string;
+    }
   /** No answer: the relay or the harness unreachable, or out of time. */
   | { readonly outcome: 'unreachable'; readonly error: string }
   /** An answer that isn't the route's type: the two sides disagree. */
@@ -49,12 +53,32 @@ export const failure = (
 ): Record<string, string | number> => {
   switch (answer.outcome) {
     case 'refused':
-      return { outcome: 'refused', status: answer.status };
+      return {
+        outcome: 'refused',
+        status: answer.status,
+        ...(answer.reason === undefined ? {} : { reason: answer.reason }),
+      };
     case 'unreachable':
       return { outcome: 'unreachable', error: answer.error };
     case 'malformed':
       return { outcome: 'malformed' };
   }
+};
+
+/** The longest refusal reason kept, in characters. */
+const reasonMax = 500;
+
+/** A refusal's body (`Refusal` in `teammates.rs`: `{ code, message }`). */
+const Refusal = z.object({ message: z.string() });
+
+/** Why the harness refused, when its body says: its `message`, cut short. */
+const refusalReason = async (
+  response: Response
+): Promise<string | undefined> => {
+  const parsed = Refusal.safeParse(
+    await response.json().catch(() => undefined)
+  );
+  return parsed.success ? parsed.data.message.slice(0, reasonMax) : undefined;
 };
 
 /** An error as a short line: its name and message, never a stack. */
@@ -126,7 +150,14 @@ const ask = async <Value>(
   } catch (error) {
     return { outcome: 'unreachable', error: errorLine(error) };
   }
-  if (!response.ok) return { outcome: 'refused', status: response.status };
+  if (!response.ok) {
+    const reason = await refusalReason(response);
+    return {
+      outcome: 'refused',
+      status: response.status,
+      ...(reason === undefined ? {} : { reason }),
+    };
+  }
   // A body that isn't JSON is no answer of the route's type either: malformed.
   const json = await response.json().catch(() => undefined);
   const parsed = answer.safeParse(json);

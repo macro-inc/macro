@@ -95,7 +95,12 @@ export const WriteAnswer = z.object({ written: z.boolean() });
 export type Written =
   | { readonly outcome: 'written' }
   | { readonly outcome: 'replayed' }
-  | { readonly outcome: 'refused'; readonly status: number }
+  /** Refused: the harness's status and its reason (which link it can't see). */
+  | {
+      readonly outcome: 'refused';
+      readonly status: number;
+      readonly reason?: string;
+    }
   | { readonly outcome: 'unreachable'; readonly error: string }
   | { readonly outcome: 'malformed' };
 

@@ -5,6 +5,7 @@
 import { behavior, type ContextOf } from '@macro-inc/muppet/core/behavior';
 import { harnessTimeoutMs } from '../../context/harness.ts';
 import type { Base } from '../../context/index.ts';
+import { type Digest, safeId } from '../jobs/digest.ts';
 import { wakeVariable } from '../secrets/config.ts';
 import type { WorkLogWire } from './wire.ts';
 
@@ -31,7 +32,38 @@ export const workLogPorts = (
   id: () => Bun.randomUUIDv7(),
 });
 
-export const workLogContext = (base: Base) =>
-  behavior<Base>().decorate({ workLog: workLogPorts(base) });
+/** A note's ports: the wire's, and the Macro task a `taskId` stands for. */
+export type WorkLogNotePorts = WorkLogPorts & {
+  /**
+   * The Macro task `taskId` names. A job's own task id (what a job's run is
+   * told, and what `finishTask` takes) is no Macro task: it stands for the
+   * job's Macro task, or none when the job has none. Any other id is taken
+   * as given.
+   */
+  readonly macroTask: (taskId: string) => Promise<string | undefined>;
+};
+
+/** The agent's jobs, as `macroTask` reads them. */
+type Jobs = {
+  readonly read: (
+    id: string
+  ) => Promise<Pick<Digest, 'macroTaskId'> | undefined>;
+};
+
+/** `macroTask` over the agent's jobs. */
+export const macroTaskOf =
+  (jobs: Jobs) =>
+  async (taskId: string): Promise<string | undefined> => {
+    const job = safeId(taskId) ? await jobs.read(taskId) : undefined;
+    return job === undefined ? taskId : job.macroTaskId;
+  };
+
+export const workLogContext = (base: Base, jobs: Jobs) =>
+  behavior<Base>().decorate({
+    workLog: {
+      ...workLogPorts(base),
+      macroTask: macroTaskOf(jobs),
+    } satisfies WorkLogNotePorts,
+  });
 
 export type WorkLogContext = ContextOf<ReturnType<typeof workLogContext>>;

@@ -1,12 +1,13 @@
 import { expect, test } from 'bun:test';
 import { passthrough } from '../../../agent/trace.ts';
-import type { WorkLogPorts } from '../context.ts';
+import type { Digest } from '../../jobs/digest.ts';
+import { macroTaskOf, type WorkLogNotePorts } from '../context.ts';
 import { logSeen, logWork } from '../index.ts';
 
 const ports = (answer: () => Response | Promise<Response>) => {
   const sent: Request[] = [];
   const logged: { stream: string; entry: object }[] = [];
-  const workLog: WorkLogPorts = {
+  const workLog: WorkLogNotePorts = {
     relay: async () => ({ url: 'http://relay', token: 'capability' }),
     fetch: async (request) => {
       sent.push(request);
@@ -21,6 +22,7 @@ const ports = (answer: () => Response | Promise<Response>) => {
     },
     wakeId: () => '0190e3b0-0000-7000-8000-000000000001',
     id: () => '0190e3b0-0000-7000-8000-0000000000aa',
+    macroTask: async (taskId) => taskId,
   };
   return { sent, logged, workLog };
 };
@@ -134,4 +136,55 @@ test('a harness that never answers is given up on in time, and logged', async ()
     error: 'TimeoutError: the harness did not answer in time',
   });
   expect(hung.logged).toHaveLength(1);
+});
+
+// A job's run is told "its task id": the job's own id, which is no Macro
+// task. Named as `taskId`, it stands for the job's Macro task, or none.
+test('a job’s own task id stands for its Macro task, or for none', async () => {
+  const jobs = new Map<string, Pick<Digest, 'macroTaskId'>>([
+    ['ebe67b40-0f40-48f0-b0e6-7df1799c5882', { macroTaskId: 'macro-task-1' }],
+    ['c0ac80e8-4d74-4267-aa29-0edf092adf8c', {}],
+  ]);
+  const macroTask = macroTaskOf({
+    read: async (id) => jobs.get(id),
+  });
+  const { sent, workLog } = ports(() => Response.json({ written: true }));
+  const notes = { workLog: { ...workLog, macroTask } };
+
+  await logWork(notes, {
+    summary: 'Did it',
+    taskId: 'ebe67b40-0f40-48f0-b0e6-7df1799c5882',
+  });
+  await logWork(notes, {
+    summary: 'Did it',
+    taskId: 'c0ac80e8-4d74-4267-aa29-0edf092adf8c',
+  });
+  await logWork(notes, { summary: 'Did it', taskId: 'macro-task-2' });
+
+  const [withTask, withoutTask, given] = await Promise.all(
+    sent.map((request) => request.json())
+  );
+  expect(withTask).toMatchObject({ taskId: 'macro-task-1' });
+  expect(withoutTask).not.toHaveProperty('taskId');
+  expect(given).toMatchObject({ taskId: 'macro-task-2' });
+});
+
+test('a refusal says why, as the harness put it', async () => {
+  const { workLog, logged } = ports(() =>
+    Response.json(
+      {
+        code: 'not_visible',
+        message: 'the teammate cannot see the channel it linked',
+      },
+      { status: 403 }
+    )
+  );
+  expect(await logWork({ workLog }, { summary: 'Did it' })).toEqual({
+    outcome: 'refused',
+    status: 403,
+    reason: 'the teammate cannot see the channel it linked',
+  });
+  expect(logged[0]?.entry).toMatchObject({
+    reason: 'the teammate cannot see the channel it linked',
+  });
 });
