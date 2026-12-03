@@ -1,4 +1,5 @@
 import type { PropertyInput } from '../../../generated/storage/types.gen';
+import { documentCard, type MentionPart, wrapXml } from '../../mentions';
 import { MacroError, unwrap } from '../../utils';
 import type { MacroClient } from '../../utils/client';
 import { rejectUnknownOptions } from '../../utils/options';
@@ -448,6 +449,35 @@ export class Task extends Document {
     make: (client, hit) =>
       new Task(client, hit.document_id).withListed(searchHitDetail(hit)),
   });
+
+  /**
+   * An inline chip linking to this task.
+   *
+   * @readonly
+   */
+  override toMention(): MentionPart {
+    return {
+      tag: wrapXml('m-document-mention', {
+        documentId: this.id,
+        documentName: '',
+        blockName: 'task',
+        blockParams: {},
+      }),
+      mention: { entity_type: 'document', entity_id: this.id },
+    };
+  }
+
+  /**
+   * A card for this task: its status, assignees and due date.
+   *
+   * @readonly
+   */
+  toCard(): MentionPart {
+    return documentCard(
+      { documentId: this.id, documentName: '', blockName: 'task' },
+      { entity_type: 'document', entity_id: this.id },
+    );
+  }
 }
 
 const CALENDAR_DAY = /^\d{4}-\d{2}-\d{2}$/;

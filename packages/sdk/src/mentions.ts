@@ -6,13 +6,54 @@ export type { SimpleMention };
 export interface MentionPart {
   /** The `<m-*>` tag written into the message content. */
   tag: string;
-  /** The parallel entry the backend uses for notifications and permissions. */
-  mention: SimpleMention;
+  /**
+   * The parallel entry the backend uses for notifications and permissions.
+   * None for an item a message must never share, such as an email thread
+   * (posting one would grant the channel access to it), or one with no
+   * Macro entity, such as a pull request.
+   */
+  mention?: SimpleMention;
 }
 
 /** Anything that can be dropped into a {@link msg} template as a mention. */
 export interface Mentionable {
   toMention(): MentionPart;
+}
+
+/** Anything that renders as a card in a message: see {@link card}. */
+export interface Cardable {
+  toCard(): MentionPart;
+}
+
+/** The `<m-document-card>` wire form, routed by `blockName` in the app. */
+export interface DocumentCardData {
+  documentId: string;
+  documentName: string;
+  blockName: string;
+  blockParams?: Record<string, unknown>;
+}
+
+/** A card part: the `<m-document-card>` tag, and the mention it carries, if any. */
+export function documentCard(
+  data: DocumentCardData,
+  mention?: SimpleMention,
+): MentionPart {
+  return {
+    tag: wrapXml('m-document-card', data),
+    ...(mention === undefined ? {} : { mention }),
+  };
+}
+
+/**
+ * An item as a card in a {@link msg} template, instead of an inline chip: an
+ * email thread, a calendar event, a task, an agent session or a pull request
+ * (and an agent's mail, through its snapshot).
+ *
+ * @example
+ * chat.send(msg`Found it: ${card(thread)}`);
+ */
+export function card(item: Cardable): Mentionable {
+  return { toMention: () => item.toCard() };
 }
 
 /** What may be interpolated into a {@link msg} template: a mention, or plain text. */
@@ -85,7 +126,7 @@ export function msg(
     if (isMentionable(value)) {
       const part = value.toMention();
       content += part.tag;
-      mentions.push(part.mention);
+      if (part.mention !== undefined) mentions.push(part.mention);
     } else {
       content += String(value);
     }

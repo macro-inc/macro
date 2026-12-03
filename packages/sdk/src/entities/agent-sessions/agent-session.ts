@@ -1,4 +1,5 @@
 import type { FoldedMessage } from '../../../generated/agent-fold';
+import { documentCard, type MentionPart, wrapXml } from '../../mentions';
 import type {
   AgentAction,
   AgentMode,
@@ -950,6 +951,30 @@ export class AgentSession extends MacroEntity<AgentSessionResponse> {
       client.agentHarness.deleteAgentSession({
         path: { session_id: this.id },
       }),
+    );
+  }
+
+  /**
+   * An inline chip linking to this session.
+   *
+   * @readonly
+   */
+  toMention(): MentionPart {
+    return {
+      tag: wrapXml('m-agent-session-mention', { id: this.id, label: '' }),
+      mention: { entity_type: 'agent_session', entity_id: this.id },
+    };
+  }
+
+  /**
+   * A card for this session that follows its latest turn.
+   *
+   * @readonly
+   */
+  toCard(): MentionPart {
+    return documentCard(
+      { documentId: this.id, documentName: '', blockName: 'agent' },
+      { entity_type: 'agent_session', entity_id: this.id },
     );
   }
 }

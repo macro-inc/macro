@@ -7,6 +7,7 @@ import type {
   MailboxOperation,
   UpdateThreadStateRequest,
 } from '../../../generated/email/types.gen';
+import { documentCard, type MentionPart, wrapXml } from '../../mentions';
 import type { EmailFollowupCommand } from '../../../generated/storage/types.gen';
 import { unwrap } from '../../utils';
 import type { MacroClient } from '../../utils/client';
@@ -529,4 +530,36 @@ export class EmailThread extends PropertiedEntity<ThreadDetail> {
     type: 'email',
     make: (client, hit) => new EmailThread(client, hit.thread_id),
   });
+
+  /**
+   * An inline chip linking to this thread. It carries no mention: posting an
+   * email thread never shares it with a channel.
+   *
+   * @readonly
+   */
+  toMention(): MentionPart {
+    return {
+      tag: wrapXml('m-document-mention', {
+        documentId: this.id,
+        documentName: '',
+        blockName: 'email',
+        blockParams: {},
+      }),
+    };
+  }
+
+  /**
+   * A card for this thread: subject, people and the latest message, live
+   * for each viewer with their own access. Like the chip, it never shares
+   * the thread with a channel.
+   *
+   * @readonly
+   */
+  toCard(): MentionPart {
+    return documentCard({
+      documentId: this.id,
+      documentName: '',
+      blockName: 'email',
+    });
+  }
 }
