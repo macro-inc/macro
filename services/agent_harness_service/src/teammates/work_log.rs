@@ -117,7 +117,7 @@ pub(super) async fn write_work_log(
         "teammate.work_log.request",
         work_log.id = %body.id,
         work_log.kind = ?body.kind,
-        refused_type = Empty,
+        work_log.refused_type = Empty,
         agent.wake.id = Empty,
         agent.user.id = Empty,
         agent.team.id = Empty,
@@ -175,7 +175,7 @@ pub(super) async fn write_work_log(
                 refusal(&span, StatusCode::BAD_REQUEST, "invalid_input", &message)
             }
             Err(WorkLogError::NotVisible(refused)) => {
-                span.record("refused_type", refused.name());
+                span.record("work_log.refused_type", refused.name());
                 refusal(
                     &span,
                     StatusCode::FORBIDDEN,
@@ -185,9 +185,9 @@ pub(super) async fn write_work_log(
             }
             Err(WorkLogError::NotFound(what)) => refusal(
                 &span,
-                StatusCode::FORBIDDEN,
-                "not_visible",
-                &format!("the teammate cannot see a {what} it linked"),
+                StatusCode::NOT_FOUND,
+                "not_found",
+                &format!("no such {what}"),
             ),
             Err(WorkLogError::Conflict) => refusal(
                 &span,
