@@ -3322,9 +3322,9 @@ async fn expanded_dynamic_cursor_soup_hydrated(
     }
 
     let mut transaction = begin_dynamic_query(db).await?;
+    bound_grant_scans(&mut transaction, &DynamicArms::new(cursor.filter())).await?;
     let closed_ids_required = needs_closed_task_status_ids(cursor.filter());
     let closed_status_ids = load_closed_task_status_ids(&mut transaction, cursor.filter()).await?;
-    bound_grant_scans(&mut transaction, &DynamicArms::new(cursor.filter())).await?;
     let source_ids = fetch_user_source_ids(&mut transaction, user_id.as_ref()).await?;
     let document_grants =
         DocumentGrants::count(&mut transaction, cursor.filter(), &source_ids).await?;
@@ -3950,9 +3950,9 @@ pub async fn expanded_dynamic_cursor_soup_grouped(
     let assignees_property_id = SystemPropertyKey::ASSIGNEES_UUID;
 
     let mut transaction = begin_dynamic_query(db).await?;
+    bound_grant_scans(&mut transaction, &DynamicArms::grouped(cursor.filter())).await?;
     let closed_ids_required = needs_closed_task_status_ids(cursor.filter());
     let closed_status_ids = load_closed_task_status_ids(&mut transaction, cursor.filter()).await?;
-    bound_grant_scans(&mut transaction, &DynamicArms::grouped(cursor.filter())).await?;
     let source_ids = fetch_user_source_ids(&mut transaction, user_id.as_ref()).await?;
     let document_grants =
         DocumentGrants::count(&mut transaction, cursor.filter(), &source_ids).await?;
