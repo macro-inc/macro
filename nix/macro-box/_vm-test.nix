@@ -530,7 +530,8 @@ pkgs.testers.runNixOSTest {
           agent.succeed(f"nsenter -t {pid} -m -- test -r /run/credentials/macro-agent.service/agent.env")
           # Where macrod stages the environment, key and all, is masked from
           # the agent, which runs as macro too.
-          agent.fail(f"nsenter -t {pid} -m -- ls /run/macro-agent-inbox")
+          agent.fail(f"nsenter -t {pid} -m -- setpriv --reuid=macro --regid=macro-agent --clear-groups ls /run/macro-agent-inbox")
+          agent.succeed("runuser -u macro -- ls /run/macro-agent-inbox")
 
       with subtest("the teammate unit has no Claude sign-in setup"):
           agent.fail(f"tr '\\0' '\\n' < /proc/{pid}/environ | grep -F HARNESSD_STATE_DIRECTORY")
