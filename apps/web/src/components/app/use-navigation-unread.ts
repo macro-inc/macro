@@ -9,7 +9,6 @@ import { useFeatureFlag } from '@app/lib/analytics/posthog';
 import {
   enableNavigationUnreadCounts,
   enablePasswords,
-  enableUnifiedNotifications,
   isFeatureEnabled,
 } from '@core/constant/featureFlags';
 import { useUserId } from '@core/context/user';
@@ -17,8 +16,6 @@ import {
   getGraphqlSoupClient,
   subscribeGraphqlSoupReconnected,
 } from '@service-storage/graphql-soup';
-import { createMemo } from 'solid-js';
-import { usePresenceUnread } from './use-presence-unread';
 
 /** What a navigation section shows about unread notifications. */
 export type NavigationUnread = {
@@ -65,9 +62,12 @@ const COUNTED_SECTIONS: Record<string, CountRows> = {
  * Unread rows of the notifications inbox by section, pushed by the server.
  * A dot and its number always agree. They match what the Notifications view
  * lists as unread, except Chat's: those match its own sidebar, which thread
- * replies and reactions leave read.
+ * replies and reactions leave read. Numbers show only while
+ * `enableNavigationUnreadCounts` is on, or when `alwaysCount` asks for them.
  */
-function useCountedUnread(options: NavigationUnreadOptions): NavigationUnread {
+export function useNavigationUnread(
+  options: NavigationUnreadOptions = {}
+): NavigationUnread {
   const userId = useUserId();
   const passwordsFlag = useFeatureFlag(enablePasswords);
   const counts = createInboxUnread({
@@ -86,37 +86,14 @@ function useCountedUnread(options: NavigationUnreadOptions): NavigationUnread {
 
   return {
     has: (id) => (rows(id) ?? 0) > 0,
-    count: (id) =>
-      id === 'home' && !options.homeIsNotifications ? undefined : rows(id),
-  };
-}
-
-/**
- * Unified notifications use unread rows for dots and opt-in numbers.
- * Legacy navigation uses presence dots.
- */
-export function useNavigationUnread(
-  options: NavigationUnreadOptions = {}
-): NavigationUnread {
-  const unified = useFeatureFlag(enableUnifiedNotifications);
-  const mode = createMemo(() => {
-    if (unified().loading) return 'undecided';
-    return unified().enabled ? 'counted' : 'presence';
-  });
-  // Each source lives only while its mode holds, so a viewer never runs
-  // both the count stream and the presence queries.
-  const source = createMemo((): NavigationUnread | undefined => {
-    if (mode() === 'undecided') return undefined;
-    if (mode() === 'counted') return useCountedUnread(options);
-    const has = usePresenceUnread();
-    return { has, count: () => undefined };
-  });
-
-  return {
-    has: (id) => source()?.has(id) ?? false,
-    count: (id) =>
-      options.alwaysCount || isFeatureEnabled(enableNavigationUnreadCounts)
-        ? source()?.count(id)
-        : undefined,
+    count: (id) => {
+      if (
+        !options.alwaysCount &&
+        !isFeatureEnabled(enableNavigationUnreadCounts)
+      )
+        return undefined;
+      if (id === 'home' && !options.homeIsNotifications) return undefined;
+      return rows(id);
+    },
   };
 }

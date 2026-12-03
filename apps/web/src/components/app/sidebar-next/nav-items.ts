@@ -239,7 +239,6 @@ export const SIDEBAR_NEXT_NAV_ITEMS = [
 
 /** Availability gates for sidebar destinations. */
 export type NavItemGates = {
-  showNotifications: boolean;
   showForYou: boolean;
   showCustomers: boolean;
   showCalls: boolean;
@@ -256,7 +255,6 @@ export const isNavItemAvailable = (
   item: SidebarNextNavItem,
   gates: NavItemGates
 ): boolean => {
-  if (item.id === 'notifications') return gates.showNotifications;
   if (item.id === 'for-you') return gates.showForYou;
   if (item.id === 'companies') return gates.showCustomers;
   if (item.id === 'calls') return gates.showCalls;

@@ -292,7 +292,7 @@ successfully rather than hashing the empty JavaScript placeholder.
 | `/app/companies/<company-or-contact>/<uuid>/<tasks-emails-or-calls>/<item-id>` | Customers with an item the tab lists (a task on Tasks, a thread on Emails, a call on Calls) selected inline; the section determines its type, with no redundant typed URL fallback. The same suffix works under a pipeline. Workspace activity keeps the item's type metadata (`/app/companies/<item-type>/<item-id>`), and any other record item keeps it after the tab it was opened from: Overview notes and Recent emails threads (`/company/<uuid>/email/<thread-id>`), Files, and a reference in the details on a tab that doesn't list its type (`/company/<uuid>/team/document/<id>/md/task`) |
 | `/app/activity` | Activity heatmap + feed |
 | `/app/for-you` | For you: the person’s suggestions in lists, Today, To do, Suggestions (work Macro can do) and Done, chosen in its sidebar (`sN.forYou.view`), or one section’s rows (`sN.forYou.topic=<key>`, which replaces the list; one that groups nothing shows Today) (`enable-suggestions`, desktop only); redirects to Home when the flag is off or on touch. `sN.forYou.suggestion=<id>` scrolls to that suggestion |
-| `/app/notifications` | Unified Notifications view (`enable-unified-notifications`); redirects to Home when the flag is off |
+| `/app/notifications` | Unified Notifications view |
 | `/app/notifications/calendar/<month-or-week-or-day>` | Notifications with a calendar notification's event open in the Calendar beside the list; the event uses `sN.calendar.*` |
 | `/app/calendar/<month-or-week-or-day>` | Calendar; the focused event, its occurrence, and the locator range use `sN.calendar.*` |
 | `/app/calendar` | Redirects to `/app/calendar/<month-or-week-or-day>` at the remembered period (Day on phones and Week on desktop by default), keeping an `eventId` |
@@ -682,10 +682,8 @@ Showing Scheduling removes its duplicate from More; the choice survives reload.
 Activity appears in Customize sidebar only when the `enable-activity-feed` flag
 is on and, like Scheduling, starts hidden in More (also for existing preferences)
 until enabled on the rail.
-Notifications (bell, `g i`) appears directly below Home only when the
-`enable-unified-notifications` flag is on, and is shown on the rail by default.
-`g i` reaches Home while it is off; with it on, Home answers only `g h`. Its
-unread dot follows Home's unread dot.
+Notifications (bell, `g i`) follows Home in the default order and is shown on
+the rail by default; Home answers `g h`. Its unread dot follows Home's unread dot.
 
 External (plug icon, `g x`) appears on the rail only with the
 `enable-whatsapp-linked` flag; it starts shown and can be hidden like other apps.
@@ -696,7 +694,7 @@ External (plug icon, `g x`) appears on the rail only with the
   a new split, including when Search is already active. The command menu stays
   on ⌘K (Ctrl+K elsewhere).
 - Nav: `Home`, `Notifications`, `Drive`, `Email`, `Chat`, `Tasks`, `Calendar`,
-  `Agents`, `Customers`. Notifications follows its feature gate; Customers is
+  `Agents`, `Customers`. Customers is
   hidden only once CRM access is proven denied, including in More, customization,
   and the phone dock, and stays while that check is pending or has failed.
   Calendar shows a next-meeting badge (`Now`, or
@@ -763,38 +761,16 @@ revive an old highlight.
 
 Start a new AI chat from the Agents workspace; the rail has no separate
 new-chat-in-a-new-split button. Its tooltips
-use the standard 400 ms hover delay and 300 ms grace period between items. Home,
-Email, and Chat show a small accent dot when the loaded data contains an unread
-item. Home uses Signal; Email uses Important across all linked inboxes.
-Noise does not light either dot. These are presence indicators, not counts; they
-do not fetch additional pages to find every unread item. These dots and the
-unread checks described below are the rail's with `enable-unified-notifications`
-off; with it on, the buttons follow the Notifications inbox's unread rows
-instead (see [Notifications](notifications.md)).
-Home uses `HomeUnreadPresence` over its existing 100-item Signal/unread candidate
-page, with one state-only notification witness per entity (plus one reminder
-witness for email). It must not fetch full notification history just to draw the
-dot. Channel/thread scoping happens before the witness limit; seen thread reasons
-still affect that scoping. Reading or completing a witness refreshes the bounded
-edge so an older unread item can keep the dot lit. These witnesses must never be
-used as the complete mark-read/done input. The experimental notification-time
-sort does not move the dot: the dot keeps the updated-at `HomeUnreadPresence`
-page whatever Home's list sorts by, and never reads the notified list or the
-notification feed. Neither may construct an unsupported GraphQL input or blank
-the app shell.
-Cold offline launch must retain navigation even while notification preferences
-or badge queries are pending. Unknown preferences use the default enabled
-behavior; loaded disabled preferences still suppress Email's dot, including
-after a failed refresh. Verify both unreachable services while the OS reports
-online and a paused offline transport, then reconnect without remounting chrome.
+use the standard 400 ms hover delay and 300 ms grace period between items.
+Home, Notifications, Email, and Chat show a small accent dot from the
+Notifications inbox's unread rows (see [Notifications](notifications.md)).
+Cold offline launch must retain navigation even while badge queries are
+pending, and never blank the app shell. Verify both unreachable services while
+the OS reports online and a paused offline transport, then reconnect without
+remounting chrome.
 Opening a view alone does not clear its dot — reading or completing the represented
 items does. The button's
 accessible description is `Unread items` while its dot is active.
-The Home dot stops checking rows at the first eligible unread item, using the
-same Signal membership, channel/thread scoping, and local read/done overrides as
-the list. Check that reading that item keeps the dot lit if another loaded row
-is unread, and that completing the last one clears it. Query bounds and
-pagination are unchanged.
 
 Wide touch Agents keeps its conversation list left of the selected session or
 legacy chat; narrow touch opens the standalone conversation.
@@ -2220,11 +2196,10 @@ restart rules still apply.
   only; other entity types keep Delete/Backspace and do not answer `#`.
 - `g` then a letter goes to a view, the same from every view (no view takes
   over an app-wide letter) and never while an editor or input has focus:
-  `h` Home (`i` too unless Notifications is on the rail), `a` Agents, `e` Email
-  on Signal, `s` Email on Sent, `f` Files, `d` Documents, `t` Tasks, `r`
-  Calendar, `c` Channels, `o` Customers, and with their flags `i`
-  Notifications, `n` Recent, `y` Activity, `l` Calls, `v` Reviews, `x`
-  External. A view may add letters the app doesn't use (`g g` jumps to the top
+  `h` Home, `i` Notifications, `a` Agents, `e` Email on Signal, `s` Email on
+  Sent, `f` Files, `d` Documents, `t` Tasks, `r` Calendar, `c` Channels, `o`
+  Customers, and with their flags `n` Recent, `y` Activity, `l` Calls, `v`
+  Reviews, `x` External. A view may add letters the app doesn't use (`g g` jumps to the top
   of a list).
 - In Email and Tasks search, `Escape` returns focus to the list and keeps the query.
   Use the search field's clear button to clear it.
