@@ -855,6 +855,12 @@ calendar shows only before a booking page is saved, and never while the page
 loads, and the first link is made once a calendar can take bookings:
 `bunx playwright test --config src/features/calendar/browser-test/playwright.config.ts booking-links.browser.e2e.ts`.
 
+A busy day of the month says how many more meetings it holds in the interface
+language (English, German, Japanese, Polish), with its tooltip and the list's
+close button, opened by mouse and keyboard, and a month drawn before the
+language's messages arrive switches once they load:
+`bunx playwright test --config src/features/calendar/browser-test/playwright.config.ts more-link.browser.e2e.ts`.
+
 A booking link's details step has a backend-free browser regression over the
 scheduling fixture (`/src/features/scheduling/browser-test/index.html`): a
 booking whose answer is lost shows Finishing your booking and resends the same
