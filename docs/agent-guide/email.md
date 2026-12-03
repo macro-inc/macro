@@ -22,14 +22,17 @@ An open thread keeps the layout it opened with: each message's default
 expansion is decided the first time the thread shows it (expanded if it was the
 newest or unread then, or arrived after the thread opened), so later reads
 never fold a card the reader already sees. The newest message is always
+expanded, and one that becomes the newest (the newer one was deleted) stays
 expanded. Opening a thread marks its mail read before a cached copy's missing
 messages load, so arrivals are expanded whatever their read state. Mail that
 lands in it (its `new_email` notification reads the thread again) joins below,
 expanded, without collapsing the message being read, folding it into the
 hidden run or changing the hidden count. A reply sent from the thread joins
 below too and, as before, folds the cards the reader had seen above it; the
-thread knows it by the ids of this device's sends (`sentIds`), so mail the
-reader sent from another client or address folds nothing. A reply box open at
+thread knows it by the ids of this device's sends (`sends`, each send's draft
+handles and server id together), so mail the reader sent from another client
+or address folds nothing, and mail shown while a reply was being confirmed
+stays open when the server's copy replaces it. A reply box open at
 the bottom stays on the message it answers, keeping its focus and text, and the
 new message gets its own Reply buttons. The messages that were unread when the
 thread opened stay expanded and keep the hidden run open.

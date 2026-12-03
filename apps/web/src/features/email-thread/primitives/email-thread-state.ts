@@ -66,9 +66,10 @@ export type EmailThreadState = {
     /** Unread now, or when the open thread first showed it: opening the
      *  thread marks it read, and the mail stays what the reader saw. */
     shownUnread: (message: OpenTargetMessage) => boolean;
-    /** The thread's newest message, and one the open thread first showed
-     *  as the newest, unread, or arriving after it opened. A reply the reader
-     *  sends from here folds the ones they saw above it, as it always has. */
+    /** The thread's newest message, one that was the newest while the
+     *  thread was open, and one it first showed unread or arriving after it
+     *  opened. A reply the reader sends from here folds the ones they saw
+     *  above it, as it always has. */
     shownExpanded: (message: OpenTargetMessage) => boolean;
     targetMessageId: Accessor<string | undefined>;
     clearTargetMessage: () => void;
@@ -166,7 +167,8 @@ export function createEmailThreadState(
   });
   // A message's default expansion is decided the first time the open thread
   // shows it: expanded if it was the newest or unread then, or arrived after
-  // the thread opened. Opening a thread marks its mail read before a cached
+  // the thread opened. One that becomes the newest later, when a newer one is
+  // deleted, opens then and stays open too. Opening a thread marks its mail read before a cached
   // copy's missing messages load, so arrivals can't be told apart by their
   // read state. Mail that lands later, the read mark, or mail read on another
   // device then never fold a card the reader already sees, and the hidden run
@@ -181,8 +183,13 @@ export function createEmailThreadState(
     const fresh = thread.filtered.filter(
       (message) => message.db_id && !seen.includes(message.db_id)
     );
-    if (same && fresh.length === 0) return previous;
     const newestId = thread.filtered.at(-1)?.db_id;
+    if (
+      same &&
+      fresh.length === 0 &&
+      (!newestId || previous.expanded.includes(newestId))
+    )
+      return previous;
     const opened = same
       ? previous.opened
       : fresh.map((message) => message.db_id);
@@ -190,6 +197,11 @@ export function createEmailThreadState(
     const expandedWhenShown = (message: EmailMessage) =>
       message.db_id === newestId ||
       (openedIndex >= 0 && thread.filtered.indexOf(message) > openedIndex);
+    const expanded = [
+      ...(same ? previous.expanded : []),
+      ...fresh.filter(expandedWhenShown).map((message) => message.db_id),
+    ];
+    if (newestId && !expanded.includes(newestId)) expanded.push(newestId);
     return {
       threadId: thread.db_id,
       opened,
@@ -198,34 +210,38 @@ export function createEmailThreadState(
         ...(same ? previous.unread : []),
         ...fresh.filter(isUnreadMessage).map((message) => message.db_id),
       ],
-      expanded: [
-        ...(same ? previous.expanded : []),
-        ...fresh.filter(expandedWhenShown).map((message) => message.db_id),
-      ],
+      expanded,
     };
   });
   // A reply the reader sends from here folds the cards they had seen above
   // it, as it always has. Mail shown after the reply, and mail they sent
-  // from elsewhere, keep what the thread showed.
+  // from elsewhere, keep what the thread showed. The server's copy of a reply
+  // can replace the one shown while it was sent under another id, so a reply
+  // counts from the first of its ids the thread showed.
   const aboveOwnReply = createMemo<readonly string[]>(() => {
     const shown = firstShown();
-    const sent = threadContext.source.sentIds?.() ?? [];
-    if (!shown || sent.length === 0) return [];
+    const sends = threadContext.source.sends?.() ?? [];
+    if (!shown || sends.length === 0) return [];
     const messages = selected()?.filtered ?? [];
-    const replyIndex = messages.findLastIndex(
-      (message) =>
-        !message.is_draft &&
-        sent.includes(message.db_id) &&
-        !shown.opened.includes(message.db_id)
-    );
-    const reply = messages[replyIndex];
+    let reply: { index: number; shownAt: number } | undefined;
+    for (const ids of sends) {
+      if (ids.some((id) => shown.opened.includes(id))) continue;
+      const index = messages.findLastIndex((message) =>
+        ids.includes(message.db_id)
+      );
+      const shownAt = Math.min(
+        ...ids.map((id) => shown.seen.indexOf(id)).filter((at) => at >= 0)
+      );
+      if (index < 0 || !Number.isFinite(shownAt)) continue;
+      if (!reply || shownAt > reply.shownAt) reply = { index, shownAt };
+    }
     if (!reply) return [];
-    const shownBy = shown.seen.indexOf(reply.db_id);
+    const { index, shownAt } = reply;
     return messages
-      .slice(0, replyIndex)
+      .slice(0, index)
       .filter((message) => {
         const at = shown.seen.indexOf(message.db_id);
-        return at >= 0 && at <= shownBy;
+        return at >= 0 && at < shownAt;
       })
       .map((message) => message.db_id);
   });

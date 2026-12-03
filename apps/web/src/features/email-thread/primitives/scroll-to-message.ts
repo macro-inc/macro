@@ -16,10 +16,10 @@ export function hiddenMessagesControl(
 }
 
 /**
- * The newest message is expanded, and so is one the open thread first showed
- * as the newest, unread, or arriving after it opened, so new mail never folds
- * the one being read; a reply the reader sends folds those above it. A
- * message unread now, or with a draft, is expanded too.
+ * The newest message is expanded, and so is one that was the newest while the
+ * thread was open, or that it first showed unread or arriving after it
+ * opened, so new mail never folds the one being read; a reply the reader sends
+ * folds those above it. A message unread now, or with a draft, is expanded too.
  */
 export function threadMessageIsExpanded(args: {
   shownExpanded: boolean;

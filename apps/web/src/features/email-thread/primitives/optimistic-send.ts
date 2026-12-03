@@ -9,6 +9,7 @@ import type { EmailThreadSource } from '../context/email-thread-context';
 import type { EmailThread } from '../core/email-thread';
 
 type PendingSend = { send: OutgoingEmail; shownAt: string };
+type SentMessage = { sendAttemptId: string; messageIds: readonly string[] };
 
 /** Show approved sends as sent in this surface until the thread read catches up. */
 export function createOptimisticThreadSend(
@@ -141,12 +142,28 @@ export function createOptimisticThreadSend(
   };
 
   // A delivered send leaves the outbox, but its message is still the reader's.
-  const sentIds = createMemo<readonly string[]>((previous) => {
-    const ids = outgoing()
-      .flatMap((send) => send.messageIds)
-      .filter((id) => !previous.includes(id));
-    return ids.length ? [...previous, ...new Set(ids)] : previous;
+  // Its ids stay together: the server's copy can have an id of its own.
+  const sent = createMemo<readonly SentMessage[]>((previous) => {
+    const next = [...previous];
+    let changed = false;
+    for (const send of outgoing()) {
+      const at = next.findIndex(
+        (entry) => entry.sendAttemptId === send.sendAttemptId
+      );
+      const known = at < 0 ? [] : next[at].messageIds;
+      const added = send.messageIds.filter((id) => !known.includes(id));
+      if (!added.length) continue;
+      changed = true;
+      const entry = {
+        sendAttemptId: send.sendAttemptId,
+        messageIds: [...known, ...added],
+      };
+      if (at < 0) next.push(entry);
+      else next[at] = entry;
+    }
+    return changed ? next : previous;
   }, []);
+  const sends = createMemo(() => sent().map((entry) => entry.messageIds));
 
-  return { ...source, thread, sentIds };
+  return { ...source, thread, sends };
 }
