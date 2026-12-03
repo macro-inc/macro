@@ -72,7 +72,7 @@ test('a teammate with everything set up is told all of it, from its live state',
     },
     skills: ['sign-up', 'log-in'],
     askYourOwner:
-      'DM your owner (dmOwner) for anything that is theirs to decide: money, anything that cannot be undone, speaking for them to someone new, or who you are.',
+      "DM your owner (dmOwner) before spending money, posting in public, writing first to someone outside your team or deleting something that isn't yours alone, and for who you are; decide everything else yourself.",
     unavailable: [],
   });
 });

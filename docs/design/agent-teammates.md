@@ -293,9 +293,11 @@ still runs, and the prune then fails, which the tick logs.
   its own: a free account in its own name and address, the site's standard
   terms, its two-step sign-in. It chooses the facts a form asks of a person
   (a last name, birthday, gender) itself, keeps them in its identity and
-  gives the same answers after. It asks its owner only for what needs them
-  (money, a phone number, card or ID check, their own accounts, their things
-  that can't be undone), once, after trying another route, and carries on.
+  gives the same answers after. It confirms with its owner only before
+  spending money, posting in public, writing first to someone outside its
+  team or deleting what isn't its alone, and asks them only for what only
+  they have (a phone number, card or ID check, their own accounts), once,
+  after trying another route, and carries on.
 - **Blockers**: any message in a blocked task's conversation resumes it. A
   run that finds the message wasn't an answer says its blocker again word
   for word, which is kept back, not posted a second time.
