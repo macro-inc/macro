@@ -2383,6 +2383,65 @@ async fn test_get_property_value_error_path() {
     assert_eq!(err.to_string(), "db error");
 }
 
+#[tokio::test]
+async fn requested_property_values_use_the_authorized_storage_entity() {
+    let task_id = Uuid::from_u128(0xBEEF);
+    let requested = Uuid::from_u128(0xCAFE);
+    let mut repo = MockPropertiesRepo::new();
+    repo.expect_get_document_sub_types()
+        .withf(move |ids| ids == [task_id])
+        .returning(move |_| {
+            Box::pin(async move { Ok(HashMap::from([(task_id, DocumentSubType::Task)])) })
+        });
+    repo.expect_get_entity_property_values()
+        .withf(move |entity_id, entity_type, ids| {
+            entity_id == task_id.to_string()
+                && *entity_type == EntityType::Task
+                && ids == [requested]
+        })
+        .returning(move |_, _, _| {
+            Box::pin(async move {
+                Ok(HashMap::from([(
+                    requested,
+                    PropertyValue::Str("saved".into()),
+                )]))
+            })
+        });
+    let service = PropertiesServiceImpl::new(
+        repo,
+        Some(create_mock_permission_service()),
+        None::<MockNotificationService>,
+    );
+    let receipt = ViewReceipt::dangerously_assert_authenticated_user(
+        caller_user_id(),
+        &task_id.to_string(),
+        AccessEntityType::Document,
+    );
+    assert_eq!(
+        service
+            .get_property_values(&receipt, &[requested])
+            .await
+            .unwrap(),
+        HashMap::from([(requested, PropertyValue::Str("saved".into()))])
+    );
+}
+
+#[tokio::test]
+async fn requested_property_values_with_no_ids_skip_repository() {
+    let service = PropertiesServiceImpl::new(
+        MockPropertiesRepo::new(),
+        Some(create_mock_permission_service()),
+        None::<MockNotificationService>,
+    );
+    assert!(
+        service
+            .get_property_values(&view_receipt("e1", EntityType::Document), &[])
+            .await
+            .unwrap()
+            .is_empty()
+    );
+}
+
 // ============================================================================
 // get_system_property_value unit tests
 // ============================================================================

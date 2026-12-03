@@ -32,6 +32,7 @@ events to the `macro.properties` Kafka topic.
 - Preserve `PropertiesErr::DependencyContended` for PostgreSQL 40001 and stale snapshots; return HTTP 409 and GraphQL `DEPENDENCY_BUSY` with `retryable: true`.
 - Await link transactions through COMMIT; use database statement/lock timeouts instead of an outer Tokio deadline that can discard committed reciprocal receipts.
 - Preserve `PropertiesErr::TaskCompletionBlocked` across replacement and option writes; transport adapters map the typed variant, not its display text.
+- `get_property_values`: bounded value-only reads for explicit definition IDs on one authorized entity; empty IDs return no values, not the full property catalog.
 
 ## Scope
 

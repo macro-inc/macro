@@ -118,8 +118,11 @@ the entity-access domain service.
   new callers' errors through it.
 - `ExternalChat` resolves ordinary entity-access/link/team grants through `external_chat_access_level`; its extractor reads `chat_id`.
 - `get_entity_permissions` answers many entities for one signed-in user:
-  every UUID document in two statements (`get_documents_access`), owned email threads in one, and anything else
-  through the single-entity lookup. `get_documents_access` repeats the sources
+  every UUID document in two statements (`get_documents_access`), owned email threads in one,
+  databases and forms one statement per kind (`get_databases_access`, `get_forms_access`, after
+  the viewer's source ids, which `user_source_ids` reads on a cache miss), and
+  anything else through the single-entity lookup. A database or form the batch finds no grant
+  for (a public form) also falls back to the single-entity lookup. `get_documents_access` repeats the sources
   of `get_document_access`; change both together (`document_access/test.rs`
   compares their answers).
 - `EntityAccessServiceImpl::for_one_query` gives a service for one read-only

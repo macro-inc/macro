@@ -50,7 +50,7 @@ event contract (schema, sanitization, delivery semantics).
   roster, so nothing is written; a roster over 500 is sent as unknown.
   `authentication_service` wires it through the `contacts-list-writes` gate.
 - `src/outbound/team_repo.rs`: the Postgres repository; reads use the supplied pool.
-- `src/domain/team_repo.rs`: reuse `get_user_teams` for viewer teams and `get_all_team_members` for team membership, including owners.
+- `src/domain/team_repo.rs`: reuse `get_user_teams` for viewer teams, `get_team_role` for one user's current role, and `get_all_team_members` for rosters, including owners; never trace user IDs in role lookups.
 
 ## Scope
 

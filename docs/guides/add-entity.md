@@ -38,7 +38,7 @@ into the PR description, because the optional steps fail silently when skipped.
 | Capability | Needed when | Section |
 | --- | --- | --- |
 | Soup kind (Home, Recent, inbox, GraphQL Soup lists) | It appears in unified lists | 8 |
-| Own catalog instead of Soup | It only appears in Drive or its own view (forms, databases) | 8 |
+| Opt-in Soup kind | It appears only in lists that ask for it, such as Drive (forms, databases) | 8 |
 | Properties | It has status, assignees, dates, or tags | 6 |
 | Discussions and notifications | People comment on it | 10 |
 | Channel sharing by mention | Posting it in a channel should grant access | 11 |
@@ -281,10 +281,10 @@ an own write reads every mounted GraphQL list again.
   entity; never invalidate every Soup list, which once saturated the production
   replica. Delivery is at least once.
 
-**Own catalog** (forms, databases): no Soup kind. Return `None` from
-`GraphqlSoupEntityType::try_new`, error in the `graphql_soup` loader arm, and
-list the kind through its own query merged into Drive (section 15). It will not
-appear in Home or Recent; say so in the PR.
+**Opt-in Soup kind** (forms, databases): a Soup kind that lists only through
+its own filter (`formFilter`, `databaseFilter`), which needs a positive
+literal, so lists that don't name it never get it. Drive names it (section
+15). It will not appear in Home or Recent; say so in the PR.
 
 ## 9. GraphQL
 
@@ -456,9 +456,12 @@ so grep for the sibling kind.
   server's opt-in rule), and
   `features/next-soup/filters/{query-filters,inbox-filters}.ts`. A missing
   fragment, mapper, or filter branch shows an empty list, not an error.
-- **Own catalog:** a Drive source like `features/drive-view/queries/drive-forms.ts`,
-  merged in `drive-data-source.ts` and `drive-results.ts`, a facet in
-  `filters/drive-facets.ts`, and the create menu in `drive-create-menu.tsx`.
+- **Drive:** an opt-in Soup kind listed in Drive gets its filter in
+  `features/drive-view/queries/drive-query.ts` (`catalogTrees`, as databases
+  and forms do), a facet in `filters/drive-facets.ts`, and the create menu in
+  `drive-create-menu.tsx`. Its writes refresh the lists that name it
+  (`lib/queries/soup/graphql/catalog-refresh.ts`) until it has Soup
+  mutation keys.
 - **Actions:** the deny-lists in `features/next-soup/actions/make-{copy,delete,move-to-project,rename,share}-action.ts`.
 - **Preview:** `lib/queries/preview/fetchers.ts` (REST) and
   `lib/queries/preview/graphql.ts`, plus `components/app/previewTarget.ts` and

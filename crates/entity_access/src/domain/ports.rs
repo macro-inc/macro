@@ -184,6 +184,14 @@ pub trait AccessRepository: Clone + Send + Sync + 'static {
         user_id: &MacroUserId<Lowercase<'_>>,
     ) -> impl Future<Output = Result<Vec<(Uuid, AccessLevel)>, AccessError>> + Send;
 
+    /// [`Self::get_database_access`] for each of `database_ids` a grant
+    /// reaches, in one read. Databases without a grant are left out.
+    fn get_databases_access(
+        &self,
+        database_ids: &[Uuid],
+        user_id: &MacroUserId<Lowercase<'_>>,
+    ) -> impl Future<Output = Result<HashMap<Uuid, AccessLevel>, AccessError>> + Send;
+
     /// Get the highest access level a user has for a database row, which is
     /// their access to the row's database.
     fn get_database_row_access(
@@ -207,6 +215,14 @@ pub trait AccessRepository: Clone + Send + Sync + 'static {
         form_id: &str,
         user_id: Option<&MacroUserId<Lowercase<'_>>>,
     ) -> impl Future<Output = Result<Option<AccessLevel>, AccessError>> + Send;
+
+    /// The user's grants on each of `form_ids`, in one read. Forms without
+    /// a grant, public ones included, are left out.
+    fn get_forms_access(
+        &self,
+        form_ids: &[Uuid],
+        user_id: &MacroUserId<Lowercase<'_>>,
+    ) -> impl Future<Output = Result<HashMap<Uuid, AccessLevel>, AccessError>> + Send;
 
     /// Resolve who may use a runtime.
     fn get_harness_access(
