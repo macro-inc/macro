@@ -252,6 +252,7 @@ export const spannedWakes = ({
   trace,
   wakeId,
   started,
+  ended,
   billing,
   run,
 }: {
@@ -264,6 +265,8 @@ export const spannedWakes = ({
   readonly billing: Billing;
   /** Told each wake's id as it starts, with its event, before the wake runs anything. */
   readonly started?: (event: EventContext, id: string) => void | Promise<void>;
+  /** Told when a wake is over, however it ended. */
+  readonly ended?: (id: string) => void;
   readonly run: (
     wake: WakeContext,
     id: string,
@@ -274,14 +277,16 @@ export const spannedWakes = ({
     trace(wakeSpan, (span) => {
       const id = wakeId();
       return inWake(id, async () => {
-        await started?.(wake.event, id);
         span.set('agent.event', wake.event.name);
         span.set(wakeIdAttribute, id);
         try {
+          // Inside the try: a `started` that throws still ends the wake.
+          await started?.(wake.event, id);
           const woke = await run(wake, id, span);
           span.set('agent.outcome', woke.kind);
           return woke;
         } finally {
+          ended?.(id);
           await billing.finish(id);
         }
       });

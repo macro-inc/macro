@@ -67,6 +67,7 @@ beforeAll(async () => {
     targets: { auth: `${macro.url.origin}/auth` },
     speech: `${macro.url.origin}/agent-harness-egress/brain/inference`,
     apiKey: realKey,
+    gate: async () => undefined,
   });
   // A workspace of this template's code, with settings of its own.
   workspace = await mkdtemp(join(tmpdir(), 'starter-agent-subprocess-'));

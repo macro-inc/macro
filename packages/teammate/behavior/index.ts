@@ -48,6 +48,8 @@ import type { LaterContext } from './capabilities/later/index.ts';
 import { laterCapabilities } from './capabilities/later/index.ts';
 import { mailboxContext } from './capabilities/mailbox/context.ts';
 import { mailboxCapabilities } from './capabilities/mailbox/index.ts';
+import { mcpContext } from './capabilities/mcp/context.ts';
+import { mcpCapabilities } from './capabilities/mcp/index.ts';
 import { memoryCapabilities } from './capabilities/memory/index.ts';
 import { migrationsContext } from './capabilities/migrations/context.ts';
 import { migrationsCapabilities } from './capabilities/migrations/index.ts';
@@ -260,6 +262,7 @@ export const assistant = (
   const credentials = credentialsContext(base);
   const credentialsEvents = credentialsSources(credentials.decorations);
   const mailbox = mailboxContext(base);
+  const mcp = mcpContext(base);
   // Answers to brain migrations are committed under the same git lock.
   const migrations = migrationsContext(base, repository);
   const workLog = workLogContext(base);
@@ -369,6 +372,8 @@ export const assistant = (
     .use(mailbox)
     .use(mailboxEvents)
     .use(mailboxCapabilities)
+    .use(mcp)
+    .use(mcpCapabilities)
     .use(migrations)
     .use(migrationsCapabilities)
     .use(

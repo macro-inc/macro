@@ -20,7 +20,7 @@ memory).
 | Enrollment | `crates/hosted_runtimes` + `crates/team_agents` | On every enrollment generation, the computer of an agent gets `agent.env`: its Macro key, gateway and service addresses, its repo URL and token, and its Anthropic gateway access. The key and repo token rotate with each generation. |
 | Repository | `crates/agent_git` | One bare repo per agent, over smart HTTP, seeded from `packages/starter-agent` with `agent.json` (owner = the inviting admin, the agent itself) and, when the invite described it, `config/persona.json` (job and personality, as data). Deleted when the agent is removed; the account stays deactivated. |
 | Runtime | `packages/muppet` | Behaviors, event sources, typed capability modules, the code mode. Pure: IO comes from an injected context. |
-| The agent's code | `packages/teammate`, in the agent's `node_modules` | The brain (Pi sessions in the agent's process, on model roles), chat, schedules, people, identity, heartbeat (commit, land), tools, browser, captcha ([CAPTCHAs](agent-teammates-captcha.md)), calls, secrets, vaultCredentials (vault items as API tokens), mailbox (its own email), telemetry (its own recent spans). |
+| The agent's code | `packages/teammate`, in the agent's `node_modules` | The brain (Pi sessions in the agent's process, on model roles), chat, schedules, people, identity, heartbeat (commit, land), tools, browser, captcha ([CAPTCHAs](agent-teammates-captcha.md)), calls, secrets, vaultCredentials (vault items as API tokens), mailbox (its own email), telemetry (its own recent spans), mcp (the apps and MCP servers its owner connected for it, through the harness, and remote MCP servers it added itself in `config/mcp.json`, hosted by its process). |
 | Image | `nix/macro-box` | The agent service (a hardened system unit), its launcher, Chromium, Xvnc, ffmpeg, PulseAudio, bubblewrap, xclip, computer-use-linux, OpenCode (the CAPTCHA solver). |
 
 ## The repo
@@ -101,6 +101,20 @@ The agent's process is the only one that holds its credentials.
 - **The model's tools and scripts** run under bubblewrap with the credentials
   directory hidden, so a script that guesses the path finds nothing.
 - **Stdio MCP servers** (computer-use-linux) come from `MUPPET_MCP_SERVERS_JSON`.
+- **Connected apps** are reached through the `mcp` capability: one function
+  set over the harness's `/teammates/me/connected-apps` routes, never a tool
+  per app. The relay's gate in the agent process holds the guards
+  (`mcp:<kind>/<key>/<tool>`) and the call caps (`mcpCallsPerWake`,
+  `mcpCallsPerDay`, 200 and 2000) on every call, so a script can't reach
+  around them (`packages/teammate/behavior/capabilities/mcp/DESIGN.md`).
+- **Its own MCP servers**: the agent may add remote MCP servers (streamable
+  HTTP, https) with `addServer`, listed in its repo's `config/mcp.json` and
+  reached through the same `mcp` functions as kind `own`. Its process hosts
+  them behind the relay's `/local/mcp-own/`, under the same gate and caps. A
+  key one needs is a vault item the file names, whose host is the server's
+  host or a parent of it; only in a running wake, the agent's process
+  discloses it into the connection's header (vault
+  purpose `request_header`), so no script, file, log or span sees it.
 - **Budget**: every wake is capped per run and per owner's day
   (`budgetUsdPerRun`, `budgetUsdPerDay` in `agent.json`) on a durable ledger;
   the first refusal of a day DMs the owner.

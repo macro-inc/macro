@@ -596,9 +596,11 @@ const piAgent = agentPi({
   wakeId: () => Bun.randomUUIDv7(),
   started: async (event, id) => {
     wakeIds.started(event, id);
+    wiring.wakeStarted(id);
     const channelId = conversationChannel(event);
     if (channelId !== undefined) await replyRuns.replying(id, channelId);
   },
+  wakeOver: wiring.wakeEnded,
   billing: {
     finish: async (wakeId) => {
       const finished = await finishWake(harness, wakeId);

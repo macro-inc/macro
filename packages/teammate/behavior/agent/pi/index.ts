@@ -258,6 +258,7 @@ export const agentPi = ({
   wakeId,
   billing,
   started: wakeStarted,
+  wakeOver,
   shownInRequest = [],
   notes,
   running,
@@ -313,6 +314,8 @@ export const agentPi = ({
   readonly billing: Billing;
   /** Told each wake's id as it starts, with its event (`wakes.ts`). */
   readonly started?: (event: EventContext, id: string) => void;
+  /** Told when a wake is over, however it ended. */
+  readonly wakeOver?: (wakeId: string) => void;
   /** Events whose request already shows their data (a reply's messages), so it isn't sent twice. */
   readonly shownInRequest?: readonly string[];
   readonly trace?: Trace;
@@ -744,6 +747,7 @@ export const agentPi = ({
     wakeId,
     billing,
     started: wakeStarted,
+    ended: wakeOver,
     run: toldStatus(status, async (wake, id, span) => {
       await running.started(wake, id);
       try {
