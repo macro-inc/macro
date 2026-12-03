@@ -121,6 +121,19 @@ The agent changes its code in a worktree under `.worktrees/` and lands it:
 4. A healthy boot records the HEAD as last good. The launcher rolls the
    workspace back to it after three failed boots.
 
+## Connected apps
+
+A teammate's owner connects apps (the connector catalog: Pipedream or
+Macro Connect) and remote MCP servers for it in Macro, through
+`/teammates/{account}/connectors` (the `/connectors` routes, for an account
+its inviter manages while they are on its team; never a program, and never
+the teammate itself, which `/connectors` refuses). The connections are stored under the teammate's own
+account, whichever vendor account the owner signs in to, and removing one
+revokes it. The harness serves them to the teammate at
+`/teammates/me/connected-apps…`, with the teammate's own key: the same egress
+credential resolution as a session, over everything it connected, and no
+approval step. The teammate runtime's `mcp` capability (#12663) calls them.
+
 ## Secrets
 
 The `secrets` capability uses the team vault's agent API (document storage

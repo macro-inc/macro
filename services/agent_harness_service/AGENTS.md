@@ -23,8 +23,12 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   Granola sync, onboarding, agent app pins and the connector tools.
   `cognition/api.rs` mounts the `/connectors` routes (with the internal-only
   `DELETE /internal/connectors/user/{id}`, which authentication_service calls
-  to revoke a removed agent teammate's connections) and the public
-  callbacks (MCP OAuth, Connect consent, Pipedream webhook). Nothing here
+  to revoke a removed agent teammate's connections), their
+  `/teammates/{account}/connectors` twin for a teammate's owner
+  (`cognition/teammate_owners.rs`), and the public callbacks (MCP OAuth,
+  Connect consent, Pipedream webhook). `code_mode/teammate_apps.rs` serves a
+  teammate's own `/teammates/me/connected-apps…` through `agent_egress`'s
+  `AccountMcpExchange`. Nothing here
   reads the `macro-connect` flag or picks a source.
 - `src/api.rs`: the full agent-session HTTP API (durable metadata/log reads
   plus live in-memory transport operations), composed from each domain

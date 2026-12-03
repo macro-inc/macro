@@ -28,6 +28,18 @@ pub(crate) enum SourceKind {
     Connect,
 }
 
+impl SourceKind {
+    /// Whether only the account signed in to the browser can connect through
+    /// this source: the GitHub link page links whoever is signed in, so it
+    /// can't connect a managed account.
+    pub(crate) fn signed_in_account_only(self) -> bool {
+        match self {
+            Self::GithubLink => true,
+            Self::Native | Self::Pipedream | Self::Connect => false,
+        }
+    }
+}
+
 /// One connection a source holds for a user, with what it provides.
 #[derive(Clone)]
 pub(crate) struct SourceConnection {

@@ -129,7 +129,12 @@ the report's trace.
 
 - `src/domain/service.rs`: invite, list and enrollment issuance.
 - `src/domain/service/removal.rs`: removing an agent and finishing a removal.
-- `src/domain/ports.rs`: what the service needs from other crates.
+- `src/domain/ports.rs`: what the service needs from other crates, and
+  `TeamAgentManagers`, which other services ask who manages a teammate (its
+  inviter while on its team; `PgTeamAgentsRepo` answers). The harness uses it
+  to admit a teammate's own connected-app routes and its owner's
+  connection routes; `TeamAgentManager` says whether an account is a
+  teammate and who manages it.
 - `src/domain/admission.rs`: agent admission for the vault.
 - `src/domain/oversight.rs` + `src/inbound/oversight_router.rs`: team
   admins' read-only mail and costs.

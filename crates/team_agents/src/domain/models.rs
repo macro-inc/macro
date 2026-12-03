@@ -19,6 +19,19 @@ pub const MAX_NAME_CHARS: usize = 64;
 /// Longest job description or personality, in characters.
 pub const MAX_PROFILE_CHARS: usize = 4000;
 
+/// Who manages an account, as a teammate: the person who invited it, while
+/// they are on its team.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum TeamAgentManager {
+    /// The account is no agent teammate.
+    NotATeammate,
+    /// A teammate nobody manages now: its inviter left the team or was
+    /// deleted.
+    Unmanaged,
+    /// A teammate its inviter manages.
+    ManagedBy(MacroUserIdStr<'static>),
+}
+
 /// Domain of the placeholder address an agent account gets. Agents have no
 /// mailbox; `.invalid` never resolves, so nothing is ever delivered.
 pub const AGENT_EMAIL_DOMAIN: &str = "agents.macro.invalid";
