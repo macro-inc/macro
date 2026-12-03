@@ -272,6 +272,11 @@ function errorCode(body: unknown): unknown {
   return isRecord(body) ? body.code : undefined;
 }
 
+/** The method a page's request names, GET when it names none. */
+function requestMethod(message: PageRequestMessage): string {
+  return typeof message.method === 'string' ? message.method : 'GET';
+}
+
 /** A 200 answer carrying `value` as JSON. */
 function jsonAnswer(id: number, value: unknown): Answer {
   return {
@@ -349,7 +354,7 @@ export function createBridge(deps: BridgeDeps) {
     observe: Observe
   ): Promise<Answer> => {
     const { id } = message;
-    const method = typeof message.method === 'string' ? message.method : 'GET';
+    const method = requestMethod(message);
     if (typeof message.url !== 'string')
       return refuseRequest(observe, id, 'not_allowed');
     const context: RouteContext = {
@@ -367,10 +372,10 @@ export function createBridge(deps: BridgeDeps) {
     if (!deps.admit(route.write)) {
       return refuseRequest(observe, id, 'rate_limited', route.kind);
     }
-    if (route.kind === 'workspace' && !(await deps.consent())) {
-      return refuseRequest(observe, id, 'consent_required', route.kind);
+    if (route.kind === 'app') {
+      return await appRequest(route, method, message, gesture, observe);
     }
-    if (route.kind === 'app' && !(await deps.consent(route.app))) {
+    if (route.kind === 'workspace' && !(await deps.consent())) {
       return refuseRequest(observe, id, 'consent_required', route.kind);
     }
 
@@ -380,9 +385,6 @@ export function createBridge(deps: BridgeDeps) {
       method !== 'HEAD'
         ? message.body
         : undefined;
-    if (route.kind === 'app') {
-      return await appRequest(route, method, message, body, gesture, observe);
-    }
     let response: Response;
     try {
       // A visitor's shared read goes to the visitor route with their token.
@@ -528,7 +530,6 @@ export function createBridge(deps: BridgeDeps) {
     route: Extract<ReturnType<typeof routeRequest>, { ok: true }>,
     method: string,
     message: PageRequestMessage,
-    body: ArrayBuffer | undefined,
     gesture: boolean,
     observe: Observe
   ): Promise<Answer> => {
@@ -537,6 +538,11 @@ export function createBridge(deps: BridgeDeps) {
       observe({ kind: 'app', write: false, status: code });
       return refusalResponse(id, REFUSAL_STATUS[code], refuse(code));
     };
+    if (!(await deps.consent(route.app))) return refused('consent_required');
+    const body =
+      message.body instanceof ArrayBuffer && method === 'POST'
+        ? message.body
+        : undefined;
 
     let sent: Awaited<ReturnType<typeof sendConnecting>>;
     try {
