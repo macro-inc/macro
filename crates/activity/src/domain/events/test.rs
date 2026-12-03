@@ -114,3 +114,21 @@ fn payload_actions_carry_their_columns() {
     let record = row.into_record().expect("decodes");
     assert_eq!(record.subject_id, "macro|boss@example.com");
 }
+
+#[test]
+fn a_purge_is_a_new_kind_on_the_same_schema_so_recorded_frames_cross_versions() {
+    // Consumers drop a frame whose schema version they don't know, so a bump
+    // would also drop every recorded frame between versions mid-deploy.
+    assert_eq!(
+        <ActivityTopicEvent as macro_event_broker::TopicEvent>::SCHEMA_VERSION,
+        2
+    );
+}
+
+#[test]
+fn a_legacy_invalidation_still_decodes() {
+    let event: ActivityTopicEvent =
+        serde_json::from_value(serde_json::json!({ "event_type": "activity.invalidated" }))
+            .expect("an older producer's frame decodes");
+    assert_eq!(event, ActivityTopicEvent::Invalidated);
+}

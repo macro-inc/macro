@@ -6,7 +6,7 @@
  */
 import { chromium } from 'playwright-core';
 import { waitForBrowser } from '../../context/desktop-ready.ts';
-import type { Challenge, PageFacts, Widget } from './detect.ts';
+import type { Challenge, PageFacts, Puzzle, Widget } from './detect.ts';
 import {
   inIsolatedWorld,
   type Measure,
@@ -25,6 +25,7 @@ type PageElement = {
   getAttribute(name: string): string | null;
   value?: string;
   textContent: string | null;
+  querySelectorAll(selector: string): ArrayLike<PageElement>;
 };
 type PageDocument = {
   readonly title: string;
@@ -105,6 +106,12 @@ const markerNames = [
   'mtcaptcha',
 ];
 
+/** Elements named for a captcha, where a picture or slider puzzle is looked for. */
+export const puzzleHolders =
+  '[id*="captcha" i], [class*="captcha" i], [aria-label*="captcha" i]';
+const sliderElements = 'input[type="range"], [role="slider"]';
+export const tileElements = 'img, canvas, [role="gridcell"]';
+
 type RawWidget = {
   readonly className: string;
   readonly siteKey: string;
@@ -137,10 +144,16 @@ type RawFacts = {
   readonly widgets: readonly RawWidget[];
   readonly scripts: readonly string[];
   readonly markers: readonly string[];
+  readonly puzzle: Puzzle | null;
 };
 
 /** Reads the page's facts; run in an isolated world, never the page's own. */
-const readPage = (markers: readonly string[]): RawFacts => {
+const readPage = (
+  markers: readonly string[],
+  holders: string,
+  sliders: string,
+  tiles: string
+): RawFacts => {
   const { document } = globalThis as unknown as PageGlobals;
   const widgets = Array.from(document.querySelectorAll('[data-sitekey]')).map(
     (element) => ({
@@ -159,7 +172,15 @@ const readPage = (markers: readonly string[]): RawFacts => {
       document.getElementById(name) !== null ||
       document.getElementsByClassName(name).length > 0
   );
-  return { title: document.title, widgets, scripts, markers: found };
+  // A picture grid or a slider inside an element named for a captcha.
+  let puzzle: Puzzle | null = null;
+  for (const holder of Array.from(document.querySelectorAll(holders))) {
+    if (holder.querySelectorAll(sliders).length > 0) puzzle = 'slider';
+    const count = holder.querySelectorAll(tiles).length;
+    if (count === 9 || count === 16) puzzle = 'imageTiles';
+    if (puzzle !== null) break;
+  }
+  return { title: document.title, widgets, scripts, markers: found, puzzle };
 };
 
 /** The page's facts, and the document load they were read from. */
@@ -180,7 +201,12 @@ export const readPageFacts = async (
   of: ReadOf = 'find'
 ): Promise<PageRead> => {
   const { value: read, loaderId } = await measure(of, () =>
-    inIsolatedWorld(page, readPage, [markerNames])
+    inIsolatedWorld(page, readPage, [
+      markerNames,
+      puzzleHolders,
+      sliderElements,
+      tileElements,
+    ])
   );
   return {
     facts: {
@@ -192,6 +218,7 @@ export const readPageFacts = async (
       frames: page.frames().map((frame) => frame.url()),
       scripts: read.scripts.filter((src) => src !== ''),
       markers: read.markers,
+      ...(read.puzzle === null ? {} : { puzzle: read.puzzle }),
     },
     loaderId,
   };
@@ -236,7 +263,7 @@ const fieldsHolding = (names: readonly string[], token: string): number => {
 };
 
 /** Where each kind's widget keeps its token. */
-const responseFields: Record<Challenge['kind'], readonly string[]> = {
+export const responseFields: Record<Challenge['kind'], readonly string[]> = {
   recaptchaV2: ['g-recaptcha-response'],
   recaptchaV3: ['g-recaptcha-response'],
   turnstile: ['cf-turnstile-response', 'g-recaptcha-response'],
@@ -466,11 +493,15 @@ export const injectToken = async (
 /** How long the page gets to react to a token before it is looked at again. */
 export const settleMs = 5_000;
 
-/** Waits for the page to navigate or settle after a token, up to {@link settleMs}. */
-export const settle = async (page: Page, from: string): Promise<void> => {
+/** Waits for the page to navigate or settle after a token, up to `timeout`. */
+export const settle = async (
+  page: Page,
+  from: string,
+  timeout = settleMs
+): Promise<void> => {
   try {
-    await page.waitForURL((url) => url.href !== from, { timeout: settleMs });
-    await page.waitForLoadState('domcontentloaded', { timeout: settleMs });
+    await page.waitForURL((url) => url.href !== from, { timeout });
+    await page.waitForLoadState('domcontentloaded', { timeout });
   } catch {
     // No navigation: the page reacted in place, or not at all.
   }

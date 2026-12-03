@@ -13,7 +13,8 @@ when present. With a name-only invite, the agent already knows its name from
   `ARCHITECTURE.md` and `ENGINEERING.md`.
 - `AGENT.md` is its owner's standing instructions, inside that charter. It
   says nothing about who it is.
-- `CLAUDE.md` is where a Claude Code session in this repository starts.
+- `AGENTS.md` (and its `CLAUDE.md` link) is where a coding agent working on
+  this repository starts.
 - This file is how one is made and run.
 
 ## How one is made
@@ -22,9 +23,9 @@ Inviting an agent teammate in Macro makes its account, buys it a computer and
 creates this repository for it on Macro's agent git server, rendered from
 `packages/starter-agent` in the Macro monorepo: `agent.json` names its owner
 (the admin who invited it) and itself. The computer's image clones the
-repository, provides `@macro-inc/muppet`, `@macro-inc/sdk`, Claude Code and
-the programs the capabilities use, and runs `bin/agent run` as a system
-service.
+repository, provides `@macro-inc/teammate`, `@macro-inc/muppet`,
+`@macro-inc/sdk` and the programs the capabilities use, and runs
+`bin/agent run` as a system service.
 
 When it needs to learn its role, it DMs you in Macro. That conversation is
 how it learns its purpose and how to talk. It writes what you tell it to
@@ -60,10 +61,9 @@ lines, given as a systemd credential at `MUPPET_CREDENTIALS_FILE`): its Macro
 key and where Macro is (`MACRO_GATEWAY`, the `OVERRIDE_*` service URLs and
 `MACRO_SPEECH_URL`, the speech gateway a call's relay opens `…/stt` and
 `…/tts` under),
-its repository's, and, in Macro-credits mode, `ANTHROPIC_BASE_URL`,
-`ANTHROPIC_AUTH_TOKEN` and `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC`, the
-only ones Claude Code is given. They are read once, only read, used by name
-and never printed; the agent can't add one (its owner adds it to the
+its repository's, and `ANTHROPIC_BASE_URL` and `ANTHROPIC_AUTH_TOKEN`, the
+Anthropic gateway the relay forwards to. They are read once, only read, used
+by name and never printed; the agent can't add one (its owner adds it to the
 enrollment). Enrollment is the only source, wherever the agent runs: a Macro
 computer or its owner's machine. `setCredential` and
 `useCredential` refuse in a script's process, which is where the catalog runs
@@ -71,7 +71,7 @@ them.
 
     bin/agent listCredentials
 
-Scripts the agent writes, and Claude Code itself, never hold a credential:
+Scripts the agent writes, and the model's tools, never hold a credential:
 each script runs in a process of its own, with a cleared environment, and
 reaches Macro through a loopback relay in the agent's process, which adds
 the key. There `listCredentials` still lists the names; reading a value
@@ -90,21 +90,24 @@ One process, `bin/agent run`, under the computer's agent service, which sets
 `MUPPET_LAST_GOOD_FILE`, `MUPPET_RESTART_FILE` and, for stdio MCP servers
 every wake gets (e.g. computer use), `MUPPET_MCP_SERVERS_JSON`. None has a
 default: a missing or invalid one exits 78, which the service retries (and
-rolls back only when the code changed since the last good boot). It runs Claude Code as the `claude` on PATH. It builds
+rolls back only when the code changed since the last good boot). It builds
 the teammate package's behavior, shows the agent online in Macro, and waits on its
 event sources. A handler decides cheaply what each event needs, and wakes the
-agent (Claude Code, with its charter and who it is as its system prompt) only
-when it is needed.
+agent (a Pi session in this process, with its charter and who it is as its
+system prompt, on the model its `brain` role names) only when it is needed.
+Every model request goes through the agent's relay to a Macro gateway.
 
 A run that answers a message only talks. Anything longer the agent hands to
-itself (`doLater`) and is woken for on its own. It commits and pushes its own
-changes as it goes (`git`'s `commit` and `push`); the library commits only
-what it writes itself (jobs, digests, its areas' records).
+itself (`doLater`) and is woken for on its own. A few of those jobs run at
+once (`jobPool` in `agent.json`, 3 unless set), the most urgent first, and
+only one of them on the computer. It commits and pushes its own changes as it
+goes (`git`'s `commit` and `push`); the library commits only what it writes
+itself (jobs, digests, its areas' records).
 
 What a run may spend is capped, per run and per day of its owner, by
 `budgetUsdPerRun` and `budgetUsdPerDay` in `agent.json` (5 and 50 USD unless
-set). Once a day's runs reach the daily cap nothing wakes until the next day,
-and the owner is told once.
+set). Once a day's runs reach the daily cap no new job starts and nothing
+wakes until the next day, and the owner is told once.
 
 Each call the agent is on is a process of its own (`bin/agent joinCall`), so
 a call outlives a restart of the agent.
@@ -129,6 +132,7 @@ the same messages.
     agent.json                     who it is in Macro, who owns it, the name it commits under
     config/screen.json             the relevance screen, which the agent tunes
     config/persona.json            what the invite said about it (job, personality; voice and style as it grows), as data
+    config/models.json             (optional) the model roles it replaces (`@macro-inc/teammate`'s `roles.ts`)
     capabilities/<name>/index.ts   capabilities it wrote for itself, in its catalog beside the package's
     state/
       memory/<owner>/              committed: what it knows
@@ -151,8 +155,7 @@ agent's service.
 | `MUPPET_LAST_GOOD_FILE` | yes (`run`) | Written with HEAD after a healthy boot. |
 | `MUPPET_RESTART_FILE` | yes (`run`) | Touched after a land; the image restarts the service. |
 | `MUPPET_MCP_SERVERS_JSON` | no | Stdio MCP servers for every wake (`{name: {command, args?, env?}}`). |
-| `CREDENTIALS_DIRECTORY` | set by systemd | Hidden from Claude Code and scripts with bubblewrap (`bwrap` on PATH). |
-| `HARNESSD_STATE_DIRECTORY` | yes (with systemd credentials) | harnessd's Claude sign-in, read-only inside the sandbox; the `claude` wrapper on PATH reads it. |
+| `CREDENTIALS_DIRECTORY` | set by systemd | Hidden from the model's tools and scripts with bubblewrap (`bwrap` on PATH). |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | no | Where spans go; none means none are exported. |
 | `OTEL_DEPLOYMENT_ENVIRONMENT` | no | The deployment spans are tagged with (`dev`, `prod`, `local`); `unset` without it. |
 | `OTEL_EXPORTER_OTLP_HEADERS` | no | Extra export headers (`key=value,…`); the image names the computer (`x-macro-computer-id`), for a per-computer limit at the intake once the id is signed. |
@@ -160,10 +163,9 @@ agent's service.
 | `MACRO_SETUP_TRACEPARENT` | no | The computer's setup trace (W3C `traceparent`): the agent's start (`agent.start`) and its online report join it. The image exports it for the first start only, from `/run/macrod/agent-traceparent` (which macrod stages), never from `agent.env`. |
 
 `agent.env` holds `MACRO_API_KEY`, `MACRO_GATEWAY`, the `OVERRIDE_*` service
-addresses, `MACRO_REPO_URL` and `MACRO_REPO_TOKEN`, and, in Macro-credits
-mode, `ANTHROPIC_BASE_URL`, `ANTHROPIC_AUTH_TOKEN` and
-`CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC`, which only Claude Code gets.
-Without them, Claude Code uses the computer's Claude login (harnessd).
+addresses, `MACRO_REPO_URL` and `MACRO_REPO_TOKEN`, and `ANTHROPIC_BASE_URL`
+and `ANTHROPIC_AUTH_TOKEN`, which only the relay uses; without them the relay
+doesn't start (`anthropic_gateway_missing`).
 It may also hold `OTEL_EXPORTER_OTLP_ENDPOINT` (the deployment's telemetry
 intake) and `OTEL_DEPLOYMENT_ENVIRONMENT` (its name), which the image exports as process environment.
 `MACRO_SETUP_TRACEPARENT` comes from a file of its own, never agent.env.

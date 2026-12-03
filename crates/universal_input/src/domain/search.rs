@@ -201,9 +201,10 @@ pub struct DocumentSearchSuggestions {
 
 impl DocumentSearchSuggestions {
     /// A query holding only the author clause ("from Person A", or the name
-    /// alone) repeats the author filter; searching for it as text would hide
-    /// the author's documents, so it is dropped. Any other word keeps the whole
-    /// query.
+    /// alone), with or without the kind of item asked for ("documents from
+    /// Person A"), repeats the filters; searching for it as text would hide the
+    /// author's documents, so it is dropped. Any other word keeps the whole
+    /// query, type words included ("budget documents").
     fn without_author_echo(mut self) -> Self {
         let Some(query) = &self.query else {
             return self;
@@ -223,10 +224,12 @@ impl DocumentSearchSuggestions {
         for name in &names {
             rest = rest.replace(&format!(" {name} "), " ");
         }
-        if rest
-            .split_whitespace()
-            .all(|word| matches!(word, "from" | "by"))
-        {
+        if rest.split_whitespace().all(|word| {
+            matches!(
+                word,
+                "from" | "by" | "document" | "documents" | "doc" | "docs" | "file" | "files"
+            )
+        }) {
             self.query = None;
         }
         self

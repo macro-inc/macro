@@ -39,6 +39,21 @@ pub trait CrmMemberAccess: Send + Sync {
     ) -> impl Future<Output = Result<bool, CrmError>> + Send;
 }
 
+/// Classify an import caller from one read of their membership (`current`:
+/// their team and whether they may use its CRM): out of the request's team
+/// (in another, or in none) is a team change; in it without CRM access is a
+/// refusal.
+pub(crate) fn import_membership(
+    current: Option<(Uuid, bool)>,
+    request_team: Uuid,
+) -> Result<(), CrmError> {
+    match current {
+        Some((team_id, true)) if team_id == request_team => Ok(()),
+        Some((team_id, false)) if team_id == request_team => Err(CrmError::AccessDenied),
+        _ => Err(CrmError::ImportTeamChanged),
+    }
+}
+
 #[cfg(test)]
 mod test;
 
@@ -310,6 +325,20 @@ impl<T: RequiredPermission> CrmTeamReceipt<T> {
     /// The team whose records the call addresses.
     pub fn team_id(&self) -> Uuid {
         self.team_id
+    }
+
+    /// The member the receipt acts for: its user, or the user a user-scoped
+    /// bot acts for; `None` for a team-scoped bot or an internal call.
+    pub(crate) fn member_user(&self) -> Option<&str> {
+        use entity_access::domain::models::{BotReceiptScope, EntityAccessAuth};
+        match self.receipt.auth() {
+            EntityAccessAuth::Authenticated(user) => Some(user.as_ref()),
+            EntityAccessAuth::Bot(bot) => match bot.scope() {
+                BotReceiptScope::User { acting_user } => Some(acting_user.as_ref()),
+                _ => None,
+            },
+            EntityAccessAuth::Internal | EntityAccessAuth::Unauthenticated => None,
+        }
     }
 
     /// The underlying verified access receipt.

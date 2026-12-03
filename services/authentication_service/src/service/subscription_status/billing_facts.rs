@@ -6,7 +6,7 @@ use super::billing::{
 use hosted_runtimes::domain::{
     ids::ComputerId,
     models::{BillingInterval, ComputerName, ComputerStatusKind},
-    size::CatalogEntry,
+    spec::CatalogEntry,
 };
 use teams::domain::model::{SeatPlan, SeatPrices, TeamRole};
 
@@ -143,7 +143,6 @@ impl SubscriptionBillingFacts {
                                 amount,
                                 computer_id: None,
                                 name: "Human seats".to_owned(),
-                                size: None,
                                 status: None,
                                 included: false,
                             });
@@ -180,7 +179,6 @@ impl SubscriptionBillingFacts {
                         .checked_mul(i64::try_from(remaining).ok()?)?,
                     computer_id: None,
                     name: item.name.clone(),
-                    size: None,
                     status: None,
                     included: false,
                 });
@@ -211,7 +209,6 @@ impl BillingComputer {
             amount: unit_amount,
             computer_id: Some(self.id.as_uuid()),
             name: self.name.as_str().to_owned(),
-            size: Some(self.catalog_entry.size),
             status: Some(self.status),
             included: self.included,
         }

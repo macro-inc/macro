@@ -189,7 +189,6 @@ fn validate(request: CreateTeamAgent) -> Result<TeamAgentInvite, TeamAgentError>
         name,
         job_description,
         personality,
-        size: request.size,
         avatar_url: request.avatar_url,
         voice: request.voice,
     })
@@ -462,7 +461,6 @@ where
             team_id,
             created_by: created_by.clone(),
             agent: user_id.clone(),
-            size: request.size,
             name: request.name.clone(),
         };
         // The computer is handed the agent's credentials as soon as it

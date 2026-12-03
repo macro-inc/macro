@@ -25,10 +25,13 @@ import {
 import { emptyRuntime, piSessions } from '../../../context/pi.ts';
 import { sessionFiles } from '../../../context/sessions.ts';
 import { startToolHost } from '../../../context/tool-host/index.ts';
+import { wakeHeader } from '../../../context/wake-header.ts';
+import { showImage } from '../../content.ts';
 import type { Guard } from '../../guard.ts';
-import type { Trace } from '../../trace.ts';
-import { wakeHeader } from '../../wake.ts';
-import { agentPi } from '../index.ts';
+import { passthrough, type Trace } from '../../trace.ts';
+import { spannedWakes } from '../../wake.ts';
+import { currentWake } from '../../wakes.ts';
+import { agentPi, wakeEntry } from '../index.ts';
 
 const wakeId = '0190e3b0-0000-7000-8000-0000000000c1';
 const systemPrompt = 'You are a teammate. This is the whole system prompt.';
@@ -92,6 +95,7 @@ const recording = () => {
 
 const rig = async ({
   budgetUsd = 5,
+  maxTurns,
   guards = [],
   costPerAnswer = 0,
   after = () => () => undefined,
@@ -99,6 +103,7 @@ const rig = async ({
   job,
 }: {
   readonly budgetUsd?: number;
+  readonly maxTurns?: number;
   readonly guards?: readonly Guard[];
   /** What each of the model's answers costs, in USD. */
   readonly costPerAnswer?: number;
@@ -111,7 +116,10 @@ const rig = async ({
   const runtime = await emptyRuntime();
   const faux = fauxProvider({
     provider: 'anthropic',
-    models: [{ id: 'claude-test', reasoning: true }],
+    models: [
+      { id: 'claude-test', reasoning: true },
+      { id: 'claude-deep', reasoning: true },
+    ],
   });
   runtime.registerNativeProvider(faux.provider);
   const recorded: object[] = [];
@@ -129,9 +137,18 @@ const rig = async ({
     skills,
   });
   const sentHeaders: Record<string, string | null>[] = [];
+  const finished: string[] = [];
   const agent = agentPi({
-    model: { provider: 'anthropic', id: 'claude-test' },
-    thinking: 'low',
+    roles: {
+      brain: {
+        model: { provider: 'anthropic', id: 'claude-test' },
+        thinking: 'low',
+      },
+      deep: {
+        model: { provider: 'anthropic', id: 'claude-deep' },
+        thinking: 'high',
+      },
+    },
     screenDriver: async () => 'agent',
     // Pi's fake provider reports no cost, so each of its answers is given one first.
     openSession: (options) =>
@@ -164,6 +181,7 @@ const rig = async ({
       timeoutMs: 60_000,
       cwd: root,
       directories: [],
+      ...(maxTurns === undefined ? {} : { maxTurns }),
     }),
     environment: async () => ({ PATH: process.env.PATH, GH_TOKEN: undefined }),
     after,
@@ -179,11 +197,17 @@ const rig = async ({
       recorded.push(entry);
     },
     wakeId: () => wakeId,
+    billing: {
+      finish: async (id) => {
+        finished.push(id);
+      },
+    },
     trace,
   });
   return {
     agent,
     faux,
+    finished,
     recorded,
     spans,
     sentHeaders,
@@ -230,6 +254,49 @@ test('the model reasons at the level the wake is given', async () => {
   ]);
   expect(await agent.wake(wake())).toEqual({ kind: 'done', reply: 'hello' });
   expect(reasoning).toBe('low');
+});
+
+test("a job's run goes to the deep role once its earlier runs failed, and not before", async () => {
+  const job = '0190e3b0-0000-7000-8000-0000000000f2';
+  const { agent, faux, sessions, spans } = await rig({ job });
+  const seen: { model: string; reasoning?: string }[] = [];
+  // Two runs that started and never ended: cut off, or thrown.
+  const manager = sessions.open('job', job);
+  manager.appendCustomEntry(wakeEntry, { run: 1 });
+  manager.appendCustomEntry(wakeEntry, { run: 2 });
+  sessions.release('job', job);
+  faux.setResponses([
+    (_context, options, _state, model) => {
+      seen.push({ model: model.id, reasoning: options?.reasoning });
+      return fauxAssistantMessage('done');
+    },
+  ]);
+  await agent.wake(wake());
+  expect(seen).toEqual([{ model: 'claude-deep', reasoning: 'high' }]);
+  expect(spans.find(({ name }) => name === 'agent.wake')?.fields).toMatchObject(
+    {
+      'agent.role': 'deep',
+      'agent.model': 'anthropic/claude-deep',
+      'agent.thinking': 'high',
+    }
+  );
+});
+
+test('a job with one failed run stays on the brain', async () => {
+  const job = '0190e3b0-0000-7000-8000-0000000000f3';
+  const { agent, faux, sessions } = await rig({ job });
+  const seen: string[] = [];
+  const manager = sessions.open('job', job);
+  manager.appendCustomEntry(wakeEntry, { run: 1 });
+  sessions.release('job', job);
+  faux.setResponses([
+    (_context, _options, _state, model) => {
+      seen.push(model.id);
+      return fauxAssistantMessage('done');
+    },
+  ]);
+  await agent.wake(wake());
+  expect(seen).toEqual(['claude-test']);
 });
 
 test("the model gets the composer's system prompt, the wake's prompt and its tools, and the reply comes back", async () => {
@@ -349,7 +416,7 @@ test('a wake fails loudly when a skill directory it is given is missing', async 
 
 test('a script runs in the parent with the wake id', async () => {
   const { agent, faux } = await rig();
-  const ran: (string | undefined)[] = [];
+  const ran: { id: string | undefined; active: string | undefined }[] = [];
   faux.setResponses([
     fauxAssistantMessage(
       fauxToolCall('RunCapabilityScript', {
@@ -362,15 +429,45 @@ test('a script runs in the parent with the wake id', async () => {
   ]);
   const woke = await agent.wake(
     wake(async (_source, id) => {
-      ran.push(id);
+      ran.push({ id, active: currentWake() });
       return 42;
     })
   );
-  expect(ran).toEqual([wakeId]);
+  expect(ran).toEqual([{ id: wakeId, active: wakeId }]);
+  expect(currentWake()).toBeUndefined();
   expect(woke).toEqual({
     kind: 'done',
     reply: 'got {"kind":"succeeded","output":42,"logs":""}',
   });
+});
+
+test("an image a script shows reaches the model as the tool result's image content", async () => {
+  const { agent, faux } = await rig();
+  const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1]);
+  let seen: ToolResultMessage | undefined;
+  faux.setResponses([
+    fauxAssistantMessage(
+      fauxToolCall('RunCapabilityScript', {
+        source: 'export const main = () => image',
+      }),
+      { stopReason: 'toolUse' }
+    ),
+    (context) => {
+      seen = toolResult(context.messages);
+      return fauxAssistantMessage('looked');
+    },
+  ]);
+  expect(
+    await agent.wake(wake(async () => showImage('image/png', png)))
+  ).toEqual({ kind: 'done', reply: 'looked' });
+  expect(seen?.isError).toBe(false);
+  expect(seen?.content).toEqual([
+    {
+      type: 'text',
+      text: '{"kind":"succeeded","output":{"image":1},"logs":""}',
+    },
+    { type: 'image', data: png.toString('base64'), mimeType: 'image/png' },
+  ]);
 });
 
 test('bash runs in the tool host, in the wake directory', async () => {
@@ -465,7 +562,7 @@ test('every tool runs without asking: the model writes, edits and reads a file a
   expect(readFileSync(join(root, 'notes.txt'), 'utf8')).toBe('two\n');
 });
 
-test("a guard refuses a call before it runs, by Claude Code's name for it, and the model reads why", async () => {
+test('a guard refuses a call before it runs, by the name the model called it, and the model reads why', async () => {
   const seen: unknown[] = [];
   const { agent, faux, spans } = await rig({
     guards: [
@@ -473,7 +570,7 @@ test("a guard refuses a call before it runs, by Claude Code's name for it, and t
         name: 'no-marker',
         check: (call) => {
           seen.push({ tool: call.tool, input: call.input });
-          return call.tool === 'Bash' ? 'not this one' : undefined;
+          return call.tool === 'bash' ? 'not this one' : undefined;
         },
       },
     ],
@@ -492,7 +589,7 @@ test("a guard refuses a call before it runs, by Claude Code's name for it, and t
     reply: 'true: no-marker: not this one',
   });
   expect(existsSync(join(root, 'marker'))).toBe(false);
-  expect(seen).toEqual([{ tool: 'Bash', input: { command: 'touch marker' } }]);
+  expect(seen).toEqual([{ tool: 'bash', input: { command: 'touch marker' } }]);
   expect(
     spans.find(({ name }) => name === 'execute_tool bash')?.fields
   ).toMatchObject({
@@ -500,7 +597,7 @@ test("a guard refuses a call before it runs, by Claude Code's name for it, and t
   });
 });
 
-test('a write is shown to the guards as Write with an absolute file_path', async () => {
+test('a write is shown to the guards with an absolute path', async () => {
   const seen: unknown[] = [];
   const { agent, faux } = await rig({
     guards: [
@@ -525,8 +622,8 @@ test('a write is shown to the guards as Write with an absolute file_path', async
   await agent.wake(wake());
   expect(seen).toEqual([
     {
-      tool: 'Write',
-      input: { content: 'hi', file_path: join(root, 'notes.md') },
+      tool: 'write',
+      input: { content: 'hi', path: join(root, 'notes.md') },
     },
   ]);
   expect(readFileSync(join(root, 'notes.md'), 'utf8')).toBe('hi');
@@ -547,6 +644,38 @@ test('every model request of a wake names the wake, so the harness bills it to t
   ]);
 });
 
+test('every wake tells the harness it finished, once, however it ended', async () => {
+  const { agent, faux, finished } = await rig({ maxTurns: 1 });
+  faux.setResponses([fauxAssistantMessage('done')]);
+  await agent.wake(wake());
+  faux.setResponses([
+    fauxAssistantMessage('', {
+      stopReason: 'error',
+      errorMessage: 'invalid_request_error: bad request',
+    }),
+  ]);
+  expect((await agent.wake(wake())).kind).toBe('failed');
+  expect(finished).toEqual([wakeId, wakeId]);
+});
+
+test('a wake whose brain throws still tells the harness it finished', async () => {
+  const finished: string[] = [];
+  const agent = spannedWakes({
+    trace: passthrough,
+    wakeId: () => wakeId,
+    billing: {
+      finish: async (id) => {
+        finished.push(id);
+      },
+    },
+    run: async () => {
+      throw new Error('the brain broke');
+    },
+  });
+  await expect(agent.wake(wake())).rejects.toThrow('the brain broke');
+  expect(finished).toEqual([wakeId]);
+});
+
 test('a wake stops at its budget', async () => {
   const { agent, faux, recorded } = await rig({
     budgetUsd: 0.5,
@@ -565,6 +694,50 @@ test('a wake stops at its budget', async () => {
   });
   expect(faux.state.callCount).toBe(1);
   expect(recorded.at(-1)).toMatchObject({ result: 'budget' });
+});
+
+test.each(['toolUse', 'length'] as const)(
+  'a wake stops at its turn cap when a %s response contains a tool call',
+  async (stopReason) => {
+    const { agent, faux, recorded } = await rig({ maxTurns: 1 });
+    faux.setResponses([
+      fauxAssistantMessage(fauxToolCall('bash', { command: 'true' }), {
+        stopReason,
+      }),
+      fauxAssistantMessage('never'),
+    ]);
+    expect(await agent.wake(wake())).toEqual({
+      kind: 'failed',
+      error: "stopped at the run's 1 turns",
+    });
+    expect(faux.state.callCount).toBe(1);
+    expect(recorded.at(-1)).toMatchObject({ result: 'turns' });
+  }
+);
+
+test('a wake can finish on its last allowed turn', async () => {
+  const { agent, faux, recorded } = await rig({ maxTurns: 1 });
+  faux.setResponses([fauxAssistantMessage('Checked.')]);
+  expect(await agent.wake(wake())).toEqual({ kind: 'done', reply: 'Checked.' });
+  expect(faux.state.callCount).toBe(1);
+  expect(recorded.at(-1)).toMatchObject({ result: 'success', turns: 1 });
+});
+
+test('a retryable provider error keeps its outcome at the turn cap', async () => {
+  const { agent, faux, recorded } = await rig({ maxTurns: 1 });
+  faux.setResponses([
+    fauxAssistantMessage('', {
+      stopReason: 'error',
+      errorMessage: '503 Service Unavailable',
+    }),
+    fauxAssistantMessage('never'),
+  ]);
+  expect(await agent.wake(wake())).toEqual({
+    kind: 'failed',
+    error: 'provider_error: 503 Service Unavailable',
+  });
+  expect(faux.state.callCount).toBe(1);
+  expect(recorded.at(-1)).toMatchObject({ result: 'provider_error', turns: 1 });
 });
 
 test('a wake stops at its time limit, and the command it was running is killed', async () => {
@@ -596,7 +769,7 @@ test('a wake stops at its time limit, and the command it was running is killed',
 });
 
 test("a provider error fails the wake, and its prompt leaves the session's context", async () => {
-  const { agent, faux, file } = await rig();
+  const { agent, faux, file } = await rig({ maxTurns: 1 });
   faux.setResponses([
     fauxAssistantMessage('', {
       stopReason: 'error',

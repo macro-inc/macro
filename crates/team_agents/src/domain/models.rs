@@ -12,7 +12,6 @@ pub use agent_git::domain::voice::VoiceModel;
 pub use harness_id::HarnessId;
 pub use hosted_runtimes::domain::ids::ComputerId;
 pub use hosted_runtimes::domain::models::PurchaseKey;
-pub use hosted_runtimes::domain::size::ComputerSize;
 
 /// Longest agent name, in characters.
 pub const MAX_NAME_CHARS: usize = 64;
@@ -90,7 +89,7 @@ pub struct TeamAgents {
 /// Input for inviting an agent teammate and buying its computer.
 #[derive(Debug, Clone, Deserialize)]
 #[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct CreateTeamAgent {
     /// One key per Invite dialog, reused when the invite is retried, so a
     /// retry never buys a second computer.
@@ -104,9 +103,6 @@ pub struct CreateTeamAgent {
     /// How the agent behaves and talks. Seeds its workspace.
     #[serde(default)]
     pub personality: String,
-    /// The computer to buy.
-    #[cfg_attr(feature = "inbound", schema(value_type = String))]
-    pub size: ComputerSize,
     /// Profile picture URL (a static file the caller uploaded).
     pub avatar_url: Option<String>,
     /// The call voice picked in the invite; `None` keeps the starter
@@ -153,8 +149,6 @@ pub struct TeamAgentInvite {
     pub job_description: String,
     /// How the agent behaves and talks, trimmed; may be empty.
     pub personality: String,
-    /// The computer to buy.
-    pub size: ComputerSize,
     /// Profile picture URL, `https://`.
     pub avatar_url: Option<String>,
     /// The call voice picked in the invite.
@@ -274,8 +268,6 @@ pub struct ComputerPurchase {
     pub created_by: MacroUserIdStr<'static>,
     /// The agent it runs.
     pub agent: MacroUserIdStr<'static>,
-    /// The computer's size.
-    pub size: ComputerSize,
     /// Display name.
     pub name: AgentName,
 }
@@ -370,10 +362,10 @@ pub enum TeamAgentError {
     /// billing refused). The message is safe for clients.
     #[error("the computer can't be bought: {0}")]
     ComputerUnavailable(String),
-    /// No host has room for the size, checked before any charge; nothing was
-    /// created or charged.
-    #[error("there's no room for a {} computer right now", .0.label())]
-    NoRoom(ComputerSize),
+    /// No host has room for a computer, checked before any charge; nothing
+    /// was created or charged.
+    #[error("there's no room for a computer right now")]
+    NoRoom,
     /// The card was declined; nothing was created or charged.
     #[error("the card was declined")]
     PaymentDeclined,

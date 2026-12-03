@@ -1,7 +1,7 @@
 //! Capabilities the agent vault requires. Policy stays in the agent service.
 use agent_wake::WakeId;
 
-use super::{AgentAccessRow, AgentAction, DirectoryAgent, RunId, StoredRequestStatus};
+use super::{AgentAccessRow, AgentAction, Attribution, DirectoryAgent, StoredRequestStatus};
 use crate::domain::models::{Error, ItemId, Permission, Record, TeamId, TotpKeyId};
 use chrono::{DateTime, Utc};
 use macro_user_id::user_id::MacroUserIdStr;
@@ -44,10 +44,8 @@ pub struct AgentAudit {
     pub actor: MacroUserIdStr<'static>,
     /// Agent the entry is about.
     pub agent: MacroUserIdStr<'static>,
-    /// Untrusted wake correlation of agent actions.
-    pub wake: Option<WakeId>,
-    /// Untrusted run correlation of a credential fetch made outside a wake.
-    pub run: Option<RunId>,
+    /// Untrusted correlation of an agent's own action; `None` for a reviewer's.
+    pub attribution: Option<Attribution>,
     /// Fixed action.
     pub action: AgentAction,
     /// Permission revision after the action, when it concerns access.
@@ -95,7 +93,7 @@ pub struct RequestLimits {
 #[derive(Clone, Copy, Debug)]
 pub struct FetchLimits {
     /// Fetches allowed within `window`.
-    pub max_fetches: i64,
+    pub max_fetches: u32,
     /// Rate window.
     pub window: chrono::Duration,
 }

@@ -2,7 +2,7 @@
 //! commit in one transaction; values never cross this adapter.
 use super::*;
 use crate::domain::agent::{
-    AgentAccessRow, AgentAction, StoredRequest, StoredRequestStatus,
+    AgentAccessRow, AgentAction, Attribution, StoredRequest, StoredRequestStatus,
     ports::{
         AccessEvent, AccessTransition, AgentAudit, AgentRepository, CredentialEvent,
         EnrollmentState, Expected, FetchAdmission, FetchLimits, IntentAgent, NewRequest,
@@ -108,7 +108,10 @@ async fn insert_audit(connection: &mut PgConnection, entries: &[AgentAudit]) -> 
         .collect();
     let wakes: Vec<Option<Uuid>> = entries
         .iter()
-        .map(|entry| entry.wake.map(|wake| wake.0))
+        .map(|entry| match entry.attribution {
+            Some(Attribution::Wake(wake)) => Some(wake.0),
+            Some(Attribution::Run(_)) | None => None,
+        })
         .collect();
     let revisions: Vec<Option<i64>> = entries
         .iter()
@@ -116,7 +119,10 @@ async fn insert_audit(connection: &mut PgConnection, entries: &[AgentAudit]) -> 
         .collect();
     let runs: Vec<Option<Uuid>> = entries
         .iter()
-        .map(|entry| entry.run.map(|run| run.0))
+        .map(|entry| match entry.attribution {
+            Some(Attribution::Run(run)) => Some(run.0),
+            Some(Attribution::Wake(_)) | None => None,
+        })
         .collect();
     let versions: Vec<Option<i32>> = entries.iter().map(|entry| entry.item_version).collect();
     let actions = entries
@@ -364,7 +370,7 @@ impl AgentRepository for PgRepository {
         .fetch_one(&mut *transaction)
         .await
         .map_err(database_error)?;
-        if recent.count >= limits.max_fetches {
+        if recent.count >= i64::from(limits.max_fetches) {
             tracing::Span::current().record("outcome", "rate_limited");
             let oldest = recent.oldest.ok_or(Error::Unavailable)?;
             return Ok(FetchAdmission::RetryAt(oldest + limits.window));
@@ -495,8 +501,7 @@ impl AgentRepository for PgRepository {
                 item: request.item,
                 actor: request.agent.clone(),
                 agent: request.agent.clone(),
-                wake: Some(request.wake),
-                run: None,
+                attribution: Some(Attribution::Wake(request.wake)),
                 action: AgentAction::AgentAccessRequest,
                 permission_revision: Some(created.permission_revision),
                 item_version: None,
@@ -621,8 +626,7 @@ impl AgentRepository for PgRepository {
                 item,
                 actor: transition.reviewer.clone(),
                 agent: transition.agent.clone(),
-                wake: None,
-                run: None,
+                attribution: None,
                 action: transition.action,
                 permission_revision: Some(updated.permission_revision),
                 item_version: None,

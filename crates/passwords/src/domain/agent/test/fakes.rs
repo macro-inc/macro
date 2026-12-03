@@ -1,6 +1,7 @@
 use crate::domain::{
     agent::{
-        AgentAccessRow, AgentAction, DirectoryAgent, StoredRequest, StoredRequestStatus, ports::*,
+        AgentAccessRow, AgentAction, Attribution, DirectoryAgent, StoredRequest,
+        StoredRequestStatus, ports::*,
     },
     models::*,
     service::test::fakes::{FakeEnrollment, FakeRepository},
@@ -354,8 +355,7 @@ impl AgentRepository for FakeAgents {
             item: request.item,
             actor: request.agent.clone(),
             agent: request.agent.clone(),
-            wake: Some(request.wake),
-            run: None,
+            attribution: Some(Attribution::Wake(request.wake)),
             action: crate::domain::agent::AgentAction::AgentAccessRequest,
             permission_revision: Some(row.permission_revision),
             item_version: None,
@@ -436,8 +436,7 @@ impl AgentRepository for FakeAgents {
             item,
             actor: transition.reviewer.clone(),
             agent: transition.agent.clone(),
-            wake: None,
-            run: None,
+            attribution: None,
             action: transition.action,
             permission_revision: Some(row.permission_revision),
             item_version: None,
@@ -537,7 +536,7 @@ impl AgentRepository for FakeAgents {
                     && audit.action == AgentAction::AgentCredentialFetch
             })
             .count();
-        if i64::try_from(recent).unwrap() >= limits.max_fetches {
+        if recent >= usize::try_from(limits.max_fetches).unwrap() {
             return Ok(FetchAdmission::RetryAt(chrono::Utc::now() + limits.window));
         }
         audits.push(entry.clone());

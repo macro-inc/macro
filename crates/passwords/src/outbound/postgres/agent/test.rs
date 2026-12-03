@@ -791,7 +791,7 @@ async fn a_pinned_use_round_trips_and_item_changes_hint_granted_agents(pool: PgP
     let agent = account(&pool, "macro|agent@example.test", true).await;
     let pinned: crate::domain::agent::credential::CredentialUse =
         serde_json::from_value(serde_json::json!({
-            "hosts": ["slack.com", "*.slack.com"],
+            "hosts": ["example.com", "*.example.com"],
             "scheme": {"header": "X-Api-Key"},
         }))
         .expect("use");
@@ -888,8 +888,9 @@ async fn credential_fetches_are_audited_and_limited_per_agent_and_item(pool: PgP
         item,
         actor: by.clone(),
         agent: by.clone(),
-        wake: None,
-        run: Some(crate::domain::agent::RunId(run)),
+        attribution: Some(crate::domain::agent::Attribution::Run(
+            crate::domain::agent::RunId(run),
+        )),
         action: AgentAction::AgentCredentialFetch,
         permission_revision: Some(1),
         item_version: Some(3),

@@ -1,5 +1,6 @@
 //! Port for persistence operations on CRM companies.
 
+use crate::domain::import_requests::{ImportMark, ImportReceipt, ImportRecordKind, ImportRequest};
 use crate::domain::model::{
     CrmBlockedDomain, CrmCompanyContactsPage, CrmCompanyContactsQuery, CrmCompanyForSoup,
     CrmCompanyWithContacts, CrmContact, CrmContactDetail, CrmError, CrmScopePrecheck,
@@ -203,10 +204,11 @@ pub trait CompaniesRepository:
         name: &str,
         now: DateTime<Utc>,
     ) -> impl Future<Output = Result<CrmContact, CrmError>> + Send {
-        self.create_contact_for_team_with_id(team_id, email, name, now, None)
+        self.create_contact_for_team_with_id(team_id, email, name, now, None, None)
     }
 
     /// Create a manual record, reusing the same ID on replay when supplied.
+    /// `import` stamps an import request's receipt in the same transaction.
     fn create_contact_for_team_with_id(
         &self,
         team_id: &uuid::Uuid,
@@ -214,6 +216,7 @@ pub trait CompaniesRepository:
         name: &str,
         now: DateTime<Utc>,
         id: Option<uuid::Uuid>,
+        import: Option<ImportMark>,
     ) -> impl Future<Output = Result<CrmContact, CrmError>> + Send;
 
     /// [`Self::create_contact_for_team`] for an address on a company domain:
@@ -233,10 +236,11 @@ pub trait CompaniesRepository:
         name: &str,
         now: DateTime<Utc>,
     ) -> impl Future<Output = Result<CrmContact, CrmError>> + Send {
-        self.create_contact_for_email_domain_with_id(team_id, email, name, now, None)
+        self.create_contact_for_email_domain_with_id(team_id, email, name, now, None, None)
     }
 
     /// Create a manual record, reusing the same ID on replay when supplied.
+    /// `import` stamps an import request's receipt in the same transaction.
     fn create_contact_for_email_domain_with_id(
         &self,
         team_id: &uuid::Uuid,
@@ -244,6 +248,7 @@ pub trait CompaniesRepository:
         name: &str,
         now: DateTime<Utc>,
         id: Option<uuid::Uuid>,
+        import: Option<ImportMark>,
     ) -> impl Future<Output = Result<CrmContact, CrmError>> + Send;
 
     /// The domains `team_id` keeps out of email sync, alphabetically.
@@ -287,10 +292,11 @@ pub trait CompaniesRepository:
         name: &str,
         now: DateTime<Utc>,
     ) -> impl Future<Output = Result<CrmCompanyWithContacts, CrmError>> + Send {
-        self.create_company_for_team_with_id(team_id, domain, name, now, None)
+        self.create_company_for_team_with_id(team_id, domain, name, now, None, None)
     }
 
     /// Create a manual record, reusing the same ID on replay when supplied.
+    /// `import` stamps an import request's receipt in the same transaction.
     fn create_company_for_team_with_id(
         &self,
         team_id: &uuid::Uuid,
@@ -298,6 +304,7 @@ pub trait CompaniesRepository:
         name: &str,
         now: DateTime<Utc>,
         id: Option<uuid::Uuid>,
+        import: Option<ImportMark>,
     ) -> impl Future<Output = Result<CrmCompanyWithContacts, CrmError>> + Send;
 
     /// Manually creates a contact under `company_id` (scoped to
@@ -347,10 +354,12 @@ pub trait CompaniesRepository:
             now,
             include_hidden,
             None,
+            None,
         )
     }
 
     /// Create a manual record, reusing the same ID on replay when supplied.
+    /// `import` stamps an import request's receipt in the same transaction.
     #[allow(clippy::too_many_arguments)]
     fn create_contact_for_company_with_id(
         &self,
@@ -361,7 +370,42 @@ pub trait CompaniesRepository:
         now: DateTime<Utc>,
         include_hidden: bool,
         id: Option<uuid::Uuid>,
+        import: Option<ImportMark>,
     ) -> impl Future<Output = Result<CrmContact, CrmError>> + Send;
+
+    /// Reserve `request` for a record of `kind`, or read its receipt when it
+    /// was reserved before (refusing another kind).
+    fn reserve_import_request(
+        &self,
+        request: &ImportRequest,
+        kind: ImportRecordKind,
+    ) -> impl Future<Output = Result<ImportReceipt, CrmError>> + Send;
+
+    /// The receipt `request` was reserved with for a record of `kind`, if it
+    /// was; a receipt of another kind is refused.
+    fn read_import_request(
+        &self,
+        request: &ImportRequest,
+        kind: ImportRecordKind,
+    ) -> impl Future<Output = Result<Option<ImportReceipt>, CrmError>> + Send;
+
+    /// Finish `request`'s made contact, once its further addresses were
+    /// added; the receipt is read under the team row, so a deleted team is
+    /// [`CrmError::ImportTeamChanged`].
+    fn complete_import_request(
+        &self,
+        request: &ImportRequest,
+        member: Option<&str>,
+    ) -> impl Future<Output = Result<(), CrmError>> + Send;
+
+    /// The company or contact `record_id` of `team_id` is now: itself while
+    /// it is live, else the survivor it was merged into; `None` once deleted.
+    fn import_record_now(
+        &self,
+        team_id: &uuid::Uuid,
+        kind: ImportRecordKind,
+        record_id: &uuid::Uuid,
+    ) -> impl Future<Output = Result<Option<uuid::Uuid>, CrmError>> + Send;
 
     /// Read the cached [`DomainMetadata`] for `domain` from
     /// `crm_domain_directory`, if any. `domain` is matched

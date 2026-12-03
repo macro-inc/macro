@@ -4,7 +4,16 @@ set -euo pipefail
 # turns a rename into a delete+add pair so the old path is attributed to its
 # package (otherwise git reports only the new name).
 
-if [ -z "${GITHUB_BASE_REF:-}" ]; then
+# Main tests set MAIN_TESTS_BASE to the commit `main` last passed at, with
+# its history fetched; empty, there is none, and every test runs.
+if [ -n "${MAIN_TESTS_BASE+set}" ]; then
+  if [ -z "$MAIN_TESTS_BASE" ]; then
+    echo "No commit to compare with; running every test"
+    : > /tmp/changed-files
+    exit 0
+  fi
+  compare_rev="$MAIN_TESTS_BASE"
+elif [ -z "${GITHUB_BASE_REF:-}" ]; then
   compare_rev="$(git rev-parse HEAD~1)"
 else
   git fetch --no-tags origin "$GITHUB_BASE_REF:refs/remotes/origin/$GITHUB_BASE_REF"

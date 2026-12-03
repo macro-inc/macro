@@ -5,10 +5,13 @@ import {
   type InitiativeReferencesQuery,
 } from '@service-storage/graphql/generated/graphql';
 import type { Client } from '@urql/core';
-import { type Accessor, createMemo } from 'solid-js';
+import { type Accessor, createMemo, untrack } from 'solid-js';
 import { match } from 'ts-pattern';
 import type { ProjectReference } from '../core/project-reference';
-import { registerProjectRevalidation } from './project-revalidation';
+import {
+  registerProjectReferencesReader,
+  registerProjectRevalidation,
+} from './project-revalidation';
 
 type ReferencedProject = NonNullable<
   InitiativeReferencesQuery['user']['visibleInitiative']
@@ -57,8 +60,9 @@ function toReferences(project: ReferencedProject): ProjectReference[] {
 /**
  * The rows that name a project, as the server lists them for the viewer. It
  * reads `cache-and-network` as the project opens, as a record's Pipelines
- * card does, and again whenever mounted projects revalidate, which a Projects
- * cell's write asks for (`refreshProjectReferences`).
+ * card does, again when activity names the project or a database or
+ * pipeline it lists, and after a Projects cell's write
+ * (`refreshProjectReferences`).
  */
 export function createProjectReferencesQuery(
   client: () => Client,
@@ -78,11 +82,31 @@ export function createProjectReferencesQuery(
       },
     })
   );
+  const reread = () => query.refetch({ requestPolicy: 'network-only' });
+  // The panel shows each referencing database's and pipeline's name, so
+  // activity about one of them (a rename) reads it again too. Until the
+  // first read answers, which ones it lists is unknown: any activity reads
+  // again after it, so a rename during it is not lost.
+  const shownIds = () =>
+    query.isPending
+      ? undefined
+      : [
+          projectId(),
+          ...(query.data ?? []).map((reference) =>
+            reference.kind === 'database_row'
+              ? reference.databaseId
+              : reference.pipelineId
+          ),
+        ];
   registerProjectRevalidation(
     currentClient,
     () => Boolean(projectId()),
-    () => query.refetch({ requestPolicy: 'network-only' })
+    () => untrack(shownIds),
+    reread
   );
+  registerProjectReferencesReader(async () => {
+    if (projectId()) await reread();
+  });
   return {
     // Cached rows stay on screen through a failed refresh.
     references: (): ProjectReference[] =>

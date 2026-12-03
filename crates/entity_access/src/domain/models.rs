@@ -190,6 +190,38 @@ pub struct EntityAudience {
     pub users: Vec<MacroUserIdStr<'static>>,
 }
 
+/// Most users [`users_left_out`] names: an event carrying them stays well under
+/// the broker's message size. Past it, the rest are left out of realtime
+/// removal and see the entity go on their next read.
+pub const MAX_NAMED_LEFT_OUT: usize = 1_000;
+
+/// Users of an audience read `before` an access change who are missing from
+/// the one read `after` it, in `before`'s order, at most
+/// [`MAX_NAMED_LEFT_OUT`].
+pub fn users_left_out(
+    before: Vec<MacroUserIdStr<'static>>,
+    after: &[MacroUserIdStr<'static>],
+) -> Vec<MacroUserIdStr<'static>> {
+    let after = after
+        .iter()
+        .map(|user| user.as_ref())
+        .collect::<std::collections::HashSet<_>>();
+    let mut seen = std::collections::HashSet::with_capacity(before.len());
+    let left_out = before
+        .into_iter()
+        .filter(|user| !after.contains(user.as_ref()))
+        .filter(|user| seen.insert(user.as_ref().to_string()))
+        .collect::<Vec<_>>();
+    if left_out.len() > MAX_NAMED_LEFT_OUT {
+        tracing::warn!(
+            left_out = left_out.len(),
+            named = MAX_NAMED_LEFT_OUT,
+            "naming only the first users an access change left out"
+        );
+    }
+    left_out.into_iter().take(MAX_NAMED_LEFT_OUT).collect()
+}
+
 /// The role a user has within a channel.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]

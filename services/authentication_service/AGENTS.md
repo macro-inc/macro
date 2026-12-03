@@ -83,7 +83,7 @@ access, webhook reconciliation and billing workers remain independent of attachm
   never sent); `charge_status` reads a key's receipt. Removing an item already
   gone, or from a deleted team, succeeds. `purchase_terms` (buy dialog
   only) makes one `team_payment_terms` read and one `preview_item_prorations`
-  call for every size; it refuses a trialing Stripe-billed team and previews
+  call for every size asked (the computer service asks only Standard); it refuses a trialing Stripe-billed team and previews
   nothing for a comped one (`due_today` 0).
 - With no computer prices, purchase returns 503 `computers are not available in this environment` through the shared computer router, before contacting Stripe.
 - The Stripe inbox's `computers` consumer reports each team subscription
@@ -132,9 +132,9 @@ personal subscribers and team owners/admins. Allocation and access policy live i
 recurring prices, quantities, upcoming invoice amounts and owning-domain facts.
 Computer billing facts retain canonical `ComputerId` and `ComputerName` until
 the response renderer emits their UUID and string wire values.
-Match provider items to recorded computer IDs or price IDs and label them from
-the stored catalog entry and resources. Never infer an existing computer size
-from the current price table.
+Match provider items to recorded computer IDs or price IDs and label them with
+the stored computer name. Never infer an existing computer's resources from
+the current price table.
 Every member seat is a human seat row. Comped computers appear as
 zero rows, and unmatched or ambiguous provider quantities remain `other` rather
 than invented per-account charges. Unsupported interval/price shapes have no
@@ -167,6 +167,14 @@ due and its date is absent when the provider supplies no payment/due date.
   trialing Pro subscription that moves to either ends the trial and starts its
   billing cycle now. A team's first Business or Max seat does the same; seat
   changes on a subscription already trialing on one keep its trial.
+- Nobody on a team pays for a plan of their own. A team owner's checkout buys
+  one seat per member for the team; anyone else on a team gets 409 from
+  `checkoutv2` and from `/user/stripe/plan` unless their team bills per seat
+  (`refuse_team_member_purchase`). Joining a team ends a personal plan
+  (`crates/teams`), and the Stripe consumer stamps the team seat's roles again
+  after the personal revoke (`restore_member_seat_roles`).
+  `subscription_status` reports `trialEnd` while the subscription is in its
+  free trial; the first seat above Pro ends that trial at once.
 - Checkout takes an `interval` (`month` by default). Pro is sold monthly only
   (400 for annual Pro); Business and Max monthly or annually. Seat prices are
   the optional `STRIPE_BUSINESS_{MONTHLY,YEARLY}_PRICE_ID` and

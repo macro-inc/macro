@@ -5,10 +5,9 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { BillingInterval } from './billingInterval';
-import type { ComputerSize } from './computerSize';
 
 /**
- * What one computer of a size costs the team.
+ * What one computer costs the team.
  */
 export interface Quote {
   /** In the currency's smallest unit. */
@@ -19,6 +18,4 @@ export interface Quote {
   interval: BillingInterval;
   /** Stripe price saved for billing replay. */
   priceId: string;
-  /** Purchased catalog size. */
-  size: ComputerSize;
 }

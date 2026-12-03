@@ -32,9 +32,7 @@ use model_error_response::ErrorResponse;
 use serde::Deserialize;
 use uuid::Uuid;
 
-use crate::domain::models::{
-    ComputerId, ComputerSize, CreateTeamAgent, TeamAgent, TeamAgentError, TeamAgents,
-};
+use crate::domain::models::{ComputerId, CreateTeamAgent, TeamAgent, TeamAgentError, TeamAgents};
 use crate::domain::ports::TeamAgentService;
 use crate::domain::voice::AgentVoice;
 
@@ -82,7 +80,7 @@ impl IntoResponse for TeamAgentError {
             Self::NotFound | Self::NoVoice => StatusCode::NOT_FOUND,
             Self::NotEnabled | Self::Forbidden(_) => StatusCode::FORBIDDEN,
             Self::ComputerUnavailable(_)
-            | Self::NoRoom(_)
+            | Self::NoRoom
             | Self::PurchaseConfirming
             | Self::InviteInProgress => StatusCode::CONFLICT,
             Self::PaymentDeclined => StatusCode::PAYMENT_REQUIRED,
@@ -105,24 +103,12 @@ impl IntoResponse for TeamAgentError {
             other => other.to_string(),
         };
         let code = match &self {
-            Self::NoRoom(_) => Some(PurchaseRefusalCode::NoRoom),
+            Self::NoRoom => Some(PurchaseRefusalCode::NoRoom),
             Self::PaymentDeclined => Some(PurchaseRefusalCode::PaymentDeclined),
             Self::InviteInProgress => Some(PurchaseRefusalCode::InviteInProgress),
             _ => None,
         };
-        let size = match &self {
-            Self::NoRoom(size) => Some(*size),
-            _ => None,
-        };
-        (
-            status,
-            Json(TeamAgentErrorBody {
-                message,
-                code,
-                size,
-            }),
-        )
-            .into_response()
+        (status, Json(TeamAgentErrorBody { message, code })).into_response()
     }
 }
 
@@ -135,9 +121,6 @@ pub struct TeamAgentErrorBody {
     /// Set for refusals the client handles by kind.
     #[serde(skip_serializing_if = "Option::is_none")]
     code: Option<PurchaseRefusalCode>,
-    /// The size there was no room for, with [`PurchaseRefusalCode::NoRoom`].
-    #[serde(skip_serializing_if = "Option::is_none")]
-    size: Option<ComputerSize>,
 }
 
 /// The team agents router:
@@ -188,7 +171,7 @@ where
         (status = 401, body = ErrorResponse),
         (status = 402, body = TeamAgentErrorBody, description = "The card was declined (`payment_declined`); nothing was created"),
         (status = 403, body = ErrorResponse),
-        (status = 409, body = TeamAgentErrorBody, description = "No room for the size (`no_room`, with `size`), or the invite is in flight (`invite_in_progress`); nothing was created"),
+        (status = 409, body = TeamAgentErrorBody, description = "No room for a computer (`no_room`), or the invite is in flight (`invite_in_progress`); nothing was created"),
         (status = 500, body = ErrorResponse),
         (status = 502, body = ErrorResponse),
     )

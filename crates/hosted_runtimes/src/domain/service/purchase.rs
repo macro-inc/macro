@@ -21,6 +21,7 @@ use crate::domain::ports::{
     Applied, Billing, BillingError, CompPolicy, ComputerRepo, FleetAttachmentSource, ItemCharge,
     ReserveError,
 };
+use crate::domain::size::ComputerSize;
 use crate::domain::telemetry::invite_purchase_phase;
 
 /// How long a reservation holds capacity while its charge is confirmed;
@@ -83,7 +84,7 @@ impl<
     #[tracing::instrument(
         name = "purchase",
         skip(self, request, agent),
-        fields(team_id = %request.team_id, size = request.size.as_ref(), computer_id, billing_kind, outcome, for_agent = agent.is_some()),
+        fields(team_id = %request.team_id, computer_id, billing_kind, outcome, for_agent = agent.is_some()),
         err
     )]
     async fn purchase_linked(
@@ -102,14 +103,15 @@ impl<
             return Err(ComputerError::CompedExtraItems);
         }
         let name = computer_name(request.name.as_deref())?;
-        let entry = self.size_spec(request.size)?;
+        let entry = &self.offer;
         let funding = match &request.billing {
             // Computers are for paying teams: refused before anything is reserved.
             PurchaseBilling::Stripe => Funding::Stripe {
                 price_id: invite_purchase_phase(
                     agent.is_some(),
                     "price",
-                    self.billing.purchase_price(request.team_id, request.size),
+                    self.billing
+                        .purchase_price(request.team_id, ComputerSize::Standard),
                 )
                 .await?,
             },
@@ -128,7 +130,6 @@ impl<
                     team_id: request.team_id,
                     purchase_key: request.purchase_key,
                     name,
-                    size: request.size,
                     resources: entry.resources,
                     catalog_entry: entry.id.clone(),
                     funding,
@@ -144,16 +145,12 @@ impl<
         let reservation = match reserved {
             Ok(Reserved::New(reservation)) => reservation,
             Ok(Reserved::Pending(reservation)) => {
-                same_purchase(&reservation, request.team_id, request.size)?;
+                same_purchase(&reservation, request.team_id)?;
                 span.record("outcome", "pending");
                 return Ok(Purchase::Confirming(reservation.id));
             }
             Ok(Reserved::Purchased(record)) => {
-                if record.team_id() != request.team_id
-                    || record
-                        .healthy()
-                        .is_some_and(|computer| computer.size != request.size)
-                {
+                if record.team_id() != request.team_id {
                     return Err(ComputerError::PurchaseKeyConflict);
                 }
                 let state = record.healthy().map(|computer| &computer.state);
@@ -168,7 +165,7 @@ impl<
                 span.record("outcome", "purchased");
                 return Ok(Purchase::Ready(record.id()));
             }
-            Err(ReserveError::SoldOut) => return Err(ComputerError::SoldOut(request.size)),
+            Err(ReserveError::SoldOut) => return Err(ComputerError::SoldOut),
             Err(ReserveError::Storage(error)) => return Err(internal(error)),
         };
         span.record("computer_id", tracing::field::display(reservation.id));
@@ -434,13 +431,9 @@ impl<
     }
 }
 
-/// A key reused for another team's or size's purchase is a client bug, not a retry.
-fn same_purchase(
-    reservation: &Reservation,
-    team_id: Uuid,
-    size: crate::domain::size::ComputerSize,
-) -> Result<(), ComputerError> {
-    if reservation.team_id != team_id || reservation.size != size {
+/// A key reused for another team's purchase is a client bug, not a retry.
+fn same_purchase(reservation: &Reservation, team_id: Uuid) -> Result<(), ComputerError> {
+    if reservation.team_id != team_id {
         return Err(ComputerError::PurchaseKeyConflict);
     }
     Ok(())
