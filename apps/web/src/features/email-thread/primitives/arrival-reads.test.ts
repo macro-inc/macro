@@ -56,8 +56,8 @@ describe('createArrivalReads', () => {
   it('marks the thread once for mail on screen together, and again for later mail', () => {
     const { reads, setArrivals, markThreadSeen, dispose } = setup();
     try {
-      reads.seen();
-      reads.seen();
+      reads.seen('a');
+      reads.seen('b');
       expect(markThreadSeen).toHaveBeenCalledOnce();
 
       setArrivals([
@@ -65,7 +65,7 @@ describe('createArrivalReads', () => {
         message('b', { is_read: true }),
         message('c', { is_read: false }),
       ]);
-      reads.seen();
+      reads.seen('c');
       expect(markThreadSeen).toHaveBeenCalledTimes(2);
     } finally {
       dispose();
@@ -87,20 +87,20 @@ describe('createArrivalReads', () => {
 
       setUnseen(['late']);
       expect(reads.pending()).not.toBe('');
-      reads.seen();
-      reads.seen();
+      reads.seen('a');
+      reads.seen('a');
       expect(markNotificationsRead).toHaveBeenCalledOnce();
 
       // A stale refetch brings the same notification back.
       for (const times of [2, 3, 3]) {
         await releaseAll();
-        reads.seen();
+        reads.seen('a');
         expect(markNotificationsRead).toHaveBeenCalledTimes(times);
       }
 
       await releaseAll();
       setUnseen(['late', 'later']);
-      reads.seen();
+      reads.seen('a');
       expect(markNotificationsRead).toHaveBeenCalledTimes(4);
     } finally {
       dispose();
@@ -110,7 +110,7 @@ describe('createArrivalReads', () => {
   it('writes the notifications with the thread mark when none are loaded here', () => {
     const { reads, markThreadSeen, markNotificationsRead, dispose } = setup();
     try {
-      reads.seen();
+      reads.seen('a');
       expect(markThreadSeen).toHaveBeenCalledOnce();
       expect(markNotificationsRead).toHaveBeenCalledOnce();
     } finally {
@@ -121,20 +121,20 @@ describe('createArrivalReads', () => {
   it('leaves mail it marked, or mail that came in read, unread once the reader marks it so', async () => {
     const { reads, setArrivals, markThreadSeen, releaseAll, dispose } = setup();
     try {
-      reads.seen();
+      reads.seen('a');
       await releaseAll();
       setArrivals([
         message('a', { is_read: true }),
         message('b', { is_read: false }),
         message('c', { is_read: true }),
       ]);
-      reads.seen();
+      reads.seen('b');
       setArrivals([
         message('a', { is_read: true }),
         message('b', { is_read: false }),
         message('c', { is_read: false }),
       ]);
-      reads.seen();
+      reads.seen('b');
       expect(markThreadSeen).toHaveBeenCalledOnce();
 
       setArrivals([
@@ -143,7 +143,7 @@ describe('createArrivalReads', () => {
         message('c', { is_read: false }),
         message('d', { is_read: false }),
       ]);
-      reads.seen();
+      reads.seen('d');
       expect(markThreadSeen).toHaveBeenCalledTimes(2);
     } finally {
       dispose();
@@ -162,16 +162,16 @@ describe('createArrivalReads', () => {
     try {
       setArrivals([message('a', { is_read: true })]);
       setUnseen(['first']);
-      reads.seen();
+      reads.seen('a');
       expect(reads.pending()).toBe('');
 
       setUnseen(['first', 'second']);
-      reads.seen();
+      reads.seen('a');
       expect(markNotificationsRead).toHaveBeenCalledOnce();
 
       await releaseAll();
       expect(reads.pending()).not.toBe('');
-      reads.seen();
+      reads.seen('a');
       expect(markNotificationsRead).toHaveBeenCalledTimes(2);
     } finally {
       dispose();
@@ -189,10 +189,10 @@ describe('createArrivalReads', () => {
       dispose,
     } = setup();
     try {
-      reads.seen();
+      reads.seen('a');
       setThreadId('next');
       setArrivals([message('x', { is_read: false })]);
-      reads.seen();
+      reads.seen('x');
       expect(markThreadSeen).toHaveBeenCalledTimes(2);
       expect(markNotificationsRead).toHaveBeenCalledTimes(2);
 
@@ -200,6 +200,37 @@ describe('createArrivalReads', () => {
       expect(reads.pending()).toBe('');
       await release(1);
       expect(reads.pending()).not.toBe('');
+    } finally {
+      dispose();
+    }
+  });
+
+  it('leaves mail landing below a read card to its own card, notifications too', async () => {
+    const {
+      reads,
+      setArrivals,
+      setUnseen,
+      markThreadSeen,
+      markNotificationsRead,
+      releaseAll,
+      dispose,
+    } = setup();
+    try {
+      reads.seen('a');
+      await releaseAll();
+      setArrivals([
+        message('a', { is_read: true }),
+        message('b', { is_read: true }),
+        message('c', { is_read: false }),
+      ]);
+      setUnseen(['for-c']);
+      reads.seen('a');
+      expect(markThreadSeen).toHaveBeenCalledOnce();
+      expect(markNotificationsRead).toHaveBeenCalledOnce();
+
+      reads.seen('c');
+      expect(markThreadSeen).toHaveBeenCalledTimes(2);
+      expect(markNotificationsRead).toHaveBeenCalledTimes(2);
     } finally {
       dispose();
     }

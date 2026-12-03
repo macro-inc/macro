@@ -72,12 +72,14 @@ export function createArrivalReads(options: {
     )
   );
 
-  /** A card that arrived unread is on screen. */
-  const seen = () => {
+  /** The card of arrival `id`, which came in unread, is on screen. */
+  const seen = (id: string) => {
     const threadId = options.threadId();
     if (!threadId) return;
-    const fresh = unread().filter((id) => !marked.has(id));
-    const markThread = fresh.length > 0;
+    const fresh = unread().filter((unreadId) => !marked.has(unreadId));
+    // Only the arrival's own card marks the thread: one already read that is
+    // still on screen doesn't read mail landing below it.
+    const markThread = fresh.includes(id);
     const notificationIds = notifications();
     if (notificationIds !== attemptedNotifications) {
       attemptedNotifications = notificationIds;
@@ -85,10 +87,14 @@ export function createArrivalReads(options: {
     }
     // The notification feed may not be loaded in this view: a thread mark
     // also writes the thread's notifications, as opening the thread does.
+    // They are the thread's, not a message's, so they wait while an arrival
+    // is still to be seen.
     const markNotifications =
       !marking() &&
       (markThread ||
-        (!!notificationIds && notificationMarks < MAX_NOTIFICATION_MARKS));
+        (fresh.length === 0 &&
+          !!notificationIds &&
+          notificationMarks < MAX_NOTIFICATION_MARKS));
     if (!markThread && !markNotifications) return;
 
     for (const id of fresh) marked.add(id);
@@ -127,6 +133,7 @@ export function createArrivalReads(options: {
 export function useArrivalSeen(
   reads: ArrivalReads,
   card: {
+    id: Accessor<string>;
     element: Accessor<HTMLElement | undefined>;
     arrived: Accessor<boolean>;
     /** Unread as the card first showed: marking it read clears `is_read`,
@@ -139,7 +146,7 @@ export function useArrivalSeen(
   );
   createEffect(
     on(visible, (isVisible) => {
-      if (isVisible) reads.seen();
+      if (isVisible) reads.seen(card.id());
     })
   );
 }

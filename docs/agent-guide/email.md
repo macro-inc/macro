@@ -41,12 +41,16 @@ Mail that arrives unread while the thread is open is marked read once its card
 is on screen, with the channel's message read visibility: inside the thread's
 scroll area, in a foreground tab, clear of the floating header and reply
 buttons on touch, and not in a pane an agent opened (`primitives/arrival-reads.ts`,
-`markArrivalSeen` in `thread-read-adapter.ts`). The mark is thread-level and
-follows "Mark as read when opened" as the thread opened; it stops once the
-reader marks the thread unread in it, and each arrival is marked once, so mail
-the reader marks unread elsewhere stays unread. The thread's notifications are
-marked read whatever the setting, as opening it marks them. Mail the thread
-opened with keeps what opening did. The `new-mail` browser fixture
+`markArrivalSeen` in `thread-read-adapter.ts`). It follows "Mark as read when
+opened" as the thread opened, and stops once the reader marks the thread unread
+in it. Each arrival is marked once, by its own card: a card already read that
+stays on screen doesn't mark mail landing below it. The thread's notifications
+are marked read whatever the setting, as opening it marks them, and wait while
+an arrival is still below the visible area. The mark is thread-level (with the
+messages when the thread reads unread), so mail shown together is marked
+together, and marking a later arrival also reads mail the reader marked unread
+in another view, as reopening the thread would. Mail the thread opened with
+keeps what opening did. The `new-mail` browser fixture
 (`?unread`, `window.arrivalsSeen`) checks a background tab, mail below the
 visible area, and mail unread at open.
 

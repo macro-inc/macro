@@ -256,6 +256,7 @@ export function MessageList(props: MessageListProps) {
 
                 const [card, setCard] = createSignal<HTMLDivElement>();
                 useArrivalSeen(arrivalReads, {
+                  id: () => message().db_id,
                   element: card,
                   arrived: () =>
                     chronologicalIndex() >= context.messages.openedLength(),
