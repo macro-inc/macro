@@ -178,7 +178,13 @@ fn a_whole_day_at_midnight_utc_fires_between_its_wake_and_latest_in_every_zone()
         "Pacific/Pago_Pago",
         "Etc/GMT+12",
     ];
-    for date in ["2026-11-24", "2026-11-01", "2026-10-25", "2026-09-27", "2026-03-08"] {
+    for date in [
+        "2026-11-24",
+        "2026-11-01",
+        "2026-10-25",
+        "2026-09-27",
+        "2026-03-08",
+    ] {
         let stored = TaskDate::new(at(&format!("{date}T00:00:00Z")), false);
         for name in zones {
             for calendar_days in [true, false] {

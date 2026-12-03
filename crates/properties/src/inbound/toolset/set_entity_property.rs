@@ -285,10 +285,12 @@ where
                 .whole_days
                 .enabled_for(&request_context.user_id)
                 .await;
-        let set_value = self.to_set_property_value(whole_days).map_err(|e| ToolCallError {
-            description: e.to_string(),
-            internal_error: e.into(),
-        })?;
+        let set_value = self
+            .to_set_property_value(whole_days)
+            .map_err(|e| ToolCallError {
+                description: e.to_string(),
+                internal_error: e.into(),
+            })?;
 
         // A merged company's or contact's old id names the record it was
         // merged into.

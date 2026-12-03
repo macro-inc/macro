@@ -238,22 +238,24 @@ impl<P: PropertiesService> DocumentPropertiesApplicator<P> {
             ImportedDocumentPropertyValue::Boolean { value } => {
                 Some(SetPropertyValue::Boolean { value: *value })
             }
-            ImportedDocumentPropertyValue::Date { value } => match stored_date(self.whole_days.as_ref(), user, value).await {
-                Ok(value) => Some(SetPropertyValue::Date {
-                    value,
-                    has_time: false,
-                    time_zone: None,
-                }),
-                Err(error) => {
-                    tracing::warn!(
-                        document_id,
-                        property = %property.name,
-                        error = ?error,
-                        "failed to parse imported date property"
-                    );
-                    None
+            ImportedDocumentPropertyValue::Date { value } => {
+                match stored_date(self.whole_days.as_ref(), user, value).await {
+                    Ok(value) => Some(SetPropertyValue::Date {
+                        value,
+                        has_time: false,
+                        time_zone: None,
+                    }),
+                    Err(error) => {
+                        tracing::warn!(
+                            document_id,
+                            property = %property.name,
+                            error = ?error,
+                            "failed to parse imported date property"
+                        );
+                        None
+                    }
                 }
-            },
+            }
             ImportedDocumentPropertyValue::Number { value } => {
                 Some(SetPropertyValue::Number { value: *value })
             }

@@ -307,14 +307,13 @@ fn with_whole_days_a_date_without_a_time_is_stored_at_midnight_utc_of_the_date_w
         }))
         .expect("a date the tool takes")
     };
-    let stored = |tool: SetEntityProperty, whole_days: bool| {
-        match tool.to_set_property_value(whole_days) {
-            Ok(Some(SetPropertyValue::Date { value, has_time, .. })) => {
-                (value.to_rfc3339(), has_time)
-            }
+    let stored =
+        |tool: SetEntityProperty, whole_days: bool| match tool.to_set_property_value(whole_days) {
+            Ok(Some(SetPropertyValue::Date {
+                value, has_time, ..
+            })) => (value.to_rfc3339(), has_time),
             other => panic!("expected a date, got {other:?}"),
-        }
-    };
+        };
     let midnight_utc = |day: &str| (format!("{day}T00:00:00+00:00"), false);
 
     for written in [
