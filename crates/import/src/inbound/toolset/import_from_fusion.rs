@@ -115,6 +115,11 @@ fn message(action: NotionImportAction, report: &NotionImportReport) -> String {
         (_, Some(RunStatus::Running)) => format!(
             "Reading Autodesk Fusion in the background. {visibility} Present the review now with {present}; it fills in as planning runs, and the user can approve it on the card once it is ready. Do not wait or poll status. Do not offer to start it once it is ready, and do not call DecideReview while it is still being planned: a yes now cannot approve a plan that does not exist yet, and nothing acts on it later. If they ask you to start it before it is ready, tell them it is still being planned and that they approve it on the card, or ask you again, once it is ready."
         ),
+        // A plan again after an import: what the user already imported is
+        // never planned twice, so an empty plan is most often that.
+        (_, Some(RunStatus::Ready)) if report.projects == 0 && report.pages == 0 => {
+            "Nothing new to import from Autodesk Fusion: the plan is empty. Folders and files the user already imported from Fusion are never planned again, so if they imported before, tell them everything is already in Macro. Only if they never imported from Fusion does it mean their Autodesk account holds no file Macro can open. Do not tell them to check their connection, do not present a review, and do not ask to kick it off: there is nothing to write.".into()
+        }
         (_, Some(RunStatus::Ready)) => format!(
             "The Autodesk Fusion plan has {} folders and {} files: {} files to copy; {} files and folders left in Fusion (each with its reason), {} already in Macro. {visibility} Present it with {present} if not presented yet. Nothing is written until approval. Ask \"Should I kick it off?\"; if they say yes, approve it with DecideReview (a submit decision).",
             report.projects, report.pages, report.documents, report.skip, report.already_in_macro

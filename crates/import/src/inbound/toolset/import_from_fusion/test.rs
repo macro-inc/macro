@@ -68,3 +68,24 @@ fn the_tool_asks_to_start_only_a_ready_plan() {
     );
     assert!(schema.contains("drafts [{source: fusion}]"), "{schema}");
 }
+
+/// A plan again after an import plans nothing: what the user already
+/// imported is never planned twice. That is "already in Macro", not a
+/// connection to check, and there is nothing to kick off.
+#[test]
+fn an_empty_ready_plan_says_nothing_new_not_check_the_connection() {
+    let report = NotionImportReport {
+        status: Some(RunStatus::Ready),
+        on_team: true,
+        ..NotionImportReport::default()
+    };
+    let text = message(NotionImportAction::Plan, &report);
+    assert!(text.contains("Nothing new to import"), "{text}");
+    assert!(text.contains("already in Macro"), "{text}");
+    assert!(
+        text.contains("Do not tell them to check their connection"),
+        "{text}"
+    );
+    assert!(!text.contains("Should I kick it off?"), "{text}");
+    assert!(!text.contains("PresentReview"), "{text}");
+}
