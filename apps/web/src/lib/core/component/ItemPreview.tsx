@@ -321,18 +321,25 @@ function ItemPreviewInner(props: ItemPreviewProps) {
                     const item = accessibleItem();
                     const orchestrator =
                       globalSplitManager()?.getOrchestrator();
-                    // A channel message opens its channel at that message.
+                    // A channel message opens its channel at that message,
+                    // inside its thread when it is a reply.
                     if (
                       props.type === 'channel' &&
                       props.messageId &&
                       orchestrator
                     ) {
+                      const threadId =
+                        item.type === 'channel'
+                          ? item.messageContext?.thread_id
+                          : undefined;
                       fireAndForget(
                         navigateToChannelMessage(
                           orchestrator,
                           props.id,
                           props.messageId,
-                          undefined,
+                          threadId && threadId !== props.messageId
+                            ? threadId
+                            : undefined,
                           {
                             preferNewSplit: openInNewSplitForMention(
                               e.shiftKey,

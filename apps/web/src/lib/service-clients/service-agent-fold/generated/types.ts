@@ -780,7 +780,12 @@ export type EntityRef_Serialize = {
 export type EntityType =
   | 'user'
   | 'chat'
+  /**  A channel, by its channel id; never a message id. */
   | 'channel'
+  /**
+   *  A message in a channel: `id` is the message id and `channelId` its
+   *  channel.
+   */
   | 'channel_message'
   | 'document'
   | 'project'
@@ -804,6 +809,10 @@ export type EntityType =
   | 'external_chat'
   | 'email'
   | 'routine'
+  /**
+   *  A thread in a channel: `id` is its root message id and `channelId` its
+   *  channel.
+   */
   | 'channel_thread';
 
 /**  An external page where the person can act on a [`FailureNotice`]. */

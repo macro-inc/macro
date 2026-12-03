@@ -316,7 +316,10 @@ impl EntityRef {
 pub enum EntityType {
     User,
     Chat,
+    /// A channel, by its channel id; never a message id.
     Channel,
+    /// A message in a channel: `id` is the message id and `channelId` its
+    /// channel.
     ChannelMessage,
     Document,
     Project,
@@ -340,6 +343,8 @@ pub enum EntityType {
     ExternalChat,
     Email,
     Routine,
+    /// A thread in a channel: `id` is its root message id and `channelId` its
+    /// channel.
     ChannelThread,
 }
 

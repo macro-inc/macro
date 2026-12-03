@@ -447,36 +447,52 @@ expression: schema
     },
     "EntityType": {
       "description": "The kinds of workspace item a view can show.",
-      "enum": [
-        "user",
-        "chat",
-        "channel",
-        "channel_message",
-        "document",
-        "project",
-        "email_thread",
-        "calendar_event",
-        "team",
-        "call",
-        "foreign_entity",
-        "static_file",
-        "crm_company",
-        "crm_contact",
-        "crm_pipeline",
-        "reminder",
-        "skill",
-        "agent_session",
-        "scheduled_action",
-        "initiative",
-        "database",
-        "database_row",
-        "form",
-        "external_chat",
-        "email",
-        "routine",
-        "channel_thread"
-      ],
-      "type": "string"
+      "oneOf": [
+        {
+          "enum": [
+            "user",
+            "chat",
+            "document",
+            "project",
+            "email_thread",
+            "calendar_event",
+            "team",
+            "call",
+            "foreign_entity",
+            "static_file",
+            "crm_company",
+            "crm_contact",
+            "crm_pipeline",
+            "reminder",
+            "skill",
+            "agent_session",
+            "scheduled_action",
+            "initiative",
+            "database",
+            "database_row",
+            "form",
+            "external_chat",
+            "email",
+            "routine"
+          ],
+          "type": "string"
+        },
+        {
+          "const": "channel",
+          "description": "A channel, by its channel id; never a message id.",
+          "type": "string"
+        },
+        {
+          "const": "channel_message",
+          "description": "A message in a channel: `id` is the message id and `channelId` its\nchannel.",
+          "type": "string"
+        },
+        {
+          "const": "channel_thread",
+          "description": "A thread in a channel: `id` is its root message id and `channelId` its\nchannel.",
+          "type": "string"
+        }
+      ]
     },
     "FieldFilters": {
       "description": "Every filter, each over one field of one kind of item. Id lists match any\nof their ids.",

@@ -678,7 +678,19 @@ export type EntityRef_Serialize = {
 };
 
 /**  The kinds of workspace item a view can show. */
-export type EntityType = "user" | "chat" | "channel" | "channel_message" | "document" | "project" | "email_thread" | "calendar_event" | "team" | "call" | "foreign_entity" | "static_file" | "crm_company" | "crm_contact" | "crm_pipeline" | "reminder" | "skill" | "agent_session" | "scheduled_action" | "initiative" | "database" | "database_row" | "form" | "external_chat" | "email" | "routine" | "channel_thread";
+export type EntityType = "user" | "chat" |
+/**  A channel, by its channel id; never a message id. */
+"channel" |
+/**
+ *  A message in a channel: `id` is the message id and `channelId` its
+ *  channel.
+ */
+"channel_message" | "document" | "project" | "email_thread" | "calendar_event" | "team" | "call" | "foreign_entity" | "static_file" | "crm_company" | "crm_contact" | "crm_pipeline" | "reminder" | "skill" | "agent_session" | "scheduled_action" | "initiative" | "database" | "database_row" | "form" | "external_chat" | "email" | "routine" |
+/**
+ *  A thread in a channel: `id` is its root message id and `channelId` its
+ *  channel.
+ */
+"channel_thread";
 
 /**  An external page where the person can act on a [`FailureNotice`]. */
 export type FailureLink = {

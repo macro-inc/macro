@@ -251,10 +251,10 @@ fn what_the_renderer_cannot_draw_is_named_by_its_place() {
             r#"view.widgets[0].events[1].entity is missing "channelId": the channel the message is in"#.to_owned(),
         ),
         (
-            json!({ "widgets": [{ "type": "container", "children": [{ "type": "list", "source": { "kind": "items", "entities": [
-                { "id": "thread-1", "type": "channel_thread", "channelId": " " }
-            ] } }] }] }),
-            r#"view.widgets[0].children[0].source.entities[0] is missing "channelId": the channel the message is in"#.to_owned(),
+            json!({ "widgets": [{ "type": "container", "children": [{ "type": "timeline", "events": [
+                { "time": "Monday", "title": "Thread", "entity": { "id": "thread-1", "type": "channel_thread", "channelId": " " } }
+            ] }] }] }),
+            r#"view.widgets[0].children[0].events[0].entity is missing "channelId": the channel the message is in"#.to_owned(),
         ),
         (json!({}), r#"view is missing "widgets""#.to_owned()),
     ];

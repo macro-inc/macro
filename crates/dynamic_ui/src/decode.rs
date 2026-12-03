@@ -3,7 +3,7 @@
 //! failed call.
 
 use crate::chart::chart_problem;
-use crate::{EntityRef, ListSource, View, Widget};
+use crate::{EntityRef, View, Widget};
 use lazy_regex::{regex_captures, regex_is_match};
 use serde_json::Value;
 
@@ -24,8 +24,9 @@ pub fn decode_view(view: &Value) -> Result<View, String> {
 }
 
 /// What the renderer would reject in widgets whose parts each decode: a
-/// chart's labels and series checked against each other, and a channel
-/// message or thread named without its channel.
+/// chart's labels and series checked against each other, and a timeline's
+/// channel message or thread named without its channel. A list shows a
+/// message ref as unavailable either way, so its refs are not checked.
 fn widgets_problem(widgets: &[Widget], place: &str) -> Option<String> {
     widgets
         .iter()
@@ -44,15 +45,6 @@ fn widgets_problem(widgets: &[Widget], place: &str) -> Option<String> {
                     })
                 })
             }
-            Widget::List {
-                source: ListSource::Items { entities },
-                ..
-            } => entities.iter().enumerate().find_map(|(position, entity)| {
-                entity_problem(
-                    entity,
-                    &format!("{place}[{index}].source.entities[{position}]"),
-                )
-            }),
             _ => None,
         })
 }
