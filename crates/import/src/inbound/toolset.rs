@@ -24,6 +24,7 @@ use std::sync::Arc;
 use uuid::Uuid;
 
 mod import_from_attio;
+mod import_from_fusion;
 mod import_from_hubspot;
 
 /// What the agent does after a workspace plan failed: tell the user once,
@@ -39,6 +40,7 @@ fn failure_reason(source: ImportSource, kind: Option<RunErrorKind>) -> String {
 mod import_from_notion;
 mod import_from_tracker;
 pub use import_from_attio::{AttioImportResponse, ImportFromAttio};
+pub use import_from_fusion::{FusionImportResponse, ImportFromFusion};
 pub use import_from_hubspot::{HubspotImportResponse, ImportFromHubspot};
 pub use import_from_tracker::{
     ImportFromAsana, ImportFromClickup, ImportFromJira, ImportFromLinear, TrackerImportResponse,
@@ -103,6 +105,7 @@ pub fn import_toolset<T: ImportStager + NotionPageImporter + WorkspaceImporter>(
         .add_tool::<ImportFromClickup, ImportToolContext<T>>()
         .add_tool::<ImportFromHubspot, ImportToolContext<T>>()
         .add_tool::<ImportFromAttio, ImportToolContext<T>>()
+        .add_tool::<ImportFromFusion, ImportToolContext<T>>()
         .add_tool::<DeleteImportEntity, ImportToolContext<T>>()
         .add_tool::<ListImportEntities, ImportToolContext<T>>()
 }

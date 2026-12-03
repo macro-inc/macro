@@ -4,7 +4,7 @@
 
 Belongs to AI chat and Settings: the import pipeline tracking external items
 (Linear, Jira, Asana and ClickUp issues, Notion pages, HubSpot CRM records,
-Slack channels) as they're discovered,
+Autodesk Fusion files, Slack channels) as they're discovered,
 accepted, and copied into Macro entities. Host-agnostic — chat tools,
 Settings → Slack discovery, and the Slack archive import drive the same
 primitives, distinguished only by the `initiator` recorded on each row.
@@ -15,7 +15,7 @@ copied in, moving `staged` → `importing` → `imported` (or `discarded`). Rows
 carry their source `kind`, an optional `parent_id` (the row they were imported
 under), and an optional `review_id`; a team keeps one `importing`/`imported`
 row per Notion or Linear object (`import_entity_team_object_key`), with
-separate equivalent Jira, HubSpot, Asana and ClickUp indexes.
+separate equivalent Jira, HubSpot, Asana, ClickUp, Attio and Fusion indexes.
 
 Notion workspace imports go through a reviewed plan: `ImportFromNotion`
 (`plan`) reads the workspace over Notion's REST API (`import_notion`, through
@@ -678,3 +678,41 @@ started (the plan itself is staged against the roster and does not carry
 the team yet) gets `ImportError::CrmTeamChanged` and nothing is written.
 CRM keeps the receipts forever (`crates/crm/AGENTS.md`). Deleted CRM copies
 whose marker was recorded are not re-imported (their targets read as live).
+
+## Autodesk Fusion imports
+
+`ImportFromFusion` uses the same reviewed lifecycle (tracker approval,
+`start_tracker_write`) with no decision model. The host registers an
+`import_fusion::domain::FusionConnections` reader with `with_fusion`
+(`ai_tools::fusion_reader`, over the connectors' API connection to Macro
+Connect's `autodesk` app); hosts without it answer "not available". It has no
+rollout flag: only a user with an Autodesk connection can plan, checked before
+the run starts (`check_fusion_connected`), so not being connected leaves no
+failed import.
+
+`fusion_workspace/plan.rs` decides the whole plan when it is staged: one
+`fusion_folder` row per hub (`hub:<id>`), project (`project:<id>`) and folder
+(its URN), and one `fusion_file` row per file, keyed by the item's lineage URN
+so every version of a file is the same row and a re-run never imports it
+twice. A file is copied as the Macro `FileType` its extension names
+(markdown excepted); one Fusion keeps no stored file for (a drawing), one
+Macro has no type for, or one whose stored size is over 100 MiB is planned
+Skip with its reason, and a folder holding no copied file is Skip too, so the
+review lists them and approval discards them. The whole plan takes one
+sharing (team, or personal; `ai` counts as team) and rows are not shareable:
+a folder shared with the team shares everything inside it. Shared rows claim
+the team slot (`import_entity_fusion_team_object_key`) and link a teammate's
+copy. The reader's connection check runs as the last step before staging.
+Inventory warnings stay on the run (`plan_warnings`).
+
+The write makes folders shallowest first (`create_folder`, no stable id, so a
+crash between creating one and recording it can duplicate that folder), then
+downloads each file's latest version through the reader and creates it with
+`WorkspaceWriter::create_file` under a UUIDv5 id from its ledger row, in the
+Macro folder its parent row became (this write's, an earlier import's or a
+teammate's). Shared folders and files are shared with the team. A file whose
+download fails (too large, Autodesk unavailable) is marked failed with a
+Macro-written sentence and the rest go on. Folders count in the report's
+`projects`, files in `pages` (copies in `documents`), left-out rows in `skip`.
+`ImportWorkspace` has no Fusion value yet, so the presenting session hears no
+`import.planned` or `review.settled` for it.
