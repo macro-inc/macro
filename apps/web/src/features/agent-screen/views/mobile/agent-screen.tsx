@@ -52,11 +52,6 @@ export function MobileAgentScreen(props: { model: AgentScreenModel }) {
     return at !== undefined && at.y > 120;
   };
 
-  // A portrait stage is filled, readable, rather than a strip with empty
-  // space around it; it follows the stage through resizes and rotation
-  // until the person zooms, pans or picks Fit.
-  input.fillStage();
-
   const modes = () => [
     {
       value: 'view' as const,
@@ -94,7 +89,9 @@ export function MobileAgentScreen(props: { model: AgentScreenModel }) {
             <StatusPill
               status={session.store.status}
               driver={driverLabel(
-                session.drivingMe() || session.resumingDrive(),
+                session.drivingMe() ||
+                  session.resumingDrive() ||
+                  session.drivingInThisTab(),
                 session.drivingElsewhere(),
                 props.model.driverName()
               )}
@@ -172,7 +169,9 @@ export function MobileAgentScreen(props: { model: AgentScreenModel }) {
                 {t('agentScreen.handBack')}
               </Button>
             </Match>
-            <Match when={session.drivingElsewhere()}>
+            <Match
+              when={session.drivingElsewhere() || session.drivingInThisTab()}
+            >
               {/* The harness takes a hand-back from any tab of the driver. */}
               <Show when={props.model.canDrive()}>
                 <Button
