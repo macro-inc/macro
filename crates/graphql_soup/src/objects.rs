@@ -533,10 +533,6 @@ pub struct GraphqlEntityMetadata {
         desc = "How this entity reached the current viewer: the most direct of their grants on it."
     )
 )]
-#[expect(
-    clippy::large_enum_variant,
-    reason = "a page holds a few hundred entities, resolved and dropped per request; boxing the channel variant would save little"
-)]
 pub enum GraphqlSoupEntity<E: SoupEntityEdges> {
     /// Document entity.
     Document(GraphqlSoupDocument<E>),

@@ -86,6 +86,7 @@ fn a_blank_model_reads_as_none() {
         thread_id: None,
         source: "user".to_owned(),
         visibility: "listed".to_owned(),
+        owner_follows: false,
         archived_by: None,
         archived_at: None,
         status: "no_messages".to_owned(),
