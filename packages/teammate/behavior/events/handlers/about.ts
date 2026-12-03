@@ -2,9 +2,9 @@
  * Every wake says what the agent is and what it can do now, briefly, from
  * what is cheap to know: its name, its owner's and team's names and its
  * email address (each asked once, then kept for the life of the process),
- * and whether its browser answers. The full picture is `aboutMe`.
+ * and whether its browser answers. The full picture is `aboutMe`. Its span
+ * (`agent.about.section`) says which of them were known this wake.
  */
-
 import type { AboutPorts } from '../../capabilities/about/picture.ts';
 import { aboutSection } from '../../capabilities/about/prompt.ts';
 import type { Base } from '../../context/index.ts';
@@ -13,18 +13,17 @@ import type { Section } from './prompt.ts';
 /** How long the browser probe may take before the section leaves it out. */
 const browserProbeMs = 1_000;
 
-/** A read kept once it has answered; one that failed is asked again next time. */
-const kept = <Value>(read: () => Promise<Value>) => {
-  let answered: { readonly value: Value } | undefined;
+/**
+ * A read kept once it has answered with a value; one that failed or had
+ * none is asked again next time, and is left out of this wake's section
+ * (its span says so).
+ */
+const kept = <Value>(read: () => Promise<Value | undefined>) => {
+  let answered: Value | undefined;
   return async (): Promise<Value | undefined> => {
-    if (answered !== undefined) return answered.value;
-    try {
-      const value = await read();
-      answered = { value };
-      return value;
-    } catch {
-      return undefined;
-    }
+    if (answered !== undefined) return answered;
+    answered = await read().catch(() => undefined);
+    return answered;
   };
 };
 
@@ -69,24 +68,31 @@ const answersWithin = async (
 
 export const showAbout: Section<{
   readonly about: AboutPorts;
+  readonly trace: Base['trace'];
   readonly config: {
     readonly identity: Pick<Base['config']['identity'], 'name'>;
   };
 }> = async ({ add }, context) => {
   const reads = glimpseOf(context.about);
-  const [owner, team, email, computer] = await Promise.all([
-    reads.owner(),
-    reads.team(),
-    reads.email(),
-    answersWithin(context.about.browserReady, browserProbeMs),
-  ]);
-  add(
-    aboutSection({
-      name: context.config.identity.name,
-      owner,
-      team,
-      email,
-      computer,
-    })
-  );
+  await context.trace('agent.about.section', async (span) => {
+    const [owner, team, email, computer] = await Promise.all([
+      reads.owner(),
+      reads.team(),
+      reads.email(),
+      answersWithin(context.about.browserReady, browserProbeMs),
+    ]);
+    span.set('about.owner_known', owner !== undefined);
+    span.set('about.team_known', team !== undefined);
+    span.set('about.email_known', email !== undefined);
+    span.set('about.computer', computer);
+    add(
+      aboutSection({
+        name: context.config.identity.name,
+        owner,
+        team,
+        email,
+        computer,
+      })
+    );
+  });
 };

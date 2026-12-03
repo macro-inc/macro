@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+import { passthrough } from '../../../agent/trace.ts';
 import type { AboutPorts } from '../../../capabilities/about/picture.ts';
 import { showAbout } from '../about.ts';
 
@@ -41,7 +42,7 @@ const shown = async (about: AboutPorts): Promise<string> => {
       wake: { event: { name: 'conversations', payload: {} }, request: '' },
       add: (text: string) => texts.push(text),
     },
-    { about, config: { identity: { name: 'Ada' } } }
+    { about, trace: passthrough, config: { identity: { name: 'Ada' } } }
   );
   return texts.join('\n');
 };

@@ -76,8 +76,8 @@ export type AboutMe = {
   };
   readonly owner: { readonly id: string; readonly name?: string };
   readonly team?: { readonly name: string };
-  readonly computer?: {
-    readonly browser: 'ready' | 'not running';
+  readonly computer: {
+    readonly browser?: 'ready' | 'not running';
     readonly screen?: string;
     readonly files: string;
   };
@@ -120,6 +120,23 @@ export const whenOutOfCredits =
 export const askYourOwner =
   'DM your owner (dmOwner) for anything that is theirs to decide: money, anything that cannot be undone, speaking for them to someone new, or who you are.';
 
+/** The longest reason given for a missing part. */
+const reasonLength = 160;
+
+/**
+ * Why a part couldn't be read, in a sentence: the error's message, with
+ * anything that looks like an address or a key left out, and kept short.
+ */
+const reason = (error: unknown): string => {
+  const text = (error instanceof Error ? error.message : String(error))
+    .replace(/https?:\/\/\S+/g, '<address>')
+    .replace(/\b[A-Za-z0-9_-]{32,}\b/g, '<redacted>')
+    .trim();
+  return text.length > reasonLength
+    ? `${text.slice(0, reasonLength - 1)}…`
+    : text || 'could not be read';
+};
+
 type Settled<Value> =
   | { readonly kind: 'ok'; readonly value: Value }
   | { readonly kind: 'unavailable'; readonly why: string };
@@ -139,10 +156,7 @@ const within = <Value>(
     try {
       return { kind: 'ok', value: await read() };
     } catch (error) {
-      return {
-        kind: 'unavailable',
-        why: error instanceof Error ? error.message : String(error),
-      };
+      return { kind: 'unavailable', why: reason(error) };
     }
   })();
   return Promise.race([answered, timedOut]).finally(() => clearTimeout(timer));
@@ -211,7 +225,7 @@ export const picture = async (
   const owner = take('owner name', ownerName);
   const team = take('team', teamName);
   const written = take('identity', identityWritten);
-  const browser = take('computer', browserReady);
+  const browser = take('browser', browserReady);
   const holder = browser === undefined ? undefined : take('screen', screen);
   const email = take('email', mailbox);
   const taskLines = take('tasks', tasks);
@@ -238,15 +252,13 @@ export const picture = async (
       ...(owner === undefined ? {} : { name: owner }),
     },
     ...(team === undefined ? {} : { team: { name: team } }),
-    ...(browser === undefined
-      ? {}
-      : {
-          computer: {
-            browser: browser ? 'ready' : 'not running',
-            ...(screenText === undefined ? {} : { screen: screenText }),
-            files: facts.root,
-          },
-        }),
+    computer: {
+      ...(browser === undefined
+        ? {}
+        : { browser: browser ? 'ready' : 'not running' }),
+      ...(screenText === undefined ? {} : { screen: screenText }),
+      files: facts.root,
+    },
     ...(email === undefined
       ? {}
       : {

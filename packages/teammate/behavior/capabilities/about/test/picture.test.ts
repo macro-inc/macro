@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test';
 import { invoke } from '../../../../test/invoke.ts';
 import packageRoles from '../../../agent/roles.json' with { type: 'json' };
 import { Roles } from '../../../agent/roles.ts';
+import { passthrough } from '../../../agent/trace.ts';
 import { aboutModule } from '../index.ts';
 import { type AboutFacts, type AboutPorts, picture } from '../picture.ts';
 
@@ -84,7 +85,9 @@ test('what is not there is left out and said to be unavailable, with why, never 
         throw new Error('no desktop on this computer');
       },
       mailbox: async () => {
-        throw new Error('the mailbox service is down');
+        throw new Error(
+          'the mailbox service is down at https://email.internal/agent-mailbox?key=sk_0123456789abcdef0123456789abcdef'
+        );
       },
       apps: () => new Promise(() => undefined),
       vault: async () => ({
@@ -95,13 +98,13 @@ test('what is not there is left out and said to be unavailable, with why, never 
     facts,
     50
   );
-  expect(about.computer).toBeUndefined();
+  expect(about.computer).toEqual({ files: '/home/macro/agent/workspace' });
   expect(about.email).toBeUndefined();
   expect(about.connectedApps).toBeUndefined();
   expect(about.passwords).toBeUndefined();
   expect(about.unavailable).toEqual([
-    { part: 'computer', why: 'no desktop on this computer' },
-    { part: 'email', why: 'the mailbox service is down' },
+    { part: 'browser', why: 'no desktop on this computer' },
+    { part: 'email', why: 'the mailbox service is down at <address>' },
     { part: 'connected apps', why: "didn't answer in time" },
     { part: 'passwords', why: "secrets aren't turned on for this team" },
   ]);
@@ -131,6 +134,7 @@ test('a screen someone took over says so, and a stand-in mailbox says it is not 
 test('aboutMe takes nothing but the context', async () => {
   const context = {
     about: everything,
+    trace: passthrough,
     config: {
       me: facts.me,
       owner: facts.owner,

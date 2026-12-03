@@ -3,7 +3,6 @@
  * repository, starts the fixture's site and browser, wakes the arm's brain
  * with the package's own charter and request, and records what came of it.
  */
-
 import { chmod, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import type { ModelRuntime } from '@earendil-works/pi-coding-agent';

@@ -12,7 +12,7 @@ import type { Base } from '../../context/index.ts';
 import { aboutFacts } from './context.ts';
 import { type AboutMe, type AboutPorts, picture } from './picture.ts';
 
-export type AboutNeeds = Pick<Base, 'config'> & {
+export type AboutNeeds = Pick<Base, 'config' | 'trace'> & {
   readonly about: AboutPorts;
 };
 
@@ -26,7 +26,15 @@ export type AboutNeeds = Pick<Base, 'config'> & {
  * saying you can't do something.
  */
 export const aboutMe = (context: AboutNeeds): Promise<AboutMe> =>
-  picture(context.about, aboutFacts(context));
+  context.trace('agent.about', async (span) => {
+    const about = await picture(context.about, aboutFacts(context));
+    span.set('about.unavailable', about.unavailable.length);
+    span.set(
+      'about.unavailable_parts',
+      about.unavailable.map(({ part }) => part).join(',')
+    );
+    return about;
+  });
 
 export const aboutModule = module({
   name: 'about',
