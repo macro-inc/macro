@@ -85,8 +85,7 @@ export function createCrmExport(
   };
   const metadataLoading = () =>
     props.kind === 'companies' && definitions.isPending;
-  const metadataError = () =>
-    props.kind === 'companies' && definitions.isError;
+  const metadataError = () => props.kind === 'companies' && definitions.isError;
   const filename = () =>
     `macro-${
       scope() === 'all'
