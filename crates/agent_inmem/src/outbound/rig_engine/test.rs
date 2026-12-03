@@ -223,7 +223,8 @@ fn instructions_are_a_delimited_section_after_the_standing_prompt() {
          conversation is agent session {session}. Once it grows long, its earlier part is \
          summarized to keep it within your context. To find the exact words of anything said \
          earlier, summarized or not, run ContentSearch with agentSessionIds \
-         [\"{session}\"]. ContentSearch remains a direct tool for scoped session-history search.\n</agent_session>"
+         [\"{session}\"]. ContentSearch remains a direct tool for scoped session-history search.\n</agent_session>\n{}",
+        opener::NOT_OPENED
     )));
 }
 
@@ -428,13 +429,17 @@ fn sessions_share_everything_before_their_identity() {
     assert_eq!(
         first.rest(),
         format!(
-            "\n{}\n<session_instructions>\ntask A\n</session_instructions>{agent_session}\n<user_memory>\nprefers Rust\n</user_memory>",
+            "\n{}\n<session_instructions>\ntask A\n</session_instructions>{agent_session}\n{}\n<user_memory>\nprefers Rust\n</user_memory>",
             prompt::agent_identity::render("Grunk", "grunk"),
+            opener::NOT_OPENED,
         )
     );
     assert_eq!(
         second.rest(),
-        format!("\n<session_instructions>\ntask B\n</session_instructions>{agent_session}")
+        format!(
+            "\n<session_instructions>\ntask B\n</session_instructions>{agent_session}\n{}",
+            opener::NOT_OPENED
+        )
     );
 }
 
