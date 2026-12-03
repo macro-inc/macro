@@ -7,8 +7,8 @@ import type {
   MailboxOperation,
   UpdateThreadStateRequest,
 } from '../../../generated/email/types.gen';
-import { documentCard, type MentionPart, wrapXml } from '../../mentions';
 import type { EmailFollowupCommand } from '../../../generated/storage/types.gen';
+import { documentCard, type MentionPart, wrapXml } from '../../mentions';
 import { unwrap } from '../../utils';
 import type { MacroClient } from '../../utils/client';
 import type { Calendar } from '../calendar/calendar';

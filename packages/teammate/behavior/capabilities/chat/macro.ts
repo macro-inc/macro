@@ -3,7 +3,7 @@
  * everything that talks can be run against a fake. `sdkChat` is the thin adapter over
  * Macro's SDK.
  */
-import type { Macro } from '@macro-inc/sdk';
+import type { Macro, RichMessage } from '@macro-inc/sdk';
 import { passthrough, type Trace } from '../../agent/trace.ts';
 import { pushed } from '../../context/stream.ts';
 import type { Fetched } from './attachment.ts';
@@ -37,6 +37,17 @@ export type Picture = {
   readonly height: number;
 };
 
+/**
+ * What a message says: Macro markdown, or a `msg` template's content with
+ * the mentions its chips and cards carry (`@macro-inc/sdk`'s `msg` and
+ * `card`).
+ */
+export type Body = string | RichMessage;
+
+/** A body's text, as people read it. */
+export const textOf = (body: Body): string =>
+  typeof body === 'string' ? body : body.content;
+
 export type Chat = {
   /** The agent's own Macro id. */
   readonly me: () => Promise<string>;
@@ -50,13 +61,13 @@ export type Chat = {
   /** Posts in a channel, with `pictures` shown below the text. */
   readonly send: (
     channelId: string,
-    text: string,
+    text: Body,
     pictures?: readonly Picture[]
   ) => Promise<Posted>;
   /** Posts in the DM with a user, opening it if needed. */
   readonly dm: (
     userId: string,
-    text: string,
+    text: Body,
     pictures?: readonly Picture[]
   ) => Promise<Posted>;
   /** The DM channel with a user, opened if needed. */
@@ -65,7 +76,7 @@ export type Chat = {
   readonly reply: (
     channelId: string,
     root: string,
-    text: string,
+    text: Body,
     pictures?: readonly Picture[]
   ) => Promise<Posted>;
   readonly react: (

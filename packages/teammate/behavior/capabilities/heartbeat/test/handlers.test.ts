@@ -27,6 +27,7 @@ import { state as makeState } from '../../../context/state.ts';
 import { watchedRing } from '../../../context/telemetry.ts';
 import { fixedClock, join, memoryDisk } from '../../../context/test/fakes.ts';
 import { heartbeatHandlers } from '../../../events/handlers/heartbeat.ts';
+import { type Body, textOf } from '../../chat/macro.ts';
 import type { Receipt } from '../../chat/receipts.ts';
 import { logs, paths } from '../config.ts';
 import { gitOf, type HeartbeatContext } from '../context.ts';
@@ -198,9 +199,9 @@ const setup = (trace: Trace = passthrough) => {
     })
     .decorate({
       chat: {
-        dm: async (userId: string, text: string) => {
+        dm: async (userId: string, text: Body) => {
           if (macro.down) throw new Error('Macro is unreachable');
-          sent.push(`${userId}: ${text}`);
+          sent.push(`${userId}: ${textOf(text)}`);
           return { channelId: ownerDm, messageId: 'm' };
         },
         dmChannel: async (userId: string) => {

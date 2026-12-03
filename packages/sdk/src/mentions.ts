@@ -93,6 +93,20 @@ function isMentionable(value: Interpolation): value is Mentionable {
   );
 }
 
+/**
+ * A date or time chip. For a whole day pass the local calendar date
+ * (`2025-12-01`), never midnight UTC; for a moment, a full ISO 8601
+ * timestamp with the reader's UTC offset. `label` is what it shows, such
+ * as "Mon, Dec 1" or "3:00 PM".
+ */
+export function dateChip(date: string, label: string): Mentionable {
+  return {
+    toMention: () => ({
+      tag: wrapXml('m-date-mention', { date, displayFormat: label }),
+    }),
+  };
+}
+
 /** The `@here` group mention. */
 export const here: Mentionable = {
   toMention: () => ({

@@ -36,9 +36,9 @@ throws). The charter is `behavior/prompt/charter.ts`, in layers:
 `charter({ principles, standing })` gives the packaged base under "From Macro,
 who made you" (ending with `charter/base-wins.md`), then the repository's
 `PRINCIPLES.md`, then its `AGENT.md` under "From your owner".
-`charter/mention-tags.md` is a copy of `crates/prompt/src/mention_tags.md`,
-since the runtime ships this package alone; `prompt/test/mention-tags.test.ts`
-holds them equal, so change both together. Change wording in the file, never in a TypeScript
+`charter/chips.md` teaches chips and cards through the SDK's typed `msg`,
+`card` and `toMention` (never hand-typed tags), unlike Macro's own agent's
+`crates/prompt/src/mention_tags.md`. Change wording in the file, never in a TypeScript
 string; `behavior/prompt/test/prompts.test.ts` snapshots every prompt, so a
 wording change is reviewed as its snapshot diff (`bun test --update-snapshots`).
 

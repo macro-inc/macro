@@ -8,6 +8,7 @@ import {
   restoredSource,
   type UsageRestored,
 } from '../../../agent/restored.ts';
+import { type Body, textOf } from '../../../capabilities/chat/macro.ts';
 import { claim, created, paused } from '../../../capabilities/jobs/digest.ts';
 import { jobStore } from '../../../capabilities/jobs/store.ts';
 import { requestKey } from '../../../capabilities/steer/context.ts';
@@ -130,11 +131,12 @@ const rig = (options: { readonly failSends?: number } = {}) => {
       credits: told,
       cursor,
       chat: {
-        send: (channelId: string, text: string) => posted({ channelId, text }),
-        reply: (channelId: string, root: string, text: string) =>
-          posted({ channelId, root, text }),
-        dm: (userId: string, text: string) =>
-          posted({ channelId: `dm:${userId}`, text }),
+        send: (channelId: string, text: Body) =>
+          posted({ channelId, text: textOf(text) }),
+        reply: (channelId: string, root: string, text: Body) =>
+          posted({ channelId, root, text: textOf(text) }),
+        dm: (userId: string, text: Body) =>
+          posted({ channelId: `dm:${userId}`, text: textOf(text) }),
       },
     },
   };

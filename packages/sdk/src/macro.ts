@@ -236,6 +236,7 @@ export {
   type Cardable,
   card,
   type DocumentCardData,
+  dateChip,
   documentCard,
   here,
   type Interpolation,

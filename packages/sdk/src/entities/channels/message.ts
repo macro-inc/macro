@@ -2,7 +2,13 @@ import type {
   Message as MessageRecord,
   MessageTimelineQuery,
 } from '../../../generated/storage/types.gen';
-import { type RichMessage, type SimpleMention, toBody } from '../../mentions';
+import {
+  type MentionPart,
+  type RichMessage,
+  type SimpleMention,
+  toBody,
+  wrapXml,
+} from '../../mentions';
 import { unwrap } from '../../utils';
 import type { MacroClient } from '../../utils/client';
 import { FavoritableEntity } from '../entity';
@@ -329,5 +335,22 @@ export class Message extends FavoritableEntity<MessageRecord> {
     opts?: { silent?: boolean },
   ): Promise<Message> {
     return this.thread().reply(body, opts);
+  }
+
+  /**
+   * An inline chip linking to this message in its channel.
+   *
+   * @readonly
+   */
+  toMention(): MentionPart {
+    return {
+      tag: wrapXml('m-document-mention', {
+        documentId: this.channelId,
+        documentName: '',
+        blockName: 'channel',
+        blockParams: { channel_message_id: this.id },
+      }),
+      mention: { entity_type: 'channel', entity_id: this.channelId },
+    };
   }
 }

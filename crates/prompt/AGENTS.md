@@ -11,11 +11,10 @@ AI system prompts: one module per prompt section, each exporting a
 
 - `src/lib.rs`: the module list — one file per topic (`about_macro.rs`,
   `agent_identity.rs`, `mentions.rs`, `user_tools.rs`, ...).
-- `src/mention_tags.md`: the mention-tag rules, included by `mentions.rs` and
-  shared word for word with the agent teammate's charter
-  (`packages/teammate/behavior/prompt/charter/mention-tags.md`, which ships
-  without this crate). A teammate test fails when the two differ: change both
-  together, and keep tool names out of it (those stay in `mentions.rs`).
+- `src/mention_tags.md`: the mention-tag rules, included by `mentions.rs`;
+  keep tool names out of it (those stay in `mentions.rs`). Agent teammates
+  don't use it: they write chips and cards with the SDK's typed `msg` and
+  `card` (`packages/teammate/behavior/prompt/charter/chips.md`).
 - `src/types.rs`: `StaticPrompt` and `ComposedPrompt` — the composition
   mechanism every module uses.
 - `src/coding_agents.rs`: an example pairing a `.rs` module with a sibling

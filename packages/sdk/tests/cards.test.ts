@@ -1,13 +1,15 @@
 import { describe, expect, test } from 'bun:test';
 import { AgentSession } from '../src/entities/agent-sessions/agent-session';
 import { CalendarEvent } from '../src/entities/calendar/event';
+import { Channel } from '../src/entities/channels/channel';
+import { Message } from '../src/entities/channels/message';
 import { EmailThread } from '../src/entities/email/thread';
 import {
   GithubPullRequest,
   pullRequestCard,
 } from '../src/entities/github-pull-requests/pull-request';
 import { Task } from '../src/entities/tasks/task';
-import { card, msg } from '../src/macro';
+import { card, dateChip, msg } from '../src/macro';
 import type { MacroClient } from '../src/utils/client';
 
 /** A client nothing may call: chips and cards are built without a fetch. */
@@ -82,5 +84,15 @@ describe('cards and chips in a message', () => {
     expect(() => GithubPullRequest.byId(client, 'pr-1').toCard()).toThrow(
       'await pr.url()',
     );
+  });
+
+  test('a channel, one of its messages and a date are chips', () => {
+    const body = msg`In ${Channel.byId(client, 'c-1')} (${Message.byId(client, 'c-1', 'm-1')}) on ${dateChip('2025-12-01', 'Mon, Dec 1')}`;
+    expect(body.content).toBe(
+      'In <m-document-mention>{"documentId":"c-1","documentName":"","blockName":"channel","blockParams":{}}</m-document-mention> (<m-document-mention>{"documentId":"c-1","documentName":"","blockName":"channel","blockParams":{"channel_message_id":"m-1"}}</m-document-mention>) on <m-date-mention>{"date":"2025-12-01","displayFormat":"Mon, Dec 1"}</m-date-mention>',
+    );
+    expect(body.mentions).toEqual([
+      { entity_type: 'channel', entity_id: 'c-1' },
+    ]);
   });
 });
