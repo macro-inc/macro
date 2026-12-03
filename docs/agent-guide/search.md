@@ -62,7 +62,10 @@ names that the directory matches to no one or to several holds the search.
 segments, the organizer of a calendar event, and mail from that address, or
 from a sender of that name; `from:me` is mail from any of the person's own
 inboxes, and events organized from any of them or that the person made on a
-shared Google calendar one of them can edit, never a colleague's). Beside a calendar type
+Google group calendar (a team or other secondary calendar,
+`…@group.calendar.google.com`) one of them can edit; never an event a
+colleague made there, nor a colleague's own calendar shared with edit
+rights). Beside a calendar type
 (`type:meeting from:me`, `author:me type:event`) `author:` means the
 organizer too, so the field draws both as operators there; with no type
 `author:` still means a task's creator. `in:<name>`
