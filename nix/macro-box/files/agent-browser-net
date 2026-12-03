@@ -231,14 +231,22 @@ send_failures() {
 # `send_failures_soon`: sends the kept reports from a process of its own,
 # unless one is still sending; the loop never waits on Macro for them.
 send_failures_soon() {
+  local file kept=
   if [[ -n $sender ]]; then
-    if kill -0 "$sender" 2>/dev/null; then
+    # Running, not a zombie waiting to be reaped.
+    if [[ $(cut -d' ' -f3 "/proc/$sender/stat" 2>/dev/null) =~ ^[^Z]$ ]]; then
       return
     fi
     wait "$sender" 2>/dev/null || true
     sender=
   fi
-  compgen -G "$private/failed-*.json" >/dev/null || return 0
+  for file in "$private"/failed-*.json; do
+    if [[ -f $file ]]; then
+      kept=1
+      break
+    fi
+  done
+  [[ -n $kept ]] || return 0
   send_failures &
   sender=$!
 }
