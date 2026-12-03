@@ -480,11 +480,13 @@ and tablet.
 
 Their information panel is the same floating bubble. On a pane at least 960px
 wide it opens beside the record on each visit and the overview pads so the
-bubble does not cover it; clicks on the record leave it open. Narrower panes
-keep it closed until the toggle, and then it covers the record until a click
+bubble does not cover it; clicks on the record leave it open. When another
+split narrows the pane below 960px the bubble closes, and it opens again when
+the pane widens. Narrower panes keep it closed until the toggle, and then it
+covers the record until a click
 outside or the toggle dismisses it. Touch uses the bottom drawer. The open
 state is not restored on a later visit.
-It copies the record's direct URL and shows a confirmation toast; this is also
+It copies the record's direct URL and its icon turns into a check (no toast); this is also
 available in the embedded company and contact breadcrumb header.
 
 The Team, Emails, Files, Tasks, Projects, and Calls views share a compact

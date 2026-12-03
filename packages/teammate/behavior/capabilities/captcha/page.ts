@@ -34,10 +34,10 @@ type PageDocument = {
   getElementById(id: string): unknown;
   getElementsByClassName(name: string): { readonly length: number };
 };
-type PageGlobals = { readonly document: PageDocument } & Record<
-  string,
-  unknown
->;
+type PageGlobals = {
+  readonly document: PageDocument;
+  readonly navigator: { readonly userAgent: string };
+} & Record<string, unknown>;
 
 export type Page = Awaited<
   ReturnType<Awaited<ReturnType<typeof chromium.connectOverCDP>>['newPage']>
@@ -145,6 +145,7 @@ type RawFacts = {
   readonly scripts: readonly string[];
   readonly markers: readonly string[];
   readonly puzzle: Puzzle | null;
+  readonly userAgent: string;
 };
 
 /** Reads the page's facts; run in an isolated world, never the page's own. */
@@ -154,7 +155,7 @@ const readPage = (
   sliders: string,
   tiles: string
 ): RawFacts => {
-  const { document } = globalThis as unknown as PageGlobals;
+  const { document, navigator } = globalThis as unknown as PageGlobals;
   const widgets = Array.from(document.querySelectorAll('[data-sitekey]')).map(
     (element) => ({
       className: element.getAttribute('class') ?? '',
@@ -180,7 +181,14 @@ const readPage = (
     if (count === 9 || count === 16) puzzle = 'imageTiles';
     if (puzzle !== null) break;
   }
-  return { title: document.title, widgets, scripts, markers: found, puzzle };
+  return {
+    title: document.title,
+    widgets,
+    scripts,
+    markers: found,
+    puzzle,
+    userAgent: navigator.userAgent,
+  };
 };
 
 /** The page's facts, and the document load they were read from. */
@@ -219,6 +227,7 @@ export const readPageFacts = async (
       scripts: read.scripts.filter((src) => src !== ''),
       markers: read.markers,
       ...(read.puzzle === null ? {} : { puzzle: read.puzzle }),
+      userAgent: read.userAgent,
     },
     loaderId,
   };

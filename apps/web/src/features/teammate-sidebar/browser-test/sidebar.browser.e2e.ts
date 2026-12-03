@@ -519,3 +519,43 @@ test('Tasks reads its list again as the teammate works', async ({ page }) => {
     )
     .toBeGreaterThan(before);
 });
+
+test('editing the role keeps it where it is, one line', async ({ page }) => {
+  const { sidebar } = await open(page, 'pane=tasks');
+  // The role line's box below the name, both read in one frame: the phone
+  // sheet may still be sliding in.
+  const placement = (selector: string) =>
+    sidebar.evaluate((root, target) => {
+      const name = root.querySelector('h2')!.getBoundingClientRect();
+      const line = root.querySelector(target)!.getBoundingClientRect();
+      return {
+        below: Math.round(line.top - name.top),
+        height: Math.round(line.height),
+      };
+    }, selector);
+  const line = sidebar.getByRole('button', { name: 'Edit role' });
+  await expect
+    .poll(async () => {
+      const first = await placement('[data-teammate-edit-role]');
+      const second = await placement('[data-teammate-edit-role]');
+      return first.below === second.below;
+    })
+    .toBe(true);
+  const read = await placement('[data-teammate-edit-role]');
+  await line.click();
+  const field = sidebar.getByRole('textbox', { name: 'Role' });
+  await expect(field).toBeFocused();
+  // The same line: no jump, no taller box.
+  expect(await placement('[data-teammate-role-input]')).toEqual(read);
+  await field.press('Escape');
+  await expect(line).toBeVisible();
+});
+
+test('an empty role offers Add role', async ({ page }) => {
+  test.skip(test.info().project.name === 'phone', 'desktop');
+  const { sidebar } = await open(page, 'pane=tasks');
+  await sidebar.getByRole('button', { name: 'Edit role' }).click();
+  const field = sidebar.getByRole('textbox', { name: 'Role' });
+  await field.fill('');
+  await expect(field).toHaveAttribute('placeholder', 'Add role');
+});

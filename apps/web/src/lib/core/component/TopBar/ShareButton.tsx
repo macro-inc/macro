@@ -202,12 +202,8 @@ export function shareLevelsFor(
   return undefined;
 }
 
-const SHARE_LINK_SUBTEXT =
-  'Sending this link in a Macro message will automatically update permissions to include recipients.';
-
 // Only these items' owners (a pipeline's editors) can grant access, so only
-// they may forward. Their links don't grant access to recipients either, so
-// copying skips SHARE_LINK_SUBTEXT.
+// they may forward. Their links don't grant access to recipients either.
 const RESTRICTED_SHARE_DESCRIPTIONS: Partial<Record<ShareItemType, string>> = {
   external_chat:
     'Only the owner can share access to this chat. Sending always requires your own connected account.',
@@ -218,6 +214,16 @@ const RESTRICTED_SHARE_DESCRIPTIONS: Partial<Record<ShareItemType, string>> = {
   initiative:
     'Only the owner can share access to this project. You can copy a link for people who already have access.',
 };
+
+/** Copies a share link; false means nothing reached the clipboard. */
+type CopyLinkHandler = () => void | boolean | Promise<void | boolean>;
+
+/**
+ * What copying an entity's own link does for its recipients, shown in the
+ * header copy button's tooltip on desktop (the button confirms in place).
+ */
+const SHARE_LINK_SUBTEXT =
+  'Sending this link in a Macro message will automatically update permissions to include recipients.';
 
 type ChannelPermissionSetter = (
   channelId: string,
@@ -318,8 +324,11 @@ interface ShareModalProps extends ManagedDialogProps {
   owner?: string;
   name: string;
   id: string;
-  /** Override the entity-only URL with a host view's contextual URL. */
-  copyLink?: () => void;
+  /**
+   * Override the entity-only URL with a host view's contextual URL. Resolve to
+   * false when nothing was copied, so the copy button shows no check.
+   */
+  copyLink?: CopyLinkHandler;
   /** Rows for access the host grants outside channels, e.g. collaborators. */
   people?: Component;
   /** Entity-owned controls in the standard link-sharing area. */
@@ -408,7 +417,7 @@ interface LinkSharingControlsProps {
   hasExplicitShares: boolean;
   setLinkShareScope: (scope: LinkShareScope) => void;
   setLinkShareAccessLevel: (accessLevel: AccessLevel | null) => void;
-  copyLink: () => void;
+  copyLink: CopyLinkHandler;
   teamShare?: TeamShareControls;
   /** The current link setting is still loading; don't show it as off. */
   loading?: boolean;
@@ -530,10 +539,13 @@ function LinkSharingControls(props: LinkSharingControlsProps) {
                 setPermissions={props.setLinkShareAccessLevel}
               />
             </div>
-            <Button variant="secondary" onClick={props.copyLink}>
-              <CopyIcon class="size-4" />
+            <CopyButton
+              variant="secondary"
+              onClick={() => props.copyLink()}
+              icon={<CopyIcon class="size-4" />}
+            >
               <span>Copy Link</span>
-            </Button>
+            </CopyButton>
           </div>
         </Show>
         <Show when={props.teamShare}>
@@ -652,7 +664,7 @@ interface MobileShareDrawerProps {
   setChannelPermissions: ChannelPermissionSetter;
   setLinkShareScope: (scope: LinkShareScope) => void;
   setLinkShareAccessLevel: (accessLevel: AccessLevel | null) => void;
-  copyLink: () => void;
+  copyLink: CopyLinkHandler;
   initialRecipients?: WithCustomUserInput<'user' | 'contact' | 'channel'>[];
 }
 
@@ -801,10 +813,13 @@ function MobileShareDrawer(props: MobileShareDrawerProps) {
             </Show>
             <Show when={!props.canForward}>
               <div class="px-4 py-3">
-                <Button variant="secondary" onClick={props.copyLink}>
-                  <CopyIcon class="size-4" />
+                <CopyButton
+                  variant="secondary"
+                  onClick={() => props.copyLink()}
+                  icon={<CopyIcon class="size-4" />}
+                >
                   <span>Copy Link</span>
-                </Button>
+                </CopyButton>
               </div>
             </Show>
           </div>
@@ -1082,14 +1097,7 @@ export function ShareModal(props: ShareModalProps) {
 
   const copyLink = createCallback(() => {
     if (props.copyLink) return props.copyLink();
-    fireAndForget(
-      copyEntityLink(shareUrl(props.blockAlias, props.id), {
-        subtext: RESTRICTED_SHARE_DESCRIPTIONS[props.itemType]
-          ? undefined
-          : SHARE_LINK_SUBTEXT,
-      }),
-      'share-modal'
-    );
+    return copyEntityLink(shareUrl(props.blockAlias, props.id));
   });
 
   const sharedChannels = createMemo(
@@ -1639,10 +1647,13 @@ export function ShareModal(props: ShareModalProps) {
             </Show>
             <Show when={!canForward()}>
               <div class="flex justify-end px-4 py-3">
-                <Button variant="secondary" onClick={copyLink}>
-                  <CopyIcon class="size-4" />
+                <CopyButton
+                  variant="secondary"
+                  onClick={() => copyLink()}
+                  icon={<CopyIcon class="size-4" />}
+                >
                   <span>Copy Link</span>
-                </Button>
+                </CopyButton>
               </div>
             </Show>
           </Panel.Body>
@@ -1907,7 +1918,7 @@ export function ShareTrigger(props: {
   id?: string;
   blockType?: ShareBlockType;
   hotkeyScope?: string;
-  copyLink?: () => void;
+  copyLink?: CopyLinkHandler;
   size?: 'sm' | 'md';
   /** Compact mobile headers keep Copy link in the title drawer. */
   showCopyLink?: boolean;
@@ -2001,12 +2012,7 @@ export function ShareTrigger(props: {
 
   const copyLink = createCallback(() => {
     if (props.copyLink) return props.copyLink();
-    const result = copyEntityLink(shareUrl(blockType(), blockId()), {
-      subtext:
-        blockType() === 'agent' || blockType() === 'initiative'
-          ? undefined
-          : SHARE_LINK_SUBTEXT,
-    });
+    const result = copyEntityLink(shareUrl(blockType(), blockId()));
     analytics.track('copy_share_link', { blockType: blockType() });
     return result;
   });
@@ -2033,6 +2039,23 @@ export function ShareTrigger(props: {
   });
   const iconSize = () =>
     isTouchDevice() || props.size === 'md' ? 'icon-md' : 'icon-sm';
+  // The entity's own link updates recipients' access when sent in a message;
+  // say so where the old toast did, on desktop only. Restricted items' links
+  // grant no access, so they skip the note.
+  const copyLinkTooltip = () =>
+    isTouchDevice() ||
+    props.copyLink ||
+    blockType() === 'agent' ||
+    RESTRICTED_SHARE_DESCRIPTIONS[itemType()] !== undefined
+      ? 'Copy Share Link'
+      : {
+          content: (
+            <div class="flex max-w-64 flex-col gap-0.5">
+              <span>Copy Share Link</span>
+              <span class="text-ink-muted">{SHARE_LINK_SUBTEXT}</span>
+            </div>
+          ),
+        };
 
   const tooltip = () => {
     const share =
@@ -2079,7 +2102,7 @@ export function ShareTrigger(props: {
             as={ButtonGroup.Button}
             variant="ghost"
             aria-label="Copy Share Link"
-            tooltip="Copy Share Link"
+            tooltip={copyLinkTooltip()}
             size={iconSize()}
             onClick={ShareLinkAction().action}
             icon={

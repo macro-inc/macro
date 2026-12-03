@@ -91,7 +91,6 @@ export default {
   emptyChat: 'Start the conversation.',
   leave: 'Leave call',
   copyLink: 'Copy meeting link',
-  linkCopied: 'Meeting URL copied',
   linkCopyFailed: 'Could not load call link. Try again.',
   showPlayer: 'Show floating player',
   collapsePlayer: 'Collapse',
@@ -178,6 +177,10 @@ export default {
     'This call wasn’t recorded, so it has no transcript or summary.',
   detailRecordingStopped:
     'Recording stopped at {{time}}. The rest of the call wasn’t recorded or transcribed.',
+  detailRecordingPaused: 'Recording paused {{from}}–{{to}}',
+  detailRecordingPart: 'Part {{number}}',
+  detailRecordingPartTime: '{{from}}–{{to}}',
+  detailRecordingParts: 'Recording parts',
   detailChat: 'Chat',
   detailCallChat: 'Call chat',
   detailDetails: 'Details',
@@ -269,6 +272,11 @@ export default {
   stopRecording: 'Stop recording',
   stopRecordingTitle: 'Stop recording?',
   stopRecordingBody:
-    'The rest of this call won’t be recorded or transcribed. What’s been recorded so far is kept.',
+    'Nothing more is recorded or transcribed until you resume. What’s been recorded so far is kept.',
   stopRecordingFailed: 'The recording couldn’t be stopped. Try again.',
+  recordingStoppedDescription:
+    'Nothing is being recorded or transcribed right now',
+  recordingResumeAction: 'Recording stopped, resume recording',
+  resumeRecording: 'Resume recording',
+  resumeRecordingFailed: 'The recording couldn’t be resumed. Try again.',
 };

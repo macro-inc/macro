@@ -155,8 +155,9 @@ describe('UserTooltip clipboard action', () => {
     finishCopy();
     await waitFor(() => {
       expect(button.querySelector('svg')).not.toBe(copyIcon);
-      expect(mocks.toastSuccess).toHaveBeenCalledWith('Name copied');
     });
+    // The card stays open and checks the row; no toast.
+    expect(mocks.toastSuccess).not.toHaveBeenCalled();
     expect(mocks.onClose).not.toHaveBeenCalled();
   });
 
