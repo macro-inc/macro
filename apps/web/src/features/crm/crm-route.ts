@@ -79,14 +79,29 @@ export const crmRecordItemParams = crmRecordParams
     ...CRM_SECTION_ITEM_TYPES[params.section],
   }));
 
+/** Whether the record section lists items of this type, so its URL needs only the id. */
+export function crmSectionListsItem(
+  section: CrmRecordParams['section'],
+  { itemType, itemSubType }: CrmItemParams
+) {
+  if (section !== 'tasks' && section !== 'emails' && section !== 'calls')
+    return false;
+  const listed: { itemType: string; itemSubType?: string } =
+    CRM_SECTION_ITEM_TYPES[section];
+  return (
+    listed.itemType === itemType &&
+    (!listed.itemSubType || listed.itemSubType === itemSubType)
+  );
+}
+
 /**
- * Files and Overview items name their type, and documents their metadata,
- * unlike typed sections. Overview lists emails (Recent emails) as well as notes.
+ * Any other item opened from a record (Overview's notes and Recent emails,
+ * Files, or a reference in the details on any tab) names its type, and a
+ * document its metadata, under the tab it was opened from.
  */
-export const crmRecordFileItemParams = crmRecordParams.extend({
-  ...crmItemParams.shape,
-  section: z.enum(['overview', 'files']).optional(),
-});
+export const crmRecordFileItemParams = crmRecordParams
+  .extend(crmItemParams.shape)
+  .refine((params) => !crmSectionListsItem(params.section, params));
 
 /** The canonical entity kind used by item claims, references, and fallback names. */
 export function crmItemBlockType({
