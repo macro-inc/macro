@@ -1,6 +1,6 @@
 // The Search view's ribbon in a split's real toolbar, under a field that
 // holds the search text, over the app's styles and the Macro light theme.
-// `?width=` sets the split's width in px.
+// `?width=` sets the split's width in px and `?q=` the field's text.
 import '@app/index.css';
 import { createPriorityCollapseController } from '@app/components/priority-collapse/PriorityCollapseOverflowSensor';
 import type { SearchOperatorBinding } from '@app/features/next-soup/core/search-operators';
@@ -21,8 +21,9 @@ for (const [token, value] of Object.entries(macroLightTheme.colorTokens)) {
   document.documentElement.style.setProperty(`--color-${token}`, value);
 }
 
-const width = Number(new URLSearchParams(location.search).get('width') ?? 900);
-const [text, setText] = createSignal('launch');
+const params = new URLSearchParams(location.search);
+const width = Number(params.get('width') ?? 900);
+const [text, setText] = createSignal(params.get('q') ?? 'launch');
 const bindings = (): SearchOperatorBinding[] => [];
 let field!: HTMLInputElement;
 
