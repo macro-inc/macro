@@ -501,9 +501,9 @@ function AgentBody(props: {
         {/* A new routine from a template still needs its agent picked. */}
         <div
           class={cn(
-            'flex w-fit min-w-0 max-w-full rounded-lg',
+            'flex min-w-0 rounded-lg',
             missing() &&
-              'text-failure ring-1 ring-failure ring-offset-2 ring-offset-surface'
+              'w-fit max-w-full text-failure ring-1 ring-failure ring-offset-2 ring-offset-surface'
           )}
           data-missing-field={missing() ? props.step.id : undefined}
         >

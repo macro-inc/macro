@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { APPEARANCE_COLORS } from '../entity-appearance/core/appearance';
 import type { ScheduleDraft } from './core/draft';
 import { stepDraftSchema } from './core/routine-steps';
-import { routineModelSchema, routineTargetSchema } from './core/routine-target';
+import { draftTargetSchema, routineModelSchema } from './core/routine-target';
 import { routineTriggerSchema } from './core/routine-triggers';
 
 const STORAGE_KEY = 'routine-composer-draft';
@@ -116,7 +116,7 @@ const draftFields = {
 
 const draftSchema = z
   .union([
-    z.strictObject({ ...draftFields, target: routineTargetSchema }),
+    z.strictObject({ ...draftFields, target: draftTargetSchema }),
     z
       .strictObject({ ...draftFields, model: routineModelSchema })
       .transform(({ model, ...fields }) => ({

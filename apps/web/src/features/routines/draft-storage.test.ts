@@ -74,6 +74,19 @@ describe('routine composer storage', () => {
     expect(loadRoutineComposerDraft('template-2')).toBeNull();
   });
 
+  it('keeps an agent still to pick in a routine from a template', () => {
+    const steps = [
+      {
+        id: 'ask',
+        kind: 'agent' as const,
+        target: { kind: 'agent' as const, agentId: '' },
+        instructions: 'Reply in the thread.',
+      },
+    ];
+    saveRoutineComposerDraft({ ...draft, steps });
+    expect(loadRoutineComposerDraft()?.steps).toEqual(steps);
+  });
+
   it('keeps the look AI picked for a drafted routine', () => {
     const appearance = {
       icon: { kind: 'macro', name: 'tag-simple' },

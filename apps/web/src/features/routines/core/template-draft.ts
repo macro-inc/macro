@@ -405,9 +405,13 @@ function draftStep(
   at: { step: number; stepId?: string }
 ) {
   const steps = draftSteps(draft);
-  return at.stepId === undefined
-    ? steps[at.step]
-    : steps.find((step) => step.id === at.stepId);
+  if (at.stepId === undefined) return steps[at.step];
+  // A routine left with only its Ask AI step keeps it in the simple form,
+  // under another id; a routine has one Ask AI step at most.
+  return (
+    steps.find((step) => step.id === at.stepId) ??
+    (draft.steps === undefined ? steps[0] : undefined)
+  );
 }
 
 /**

@@ -1022,6 +1022,16 @@ describe('routines opened from a template', () => {
     ).toContain('trigger_property');
   });
 
+  it('keeps an agent required once its step is the routine’s only one', () => {
+    const draft = opened();
+    const alone = withNewDraftSteps(
+      draft,
+      draftSteps(draft).filter((step) => step.kind === 'agent')
+    );
+    expect(alone.steps).toBeUndefined();
+    expect(templateReview(alone, NOW)?.agents).toHaveLength(1);
+  });
+
   it('can be created once every missing value is filled in', () => {
     const filled = Object.values(FILLS).reduce(
       (draft, fill) => fill(draft),
