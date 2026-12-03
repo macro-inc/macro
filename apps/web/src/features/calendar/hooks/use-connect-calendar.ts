@@ -5,9 +5,15 @@ import { queryReadyGate } from '@queries/gate';
 import type { Link as EmailLink } from '@service-email/generated/schemas';
 import { toCalendarAccounts } from './use-calendar-accounts';
 
-type ConnectCalendarOptions = NonNullable<
-  Parameters<ReturnType<typeof useAddInboxFlow>>[0]
->;
+type StartAddInbox = ReturnType<typeof useAddInboxFlow>;
+type ConnectCalendarOptions = NonNullable<Parameters<StartAddInbox>[0]>;
+
+/** The viewer's inbox list as Connect calendar reads it. */
+type EmailLinksSource = {
+  readonly isPending: boolean;
+  readonly data: { links: EmailLink[] } | undefined;
+  refetch: () => Promise<{ data?: { links: EmailLink[] } }>;
+};
 
 /**
  * What Connect calendar asks for. An inbox the person already connected
@@ -39,19 +45,26 @@ export function connectCalendarOptions(
 }
 
 /** Starts {@link connectCalendarOptions} for the viewer's inboxes. */
+export async function connectCalendar(
+  linksQuery: EmailLinksSource,
+  userId: string | undefined,
+  startAddInbox: StartAddInbox
+) {
+  // Without the current list, an inbox without calendar access would read
+  // as none; a list that still can't be read connects another account.
+  const links = queryReadyGate(linksQuery)
+    ? linksQuery.data.links
+    : (await linksQuery.refetch()).data?.links;
+  return startAddInbox({
+    ...connectCalendarOptions(links ?? [], userId),
+    purpose: 'calendar',
+  });
+}
+
+/** {@link connectCalendar} for the signed-in viewer. */
 export function useConnectCalendar() {
   const linksQuery = useEmailLinksQuery();
   const userId = useUserId();
   const startAddInbox = useAddInboxFlow();
-  return async () => {
-    // Without the current list, an inbox without calendar access would read
-    // as none; a list that still can't be read connects another account.
-    const links = queryReadyGate(linksQuery)
-      ? linksQuery.data.links
-      : (await linksQuery.refetch()).data?.links;
-    return startAddInbox({
-      ...connectCalendarOptions(links ?? [], userId()),
-      purpose: 'calendar',
-    });
-  };
+  return () => connectCalendar(linksQuery, userId(), startAddInbox);
 }

@@ -1,32 +1,11 @@
 import type { Link } from '@service-email/generated/schemas';
-import { beforeEach, expect, it, vi } from 'vitest';
+import { expect, it } from 'vitest';
 import {
+  connectCalendar,
   connectCalendarOptions,
-  useConnectCalendar,
 } from './use-connect-calendar';
 
-const mocks = vi.hoisted(() => ({
-  viewer: 'macro|viewer@example.com',
-  start: vi.fn(),
-  refetch: vi.fn(),
-}));
-
-vi.mock('@core/context/user', () => ({ useUserId: () => () => mocks.viewer }));
-vi.mock('@core/email-link', () => ({ useAddInboxFlow: () => mocks.start }));
-vi.mock('@queries/email/link', () => ({
-  useEmailLinksQuery: () => ({
-    isPending: true,
-    data: undefined,
-    refetch: mocks.refetch,
-  }),
-}));
-
-const VIEWER = mocks.viewer;
-
-beforeEach(() => {
-  mocks.start.mockReset();
-  mocks.refetch.mockReset();
-});
+const VIEWER = 'macro|viewer@example.com';
 
 function link(overrides: Partial<Link>): Link {
   return {
@@ -149,25 +128,42 @@ it('connects a new account when the person has no inbox', () => {
   expect(optionsFor([])).toEqual({ scopes: 'gmail_and_calendar' });
 });
 
+/** What Connect calendar starts while the inbox list is still loading. */
+async function startedWhileLoading(refetched: { links: Link[] } | undefined) {
+  const started: unknown[] = [];
+  await connectCalendar(
+    {
+      isPending: true,
+      data: undefined,
+      refetch: async () => ({ data: refetched }),
+    },
+    VIEWER,
+    async (options) => {
+      started.push(options);
+      return undefined;
+    }
+  );
+  return started;
+}
+
 it('waits for the inbox list before choosing what Connect calendar connects', async () => {
-  mocks.refetch.mockResolvedValue({
-    data: { links: [link({ needs_calendar_permission: true })] },
-  });
-  await useConnectCalendar()();
-  expect(mocks.start).toHaveBeenCalledWith({
-    scopes: 'calendar',
-    provider: 'GMAIL',
-    reconnectLinkId: 'link-1',
-    emailAddress: 'viewer@example.com',
-    purpose: 'calendar',
-  });
+  expect(
+    await startedWhileLoading({
+      links: [link({ needs_calendar_permission: true })],
+    })
+  ).toEqual([
+    {
+      scopes: 'calendar',
+      provider: 'GMAIL',
+      reconnectLinkId: 'link-1',
+      emailAddress: 'viewer@example.com',
+      purpose: 'calendar',
+    },
+  ]);
 });
 
 it("connects another account when the inbox list can't be read", async () => {
-  mocks.refetch.mockResolvedValue({ data: undefined });
-  await useConnectCalendar()();
-  expect(mocks.start).toHaveBeenCalledWith({
-    scopes: 'gmail_and_calendar',
-    purpose: 'calendar',
-  });
+  expect(await startedWhileLoading(undefined)).toEqual([
+    { scopes: 'gmail_and_calendar', purpose: 'calendar' },
+  ]);
 });
