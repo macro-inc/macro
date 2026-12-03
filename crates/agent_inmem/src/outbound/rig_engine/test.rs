@@ -488,6 +488,27 @@ fn a_whole_reply_is_told_no_opening_line_was_shown_without_splitting_the_cache()
     assert!(whole.to_string().contains(opener::NOT_OPENED));
 }
 
+/// The opening line's model never reads a session's instructions, so a
+/// session with its own (a persona such as "you can only say grungus") gets
+/// no opening line it would contradict, and its model is told none is shown.
+#[test]
+fn a_session_with_instructions_gets_no_opening_line() {
+    let session = AgentSessionId::new();
+    let persona = Some("you can only say grungus");
+
+    assert!(opens_replies(ReplyDelivery::Streamed, None));
+    assert!(opens_replies(ReplyDelivery::Streamed, Some("  \n")));
+    assert!(!opens_replies(ReplyDelivery::Streamed, persona));
+    assert!(!opens_replies(ReplyDelivery::Whole, None));
+    assert!(!opens_replies(ReplyDelivery::Unseen, None));
+
+    let plain = system_prompt(&TOOLS, session, ReplyDelivery::Streamed, None, None, None);
+    let instructed = system_prompt(&TOOLS, session, ReplyDelivery::Streamed, None, persona, None);
+    assert_eq!(plain.shared(), instructed.shared());
+    assert!(!plain.to_string().contains(opener::NOT_OPENED));
+    assert!(instructed.to_string().contains(opener::NOT_OPENED));
+}
+
 #[tokio::test]
 async fn opening_verdict_split_across_deltas_keeps_the_head_of_the_line() {
     let (lines, mut receiver) = mpsc::channel(8);
