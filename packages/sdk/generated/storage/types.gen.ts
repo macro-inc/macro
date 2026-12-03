@@ -2837,6 +2837,13 @@ export type CallRecord = {
      */
     recordingEnabled: boolean;
     /**
+     * The recorded stretches of a call whose owner stopped and resumed its
+     * recording, in order, each with its own file; what was said between
+     * them was not recorded. Empty for a call never stopped: its one
+     * recording is `recording_url`, which is also part 0's file.
+     */
+    recordingParts: Array<CallRecordingPart>;
+    /**
      * Presigned URL for the call recording preview image, if available.
      */
     recordingPreviewUrl?: string | null;
@@ -2849,7 +2856,7 @@ export type CallRecord = {
     recordingStartedAt?: string | null;
     /**
      * When the call's owner stopped its recording partway through, if they
-     * did. The recording and transcript end there.
+     * did and it stayed stopped. The recording and transcript end there.
      */
     recordingStoppedAt?: string | null;
     /**
@@ -3030,6 +3037,52 @@ export type CallRecordTranscriptSegment = {
 };
 
 /**
+ * One recorded stretch of a call whose owner stopped and resumed its
+ * recording: from the call's start or a resume, until a stop or the call's
+ * end. Each part has its own file.
+ */
+export type CallRecordingPart = {
+    /**
+     * The part's place in the call, from 0.
+     */
+    index: number;
+    /**
+     * When its recorder began capturing: the file's time 0, for transcript
+     * sync. Falls back to `started_at` when unknown.
+     */
+    recordingStartedAt?: string | null;
+    /**
+     * Presigned URL for the part's file, once it is ready. Left out for an
+     * agent's program, which reads it through
+     * `GET /call/record/{id}/recording?part={index}`.
+     */
+    recordingUrl?: string | null;
+    /**
+     * When the stretch started.
+     */
+    startedAt: string;
+    /**
+     * When the owner stopped it or the call ended; `None` while it records.
+     */
+    stoppedAt?: string | null;
+};
+
+/**
+ * The answer to resuming a call's recording.
+ */
+export type CallRecordingResumed = {
+    /**
+     * The call whose recording resumed.
+     */
+    callId: string;
+    /**
+     * When it resumed. What was said while it was stopped is not recorded,
+     * transcribed or summarized.
+     */
+    resumedAt: string;
+};
+
+/**
  * A person's recording choices for the calls they own: channel calls they
  * start and meetings they organize. Each call keeps the choices its owner
  * had when it started.
@@ -3078,6 +3131,11 @@ export type CallTokenResponse = {
      */
     callId: string;
     /**
+     * Whether this participant may resume the stopped recording: the call's
+     * owner, while it is stopped.
+     */
+    canResumeRecording: boolean;
+    /**
      * Whether this participant may stop the recording: the call's owner,
      * while the call is recorded.
      */
@@ -3101,6 +3159,11 @@ export type CallTokenResponse = {
      * for as long as the participant is in it.
      */
     recordingEnabled: boolean;
+    /**
+     * Whether the call's owner stopped its recording and it may resume:
+     * nothing is recorded now, and `recording_enabled` is false.
+     */
+    recordingStopped: boolean;
     /**
      * The RTC room name.
      */
@@ -29037,7 +29100,14 @@ export type GetCallRecordingData = {
          */
         call_id: string;
     };
-    query?: never;
+    query?: {
+        /**
+         * The part of a recording its owner stopped and resumed
+         * (`recordingParts[].index`); the first part when left out, which is a
+         * call's only recording when it was never stopped.
+         */
+        part?: number;
+    };
     url: '/call/record/{call_id}/recording';
 };
 
@@ -29054,6 +29124,43 @@ export type GetCallRecordingResponses = {
 };
 
 export type GetCallRecordingResponse = GetCallRecordingResponses[keyof GetCallRecordingResponses];
+
+export type ResumeCallRecordingData = {
+    body?: never;
+    path: {
+        /**
+         * The live call
+         */
+        call_id: string;
+    };
+    query?: never;
+    url: '/call/record/{call_id}/recording/resume';
+};
+
+export type ResumeCallRecordingErrors = {
+    401: ErrorResponse;
+    /**
+     * Not the call's owner, or an agent's program
+     */
+    403: ErrorResponse;
+    /**
+     * No live call with this id
+     */
+    404: ErrorResponse;
+    /**
+     * The call isn't recorded, its recording was never stopped, or a stop or resume is under way
+     */
+    409: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type ResumeCallRecordingError = ResumeCallRecordingErrors[keyof ResumeCallRecordingErrors];
+
+export type ResumeCallRecordingResponses = {
+    200: CallRecordingResumed;
+};
+
+export type ResumeCallRecordingResponse = ResumeCallRecordingResponses[keyof ResumeCallRecordingResponses];
 
 export type StopCallRecordingData = {
     body?: never;
