@@ -10,10 +10,6 @@ jobs:
       should_run: ${{ steps.filter.outputs.should_run }}
       codegen_changed: ${{ steps.codegen.outputs.codegen_changed }}
       static_should_run: ${{ steps.filter.outputs.static_should_run }}
-      i18n_changed: ${{ steps.filter.outputs.i18n_changed }}
-      database_grid_changed: ${{ steps.filter.outputs.database_grid_changed }}
-      calendar_details_changed: ${{ steps.filter.outputs.calendar_details_changed }}
-      agent_screen_changed: ${{ steps.filter.outputs.agent_screen_changed }}
     timeout-minutes: 10
     steps:
       - name: Checkout Repo # zizmor: ignore[artipacked] path-check runs git over the PR's commits
@@ -53,11 +49,11 @@ jobs:
               - 'Cargo.toml'
               - 'Cargo.lock'
               - 'rust-toolchain.toml'
-              - 'services/lexical-service/**'
+              - 'services/lexical_service/**'
               - 'packages/sdk/**'
               - 'packages/sdk-docs/**'
-              - 'services/ai-editing-worker/**'
-              - 'services/mcp-chatgpt-worker/**'
+              - 'services/ai_editing_service/**'
+              - 'services/mcp_chatgpt_service/**'
               - 'packages/code-mode-sdk/**'
               - 'packages/muppet/**'
               - 'packages/teammate/**'
@@ -86,11 +82,11 @@ jobs:
               - 'crates/password_import_wasm/**'
               - 'static_assets/schema.graphql'
               - 'crates/agent_harness/sandbox_sizes.json'
-              - 'services/lexical-service/**'
+              - 'services/lexical_service/**'
               - 'packages/sdk/**'
               - 'packages/sdk-docs/**'
-              - 'services/ai-editing-worker/**'
-              - 'services/mcp-chatgpt-worker/**'
+              - 'services/ai_editing_service/**'
+              - 'services/mcp_chatgpt_service/**'
               - 'packages/code-mode-sdk/**'
               - 'packages/muppet/**'
               - 'packages/teammate/**'
@@ -435,13 +431,13 @@ jobs:
           check 'Check Functional Test Types' 'apps/web' 'bun run type-check:functional'
           check 'Check Collaboration Package Types' 'packages/collaboration' 'bun run type-check'
           check 'Check Observability Package' 'packages/observability' 'bun run type-check && bun run test'
-          check 'Check Lexical Service Types' 'services/lexical-service' 'bun run check'
-          check 'Test Lexical Service Endpoints' 'services/lexical-service' 'bun test src'
+          check 'Check Lexical Service Types' 'services/lexical_service' 'bun run check'
+          check 'Test Lexical Service Endpoints' 'services/lexical_service' 'bun test src'
           check 'Check SDK Documentation' 'packages/sdk-docs' 'bun run type-check && bun run test'
-          check 'Check Editing Worker' 'services/ai-editing-worker' 'bun run type-check'
+          check 'Check Editing Worker' 'services/ai_editing_service' 'bun run type-check'
           check 'Check Code Mode SDK' 'packages/code-mode-sdk' 'bun run type-check && bun run test'
           check 'Check SDK MCP Tools' 'packages/sdk-mcp' 'bun run type-check && bun run test'
-          check 'Check MCP ChatGPT Worker' 'services/mcp-chatgpt-worker' 'bun run type-check && bun run test'
+          check 'Check MCP ChatGPT Worker' 'services/mcp_chatgpt_service' 'bun run type-check && bun run test'
           check 'Check Agent Runtime' 'packages/muppet' 'bun run typecheck && bun run test'
           check 'Check Teammate' 'packages/teammate' 'bun run check && ../../tooling/scripts/starter-agent-lock.sh --check'
           check 'Check Starter Agent' 'packages/starter-agent' 'bun run check'
@@ -458,6 +454,11 @@ jobs:
             fi
           done
           exit "$failed"
+      - name: CAPTCHA Vision Lab Checks
+        run: |-
+          bun install --frozen-lockfile
+          bun run check:gate
+        working-directory: packages/captcha-vision-lab
       - name: Teardown Nix
         if: always()
         uses: ./.github/actions/teardown-nix
@@ -840,8 +841,10 @@ jobs:
             exit 0
           fi
 
-          # Forks have no remote cache credentials.
-          if [ -z "${SCCACHE_WEBDAV_ENDPOINT:-}" ]; then
+          # Forks have no remote cache credentials. `Main Tests` on `main` sets
+          # CODE_MODE_ASSETS_LOCAL: its verdict takes nothing from a cache pull requests
+          # write, and its own volume keeps the store path.
+          if [ -z "${SCCACHE_WEBDAV_ENDPOINT:-}" ] || [ -n "${CODE_MODE_ASSETS_LOCAL:-}" ]; then
             nix build --no-link --print-build-logs .#code-mode-assets
             exit 0
           fi
@@ -1272,304 +1275,6 @@ jobs:
         working-directory: packages/collaboration
       - name: Check Browser Floor and Native Permissions
         run: bunx --yes @ast-grep/cli@0.44.1 scan --filter '^(tsx?-browser-floor-apis|plist-media-.+)$'
-      - name: Teardown Nix
-        if: always()
-        uses: ./.github/actions/teardown-nix
-  test:
-    needs:
-      - path-check
-    if: needs.path-check.outputs.should_run == 'true'
-    name: Test (${{ matrix.shard }}/6)
-    runs-on: namespace-profile-linux-mid;overrides.cache-tag=web-ci
-    timeout-minutes: 20
-    strategy:
-      matrix:
-        shard:
-          - 1
-          - 2
-          - 3
-          - 4
-          - 5
-          - 6
-      fail-fast: false
-    steps:
-      - name: Checkout Repo # zizmor: ignore[artipacked] check and preview steps run git and scripts from the checkout
-        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
-        env:
-          GIT_HTTP_LOW_SPEED_LIMIT: '10000'
-          GIT_HTTP_LOW_SPEED_TIME: '60'
-      - name: Mount Namespace cache volume
-        uses: namespacelabs/nscloud-cache-action@15799a6b54e5765f85b2aac25b3f0df43ed571c0
-        with:
-          cache: nix
-          path: |-
-            /home/runner/.bun/install/cache
-            ${{ github.workspace }}/node_modules
-            /home/runner/.cargo/registry
-            /home/runner/.cargo/git
-            /home/runner/.cache/.wasm-pack
-            /home/runner/.cache/vitest-modules
-            /home/runner/.cache/wasm-pkgs
-        continue-on-error: true
-      - name: Setup Nix
-        uses: ./.github/actions/setup-nix
-        with:
-          seed-cache: sccache-ci
-      - name: Setup
-        uses: ./.github/actions/setup-reqs-web
-      - name: Configure Namespace remote sccache
-        if: (github.event_name != 'pull_request' && github.event_name != 'pull_request_target') || github.event.pull_request.head.repo.full_name == github.repository
-        run: |-
-          set -euo pipefail
-          env_file="$(mktemp "$RUNNER_TEMP/namespace-sccache.XXXXXX")"
-          trap 'rm -f "$env_file"' EXIT
-          if nsc cache sccache setup --cache_name web-ci > "$env_file"; then
-            # Register credential values as masked BEFORE exporting: GitHub only
-            # masks `secrets.*`, so without this SCCACHE_WEBDAV_TOKEN — a broad,
-            # ~24h Namespace workspace token (registry + cache write) — printed
-            # verbatim in every subsequent step's env dump. Masking is selective by
-            # key name: masking non-secrets like the endpoint URL or key prefix
-            # would redact those strings everywhere in the logs.
-            while IFS= read -r line; do
-              k="${line%%=*}"
-              v="${line#*=}"
-              [ -n "$v" ] && [ "$k" != "$line" ] || continue
-              case "$k" in
-                *TOKEN*|*SECRET*|*PASSWORD*) echo "::add-mask::$v" ;;
-              esac
-            done < "$env_file"
-            cat "$env_file" >> "$GITHUB_ENV"
-            # The server checks the WebDAV backend before it reports ready, and the
-            # client's default 10s wait can run out. This limit has no env var.
-            sccache_conf="$RUNNER_TEMP/sccache.toml"
-            echo 'server_startup_timeout_ms = 60000' > "$sccache_conf"
-            echo "SCCACHE_CONF=$sccache_conf" >> "$GITHUB_ENV"
-            # Force the next compiler invocation to start a server with the new remote
-            # backend even if a setup hook happened to launch one already.
-            sccache --stop-server >/dev/null 2>&1 || true
-          else
-            echo "::warning::Namespace remote sccache setup failed; using local cache fallback"
-          fi
-      - name: Build agent-fold WASM for tests
-        run: just build-agent-fold-wasm
-        env:
-          WASM_PKG_CACHE_DIR: /home/runner/.cache/wasm-pkgs
-          WASM_PKG_HTTP_CACHE: '1'
-        timeout-minutes: 15
-        working-directory: apps/web
-      - name: Build natural-time WASM for tests
-        run: just build-natural-time-wasm
-        env:
-          WASM_PKG_CACHE_DIR: /home/runner/.cache/wasm-pkgs
-          WASM_PKG_HTTP_CACHE: '1'
-        timeout-minutes: 15
-        working-directory: apps/web
-      - name: Test
-        run: bun run test --shard="${SHARD}/6"
-        env:
-          SHARD: ${{ matrix.shard }}
-          VITEST_MODULE_CACHE_DIR: /home/runner/.cache/vitest-modules
-        working-directory: apps/web
-      - name: Teardown Nix
-        if: always()
-        uses: ./.github/actions/teardown-nix
-  functional:
-    needs:
-      - path-check
-    if: needs.path-check.outputs.should_run == 'true'
-    name: Functional Tests
-    runs-on: namespace-profile-linux-mid;overrides.cache-tag=web-ci
-    timeout-minutes: 15
-    steps:
-      - name: Checkout Repo # zizmor: ignore[artipacked] check and preview steps run git and scripts from the checkout
-        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
-        env:
-          GIT_HTTP_LOW_SPEED_LIMIT: '10000'
-          GIT_HTTP_LOW_SPEED_TIME: '60'
-      - name: Mount Namespace cache volume
-        uses: namespacelabs/nscloud-cache-action@15799a6b54e5765f85b2aac25b3f0df43ed571c0
-        with:
-          cache: nix
-          path: |-
-            /home/runner/.bun/install/cache
-            ${{ github.workspace }}/node_modules
-            /home/runner/.cargo/registry
-            /home/runner/.cargo/git
-            /home/runner/.cache/.wasm-pack
-            /home/runner/.cache/wasm-pkgs
-        continue-on-error: true
-      - name: Setup Nix
-        uses: ./.github/actions/setup-nix
-        with:
-          seed-cache: sccache-ci
-      - name: Setup
-        uses: ./.github/actions/setup-reqs-web
-        with:
-          playwright: 'true'
-      - name: Configure Namespace remote sccache
-        if: (github.event_name != 'pull_request' && github.event_name != 'pull_request_target') || github.event.pull_request.head.repo.full_name == github.repository
-        run: |-
-          set -euo pipefail
-          env_file="$(mktemp "$RUNNER_TEMP/namespace-sccache.XXXXXX")"
-          trap 'rm -f "$env_file"' EXIT
-          if nsc cache sccache setup --cache_name web-ci > "$env_file"; then
-            # Register credential values as masked BEFORE exporting: GitHub only
-            # masks `secrets.*`, so without this SCCACHE_WEBDAV_TOKEN — a broad,
-            # ~24h Namespace workspace token (registry + cache write) — printed
-            # verbatim in every subsequent step's env dump. Masking is selective by
-            # key name: masking non-secrets like the endpoint URL or key prefix
-            # would redact those strings everywhere in the logs.
-            while IFS= read -r line; do
-              k="${line%%=*}"
-              v="${line#*=}"
-              [ -n "$v" ] && [ "$k" != "$line" ] || continue
-              case "$k" in
-                *TOKEN*|*SECRET*|*PASSWORD*) echo "::add-mask::$v" ;;
-              esac
-            done < "$env_file"
-            cat "$env_file" >> "$GITHUB_ENV"
-            # The server checks the WebDAV backend before it reports ready, and the
-            # client's default 10s wait can run out. This limit has no env var.
-            sccache_conf="$RUNNER_TEMP/sccache.toml"
-            echo 'server_startup_timeout_ms = 60000' > "$sccache_conf"
-            echo "SCCACHE_CONF=$sccache_conf" >> "$GITHUB_ENV"
-            # Force the next compiler invocation to start a server with the new remote
-            # backend even if a setup hook happened to launch one already.
-            sccache --stop-server >/dev/null 2>&1 || true
-          else
-            echo "::warning::Namespace remote sccache setup failed; using local cache fallback"
-          fi
-      - name: Start sccache server
-        run: sccache --start-server
-      - name: Build wasm packages
-        run: just build-wasm
-        env:
-          CARGO_PROFILE_FIG_ENGINE_WASM_LTO: 'off'
-          CARGO_PROFILE_FIG_ENGINE_WASM_CODEGEN_UNITS: '16'
-          CARGO_PROFILE_PSD_ENGINE_WASM_LTO: 'off'
-          CARGO_PROFILE_PSD_ENGINE_WASM_CODEGEN_UNITS: '16'
-          CARGO_PROFILE_AI_ENGINE_WASM_LTO: 'off'
-          CARGO_PROFILE_AI_ENGINE_WASM_CODEGEN_UNITS: '16'
-          WASM_PKG_CACHE_DIR: /home/runner/.cache/wasm-pkgs
-          WASM_PKG_HTTP_CACHE: '1'
-        working-directory: apps/web
-      - name: Functional Browser Tests
-        run: bun run test:functional
-        env:
-          FUNCTIONAL_TEST_WORKERS: '8'
-        working-directory: apps/web
-      - name: show sccache stats
-        if: always()
-        run: sccache --show-stats || true
-      - name: Teardown Nix
-        if: always()
-        uses: ./.github/actions/teardown-nix
-  browser:
-    needs:
-      - path-check
-    if: needs.path-check.outputs.should_run == 'true'
-    name: Browser Tests
-    runs-on: namespace-profile-linux-mid;overrides.cache-tag=web-ci
-    timeout-minutes: 20
-    steps:
-      - name: Checkout Repo # zizmor: ignore[artipacked] check and preview steps run git and scripts from the checkout
-        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
-        env:
-          GIT_HTTP_LOW_SPEED_LIMIT: '10000'
-          GIT_HTTP_LOW_SPEED_TIME: '60'
-      - name: Mount Namespace cache volume
-        uses: namespacelabs/nscloud-cache-action@15799a6b54e5765f85b2aac25b3f0df43ed571c0
-        with:
-          cache: nix
-          path: |-
-            /home/runner/.bun/install/cache
-            ${{ github.workspace }}/node_modules
-            /home/runner/.cargo/registry
-            /home/runner/.cargo/git
-            /home/runner/.cache/.wasm-pack
-            /home/runner/.cache/vitest-modules
-            /home/runner/.cache/wasm-pkgs
-        continue-on-error: true
-      - name: Setup Nix
-        uses: ./.github/actions/setup-nix
-        with:
-          seed-cache: sccache-ci
-      - name: Setup
-        uses: ./.github/actions/setup-reqs-web
-        with:
-          playwright: 'true'
-      - name: Configure Namespace remote sccache
-        if: (github.event_name != 'pull_request' && github.event_name != 'pull_request_target') || github.event.pull_request.head.repo.full_name == github.repository
-        run: |-
-          set -euo pipefail
-          env_file="$(mktemp "$RUNNER_TEMP/namespace-sccache.XXXXXX")"
-          trap 'rm -f "$env_file"' EXIT
-          if nsc cache sccache setup --cache_name web-ci > "$env_file"; then
-            # Register credential values as masked BEFORE exporting: GitHub only
-            # masks `secrets.*`, so without this SCCACHE_WEBDAV_TOKEN — a broad,
-            # ~24h Namespace workspace token (registry + cache write) — printed
-            # verbatim in every subsequent step's env dump. Masking is selective by
-            # key name: masking non-secrets like the endpoint URL or key prefix
-            # would redact those strings everywhere in the logs.
-            while IFS= read -r line; do
-              k="${line%%=*}"
-              v="${line#*=}"
-              [ -n "$v" ] && [ "$k" != "$line" ] || continue
-              case "$k" in
-                *TOKEN*|*SECRET*|*PASSWORD*) echo "::add-mask::$v" ;;
-              esac
-            done < "$env_file"
-            cat "$env_file" >> "$GITHUB_ENV"
-            # The server checks the WebDAV backend before it reports ready, and the
-            # client's default 10s wait can run out. This limit has no env var.
-            sccache_conf="$RUNNER_TEMP/sccache.toml"
-            echo 'server_startup_timeout_ms = 60000' > "$sccache_conf"
-            echo "SCCACHE_CONF=$sccache_conf" >> "$GITHUB_ENV"
-            # Force the next compiler invocation to start a server with the new remote
-            # backend even if a setup hook happened to launch one already.
-            sccache --stop-server >/dev/null 2>&1 || true
-          else
-            echo "::warning::Namespace remote sccache setup failed; using local cache fallback"
-          fi
-      - name: Build agent-fold WASM for tests
-        run: just build-agent-fold-wasm
-        env:
-          WASM_PKG_CACHE_DIR: /home/runner/.cache/wasm-pkgs
-          WASM_PKG_HTTP_CACHE: '1'
-        timeout-minutes: 15
-        working-directory: apps/web
-      - name: Sign-up Browser Tests
-        run: just test-signup-browser
-        working-directory: apps/web
-      - name: Interface Language Browser Tests
-        if: needs.path-check.outputs.i18n_changed == 'true'
-        run: |-
-          bunx playwright install-deps chromium
-          just test-i18n-browser
-        working-directory: apps/web
-      - name: Database Grid Browser Tests
-        if: needs.path-check.outputs.database_grid_changed == 'true'
-        run: |-
-          bunx playwright install-deps chromium
-          just test-database-browser
-        working-directory: apps/web
-      - name: Calendar Event Details Browser Tests
-        if: needs.path-check.outputs.calendar_details_changed == 'true'
-        run: |-
-          bunx playwright install-deps chromium
-          just test-calendar-details-browser
-        working-directory: apps/web
-      - name: Agent Screen Browser Tests
-        if: needs.path-check.outputs.agent_screen_changed == 'true'
-        run: |-
-          bunx playwright install-deps chromium
-          just test-agent-screen-browser
-        working-directory: apps/web
-      - name: CAPTCHA Vision Lab Checks
-        run: |-
-          bun install --frozen-lockfile
-          bun run check:gate
-        working-directory: packages/captcha-vision-lab
       - name: Teardown Nix
         if: always()
         uses: ./.github/actions/teardown-nix

@@ -301,6 +301,55 @@ fn doc_and_docs_name_documents() {
     }
 }
 
+#[test]
+fn what_a_person_did_names_the_type_that_can_hold_them() {
+    let prompt = include_str!("../../../prompts/typed_search_scope_prompt.txt");
+    // Every verb the scope prompt lists reads as a type.
+    for (verb, expected) in [
+        ("wrote", SearchType::DocumentOrFile),
+        ("written", SearchType::DocumentOrFile),
+        ("write", SearchType::DocumentOrFile),
+        ("made", SearchType::DocumentOrFile),
+        ("created", SearchType::DocumentOrFile),
+        ("shared", SearchType::DocumentOrFile),
+        ("sent", SearchType::DocumentOrFile),
+        ("put together", SearchType::DocumentOrFile),
+        ("emailed", SearchType::Email),
+        ("messaged", SearchType::Channels),
+        ("posted", SearchType::Channels),
+        ("said", SearchType::Channels),
+    ] {
+        assert!(prompt.contains(verb), "{verb}");
+        assert_eq!(
+            SearchType::from_scope(Some(verb)).unwrap(),
+            expected,
+            "{verb}"
+        );
+    }
+    assert_eq!(
+        SearchType::from_scope(Some("Shared")).unwrap(),
+        SearchType::DocumentOrFile
+    );
+    assert_eq!(
+        SearchType::from_scope(Some("null")).unwrap(),
+        SearchType::All
+    );
+    // Neither a category nor a listed verb, including words that start like one.
+    for scope in [
+        "contract",
+        "everything",
+        "forwarded",
+        "postmortem",
+        "textbook",
+        "sentiment",
+        "sender",
+        "sent emails",
+        "shared folders",
+    ] {
+        assert!(SearchType::from_scope(Some(scope)).is_err(), "{scope}");
+    }
+}
+
 /// Answers every search as a document search with the given fields.
 struct Documents(DocumentSearchSuggestions);
 impl FieldExtractor for Documents {

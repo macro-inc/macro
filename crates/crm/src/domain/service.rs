@@ -165,11 +165,11 @@ pub trait CrmService: super::email_privacy::EmailPrivacyService {
         pairs: &[(uuid::Uuid, String)],
     ) -> impl Future<Output = Result<Vec<(uuid::Uuid, String)>, CrmError>> + Send;
 
-    /// Bulk teardown for one user's email link within one team: drops
-    /// the team's `crm_contact_sources` rows owned by `link_id`, then
-    /// cascades to `crm_contacts` and `crm_companies` for the rows
-    /// orphaned as a result. Companies with `email_sync = false` are
-    /// preserved. See
+    /// Bulk teardown for one user's email link within one team: deletes
+    /// the people and companies only `link_id` added and nobody worked on,
+    /// then drops the link's remaining `crm_contact_sources` rows in the
+    /// team, so the records someone worked on stay without it. Companies
+    /// with `email_sync = false` are preserved. See
     /// [`crate::domain::companies_repo::CompaniesRepository::depopulate_link_in_team`].
     ///
     /// Used by the `DepopulateCrmForUser` backfill step. Unlike
@@ -597,6 +597,20 @@ pub trait CrmService: super::email_privacy::EmailPrivacyService {
         kind: ImportRecordKind,
     ) -> impl Future<Output = Result<Option<ImportedRecord>, CrmError>> + Send {
         let _ = (access, request, kind);
+        async { Err(import_unsupported()) }
+    }
+
+    /// The company or contact `record_id` an import recorded, as it is now
+    /// in the caller's team: itself, else the survivor it was merged into;
+    /// `None` once deleted. The caller's membership is checked; visibility
+    /// is not.
+    fn imported_record_now(
+        &self,
+        access: &CrmTeamReceipt<MemberTeamRole>,
+        kind: ImportRecordKind,
+        record_id: uuid::Uuid,
+    ) -> impl Future<Output = Result<Option<uuid::Uuid>, CrmError>> + Send {
+        let _ = (access, kind, record_id);
         async { Err(import_unsupported()) }
     }
 
@@ -1715,6 +1729,15 @@ where
         kind: ImportRecordKind,
     ) -> Result<Option<ImportedRecord>, CrmError> {
         self.replayed_record_as(access, request, kind).await
+    }
+
+    async fn imported_record_now(
+        &self,
+        access: &CrmTeamReceipt<MemberTeamRole>,
+        kind: ImportRecordKind,
+        record_id: uuid::Uuid,
+    ) -> Result<Option<uuid::Uuid>, CrmError> {
+        self.imported_record_now_as(access, kind, record_id).await
     }
 
     async fn complete_import(

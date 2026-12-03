@@ -16,8 +16,8 @@ import {
   splitProps,
   type ValidComponent,
 } from 'solid-js';
+import { copyFromMenu } from '../utils/announce-copied';
 import { cn } from '../utils/classname';
-import { createCopyState } from '../utils/create-copy-state';
 import {
   addCtrlJKMenuNavigation,
   highlightFirstMenuItemOnOpen,
@@ -28,7 +28,6 @@ import {
   type SelectionDismissal,
 } from '../utils/selectionDismissal';
 import { Button, type ButtonProps } from './Button';
-import { CopyFeedback } from './CopyButton';
 import { MultiSelectItemContent } from './MultiSelectItemContent';
 import { Surface, type SurfaceProps } from './Surface';
 import { Tooltip } from './Tooltip';
@@ -544,17 +543,13 @@ function DropdownCopyItem(props: DropdownCopyItemProps) {
     'ref',
     'icon',
   ]);
-  const { copy, copied } = createCopyState();
   return (
     <DropdownItem
       {...rest}
       ref={local.ref}
-      closeOnSelect={false}
-      onSelect={() => copy(local.onCopy)}
+      onSelect={() => copyFromMenu(local.onCopy)}
     >
-      <CopyFeedback copied={copied()}>
-        {local.icon ?? <CopyIcon class="size-4 shrink-0" />}
-      </CopyFeedback>
+      {local.icon ?? <CopyIcon class="size-4 shrink-0" />}
       {local.children}
     </DropdownItem>
   );

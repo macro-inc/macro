@@ -150,6 +150,7 @@ function useCalendarSetup(props: SetupProps) {
           state === 'permission' || state === 'disabled' || state === 'stopped'
             ? 'calendar'
             : 'gmail_and_calendar',
+        purpose: 'calendar',
       }),
       'add-inbox'
     );

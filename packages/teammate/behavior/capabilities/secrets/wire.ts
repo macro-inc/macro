@@ -110,8 +110,12 @@ export const AgentEditableMetadata = z.strictObject({
 });
 export type AgentEditableMetadata = z.infer<typeof AgentEditableMetadata>;
 
-/** The one purpose v1 has: the value goes to the clipboard. */
+/** Why a value is disclosed: to the clipboard, the usual one. */
 export const purpose = 'copy';
+
+/** The other purpose: one request header the agent's own process sends to an MCP server it added. */
+export const headerPurpose = 'request_header';
+export type Purpose = typeof purpose | typeof headerPurpose;
 
 // The vault's answers.
 
@@ -219,6 +223,9 @@ export const ErrorCode = z.enum({
   vault_busy: 'vault_busy',
   vault_unavailable: 'vault_unavailable',
   vault_not_provisioned: 'vault_not_provisioned',
+  vault_setting_up: 'vault_setting_up',
+  vault_setup_failed: 'vault_setup_failed',
+  vault_needs_recovery: 'vault_needs_recovery',
 } as const satisfies { readonly [Code in VaultRefusalCode]: Code });
 export type ErrorCode = z.infer<typeof ErrorCode>;
 

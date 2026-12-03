@@ -1,18 +1,7 @@
 /* App windows on product wallpapers: the homepage tour and each product section. */
 .homepage-screen {
-  /* The overlay pills' colors: dark glass here; the cream palette makes them
-     light in cream-preview.css. */
-  --screen-action-fill: rgb(14 14 16 / 0.8);
-  --screen-action-fill-hover: rgb(28 28 32 / 0.9);
-  --screen-action-fill-solid: #141416;
-  --screen-action-edge: rgb(255 255 255 / 0.16);
-  --screen-action-edge-hover: rgb(255 255 255 / 0.28);
-  --screen-action-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.14),
-    0 8px 24px rgb(0 0 0 / 0.48);
-  --screen-action-ink: #fff;
-  --screen-action-ink-muted: rgb(255 255 255 / 0.58);
-  --screen-action-icon: rgb(255 255 255 / 0.72);
+  --screen-label-fill: rgb(14 14 16 / 0.58);
+  --screen-label-ink: #fff;
   position: relative;
   isolation: isolate;
   overflow: hidden;
@@ -27,6 +16,24 @@
 @media (min-width: 700px) {
   .homepage-screen { aspect-ratio: 16 / 9; }
 }
+
+.homepage-screen-label {
+  position: absolute;
+  top: 14px;
+  left: 16px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 9px;
+  border-radius: 6px;
+  background: var(--screen-label-fill);
+  -webkit-backdrop-filter: blur(12px) saturate(1.15);
+  backdrop-filter: blur(12px) saturate(1.15);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.18);
+  color: var(--screen-label-ink);
+  font: 500 13px/18px 'Inter Variable', Inter, sans-serif;
+}
+.homepage-screen-label svg { width: 15px; height: 15px; }
 
 .homepage-screen-wallpaper {
   position: absolute;
@@ -76,7 +83,7 @@
   }
 
   .homepage-screen[data-fit='bleed'] {
-    padding: 20px 0 0 20px;
+    padding: 46px 0 0 20px;
   }
 
   .homepage-screen[data-fit='bleed'] .homepage-screen-window {
@@ -86,7 +93,7 @@
 
   /* On a phone the whole window is too small to read; crop it like the rest. */
   .homepage-screen[data-fit='full'] {
-    padding: 16px 0 0 16px;
+    padding: 46px 0 0 16px;
   }
 
   .homepage-screen[data-fit='full'] .homepage-screen-window {
@@ -97,125 +104,39 @@
 }
 
 .homepage-screen-actions {
-  position: absolute;
-  right: 14px;
-  bottom: 14px;
-  z-index: 2;
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   justify-content: flex-end;
-  gap: 8px;
-  max-width: calc(100% - 28px);
+  gap: 0 22px;
+  max-width: 720px;
+  margin: 6px auto 0;
+  padding-top: 5px;
 }
 
 .feature-page .homepage-screen-action {
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  gap: 7px;
-  height: 36px;
-  padding: 0 14px;
-  border: 1px solid var(--screen-action-edge);
-  border-radius: 999px;
-  background: var(--screen-action-fill);
-  backdrop-filter: blur(16px) saturate(1.4);
-  -webkit-backdrop-filter: blur(16px) saturate(1.4);
-  box-shadow: var(--screen-action-shadow);
-  color: var(--screen-action-ink);
-  font: 450 13.5px/1 'Inter Variable', Inter, sans-serif;
-  letter-spacing: -0.005em;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: color-mix(in srgb, var(--color-ink) 82%, transparent);
+  font: 450 15px/1.4 'Inter Variable', Inter, sans-serif;
   text-decoration: none;
   white-space: nowrap;
   cursor: pointer;
-  transition:
-    background-color 150ms ease,
-    border-color 150ms ease,
-    transform 150ms ease;
 }
 
-.feature-page .homepage-screen-action:focus-visible {
-  outline: 2px solid var(--screen-action-ink);
-  outline-offset: 2px;
+.homepage-screen-action > span:first-of-type {
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, currentColor 40%, transparent);
+  text-underline-offset: 0.22em;
 }
 
-.homepage-screen-action--video svg {
-  flex-shrink: 0;
-  width: 11px;
-  height: 11px;
-  color: var(--screen-action-ink);
-}
-
-.homepage-screen-action-length {
-  color: var(--screen-action-ink-muted);
-  font-variant-numeric: tabular-nums;
-}
-
-.homepage-screen-action-length::before {
-  content: '·';
-  margin-right: 7px;
-}
-
-.homepage-screen-action--page svg {
-  flex-shrink: 0;
-  width: 13px;
-  height: 13px;
-  color: var(--screen-action-icon);
-  transition: transform 150ms ease, color 150ms ease;
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .feature-page .homepage-screen-action:hover {
-    background: var(--screen-action-fill-hover);
-    border-color: var(--screen-action-edge-hover);
-  }
-
-  .feature-page .homepage-screen-action--page:hover svg {
-    color: var(--screen-action-ink);
-  }
-}
-
-@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
-  .feature-page .homepage-screen-action:hover {
-    transform: translateY(-1px);
-  }
-
-  .feature-page .homepage-screen-action--page:hover svg {
-    transform: translateX(2px);
-  }
-}
-
-@media (max-width: 699px) {
-  .homepage-screen-actions {
-    right: 10px;
-    bottom: 10px;
-    gap: 6px;
-    max-width: calc(100% - 20px);
-  }
-
-  .feature-page .homepage-screen-action {
-    height: 32px;
-    padding: 0 11px;
-    gap: 6px;
-    font-size: 12px;
-  }
-
-  .homepage-screen-action-length::before {
-    margin-right: 5px;
-  }
-}
-
-@media (prefers-reduced-transparency: reduce) {
-  .feature-page .homepage-screen-action {
-    background: var(--screen-action-fill-solid);
-    backdrop-filter: none;
-    -webkit-backdrop-filter: none;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .feature-page .homepage-screen-action,
-  .homepage-screen-action--page svg {
-    transition: none;
-    transform: none;
-  }
-}
+.homepage-screen-action:hover > span:first-of-type { text-decoration-color: currentColor; }
+.homepage-screen-action:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+.homepage-screen-action svg { width: 14px; height: 14px; }
+.homepage-screen-action-length { color: var(--color-ink-muted); font-variant-numeric: tabular-nums; }
+.homepage-screen-action-length::before { content: '·'; margin-right: 6px; }

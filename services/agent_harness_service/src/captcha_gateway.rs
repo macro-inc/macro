@@ -15,6 +15,12 @@
 //! acts on the page itself: [`recognitions::Recognitions`] has CapSolver read
 //! one image of the run (a reCAPTCHA tile grid, a slider or rotate puzzle,
 //! text) under its `recognizeId`, with the same auth, run and answers.
+//!
+//! An Enterprise reCAPTCHA scores its token against the address and browser
+//! that solved it. When the deployment has a residential pool and the agent's
+//! browser exits through it, the task goes through the agent's own exit
+//! (the proxy it leases) with the browser's user agent; otherwise it is
+//! proxyless and the span says so (`captcha.score_risk=proxyless`).
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -37,13 +43,18 @@ use crate::solver_runs::{
     self, BudgetLimit, Observed, RecognitionLedger, RunLimits, RunStart, SolveLedger, SolverRunId,
     SolverRuns, UnknownKind,
 };
+use brain_gateway::domain::rejection::RefusalCode;
 use recognitions::{Recognition, RecognitionTask, Recognitions, RecognizeRefused};
 use solves::{CaptchaSolver, CaptchaTask, Challenge, KeyBlock, SolveRefused, Solves};
 
+mod agent_exits;
 mod capsolver;
 mod recognitions;
 mod solves;
 
+#[cfg(any(test, feature = "brain-bench"))]
+pub(crate) use agent_exits::NoPool;
+pub(crate) use agent_exits::PoolExits;
 pub(crate) use capsolver::Capsolver;
 pub(crate) use recognitions::{RecognitionKind, RecognizeOutcome};
 pub(crate) use solves::{KeptOutcome, SolveLimits, SolveOutcome, VendorErrorKind};
@@ -55,6 +66,8 @@ mod test;
 const MAX_REQUEST_BYTES: usize = 64 * 1024;
 /// Largest `/recognize` body: base64 images.
 const MAX_RECOGNIZE_BYTES: usize = 2 * 1024 * 1024;
+/// Longest user agent accepted; real ones are a few hundred characters.
+const MAX_USER_AGENT_CHARS: usize = 1024;
 
 /// The CAPTCHA route's state.
 pub(crate) struct CaptchaGateway<Solver> {
@@ -80,6 +93,7 @@ impl<Solver: CaptchaSolver> CaptchaGateway<Solver> {
     pub(crate) fn new(
         access: BrainAccess,
         solver: Solver,
+        exits: Arc<dyn solves::AgentExits>,
         recorder: Arc<dyn ai_usage::UsageRecorder>,
         ledgers: Ledgers,
     ) -> Self {
@@ -91,6 +105,7 @@ impl<Solver: CaptchaSolver> CaptchaGateway<Solver> {
             run_limits: ledgers.run_limits,
             solves: Solves::new(
                 Arc::clone(&solver),
+                exits,
                 ledgers.solves,
                 Arc::clone(&recorder),
                 ledgers.solve_limits,
@@ -129,6 +144,9 @@ struct SolveRequest {
     /// The caller's idempotency key.
     solve_id: Uuid,
     challenge: Challenge,
+    /// The agent's browser's `navigator.userAgent`; sent with a solve
+    /// through the agent's exit.
+    user_agent: Option<String>,
 }
 
 async fn solve<Solver: CaptchaSolver>(
@@ -144,6 +162,8 @@ async fn solve<Solver: CaptchaSolver>(
         captcha.task_id = Empty,
         captcha.polls = Empty,
         captcha.run_id = Empty,
+        captcha.proxy = Empty,
+        captcha.score_risk = Empty,
         agent.user.id = Empty,
         agent.team.id = Empty,
         http.response.status_code = Empty,
@@ -182,6 +202,17 @@ async fn solve<Solver: CaptchaSolver>(
             "send {solveId, challenge: {kind, pageUrl, siteKey, ...}}",
         );
     };
+    if request
+        .user_agent
+        .as_ref()
+        .is_some_and(|user_agent| user_agent.chars().count() > MAX_USER_AGENT_CHARS)
+    {
+        return refused(
+            StatusCode::BAD_REQUEST,
+            "invalid_request",
+            "userAgent is too long",
+        );
+    }
     let task = match CaptchaTask::new(request.challenge) {
         Ok(task) => task,
         Err(error) => {
@@ -208,6 +239,39 @@ async fn solve<Solver: CaptchaSolver>(
         );
     };
     span.record("captcha.run_id", tracing::field::display(run.0));
+
+    let task = match gateway
+        .solves
+        .place(&brain, task, request.user_agent)
+        .instrument(span.clone())
+        .await
+    {
+        Ok(task) => task,
+        Err(error) => {
+            tracing::error!(parent: &span, error = %error, "the solve could not be placed");
+            return refusal(
+                &span,
+                StatusCode::SERVICE_UNAVAILABLE,
+                "unavailable",
+                Some("unavailable"),
+                "the agent's browser network could not be read; try again",
+            );
+        }
+    };
+    // The task type may now be the one through the agent's exit.
+    span.record("captcha.kind", <&'static str>::from(task.task_type));
+    // Never the upstream itself: its username and password are the pool's.
+    span.record(
+        "captcha.proxy",
+        if task.exit.is_some() {
+            "agent_exit"
+        } else {
+            "none"
+        },
+    );
+    if task.exit.is_none() && task.task_type.is_enterprise() {
+        span.record("captcha.score_risk", "proxyless");
+    }
 
     match gateway
         .solves
@@ -381,14 +445,24 @@ async fn recognize<Solver: CaptchaSolver>(
 /// The brain check's refusal; a held agent (a person drives its computer)
 /// is told when to retry.
 fn brain_refused(span: &tracing::Span, refused: BrainRefusal) -> Response {
-    let (outcome, message) = match refused {
+    let (outcome, code, message): (_, _, std::borrow::Cow<'static, str>) = match refused {
         BrainRefusal::Held { .. } => (
             "agent_held",
-            "a person is driving the agent's computer; retry after they hand it back",
+            None,
+            "a person is driving the agent's computer; retry after they hand it back".into(),
         ),
-        _ => ("unauthorized", "the agent may not solve CAPTCHAs"),
+        BrainRefusal::OutOfAiCredits(reason) => (
+            RefusalCode::OutOfAiCredits.as_str(),
+            Some(RefusalCode::OutOfAiCredits.as_str()),
+            BrainRefusal::out_of_credits_message(reason).into(),
+        ),
+        BrainRefusal::Unauthenticated | BrainRefusal::Forbidden | BrainRefusal::Unavailable => (
+            "unauthorized",
+            None,
+            "the agent may not solve CAPTCHAs".into(),
+        ),
     };
-    refused.with_retry_after(refusal(span, refused.status(), outcome, None, message))
+    refused.with_headers(refusal(span, refused.status(), outcome, code, &message))
 }
 
 /// A refusal as `{"error": message, "code"?: code}`, recorded on `span`.

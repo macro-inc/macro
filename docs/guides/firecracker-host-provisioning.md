@@ -1,6 +1,6 @@
 # Provisioning a Firecracker host
 
-A Firecracker host runs `services/firecracker_host` and the computers it
+A Firecracker host runs `services/firecracker_host_service` and the computers it
 restores. Its software is one NixOS module,
 [`nix/hosts/_nixos/firecracker-host.nix`](../../nix/hosts/_nixos/firecracker-host.nix);
 its GCP resources are the [`firecracker-host`](../../infra/stacks/firecracker-host/AGENTS.md)
@@ -65,7 +65,7 @@ A host file next to the module sets what is particular to it, and is added to
     alloy = { enable = true; passwordFile = "/var/lib/macro/metrics-remote-write-password"; };
     # ROOT_DISK_GIB in crates/hosted_runtimes/src/domain/image.rs.
     storage.goldenRootDiskGib = 32;
-    environment = "production";
+    environment = "prod";
   };
 }
 ```

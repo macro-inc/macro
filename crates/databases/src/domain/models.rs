@@ -366,24 +366,6 @@ impl FirstTableIds {
     }
 }
 
-/// A synced table's write: it commits only while its sync still holds the
-/// lease it ran under, and records the rows it wrote in the sync's ledger in
-/// the same transaction, through the `database_sync_fenced_write` function
-/// the synced tables' migration owns. Checked and recorded after the batch
-/// takes the database's lock, so a sync deleted or taken over meanwhile
-/// waits for the write to commit or roll back, and nothing it wrote lands
-/// after.
-#[derive(Debug, Clone, PartialEq)]
-pub struct SyncWriteFence {
-    /// The sync.
-    pub sync_id: uuid::Uuid,
-    /// The lease its run holds.
-    pub lease: uuid::Uuid,
-    /// The rows the write leaves the sync's ledger with, as that function
-    /// reads them.
-    pub ledger_rows: serde_json::Value,
-}
-
 /// Command to create a database (with its [`FirstTable`]).
 #[derive(Debug, Clone)]
 pub struct CreateDatabase {
@@ -800,8 +782,6 @@ pub enum WritesOutcome {
     SchemaMoved(TableId),
     /// The database is gone or trashed, or a written table is gone.
     TableNotFound(TableId),
-    /// A synced table's write whose sync no longer holds its lease.
-    SyncLeaseLost,
     /// A table is no longer at the version it was expected at.
     VersionConflict(TableId),
     /// A write created something under an id that already names something.
@@ -1228,10 +1208,6 @@ pub enum DatabaseError {
     /// An op of a batch was refused, so none of the batch was written.
     #[error("{0}")]
     InvalidOp(OpRefusal),
-    /// A synced table's write whose sync no longer holds its lease: nothing
-    /// was written.
-    #[error("the sync writing this table no longer holds it")]
-    SyncLeaseLost,
     /// Persistence failure.
     #[error("repository error: {0}")]
     Repo(rootcause::Report),
@@ -1251,7 +1227,6 @@ impl DatabaseError {
             DatabaseError::InvalidSharing(_) => "invalid_sharing",
             DatabaseError::VersionConflict => "version_conflict",
             DatabaseError::InvalidOp(_) => "invalid_op",
-            DatabaseError::SyncLeaseLost => "sync_lease_lost",
             DatabaseError::Repo(_) => "repo",
         }
     }

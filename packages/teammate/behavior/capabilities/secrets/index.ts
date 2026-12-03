@@ -15,6 +15,7 @@ import type {
   SecretTarget,
   StoredSecret,
 } from '../../contracts.ts';
+import { logSeen } from '../work-log/index.ts';
 import { addPending } from './access.ts';
 import {
   clipboard as clipboardLimits,
@@ -130,6 +131,12 @@ export const refusal = (
     vault_unavailable: 'the vault is unavailable right now: try again later',
     vault_not_provisioned:
       "your team's vault isn't set up yet: ask your owner to set it up, retrying won't help",
+    vault_setting_up:
+      "your team's vault is being set up: try again in a minute",
+    vault_setup_failed:
+      "your team's vault couldn't be set up: tell your owner, retrying won't help",
+    vault_needs_recovery:
+      "your team's vault needs repair: tell your owner, retrying won't help",
     unexpected: "the vault answered in a way this agent doesn't understand",
     unreachable: "the vault couldn't be reached",
   };
@@ -272,6 +279,14 @@ export const copySecret = async (
   }
   await clipboard.put(answer.value.value);
   await record(context, { ...entry, wake: answer.wake, outcome: 'copied' });
+  // A login's password copied for a sign-in: the work log shows it, written
+  // by this code, never the model. A failed write is logged by the work log.
+  if (kind === 'login' && field === 'password')
+    await logSeen(context.secrets.workLog, {
+      kind: 'signIn',
+      summary: `Used the saved login for ${item.name}`,
+      detail: { item: item.itemId },
+    });
   return `Copied ${item.name} ${field}`;
 };
 

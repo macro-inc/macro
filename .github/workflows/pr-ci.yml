@@ -19,6 +19,7 @@ jobs:
       statuses: write
     outputs:
       analytics_proxy: ${{ steps.filter.outputs.analytics_proxy }}
+      transcription: ${{ steps.filter.outputs.transcription }}
       infra: ${{ steps.filter.outputs.infra }}
       conventions: ${{ steps.filter.outputs.conventions }}
       cargo_deny: ${{ steps.filter.outputs.cargo_deny }}
@@ -488,8 +489,11 @@ jobs:
         with:
           filters: |
             analytics_proxy:
-              - 'services/analytics-proxy/**'
+              - 'services/analytics_proxy_service/**'
               - '.github/workflows/code_check_analytics_proxy.yml'
+            transcription:
+              - 'services/transcription_service/**'
+              - '.github/workflows/code_check_transcription.yml'
             infra:
               - 'infra/**'
               - 'flake.nix'
@@ -504,6 +508,7 @@ jobs:
               - 'apps/web/**'
               - 'packages/**'
               - 'rules/**'
+              - 'checks/**'
               - 'sgconfig.yml'
               - '.github/actions/teardown-nix/**'
               - '.github/workflows/code_check_conventions.yml'
@@ -693,6 +698,12 @@ jobs:
     if: needs.start.outputs.analytics_proxy == 'true'
     name: Analytics Proxy
     uses: ./.github/workflows/code_check_analytics_proxy.yml
+  transcription:
+    needs:
+      - start
+    if: needs.start.outputs.transcription == 'true'
+    name: Transcription agent
+    uses: ./.github/workflows/code_check_transcription.yml
   infra:
     needs:
       - start
@@ -810,6 +821,7 @@ jobs:
       - cloud-storage
       - web-app
       - analytics-proxy
+      - transcription
       - infra
       - conventions
       - cargo-deny

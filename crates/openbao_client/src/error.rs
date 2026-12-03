@@ -11,6 +11,10 @@ pub enum Cause {
     CasMismatch,
     /// The requested resource/version is missing.
     NotFound,
+    /// A mount or auth method already exists at the path being enabled.
+    PathInUse,
+    /// The namespace being created is mid-creation or mid-deletion.
+    NamespaceBusy,
     /// The server rejected a request for another reason.
     Rejected,
     /// Rate limit or server-side failure.
@@ -54,6 +58,9 @@ pub(crate) enum Operation<'a> {
     Login,
     Cas,
     Namespace,
+    /// Enabling a mount or auth method.
+    Enable,
+    CreateNamespace,
     TotpCode(&'a str),
 }
 
@@ -101,12 +108,27 @@ impl Error {
                 } else {
                     false
                 };
-                let cause = if status == 400
+                // OpenBao's own race messages; the scoped provisioner re-reads
+                // and verifies on both (`infra/openbao/openbao_provisioning.py`).
+                let reports = |text: &str| {
+                    status == 400
+                        && messages
+                            .iter()
+                            .any(|message| message.expose().contains(text))
+                };
+                let cause = if matches!(operation, Operation::Enable) && reports("already in use") {
+                    Cause::PathInUse
+                } else if matches!(operation, Operation::CreateNamespace)
+                    && reports("being created or deleted")
+                {
+                    Cause::NamespaceBusy
+                } else if status == 400
                     && matches!(operation, Operation::Cas)
                     && messages.iter().any(|message| {
                         message.expose()
                             == "check-and-set parameter did not match the current version"
-                    }) {
+                    })
+                {
                     Cause::CasMismatch
                 } else if missing_totp {
                     Cause::NotFound
