@@ -501,7 +501,7 @@ function AgentBody(props: {
         {/* A new routine from a template still needs its agent picked. */}
         <div
           class={cn(
-            'flex min-w-0 rounded-lg',
+            'flex w-fit min-w-0 max-w-full rounded-lg',
             missing() &&
               'text-failure ring-1 ring-failure ring-offset-2 ring-offset-surface'
           )}
