@@ -471,7 +471,11 @@ idempotency protections. Parking never reports an unpersisted enqueue as durable
 
 The read budget never kills an owner, steals a lock, wipes storage, or replays a
 write. A write still queued in the coordinator after 30 s in which some page is
-visible is refused with `write-not-admitted`: no engine ever got it. The exchange
+visible is refused with `write-not-admitted`: no engine ever got it. So is one
+its page has held for 30 s of its own visible time while its host waits for a
+handshake (a first owner, or an owner change that blocks reads): the page never
+sent it (`QUEUED_WRITE_TIMEOUT_MS`, `isRefusableWrite`). A write already sent
+to a coordinator that stops running waits until it runs again. The exchange
 returns that as the mutation's error, whatever else changed meanwhile, and never
 sends it to the API, where it would overtake writes made since. Settlements,
 removals and the queue's own bookkeeping keep waiting. Owner telemetry adds `park-started`, `parked`,

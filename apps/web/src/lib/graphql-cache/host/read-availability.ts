@@ -59,7 +59,27 @@ export function cacheRequestStamp(
   return 'captured';
 }
 
-/** Interrupts read-only startup waits without canceling initialization or writes. */
+/**
+ * How long a write waits for an owner while a page is visible: in the page
+ * while its host waits for its handshake, then at the coordinator.
+ */
+export const QUEUED_WRITE_TIMEOUT_MS = 30_000;
+
+/** A write its caller can be told was never made: one that stores content
+ * and is no mutation settlement. A removal is not: dropping it would leave
+ * what it removes. */
+export function isRefusableWrite(kind: CacheRequest['kind']): boolean {
+  return (
+    cacheRequestStamp(kind) === 'captured' &&
+    kind !== 'commit-optimistic-write' &&
+    kind !== 'rollback-optimistic-write' &&
+    kind !== 'defer-optimistic-write'
+  );
+}
+
+/** Interrupts startup waits: a read's or a refusable write's when it expires,
+ * a read's when the owner change blocks, a write's when nothing can open the
+ * database. Never cancels initialization. */
 export class CacheReadAvailability {
   private unavailable: Error | undefined;
   private paused = false;
@@ -98,8 +118,9 @@ export class CacheReadAvailability {
     this.unavailable = undefined;
   }
 
-  /** `expiresAfter` bounds a read's wait; a write has none. An aborted read
-   * leaves nothing behind. A `held` write is not given up by `blockAll`. */
+  /** `expiresAfter` bounds the wait; nothing is sent before it ends, so an
+   * expired or aborted wait leaves nothing behind. A `held` write is not
+   * given up by `blockAll`. */
   async waitUntilReady(
     initialize: () => Promise<void>,
     admission: 'read' | 'write' | 'held',
@@ -112,7 +133,7 @@ export class CacheReadAvailability {
   ): Promise<void> {
     const readOnly = admission === 'read';
     if (readOnly && this.unavailable) throw this.unavailable;
-    const bound = readOnly ? expiresAfter : undefined;
+    const bound = expiresAfter;
     if (bound?.signal?.aborted) throw bound.superseded();
     let rejectWait: ((error: Error) => void) | undefined;
     const blocked = new Promise<never>((_resolve, reject) => {
