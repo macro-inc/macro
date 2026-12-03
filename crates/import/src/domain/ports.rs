@@ -923,7 +923,9 @@ impl ImportedTarget {
     pub fn from_entity(id: &str, kind: &str) -> Option<Self> {
         let id = id.parse().ok()?;
         match kind {
-            "md" | "task" => Some(Self::Document(id)),
+            "md" | "task" | crate::domain::models::FUSION_FILE_ENTITY => {
+                Some(Self::Document(id))
+            }
             "project" => Some(Self::Folder(id)),
             "database" => Some(Self::Database(id)),
             "initiative" => Some(Self::Initiative(id)),
