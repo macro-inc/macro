@@ -2,7 +2,7 @@
 
 use super::actor::{Reach, UNKNOWN_OUTCOME, traced_exchange};
 use super::*;
-use crate::domain::model::{McpCaller, calls_connect_tool, tool_error_result};
+use crate::domain::model::{McpCaller, OwnCaller, calls_connect_tool, tool_error_result};
 use connectors::Selection;
 use macro_user_id::user_id::MacroUserIdStr;
 use serde_json::Value;
@@ -24,9 +24,11 @@ where
     async fn exchange_own(
         &self,
         user: &MacroUserIdStr<'static>,
+        caller: OwnCaller,
         destination: &McpDestination,
         request: Value,
     ) -> Result<Value, EgressError> {
+        let caller = McpCaller::from(caller);
         let (McpDestination::Connected(_) | McpDestination::Custom(_)) = destination else {
             return Err(EgressError::Unroutable(
                 "an account reaches only its own connected apps and custom servers".into(),
@@ -38,14 +40,7 @@ where
             _ => "this MCP server".to_owned(),
         };
         let upstream = match self
-            .reach(
-                user,
-                McpCaller::Account,
-                &Selection::All,
-                destination,
-                listing,
-                name,
-            )
+            .reach(user, caller, &Selection::All, destination, listing, name)
             .await?
         {
             // A connect tool listed while the app was unusable, called after
@@ -66,7 +61,7 @@ where
             .ok_or(EgressError::Unauthenticated("actor transport unavailable"))?;
         match traced_exchange(
             transport.as_ref(),
-            McpCaller::Account,
+            caller,
             user.clone(),
             upstream,
             destination,

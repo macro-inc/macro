@@ -1,4 +1,5 @@
 use super::*;
+use crate::domain::model::OwnCaller;
 use crate::domain::ports::ActorMcpTransport;
 use serde_json::{Value, json};
 
@@ -44,7 +45,7 @@ async fn an_account_calls_its_own_app_across_everything_it_connected() {
         gated(prompted_by(None), SpyCredentials::knowing()).with_actor_mcp(transport.clone());
 
     let result = service
-        .exchange_own(&agent(), &linear(), call())
+        .exchange_own(&agent(), OwnCaller::Account, &linear(), call())
         .await
         .unwrap();
 
@@ -65,6 +66,26 @@ async fn an_account_calls_its_own_app_across_everything_it_connected() {
 }
 
 #[tokio::test]
+async fn an_artifact_page_calls_as_its_own_caller_in_the_viewers_account() {
+    let transport = Arc::new(RecordingTransport::default());
+    let service =
+        gated(prompted_by(None), SpyCredentials::knowing()).with_actor_mcp(transport.clone());
+    let artifact = uuid::Uuid::from_u128(7);
+
+    service
+        .exchange_own(&agent(), OwnCaller::Artifact(artifact), &linear(), call())
+        .await
+        .unwrap();
+
+    assert_eq!(
+        service.credentials.asked.lock().unwrap()[0].0,
+        agent().to_string()
+    );
+    let sent = transport.0.lock().unwrap();
+    assert_eq!(sent[0].0, McpCaller::Artifact { artifact });
+}
+
+#[tokio::test]
 async fn an_account_lists_a_connect_tool_and_is_refused_a_call_for_an_app_it_has_not_connected() {
     let transport = Arc::new(RecordingTransport::default());
     let service =
@@ -73,13 +94,14 @@ async fn an_account_lists_a_connect_tool_and_is_refused_a_call_for_an_app_it_has
     let listing = service
         .exchange_own(
             &agent(),
+            OwnCaller::Account,
             &linear(),
             json!({"jsonrpc":"2.0","id":1,"method":"tools/list"}),
         )
         .await
         .unwrap();
     let refused = service
-        .exchange_own(&agent(), &linear(), call())
+        .exchange_own(&agent(), OwnCaller::Account, &linear(), call())
         .await
         .unwrap();
 
@@ -101,6 +123,7 @@ async fn an_account_never_reaches_macro_or_preview() {
         let refused = service
             .exchange_own(
                 &agent(),
+                OwnCaller::Account,
                 &destination,
                 json!({"jsonrpc":"2.0","id":1,"method":"tools/list"}),
             )
@@ -134,7 +157,9 @@ async fn an_accounts_rate_limited_call_is_an_error_for_the_caller_to_pace() {
     let service =
         gated(prompted_by(None), SpyCredentials::knowing()).with_actor_mcp(Arc::new(RateLimited));
 
-    let result = service.exchange_own(&agent(), &linear(), call()).await;
+    let result = service
+        .exchange_own(&agent(), OwnCaller::Account, &linear(), call())
+        .await;
 
     match result {
         Err(EgressError::RateLimited { retry_after }) => {

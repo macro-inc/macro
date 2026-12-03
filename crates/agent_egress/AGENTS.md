@@ -48,13 +48,16 @@ MCP app, a custom server, or a GitHub installation token) on each request.
   such tool), saying its tools arrive with the next session.
 - `AccountMcpExchange` (`src/domain/service/account.rs`): `tools/list`/
   `tools/call` on an account's own connected apps and custom servers, with no
-  session: an agent teammate's scripts calling with its own key. It resolves
+  session: an agent teammate's scripts calling with its own key, and the
+  agent harness's own-app routes (a person in Macro, or an artifact's page
+  acting as its viewer, `OwnCaller::Artifact`). It resolves
   over everything the account connected (`Selection::All`), never reaches
   Macro's own server or previews, holds nothing for approval, and shares the
   budgeted transport. `McpCaller` names who an exchange is for: a session
   (whose agent Macro's own server signs in, and whose upstream MCP sessions
-  are its own), an account (one upstream MCP session per app it calls), or
-  a routine run (upstream MCP sessions of its own).
+  are its own), an account (one upstream MCP session per app it calls), a
+  routine run (upstream MCP sessions of its own), or an artifact's page
+  (upstream MCP sessions per page, apart from its viewer's own).
 - `src/inbound/axum_router.rs`: the HTTP entry point the sandbox calls.
 - `SessionMcpExchange` (`src/domain/service/actor.rs`): in-process
   `tools/list`/`tools/call` on a connected app or custom server for a caller

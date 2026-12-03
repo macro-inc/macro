@@ -367,7 +367,9 @@ pub struct CustomMcpServerListing {
 /// scripts call with its own key) reaches only its own connected apps and
 /// custom servers, and shares one upstream MCP session per app across its
 /// calls. A routine run's code step reaches only the apps its routine
-/// declares, and keeps upstream MCP sessions of its own.
+/// declares, and keeps upstream MCP sessions of its own. An artifact's page
+/// reaches its viewer's own connected apps, with upstream MCP sessions per
+/// page, apart from the viewer's own calls.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum McpCaller {
     /// An agent session.
@@ -384,6 +386,30 @@ pub enum McpCaller {
         /// The run in progress.
         run: uuid::Uuid,
     },
+    /// An artifact's page, calling its viewer's own connected apps.
+    Artifact {
+        /// The artifact document whose page calls.
+        artifact: uuid::Uuid,
+    },
+}
+
+/// Who calls a person's own connected apps outside any session: the account
+/// itself, or an artifact's page acting as the person viewing it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OwnCaller {
+    /// The account acting for itself.
+    Account,
+    /// An artifact's page, by its document id.
+    Artifact(uuid::Uuid),
+}
+
+impl From<OwnCaller> for McpCaller {
+    fn from(caller: OwnCaller) -> Self {
+        match caller {
+            OwnCaller::Account => Self::Account,
+            OwnCaller::Artifact(artifact) => Self::Artifact { artifact },
+        }
+    }
 }
 
 impl McpCaller {
