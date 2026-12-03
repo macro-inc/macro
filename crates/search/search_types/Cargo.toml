@@ -16,5 +16,5 @@ strum = { workspace = true }
 utoipa = { workspace = true }
 document_sub_type = { workspace = true, default-features = true }
 uuid = { workspace = true }
-workspace-hack = { version = "0.1", path = "../../workspace-hack" }
+workspace-hack = { version = "0.1", path = "../../workspace_hack" }
 soup_property = { workspace = true, features = ["schema"] }

@@ -135,7 +135,7 @@ impl Schema {
         Ok(Arc::new(Self { hash, ..schema }))
     }
     /// Rebuilds the schema a build script wrote out (`artifact()` and `hash()` of
-    /// one `Schema`, as `cache-wasm/build.rs` does) without sorting, validating
+    /// one `Schema`, as `cache_wasm/build.rs` does) without sorting, validating
     /// or hashing it again. Only the format and epoch are checked; anything that
     /// is not that build output goes through `from_artifact`.
     pub fn from_build_output(
@@ -351,7 +351,7 @@ fn check_version(artifact: &SchemaArtifact) -> Result<(), SchemaError> {
 // Calendar range tables index cached occurrences, so older caches lack rows.
 pub const CACHE_SCHEMA_COMPATIBILITY_EPOCH: u32 = 4;
 /// SDL embedded in this build. The browser engine's build script turns it into
-/// lookup tables (`cache-wasm/build.rs`); native hosts supply their bundle's SDL;
+/// lookup tables (`cache_wasm/build.rs`); native hosts supply their bundle's SDL;
 /// tests and legacy callers parse it here.
 pub const BUNDLED_SCHEMA_SDL: &str = include_str!("../../../../static_assets/schema.graphql");
 /// Fingerprint of the SDL embedded in this build, for diagnostics.

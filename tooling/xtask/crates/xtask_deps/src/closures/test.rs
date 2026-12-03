@@ -58,7 +58,7 @@ fn wasm_closure_drops_crates_a_wasm32_build_never_compiles() {
 fn wasm_closure_follows_wasm32_only_links() {
     let graph = graph();
     let wasm = wasm_closure(&graph, "cache-wasm").expect("wasm closure");
-    assert!(wasm.contains("crates/clients/cache-turso"), "{wasm:?}");
+    assert!(wasm.contains("crates/clients/cache_turso"), "{wasm:?}");
 }
 
 /// The `cfg` keys target-spec decides from the target triple alone.

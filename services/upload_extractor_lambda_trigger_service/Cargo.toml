@@ -18,6 +18,6 @@ serde = { workspace = true }
 sqs_client = { workspace = true, default-features = true }
 tokio = { workspace = true }
 tracing = { workspace = true }
-workspace-hack = { version = "0.1", path = "../../crates/workspace-hack" }
+workspace-hack = { version = "0.1", path = "../../crates/workspace_hack" }
 macro_env_var = { workspace = true }
 macro_queues = { workspace = true }

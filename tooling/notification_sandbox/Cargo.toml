@@ -35,6 +35,6 @@ tokio = { workspace = true, features = [
 ] }
 tracing-subscriber = { workspace = true, features = ["fmt"] }
 uuid = { workspace = true }
-workspace-hack = { version = "0.1", path = "../../crates/workspace-hack" }
+workspace-hack = { version = "0.1", path = "../../crates/workspace_hack" }
 notification_core = {workspace = true, default-features = false}
 rate_limit_core = {workspace = true, features = ["testing"], default-features = false}

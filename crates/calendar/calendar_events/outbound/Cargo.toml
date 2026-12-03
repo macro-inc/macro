@@ -20,7 +20,7 @@ notify = ["dep:macro_user_id", "dep:entity_kind", "dep:model_notifications", "de
 postgres = ["dep:sqlx", "dep:tokio", "calendar_events_core/postgres"]
 
 [dependencies]
-workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
 aws-sdk-sqs = { workspace = true, optional = true }
 calendar_events_core = {workspace = true, default-features = false, features = ["schema"]}
 chrono = { workspace = true }

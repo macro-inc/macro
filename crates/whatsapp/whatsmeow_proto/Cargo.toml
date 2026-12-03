@@ -8,7 +8,7 @@ description = "Protobuf types of the whatsmeow Rust port, generated from whatsme
 
 [dependencies]
 prost = { workspace = true }
-workspace-hack = { version = "0.1", path = "../../workspace-hack" }
+workspace-hack = { version = "0.1", path = "../../workspace_hack" }
 
 [build-dependencies]
 prost-build = { workspace = true }

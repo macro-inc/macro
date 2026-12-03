@@ -394,10 +394,10 @@ In `predicate-index` and `cache-core`:
 Primary files:
 
 - `crates/clients/predicate_index/src/lib.rs` and `src/test.rs`;
-- `crates/clients/cache-core/src/predicate.rs`;
-- `crates/clients/cache-core/src/queue.rs` if source/version handling changes;
-- `crates/clients/cache-core/tests/predicate.rs`;
-- `crates/clients/cache-core/tests/optimistic.rs`.
+- `crates/clients/cache_core/src/predicate.rs`;
+- `crates/clients/cache_core/src/queue.rs` if source/version handling changes;
+- `crates/clients/cache_core/tests/predicate.rs`;
+- `crates/clients/cache_core/tests/optimistic.rs`.
 
 ### Phase 2: Shadow schema and cascades
 
@@ -412,9 +412,9 @@ In `cache-turso`:
 
 Primary files:
 
-- `crates/clients/cache-turso/src/storage.rs`;
-- `crates/clients/cache-turso/src/storage/test.rs`;
-- `crates/clients/cache-turso/tests/storage_conformance.rs`.
+- `crates/clients/cache_turso/src/storage.rs`;
+- `crates/clients/cache_turso/src/storage/test.rs`;
+- `crates/clients/cache_turso/tests/storage_conformance.rs`.
 
 ### Phase 3: Atomic enqueue shadow updates
 
@@ -428,11 +428,11 @@ In cache-core and storage implementations:
 
 Primary files:
 
-- `crates/clients/cache-core/src/store.rs`;
-- `crates/clients/cache-core/src/engine.rs`;
-- `crates/clients/cache-core/tests/mutation_queue.rs`;
-- `crates/clients/cache-core/tests/optimistic.rs`;
-- `crates/clients/cache-turso/src/storage.rs`;
+- `crates/clients/cache_core/src/store.rs`;
+- `crates/clients/cache_core/src/engine.rs`;
+- `crates/clients/cache_core/tests/mutation_queue.rs`;
+- `crates/clients/cache_core/tests/optimistic.rs`;
+- `crates/clients/cache_turso/src/storage.rs`;
 - in-memory/test storage implementations and conformance suites.
 
 ### Phase 4: Atomic settlement recomposition
@@ -456,11 +456,11 @@ In cache-turso and cache-core:
 
 Primary files:
 
-- `crates/clients/cache-turso/src/storage.rs`;
-- `crates/clients/cache-turso/tests/predicate.rs`;
-- `crates/clients/cache-core/src/predicate.rs`;
-- `crates/clients/cache-core/src/engine.rs`;
-- `crates/clients/cache-core/tests/predicate.rs`.
+- `crates/clients/cache_turso/src/storage.rs`;
+- `crates/clients/cache_turso/tests/predicate.rs`;
+- `crates/clients/cache_core/src/predicate.rs`;
+- `crates/clients/cache_core/src/engine.rs`;
+- `crates/clients/cache_core/tests/predicate.rs`.
 
 ### Phase 6: Browser evidence and cleanup
 

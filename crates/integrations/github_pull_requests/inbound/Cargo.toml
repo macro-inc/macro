@@ -10,7 +10,7 @@ schema = ["git_patch/schema", "github_pull_requests_core/schema"]
 service = ["github_pull_requests_core/service"]
 
 [dependencies]
-workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
 axum = { workspace = true }
 git_patch = { workspace = true, features = ["schema"] }
 github_pull_requests_core = { workspace = true, default-features = false, features = ["schema", "service"] }

@@ -178,7 +178,7 @@ mutation's answers report and what a mode below masks on purpose (it says what).
   scheduler, so its operation stays masked either way, even when the second read's
   registration replaced the abandoned one's.
 - Rerun one seed: `bin/SIDE --seed N --schema static_assets/schema.graphql --assets
-  crates/clients/cache-diff-fuzz/assets --out D --work D/w --full`. Use
+  crates/clients/cache_diff_fuzz/assets --out D --work D/w --full`. Use
   `--emit-case` and `--case FILE` to save a case and rerun it. A seed's case
   depends on the fuzzer source (hashed in `bin/SIDE.side`), the schema and the
   assets (hashed in `runs/RUN/run.txt`); rerun it with all three unchanged.

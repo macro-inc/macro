@@ -41,7 +41,7 @@ tracing = { workspace = true }
 url = { workspace = true }
 utoipa = { workspace = true, features = ["axum_extras", "chrono", "uuid"] }
 utoipa-swagger-ui = { workspace = true, features = ["axum"] }
-workspace-hack = { version = "0.1", path = "../../crates/workspace-hack" }
+workspace-hack = { version = "0.1", path = "../../crates/workspace_hack" }
 unfurl_core = {workspace = true,  default-features = false}
 unfurl_inbound = {workspace = true,  default-features = false}
 unfurl_outbound = {workspace = true,  default-features = false}

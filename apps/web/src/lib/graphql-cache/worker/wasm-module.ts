@@ -19,7 +19,7 @@ import type { IdentityBindingWire, MutationInspection } from '../protocol';
  *
  * Build the package with:
  *   just build-cache-wasm
- * which runs wasm-pack over crates/clients/cache-wasm into
+ * which runs wasm-pack over crates/clients/cache_wasm into
  * src/lib/graphql-cache/wasm/ (gitignored).
  */
 

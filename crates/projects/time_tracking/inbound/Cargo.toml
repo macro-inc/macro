@@ -8,7 +8,7 @@ version = "0.1.0"
 toolset = ["dep:ai_toolset", "dep:schemars", "time_tracking_core/toolset"]
 
 [dependencies]
-workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
 ai_toolset = { workspace = true, optional = true }
 async-trait = { workspace = true }
 axum = { workspace = true }

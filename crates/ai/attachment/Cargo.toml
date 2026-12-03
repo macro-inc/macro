@@ -18,4 +18,4 @@ base64 = { workspace = true }
 image = { workspace = true }
 entity_kind = { workspace = true }
 webp = "0.3.1"
-workspace-hack = { version = "0.1", path = "../../workspace-hack" }
+workspace-hack = { version = "0.1", path = "../../workspace_hack" }

@@ -77,7 +77,7 @@ tracing-opentelemetry = { workspace = true }
 utoipa = { workspace = true, features = ["axum_extras"] }
 utoipa-swagger-ui = { workspace = true, features = ["axum"] }
 uuid = { workspace = true }
-workspace-hack = { version = "0.1", path = "../../crates/workspace-hack" }
+workspace-hack = { version = "0.1", path = "../../crates/workspace_hack" }
 doppler-config = { workspace = true }
 activity_core = {workspace = true,  default-features = false}
 activity_outbound = {workspace = true,  default-features = false}

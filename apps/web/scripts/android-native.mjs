@@ -22,7 +22,7 @@ import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 export const tauriPath = 'apps/web/tauri';
-export const cacheWasmManifest = 'crates/clients/cache-wasm/Cargo.toml';
+export const cacheWasmManifest = 'crates/clients/cache_wasm/Cargo.toml';
 export const androidExclude =
   /(^|\/)(ios|macos|linux|windows|apple)([_./-]|$)|(^|\/)desktop([./-]|$)|\.(ios|macos|linux|windows)\.|\.md$|^desktop-release\.json$|^\.helix\//;
 

@@ -17,7 +17,7 @@ serde_json = { workspace = true }
 tokio = { workspace = true, features = ["rt", "sync", "time"] }
 tokio-tungstenite = { workspace = true }
 tracing = { workspace = true }
-workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
 
 [dev-dependencies]
 agent-client-protocol = {workspace = true, features = ["unstable_elicitation"]}

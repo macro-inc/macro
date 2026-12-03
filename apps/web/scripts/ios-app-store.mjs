@@ -170,7 +170,7 @@ const BOOLEAN_FLAGS = new Set(["require-approved", "require-unused-build"]);
 /// tooling/xtask/.../workflows/scripts/ios_native_tree.sh and the iOS Native
 /// Check's change detection.
 const NATIVE_TREE_PATH = "apps/web/tauri";
-const CACHE_WASM_MANIFEST = "crates/clients/cache-wasm/Cargo.toml";
+const CACHE_WASM_MANIFEST = "crates/clients/cache_wasm/Cargo.toml";
 const NATIVE_TREE_EXCLUDE =
   /(^|\/)(android|macos|linux|windows)([_./-]|$)|(^|\/)desktop([./-]|$)|\.(android|macos|linux|windows)\.|\.md$|^desktop-release\.json$|^\.helix\//;
 const STAMP_RE = /native tree ([0-9a-f]{40})/;

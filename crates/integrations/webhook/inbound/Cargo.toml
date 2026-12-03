@@ -12,7 +12,7 @@ stream = ["dep:futures", "dep:kafka_util", "dep:tokio", "ingestion", "webhook_co
 worker = ["dep:tokio"]
 
 [dependencies]
-workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
 agent_mail_events = {workspace = true, features = ["schema"]}
 anyhow = { workspace = true }
 axum = {workspace = true}

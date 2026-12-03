@@ -26,7 +26,7 @@ rootcause = { workspace = true }
 sqlx = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "signal"] }
 tracing = { workspace = true }
-workspace-hack = { version = "0.1", path = "../../crates/workspace-hack" }
+workspace-hack = { version = "0.1", path = "../../crates/workspace_hack" }
 connection_gateway_url = { workspace = true }
 document_storage_service_url = { workspace = true }
 lexical_service_url = { workspace = true }

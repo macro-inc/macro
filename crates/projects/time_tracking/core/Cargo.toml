@@ -9,7 +9,7 @@ test-utils = []
 toolset = ["dep:schemars"]
 
 [dependencies]
-workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
 activity_core = { workspace = true, default-features = false }
 async-trait = { workspace = true }
 chrono = { workspace = true, features = ["serde"] }

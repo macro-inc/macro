@@ -22,7 +22,7 @@ sqs = ["dep:email_types", "dep:sqs_client", "email_core/sqs"]
 s3 = ["dep:aws-sdk-s3"]
 
 [dependencies]
-workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
 anyhow = { workspace = true }
 authentication_service_client = { workspace = true, optional = true }
 aws-sdk-s3 = { workspace = true, optional = true }

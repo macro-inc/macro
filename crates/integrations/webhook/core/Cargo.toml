@@ -10,7 +10,7 @@ stream = ["dep:opentelemetry", "dep:tokio", "dep:tracing-opentelemetry", "ingest
 schema = ["dep:channels_core", "dep:documents_core", "dep:utoipa", "agent_session_core/schema", "channels_core/schema", "documents_core/schema", "messages_core/schema", "user_events/schema", "password_events/schema", "agent_mail_events/schema"]
 
 [dependencies]
-workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
 agent_mail_events = { workspace = true, optional = true }
 agent_session_core = { workspace = true, default-features = false, optional = true }
 agent_trigger_core = { workspace = true, optional = true }

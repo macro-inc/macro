@@ -252,7 +252,7 @@ fn may_depend_on_packages_allows_one_crate_of_another_layer() {
     let crates = vec![
         Crate {
             name: "cache-core".to_owned(),
-            path: "crates/clients/cache-core".to_owned(),
+            path: "crates/clients/cache_core".to_owned(),
         },
         Crate {
             name: "agent_fold".to_owned(),
@@ -294,7 +294,7 @@ fn may_depend_on_packages_allows_one_crate_of_another_layer() {
 fn ignored_crates_and_edges_touching_them_are_skipped_and_unmatched_literal_paths_reported() {
     let config: LayerConfig = toml::from_str(
         r#"
-        ignore = ["crates/workspace-hack"]
+        ignore = ["crates/workspace_hack"]
 
         [[layer]]
         name = "types"
@@ -310,7 +310,7 @@ fn ignored_crates_and_edges_touching_them_are_skipped_and_unmatched_literal_path
         },
         Crate {
             name: "workspace-hack".to_owned(),
-            path: "crates/workspace-hack".to_owned(),
+            path: "crates/workspace_hack".to_owned(),
         },
     ];
     let edges = vec![Edge {
@@ -569,10 +569,7 @@ fn resolved_features_include_optional_and_build_io_but_exclude_dev_and_stopped_e
     // Cargo generated this graph from local packages, then its absolute root
     // was normalized to /fixture. No registry or live services are needed.
     let graph = PackageGraph::from_json(include_str!("fixtures/core_metadata.json")).unwrap();
-    let mut config: LayerConfig = toml::from_str(&format!(
-        "ignore = [\"crates/workspace-hack\"]\n{SPLIT_LAYERS}"
-    ))
-    .unwrap();
+    let mut config: LayerConfig = toml::from_str(SPLIT_LAYERS).unwrap();
     config
         .layers
         .iter_mut()
@@ -599,6 +596,15 @@ fn resolved_features_include_optional_and_build_io_but_exclude_dev_and_stopped_e
             )
         })
         .collect::<Vec<_>>();
+    // Use the recorded graph's path for the traversal stop.
+    config.ignore.push(
+        crates
+            .iter()
+            .find(|krate| krate.name == "workspace-hack")
+            .unwrap()
+            .path
+            .clone(),
+    );
 
     let reaches = resolve_reaches(&graph, &config, &crates).unwrap();
     let forbidden = check_forbidden(&config, &crates, &reaches).unwrap();
@@ -744,7 +750,7 @@ fn pure_service_schema_role_does_not_admit_service_dependencies_into_core() {
     let crates = vec![
         krate(
             "sync_service_bebop_schema",
-            "services/sync_service/bebop-schema",
+            "services/sync_service/bebop_schema",
         ),
         krate("sync_service", "services/sync_service"),
         krate("unrelated_service", "services/unrelated_service"),

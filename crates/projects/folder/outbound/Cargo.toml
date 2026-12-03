@@ -9,7 +9,7 @@ default = ["service", "folder_core/default"]
 service = ["folder_core/service"]
 
 [dependencies]
-workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
 anyhow = { workspace = true }
 async-recursion = { version = "1.1.1" }
 aws-sdk-s3 = { workspace = true }

@@ -889,10 +889,10 @@ it through `createSoupLiveQuery`; no TanStack-level normalizer mirrors it.
 
 ```
 crates/clients/            # members of the root cargo workspace
-  cache-core/                  # pure engine, native tests (schema codegen in build.rs)
-  cache-turso/                 # Turso Storage (browser OPFS + Tauri filesystem)
-  turso-opfs/                  # browser OPFS adapter for Turso
-  cache-wasm/                  # wasm-bindgen shell (web)
+  cache_core/                  # pure engine, native tests (schema codegen in build.rs)
+  cache_turso/                 # Turso Storage (browser OPFS + Tauri filesystem)
+  turso_opfs/                  # browser OPFS adapter for Turso
+  cache_wasm/                  # wasm-bindgen shell (web)
 apps/web/tauri/graphql_cache_plugin/ # tauri commands + engine thread wrapping
                                      # cache-core over cache-turso. Lives in the
                                      # tauri workspace (not crates/clients): it
@@ -918,7 +918,7 @@ apps/web/src/lib/graphql-cache/ # JS glue
   after the decisions landed — recover them from history (`jj`/git) if
   re-measurement is ever needed; the results live in Appendix A.
 
-**Phase 1 — cache-core (native, no wasm)** *(done — `crates/clients/cache-core`)*
+**Phase 1 — cache-core (native, no wasm)** *(done — `crates/clients/cache_core`)*
 - Schema metadata codegen from `static_assets/schema.graphql`
   (`build.rs`; key policy derived via the presence-of-id convention, build
   fails on malformed shapes).

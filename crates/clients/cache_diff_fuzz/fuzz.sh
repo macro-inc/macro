@@ -96,7 +96,7 @@ if [ -n "${UPGRADE_FROM:-}" ]; then
   writer=u
 fi
 cp "$repo/static_assets/schema.graphql" "$work/schema.graphql"
-cp -r "$repo/crates/clients/cache-diff-fuzz/assets" "$work/assets"
+cp -r "$repo/crates/clients/cache_diff_fuzz/assets" "$work/assets"
 {
   echo "sides $side_a $side_b"
   echo "seeds $first $count"

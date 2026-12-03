@@ -455,7 +455,7 @@ mod tests {
 resolver = "2"
 members = [
   "crates/b", "crates/a",
-  "crates/workspace-hack",
+  "crates/workspace_hack",
   "services/app",
 ]
 
@@ -487,14 +487,14 @@ name = "b"
 [dependencies]
 a = { path = "../a", default-features = false, features = ["fast"] }
 serde = { workspace = true }
-workspace-hack = { version = "0.1", path = "../workspace-hack" }
+workspace-hack = { version = "0.1", path = "../workspace_hack" }
 "#
                 .parse()
                 .unwrap(),
             },
             Member {
                 name: "workspace-hack".to_owned(),
-                dir: "crates/workspace-hack".to_owned(),
+                dir: "crates/workspace_hack".to_owned(),
                 manifest: "[package]\nname = \"workspace-hack\"\n".parse().unwrap(),
             },
             Member {
@@ -525,7 +525,7 @@ resolver = "2"
 members = [
   "crates/a",
   "crates/b",
-  "crates/workspace-hack",
+  "crates/workspace_hack",
   "services/app",
 ]
 
@@ -547,7 +547,7 @@ name = "b"
 [dependencies]
 a = { workspace = true, features = ["fast"] }
 serde = { workspace = true }
-workspace-hack = { version = "0.1", path = "../workspace-hack" }
+workspace-hack = { version = "0.1", path = "../workspace_hack" }
 "#
         );
         assert_eq!(

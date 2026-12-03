@@ -103,7 +103,7 @@ domain operation doesn't exist, add it to the domain crate first.
   `crates/graphql/graphql_time_tracking/src/test.rs`.
 - **New crate?** Add it to `members` in the root `Cargo.toml` and as a dependency
   of `complete_graph` and `document_storage_service`. Then run `cargo x deps` and
-  commit `crates/workspace-hack` and `.github/workspace-dep-closures.json`. Add an
+  commit `crates/workspace_hack` and `.github/workspace-dep-closures.json`. Add an
   `AGENTS.md` from `.agents/templates/`.
 
 ## 3. Compose it in `crates/graphql/complete_graph/src/schema.rs`
@@ -261,7 +261,7 @@ new fields needs the regenerated SDL in the same change.
   adopts the older build's schema the same way, unless it goes past a storage
   step: a native build older than its cache file's storage version replaces the
   file, queued writes included. Bump `CACHE_SCHEMA_COMPATIBILITY_EPOCH` in
-  `crates/clients/cache-schema/src/lib.rs`, which also drops every refetchable
+  `crates/clients/cache_schema/src/lib.rs`, which also drops every refetchable
   record, only for a change the schema cannot show, such as a removed enum
   value cached records may hold; browsers then start a new cache file, losing
   writes still queued. Prefer a new field.

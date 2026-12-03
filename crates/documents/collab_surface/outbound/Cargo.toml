@@ -8,7 +8,7 @@ version = "0.1.0"
 postgres = ["dep:macro_db_client", "dep:sqlx"]
 
 [dependencies]
-workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
 chrono = { workspace = true, features = ["serde"] }
 collab_surface_core = { workspace = true, default-features = false  }
 entity_kind = { workspace = true }

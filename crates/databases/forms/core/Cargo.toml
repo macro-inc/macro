@@ -8,7 +8,7 @@ version = "0.1.0"
 entity_mutation = ["dep:entity_mutation_core"]
 
 [dependencies]
-workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
 activity_core = { workspace = true, default-features = false }
 bot_id = { workspace = true }
 chrono = { workspace = true, features = ["serde"] }

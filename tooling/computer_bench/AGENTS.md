@@ -38,8 +38,8 @@ hibernate). Not shipped; run by hand against bench hosts.
 
 ## Checks
 
-- `python3 -m unittest discover tooling/computer-bench`
-- `shellcheck tooling/computer-bench/*.sh tooling/computer-bench/backends/*.sh`
+- `python3 -m unittest discover tooling/computer_bench`
+- `shellcheck tooling/computer_bench/*.sh tooling/computer_bench/backends/*.sh`
 
 ## Gotchas
 

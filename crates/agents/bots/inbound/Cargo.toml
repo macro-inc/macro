@@ -10,7 +10,7 @@ realtime = ["dep:kafka_util", "dep:rdkafka"]
 test-utils = ["bots_core/test-utils"]
 
 [dependencies]
-workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
 ai_toolset = { workspace = true, optional = true }
 anyhow = { workspace = true }
 async-trait = { workspace = true, optional = true }

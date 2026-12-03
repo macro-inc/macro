@@ -37,7 +37,7 @@ tokio-util = { workspace = true, features = ["rt"] }
 tracing = { workspace = true }
 urlencoding = { workspace = true }
 uuid = { workspace = true }
-workspace-hack = { version = "0.1", path = "../../workspace-hack" }
+workspace-hack = { version = "0.1", path = "../../workspace_hack" }
 activity_core = {workspace = true,  default-features = false}
 activity_outbound = {workspace = true,  default-features = false}
 crm_core = {workspace = true, features = ["call_link"], default-features = true}

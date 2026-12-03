@@ -7,7 +7,7 @@ publish = false
 [features]
 
 [dependencies]
-workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
 ai_toolset = { workspace = true }
 async-trait = { workspace = true }
 axum = {workspace = true}

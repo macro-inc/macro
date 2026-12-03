@@ -10,7 +10,7 @@ default = ["ai_tools"]
 mock = ["dep:mockall"]
 
 [dependencies]
-workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
 activity_core = { workspace = true, default-features = false }
 anyhow = { workspace = true }
 bot_id = { workspace = true }

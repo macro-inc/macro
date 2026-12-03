@@ -9,7 +9,7 @@ realtime = ["dep:connection_gateway_client", "dep:entity_kind"]
 test-utils = ["bots_core/test-utils"]
 
 [dependencies]
-workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
 anyhow = { workspace = true }
 bearer_token = { workspace = true }
 bot_id = { workspace = true, features = ["schema"] }

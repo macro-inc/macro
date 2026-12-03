@@ -9,7 +9,7 @@ ai_tools = ["email_core/ai_tools", "soup_types/schema", "soup_core/ai_tools"]
 all = ["ai_tools", "soup_core/all"]
 
 [dependencies]
-workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
 bot_id = { workspace = true }
 chrono = { workspace = true }
 cowlike = { workspace = true }

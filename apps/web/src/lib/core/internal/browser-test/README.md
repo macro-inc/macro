@@ -184,4 +184,4 @@ It measures retained entry/queue bounds, not a full-app heap or native CallKit U
 
 This is synthetic UI/storage coverage, not whole-app memory acceptance, physical
 mobile hardware or a live-backend trace. Further Turso/OPFS coverage lives in
-`crates/clients/cache-turso`.
+`crates/clients/cache_turso`.

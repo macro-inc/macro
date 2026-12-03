@@ -9,7 +9,7 @@ default = ["service", "foreign_entity_core/default"]
 service = ["foreign_entity_core/service"]
 
 [dependencies]
-workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
 chrono = { workspace = true }
 filter_ast = { workspace = true }
 foreign_entity_core = {workspace = true, default-features = false, features = ["service"]}

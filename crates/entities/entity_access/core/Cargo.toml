@@ -9,7 +9,7 @@ explain_binary = []
 schema = ["dep:utoipa"]
 
 [dependencies]
-workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
 bot_id = { workspace = true }
 entity_access_management_types = { workspace = true, default-features = false }
 entity_kind = { workspace = true }

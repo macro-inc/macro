@@ -9,7 +9,7 @@ postgres = ["dep:sqlx"]
 connection_gateway = ["dep:connection_gateway_client", "dep:serde_json"]
 
 [dependencies]
-workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
 chrono = { workspace = true, features = ["serde"] }
 connection_gateway_client = { workspace = true, optional = true }
 macro_user_id = { workspace = true }

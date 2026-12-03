@@ -14,7 +14,7 @@ macro_user_id = { workspace = true }
 serde = { workspace = true }
 utoipa = { workspace = true, optional = true }
 uuid = { workspace = true, features = ["serde"] }
-workspace-hack = { version = "0.1", path = "../../workspace-hack" }
+workspace-hack = { version = "0.1", path = "../../workspace_hack" }
 
 [dev-dependencies]
 serde_json = { workspace = true }

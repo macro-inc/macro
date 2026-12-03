@@ -13,7 +13,7 @@ resources = ["dep:properties_core", "dep:properties_outbound", "dep:system_prope
 postgres = ["dep:sqlx", "dep:entity_access_db_utils", "dep:share_permission_db_utils"]
 
 [dependencies]
-workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
 chrono = { workspace = true, features = ["serde"] }
 entity_access_db_utils = { workspace = true, optional = true }
 entity_kind = { workspace = true }

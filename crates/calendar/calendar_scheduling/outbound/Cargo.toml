@@ -10,7 +10,7 @@ postgres = ["dep:sqlx"]
 calendar = ["dep:calendar_events_core", "dep:stripe_sdk_types", "dep:teams_core", "dep:macro_user_id", "dep:reqwest"]
 
 [dependencies]
-workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
 calendar_scheduling_core = {workspace = true, default-features = false, features = ["schema"]}
 chrono = { workspace = true }
 macro_user_id = { workspace = true, optional = true }

@@ -7,7 +7,7 @@ version = "0.1.0"
 [features]
 
 [dependencies]
-workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
 attention_feed_core = { workspace = true, default-features = false }
 cowlike = { workspace = true }
 email_thread_id = { workspace = true }

@@ -19,4 +19,4 @@ uuid = { workspace = true }
 bearer_token = { workspace = true }
 
 [dependencies]
-workspace-hack = { version = "0.1", path = "../../workspace-hack" }
+workspace-hack = { version = "0.1", path = "../../workspace_hack" }

@@ -26,7 +26,7 @@ upstream_error = { workspace = true, features = [
 ] }
 urlencoding = { workspace = true }
 uuid = { workspace = true }
-workspace-hack = { version = "0.1", path = "../../workspace-hack" }
+workspace-hack = { version = "0.1", path = "../../workspace_hack" }
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["test-util", "net", "io-util", "sync"] }

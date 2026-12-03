@@ -14,7 +14,7 @@ test-utils = ["messages_core/test-utils"]
 static_media = ["dep:async-trait", "dep:media_shape", "dep:static_file_service_client", "dep:tokio"]
 
 [dependencies]
-workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
 async-trait = { workspace = true, optional = true }
 bot_id = { workspace = true }
 channel_sender = { workspace = true }

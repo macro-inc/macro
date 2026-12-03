@@ -7,7 +7,7 @@ version = "0.1.0"
 [features]
 
 [dependencies]
-workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
 agent_loop = { workspace = true }
 agent_trigger_core = { workspace = true, default-features = false, features = ["admission"] }
 anyhow = { workspace = true }

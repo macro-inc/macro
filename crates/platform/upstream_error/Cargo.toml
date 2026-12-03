@@ -16,7 +16,7 @@ reqwest = { workspace = true, optional = true }
 serde = { workspace = true, optional = true }
 thiserror = { workspace = true }
 utoipa = { workspace = true, optional = true }
-workspace-hack = { version = "0.1", path = "../../workspace-hack" }
+workspace-hack = { version = "0.1", path = "../../workspace_hack" }
 
 [dev-dependencies]
 http-body-util = { workspace = true }

@@ -9,7 +9,7 @@ client = ["dep:macro_tower_layers", "dep:reqwest"]
 default = ["client"]
 
 [dependencies]
-workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
 agent_credentials = { workspace = true }
 agent_git_core = { workspace = true, default-features = false  }
 chrono = { workspace = true }

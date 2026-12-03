@@ -80,7 +80,7 @@ pub fn run(graph: &PackageGraph, check: bool, drift: &mut Vec<String>) -> Result
     };
     let mut changed = false;
 
-    // Generated section of workspace-hack/Cargo.toml.
+    // Generated section of workspace_hack/Cargo.toml.
     let hakari = make_builder()?.compute();
     let new_toml = hakari
         .to_toml_string(&config.output.to_options())
@@ -88,15 +88,15 @@ pub fn run(graph: &PackageGraph, check: bool, drift: &mut Vec<String>) -> Result
     let existing = hakari
         .read_toml()
         .ok_or_else(|| anyhow!("hakari-package must be set in {config_path}"))?
-        .context("reading workspace-hack/Cargo.toml")?;
+        .context("reading workspace_hack/Cargo.toml")?;
     if existing.is_changed(&new_toml) {
         if check {
-            drift.push("workspace-hack/Cargo.toml".to_owned());
+            drift.push("workspace_hack/Cargo.toml".to_owned());
         } else {
             existing
                 .write_to_file(&new_toml)
-                .context("writing workspace-hack/Cargo.toml")?;
-            println!("updated workspace-hack/Cargo.toml");
+                .context("writing workspace_hack/Cargo.toml")?;
+            println!("updated workspace_hack/Cargo.toml");
             changed = true;
         }
     }

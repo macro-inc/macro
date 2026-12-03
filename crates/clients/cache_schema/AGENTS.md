@@ -16,7 +16,7 @@ engine reads, derived from the GraphQL SDL. `cache-core` re-exports it as
 
 - Owns: SDL parsing into lookup tables, the artifact's identity hash, the
   compatibility epoch, the embedded `static_assets/schema.graphql`.
-- Not here: anything that reads records → `crates/clients/cache-core`.
+- Not here: anything that reads records → `crates/clients/cache_core`.
 
 ## Boundaries
 

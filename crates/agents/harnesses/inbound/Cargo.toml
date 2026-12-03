@@ -8,7 +8,7 @@ version = "0.1.0"
 default = ["harnesses_core/default"]
 
 [dependencies]
-workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
 axum = { workspace = true }
 harness_id = { workspace = true, features = ["schema", "sqlx"] }
 harnesses_core = { workspace = true, default-features = false, features = ["schema"] }

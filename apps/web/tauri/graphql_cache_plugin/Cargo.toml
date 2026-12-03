@@ -5,8 +5,8 @@ edition.workspace = true
 
 [dependencies]
 async-trait = { workspace = true }
-cache-core = { path = "../../../../crates/clients/cache-core" }
-cache-turso = { path = "../../../../crates/clients/cache-turso" }
+cache-core = { path = "../../../../crates/clients/cache_core" }
+cache-turso = { path = "../../../../crates/clients/cache_turso" }
 predicate-index = { path = "../../../../crates/clients/predicate_index" }
 soup-filter-cache-adapter = { path = "../../../../crates/search/soup_filter_cache_adapter" }
 serde = { workspace = true, features = ["derive"] }
@@ -19,7 +19,7 @@ tracing = { workspace = true }
 uuid = { workspace = true, features = ["serde"] }
 
 [dev-dependencies]
-cache-turso = { path = "../../../../crates/clients/cache-turso", features = ["migration-test-hooks"] }
+cache-turso = { path = "../../../../crates/clients/cache_turso", features = ["migration-test-hooks"] }
 # The bench builds a runtime the size of a Mac's; `engine/access.rs` labels guards with a task-local.
 tokio = { workspace = true, features = ["rt-multi-thread", "macros", "sync", "time"] }
 pollster = { workspace = true }

@@ -28,10 +28,10 @@ wasm-bindgen shell exposing `cache-core` + `cache-turso` + `turso-opfs` as a
 - Owns: the wasm boundary — operation-id interning (`"{clientId}:{urqlKey}"` →
   internal `u64`), Promise-based method signatures, and composing `soup-filter-cache-adapter`
   at the browser composition edge.
-- Not here: cache engine logic → `crates/clients/cache-core`; Soup-specific
+- Not here: cache engine logic → `crates/clients/cache_core`; Soup-specific
   projection policy → `soup_filter_cache_adapter`, `soup_filter_projection`
-  (composed here, not reimplemented); OPFS storage → `crates/clients/cache-turso`,
-  `crates/clients/turso-opfs`.
+  (composed here, not reimplemented); OPFS storage → `crates/clients/cache_turso`,
+  `crates/clients/turso_opfs`.
 
 ## Boundaries
 
@@ -50,9 +50,9 @@ wasm-bindgen shell exposing `cache-core` + `cache-turso` + `turso-opfs` as a
 
 - Off-wasm: `cargo test -p cache-wasm` compiles the empty non-wasm shell only.
 - Real coverage is wasm32: `cargo test --target wasm32-unknown-unknown -p cache-wasm`
-  (see `crates/clients/turso-opfs/README.md` for the `wasm-bindgen-test` pattern
+  (see `crates/clients/turso_opfs/README.md` for the `wasm-bindgen-test` pattern
   this crate also follows).
-- `shell/test/schema_cost.rs` (ignored) times each schema change tier on a storage-13 database served at `/bench-data/stored.turso` (copy it to `crates/clients/cache-wasm/bench-data/`, which git ignores; the native `schema_cost` test writes one with `CACHE_SCHEMA_OUT`): run the wasm tests in release with `--include-ignored schema_cost`; `CACHE_SCHEMA_RUNS` at build time sets the run count.
+- `shell/test/schema_cost.rs` (ignored) times each schema change tier on a storage-13 database served at `/bench-data/stored.turso` (copy it to `crates/clients/cache_wasm/bench-data/`, which git ignores; the native `schema_cost` test writes one with `CACHE_SCHEMA_OUT`): run the wasm tests in release with `--include-ignored schema_cost`; `CACHE_SCHEMA_RUNS` at build time sets the run count.
 
 ## Gotchas
 
@@ -69,7 +69,7 @@ wasm-bindgen shell exposing `cache-core` + `cache-turso` + `turso-opfs` as a
 
 - Email send persistence and cancellation belong to the frontend email journal, not the normalized cache or its mutation queue.
 
-- Person search uses the shared core's indexed policy-8 name/list/recency reader; reference evidence keeps its independent policy-4 contract. Ordinary title search retains its bounded scorer. Browser parity coverage lives in `cache-turso/tests/web.rs`.
+- Person search uses the shared core's indexed policy-8 name/list/recency reader; reference evidence keeps its independent policy-4 contract. Ordinary title search retains its bounded scorer. Browser parity coverage lives in `cache_turso/tests/web.rs`.
 - Hydration forwards an optional shared-core `HydrationScope`; stale pages reject before persistence without changing identity. `shell/test/hydration_scope.rs` covers the real browser ABI. Coordinator protocol 17 also carries contact snapshots/reconciliation and local people SQL without dropping hydration/person-policy scopes. Missing sync, SQL or reference support is independent of existing person search support; none may fall back to directory enumeration, unguarded contact writes or remote SQL. `contactSnapshot` captures admission before fetching; `contactReconcile` publishes ordinary committed invalidations for removals. Contact hydration must forward `HydrationScope.contactFence` unchanged.
 - The engine is guarded by an async mutex so overlapping JS calls serialize
   instead of causing reentrancy — don't bypass it with a second entry point.

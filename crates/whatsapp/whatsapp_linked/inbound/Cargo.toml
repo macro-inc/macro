@@ -8,7 +8,7 @@ version = "0.1.0"
 schema = ["external_chat_core/schema", "whatsapp_linked_core/schema"]
 
 [dependencies]
-workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
 axum = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }

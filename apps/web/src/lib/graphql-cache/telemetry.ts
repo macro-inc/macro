@@ -451,7 +451,7 @@ const EXCERPT_MARKERS = /(?= \/\* ([1-9]\d*) bytes \*\/ )/g;
 
 /**
  * Whether `bytes` has the engine's excerpt form for a template longer than the
- * bound (`bounded` in `cache-turso/src/query_telemetry.rs`): its first and last
+ * bound (`bounded` in `cache_turso/src/query_telemetry.rs`): its first and last
  * halves around ` /* <length> bytes *\/ `, each half cut to a character
  * boundary at most three bytes short. An excerpt cannot be hashed back to its
  * fingerprint, so its form is what is checked.

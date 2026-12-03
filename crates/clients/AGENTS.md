@@ -17,12 +17,12 @@ lists what each may depend on. `cargo x deps` reports edges that break it.
 | `analytics_client` |  |
 | [`anthropic`](anthropic/AGENTS.md) | Part of AI: the SDK client for the Anthropic Messages API that the rest of the product's AI surfaces (via `agent`) build requests against, plus an OpenAI-compatible … |
 | [`authentication_service_client`](authentication_service_client/AGENTS.md) | Part of shared infrastructure: the typed Rust client other services use to call `authentication_service`'s internal API (users, Google access tokens, AI billing hooks … |
-| [`cache-bench`](cache-bench/AGENTS.md) | The repeatable measurement for the client GraphQL cache engine (`cache-core` on `cache-turso`) over production-size datasets. |
-| [`cache-core`](cache-core/AGENTS.md) | The normalized GraphQL cache engine: pure, native-tested core shared by every storage backend and host (web, Tauri). |
-| [`cache-diff-fuzz`](cache-diff-fuzz/AGENTS.md) | A differential fuzzer that runs the same seeded operations through two builds of the cache and compares responses and tables. |
-| [`cache-schema`](cache-schema/AGENTS.md) | Schema metadata (`Schema`) derived from the GraphQL SDL, re-exported as `cache_core::meta`. |
-| [`cache-turso`](cache-turso/AGENTS.md) | The Turso storage adapter for `cache-core`: native for tests and Tauri, OPFS-backed on wasm32. |
-| [`cache-wasm`](cache-wasm/AGENTS.md) | The browser-only wasm-bindgen shell exposing the cache as a `CacheEngine` JS class to the web worker glue. |
+| [`cache-bench`](cache_bench/AGENTS.md) | The repeatable measurement for the client GraphQL cache engine (`cache-core` on `cache-turso`) over production-size datasets. |
+| [`cache-core`](cache_core/AGENTS.md) | The normalized GraphQL cache engine: pure, native-tested core shared by every storage backend and host (web, Tauri). |
+| [`cache-diff-fuzz`](cache_diff_fuzz/AGENTS.md) | A differential fuzzer that runs the same seeded operations through two builds of the cache and compares responses and tables. |
+| [`cache-schema`](cache_schema/AGENTS.md) | Schema metadata (`Schema`) derived from the GraphQL SDL, re-exported as `cache_core::meta`. |
+| [`cache-turso`](cache_turso/AGENTS.md) | The Turso storage adapter for `cache-core`: native for tests and Tauri, OPFS-backed on wasm32. |
+| [`cache-wasm`](cache_wasm/AGENTS.md) | The browser-only wasm-bindgen shell exposing the cache as a `CacheEngine` JS class to the web worker glue. |
 | [`computer_wake_client`](computer_wake_client/AGENTS.md) | Part of agent teammates: the client a service uses to wake the Macro computer that runs an agent teammate, and the wake route's wire types. |
 | [`connect_client`](connect_client/AGENTS.md) | A pinned copy of Macro Connect's public Rust client, [upstream source](https://github.com/macro-inc/macro-connect/tree/0814a613fe2d62c2aea6ce34863f7d14830c12df/crates/connect_client) in the private repo macro-inc/macro-connect, at commit `0814a61`. |
 | [`connection_gateway_client`](connection_gateway_client/AGENTS.md) | Part of shared infrastructure: the HTTP client for `services/connection_gateway_service`, pushing best-effort realtime messages (invalidation events, channel messages … |
@@ -44,7 +44,7 @@ lists what each may depend on. `cargo x deps` reports edges that break it.
 | [`static_file_service_client`](static_file_service_client/AGENTS.md) | Shared infrastructure for attachments and uploads — the HTTP client for the static file service (SFS): put, get, and delete a file by key over … |
 | [`stripe_sdk_types`](stripe_sdk_types/AGENTS.md) | Billing: binds `stripe_provider::StripeTypes` to the `async-stripe` SDK's own ids and status (`StripeSdk`). |
 | [`sync_service_client`](sync_service_client/AGENTS.md) | Part of the Documents (collaborative editing/sync) feature — the HTTP client for the deployed sync service (`services/sync_service`, a Cloudflare Durable Object) … |
-| [`turso-opfs`](turso-opfs/AGENTS.md) | A browser-only Turso `Clock`/`IO`/`File` adapter over a worker's Origin Private File System. |
+| [`turso-opfs`](turso_opfs/AGENTS.md) | A browser-only Turso `Clock`/`IO`/`File` adapter over a worker's Origin Private File System. |
 
 ## Recipes
 

@@ -8,7 +8,7 @@ version = "0.1.0"
 default = []
 
 [dependencies]
-workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
 anyhow = { workspace = true }
 connection_core = { workspace = true, default-features = false  }
 connection_gateway_client = { workspace = true }

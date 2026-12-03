@@ -196,12 +196,12 @@ members = [
   "crates/calendar/calendar_scheduling/core",
   "crates/calendar/calendar_scheduling/inbound",
   "crates/calendar/calendar_scheduling/outbound",
-  "crates/clients/cache-bench",
-  "crates/clients/cache-core",
-  "crates/clients/cache-diff-fuzz",
-  "crates/clients/cache-schema",
-  "crates/clients/cache-turso",
-  "crates/clients/cache-wasm",
+  "crates/clients/cache_bench",
+  "crates/clients/cache_core",
+  "crates/clients/cache_diff_fuzz",
+  "crates/clients/cache_schema",
+  "crates/clients/cache_turso",
+  "crates/clients/cache_wasm",
   "crates/clients/computer_wake_client",
   "crates/clients/connect_client",
   "crates/clients/firecracker_host_api",
@@ -210,7 +210,7 @@ members = [
   "crates/clients/openbao_client",
   "crates/clients/predicate_index",
   "crates/clients/stripe_sdk_types",
-  "crates/clients/turso-opfs",
+  "crates/clients/turso_opfs",
   "crates/comms/ai_chat/core",
   "crates/comms/ai_chat/inbound",
   "crates/comms/ai_chat/outbound",
@@ -562,9 +562,9 @@ members = [
   "crates/whatsapp/whatsmeow",
   "crates/whatsapp/whatsmeow_proto",
   "crates/whatsapp/whatsmeow_signal",
-  "crates/workspace-hack",
+  "crates/workspace_hack",
   "services/agent_harness_service",
-  "services/agent_harness_service/load-test",
+  "services/agent_harness_service/load_test",
   "services/agent_trigger_service",
   "services/authentication_service",
   "services/calendar_service",
@@ -601,7 +601,7 @@ members = [
   "services/slack_import_service",
   "services/static_file_service",
   "services/sync_service",
-  "services/sync_service/bebop-schema",
+  "services/sync_service/bebop_schema",
   "services/unfurl_service",
   "services/upload_extractor_lambda_trigger_service",
   "services/upload_extractor_service",
@@ -1082,9 +1082,9 @@ brain_gateway_inbound = { path = "crates/agents/brain_gateway/inbound", default-
 brain_gateway_outbound = { path = "crates/agents/brain_gateway/outbound", default-features = false }
 broadcast = { path = "crates/platform/broadcast" }
 bulk_upload_types = { path = "crates/types/bulk_upload_types" }
-cache-core = { path = "crates/clients/cache-core" }
-cache-schema = { path = "crates/clients/cache-schema" }
-cache-turso = { path = "crates/clients/cache-turso" }
+cache-core = { path = "crates/clients/cache_core" }
+cache-schema = { path = "crates/clients/cache_schema" }
+cache-turso = { path = "crates/clients/cache_turso" }
 calcom_webhooks_core = { path = "crates/calendar/calcom_webhooks/core", default-features = false }
 calcom_webhooks_inbound = { path = "crates/calendar/calcom_webhooks/inbound", default-features = false }
 calcom_webhooks_outbound = { path = "crates/calendar/calcom_webhooks/outbound", default-features = false }
@@ -1535,7 +1535,7 @@ suggestions_core = { path = "crates/agents/suggestions/core", default-features =
 suggestions_db_utils = { path = "crates/agents/suggestions_db_utils" }
 suggestions_inbound = { path = "crates/agents/suggestions/inbound", default-features = false }
 suggestions_outbound = { path = "crates/agents/suggestions/outbound", default-features = false }
-sync_service_bebop_schema = { path = "services/sync_service/bebop-schema" }
+sync_service_bebop_schema = { path = "services/sync_service/bebop_schema" }
 sync_service_client = { path = "crates/clients/sync_service_client" }
 sync_service_url = { path = "crates/service_urls/sync_service_url" }
 system_properties_core = { path = "crates/databases/system_properties/core", default-features = false }
@@ -1570,7 +1570,7 @@ time_tracking_core = { path = "crates/projects/time_tracking/core", default-feat
 time_tracking_inbound = { path = "crates/projects/time_tracking/inbound", default-features = false }
 time_tracking_outbound = { path = "crates/projects/time_tracking/outbound", default-features = false }
 trigger_context = { path = "crates/types/trigger_context" }
-turso-opfs = { path = "crates/clients/turso-opfs" }
+turso-opfs = { path = "crates/clients/turso_opfs" }
 typesafe_api_url = { path = "crates/service_urls/typesafe_api_url" }
 unfurl_core = { path = "crates/integrations/unfurl/core", default-features = false }
 unfurl_inbound = { path = "crates/integrations/unfurl/inbound", default-features = false }

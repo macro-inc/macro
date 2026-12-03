@@ -21,7 +21,7 @@ updates over WebSocket.
 - `src/inbound/auth.rs` + `src/inbound/credentials.rs`: route-specific access
   extractors and JWT verification against tokens minted by
   `document_storage_service`.
-- `build.rs` + `bebop-schema/`, `bebop/`: Bebop wire schema and codegen for
+- `build.rs` + `bebop_schema/`, `bebop/`: Bebop wire schema and codegen for
   Rust and TypeScript bindings.
 
 - `src/inbound/router.rs` + `src/inbound/worker.rs`: Axum document/surface

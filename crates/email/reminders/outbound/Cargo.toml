@@ -11,7 +11,7 @@ notify = ["dep:model_notifications", "dep:notification_core"]
 postgres = ["dep:macro_uuid", "dep:sqlx", "dep:tokio"]
 
 [dependencies]
-workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
 aws-sdk-sqs = { workspace = true, optional = true }
 chrono = { workspace = true, features = ["serde"] }
 entity_kind = { workspace = true }

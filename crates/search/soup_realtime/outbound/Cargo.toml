@@ -17,7 +17,7 @@ rootcause = { workspace = true }
 soup_realtime_core = { workspace = true }
 tokio = { workspace = true, features = ["sync", "time"] }
 tracing = { workspace = true }
-workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
 entity_access_core = {workspace = true,  default-features = false}
 macro_event_broker_core = {workspace = true, default-features = false}
 macro_event_broker_outbound = {workspace = true, default-features = false}

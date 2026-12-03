@@ -7,7 +7,7 @@ version = "0.1.0"
 [dependencies]
 axum = { workspace = true }
 tower-http = { workspace = true }
-workspace-hack = { version = "0.1", path = "../../workspace-hack" }
+workspace-hack = { version = "0.1", path = "../../workspace_hack" }
 
 [dev-dependencies]
 tokio = { workspace = true }

@@ -14,7 +14,7 @@ release-channel-cli = ["tokio/macros"]
 schema = ["dep:utoipa"]
 
 [dependencies]
-workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
 bot_id = {workspace = true, features = ["schema"]}
 chrono = { workspace = true, features = ["serde"] }
 computer_id = {workspace = true, features = ["schema"]}

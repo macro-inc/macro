@@ -11,7 +11,7 @@ link = ["github_core/link"]
 sync = ["dep:foreign_entity_core", "dep:entity_kind", "github_core/sync"]
 
 [dependencies]
-workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
 anyhow = { workspace = true }
 chrono = { workspace = true }
 connection_gateway_client = {workspace = true}

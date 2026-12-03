@@ -10,7 +10,7 @@ s3 = ["dep:tokio"]
 worker = ["dep:tokio", "dep:tokio-util"]
 
 [dependencies]
-workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
 axum = {workspace = true}
 futures = { workspace = true }
 serde = { workspace = true }
