@@ -60,15 +60,31 @@ where
         let span = tracing::Span::current();
         span.record("items", found.items.len());
         span.record("rows", rows.len());
-        super::super::lifecycle::replace_plan(
-            &self.repo,
-            self.creator.as_ref(),
-            user,
-            self.workspace_source,
-            &rows,
-        )
+        // Staged only while this plan still is the run's, under the run's
+        // row lock: a plan another plan replaced (in this process, or one
+        // that adopted the run) never overwrites the newer plan's rows.
+        // Renewals before it need no fence: each renews a row only while it
+        // still points at the copy found deleted (`renew_deleted_copy`), so
+        // a newer plan renews the same rows the same way.
+        let staged = async {
+            super::super::lifecycle::prepare_replace(
+                &self.repo,
+                self.creator.as_ref(),
+                user,
+                self.workspace_source,
+                &rows,
+            )
+            .await?;
+            self.repo
+                .replace_drive_plan(user, self.workspace_source, plan, &rows)
+                .await
+        }
         .instrument(tracing::info_span!("import.drive.plan.stage"))
         .await?;
+        if staged.is_none() {
+            control.superseded();
+            return Ok(());
+        }
         // Items of this Drive still in Macro: staging checked each earlier
         // copy and renewed the deleted ones, so what stays imported is live.
         let listed: HashSet<&str> = found.items.iter().map(|item| item.id.as_str()).collect();

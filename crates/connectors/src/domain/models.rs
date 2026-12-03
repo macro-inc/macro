@@ -153,6 +153,7 @@ pub struct Surfaces {
     mcp: bool,
     api: bool,
     api_names_account: bool,
+    api_downloads: bool,
 }
 
 impl Surfaces {
@@ -162,6 +163,7 @@ impl Surfaces {
             mcp,
             api,
             api_names_account: false,
+            api_downloads: false,
         }
     }
 
@@ -169,6 +171,14 @@ impl Surfaces {
     /// reads when `names` (Pipedream's does; Macro Connect's does not).
     pub(crate) const fn naming_account(mut self, names: bool) -> Self {
         self.api_names_account = self.api && names;
+        self
+    }
+
+    /// The same surfaces, their API connection downloading file contents
+    /// byte for byte when `downloads` (Pipedream's does; Macro Connect's
+    /// does not).
+    pub(crate) const fn downloading(mut self, downloads: bool) -> Self {
+        self.api_downloads = self.api && downloads;
         self
     }
 
@@ -187,6 +197,12 @@ impl Surfaces {
     /// ([`ApiHandle::uses_same_credential`]).
     pub fn api_names_account(&self) -> bool {
         self.api_names_account
+    }
+
+    /// Whether its REST API downloads file contents byte for byte
+    /// ([`ApiConnectionsService::call_bytes`](crate::ApiConnectionsService::call_bytes)).
+    pub fn api_downloads(&self) -> bool {
+        self.api_downloads
     }
 }
 
@@ -404,6 +420,13 @@ impl ApiHandle {
     /// not: two resolutions of one Connect grant never compare equal.
     pub fn has_credential_identity(&self) -> bool {
         self.connection.credential_identity().is_some()
+    }
+
+    /// Whether the connection downloads file contents byte for byte
+    /// ([`ApiConnectionsService::call_bytes`](crate::ApiConnectionsService::call_bytes));
+    /// Macro Connect's does not.
+    pub fn downloads_bytes(&self) -> bool {
+        self.connection.downloads_bytes()
     }
 
     /// Whether both resolutions identify the same vendor credential.

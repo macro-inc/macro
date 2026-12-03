@@ -145,8 +145,9 @@ enum Earlier {
     Nothing,
     /// The user's document, content ready: the import is done.
     Done,
-    /// The user's markdown document whose content never became ready.
-    Pending,
+    /// The user's markdown document whose content never became ready, and
+    /// the folder it is in (`project_id`).
+    Pending { folder: Option<String> },
     /// The user's file document whose content never became ready.
     PendingFile,
     /// Someone else's document holds the id; never touched.
@@ -169,7 +170,9 @@ fn earlier(
         Some((_, DocumentContentState::Ready)) => Earlier::Done,
         Some((basic, DocumentContentState::Pending | DocumentContentState::Unknown)) => {
             if basic.file_type.as_deref() == Some(FileType::Md.as_str()) {
-                Earlier::Pending
+                Earlier::Pending {
+                    folder: basic.project_id.clone(),
+                }
             } else {
                 Earlier::PendingFile
             }
@@ -208,8 +211,10 @@ impl DriveImportWriter for DriveDocumentWriter {
             }
             // Its snapshot is stored: the attempt stopped only before
             // marking it ready.
-            Earlier::Pending if self.sync.exists(&key).await? => DriveTarget::Stored,
-            Earlier::Pending | Earlier::PendingFile => DriveTarget::Unfinished,
+            Earlier::Pending { folder } if self.sync.exists(&key).await? => DriveTarget::Stored {
+                folder: folder.as_deref().map(str::parse).transpose()?,
+            },
+            Earlier::Pending { .. } | Earlier::PendingFile => DriveTarget::Unfinished,
             // A snapshot whose document is gone would refuse the new one.
             Earlier::Nothing if self.sync.exists(&key).await? => DriveTarget::Unfinished,
             Earlier::Nothing => DriveTarget::Free,
@@ -429,11 +434,11 @@ mod test {
         // Died between creating the row and making its content ready.
         assert_eq!(
             earlier(&me, Some((&mine, DocumentContentState::Pending))),
-            Earlier::Pending
+            Earlier::Pending { folder: None }
         );
         assert_eq!(
             earlier(&me, Some((&mine, DocumentContentState::Unknown))),
-            Earlier::Pending
+            Earlier::Pending { folder: None }
         );
         let file = DocumentBasic {
             file_type: Some("pdf".to_owned()),

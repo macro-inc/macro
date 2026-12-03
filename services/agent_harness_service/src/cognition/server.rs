@@ -1095,8 +1095,9 @@ pub async fn build(
 /// the agent-led imports (the web's connector-import catalog) through the
 /// app's MCP tools. Asana is a Pipedream connection, which offers both, so it
 /// stays importable as an agent-led import while its rollout flag is off.
-/// Google Drive's reviewed import reads its REST API where its rollout flag
-/// is on; elsewhere it stays an agent-led import.
+/// Google Drive's reviewed import reads its REST API, through a connection
+/// that downloads file contents, where its rollout flag is on; elsewhere it
+/// stays an agent-led import.
 fn importable_apps() -> anyhow::Result<connectors::inbound::dto::Importable> {
     use connectors::ConnectorId;
     use connectors::inbound::dto::{ImportSurface, Importable};
@@ -1131,7 +1132,7 @@ fn importable_apps() -> anyhow::Result<connectors::inbound::dto::Importable> {
     let drive = import::domain::models::ImportSource::GoogleDrive;
     let app = drive.connector()?;
     Ok(match drive.rollout_flag() {
-        Some(flag) => importable.with_flagged(app, ImportSurface::Api, flag),
-        None => importable.with(app, ImportSurface::Api),
+        Some(flag) => importable.with_flagged(app, ImportSurface::DownloadApi, flag),
+        None => importable.with(app, ImportSurface::DownloadApi),
     })
 }

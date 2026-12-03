@@ -16,7 +16,10 @@ Pipedream, Macro Connect) or tell which one holds a connection.
   answer, tools for in-process agents, the sandbox proxy's upstream),
   `ApiConnectionsService` (an app's REST API through the counted connection;
   `call` decodes the body as text, `call_bytes` keeps it byte for byte for
-  downloads, served by Pipedream's proxy only, other sources refuse),
+  downloads, served by Pipedream's proxy only, other sources refuse;
+  `ApiHandle::downloads_bytes` and `Surfaces::api_downloads` say which, and
+  an import declared `ImportSurface::DownloadApi`, Google Drive's, is
+  `importAvailable` only through such a connection),
   `ConnectionManagementService` (list, connect, add a server, enable, rename,
   remove, and `remove_all`: every connection of an `AgentAccount`, for
   closing it, answering what went and any failure; served to internal callers

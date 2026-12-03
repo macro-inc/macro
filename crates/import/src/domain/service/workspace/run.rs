@@ -365,6 +365,7 @@ where
                     RunStatus::Failed,
                     Some(IMPORT_STOPPED),
                     Some(RunErrorKind::Interrupted),
+                    None,
                 )
                 .await
                 .map(|_| ()),
@@ -376,6 +377,7 @@ where
                     RunStatus::Failed,
                     Some(IMPORT_STOPPED),
                     Some(RunErrorKind::Interrupted),
+                    None,
                     |_| None,
                 )
                 .await

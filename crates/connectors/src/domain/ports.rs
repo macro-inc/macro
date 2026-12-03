@@ -225,6 +225,12 @@ pub(crate) trait ApiConnection: Send + Sync {
         None
     }
 
+    /// Whether [`call_bytes`](Self::call_bytes) can carry a raw body. A
+    /// source that cannot (Macro Connect) keeps the default refusal.
+    fn downloads_bytes(&self) -> bool {
+        false
+    }
+
     /// Send `request` with the connection's credentials. A non-2xx answer is
     /// a response, not an error.
     async fn call(&self, request: ApiRequest) -> Result<ApiResponse, rootcause::Report>;

@@ -13,8 +13,8 @@ use uuid::Uuid;
 
 use super::{PgImportRepo, run_status_strings};
 use crate::domain::models::{
-    AdoptedRun, ImportSource, NotionJob, NotionSharing, ReviewedRun, RunErrorKind, RunReview,
-    RunStatus, WrittenKind, WrittenObject,
+    AdoptedRun, ImportEntity, ImportSource, NotionJob, NotionSharing, ReviewedRun, RunErrorKind,
+    RunReview, RunStatus, WrittenKind, WrittenObject,
 };
 use documents::import_copies;
 
@@ -236,6 +236,7 @@ impl NotionRunRepo for PgImportRepo {
         to: RunStatus,
         error: Option<&str>,
         error_kind: Option<RunErrorKind>,
+        attempt: Option<RunAttempt>,
         event: Event,
     ) -> Result<Option<ReviewedRun>>
     where
@@ -252,6 +253,7 @@ impl NotionRunRepo for PgImportRepo {
                 error_kind = CASE WHEN status = 'dismissed' THEN error_kind ELSE $6 END,
                 updated_at = NOW(), lease_owner = NULL, lease_expires_at = NULL
             WHERE user_id = $1 AND source = $5 AND status::text = ANY($4::text[])
+              AND ($7::uuid IS NULL OR status = 'dismissed' OR attempt_id = $7)
             RETURNING status::text AS "status!", error, review_id, review_session_id
             "#,
             user.as_ref(),
@@ -260,6 +262,7 @@ impl NotionRunRepo for PgImportRepo {
             &from,
             self.workspace_source.as_ref(),
             error_kind.as_ref().map(|kind| kind.as_ref()),
+            attempt.map(|attempt| attempt.0),
         )
         .fetch_optional(&mut *transaction)
         .await?
@@ -466,6 +469,17 @@ impl NotionRunRepo for PgImportRepo {
         .execute(&self.pool)
         .await?;
         Ok(updated.rows_affected() == 1)
+    }
+
+    #[tracing::instrument(skip(self, user, rows), fields(rows = rows.len()), err)]
+    async fn replace_drive_plan(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        source: ImportSource,
+        plan: Uuid,
+        rows: &[crate::domain::ports::PlanRow],
+    ) -> Result<Option<Vec<ImportEntity>>> {
+        self.stage_plan(user, source, Some(plan), rows).await
     }
 
     async fn holds_attempt(

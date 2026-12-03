@@ -145,6 +145,8 @@ impl FakeSource {
                 responder: row.responder.clone(),
                 // Macro Connect names no credential, as `ConnectApp` does not.
                 account: (row.source != SourceKind::Connect).then(|| row.account.clone()),
+                // Nor does it carry raw bodies.
+                downloads: row.source != SourceKind::Connect,
                 store: self.store.clone(),
             }) as Arc<dyn ApiConnection>
         });
@@ -494,6 +496,7 @@ struct FakeApi {
     in_turn: Arc<Mutex<VecDeque<ApiBytesResponse>>>,
     responder: Option<Responder>,
     account: Option<String>,
+    downloads: bool,
     store: SharedStore,
 }
 
@@ -535,6 +538,10 @@ impl ApiConnection for FakeApi {
         self.account.as_deref()
     }
 
+    fn downloads_bytes(&self) -> bool {
+        self.downloads
+    }
+
     async fn call(&self, request: ApiRequest) -> Result<ApiResponse, rootcause::Report> {
         let ApiBytesResponse {
             status,
@@ -556,6 +563,11 @@ impl ApiConnection for FakeApi {
         request: ApiRequest,
         limit: u64,
     ) -> Result<ApiBytesResponse, rootcause::Report> {
+        if !self.downloads {
+            return Err(rootcause::report!(
+                "this connection cannot download file contents"
+            ));
+        }
         let mut answer = self.answer(request);
         if answer.body.len() as u64 > limit {
             answer.body.clear();

@@ -71,7 +71,11 @@ pub enum ImportError {
     #[error("the {} import is not turned on for this account yet", .0.label())]
     NotRolledOut(crate::domain::models::ImportSource),
     /// An item's copy is in Macro, but recording it in the ledger failed;
-    /// the next run settles it without copying it again.
+    /// the next run settles it. A Doc (its content stored) is published in
+    /// place and a file the upload finalizer made Ready is settled as it is,
+    /// neither copied again; a file still Pending then is copied again as
+    /// the next generation and the earlier copy resolved as a stale copy
+    /// (trashed while untouched).
     #[error("the copy was made but could not be recorded yet")]
     CopyNotRecorded,
     /// The connected Attio workspace could not be read.
@@ -1468,10 +1472,17 @@ pub trait NotionRunRepo: Send + Sync + 'static {
 
     /// Move the user's Notion run to `to` with `error` and its `error_kind`
     /// when it is in one of `from`, dropping any lease on it; a run cancelled meanwhile stays
-    /// `dismissed` with its own error. In the same transaction, produce the
-    /// system event `event` makes of the moved run, so the session presenting
-    /// its review hears of the change exactly when it happens. Returns the
-    /// moved run, or `None` when it was in none of `from`.
+    /// `dismissed` with its own error. With `attempt`, a run not `dismissed`
+    /// moves only while that attempt still holds it (`import_run.attempt_id`),
+    /// so a writer another attempt superseded leaves the run alone. In the
+    /// same transaction, produce the system event `event` makes of the moved
+    /// run, so the session presenting its review hears of the change exactly
+    /// when it happens. Returns the moved run, or `None` when it was in none
+    /// of `from` (or another attempt holds it).
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "one fenced move of the run, its event produced in the same transaction"
+    )]
     fn transition_reviewed_run<Event>(
         &self,
         user: &MacroUserIdStr<'static>,
@@ -1479,6 +1490,7 @@ pub trait NotionRunRepo: Send + Sync + 'static {
         to: RunStatus,
         error: Option<&str>,
         error_kind: Option<RunErrorKind>,
+        attempt: Option<RunAttempt>,
         event: Event,
     ) -> impl Future<Output = Result<Option<ReviewedRun>>> + Send
     where
@@ -1541,6 +1553,21 @@ pub trait NotionRunRepo: Send + Sync + 'static {
         plan: Uuid,
         summary: serde_json::Value,
     ) -> impl Future<Output = Result<bool>> + Send;
+
+    /// Stage `rows` as `source`'s plan, as
+    /// [`NotionPlanRepo::replace_plan`] does, only while the run is
+    /// `running` and still marked as planned by plan attempt `plan`
+    /// ([`begin_plan_summary`](Self::begin_plan_summary)), checked under the
+    /// run's row lock in the staging transaction: a plan another plan
+    /// replaced (in this process or one that adopted the run) stages and
+    /// drops nothing. `None` when it was not staged.
+    fn replace_drive_plan(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        source: crate::domain::models::ImportSource,
+        plan: Uuid,
+        rows: &[PlanRow],
+    ) -> impl Future<Output = Result<Option<Vec<ImportEntity>>>> + Send;
 
     /// Whether `attempt` still holds `source`'s run, `importing`.
     fn holds_attempt(
@@ -2015,8 +2042,12 @@ pub enum DriveTarget {
     Trashed,
     /// The user's document is there and its content is stored, but it was
     /// never published (an attempt stopped in between): publish it in place
-    /// with the row's settlement, without reading Drive.
-    Stored,
+    /// with the row's settlement, without reading Drive, while `folder` (the
+    /// folder it is in, `None` at the top) reaches no one but the owner.
+    Stored {
+        /// The folder the document is in.
+        folder: Option<Uuid>,
+    },
     /// An attempt left something unfinished that is not known to be whole:
     /// the user's document whose content never became ready, or content
     /// stored for a document that was removed. It is kept: the item is

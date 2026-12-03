@@ -265,6 +265,12 @@ impl<S: ApiConnectionsService> Session<S> {
         self.handle.has_credential_identity()
     }
 
+    /// Whether this session's connection downloads file contents byte for
+    /// byte ([`Self::read_bytes`]). Macro Connect's does not.
+    pub fn downloads_bytes(&self) -> bool {
+        self.handle.downloads_bytes()
+    }
+
     /// Resolve the user's connection to the app again and say whether it
     /// still reads through this session's credential: `NotConnected` when it
     /// is gone or turned off, `Ok(false)` when it is another account.

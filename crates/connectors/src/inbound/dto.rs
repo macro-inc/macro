@@ -190,6 +190,9 @@ pub enum ImportSurface {
     /// it reads, for an import that checks before staging that it still
     /// reads the account it planned from.
     AccountApi,
+    /// The app's REST API through a connection that downloads file contents
+    /// byte for byte, for an import that copies files.
+    DownloadApi,
 }
 
 /// The apps Macro can import from, as the host declares them.
@@ -256,6 +259,9 @@ impl Importable {
             Some(ImportSurface::Api) => connector.surfaces().api(),
             Some(ImportSurface::AccountApi) => {
                 connector.surfaces().api() && connector.surfaces().api_names_account()
+            }
+            Some(ImportSurface::DownloadApi) => {
+                connector.surfaces().api() && connector.surfaces().api_downloads()
             }
             None => false,
         }

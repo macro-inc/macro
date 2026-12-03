@@ -259,8 +259,19 @@ where
             .filter(|older| *older != id)
             .collect();
         let mut target = drive.writer.prepare_target(user, id).await?;
-        if target == DriveTarget::Complete || target == DriveTarget::Stored {
-            let publish = target == DriveTarget::Stored;
+        // A stored copy is published where it was filed only while that
+        // folder still reaches no one but the owner: one shared since (the
+        // write stopped, then the owner shared it) gets a new copy, filed
+        // owner-only like any other, and the stored one is kept unpublished.
+        if let DriveTarget::Stored {
+            folder: Some(folder),
+        } = target
+            && drive.writer.folder_is_shared(user, folder).await?
+        {
+            target = DriveTarget::Unfinished;
+        }
+        if matches!(target, DriveTarget::Complete | DriveTarget::Stored { .. }) {
+            let publish = matches!(target, DriveTarget::Stored { .. });
             if self
                 .publish_copy(user, row, id, publish, &older, state)
                 .await?
@@ -269,7 +280,7 @@ where
             }
             // It changed meanwhile: look once more, never take it as done.
             target = match drive.writer.prepare_target(user, id).await? {
-                DriveTarget::Complete | DriveTarget::Stored => DriveTarget::Unfinished,
+                DriveTarget::Complete | DriveTarget::Stored { .. } => DriveTarget::Unfinished,
                 other => other,
             };
         }
@@ -281,7 +292,7 @@ where
                 generation,
                 superseded: older,
             }),
-            DriveTarget::Complete | DriveTarget::Stored | DriveTarget::Unfinished => {
+            DriveTarget::Complete | DriveTarget::Stored { .. } | DriveTarget::Unfinished => {
                 let next = generation + 1;
                 CopyTarget::Write(Copy {
                     id: generation_id(row.id, next),
@@ -548,7 +559,8 @@ where
     /// owner can reach it, else its private twin: a personal folder of the
     /// same name, kept on the row as the latest `private_twin:<generation>`
     /// marker and reused while it is live and private, so an import never
-    /// adds to a folder the owner shared. One twin per folder per write.
+    /// adds to a folder the owner shared. One twin per folder per write,
+    /// until the owner shares that twin: then it is replaced.
     async fn owner_only(
         &self,
         user: &MacroUserIdStr<'static>,
@@ -557,8 +569,12 @@ where
         state: &mut WriteState<'_>,
         drive: &super::super::DriveImport,
     ) -> Result<Uuid> {
-        if let Some(twin) = state.twins.get(&row.id) {
-            return Ok(*twin);
+        if let Some(twin) = state.twins.get(&row.id).copied() {
+            if !drive.writer.folder_is_shared(user, twin).await? {
+                return Ok(twin);
+            }
+            state.twins.remove(&row.id);
+            return self.private_twin(user, row, true, state, drive).await;
         }
         if !drive.writer.folder_is_shared(user, folder).await? {
             return Ok(folder);
@@ -599,10 +615,29 @@ where
             Destination::Deferred => None,
         };
         let meta: DriveMeta = serde_json::from_value(row.metadata.clone())?;
-        let twin = drive
+        let twin = match drive
             .writer
             .create_folder(user, &meta.title, parent, ImportVisibility::Personal)
-            .await?;
+            .await
+            .map_err(ImportError::from)
+        {
+            // The parent was shared after it was checked: the guard refused
+            // the twin, so it goes in the parent's own new twin instead.
+            Err(error) if refused(&error) => {
+                let Some(parent_row) = row.parent_id.and_then(|id| state.by_id.get(&id).copied())
+                else {
+                    return Err(error);
+                };
+                state.twins.remove(&parent_row.id);
+                let parent =
+                    Box::pin(self.private_twin(user, parent_row, true, state, drive)).await?;
+                drive
+                    .writer
+                    .create_folder(user, &meta.title, Some(parent), ImportVisibility::Personal)
+                    .await?
+            }
+            created => created?,
+        };
         self.repo
             .record_written(
                 user,
@@ -921,7 +956,8 @@ pub(super) const SUPERSEDED: &str = "Another process is finishing this import.";
 pub(super) const NO_TARGET: &str = "Macro could not save this item; plan again to retry it.";
 
 /// The reason a row whose copy was made could not be marked imported.
-pub(in crate::domain::service) const COPY_NOT_RECORDED: &str = "Its copy is in Macro, but Macro could not record it yet; the next run settles it without copying it again.";
+pub(in crate::domain::service) const COPY_NOT_RECORDED: &str =
+    "Its copy is in Macro, but Macro could not record it yet; the next run settles it.";
 /// The reason a row waits on a copy in the user's trash.
 pub(super) const IN_TRASH: &str =
     "Its earlier copy is in your trash; restore it, or empty the trash and plan again.";

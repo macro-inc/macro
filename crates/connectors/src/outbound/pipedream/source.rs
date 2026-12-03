@@ -234,7 +234,11 @@ impl Source for PipedreamSource {
     #[tracing::instrument(skip(self), fields(app = %app), err)]
     async fn supports(&self, app: &ConnectorId) -> Result<Option<Surfaces>, Report> {
         let listed = self.vendor.app(connect_slug(app)).await?;
-        Ok(listed.map(|_| Surfaces::new(true, true).naming_account(true)))
+        Ok(listed.map(|_| {
+            Surfaces::new(true, true)
+                .naming_account(true)
+                .downloading(true)
+        }))
     }
 
     #[tracing::instrument(skip(self), fields(app = %app), err)]
@@ -455,6 +459,10 @@ impl McpConnection for PipedreamApp {
 impl ApiConnection for PipedreamApp {
     fn credential_identity(&self) -> Option<&str> {
         Some(&self.record.account_id)
+    }
+
+    fn downloads_bytes(&self) -> bool {
+        true
     }
 
     async fn call(&self, request: ApiRequest) -> Result<ApiResponse, Report> {

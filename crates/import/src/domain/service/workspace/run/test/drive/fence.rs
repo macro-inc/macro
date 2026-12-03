@@ -1104,3 +1104,180 @@ async fn a_writer_keeps_its_copy_while_the_adopter_has_only_reserved(pool: PgPoo
     assert_eq!(entity, Some(live[0].to_string()));
     assert_eq!(document_rows(&pool, first).await, 1, "A's copy stays");
 }
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_plan_another_attempt_took_over_stages_nothing_and_leaves_the_run_to_it(pool: PgPool) {
+    let owner = teammate(&pool, "drive-fence-plan-handover", Uuid::now_v7()).await;
+    let listing = Arc::new(Pause::default());
+    let reader = reader();
+    *reader.listing_pause.lock().unwrap() = Some(listing.clone());
+    let writer = Arc::new(Macro::default());
+    let jobs = TaskTracker::new();
+    let a = drive_service(&pool, Arc::new(reader), writer, jobs.clone());
+    a.prepare_workspace_import(&owner, ImportSource::GoogleDrive, None, Duration::ZERO)
+        .await
+        .unwrap();
+    listing.reached.notified().await;
+
+    // While A lists My Drive, another process adopts the run and starts its
+    // own plan (before its heartbeat could tell A).
+    let adopter = Uuid::now_v7();
+    let adopter_plan = Uuid::now_v7();
+    sqlx::query!(
+        "UPDATE import_run SET lease_owner = $2, attempt_id = $3, plan_summary = jsonb_build_object('plan', $3::uuid) WHERE user_id = $1 AND source = 'google_drive'",
+        owner.as_ref(),
+        adopter,
+        adopter_plan,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    listing.release.notify_one();
+    jobs.close();
+    jobs.wait().await;
+
+    // A staged none of its rows over the adopter's plan and left the run
+    // planning, held by the adopter.
+    let staged = sqlx::query_scalar!(
+        "SELECT COUNT(*) FROM import_entity WHERE user_id = $1 AND source = 'google_drive'",
+        owner.as_ref()
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(staged, Some(0));
+    let run = sqlx::query!(
+        r#"SELECT status::text AS "status!", lease_owner FROM import_run WHERE user_id = $1 AND source = 'google_drive'"#,
+        owner.as_ref()
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(run.status, "running");
+    assert_eq!(run.lease_owner, Some(adopter));
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_plan_another_plan_replaced_stages_nothing(pool: PgPool) {
+    let owner = teammate(&pool, "drive-fence-stage", Uuid::now_v7()).await;
+    let repo = PgImportRepo::new(pool.clone());
+    let instance = Uuid::now_v7();
+    sqlx::query!(
+        "INSERT INTO import_run (user_id, source, status, lease_owner, lease_expires_at) VALUES ($1, 'google_drive', 'running', $2, NOW() + interval '30 seconds')",
+        owner.as_ref(),
+        instance
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let row = |foreign_id: &str| crate::domain::ports::PlanRow {
+        kind: ImportKind::DriveDocument,
+        foreign_id: foreign_id.to_owned(),
+        parent_foreign_id: None,
+        metadata: serde_json::json!({ "plan": { "title": foreign_id } }),
+    };
+    let first = Uuid::now_v7();
+    assert!(
+        repo.begin_plan_summary(&owner, ImportSource::GoogleDrive, instance, first)
+            .await
+            .unwrap()
+    );
+    let second = Uuid::now_v7();
+    assert!(
+        repo.begin_plan_summary(&owner, ImportSource::GoogleDrive, instance, second)
+            .await
+            .unwrap()
+    );
+    let newer = repo
+        .replace_drive_plan(
+            &owner,
+            ImportSource::GoogleDrive,
+            second,
+            &[row("1DocNewer000000001")],
+        )
+        .await
+        .unwrap();
+    assert_eq!(newer.map(|rows| rows.len()), Some(1));
+
+    // The replaced plan stages nothing and drops none of the newer rows.
+    let older = repo
+        .replace_drive_plan(
+            &owner,
+            ImportSource::GoogleDrive,
+            first,
+            &[row("1DocOlder000000001")],
+        )
+        .await
+        .unwrap();
+    assert!(older.is_none());
+    let staged = sqlx::query_scalar!(
+        "SELECT foreign_id FROM import_entity WHERE user_id = $1 AND source = 'google_drive'",
+        owner.as_ref()
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(staged, ["1DocNewer000000001"]);
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_superseded_writer_never_ends_the_run_its_adopter_holds(pool: PgPool) {
+    let owner = teammate(&pool, "drive-fence-end", Uuid::now_v7()).await;
+    let repo = PgImportRepo::new(pool.clone()).for_source(ImportSource::GoogleDrive);
+    let writer = RunAttempt(Uuid::now_v7());
+    let adopter = RunAttempt(Uuid::now_v7());
+    sqlx::query!(
+        "INSERT INTO import_run (user_id, source, status, attempt_id) VALUES ($1, 'google_drive', 'importing', $2)",
+        owner.as_ref(),
+        adopter.0
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let end = |attempt| {
+        repo.transition_reviewed_run(
+            &owner,
+            &[RunStatus::Importing, RunStatus::Dismissed],
+            RunStatus::Completed,
+            None,
+            None,
+            Some(attempt),
+            |_| None,
+        )
+    };
+
+    // The superseded writer's end changes nothing.
+    assert!(end(writer).await.unwrap().is_none());
+    let status = || {
+        sqlx::query_scalar!(
+            r#"SELECT status::text AS "status!" FROM import_run WHERE user_id = $1 AND source = 'google_drive'"#,
+            owner.as_ref()
+        )
+        .fetch_one(&pool)
+    };
+    assert_eq!(status().await.unwrap(), "importing");
+    // A cancelled run still settles, whoever ends it.
+    sqlx::query!(
+        "UPDATE import_run SET status = 'dismissed' WHERE user_id = $1 AND source = 'google_drive'",
+        owner.as_ref()
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        end(writer).await.unwrap().map(|run| run.status),
+        Some(RunStatus::Dismissed)
+    );
+    // The attempt holding the run ends it.
+    sqlx::query!(
+        "UPDATE import_run SET status = 'importing' WHERE user_id = $1 AND source = 'google_drive'",
+        owner.as_ref()
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        end(adopter).await.unwrap().map(|run| run.status),
+        Some(RunStatus::Completed)
+    );
+}

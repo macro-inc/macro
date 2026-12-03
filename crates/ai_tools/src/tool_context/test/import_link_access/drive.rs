@@ -316,7 +316,7 @@ async fn inspecting_an_interrupted_copy_reads_only(pool: PgPool) -> anyhow::Resu
         stored(&host.http, stored_copy).await;
         assert_eq!(
             writer.prepare_target(&users.owner, stored_copy).await?,
-            DriveTarget::Stored
+            DriveTarget::Stored { folder: None }
         );
         assert!(host.sync.exists(&stored_copy.to_string()).await?);
         // Nothing stored: unfinished, kept.

@@ -28,90 +28,41 @@ fn is_unique_violation(error: &sqlx::Error) -> bool {
         .is_some_and(|error| error.is_unique_violation())
 }
 
-impl NotionPlanRepo for PgImportRepo {
-    #[tracing::instrument(skip_all, fields(review_id = %review), err)]
-    async fn dependency_ids(
-        &self,
-        user: &MacroUserIdStr<'static>,
-        review: Uuid,
-    ) -> Result<Vec<Uuid>> {
-        let mut tx = self.pool.begin().await?;
-        sqlx::query!("SET LOCAL statement_timeout = '15s'")
-            .execute(&mut *tx)
-            .await?;
-        let ids = sqlx::query_scalar!(
-            r#"SELECT id FROM import_entity
-               WHERE review_id IS NOT NULL AND review_id = $2 AND user_id = $1 AND source = 'notion'
-                 AND status = 'staged' AND kind = 'data_source'
-                 AND metadata #> '{plan,dependencyOf}' <> '[]'::jsonb
-               ORDER BY id"#,
-            user.as_ref(),
-            review,
-        )
-        .fetch_all(&mut *tx)
-        .await?;
-        tx.commit().await?;
-        Ok(ids)
-    }
-
-    async fn require_replan(
-        &self,
-        user: &MacroUserIdStr<'static>,
-        import_id: Uuid,
-        reason: &str,
-    ) -> Result<bool> {
-        self.defer_linked_object(user, import_id, reason).await
-    }
-
-    async fn clear_stale_link(
-        &self,
-        user: &MacroUserIdStr<'static>,
-        import_id: Uuid,
-    ) -> Result<bool> {
-        self.clear_stale_team_link(user, import_id).await
-    }
-
-    async fn renew_deleted_copy<F, Fut>(
-        &self,
-        user: &MacroUserIdStr<'static>,
-        import_id: Uuid,
-        entity_id: &str,
-        reason: Option<&str>,
-        still_deleted: F,
-    ) -> Result<bool>
-    where
-        F: FnOnce() -> Fut + Send,
-        Fut: Future<Output = Result<bool>> + Send,
-    {
-        self.renew_deleted_target(user, import_id, entity_id, reason, still_deleted)
-            .await
-    }
-
-    #[tracing::instrument(skip(self, rows, user), fields(rows = rows.len()), err)]
-    async fn replace_plan(
+impl PgImportRepo {
+    /// [`NotionPlanRepo::replace_plan`], and when `plan` is given only while
+    /// the run is `running` and still marked as planned by plan attempt
+    /// `plan` (`plan_summary`), checked under the run's row lock: `None`
+    /// (nothing staged or dropped) once another plan took the run.
+    pub(super) async fn stage_plan(
         &self,
         user: &MacroUserIdStr<'static>,
         source: ImportSource,
+        plan: Option<Uuid>,
         rows: &[PlanRow],
-    ) -> Result<Vec<ImportEntity>> {
+    ) -> Result<Option<Vec<ImportEntity>>> {
         let mut transaction = self.pool.begin().await?;
         sqlx::query!("SET LOCAL statement_timeout = '15s'")
             .execute(&mut *transaction)
             .await?;
         // Locked until the plan is staged, so a review attached meanwhile
         // waits and then ties these rows too.
-        let review_id = sqlx::query_scalar!(
+        let run = sqlx::query_scalar!(
             r#"
             SELECT review_id FROM import_run
             WHERE user_id = $1 AND source = $2 AND status = 'running'
+              AND ($3::uuid IS NULL OR plan_summary->>'plan' = $3::uuid::text)
             FOR UPDATE
             "#,
             user.as_ref(),
             source.as_ref(),
+            plan,
         )
         .fetch_optional(&mut *transaction)
-        .await?
-        .flatten();
+        .await?;
+        if plan.is_some() && run.is_none() {
+            return Ok(None);
+        }
+        let review_id = run.flatten();
         // Keep ancestors of finished children as well as resumable writes.
         // OFFSET 0 keeps marker lookups correlated to these ledger rows;
         // otherwise PostgreSQL can hash every user's written markers.
@@ -208,7 +159,80 @@ impl NotionPlanRepo for PgImportRepo {
             ids.insert(row.foreign_id.as_str(), id);
         }
         transaction.commit().await?;
-        Ok(staged)
+        Ok(Some(staged))
+    }
+}
+
+impl NotionPlanRepo for PgImportRepo {
+    #[tracing::instrument(skip_all, fields(review_id = %review), err)]
+    async fn dependency_ids(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        review: Uuid,
+    ) -> Result<Vec<Uuid>> {
+        let mut tx = self.pool.begin().await?;
+        sqlx::query!("SET LOCAL statement_timeout = '15s'")
+            .execute(&mut *tx)
+            .await?;
+        let ids = sqlx::query_scalar!(
+            r#"SELECT id FROM import_entity
+               WHERE review_id IS NOT NULL AND review_id = $2 AND user_id = $1 AND source = 'notion'
+                 AND status = 'staged' AND kind = 'data_source'
+                 AND metadata #> '{plan,dependencyOf}' <> '[]'::jsonb
+               ORDER BY id"#,
+            user.as_ref(),
+            review,
+        )
+        .fetch_all(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        Ok(ids)
+    }
+
+    async fn require_replan(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        import_id: Uuid,
+        reason: &str,
+    ) -> Result<bool> {
+        self.defer_linked_object(user, import_id, reason).await
+    }
+
+    async fn clear_stale_link(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        import_id: Uuid,
+    ) -> Result<bool> {
+        self.clear_stale_team_link(user, import_id).await
+    }
+
+    async fn renew_deleted_copy<F, Fut>(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        import_id: Uuid,
+        entity_id: &str,
+        reason: Option<&str>,
+        still_deleted: F,
+    ) -> Result<bool>
+    where
+        F: FnOnce() -> Fut + Send,
+        Fut: Future<Output = Result<bool>> + Send,
+    {
+        self.renew_deleted_target(user, import_id, entity_id, reason, still_deleted)
+            .await
+    }
+
+    #[tracing::instrument(skip(self, rows, user), fields(rows = rows.len()), err)]
+    async fn replace_plan(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        source: ImportSource,
+        rows: &[PlanRow],
+    ) -> Result<Vec<ImportEntity>> {
+        Ok(self
+            .stage_plan(user, source, None, rows)
+            .await?
+            .unwrap_or_default())
     }
 
     #[tracing::instrument(skip(self, rows, user), fields(rows = rows.len()), err)]

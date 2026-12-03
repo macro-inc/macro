@@ -159,6 +159,8 @@ struct Reader {
     listing_error: Option<fn() -> DriveError>,
     /// Listing My Drive takes this long.
     listing_delay: Option<Duration>,
+    /// Listing My Drive pauses here, once.
+    listing_pause: Mutex<Option<Arc<Pause>>>,
     /// Reading (exporting or downloading) the file with this id pauses
     /// here, once.
     download_pauses: Mutex<HashMap<String, Arc<Pause>>>,
@@ -192,6 +194,7 @@ fn reader() -> Reader {
         lost_with: || DriveError::AccessLost,
         listing_error: None,
         listing_delay: None,
+        listing_pause: Mutex::default(),
         download_pauses: Mutex::default(),
     }
 }
@@ -234,6 +237,11 @@ impl DriveConnections for Reader {
         }
         if let Some(delay) = self.listing_delay {
             tokio::time::sleep(delay).await;
+        }
+        let pause = self.listing_pause.lock().unwrap().take();
+        if let Some(pause) = pause {
+            pause.reached.notify_one();
+            pause.release.notified().await;
         }
         if let Some(error) = self.listing_error {
             return Err(error());
@@ -403,6 +411,13 @@ struct Macro {
     /// Right before filing the item with the first name (after the import's
     /// own check), the owner shares the folder with the second name.
     share_before_filing: Mutex<Option<(String, String)>>,
+    /// Right after the item with this name is filed, the owner shares the
+    /// folder it was filed in.
+    share_after_filing: Mutex<Option<String>>,
+    /// At the given filing of the item with this name (counting from 1),
+    /// after the import's own check, the owner shares the folder it is
+    /// about to be filed in.
+    share_destination_at_filing: Mutex<Option<(String, usize)>>,
 }
 
 impl Macro {
@@ -418,10 +433,35 @@ impl Macro {
             let shared = self.folder(&shared).id;
             self.shared.lock().unwrap().insert(shared);
         }
+        let share_destination = {
+            let mut at = self.share_destination_at_filing.lock().unwrap();
+            match at.as_mut() {
+                Some((item, filing)) if item == name && *filing <= 1 => {
+                    *at = None;
+                    true
+                }
+                Some((item, filing)) if item == name => {
+                    *filing -= 1;
+                    false
+                }
+                _ => false,
+            }
+        };
+        if let (true, Some(folder)) = (share_destination, folder) {
+            self.shared.lock().unwrap().insert(folder);
+        }
         if let Some(folder) = folder
             && self.reachable(folder)
         {
             return Err(PrivateFilingRefused.into());
+        }
+        let share = self
+            .share_after_filing
+            .lock()
+            .unwrap()
+            .take_if(|item| item == name);
+        if let (Some(_), Some(folder)) = (share, folder) {
+            self.shared.lock().unwrap().insert(folder);
         }
         Ok(())
     }
@@ -643,7 +683,9 @@ impl DriveImportWriter for Macro {
         let documents = self.documents.lock().unwrap();
         // Only markdown has stored content to publish as it is.
         Ok(match documents.get(&id) {
-            Some(made) if made.stored && made.file_type == "md" => DriveTarget::Stored,
+            Some(made) if made.stored && made.file_type == "md" => DriveTarget::Stored {
+                folder: made.folder,
+            },
             _ => DriveTarget::Unfinished,
         })
     }

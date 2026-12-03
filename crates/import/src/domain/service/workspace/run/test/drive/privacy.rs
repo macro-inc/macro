@@ -61,6 +61,26 @@ async fn an_adopted_write_never_files_into_a_folder_shared_after_it_stopped(pool
         assert!(made.folder.is_some(), "{name}");
         assert!(!reachable_by_others(&writer, made.folder).await, "{name}");
     }
+    // The Doc the stopped write had stored is not published where it was
+    // filed: the published copy is in a folder only the owner reaches, and
+    // the stored one stays unpublished.
+    let plans: Vec<Made> = writer
+        .documents
+        .lock()
+        .unwrap()
+        .values()
+        .filter(|made| made.name == "Launch plan" && !made.trashed)
+        .cloned()
+        .collect();
+    let published: Vec<&Made> = plans.iter().filter(|made| made.ready).collect();
+    assert_eq!(published.len(), 1, "{plans:?}");
+    assert!(published[0].folder.is_some());
+    assert!(!reachable_by_others(&writer, published[0].folder).await);
+    for made in &plans {
+        if reachable_by_others(&writer, made.folder).await {
+            assert!(!made.ready, "{made:?}");
+        }
+    }
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
@@ -210,4 +230,108 @@ async fn a_private_folder_the_owner_later_shared_by_link_is_replaced(pool: PgPoo
     assert_ne!(retro, first_twin);
     assert_ne!(retro, projects);
     assert!(!writer.reachable(retro));
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_private_folder_shared_during_the_write_is_replaced_for_what_follows(pool: PgPool) {
+    let owner = teammate(&pool, "drive-twin-shared-mid-write", Uuid::now_v7()).await;
+    let writer = Arc::new(Macro::default());
+    import(&pool, Arc::new(reader()), writer.clone(), &owner).await;
+    let projects = writer.folder("Projects").id;
+    writer.shared.lock().unwrap().insert(projects);
+    // The next plan adds a Doc to Projects and a folder with a Doc of its own.
+    let mut grown = reader();
+    grown.inventory.items.extend([
+        item(
+            "1DocAgenda00000001",
+            "Agenda",
+            ItemKind::Document,
+            "application/vnd.google-apps.document",
+            Some("1FolderProjects0001"),
+        ),
+        item(
+            "1FolderNotes000001",
+            "Notes",
+            ItemKind::Folder,
+            "application/vnd.google-apps.folder",
+            Some("1FolderProjects0001"),
+        ),
+        item(
+            "1DocKickoff0000001",
+            "Kickoff notes",
+            ItemKind::Document,
+            "application/vnd.google-apps.document",
+            Some("1FolderNotes000001"),
+        ),
+    ]);
+    for (file, name) in [
+        ("1DocAgenda00000001", "Agenda"),
+        ("1DocKickoff0000001", "Kickoff notes"),
+    ] {
+        grown.exports.insert(
+            (file.to_owned(), ExportFormat::Markdown),
+            format!("# {name}\n").into_bytes(),
+        );
+    }
+    // Notes is made in Projects' private folder; once Agenda is filed there,
+    // the owner shares that private folder too.
+    *writer.share_after_filing.lock().unwrap() = Some("Agenda".to_owned());
+
+    let report = import(&pool, Arc::new(grown), writer.clone(), &owner).await;
+
+    assert_eq!(report.status, Some(RunStatus::Completed), "{report:?}");
+    assert!(report.failures.is_empty(), "{report:?}");
+    let first_twin = writer.made("Agenda").folder.unwrap();
+    assert_ne!(first_twin, projects);
+    let kickoff = writer.made("Kickoff notes").folder;
+    assert!(kickoff.is_some());
+    assert!(!reachable_by_others(&writer, kickoff).await);
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_private_folder_shared_while_another_is_made_in_it_is_replaced(pool: PgPool) {
+    let owner = teammate(&pool, "drive-twin-shared-at-filing", Uuid::now_v7()).await;
+    let writer = Arc::new(Macro::default());
+    import(&pool, Arc::new(reader()), writer.clone(), &owner).await;
+    let projects = writer.folder("Projects").id;
+    writer.shared.lock().unwrap().insert(projects);
+    // The next plan adds a folder to Projects with two Docs in it.
+    let mut grown = reader();
+    grown.inventory.items.push(item(
+        "1FolderNotes000001",
+        "Notes",
+        ItemKind::Folder,
+        "application/vnd.google-apps.folder",
+        Some("1FolderProjects0001"),
+    ));
+    for (file, name) in [
+        ("1DocAgenda00000001", "Agenda"),
+        ("1DocKickoff0000001", "Kickoff notes"),
+    ] {
+        grown.inventory.items.push(item(
+            file,
+            name,
+            ItemKind::Document,
+            "application/vnd.google-apps.document",
+            Some("1FolderNotes000001"),
+        ));
+        grown.exports.insert(
+            (file.to_owned(), ExportFormat::Markdown),
+            format!("# {name}\n").into_bytes(),
+        );
+    }
+    // Notes is made in Projects' private folder. Once Agenda is filed in
+    // Notes, the owner shares Notes, so Kickoff notes needs a private Notes;
+    // and while that one is being made in Projects' private folder (after the
+    // import checked it), the owner shares that folder too.
+    *writer.share_after_filing.lock().unwrap() = Some("Agenda".to_owned());
+    *writer.share_destination_at_filing.lock().unwrap() = Some(("Notes".to_owned(), 2));
+
+    let report = import(&pool, Arc::new(grown), writer.clone(), &owner).await;
+
+    assert_eq!(report.status, Some(RunStatus::Completed), "{report:?}");
+    assert!(report.failures.is_empty(), "{report:?}");
+    let kickoff = writer.made("Kickoff notes").folder;
+    assert!(kickoff.is_some());
+    assert!(!reachable_by_others(&writer, kickoff).await);
 }

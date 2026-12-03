@@ -202,7 +202,11 @@ async fn supports_asks_pipedream_for_the_connectable_slug(pool: PgPool) {
 
     assert_eq!(
         pipedream.supports(&app("slack")).await.unwrap(),
-        Some(Surfaces::new(true, true).naming_account(true))
+        Some(
+            Surfaces::new(true, true)
+                .naming_account(true)
+                .downloading(true)
+        )
     );
     assert_eq!(pipedream.supports(&app("unknown_app")).await.unwrap(), None);
     assert_eq!(*vendor.asked.lock().unwrap(), ["slack_v2", "unknown_app"]);

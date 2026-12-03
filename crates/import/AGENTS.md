@@ -695,9 +695,11 @@ model (`domain/service/drive_workspace.rs`, with `plan.rs`, `write.rs` and
 every flagged import off). Planning and starting a write refuse with
 `ImportError::NotRolledOut` before anything is read, and `plan_drive` and
 `write_drive` check again, so a run adopted after the flag went off reads
-nothing; the tool tells the agent it is not available yet. A plan needs a Google Drive connection with API access
-(`DriveError::NotConnected`, which the tool turns into a connect prompt),
-checked before the run starts. Imports are personal (`NotionSharing::Personal`,
+nothing; the tool tells the agent it is not available yet. A plan needs a Google Drive connection with API access that downloads file
+contents (`ApiHandle::downloads_bytes`; Macro Connect's does not, and the
+connectors listing declares Drive `ImportSurface::DownloadApi`); anything
+else is `DriveError::NotConnected`, which the tool turns into a connect
+prompt, checked before the run starts. Imports are personal (`NotionSharing::Personal`,
 `ImportVisibility::Personal`, no team claim and no team copies, so no team
 object index); the card offers no sharing choice. A plan or write stopped by
 Google's `dailyLimitExceeded` fails as `project_quota` (try tomorrow), apart
@@ -731,8 +733,10 @@ has a grant to anyone but the owner or a public or team link
 into a channel, and new contents inherit that channel's grant. A shared
 destination is replaced by a private twin of the same name, kept on the
 folder's row as the latest `private_twin:<generation>` written object and
-reused while it is live and private (one per folder per write; a deleted
-twin, or one whose link the owner turned on, gets a new generation). The
+reused while it is live and private (one per folder per write, checked
+again before each reuse; a deleted twin, or one the owner shared or whose
+link they turned on, gets a new generation, and a twin the guard refuses to
+file goes in its parent's new twin). The
 writer files under a scope that may not share (`NoSend`) and in
 `agent_correlation::context::filing_privately`, so the filing guard
 (`entity_access_db_utils::project_grants::refuse_filing`) refuses, in the
@@ -753,8 +757,13 @@ folder a moment after the import, which shares its contents by design.
 Documents and files record a
 `WrittenKind::Document` intent before they are created, which keeps their row
 (and id) through the next plan, so a copy made whose row could not be marked
-imported is settled later, never copied twice; a failure to mark it is
-`ImportError::CopyNotRecorded`, whose row says the copy is in Macro. Losing
+imported is settled later; a failure to mark it is
+`ImportError::CopyNotRecorded`, whose row says the copy is in Macro. The
+next run settles a Doc whose content is stored in place and a file the
+upload finalizer made Ready as it is, without reading Drive; a file still
+Pending then (its upload unconfirmed) is copied again as the next
+generation, and the earlier copy resolved as a stale copy (trashed while
+untouched). Losing
 the connection mid-write (401, missing scope, the connection removed or
 needing reauthorization) stops it and fails the run as AccessLost
 (reconnect), and Macro's daily quota running out stops it as `project_quota`
@@ -778,7 +787,10 @@ create its copy (see the stale copies below).
 `DriveImportWriter::prepare_target` reads the latest generation, never
 removes: a live, ready document the user owns is settled without reading
 Drive; a markdown copy whose snapshot is stored but never published is
-published in place; a trashed copy is refused; nothing at all there is
+published in place while its folder reaches no one but the owner (one
+shared since gets a new generation, filed owner-only, and the stored copy
+stays unpublished; a share between that check and the publish is the same
+accepted window as inheriting grants); a trashed copy is refused; nothing at all there is
 written under that id; anything else (a pending copy, a pending file, a
 snapshot whose document was removed) is written again as the next
 generation.
@@ -888,15 +900,23 @@ refuse before reading Drive and point the agent at the connector-based
 import; status and cancel still answer for a run already there (cancel only
 reduces work) and tell the agent not to plan or approve again. The tool is
 still listed (per-user tool listing is a shared follow-up). Left open (shared with
-every reviewed importer): folder rows and run settlement are not fenced on
-the attempt, so a stale worker can still mark a folder row or end the run;
-Drive's Docs and files are fenced as above, and a folder can be made twice.
+every reviewed importer): folder rows and other importers' rows are not
+fenced on the attempt, so a stale worker can still mark a folder row before
+its write ends; Drive's Docs and files are fenced as above, and a folder can
+be made twice.
+A write's end is fenced on its attempt for every importer: `write_plan`
+leaves rows and run to an attempt that took the run over
+(`holds_attempt`), and `end_write`'s terminal update moves an `importing`
+run only under the writer's attempt (a `dismissed` one settles as before).
+Drive's plan staging is fenced on its plan attempt
+(`replace_drive_plan`, under the run's row lock), and a plan that finds
+itself superseded returns as handed over, never ending the run.
 Resolved by the shared approval fix: claims are taken in the approval
 transaction (`fence_reviewed_write`). Shared follow-ups: fence every
-importer's row settlement and run end on the attempt, and fence plans by a
-plan-attempt id (stage writes and Ready/Failed settlement, not only Drive's
-totals: `begin_plan_summary` marks the run with the plan attempt and
-`set_inventory_summary` writes only while the run is `running` and still
-marked by it). Failed rows record
+importer's row settlement on the attempt, and fence other importers' plans
+by a plan-attempt id (stage writes and Ready/Failed settlement, as Drive's
+staging and totals are: `begin_plan_summary` marks the run with the plan
+attempt, and `replace_drive_plan` and `set_inventory_summary` write only
+while the run is `running` and still marked by it). Failed rows record
 Macro's own reason per failure kind, never Drive's text or a name. Drive runs
 are swept with the other workspace sources when the host registered Drive.

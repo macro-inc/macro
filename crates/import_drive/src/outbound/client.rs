@@ -161,8 +161,15 @@ impl<S: ApiConnectionsService> DriveApi<S> {
         Self(Connections::google(service, DRIVE_APP, interval))
     }
 
+    /// The user's Drive session. A connection that cannot download file
+    /// contents (Macro Connect's) is not connected: a plan through it could
+    /// be approved but never copy a file.
     async fn session(&self, user: &MacroUserIdStr<'static>) -> Result<Session<S>, DriveError> {
-        self.0.open(user).await.map_err(map_error)
+        let session = self.0.open(user).await.map_err(map_error)?;
+        if !session.downloads_bytes() {
+            return Err(DriveError::NotConnected);
+        }
+        Ok(session)
     }
 }
 
@@ -170,10 +177,10 @@ impl<S: ApiConnectionsService> DriveApi<S> {
 impl<S: ApiConnectionsService> DriveConnections for DriveApi<S> {
     #[tracing::instrument(name = "import.drive.connected", skip_all, err)]
     async fn connected(&self, user: &MacroUserIdStr<'static>) -> Result<bool, DriveError> {
-        match self.0.open(user).await {
+        match self.session(user).await {
             Ok(_) => Ok(true),
-            Err(TrackerError::NotConnected) => Ok(false),
-            Err(error) => Err(map_error(error)),
+            Err(DriveError::NotConnected) => Ok(false),
+            Err(error) => Err(error),
         }
     }
 

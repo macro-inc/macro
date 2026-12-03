@@ -28,7 +28,7 @@ use crate::domain::models::{
 };
 use crate::domain::ports::{
     CanonicalImportRepo, EntityCreator, ImportRepo, NotionPlanRepo, NotionRunRepo, Result,
-    SlackWorkspaceSource, WorkspaceWriter, WrittenObjects,
+    RunAttempt, SlackWorkspaceSource, WorkspaceWriter, WrittenObjects,
 };
 
 /// Longest title, error or reason a settlement carries, in characters.
@@ -44,13 +44,15 @@ where
 {
     /// End the user's write: move the run from `importing` to `to` (a
     /// cancelled run stays `dismissed`) and tell the session presenting its
-    /// review how it went. Returns whether the run moved.
+    /// review how it went. With the writer's `attempt`, an `importing` run
+    /// moves only while that attempt holds it. Returns whether the run moved.
     pub(in crate::domain::service) async fn end_write(
         &self,
         user: &MacroUserIdStr<'static>,
         to: RunStatus,
         error: Option<&str>,
         error_kind: Option<RunErrorKind>,
+        attempt: Option<RunAttempt>,
     ) -> Result<bool> {
         // Read before the run moves: once it has, the rows still claimed go
         // back to staged and no longer say they were part of this write.
@@ -65,6 +67,7 @@ where
                 to,
                 error,
                 error_kind,
+                attempt,
                 |run| {
                     let review = run.review?;
                     let settlement = settlement(source, &report, root_folder, run, error_kind)?;
@@ -97,19 +100,27 @@ where
         let source = self.workspace_source;
         let moved = self
             .repo
-            .transition_reviewed_run(user, &[RunStatus::Running], to, error, error_kind, |run| {
-                let review = run.review?;
-                if run.status != RunStatus::Ready {
-                    return None;
-                }
-                produce(ProduceNotification {
-                    session_id: review.session_id,
-                    subject_id: review.review_id.to_string(),
-                    event: NotificationEvent::ImportPlanned(plan(source, &report)?),
-                    dedupe_key: None,
-                    wake: true,
-                })
-            })
+            .transition_reviewed_run(
+                user,
+                &[RunStatus::Running],
+                to,
+                error,
+                error_kind,
+                None,
+                |run| {
+                    let review = run.review?;
+                    if run.status != RunStatus::Ready {
+                        return None;
+                    }
+                    produce(ProduceNotification {
+                        session_id: review.session_id,
+                        subject_id: review.review_id.to_string(),
+                        event: NotificationEvent::ImportPlanned(plan(source, &report)?),
+                        dedupe_key: None,
+                        wake: true,
+                    })
+                },
+            )
             .await?;
         Ok(moved.is_some())
     }

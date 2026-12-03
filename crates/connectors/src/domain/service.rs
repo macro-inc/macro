@@ -548,7 +548,9 @@ impl Connectors {
                 );
                 let surfaces = match counted {
                     SourceKind::Connect => snapshot.connect.surfaces(app).unwrap_or_default(),
-                    SourceKind::Pipedream => Surfaces::new(true, true).naming_account(true),
+                    SourceKind::Pipedream => Surfaces::new(true, true)
+                        .naming_account(true)
+                        .downloading(true),
                     SourceKind::Native | SourceKind::GithubLink => Surfaces::new(true, false),
                 };
                 listed.insert(

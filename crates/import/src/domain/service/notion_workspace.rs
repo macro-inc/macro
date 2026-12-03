@@ -33,7 +33,7 @@ use crate::domain::models::{
 };
 use crate::domain::ports::{
     CanonicalImportRepo, EntityCreator, ImportError, ImportRepo, ImportVisibility, NotionPlanRepo,
-    NotionRunRepo, Result, SlackWorkspaceSource, WorkspaceWriter, WrittenObjects,
+    NotionRunRepo, Result, RunAttempt, SlackWorkspaceSource, WorkspaceWriter, WrittenObjects,
 };
 use connectors::McpConnectionsService;
 use object::{Outcome, Target};
@@ -374,6 +374,7 @@ where
                 RunStatus::Failed,
                 Some(IMPORT_STOPPED),
                 Some(RunErrorKind::Interrupted),
+                None,
                 |_| None,
             )
             .await?;
@@ -412,15 +413,17 @@ where
                 tracing::Span::current().record("stopped", reason.as_ref());
             }
             let outcome = match outcome {
-                Some(outcome) => outcome,
-                // Planning only reads, so the next process plans again.
-                None if control.handed_over() => {
+                // Planning only reads, so the next process plans again. A
+                // plan that found another attempt holding the run returns
+                // too, and leaves the run to that attempt.
+                _ if control.handed_over() => {
                     tracing::Span::current().record("outcome", "handed_over");
                     if control.reason() == Some(Stop::Shutdown) {
                         self.release_run(user).await;
                     }
                     return;
                 }
+                Some(outcome) => outcome,
                 // Cancelled: the run is `dismissed` already.
                 None => Ok(()),
             };
@@ -616,7 +619,27 @@ where
             }
             return;
         }
-        let (to, error, kind) = if control.cancel.stopped() || self.cancelled(user).await {
+        let cancelled = control.cancel.stopped() || self.cancelled(user).await;
+        // Another attempt took the run after this writer's last fenced step,
+        // before the lease watcher noticed: its rows and its end are that
+        // attempt's. (The run's end below is fenced on the attempt too.)
+        if !cancelled {
+            match self
+                .repo
+                .holds_attempt(user, self.workspace_source, RunAttempt(attempt))
+                .await
+            {
+                Ok(true) => {}
+                Ok(false) => {
+                    tracing::warn!("workspace import write was taken over before it ended");
+                    return;
+                }
+                Err(error) => {
+                    tracing::warn!(error = ?error, "could not check the write still holds its run");
+                }
+            }
+        }
+        let (to, error, kind) = if cancelled {
             (RunStatus::Dismissed, Some("Cancelled".to_owned()), None)
         } else {
             match &outcome {
@@ -674,7 +697,10 @@ where
                     .await;
             }
         }
-        if let Err(error) = self.end_write(user, to, error.as_deref(), kind).await {
+        if let Err(error) = self
+            .end_write(user, to, error.as_deref(), kind, Some(RunAttempt(attempt)))
+            .await
+        {
             tracing::warn!(error = ?error, "could not record the notion write outcome");
         }
         if self.workspace_source != ImportSource::Notion {

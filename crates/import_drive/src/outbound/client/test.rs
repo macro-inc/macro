@@ -476,6 +476,28 @@ async fn a_user_without_drive_is_not_connected() {
     ));
 }
 
+#[tokio::test]
+async fn a_drive_connection_that_cannot_download_files_is_not_connected() {
+    // A flagged user's Macro Connect Drive gives API access, but its API
+    // cannot download file contents: a plan through it could be approved
+    // and then copy no file.
+    let service = Arc::new(
+        FakeConnectors::new()
+            .with_connect_app(DRIVE_APP, true)
+            .with_macro_connect_enabled(&user())
+            .with_connection(&user(), FakeConnection::app(DRIVE_APP))
+            .build(),
+    );
+
+    let drive = connections(service);
+
+    assert!(!drive.connected(&user()).await.unwrap());
+    assert!(matches!(
+        drive.inventory(&user(), &|_| {}).await,
+        Err(DriveError::NotConnected)
+    ));
+}
+
 #[tokio::test(start_paused = true)]
 async fn googles_structured_reasons_decide_not_the_text_around_them() {
     // Google's documented daily project quota body: not retried, still a
