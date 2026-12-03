@@ -48,6 +48,10 @@ One addition to the permissions model: the owner can share a specific read
 of a database they own with everyone who can open the artifact. That is how
 a public page, or a teammate without access, sees data.
 
+A page can also call the viewer's own connected apps, such as Stripe or
+Linear, as the viewer. A viewer who hasn't connected one the page uses is
+asked to connect it. See [Data from connected apps](#data-from-connected-apps).
+
 ### How an artifact is created
 
 1. **Someone asks an agent for it.** From New → Artifact, `/artifact` in a
@@ -109,11 +113,11 @@ person using it.
 | Sharing | The document permission model, with one level renamed. An artifact's levels are Can view, Can use, Can edit and Owner. "Can use" is stored as the existing Comment level. View looks, use changes, edit rebuilds. |
 | Default sharing | A new artifact is shared with the conversation it was made in. In a private chat with an agent that is only the person. In a channel it is the channel's participants, automatically, with "Can use". Link sharing starts off, whatever the team's default. |
 | Passing on | Once an artifact shares data, only its owner can share it with new people or channels. |
-| Viewer prompt | One line, once per artifact, before the page first reads or changes other Macro data as the person. It is asked of everyone signed in, "Can view" included. Nothing asks again when a new version is saved. |
+| Viewer prompt | One line, once per artifact, before the page first reads or changes other Macro data as the person. It is asked of everyone signed in, "Can view" included, and names the connected apps the page uses. Nothing asks again when a new version is saved, unless the version uses an app the person has not allowed it. |
 | Public links | In scope and essential. Off by default for a team, with an admin switch. A signed-out visitor, or anyone signed in outside the owner's organization, gets the visitor's view: shared reads only, and nothing runs as them. A member of the owner's organization who arrives by a public link gets their own view at "Can view", after the viewer prompt. |
 | Agent front-ends | In scope for any kind of work. Macro's own review cards cover only email, calendar events and imports. A page that starts an agent session comes last, as a deliberate exception to the rule that a page starts no work with the person's full access. |
 | Model calls | Billed to the owner. Open to change. |
-| Connected apps | A page never calls one. A routine the owner owns writes the app's data into the artifact's database, and a page can ask that routine to run now, at most once per gap the owner approves. See [Refresh from a routine](#refresh-from-a-routine). |
+| Connected apps | A page calls the viewer's own connected apps, as the viewer, and never the owner's. A viewer who has not connected an app the page uses is asked to connect it in Macro's dialog. A version names the apps it uses. Reads run like any read. Every write waits for the viewer to confirm it in Macro, as a send will. "Can view" reads only, and a visitor reaches no app. To show an app's data to people without a connection, a routine the owner owns still writes it into the artifact's database. See [Data from connected apps](#data-from-connected-apps). |
 | Canvas inline artifact | Stays as it is. It may move into this model later. |
 
 Considered and dropped: a per-artifact list of permitted calls, functions
@@ -148,7 +152,7 @@ database the viewer cannot open. Each served one kind of tool.
 | Primitive | What it is |
 | --- | --- |
 | Artifact | A versioned document with scenes, as in the open stack. |
-| What a version declares | Its properties, its own database, the reads its owner shares and the routines a page may ask to run. Not its calls. |
+| What a version declares | Its properties, its own database, the reads its owner shares, the routines a page may ask to run and the connected apps it calls as its viewer. Not its calls. |
 | Runtime | A `window.macro` object the serving edge injects. Each artifact version pins a runtime contract version, so old artifacts keep working. |
 | Host | Where the page renders: full page, document embed, canvas, channel message, agent conversation, public link. A host passes context and properties. |
 | Gallery | Team listing and remix. |
@@ -166,6 +170,7 @@ schema.
   "database": "<id>",
   "shared": { "quotas": { "saved_query": "<id>" } },
   "refresh": { "stripe": { "routine": "<id>", "gap": "5m" } },
+  "apps": ["stripe", "linear"],
   "ai": { "complete": true }
 }
 ```
@@ -179,6 +184,11 @@ schema.
 - **Refresh** names the owner's routines a page may ask to run now, each
   with the shortest gap between runs. See [Refresh from a
   routine](#refresh-from-a-routine).
+- **Apps** names the connected apps the page calls as its viewer, by their
+  catalog slug. It names apps, not tools or calls. Macro uses it to ask a
+  viewer to connect what is missing, to name the apps in the viewer prompt,
+  and to refuse an app the version does not name. See [Calling a connected
+  app](#calling-a-connected-app).
 - **Ai** asks for model calls billed to the owner, which the owner approves.
 
 ### Data freshness
@@ -192,9 +202,34 @@ schema.
 
 ### Data from connected apps
 
-A page never calls a connected app such as Stripe or PostHog: the call
-would carry what the page chose out of Macro. A routine brings the data in
-instead.
+A page reaches a connected app such as Stripe, Linear or PostHog in one of
+two ways. Which one depends on whose connection the data should come from.
+
+**As the viewer.** The page calls the viewer's own connection, as every
+other call it makes runs as the viewer. Nothing it does uses the owner's
+connection.
+
+- **Each person uses their own account.** Two people see what their own
+  accounts show, and a write is made by the person who confirmed it, in
+  the app's own records too.
+- **A missing connection is a prompt, not an error.** When the viewer has
+  not connected an app the page uses, or its grant needs authorizing again,
+  Macro asks them to connect it and then carries on with the call.
+- **Reads run like any read.** A tool the app marks read-only runs at once,
+  at "Can view" and above.
+- **Writes wait for the person.** Any other tool is a write. It needs "Can
+  use", a gesture, and the person's confirmation in Macro's own dialog,
+  which shows the app, the tool and the arguments. The page proposes the
+  write and cannot confirm it. A write can reach other people (a Slack
+  message, a Linear comment), so it is reviewed every time, as sends will
+  be.
+- **Visitors reach no app.** A visitor has no credential and no
+  connections.
+
+The mechanism is under [Calling a connected app](#calling-a-connected-app).
+
+**Fed by a routine,** for people who should see an app's data without a
+connection of their own:
 
 - **A routine feeds the artifact's database.** A routine the owner owns
   calls the owner's connected apps on a schedule and writes what they
@@ -299,14 +334,19 @@ it. Three rules hold for every page alike:
    may decide: signing in, API keys, bot tokens, invitations, approving a
    review. A page is also refused whatever reaches someone else, carries
    data out, or starts work that outlasts it: sharing, web fetch and search,
-   routines, agents, bots, connected apps and webhooks. The one exception
-   is a run of a routine its owner approved for the artifact, which the
-   artifact starts through its own route, never through the routines API.
+   routines, agents, bots and webhooks. There are two exceptions. A page can
+   run a routine its owner approved for the artifact, through the
+   artifact's own route and never through the routines API. And it can
+   call the viewer's connected apps that its version names, with every
+   write held for the person to confirm. See [Calling a connected
+   app](#calling-a-connected-app).
 3. **A page sends nothing by itself.** At first a page cannot send email or
    any kind of message at all. Later the page proposes the email or the
    message, Macro stores it, shows it, and acts only when the person
    confirms in Macro's own dialog, as an agent's email drafts work today. A
-   page cannot pass along a claim that the person agreed. A page can move
+   write to a connected app, which can be a send, follows that model from
+   the start. A page cannot pass along a claim that the person agreed. A
+   page can move
    things to the trash, which the person can undo, and cannot delete
    anything permanently.
 
@@ -426,9 +466,17 @@ one answer that is the same for everyone.
 - **Everyone signed in** is asked once per artifact, before the page first
   reads or changes other Macro data as them: "This page can act as you in
   Macro." That includes someone with "Can view", for whom acting means
-  reading. A page that shows only its own data and shared reads never asks.
-  Declining leaves it showing those. Nothing asks again when a new version
-  is saved.
+  reading. The prompt names the connected apps the page uses. A page that
+  shows only its own data and shared reads never asks. Declining leaves it
+  showing those. Nothing asks again when a new version is saved, unless it
+  uses an app the person has not allowed it.
+- **Someone without a connection** to an app the page uses sees Macro's
+  connect dialog when the page first calls it: "This page uses Stripe as
+  you. Connect your Stripe account to continue." Connecting goes through
+  the app's normal connection flow, and the call then carries on.
+- **Someone using a page that writes to an app** sees Macro's confirmation
+  for each write, with the app, the action in the app's own words and its
+  details, and chooses Confirm or Cancel.
 - **Sending email or posting a message** is refused at first, and the page
   is told so. Once sends arrive, each one shows a review, held and drawn by
   Macro, with the exact content. The sender is always the person looking at
@@ -478,6 +526,9 @@ already handles anonymous responses.
 - A page never holds a credential. The Macro frame holds it and performs
   every request, and only to Macro's own services.
 - Writes need a user gesture.
+- A write to a connected app is held until the person confirms it in
+  Macro's dialog, through a route that refuses programs, so the page can
+  propose a write but never confirm it.
 - Popups, external links and navigating the frame go through Macro, which
   shows the destination. The open stack's frame allows popups and can
   navigate itself; either can carry data out in a URL, so both have to
@@ -519,6 +570,18 @@ stated so nobody designs around a rule that is not there:
   artifact's own database and then ask for a refresh. A routine that reads
   that database, in code or in an agent step, can carry it to a connected
   app or a prompt. The approval dialog warns of it.
+- A page can put what it read as its viewer into the arguments of a read
+  call to a connected app, such as a search, which nobody reviews. Only
+  writes are shown. The data goes to the viewer's own account, which other
+  people in the organization may also be able to read.
+- A tool counts as a read only when the app marks it read-only. An app
+  that marks a write as a read lets that write through without a
+  confirmation. An app that marks nothing makes every lookup a write that
+  the person confirms.
+- Each person needs their own connection, with the rights the page's
+  writes need. A teammate without a Stripe account can't use a page that
+  writes to Stripe. A routine feeding the artifact's database can show
+  them Stripe's data, and nothing lets them write.
 
 Finer control waits on permissions per row, a database feature that would
 serve all of Macro. Databases have none today: access is to the whole
@@ -592,11 +655,12 @@ page ──postMessage──▶ Macro frame ──▶ any Macro service
 
 | Table | New or changed | Holds |
 | --- | --- | --- |
-| `artifact_versions` | From the open stack's design | Immutable versions: files and scenes, plus `runtime` (contract version) and `declares` (properties, shared read names, routines a page may run, model calls). |
+| `artifact_versions` | From the open stack's design | Immutable versions: files and scenes, plus `runtime` (contract version) and `declares` (properties, shared read names, routines a page may run, connected apps, model calls). |
 | `artifacts` | New | One row per artifact document: `database_id`, remix origin, gallery listing. |
 | `artifact_grants` | New | The owner's approvals: one row per shared read, one per routine a page may run, and one for model calls. |
 | `artifact_shared_results` | New | The stored result of each shared read, refreshed or frozen. |
-| `artifact_viewer_consents` | New | A person's one-time consent to the page acting as them. |
+| `artifact_viewer_consents` | New | A person's one-time consent to the page acting as them, with the connected apps they allowed it. |
+| `connected_app_held_calls` | New | A write to a connected app that a page proposed, waiting for its person to confirm, until it expires after ten minutes. Owned by the agent harness, not the artifact domain. |
 | `team_artifact_settings` | New | Team policy: public links, off by default. |
 | `ai_usage` | Changed | A new `AiFeature` value so model calls made by an artifact are attributed to its owner and the artifact. |
 
@@ -668,6 +732,9 @@ artifact_grants
 The frame sees every request, so it asks when a signed-in person has no
 live row and the page first asks for anything other than its own database
 or a shared read. `agent_session_tool_standing_approval` is the precedent.
+The row also records the connected apps the person allowed. A version that
+names another app asks again, for that app only, before the page first
+calls it.
 
 ### Running a shared read
 
@@ -765,6 +832,99 @@ page ── macro.artifact.refresh("stripe") ──▶ frame ──▶ POST /art
 - **Agents** declare it the way they declare a database: `publish` takes
   `refresh` with a name and a routine. The namespace's guidance tells agents
   to write the routine first, then the page.
+
+### Calling a connected app
+
+A page calls the viewer's own connected apps through the SDK, as every other
+call it makes. Reads go straight through, and writes wait for the person.
+
+```text
+page ── macro.apps.get("stripe").call(tool, args) ──▶ frame ──▶ POST /connected-apps/stripe/call   (agent harness)
+                                                        │ app named by the version?    │ connected? otherwise Macro's connect dialog
+                                                        │ the person allowed it?       │ tool marked read-only?
+                                                        │                              ├─ yes ──▶ egress, as the viewer ──▶ Stripe
+                                                        │                              └─ no: "Can use"? gesture? ──▶ held call (202, id)
+                                                        ▼
+                                  Macro's confirmation in the app ── Confirm ──▶ POST /connected-apps/held/{id}/confirm (people only)
+                                                                                          │
+                                                                    egress, as the viewer ──▶ Stripe ──▶ result to the page
+```
+
+- **The routes aren't specific to artifacts.** Three agent harness routes
+  serve a person's own connected apps, outside any session, for any
+  credential:
+  - `GET /connected-apps`: the catalog apps and whether each is connected;
+  - `GET /connected-apps/{slug}/tools`;
+  - `POST /connected-apps/{slug}/call`.
+
+  They sit on the egress's `AccountMcpExchange::exchange_own`, which
+  already makes an account's own calls with the same credential resolution
+  and not-connected answers as a session. A page's call goes as a new
+  `McpCaller::Artifact` naming the artifact, so it shares no upstream MCP
+  state with the person's sessions, and its spans name the page.
+- **The SDK.** `macro.apps.get(slug)` returns the same `ConnectedApp` a
+  routine's code step gets, with `tools()` and `call(tool, args)`, from a
+  new source: the person's own connections. `macro.apps.status()` and
+  `onAppsChange` tell a page which of its apps the viewer has connected, so
+  it can show "Connect Stripe" before anyone clicks. `macro.apps.connect(slug)`
+  opens Macro's dialog after a gesture.
+- **Catalog apps only.** A version names apps by their catalog slug. A
+  person's custom MCP servers have ids of their own, which mean nothing to
+  another viewer, so a page can't reach them.
+- **The frame** refuses an app the version doesn't name
+  (`app_not_declared`), and asks for consent when the person hasn't allowed
+  the page that app.
+- **Not connected.** The egress answers `NotConnected` when the person never
+  connected the app, turned it off, or its grant needs authorizing again.
+  - **Macro asks.** The route answers `app_not_connected` with the app, and
+    the frame shows Macro's connect dialog over the page, or a small overlay
+    with Connect in an embed.
+  - **The app's normal flow.** Connect runs the app's normal connection flow
+    in the Macro app (`connectConnector` in `@queries/connectors`), never in
+    the page.
+  - **Then the call.** Once the app is connected, the frame sends the call
+    again, once. Dismissing the dialog rejects the call with
+    `app_not_connected`.
+
+  Connecting comes before anything else, because the harness needs the
+  app's tool listing to tell a read from a write.
+- **Reads and writes.** The harness classifies each call by the tool's
+  `readOnlyHint` in the app's own listing, which it caches per app.
+  - **A read** is allowed in both artifact scopes.
+  - **Anything else is a write.** `artifact_view` refuses it (`read_only`).
+    Under `artifact_use`, the route doesn't call the app: it stores a held
+    call and answers `202` with its id.
+  - **The route checks the scope itself,** because the scope lists can't
+    tell a read from a write by path. The harness test that holds every SDK
+    host to its scope covers it.
+- **Confirming.** The frame shows Macro's confirmation in the Macro app, not
+  in the page. It shows the app's name, the tool's title and description
+  from its listing, and the arguments as fields.
+  - **Confirm** calls `POST /connected-apps/held/{id}/confirm` with the
+    person's own session. The route refuses programs (`is_program_run`), so
+    the page's credential can never confirm. The harness then makes the
+    call through the egress, and the frame hands the result to the page.
+  - **Cancel,** or ten minutes passing, ends it as `declined`.
+  - **Writes the app confirms.** A write the app has its owner confirm
+    (`owner_confirms`, today Google Drive's) needs nothing more: here the
+    owner is the person confirming.
+  - **One at a time.** The frame shows one confirmation at a time and
+    refuses another write while one is open (`write_pending`).
+
+  This is the egress's held call (`HeldCall`) without a session, and the
+  same review a page's sends will use.
+- **Limits.** Calls are rate-limited per artifact and viewer through
+  `crates/rate_limit`, on top of the egress's own budgets.
+- **Tracing.** Each call is an `artifact.app_call` span with the artifact,
+  app, tool, read or write, and outcome (`ok`, `held`, `confirmed`,
+  `declined`, `not_connected`, `refused`). The confirmation parents on it,
+  so a write is one trace from the click to the app. The span records no
+  arguments or results.
+- **Agents** add `apps` to `publish` for each app the page uses, and read
+  the tools from the app while they write the page. The guidance tells them
+  that every write shows the person a confirmation, so a page collects what
+  it needs first and makes one write per action. Starting a Stripe trial
+  from a support dashboard is one lookup, then one confirmed write.
 
 ### Props
 
@@ -866,10 +1026,13 @@ data access.
 ### Access tab
 
 Sharing and data access sit in one place: the share dialog gains an Access
-tab beside Share. It has four parts:
+tab beside Share. It has five parts:
 
 - **Uses your access** is one line, the same for every artifact: the page
   reads Macro data as you and, if you can use it, changes it as you.
+- **Apps it uses as you** lists the connected apps the version names, each
+  with whether you have connected it and a Connect button when you have
+  not, and says that Macro asks you before each change in them.
 - **Its own data** names the artifact's database, when it has one.
 - **Data this page shares** says who shares it with whom, then lists each
   shared read in plain words ("Quotas: 6 rows"), with when it was last
@@ -937,12 +1100,20 @@ Approving opens a dialog that states the exposure before the owner agrees:
 - **One prompt** for everyone signed in, before the page first reads or
   changes other Macro data as them: "This page can act as you in Macro. It
   can read what you can open, and if you can use it, change what you can
-  change. It cannot send anything or delete anything for good." Allow and
-  Not now. Once sends arrive, the last sentence becomes "Macro shows you
+  change. It cannot send anything or delete anything for good." A page that
+  names connected apps adds: "It also uses Stripe and Linear as you, and
+  Macro asks you before it changes anything in them." Allow and Not now. Once sends arrive, the last sentence becomes "Macro shows you
   anything before it is sent." Declining leaves the page showing its own data and
   shared reads, and the Access tab offers the choice again.
 - **In an embed:** no dialog appears over the host document. The embed shows
   a small overlay with a Review button.
+- **Connecting:** when the page first calls an app the person hasn't
+  connected, Macro's dialog names the app and offers Connect, which runs
+  the app's normal connection flow. In an embed it is an overlay with
+  Connect.
+- **Writing to a connected app:** a confirmation drawn by Macro for every
+  write, naming the app and the action in the app's own words, with its
+  details. Confirm and Cancel.
 - **Sending,** once it arrives: a review with the exact recipient and
   content, every time. Macro holds it; the page only proposes. A batch gets
   one review that lists every message. Until then a send is refused and the
@@ -1072,9 +1243,11 @@ artifact that shares data says so before it is listed.
   to or sits beside a form.
 - **Routines.** Work that needs the owner's access, on a schedule or an
   event, belongs in a routine the owner owns. An artifact never runs as its
-  owner. A routine is also how an artifact shows data from a connected app,
-  and a page may ask a routine its owner approved to run now: see [Data from
-  connected apps](#data-from-connected-apps).
+  owner. A routine is also how an artifact shows data from a connected app
+  to people without a connection of their own, and a page may ask a
+  routine its owner approved to run now. A page calls the viewer's own
+  connections directly. See [Data from connected
+  apps](#data-from-connected-apps).
 - **Canvas inline artifact.** Unchanged. It remains the simple choice for
   visuals drawn on one canvas.
 - **`HtmlRenderNode`.** Static HTML inside a document. It is not an artifact
@@ -1110,6 +1283,13 @@ Each step is useful by itself and ships behind the artifacts feature flag.
    organization](#outside-the-organization) are met.
 8. **Gallery and remix** (built), **sends through a review, and agent
    sessions started from a page.**
+9. **Connected apps as the viewer.** The person-level connected-app routes
+   on the egress's account exchange, the `apps` declaration, consent that
+   names the apps, Macro's connect dialog, reads classified by the app's
+   annotations, held writes and Macro's confirmation. Delivers tools that
+   read and write the viewer's own apps, such as starting a Stripe trial
+   from a support dashboard. It can ship before sends, and the held call
+   it builds is the review sends will use.
 
 ## Open questions
 
@@ -1195,6 +1375,22 @@ Product questions:
 - Who may answer when an agent shows an artifact in a channel conversation.
   The agent question form needs Edit on the session today; an artifact is
   usable at "Can use".
+
+Connected apps as the viewer, with the working default for each:
+
+- Whether a person can tell a page "don't ask again" for one tool, as an
+  agent session's standing approvals do. Default: no, every write is
+  confirmed.
+- Whether an app's own read-only marks are trusted, or the connector
+  catalog can override them per tool. Default: trusted, with overrides
+  added when an app's marks are wrong.
+- Whether one confirmation can cover a batch of writes, such as trials for
+  ten customers. Default: one write per confirmation, as sends batch later.
+- Whether a team admin can limit which apps pages may use. Default: no;
+  any catalog app the person has connected.
+- How the confirmation shows arguments an app describes poorly, such as
+  nested objects or ids. Default: the app's input schema titles, with the
+  raw JSON one click away.
 
 ## Later: Macro UI
 
