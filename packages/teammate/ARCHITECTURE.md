@@ -96,8 +96,14 @@ test beside it and records every check in `state/jobs/tests/<day>.jsonl`.
 Every process of the agent's exports OTLP to the endpoint the computer names
 (on dev, the analytics proxy, which forwards everything to Datadog us5),
 as service `macro-agent`, with no sampling. Each span carries `computer_id`
-(the harness's name for it) and `macro.agent.id` (a hash, never the
-account's email). A wake is one trace, joined across processes by
+(the harness's name for it), `macro.agent.id` (a hash, never the
+account's email) and, on a Firecracker computer, `computer.image`: the image
+its system disk runs, e.g. `macro-box-agent/2026-12-03f`, which the host
+names in MMDS each boot, `macro-restore` writes to `/run/macro/image` and
+`start-agent` passes as `MACRO_COMPUTER_IMAGE` (an image's files can't know
+the name they're published under). All three are resource attributes, so
+they are on every span (`agent.start` and `captcha.solve_captcha`
+included) and a script's process gets them too. A wake is one trace, joined across processes by
 traceparent: `agent.wake` (`agent.wake_id`) → `execute_tool
 RunCapabilityScript` → `agent.capability_script` (the agent's process:
 `agent.wake_id`, `agent.script_outcome`) → `agent.capability_script.exec`
@@ -118,7 +124,9 @@ its kind (`Internal`), so `operation_name:browser.step` finds nothing. To
 read a wake's browser steps: `service:macro-agent @agent.wake_id:<wake id>`,
 open the trace. Or by computer: `service:macro-agent
 resource_name:browser.step @computer_id:<computer uuid>`, and by CAPTCHA
-run: `resource_name:captcha.solve_captcha @captcha.run_id:<run id>`.
+run: `resource_name:captcha.solve_captcha @captcha.run_id:<run id>`, and
+by image: `resource_name:captcha.solve_captcha
+@computer.image:macro-box-agent/2026-12-03f`.
 On dev every teammate span is kept by a retention filter
 (`infra/stacks/monitoring/monitors/teammate-traces.ts`); elsewhere one
 older than Datadog's 15-minute live window is there only if sampling kept
