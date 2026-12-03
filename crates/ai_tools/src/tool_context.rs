@@ -1362,6 +1362,7 @@ pub fn build_properties_service(
         pool,
         entity_access_service,
         MaybeToolEventBroker::NoOp(Default::default()),
+        Arc::new(system_properties::DisabledTaskStatusRollout),
     )
 }
 
@@ -1370,11 +1371,13 @@ pub fn build_properties_service_with_broker(
     pool: sqlx::PgPool,
     entity_access_service: Arc<ToolEntityAccessService>,
     broker: ToolEventBroker,
+    task_status_rollout: Arc<dyn system_properties::TaskStatusRollout>,
 ) -> Arc<ToolPropertiesService> {
     properties_service_with_events(
         pool,
         entity_access_service,
         MaybeToolEventBroker::Real(broker),
+        task_status_rollout,
     )
 }
 
@@ -1382,6 +1385,7 @@ fn properties_service_with_events(
     pool: sqlx::PgPool,
     entity_access_service: Arc<ToolEntityAccessService>,
     broker: MaybeToolEventBroker,
+    task_status_rollout: Arc<dyn system_properties::TaskStatusRollout>,
 ) -> Arc<ToolPropertiesService> {
     Arc::new(
         properties::PropertiesServiceImpl::new(
@@ -1397,7 +1401,8 @@ fn properties_service_with_events(
                 initiative::outbound::PgInitiativeRepo::new(pool),
             ),
         ))
-        .with_event_broker(broker),
+        .with_event_broker(broker)
+        .with_task_status_rollout(task_status_rollout),
     )
 }
 
@@ -1406,11 +1411,13 @@ pub fn build_task_properties_adapter(
     pool: sqlx::PgPool,
     properties: Arc<ToolPropertiesService>,
     entity_access_service: Arc<ToolEntityAccessService>,
+    task_status_rollout: Arc<dyn system_properties::TaskStatusRollout>,
 ) -> TaskPropertiesAdapter {
     TaskPropertiesAdapter {
-        system_properties: Arc::new(SystemPropertiesServiceImpl::new(
-            PgSystemPropertiesRepository::new(pool),
-        )),
+        system_properties: Arc::new(
+            SystemPropertiesServiceImpl::new(PgSystemPropertiesRepository::new(pool))
+                .with_task_status_rollout(task_status_rollout),
+        ),
         properties,
         entity_access_service,
     }
@@ -1875,8 +1882,21 @@ impl ToolEntityCreator {
         // number correctly within the user's team; the roster doubles as the
         // assignee-email lookup. A teamless user gets a private task.
         let (team_id, roster) = self.team_roster(user).await;
+        let status = properties
+            .status
+            .as_deref()
+            .map(StatusOption::try_from)
+            .transpose()
+            .map_err(anyhow::Error::msg)?;
         let subtype = documents::domain::create::MarkdownSubtype::Task {
-            property_values: None,
+            property_values: status.map(|status| {
+                vec![documents::domain::models::PropertyInput {
+                    property_id: system_properties::SystemPropertyKey::STATUS_UUID.to_string(),
+                    value: models_properties::api::requests::SetPropertyValue::SelectOption {
+                        option_id: status.uuid(),
+                    },
+                }]
+            }),
             pinned_property_definition_ids: None,
             share_with_team: share_with_team && team_id.is_some(),
             team_id,
@@ -1887,7 +1907,7 @@ impl ToolEntityCreator {
             .document_id()
             .to_owned();
         let notice = self
-            .apply_task_properties(user, &task_id, properties, &roster, visibility)
+            .apply_task_optional_properties(user, &task_id, properties, &roster, visibility)
             .await;
         Ok(import::domain::ports::CreatedImportTask {
             id: task_id,
@@ -1959,10 +1979,38 @@ impl ToolEntityCreator {
         Ok(output)
     }
 
-    /// Apply imported task properties best-effort: each one logs and is
-    /// skipped on failure so a bad label or unknown assignee never sinks
-    /// the import.
+    /// Reapply an imported Status strictly before best-effort optional properties.
+    #[tracing::instrument(skip_all, fields(task_id), err)]
     pub(crate) async fn apply_task_properties(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        task_id: &str,
+        properties: &import::domain::ports::ImportedTaskProperties,
+        roster: &[MacroUserIdStr<'static>],
+        visibility: import::domain::ports::ImportVisibility,
+    ) -> anyhow::Result<Option<import::domain::ports::TaskImportNoticeReason>> {
+        if let Some(status) = properties.status.as_deref() {
+            let status = StatusOption::try_from(status).map_err(anyhow::Error::msg)?;
+            self.task_properties
+                .set_entity_property(
+                    &Self::creation_principal(user),
+                    task_id,
+                    system_properties::SystemPropertyKey::STATUS_UUID,
+                    Some(
+                        models_properties::api::requests::SetPropertyValue::SelectOption {
+                            option_id: status.uuid(),
+                        },
+                    ),
+                )
+                .await?;
+        }
+        Ok(self
+            .apply_task_optional_properties(user, task_id, properties, roster, visibility)
+            .await)
+    }
+
+    /// Optional properties remain best-effort after creation validates Status.
+    pub(crate) async fn apply_task_optional_properties(
         &self,
         user: &MacroUserIdStr<'static>,
         task_id: &str,
@@ -1974,20 +2022,6 @@ impl ToolEntityCreator {
         use system_properties::SystemPropertyKey;
 
         let principal = Self::creation_principal(user);
-
-        if let Some(status) = properties.status.as_deref()
-            && let Err(e) = match StatusOption::try_from(status) {
-                Ok(option) => self
-                    .task_properties
-                    .system_properties
-                    .update_task_status(task_id, option)
-                    .await
-                    .map_err(anyhow::Error::from),
-                Err(e) => Err(anyhow::anyhow!(e)),
-            }
-        {
-            tracing::warn!(task_id, status, error = ?e, "failed to set imported task status");
-        }
 
         if let Some(priority) = properties.priority.as_deref() {
             let option = match priority {

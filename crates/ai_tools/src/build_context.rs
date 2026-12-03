@@ -390,15 +390,34 @@ pub async fn build_tool_service_context_from_env(
             .context("failed to create kafka event publisher")?,
         event_task_tracker,
     );
+    let feature_flags = service_feature_flags(
+        maybe_env
+            .posthog_api_key
+            .as_ref()
+            .and_then(|key| key.value()),
+        maybe_env
+            .posthog_host
+            .as_ref()
+            .and_then(|host| host.value()),
+        environment,
+    )?;
+    let task_status_rollout: Arc<dyn system_properties::TaskStatusRollout> = Arc::new(
+        system_properties::outbound::rollout::FeatureFlagTaskStatusRollout::new(
+            feature_flags.clone().map(Arc::new),
+            environment,
+        ),
+    );
     let properties_service = crate::tool_context::build_properties_service_with_broker(
         pool.clone(),
         entity_access_service.clone(),
         macro_event_broker.clone(),
+        task_status_rollout.clone(),
     );
     let task_properties_service = crate::tool_context::build_task_properties_adapter(
         pool.clone(),
         properties_service.clone(),
         entity_access_service.clone(),
+        task_status_rollout,
     );
     // Channel messages sent by AI tools dispatch the same side effects as the
     // document-storage channel API (realtime, notifications, contact sync, and
@@ -413,17 +432,7 @@ pub async fn build_tool_service_context_from_env(
         sqs: aws_sqs_client,
         macro_event_broker: macro_event_broker.clone(),
         environment,
-        feature_flags: service_feature_flags(
-            maybe_env
-                .posthog_api_key
-                .as_ref()
-                .and_then(|key| key.value()),
-            maybe_env
-                .posthog_host
-                .as_ref()
-                .and_then(|host| host.value()),
-            environment,
-        )?,
+        feature_flags,
     };
     let databases_gateway = side_effect_clients.connection_gateway.as_ref().clone();
     let channel_tool_context = crate::tool_context::build_channel_tool_context_with_side_effects(

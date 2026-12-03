@@ -12,6 +12,13 @@ pub(super) struct Host {
 }
 
 pub(super) async fn host(pool: &PgPool) -> Host {
+    host_with_status_rollout(pool, Arc::new(system_properties::DisabledTaskStatusRollout)).await
+}
+
+pub(super) async fn host_with_status_rollout(
+    pool: &PgPool,
+    rollout: Arc<dyn system_properties::TaskStatusRollout>,
+) -> Host {
     let http = MockServer::start().await;
     Mock::given(method("POST"))
         .and(path("/snapshot/notion"))
@@ -36,7 +43,6 @@ pub(super) async fn host(pool: &PgPool) -> Host {
     let access = Arc::new(ToolEntityAccessService::new(
         entity_access::outbound::PgAccessRepository::new(pool.clone()),
     ));
-    let properties = build_properties_service(pool.clone(), access.clone());
     let registrar = entity_registry_db_utils::OwnedEntityRegistrar::new(
         entity_registry::OwnerGrantPolicy::new(bots::outbound::pg_bots_repo::PgBotsRepo::new(
             pool.clone(),
@@ -46,6 +52,12 @@ pub(super) async fn host(pool: &PgPool) -> Host {
     let broker = macro_event_broker::MacroEventBrokerService::new(
         macro_event_broker::KafkaEventPublisher::new("127.0.0.1:1").unwrap(),
         tokio_util::task::TaskTracker::new(),
+    );
+    let properties = build_properties_service_with_broker(
+        pool.clone(),
+        access.clone(),
+        broker.clone(),
+        rollout.clone(),
     );
     let s3_config = aws_sdk_s3::Config::builder()
         .behavior_version(aws_sdk_s3::config::BehaviorVersion::latest())
@@ -69,7 +81,12 @@ pub(super) async fn host(pool: &PgPool) -> Host {
             "test",
             "test",
         ),
-        build_task_properties_adapter(pool.clone(), properties.clone(), access.clone()),
+        build_task_properties_adapter(
+            pool.clone(),
+            properties.clone(),
+            access.clone(),
+            rollout.clone(),
+        ),
         NoOpConnectionService,
         ToolEntityAccessManagementService::new(
             entity_access_management::outbound::PgRepository::new(pool.clone()),
@@ -142,6 +159,7 @@ pub(super) async fn host(pool: &PgPool) -> Host {
                 pool.clone(),
                 properties.clone(),
                 access,
+                rollout,
             ),
             document_properties:
                 import::outbound::document_properties::DocumentPropertiesApplicator::new(properties),

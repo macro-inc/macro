@@ -344,11 +344,13 @@ pub async fn test_api_context(pool: sqlx::Pool<sqlx::Postgres>) -> std::sync::Ar
         pool.clone(),
         entity_access_service.clone(),
         macro_event_broker.clone(),
+        Arc::new(system_properties::DisabledTaskStatusRollout),
     );
     let task_properties_service = ai_tools::build_task_properties_adapter(
         pool.clone(),
         properties_service.clone(),
         entity_access_service.clone(),
+        Arc::new(system_properties::DisabledTaskStatusRollout),
     );
 
     let document_service = documents::domain::service::DocumentServiceImpl::new(
@@ -654,6 +656,7 @@ pub async fn test_api_context(pool: sqlx::Pool<sqlx::Postgres>) -> std::sync::Ar
                 pool.clone(),
                 properties_service.clone(),
                 entity_access_service.clone(),
+                Arc::new(system_properties::DisabledTaskStatusRollout),
             ),
             document_properties:
                 import::outbound::document_properties::DocumentPropertiesApplicator::new(

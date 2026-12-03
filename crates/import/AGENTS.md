@@ -350,6 +350,7 @@ tasks and subtasks are `clickup_task`. A ClickUp status's type maps the task
 status (`open` Not Started, `custom` In Progress, `done`/`closed` Completed).
 Tracker tasks are created with their source `IssueDates` as `SourceDates` where
 the reader has them (ClickUp does; Linear and Jira pass none yet).
+- Preserve explicit source Backlog as Backlog; keep unstarted, triage, and omitted statuses separate, and propagate unavailable-status failures.
 
 Builds tolerate sources they do not know: `get`, `get_own_by_foreign_id` and
 `list_runs` skip such rows and runs (`known_source`), and stale-row repair

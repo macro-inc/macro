@@ -1958,7 +1958,8 @@ fn transform_outside_fenced_code(input: &str, mut transform: impl FnMut(&str) ->
 /// the task body's footer instead).
 pub fn map_linear_status(status: &str) -> Option<&'static str> {
     match status.trim().to_ascii_lowercase().as_str() {
-        "backlog" | "todo" | "to do" | "triage" | "unstarted" | "not started" | "planned" => {
+        "backlog" => Some("Backlog"),
+        "todo" | "to do" | "triage" | "unstarted" | "not started" | "planned" => {
             Some("Not Started")
         }
         "in progress" | "started" | "doing" => Some("In Progress"),

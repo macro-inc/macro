@@ -160,6 +160,7 @@ threads, pins, recents, notifications, folders, activity.
 - The REST `/items` routes and `/search` hide Macro's own sign-in emails from a program (`hide_sign_in_emails_from_programs` in `src/api.rs`), so a code-mode run cannot read a sign-in code from workspace previews or search hits. GraphQL (`/items/soup/graphql` and its websocket) refuses programs outright: a query picks its own fields, so no rewrite can find the email. Nothing program-side calls it.
 - Inject the shared PostHog client into CRM's thread-exclusion gate; missing or
   failed `enable-crm-thread-exclusions` evaluation must refuse API writes.
+- Inject one global task-status rollout into generic and system property services so Backlog checks match across API writes and copies.
 - Inject the same client into CRM's selective contribution gate. The owner-only
   policy API stays default-off for grants; GET never initializes identity,
   including when the flag is on. Keep its OpenAPI contract and generated storage

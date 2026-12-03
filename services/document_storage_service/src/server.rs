@@ -481,6 +481,12 @@ async fn run_server() -> anyhow::Result<()> {
         config.environment,
     )
     .map_err(|error| anyhow::anyhow!("invalid feature flag configuration: {error}"))?;
+    let task_status_rollout: Arc<dyn system_properties::TaskStatusRollout> = Arc::new(
+        system_properties::outbound::rollout::FeatureFlagTaskStatusRollout::new(
+            Some(Arc::new(flags.clone())),
+            config.environment,
+        ),
+    );
     let sync_stream_switch = Arc::new(
         crate::api::graphql_soup::stream::switch::SyncStreamSwitch::new(
             config.environment,
@@ -553,7 +559,8 @@ async fn run_server() -> anyhow::Result<()> {
         .with_macro_event_broker(macro_event_broker.clone()),
     );
     let system_properties_service =
-        SystemPropertiesServiceImpl::new(PgSystemPropertiesRepository::new(db.clone()));
+        SystemPropertiesServiceImpl::new(PgSystemPropertiesRepository::new(db.clone()))
+            .with_task_status_rollout(task_status_rollout.clone());
     let ingress_queue = SqsQueue::new(
         aws_sdk_sqs::Client::new(&aws_config),
         notification_queue.to_string(),
@@ -609,6 +616,7 @@ async fn run_server() -> anyhow::Result<()> {
             Some(notification_service),
         )
         .with_event_broker(macro_event_broker.clone())
+        .with_task_status_rollout(task_status_rollout.clone())
         .with_initiative_assignees(Arc::new(
             initiative::domain::assignees::InitiativeAssignees::new(PgInitiativeRepo::new(
                 db.clone(),

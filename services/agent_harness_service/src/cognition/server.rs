@@ -326,15 +326,28 @@ pub async fn build(
             .context("failed to create kafka event publisher")?,
         event_broker_tracker.clone(),
     );
+    let feature_flags = ai_tools::service_feature_flags(
+        config.posthog_api_key.value(),
+        config.posthog_host.value(),
+        config.environment,
+    )?;
+    let task_status_rollout: Arc<dyn system_properties::TaskStatusRollout> = Arc::new(
+        system_properties::outbound::rollout::FeatureFlagTaskStatusRollout::new(
+            feature_flags.clone().map(Arc::new),
+            config.environment,
+        ),
+    );
     let properties_service = ai_tools::build_properties_service_with_broker(
         db.clone(),
         entity_access_service.clone(),
         macro_event_broker.clone(),
+        task_status_rollout.clone(),
     );
     let task_properties_service = ai_tools::build_task_properties_adapter(
         db.clone(),
         properties_service.clone(),
         entity_access_service.clone(),
+        task_status_rollout,
     );
     // The import pipeline sets the same task system properties on imported
     // Linear issues (status, priority, due date, assignee).
@@ -372,11 +385,7 @@ pub async fn build(
         sqs: aws_sdk_sqs::Client::new(&aws_config),
         macro_event_broker: macro_event_broker.clone(),
         environment: config.environment,
-        feature_flags: ai_tools::service_feature_flags(
-            config.posthog_api_key.value(),
-            config.posthog_host.value(),
-            config.environment,
-        )?,
+        feature_flags,
     };
     let lexical_client_for_tools = (*lexical_client).clone();
     let document_tool_context = DocumentToolContext::new(

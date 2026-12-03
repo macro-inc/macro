@@ -61,6 +61,7 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   `ahs.tokio.alive_tasks`); no per-session attributes.
 - `src/cognition/server.rs`: both email-service compositions inject CRM rule
   discovery; selected Team reads fail closed if a host omits that capability.
+- Share the host's global task-status rollout across cognition property tools and task-copy adapters; new Backlog writes must not depend on an agent's identity.
 - `src/trigger.rs`: turns channel/webhook triggers into sessions.
 - `src/pull_request_archive.rs`: consumes `macro.github_pull_requests` (group
   `agent-harness-pull-request-archive`) and auto-archives sessions whose

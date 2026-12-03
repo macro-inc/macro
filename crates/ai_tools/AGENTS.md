@@ -22,6 +22,8 @@ execution, display) that don't belong to a single domain.
   work).
 - `src/tool_context.rs` + `src/tool_context/`: per-tool context extraction.
 - `TaskPropertiesAdapter` routes automated status intents through `PropertiesService::transition_task_status`; category defaults, hidden-review fallback, and unavailable actions stay in the properties domain.
+- Pass one shared task-status rollout to broker-backed property tools and task-copy adapters; compose it from the host PostHog client and environment, not the acting user's cohort.
+- Set imported Status during creation so rejection triggers cleanup; on replay, apply Status strictly before best-effort optional properties.
 - `src/import_workspace.rs`: `ToolEntityCreator` as the import crate's
   `WorkspaceWriter` (folders, documents, tasks, databases as Macro AI for the
   user), sharing its document/task paths with `EntityCreator`; Notion bodies
