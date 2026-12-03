@@ -3,8 +3,7 @@
 //! authentication service to settle, and operator credit grants.
 
 use crate::{
-    AiAdmissionService, AiPricing, AiStandingReader, AiUsageBilling, AiUsageEnforcement,
-    BillingAdmissionService,
+    AiAdmissionService, AiPricing, AiUsageBilling, AiUsageEnforcement, BillingAdmissionService,
     domain::{BillingServiceImpl, ports::NoOpSettlementTrigger},
     outbound::{
         HttpPaymentGateway, HttpSettlementTrigger, NoOpPaymentGateway, PgBillingRepo,
@@ -192,7 +191,7 @@ pub fn pg_standing_reader(
     pool: PgPool,
     enforcement: AiUsageEnforcement,
     pricing: AiPricing,
-) -> Arc<dyn AiStandingReader> {
+) -> Arc<dyn crate::AiStandingReader> {
     Arc::new(billing_admission(
         pool.clone(),
         roles_and_permissions::domain::service::UserRolesAndPermissionsServiceImpl::new(
