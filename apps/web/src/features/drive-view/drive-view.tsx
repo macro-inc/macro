@@ -55,6 +55,7 @@ import {
   createDriveList,
   parseDriveListSnapshot,
 } from './primitives/drive-list';
+import { createOptimisticFoldersController } from './primitives/drive-optimistic-folders';
 import {
   createDriveRouteState,
   createDriveViewState,
@@ -62,6 +63,7 @@ import {
 } from './primitives/drive-route-state';
 import { createDriveState } from './primitives/drive-state';
 import { createDriveViewPreferences } from './primitives/drive-view-preferences';
+import { useDriveAgents } from './primitives/use-drive-agents';
 import { createDriveDataSource } from './queries/drive-data-source';
 import { createDriveFolderContentsSource } from './queries/drive-folder-contents';
 import {
@@ -132,7 +134,18 @@ function DriveComposition(props: { route: DriveRouteState }) {
   });
   const searchText = () => viewState().search;
   const selection = () => ({ ...viewState(), search: searchText() });
-  const sidebar = createDriveSidebarSource();
+  const rawSidebar = createDriveSidebarSource();
+  // Only the redesign creates folders optimistically; legacy Drive lists the
+  // server's folders as before.
+  const optimisticFolders = createOptimisticFoldersController(
+    rawSidebar.folders
+  );
+  const sidebar = {
+    ...rawSidebar,
+    folders: () =>
+      isRedesignEnabled() ? optimisticFolders.folders() : rawSidebar.folders(),
+  };
+  const agents = useDriveAgents(userId, isRedesignEnabled);
   // Rows show their folder's path from the folders the sidebar already holds.
   const knownFolders = createMemo(
     () =>
@@ -148,10 +161,16 @@ function DriveComposition(props: { route: DriveRouteState }) {
         ])
       )
   );
+  // The redesign's view preferences; the list reads its sort direction.
+  const preferences = createDriveViewPreferences();
   const source = withSplitPanelOwner(listOwnedSlotName('data-source'), () =>
     createDriveDataSource({
       selection,
+      redesignEnabled: isRedesignEnabled,
+      sortDirection: preferences.sortDirection,
       userId,
+      myAgentIds: agents.myAgentIds,
+      teamAgentIds: agents.teamAgentIds,
       tagSets,
       tagSetsReady,
       notificationSource,
@@ -277,7 +296,6 @@ function DriveComposition(props: { route: DriveRouteState }) {
   });
 
   function DriveRedesignBoundary() {
-    const preferences = createDriveViewPreferences();
     const inlineEdit = createDriveInlineEdit();
     const inspector = createDriveInspector({
       open: preferences.inspectorOpen,
@@ -293,6 +311,7 @@ function DriveComposition(props: { route: DriveRouteState }) {
       folders: sidebar.folders,
       items: source.items,
       baseActions: actions,
+      optimisticFolders,
     });
     const [inspectedEntity, setInspectedEntity] = createSignal<
       EntityData | undefined
@@ -307,6 +326,7 @@ function DriveComposition(props: { route: DriveRouteState }) {
       createDriveFolderContentsSource({
         folderId,
         sort: () => selection().sort,
+        sortDirection: preferences.sortDirection,
         userId,
         tagSets,
         tagSetsReady,
@@ -322,6 +342,7 @@ function DriveComposition(props: { route: DriveRouteState }) {
           undo,
           trash,
           host,
+          agents,
           createFolderContents,
           inspectedEntity,
           setInspectedEntity,
@@ -362,6 +383,7 @@ function DriveComposition(props: { route: DriveRouteState }) {
         shareProvenance,
         actions,
         tutorials,
+        redesignEnabled: isRedesignEnabled,
       }}
     >
       <KnownFoldersProvider value={knownFolders}>

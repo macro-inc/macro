@@ -2,6 +2,7 @@ import type { NotificationSource } from '@notifications';
 import type { TagSetResponse } from '@service-properties/generated/schemas/tagSetResponse';
 import { type Accessor, createMemo } from 'solid-js';
 import type { DriveListSource, DriveSelection } from '../context/drive-source';
+import type { DriveSortDirection } from '../core/drive-view-mode';
 import type { DriveSort } from '../core/types';
 import { createDriveDataSource } from './drive-data-source';
 
@@ -13,6 +14,7 @@ import { createDriveDataSource } from './drive-data-source';
 export function createDriveFolderContentsSource(options: {
   folderId: Accessor<string | null>;
   sort: Accessor<DriveSort>;
+  sortDirection: Accessor<DriveSortDirection>;
   userId: Accessor<string | undefined>;
   tagSets: Accessor<readonly TagSetResponse[]>;
   tagSetsReady: Accessor<boolean>;
@@ -32,6 +34,9 @@ export function createDriveFolderContentsSource(options: {
 
   return createDriveDataSource({
     selection,
+    // Folder contents render only in the redesign.
+    redesignEnabled: () => true,
+    sortDirection: options.sortDirection,
     userId: options.userId,
     tagSets: options.tagSets,
     tagSetsReady: options.tagSetsReady,
