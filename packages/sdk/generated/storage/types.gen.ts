@@ -16987,9 +16987,9 @@ export type PasswordAgentPatchItem = {
 };
 
 /**
- * Accepted disclosure intent. Typing is a later additive value.
+ * Accepted disclosure intent: copy to the clipboard, or put in one request header the agent's own process sends. Typing is a later additive value.
  */
-export type PasswordAgentPurpose = 'copy';
+export type PasswordAgentPurpose = 'copy' | 'request_header';
 
 /**
  * Wire request status.

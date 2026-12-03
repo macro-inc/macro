@@ -1,15 +1,17 @@
-import { expect, test } from 'bun:test';
+import { describe, expect, test } from 'bun:test';
 import { invoke } from '../../../../test/invoke.ts';
 import { guards } from '../../../agent/guards/index.ts';
 import type { TraceSpan } from '../../../agent/trace.ts';
-import { keyHeader } from '../../../context/relay.ts';
+import { keyHeader, relayRefusalHeader } from '../../../context/relay.ts';
 import { fixedClock, join, memoryDisk } from '../../../context/test/fakes.ts';
 import { defaultMcpCaps, limits, type McpCaps } from '../config.ts';
 import { harness } from '../harness.ts';
 import {
+  addServer,
   call,
   type McpContext,
   mcpModule,
+  removeServer,
   search,
   servers,
   tools,
@@ -42,12 +44,15 @@ type Span = {
  */
 const rig = ({
   answers = () => ({ status: 200, body: [] }),
+  own = () => ({ status: 200, body: [] }),
   caps = defaultMcpCaps,
   wake = 'wake-1',
   answerBytes = limits.answerBytes,
   resultBytes = limits.resultBytes,
 }: {
   readonly answers?: (request: Request) => Answer | 'hang' | 'throw';
+  /** What the relay's own-server routes answer: none listed by default. */
+  readonly own?: (request: Request) => Answer;
   readonly caps?: McpCaps;
   readonly wake?: string;
   readonly answerBytes?: number;
@@ -63,34 +68,41 @@ const rig = ({
   });
   const disk = memoryDisk();
   const clock = fixedClock('2026-12-01T15:00:00Z');
+  const client = (at: string) =>
+    harness({
+      endpoint: async () => ({ origin: at, key: relayToken }),
+      answerBytes,
+      deadline: (ms) => {
+        const controller = new AbortController();
+        deadlines.push({ ms, controller });
+        return controller.signal;
+      },
+      fetch: async (request) => {
+        requests.push({ request, body: await request.clone().text() });
+        const answer = new URL(request.url).pathname.startsWith(
+          '/local/mcp-own'
+        )
+          ? own(request)
+          : answers(request);
+        if (answer === 'throw') throw new Error('connection refused');
+        if (answer === 'hang') {
+          hung();
+          return new Promise((_, reject) =>
+            request.signal.addEventListener('abort', () =>
+              reject(new DOMException('aborted', 'AbortError'))
+            )
+          );
+        }
+        return new Response(
+          answer.body === undefined ? '' : JSON.stringify(answer.body),
+          { status: answer.status, headers: answer.headers }
+        );
+      },
+    });
   const context: McpContext = {
     mcp: {
-      harness: harness({
-        endpoint: async () => ({ origin, key: relayToken }),
-        answerBytes,
-        deadline: (ms) => {
-          const controller = new AbortController();
-          deadlines.push({ ms, controller });
-          return controller.signal;
-        },
-        fetch: async (request) => {
-          requests.push({ request, body: await request.clone().text() });
-          const answer = answers(request);
-          if (answer === 'throw') throw new Error('connection refused');
-          if (answer === 'hang') {
-            hung();
-            return new Promise((_, reject) =>
-              request.signal.addEventListener('abort', () =>
-                reject(new DOMException('aborted', 'AbortError'))
-              )
-            );
-          }
-          return new Response(
-            answer.body === undefined ? '' : JSON.stringify(answer.body),
-            { status: answer.status, headers: answer.headers }
-          );
-        },
-      }),
+      harness: client(origin),
+      local: client(relayOrigin),
       ledger: fileCallLedger({ disk, join, directory: 'state/run/mcp/calls' }),
       guards,
       wake,
@@ -113,6 +125,11 @@ const rig = ({
         return run(traced);
       },
       cwd: '/work/agent',
+      ownFile: {
+        path: 'config/mcp.json',
+        read: () => disk.read('config/mcp.json'),
+        write: (text) => disk.write('config/mcp.json', text),
+      },
     },
   };
   return { context, requests, spans, deadlines, hanging, disk, clock };
@@ -504,5 +521,133 @@ test("an address or key the agent can't get is upstream_failed, saying why", asy
     kind: 'upstream_failed',
     reason:
       "the agent can't reach Macro: connected apps take the agent's user API key",
+  });
+});
+
+describe('own servers', () => {
+  const docs = {
+    name: 'docs',
+    url: 'https://mcp.docs.test/mcp',
+    description: 'Search the docs',
+  };
+  const listing = (request: Request): Answer | undefined => {
+    const path = new URL(request.url).pathname;
+    if (path === '/agent-harness/teammates/me/connected-apps')
+      return ok([gmail, linear]);
+    return undefined;
+  };
+
+  test('addServer keeps a server that answers, and servers then lists it as own', async () => {
+    const { context, disk } = rig({
+      answers: (request) => listing(request) ?? ok([]),
+      own: (request) =>
+        new URL(request.url).pathname === '/local/mcp-own'
+          ? ok([{ name: 'docs', description: 'Search the docs' }])
+          : ok([{ name: 'search', inputSchema: { type: 'object' } }]),
+    });
+    expect(await addServer(context, docs)).toEqual({ kind: 'ok', tools: 1 });
+    expect(JSON.parse((await disk.read('config/mcp.json')) ?? '{}')).toEqual({
+      servers: {
+        docs: {
+          url: docs.url,
+          description: docs.description,
+        },
+      },
+    });
+    const listed = await servers(context);
+    expect(listed.kind === 'ok' && listed.servers.at(-1)).toEqual({
+      kind: 'own',
+      key: 'docs',
+      name: 'docs',
+    });
+    expect(await removeServer(context, { name: 'docs' })).toEqual({
+      kind: 'ok',
+      removed: true,
+    });
+    expect(await removeServer(context, { name: 'docs' })).toEqual({
+      kind: 'ok',
+      removed: false,
+    });
+  });
+
+  test("a broken config/mcp.json never hides the owner's apps, and add and remove say what's wrong", async () => {
+    const { context, disk } = rig({
+      answers: (request) =>
+        listing(request) ??
+        (new URL(request.url).pathname.endsWith('/connected-apps/tools')
+          ? ok({ matches: [], unsearched: [linear] })
+          : ok([])),
+      // What the host answers through the relay for a file it can't read.
+      own: () => ({
+        status: 503,
+        body: {
+          reason: "config/mcp.json isn't a list of your MCP servers: not JSON",
+        },
+        headers: { [relayRefusalHeader]: '1' },
+      }),
+    });
+    await disk.write('config/mcp.json', '{');
+    const listed = await servers(context);
+    expect(listed.kind).toBe('ok');
+    if (listed.kind !== 'ok') return;
+    expect(listed.servers.map((each) => each.key)).toEqual([
+      gmail.key,
+      linear.key,
+    ]);
+    expect(listed.ownUnavailable).toContain('not JSON');
+    const found = await search(context, { query: 'issues' });
+    expect(found.kind === 'ok' && found.ownUnavailable).toContain('not JSON');
+    const removed = await removeServer(context, { name: 'docs' });
+    expect(removed.kind === 'refused' && removed.reason).toContain('not JSON');
+    const added = await addServer(context, docs);
+    expect(added.kind === 'refused' && added.reason).toContain('not JSON');
+  });
+
+  test("addServer puts the file back when the server doesn't answer", async () => {
+    const { context, disk } = rig({
+      answers: (request) => listing(request) ?? ok([]),
+      own: (request) =>
+        new URL(request.url).pathname === '/local/mcp-own/docs/tools'
+          ? { status: 502, body: { code: 'start_failed' } }
+          : ok([]),
+    });
+    await disk.write('config/mcp.json', '{"servers":{}}\n');
+    const added = await addServer(context, docs);
+    expect(added.kind).not.toBe('ok');
+    expect(await disk.read('config/mcp.json')).toBe('{"servers":{}}\n');
+  });
+
+  test("addServer refuses a value in place of a vault item, http, a reserved name, and the owner's connection's name", async () => {
+    const { context, disk } = rig({
+      answers: (request) => listing(request) ?? ok([]),
+    });
+    const reasonOf = async (input: Parameters<typeof addServer>[1]) => {
+      const added = await addServer(context, input);
+      return added.kind === 'refused' ? added.reason : added.kind;
+    };
+    expect(
+      await reasonOf({ ...docs, url: 'http://mcp.docs.test/mcp' })
+    ).toContain('url');
+    expect(await reasonOf({ ...docs, name: 'desktop' })).toContain('reserved');
+    expect(await reasonOf({ ...docs, name: 'linear' })).toContain(
+      'use that one'
+    );
+    expect(await disk.read('config/mcp.json')).toBeUndefined();
+  });
+
+  test('calls to an own server go through the relay, by its name', async () => {
+    const { context, requests } = rig({
+      own: () =>
+        ok({ isError: false, content: [{ type: 'text', text: 'hi' }] }),
+    });
+    const called = await call(context, {
+      server: { kind: 'own', key: 'docs' },
+      tool: 'search',
+      arguments: { q: 'x' },
+    });
+    expect(called).toMatchObject({ kind: 'ok', isError: false });
+    expect(requests.at(-1)?.request.url).toBe(
+      `${relayOrigin}/local/mcp-own/docs/calls`
+    );
   });
 });

@@ -59274,8 +59274,8 @@
       },
       "PasswordAgentPurpose": {
         "type": "string",
-        "description": "Accepted disclosure intent. Typing is a later additive value.",
-        "enum": ["copy"]
+        "description": "Accepted disclosure intent: copy to the clipboard, or put in one request header the agent's own process sends. Typing is a later additive value.",
+        "enum": ["copy", "request_header"]
       },
       "PasswordAgentRequestStatus": {
         "type": "string",

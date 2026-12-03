@@ -2,6 +2,7 @@
  * The mcp area's shared names, routes and limits. A constant only one file
  * uses stays beside its use.
  */
+import { localPrefix } from '../../context/relay.ts';
 import type { ServerKind } from './guarded.ts';
 
 /** The owner of the area's state directories. */
@@ -65,3 +66,19 @@ export const limits: McpLimits = {
 
 /** How long to wait after a 429 that names no Retry-After. */
 export const defaultRetryAfterMs = 1_000;
+
+/** The name the own-server host serves under among the relay's local routes (`/local/<name>/...`). */
+export const ownLocalRoute = 'mcp-own';
+
+/** The relay's own routes to the agent's own remote MCP servers (`config/mcp.json`), hosted by its process. */
+export const ownRoutes = {
+  list: `${localPrefix}/${ownLocalRoute}`,
+  tools: (name: string) =>
+    `${localPrefix}/${ownLocalRoute}/${encodeURIComponent(name)}/tools`,
+  calls: (name: string) =>
+    `${localPrefix}/${ownLocalRoute}/${encodeURIComponent(name)}/calls`,
+} as const;
+
+/** The agent's own servers, in its repository: `config/mcp.json`. */
+export const ownConfigDirectory = 'config';
+export const ownConfigFile = 'mcp.json';
