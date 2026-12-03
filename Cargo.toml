@@ -5,6 +5,7 @@ resolver = "2"
 exclude = ["vendor", "crates/password_import/fuzz"]
 
 members = [
+  "crates/pg_conflict_retry",
   "crates/passwords",
   "crates/password_events",
   "crates/agent_mail_events",
