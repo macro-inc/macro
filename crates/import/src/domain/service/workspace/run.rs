@@ -25,8 +25,8 @@ use crate::domain::models::{
     AdoptedRun, ImportSource, ImportStatus, NotionDecision, NotionJob, RunErrorKind, RunStatus,
 };
 use crate::domain::ports::{
-    CanonicalImportRepo, EntityCreator, HeldWrite, ImportRepo, NotionPlanRepo, NotionRunRepo,
-    Result, RunLease, SlackWorkspaceSource, WorkspaceWriter, WrittenObjects,
+    CanonicalImportRepo, EntityCreator, HeldWrite, ImportError, ImportRepo, NotionPlanRepo,
+    NotionRunRepo, Result, RunLease, SlackWorkspaceSource, WorkspaceWriter, WrittenObjects,
 };
 
 #[cfg(test)]
@@ -147,6 +147,8 @@ where
     /// Send a write's row back to staged with `error`, fenced on the job's
     /// lease. Returns `false`, and stops the job so it hands over, when the
     /// lease is gone: the row is its successor's (or a cancel's) to settle.
+    /// A row held past the bound stays importing, still counted as failed,
+    /// and the write goes on with the rest.
     pub(in crate::domain::service) async fn fail_row(
         &self,
         user: &MacroUserIdStr<'static>,
@@ -157,13 +159,18 @@ where
         match self
             .repo
             .fail_held(user, import_id, error, control.lease())
-            .await?
+            .await
         {
-            HeldWrite::LeaseLost => {
+            Ok(HeldWrite::LeaseLost) => {
                 control.lose_lease();
                 Ok(false)
             }
-            HeldWrite::Done(()) | HeldWrite::Skipped => Ok(true),
+            Ok(HeldWrite::Done(()) | HeldWrite::Skipped) => Ok(true),
+            Err(ImportError::LedgerBusy) => {
+                tracing::warn!(%import_id, "a failed object's ledger row stayed busy");
+                Ok(true)
+            }
+            Err(error) => Err(error),
         }
     }
 
