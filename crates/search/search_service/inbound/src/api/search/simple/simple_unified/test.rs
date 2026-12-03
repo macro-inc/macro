@@ -1,5 +1,7 @@
 use super::*;
+use crate::api::search::simple::test_support::UnreachableChannelNames;
 use chrono::{TimeZone, Utc};
+use entity_access::domain::ports::NoOpEntityAccessService;
 use search_cursor_types::{SearchCursorOption, SearchMethodCursor};
 use search_service_core::admission::{AdmissionRefusal, draw_search_allowance, take_search_turn};
 use search_service_core::search_lanes::SearchLanes;
@@ -7,8 +9,6 @@ use search_service_core::unified_page::MAX_TERM_CHARS;
 use search_service_core::unified_search::searched_entity_types;
 use search_service_outbound::adapters::PgSearchAdapters;
 use sqlx::types::Uuid;
-
-mod delegated_inbox;
 
 /// Helper to create a timestamp for testing
 fn ts(secs: i64) -> chrono::DateTime<Utc> {
@@ -408,12 +408,43 @@ impl calendar_events::domain::ports::CalendarEventLabelReader for NoLabels {
     }
 }
 
+/// Retains search's unreachable I/O adapters for the timing assertions,
+/// with a no-op team-access service for requests that never search CRM.
+#[derive(Clone)]
+struct TestSearchAdapters(PgSearchAdapters);
+
+impl SearchAdapters for TestSearchAdapters {
+    type TeamAccess = NoOpEntityAccessService;
+    type Emails = <PgSearchAdapters as SearchAdapters>::Emails;
+    type OperatorNames = <PgSearchAdapters as SearchAdapters>::OperatorNames;
+    type AgentSessions = <PgSearchAdapters as SearchAdapters>::AgentSessions;
+    type IndexError = <PgSearchAdapters as SearchAdapters>::IndexError;
+    type Content<'a> = <PgSearchAdapters as SearchAdapters>::Content<'a>;
+
+    fn emails(&self) -> Self::Emails {
+        self.0.emails()
+    }
+
+    fn operator_names(&self) -> Self::OperatorNames {
+        self.0.operator_names()
+    }
+
+    fn agent_sessions(&self) -> Self::AgentSessions {
+        self.0.agent_sessions()
+    }
+
+    fn content(&self) -> Self::Content<'_> {
+        self.0.content()
+    }
+}
+
 /// Handler state whose database and OpenSearch cannot be reached, so a
 /// search that gets past its turn waits 25 s for a connection, longer than a
 /// turn's longest wait, and then fails.
-fn unreachable_state(lanes: SearchLanes) -> SearchHandlerState<PgSearchAdapters> {
+fn unreachable_state(lanes: SearchLanes) -> SearchHandlerState<TestSearchAdapters> {
+    let acquire_timeout = std::time::Duration::from_secs(25);
     let pool = sqlx::postgres::PgPoolOptions::new()
-        .acquire_timeout(std::time::Duration::from_secs(25))
+        .acquire_timeout(acquire_timeout)
         .connect_lazy("postgres://user:password@127.0.0.1:1/unreachable")
         .unwrap();
     let index = std::sync::Arc::new(
@@ -427,15 +458,9 @@ fn unreachable_state(lanes: SearchLanes) -> SearchHandlerState<PgSearchAdapters>
     SearchHandlerState {
         db: readonly_pool::ReadOnlyPool(pool.clone()),
         crm_db: pool.clone(),
-        channel_names: std::sync::Arc::new(channels_outbound::channel_name::PgChannelNames::new(
-            pool.clone(),
-        )),
+        channel_names: std::sync::Arc::new(UnreachableChannelNames(Some(acquire_timeout))),
         opensearch_client: index.clone(),
-        entity_access_service: std::sync::Arc::new(
-            entity_access::domain::service::EntityAccessServiceImpl::new(
-                entity_access_outbound::PgAccessRepository::new(pool.clone()),
-            ),
-        ),
+        entity_access_service: std::sync::Arc::new(NoOpEntityAccessService),
         authorization_state: macro_authorization::MacroAuthorizationState::new(
             std::sync::Arc::new(macro_authorization::MacroAuthorizationServiceImpl::new(
                 macro_authorization::MacroAuthJwtValidator::new(
@@ -458,12 +483,12 @@ fn unreachable_state(lanes: SearchLanes) -> SearchHandlerState<PgSearchAdapters>
         api_key_search_buckets: std::sync::Arc::new(FixedBucket::answering(Some(
             rate_limit::TokenBucketResult::Taken { remaining: 200 },
         ))),
-        adapters: PgSearchAdapters {
+        adapters: TestSearchAdapters(PgSearchAdapters {
             db: readonly_pool::ReadOnlyPool(pool.clone()),
             opensearch_client: index,
             agent_session_search_metadata: std::sync::Arc::new(NoSessions),
             people_names: std::sync::Arc::new(NoPeople),
-        },
+        }),
     }
 }
 

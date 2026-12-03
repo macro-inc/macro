@@ -21,3 +21,9 @@ jev_classifier = { workspace = true, features = ["outbound"] }
 macro_user_id = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
 tokio-util = { workspace = true }
+code_execution_core = { workspace = true }
+code_execution_outbound = { workspace = true }
+serde_json = { workspace = true }
+system_skills = { workspace = true }
+tempfile = { workspace = true }
+uuid = { workspace = true }

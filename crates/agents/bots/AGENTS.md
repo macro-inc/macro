@@ -50,6 +50,8 @@ for bot mutations that channel bots, agent triggers, and memory build on.
 ## Checks
 
 - `cargo test -p bots --features realtime` (`SQLX_OFFLINE` unset).
+  `tests/axum_router.rs` covers the management routes over HTTP, including
+  cases wired to Postgres and entity access.
 
 ## Gotchas
 

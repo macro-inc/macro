@@ -130,7 +130,8 @@ They share no HTTP: only MacroDB rows and `NOTIFY` (`external_chat`'s
 ## Checks
 
 - `cargo test -p whatsapp_linked --all-features` (`SQLX_OFFLINE` unset); its
-  Postgres tests also cover `external_chat`'s reads and writes end to end.
+  Postgres tests in `tests/http.rs` cover credential rules for WhatsApp and
+  external chat routes end to end.
 - Check `--no-default-features --features ports` and `inbound` independently; domain dependencies must be enabled by `ports`, not only by the Postgres adapter.
 
 ## Gotchas

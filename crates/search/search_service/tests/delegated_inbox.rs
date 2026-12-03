@@ -3,18 +3,20 @@
 //! indices. The unified route is also the internal one the AI search tools,
 //! skills and routine drafting call.
 
-use super::*;
 use axum::body::Body;
 use axum::http::Request;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use opensearch_client::date_format::EpochMillis;
 use opensearch_client::upsert::email::UpsertEmailArgs;
+use search_service::{SearchHandlerState, domain::search_lanes::SearchLanes};
 use search_service_outbound::adapters::PgSearchAdapters;
 use search_types::SimpleSearchResponse;
 use search_types::unified::{
     UnifiedSearchIndex, UnifiedSearchResponse, entity_filters_from_include,
 };
+use search_types::{MatchType, SearchOn, unified::UnifiedSearchRequest};
 use sqlx::PgPool;
+use sqlx::types::Uuid;
 use std::collections::BTreeSet;
 use tower::ServiceExt as _;
 
@@ -132,6 +134,101 @@ async fn insert_thread(
     Ok(thread_id)
 }
 
+fn one_at_a_time() -> SearchLanes {
+    SearchLanes::new(search_service_core::search_lanes::LanePolicy {
+        app_concurrency: 1,
+        concurrency: 1,
+        max_wait: std::time::Duration::from_secs(20),
+    })
+}
+
+fn search_request(query: &str) -> UnifiedSearchRequest {
+    UnifiedSearchRequest {
+        query: query.to_string(),
+        match_type: MatchType::Partial,
+        filters: Default::default(),
+        search_on: SearchOn::NameContent,
+        include_crm: false,
+        calendar_event_scope: Default::default(),
+        term_matching: Default::default(),
+        collapse: None,
+        time_zone: None,
+    }
+}
+
+struct NoSessions;
+
+impl agent_session::domain::search::AgentSessionSearchMetadataService for NoSessions {
+    fn search_metadata(
+        &self,
+        _ids: Vec<Uuid>,
+    ) -> std::pin::Pin<
+        Box<
+            dyn std::future::Future<
+                    Output = agent_session::domain::error::Result<
+                        Vec<agent_session::domain::search::AgentSessionSearchMetadata>,
+                    >,
+                > + Send
+                + '_,
+        >,
+    > {
+        Box::pin(async { Ok(Vec::new()) })
+    }
+}
+
+struct NoLabels;
+
+impl calendar_events::domain::ports::CalendarEventLabelReader for NoLabels {
+    fn event_labels<'a>(
+        &'a self,
+        _requester_id: &'a str,
+        _event_ids: &'a [Uuid],
+    ) -> std::pin::Pin<
+        Box<
+            dyn std::future::Future<
+                    Output = Result<
+                        std::collections::HashMap<
+                            Uuid,
+                            calendar_events::domain::labels::EventLabels,
+                        >,
+                        rootcause::Report,
+                    >,
+                > + Send
+                + 'a,
+        >,
+    > {
+        Box::pin(async { Ok(std::collections::HashMap::new()) })
+    }
+}
+
+/// A directory whose names name nobody.
+struct NoPeople;
+
+#[async_trait::async_trait]
+impl search_service_core::operator_names::SearchPeopleNames for NoPeople {
+    async fn people_named(
+        &self,
+        _: macro_user_id::user_id::MacroUserIdStr<'_>,
+        _: &str,
+        _: usize,
+    ) -> Result<Vec<String>, rootcause::Report> {
+        Ok(Vec::new())
+    }
+}
+
+struct UnusedSearchBuckets;
+
+#[async_trait::async_trait]
+impl search_service::domain::search_allowance::SearchTokenBuckets for UnusedSearchBuckets {
+    async fn take(
+        &self,
+        _: rate_limit::RateLimitKey,
+        _: rate_limit::TokenBucketConfig,
+    ) -> Result<rate_limit::TokenBucketResult, rootcause::Report> {
+        panic!("internal search does not use the API key allowance")
+    }
+}
+
 fn state(
     pool: PgPool,
     index: std::sync::Arc<opensearch_client::OpensearchClient>,
@@ -167,9 +264,7 @@ fn state(
             search_service_outbound::term_matching::LocalTermMatching,
         ),
         search_lanes: std::sync::Arc::new(one_at_a_time()),
-        api_key_search_buckets: std::sync::Arc::new(FixedBucket::answering(Some(
-            rate_limit::TokenBucketResult::Taken { remaining: 200 },
-        ))),
+        api_key_search_buckets: std::sync::Arc::new(UnusedSearchBuckets),
         adapters: PgSearchAdapters {
             db: readonly_pool::ReadOnlyPool(pool.clone()),
             opensearch_client: index,
@@ -200,7 +295,7 @@ async fn post(
     user: &str,
     request: &UnifiedSearchRequest,
 ) -> anyhow::Result<Vec<u8>> {
-    let response = crate::api::router()
+    let response = search_service::search_router()
         .with_state(ctx.clone())
         .oneshot(
             Request::post(route)

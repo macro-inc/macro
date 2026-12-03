@@ -1,8 +1,5 @@
 //! Axum router for bot management and channel reach.
 
-#[cfg(test)]
-mod tests;
-
 use axum::{
     Json, Router,
     extract::{FromRef, Path, State},

@@ -1,13 +1,11 @@
 use super::*;
+use crate::api::search::simple::test_support::UnreachableChannelNames;
 use search_cursor_types::SearchCursorOption;
 
 /// Organization channels no longer exist, so an `org_id` filter matches no
-/// channel. The search returns before touching the database, which a lazy
-/// pool that never connects proves.
+/// channel. The search returns without consulting the channel names port.
 #[tokio::test]
 async fn org_filter_matches_no_channel_names() {
-    let db = sqlx::PgPool::connect_lazy("postgres://unused@localhost:1/unused")
-        .expect("a lazy pool needs no server");
     let user_id = MacroUserId::parse_from_str("macro|member@test.com")
         .unwrap()
         .lowercase();
@@ -17,7 +15,7 @@ async fn org_filter_matches_no_channel_names() {
     };
 
     let (hits, cursor) = search_names(
-        &channels_outbound::channel_name::PgChannelNames::new(db),
+        &UnreachableChannelNames(None),
         &user_id,
         &filters,
         "macro".to_string(),
@@ -38,15 +36,12 @@ async fn org_filter_matches_no_channel_names() {
 #[tokio::test]
 async fn the_name_search_span_leaves_out_the_words_and_the_searcher() {
     let (fields, _guard) = crate::api::search::span_capture::SpanFields::install();
-    let db = sqlx::postgres::PgPoolOptions::new()
-        .connect_lazy("postgres://localhost/unused")
-        .expect("a lazy pool needs no server");
     let user_id = MacroUserId::parse_from_str("macro|member@example.com")
         .unwrap()
         .lowercase();
 
     search_names(
-        &channels_outbound::channel_name::PgChannelNames::new(db),
+        &UnreachableChannelNames(None),
         &user_id,
         &ChannelFilters::default(),
         "severance offer".to_string(),
@@ -56,7 +51,7 @@ async fn the_name_search_span_leaves_out_the_words_and_the_searcher() {
         SearchCursorOption::Done,
     )
     .await
-    .expect("an exhausted cursor returns before the database");
+    .expect("an exhausted cursor returns before looking up channel names");
 
     let span = fields.of("search_names");
     assert_eq!(span["term_len"], "15");

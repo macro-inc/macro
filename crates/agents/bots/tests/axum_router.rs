@@ -1,14 +1,19 @@
-use super::*;
 use axum::{
+    Router,
     body::Body,
     http::{Request, StatusCode, header},
 };
-use bots_core::models::{
-    Agent, AuthenticatedBot, BotChannel, BotChannelListCaller, BotChannelType, BotKind, BotOwner,
-    BotOwnerProfile, CreateAgentRequest, CreateChannelScopedBotRequest,
-    CreateChannelScopedBotResponse, PatchAgentRequest,
+use bots_core::{
+    models::{
+        Agent, AuthenticatedBot, Bot, BotChannel, BotChannelListCaller, BotChannelType, BotKind,
+        BotOwner, BotOwnerProfile, BotToken, CreateAgentRequest, CreateBotRequest,
+        CreateBotTokenRequest, CreateBotTokenResponse, CreateChannelScopedBotRequest,
+        CreateChannelScopedBotResponse, PatchAgentRequest, PatchBotRequest, UpdateAgentRequest,
+    },
+    ports::{BotError, BotService},
+    service::BotServiceImpl,
 };
-use bots_core::service::BotServiceImpl;
+use bots_inbound::axum_router::{BotsRouterState, bots_router};
 use bots_outbound::pg_bots_repo::PgBotsRepo;
 use entity_access::domain::models::TeamRole;
 use entity_access::domain::service::EntityAccessServiceImpl;
@@ -29,7 +34,10 @@ use macro_authorization::{
 };
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use macro_event_broker::NoopMacroEventBroker;
-use macro_user_id::{lowercased::Lowercase, user_id::MacroUserId};
+use macro_user_id::{
+    lowercased::Lowercase,
+    user_id::{MacroUserId, MacroUserIdStr},
+};
 use rootcause::Report;
 use sqlx::{PgPool, Row};
 use std::sync::{
@@ -37,6 +45,7 @@ use std::sync::{
     atomic::{AtomicUsize, Ordering},
 };
 use tower::ServiceExt;
+use uuid::Uuid;
 
 const DEFAULT_BEARER_TOKEN: &str = "macro|bot-admin@example.com";
 const INVALID_BEARER_TOKEN: &str = "invalid";

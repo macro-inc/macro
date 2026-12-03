@@ -54,3 +54,25 @@ workspace-hack = { version = "0.1", path = "../../workspace-hack" }
 bots_core = { workspace = true, default-features = false }
 bots_inbound = { workspace = true, default-features = false, optional = true }
 bots_outbound = { workspace = true, default-features = false, optional = true }
+
+[dev-dependencies]
+anyhow = { workspace = true }
+axum = { workspace = true }
+bot_id = { workspace = true }
+bots_core = { workspace = true, default-features = false, features = ["test-utils"] }
+bots_inbound = { workspace = true, default-features = false, features = ["inbound"] }
+bots_outbound = { workspace = true, default-features = false }
+chrono = { workspace = true }
+entity_access = { workspace = true, features = ["ports"] }
+entity_access_outbound = { workspace = true, default-features = true }
+macro_authorization = { workspace = true, features = ["axum"] }
+macro_db_migrator = { workspace = true }
+macro_event_broker = { workspace = true }
+macro_user_id = { workspace = true }
+messages = { workspace = true, features = ["ports"] }
+rootcause = { workspace = true }
+serde_json = { workspace = true }
+sqlx = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+tower = { workspace = true }
+uuid = { workspace = true }

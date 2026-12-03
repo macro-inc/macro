@@ -169,8 +169,11 @@ longer delivery state.
 
 ## Checks
 
-- `cargo test -p agent_code_mode --lib` from the repository root, with live local
+- `cargo test -p agent_code_mode` from the repository root, with live local
   database configuration and `SQLX_OFFLINE` unset.
+- With the pinned Deno runtime on PATH, run
+  `cargo test -p agent_code_mode --test documented_examples -- --ignored` to
+  check the documented code examples.
 - The review toolset test builds every review tool through shared provider schema
   validation.
 - `tests/entity_route_evaluation.rs` measures routing against the real Jev

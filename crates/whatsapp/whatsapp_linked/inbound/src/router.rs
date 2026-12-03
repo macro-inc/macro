@@ -327,6 +327,3 @@ pub async fn lookup<Auth: MacroAuthorizationService>(
             .await?,
     ))
 }
-
-#[cfg(test)]
-mod test;

@@ -1,10 +1,12 @@
 //! Every route's credential rules, over HTTP, against the real router,
 //! repository and entity access.
 
-use super::*;
 use async_trait::async_trait;
-use axum::body::Body;
-use axum::http::{Method, Request, header};
+use axum::{
+    Router,
+    body::Body,
+    http::{Method, Request, StatusCode, header},
+};
 use entity_access::domain::{models::EntityType, service::EntityAccessServiceImpl};
 use entity_access_outbound::PgAccessRepository;
 use external_chat::{
@@ -19,18 +21,24 @@ use external_chat::{
 use macro_authorization::{
     AuthorizedUserApiKey, BotActingUserClaims, BotAuthentication, BotScope, CredentialOrigin,
     HarnessAuthentication, HarnessAuthorizationOwner, InternalIdentityClaims,
-    MacroAuthorizationError, MacroUserAuthentication, ValidatedCredential, ValidatedIdentity,
+    MacroAuthorizationError, MacroAuthorizationService, MacroAuthorizationState,
+    MacroUserAuthentication, ValidatedCredential, ValidatedIdentity,
 };
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use model_user::UserContext;
 use rootcause::Report;
 use sqlx::PgPool;
+use std::sync::Arc;
 use tower::ServiceExt;
-use whatsapp_linked_core::{
+use uuid::Uuid;
+use whatsapp_linked::domain::{
     events::{InboundEvent, InboundKind, Message, MessageKind, PairingUpdate},
+    models::*,
     provider::WhatsAppProvider,
+    service::WhatsAppService,
     session::SessionService,
 };
+use whatsapp_linked_inbound::router::{WhatsAppRouterState, whatsapp_router};
 use whatsapp_linked_outbound::pg::PgWhatsAppRepository;
 
 const GROUP: &str = "120363000000000001@g.us";

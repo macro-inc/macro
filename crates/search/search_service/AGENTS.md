@@ -59,7 +59,7 @@ per-entity-type search plus a unified search across them — mounted into
 ## Checks
 
 - `cargo test -p search_service` (`SQLX_OFFLINE` unset).
-- `simple_unified/test/delegated_inbox.rs` searches through both routes
+- `tests/delegated_inbox.rs` searches through both routes
   against Postgres and OpenSearch, so it is ignored: run it with
   `SEARCH_TEST_OPENSEARCH_URL` set to an OpenSearch with the search indices
   (set up as `opensearch_client`'s AGENTS.md describes) and `--ignored`. It

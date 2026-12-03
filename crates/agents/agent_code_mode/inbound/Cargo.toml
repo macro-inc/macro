@@ -31,8 +31,5 @@ uuid = { workspace = true }
 
 [dev-dependencies]
 agent_session = { workspace = true, features = ["test-utils", "outbound"] }
-code_execution_outbound = { workspace = true }
 entity_access = { workspace = true, default-features = true }
-system_skills = { workspace = true }
-tempfile = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "test-util"] }
