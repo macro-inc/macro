@@ -248,6 +248,9 @@ async fn a_revision_fixes_an_earlier_program_with_only_its_edits() {
     for edits in [
         vec![("TYPO", "{data: 42}")],
         vec![("e", "E")],
+        // "aba" overlaps itself in "ababa": two places, though only one
+        // disjoint match.
+        vec![("TYPE_ERROR", "\"ababa\""), ("aba", "x")],
         vec![("", "x")],
         Vec::new(),
     ] {

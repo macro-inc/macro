@@ -112,17 +112,24 @@ impl Revision {
                     self.execution_id
                 )));
             }
-            match revised.matches(edit.old_text.as_str()).count() {
-                1 => revised = revised.replacen(&edit.old_text, &edit.new_text, 1),
-                0 => {
+            // The first and last match are the same place only when the
+            // text occurs once; comparing them also catches overlapping
+            // matches, which counting disjoint ones would miss.
+            let first = revised.find(edit.old_text.as_str());
+            let last = revised.rfind(edit.old_text.as_str());
+            match (first, last) {
+                (Some(first), Some(last)) if first == last => {
+                    revised.replace_range(first..first + edit.old_text.len(), &edit.new_text);
+                }
+                (None, _) | (_, None) => {
                     return Err(CodeModeError::Invalid(format!(
                         "edits[{index}].old_text is not in execution {}'s program; nothing ran. Copy it exactly from that program.",
                         self.execution_id
                     )));
                 }
-                count => {
+                _ => {
                     return Err(CodeModeError::Invalid(format!(
-                        "edits[{index}].old_text occurs {count} times in execution {}'s program; nothing ran. Include surrounding text so it occurs once.",
+                        "edits[{index}].old_text occurs more than once in execution {}'s program; nothing ran. Include surrounding text so it occurs once.",
                         self.execution_id
                     )));
                 }
