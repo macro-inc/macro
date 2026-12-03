@@ -193,8 +193,8 @@ async fn channel_filter_lists_the_channels_visible_calls(
 )]
 async fn hidden_calls_stay_hidden_under_every_filter(pool: Pool<Postgres>) -> anyhow::Result<()> {
     // S1 carries its owner's grant and ones from the viewer's team and
-    // channel, which never list a standalone Macro call. X1 is granted to its owner and to
-    // a channel the viewer isn't in, A3 to a channel the viewer left. W1's
+    // channel, which never list a standalone Macro call. X1 is granted to its
+    // owner and to a channel the viewer isn't in, A3 to a channel the viewer left. W1's
     // viewer grant is on a document, and W2's names the viewer as a team.
     // The combined filters name calls in their own channel, so only the
     // grants can keep them out.

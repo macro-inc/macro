@@ -1197,12 +1197,3 @@ impl From<TeamSharePolicyError> for CallError {
         }
     }
 }
-
-/// A live Macro call enters team memory at archive only when it has a channel.
-/// Standalone invitations and their records always keep team sharing disabled;
-/// imported calls are shared by their owner instead
-/// ([`CallRecord::team_shareable`]).
-#[cfg(feature = "ports")]
-pub(crate) fn permitted_team_memory_intent(channel_id: Option<Uuid>, enabled: bool) -> bool {
-    channel_id.is_some() && enabled
-}

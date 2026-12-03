@@ -286,8 +286,9 @@ normal call detail with title, summary, attendees
 (shown as guests), and transcript but no recording. Their importer can share
 them with the team (Share → Team access, or the Details card) like a channel
 call; a shared import then appears in teammates' call lists, as does one shared
-with a channel they are in. Rename and delete do not apply to imported calls yet. Webhooks require a public HTTPS cognition callback origin (`CognitionPublicUrl`);
-on a laptop stack, expose the webhook path with a tunnel such as Tailscale Funnel.
+with a channel they are in. Rename and delete do not apply to imported calls
+yet. Webhooks require a public HTTPS cognition callback origin
+(`CognitionPublicUrl`); on a laptop stack, expose the webhook path with a tunnel such as Tailscale Funnel.
 
 A channel's `Calls` tab lists that channel's recordings with the same rows, filtered
 by the channel id. Its search field matches call names and transcripts in that
