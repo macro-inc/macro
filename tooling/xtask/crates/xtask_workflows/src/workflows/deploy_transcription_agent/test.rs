@@ -23,7 +23,10 @@ fn a_push_to_main_that_changes_the_agent_deploys_dev() {
         .iter()
         .filter_map(serde_yaml::Value::as_str)
         .collect();
-    assert!(paths.contains(&"services/transcription/**"), "{paths:?}");
+    assert!(
+        paths.contains(&"services/transcription_service/**"),
+        "{paths:?}"
+    );
 
     let deploy = &workflow["jobs"]["deploy"];
     let step = deploy["steps"]

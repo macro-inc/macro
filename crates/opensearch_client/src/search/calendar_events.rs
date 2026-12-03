@@ -21,6 +21,30 @@ impl SearchQueryConfig for CalendarEventSearchConfig {
 /// Index field holding the title of every provider copy of the event.
 const SOURCE_NAMES_KEY: &str = "source_names";
 
+/// Index field holding the event's organizer, lowercased.
+const ORGANIZER_KEY: &str = "organizer_email";
+
+/// Index field holding who made the event, lowercased.
+const CREATOR_KEY: &str = "creator_email";
+
+/// Calendars whose events count as organized by the people who made them
+/// there. Google names a group calendar as the organizer of every event made
+/// on it, whoever made it, so on those events the creator names the person.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct OrganizerCalendars {
+    /// The calendars, as Google names them as an event's organizer.
+    pub calendars: Vec<String>,
+    /// The people whose events on `calendars` count, by address.
+    pub creators: Vec<String>,
+}
+
+impl OrganizerCalendars {
+    /// Whether no event can count: no calendar, or nobody who made one.
+    pub fn is_empty(&self) -> bool {
+        self.calendars.is_empty() || self.creators.is_empty()
+    }
+}
+
 /// Query builder for the flat calendar events index.
 ///
 /// One doc per **series master**: recurring instances are query projections
@@ -38,9 +62,15 @@ const SOURCE_NAMES_KEY: &str = "source_names";
 /// channels arrive as an explicit `ids_only` set instead.
 pub(crate) struct CalendarEventQueryBuilder {
     inner: SearchQueryBuilder<CalendarEventSearchConfig>,
+    /// No words to match: only the filters choose events.
+    no_terms: bool,
+    /// Whether a search of organizers alone, with no words, lists their
+    /// events instead of failing for want of a title to match.
+    lists_organizers_alone: bool,
     link_ids: Vec<String>,
     statuses: Vec<String>,
     organizer_emails: Vec<String>,
+    organizer_calendars: OrganizerCalendars,
     attendee_emails: Vec<String>,
     tag_groups: Vec<Vec<String>>,
 }
@@ -48,10 +78,13 @@ pub(crate) struct CalendarEventQueryBuilder {
 impl CalendarEventQueryBuilder {
     pub fn new(terms: Vec<String>) -> Self {
         Self {
+            no_terms: terms.is_empty(),
+            lists_organizers_alone: false,
             inner: SearchQueryBuilder::new(terms),
             link_ids: Vec::new(),
             statuses: Vec::new(),
             organizer_emails: Vec::new(),
+            organizer_calendars: OrganizerCalendars::default(),
             attendee_emails: Vec::new(),
             tag_groups: Vec::new(),
         }
@@ -70,13 +103,40 @@ impl CalendarEventQueryBuilder {
         self
     }
 
+    /// Narrows to these organizers, compared lowercased as they are indexed.
     pub fn organizer_emails(mut self, organizer_emails: Vec<String>) -> Self {
-        self.organizer_emails = organizer_emails;
+        self.organizer_emails = organizer_emails
+            .into_iter()
+            .map(|address| address.to_lowercase())
+            .collect();
+        self
+    }
+
+    /// Also counts as organized by those people the events they made on
+    /// these calendars, compared lowercased as they are indexed.
+    pub fn organizer_calendars(mut self, organizer_calendars: OrganizerCalendars) -> Self {
+        let lowercased = |addresses: Vec<String>| {
+            addresses
+                .into_iter()
+                .map(|address| address.to_lowercase())
+                .collect()
+        };
+        self.organizer_calendars = OrganizerCalendars {
+            calendars: lowercased(organizer_calendars.calendars),
+            creators: lowercased(organizer_calendars.creators),
+        };
         self
     }
 
     pub fn attendee_emails(mut self, attendee_emails: Vec<String>) -> Self {
         self.attendee_emails = attendee_emails;
+        self
+    }
+
+    /// Lists the organizers' events when there are no words, as `from:`
+    /// alone lists a sender's channel messages.
+    pub fn lists_organizers_alone(mut self) -> Self {
+        self.lists_organizers_alone = true;
         self
     }
 
@@ -145,11 +205,8 @@ impl CalendarEventQueryBuilder {
             bool_query.filter(QueryType::terms("status", self.statuses.clone()));
         }
 
-        if !self.organizer_emails.is_empty() {
-            bool_query.filter(QueryType::terms(
-                "organizer_email",
-                self.organizer_emails.clone(),
-            ));
+        if let Some(organizers) = self.organizer_query() {
+            bool_query.filter(organizers);
         }
 
         if !self.attendee_emails.is_empty() {
@@ -167,11 +224,15 @@ impl CalendarEventQueryBuilder {
 
         // Title match: every term must match the canonical title or one
         // copy's title.
-        let mut titles = BoolQueryBuilder::new();
-        titles.minimum_should_match(1);
-        titles.should(self.inner.build_title_term_query()?);
-        titles.should(self.inner.build_field_term_query(SOURCE_NAMES_KEY)?);
-        bool_query.must(titles.build().into());
+        let organizers_alone =
+            self.lists_organizers_alone && self.no_terms && self.names_organizers();
+        if !organizers_alone {
+            let mut titles = BoolQueryBuilder::new();
+            titles.minimum_should_match(1);
+            titles.should(self.inner.build_title_term_query()?);
+            titles.should(self.inner.build_field_term_query(SOURCE_NAMES_KEY)?);
+            bool_query.must(titles.build().into());
+        }
 
         // A term a minus left out drops every event whose title or a copy's
         // title it would match.
@@ -185,6 +246,37 @@ impl CalendarEventQueryBuilder {
         }
 
         Ok(bool_query)
+    }
+
+    /// Whether the search names any organizer.
+    fn names_organizers(&self) -> bool {
+        !self.organizer_emails.is_empty() || !self.organizer_calendars.is_empty()
+    }
+
+    /// The events organized from one of `organizer_emails`, or made on one
+    /// of `organizer_calendars` by one of its creators.
+    fn organizer_query(&self) -> Option<QueryType<'_>> {
+        let by_address = (!self.organizer_emails.is_empty())
+            .then(|| QueryType::terms(ORGANIZER_KEY, self.organizer_emails.clone()));
+        if self.organizer_calendars.is_empty() {
+            return by_address;
+        }
+        let mut made_on = BoolQueryBuilder::new();
+        made_on.filter(QueryType::terms(
+            ORGANIZER_KEY,
+            self.organizer_calendars.calendars.clone(),
+        ));
+        made_on.filter(QueryType::terms(
+            CREATOR_KEY,
+            self.organizer_calendars.creators.clone(),
+        ));
+        let mut either = BoolQueryBuilder::new();
+        either.minimum_should_match(1);
+        if let Some(by_address) = by_address {
+            either.should(by_address);
+        }
+        either.should(made_on.build().into());
+        Some(either.build().into())
     }
 }
 
@@ -228,6 +320,7 @@ pub struct CalendarEventSearchArgs {
     pub link_ids: Vec<String>,
     pub statuses: Vec<String>,
     pub organizer_emails: Vec<String>,
+    pub organizer_calendars: OrganizerCalendars,
     pub attendee_emails: Vec<String>,
     pub page: u32,
     pub page_size: u32,
@@ -248,6 +341,7 @@ impl From<CalendarEventSearchArgs> for CalendarEventQueryBuilder {
             .link_ids(args.link_ids)
             .statuses(args.statuses)
             .organizer_emails(args.organizer_emails)
+            .organizer_calendars(args.organizer_calendars)
             .attendee_emails(args.attendee_emails)
             .collapse(args.collapse)
             .ids_only(args.ids_only)

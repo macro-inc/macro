@@ -1,4 +1,5 @@
 import { behavior } from '@macro-inc/muppet/core/behavior';
+import { inWake } from '../../agent/wakes.ts';
 import type { CallsContext } from '../../capabilities/calls/context.ts';
 import { tick } from '../../capabilities/calls/watch.ts';
 import type { callsSources } from '../sources/calls.ts';
@@ -14,6 +15,9 @@ export const callsHandlers = (sources: ReturnType<typeof callsSources>) =>
     .on(
       (sources) => sources.calls,
       async (world, { calls: { watcher } }) => {
-        watcher.next.ms = await tick(world, watcher.state, watcher.ports);
+        // Watcher decisions start new work, even if a wake prompted the tick.
+        watcher.next.ms = await inWake(undefined, () =>
+          tick(world, watcher.state, watcher.ports)
+        );
       }
     );

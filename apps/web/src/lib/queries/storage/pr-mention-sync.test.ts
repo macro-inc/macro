@@ -1,4 +1,5 @@
 import { prMergeabilityQueryKey } from '@app/features/block-pr/data/keys';
+import { prMergeOptionsQueryOptions } from '@app/features/block-pr/data/merge-options';
 import { changesKeys } from '@app/features/changes/queries/keys';
 import {
   externalWriteVersion,
@@ -6,9 +7,16 @@ import {
 } from '@graphql-cache/exchange/external-writes';
 import { createNoopCacheHost } from '@graphql-cache/host/noop-host';
 import type { CacheHost } from '@graphql-cache/host/types';
+import { Telemetry } from '@macro-inc/observability';
+import { authServiceClient } from '@service-auth/client';
+import type { GithubPullRequestMergeOptions } from '@service-auth/generated/schemas';
 import type { ForeignEntity } from '@service-storage/generated/schemas';
-import { QueryObserver } from '@tanstack/query-core';
+import { isCancelledError, QueryObserver } from '@tanstack/query-core';
+import { ok } from 'neverthrow';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { fetchGithubPullRequestMergeOptions } from './github-pull-requests';
+import { prAutoMergeMutationOptions } from './pr-auto-merge';
+import { invalidateActivePrGithubQueries } from './pr-detail-sync';
 
 vi.mock('@core/constant/allBlocks', () => ({
   blockNameToDefaultFile: (block: unknown) => String(block),
@@ -24,6 +32,14 @@ vi.mock('@service-storage/graphql-soup', () => ({
 }));
 vi.mock('@queries/auth/account-scope', () => ({
   currentQueryAccount: () => ({ ...account }),
+  assertQueryAccount: (captured: typeof account) => {
+    if (
+      captured.userId !== account.userId ||
+      captured.session !== account.session
+    ) {
+      throw new Error('Query account changed');
+    }
+  },
   isCurrentQueryAccount: (captured: typeof account) =>
     captured.userId === account.userId && captured.session === account.session,
 }));
@@ -465,4 +481,432 @@ describe('PR gateway updates', () => {
       }
     }
   );
+});
+
+describe('live GitHub query cancellation', () => {
+  it('cancels a superseded PR push before its old response settles', async () => {
+    for (const failFirst of [false, true]) {
+      const id = '019a5faa-d2cd-7c55-8e8a-23aac4f0bc88';
+      let release!: () => void;
+      let firstSignal: AbortSignal | undefined;
+      let started!: () => void;
+      const oldGate = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      const firstRead = new Promise<void>((resolve) => {
+        started = resolve;
+      });
+      const read = vi
+        .fn()
+        .mockImplementationOnce(async ({ signal }: { signal: AbortSignal }) => {
+          firstSignal = signal;
+          started();
+          await oldGate;
+          if (failFirst) throw new Error('Old read failed');
+          return 'before-push';
+        })
+        .mockResolvedValue('latest');
+      const key = prMergeabilityQueryKey(id);
+      const observer = new QueryObserver(queryClient, {
+        queryKey: key,
+        queryFn: read,
+        initialData: 'old',
+        staleTime: Infinity,
+        retry: false,
+      });
+      const unsubscribe = observer.subscribe(() => {});
+      const payload = {
+        id,
+        foreignEntityId: 'example/repo/pull/7',
+        foreignEntitySource: 'github_pull_request',
+        metadata: {},
+        storedForId: '019a5faa-d2cd-7c55-8e8a-23aac4f0bc89',
+        storedForAuthEntity: 'team',
+        createdAt: '2026-11-01T10:00:00Z',
+        updatedAt: '2026-11-02T10:00:00Z',
+      };
+      const first = handlePullRequestUpdated(payload);
+      try {
+        await firstRead;
+        await handlePullRequestUpdated({
+          ...payload,
+          updatedAt: '2026-11-02T10:01:00Z',
+        });
+        expect(firstSignal?.aborted).toBe(true);
+        expect(read).toHaveBeenCalledTimes(2);
+        expect(queryClient.getQueryData(key)).toBe('latest');
+        release();
+        await first;
+        expect(queryClient.getQueryData(key)).toBe('latest');
+      } finally {
+        release();
+        await first;
+        unsubscribe();
+        observer.destroy();
+        queryClient.clear();
+      }
+    }
+  });
+
+  it('marks inactive mergeability stale without refetching it', async () => {
+    const id = 'inactive-id';
+    const read = vi.fn().mockResolvedValue('stored');
+    const options = {
+      queryKey: prMergeabilityQueryKey(id),
+      queryFn: read,
+      staleTime: Infinity,
+    };
+    await queryClient.fetchQuery(options);
+    read.mockClear();
+    await invalidateActivePrGithubQueries(queryClient, id);
+    expect(read).not.toHaveBeenCalled();
+    expect(
+      queryClient.getQueryState(prMergeabilityQueryKey(id))?.isInvalidated
+    ).toBe(true);
+    const observer = new QueryObserver(queryClient, options);
+    const unsubscribe = observer.subscribe(() => {});
+    try {
+      await vi.waitFor(() => expect(read).toHaveBeenCalledOnce());
+      expect(queryClient.getQueryData(options.queryKey)).toBe('stored');
+      await vi.waitFor(() =>
+        expect(queryClient.getQueryState(options.queryKey)?.isInvalidated).toBe(
+          false
+        )
+      );
+    } finally {
+      unsubscribe();
+      observer.destroy();
+    }
+  });
+
+  it('keeps an inactive query stale when its pre-push read completes', async () => {
+    const id = 'inactive-pending';
+    const key = prMergeabilityQueryKey(id);
+    queryClient.setQueryData(key, 'old');
+    let release!: (value: string) => void;
+    const earlier = queryClient.fetchQuery({
+      queryKey: key,
+      queryFn: () =>
+        new Promise<string>((resolve) => {
+          release = resolve;
+        }),
+      staleTime: 0,
+    });
+    const settled = earlier.catch((error: unknown) => {
+      expect(isCancelledError(error)).toBe(true);
+    });
+    await invalidateActivePrGithubQueries(queryClient, id);
+    release('before-push');
+    await settled;
+    expect(queryClient.getQueryData(key)).toBe('old');
+    expect(queryClient.getQueryState(key)?.isInvalidated).toBe(true);
+  });
+  it('cancels an active read started before invalidation', async () => {
+    const id = 'earlier-read';
+    let release!: () => void;
+    let signal: AbortSignal | undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const read = vi
+      .fn()
+      .mockImplementationOnce(async (context: { signal: AbortSignal }) => {
+        signal = context.signal;
+        await gate;
+        return 'before-push';
+      })
+      .mockResolvedValue('after-push');
+    const key = prMergeabilityQueryKey(id);
+    const observer = new QueryObserver(queryClient, {
+      queryKey: key,
+      queryFn: read,
+      initialData: 'old',
+      staleTime: Infinity,
+    });
+    const unsubscribe = observer.subscribe(() => {});
+    const earlier = observer.refetch();
+    try {
+      const pushed = invalidateActivePrGithubQueries(queryClient, id);
+      expect(signal?.aborted).toBe(true);
+      await pushed;
+      expect(read).toHaveBeenCalledTimes(2);
+      release();
+      await earlier;
+      expect(queryClient.getQueryData(key)).toBe('after-push');
+      expect(queryClient.getQueryState(key)?.isInvalidated).toBe(false);
+    } finally {
+      release();
+      unsubscribe();
+      observer.destroy();
+    }
+  });
+
+  it('cancels a replacement read when a newer push arrives', async () => {
+    const id = 'replacement-read';
+    let releaseOld!: () => void;
+    let releaseReplacement!: () => void;
+    const oldGate = new Promise<void>((resolve) => {
+      releaseOld = resolve;
+    });
+    const replacementGate = new Promise<void>((resolve) => {
+      releaseReplacement = resolve;
+    });
+    let replacementStarted!: () => void;
+    const replacementStart = new Promise<void>((resolve) => {
+      replacementStarted = resolve;
+    });
+    const signals: AbortSignal[] = [];
+    const read = vi
+      .fn()
+      .mockImplementationOnce(async ({ signal }: { signal: AbortSignal }) => {
+        signals.push(signal);
+        await oldGate;
+        return 'before-push';
+      })
+      .mockImplementationOnce(async ({ signal }: { signal: AbortSignal }) => {
+        signals.push(signal);
+        replacementStarted();
+        await replacementGate;
+        return 'first-push';
+      })
+      .mockResolvedValue('second-push');
+    const key = prMergeabilityQueryKey(id);
+    const observer = new QueryObserver(queryClient, {
+      queryKey: key,
+      queryFn: read,
+      initialData: 'old',
+      staleTime: Infinity,
+    });
+    const unsubscribe = observer.subscribe(() => {});
+    const old = observer.refetch();
+    try {
+      const first = invalidateActivePrGithubQueries(queryClient, id);
+      await replacementStart;
+      const second = invalidateActivePrGithubQueries(queryClient, id);
+      expect(signals.map((signal) => signal.aborted)).toEqual([true, true]);
+      await second;
+      expect(read).toHaveBeenCalledTimes(3);
+      expect(queryClient.getQueryData(key)).toBe('second-push');
+      releaseOld();
+      releaseReplacement();
+      await Promise.all([old, first]);
+      expect(queryClient.getQueryData(key)).toBe('second-push');
+    } finally {
+      releaseOld();
+      releaseReplacement();
+      unsubscribe();
+      observer.destroy();
+    }
+  });
+
+  it('starts each newer active read without a trailing queue', async () => {
+    const id = 'successive-pushes';
+    let releaseFirst!: () => void;
+    let releaseSecond!: () => void;
+    const firstGate = new Promise<void>((resolve) => {
+      releaseFirst = resolve;
+    });
+    const secondGate = new Promise<void>((resolve) => {
+      releaseSecond = resolve;
+    });
+    let firstStarted!: () => void;
+    let secondStarted!: () => void;
+    const firstStart = new Promise<void>((resolve) => {
+      firstStarted = resolve;
+    });
+    const secondStart = new Promise<void>((resolve) => {
+      secondStarted = resolve;
+    });
+    const read = vi
+      .fn()
+      .mockImplementationOnce(async () => {
+        firstStarted();
+        await firstGate;
+        return 'first';
+      })
+      .mockImplementationOnce(async () => {
+        secondStarted();
+        await secondGate;
+        return 'second';
+      })
+      .mockResolvedValue('latest');
+    const key = prMergeabilityQueryKey(id);
+    const observer = new QueryObserver(queryClient, {
+      queryKey: key,
+      queryFn: read,
+      initialData: 'old',
+      staleTime: Infinity,
+    });
+    const unsubscribe = observer.subscribe(() => {});
+    try {
+      const first = invalidateActivePrGithubQueries(queryClient, id);
+      await firstStart;
+      const second = invalidateActivePrGithubQueries(queryClient, id);
+      await secondStart;
+      const latest = invalidateActivePrGithubQueries(queryClient, id);
+      await latest;
+      expect(read).toHaveBeenCalledTimes(3);
+      expect(queryClient.getQueryData(key)).toBe('latest');
+      releaseFirst();
+      releaseSecond();
+      await Promise.all([first, second]);
+      expect(queryClient.getQueryData(key)).toBe('latest');
+    } finally {
+      releaseFirst();
+      releaseSecond();
+      unsubscribe();
+      observer.destroy();
+    }
+  });
+});
+
+describe('automatic merge revalidation', () => {
+  const target = { owner: 'owner', repo: 'repo', number: 12 };
+  it('does not revalidate live reads when their action account retires during cancellation', async () => {
+    const captured = { ...account };
+    const key = prMergeOptionsQueryOptions('retired-refresh', target).queryKey;
+    const read = vi.fn().mockResolvedValue('fresh');
+    const observer = new QueryObserver(queryClient, {
+      queryKey: key,
+      queryFn: read,
+      initialData: 'current',
+      staleTime: Infinity,
+    });
+    const unsubscribe = observer.subscribe(() => {});
+    let release!: () => void;
+    const blocked = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let announce!: () => void;
+    const started = new Promise<void>((resolve) => {
+      announce = resolve;
+    });
+    const originalCancel = queryClient.cancelQueries.bind(queryClient);
+    const cancel = vi
+      .spyOn(queryClient, 'cancelQueries')
+      .mockImplementation(async (filters) => {
+        await originalCancel(filters);
+        announce();
+        await blocked;
+      });
+    try {
+      const refresh = invalidateActivePrGithubQueries(
+        queryClient,
+        'retired-refresh',
+        () =>
+          captured.userId === account.userId &&
+          captured.session === account.session
+      );
+      await started;
+      account.session += 1;
+      release();
+      await refresh;
+      expect(read).not.toHaveBeenCalled();
+      expect(queryClient.getQueryState(key)?.isInvalidated).toBe(false);
+    } finally {
+      release();
+      cancel.mockRestore();
+      unsubscribe();
+      observer.destroy();
+    }
+  });
+
+  it('revalidates auto-merge without publishing the mutation response', async () => {
+    const disabled: GithubPullRequestMergeOptions = {
+      allowedMergeMethods: ['squash'],
+      defaultMergeMethod: 'squash',
+      autoMergeAllowed: true,
+      autoMerge: null,
+      mergeQueue: { required: false, mergeMethod: null, entry: null },
+      viewerCanEnableAutoMerge: true,
+      viewerCanDisableAutoMerge: false,
+    };
+    const enabled: GithubPullRequestMergeOptions = {
+      ...disabled,
+      autoMerge: { mergeMethod: 'squash', enabledByLogin: 'reviewer' },
+      viewerCanDisableAutoMerge: true,
+    };
+    let release: (() => void) | undefined;
+    const oldGate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let releaseFresh: (() => void) | undefined;
+    let announceFresh: (() => void) | undefined;
+    const freshGate = new Promise<void>((resolve) => {
+      releaseFresh = resolve;
+    });
+    const freshStarted = new Promise<void>((resolve) => {
+      announceFresh = resolve;
+    });
+    vi.spyOn(authServiceClient, 'getGithubPullRequestMergeOptions')
+      .mockImplementationOnce(async () => {
+        await oldGate;
+        return ok(disabled);
+      })
+      .mockImplementation(async () => {
+        announceFresh?.();
+        await freshGate;
+        return ok(enabled);
+      });
+    vi.spyOn(
+      authServiceClient,
+      'setGithubPullRequestAutoMerge'
+    ).mockResolvedValue(ok(enabled));
+    const options = prMergeOptionsQueryOptions('mutated-options', target);
+    let originalWork: Promise<GithubPullRequestMergeOptions> | undefined;
+    let freshWork: Promise<GithubPullRequestMergeOptions> | undefined;
+    const observed: boolean[] = [];
+    const observer = new QueryObserver(queryClient, {
+      ...options,
+      initialData: disabled,
+      staleTime: Infinity,
+      queryFn: () => {
+        const work = fetchGithubPullRequestMergeOptions(target);
+        if (!originalWork) originalWork = work;
+        else freshWork = work;
+        return work;
+      },
+    });
+    const unsubscribe = observer.subscribe((result) => {
+      if (result.data) observed.push(result.data.autoMerge !== null);
+    });
+    const earlier = observer.refetch();
+    const mutation = queryClient
+      .getMutationCache()
+      .build(queryClient, prAutoMergeMutationOptions(queryClient));
+    try {
+      await mutation.execute({
+        id: 'mutated-options',
+        request: { ...target, enabled: true, mergeMethod: 'squash' },
+        queryAccount: { ...account },
+        traceContext: Telemetry.captureContext(),
+      });
+      await freshStarted;
+      expect(queryClient.getQueryData(options.queryKey)).toEqual(disabled);
+      expect(observed).not.toContain(true);
+      release?.();
+      await originalWork;
+      await earlier;
+      expect(queryClient.getQueryData(options.queryKey)).toEqual(disabled);
+      releaseFresh?.();
+      await freshWork;
+      await vi.waitFor(() => {
+        expect(queryClient.getQueryData(options.queryKey)).toEqual(enabled);
+      });
+      const confirmed = observed.indexOf(true);
+      expect(confirmed).toBeGreaterThanOrEqual(0);
+      expect(observed.slice(confirmed)).not.toContain(false);
+      expect(
+        authServiceClient.setGithubPullRequestAutoMerge
+      ).toHaveBeenCalledWith(
+        expect.objectContaining({ enabled: true, mergeMethod: 'squash' })
+      );
+    } finally {
+      release?.();
+      releaseFresh?.();
+      await freshWork;
+      unsubscribe();
+      observer.destroy();
+    }
+  });
 });

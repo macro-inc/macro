@@ -51,6 +51,8 @@ pub enum JobStatus {
     Running,
     /// Waiting on a person's answer.
     Blocked,
+    /// Waiting for its payer's AI credits to come back, in its place.
+    Paused,
     /// Finished.
     Done,
     /// Ended without finishing.

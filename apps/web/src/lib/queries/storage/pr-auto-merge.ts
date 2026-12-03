@@ -20,7 +20,7 @@ export type SetGithubPullRequestAutoMergeInput = {
   queryAccount: QueryAccount;
 };
 
-function prAutoMergeMutationOptions(client: QueryClient) {
+export function prAutoMergeMutationOptions(client: QueryClient) {
   return {
     onMutate: async (input: SetGithubPullRequestAutoMergeInput) => {
       assertQueryAccount(input.queryAccount);

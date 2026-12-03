@@ -13,6 +13,7 @@ const parent = {
   GSETTINGS_SCHEMA_DIR: '/nix/store/x-agent-accessibility-settings',
   ACCESSIBILITY_ENABLED: '1',
   MUPPET_BROWSER_CDP_URL: 'http://127.0.0.1:9223',
+  MUPPET_BROWSER_BUSY_DIRECTORY: '/run/macro-agent/browser-busy',
   MACRO_API_KEY: 'mak_secret',
   CREDENTIALS_DIRECTORY: '/run/credentials/macro-agent.service',
   MUPPET_CREDENTIALS_FILE: '/run/credentials/macro-agent.service/agent.env',
@@ -33,6 +34,7 @@ describe('childEnvironment', () => {
       GSETTINGS_SCHEMA_DIR: '/nix/store/x-agent-accessibility-settings',
       ACCESSIBILITY_ENABLED: '1',
       MUPPET_BROWSER_CDP_URL: 'http://127.0.0.1:9223',
+      MUPPET_BROWSER_BUSY_DIRECTORY: '/run/macro-agent/browser-busy',
     });
   });
 

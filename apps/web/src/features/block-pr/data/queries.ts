@@ -88,7 +88,7 @@ function prReviewersFromMetadata(
   );
 }
 
-function prForeignEntityDataFromSoup(
+export function prForeignEntityDataFromSoup(
   entity: GithubPullRequestEntity
 ): PrForeignEntityData {
   const metadata = entity.metadata;

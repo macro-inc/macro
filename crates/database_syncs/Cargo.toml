@@ -63,5 +63,5 @@ entity_access = { path = "../entity_access", default-features = false, features 
 macro_db_migrator = { path = "../macro_db_migrator" }
 macro_event_broker = { path = "../macro_event_broker", default-features = false }
 teams = { path = "../teams", default-features = false, features = ["outbound"] }
-tokio = { workspace = true, features = ["macros", "rt-multi-thread", "time"] }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "sync", "time"] }
 tracing-subscriber = { workspace = true }

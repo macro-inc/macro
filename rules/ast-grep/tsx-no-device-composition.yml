@@ -23,8 +23,12 @@ ignores:
   # A mobile view may branch on isMobile() / mobile: for phone versus tablet.
   - apps/web/src/**/views/mobile/**
   # Entries: the one device switch of each split view.
+  - apps/web/src/features/templates/template-selector.tsx
+  - apps/web/src/features/templates/template-date-editor.tsx
+  - apps/web/src/features/templates/template-delete-action.tsx
   - apps/web/src/features/agent-creator/agent-creator-view.tsx
   - apps/web/src/features/agent-screen/route-views.tsx
+  - apps/web/src/features/teammate-sidebar/teammate-sidebar-panel.tsx
   - apps/web/src/features/agents-view/model-selector.tsx
   - apps/web/src/features/block-agent/component/Block.tsx
   - apps/web/src/features/calendar/CalendarComposerEditor.tsx
@@ -57,6 +61,7 @@ ignores:
   - apps/web/src/features/block-video/video-review.tsx
   - apps/web/src/features/block-write/DocxBlock.tsx
   - apps/web/src/features/crm/add-to-pipeline.tsx
+  - apps/web/src/features/crm/mailbox-removal-settings.tsx
   - apps/web/src/features/email-view/components/EmailComposeRouteView.tsx
   - apps/web/src/features/email-view/components/EmailDetailView.tsx
   - apps/web/src/features/entity-appearance/appearance-menu.tsx

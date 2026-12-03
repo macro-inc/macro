@@ -34,8 +34,9 @@ impl CrmImportWriter for Rules {
     async fn company_by_domain(
         &self,
         _: &MacroUserIdStr<'static>,
+        _: Uuid,
         _: &str,
-    ) -> anyhow::Result<Option<Uuid>> {
+    ) -> anyhow::Result<crate::domain::ports::CrmMatch> {
         unimplemented!()
     }
     async fn create_company(
@@ -50,8 +51,9 @@ impl CrmImportWriter for Rules {
     async fn contact_by_email(
         &self,
         _: &MacroUserIdStr<'static>,
+        _: Uuid,
         _: &str,
-    ) -> anyhow::Result<Option<Uuid>> {
+    ) -> anyhow::Result<crate::domain::ports::CrmMatch> {
         unimplemented!()
     }
     async fn create_contact(
@@ -95,6 +97,14 @@ impl CrmImportWriter for Rules {
         _: CrmCreateRequest,
         _: Option<Uuid>,
     ) -> anyhow::Result<CrmRequested> {
+        unimplemented!()
+    }
+    async fn resolve(
+        &self,
+        _: &MacroUserIdStr<'static>,
+        _: Uuid,
+        _: crate::domain::ports::CrmTarget,
+    ) -> anyhow::Result<crate::domain::ports::CrmResolved> {
         unimplemented!()
     }
 }
@@ -708,11 +718,23 @@ fn the_shared_crm_planner_plans_hubspot_byte_for_byte_as_before() {
         let dumped: Vec<serde_json::Value> = rows
             .iter()
             .map(|row| {
+                // The team a plan is staged for is the one field added since
+                // the lift; every row carries it.
+                let mut metadata = row.metadata.clone();
+                let staged_for = metadata
+                    .as_object_mut()
+                    .and_then(|fields| fields.remove("team"));
+                assert_eq!(
+                    staged_for,
+                    Some(serde_json::json!(team().team_id)),
+                    "{}",
+                    row.foreign_id
+                );
                 serde_json::json!({
                     "kind": format!("{:?}", row.kind),
                     "foreign_id": row.foreign_id,
                     "parent": row.parent_foreign_id,
-                    "metadata": row.metadata,
+                    "metadata": metadata,
                 })
             })
             .collect();

@@ -96,6 +96,7 @@ import {
   createEmailMailboxEffectsExchange,
   emailMailboxEffectsExchange,
 } from './email-mailbox-effects-exchange';
+import { createEmailRestoreDeletionExchange } from './email-restore-deletions';
 import type {
   ChannelListItemFieldsFragment,
   GroupSoupQuery,
@@ -1025,6 +1026,7 @@ export function getGraphqlSoupClient(): Client {
               };
             },
           }),
+          createEmailRestoreDeletionExchange(host),
           ...(native ? [] : [channelListWitnessExchange]),
           notificationReceiptExchange(publishNotificationPatch),
           channelMembershipReceiptExchange(),

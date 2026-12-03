@@ -8,8 +8,11 @@
 //! agent. Before it counts, [`GuestFiles`] writes the two drive files on its
 //! path; the agent's runtime (`packages/teammate/behavior/capabilities/screen`)
 //! refuses its own computer use while a person drives, reacts to the
-//! take-over and hand-back as events, and keeps running otherwise, and the
-//! guest image's display gate holds the display for the driver.
+//! take-over and hand-back as events, and keeps running otherwise. Whatever
+//! else it runs (a Bash `xdotool`) is stopped at the display: the driver file
+//! in `/run/macro-agent-screen`, out of the agent's view, makes the guest's
+//! display gate (`nix/macro-box/files/macro-agent-xgate.py`) drop its input
+//! while the driver has the screen.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -44,16 +47,24 @@ const CONCURRENT_WRITES: usize = 8;
 /// that. A guest without the agent's state directory (a computer that is
 /// not an agent's) is left alone.
 const WRITE_SCRIPT: &str = r#"dir=$(dirname "$1"); [ -d "$dir" ] || exit 0; [ "$(cat "$1" 2>/dev/null)" = "$2" ] && exit 0; printf '%s\n' "$2" > "$1.tmp" && mv -f "$1.tmp" "$1""#;
-/// Tell the agent in `$1` (its state directory) that a person drives: the
-/// record `$3` (`screen-drive.json`), then the advisory `$2`
-/// (`screen-driver`), each atomically. Says `told`, or `absent` for a guest
-/// without the directory (not an agent's computer).
-const TELL_SCRIPT: &str = r#"dir=$1; [ -d "$dir" ] || { echo absent; exit 0; }; printf '%s\n' "$3" > "$dir/screen-drive.json.tmp" && mv -f "$dir/screen-drive.json.tmp" "$dir/screen-drive.json" && printf '%s\n' "$2" > "$dir/screen-driver.tmp" && mv -f "$dir/screen-driver.tmp" "$dir/screen-driver" || exit 1; echo told"#;
+/// Tell the agent in `$1` (its state directory) that a person drives: first
+/// the display gate's driver file in `$4` (out of the agent's view: while it
+/// is there the agent's X input goes nowhere,
+/// `nix/macro-box/files/macro-agent-xgate.py`), then the record `$3`
+/// (`screen-drive.json`), then the advisory `$2` (`screen-driver`), each
+/// atomically. Says `told`, or `absent` for a guest without the state
+/// directory (not an agent's computer). An agent's computer whose gate can't
+/// be shut fails, so the take-over is refused.
+const TELL_SCRIPT: &str = r#"dir=$1; [ -d "$dir" ] || { echo absent; exit 0; }; : > "$4/driver" || exit 1; printf '%s\n' "$3" > "$dir/screen-drive.json.tmp" && mv -f "$dir/screen-drive.json.tmp" "$dir/screen-drive.json" && printf '%s\n' "$2" > "$dir/screen-driver.tmp" && mv -f "$dir/screen-driver.tmp" "$dir/screen-driver" || exit 1; echo told"#;
 /// Tell the agent in `$1` the drive ended: its record `$2` (with the
-/// hand-back), then remove the advisory. Only while the advisory is gone or
-/// still names this drive (`$3`, its `human:<driveId>:` prefix): a hand-back
-/// written late never undoes a newer take-over's files.
-const RELEASE_SCRIPT: &str = r#"dir=$1; [ -d "$dir" ] || exit 0; case "$(cat "$dir/screen-driver" 2>/dev/null)" in ''|"$3"*) ;; *) exit 0;; esac; printf '%s\n' "$2" > "$dir/screen-drive.json.tmp" && mv -f "$dir/screen-drive.json.tmp" "$dir/screen-drive.json"; rm -f "$dir/screen-driver""#;
+/// hand-back), then remove the advisory, then the display gate's driver file
+/// in `$4`. Only while the advisory is gone or still names this drive (`$3`,
+/// its `human:<driveId>:` prefix): a hand-back written late never undoes a
+/// newer take-over's files.
+const RELEASE_SCRIPT: &str = r#"dir=$1; case "$(cat "$dir/screen-driver" 2>/dev/null)" in ''|"$3"*) ;; *) exit 0;; esac; if [ -d "$dir" ]; then printf '%s\n' "$2" > "$dir/screen-drive.json.tmp" && mv -f "$dir/screen-drive.json.tmp" "$dir/screen-drive.json"; rm -f "$dir/screen-driver"; fi; rm -f "$4/driver""#;
+/// Where the display gate reads whether a person drives
+/// (`nix/macro-box/_agent.nix` `screenState`).
+const DISPLAY_GATE_DIRECTORY: &str = "/run/macro-agent-screen";
 /// The most the tell script says.
 const MAX_ANSWER_BYTES: u64 = 64;
 
@@ -223,7 +234,13 @@ async fn write_change(
     run(
         exec,
         computer,
-        &[RELEASE_SCRIPT, state, record.as_str(), drive.as_str()],
+        &[
+            RELEASE_SCRIPT,
+            state,
+            record.as_str(),
+            drive.as_str(),
+            DISPLAY_GATE_DIRECTORY,
+        ],
     )
     .instrument(span)
     .await;
@@ -249,6 +266,7 @@ async fn tell(exec: &dyn GuestExec, lease: &Lease) -> Told {
         state.trim_end_matches('/'),
         advisory.as_str(),
         record.as_str(),
+        DISPLAY_GATE_DIRECTORY,
     ];
     let told = tokio::time::timeout(WRITE_TIMEOUT, async {
         let mut process = exec

@@ -7,7 +7,7 @@ use crate::{
         builder::{SearchQueryConfig, updated_at_sort},
         calendar_events::{
             CalendarEventIndex, CalendarEventQueryBuilder, CalendarEventSearchArgs,
-            CalendarEventSearchConfig,
+            CalendarEventSearchConfig, OrganizerCalendars,
         },
         call_records::{
             CallRecordIndex, CallRecordQueryBuilder, CallRecordSearchArgs, CallRecordSearchConfig,
@@ -239,6 +239,7 @@ impl From<UnifiedSearchArgs> for CalendarEventSearchArgs {
             link_ids: args.calendar_event_search_args.link_ids,
             statuses: args.calendar_event_search_args.statuses,
             organizer_emails: args.calendar_event_search_args.organizer_emails,
+            organizer_calendars: args.calendar_event_search_args.organizer_calendars,
             attendee_emails: args.calendar_event_search_args.attendee_emails,
             tag_groups: args.calendar_event_search_args.tag_groups,
         }
@@ -338,6 +339,8 @@ pub struct UnifiedCalendarEventSearchArgs {
     pub link_ids: Vec<String>,
     pub statuses: Vec<String>,
     pub organizer_emails: Vec<String>,
+    /// Calendars whose events count as organized by whoever made them there.
+    pub organizer_calendars: OrganizerCalendars,
     pub attendee_emails: Vec<String>,
     pub ids_only: bool,
     pub tag_groups: Vec<Vec<String>>,
@@ -910,9 +913,12 @@ fn build_unified_search_request(args: &UnifiedSearchArgs) -> Result<SearchReques
         .contains(&OpenSearchEntityType::CalendarEvents)
     {
         let calendar_event_search_args: CalendarEventSearchArgs = args.clone().into();
+        // Like a channel sender, an organizer with no word lists their
+        // events among those the caller can see.
         let calendar_event_query_builder =
             CalendarEventQueryBuilder::from(calendar_event_search_args)
-                .excluded_terms(args.excluded_terms.clone());
+                .excluded_terms(args.excluded_terms.clone())
+                .lists_organizers_alone();
         let mut calendar_event_bool_query = calendar_event_query_builder.build_bool_query()?;
         calendar_event_bool_query.filter(entity_name_clause(&OpenSearchEntityType::CalendarEvents));
         let query_type: QueryType = calendar_event_bool_query.build().into();

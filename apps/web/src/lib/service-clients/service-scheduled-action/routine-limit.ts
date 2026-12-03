@@ -1,6 +1,7 @@
 import type { ResultError } from '@core/util/result';
 import { statusError } from '@core/util/safeFetch';
-import { PlanTier, RoutineLimitCode } from './generated/schemas';
+import { PlanTier } from './generated/schemas/planTier';
+import { RoutineLimitCode } from './generated/schemas/routineLimitCode';
 
 export const ROUTINE_LIMIT_ERROR = 'ROUTINE_LIMIT' as const;
 
