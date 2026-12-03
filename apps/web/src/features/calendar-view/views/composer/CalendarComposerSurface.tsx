@@ -11,6 +11,7 @@ import { t } from '@app/lib/i18n';
 import { ScopedPortal } from '@core/component/ScopedPortal';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { Popover } from '@kobalte/core/popover';
+import { Layer } from '@ui';
 import { onCleanup, onMount, Show } from 'solid-js';
 
 type ComposerSession = NonNullable<CalendarComposerSession['state']['session']>;
@@ -76,72 +77,74 @@ export function CalendarComposerSurface(props: { session: ComposerSession }) {
             />
           )}
         </Show>
-        {/* Local menus must escape the card; the editor body owns scrolling. */}
-        <Popover.Content
-          data-calendar-composer-surface
-          ref={content}
-          class="portal-scope menu-surface z-modal flex min-h-0 flex-col overflow-visible outline-none"
-          classList={{
-            'rounded-3xl shadow-lg': !docked(),
-            'rounded-none border-r border-edge shadow-none': docked(),
-          }}
-          style={{
-            width: docked() ? `${dockRect()?.width ?? 384}px` : '476px',
-            height: docked() ? `${dockRect()?.height ?? 0}px` : undefined,
-            'max-width': docked() ? undefined : `${maxWidth()}px`,
-            'max-height': `${maxHeight()}px`,
-          }}
-          onOpenAutoFocus={(event) => event.preventDefault()}
-          onEscapeKeyDown={(event) => {
-            event.preventDefault();
-            close();
-          }}
-          onCloseAutoFocus={(event) => {
-            event.preventDefault();
-            const target = session.request.returnFocus;
-            if (target?.isConnected) target.focus({ preventScroll: true });
-            else host.boundary()?.focus({ preventScroll: true });
-          }}
-          onInteractOutside={(event) => {
-            if (pinned()) {
+        <Layer depth={3}>
+          {/* Local menus must escape the card; the editor body owns scrolling. */}
+          <Popover.Content
+            data-calendar-composer-surface
+            ref={content}
+            class="portal-scope menu-surface z-modal flex min-h-0 flex-col overflow-visible outline-none"
+            classList={{
+              'rounded-3xl shadow-lg': !docked(),
+              'rounded-none border-r border-edge shadow-none': docked(),
+            }}
+            style={{
+              width: docked() ? `${dockRect()?.width ?? 384}px` : '476px',
+              height: docked() ? `${dockRect()?.height ?? 0}px` : undefined,
+              'max-width': docked() ? undefined : `${maxWidth()}px`,
+              'max-height': `${maxHeight()}px`,
+            }}
+            onOpenAutoFocus={(event) => event.preventDefault()}
+            onEscapeKeyDown={(event) => {
               event.preventDefault();
-              return;
-            }
-            // Focus handoffs do not discard drafts; pointer presses and Escape own dismissal.
-            if (event.detail.originalEvent.type === 'focusin') {
+              close();
+            }}
+            onCloseAutoFocus={(event) => {
               event.preventDefault();
-              return;
-            }
-            if (
-              classifyOpenEventOutsidePress(event.detail.originalEvent) ===
-              'close-without-creating'
-            )
-              handleOpenEventOutsidePress(event);
-            close();
-          }}
-        >
-          <Popover.Title class="sr-only">
-            {session.request.event?.title || t('calendar.newEvent')}
-          </Popover.Title>
-          <CalendarComposerEditor
-            {...session.request}
-            pinned={pinned()}
-            onTogglePin={
-              host.canPinComposer()
-                ? () => {
-                    drag.reset();
-                    host.sessions.setPinned(session.key, !pinned());
-                  }
-                : undefined
-            }
-            onHeaderPointerDown={drag.start}
-            onDirtyChange={(dirty) =>
-              host.sessions.setDirty(session.key, dirty)
-            }
-            onSaved={() => host.sessions.markSaved(session.key)}
-            onClose={close}
-          />
-        </Popover.Content>
+              const target = session.request.returnFocus;
+              if (target?.isConnected) target.focus({ preventScroll: true });
+              else host.boundary()?.focus({ preventScroll: true });
+            }}
+            onInteractOutside={(event) => {
+              if (pinned()) {
+                event.preventDefault();
+                return;
+              }
+              // Focus handoffs do not discard drafts; pointer presses and Escape own dismissal.
+              if (event.detail.originalEvent.type === 'focusin') {
+                event.preventDefault();
+                return;
+              }
+              if (
+                classifyOpenEventOutsidePress(event.detail.originalEvent) ===
+                'close-without-creating'
+              )
+                handleOpenEventOutsidePress(event);
+              close();
+            }}
+          >
+            <Popover.Title class="sr-only">
+              {session.request.event?.title || t('calendar.newEvent')}
+            </Popover.Title>
+            <CalendarComposerEditor
+              {...session.request}
+              pinned={pinned()}
+              onTogglePin={
+                host.canPinComposer()
+                  ? () => {
+                      drag.reset();
+                      host.sessions.setPinned(session.key, !pinned());
+                    }
+                  : undefined
+              }
+              onHeaderPointerDown={drag.start}
+              onDirtyChange={(dirty) =>
+                host.sessions.setDirty(session.key, dirty)
+              }
+              onSaved={() => host.sessions.markSaved(session.key)}
+              onClose={close}
+            />
+          </Popover.Content>
+        </Layer>
       </ScopedPortal>
     </Popover>
   );

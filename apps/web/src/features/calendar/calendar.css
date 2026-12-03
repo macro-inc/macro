@@ -23,6 +23,8 @@
 
 .calendar-view .fc .fc-popover {
 	@apply menu-surface;
+	/* FullCalendar owns this DOM without a menu Layer; keep its menu base. */
+	--color-surface: var(--color-menu);
 	position: absolute;
 	width: max-content;
 	max-width: min(24rem, calc(100vw - 2rem));
@@ -30,7 +32,7 @@
 
 /* Month overflow sits one surface step above the normal menu, not a new list. */
 html:not([data-touch-device="true"]) .calendar-view .fc .fc-more-popover:has(.calendar-month-event) {
-  --color-menu: var(--color-surface-3);
+  --color-surface: var(--color-surface-3);
 }
 .calendar-view .fc .fc-more-popover:has(.calendar-month-event) .fc-popover-header {
   padding: 0.75rem;
