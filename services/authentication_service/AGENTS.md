@@ -387,7 +387,7 @@ inputs cannot select an agent, and ordinary user credentials remain unattributed
   stack's proxy, a tunnel), so another site can't sign a visitor out. A
   request with no `Origin` but `Sec-Fetch-Site: cross-site` gets 403 too;
   one with neither (not a browser) is allowed. The `auth.logout` span records
-  `logout.fusionauth_user` (whether a token named one) and
+  `fusion_user_id` (the opaque FusionAuth user a token named) and
   `sso_sessions_ended`, never the token.
 - When the FusionAuth JWT populate lambda fails (its `fetch` to
   `/webhooks/user/jwt` times out after 2 s or gets a non-200), FusionAuth still

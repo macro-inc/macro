@@ -106,7 +106,7 @@ fn forged_origin(headers: &HeaderMap, uri: &Uri) -> bool {
     name = "auth.logout",
     skip_all,
     fields(
-        logout.fusionauth_user = Empty,
+        fusion_user_id = Empty,
         sso_sessions_ended = Empty,
     )
 )]
@@ -138,7 +138,10 @@ pub(in crate::api) async fn handler(
         .ok()
         .and_then(|token| fusionauth_user_of_access_token_allow_expired(token.as_ref(), &jwt).ok());
     let span = tracing::Span::current();
-    span.record("logout.fusionauth_user", fusion_user_id.is_some());
+    // An opaque FusionAuth UUID, so a user's sign-outs can be found by it.
+    if let Some(fusion_user_id) = &fusion_user_id {
+        span.record("fusion_user_id", fusion_user_id.as_str());
+    }
 
     if let Some(ended) = end_sso_sessions(&auth_client, fusion_user_id.as_deref()).await {
         span.record("sso_sessions_ended", ended);
