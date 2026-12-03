@@ -22,9 +22,19 @@ export function TaskSidebarRow(props: {
   return (
     <div
       ref={props.ref}
-      class="relative min-w-0"
+      class="relative isolate min-w-0"
       data-calendar-task={props.task.id}
     >
+      <span class="absolute top-1/2 left-(--sidebar-item-inset) z-1 flex size-(--sidebar-icon-slot) -translate-y-1/2 items-center justify-center">
+        <TaskCheck
+          title={title()}
+          statusId={props.task.statusId}
+          completed={props.task.completed}
+          canComplete={props.canComplete}
+          onComplete={props.onComplete}
+          class="size-(--sidebar-icon-size)"
+        />
+      </span>
       <ViewSidebar.Item onClick={(event) => props.onOpen(event)}>
         <ViewSidebar.Icon />
         <span class="min-w-0 flex-1 truncate">{title()}</span>
@@ -42,16 +52,6 @@ export function TaskSidebarRow(props: {
           )}
         </Show>
       </ViewSidebar.Item>
-      <span class="absolute top-1/2 left-(--sidebar-item-inset) flex size-(--sidebar-icon-slot) -translate-y-1/2 items-center justify-center">
-        <TaskCheck
-          title={title()}
-          statusId={props.task.statusId}
-          completed={props.task.completed}
-          canComplete={props.canComplete}
-          onComplete={props.onComplete}
-          class="size-(--sidebar-icon-size)"
-        />
-      </span>
     </div>
   );
 }
