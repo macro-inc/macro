@@ -28,7 +28,7 @@ pub fn without_leading_reply_targets(content: &str) -> &str {
         take_until(REPLY_TARGET_CLOSE),
         tag(REPLY_TARGET_CLOSE),
     );
-    // What JavaScript's `\s` matches, as the web app strips quotes.
+    // Whitespace and a byte order mark, which the web app's `\s` skips too.
     let space = take_while(|c: char| c.is_whitespace() || c == '\u{feff}');
     let quotes: IResult<&str, Vec<&str>> = many0(preceded(space, quote)).parse(content);
     match quotes {
