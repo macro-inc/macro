@@ -32,7 +32,8 @@ export default defineConfig({
   projects: [
     {
       name: 'desktop',
-      testIgnore: '*.touch.browser.e2e.ts',
+      // A project's own testIgnore replaces the one above, so it repeats it.
+      testIgnore: ['*.touch.browser.e2e.ts', 'teammate-agents/**'],
       use: { ...devices['Desktop Chrome'] },
     },
     {
