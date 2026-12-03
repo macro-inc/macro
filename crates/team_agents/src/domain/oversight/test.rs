@@ -118,6 +118,7 @@ impl AgentMailboxReader for Mailbox {
         Ok(TeamAgentMailbox {
             address: Some("ada@example.net".to_owned()),
             notice: None,
+            setup: TeamAgentMailboxSetup::Ready,
         })
     }
     async fn messages(

@@ -21,6 +21,9 @@ mod objects;
 /// Top-level Soup query resolver.
 mod resolvers;
 
+/// Viewer-relative share provenance, batched per request.
+mod share_provenance;
+
 pub use folders::{
     FoldersQuery, FoldersQueryError, FoldersQueryReader, NoOpFoldersQueryReader, resolve_folders,
 };
@@ -51,4 +54,9 @@ pub use resolvers::{
     SoupEmailThreadMutationOutput, SyncStreamSoup, load_soup_agent_session, resolve_grouped_soup,
     resolve_soup, resolve_soup_agent_session, resolve_soup_email_thread,
     resolve_soup_email_threads, resolve_soup_entity, resolve_soup_updates,
+};
+pub use share_provenance::{
+    GraphqlShareProvenance, GraphqlShareProvenanceKind, NoOpShareProvenanceReader,
+    ShareProvenanceDataLoader, ShareProvenancePerOperation, ShareProvenanceReader,
+    ShareProvenanceSource, load_share_provenance, share_provenance_loader,
 };

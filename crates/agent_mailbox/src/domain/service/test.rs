@@ -8,8 +8,8 @@ use uuid::Uuid;
 
 use super::*;
 use crate::domain::models::{
-    CancelQueued, DueSend, InjectionRisk, MessageDirection, ProviderMailboxId, QueueUse,
-    QueuedMessage, QueuedSend, SendFailure,
+    CancelQueued, DueSend, InjectionRisk, MailboxSetup, MessageDirection, ProviderMailboxId,
+    ProvisionFailure, QueueUse, QueuedMessage, QueuedSend, Reconciled, SendFailure,
 };
 
 mod queued;
@@ -31,6 +31,8 @@ struct ProviderState {
     fail_delete: bool,
     fail_guardrail: bool,
     fail_reads: bool,
+    /// The account's mailbox cap is full: every create is refused.
+    mailbox_limit: bool,
     /// Lists this many messages a page; all of them when `None`.
     page_size: Option<usize>,
     /// Lists no mailbox: as if it were deleted at the provider.
@@ -54,6 +56,9 @@ impl MailProvider for FakeProvider {
         let mut state = self.lock();
         if let Some(created) = state.created.get(&request.idempotency_key) {
             return Ok(created.clone());
+        }
+        if state.mailbox_limit {
+            return Err(ProviderError::MailboxLimit);
         }
         let local_part = request.local_part.as_ref().unwrap().as_str().to_owned();
         if state.taken.contains(&local_part) {
@@ -183,6 +188,12 @@ struct RepositoryState {
     sends: HashMap<String, Vec<(Uuid, DateTime<Utc>)>>,
     indexed: Vec<Stored>,
     walked: Vec<String>,
+    /// Failed attempts to make a mailbox, by agent.
+    attempts: HashMap<String, crate::domain::models::ProvisionAttempt>,
+    /// Agents claimed for an attempt and not settled since.
+    claimed: Vec<String>,
+    /// Seated agent teammates, as the reconciler sees them.
+    seated: Vec<String>,
 }
 
 /// One row of the mailbox index.
@@ -449,6 +460,105 @@ impl AgentMailboxRepository for FakeRepository {
             .iter()
             .find(|stored| stored.owner == agent.as_ref() && &stored.message.message_id == message)
             .map(|stored| stored.message.clone()))
+    }
+
+    async fn claim_provisioning(
+        &self,
+        limit: u8,
+        _: chrono::Duration,
+    ) -> Result<Vec<MacroUserIdStr<'static>>, Self::Err> {
+        // Seated agents come from the directory the test seats them in.
+        let mut state = self.state.lock().unwrap();
+        let now = Utc::now();
+        let due: Vec<String> = state
+            .seated
+            .iter()
+            .filter(|agent| {
+                !state
+                    .mailboxes
+                    .get(*agent)
+                    .is_some_and(|mailbox| mailbox.ready)
+            })
+            .filter(|agent| {
+                state
+                    .attempts
+                    .get(*agent)
+                    .is_none_or(|attempt| attempt.retry_at <= now)
+            })
+            .filter(|agent| !state.claimed.contains(agent))
+            .take(usize::from(limit))
+            .cloned()
+            .collect();
+        state.claimed.extend(due.iter().cloned());
+        Ok(due.iter().map(|agent| user(agent)).collect())
+    }
+
+    async fn record_provision_failure(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        failure: ProvisionFailure,
+    ) -> Result<(), Self::Err> {
+        let mut state = self.state.lock().unwrap();
+        state.claimed.retain(|claimed| claimed != agent.as_ref());
+        let attempts = state
+            .attempts
+            .get(agent.as_ref())
+            .map_or(1, |attempt| attempt.attempts + 1);
+        state.attempts.insert(
+            agent.as_ref().to_owned(),
+            crate::domain::models::ProvisionAttempt {
+                failure,
+                attempts,
+                retry_at: Utc::now() + chrono::Duration::seconds(30),
+            },
+        );
+        Ok(())
+    }
+
+    async fn clear_provisioning(&self, agent: &MacroUserIdStr<'_>) -> Result<(), Self::Err> {
+        let mut state = self.state.lock().unwrap();
+        state.claimed.retain(|claimed| claimed != agent.as_ref());
+        state.attempts.remove(agent.as_ref());
+        Ok(())
+    }
+
+    async fn provision_attempt(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+    ) -> Result<Option<crate::domain::models::ProvisionAttempt>, Self::Err> {
+        Ok(self
+            .state
+            .lock()
+            .unwrap()
+            .attempts
+            .get(agent.as_ref())
+            .copied())
+    }
+
+    async fn unseated(&self, limit: u8) -> Result<Vec<MacroUserIdStr<'static>>, Self::Err> {
+        let state = self.state.lock().unwrap();
+        Ok(state
+            .mailboxes
+            .keys()
+            .filter(|agent| !state.seated.contains(*agent))
+            .take(usize::from(limit))
+            .map(|agent| user(agent))
+            .collect())
+    }
+
+    async fn recorded_mailboxes(
+        &self,
+    ) -> Result<Vec<(ProviderMailboxId, MacroUserIdStr<'static>)>, Self::Err> {
+        Ok(self
+            .state
+            .lock()
+            .unwrap()
+            .mailboxes
+            .iter()
+            .filter_map(|(agent, mailbox)| {
+                Some((mailbox.provider.as_ref()?.id.clone(), user(agent)))
+            })
+            .collect())
     }
 
     async fn reserve_send(
@@ -1383,4 +1493,125 @@ fn a_display_name_is_shown_only_when_it_is_safe() {
     );
     assert_eq!(display_name("ＡＤＭＩＮ"), None);
     assert_eq!(display_name("Ada <ada@example.com>"), None);
+}
+
+fn seat(service: &Service, agent: &str) {
+    service
+        .repository
+        .state
+        .lock()
+        .unwrap()
+        .seated
+        .push(agent.to_owned());
+}
+
+#[tokio::test]
+async fn the_reconciler_makes_a_seated_agents_mailbox_and_its_setup_is_ready() {
+    let service = service();
+    let ada = user("macro|ada@agents.macro.invalid");
+    seat(&service, ada.as_ref());
+
+    let pending = service.setup(&ada).await.unwrap();
+    let round = service.reconcile().await.unwrap();
+    let again = service.reconcile().await.unwrap();
+    let ready = service.setup(&ada).await.unwrap();
+
+    assert_eq!(pending, MailboxSetup::Pending);
+    assert_eq!(
+        round,
+        Reconciled {
+            provisioned: 1,
+            ..Reconciled::default()
+        }
+    );
+    assert_eq!(again, Reconciled::default(), "a made mailbox is left alone");
+    assert_eq!(
+        ready,
+        MailboxSetup::Ready {
+            address: "ada-lovelace@example.net".to_owned()
+        }
+    );
+}
+
+#[tokio::test]
+async fn a_full_mailbox_cap_is_shown_and_retried_until_a_slot_frees() {
+    let service = service();
+    let ada = user("macro|ada@agents.macro.invalid");
+    seat(&service, ada.as_ref());
+    service.provider.lock().mailbox_limit = true;
+
+    let invited = service.provision(&ada).await;
+    let not_due = service.reconcile().await.unwrap();
+    let failed = service.setup(&ada).await.unwrap();
+    service.provider.lock().mailbox_limit = false;
+    service
+        .repository
+        .state
+        .lock()
+        .unwrap()
+        .attempts
+        .get_mut(ada.as_ref())
+        .unwrap()
+        .retry_at = Utc::now();
+    let retried = service.reconcile().await.unwrap();
+
+    assert!(matches!(invited, Err(AgentMailboxError::MailboxLimit)));
+    assert_eq!(not_due, Reconciled::default(), "the retry waits its turn");
+    let MailboxSetup::Failed {
+        reason, attempts, ..
+    } = failed
+    else {
+        panic!("not shown as failed: {failed:?}");
+    };
+    assert_eq!((reason, attempts), (ProvisionFailure::MailboxLimit, 1));
+    assert_eq!(retried.provisioned, 1);
+    assert!(matches!(
+        service.setup(&ada).await.unwrap(),
+        MailboxSetup::Ready { .. }
+    ));
+}
+
+#[tokio::test]
+async fn the_reconciler_releases_the_mailbox_of_an_agent_no_longer_seated() {
+    let service = service();
+    let ada = user("macro|ada@agents.macro.invalid");
+    service.address(&ada).await.unwrap();
+
+    let round = service.reconcile().await.unwrap();
+
+    assert_eq!(
+        round,
+        Reconciled {
+            released: 1,
+            ..Reconciled::default()
+        }
+    );
+    assert_eq!(
+        service.provider.lock().deleted,
+        vec![ProviderMailboxId("inbox-ada-lovelace".to_owned())]
+    );
+    assert!(
+        service
+            .repository
+            .state
+            .lock()
+            .unwrap()
+            .mailboxes
+            .is_empty()
+    );
+}
+
+#[tokio::test]
+async fn a_failed_release_is_retried_by_the_next_round() {
+    let service = service();
+    let ada = user("macro|ada@agents.macro.invalid");
+    service.address(&ada).await.unwrap();
+    service.provider.lock().fail_delete = true;
+
+    let failed = service.reconcile().await.unwrap();
+    service.provider.lock().fail_delete = false;
+    let retried = service.reconcile().await.unwrap();
+
+    assert_eq!(failed.release_failed, 1);
+    assert_eq!(retried.released, 1);
 }

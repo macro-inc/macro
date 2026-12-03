@@ -8,6 +8,7 @@ import { UNKNOWN_CACHE_GENERATION } from '@graphql-cache/generation-mirror';
 import type { CacheHost } from '@graphql-cache/host/types';
 import { Telemetry } from '@macro-inc/observability';
 import { previewKeys } from '@queries/preview/keys';
+import { refreshCatalogSoupLists } from '@queries/soup/graphql/catalog-refresh';
 import { soupKeys } from '@queries/soup/keys';
 import {
   type SavedViewAppearanceCacheWriteMutation,
@@ -273,6 +274,8 @@ export function createSaveEntityAppearance(sources: {
             'initiative appearance REST readers'
           );
         }
+        if (entity.type === 'database' || entity.type === 'form')
+          refreshCatalogSoupLists('appearance');
         if (!savedView) return result;
         let reconciled = false;
         if (host && !host.disabled && host === sources.cacheHost()) {

@@ -112,6 +112,7 @@ Real files live in `.agents/`; tool-specific directories only symlink to it.
 - Never `git stash`; it's shared across sessions.
 - Memory is context, not authority; verify against code.
 - Treat hosted dev data as real. `.cursor/*.sh` is Cursor Cloud only.
+- Use the repository's normal Cargo target and shared kache/sccache caches; never create private Cargo targets or large caches under `~/.cache`, and remove large temporary artifacts you create.
 - Use `\cd` instead of `cd`.
 
 ## Before handing off

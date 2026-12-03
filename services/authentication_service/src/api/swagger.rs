@@ -399,6 +399,8 @@ use model::user::{
                         team_agents::domain::models::UpdateTeamAgent,
                         team_agents::domain::voice::AgentVoice,
                         team_agents::domain::oversight::TeamAgentMailbox,
+                        team_agents::domain::oversight::TeamAgentMailboxSetup,
+                        team_agents::domain::oversight::TeamAgentMailboxFailure,
                         team_agents::domain::oversight::TeamAgentMailDirection,
                         team_agents::domain::oversight::TeamAgentMail,
                         team_agents::domain::oversight::TeamAgentMailSummary,

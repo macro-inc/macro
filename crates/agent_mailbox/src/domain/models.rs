@@ -490,6 +490,12 @@ pub enum AgentMailboxError {
     /// The provider refused the request.
     #[error("the mail provider refused the request")]
     Rejected,
+    /// The provider account has no mailbox left: its plan's cap is full.
+    #[error("the mail provider has no mailbox left for this account")]
+    MailboxLimit,
+    /// The provider refused Macro's key: a deployment fault.
+    #[error("the mail provider refused Macro's key")]
+    KeyRefused,
     /// The provider is unreachable or throttled; the same request can be retried.
     #[error("the mail provider is unavailable; retry with the same idempotency key")]
     Unavailable,
@@ -724,4 +730,100 @@ pub enum Arrival {
     /// Not inbound mail in that mailbox (an outbound copy, or the provider
     /// reported another mailbox).
     Ignored,
+}
+
+/// Why making an agent's mailbox failed, as recorded for its retry and shown
+/// to its team admins.
+#[derive(
+    Clone, Copy, Debug, PartialEq, Eq, strum::AsRefStr, strum::IntoStaticStr, strum::EnumString,
+)]
+#[cfg_attr(feature = "wire", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "wire", serde(rename_all = "snake_case"))]
+#[strum(serialize_all = "snake_case")]
+pub enum ProvisionFailure {
+    /// The provider account has no mailbox left: its plan's cap is full.
+    MailboxLimit,
+    /// The provider could not be reached or failed.
+    ProviderUnavailable,
+    /// The provider refused the request.
+    Rejected,
+    /// The provider refused Macro's key: a deployment fault.
+    KeyRefused,
+    /// Agent teammates are off for the agent's creator.
+    TeammatesOff,
+    /// Macro failed.
+    Internal,
+}
+
+/// A failed attempt to make an agent's mailbox, waiting for its retry.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ProvisionAttempt {
+    /// Why the last attempt failed.
+    pub failure: ProvisionFailure,
+    /// Attempts so far.
+    pub attempts: u32,
+    /// When it is tried again.
+    pub retry_at: DateTime<Utc>,
+}
+
+/// Where an agent teammate's mailbox stands, as its team admins see it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "wire", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[derive(strum::IntoStaticStr)]
+#[strum(serialize_all = "snake_case")]
+#[cfg_attr(
+    feature = "wire",
+    serde(
+        tag = "state",
+        rename_all = "snake_case",
+        rename_all_fields = "camelCase"
+    )
+)]
+pub enum MailboxSetup {
+    /// The mailbox exists.
+    Ready {
+        /// Its address.
+        address: String,
+    },
+    /// The mailbox is being made: no attempt has failed yet.
+    Pending,
+    /// The last attempt failed; it is tried again at `retry_at`.
+    Failed {
+        /// Why.
+        reason: ProvisionFailure,
+        /// Attempts so far.
+        attempts: u32,
+        /// When it is tried again.
+        retry_at: DateTime<Utc>,
+    },
+}
+
+/// What one reconcile round did.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Reconciled {
+    /// Mailboxes made.
+    pub provisioned: usize,
+    /// Attempts that failed and wait for a retry.
+    pub failed: usize,
+    /// Mailboxes of agents no longer seated, released.
+    pub released: usize,
+    /// Releases that failed; retried next round.
+    pub release_failed: usize,
+}
+
+/// One mailbox the provider account holds, for operators: ids and times
+/// only.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ProviderMailbox {
+    /// The provider's id.
+    pub id: ProviderMailboxId,
+    /// The environment that made it, from its owner tag; `None` for a
+    /// mailbox made before mailboxes were tagged.
+    pub owner: Option<String>,
+    /// When the provider made it.
+    pub created_at: Option<DateTime<Utc>>,
+    /// How many messages it holds.
+    pub message_count: Option<u64>,
 }

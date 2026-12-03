@@ -463,7 +463,10 @@ export type CrmContactEntity = EntityBase & {
   hidden: boolean;
 };
 
-/** A Macro Database. Not a Soup entity: it has no view history, so `createdAt` is its only timestamp. */
+/**
+ * A Macro Database. An opt-in Soup kind: a list gets databases only by naming
+ * them in `databaseFilter`. It has no view history.
+ */
 export type DatabaseEntity = EntityBase & {
   type: 'database';
   /** What the viewer may do with the database. */
@@ -488,7 +491,7 @@ export type TeamEntity = EntityBase & {
   type: 'team';
 };
 
-/** A Macro Form. Like a database, not a Soup entity: `createdAt` is its only timestamp. */
+/** A Macro Form. Like a database, an opt-in Soup kind (`formFilter`) with no view history. */
 export type FormEntity = EntityBase & {
   type: 'form';
   /** What the viewer may do: view responds, edit builds and reads responses. */
