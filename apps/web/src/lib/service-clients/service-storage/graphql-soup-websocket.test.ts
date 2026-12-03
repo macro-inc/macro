@@ -25,12 +25,16 @@ vi.mock('@macro-inc/observability', () => ({
 
 const nativeStatus = vi.hoisted(() => ({
   listeners: new Set<(status: string) => void>(),
+  unsubscribes: 0,
 }));
 vi.mock('@core/mobile/native-network-status', () => ({
   subscribeNativeNetworkStatus: (listener: (status: string) => void) => {
     nativeStatus.listeners.add(listener);
     listener('online');
-    return () => nativeStatus.listeners.delete(listener);
+    return () => {
+      nativeStatus.unsubscribes += 1;
+      nativeStatus.listeners.delete(listener);
+    };
   },
 }));
 
@@ -236,13 +240,15 @@ describe('GraphQL Soup websocket retry policy', () => {
     await vi.advanceTimersByTimeAsync(1_000);
     expect(resolved).not.toHaveBeenCalled();
 
+    const unsubscribes = nativeStatus.unsubscribes;
     wakeGraphqlSoupWebSocketRetries();
     await waiting;
     expect(resolved).toHaveBeenCalledOnce();
     expect(nativeStatus.listeners.size).toBe(0);
-    // A finished wait is not woken again.
+    expect(nativeStatus.unsubscribes).toBe(unsubscribes + 1);
+    // A finished wait is not woken again: it would stop listening twice.
     wakeGraphqlSoupWebSocketRetries();
-    expect(resolved).toHaveBeenCalledOnce();
+    expect(nativeStatus.unsubscribes).toBe(unsubscribes + 1);
   });
 
   it('does not treat the current native status as a reconnect opportunity', async () => {
