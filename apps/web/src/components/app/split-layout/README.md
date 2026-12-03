@@ -97,7 +97,9 @@ Ordinary rail, Go To, and mobile dock navigation sets `resume: true` on the exis
 layout actions. Only opted-in views resume. A mounted view can supply its current
 state directly, and the last focused instance wins when several splits show a view.
 Explicit links and new-split actions stay fresh. Native dock navigation still
-resets the pane stack, and dock Search starts a fresh session. Reload, sign-out,
+resets the pane stack. Search never resumes from the rail, Go To or the dock:
+it starts a fresh session, or brings forward a split already showing it
+(`navigateToSidebarView`). Reload, sign-out,
 and account changes retire the saved state. Views still unmount normally.
 
 Desktop app switches skip a retained destination claimed by another pane or

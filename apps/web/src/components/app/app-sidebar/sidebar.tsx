@@ -225,7 +225,8 @@ export function sidebarContent(
 
 /**
  * Navigate through the layout, resuming only views that opted into retention.
- * Holding shift opens a fresh view in a new split.
+ * Search, as on the mobile dock, starts empty unless a split already shows it,
+ * which it brings up as it is. Holding shift opens a fresh view in a new split.
  */
 export function navigateToSidebarView(args: {
   viewId: SidebarItem['id'];
@@ -245,15 +246,16 @@ export function navigateToSidebarView(args: {
     referredFrom,
     onApplied,
   } = args;
+  const isSearch = viewId === 'search';
 
   return openWithSplit(sidebarContent(viewId, params), {
     preferNewSplit: shiftKey,
     // A link that names its place (Email's Signal or Sent) lands there, not
     // wherever the view was left.
-    resume: !shiftKey && !search,
+    resume: !shiftKey && !search && !isSearch,
     search,
     mergeHistory: false,
-    allowDuplicate: viewId !== 'calendar',
+    allowDuplicate: isSearch ? shiftKey : viewId !== 'calendar',
     referredFrom,
     onApplied,
   }).split;
