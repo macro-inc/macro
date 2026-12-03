@@ -862,7 +862,8 @@ call is recorded (`recordingEnabled`), and never on a call that isn't. With
 `consentRequired` off, media publishes as it always did and no notice shows.
 
 With `consentRequired` on, in browser call sessions (web, the desktop app,
-phone browsers, and meeting links for members and guests on every platform), a
+phone browsers, and meeting links for guests on every platform and for members
+outside the iOS app), a
 person joins with the microphone, camera and screen share off and sees **This
 call is recorded and transcribed** (a centered dialog; a bottom sheet on
 phones) with **Agree** and **Stay muted**. The notice opens with focus on
@@ -884,9 +885,13 @@ reopening the notice, while a new join or turning something on asks again.
 
 Native CallKit/Telecom sessions (the iOS app, and Android 8+ apps with native
 calling) capture media natively and are not gated yet: they show the pill but
-not the notice. A call answered from the native call screen (VoIP push) joins
-with a token minted for the push, which never passes through the web join
-response, so it shows neither. Agents and programs joining through the SDK are
+not the notice. That includes a member's quick calls and channel-less meeting
+links in the iOS app, which join with the microphone on; their meeting page
+shows the pill above **Open call** and **Leave**, and the owner stops and
+resumes the recording from it (`meetings/views/native-meeting-call.tsx`).
+A call answered from the native call screen (VoIP push) joins with a token
+minted for the push, which never passes through the web join response, so it
+shows neither. Agents and programs joining through the SDK are
 unaffected. Check that nothing is published before consent with
 `chrome://webrtc-internals` or the participant list's microphone state on a
 second client.
@@ -1118,8 +1123,8 @@ Android stops showing it after repeated denials, so a denial points to Settings:
 - iOS native calls join muted. Whenever the call tries to unmute (on connect,
   from the drawer, or from CallKit), the native session shows a **Microphone
   access is off** alert with **Open Settings**.
-- Calls in the browser engine (meeting links, and builds without native calls)
-  join muted; the join and each failed unmute show the same toast, with **Open
+- Calls in the browser engine (meeting links outside the iOS app's native
+  meetings, and builds without native calls) join muted; the join and each failed unmute show the same toast, with **Open
   Settings** only in the iOS and Android apps.
 
 Verify by denying the prompt, then joining again after access is off in
