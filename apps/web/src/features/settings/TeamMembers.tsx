@@ -1,6 +1,6 @@
 import { ListSkeleton } from '@app/components/view-shell/ListSkeleton';
 import { SearchBar } from '@app/components/view-shell/SearchBar';
-import { AGENT_CREATOR_CONTENT } from '@app/features/agent-creator/agent-creator-content';
+import { agentCreatorContent } from '@app/features/agent-creator/agent-creator-content';
 import { isUpgrade } from '@app/features/paywall/plans';
 import { useFeatureFlag } from '@app/lib/analytics/posthog';
 import { t } from '@app/lib/i18n';
@@ -564,7 +564,7 @@ export function TeamMembers(props: { team: TeamSummary }) {
                     variant="secondary"
                     class="text-[15px]"
                     onClick={() =>
-                      layout.replaceOrInsertSplit(AGENT_CREATOR_CONTENT)
+                      layout.replaceOrInsertSplit(agentCreatorContent())
                     }
                   >
                     <PlusIcon class="size-4" />

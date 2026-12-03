@@ -107,6 +107,8 @@ async function scriptAuthService(
     /** Invites the server refuses before one goes through, and how. */
     failedCreates?: number;
     refusal?: 'payment_declined' | 'no_room';
+    /** Portrait uploads refused before one is stored. */
+    failedPortraits?: number;
     /** A new agent's computer fails to set up instead of coming up. */
     failSetup?: boolean;
     /** Whether macrod on an agent's computer has connected. */
@@ -143,6 +145,8 @@ async function scriptAuthService(
     voiceSaves: [] as unknown[],
     failedVoiceSaves: options.failedVoiceSaves ?? 0,
     failedCreates: options.failedCreates ?? 0,
+    portraits: 0,
+    failedPortraits: options.failedPortraits ?? 0,
     samples: [] as string[],
     computerConnected: options.computerConnected ?? false,
     // The agent computer's Claude: its mode, and the sign-in calls it saw.
@@ -371,6 +375,19 @@ async function scriptAuthService(
     if (path.endsWith('/team/computers/rollout'))
       return json(200, { enabled: true });
     if (path.endsWith('/team/computers/offer')) return json(200, OFFER);
+    // The generated portrait is stored as a static file.
+    if (path.endsWith('/api/file') && request.method() === 'PUT') {
+      if (backend.failedPortraits > 0) {
+        backend.failedPortraits -= 1;
+        return json(500, { message: 'storage down' });
+      }
+      backend.portraits += 1;
+      return json(200, {
+        id: `portrait-${backend.portraits}`,
+        upload_url: `${new URL(request.url()).origin}/portrait-upload`,
+      });
+    }
+    if (path.endsWith('/portrait-upload')) return json(200, {});
 
     if (path.endsWith('/team/computers') && request.method() === 'GET')
       return json(
@@ -585,37 +602,35 @@ async function openCreator(page: Page) {
   return creator;
 }
 
-/** The creator is on `step`: in its step list, or a phone's header. */
-async function expectStep(
-  page: Page,
-  testInfo: TestInfo,
-  step: string,
-  number: number
-) {
-  if (onTouch(testInfo))
-    await expect(page.getByText(`${step} · ${number} of 2`)).toBeVisible();
-  else
-    await expect(
-      page.getByRole('form').locator('[aria-current="step"]')
-    ).toHaveText(new RegExp(step));
+/** The creator is on `step`: in its step list and its footer. */
+async function expectStep(page: Page, step: string, number: number) {
+  const creator = page.getByRole('form');
+  await expect(creator.locator('[aria-current="step"]')).toHaveText(
+    new RegExp(step)
+  );
+  await expect(creator).toContainText(`Step ${number} of 5`);
 }
 
-/** Names the agent Ada and moves on to Confirm. */
+/** Names the agent Ada and moves on to Confirm, past the character steps. */
 async function nameAda(creator: Locator) {
   await creator.getByRole('textbox', { name: 'Name' }).fill('Ada');
   await creator.getByRole('button', { name: 'Next' }).click();
+  for (const step of ['Face', 'Role', 'Personality']) {
+    await expect(creator.getByRole('heading', { name: step })).toBeVisible();
+    await creator.getByRole('button', { name: 'Next' }).click();
+  }
   await expect(
     creator.getByRole('button', { name: 'Add agent' })
   ).toBeVisible();
 }
 
-test('Invite Agent: a name, then Confirm, and Add agent lands in its DM, setting up until it is running', async ({
+test('Invite Agent: a name, the character steps, then Confirm, and Add agent lands in its DM, setting up until it is running', async ({
   page,
 }, testInfo) => {
   const backend = await scriptAuthService(page, 3);
   await page.goto('/');
   const creator = await openCreator(page);
-  await expectStep(page, testInfo, 'Name', 1);
+  await expectStep(page, 'Name', 1);
   await screenshot(page, testInfo, 'creator-name-empty');
 
   // Next with no name marks the field and puts the caret there.
@@ -626,23 +641,78 @@ test('Invite Agent: a name, then Confirm, and Add agent lands in its DM, setting
   await expect(creator).toContainText('Give your agent a name to continue.');
   await screenshot(page, testInfo, 'creator-name-asked');
 
-  // The picture is the name's initial, redrawn as it is renamed.
-  const picture = creator.locator('[data-slot="avatar"]');
-  await expect(picture).toHaveText('M');
-  await nameField.fill('Émile Zola');
-  await expect(picture).toHaveText('É');
-  await nameField.fill('小明');
-  await expect(picture).toHaveText('小');
+  // Its face starts as a generated portrait beside the name.
+  await expect(
+    creator.locator('[data-agent-name-face] [data-portrait-palette]')
+  ).toBeVisible();
   await nameField.fill('Ada');
-  await expect(picture).toHaveText('A');
+  // The DM's header and the teammate sidebar name it as it is typed.
+  await expect(page.locator('[data-agent-draft-name]')).toHaveText('Ada');
+  if (!onTouch(testInfo)) {
+    const sidebar = page.locator('[data-teammate-sidebar-body="draft"]');
+    await expect(sidebar).toContainText('Ada');
+    await expect(sidebar).toContainText('Not added yet');
+  }
   await expect(nameField).not.toHaveAttribute('aria-invalid', 'true');
   await screenshot(page, testInfo, 'creator-name');
   // Enter moves on, like Next.
   await nameField.press('Enter');
 
+  // The character steps are marked work in progress; each one is optional.
+  await expectStep(page, 'Face', 2);
+  await expect(creator.locator('[data-work-in-progress]')).toHaveText(
+    'Work in progress'
+  );
+  // The portrait's colour and background, as the New agent dialog picks them.
+  const picker = creator.locator('[data-agent-face-picker]');
+  await picker.getByRole('button', { name: 'Teal' }).click();
+  await expect(picker.getByRole('button', { name: 'Teal' })).toHaveAttribute(
+    'aria-pressed',
+    'true'
+  );
+  await picker.getByText('Dunes', { exact: true }).click();
+  await expect(
+    picker.locator(
+      'svg[data-portrait-palette="teal"][data-portrait-background="dunes"]'
+    )
+  ).toHaveCount(2);
+  // The DM's header wears it too.
+  await expect(
+    page.locator(
+      '[data-portrait-palette="teal"][data-portrait-background="dunes"]'
+    )
+  ).not.toHaveCount(0);
+  await screenshot(page, testInfo, 'creator-face');
+  await creator.getByRole('button', { name: 'Next' }).click();
+
+  await expectStep(page, 'Role', 3);
+  await creator
+    .getByRole('textbox', { name: 'Role' })
+    .fill('Answer support email and file the bugs it finds.');
+  await screenshot(page, testInfo, 'creator-role');
+  await creator.getByRole('button', { name: 'Next' }).click();
+
+  await expectStep(page, 'Personality', 4);
+  const personality = creator.getByRole('textbox', { name: 'Personality' });
+  await creator.getByRole('button', { name: 'Friendly' }).click();
+  await expect(personality).toHaveValue(
+    'Warm and encouraging. Explains its reasoning in plain words.'
+  );
+  await expect(
+    creator.getByRole('button', { name: 'Friendly' })
+  ).toHaveAttribute('aria-pressed', 'true');
+  await screenshot(page, testInfo, 'creator-personality');
+  await creator.getByRole('button', { name: 'Next' }).click();
+
   // Confirm: one computer, no sizes, nothing charged; model usage from the
   // AI allowance.
-  await expectStep(page, testInfo, 'Confirm', 2);
+  await expectStep(page, 'Confirm', 5);
+  await expect(creator).toContainText('Answer support email');
+  await expect(
+    creator.locator(
+      '[data-portrait-palette="teal"][data-portrait-background="dunes"]'
+    )
+  ).not.toHaveCount(0);
   await expect(creator).toContainText('4 vCPU · 8 GB · 100 GB');
   await expect(creator).toContainText('API prices, from your AI allowance');
   await expect(creator).not.toContainText('Computer time');
@@ -650,9 +720,11 @@ test('Invite Agent: a name, then Confirm, and Add agent lands in its DM, setting
   await expect(creator.getByRole('radio')).toHaveCount(0);
   await screenshot(page, testInfo, 'creator-confirm');
 
-  // Back keeps the name.
+  // Back keeps what was filled.
   await creator.getByRole('button', { name: 'Back' }).click();
-  await expect(nameField).toHaveValue('Ada');
+  await expect(personality).toHaveValue(
+    'Warm and encouraging. Explains its reasoning in plain words.'
+  );
   await creator.getByRole('button', { name: 'Next' }).click();
 
   await creator.getByRole('button', { name: 'Add agent' }).click();
@@ -674,16 +746,18 @@ test('Invite Agent: a name, then Confirm, and Add agent lands in its DM, setting
   expect(backend.created).toEqual([
     {
       name: 'Ada',
-      jobDescription: '',
-      personality: '',
-      avatarUrl: null,
+      jobDescription: 'Answer support email and file the bugs it finds.',
+      personality:
+        'Warm and encouraging. Explains its reasoning in plain words.',
+      // The portrait, drawn to an image and stored as a static file.
+      avatarUrl: expect.stringMatching(/\/file\/portrait-1$/),
       purchaseKey: expect.any(String),
     },
   ]);
   expect(
     await page.evaluate(() =>
       window.teamAgentsFixture.opened.find(
-        (content) => content.type === 'channel'
+        (content) => content.type === 'channel' && content.id.startsWith('dm-')
       )
     )
   ).toEqual({ type: 'channel', id: `dm-${ADA}` });
@@ -692,6 +766,40 @@ test('Invite Agent: a name, then Confirm, and Add agent lands in its DM, setting
   await expect(setup).toHaveCount(0, { timeout: 30_000 });
   await expect(dm.locator('[data-agent-dm-chip]')).toHaveCount(0);
   await screenshot(page, testInfo, 'dm-running');
+});
+
+test('a portrait that cannot be stored stays on Face, with Try again or going on without a picture', async ({
+  page,
+}, testInfo) => {
+  const backend = await scriptAuthService(page, 1, { failedPortraits: 2 });
+  await page.goto('/');
+  const creator = await openCreator(page);
+  await creator.getByRole('textbox', { name: 'Name' }).fill('Ada');
+  await creator.getByRole('button', { name: 'Next' }).click();
+  await creator.getByRole('button', { name: 'Next' }).click();
+
+  const failed = creator.locator('[data-agent-face-failed]');
+  await expect(failed).toContainText("Couldn't save its picture.");
+  await expect(creator.getByRole('heading', { name: 'Face' })).toBeVisible();
+  await screenshot(page, testInfo, 'creator-face-failed');
+
+  await failed.getByRole('button', { name: 'Try again' }).click();
+  await expect(failed).toBeVisible();
+  await failed
+    .getByRole('button', { name: 'Continue without a picture' })
+    .click();
+  await expect(creator.getByRole('heading', { name: 'Role' })).toBeVisible();
+  for (const step of ['Role', 'Personality']) {
+    await expect(creator.getByRole('heading', { name: step })).toBeVisible();
+    await creator.getByRole('button', { name: 'Next' }).click();
+  }
+  await creator.getByRole('button', { name: 'Add agent' }).click();
+  await expect(
+    page.getByRole('region', { name: 'Direct message' })
+  ).toBeVisible({ timeout: 10_000 });
+  expect(backend.created).toEqual([
+    expect.objectContaining({ name: 'Ada', avatarUrl: null }),
+  ]);
 });
 
 test('a setup that fails shows in the DM, and Retry sets the same computer up again', async ({

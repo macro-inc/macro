@@ -1,11 +1,16 @@
 import '@fontsource-variable/inter';
 import '../../../../index.css';
-import { AGENT_CREATOR_ID } from '@app/features/agent-creator/agent-creator-content';
 import { AgentCreatorView } from '@app/features/agent-creator/agent-creator-view';
+import { isAgentDraftId } from '@app/features/agent-creator/primitives/agent-drafts';
 import { analytics } from '@app/lib/analytics/analytics';
 import { AnalyticsContextProvider } from '@app/lib/analytics/analytics-context';
 import { PosthogProvider } from '@app/lib/analytics/posthog';
 import { setGlobalSplitManager } from '@app/signal/splitLayout';
+import { HeaderIsland } from '@components/app/split-layout/components/HeaderIsland';
+import {
+  SplitHeaderLeft,
+  SplitHeaderRight,
+} from '@components/app/split-layout/components/SplitHeader';
 import type { SplitPanelContextType } from '@components/app/split-layout/context';
 import { SplitPanelContext } from '@components/app/split-layout/context';
 import type {
@@ -139,7 +144,7 @@ declare global {
 
 type Dm = { userId: string; empty: boolean };
 const [dmWith, setDmWith] = createSignal<Dm>();
-const [creatorOpen, setCreatorOpen] = createSignal(false);
+const [creatorOpen, setCreatorOpen] = createSignal<string>();
 // `?crm` opens on CRM settings' Who can use CRM, which shares Members' team reads.
 const [shownPage, setShownPage] = createSignal<'members' | 'crm'>(
   new URLSearchParams(window.location.search).has('crm') ? 'crm' : 'members'
@@ -165,11 +170,11 @@ window.teamAgentsFixture = {
     });
   },
   openDm: (userId, empty = false) => {
-    setCreatorOpen(false);
+    setCreatorOpen(undefined);
     setDmWith({ userId, empty });
   },
   showMembers: () => {
-    setCreatorOpen(false);
+    setCreatorOpen(undefined);
     setDmWith(undefined);
   },
   showPage: setShownPage,
@@ -180,9 +185,9 @@ setGlobalSplitManager({
   activeSplitId: () => undefined,
   openWithSplit(content: SplitContent) {
     window.teamAgentsFixture.opened.push(content);
-    if (content.type === 'component' && content.id === AGENT_CREATOR_ID) {
+    if (content.type === 'channel' && isAgentDraftId(content.id)) {
       setDmWith(undefined);
-      setCreatorOpen(true);
+      setCreatorOpen(content.id);
     }
     if (content.type === 'channel' && content.id.startsWith('dm-'))
       window.teamAgentsFixture.openDm(content.id.slice('dm-'.length), true);
@@ -241,6 +246,29 @@ function DirectMessage(props: { userId: string; empty: boolean }) {
   );
 }
 
+/** Members, or the DM an added agent opened into. */
+function Members() {
+  return (
+    <Show
+      when={dmWith()}
+      fallback={
+        <div class="mx-auto max-w-3xl">
+          <Show
+            when={shownPage() === 'crm'}
+            fallback={<TeamMembers team={team} />}
+          >
+            <SettingsPage title="CRM">
+              <CrmMemberAccessSection />
+            </SettingsPage>
+          </Show>
+        </div>
+      }
+    >
+      {(dm) => <DirectMessage userId={dm().userId} empty={dm().empty} />}
+    </Show>
+  );
+}
+
 const root = document.getElementById('root');
 if (root)
   render(
@@ -252,7 +280,10 @@ if (root)
               <EmailLinksContextProvider>
                 <Layer>
                   <SplitPanelContext.Provider value={panel}>
-                    <div class="flex h-12 items-center justify-between gap-2 px-2 touch:flex not-touch:hidden">
+                    <div
+                      class="flex h-12 items-center justify-between gap-2 px-2"
+                      classList={{ 'not-touch:hidden': !creatorOpen() }}
+                    >
                       <div
                         ref={setHeaderLeft}
                         class="flex min-w-0 items-center gap-2"
@@ -262,36 +293,29 @@ if (root)
                         class="flex items-center gap-2"
                       />
                     </div>
-                    <Show
-                      when={!creatorOpen()}
-                      fallback={
-                        <div class="h-[calc(100dvh-3rem)] not-touch:h-dvh">
-                          <AgentCreatorView />
-                        </div>
-                      }
-                    >
-                      <Show
-                        when={dmWith()}
-                        fallback={
-                          <div class="mx-auto max-w-3xl">
-                            <Show
-                              when={shownPage() === 'crm'}
-                              fallback={<TeamMembers team={team} />}
-                            >
-                              <SettingsPage title="CRM">
-                                <CrmMemberAccessSection />
-                              </SettingsPage>
-                            </Show>
-                          </div>
-                        }
-                      >
-                        {(dm) => (
-                          <DirectMessage
-                            userId={dm().userId}
-                            empty={dm().empty}
+                    <Show when={creatorOpen()} keyed fallback={<Members />}>
+                      {(draftId) => (
+                        <div class="h-[calc(100dvh-3rem)]">
+                          <AgentCreatorView
+                            draftId={draftId}
+                            host={(parts) => (
+                              <>
+                                <SplitHeaderLeft>
+                                  <HeaderIsland class="shrink">
+                                    {parts.title}
+                                  </HeaderIsland>
+                                </SplitHeaderLeft>
+                                <SplitHeaderRight>
+                                  <HeaderIsland class="px-1">
+                                    {parts.actions}
+                                  </HeaderIsland>
+                                </SplitHeaderRight>
+                                {parts.body}
+                              </>
+                            )}
                           />
-                        )}
-                      </Show>
+                        </div>
+                      )}
                     </Show>
                   </SplitPanelContext.Provider>
                   <ImperativeDialogHost />

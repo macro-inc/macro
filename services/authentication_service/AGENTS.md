@@ -403,7 +403,10 @@ subscription reconciliation still use them. Prices have no fallback. See [requir
   through team deletion; drop it before DSS RPC if data appeared.
 - Account deletion and agent removal (team_agents) delete an agent's email
   mailbox through email_service (`outbound/agent_mailboxes.rs`): deletion
-  fails and is retried if that fails; removal goes on and logs it.
+  fails and is retried if that fails; removal goes on and logs it. The same
+  adapter reads the mailbox (never makes it) for team admins' oversight
+  reads; `outbound/agent_model_costs.rs` prices the agent's costs through
+  ai_billing.
 - Agent removal (team_agents) removes and revokes the agent's connections
   through document cognition's internal connectors route
   (`outbound/agent_connections.rs`, `DELETE /internal/connectors/user/{id}`);

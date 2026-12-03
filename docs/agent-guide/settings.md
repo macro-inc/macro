@@ -291,25 +291,42 @@ desktop settings sidebar lists **Invite agents** under **Invite your team** for
 the same viewers. Members, and everyone while a flag is off or still loading,
 see only the people invite. **Invite Human** and **Invite your team** open the
 people invite dialog. **Invite Agent** and **Invite agents** open the agent
-creator (`features/agent-creator`, split component `agent-creator`) in place
-of the pane they were pressed in: no dialog. On desktop it is a centered
-column with **Invite an agent**, a step list (**Name**, **Confirm**) and a
-footer bar ("Pay as it works", "Step n of 2", **Back**, **Next** / **Add
-agent**); on touch the header reads **Invite an agent** and "Name · 1 of 2",
-with the same footer pinned above the safe area. The character steps (face,
-role, personality) are not built yet; they slot into `CREATOR_STEPS`.
+creator (`features/agent-creator`) as a DM with the agent being invited, in
+the pane they were pressed in: a channel under a temporary `agent-draft-` id
+kept only in that tab (a reload returns to the Chat list). The DM's header
+shows the agent's face and name as they are typed (**New agent** until
+named), the Chat list shows the same row at the top of **Direct messages**,
+and the teammate sidebar sits beside it from the start with the face, role
+and "Not added yet". Where the conversation will be, the agent's face and
+name sit over one compact card: a step list (**Name**, **Face**, **Role**,
+**Personality**, **Confirm**), the current step, and "Pay as it works",
+"Step n of 5", **Back**, **Next** / **Add agent**.
 
-**Name** asks only for the name, with the agent's avatar beside it. The
-avatar is the name's first character, upper-cased (`agentInitial`: one
-grapheme, after any invisible marks or punctuation, so "Ada Lovelace" is
-**A** and an emoji or CJK character stays whole; the placeholder
-**Macronaught**'s **M** while the field is empty), redrawn as it is typed.
+**Name** asks only for the name, with the agent's face beside it (its
+generated portrait, or the picture uploaded on **Face**).
 **Next** (or Enter) with no name marks the field, says "Give your agent a
 name to continue." and moves the caret there; a name over 64 characters is
-marked at once. The agent's Members row draws the same letter; people keep
-their two initials.
+marked at once.
 
-**Confirm** shows the agent's name, its one **Computer** (from
+**Face**, **Role** and **Personality** are work in progress until the native
+creator replaces them: each heading carries a **Work in progress** badge, and
+each step is optional. **Face** is the agents view's portrait picker: a
+banner and a generated portrait (a two-tone gradient with eyes) in a
+**Color** (six swatches; a random one to start) over a **Background**
+(**Waves**, **Dunes**, **Orbit**), or a picture uploaded with the pencil.
+**Next** on Face draws the portrait to a PNG and stores it as a static file
+("Saving its picture…"); Add sends that address as the agent's `avatarUrl`,
+so mentions and messages show the same face (the server takes only
+`https://` pictures). If storing fails, Face stays with "Couldn't save its
+picture.", **Try again** and **Continue without a picture** (the agent then
+shows its initials). Once added, the agent's DM keeps the draft's row in the
+Chat list until the list has the DM itself. **Role** is free text, sent as
+`jobDescription`. **Personality** offers **Concise**, **Friendly** and
+**Thorough**, each filling the field with a start to edit, sent as
+`personality`. All three are stored on the agent; left empty, the agent asks
+what to take on once it is online. Back keeps them.
+
+**Confirm** shows the agent's face, name and role, its one **Computer** (from
 `GET /team/computers/offer`), "4 vCPU · 8 GB · 100 GB", and
 **Model usage** at "API prices, from your AI allowance". Computers are free,
 so Confirm names no computer price and no card: nothing is charged when the

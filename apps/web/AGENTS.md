@@ -557,9 +557,10 @@ Discussion link scrolling has a backend-free browser regression:
 
 Adding an agent teammate from Team → Members (its Invite Agent button,
 behind `enable-agent-teammates`; members see only Invite Human): the agent
-creator (`features/agent-creator`) in place of Members, Name with its
-required name and initial, Confirm with one computer and model-usage
-pricing (no computer price, no card), Back keeping the name, a declined card
+creator (`features/agent-creator`) as a DM-shaped draft with the teammate sidebar, Name with its
+required name and initial, the work-in-progress Face, Role and Personality
+steps with their presets, Confirm with the face, role, one computer and
+model-usage pricing (no computer price, no card), Back keeping what was filled, a declined card
 and no room in place, then the new agent's DM with its setup panel and chip
 until it runs, and a failed setup with Retry; its row's ⋯ and removal, no toast for its setup notifications, Connect Claude plan's one-screen sign-in with its
 expired, rejected and unreachable states, its row's Claude sign-in and switch
