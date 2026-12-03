@@ -130,7 +130,9 @@ The agent's process is the only one that holds its credentials.
   left when the harness could read them, else null.
 
 The runtime's contract with the image (variables, exit codes, files) is in
-`packages/starter-agent/README.md`.
+`packages/starter-agent/README.md`. The harness renders `agent.json` from the
+template it was built with, which can be newer than the image's runtime: the
+runtime ignores and reports `agent.json` keys it doesn't know.
 
 ## Self-edits
 

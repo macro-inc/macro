@@ -29,7 +29,7 @@ read it before changing behaviour.
   pin them to the fleet's derivations. Rows bought at the former Large and XL
   sizes keep their saved resources.
 - `core/src/operator.rs`: the control plane (fleet effects, timers, reconcile,
-  macrod presence); wired in `services/agent_harness_service/src/computers.rs`.
+  macrod presence, an operator's `retry`); wired in `services/agent_harness_service/src/computers.rs`.
 - `inbound/src/axum_router.rs`: `/team/computers*`, mounted by
   authentication_service.
 - `outbound/src/pg/agents.rs`: `ComputerAgents`, also alone as
@@ -76,6 +76,16 @@ read it before changing behaviour.
   replica; computers under way are held like a move's. Recorded by the
   `image-upgrade` binary (`src/bin/image_upgrade.rs`, feature
   `image-upgrade-cli`), which the Firecracker image rollout workflow runs.
+- Goldens: staging an upgrade also stages on every admitting Firecracker
+  host (`operator/hosts.rs` `admitting_firecracker_hosts`) and has each
+  build the image's golden for every shape in
+  `image_upgrade::new_computer_shapes` and of its upgraded computers (`HostImages::golden`/`build_golden`;
+  the Docker fleet's are always ready); a host counts staged only once
+  they are ready, and a failed build fails the upgrade.
+  `core/src/operator/goldens.rs` (`ensure_goldens`, the harness's goldens
+  pass) keeps the goldens of the images `with_golden_images` names ready on
+  those hosts, building any absent one (a failed one is logged, not
+  rebuilt).
 
 - `core/src/runtime_update.rs` and `core/src/operator/runtime_update.rs`:
   the dev-only single-teammate runtime update, queued by the

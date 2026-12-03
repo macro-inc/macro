@@ -5,7 +5,7 @@
 //! nothing. Every step is safe to repeat: a pass that dies halfway leaves the
 //! upgrade where the next pass picks it up.
 
-use std::collections::BTreeSet;
+use std::collections::BTreeMap;
 
 use chrono::{DateTime, Utc};
 use tracing::Instrument;
@@ -15,14 +15,15 @@ use crate::agent::ComputerAgents;
 use crate::ids::{ComputerId, HostId};
 use crate::image::GuestImage;
 use crate::image_upgrade::{
-    ComputerUpgrade, ComputerUpgradeState, HostImageError, HostImages, ImageUpgrade, ImageUpgrades,
-    NewImageUpgrade, StagedImage, StartUpgradeError, SystemDiskState, UPGRADE_LEASE, UpgradeState,
-    is_finished, next_batch, settled_state,
+    ComputerUpgrade, ComputerUpgradeState, GoldenState, HostImageError, HostImages, ImageUpgrade,
+    ImageUpgrades, NewImageUpgrade, StagedImage, StartUpgradeError, SystemDiskState, UPGRADE_LEASE,
+    UpgradeState, is_finished, new_computer_shapes, next_batch, settled_state,
 };
 use crate::lifecycle::Phase;
 use crate::models::Computer;
 use crate::ports::{ComputerRepo, Fleet, Fleets, Harnesses, SetupNotices};
 use crate::service::{Clock, ComputerError};
+use crate::spec::ComputerResources;
 
 /// Why a waiting computer does not start now.
 enum NotNow {
@@ -48,6 +49,16 @@ enum Send {
     First,
     /// Again, from a later pass.
     Repeat,
+}
+
+/// Where an image's goldens stand on one host while it is staged.
+enum StagedGoldens {
+    /// Every one is ready.
+    Ready,
+    /// Some are being built.
+    Building,
+    /// One failed to build, for this reason.
+    Failed(String),
 }
 
 /// Another replica holds the upgrade now; this pass stops.
@@ -154,7 +165,9 @@ where
         match upgrade.state {
             UpgradeState::Staging => {
                 upgrade.state = UpgradeState::Failed;
-                upgrade.error = Some("the image was not staged on every host in time".to_owned());
+                upgrade.error = Some(
+                    "the image and its goldens were not ready on every host in time".to_owned(),
+                );
                 upgrade.sources = None;
             }
             UpgradeState::Rolling | UpgradeState::Paused => {
@@ -189,18 +202,29 @@ where
         Ok(())
     }
 
-    /// Put the image on every host of the upgrade's computers; once each
-    /// holds exactly its files, start rolling.
+    /// Put the image on every host of the upgrade's computers and every
+    /// admitting Firecracker host, and have each build the image's goldens;
+    /// once each holds exactly its files and the goldens are ready, start
+    /// rolling. Staging on every admitting host prepares hosts new computers
+    /// land on even when none of the upgrade's computers is there.
     async fn stage(
         &self,
         upgrade: &mut ImageUpgrade,
         computers: &mut [ComputerUpgrade],
     ) -> Result<(), ComputerError> {
-        let mut hosts = BTreeSet::new();
+        // Each host and the shapes whose goldens it builds: new computers'
+        // everywhere, and on a host of the upgrade's computers also theirs,
+        // which their replacements restore from.
+        let mut hosts: BTreeMap<uuid::Uuid, Vec<ComputerResources>> = BTreeMap::new();
         for computer in computers.iter_mut() {
             match self.upgradable(computer.computer_id).await? {
                 Some(found) => {
-                    hosts.insert(found.host.into_inner());
+                    let shapes = hosts
+                        .entry(found.host.into_inner())
+                        .or_insert_with(|| new_computer_shapes().to_vec());
+                    if !shapes.contains(&found.resources) {
+                        shapes.push(found.resources);
+                    }
                 }
                 None if computer.state == ComputerUpgradeState::Waiting => {
                     computer.state = ComputerUpgradeState::Skipped;
@@ -210,13 +234,18 @@ where
                 None => {}
             }
         }
+        for record in self.admitting_firecracker_hosts().await? {
+            hosts
+                .entry(record.id.into_inner())
+                .or_insert_with(|| new_computer_shapes().to_vec());
+        }
         let Some(sources) = upgrade.sources.clone() else {
             upgrade.state = UpgradeState::Failed;
             upgrade.error = Some("the upgrade has no image sources left to stage".to_owned());
             return Ok(());
         };
         let mut all_ready = true;
-        for host in hosts {
+        for (host, shapes) in hosts {
             let host = HostId::new(host);
             let fleet = self.fleet_for(host).await?;
             self.renew_lease().await?;
@@ -243,7 +272,21 @@ where
                 staged
             };
             match staged {
-                StagedImage::Ready(Some(files)) if upgrade.files.held_by(&files) => {}
+                StagedImage::Ready(Some(files)) if upgrade.files.held_by(&files) => {
+                    match self.stage_goldens(upgrade, host, &fleet, &shapes).await? {
+                        StagedGoldens::Ready => {}
+                        StagedGoldens::Building => all_ready = false,
+                        StagedGoldens::Failed(reason) => {
+                            upgrade.state = UpgradeState::Failed;
+                            upgrade.error = Some(format!(
+                                "the golden of {} on host {host} failed to build: {reason}",
+                                upgrade.image
+                            ));
+                            upgrade.sources = None;
+                            return Ok(());
+                        }
+                    }
+                }
                 StagedImage::Ready(Some(_)) | StagedImage::Conflict(_) => {
                     upgrade.state = UpgradeState::Failed;
                     upgrade.error = Some(format!(
@@ -270,12 +313,62 @@ where
             }
         }
         if all_ready {
-            tracing::info!(upgrade_id = %upgrade.id, image = %upgrade.image, "image staged on every host");
+            tracing::info!(upgrade_id = %upgrade.id, image = %upgrade.image, "image and its goldens ready on every host");
             upgrade.state = UpgradeState::Rolling;
             // Presigned: no use once staged, and a credential until expiry.
             upgrade.sources = None;
         }
         Ok(())
+    }
+
+    /// Have `host`, which holds the upgrade's image, build its golden of
+    /// each of `shapes`. The first time this
+    /// replica asks, each is built unless ready or building (a golden that
+    /// failed before this upgrade is built again); later passes read where
+    /// each stands, so a build that failed since fails the upgrade. A golden
+    /// the host lost is built again.
+    async fn stage_goldens(
+        &self,
+        upgrade: &ImageUpgrade,
+        host: HostId,
+        fleet: &Machines::Fleet,
+        shapes: &[ComputerResources],
+    ) -> Result<StagedGoldens, ComputerError> {
+        let image = upgrade.image.image();
+        let asked = self
+            .goldens_requested
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .contains(&(upgrade.id, host));
+        let mut building = false;
+        for &shape in shapes {
+            self.renew_lease().await?;
+            let state = if asked {
+                fleet.golden(image, shape).await.map_err(internal)?
+            } else {
+                fleet.build_golden(image, shape).await.map_err(internal)?
+            };
+            let state = match state {
+                GoldenState::Absent => fleet.build_golden(image, shape).await.map_err(internal)?,
+                state => state,
+            };
+            match state {
+                GoldenState::Ready => {}
+                GoldenState::Absent | GoldenState::Building => building = true,
+                GoldenState::Failed(reason) => return Ok(StagedGoldens::Failed(reason)),
+            }
+        }
+        // Noted only once the host took every build: one that never
+        // arrived is asked again.
+        self.goldens_requested
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .insert((upgrade.id, host));
+        Ok(if building {
+            StagedGoldens::Building
+        } else {
+            StagedGoldens::Ready
+        })
     }
 
     /// Settle the computers under way, then start the next one.

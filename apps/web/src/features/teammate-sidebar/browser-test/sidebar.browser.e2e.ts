@@ -300,3 +300,96 @@ test('a mailbox whose setup failed says why and when it is tried again', async (
   await shot(page, 'mail-setup-failed');
   expect(errors).toEqual([]);
 });
+
+test('desktop: the sidebar paints with the conversation, its head included', async ({
+  page,
+}) => {
+  test.skip(test.info().project.name === 'phone', 'desktop frame');
+  // Records, at the first mutation that shows the conversation, whether the
+  // sidebar and its head were already there.
+  await page.addInitScript(() => {
+    const observer = new MutationObserver(() => {
+      if (!document.body?.textContent?.includes('Can you dig into why')) return;
+      const sidebar = document.querySelector('[data-teammate-sidebar]');
+      Object.assign(window, {
+        sidebarAtFirstPaint: !!sidebar?.querySelector('h2'),
+      });
+      observer.disconnect();
+    });
+    observer.observe(document, { childList: true, subtree: true });
+  });
+  await open(page, 'pane=tasks');
+  expect(
+    await page.evaluate(
+      () => (window as { sidebarAtFirstPaint?: boolean }).sidebarAtFirstPaint
+    )
+  ).toBe(true);
+});
+
+test('desktop: in the draft DM the sidebar runs beside the header to the top', async ({
+  page,
+}) => {
+  test.skip(test.info().project.name === 'phone', 'desktop frame');
+  await page.goto(`${fixture}?draft`);
+  const sidebar = page.locator('[data-teammate-sidebar]');
+  await expect(
+    sidebar.getByRole('heading', { name: 'Atlas', exact: true })
+  ).toBeVisible();
+  await expect(sidebar.getByText('Not added yet')).toBeVisible();
+  const pane = (await page.getByTestId('pane').boundingBox())!;
+  const bounds = (await sidebar.boundingBox())!;
+  const header = (await page
+    .locator('[data-channel-detail-header]')
+    .boundingBox())!;
+  expect(bounds.y - pane.y).toBeLessThanOrEqual(1);
+  expect(header.x + header.width).toBeLessThanOrEqual(bounds.x);
+  await shot(page, 'draft');
+});
+
+for (const width of [300, 520]) {
+  test(`Mail shows the whole address in a ${width}px sidebar`, async ({
+    page,
+  }) => {
+    test.skip(test.info().project.name === 'phone', 'desktop widths');
+    const { sidebar } = await open(page, `pane=mail&sidebar=${width}`);
+    const address = sidebar.locator('[data-teammate-mail-address]');
+    await expect(address).toHaveText(
+      'atlas_62f03b73@agents.deadsimplemail.test'
+    );
+    // Nothing is cut off: the address wraps rather than overflowing.
+    expect(
+      await address.evaluate(
+        (element) => element.scrollWidth <= element.clientWidth
+      )
+    ).toBe(true);
+    await shot(page, `mail-address-${width}`);
+  });
+}
+
+test('Mail with no mail yet does not repeat the address', async ({ page }) => {
+  const { sidebar } = await open(page, 'pane=mail&mail=empty');
+  await expect(sidebar.getByText('No mail yet')).toBeVisible();
+  await expect(
+    sidebar.getByText('Mail sent to this address shows here.')
+  ).toBeVisible();
+  await expect(sidebar.getByText(/deadsimplemail/)).toHaveCount(1);
+  await shot(page, 'mail-empty');
+});
+
+test('an empty pane puts its message near the top, not mid-height', async ({
+  page,
+}) => {
+  const { sidebar } = await open(page, 'pane=tasks&state=empty');
+  const top = async (text: string) => {
+    const pane = (await sidebar.locator('[data-teammate-pane]').boundingBox())!;
+    const title = (await sidebar.getByText(text).boundingBox())!;
+    return title.y - pane.y;
+  };
+  await expect(sidebar.getByText('No tasks yet')).toBeVisible();
+  const tasks = await top('No tasks yet');
+  await shot(page, 'tasks-empty');
+  expect(tasks).toBeLessThan(80);
+  await choose(sidebar, 'costs');
+  await expect(sidebar.getByText('No usage this month')).toBeVisible();
+  await shot(page, 'costs-empty');
+});

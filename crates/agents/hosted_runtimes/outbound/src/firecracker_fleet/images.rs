@@ -2,18 +2,19 @@
 //! and for [`ConfiguredFleet`], whose Docker backend upgrades nothing.
 
 use firecracker_host_api::{
-    ErrorCode, ImageFileDigest, ImageFileSource, ImageState, ReplaceSystemDisk, Sha256Digest,
-    SourceUrl, StageImage,
+    ErrorCode, GoldenKey, ImageFileDigest, ImageFileSource, ImageState, ReplaceSystemDisk,
+    Sha256Digest, SourceUrl, StageImage,
 };
 
-use super::{FirecrackerFleet, FirecrackerFleetError};
+use super::{FirecrackerFleet, FirecrackerFleetError, host_resources};
 use crate::configured_fleet::ConfiguredFleet;
 use hosted_runtimes_core::ids::ComputerId;
 use hosted_runtimes_core::image::GuestImage;
 use hosted_runtimes_core::image_upgrade::{
-    HostImageError, HostImages, ImageFile, ImageFileName, ImageSource, ImageVersion, Sha256,
-    StagedImage, SystemDiskState,
+    GoldenState, HostImageError, HostImages, ImageFile, ImageFileName, ImageSource, ImageVersion,
+    Sha256, StagedImage, SystemDiskState,
 };
+use hosted_runtimes_core::spec::ComputerResources;
 
 fn wire_name(name: ImageFileName) -> firecracker_host_api::ImageFileName {
     match name {
@@ -71,6 +72,28 @@ impl HostImageError for FirecrackerFleetError {
                     | ErrorCode::InvalidState
             )
         ))
+    }
+}
+
+/// The host's golden key for `image` restored as computers of `shape`, with
+/// the shape counted as creation counts it.
+fn golden_key(
+    image: &GuestImage,
+    shape: ComputerResources,
+) -> Result<GoldenKey, FirecrackerFleetError> {
+    let resources = host_resources(shape)?;
+    Ok(GoldenKey {
+        image: image.clone(),
+        vcpus: resources.vcpus,
+        memory_mib: resources.memory_mib,
+    })
+}
+
+fn golden_state(state: firecracker_host_api::GoldenState) -> GoldenState {
+    match state {
+        firecracker_host_api::GoldenState::Building => GoldenState::Building,
+        firecracker_host_api::GoldenState::Ready { .. } => GoldenState::Ready,
+        firecracker_host_api::GoldenState::Failed { message } => GoldenState::Failed(message),
     }
 }
 
@@ -156,6 +179,31 @@ impl HostImages for FirecrackerFleet {
     ) -> Result<SystemDiskState, FirecrackerFleetError> {
         Ok(disk_state(self.client.computer(computer_id).await?))
     }
+
+    async fn golden(
+        &self,
+        image: &GuestImage,
+        shape: ComputerResources,
+    ) -> Result<GoldenState, FirecrackerFleetError> {
+        let key = golden_key(image, shape)?;
+        Ok(self
+            .client
+            .goldens()
+            .await?
+            .into_iter()
+            .find(|golden| golden.key == key)
+            .map_or(GoldenState::Absent, |golden| golden_state(golden.state)))
+    }
+
+    #[tracing::instrument(name = "firecracker_fleet.build_golden", skip(self), fields(host = %self.config.host_name, image = %image, vcpus = shape.vcpus.get(), memory_gib = shape.memory_gib.get()), err)]
+    async fn build_golden(
+        &self,
+        image: &GuestImage,
+        shape: ComputerResources,
+    ) -> Result<GoldenState, FirecrackerFleetError> {
+        let golden = self.client.build_golden(&golden_key(image, shape)?).await?;
+        Ok(golden_state(golden.state))
+    }
 }
 
 /// Why a [`ConfiguredFleet`] could not upgrade.
@@ -227,6 +275,30 @@ impl HostImages for ConfiguredFleet {
         match self {
             Self::Firecracker(fleet) => Ok(fleet.system_disk(computer_id).await?),
             Self::Docker(_) => Err(ConfiguredImageError::Unsupported),
+        }
+    }
+
+    /// Docker containers start from their image directly: no golden, so
+    /// always ready.
+    async fn golden(
+        &self,
+        image: &GuestImage,
+        shape: ComputerResources,
+    ) -> Result<GoldenState, ConfiguredImageError> {
+        match self {
+            Self::Firecracker(fleet) => Ok(fleet.golden(image, shape).await?),
+            Self::Docker(_) => Ok(GoldenState::Ready),
+        }
+    }
+
+    async fn build_golden(
+        &self,
+        image: &GuestImage,
+        shape: ComputerResources,
+    ) -> Result<GoldenState, ConfiguredImageError> {
+        match self {
+            Self::Firecracker(fleet) => Ok(fleet.build_golden(image, shape).await?),
+            Self::Docker(_) => Ok(GoldenState::Ready),
         }
     }
 }

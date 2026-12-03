@@ -23,8 +23,9 @@ Their isolation and threat model is in
   `hosted_runtime.state` (`state.phase.phase`). The host is a column and a
   `Computer` field, not part of the phase.
   `Crashed` with no `retry` gave up (too many crashes, a failed effect, a lost
-  host): it paged, and `OperatorRetry` restarts it. A give-up stops nothing,
-  so a sign of life ends one whose cause can pass (`Failure::ended_by`):
+  host): it paged, and `OperatorRetry` (the harness's
+  `POST /internal/computers/{id}/retry`) restarts it. A give-up stops
+  nothing, so a sign of life ends one whose cause can pass (`Failure::ended_by`):
   macrod connecting ends `Power` and `KeptCrashing`, the agent reporting
   online ends those and `AgentNotStarted`; the computer is `Running` again
   with its failure cleared. `Create`, `SetupExhausted`, `AgentUnsupported`
@@ -342,6 +343,16 @@ attempt, so a busy database never fails a computer or abandons an effect.
   (`/var/lib/macrod`). Create and destroy are idempotent and leave no volume
   behind a destroyed computer: a retried Create reuses the volume an earlier
   attempt made.
+- **Goldens**: a Firecracker host restores a new computer from the golden of
+  its image and shape, built on first use (~75 s, answered `goldenNotReady`
+  meanwhile). The control plane builds them ahead, through `HostImages`
+  (`golden`, `build_golden`) for the shapes in
+  `image_upgrade::new_computer_shapes` (the computer spec's) and, for an
+  upgrade, its computers' own: an image upgrade counts a host staged only once the image's goldens are ready on
+  it, and stages on every admitting Firecracker host; the goldens pass
+  (`operator::goldens`, every 60 s) keeps the configured images' goldens
+  ready on every admitting Firecracker host. Placement does not yet look at
+  goldens.
 - **Images**: images are versioned names (`macro-box/<version>` on Firecracker,
   `macro-box:<tag>` on Docker); `COMPUTERS_IMAGE` names the one new computers
   get, `COMPUTERS_AGENT_IMAGE` the agent-mode build of the same guest

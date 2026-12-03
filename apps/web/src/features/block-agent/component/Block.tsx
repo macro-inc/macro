@@ -132,6 +132,7 @@ function AgentBlockContent(props: {
     pending,
     retryLoad,
     startupError,
+    retryStartup,
   } = useAgentSession();
   const canAutofocusSplitContent = useCanAutofocusSplitContent();
   const { navigatedFromJK } = useNavigatedFromJK();
@@ -176,6 +177,11 @@ function AgentBlockContent(props: {
               centered
               title="Unable to start this agent"
               description={error()}
+              primaryAction={
+                retryStartup()
+                  ? { label: 'Retry', onClick: () => retryStartup()?.() }
+                  : undefined
+              }
             />
           )}
         </Show>

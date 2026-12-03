@@ -76,6 +76,11 @@ struct FakeFleet {
     stage_failures: Mutex<u32>,
     /// What `staged_image` answers, first to last; the last one repeats.
     staged: Mutex<Vec<crate::image_upgrade::StagedImage>>,
+    /// What `golden` and `build_golden` answer, first to last; the last
+    /// repeats, and every golden is ready when it is empty.
+    goldens: Mutex<Vec<crate::image_upgrade::GoldenState>>,
+    /// Images `build_golden` refuses: the host lacks their files.
+    missing_images: Mutex<Vec<String>>,
     /// Images whose system disk does not boot.
     broken_images: Mutex<Vec<String>>,
     /// Images whose golden is still being built.
@@ -886,6 +891,80 @@ async fn retry_of_a_lost_guest_reprovisions_the_same_computer_and_harness() {
         );
     }
     assert_eq!(operator.run_fleet_effects().await.unwrap(), 0);
+}
+
+#[tokio::test]
+async fn an_operator_retry_restarts_a_computer_that_gave_up_without_marking_it_the_teams() {
+    let operator = operator(FakeFleet::default()).await;
+    let id = paid_computer(&operator).await;
+    {
+        let mut computers = operator.repo.computers.lock().unwrap();
+        let computer = computers.get_mut(&id).unwrap();
+        computer.state = ComputerState {
+            phase: Phase::Crashed {
+                restarts: 3,
+                retry: None,
+            },
+            retried_by_team: true,
+            failure: Some(crate::lifecycle::Failure::Power),
+            ..computer.state.clone()
+        };
+    }
+
+    let status = operator.retry(id).await.unwrap();
+
+    assert_eq!(status.id, id);
+    let retried = operator
+        .repo
+        .get(id)
+        .await
+        .unwrap()
+        .unwrap()
+        .into_healthy()
+        .unwrap();
+    assert_eq!(retried.state.phase, Phase::Booting);
+    assert!(!retried.state.retried_by_team);
+    assert_eq!(retried.state.failure, None);
+}
+
+#[tokio::test]
+async fn an_operator_retry_refuses_a_running_or_unknown_computer() {
+    let operator = operator(FakeFleet::default()).await;
+    let id = paid_computer(&operator).await;
+    {
+        let mut computers = operator.repo.computers.lock().unwrap();
+        let computer = computers.get_mut(&id).unwrap();
+        computer.state = ComputerState {
+            phase: Phase::Running,
+            ..computer.state.clone()
+        };
+    }
+
+    assert!(matches!(
+        operator.retry(id).await,
+        Err(ComputerError::Rejected(
+            crate::lifecycle::Rejected::NotFailed
+        ))
+    ));
+    assert_eq!(
+        operator
+            .repo
+            .get(id)
+            .await
+            .unwrap()
+            .unwrap()
+            .into_healthy()
+            .unwrap()
+            .state
+            .phase,
+        Phase::Running
+    );
+    assert!(matches!(
+        operator
+            .retry(ComputerId::new_from_uuid(Uuid::from_u128(2)))
+            .await,
+        Err(ComputerError::NotFound)
+    ));
 }
 
 #[tokio::test]
