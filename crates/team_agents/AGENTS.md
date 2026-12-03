@@ -107,6 +107,10 @@ The browser network routes (`/team_agents/me/browser_network`, `.../renew`,
 `.../failed`) take only the computer's browser network key
 (`x-macro-browser-network-key`, `domain/browser_network/key.rs`), never the
 agent's own Macro key (403), so the agent can't read a proxy's sign-in.
+The one other reader is agent_harness's CAPTCHA gateway, in its own process:
+`BrowserProxyService::exit_of` gives the proxy an agent's browser runs
+through now (none while it has no lease, or keeps one but fell back to
+direct), read-only, so an Enterprise reCAPTCHA is solved from that same exit.
 Each enrollment mints one beside the agent's key (`MACRO_BROWSER_NETWORK_KEY`
 in its environment, which the guest's `macro-agent-apply` moves into the
 browser network's own root-only credential; agent_harness sends it only to a
@@ -198,7 +202,7 @@ runs direct` with its `reason` and the counter `agent_browser_proxy.direct`
 by reason), which team admins and owners page newest first with
 `GET /team_agents/{agent_user_id}/browser_network/events` (cursor
 `beforeAt` + `beforeId`). Spans: `team_agents.browser_network`
-(`.renew`, `.failed`, `.events`), `team_agents.browser_proxies.round`,
+(`.renew`, `.failed`, `.events`, `.exit`), `team_agents.browser_proxies.round`,
 `.import`, `.drain` and `.probe`, recording proxy ids, generations and
 counts, never hosts or sign-ins. The probe passes on any answer from
 Macro's gateway; to an `http://` gateway (local stacks) the proxy's own
