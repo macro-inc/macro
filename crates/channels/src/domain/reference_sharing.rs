@@ -53,22 +53,35 @@ pub(crate) fn grant_level(
     }
 }
 
+/// Who wrote a channel message whose references may be shared.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum MessageAuthor {
+    /// A person's own account.
+    Person,
+    /// A bot, or an agent teammate account.
+    Agent,
+}
+
 /// Whether linking an item in a posted or edited channel message shares it
-/// with the channel. An email thread never is: posting one, as a card,
-/// mention, or attachment, leaves the channel without access. Sharing a thread
-/// stays an explicit act (`POST /channels/{channel_id}/shares`).
-pub(crate) fn shared_by_posting(item_type: ReferencedShareItemType) -> bool {
-    match item_type {
-        ReferencedShareItemType::EmailThread => false,
-        ReferencedShareItemType::AgentSession
-        | ReferencedShareItemType::Database
-        | ReferencedShareItemType::Document
-        | ReferencedShareItemType::Chat
-        | ReferencedShareItemType::Project
-        | ReferencedShareItemType::Call
-        | ReferencedShareItemType::CalendarEvent
-        | ReferencedShareItemType::Form
-        | ReferencedShareItemType::ExternalChat => true,
+/// with the channel. An agent linking an email thread, as a card, mention, or
+/// attachment, never grants the channel access to it; a person's post still
+/// does. Explicit shares (`POST /channels/{channel_id}/shares`) are unaffected.
+pub(crate) fn shared_by_posting(item_type: ReferencedShareItemType, author: MessageAuthor) -> bool {
+    match (item_type, author) {
+        (ReferencedShareItemType::EmailThread, MessageAuthor::Agent) => false,
+        (ReferencedShareItemType::EmailThread, MessageAuthor::Person) => true,
+        (
+            ReferencedShareItemType::AgentSession
+            | ReferencedShareItemType::Database
+            | ReferencedShareItemType::Document
+            | ReferencedShareItemType::Chat
+            | ReferencedShareItemType::Project
+            | ReferencedShareItemType::Call
+            | ReferencedShareItemType::CalendarEvent
+            | ReferencedShareItemType::Form
+            | ReferencedShareItemType::ExternalChat,
+            _,
+        ) => true,
     }
 }
 

@@ -394,6 +394,12 @@ pub trait ChannelRepo: Send + Sync + 'static {
         channel_id: Uuid,
     ) -> impl Future<Output = Result<(), Self::Err>> + Send;
 
+    /// Whether `user` is an agent teammate account; `false` for an unknown user.
+    fn is_agent_account(
+        &self,
+        user: MacroUserIdStr<'static>,
+    ) -> impl Future<Output = Result<bool, Self::Err>> + Send;
+
     /// Create a single entity mention.
     fn create_entity_mention(
         &self,

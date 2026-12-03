@@ -15,8 +15,8 @@ DMs, and the shared message store other domains discuss things on.
   `src/outbound/pg_channels_repo/one_to_one_dms.rs`): the DMs a user is in
   with exactly one other active member (agent teammates' status line).
 - `src/domain/reference_sharing.rs`: sharing an external item (PDF, doc, CRM
-  record) into a channel. Posting an email thread (card, mention, attachment)
-  never grants the channel access (`shared_by_posting`); only an explicit share does.
+  record) into a channel. An email thread linked in a message by an agent (bot or
+  agent teammate account) never grants the channel access (`shared_by_posting`); a person's post still does.
 - `src/domain/access_requests.rs`, `src/domain/service/access_requests.rs`:
   requests to join a private or team channel, answered by any participant.
 - `src/inbound/attachment.rs`: the `AttachmentService` impl for channel messages.

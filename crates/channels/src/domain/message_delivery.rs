@@ -3,12 +3,12 @@ use super::{
     events::{ChannelEvent, ReactionNotificationContext},
     models::{
         ChannelMetadata, MutatedMessage, ReferenceShareOutcome, ReferenceShareResult,
-        ReferencedShareItem, Sender,
+        ReferencedShareItem, ReferencedShareItemType, Sender,
     },
     ports::{
         AgentCreations, ChannelEventDispatcher, ChannelReferenceSharePermissions, ChannelRepo,
     },
-    reference_sharing::shared_by_posting,
+    reference_sharing::{MessageAuthor, shared_by_posting},
 };
 use bot_id::BotId;
 use chrono::{DateTime, Utc};
@@ -286,6 +286,35 @@ where
             channel_name: info.name.unwrap_or_default(),
         })
     }
+
+    /// Whether a person or an agent wrote the message. A bot is an agent; a
+    /// user account is asked only when the post links an email thread, the
+    /// one reference whose sharing depends on it.
+    async fn message_author(
+        &self,
+        actor: &Sender,
+        items: &[ReferencedShareItem],
+    ) -> Result<MessageAuthor, rootcause::Report> {
+        let Some(user) = actor.as_user() else {
+            return Ok(MessageAuthor::Agent);
+        };
+        if !items
+            .iter()
+            .any(|item| item.entity_type() == ReferencedShareItemType::EmailThread)
+        {
+            return Ok(MessageAuthor::Person);
+        }
+        let is_agent = self
+            .repo
+            .is_agent_account(user.clone())
+            .await
+            .map_err(repo_error)?;
+        Ok(if is_agent {
+            MessageAuthor::Agent
+        } else {
+            MessageAuthor::Person
+        })
+    }
 }
 
 impl<R, E, P, G, C> MessageEventPublisher for ChannelMessageDelivery<R, E, P, G, C>
@@ -333,7 +362,17 @@ where
                 .chain(mentions.iter().filter_map(|mention| {
                     ReferencedShareItem::from_raw(mention.entity_id.clone(), &mention.entity_type)
                 }))
-                .filter(|item| shared_by_posting(item.entity_type()))
+                .collect::<Vec<_>>();
+            let author = match self.message_author(&actor, &items).await {
+                Ok(author) => author,
+                Err(error) => {
+                    side_effect_error = Some(error);
+                    MessageAuthor::Agent
+                }
+            };
+            let items = items
+                .into_iter()
+                .filter(|item| shared_by_posting(item.entity_type(), author))
                 .collect::<Vec<_>>();
             if !items.is_empty() {
                 // A person shares what they link. A bot shares, as the person
