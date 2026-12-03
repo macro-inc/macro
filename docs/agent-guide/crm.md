@@ -401,7 +401,9 @@ admin can remove a domain from a company whose email sync is off. The SDK
 /crm/companies/{id}/domains` and the `AddCompanyDomain` and
 `RemoveCompanyDomain` agent tools do the same.
 
-Company and contact headers group `Copy link` separately from the side-panel toggle.
+Company and contact headers put **Ask Macro**, then **Share** with `Copy link`, each
+in its own island, before the side-panel toggle; a member without CRM access
+never reaches a record, so never sees them.
 Desktop section tabs collapse to icons in narrow panes; each icon keeps a tooltip.
 With the keyboard on the record pane (as a record opens, with nothing focused,
 or after a click on its text), Tab, Shift+Tab and the number keys move along
@@ -421,15 +423,16 @@ The workspace's scrollable mobile view strip is unchanged. Copy-link islands are
 a 24px icon. Verify both record types, section changes, dismissal, copy feedback,
 and header fit at phone and tablet widths.
 
-To archive a person or company, open the details panel and choose **Archive
-company** or **Archive person** at the foot of **Record details**. Confirming archives the record for the team while retaining its
+To archive a person or company, open the details panel (the **Show details**
+sheet on phones) and choose **Archive company** or **Archive person** at the foot
+of **Record details**. Confirming archives the record for the team while retaining its
 history; Cancel changes nothing. While saving, duplicate actions and dismissal are
 blocked. A rejected save retains the prior state and an actionable retry. Only team
 admins/owners can archive or restore; other members see a disabled action.
 
 An archived record has a single **Archived** chip and a compact secondary **Restore**
 button beside its name on desktop, grouped beneath it on phones. Its toolbar keeps
-Copy link and Details. Hover or focus the chip for the explanation; tap on phones.
+Ask Macro, Share, Copy link and Details. Hover or focus the chip for the explanation; tap on phones.
 Escape dismisses it. Restore is a separate focus target. Verify 320px and 390px phone
 widths, aligned 24px visible controls and metadata, and separate 44px touch targets.
 Tap above and below the painted Archived, Restore and company controls to verify
