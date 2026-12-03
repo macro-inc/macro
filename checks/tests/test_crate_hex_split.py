@@ -120,6 +120,16 @@ aliased_inbound = { package = "other_inbound", version = "1" }
                 '[dependencies]\nwidget_outbound = { path = "../outbound" }\n')
         self.assertFlags(self.hex(), "inbound depends on widget_outbound")
 
+    def test_an_inbound_depending_on_another_familys_outbound_in_tests_fails(self) -> None:
+        with open(self.root / "Cargo.toml", "a") as manifest:
+            manifest.write("""\
+[workspace.dependencies]
+other_adapter = { package = "other_outbound", version = "1" }
+""")
+        package(self.root, "crates/things/widget/inbound", "widget_inbound",
+                '[target.\'cfg(unix)\'.dev-dependencies]\nother_adapter = { workspace = true }\n')
+        self.assertFlags(self.hex(), "inbound depends on other_outbound (dev-dependencies)")
+
     def test_a_facade_with_code_fails(self) -> None:
         write(self.root, "crates/things/widget/src/lib.rs",
               "pub use widget_core::*;\npub fn helper() {}\n")

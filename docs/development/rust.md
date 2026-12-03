@@ -136,6 +136,10 @@ boundaries. The layout checks use the root workspace membership and record
 why a package is unsplit or why a family has only one adapter side. See
 the [repository checks guide](../../checks/README.md).
 
+An inbound crate may use its own family's outbound crate as a dev-dependency.
+Put integration tests that wire outbound adapters across families in the
+family facade or the service that owns the wiring.
+
 [`.config/layers.toml`](../../.config/layers.toml) puts every workspace crate
 in a layer (`types`, `platform`, `aws`, `clients`, `engines`, `client`,
 `domain`, `core`, `inbound`, `outbound`, `graphql`, `testing`, `services`,

@@ -4,8 +4,8 @@ A family `crates/<group>/<name>` is split when it has `core/` (`<name>_core`),
 `inbound/` and `outbound/` (`<name>_inbound`, `<name>_outbound`) for the sides
 it has, and a facade package at the root that only re-exports. The domain lives
 in core, so no library keeps `src/domain`, `src/inbound` or `src/outbound`.
-Dependencies point inward: core depends on no adapter, and inbound on no
-outbound outside tests.
+Dependencies point inward: core depends on no adapter, and inbound may use
+only its own family's outbound as a dev-dependency.
 
 A family that is not split, or a split one without a side, is listed in
 EXCLUSIONS with one reason from REASONS. Entries that no longer apply fail, so
@@ -644,10 +644,10 @@ def problems(root: Path) -> list[str]:
                       and (dependency in ADAPTER_CRATES or dependency.startswith("aws-sdk-"))):
                     found.append(f"{member}: core depends on {dependency}; "
                                  "keep it in an adapter")
-                elif (side == "inbound" and kind != "dev-dependencies"
-                      and dependency.endswith("_outbound")):
-                    found.append(f"{member}: inbound depends on {dependency}; "
-                                 "only tests may")
+                elif (side == "inbound" and dependency.endswith("_outbound")
+                      and (kind != "dev-dependencies" or dependency != f"{family}_outbound")):
+                    found.append(f"{member}: inbound depends on {dependency} ({kind}); "
+                                 "tests may only use their own family's outbound")
     return found
 
 
