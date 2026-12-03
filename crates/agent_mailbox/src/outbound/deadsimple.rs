@@ -24,10 +24,10 @@ use std::collections::BTreeMap;
 
 use crate::domain::models::{
     CreateMailbox, InjectionRisk, MailMessage, MessageDirection, MessageList, MessagePage,
-    OutgoingMessage, ProviderMailboxId, ProviderMessageId, ProvisionedMailbox, ReplyMessage,
-    SentMessage, VendorMode,
+    OutgoingMessage, ProviderMailbox, ProviderMailboxId, ProviderMessageId, ProvisionedMailbox,
+    ReplyMessage, SentMessage, VendorMode,
 };
-use crate::domain::ports::{MailProvider, ProviderError};
+use crate::domain::ports::{MailProvider, MailboxInventory, ProviderError};
 
 /// How long one provider call may take.
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(20);
@@ -64,7 +64,49 @@ pub struct DeadSimple {
     client: reqwest::Client,
     base_url: String,
     api_key: ApiKey,
+    owner: MailboxOwner,
 }
+
+/// The environment whose mailboxes this adapter makes: every mailbox it
+/// makes carries its tag, since one provider account serves every
+/// environment and only the tag says whose a mailbox no database knows is.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MailboxOwner {
+    environment: &'static str,
+    tag: String,
+}
+
+impl MailboxOwner {
+    /// Mailboxes `environment` makes.
+    #[must_use]
+    pub fn of(environment: macro_service_urls::macro_env::Environment) -> Self {
+        use macro_service_urls::macro_env::Environment;
+        let environment = match environment {
+            Environment::Production => "prod",
+            Environment::Develop => "dev",
+            Environment::Local => "local",
+        };
+        Self {
+            environment,
+            tag: format!("{OWNER_TAG_PREFIX}{environment}"),
+        }
+    }
+
+    /// The environment's name in its tag: `dev`, `prod` or `local`.
+    #[must_use]
+    pub fn environment(&self) -> &'static str {
+        self.environment
+    }
+
+    /// The tag on its mailboxes.
+    #[must_use]
+    pub fn tag(&self) -> &str {
+        &self.tag
+    }
+}
+
+/// The start of every owner tag: `macro-env:<environment>`.
+pub const OWNER_TAG_PREFIX: &str = "macro-env:";
 
 /// The HTTP client could not be built.
 #[derive(Debug, thiserror::Error)]
@@ -72,8 +114,13 @@ pub struct DeadSimple {
 pub struct DeadSimpleClientError(#[from] reqwest::Error);
 
 impl DeadSimple {
-    /// An adapter for `base_url` (from `macro_service_urls::DeadSimpleApiUrl`).
-    pub fn new(base_url: &str, api_key: ApiKey) -> Result<Self, DeadSimpleClientError> {
+    /// An adapter for `base_url` (from `macro_service_urls::DeadSimpleApiUrl`)
+    /// that tags every mailbox it makes as `owner`'s.
+    pub fn new(
+        base_url: &str,
+        api_key: ApiKey,
+        owner: MailboxOwner,
+    ) -> Result<Self, DeadSimpleClientError> {
         let client = reqwest::Client::builder()
             .timeout(REQUEST_TIMEOUT)
             .build()?;
@@ -81,6 +128,7 @@ impl DeadSimple {
             client,
             base_url: base_url.trim_end_matches('/').to_owned(),
             api_key,
+            owner,
         })
     }
 
@@ -238,6 +286,7 @@ struct CreateInboxBody<'a> {
     local_part: Option<&'a str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     display_name: Option<&'a str>,
+    tags: [&'a str; 1],
 }
 
 #[derive(Serialize)]
@@ -286,6 +335,13 @@ async fn failure(response: Response, operation: Operation) -> ProviderError {
                 && (code.contains("limit") || code.contains("quota")) =>
         {
             ProviderError::SendLimit
+        }
+        // The account's mailbox cap: its plan holds no more mailboxes.
+        StatusCode::FORBIDDEN
+            if operation == Operation::CreateInbox
+                && (code.contains("limit") || code.contains("quota")) =>
+        {
+            ProviderError::MailboxLimit
         }
         StatusCode::FORBIDDEN if code.contains("limit") || code.contains("quota") => {
             ProviderError::Rejected
@@ -371,6 +427,7 @@ impl MailProvider for DeadSimple {
                 .as_ref()
                 .map(|local_part| local_part.as_str()),
             display_name: request.display_name.as_deref(),
+            tags: [self.owner.tag()],
         };
         let inbox: Inbox = data(
             self.request(Method::POST, "/v1/inboxes")
@@ -506,5 +563,73 @@ impl MailProvider for DeadSimple {
             id: ProviderMessageId(sent.message_id),
             thread_id: sent.thread_id,
         })
+    }
+}
+
+#[derive(Deserialize)]
+struct ListedInbox {
+    inbox_id: String,
+    #[serde(default)]
+    tags: Vec<String>,
+    created_at: Option<chrono::DateTime<chrono::Utc>>,
+    message_count: Option<u64>,
+}
+
+#[derive(Deserialize)]
+struct InboxList {
+    inboxes: Vec<ListedInbox>,
+    cursor: Option<String>,
+}
+
+/// Most inbox pages one listing reads.
+const MAX_INBOX_PAGES: u8 = 20;
+
+impl MailboxInventory for DeadSimple {
+    #[tracing::instrument(
+        name = "agent_mailbox.deadsimple.list_inboxes",
+        skip_all,
+        fields(agent_mailbox.mailbox_count = tracing::field::Empty),
+        err
+    )]
+    async fn mailboxes(&self) -> Result<Vec<ProviderMailbox>, ProviderError> {
+        let mut mailboxes = Vec::new();
+        let mut cursor: Option<String> = None;
+        let mut complete = false;
+        for _ in 0..MAX_INBOX_PAGES {
+            let mut request = self
+                .request(Method::GET, "/v1/inboxes")
+                .query(&[("limit", "100")]);
+            if let Some(cursor) = &cursor {
+                request = request.query(&[("cursor", cursor.as_str())]);
+            }
+            let page: InboxList = data(request, Operation::Other).await?;
+            mailboxes.extend(page.inboxes.into_iter().map(|inbox| {
+                ProviderMailbox {
+                    id: ProviderMailboxId(inbox.inbox_id),
+                    owner: inbox
+                        .tags
+                        .iter()
+                        .find_map(|tag| tag.strip_prefix(OWNER_TAG_PREFIX))
+                        .map(str::to_owned),
+                    created_at: inbox.created_at,
+                    message_count: inbox.message_count,
+                }
+            }));
+            match page.cursor {
+                Some(next) => cursor = Some(next),
+                None => {
+                    complete = true;
+                    break;
+                }
+            }
+        }
+        if !complete {
+            tracing::warn!(
+                agent_mailbox.mailbox_count = mailboxes.len(),
+                "the provider lists more mailboxes than one listing reads; the rest are left out"
+            );
+        }
+        tracing::Span::current().record("agent_mailbox.mailbox_count", mailboxes.len());
+        Ok(mailboxes)
     }
 }

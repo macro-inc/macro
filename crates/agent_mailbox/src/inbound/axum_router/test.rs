@@ -68,6 +68,24 @@ impl AgentMailboxUseCases for Recording {
         self.record(format!("release {agent}"));
         Ok(())
     }
+    async fn provision(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+    ) -> Result<MailboxAddress, AgentMailboxError> {
+        self.record(format!("provision {agent}"));
+        Ok(address())
+    }
+    async fn setup(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+    ) -> Result<crate::domain::models::MailboxSetup, AgentMailboxError> {
+        self.record(format!("setup {agent}"));
+        Ok(crate::domain::models::MailboxSetup::Failed {
+            reason: crate::domain::models::ProvisionFailure::MailboxLimit,
+            attempts: 2,
+            retry_at: "2026-12-02T10:00:00Z".parse().unwrap(),
+        })
+    }
     async fn wake_arrivals(
         &self,
         agent: &MacroUserIdStr<'_>,
@@ -557,7 +575,18 @@ async fn an_agent_without_a_mailbox_reads_as_a_null_address_and_an_empty_page() 
 
     // "No mailbox yet" is a typed answer, so a missing route can't pass for it.
     assert_eq!(mailbox.status(), StatusCode::OK);
-    assert_eq!(json_body(mailbox).await["address"], serde_json::Value::Null);
+    let mailbox = json_body(mailbox).await;
+    assert_eq!(mailbox["address"], serde_json::Value::Null);
+    assert_eq!(
+        mailbox["setup"],
+        serde_json::json!({
+            "state": "failed",
+            "reason": "mailbox_limit",
+            "attempts": 2,
+            "retryAt": "2026-12-02T10:00:00Z",
+        }),
+        "a mailbox not made yet says why and when it is tried again"
+    );
     assert_eq!(messages.status(), StatusCode::OK);
     assert_eq!(json_body(messages).await["messages"], serde_json::json!([]));
     assert_eq!(message.status(), StatusCode::NOT_FOUND);
@@ -566,6 +595,7 @@ async fn an_agent_without_a_mailbox_reads_as_a_null_address_and_an_empty_page() 
         service.calls(),
         vec![
             format!("existing address {AGENT}"),
+            format!("setup {AGENT}"),
             format!("existing list {AGENT}"),
             format!("existing read {AGENT} m-1"),
         ]

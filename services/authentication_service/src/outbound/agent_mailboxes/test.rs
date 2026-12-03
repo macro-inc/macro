@@ -46,7 +46,7 @@ async fn any_other_answer_is_an_error() {
 }
 
 #[tokio::test]
-async fn an_agent_without_a_mailbox_reads_as_no_address_and_no_message() {
+async fn an_agent_whose_mailbox_failed_reads_as_no_address_its_failure_and_no_message() {
     let server = MockServer::start().await;
     Mock::given(method("GET"))
         .and(path(
@@ -56,6 +56,12 @@ async fn an_agent_without_a_mailbox_reads_as_no_address_and_no_message() {
         .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
             "address": null,
             "notice": null,
+            "setup": {
+                "state": "failed",
+                "reason": "mailbox_limit",
+                "attempts": 2,
+                "retryAt": "2026-12-02T10:00:00Z",
+            },
         })))
         .expect(1)
         .mount(&server)
@@ -80,6 +86,14 @@ async fn an_agent_without_a_mailbox_reads_as_no_address_and_no_message() {
     let message = mailboxes.message(&ada(), "msg-1").await.unwrap();
 
     assert_eq!(mailbox.address, None);
+    assert_eq!(
+        mailbox.setup,
+        TeamAgentMailboxSetup::Failed {
+            reason: TeamAgentMailboxFailure::MailboxLimit,
+            attempts: 2,
+            retry_at: "2026-12-02T10:00:00Z".parse().unwrap(),
+        }
+    );
     assert_eq!(message, None);
 }
 

@@ -263,6 +263,7 @@ members = [
   "tooling/native_app_server",
   "tooling/notification_sandbox",
   "tooling/ai_billing_cli",
+  "tooling/teammates_admin",
   "tooling/seed_cli",
   "tooling/xtask",
   "tooling/xtask/crates/*",
