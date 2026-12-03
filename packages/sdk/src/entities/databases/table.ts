@@ -99,8 +99,9 @@ export class DatabaseTable {
   }
 
   /**
-   * Add a column to this table, one at a time: several at once with
-   * `Promise.all` conflict (409). See {@link Database.addColumn}.
+   * Add a column to this table. Add several one at a time or in one
+   * {@link Database.applyOps} batch: several at once with `Promise.all`
+   * conflict (409). See {@link Database.addColumn}.
    *
    * @write
    */
