@@ -21351,6 +21351,11 @@ export type SoupAgentSessionSoupPropertiesField = {
      */
     name: string;
     /**
+     * Whether the session's owner follows it: they prompted it from the
+     * session itself, which lists a hidden session for them.
+     */
+    ownerFollows: boolean;
+    /**
      * Who the session belongs to
      */
     ownerId: string;
