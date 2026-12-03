@@ -151,8 +151,12 @@ export type OnboardingContext = {
     allowDomainJoin: boolean;
     notifyDomain: boolean;
   }): Promise<void>;
-  /** Rejects on failure; the capability reports its own errors. */
-  joinTeam(inviteId: string): Promise<void>;
+  /**
+   * Resolves whether the viewer joined: false when they chose not to, after
+   * a warning that joining ends their personal plan. Rejects on failure; the
+   * capability reports its own errors.
+   */
+  joinTeam(inviteId: string): Promise<boolean>;
   /**
    * Copies the viewer's team invite link, creating the link when the team has
    * none. Rejects on failure, which the capability reports; the copy button

@@ -38,6 +38,11 @@ export function isDesktopPlatform(): boolean {
   return isPlatform('desktop');
 }
 
+/** Whether this is the desktop (Tauri) app on macOS, which has a Dock. */
+export function isMacDesktopPlatform(): boolean {
+  return isDesktopPlatform() && osType() === 'macos';
+}
+
 /** Whether the macOS desktop app draws its 40px title bar over the page. */
 export function hasOverlayTitleBar(): boolean {
   return isPlatform('desktop') && osType() === 'macos';

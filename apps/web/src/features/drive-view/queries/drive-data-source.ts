@@ -13,15 +13,14 @@ import {
 import type { EntityData } from '@entity';
 import type { NotificationSource } from '@notifications';
 import { type SoupEntityFilter, useSoupItemsQuery } from '@queries/soup/items';
-import { useDatabasesQuery } from '@queries/storage/databases';
-import { useFormsQuery } from '@queries/storage/forms';
 import type { TagSetResponse } from '@service-properties/generated/schemas/tagSetResponse';
 import { type Accessor, createMemo } from 'solid-js';
 import type { DriveListSource, DriveSelection } from '../context/drive-source';
 import { DRIVE_FACETS } from '../filters/drive-facets';
-import { selectDriveDatabases } from './drive-databases';
-import { hiddenFormDatabases, selectDriveForms } from './drive-forms';
-import { buildDriveSoupInput } from './drive-query';
+import {
+  buildDriveCatalogSearchInput,
+  buildDriveSoupInput,
+} from './drive-query';
 import {
   driveEntityMatchesLocation,
   orderDriveEntities,
@@ -50,8 +49,6 @@ function driveItemFilter(
 /** Query, local/service search and row assembly owned by Drive. */
 export function createDriveDataSource(options: {
   selection: Accessor<DriveSelection>;
-  databasesEnabled: Accessor<boolean>;
-  formsEnabled: Accessor<boolean>;
   userId: Accessor<string | undefined>;
   tagSets: Accessor<readonly TagSetResponse[]>;
   tagSetsReady: Accessor<boolean>;
@@ -62,38 +59,6 @@ export function createDriveDataSource(options: {
   const entityPool = useOptionalSearchContext()?.entityPool(() =>
     Boolean(selection().search.trim())
   );
-  const databasesQuery = useDatabasesQuery();
-  // Databases and forms come from their own lists, in file tabs and in the
-  // folder they are filed in.
-  const listsDatabasesAndForms = () => {
-    const { location, scope } = selection();
-    if (scope === 'attachments') return false;
-    return location.kind === 'tab'
-      ? location.tab !== 'recent'
-      : Boolean(location.id);
-  };
-  const includesDatabases = () =>
-    options.databasesEnabled() && listsDatabasesAndForms();
-  const formsQuery = useFormsQuery();
-  const includesForms = () =>
-    options.formsEnabled() && listsDatabasesAndForms();
-  // Wait for the forms list, which names the databases made for polls.
-  const databaseEntities = () =>
-    includesDatabases() &&
-    !databasesQuery.isPending &&
-    !(includesForms() && formsQuery.isPending)
-      ? selectDriveDatabases(
-          databasesQuery.data ?? [],
-          selection(),
-          userId(),
-          hiddenFormDatabases(formsQuery.data ?? [])
-        )
-      : [];
-  const formEntities = () =>
-    includesForms() && formsQuery.isSuccess
-      ? selectDriveForms(formsQuery.data, selection(), userId())
-      : [];
-
   const facetContext = createMemo(() =>
     createTagFacetContext(options.tagSets())
   );
@@ -116,8 +81,17 @@ export function createDriveDataSource(options: {
 
       const context = facetContext();
 
+      const isDedicatedTab =
+        current.location.kind === 'tab' &&
+        (current.location.tab === 'starred' ||
+          current.location.tab === 'trash');
+
       return {
-        enabled: Boolean(viewer) && facetsReady() && !current.search.trim(),
+        enabled:
+          Boolean(viewer) &&
+          facetsReady() &&
+          !current.search.trim() &&
+          !isDedicatedTab,
         // Folder contents mix email with indexed project members. Seed the
         // latter locally without narrowing the authoritative server request.
         graphqlLocalReconciliation:
@@ -177,6 +151,36 @@ export function createDriveDataSource(options: {
       }),
   });
 
+  // Search indexes no databases or forms: while searching, read this
+  // location's databases and forms A to Z and match them by name.
+  const catalog = useSoupItemsQuery(
+    () =>
+      buildDriveCatalogSearchInput({
+        selection: selection(),
+        userId: userId(),
+        facetContext: facetContext(),
+      }),
+    () => ({
+      enabled:
+        Boolean(userId()) && facetsReady() && !!selection().search.trim(),
+      meta: {
+        itemFilter: (entity) =>
+          entity.type === 'database' || entity.type === 'form',
+      },
+    })
+  );
+
+  const catalogMatches = () => {
+    const text = selection().search.trim().toLocaleLowerCase();
+    if (!text || catalog.isPending || catalog.isPlaceholderData) return [];
+
+    return (catalog.data?.entities ?? []).filter(
+      (entity) =>
+        (entity.type === 'database' || entity.type === 'form') &&
+        entity.name.toLocaleLowerCase().includes(text)
+    );
+  };
+
   const rawEntities = createMemo<EntityData[]>((previous) => {
     if (!search.isSearching()) {
       if (query.isPlaceholderData) return [];
@@ -188,19 +192,13 @@ export function createDriveDataSource(options: {
 
     if (results.length === 0 && search.isLocalSearchSettling()) return previous;
 
-    return results;
+    return [...results, ...catalogMatches()];
   }, []);
 
   const entities = createMemo(() => {
     if (!facetsReady()) return [];
 
-    const matching = [
-      ...rawEntities().filter(
-        (entity) => entity.type !== 'database' && entity.type !== 'form'
-      ),
-      ...databaseEntities(),
-      ...formEntities(),
-    ].filter((entity) => {
+    const matching = rawEntities().filter((entity) => {
       const matchesLocation = driveEntityMatchesLocation(
         entity,
         selection(),
@@ -222,20 +220,18 @@ export function createDriveDataSource(options: {
 
   const isFetching = () =>
     search.isSearching()
-      ? search.isFetching() || search.isLocalSearchSettling()
+      ? search.isFetching() ||
+        search.isLocalSearchSettling() ||
+        (catalog.isEnabled && catalog.isFetching)
       : query.isFetching;
 
   const hasMore = () =>
     search.isSearching() ? search.hasNextPage() : query.hasNextPage;
 
   const error = () =>
-    search.isSearching() ? search.error() : (query.error ?? undefined);
-
-  // Databases and forms come from their own REST lists beside the Soup query.
-  const databaseError = () =>
-    (includesDatabases() ? databasesQuery.error : undefined) ??
-    (includesForms() ? formsQuery.error : undefined) ??
-    undefined;
+    search.isSearching()
+      ? (search.error() ?? catalog.error ?? undefined)
+      : (query.error ?? undefined);
 
   return {
     items,
@@ -243,25 +239,14 @@ export function createDriveDataSource(options: {
     isLoading: () => {
       if (items().length > 0) return false;
       if (!facetsReady()) return true;
-      if (search.isSearching())
-        return (
-          isFetching() ||
-          (includesDatabases() && databasesQuery.isPending) ||
-          (includesForms() && formsQuery.isPending)
-        );
+      if (search.isSearching()) return isFetching();
 
-      return (
-        query.isLoading ||
-        query.isFetching ||
-        (includesDatabases() && databasesQuery.isPending) ||
-        (includesForms() && formsQuery.isPending)
-      );
+      return query.isLoading || query.isFetching;
     },
 
     isFetching,
 
     error,
-    databaseError,
 
     hasData: () => {
       if (search.isSearching())
@@ -269,8 +254,7 @@ export function createDriveDataSource(options: {
 
       return (
         items().length > 0 ||
-        (queryData() !== undefined && !query.isPlaceholderData) ||
-        (includesDatabases() && databasesQuery.isSuccess)
+        (queryData() !== undefined && !query.isPlaceholderData)
       );
     },
 
@@ -282,10 +266,31 @@ export function createDriveDataSource(options: {
         : query.isFetchingNextPage,
 
     loadMore: async () => {
-      if (isFetching() || !hasMore()) return;
+      if (isFetching()) return;
 
-      if (search.isSearching()) await search.fetchNextPage();
-      else await query.fetchNextPage();
+      if (search.isSearching()) {
+        // Try again asks every failed read again: a search whose first
+        // page failed has no next page to ask for, and the catalog read
+        // has none at all.
+        // A paused service search (text still debouncing, or too short)
+        // has nothing to ask again.
+        const retrySearch =
+          search.usesServiceSearch() &&
+          Boolean(search.error()) &&
+          !search.searchQuery.isFetchNextPageError;
+        const retryCatalog = Boolean(catalog.error);
+        const nextPage = !retrySearch && search.hasNextPage();
+        if (!retrySearch && !retryCatalog && !nextPage) return;
+
+        await Promise.all([
+          retrySearch ? search.refetch() : undefined,
+          nextPage ? search.fetchNextPage() : undefined,
+          retryCatalog ? catalog.refresh() : undefined,
+        ]);
+      } else {
+        if (!query.hasNextPage) return;
+        await query.fetchNextPage();
+      }
 
       // Both transports can resolve failed page requests instead of rejecting.
       const failure = error();
@@ -294,11 +299,9 @@ export function createDriveDataSource(options: {
     },
 
     refresh: async () => {
-      await Promise.all([
-        search.isSearching() ? search.refresh() : query.refresh(),
-        includesDatabases() ? databasesQuery.refetch() : Promise.resolve(),
-        includesForms() ? formsQuery.refetch() : Promise.resolve(),
-      ]);
+      if (search.isSearching())
+        await Promise.all([search.refresh(), catalog.refresh()]);
+      else await query.refresh();
     },
 
     featuredIds: search.featuredIds,

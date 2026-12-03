@@ -46,14 +46,31 @@ export function createSearchOperatorValues(
     )
   );
 
-  return createMemo(() => ({
-    people: people(),
-    tags: tags().map((tag) => tag.label),
-    inboxes: (queryReadyGate(linksQuery) ? linksQuery.data.links : []).map(
-      (link) => link.email_address
-    ),
-    channels: channelValues(),
-  }));
+  return createMemo(() => {
+    const links = queryReadyGate(linksQuery) ? linksQuery.data.links : [];
+    return {
+      people: people(),
+      tags: tags().map((tag) => tag.label),
+      inboxes: links.map((link) => link.email_address),
+      ownInboxes: ownInboxAddresses(links, viewer()),
+      channels: channelValues(),
+    };
+  });
+}
+
+/**
+ * The addresses of the inboxes `viewer` owns, leaving out those someone
+ * shared with them, as the search service reads `from:me`.
+ */
+export function ownInboxAddresses(
+  links: readonly { email_address: string; macro_id: string }[],
+  viewer: string | undefined
+): string[] {
+  if (!viewer) return [];
+  const owner = viewer.toLowerCase();
+  return links
+    .filter((link) => link.macro_id.toLowerCase() === owner)
+    .map((link) => link.email_address);
 }
 
 /**
@@ -132,6 +149,7 @@ export function createSearchPeopleValues(
     people: people(),
     tags: [],
     inboxes: [],
+    ownInboxes: [],
     channels: [],
   }));
 }

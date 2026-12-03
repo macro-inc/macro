@@ -11,6 +11,7 @@ import {
   fetchWithToken,
 } from '@core/util/fetchWithToken';
 import type { ObjectLike, ResultError } from '@core/util/result';
+import type { SafeFetchTraceOptions } from '@core/util/safeFetch';
 import { statusError } from '@core/util/safeFetch';
 import { ResultAsync } from 'neverthrow';
 import { match } from 'ts-pattern';
@@ -204,11 +205,12 @@ export const databasesClient = {
     return databasesFetch<DatabaseDetail>(`/databases/${id}`);
   },
 
-  create(request: CreateDatabaseRequest) {
+  create(request: CreateDatabaseRequest, trace?: SafeFetchTraceOptions) {
     return databasesFetch<Database, 'INVALID_SCHEMA'>('/databases', {
       method: 'POST',
       body: JSON.stringify(request),
       invalid: 'INVALID_SCHEMA',
+      trace,
     });
   },
 

@@ -462,6 +462,7 @@ export function HomeList(props: HomeListProps) {
     scopeId: panel.splitHotkeyScope,
     scrollHandle: virtualizer,
     enabled: panel.isPanelActive,
+    element: listRoot,
     navigation: {
       onNavigate: (event) => {
         cancelPreviewAfterNavigation();

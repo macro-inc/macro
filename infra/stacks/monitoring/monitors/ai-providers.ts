@@ -13,7 +13,7 @@
 //   provider with Macro's key.
 // - The `ai.provider_account_unavailable` span with `ai.provider` and
 //   `ai.account_unavailable`, from ai-editing-worker
-//   (services/ai-editing-worker/src/provider-account.ts): the worker's logs do
+//   (services/ai_editing_service/src/provider-account.ts): the worker's logs do
 //   not reach Datadog, its spans do, unsampled.
 // - The `ai usage priced` INFO log, with `provider` (the routing segment of the
 //   model id, absent for bare ids) and `cost_usd`, from `ai_usage` for every

@@ -21,19 +21,23 @@ import computers from './en/computers';
 import create from './en/create';
 import crm from './en/crm';
 import databaseAnswers from './en/database-answers';
+import databaseSyncs from './en/database-syncs';
 import dictation from './en/dictation';
+import drive from './en/drive';
 import emailThread from './en/email-thread';
 import emailViews from './en/email-views';
 import entityActions from './en/entity-actions';
 import entityIcons from './en/entity-icons';
 import githubConnect from './en/github-connect';
 import importJobs from './en/import-jobs';
+import localRuntime from './en/local-runtime';
 import markdownEditor from './en/markdown-editor';
 import messageActions from './en/message-actions';
 import mobile from './en/mobile';
 import nav from './en/nav';
 import notificationsInbox from './en/notifications-inbox';
 import passwords from './en/passwords';
+import planRaise from './en/plan-raise';
 import promptBlock from './en/prompt-block';
 import routineDrafts from './en/routine-drafts';
 import routineFilters from './en/routine-filters';
@@ -55,7 +59,9 @@ import suggestions from './en/suggestions';
 import tabs from './en/tabs';
 import taskDates from './en/task-dates';
 import teamAgents from './en/team-agents';
+import teamJoin from './en/team-join';
 import teamMembers from './en/team-members';
+import teammateSidebar from './en/teammate-sidebar';
 import timeTracking from './en/time-tracking';
 import tutorials from './en/tutorials';
 import video from './en/video';
@@ -90,13 +96,16 @@ export default {
   create,
   crm,
   databaseAnswers,
+  databaseSyncs,
   dictation,
+  drive,
   emailThread,
   emailViews,
   entityActions,
   entityIcons,
   importJobs,
   suggestions,
+  localRuntime,
   markdownEditor,
   messageActions,
   mobile,
@@ -108,6 +117,7 @@ export default {
   routineFilters,
   routineMenu,
   routineSuggestions,
+  planRaise,
   routinesList,
   settingsBilling,
   settingsEmail,
@@ -123,7 +133,9 @@ export default {
   tabs,
   taskDates,
   teamAgents,
+  teamJoin,
   teamMembers,
+  teammateSidebar,
   timeTracking,
   tutorials,
   video,

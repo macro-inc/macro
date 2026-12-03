@@ -222,7 +222,8 @@ external chat replies depend on it. Direct session controls still mint IDs.
 
 ## Checks
 
-- `cargo test -p coding_agent_worker` (`SQLX_OFFLINE` unset).
+- `timeout 30m cargo nextest run -p coding_agent_worker` (`SQLX_OFFLINE` unset).
+  Not plain `cargo test`: a run of this crate can hang for hours.
 - `just run` (from this directory) to run the daemon with
   `--config <repo root>/macrod.toml`, keeping dev off `~/.macrod/macrod.toml`.
 - Self-update end to end (Linux/macOS): `e2e/build_releases.sh /tmp/rel
@@ -287,7 +288,10 @@ external chat replies depend on it. Direct session controls still mint IDs.
 - `README.md` in this directory is the native herdr behavior contract —
   update it alongside `src/herdr/` changes.
 - MCP server selection is supplied by `agent_harness` when the session binds;
-  native launch forwards that list, with credentials refreshed on launch/resume.
+  native launch forwards that list. A running agent keeps its launch credential
+  across a re-bind (`_session/credential`, `src/herdr/acp_agent/credential.rs`);
+  a replaced one is reported stale and refreshed by relaunching before the next
+  prompt (README.md, "Native controls and MCP").
 
 Macro computers replace the managed `/workspace` placeholder with their configured
 workspace on session start. The enrollment deployment's egress URL is

@@ -1,14 +1,20 @@
 //! Agent teammates' brains call the gateway with the agent's own Macro API
-//! key under `/brain/anthropic/*`; usage counts against the agent account.
+//! key under `/brain/anthropic/*`; usage is billed to the agent's creator,
+//! kept per agent.
 
 use std::{future::Future, pin::Pin, sync::Arc};
 
 use agent_credentials::AgentCreators;
-use ai_billing::{AiAdmissionError, AiAdmissionService};
+use agent_credentials::rollout::PgAgentCreators;
+use ai_billing::{AiAdmissionService, DenyReason};
 use ai_usage::AiFeature;
-use axum::http::{HeaderMap, HeaderValue, StatusCode, header::RETRY_AFTER};
+use axum::http::{
+    HeaderMap, HeaderValue, StatusCode,
+    header::{HeaderName, RETRY_AFTER},
+};
 use axum::response::Response;
 use axum_extra::headers::{Authorization, HeaderMapExt, authorization::Bearer};
+use brain_gateway::domain::rejection::{REFUSAL_HEADER, RefusalCode};
 use computer_screen::domain::service::Hold;
 use feature_flags::FeatureFlags;
 
@@ -25,6 +31,10 @@ pub(crate) struct BrainCaller {
     pub(crate) user_id: MacroUserIdStr<'static>,
     /// The agent's team.
     pub(crate) team_id: Uuid,
+    /// Who its model calls are billed to, as their own AI usage: its creator,
+    /// or its team's owner when the creator's account is gone (as the
+    /// rollout follows, `agent_credentials::rollout`).
+    pub(crate) payer: MacroUserIdStr<'static>,
 }
 
 /// Why a brain could not be let through.
@@ -161,12 +171,13 @@ impl BrainRollout {
 
 /// What the brain routes outside `/brain/anthropic` check before serving an
 /// agent: its key, `enable-agent-teammates` for its creator, and admission to
-/// spend Macro credits.
+/// spend Macro credits, whose refusal for credits pauses the teammate.
 #[derive(Clone)]
 pub(crate) struct BrainAccess {
     pub(crate) brains: Arc<dyn BrainAuthenticator>,
     pub(crate) rollout: BrainRollout,
     pub(crate) admission: Arc<dyn AiAdmissionService>,
+    pub(crate) credit_pauses: Arc<dyn crate::teammates::CreditPauseRecorder>,
 }
 
 /// Why [`BrainAccess::authorize`] turned an agent away.
@@ -174,8 +185,10 @@ pub(crate) struct BrainAccess {
 pub(crate) enum BrainRefusal {
     /// No key, or not a live agent's: 401.
     Unauthenticated,
-    /// Agent teammates are off for it, or admission refused: 403.
+    /// Agent teammates are off for it: 403.
     Forbidden,
+    /// Its payer is out of AI credits: 403, coded `out_of_ai_credits`.
+    OutOfAiCredits(DenyReason),
     /// A lookup failed: 503.
     Unavailable,
     /// A person drives the agent's computer past the hold's bound: 503, to
@@ -187,17 +200,33 @@ impl BrainRefusal {
     pub(crate) fn status(self) -> StatusCode {
         match self {
             Self::Unauthenticated => StatusCode::UNAUTHORIZED,
-            Self::Forbidden => StatusCode::FORBIDDEN,
+            Self::Forbidden | Self::OutOfAiCredits(_) => StatusCode::FORBIDDEN,
             Self::Unavailable | Self::Held { .. } => StatusCode::SERVICE_UNAVAILABLE,
         }
     }
 
-    /// Adds `Retry-After` to the refusal's response when the agent is held.
-    pub(crate) fn with_retry_after(self, mut response: Response) -> Response {
-        if let Self::Held { retry_after } = self {
-            response
-                .headers_mut()
-                .insert(RETRY_AFTER, HeaderValue::from(retry_after.as_secs()));
+    /// The message of an out-of-credits refusal: the stable code first, so
+    /// a runtime matches it, never the words.
+    pub(crate) fn out_of_credits_message(reason: DenyReason) -> String {
+        RefusalCode::OutOfAiCredits.message(reason.message())
+    }
+
+    /// Adds `Retry-After` when the agent is held, and the refusal's code
+    /// header when its payer is out of credits.
+    pub(crate) fn with_headers(self, mut response: Response) -> Response {
+        match self {
+            Self::Held { retry_after } => {
+                response
+                    .headers_mut()
+                    .insert(RETRY_AFTER, HeaderValue::from(retry_after.as_secs()));
+            }
+            Self::OutOfAiCredits(_) => {
+                response.headers_mut().insert(
+                    HeaderName::from_static(REFUSAL_HEADER),
+                    HeaderValue::from_static(RefusalCode::OutOfAiCredits.as_str()),
+                );
+            }
+            Self::Unauthenticated | Self::Forbidden | Self::Unavailable => {}
         }
         response
     }
@@ -232,28 +261,41 @@ impl BrainAccess {
             return Err(BrainRefusal::Forbidden);
         }
 
-        self.admission
-            .admit(&brain.user_id, AiFeature::AgentSession)
+        if let Err(error) = self
+            .admission
+            .admit(&brain.payer, AiFeature::AgentSession)
             .await
-            .map_err(|error| match error {
-                AiAdmissionError::Denied(_) => BrainRefusal::Forbidden,
-                AiAdmissionError::Unavailable => BrainRefusal::Unavailable,
-            })?;
+        {
+            return Err(
+                match crate::teammates::refused_for_credits(
+                    self.credit_pauses.as_ref(),
+                    &brain.user_id,
+                    &brain.payer,
+                    error,
+                )
+                .await
+                {
+                    Some(reason) => BrainRefusal::OutOfAiCredits(reason),
+                    None => BrainRefusal::Unavailable,
+                },
+            );
+        }
         Ok(brain)
     }
 }
 
-/// Keys from `user_api_key`, agents from `team_agents`.
+/// Keys from `user_api_key`; each agent's team and payer from
+/// [`PgAgentCreators::seat_of`], the creator rule rollout answers to too.
 pub(crate) struct PgBrainAuthenticator {
-    pool: PgPool,
     keys: PgUserApiKeysRepo,
+    seats: PgAgentCreators,
 }
 
 impl PgBrainAuthenticator {
     pub(crate) fn new(pool: PgPool) -> Self {
         Self {
             keys: PgUserApiKeysRepo::new(pool.clone()),
-            pool,
+            seats: PgAgentCreators::new(pool),
         }
     }
 }
@@ -269,14 +311,14 @@ impl BrainAuthenticator for PgBrainAuthenticator {
             else {
                 return Ok(None);
             };
-            let team_id = sqlx::query_scalar!(
-                "SELECT team_id FROM team_agents WHERE user_id = $1",
-                user_id.as_ref(),
-            )
-            .fetch_optional(&self.pool)
-            .await
-            .map_err(|error| rootcause::Report::new(error).into_dynamic())?;
-            Ok(team_id.map(|team_id| BrainCaller { user_id, team_id }))
+            let Some(seat) = self.seats.seat_of(&user_id).await? else {
+                return Ok(None);
+            };
+            Ok(Some(BrainCaller {
+                user_id,
+                team_id: seat.team_id,
+                payer: seat.creator,
+            }))
         })
     }
 }

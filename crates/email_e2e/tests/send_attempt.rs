@@ -320,6 +320,84 @@ async fn outlook_composer_send_reaches_the_other_mailbox() -> Result<(), Report>
     composer_send_reaches_the_other_mailbox(Provider::Outlook).await
 }
 
+/// The composer holds a reply to a mail it is still sending until that mail
+/// is sent, then saves and sends the reply naming the mail by the draft id
+/// it was written under, which is not the server's id. The save and the Send
+/// are both accepted, and the reply reaches the recipient in the mail's
+/// conversation. When this fails a quick reply to your own mail shows "Send
+/// needs attention", and a reply box closed after a Send loses its text.
+async fn reply_naming_its_target_by_draft_id_joins_its_thread(
+    provider: Provider,
+) -> Result<(), Report> {
+    let stack = stack_with_graphql().await?;
+    let ada = stack.user("ada").await?;
+    let grace = stack.user("grace").await?;
+    let from = ada.link(provider, ada.email()).await?;
+    let to = grace.link(provider, grace.email()).await?;
+
+    let plan_draft = Uuid::now_v7();
+    let plan_attempt = Uuid::now_v7();
+    let mut plan = message("Plan", grace.email(), "Here is the plan.");
+    plan["draftId"] = json!(plan_draft);
+    let accepted = from.send_attempt(plan_attempt, &plan, &json!({})).await?;
+    assert_eq!(accepted["status"], "ACCEPTED", "{accepted}");
+    let sent = from.wait_for_send_attempt(plan_attempt, "SENT").await?;
+    let plan_id = sent["message"]["id"].clone();
+    assert_ne!(plan_id, json!(plan_draft.to_string()), "{sent}");
+
+    let reply_draft = Uuid::now_v7();
+    let reply = json!({
+        "draftId": reply_draft,
+        "linkId": from.link_id(),
+        "subject": "Re: Plan",
+        "to": [{ "email": grace.email() }],
+        "bodyText": "One more thing.",
+        "replyingToId": plan_draft,
+    });
+    let saved = from
+        .user()
+        .graphql(
+            "mutation($input: SaveEmailDraftInput!) { saveEmailDraft(input: $input) { \
+             draft { id threadId replyingToId draftGeneration } } }",
+            &json!({ "input": reply }),
+        )
+        .await?;
+    let draft = &saved["saveEmailDraft"]["draft"];
+    assert_eq!(draft["replyingToId"], plan_id, "{saved}");
+    assert_eq!(draft["threadId"], sent["message"]["threadId"], "{saved}");
+
+    let reply_attempt = Uuid::now_v7();
+    let mut send = reply.clone();
+    send["draftGeneration"] = draft["draftGeneration"].clone();
+    let accepted = from.send_attempt(reply_attempt, &send, &json!({})).await?;
+    assert_eq!(accepted["status"], "ACCEPTED", "{accepted}");
+    assert_eq!(accepted["message"]["id"], draft["id"], "{accepted}");
+    from.wait_for_send_attempt(reply_attempt, "SENT").await?;
+
+    let question = to
+        .wait_for_provider_message("Plan", |message| message.subject == "Plan")
+        .await?;
+    let answer = to
+        .wait_for_provider_message("Re: Plan", |message| message.subject == "Re: Plan")
+        .await?;
+    assert_eq!(
+        answer.thread_id, question.thread_id,
+        "the recipient's mailbox filed the reply apart from the mail it answers"
+    );
+
+    stack.finish().await
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn gmail_reply_naming_its_target_by_draft_id_joins_its_thread() -> Result<(), Report> {
+    reply_naming_its_target_by_draft_id_joins_its_thread(Provider::Gmail).await
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn outlook_reply_naming_its_target_by_draft_id_joins_its_thread() -> Result<(), Report> {
+    reply_naming_its_target_by_draft_id_joins_its_thread(Provider::Outlook).await
+}
+
 /// The provider refuses the submission: the Send reports itself failed
 /// instead of sent or still on its way, nothing reaches the recipient, and
 /// undoing it gives the draft back.

@@ -42,6 +42,9 @@ impl BrainAuthenticator for TwoAgents {
             Ok(Some(BrainCaller {
                 user_id: MacroUserIdStr::parse_from_str(agent).unwrap().into_owned(),
                 team_id: TEAM,
+                payer: MacroUserIdStr::parse_from_str(CREATOR)
+                    .unwrap()
+                    .into_owned(),
             }))
         })
     }
@@ -117,6 +120,7 @@ fn access(on: bool) -> BrainAccess {
         brains: Arc::new(TwoAgents),
         rollout: rollout(on),
         admission: Arc::new(DisabledAiAdmissionService),
+        credit_pauses: Arc::new(crate::teammates::RecordedPauses::default()),
     }
 }
 
@@ -169,6 +173,7 @@ async fn a_held_agent_is_answered_503_with_retry_after() {
         brains: Arc::new(Held),
         rollout: rollout(true),
         admission: Arc::new(DisabledAiAdmissionService),
+        credit_pauses: Arc::new(crate::teammates::RecordedPauses::default()),
     };
     let mut headers = HeaderMap::new();
     headers.insert(
@@ -322,7 +327,12 @@ async fn a_recaptcha_v2_is_solved_from_its_page_without_query_and_billed_once(po
     );
     let events = usage.events();
     assert_eq!(events.len(), 1);
-    assert_eq!(events[0].user.as_ref(), AGENT);
+    // Billed to the agent's creator, kept per agent.
+    assert_eq!(events[0].user.as_ref(), CREATOR);
+    assert_eq!(
+        events[0].agent_user_id.as_ref().map(|agent| agent.as_ref()),
+        Some(AGENT)
+    );
     assert_eq!(events[0].feature, AiFeature::AgentSession);
     assert_eq!(events[0].model, "capsolver-recaptcha-v2");
     assert_eq!(
@@ -2001,4 +2011,28 @@ async fn telemetry_records_a_recognitions_kind_and_size_but_never_its_image_or_q
     ] {
         assert!(!recorded.contains(secret), "{secret} in {recorded}");
     }
+}
+
+#[tokio::test]
+async fn a_payer_out_of_credits_is_refused_with_the_code() {
+    let response = brain_refused(
+        &tracing::Span::none(),
+        BrainRefusal::OutOfAiCredits(ai_billing::DenyReason::AllowanceExhausted),
+    );
+    assert_eq!(response.status(), StatusCode::FORBIDDEN);
+    assert_eq!(response.headers()["x-macro-refusal"], "out_of_ai_credits");
+    let body: serde_json::Value = serde_json::from_slice(
+        &axum::body::to_bytes(response.into_body(), usize::MAX)
+            .await
+            .unwrap(),
+    )
+    .unwrap();
+    assert!(
+        body["error"]
+            .as_str()
+            .unwrap()
+            .starts_with("out_of_ai_credits: "),
+        "{body}"
+    );
+    assert_eq!(body["code"], "out_of_ai_credits");
 }

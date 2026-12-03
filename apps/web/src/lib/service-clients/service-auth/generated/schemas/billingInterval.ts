@@ -6,7 +6,7 @@
  */
 
 /**
- * How often the team subscription bills.
+ * How often a subscription bills.
  */
 export type BillingInterval =
   (typeof BillingInterval)[keyof typeof BillingInterval];

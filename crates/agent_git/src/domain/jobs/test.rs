@@ -10,6 +10,9 @@ fn file(job_id: &str) -> JobFile {
 /// A job file exactly as the teammate writes it (`file.ts`, its fixture `j1.md`).
 const FIXTURE: &str = include_str!("fixtures/j1.md");
 
+/// A job paused for AI credits, as the teammate writes it (`file.ts`, its fixture `j2.md`).
+const PAUSED: &str = include_str!("fixtures/j2.md");
+
 /// A small job file, with fields the index ignores.
 fn job(id: &str) -> String {
     format!(
@@ -60,6 +63,15 @@ fn a_job_becomes_its_row() {
     let last = row.last_report.unwrap();
     assert_eq!(last.kind, ReportKind::Blocker);
     assert_eq!(last.text, "What email should I use?");
+}
+
+#[test]
+fn a_paused_job_becomes_its_row() {
+    let row = index_row(&file("j2"), "c0ffee", PAUSED.as_bytes()).unwrap();
+    assert_eq!(row.status, JobStatus::Paused);
+    assert_eq!(row.status.as_ref(), "paused");
+    assert_eq!(row.label, "Sign up for Slack");
+    assert_eq!(row.blocker_text, None);
 }
 
 #[test]

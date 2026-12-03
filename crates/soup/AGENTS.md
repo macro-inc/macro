@@ -4,8 +4,8 @@
 
 Backs the Home, Recent, Signal/work-feed, and GraphQL Soup query surfaces.
 Soup is the amalgamated query service: callers filter across many entity
-types (documents, channels, chats, calendar events, agent sessions, database
-rows, initiatives, ...) and get back a single unified, paginated result.
+types (documents, channels, chats, calendar events, agent sessions, databases,
+forms, database rows, initiatives, ...) and get back a single unified, paginated result.
 
 ## Start here
 
@@ -18,7 +18,8 @@ rows, initiatives, ...) and get back a single unified, paginated result.
 - `src/domain/service/favorites.rs`, `agent_metadata.rs`: entity-kind-specific
   query logic layered onto the core service.
 - `src/outbound/pg_soup_repo.rs`: the Postgres repo, split by entity kind
-  (`database_row.rs`, `calendar_event.rs`, `agent_session.rs`, `initiative.rs`,
+  (`database.rs`, `form.rs`, `database_row.rs`, `calendar_event.rs`,
+  `agent_session.rs`, `initiative.rs`,
   `harness.rs`, `team.rs`,
   `attention.rs`, `notified.rs`, `touched.rs`) and by shape
   (`expanded/` hydrated, `unexpanded/` id-only).
@@ -157,6 +158,9 @@ rows, initiatives, ...) and get back a single unified, paginated result.
   thread mention opened stays out until someone follows it. The notified and
   work feeds, and so the ping check, share that rule through
   `notified::agent_session_gate`.
+  Every session row also carries `owner_follows` (the owner has a follower
+  row), the same for every viewer, so a client cache can tell whether a
+  hidden session belongs in its owner's lists from the record alone.
 - A source pinned to the nil id (how CRM tabs, Home, Tasks, and GraphQL
   hydration leave a source out) runs no statement: `exclusions.rs` drops the
   email, channel, channel-thread (by thread or channel id), call, and
@@ -268,6 +272,24 @@ rows, initiatives, ...) and get back a single unified, paginated result.
   one row comes back. Detail joins compare the bare uuid
   (`i.id = (CASE ... END)::uuid`); `i.id::text = t.id` read the table once per
   page row.
+- Databases and forms are opt-in arms for Drive (`database.rs`, `form.rs`;
+  `expanded/dynamic/{database,form}.rs`). Their visibility matches the
+  catalogs: a form by any grant on it; a database by a grant on it, or by a
+  live form over it that the viewer edits or whose responses it may view.
+  Broad listings start from the viewer's grants, so a page costs the
+  viewer's accessible databases and forms, not the table, and runs under a
+  15 s `statement_timeout` (`bound_grant_scans`) until `source_items` holds
+  them. Write that database access as one `IN (... UNION ...)`: an `OR` of
+  two `IN`s is planned as a scan of every database filtering two hashed
+  subplans. A filter that admits only ids or folders it names checks access
+  per candidate behind `OFFSET 0` (`*_ACCESS_PER_CANDIDATE`), so hydration
+  and folder pages read their own rows, not the grant set. Grouped requests
+  run these arms only for such a filter (`DynamicArms::grouped`): groups rank
+  and count every admitted row, so a broad arm would window the whole grant
+  set on every page. Trashed items and those kept
+  out of Drive (a poll's form, and the database behind it) are left out
+  unless the filter names `trashed` or `hiddenInDrive`; `by_ids` keeps the
+  trash and access gates but not the Drive gate, since an id names the item.
 - The service does not cap the page size: inbound adapters do (500 for client
   requests). An active email or CRM-contact leg caps the merged page at 500,
   because those services clamp their own pages; the other legs take any size

@@ -47,6 +47,7 @@ function report(outcome: Report['outcome']): Report {
     durationMs: 500,
     currentVersion: '2026.1106.1',
     bundleLocation: 'applications',
+    checkTrigger: 'timer',
     outcome,
   };
 }
@@ -65,6 +66,7 @@ it('reports a downloaded update with its check and download timing', () => {
     native_update_outcome: 'downloaded',
     native_update_current_version: '2026.1106.1',
     native_update_bundle_location: 'applications',
+    native_update_check_trigger: 'timer',
     native_update_started_at_ms: 1_000,
     native_update_duration_ms: 500,
     native_update_target_version: '2026.1119.1',
@@ -140,6 +142,7 @@ it('reports an install from the launch after it', () => {
     }),
     durationMs: 0,
     bundleLocation: 'translocated',
+    checkTrigger: null,
   });
   const [install] = telemetry.spans;
   expect(install?.name).toBe('native.update.install');
@@ -168,6 +171,7 @@ it('keeps up-to-date checks free of version targets and failures', () => {
     native_update_outcome: 'up_to_date',
     native_update_current_version: '2026.1106.1',
     native_update_bundle_location: undefined,
+    native_update_check_trigger: 'timer',
     native_update_started_at_ms: 1_000,
     native_update_duration_ms: 500,
   });

@@ -5,6 +5,7 @@ import {
   mergeCandidates,
   openMerge,
   recordMerge,
+  returnFocusToOpener,
   useReturnFocusToRow,
 } from './crm-merge';
 
@@ -200,4 +201,27 @@ it('leaves putting focus back to an opener that does it, not to the menu item th
   recordMerge.close();
   await settle();
   expect(document.activeElement).toBe(elsewhere);
+});
+
+it('puts focus back on the toolbar’s Merge when the dialog closes without a merge', () => {
+  const opener = document.createElement('button');
+  document.body.append(opener);
+  onTestFinished(() => opener.remove());
+  const toRow = vi.fn();
+  const returnFocus = returnFocusToOpener(opener, toRow);
+
+  returnFocus(undefined);
+  expect(document.activeElement).toBe(opener);
+  expect(toRow).not.toHaveBeenCalled();
+
+  // A merge clears the selection, so focus goes to the row of the one kept.
+  opener.blur();
+  returnFocus('a');
+  expect(toRow).toHaveBeenLastCalledWith('a');
+  expect(document.activeElement).not.toBe(opener);
+
+  // A toolbar gone by the time the dialog closes hands focus to the list.
+  opener.remove();
+  returnFocus(undefined);
+  expect(toRow).toHaveBeenLastCalledWith(undefined);
 });

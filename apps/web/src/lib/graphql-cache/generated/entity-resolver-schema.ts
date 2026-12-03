@@ -105,10 +105,12 @@ export const entityResolverSchema = {
         'GraphqlSoupChat',
         'GraphqlSoupCrmCompany',
         'GraphqlSoupCrmContact',
+        'GraphqlSoupDatabase',
         'GraphqlSoupDatabaseRow',
         'GraphqlSoupDocument',
         'GraphqlSoupEmailThread',
         'GraphqlSoupForeignEntity',
+        'GraphqlSoupForm',
         'GraphqlSoupHarness',
         'GraphqlSoupInitiative',
         'GraphqlSoupProject',
@@ -139,10 +141,12 @@ export type GeneratedEntityResolverTarget =
   | 'GraphqlSoupChat'
   | 'GraphqlSoupCrmCompany'
   | 'GraphqlSoupCrmContact'
+  | 'GraphqlSoupDatabase'
   | 'GraphqlSoupDatabaseRow'
   | 'GraphqlSoupDocument'
   | 'GraphqlSoupEmailThread'
   | 'GraphqlSoupForeignEntity'
+  | 'GraphqlSoupForm'
   | 'GraphqlSoupHarness'
   | 'GraphqlSoupInitiative'
   | 'GraphqlSoupProject'

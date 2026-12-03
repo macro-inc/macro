@@ -101,7 +101,7 @@ function UserCardBody(props: {
               {props.user.displayName}
             </div>
             <Show when={isAgentAccount(tryMacroId(props.user.id ?? ''))}>
-              <AgentTag />
+              <AgentTag userId={props.user.id ?? undefined} />
             </Show>
           </div>
           <Show

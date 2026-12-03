@@ -331,7 +331,12 @@ export function NotificationsView(props: NotificationsViewProps) {
       return;
     }
     if (!guard.canSelect(target, 'navigate', yieldOptions)) return;
-    selection.select(row, notification?.id, history);
+    // Only a click or Enter locates the shown row again; the keyboard
+    // following onto it leaves the preview as it is.
+    selection.select(row, notification?.id, {
+      ...history,
+      followsKeyboard: yieldOptions.focus !== true,
+    });
     guard(target);
     markSeen(row);
   };

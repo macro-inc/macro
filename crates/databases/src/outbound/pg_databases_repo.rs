@@ -493,14 +493,19 @@ where
     }
 
     /// Deleting the app entity cleans up its owned storage, grants and journal,
-    /// including the same cleanup used when its owner is deleted.
-    #[tracing::instrument(err, skip(self))]
+    /// including the same cleanup used when its owner is deleted. Its
+    /// cascade can cross another delete's; a deadlock Postgres resolves
+    /// against it is tried again.
+    #[tracing::instrument(err, skip(self), fields(conflict_retries = tracing::field::Empty))]
     async fn delete_database(&self, id: DatabaseId) -> Result<(), Self::Error> {
-        sqlx::query!(
-            r#"DELETE FROM database_entities WHERE database_id = $1"#,
-            id.into_uuid()
-        )
-        .execute(&self.pool)
+        pg_conflict_retry::retry_conflicts(pg_conflict_retry::is_conflict, || async {
+            sqlx::query!(
+                r#"DELETE FROM database_entities WHERE database_id = $1"#,
+                id.into_uuid()
+            )
+            .execute(&self.pool)
+            .await
+        })
         .await?;
         Ok(())
     }

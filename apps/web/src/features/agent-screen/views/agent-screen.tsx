@@ -8,19 +8,17 @@ import { useSplitPanel } from '@components/app/split-layout/layoutUtils';
 import { IS_MAC } from '@core/constant/isMac';
 import ArrowSquareOutIcon from '@icon/system/regular/arrow-square-out.svg';
 import CursorIcon from '@icon/system/regular/cursor.svg';
-import LockIcon from '@icon/system/regular/lock.svg';
-import StopIcon from '@icon/system/regular/stop.svg';
 import { Button } from '@ui/components/Button';
 import { cn } from '@ui/utils/classname';
-import { createSignal, Match, Show, Switch } from 'solid-js';
-import { ControlLostBanner } from '../components/control-lost-banner';
+import { createSignal, Show } from 'solid-js';
+import { ActivityLine } from '../components/activity-line';
 import { HandBackDialog } from '../components/hand-back-dialog';
 import { StatusPill } from '../components/status-pill';
 import { ZoomControl } from '../components/zoom-control';
 import { agentScreenContent } from '../core/route';
 import type { AgentScreenModel } from './shared/agent-screen-model';
 import { agentWhileDriven, driverLabel, screenTitle } from './shared/labels';
-import { ScreenNotice } from './shared/screen-notice';
+import { ScreenControls } from './shared/screen-controls';
 import { ScreenPicture } from './shared/screen-picture';
 
 /** The screen viewer on desktop: a split beside the conversation, or popped out. */
@@ -31,13 +29,6 @@ export function AgentScreen(props: { model: AgentScreenModel }) {
   const [handingBack, setHandingBack] = createSignal(false);
 
   const live = () => session.store.status.kind === 'live';
-  // Stopped, refused, gone, asleep or still starting: the overlay's own
-  // action (or its wait) is the way back, and there is nothing to take over.
-  const over = () =>
-    session.store.status.kind === 'ended' ||
-    session.store.status.kind === 'denied' ||
-    session.store.status.kind === 'asleep' ||
-    session.store.status.kind === 'waking';
   const driver = () => session.store.server?.driver;
   const isPopover = () => panel?.handle.isPopover() ?? false;
 
@@ -117,7 +108,9 @@ export function AgentScreen(props: { model: AgentScreenModel }) {
       <StatusPill
         status={session.store.status}
         driver={driverLabel(
-          session.drivingMe() || session.resumingDrive(),
+          session.drivingMe() ||
+            session.resumingDrive() ||
+            session.drivingInThisTab(),
           session.drivingElsewhere(),
           props.model.driverName()
         )}
@@ -186,100 +179,30 @@ export function AgentScreen(props: { model: AgentScreenModel }) {
             />
           </Show>
           <Show when={!isPopover()}>{drivingPill('overlay')}</Show>
+          {/*
+            What the agent does, at the foot of the picture. While someone
+            drives the driving pill says it instead. Clear of the zoom
+            control, and of the pointer: it never takes input.
+          */}
+          <Show when={!driver() && session.activity()}>
+            {(activity) => (
+              <div
+                class="pointer-events-none absolute inset-x-2 bottom-2 z-10 flex justify-center"
+                classList={{ 'pr-36': props.model.input.viewport().zoom > 1 }}
+              >
+                <ActivityLine
+                  activity={activity()}
+                  class="max-w-full rounded-full border border-edge-muted bg-panel px-3 py-1 text-xs shadow"
+                />
+              </div>
+            )}
+          </Show>
         </ScreenPicture>
 
-        <div class="flex flex-wrap items-center gap-2">
-          <Switch>
-            <Match when={over()}>
-              <span />
-            </Match>
-            <Match when={session.drivingMe()}>
-              <Button
-                size="sm"
-                variant="primary"
-                onClick={() => setHandingBack(true)}
-              >
-                {t('agentScreen.handBack')}
-              </Button>
-            </Match>
-            <Match when={session.resumingDrive()}>
-              {/* A dropped drive is being won back: still the driver's controls. */}
-              <Button size="sm" variant="primary" disabled>
-                {t('agentScreen.handBack')}
-              </Button>
-            </Match>
-            <Match when={session.drivingElsewhere()}>
-              {/* The harness takes a hand-back from any tab of the driver. */}
-              <Show when={props.model.canDrive()}>
-                <Button
-                  size="sm"
-                  variant="primary"
-                  disabled={!live()}
-                  loading={session.store.takingOver}
-                  onClick={() => session.takeOver()}
-                >
-                  <CursorIcon class="size-4" />
-                  {t('agentScreen.takeOverHere')}
-                </Button>
-              </Show>
-              <Button
-                size="sm"
-                variant="secondary"
-                disabled={!live()}
-                onClick={() => setHandingBack(true)}
-              >
-                {t('agentScreen.handBack')}
-              </Button>
-            </Match>
-            <Match when={driver()}>
-              {/* Someone else drives; the pill above says who. */}
-              <span />
-            </Match>
-            <Match when={!props.model.canDrive()}>
-              <Button
-                size="sm"
-                variant="secondary"
-                disabled
-                tooltip={t('agentScreen.onlyManagersCanTakeOver')}
-              >
-                <LockIcon class="size-4" />
-                {t('agentScreen.takeOver')}
-              </Button>
-            </Match>
-            <Match when={props.model.canDrive()}>
-              <Button
-                size="sm"
-                variant="primary"
-                disabled={!live()}
-                loading={session.store.takingOver}
-                onClick={() => session.takeOver()}
-              >
-                <CursorIcon class="size-4" />
-                {session.store.takingOver
-                  ? t('agentScreen.takingOver')
-                  : t('agentScreen.takeOver')}
-              </Button>
-            </Match>
-          </Switch>
-          <span class="grow" />
-          <Show when={live()}>
-            <Button size="sm" variant="ghost" onClick={() => session.stop()}>
-              <StopIcon class="size-4" />
-              {t('agentScreen.stopWatching')}
-            </Button>
-          </Show>
-        </div>
-
-        <ControlLostBanner
-          state={session.controlLost()}
-          driverName={props.model.driverName()}
-          agentName={props.model.agentName()}
-          onTakeOver={
-            props.model.canDrive() ? () => session.takeOver() : undefined
-          }
-          onDismiss={() => session.dismissControlLost()}
+        <ScreenControls
+          model={props.model}
+          onHandBack={() => setHandingBack(true)}
         />
-        <ScreenNotice notice={session.store.notice} />
       </div>
 
       <HandBackDialog
