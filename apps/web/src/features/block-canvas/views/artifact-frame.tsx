@@ -35,8 +35,6 @@ export function ArtifactFrame(props: {
   still?: boolean;
   /** How many of a slide's fragments are revealed. */
   step?: number;
-  /** A slide has loaded with this many fragments to step through. */
-  onFragments?: (count: number) => void;
   /** A link to another artboard, by its file path, was followed. */
   onNavigate?: (path: string) => void;
   /** Let the person pick and retype elements; what they do arrives in `onEdit`. */
@@ -135,13 +133,8 @@ export function ArtifactFrame(props: {
       )
         props.onKey?.(data.macroArtifactKey);
 
-      if (
-        'macroSlideFragments' in data &&
-        typeof data.macroSlideFragments === 'number'
-      ) {
-        props.onFragments?.(data.macroSlideFragments);
-        sendStep();
-      }
+      // A slide has loaded: show it at the step the host is on.
+      if ('macroSlideFragments' in data) sendStep();
 
       if (
         'macroArtifactNavigate' in data &&

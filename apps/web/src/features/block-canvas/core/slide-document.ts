@@ -117,6 +117,29 @@ export function withSlideTransition(
   return parsed.template.innerHTML;
 }
 
+/**
+ * How many steps a slide's fragments take, as the slide runtime counts them:
+ * one per `data-fragment-index`, and one per fragment without one. Read from
+ * the source, so a show knows before the slide's frame has loaded.
+ */
+export function slideFragmentSteps(html: string): number {
+  if (!isSlideSource(html)) return 0;
+  const parsed = parseSlide(html);
+  if (!parsed) return 0;
+
+  const indices = new Set<number>();
+  let plain = 0;
+  for (const element of parsed.template.content.querySelectorAll('.fragment')) {
+    const index = Number.parseInt(
+      element.getAttribute('data-fragment-index') ?? '',
+      10
+    );
+    if (Number.isFinite(index)) indices.add(index);
+    else plain += 1;
+  }
+  return indices.size + plain;
+}
+
 /** A slide's name in lists: its first heading, else its first line of text. */
 export function slideTitle(html: string): string {
   const section = parseSlide(html)?.section;

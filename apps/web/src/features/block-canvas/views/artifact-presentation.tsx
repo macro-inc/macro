@@ -9,7 +9,11 @@ import {
 } from '@macro-inc/graphics';
 import { createMemo, createSignal, onCleanup, onMount, Show } from 'solid-js';
 import { Portal } from 'solid-js/web';
-import { type SlideTransition, slideTransition } from '../core/slide-document';
+import {
+  type SlideTransition,
+  slideFragmentSteps,
+  slideTransition,
+} from '../core/slide-document';
 import { ArtifactFrame } from './artifact-frame';
 
 const TRANSITION_MS = 400;
@@ -68,8 +72,13 @@ export function ArtifactPresentation(props: {
   });
   const current = createMemo(() => artifacts()[index()]);
 
-  // The current slide's fragments: how many there are, and how many show.
-  const [fragments, setFragments] = createSignal(0);
+  // The current slide's fragments: how many steps there are, and how many show.
+  // Counted from the source, so a key pressed while the frame loads still
+  // reveals the first fragment instead of skipping the slide.
+  const fragments = createMemo(() => {
+    const item = current();
+    return item ? slideFragmentSteps(item.geometry.html) : 0;
+  });
   const [step, setStep] = createSignal(0);
   let direction = 0;
 
@@ -77,9 +86,8 @@ export function ArtifactPresentation(props: {
     const next = artifacts()[index() + delta];
     if (!next) return;
     direction = delta;
-    setFragments(0);
     // Going back arrives at the slide as it was left: everything revealed.
-    setStep(delta < 0 ? Number.MAX_SAFE_INTEGER : 0);
+    setStep(delta < 0 ? slideFragmentSteps(next.geometry.html) : 0);
     setCurrentId(next.id);
   };
   const forward = () => {
@@ -171,10 +179,6 @@ export function ArtifactPresentation(props: {
                       interactive
                       eager
                       step={step()}
-                      onFragments={(count) => {
-                        setFragments(count);
-                        setStep((shown) => Math.min(shown, count));
-                      }}
                       onKey={handleKey}
                     />
                   </div>

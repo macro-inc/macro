@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   isSlideSource,
+  slideFragmentSteps,
   slideNotes,
   slideTitle,
   slideTransition,
@@ -46,6 +47,18 @@ describe('slide documents', () => {
     expect(slideTransition('<section data-transition="spin"></section>')).toBe(
       'none'
     );
+  });
+
+  it('counts fragment steps, one per shared index', () => {
+    expect(
+      slideFragmentSteps(
+        '<section><p class="fragment">a</p><p class="fragment" data-fragment-index="2">b</p><p class="fragment" data-fragment-index="2">c</p><p>d</p></section>'
+      )
+    ).toBe(2);
+    expect(slideFragmentSteps(SLIDE)).toBe(0);
+    expect(
+      slideFragmentSteps('<div><p class="fragment">not a slide</p></div>')
+    ).toBe(0);
   });
 
   it('gives a copy a safe id and keeps its classes', () => {
