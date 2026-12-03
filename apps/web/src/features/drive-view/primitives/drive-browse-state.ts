@@ -1,6 +1,13 @@
 import type { EntityData } from '@entity';
 import { createLazyMemo } from '@solid-primitives/memo';
-import { type Accessor, createSignal, untrack } from 'solid-js';
+import {
+  type Accessor,
+  createMemo,
+  createSignal,
+  getOwner,
+  runWithOwner,
+  untrack,
+} from 'solid-js';
 import type { DriveActiveSelection } from '../context/drive-redesign-context';
 
 /** One row of a list or grid, in the order the view shows them. */
@@ -36,9 +43,9 @@ export type DriveBrowseState = ReturnType<typeof createDriveBrowseState>;
  * Focus, selection, and expanded rows for the redesigned list and grid.
  * Everything but focus belongs to one `scope` value, compared by identity,
  * and starts over when it changes. Focus always names a row on screen: the
- * one last focused, until it leaves the screen, then the first. Its reads are
- * lazy, so `rows` may read state the view derives from this one (collapsed
- * groups).
+ * one last focused, until it leaves the screen, then the first. Nothing reads
+ * `rows` before the first read of a value, so `rows` may read state the view
+ * derives from this one (collapsed groups).
  */
 export function createDriveBrowseState(options: {
   scope: Accessor<unknown>;
@@ -69,7 +76,7 @@ export function createDriveBrowseState(options: {
   // Folds focus requests and row changes: a focused row that leaves the
   // screen hands focus to the first row for good, even if it comes back.
   let appliedRequest: { id: string } | undefined;
-  const focusedId = createLazyMemo<string | undefined>((previous) => {
+  const foldFocus = (previous: string | undefined) => {
     const rows = options.rows();
     const request = focusRequest();
     let id = previous;
@@ -79,14 +86,28 @@ export function createDriveBrowseState(options: {
     }
     if (id !== undefined && rows.some((row) => row.id === id)) return id;
     return rows[0]?.id;
-  });
+  };
+  // Made on the first read, under this state's owner, then kept current on
+  // every change, read or not, so it sees a row leave even off screen.
+  const owner = getOwner();
+  let focusMemo: Accessor<string | undefined> | undefined;
+  const focusedId = () => {
+    focusMemo ??= runWithOwner(owner, () =>
+      createMemo<string | undefined>(foldFocus, undefined)
+    );
+    return focusMemo?.();
+  };
 
-  // Lookups for per-row checks, rebuilt from the stored arrays, never mutated.
+  // Lookups for per-row checks, rebuilt only when their stored list changes:
+  // these memos pass a list on only when it is another array (a lazy memo
+  // notifies its readers on every run).
+  const selectedIds = createMemo(() => scoped().selectedIds);
+  const expandedIds = createMemo(() => scoped().expandedFolderIds);
   const selectedIdSet = createLazyMemo<ReadonlySet<string>>(
-    () => new Set(scoped().selectedIds)
+    () => new Set(selectedIds())
   );
   const expandedIdSet = createLazyMemo<ReadonlySet<string>>(
-    () => new Set(scoped().expandedFolderIds)
+    () => new Set(expandedIds())
   );
 
   const selectedEntities = createLazyMemo(() => {
@@ -107,10 +128,10 @@ export function createDriveBrowseState(options: {
         update(() => ({ keyboardNav }));
     },
 
-    selectedIds: () => scoped().selectedIds,
+    selectedIds,
     selectedIdSet,
     isSelected: (id: string) => selectedIdSet().has(id),
-    hasSelection: () => scoped().selectedIds.length > 0,
+    hasSelection: () => selectedIds().length > 0,
     /** The selected rows on screen, in view order. */
     selectedEntities,
     anchorId: () => scoped().anchorId,

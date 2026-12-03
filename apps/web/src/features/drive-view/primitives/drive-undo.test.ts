@@ -386,6 +386,21 @@ describe('createDriveBrowseState', () => {
     view.dispose();
   });
 
+  it('keeps its selection and expansion lookups while the keyboard ring toggles', () => {
+    const view = setup(['a', 'b']);
+    view.browse.toggleSelected('a');
+    view.browse.toggleExpanded('b');
+    const selected = view.browse.selectedIdSet();
+    const expanded = view.browse.expandedIdSet();
+    view.browse.setKeyboardNav(true);
+    view.browse.setKeyboardNav(false);
+    expect(view.browse.selectedIdSet()).toBe(selected);
+    expect(view.browse.expandedIdSet()).toBe(expanded);
+    view.browse.toggleSelected('b');
+    expect(view.browse.selectedIdSet()).not.toBe(selected);
+    view.dispose();
+  });
+
   it('focuses the first row until another is focused, and after that row leaves', () => {
     const view = setup(['a', 'b', 'c']);
     expect(view.browse.focusedId()).toBe('a');
@@ -399,6 +414,10 @@ describe('createDriveBrowseState', () => {
     expect(view.browse.focusedId()).toBe('a');
     view.browse.focus('c');
     expect(view.browse.focusedId()).toBe('c');
+    // The same holds when nothing reads focus while the row is gone.
+    view.setRows(['a', 'b'].map(row));
+    view.setRows(['a', 'b', 'c'].map(row));
+    expect(view.browse.focusedId()).toBe('a');
     view.setRows([]);
     expect(view.browse.focusedId()).toBeUndefined();
     view.dispose();

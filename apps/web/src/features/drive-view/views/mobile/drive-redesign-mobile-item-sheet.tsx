@@ -33,8 +33,8 @@ import { driveItemKind, renameSelectionRange } from '../../core/drive-items';
  */
 type ItemSheetMode =
   | { kind: 'actions' }
-  | { kind: 'renaming'; opening: object; entityId: string; draft: string }
-  | { kind: 'saving'; opening: object; entityId: string; draft: string };
+  | { kind: 'renaming'; opening: object; draft: string }
+  | { kind: 'saving'; opening: object; draft: string };
 
 const ACTIONS_MODE: ItemSheetMode = { kind: 'actions' };
 
@@ -53,14 +53,16 @@ export function DriveRedesignMobileItemSheet(props: {
   const [storedMode, setMode] = createSignal<ItemSheetMode>(ACTIONS_MODE);
   let renameInputRef: HTMLInputElement | undefined;
 
-  // A new token each time the sheet opens, kept while it stays open.
-  const opening = createMemo<object | undefined>((previous) =>
-    props.entity ? (previous ?? {}) : undefined
-  );
+  // A new token each time the sheet opens or moves to another item, kept
+  // while it shows that item (a refreshed copy of it included).
+  const opening = createMemo<{ entityId: string } | undefined>((previous) => {
+    const entityId = props.entity?.id;
+    if (entityId === undefined) return undefined;
+    return previous?.entityId === entityId ? previous : { entityId };
+  });
 
   const isCurrent = (current: ItemSheetMode) =>
-    current.kind === 'actions' ||
-    (current.opening === opening() && current.entityId === props.entity?.id);
+    current.kind === 'actions' || current.opening === opening();
 
   const mode = (): ItemSheetMode => {
     const current = storedMode();
@@ -86,7 +88,6 @@ export function DriveRedesignMobileItemSheet(props: {
     setMode({
       kind: 'renaming',
       opening: token,
-      entityId: current.id,
       draft: current.name,
     });
     requestAnimationFrame(() => {
