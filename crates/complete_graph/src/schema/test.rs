@@ -119,7 +119,8 @@ fn soup_agent_session(id: Uuid) -> SoupItem<()> {
         archived_at: None,
         owner_id: Owner::from_principal_str(VALID_USER_ID).unwrap(),
         bot_id: Uuid::from_u128(99),
-        harness: "claude".to_string(),
+        harness: "macro-inmem".to_string(),
+        model: Some("anthropic/claude-opus-4-6".to_string()),
         repo_url: None,
         repo_branch: None,
         pull_request_url: None,
@@ -1862,6 +1863,29 @@ async fn agent_session_is_read_from_the_primary_not_the_list_replica() {
     let data = response.data.into_json().unwrap();
     assert_eq!(data["user"]["agentSession"]["id"], session_id.to_string());
     assert_eq!(harness.raw_soup_calls.load(Ordering::SeqCst), 0);
+}
+
+#[tokio::test]
+async fn agent_session_reads_its_model() {
+    let harness = harness();
+    let session_id = Uuid::from_u128(7);
+    harness
+        .primary_soup_service
+        .set_raw_response(vec![soup_agent_session(session_id)]);
+
+    let response = harness
+        .execute(&format!(
+            r#"{{ user {{ agentSession(sessionId: "{session_id}") {{ id harness model }} }} }}"#
+        ))
+        .await;
+
+    assert!(response.errors.is_empty(), "{:?}", response.errors);
+    let data = response.data.into_json().unwrap();
+    assert_eq!(data["user"]["agentSession"]["harness"], "macro-inmem");
+    assert_eq!(
+        data["user"]["agentSession"]["model"],
+        "anthropic/claude-opus-4-6"
+    );
 }
 
 #[tokio::test]

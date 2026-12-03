@@ -1587,6 +1587,12 @@ where
         &self.0.harness
     }
 
+    /// The model the session runs on, as its runtime last reported it. Null
+    /// when the runtime names none.
+    async fn model(&self) -> Option<&str> {
+        self.0.model.as_deref()
+    }
+
     /// The repository the session works with, when one was selected.
     async fn repo_url(&self) -> Option<&str> {
         self.0.repo_url.as_deref()

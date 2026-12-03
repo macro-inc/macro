@@ -9,6 +9,7 @@ import type { AgentSessionSource } from './agentSessionSource';
 import type { AgentSessionVisibility } from './agentSessionVisibility';
 import type { SoupAgentSessionSoupPropertiesFieldAllOfTwoArchivedAt } from './soupAgentSessionSoupPropertiesFieldAllOfTwoArchivedAt';
 import type { SoupAgentSessionSoupPropertiesFieldAllOfTwoArchivedBy } from './soupAgentSessionSoupPropertiesFieldAllOfTwoArchivedBy';
+import type { SoupAgentSessionSoupPropertiesFieldAllOfTwoModel } from './soupAgentSessionSoupPropertiesFieldAllOfTwoModel';
 import type { SoupAgentSessionSoupPropertiesFieldAllOfTwoPullRequestId } from './soupAgentSessionSoupPropertiesFieldAllOfTwoPullRequestId';
 import type { SoupAgentSessionSoupPropertiesFieldAllOfTwoPullRequestState } from './soupAgentSessionSoupPropertiesFieldAllOfTwoPullRequestState';
 import type { SoupAgentSessionSoupPropertiesFieldAllOfTwoPullRequestUrl } from './soupAgentSessionSoupPropertiesFieldAllOfTwoPullRequestUrl';
@@ -31,6 +32,9 @@ export type SoupAgentSessionSoupPropertiesFieldAllOfTwo = {
   harness: string;
   /** The agent session uuid */
   id: string;
+  /** The model the session runs on, as its runtime last reported it. `None`
+when the runtime names none. */
+  model?: SoupAgentSessionSoupPropertiesFieldAllOfTwoModel;
   /** The user-facing name of the session */
   name: string;
   /** Who the session belongs to */

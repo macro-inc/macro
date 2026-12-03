@@ -9420,6 +9420,11 @@ type GraphqlSoupAgentSession implements GraphqlSoupEntity {
 	"""
 	harness: String!
 	"""
+	The model the session runs on, as its runtime last reported it. Null
+	when the runtime names none.
+	"""
+	model: String
+	"""
 	The repository the session works with, when one was selected.
 	"""
 	repoUrl: String
