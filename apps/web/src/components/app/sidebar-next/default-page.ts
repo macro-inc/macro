@@ -6,7 +6,6 @@ import {
   enablePasswords,
   enableSuggestions,
   enableTasksReviews,
-  enableUnifiedNotifications,
   enableWhatsappLinked,
   featureFlagAnswer,
   type RemoteFlag,
@@ -34,7 +33,6 @@ export function landingNavItemGates(
 ): Omit<NavItemGates, 'prefs'> {
   const notOff = (flag: RemoteFlag) => answer(flag) !== false;
   return {
-    showNotifications: notOff(enableUnifiedNotifications),
     showForYou: notOff(enableSuggestions),
     showCustomers: true,
     showCalls: ENABLE_CALLS,

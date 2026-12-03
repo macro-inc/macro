@@ -77,11 +77,10 @@ the app's disconnected paths.
 - Not in the stack: the notification, search, contacts and calendar services.
   The live Mail tests need an isolated Kafka broker. Other tests wait for sync
   before opening the list.
-- The bundle has unified notifications on (`enable-unified-notifications` is
-  on in dev), so the navigation's unread marks, the Mail badge among them,
-  follow the server's count of unread notification rows, which only the
-  notification service writes: on a test's own stack they never light. Test
-  them on the full-stack tier.
+- The navigation's unread marks, the Mail badge among them, follow the
+  server's count of unread notification rows, which only the notification
+  service writes: on a test's own stack they never light. Test them on the
+  full-stack tier.
 
 `authority-requests.spec.ts` counts permission reads through inbox navigation,
 thread reads and draft autosaves against the real services. It sends a fixed
