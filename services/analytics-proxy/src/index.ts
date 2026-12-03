@@ -18,7 +18,7 @@ declare global {
     DD_API_KEY?: string;
     /** Up to two Ed25519 SPKI public keys indexed by signing key ID. */
     MACROD_TELEMETRY_PUBLIC_KEYS?: string;
-    /** Server-side copy enabled only in the dev proxy. */
+    /** Copies traces and logs to Grafana when both are set; dev and prod only. */
     GRAFANA_OTLP_ENDPOINT?: string;
     GRAFANA_OTLP_TOKEN?: string;
   }
