@@ -17331,7 +17331,7 @@ export interface CodeGuide {
   markdown: string;
 }
 /**
- * Copy turn_id from the current prompt’s hidden invocation context; never substitute another turn’s ID for a stale call. Run a TypeScript ES module in Deno. It is type-checked against the SDK before it runs: a program with type errors never runs, and the errors come back with their line numbers to fix. Export async function main({macro, session, execution}: CodeContext); return {data: <JSON>}. Type every function parameter the checker cannot infer. Optional reviews: [{kind: "email" | "calendar", id: "..."}] defaults to an empty list when omitted. Optional images: up to 2 PNGs from the SDK, e.g. images: [await canvas.render()]; you see their pixels with the result, so return a render to look at a canvas. The host supplies real public Macro SDK handles authenticated as the explicitly selected acting_as account. Optional imports: import {Macro} from "@macro-inc/sdk"; import Handlebars from "handlebars". main also receives token, hosts, webAppUrl, sessionId and executionId for explicit SDK construction. Never print, return or persist token. No package installation.
+ * Copy turn_id from the current prompt’s hidden invocation context; never substitute another turn’s ID for a stale call. Run a TypeScript ES module in Deno. It is type-checked against the SDK before it runs: a program with type errors never runs, and the errors come back with their line numbers to fix. To fix or change a program this session already sent, whatever its outcome, pass revise: {execution_id: the executionId it reported, edits: [{old_text, new_text}]} instead of source, so only the changed lines go out, never the whole module again. Export async function main({macro, session, execution}: CodeContext); return {data: <JSON>}. Type every function parameter the checker cannot infer. Optional reviews: [{kind: "email" | "calendar", id: "..."}] defaults to an empty list when omitted. Optional images: up to 2 PNGs from the SDK, e.g. images: [await canvas.render()]; you see their pixels with the result, so return a render to look at a canvas. The host supplies real public Macro SDK handles authenticated as the explicitly selected acting_as account. Optional imports: import {Macro} from "@macro-inc/sdk"; import Handlebars from "handlebars". main also receives token, hosts, webAppUrl, sessionId and executionId for explicit SDK construction. Never print, return or persist token. No package installation.
  *
  * Prefer ExecuteCode for supported Macro work, including a single precise call. Entity indexes in context list each method with its signature. Before writing a program, read the symbols it needs with ReadCodeDocs for their parameters, options and return types, all together in one call, unless their reference is already in context. Use DescribeCodeTools for the index of an entity not in context or for workflow guides, requesting entities together (e.g. documents, email, ai, core).
  *
@@ -17366,13 +17366,41 @@ export interface ExecuteCode {
    */
   turn_id: string;
   /**
-   * TypeScript module, at most 64 KiB, type-checked against the SDK before it runs. Import { Macro } from '@macro-inc/sdk' and Handlebars from 'handlebars'. Export async function main({token, hosts, webAppUrl}: CodeContext) { const macro = new Macro({token, hosts, webAppUrl}); return {data: ...}; }. The optional reviews array defaults to empty. Dependencies are preinstalled; no package downloads. The token, hosts and webAppUrl are supplied by the runner; never return or log the token.
+   * TypeScript module, at most 64 KiB, type-checked against the SDK before it runs. Import { Macro } from '@macro-inc/sdk' and Handlebars from 'handlebars'. Export async function main({token, hosts, webAppUrl}: CodeContext) { const macro = new Macro({token, hosts, webAppUrl}); return {data: ...}; }. The optional reviews array defaults to empty. Dependencies are preinstalled; no package downloads. The token, hosts and webAppUrl are supplied by the runner; never return or log the token. Omit it when you send revise.
    */
-  source: string;
+  source?: string | null;
+  /**
+   * Instead of source: run the module an earlier ExecuteCode of this session ran (execution_id is the executionId it reported, whether it succeeded, failed or never type-checked), changed by edits. Each edit's old_text must occur exactly once in that module. Use it to fix or change a program, so a small fix never resends a long one.
+   */
+  revise?: Revision | null;
   /**
    * Total deadline in milliseconds, from 1 to 30000; defaults to 30000.
    */
   timeout_ms?: number;
+}
+/**
+ * Changes to the module an earlier execution of the same session ran, so a
+ * fix sends only what changed instead of the whole module again.
+ */
+export interface Revision {
+  execution_id: ExecutionId;
+  /**
+   * Replacements applied in order to that execution's module.
+   */
+  edits: SourceEdit[];
+}
+/**
+ * One exact replacement in a module.
+ */
+export interface SourceEdit {
+  /**
+   * Text copied exactly from the module, occurring in it exactly once; include surrounding lines to make it unique.
+   */
+  old_text: string;
+  /**
+   * The text that replaces it; empty deletes it.
+   */
+  new_text: string;
 }
 /**
  * Compact model result with an identity the UI uses to load the durable record.
