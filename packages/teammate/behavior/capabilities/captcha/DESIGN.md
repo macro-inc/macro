@@ -5,7 +5,8 @@ tab, and says what the page did after. A failure that a fresh challenge may clea
 the agent itself, after reloading the page, up to 3 tries for one page in 30 minutes (`tries.ts`,
 counted per origin and path on disk; a solved page starts over). Anything else, and a failure once
 the tries are spent (`tooManyTries`), go to a person: the agent stops and asks its owner, in one
-message (its blocker in a task, its reply in a reply), to Take over the screen, complete the check, Hand back and reply (`handOff` in `index.ts`, words in
+message (its blocker in a task, its reply in a reply), to Take over the screen, complete the check,
+Hand back and reply (`handOff` in `index.ts`, words in
 `hand-off.md`). Why it goes to a person is a `HandOffWhy` key, one of our own sentences in
 `why-*.md`: a solver (a model-driven fallback, say) names one, never its own words, so page text
 never reaches the agent this way.

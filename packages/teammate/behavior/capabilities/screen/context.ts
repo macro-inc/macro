@@ -25,7 +25,7 @@ export type ScreenPorts = {
   readonly ask: () => Promise<void>;
   /**
    * Whether the agent had asked for the take-over that began at `takenAt`:
-   * it asked before then, within a day.
+   * it asked before then, within two hours.
    */
   readonly askedBefore: (takenAt: string) => Promise<boolean>;
   /** Forgets the ask, once a hand-back answered it. */
@@ -49,8 +49,12 @@ const parsed = <Value>(
 const Interrupted = z.object({ driveId: z.string() });
 const Asked = z.object({ at: z.string() });
 
-/** How long an ask for a take-over stands. */
-const askStands = Temporal.Duration.from({ hours: 24 });
+/**
+ * How long an ask for a take-over stands: long enough for an owner to see
+ * it and take over, short enough that an ask nobody answered doesn't label
+ * an unrelated drive later.
+ */
+const askStands = Temporal.Duration.from({ hours: 2 });
 
 /** Whether an ask at `asked` led to a take-over at `takenAt`. */
 export const askLed = (asked: string, takenAt: string): boolean => {

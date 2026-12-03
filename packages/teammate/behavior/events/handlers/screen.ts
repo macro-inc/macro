@@ -29,6 +29,8 @@ export const screenHandlers = (sources: ReturnType<typeof screenSources>) =>
           return;
         }
         const interrupted = await context.screen.interrupted(event.driveId);
+        // A drive with no record of when it began is judged by its hand-back:
+        // an ask in the two hours before it counts.
         const asked = await context.screen.askedBefore(
           event.takenAt ?? event.at
         );

@@ -233,9 +233,9 @@ describe('a take-over during a reply', () => {
     expect(state.asked).toBeUndefined();
   });
 
-  test('an ask from after the take-over began, or a day before it, is not what it answered', () => {
+  test('an ask from after the take-over began, or hours before it, is not what it answered', () => {
     expect(askLed('2026-12-01T12:01:00Z', '2026-12-01T12:00:00Z')).toBe(false);
-    expect(askLed('2026-11-30T11:00:00Z', '2026-12-01T12:00:00Z')).toBe(false);
+    expect(askLed('2026-12-01T09:00:00Z', '2026-12-01T12:00:00Z')).toBe(false);
     expect(askLed('2026-12-01T11:00:00Z', '2026-12-01T12:00:00Z')).toBe(true);
   });
 
