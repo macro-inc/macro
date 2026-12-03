@@ -421,6 +421,13 @@ impl InfraEnv {
             "CURSOR_API_KEY_KMS_KEY_ID".into(),
             resources::CURSOR_API_KEY_KMS_ALIAS.into(),
         );
+        // Required by the agent harness, which encrypts residential proxy
+        // credentials on import and decrypts them per browser request; and,
+        // until its unread setting is removed, by the authentication service.
+        env.insert(
+            "AGENT_BROWSER_PROXY_KMS_KEY_ID".into(),
+            resources::AGENT_BROWSER_PROXY_KMS_ALIAS.into(),
+        );
         env.insert(
             "CODEX_OAUTH_KMS_KEY_ID".into(),
             resources::CODEX_OAUTH_KMS_ALIAS.into(),
@@ -740,6 +747,8 @@ impl BootStubEnv {
         // The worker is opt-in and ships paused; an explicit env-file can enable it.
         env.insert("SLACK_IMPORT_ENABLED".into(), "false".into());
         env.insert("SLACK_IMPORT_CONCURRENCY".into(), "1".into());
+        env.insert("ENABLE_GEMINI_4_MODELS".into(), "false".into());
+        env.insert("GOOGLE_GEMINI_FRONTIER_API_KEY".into(), String::new());
         // connection_gateway config reads `REDIS_HOST` (a Redis URL, not a
         // hostname — see `redis::Client::open`).
         env.insert("REDIS_HOST".into(), "redis://redis:6379".into());
@@ -818,30 +827,6 @@ impl BootStubEnv {
         );
         env.insert("STRIPE_SECRET_KEY".into(), "local-stripe-secret".into());
         env.insert("STRIPE_PRICE_ID".into(), "price_local".into());
-        env.insert(
-            "STRIPE_COMPUTER_STANDARD_MONTHLY_PRICE_ID".into(),
-            "price_local_computer_standard_monthly".into(),
-        );
-        env.insert(
-            "STRIPE_COMPUTER_LARGE_MONTHLY_PRICE_ID".into(),
-            "price_local_computer_large_monthly".into(),
-        );
-        env.insert(
-            "STRIPE_COMPUTER_XL_MONTHLY_PRICE_ID".into(),
-            "price_local_computer_xl_monthly".into(),
-        );
-        env.insert(
-            "STRIPE_COMPUTER_STANDARD_YEARLY_PRICE_ID".into(),
-            "price_local_computer_standard_yearly".into(),
-        );
-        env.insert(
-            "STRIPE_COMPUTER_LARGE_YEARLY_PRICE_ID".into(),
-            "price_local_computer_large_yearly".into(),
-        );
-        env.insert(
-            "STRIPE_COMPUTER_XL_YEARLY_PRICE_ID".into(),
-            "price_local_computer_xl_yearly".into(),
-        );
         env.insert(
             "STRIPE_WEBHOOK_SECRET_KEY".into(),
             "local-stripe-webhook-secret".into(),
@@ -957,9 +942,26 @@ impl BootStubEnv {
         // Doppler; real provider calls still fail on the dummy keys.
         // Doppler's shared_ai name is singular: FIREWORK_API_KEY.
         env.insert("FIREWORK_API_KEY".into(), "local-firework-key".into());
-        // Empty turns the harness's CAPTCHA solving off (`notConfigured`): a
-        // placeholder key would send real tasks to CapSolver and fail them.
-        env.insert("CAPSOLVER_API_KEY".into(), String::new());
+        // Required by the agent harness. The placeholder never reaches
+        // CapSolver: with no real key the stack runs the CapSolver emulator
+        // and points the harness at it (`capsolver_emulator.rs`).
+        env.insert(
+            super::capsolver_emulator::API_KEY_VAR.into(),
+            super::capsolver_emulator::PLACEHOLDER_API_KEY.into(),
+        );
+        // email_service requires a deadsimple.email key; the placeholder is the
+        // fake vendor's, so a stack without a real key runs the fake.
+        env.insert(
+            super::agent_mailbox_fake_vendor::API_KEY_VAR.into(),
+            super::agent_mailbox_fake_vendor::FAKE_API_KEY.into(),
+        );
+        // ...and the secret its webhook deliveries are signed with, the fake's.
+        env.insert(
+            super::agent_mailbox_fake_vendor::WEBHOOK_SECRET_VAR.into(),
+            super::agent_mailbox_fake_vendor::FAKE_WEBHOOK_SECRET.into(),
+        );
+        env.insert("MACROD_TELEMETRY_SIGNING_KEY".into(), String::new());
+        env.insert("MACROD_TELEMETRY_SIGNING_KEY_ID".into(), String::new());
         env.insert("CEREBRAS_API_KEY".into(), "local-cerebras-key".into());
         env.insert(
             super::model_emulator::API_KEY_VAR.into(),

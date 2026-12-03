@@ -60,8 +60,16 @@ export const settings = {
       id: 'SX-08',
       name: 'Provider consent return route',
       opened:
-        '/app/inbox-link-callback?link_id=... (web redirect); macro:///inbox-link-callback (desktop); native auth session (mobile)',
+        '/app/inbox-link-callback?link_id=... (web redirect); macro:///inbox-link-callback, opened by the browser page SX-121 (desktop); native auth session (mobile)',
       viewports: BOTH_VIEWPORTS,
+    },
+    {
+      id: 'SX-121',
+      name: "Desktop consent's browser page (says how the connect ended, opens the app)",
+      opened:
+        '/app/inbox-link-return.html?link_id=... in the system browser, the return URL of a desktop connect',
+      viewports: ['desktop'],
+      needs: 'a desktop build to receive the macro:// callback',
     },
     {
       id: 'SX-100',
@@ -531,6 +539,20 @@ export const settings = {
       trigger: 'browser redirect with email_link_notice=admin_consent_granted',
       source: ['src/features/auth/EmailAuth.tsx'],
       providers: ['outlook'],
+    },
+    {
+      id: 'AX-328',
+      surface: 'SX-121',
+      fn: ['F-001', 'F-002', 'F-006'],
+      action:
+        'Return to the app from the browser page; a callback the app already handled only brings the app forward',
+      trigger:
+        'the page opens macro:///inbox-link-callback itself; link "Return to Macro"',
+      source: [
+        'src/lib/core/email-link/desktop-return-page.ts',
+        'src/lib/core/email-link/return-layout.ts',
+        'src/lib/tauri/navigation.ts',
+      ],
     },
     {
       id: 'AX-034',
@@ -1014,12 +1036,12 @@ export const settings = {
       surface: 'SX-06',
       fn: ['F-006'],
       state:
-        'toast: "Failed to start inbox connection"; "Too many inbox connections in progress." on 429',
+        'toast: "Failed to start inbox connection"; "Too many inbox connections in progress" with "Try again at <time>" on 429',
       trigger: 'POST /auth/link/gmail|outlook failed',
       source: ['src/lib/core/email-link/index.ts'],
       toasts: [
         'src/lib/core/email-link/index.ts#Failed to start inbox connection',
-        'src/lib/core/email-link/index.ts#TOO_MANY_PENDING_LINKS_MESSAGE',
+        'src/lib/core/email-link/index.ts#Too many inbox connections in progress',
       ],
     },
     {
@@ -1092,6 +1114,24 @@ export const settings = {
         'src/features/auth/EmailAuth.tsx',
       ],
       toasts: ['src/lib/core/email-link/link-outcome.ts#Account not connected'],
+    },
+    {
+      id: 'STX-978',
+      surface: 'SX-121',
+      fn: ['F-001', 'F-002'],
+      state:
+        '"Authorization finished. Return to Macro to finish connecting your inbox." with "Return to Macro"',
+      trigger: 'desktop consent returned with a link_id',
+      source: ['src/lib/core/email-link/desktop-return-page.ts'],
+    },
+    {
+      id: 'STX-979',
+      surface: 'SX-121',
+      fn: ['F-006'],
+      state:
+        'How the connect ended ("Connection canceled.", "This sign-in expired before it finished.", admin approval required, email permissions not granted, not connected) with "Return to Macro"',
+      trigger: 'desktop consent returned with email_link_error',
+      source: ['src/lib/core/email-link/desktop-return-page.ts'],
     },
     {
       id: 'STX-024',

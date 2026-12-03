@@ -54,8 +54,17 @@ export function prMergeState(page: PrPageReadModel) {
   if (page.pullRequest.draft) blocker = 'draft';
   else if (page.mergeState === 'conflicting') blocker = 'conflicts';
   else if (checks.failed.length) blocker = 'checks-failed';
-  else if (changesRequested.length) blocker = 'changes-requested';
-  else if (requested.length || missingApprovals) blocker = 'review-requested';
+  else if (
+    changesRequested.length ||
+    page.pullRequest.reviewDecision === 'changes_requested'
+  )
+    blocker = 'changes-requested';
+  else if (
+    requested.length ||
+    missingApprovals ||
+    page.pullRequest.reviewDecision === 'review_required'
+  )
+    blocker = 'review-requested';
   else if (checks.pending.length) blocker = 'checks-running';
 
   const requester = viewerRequestedChanges ? viewer : changesRequested[0];

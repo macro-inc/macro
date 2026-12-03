@@ -1,6 +1,6 @@
 use serde_json::{Value, json};
 
-use crate::{CapsolverEmulator, Outcome};
+use crate::{CapsolverEmulator, Outcome, RecognitionScript, RecognitionType};
 
 async fn post(emulator: &CapsolverEmulator, method: &str, body: Value) -> (u16, Value) {
     let response = reqwest::Client::new()
@@ -140,4 +140,151 @@ async fn the_control_api_scripts_an_outcome() {
         "the control API returned the clientKey: {tasks}"
     );
     emulator.shutdown().await;
+}
+
+async fn recognize(emulator: &CapsolverEmulator, task: Value) -> (u16, Value) {
+    post(
+        emulator,
+        "createTask",
+        json!({ "clientKey": "key", "task": task }),
+    )
+    .await
+}
+
+#[tokio::test]
+async fn a_recognition_answers_from_create_task_with_a_default_or_scripted_solution() {
+    let emulator = CapsolverEmulator::start().await.unwrap();
+    let tiles =
+        json!({ "type": "ReCaptchaV2Classification", "image": "aW1n", "question": "/m/0k4j" });
+
+    let (status, default) = recognize(&emulator, tiles.clone()).await;
+    emulator.set_recognition(
+        RecognitionType::RecaptchaClassification,
+        RecognitionScript {
+            outcome: Outcome::Ready,
+            solution: Some(json!({ "type": "single", "hasObject": true, "size": 1 })),
+        },
+    );
+    let (_, single) = recognize(&emulator, tiles).await;
+    let (_, rotate) = recognize(
+        &emulator,
+        json!({ "type": "VisionEngine", "module": "rotate_1", "image": "aW1n", "imageBackground": "Ymc=" }),
+    )
+    .await;
+    let (_, text) = recognize(
+        &emulator,
+        json!({ "type": "ImageToTextTask", "body": "aW1n" }),
+    )
+    .await;
+
+    assert_eq!(status, 200);
+    assert_eq!(default["status"], "ready");
+    assert_eq!(
+        default["solution"],
+        json!({ "type": "multi", "objects": [0, 4, 8], "size": 3 })
+    );
+    assert!(default["taskId"].is_string());
+    assert_eq!(single["solution"]["hasObject"], true);
+    assert_eq!(rotate["solution"], json!({ "angle": 90 }));
+    assert_eq!(text["solution"], json!({ "text": "emulated" }));
+    assert_eq!(emulator.created_tasks()[0].task["question"], "/m/0k4j");
+}
+
+#[tokio::test]
+async fn the_control_api_scripts_a_recognition_that_is_polled_for() {
+    let emulator = CapsolverEmulator::start().await.unwrap();
+    let response = reqwest::Client::new()
+        .put(format!(
+            "{}/_emulator/recognitions/VisionEngine",
+            emulator.base_url()
+        ))
+        .json(&json!({ "outcome": "processingThenReady", "polls": 1, "solution": { "distance": 137 } }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(response.status().as_u16(), 204);
+
+    let (_, created) = recognize(
+        &emulator,
+        json!({ "type": "VisionEngine", "module": "slider_1", "image": "aW1n", "imageBackground": "Ymc=" }),
+    )
+    .await;
+    let task_id = created["taskId"].as_str().unwrap();
+
+    assert_eq!(created["status"], "processing");
+    assert!(created.get("solution").is_none());
+    assert_eq!(result(&emulator, task_id).await.1["status"], "processing");
+    let (_, ready) = result(&emulator, task_id).await;
+    assert_eq!(ready["status"], "ready");
+    assert_eq!(ready["solution"], json!({ "distance": 137 }));
+}
+
+#[tokio::test]
+async fn scripted_recognition_failures_and_bad_tasks_answer_capsolvers_error_codes() {
+    let emulator = CapsolverEmulator::start().await.unwrap();
+    emulator.set_recognition(
+        RecognitionType::ImageToText,
+        RecognitionScript {
+            outcome: Outcome::Unsolvable,
+            solution: None,
+        },
+    );
+    emulator.set_recognition(
+        RecognitionType::RecaptchaClassification,
+        RecognitionScript {
+            outcome: Outcome::ZeroBalance,
+            solution: None,
+        },
+    );
+
+    let (status, unsolvable) = recognize(
+        &emulator,
+        json!({ "type": "ImageToTextTask", "body": "aW1n" }),
+    )
+    .await;
+    let (_, broke) = recognize(
+        &emulator,
+        json!({ "type": "ReCaptchaV2Classification", "image": "aW1n", "question": "/m/0k4j" }),
+    )
+    .await;
+    let (_, no_image) = recognize(
+        &emulator,
+        json!({ "type": "VisionEngine", "module": "slider_1" }),
+    )
+    .await;
+    let (_, no_body) = recognize(
+        &emulator,
+        json!({ "type": "ImageToTextTask", "image": "aW1n" }),
+    )
+    .await;
+
+    assert_eq!(status, 400);
+    assert_eq!(unsolvable["errorCode"], "ERROR_CAPTCHA_UNSOLVABLE");
+    assert_eq!(broke["errorCode"], "ERROR_ZERO_BALANCE");
+    assert_eq!(no_image["errorCode"], "ERROR_INVALID_TASK_DATA");
+    assert_eq!(no_body["errorCode"], "ERROR_INVALID_TASK_DATA");
+    assert!(
+        emulator
+            .created_tasks()
+            .iter()
+            .all(|task| task.task_id.is_none())
+    );
+}
+
+#[tokio::test]
+async fn a_large_image_is_taken_and_kept_only_as_its_size() {
+    let emulator = CapsolverEmulator::start().await.unwrap();
+    let image = "A".repeat(3 * 1024 * 1024);
+
+    let (status, created) = recognize(
+        &emulator,
+        json!({ "type": "ImageToTextTask", "body": image, "module": "common" }),
+    )
+    .await;
+
+    assert_eq!(status, 200, "{created}");
+    assert_eq!(created["solution"]["text"], "emulated");
+    let kept = &emulator.created_tasks()[0].task;
+    assert_eq!(kept["body"], format!("<{} base64 chars>", 3 * 1024 * 1024));
+    assert_eq!(kept["module"], "common");
 }

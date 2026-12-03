@@ -1,6 +1,9 @@
 /** @vitest-environment jsdom */
+
+import { authKeys } from '@queries/auth/keys';
 import { queryClient } from '@queries/client';
 import { authServiceClient } from '@service-auth/client';
+import type { GithubPullRequestMergeOptions } from '@service-auth/generated/schemas';
 import {
   cleanup,
   fireEvent,
@@ -12,7 +15,7 @@ import { QueryClientProvider } from '@tanstack/solid-query';
 import { confirmDialog } from '@ui';
 import { err, ok } from 'neverthrow';
 import { createSignal } from 'solid-js';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PrForeignEntityData } from '../data/queries';
 import type { MergePullRequestTarget } from '../primitives/create-merge-pull-request-action';
 import * as mergeActionModule from '../primitives/create-merge-pull-request-action';
@@ -20,6 +23,7 @@ import {
   createPrActions,
   type PrActions,
 } from '../primitives/create-pr-actions';
+import { createPrPageActions } from '../primitives/create-pr-page-actions';
 import type { PullRequestCheck } from '../primitives/pull-request-ready-to-merge';
 import { MergePullRequestButton } from './MergePullRequestButton';
 
@@ -42,7 +46,10 @@ vi.mock('@ui', async () => ({
   confirmDialog: vi.fn(),
 }));
 vi.mock('@service-auth/client', () => ({
-  authServiceClient: { mergeGithubPullRequest: vi.fn() },
+  authServiceClient: {
+    mergeGithubPullRequest: vi.fn(),
+    getGithubPullRequestMergeOptions: vi.fn(),
+  },
 }));
 vi.mock('@core/component/Toast/Toast', () => ({
   toast: { success: mocks.success, failure: mocks.failure },
@@ -78,6 +85,24 @@ function renderButton(props: {
   ));
 }
 
+beforeEach(() => {
+  queryClient.setQueryData(authKeys.userInfo.queryKey, {
+    id: 'viewer',
+    authenticated: true,
+  });
+  vi.mocked(
+    authServiceClient.getGithubPullRequestMergeOptions
+  ).mockResolvedValue(
+    ok({
+      allowedMergeMethods: ['squash'],
+      defaultMergeMethod: 'squash',
+      autoMergeAllowed: true,
+      mergeQueue: { required: false },
+      viewerCanEnableAutoMerge: true,
+      viewerCanDisableAutoMerge: true,
+    })
+  );
+});
 afterEach(() => {
   cleanup();
   queryClient.clear();
@@ -109,7 +134,11 @@ describe('MergePullRequestButton', () => {
   it('confirms, merges as the user, and refreshes the host', async () => {
     vi.mocked(confirmDialog).mockResolvedValue(true);
     vi.mocked(authServiceClient.mergeGithubPullRequest).mockResolvedValue(
-      ok({ sha: 'abc123', message: 'Pull Request successfully merged' })
+      ok({
+        status: 'merged',
+        sha: 'abc123',
+        message: 'Pull Request successfully merged',
+      })
     );
     const onMerged = vi.fn();
     const openHost = vi.fn();
@@ -234,7 +263,9 @@ function ActionsHarness(props: {
   blocked: () => string | undefined;
   capture: (actions: PrActions) => void;
 }) {
-  props.capture(createPrActions(props.detail, props.confirm, props.blocked));
+  props.capture(
+    createPrActions(props.detail, props.confirm, () => undefined, props.blocked)
+  );
   return null;
 }
 
@@ -243,7 +274,16 @@ describe('page-owned merge guards', () => {
     const merge = vi.fn(async () => {});
     const spy = vi
       .spyOn(mergeActionModule, 'createMergePullRequestAction')
-      .mockReturnValue({ merge, pending: () => false });
+      .mockReturnValue({
+        merge,
+        pending: () => false,
+        target: () => undefined,
+        result: () => undefined,
+        retryStatus: async () => undefined,
+        statusError: () => false,
+        statusFetching: () => false,
+        operation: () => undefined,
+      });
     let actions: PrActions | undefined;
     let reason: string | undefined;
     try {
@@ -281,7 +321,16 @@ describe('page-owned merge guards', () => {
         .spyOn(mergeActionModule, 'createMergePullRequestAction')
         .mockImplementation((options) => {
           confirm = options.confirm;
-          return { merge: async () => {}, pending: () => false };
+          return {
+            merge: async () => {},
+            pending: () => false,
+            target: () => undefined,
+            result: () => undefined,
+            retryStatus: async () => undefined,
+            statusError: () => false,
+            statusFetching: () => false,
+            operation: () => undefined,
+          };
         });
       let resolve: ((value: boolean) => void) | undefined;
       const answer = new Promise<boolean>((finish) => {
@@ -301,7 +350,10 @@ describe('page-owned merge guards', () => {
           </QueryClientProvider>
         ));
         if (!confirm || !resolve) throw new Error('Missing confirmation');
-        const result = confirm(EMPTY_CHECKS_PR.prRef);
+        const result = confirm({
+          ...EMPTY_CHECKS_PR.prRef,
+          foreignEntityId: EMPTY_CHECKS_PR.id,
+        });
         if (change === 'requirement') reason = 'New conflict';
         else
           detail = {
@@ -316,4 +368,95 @@ describe('page-owned merge guards', () => {
       }
     }
   );
+});
+
+describe('redesigned REST action capabilities', () => {
+  const policy: GithubPullRequestMergeOptions = {
+    allowedMergeMethods: ['squash'],
+    defaultMergeMethod: 'squash',
+    autoMergeAllowed: true,
+    mergeQueue: { required: false },
+    viewerCanEnableAutoMerge: true,
+    viewerCanDisableAutoMerge: true,
+  };
+
+  it('uses the repository method and reports errors without changing the confirmed snapshot', async () => {
+    const write = vi.fn(async () => {
+      throw new Error('Failed request');
+    });
+    let pending = false;
+    const actions = createPrPageActions(
+      {
+        all: () => [
+          { key: 'merge', label: 'Merge', icon: () => null, run: () => {} },
+        ],
+        pending: () => pending,
+        setMergeWhenReady: write,
+      },
+      { snapshot: () => policy, target: () => 'pr-id' }
+    );
+    expect(actions.mergeWhenReady.available()).toBe(true);
+    pending = true;
+    await actions.mergeWhenReady.run?.(true);
+    expect(write).not.toHaveBeenCalled();
+    pending = false;
+    await actions.mergeWhenReady.run?.(true);
+    expect(write).toHaveBeenCalledExactlyOnceWith(true, 'squash', false);
+    expect(mocks.failure).toHaveBeenCalledWith(
+      'Could not update automatic merging.'
+    );
+    expect(policy.autoMerge).toBeUndefined();
+  });
+
+  it('requires stack consent and fences the selected PR while confirmation waits', async () => {
+    const write = vi.fn(async () => {});
+    let complete!: (confirmed: boolean) => void;
+    const answer = new Promise<boolean>((resolve) => {
+      complete = resolve;
+    });
+    const confirm = vi.fn(() => answer);
+    let target = 'first';
+    const snapshot = { ...policy, nativeStack: true };
+    const actions = createPrPageActions(
+      {
+        all: () => [
+          { key: 'merge', label: 'Merge', icon: () => null, run: () => {} },
+        ],
+        pending: () => false,
+        setMergeWhenReady: write,
+      },
+      {
+        snapshot: () => snapshot,
+        target: () => target,
+        confirmStackChange: confirm,
+      }
+    );
+    const request = actions.mergeWhenReady.run?.(true);
+    expect(actions.pending()).toBe(true);
+    expect(confirm).toHaveBeenCalledExactlyOnceWith(true);
+    target = 'replacement';
+    complete(true);
+    await request;
+    expect(write).not.toHaveBeenCalled();
+    expect(actions.pending()).toBe(false);
+    await actions.mergeWhenReady.run?.(true);
+    expect(write).toHaveBeenCalledExactlyOnceWith(true, 'squash', true);
+  });
+
+  it('allows read-only recovery while accepted work blocks new writes', async () => {
+    const retry = vi.fn();
+    const actions = createPrPageActions({
+      all: () => [
+        {
+          key: 'retry-merge-status',
+          label: 'Retry status',
+          icon: () => null,
+          run: retry,
+        },
+      ],
+      pending: () => true,
+    });
+    await actions.changeState.run?.('retry-merge-status');
+    expect(retry).toHaveBeenCalledOnce();
+  });
 });

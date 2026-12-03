@@ -44,6 +44,9 @@ vi.mock('@queries/properties/tags', () => ({
   useTagsQuery: () => ({ isLoading: false, data: mocks.tagSets }),
   useEnsureTagSetMutation: () => ({}),
 }));
+vi.mock('@core/context/user', () => ({
+  useUserId: () => () => undefined,
+}));
 vi.mock('@queries/team/teams', () => ({
   useCurrentTeamQuery: () => ({ data: undefined }),
 }));
@@ -74,6 +77,7 @@ vi.mock('./hooks/useEntitiesForProperty', () => ({
             companyOption('cedar'),
           ]
       ).filter((entity) => entity.id.includes(searchQuery().trim())),
+    typedAddress: () => undefined,
   }),
 }));
 vi.mock('../hooks/usePropertyEntityDisplay', () => ({

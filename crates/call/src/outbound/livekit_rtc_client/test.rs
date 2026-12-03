@@ -274,3 +274,53 @@ fn receive_webhook_ignores_planned_file_before_egress_ends() {
         assert_eq!(event.file_url, None);
     }
 }
+
+#[test]
+fn stopping_an_ended_recorder_is_already_done() {
+    assert!(is_egress_already_ended(&twirp(
+        "failed_precondition",
+        "egress not active"
+    )));
+    assert!(is_egress_already_ended(&twirp(
+        "not_found",
+        "egress not found"
+    )));
+    assert!(!is_egress_already_ended(&twirp("unavailable", "try again")));
+}
+
+#[test]
+fn transcription_agents_come_from_their_jobs_and_the_room() {
+    use livekit_protocol::{AgentDispatchState, Job, JobState};
+
+    let job = |identity: &str| Job {
+        state: Some(JobState {
+            participant_identity: identity.to_string(),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let dispatches = vec![AgentDispatch {
+        id: "dispatch".to_string(),
+        agent_name: "macro-transcriber".to_string(),
+        state: Some(AgentDispatchState {
+            jobs: vec![job("agent-job-1"), job("")],
+            ..Default::default()
+        }),
+        ..Default::default()
+    }];
+    let participant = |identity: &str, kind: participant_info::Kind| ParticipantInfo {
+        identity: identity.to_string(),
+        kind: kind as i32,
+        ..Default::default()
+    };
+    let participants = vec![
+        participant("macro|person@example.com", participant_info::Kind::Standard),
+        participant("agent-job-1", participant_info::Kind::Agent),
+        participant("agent-job-2", participant_info::Kind::Agent),
+    ];
+
+    assert_eq!(
+        transcription_agent_identities(&dispatches, &participants),
+        BTreeSet::from(["agent-job-1".to_string(), "agent-job-2".to_string()])
+    );
+}

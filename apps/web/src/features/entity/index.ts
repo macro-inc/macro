@@ -16,6 +16,7 @@ export {
   ListEntityNoopMetadataProvider,
 } from './composed/list-entity/list-entity-metadata-provider';
 export { KnownFoldersProvider } from './context/known-folders';
+export { RootLocationProvider } from './context/root-location';
 export {
   EntitySelectionToolbar,
   type EntitySelectionToolbarProps,

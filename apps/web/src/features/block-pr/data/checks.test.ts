@@ -1,6 +1,9 @@
 import { ChangesProvider, useChanges } from '@app/features/changes/changes';
 import { t } from '@app/lib/i18n';
-import type { GithubPullRequestCheckRun } from '@service-storage/generated/schemas';
+import type {
+  CodeReviewStack,
+  GithubPullRequestCheckRun,
+} from '@service-storage/generated/schemas';
 import { fireEvent, within } from '@solidjs/testing-library';
 import { createComponent, createSignal } from 'solid-js';
 import { render } from 'solid-js/web';
@@ -844,7 +847,10 @@ describe('M2 merge policy', () => {
       prRef: page.prRef,
       pullRequest: page.pullRequest,
       authorGithubUserId: '100',
-      requestedReviewers: page.requestedReviewers,
+      requestedReviewers: page.requestedReviewers?.map((user) => ({
+        ...user,
+        login: user.login ?? undefined,
+      })),
       linkedMacroUsers: { '100': 'example-author', '101': 'example-reviewer' },
     };
     const author = adaptPrPage(data, page.changes, undefined, 'example-author');
@@ -1191,3 +1197,89 @@ it.each([
     }
   }
 );
+
+describe('normalized PR page projection', () => {
+  it.each(['changes_requested', 'review_required'] as const)(
+    'honors aggregate %s without inventing reviewer identities',
+    (reviewDecision) => {
+      const page = samplePrPage('open');
+      const pullRequest = {
+        ...page.pullRequest,
+        draft: false,
+        checks: [],
+        reviewDecision,
+      };
+      const projected = adaptPrPage(
+        { id: page.id, prRef: page.prRef, pullRequest },
+        page.changes
+      );
+      expect(projected.reviewers).toBeUndefined();
+      expect(prPageReadyToMerge(pullRequest)).toBe(false);
+      expect(prMergeState(projected).blocker).toBe(
+        reviewDecision === 'changes_requested'
+          ? 'changes-requested'
+          : 'review-requested'
+      );
+      expect(prMergeState(projected).requester).toBeUndefined();
+    }
+  );
+  it('keeps Soup metadata authoritative while provider context supplies stack and viewer identity', () => {
+    const page = samplePrPage('open');
+    const data = {
+      id: page.id,
+      prRef: page.prRef,
+      pullRequest: { ...page.pullRequest, name: 'Normalized title' },
+      authorGithubUserId: '100',
+      requestedReviewers: [{ githubUserId: '101', login: 'reviewer' }],
+    };
+    const stack: CodeReviewStack = {
+      id: 'stack',
+      source: 'provider_native',
+      position: 1,
+      items: [
+        {
+          providerId: 'first',
+          macroPrId: page.id,
+          number: 7,
+          title: 'Current',
+          status: 'open',
+          url: page.pullRequest.url,
+        },
+        {
+          providerId: 'second',
+          number: 8,
+          title: 'Next',
+          status: 'draft',
+          url: 'https://github.com/owner/repo/pull/8',
+        },
+      ],
+    };
+    const projected = adaptPrPage(data, page.changes, undefined, 'viewer', {
+      stack,
+      mergeState: 'conflicting',
+      linkedMacroUsers: { '101': 'viewer' },
+    });
+    expect(projected.pullRequest).toBe(data.pullRequest);
+    expect(projected.pullRequest.name).toBe('Normalized title');
+    expect(projected.mergeState).toBe('conflicting');
+    expect(projected.viewerGithubUserId).toBe('101');
+    expect(projected.viewerIsReviewer).toBe(true);
+    expect(projected.stack).toMatchObject({
+      id: 'stack',
+      position: 1,
+      total: 2,
+    });
+    expect(projected.stack?.items.map(({ id }) => id)).toEqual([
+      page.id,
+      'provider:second',
+    ]);
+    expect(projected.stack?.items[1].macroPrId).toBeUndefined();
+    expect(projected.stack?.items[1].url).toBe(
+      'https://github.com/owner/repo/pull/8'
+    );
+    const withoutContext = adaptPrPage(data, page.changes, undefined, 'viewer');
+    expect(withoutContext.pullRequest).toBe(data.pullRequest);
+    expect(withoutContext.stack).toBeUndefined();
+    expect(withoutContext.viewerGithubUserId).toBeUndefined();
+  });
+});

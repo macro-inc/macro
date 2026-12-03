@@ -12,7 +12,7 @@ use opensearch_client::{
     OpensearchClient,
     date_format::EpochMillis,
     search::{
-        emails::{EmailLabelCondition, EmailTextCondition, EmailTextFields},
+        emails::{EmailLabelCondition, EmailSenderCondition, EmailTextCondition, EmailTextFields},
         model::SearchGotoContent,
         unified::{UnifiedEmailSearchArgs, UnifiedSearchArgs},
     },
@@ -260,6 +260,24 @@ fn cases() -> Vec<Case> {
     with(case("from:ana", &[], &[1]), &|args| {
         args.text_conditions = vec![text(EmailTextFields::From, "ana", false)];
     });
+    let from_either = |addresses: &[&str]| {
+        Some(EmailSenderCondition {
+            addresses: addresses.iter().map(|a| a.to_string()).collect(),
+            exclude: false,
+        })
+    };
+    with(
+        case("from:ana@… OR from:bo@… is mail from either", &[], &[1, 2]),
+        &|args| {
+            args.sender_condition = from_either(&[ANA.1, "Bo@Probe.Example"]);
+        },
+    );
+    with(
+        case("lunch from:ana@… OR from:cy@…", &["lunch"], &[1, 3]),
+        &|args| {
+            args.sender_condition = from_either(&[ANA.1, CY.1]);
+        },
+    );
     with(
         case("to:ana covers To, Cc and Bcc", &[], &[2, 3, 4]),
         &|args| {
@@ -991,8 +1009,22 @@ async fn seed_and_search(
     messages: &[Message],
     cases: Vec<Case>,
 ) -> anyhow::Result<Vec<String>> {
-    for message in messages {
-        client.upsert_email_message(&upsert_args(message)?).await?;
+    let documents = messages
+        .iter()
+        .map(upsert_args)
+        .collect::<anyhow::Result<Vec<_>>>()?;
+    // Email writes are fenced: each test removes what it seeded, and the
+    // index remembers those deletes' versions, so a seed must carry a later
+    // version, as a real writer's lease grant does.
+    let version = u64::try_from(chrono::Utc::now().timestamp_micros())?;
+    let writes = client
+        .write_email_documents(version, &documents, &[], None)
+        .await?;
+    if writes.refused_stale > 0 {
+        bail!(
+            "the index refused {} seeded messages as stale",
+            writes.refused_stale
+        );
     }
     refresh(raw, EMAILS).await?;
 

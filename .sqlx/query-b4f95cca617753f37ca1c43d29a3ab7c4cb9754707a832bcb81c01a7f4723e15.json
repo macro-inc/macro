@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE email_attachments a SET upload_claimed_at = NULL\n            FROM unnest($1::uuid[], $2::timestamptz[]) AS r(id, claimed_at)\n            WHERE a.id = r.id AND a.upload_claimed_at = r.claimed_at",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "TimestamptzArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "b4f95cca617753f37ca1c43d29a3ab7c4cb9754707a832bcb81c01a7f4723e15"
+}

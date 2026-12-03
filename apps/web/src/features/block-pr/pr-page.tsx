@@ -19,7 +19,10 @@ import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { NotificationReadMarker } from '@notifications';
 import { type Accessor, Show, Suspense } from 'solid-js';
-import { confirmMergePullRequest } from './component/MergePullRequestButton';
+import {
+  confirmAutoMergeStackChange,
+  confirmMergePullRequest,
+} from './component/MergePullRequestButton';
 import { PrAgentSessionsContent } from './component/sidepanel/PrAgentSessionsSection';
 import { PrPageProvider } from './context/pr-page-context';
 import type { PrForeignEntityData } from './data/queries';
@@ -88,7 +91,8 @@ function PrPageSource(props: {
   const source = usePrPageContext(
     () => props.foreignEntityId,
     confirmMergePullRequest,
-    useUserId()
+    useUserId(),
+    confirmAutoMergeStackChange
   );
   const splitLayout = useSplitLayout();
   const preview = useMaybePreviewPanel();

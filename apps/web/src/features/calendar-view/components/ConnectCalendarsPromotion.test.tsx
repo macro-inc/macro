@@ -78,6 +78,7 @@ describe('ConnectCalendarsPromotion', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Connect a calendar' }));
     expect(host.startAddInbox).toHaveBeenCalledWith({
       scopes: 'gmail_and_calendar',
+      purpose: 'calendar',
     });
   });
 
@@ -111,6 +112,7 @@ describe('ConnectCalendarsPromotion', () => {
     expect(host.startAddInbox).toHaveBeenCalledWith({
       scopes: 'calendar',
       emailAddress: 'me@example.com',
+      purpose: 'calendar',
     });
   });
 
@@ -164,6 +166,7 @@ describe('ConnectCalendarsPromotion', () => {
     expect(host.startAddInbox).toHaveBeenCalledWith({
       scopes: 'calendar',
       emailAddress: 'work@example.com',
+      purpose: 'calendar',
     });
     expect(
       screen.getByRole('button', { name: 'Dismiss calendar stopped syncing' })
@@ -217,6 +220,7 @@ describe('ConnectCalendarsPromotion', () => {
     expect(host.startAddInbox).toHaveBeenCalledWith({
       scopes: 'calendar',
       emailAddress: 'me@example.com',
+      purpose: 'calendar',
     });
   });
 

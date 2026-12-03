@@ -48,6 +48,10 @@ vi.mock('./ui-operation', () => ({
 vi.mock('./desktop', () => ({
   readDesktopDiagnostics: vi.fn(),
   readNativeBuildAttribute: () => Promise.resolve(27),
+  nativeMemoryReader: (
+    _snapshot: unknown,
+    recording?: { attributes: () => object }
+  ) => recording?.attributes,
   desktopResourceAttributes: () => ({
     'service.instance.id': 'launch-1',
     'macro.recording.id': 'recording-1',

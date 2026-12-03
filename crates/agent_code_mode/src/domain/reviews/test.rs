@@ -1337,7 +1337,7 @@ async fn a_view_is_presented_to_the_session_and_nothing_is_saved() {
 async fn a_view_the_renderer_would_not_draw_is_turned_back_with_what_to_fix() {
     let f = Fixture::new();
     let widgets = (0..12)
-        .map(|_| json!({ "type": "chart" }))
+        .map(|_| json!({ "type": "slides" }))
         .collect::<Vec<_>>();
     let Err(CodeModeError::Invalid(message)) = f
         .service
@@ -1355,7 +1355,7 @@ async fn a_view_the_renderer_would_not_draw_is_turned_back_with_what_to_fix() {
     };
     assert_eq!(
         message,
-        "The view was not presented: it does not match the PresentView schema. view.widgets[0].type should be one of `md`, `timeline`, `list`, `channelMessage`, `events`, `cards`, `tags`, `agentUpdates`, `botCredential`, `container`. Fix it and present the whole view again."
+        "The view was not presented: it does not match the PresentView schema. view.widgets[0].type should be one of `md`, `timeline`, `list`, `channelMessage`, `events`, `cards`, `tags`, `agentUpdates`, `botCredential`, `chart`, `container`. Fix it and present the whole view again."
     );
     assert!(f.actions.views.lock().unwrap().is_empty());
 }

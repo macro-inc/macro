@@ -3,7 +3,7 @@ node_modules/
 .direnv/
 .scripts*/
 
-# State is kept by bucket (behavior/context/state.ts): memory and private are
+# State is kept by bucket (the teammate package's behavior/context/state.ts): memory, private and jobs are
 # committed to the agent's one repository; volatile state and logs (which go
 # to telemetry) stay on this machine.
 state/run/

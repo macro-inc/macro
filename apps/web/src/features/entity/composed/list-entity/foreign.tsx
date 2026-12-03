@@ -500,6 +500,16 @@ export function GithubPullRequestPills(props: {
     <>
       <Show
         when={
+          props.entity.metadata.status === 'open' &&
+          props.entity.metadata.hasConflicts
+        }
+      >
+        <Pill class="text-failure" title="The branch conflicts with its base">
+          Conflicts
+        </Pill>
+      </Show>
+      <Show
+        when={
           props.entity.metadata.authorLogin || props.entity.metadata.authorId
         }
       >

@@ -18,6 +18,7 @@ export const ALL_INBOX_ROW_TYPES: readonly InboxRowType[] = [
   'access_requested',
   'access_granted',
   'access_removed',
+  'email_sharing_changed',
 ];
 
 /** The kinds of notification a reader filters by. */
@@ -55,7 +56,7 @@ export const rowCategory = (type: InboxRowType): InboxCategory =>
     .with('channel_thread', 'discussion_thread', () => 'replies' as const)
     .with('channel_messages', () => 'messages' as const)
     .with('discussion_messages', () => 'comments' as const)
-    .with('email', () => 'email' as const)
+    .with('email', 'email_sharing_changed', () => 'email' as const)
     .with('task', () => 'tasks' as const)
     .with('pull_request', () => 'pull_requests' as const)
     .with('calendar_event', 'calendar_join_request', () => 'calendar' as const)

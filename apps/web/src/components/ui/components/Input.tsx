@@ -32,7 +32,7 @@ const TOUCH_INPUT_SHAPE: Record<InputSize, string> = {
 
 /** Shared focus treatment for outlined text-entry controls. */
 export const inputOutlineFocusClasses =
-  'focus-visible:ring-2 focus-visible:ring-edge-muted';
+  'keyboard:focus-visible:ring-2 keyboard:focus-visible:ring-edge-muted';
 
 /** Canonical visual variants for standalone inputs. */
 export const inputVariants = createVariants(
@@ -51,7 +51,7 @@ export const inputVariants = createVariants(
       ),
       bare: 'border-transparent bg-transparent',
       value:
-        'border-transparent bg-control focus-visible:ring-[1.5px] focus-visible:ring-accent',
+        'border-transparent bg-control keyboard:focus-visible:ring-[1.5px] keyboard:focus-visible:ring-accent',
     },
     size: INPUT_SIZE_VARIANTS,
   },

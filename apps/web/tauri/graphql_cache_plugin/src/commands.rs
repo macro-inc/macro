@@ -16,9 +16,10 @@ use crate::engine::{
     MutationUpsertKindWire, ReadResultWire, RecordSelectionResultWire,
     RollbackOptimisticWriteResultWire, WriteRegistration, WriteRequest, WriteResultWire,
 };
+use crate::sync::SyncRunOutcome;
 use crate::{
     CacheState, InitializedCache, emit_cache_changed, emit_cache_changed_with_hints,
-    emit_mutation_settled, emit_ops_affected,
+    emit_mutation_settled, emit_ops_affected, emit_sync_publication,
 };
 use cache_core::calendar::{CalendarCommit, CalendarRangeRequest};
 use cache_core::entity_resolver::EntityResolver;
@@ -26,6 +27,7 @@ use cache_core::link_patch::{OptimisticLinkPatch, QueryRevalidation};
 use cache_core::meta::Schema;
 use cache_core::query_inspection::{CachedQueryInstance, CachedQueryVariant};
 use cache_core::search::{SearchPage, SearchRequest};
+use cache_core::sync::{SyncLaneState, SyncStartArgs};
 use cache_core::{
     engine::HydrationScope,
     people::{
@@ -64,7 +66,7 @@ fn upstream_trace_id(traceparent: Option<&str>) -> Option<&str> {
 
 fn engine_handle(state: &State<'_, CacheState>) -> Result<EngineHandle, String> {
     state
-        .0
+        .cache
         .lock()
         .map_err(|_| "graphql cache state poisoned".to_string())?
         .as_ref()
@@ -94,7 +96,7 @@ pub async fn graphql_cache_abandon(
 ) -> Result<bool, String> {
     // Not through a cloned handle: shutdown fails while another handle lives.
     Ok(state
-        .0
+        .cache
         .lock()
         .map_err(|_| "graphql cache state poisoned".to_string())?
         .as_ref()
@@ -151,7 +153,7 @@ pub async fn graphql_cache_init_with_schema<R: Runtime>(
         .join("graphql-cache");
     let (handle, report) = {
         let mut guard = state
-            .0
+            .cache
             .lock()
             .map_err(|_| "graphql cache state poisoned".to_string())?;
         if let Some(existing) = guard.as_ref() {
@@ -686,6 +688,28 @@ pub async fn graphql_cache_entity_filter(
     request_id: Option<String>,
 ) -> Result<EntityFilterResult, String> {
     // Releasing a live view frees its slot, so it is never abandoned.
+    let releases = request.live_query.as_ref().is_some_and(|live| live.release);
+    reading_handle(&state, request_id.filter(|_| !releases))?
+        .entity_filter(request)
+        .await
+}
+
+/// [`graphql_cache_entity_filter`] for pages that may name a live-view row
+/// shape (`liveQuery.row`). A separate command, so a page on a binary
+/// without row shapes finds it missing and asks for selected records.
+#[tauri::command]
+#[tracing::instrument(
+    name = "graphql_cache.native.entity_filter",
+    skip_all,
+    fields(graphql_cache.ipc.command = "entity_filter_rows", graphql_cache.live_query.row = request.live_query.as_ref().and_then(|live| live.row).map(soup_filter_cache_adapter::live_query::LiveRowName::as_str), upstream.trace_id = upstream_trace_id(traceparent.as_deref())),
+    err
+)]
+pub async fn graphql_cache_entity_filter_rows(
+    state: State<'_, CacheState>,
+    request: EntityFilterRequest,
+    traceparent: Option<String>,
+    request_id: Option<String>,
+) -> Result<EntityFilterResult, String> {
     let releases = request.live_query.as_ref().is_some_and(|live| live.release);
     reading_handle(&state, request_id.filter(|_| !releases))?
         .entity_filter(request)
@@ -1369,13 +1393,16 @@ pub async fn graphql_cache_teardown(
     engine_handle(&state)?.teardown(op_id).await
 }
 
-/// Wipes all cached state (logout).
+/// Wipes all cached state (logout). Stops a streamed sync run first: its saved
+/// state goes with the database, and its pages belong to the old session.
 #[tauri::command]
 pub async fn graphql_cache_clear<R: Runtime>(
     app: AppHandle<R>,
     state: State<'_, CacheState>,
 ) -> Result<String, String> {
-    let revision = engine_handle(&state)?.clear().await?.to_string();
+    let handle = engine_handle(&state)?;
+    state.sync.stop().await;
+    let revision = handle.clear().await?.to_string();
     emit_cache_changed(&app, &revision, true, None);
     Ok(revision)
 }
@@ -1390,4 +1417,58 @@ pub async fn graphql_cache_inspect_mutations(
 
 fn generation_tag(generation: Option<uuid::Uuid>) -> Option<String> {
     generation.map(|value| value.to_string())
+}
+
+/// Runs one streamed cache sync and resolves when it ends. The plugin opens
+/// the stream with the app's session and writes every frame itself, notifying
+/// webviews like the matching ordinary command. Run failures resolve as
+/// `ok: false` outcomes; a second run while one is in progress is `busy`.
+#[tauri::command]
+pub async fn graphql_cache_sync_start<R: Runtime>(
+    app: AppHandle<R>,
+    state: State<'_, CacheState>,
+    args: SyncStartArgs,
+    traceparent: Option<String>,
+) -> Result<SyncRunOutcome, String> {
+    let engine = engine_handle(&state)?.downgrade();
+    let upstream_trace_id = upstream_trace_id(traceparent.as_deref()).map(str::to_owned);
+    Ok(state
+        .sync
+        .start(
+            engine,
+            args,
+            move |publication| emit_sync_publication(&app, publication),
+            upstream_trace_id,
+        )
+        .await)
+}
+
+/// Stops the streamed sync run, if any, and resolves once it has stopped.
+/// Pages already written are kept; the next run resumes from them.
+#[tauri::command]
+pub async fn graphql_cache_sync_stop(state: State<'_, CacheState>) -> Result<(), String> {
+    state.sync.stop().await;
+    Ok(())
+}
+
+/// Keeps a streamed sync run begun before now from writing these records
+/// back: the app changed them outside the cache's writes (an edit made
+/// through REST). Does nothing when no run is in progress.
+#[tauri::command]
+pub async fn graphql_cache_sync_fence(
+    state: State<'_, CacheState>,
+    keys: Vec<String>,
+) -> Result<(), String> {
+    engine_handle(&state)?.sync_fence(keys).await;
+    Ok(())
+}
+
+/// Saved state of every streamed sync lane that has run against this
+/// database, for the app's sync debug view. Only reads, between a run's
+/// frames (`EngineHandle::sync_lane_states`).
+#[tauri::command]
+pub async fn graphql_cache_sync_lanes(
+    state: State<'_, CacheState>,
+) -> Result<Vec<SyncLaneState>, String> {
+    engine_handle(&state)?.sync_lane_states().await
 }

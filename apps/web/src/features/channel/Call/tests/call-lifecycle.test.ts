@@ -27,6 +27,9 @@ const token: CallTokenResponse = {
   participantId: 'macro|test@example.com',
   started: false,
   shareToken: null,
+  recordingEnabled: true,
+  consentRequired: false,
+  canStopRecording: false,
 } satisfies CallTokenResponse;
 const cleanups: (() => void)[] = [];
 
@@ -272,9 +275,9 @@ describe('shared call lifecycle', () => {
     const { lifecycle, ports } = setup();
     const first = lifecycle.join(call.channelId);
     expect(lifecycle.join(call.channelId)).toBe(first);
-    await expect(lifecycle.join('channel-2')).rejects.toThrow(
-      'Already joining'
-    );
+    await expect(lifecycle.join('channel-2')).rejects.toMatchObject({
+      errors: [{ code: 'CALL_JOIN_PENDING' }],
+    });
     expect(ports.requestToken).toHaveBeenCalledTimes(1);
     await vi.advanceTimersByTimeAsync(300);
     await first;
@@ -407,9 +410,10 @@ describe('shared call lifecycle', () => {
         kind: 'join',
         callId: 'ended-call',
       })
-    ).rejects.toThrow('The call has ended');
+    ).rejects.toMatchObject({ errors: [{ code: 'CONFLICT' }] });
     expect(open).not.toHaveBeenCalled();
     expect(ports.connect).toHaveBeenCalledOnce();
+    expect(ports.requestToken).toHaveBeenCalledOnce();
     expect(lifecycle.getState()).toEqual({ t: 'active', call });
   });
 

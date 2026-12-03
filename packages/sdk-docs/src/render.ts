@@ -41,8 +41,8 @@ export async function renderSdkDocs(
   root: string,
   output: string
 ): Promise<AgentNotes[]> {
-  // The workspace also uses an older TypeDoc. Load the plugin's peer instance so
-  // its reflection instanceof checks see the same constructors.
+  // Load the plugin's peer TypeDoc so its reflection instanceof checks see the
+  // same constructors.
   const plugin = createRequire(import.meta.url).resolve(
     'typedoc-plugin-markdown'
   );

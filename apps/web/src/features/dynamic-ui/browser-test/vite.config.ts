@@ -15,7 +15,10 @@ export default defineConfig({
     solidSvg({ defaultAsComponent: true }),
     tsconfigPaths({ projects: [`${webDirectory}/tsconfig.json`] }),
   ],
+  // The charts page imports the renderer lazily; scan it up front so its
+  // dependencies never re-optimize (and reload the page) mid-test.
   optimizeDeps: {
+    entries: ['index.html', 'charts.tsx'],
     rolldownOptions: { transform: { target: 'esnext' } },
     exclude: ['loro-crdt'],
   },

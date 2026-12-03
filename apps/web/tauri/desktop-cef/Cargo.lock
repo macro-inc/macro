@@ -274,6 +274,7 @@ dependencies = [
 name = "app"
 version = "0.1.0"
 dependencies = [
+ "async-trait",
  "base64 0.22.1",
  "block2 0.6.2",
  "clap",
@@ -313,6 +314,7 @@ dependencies = [
  "tauri-plugin-android-auth",
  "tauri-plugin-android-mobile",
  "tauri-plugin-android-push",
+ "tauri-plugin-app-review",
  "tauri-plugin-auth",
  "tauri-plugin-call-kit",
  "tauri-plugin-deep-link",
@@ -347,6 +349,7 @@ dependencies = [
  "uuid",
  "webauthn-authenticator-rs",
  "webauthn-rs-proto",
+ "windows 0.61.3",
  "zbus",
 ]
 
@@ -1050,6 +1053,7 @@ dependencies = [
  "strum 0.27.2",
  "subsequence_match",
  "thiserror 2.0.21",
+ "tracing",
  "uuid",
  "zlib-rs",
 ]
@@ -3449,6 +3453,7 @@ dependencies = [
 name = "graphql_cache_plugin"
 version = "0.1.0"
 dependencies = [
+ "async-trait",
  "cache-core",
  "cache-turso",
  "predicate-index",
@@ -3456,7 +3461,9 @@ dependencies = [
  "serde_json",
  "soup-filter-cache-adapter",
  "tauri",
+ "thiserror 2.0.21",
  "tokio",
+ "tokio-util",
  "tracing",
  "uuid",
 ]
@@ -7979,6 +7986,7 @@ dependencies = [
  "graphql_soup_filter_input",
  "indexmap 2.14.2",
  "item-filter-index",
+ "maybe_send",
  "predicate-index",
  "serde",
  "serde_json",
@@ -8523,6 +8531,14 @@ version = "0.1.0"
 dependencies = [
  "serde",
  "serde_json",
+ "tauri",
+ "tauri-plugin",
+]
+
+[[package]]
+name = "tauri-plugin-app-review"
+version = "0.1.0"
+dependencies = [
  "tauri",
  "tauri-plugin",
 ]
@@ -9317,6 +9333,7 @@ dependencies = [
  "bytes",
  "futures-core",
  "futures-sink",
+ "futures-util",
  "libc",
  "pin-project-lite",
  "tokio",

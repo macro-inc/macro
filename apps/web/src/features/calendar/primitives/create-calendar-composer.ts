@@ -31,6 +31,7 @@ export function createCalendarComposer(options: CalendarComposerOptions) {
     pastEventWarning: `calendar-composer-past-${id}`,
   };
   const isEdit = () => options.isEdit ?? false;
+  const calendarFirstSync = () => options.calendarFirstSync === true;
   const formIsDisabled = () => options.pending || options.disabled === true;
   const fieldIsReadOnly = (field: keyof EventEditorDisabledFields) =>
     options.disabledFields?.[field] === true;
@@ -59,6 +60,13 @@ export function createCalendarComposer(options: CalendarComposerOptions) {
     const original = controller.initialConferenceChoice();
     return original === 'microsoft_teams' || original === 'existing';
   };
+  // Outlook refuses to remove the meeting from an existing event, so once the
+  // person turns it off only a replacement saves the draft.
+  const conferenceRemovalPending = () =>
+    conferenceLocked() &&
+    state().conference !== controller.initialConferenceChoice();
+  const undoConferenceRemoval = () =>
+    controller.setField('conference', controller.initialConferenceChoice());
   const isOutOfOffice = controller.isOutOfOffice;
   const timeZoneRelevant = () => !state().allDay || isOutOfOffice();
   const metadata = createComposerMetadata({
@@ -232,7 +240,8 @@ export function createCalendarComposer(options: CalendarComposerOptions) {
     return { values, scope, changes };
   };
   const submitWithScope = (scope?: CalendarUpdateScope) => {
-    if (formIsDisabled() || !canSave()) return;
+    if (formIsDisabled() || !canSave() || conferenceRemovalPending()) return;
+    if (calendarFirstSync()) return;
     if (options.showRecurringEditNotice) {
       if (!scope) {
         setSaveMenuOpen(true);
@@ -250,7 +259,8 @@ export function createCalendarComposer(options: CalendarComposerOptions) {
   };
   const submit = () => submitWithScope();
   const changeSaveMenuOpen = (open: boolean) => {
-    if (open && (formIsDisabled() || !canSave())) return;
+    if (open && (formIsDisabled() || !canSave() || conferenceRemovalPending()))
+      return;
     setSaveMenuOpen(open);
   };
 
@@ -274,6 +284,7 @@ export function createCalendarComposer(options: CalendarComposerOptions) {
     visibilityIsDisabled,
     timeZoneIsDisabled,
     timeZone: () => metadata.state.timeZone,
+    replaceTimeZone: metadata.replaceTimeZone,
     visibility: () => metadata.state.visibility,
     transparency: () =>
       metadata.state.transparency ?? (isEdit() ? undefined : 'opaque'),
@@ -283,6 +294,7 @@ export function createCalendarComposer(options: CalendarComposerOptions) {
     setVisibility,
     resetDetails,
     isEdit,
+    calendarFirstSync,
     formIsDisabled,
     fieldIsReadOnly,
     fieldIsDisabled,
@@ -295,6 +307,8 @@ export function createCalendarComposer(options: CalendarComposerOptions) {
       controller.selectedCalendarOption()?.color ??
       DEFAULT_CALENDAR_SOURCE.color,
     conferenceLocked,
+    conferenceRemovalPending,
+    undoConferenceRemoval,
     isOutOfOffice,
     outOfOfficeNotice,
     showsDeclineMessage,

@@ -16,6 +16,7 @@ note: |-
   Block-agent names its rendering layers `ui/` and `component/`.
 files:
   - apps/web/src/features/block-pr/core/**
+  - apps/web/src/features/agent-creator/core/**
   - apps/web/src/features/time-tracking/core/**
   - apps/web/src/features/task-templates/core/**
   - apps/web/src/features/entity-appearance/core/**
@@ -31,7 +32,6 @@ files:
   - apps/web/src/features/agent-activity/core/**
   - apps/web/src/features/agent-dms/core/**
   - apps/web/src/features/agent-conversations/core/**
-  - apps/web/src/features/local-runtime/core/**
   - apps/web/src/features/agent-interactions/core/**
   - apps/web/src/features/billing-lab/core/**
   - apps/web/src/features/calendar-team/core/**
@@ -60,6 +60,8 @@ files:
   - apps/web/src/features/onboarding/core/**
   - apps/web/src/features/auth/core/**
   - apps/web/src/features/block-form/core/**
+  - apps/web/src/features/block-video/core/**
+  - apps/web/src/features/prompt-block/core/**
 rule:
   kind: string
   regex: ^['"](solid-js|@urql|urql|@app/lib/urql|@queries/|@service-storage/|@core/|@property/|@components/|@ui|@entity/|(\.\./)+(queries|primitives|components|views|ui|component|context)(/|['"]))

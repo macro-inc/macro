@@ -7,18 +7,21 @@
 //! for that user. Changes made through the services (connect, disable,
 //! rename, remove) land in the same store and show in the next answer.
 
+use crate::composition::ConnectorCatalog;
 use crate::domain::catalog::Overlays;
+use crate::domain::discovery::Catalog;
 use crate::domain::models::{ApiResponse, ConnectorId, ConnectorKey, ServerUrl, Surfaces};
 use crate::domain::ports::{
     GrantState, MacroConnectEnabledFlagReader, OverlayCatalog, Source, SourceKind,
 };
 use crate::domain::service::Connectors;
+use crate::outbound::app_directory::NoAppDirectory;
 use macro_user_id::user_id::MacroUserIdStr;
 use source::{FakeRow, FakeSource, FakeStore, SharedStore, lock};
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-pub use source::ApiCall;
+pub use source::{ApiCall, Responder};
 
 pub(crate) mod source;
 
@@ -32,6 +35,8 @@ pub struct FakeConnection {
     tools: Vec<String>,
     response: (http::StatusCode, String),
     in_turn: Vec<ApiResponse>,
+    responder: Option<Responder>,
+    account: String,
 }
 
 #[derive(Clone, Debug)]
@@ -63,6 +68,8 @@ impl FakeConnection {
             tools: Vec::new(),
             response: (http::StatusCode::OK, "{}".to_owned()),
             in_turn: Vec::new(),
+            responder: None,
+            account: source::DEFAULT_ACCOUNT.to_owned(),
         }
     }
 
@@ -102,6 +109,53 @@ impl FakeConnection {
     pub fn answering_in_turn(mut self, responses: impl IntoIterator<Item = ApiResponse>) -> Self {
         self.in_turn = responses.into_iter().collect();
         self
+    }
+
+    /// The vendor account its credential is for (default `fake`), which
+    /// `ApiHandle::uses_same_credential` compares.
+    pub fn with_account(mut self, account: &str) -> Self {
+        self.account = account.to_owned();
+        self
+    }
+
+    /// Answer each API call from the call itself, after any
+    /// [`answering_in_turn`](Self::answering_in_turn) responses: for a
+    /// stateful model of a vendor API that reads the request's paging,
+    /// filters or body.
+    pub fn answering_with(
+        mut self,
+        responder: impl Fn(&ApiCall) -> ApiResponse + Send + Sync + 'static,
+    ) -> Self {
+        self.responder = Some(Responder(Arc::new(responder)));
+        self
+    }
+}
+
+/// Changes a user's stored app connection as they could through the
+/// services: connecting another vendor account, or turning it off.
+#[derive(Clone)]
+pub struct FakeAccounts {
+    store: SharedStore,
+}
+
+impl FakeAccounts {
+    /// `user` connected `slug` again with another vendor `account`.
+    pub fn switch(&self, user: &MacroUserIdStr<'static>, slug: &str, account: &str) {
+        self.edit(user, slug, |row| row.account = account.to_owned());
+    }
+
+    /// `user` turned their `slug` connection off.
+    pub fn disable(&self, user: &MacroUserIdStr<'static>, slug: &str) {
+        self.edit(user, slug, |row| row.enabled = false);
+    }
+
+    fn edit(&self, user: &MacroUserIdStr<'static>, slug: &str, change: impl Fn(&mut FakeRow)) {
+        let key = ConnectorKey::App(app(slug));
+        for row in &mut lock(&self.store).rows {
+            if &row.user == user && row.key == key {
+                change(row);
+            }
+        }
     }
 }
 
@@ -203,7 +257,7 @@ impl FakeConnectors {
         };
         let pipedream_supported = pipedream_apps
             .into_iter()
-            .map(|app| (app, Surfaces::new(true, true)))
+            .map(|app| (app, Surfaces::new(true, true).naming_account(true)))
             .collect();
         let github_supported = HashMap::from([(ConnectorId::github(), Surfaces::new(true, false))]);
         let sources: Vec<Arc<dyn Source>> = vec![
@@ -220,6 +274,21 @@ impl FakeConnectors {
             FakeMacroConnectEnabledFlag(self.flags.clone()),
             FakeOverlays(overlays),
         )
+    }
+
+    /// The services and an empty catalog for testing routes without a hosted directory.
+    pub fn build_with_empty_catalog(&self) -> (Connectors, ConnectorCatalog) {
+        let connectors = self.build();
+        let catalog = Catalog::new(Arc::new(NoAppDirectory), connectors.clone());
+        (connectors, catalog)
+    }
+
+    /// A handle on the store that outlives this builder, for a test to
+    /// change a user's connection while a client is reading through it.
+    pub fn accounts(&self) -> FakeAccounts {
+        FakeAccounts {
+            store: self.store.clone(),
+        }
     }
 
     /// Every API call made through connectors built here, in order.
@@ -277,6 +346,8 @@ impl FakeConnectors {
         row.in_turn = Arc::new(std::sync::Mutex::new(
             connection.in_turn.iter().cloned().collect(),
         ));
+        row.responder = connection.responder.clone();
+        row.account = connection.account.clone();
 
         row
     }

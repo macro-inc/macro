@@ -1,4 +1,10 @@
 export default {
+  autoMergeFailed: 'Could not update automatic merging.',
+  autoMergeStackConfirm: 'Update automatic merging for this stack?',
+  autoMergeStackEnable:
+    'This enables automatic merging for this pull request and eligible open pull requests below it in the stack.',
+  autoMergeStackDisable:
+    'This cancels the covering automatic-merge request, which can also affect pull requests above this one in the stack.',
   sections: 'Pull request sections',
   passed: 'Passed',
   failed: 'Failed',

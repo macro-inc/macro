@@ -1,15 +1,102 @@
 import { fireAndForget } from '@core/util/fireAndForget';
 import { Button, cn } from '@ui';
-import { createSignal, Show } from 'solid-js';
+import { createSignal, Match, Show, Switch } from 'solid-js';
+import { match } from 'ts-pattern';
 import { RescheduleForm } from '../components/reschedule-form';
+import type { ChangeStatus } from '../core/booking-change';
+import type { LinkFailure } from '../core/booking-error';
 import { bookingAbandoned } from '../core/booking-list';
 import type { Booking, BookingReceipt } from '../core/types';
 
+type ChangeKind = ChangeStatus['kind'];
+
+function statusIcon(booking: Booking, changing: ChangeKind | undefined) {
+  if (changing) return '◷';
+  if (booking.status === 'confirmed') return '✓';
+  if (booking.status === 'cancelled') return '−';
+  if (bookingAbandoned(booking)) return '!';
+  return '◷';
+}
+
+function heading(booking: Booking, changing: ChangeKind | undefined) {
+  if (changing === 'cancel') return 'Cancelling your booking';
+  if (changing === 'move') return 'Moving your booking';
+  if (booking.status === 'cancelled') return 'Booking cancelled';
+  if (booking.status === 'pending') return 'Booking requested';
+  if (booking.status === 'confirmed') return 'You’re booked';
+  if (bookingAbandoned(booking)) return 'Not added to your host’s calendar';
+  if (booking.status === 'failed') return 'We’re updating your booking';
+  // A booking is processing while it is made, moved or cancelled.
+  return 'Updating your booking';
+}
+
+function statusNote(booking: Booking, changing: ChangeKind | undefined) {
+  if (changing || booking.status === 'processing')
+    return 'We’re updating your host’s calendar, and this page updates by itself.';
+  if (booking.status === 'pending')
+    return 'Your host will confirm this meeting. The time is held while they review it.';
+  if (booking.status === 'confirmed')
+    return 'A calendar invitation has been sent to your email.';
+  if (bookingAbandoned(booking))
+    return 'This booking isn’t confirmed. Cancel it to free the time.';
+  if (booking.status === 'failed')
+    return 'Your time is reserved. We’re retrying the calendar update automatically; keep this page to check its status and avoid making another booking.';
+  return '';
+}
+
+const CANCEL_FAILED =
+  'Cancellation failed. Your booking has not been marked cancelled. Please try again.';
+
+function changeFailure(kind: ChangeKind) {
+  return match(kind)
+    .with('cancel', () => CANCEL_FAILED)
+    .with(
+      'move',
+      () =>
+        'Rescheduling failed. Your booking stays at its original time. Please try again.'
+    )
+    .exhaustive();
+}
+
+function ReceiptFallback(props: {
+  failure?: LinkFailure;
+  onRetry: () => void;
+}) {
+  return (
+    <Switch fallback={<p>Loading booking…</p>}>
+      <Match when={props.failure === 'invalid-link'}>
+        <p>
+          This booking link isn’t valid. Open it again from your calendar
+          invitation.
+        </p>
+      </Match>
+      <Match when={props.failure === 'unreachable'}>
+        <p>
+          We could not load this booking. Keep this private link and try again
+          before making another booking.
+        </p>
+        <div class="mt-6 flex">
+          <Button variant="secondary" onClick={() => props.onRetry()}>
+            Try again
+          </Button>
+        </div>
+      </Match>
+    </Switch>
+  );
+}
+
 export function BookingReceiptView(props: {
   receipt?: BookingReceipt;
-  unavailable: boolean;
-  /** Resolves to the booking the cancellation returned. */
-  cancel: () => Promise<Booking>;
+  /** Why the receipt could not be read, once its reads have given up. */
+  failure?: LinkFailure;
+  onRetry: () => void;
+  /** The visitor's own change whose answer was lost, while the receipt follows it. */
+  change?: ChangeStatus;
+  /**
+   * Resolves to the booking the cancellation returned, or nothing when its
+   * answer was lost and `change` follows it instead.
+   */
+  cancel: () => Promise<Booking | undefined>;
   loadSlots: (
     date: string,
     timeZone: string
@@ -22,6 +109,13 @@ export function BookingReceiptView(props: {
   const [rescheduling, setRescheduling] = createSignal(false);
   const [busy, setBusy] = createSignal(false);
   const [error, setError] = createSignal('');
+  const changing = () =>
+    props.change?.progress === 'in-flight' ? props.change.kind : undefined;
+  const alert = () =>
+    error() ||
+    (props.change?.progress === 'not-applied'
+      ? changeFailure(props.change.kind)
+      : '');
   const cancel = async () => {
     if (busy()) return;
     setError('');
@@ -30,14 +124,12 @@ export function BookingReceiptView(props: {
       const booking = await props.cancel();
       setRescheduling(false);
       setConfirm(false);
-      if (bookingAbandoned(booking))
+      if (booking && bookingAbandoned(booking))
         setError(
           'The cancellation didn’t reach your host’s calendar. Please try again later.'
         );
     } catch {
-      setError(
-        'Cancellation failed. Your booking has not been marked cancelled. Please try again.'
-      );
+      setError(CANCEL_FAILED);
     } finally {
       setBusy(false);
     }
@@ -53,11 +145,7 @@ export function BookingReceiptView(props: {
         <Show
           when={props.receipt}
           fallback={
-            <p>
-              {props.unavailable
-                ? 'We could not load this booking. Keep this private link and try again before making another booking.'
-                : 'Loading booking…'}
-            </p>
+            <ReceiptFallback failure={props.failure} onRetry={props.onRetry} />
           }
         >
           {(r) => (
@@ -66,26 +154,10 @@ export function BookingReceiptView(props: {
                 aria-hidden="true"
                 class="mb-5 flex size-12 items-center justify-center rounded-full bg-accent-bg text-xl text-accent"
               >
-                {r().booking.status === 'confirmed'
-                  ? '✓'
-                  : r().booking.status === 'cancelled'
-                    ? '−'
-                    : bookingAbandoned(r().booking)
-                      ? '!'
-                      : '◷'}
+                {statusIcon(r().booking, changing())}
               </div>
               <h1 class="text-2xl font-semibold tracking-tight">
-                {r().booking.status === 'cancelled'
-                  ? 'Booking cancelled'
-                  : r().booking.status === 'pending'
-                    ? 'Booking requested'
-                    : r().booking.status === 'confirmed'
-                      ? 'You’re booked'
-                      : bookingAbandoned(r().booking)
-                        ? 'Not added to your host’s calendar'
-                        : r().booking.status === 'failed'
-                          ? 'We’re updating your booking'
-                          : 'Booking is processing'}
+                {heading(r().booking, changing())}
               </h1>
               <div class="mt-6 rounded-xl bg-surface-0 p-5">
                 <h2 class="font-semibold">{r().booking.title}</h2>
@@ -115,27 +187,24 @@ export function BookingReceiptView(props: {
                   </dd>
                 </dl>
               </div>
-              <p class="mt-5 text-sm text-ink-muted">
-                {r().booking.status === 'pending'
-                  ? 'Your host will confirm this meeting. The time is held while they review it.'
-                  : r().booking.status === 'confirmed'
-                    ? 'A calendar invitation has been sent to your email.'
-                    : bookingAbandoned(r().booking)
-                      ? 'This booking isn’t confirmed. Cancel it to free the time.'
-                      : r().booking.status === 'failed'
-                        ? 'Your time is reserved. We’re retrying the calendar update automatically; keep this page to check its status and avoid making another booking.'
-                        : ''}
-              </p>
-              <p class="mt-4 text-xs leading-relaxed text-ink-muted">
-                {bookingAbandoned(r().booking)
-                  ? 'Keep this private link to cancel your booking.'
-                  : 'Keep this private link to reschedule or cancel your booking.'}
-              </p>
+              <Show when={r().booking.status !== 'cancelled'}>
+                <p class="mt-5 text-sm text-ink-muted">
+                  {statusNote(r().booking, changing())}
+                </p>
+                <Show when={changing() !== 'cancel'}>
+                  <p class="mt-4 text-xs leading-relaxed text-ink-muted">
+                    {bookingAbandoned(r().booking)
+                      ? 'Keep this private link to cancel your booking.'
+                      : 'Keep this private link to reschedule or cancel your booking.'}
+                  </p>
+                </Show>
+              </Show>
               <Show
                 when={
-                  r().booking.status === 'confirmed' ||
-                  r().booking.status === 'pending' ||
-                  bookingAbandoned(r().booking)
+                  !changing() &&
+                  (r().booking.status === 'confirmed' ||
+                    r().booking.status === 'pending' ||
+                    bookingAbandoned(r().booking))
                 }
               >
                 <div class="mt-6 flex flex-wrap gap-2 border-t border-edge-muted pt-6">
@@ -201,9 +270,9 @@ export function BookingReceiptView(props: {
                   onCancel={() => setRescheduling(false)}
                 />
               </Show>
-              <Show when={error() && r().booking.status !== 'cancelled'}>
+              <Show when={alert() && r().booking.status !== 'cancelled'}>
                 <p role="alert" class="mt-4 text-sm text-failure">
-                  {error()}
+                  {alert()}
                 </p>
               </Show>
             </>

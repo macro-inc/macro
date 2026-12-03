@@ -29,6 +29,10 @@ they need.
   adapters (feature `outbound`).
 - `src/outbound/connection_gateway.rs`, `notification_sender.rs`, `broker.rs`:
   realtime/notification delivery adapters (features `outbound`/`broker`).
+- `src/outbound/static_media_sizes.rs`: `StaticFileMediaSizes`, the
+  `StaticMediaSizes` port over the static file client (feature
+  `static_media`); it reads an image's first bytes and a video's movie box by
+  byte range, through `crates/media_shape`.
 
 ## Scope
 
@@ -72,7 +76,7 @@ a code-mode token, never from the request body.
 
 A channel post's `notification_policy` is part of the request: any caller may
 quiet its own post, since every policy only narrows who is notified. `Silent`
-notifies no one, mentions and first-message invites included, while delivery,
+notifies no one, mentions and first-message notifications included, while delivery,
 realtime, search, mention events and agent triggers still run. Other parents
 accept only `Default` over HTTP, because their discussion delivery also grants
 mentioned people access. `attribution` stays server-set.
@@ -87,6 +91,22 @@ channel message tools change a message as their bot only when
 
 ## Gotchas
 
+- Posts and edits fill in the size of each `static/image` and `static/video`
+  attachment sent without one (`MessageService::fill_media_sizes`), so every
+  client can reserve its space. Every composition that posts or edits for
+  people or agents calls `with_media_sizes`; the default reads nothing and
+  logs each unsized upload as unreadable. A file already on the message keeps
+  its stored size and is never re-read: the repository matches attachments by
+  file and size, so a new size would replace the row. A file that can't be
+  measured (an unknown format, a failed read, 5 s) keeps no size and still
+  posts, logged as a warning; clients draw a fallback box for it. The local
+  stack's static file URL is the API service, which serves no `/file/{id}`,
+  so local posts stay unsized.
+
+- A new `ThreadAnchor` kind also needs a migration that admits its `type` in
+  `comms_message_threads_anchor_check` (a `NOT VALID` add, then a `VALIDATE`),
+  and a round-trip test in `outbound/pg_message_repo/test.rs`: the service
+  tests run on an in-memory repository and never meet the constraint.
 - `outbound/record_merge::merge_discussions_in` moves a merged CRM record's
   messages and thread rows in one statement: the thread's key to its root
   is not deferrable and is checked at the statement's end.

@@ -6,8 +6,9 @@
 //! (`x-macro-solver-run`). The gateway authenticates and admits the agent,
 //! takes one model call from the run ([`crate::solver_runs`]), pins the
 //! model and the output cap, forwards the request with `FIREWORK_API_KEY`,
-//! and streams the response back while its `usage` is read and recorded
-//! against the agent. Without a key every call is a 503 `not_configured`.
+//! and streams the response back while its `usage` is read and recorded:
+//! billed to the agent's creator, kept per agent. The tracking journal
+//! attributes the call to the agent that made it.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -25,6 +26,7 @@ use axum::{
     response::{IntoResponse, Response},
     routing::{any, post},
 };
+use brain_gateway::domain::rejection::{REFUSAL_HEADER, RefusalCode};
 use chrono::Utc;
 use futures::StreamExt;
 use serde_json::{Map, Value};
@@ -58,6 +60,10 @@ const MAX_OUTPUT_TOKENS: u64 = 2048;
 const DEFAULT_OUTPUT_TOKENS: u64 = 2048;
 /// The two names OpenAI-compatible clients send the output cap under.
 const OUTPUT_TOKEN_FIELDS: [&str; 2] = ["max_tokens", "max_completion_tokens"];
+/// Kimi K3's reasoning, always off: the solver only picks a tool and reads
+/// its answer, and with reasoning on Fireworks took 7-38 s to the first byte
+/// for a ~400-token prompt, against ~1 s without.
+const REASONING_EFFORT: &str = "none";
 
 const MAX_REQUEST_BYTES: usize = 8 * 1024 * 1024;
 const MAX_RESPONSE_BYTES: usize = 8 * 1024 * 1024;
@@ -82,30 +88,25 @@ pub(crate) struct FireworksGateway {
     runs: Arc<dyn SolverRuns>,
     client: reqwest::Client,
     upstream_url: String,
-    /// `None` when no key is configured.
-    api_key: Option<HeaderValue>,
+    api_key: HeaderValue,
     /// Where stream pumps and slot releases run; shutdown waits for it.
     tasks: tokio_util::task::TaskTracker,
 }
 
 impl FireworksGateway {
-    /// `api_key` unset or empty: every call answers 503 `not_configured`.
+    /// `api_key` blank fails: the CAPTCHA run's model is never off.
     pub(crate) fn new(
         access: BrainAccess,
         recorder: Arc<dyn UsageRecorder>,
         runs: Arc<dyn SolverRuns>,
         upstream_url: &str,
-        api_key: Option<&str>,
+        api_key: &str,
         tasks: tokio_util::task::TaskTracker,
     ) -> anyhow::Result<Self> {
-        let api_key = match api_key.map(str::trim) {
-            Some(key) if !key.is_empty() => {
-                let mut value = HeaderValue::from_str(&format!("Bearer {key}"))?;
-                value.set_sensitive(true);
-                Some(value)
-            }
-            _ => None,
-        };
+        let api_key = api_key.trim();
+        anyhow::ensure!(!api_key.is_empty(), "the Fireworks key is blank");
+        let mut api_key = HeaderValue::from_str(&format!("Bearer {api_key}"))?;
+        api_key.set_sensitive(true);
         Ok(Self {
             access,
             recorder,
@@ -142,6 +143,7 @@ async fn unsupported() -> Response {
         outcome: "unsupported_endpoint",
         message: "Macro's Fireworks gateway serves only /v1/chat/completions".into(),
         retry_after: None,
+        refusal: None,
     }
     .into_response()
 }
@@ -159,6 +161,7 @@ async fn chat(
         gen_ai.response.id = Empty,
         brain_fireworks.run_id = Empty,
         brain_fireworks.stream = Empty,
+        brain_fireworks.reasoning_effort = Empty,
         brain_fireworks.outcome = Empty,
         http.response.status_code = Empty,
         gen_ai.usage.input_tokens = Empty,
@@ -166,6 +169,8 @@ async fn chat(
         brain_fireworks.cache_read_tokens = Empty,
         otel.status_code = Empty,
     );
+    // The agent's wake sends its trace context, so the call is in the wake's trace.
+    macro_tower_layers::adopt_remote_parent(&span, &headers);
     match forward(&gateway, &headers, body, &span)
         .instrument(span.clone())
         .await
@@ -201,7 +206,7 @@ async fn forward(
         agent_credentials::telemetry_id(brain.user_id.as_ref()),
     );
     span.record("agent.team.id", tracing::field::display(brain.team_id));
-    let api_key = gateway.api_key.clone().ok_or(Rejection::NOT_CONFIGURED)?;
+    let api_key = gateway.api_key.clone();
     let run = solver_runs::run_header(headers).ok_or(Rejection::run(RunRefusal::Required))?;
     span.record("brain_fireworks.run_id", tracing::field::display(run.0));
 
@@ -211,6 +216,7 @@ async fn forward(
     let (body, streaming) = pinned_request(&body)?;
     span.record("gen_ai.request.model", KIMI_K3);
     span.record("brain_fireworks.stream", streaming);
+    span.record("brain_fireworks.reasoning_effort", REASONING_EFFORT);
 
     gateway
         .runs
@@ -225,7 +231,8 @@ async fn forward(
     // meter gives back when the response is finished.
     let mut meter = UsageMeter {
         recorder: gateway.recorder.clone(),
-        context: UsageContext::new(AiFeature::AgentSession, brain.user_id.clone()),
+        context: UsageContext::new(AiFeature::AgentSession, brain.payer.clone())
+            .with_agent_user(brain.user_id.clone()),
         tracked: None,
         runs: gateway.runs.clone(),
         tasks: gateway.tasks.clone(),
@@ -338,7 +345,8 @@ async fn track_begin(
 }
 
 /// The request as forwarded: Kimi K3 only, the output cap at most
-/// [`MAX_OUTPUT_TOKENS`] (or [`DEFAULT_OUTPUT_TOKENS`] when unset), and a
+/// [`MAX_OUTPUT_TOKENS`] (or [`DEFAULT_OUTPUT_TOKENS`] when unset),
+/// reasoning off ([`REASONING_EFFORT`], whatever the caller asked), and a
 /// stream asked to end with its usage. Returns whether it streams.
 fn pinned_request(body: &[u8]) -> Result<(Vec<u8>, bool), Rejection> {
     let mut request: Map<String, Value> = serde_json::from_slice(body)
@@ -372,6 +380,7 @@ fn pinned_request(body: &[u8]) -> Result<(Vec<u8>, bool), Rejection> {
     if !capped {
         request.insert("max_tokens".to_owned(), Value::from(DEFAULT_OUTPUT_TOKENS));
     }
+    request.insert("reasoning_effort".to_owned(), Value::from(REASONING_EFFORT));
 
     let streaming = request.get("stream").and_then(Value::as_bool) == Some(true);
     if streaming {
@@ -555,6 +564,8 @@ struct Rejection {
     message: std::borrow::Cow<'static, str>,
     /// `Retry-After`, for a held agent.
     retry_after: Option<Duration>,
+    /// Sent as `x-macro-refusal`, for a refusal a runtime acts on.
+    refusal: Option<RefusalCode>,
 }
 
 impl Rejection {
@@ -565,15 +576,7 @@ impl Rejection {
         outcome: "upstream_unreachable",
         message: std::borrow::Cow::Borrowed("Fireworks could not be reached"),
         retry_after: None,
-    };
-
-    const NOT_CONFIGURED: Self = Self {
-        status: StatusCode::SERVICE_UNAVAILABLE,
-        kind: "not_configured",
-        code: None,
-        outcome: "not_configured",
-        message: std::borrow::Cow::Borrowed("Macro has no Fireworks key configured"),
-        retry_after: None,
+        refusal: None,
     };
 
     const RUNS_UNAVAILABLE: Self = Self {
@@ -583,6 +586,7 @@ impl Rejection {
         outcome: "runs_unavailable",
         message: std::borrow::Cow::Borrowed("the solver run could not be checked; try again"),
         retry_after: None,
+        refusal: None,
     };
 
     /// A run the call may not spend: 403 or 429 with the refusal's `code`.
@@ -598,33 +602,47 @@ impl Rejection {
             outcome: "run_refused",
             message: refusal.message().into(),
             retry_after: None,
+            refusal: None,
         }
     }
 
-    /// The brain check's refusal: 401, 403 or 503 (with `Retry-After` when held).
+    /// The brain check's refusal: 401, 403 (coded `out_of_ai_credits` when
+    /// the payer is out of credits) or 503 (with `Retry-After` when held).
     fn refused(refusal: BrainRefusal) -> Self {
-        let (kind, outcome, message) = match refusal {
-            BrainRefusal::Unauthenticated => (
-                "authentication_error",
-                "unauthenticated",
-                "send the agent teammate's Macro API key as `Authorization: Bearer`",
-            ),
-            BrainRefusal::Forbidden => (
-                "permission_error",
-                "forbidden",
-                "this agent may not spend Macro credits on Fireworks",
-            ),
-            BrainRefusal::Unavailable => (
-                "api_error",
-                "unavailable",
-                "the agent could not be checked; try again",
-            ),
-            BrainRefusal::Held { .. } => (
-                "overloaded_error",
-                "agent_held",
-                "a person is driving this agent's computer; retry after they hand it back",
-            ),
-        };
+        let (kind, code, outcome, message): (_, _, _, std::borrow::Cow<'static, str>) =
+            match refusal {
+                BrainRefusal::Unauthenticated => (
+                    "authentication_error",
+                    None,
+                    "unauthenticated",
+                    "send the agent teammate's Macro API key as `Authorization: Bearer`".into(),
+                ),
+                BrainRefusal::Forbidden => (
+                    "permission_error",
+                    None,
+                    "forbidden",
+                    "this agent may not spend Macro credits on Fireworks".into(),
+                ),
+                BrainRefusal::OutOfAiCredits(reason) => (
+                    "permission_error",
+                    Some(RefusalCode::OutOfAiCredits.as_str()),
+                    RefusalCode::OutOfAiCredits.as_str(),
+                    BrainRefusal::out_of_credits_message(reason).into(),
+                ),
+                BrainRefusal::Unavailable => (
+                    "api_error",
+                    None,
+                    "unavailable",
+                    "the agent could not be checked; try again".into(),
+                ),
+                BrainRefusal::Held { .. } => (
+                    "overloaded_error",
+                    None,
+                    "agent_held",
+                    "a person is driving this agent's computer; retry after they hand it back"
+                        .into(),
+                ),
+            };
         let retry_after = match refusal {
             BrainRefusal::Held { retry_after } => Some(retry_after),
             _ => None,
@@ -632,10 +650,14 @@ impl Rejection {
         Self {
             status: refusal.status(),
             kind,
-            code: None,
+            code,
             outcome,
-            message: message.into(),
+            message,
             retry_after,
+            refusal: match refusal {
+                BrainRefusal::OutOfAiCredits(_) => Some(RefusalCode::OutOfAiCredits),
+                _ => None,
+            },
         }
     }
 
@@ -647,6 +669,7 @@ impl Rejection {
             outcome: "invalid_request",
             message: message.into(),
             retry_after: None,
+            refusal: None,
         }
     }
 
@@ -658,6 +681,7 @@ impl Rejection {
             outcome: "model_not_allowed",
             message: format!("only `{KIMI_K3}` is available on Macro credits").into(),
             retry_after: None,
+            refusal: None,
         }
     }
 }
@@ -675,6 +699,12 @@ impl IntoResponse for Rejection {
             response.headers_mut().insert(
                 axum::http::header::RETRY_AFTER,
                 axum::http::HeaderValue::from(retry_after.as_secs()),
+            );
+        }
+        if let Some(code) = self.refusal {
+            response.headers_mut().insert(
+                axum::http::header::HeaderName::from_static(REFUSAL_HEADER),
+                axum::http::HeaderValue::from_static(code.as_str()),
             );
         }
         response

@@ -474,6 +474,21 @@ describe('promptOrigin', () => {
       routine({
         type: 'event',
         event: {
+          event: 'task_due',
+          task: { id: 'task-2', title: 'Renew SSL cert', markdown: '' },
+        },
+      })
+    ).toEqual({
+      lead: 'via routine',
+      place: 'Watcher',
+      tail: '· Renew SSL cert is due',
+      destination: { kind: 'task', taskId: 'task-2' },
+    });
+
+    expect(
+      routine({
+        type: 'event',
+        event: {
           event: 'email_received',
           email: {
             thread_id: 'e-1',

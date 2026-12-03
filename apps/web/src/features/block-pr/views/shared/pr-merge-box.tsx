@@ -260,6 +260,7 @@ export function PrMergeBox(props: { page: PrPageReadModel; phone?: boolean }) {
               size="sm"
               variant="secondary"
               disabled={actions.pending()}
+              loading={actions.pending()}
               onClick={() => {
                 if (!readyAction() || actions.pending()) return;
                 fireAndForget(
@@ -415,35 +416,42 @@ export function PrMergeButton(props: {
 }) {
   const { actions } = usePrPage();
   const flow = useFlow();
+  const retry = () => actions.changeState.availableFor('retry-merge-status');
+  const label = () =>
+    retry() ? t('entityActions.prMergeRetryStatus') : t('prPage.merge');
   const enabled = () =>
-    prPageReadyToMerge({
+    retry() ||
+    (prPageReadyToMerge({
       ...props.page.pullRequest,
       mergeState: props.page.mergeState,
       reviewers: prPageReviewers(props.page),
       requiredApprovals: props.page.requiredApprovals,
     }) &&
-    actions.changeState.availableFor('merge') &&
-    !actions.pending();
+      actions.changeState.availableFor('merge') &&
+      !actions.pending());
   return (
     <Button
       size={props.size ?? 'sm'}
       variant={enabled() ? 'success' : 'secondary'}
+      loading={!retry() && actions.pending()}
       disabled={!enabled()}
       fullWidth={props.fullWidth}
-      aria-label={t('prPage.merge')}
+      aria-label={label()}
       onClick={() => {
         if (!enabled()) return;
         props.onAction?.();
         fireAndForget(
           flow.task('pr.merge', async () => {
-            await actions.changeState.run?.('merge');
+            await actions.changeState.run?.(
+              retry() ? 'retry-merge-status' : 'merge'
+            );
           }),
           'pr-merge'
         );
       }}
     >
       <GitMerge class="size-3.5 touch:size-5" />
-      {t('prPage.merge')}
+      {label()}
     </Button>
   );
 }

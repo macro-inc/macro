@@ -33,7 +33,8 @@ State ownership, reactivity, and async error handling.
   and never leave a promise floating: `await` or `return` it, or start a
   deliberate fire-and-forget with `fireAndForget(promise, surface)` from
   `@core/util/fireAndForget`, which reports a rejection through
-  `Telemetry.error`. When a failure needs recovery (reset state, show the
+  `Telemetry.error`, except a page navigating away from its cache work
+  (`isCacheNavigationCancellation`, which other cache error reporters share). When a failure needs recovery (reset state, show the
   feature's existing toast), catch it where the work starts instead. `void`
   never marks a promise as handled, because whether a promise can reject isn't
   visible in its type. Call the TanStack `QueryClient` methods that can't reject
@@ -83,7 +84,7 @@ State ownership, reactivity, and async error handling.
   further down does not save you. This has blanked the calendar grid twice — see
   `focusTarget` in `src/features/block-calendar/CalendarBlockAdapter.tsx` and
   `useSystemSkillsQuery`.
-- **FE-70** A computation that walks a whole large query result (thousands of
+- **FE-75** A computation that walks a whole large query result (thousands of
   rows, or rows with nested arrays) reads `unwrap(query.data)` from
   `solid-js/store`, not `query.data`. The result is a store proxy, so every
   field read in a tracked scope creates a signal: walking a 14,700-channel
@@ -91,10 +92,12 @@ State ownership, reactivity, and async error handling.
   `query.data` still tracks the result being replaced, which is every update
   of a query without `reconcile`. A query with `reconcile` updates rows in
   place without replacing `data`, so an unwrapped walk would miss them: keep
-  its reads tracked, or for Soup `LiveQuery` and `createPredicateQuery` rows
-  reconciled in place, read through `readRowSnapshot(record)` from
-  `@graphql-cache/exchange/live-query` to subscribe at row granularity and walk
-  unwrapped records.
+  its reads tracked, or read `querySnapshot(query.data)` from
+  `@graphql-cache/exchange/live-query`. For a normalized-cache result that is
+  an immutable snapshot, which keeps each unchanged row's object across
+  results, so a reader compares rows by identity; for any other result it is
+  the value itself (Soup copies an uncached result with `serverSnapshot`).
+  Soup mappers take only plain records (`plainSoupRecord`).
 - **FE-52** Read reactive values (feature flags, `isEditable()`, the current
   user) inside a reactive scope, never as a snapshot at mount. A flag that is
   still loading is not "off".
@@ -124,3 +127,10 @@ State ownership, reactivity, and async error handling.
   Run such a mutation from module-scope options with
   `queryClient.getMutationCache().build(...).execute(...)`, which leaves no
   observer behind, as `recordHistoryView` in `queries/history` does.
+- **FE-77** Never read a memo, or a prop or accessor that may be backed by
+  one, in a cleanup or in anything it calls synchronously: if the update
+  disposing the owner left the memo out of date, reading it re-runs that
+  owner in the middle of its disposal, which runs the same cleanups again,
+  even under `untrack`. Lexical calls a root listener once more as it
+  unregisters it, so stop such a listener before unregistering it
+  (`searchOperatorHighlights`).

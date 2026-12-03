@@ -6,7 +6,6 @@ import ArrowCounterClockwise from '@icon/system/regular/arrow-counter-clockwise.
 import ArrowSquareOutIcon from '@icon/system/regular/arrow-square-out.svg';
 import Bell from '@icon/system/regular/bell.svg';
 import CalendarIcon from '@icon/system/regular/calendar.svg';
-import DesktopIcon from '@icon/system/regular/desktop.svg';
 import EnvelopeIcon from '@icon/system/regular/envelope.svg';
 import ExclamationIcon from '@icon/system/regular/exclamation-mark.svg';
 import FolderIcon from '@icon/system/regular/folder.svg';
@@ -48,23 +47,6 @@ export const TOAST_INVENTORY: ToastInventoryEntry[] = [
         content: () =>
           'Macro can now sync your calendar. Grant calendar access for user@example.com to turn it on.',
         actions: [{ label: 'Grant access', onClick: dismiss }],
-      },
-    }),
-  },
-  {
-    name: 'Local runtime setup',
-    category: 'Setup prompts',
-    source: 'features/local-runtime/local-runtime-host.tsx',
-    trigger: 'The desktop agent runtime has not been set up.',
-    behavior: 'Persistent · desktop only · closing is remembered',
-    create: (dismiss) => ({
-      custom: {
-        dismissLabel: t('common.notNow'),
-        title: t('localRuntime.promptTitle'),
-        icon: DesktopIcon,
-        color: 'var(--color-accent)',
-        content: () => t('localRuntime.promptBody'),
-        actions: [{ label: t('localRuntime.setUp'), onClick: dismiss }],
       },
     }),
   },
@@ -355,9 +337,10 @@ export const TOAST_INVENTORY: ToastInventoryEntry[] = [
   {
     name: 'Mark done',
     category: 'Undo',
-    source: 'features/next-soup/actions/make-mark-done-action.ts',
+    source: 'features/next-soup/actions/marked-done-notice.ts',
     trigger: 'A list item is marked as done.',
-    behavior: '3 seconds · hidden on mobile',
+    behavior:
+      '3 seconds · one notice, each done replaces it · hidden on mobile',
     create: (dismiss) => ({
       toastType: ToastType.SUCCESS,
       message: t('entityActions.toastMarkedDone'),
@@ -882,15 +865,16 @@ export const TOAST_INVENTORY: ToastInventoryEntry[] = [
     }),
   },
   {
-    name: 'Attachment download failed',
+    name: 'Unable to download file',
     category: 'File transfer',
-    source: 'features/email-message/attachment-action-adapter.ts',
-    trigger: 'The attachment download request fails.',
+    source: 'lib/core/util/createFileDownload.ts',
+    trigger:
+      'A file or email attachment download fails to load its bytes or its address.',
     behavior: '4.5 seconds',
     create: () => ({
       toastType: ToastType.FAILURE,
-      message: 'Download failed',
-      subtext: 'Please try again',
+      message: 'Unable to download file',
+      subtext: 'Try again. The file may no longer be available.',
     }),
   },
   {

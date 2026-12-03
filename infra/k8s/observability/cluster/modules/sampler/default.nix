@@ -25,20 +25,35 @@ let
   replicas = 3;
 
   sampling = import ./policies.nix { inherit lib; } { inherit replicas; };
+  apm = import ./dimensions.nix { inherit lib; };
+  dimensionList = lib.concatMapStringsSep "\n" (a: ''dimension { name = "${a}" }'');
+  statementList = indent: lines: lib.concatMapStringsSep "\n" (s: "${indent}`${s}`,") lines;
 
   # Spans wait this long for the rest of their trace. Sized with the load
-  # test in the README: at 38k spans/s over three replicas each held about
-  # 80k traces and 1.8 GiB.
+  # tests in the README: memory grows with spans a second times
+  # DECISION_WAIT, about 1.7 GiB a replica at 31k spans/s, so prod's busiest
+  # minute (57.5k) needs about 3.2 GiB, and 4.8 GiB on each of two while the
+  # third restarts, under the limiter's soft limit (MEMORY_LIMIT -
+  # MEMORY_SPIKE). NUM_TRACES holds that too.
   values = {
     DECISION_WAIT = "30s";
-    NUM_TRACES = "150000";
+    NUM_TRACES = "250000";
     SAMPLED_CACHE = "500000";
-    MEMORY_LIMIT = "3GiB";
+    MEMORY_LIMIT = "6GiB";
     MEMORY_SPIKE = "512MiB";
     MIMIR_PUSH = endpoints.mimir.push;
     TEMPO = endpoints.tempo.otlpGrpc;
     POLICIES = sampling.policies;
     ROOT_STATEMENTS = sampling.rootStatements;
+    APM_STATEMENTS = statementList "      " apm.statements;
+    APM_DIMENSIONS = dimensionList apm.dimensions.all;
+    OPERATION_DIMENSIONS = dimensionList apm.dimensions.operations;
+    APM_LABELS = statementList "      " (
+      lib.mapAttrsToList (
+        from: label:
+        ''set(attributes["${label}"], attributes["${from}"]) where attributes["${from}"] != nil''
+      ) apm.labels
+    );
   };
   configText =
     let
@@ -110,12 +125,14 @@ in
           ];
           securityContext = workload.containerSecurity;
           lifecycle.preStop.sleep.seconds = 45;
+          # Requested at what prod's busiest minute uses, so the scheduler
+          # doesn't put more on a node than it can hold under load.
           resources = {
             requests = {
-              cpu = "200m";
-              memory = "2Gi";
+              cpu = "500m";
+              memory = "3584Mi";
             };
-            limits.memory = "4Gi";
+            limits.memory = "7Gi";
           };
         };
 

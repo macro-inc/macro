@@ -1,11 +1,12 @@
 import { t } from '@app/lib/i18n';
 import { fireAndForget } from '@core/util/fireAndForget';
-import { createSteadyFlag } from '@core/util/steady-flag';
+import { createResizeObserver } from '@solid-primitives/resize-observer';
 import { CommandMenuEmptyState } from '@ui';
 import { createEffect, createSelector, createSignal, on, Show } from 'solid-js';
 import { type VirtualizerHandle, VList } from 'virtua/solid';
 import { CommandItem } from '../CommandItem';
 import type { CommandMenuItem, PaginationControls } from '../useCommandItems';
+import { createSearchingLine } from './searching-line';
 
 const VIRTUAL_ITEM_HEIGHT = 40;
 const LIST_PADDING = 16;
@@ -31,8 +32,10 @@ type CommandResultsProps = {
 export function CommandResults(props: CommandResultsProps) {
   // Rows from faster sources can be listed while the search is still running;
   // a slow one says so below them instead of leaving the list looking final.
-  const searchingShown = createSteadyFlag(() => props.searching ?? false);
-  const stillSearching = () => searchingShown() && props.items.length > 0;
+  const searchingLine = createSearchingLine(
+    () => props.searching ?? false,
+    () => props.items.length > 0
+  );
   const height = () => {
     if (!props.items.length) return EMPTY_STATE_HEIGHT;
 
@@ -40,7 +43,7 @@ export function CommandResults(props: CommandResultsProps) {
       MAX_LIST_HEIGHT,
       props.items.length * VIRTUAL_ITEM_HEIGHT + LIST_PADDING
     );
-    return stillSearching() ? rows + SEARCHING_ROW_HEIGHT : rows;
+    return searchingLine.present() ? rows + SEARCHING_ROW_HEIGHT : rows;
   };
   return (
     <div
@@ -65,8 +68,9 @@ export function CommandResults(props: CommandResultsProps) {
         <div class="min-h-0 flex-1">
           <VirtualizedCommandList {...props} />
         </div>
-        <Show when={stillSearching()}>
+        <Show when={searchingLine.present()}>
           <p
+            ref={searchingLine.fadeIn}
             role="status"
             class="flex h-7 shrink-0 items-center px-2 text-xs text-ink-muted"
           >
@@ -89,16 +93,22 @@ function VirtualizedCommandList(props: {
 }) {
   const [virtualizerHandle, setVirtualizerHandle] =
     createSignal<VirtualizerHandle>();
+  const [viewport, setViewport] = createSignal<HTMLDivElement>();
 
   const loadMoreNearEnd = () => {
     const pagination = props.pagination;
     const handle = virtualizerHandle();
     if (!handle || !pagination?.hasMore() || pagination.isLoadingMore()) return;
-    const remaining =
-      handle.scrollSize - handle.scrollOffset - handle.viewportSize;
+    // The list grows with its rows, and virtua measures its viewport a frame
+    // or more later: read the element's own height, and again as it grows.
+    const height = viewport()?.clientHeight ?? handle.viewportSize;
+    const remaining = handle.scrollSize - handle.scrollOffset - height;
     if (remaining <= LOAD_MORE_THRESHOLD)
       fireAndForget(pagination.loadMore(), 'command-menu');
   };
+  // A page that lands while the list is still growing is checked again once
+  // it has grown, so an underfilled list keeps loading without a scroll.
+  createResizeObserver(viewport, loadMoreNearEnd);
 
   createEffect(
     on(
@@ -139,22 +149,24 @@ function VirtualizedCommandList(props: {
   );
 
   return (
-    <VList
-      ref={setVirtualizerHandle}
-      data={props.items}
-      style={{ height: '100%' }}
-      class="scrollbar-hidden"
-      onScroll={loadMoreNearEnd}
-    >
-      {(item, index) => (
-        <CommandItem
-          item={item}
-          index={index()}
-          selected={selector(index())}
-          onSelect={props.onSelect}
-          onMouseMove={props.onItemMouseMove}
-        />
-      )}
-    </VList>
+    <div ref={setViewport} class="h-full">
+      <VList
+        ref={setVirtualizerHandle}
+        data={props.items}
+        style={{ height: '100%' }}
+        class="scrollbar-hidden"
+        onScroll={loadMoreNearEnd}
+      >
+        {(item, index) => (
+          <CommandItem
+            item={item}
+            index={index()}
+            selected={selector(index())}
+            onSelect={props.onSelect}
+            onMouseMove={props.onItemMouseMove}
+          />
+        )}
+      </VList>
+    </div>
   );
 }

@@ -88,7 +88,7 @@ Components, styling, and interaction conventions.
   file only on purpose, so a desktop feature is absent on mobile until someone
   adds it there. Unless the change makes it obvious, ask the user how it
   should look and behave on mobile, then follow [`mobile.md`](mobile.md).
-- **FE-55** UI tests drive real interactions (click, type, keyboard, focus)
-  through `@solidjs/testing-library` and assert what the user sees or can do.
-  No tests that only render and check classes, snapshot markup, or mock the
-  component under test; cover full flows with browser tests.
+- **FE-55** See [`testing.md`](testing.md) and the `writing-typescript-unit-tests`
+  skill: keep `.test.tsx` rare (unmocked `@ui` primitives or stateful DOM
+  controls only, zero `vi.mock()`), extract feature logic into pure `.test.ts`,
+  and cover views, layout, and multi-provider flows in Playwright `browser-test/`.

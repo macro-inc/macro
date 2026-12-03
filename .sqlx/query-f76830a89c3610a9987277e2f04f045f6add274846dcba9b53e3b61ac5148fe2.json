@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO crm_domains (id, company_id, domain, created_at, team_id)\n               SELECT d.id, r.record_id, d.domain, d.created_at, $2\n               FROM crm_removed_records r\n               CROSS JOIN LATERAL jsonb_populate_recordset(NULL::crm_domains, r.snapshot->'domains') d\n               WHERE r.removal_id = $1 AND r.record_type = 'company' AND r.record_id = ANY($3)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "UuidArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "f76830a89c3610a9987277e2f04f045f6add274846dcba9b53e3b61ac5148fe2"
+}

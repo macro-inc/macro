@@ -15,8 +15,9 @@ export type PrPageActions = {
     availableFor: (key: PrActionKey) => boolean;
   };
   pending: Accessor<boolean>;
-  /** Stub: no backend mutation exists for these actions. */
+  /** Live: native GitHub auto-merge or merge-queue membership. */
   mergeWhenReady: PrPageAction<[enabled?: boolean]>;
+  /** Stub: no backend mutations exist for the remaining review capabilities. */
   rerunChecks: PrPageAction<[checkId: number]>;
   comment: PrPageAction<[body: string, anchor?: PrPageLineAnchor]>;
   reply: PrPageAction<[commentId: number, body: string]>;

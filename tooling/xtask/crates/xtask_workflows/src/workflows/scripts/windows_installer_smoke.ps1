@@ -2,11 +2,14 @@ $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
 # Installs the built installer the way a user's machine would run it and
-# checks what it registered. With LAUNCH=true it then launches Macro, checks
-# that it and WebView2 start and stay up for 30 seconds, and uninstalls. With
-# DEVTOOLS_PORT set (the unsigned pull request build, which opens WebView2's
-# DevTools port) it also checks the page loaded; without it, a build that may
-# be released, WebView2 must have started without a debugging port. INSTALLER is the
+# checks what it registered. With LAUNCH=true it then checks the Start menu
+# shortcut carries the AppUserModelID Macro's notifications use (APP_ID),
+# launches Macro, checks that it and WebView2 start and stay up for 30 seconds,
+# and uninstalls. With DEVTOOLS_PORT set (the unsigned pull request build, which
+# opens WebView2's DevTools port) it also checks the page loaded and that a
+# notification's launch URI opens that notification, whether Macro was closed
+# or running; without it, a build that may be released, WebView2 must have
+# started without a debugging port. INSTALLER is the
 # installer's path, which may be a wildcard matching one file;
 # EXPECT_SIGNED=true also requires a valid Authenticode signature on it and on
 # what it installs.
@@ -67,13 +70,117 @@ try {
   Write-Output "Could not describe the runner: $_"
 }
 
+# Windows shows a toast only under an AppUserModelID a Start menu shortcut
+# carries, and Macro shows its toasts under its identifier (APP_ID).
+$programs = [Environment]::GetFolderPath('Programs')
+$wsh = New-Object -ComObject WScript.Shell
+$shortcuts = @(Get-ChildItem -Path $programs -Filter '*.lnk' -Recurse |
+    Where-Object { $wsh.CreateShortcut($_.FullName).TargetPath -eq $app })
+if ($shortcuts.Count -eq 0) { throw "No Start menu shortcut opens $app" }
+$shortcut = $shortcuts[0]
+$shortcutItem = (New-Object -ComObject Shell.Application).Namespace($shortcut.DirectoryName).ParseName($shortcut.Name)
+$appId = $shortcutItem.ExtendedProperty('System.AppUserModel.ID')
+if ($appId -ne $env:APP_ID) { throw "The shortcut $($shortcut.FullName) carries AppUserModelID '$appId', not $($env:APP_ID): Windows would not show Macro's notifications" }
+# Without a toast activator on the shortcut, Windows drops the notifications
+# from Action Center once their banner goes (installer-hooks.nsh).
+$activator = $shortcutItem.ExtendedProperty('System.AppUserModel.ToastActivatorCLSID')
+if ("$activator".Trim('{}') -ne $env:TOAST_ACTIVATOR_CLSID.Trim('{}')) { throw "The shortcut $($shortcut.FullName) carries toast activator '$activator' ($(if ($null -eq $activator) { 'none' } else { $activator.GetType().FullName })), not $($env:TOAST_ACTIVATOR_CLSID): Action Center would not keep Macro's notifications" }
+Write-Output "Start menu shortcut $($shortcut.FullName) carries AppUserModelID $appId and toast activator $activator"
+
+# A click on a notification opens the toast's launch URI through the macro://
+# handler above. The pull request build therefore starts the way a click starts
+# a closed Macro: with the URI as its one argument, the handler's command line,
+# run directly so its log is kept. Once its page loads it is opened again, the
+# way a click reaches a running Macro (below).
+$devtools = [bool]$env:DEVTOOLS_PORT
+$coldId = [guid]::NewGuid().ToString()
+
 $env:RUST_BACKTRACE = '1'
 # The app's log and any panic go to its standard streams; keep them to show
 # when the check fails.
 $stdout = Join-Path $env:RUNNER_TEMP 'macro-stdout.log'
 $stderr = Join-Path $env:RUNNER_TEMP 'macro-stderr.log'
-$process = Start-Process -FilePath $app -PassThru -RedirectStandardOutput $stdout -RedirectStandardError $stderr
+$start = @{ FilePath = $app; PassThru = $true; RedirectStandardOutput = $stdout; RedirectStandardError = $stderr }
+if ($devtools) { $start.ArgumentList = "`"macro:///notification?notificationId=$coldId`"" }
+$process = Start-Process @start
 $exeName = Split-Path $app -Leaf
+
+# Polls $Condition every 2 seconds until it holds or $Seconds pass; fails as
+# soon as Macro exits.
+function Wait-ForCondition([int] $Seconds, [scriptblock] $Condition) {
+  $deadline = (Get-Date).AddSeconds($Seconds)
+  while ((Get-Date) -lt $deadline) {
+    if (& $Condition) { return $true }
+    if ($process.HasExited) { throw "Macro exited with $($process.ExitCode)" }
+    Start-Sleep -Seconds 2
+  }
+  return [bool](& $Condition)
+}
+
+# Whether Macro's log says it opened the notification. Macro still writes the
+# log, so share it while reading. The log is colored, so escape codes may stand
+# between the message and the id.
+function Test-OpenedNotification([string] $NotificationId) {
+  if (-not (Test-Path $stderr)) { return $false }
+  $reader = [IO.StreamReader]::new([IO.FileStream]::new($stderr, 'Open', 'Read', 'ReadWrite'))
+  try { $log = $reader.ReadToEnd() } finally { $reader.Dispose() }
+  return $log -match "(?s)Opening notification.{0,300}?$([regex]::Escape($NotificationId))"
+}
+
+# Evaluates $Expression in the page over its DevTools socket, awaiting a
+# promise. Returns its value, or $null when the page answers with an error (it
+# was navigating or reloading).
+$devtoolsRequest = 0
+function Invoke-PageExpression($Socket, [string] $Expression, [Threading.CancellationToken] $Token) {
+  $script:devtoolsRequest++
+  $id = $script:devtoolsRequest
+  $request = @{ id = $id; method = 'Runtime.evaluate'; params = @{ expression = $Expression; returnByValue = $true; awaitPromise = $true } } | ConvertTo-Json -Compress -Depth 4
+  $bytes = [Text.Encoding]::UTF8.GetBytes($request)
+  $Socket.SendAsync([ArraySegment[byte]]::new($bytes), 'Text', $true, $Token).Wait()
+  while ($true) {
+    $message = [IO.MemoryStream]::new()
+    do {
+      $buffer = [byte[]]::new(65536)
+      $receive = $Socket.ReceiveAsync([ArraySegment[byte]]::new($buffer), $Token)
+      $receive.Wait()
+      $message.Write($buffer, 0, $receive.Result.Count)
+    } while (-not $receive.Result.EndOfMessage)
+    $frame = [Text.Encoding]::UTF8.GetString($message.ToArray()) | ConvertFrom-Json
+    # Skip events; only our reply carries our id.
+    if ($frame.PSObject.Properties['id'] -and $frame.id -eq $id) { break }
+  }
+  if ($frame.PSObject.Properties['result'] -and $frame.result.result.PSObject.Properties['value']) { return $frame.result.result.value }
+  return $null
+}
+
+# Macro's toast for $NotificationId in the notification history, as
+# "<activationType> <launch URI>", or $null. WinRT is reachable from Windows
+# PowerShell, not pwsh.
+$historyOutput = ''
+function Get-ToastLaunch([string] $NotificationId) {
+  $read = {
+    param($AppId)
+    $null = [Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime]
+    foreach ($toast in [Windows.UI.Notifications.ToastNotificationManager]::History.GetHistory($AppId)) {
+      $root = $toast.Content.DocumentElement
+      "$($root.GetAttribute('activationType')) $($root.GetAttribute('launch'))"
+    }
+  }
+  $deadline = (Get-Date).AddSeconds(10)
+  do {
+    try {
+      $launches = @(powershell.exe -NoProfile -NonInteractive -Command $read -args $env:APP_ID 2>&1)
+    } catch {
+      $launches = @("$_")
+    }
+    $script:historyOutput = $launches -join '; '
+    $launch = $launches | Where-Object { "$_" -like "*notificationId=$NotificationId*" } | Select-Object -First 1
+    if ($launch) { return "$launch" }
+    Start-Sleep -Seconds 1
+  } while ((Get-Date) -lt $deadline)
+  return $null
+}
+
 try {
   # WebView2's browser process for Macro: the one without a --type= switch.
   $browser = $null
@@ -88,7 +195,7 @@ try {
   if (-not $browser) { throw 'WebView2 did not start for Macro within 120 seconds' }
   Write-Output "WebView2 started: $($browser.CommandLine)"
 
-  if (-not $env:DEVTOOLS_PORT) {
+  if (-not $devtools) {
     if ($browser.CommandLine -match '--remote-debugging') { throw 'This build opens the WebView2 DevTools port, which only the pull request build may' }
   } else {
     $port = [int]$env:DEVTOOLS_PORT
@@ -115,52 +222,94 @@ try {
     }
 
     # Wait for the app to render text: an origin the protocol handler rejects,
-    # or a bundle that fails to start, leaves the document empty. Every socket
-    # call shares the deadline, so a page that stops answering fails the check
-    # instead of holding the job.
-    $timeout = [Threading.CancellationTokenSource]::new([TimeSpan]::FromSeconds(90))
+    # or a bundle that fails to start, leaves the document empty. Socket calls
+    # share a deadline, one for the page load and one, longer than every wait
+    # after it together, for the activation checks, so a page that stops
+    # answering fails the check instead of holding the job.
+    $loadTimeout = [Threading.CancellationTokenSource]::new([TimeSpan]::FromSeconds(90))
+    $timeout = [Threading.CancellationTokenSource]::new([TimeSpan]::FromSeconds(400))
     $socket = [System.Net.WebSockets.ClientWebSocket]::new()
     try {
-      $expression = 'JSON.stringify({ href: location.href, state: document.readyState, text: (document.body ? document.body.innerText : "").trim().length })'
       $result = $null
       $loaded = $false
-      $id = 0
       try {
-        $socket.ConnectAsync([Uri]$page.webSocketDebuggerUrl, $timeout.Token).Wait()
-        while (-not $loaded -and -not $timeout.IsCancellationRequested) {
+        $socket.ConnectAsync([Uri]$page.webSocketDebuggerUrl, $loadTimeout.Token).Wait()
+        while (-not $loaded -and -not $loadTimeout.IsCancellationRequested) {
           if ($process.HasExited) { throw "Macro exited with $($process.ExitCode) while its page loaded" }
-          $id++
-          $request = @{ id = $id; method = 'Runtime.evaluate'; params = @{ expression = $expression; returnByValue = $true } } | ConvertTo-Json -Compress -Depth 4
-          $bytes = [Text.Encoding]::UTF8.GetBytes($request)
-          $socket.SendAsync([ArraySegment[byte]]::new($bytes), 'Text', $true, $timeout.Token).Wait()
-          $reply = $null
-          while (-not $reply) {
-            $message = [IO.MemoryStream]::new()
-            do {
-              $buffer = [byte[]]::new(65536)
-              $receive = $socket.ReceiveAsync([ArraySegment[byte]]::new($buffer), $timeout.Token)
-              $receive.Wait()
-              $message.Write($buffer, 0, $receive.Result.Count)
-            } while (-not $receive.Result.EndOfMessage)
-            $frame = [Text.Encoding]::UTF8.GetString($message.ToArray()) | ConvertFrom-Json
-            # Skip events; only our reply carries our id.
-            if ($frame.PSObject.Properties['id'] -and $frame.id -eq $id) { $reply = $frame }
-          }
-          # An error reply (the page navigating or reloading mid-evaluation) has
-          # no value; try again.
-          if ($reply.PSObject.Properties['result'] -and $reply.result.result.PSObject.Properties['value']) {
-            $result = $reply.result.result.value | ConvertFrom-Json
+          $value = Invoke-PageExpression $socket 'JSON.stringify({ href: location.href, state: document.readyState, text: (document.body ? document.body.innerText : "").trim().length })' $loadTimeout.Token
+          if ($null -ne $value) {
+            $result = $value | ConvertFrom-Json
             $loaded = $result.state -eq 'complete' -and $result.text -gt 0 -and $result.href -like 'https://tauri.localhost/*'
           }
           if (-not $loaded) { Start-Sleep -Seconds 2 }
         }
       } catch {
-        if (-not $timeout.IsCancellationRequested) { throw }
+        if (-not $loadTimeout.IsCancellationRequested) { throw }
       }
       if (-not $loaded) { throw "Macro's page did not load at https://tauri.localhost within 90 seconds: $($result | ConvertTo-Json -Compress)" }
       Write-Output "Page loaded: $($result | ConvertTo-Json -Compress)"
+
+      # Cold: Macro hands the URI it started with to the page once the page
+      # listens for navigation.
+      if (-not (Wait-ForCondition 60 { Test-OpenedNotification $coldId })) { throw "Macro did not open notification $coldId, which it was launched with" }
+      Write-Output "Cold launch opened notification $coldId"
+
+      # Warm: from here on, record what the page's navigation listener receives.
+      $listening = Invoke-PageExpression $socket @'
+(() => {
+  const tauri = window.__TAURI_INTERNALS__;
+  window.__smokeNavigations = [];
+  return tauri.invoke('plugin:event|listen', {
+    event: 'navigate',
+    target: { kind: 'Any' },
+    handler: tauri.transformCallback((event) => window.__smokeNavigations.push(event.payload)),
+  }).then(() => true);
+})()
+'@ $timeout.Token
+      if ($listening -ne $true) { throw 'Could not listen for navigate events in the page' }
+
+      # Best effort: show a real toast and open the launch URI the notification
+      # history holds for it, which is what a click opens. A hosted runner's
+      # session may refuse toasts or keep no history; either leaves the URI the
+      # toast would carry, with a warning for each.
+      $warmId = [guid]::NewGuid().ToString()
+      $warmUri = "macro:///notification?notificationId=$warmId"
+      $shown = Invoke-PageExpression $socket "window.__TAURI_INTERNALS__.invoke('send_windows_notification', { title: 'Macro smoke check', body: 'Notification activation', notificationId: '$warmId', silent: true }).then(() => 'shown', (error) => 'failed: ' + error)" $timeout.Token
+      if ($shown -ne 'shown') {
+        Write-Output "::warning::Could not show a toast ($shown); opening the URI it would carry"
+      } else {
+        $toast = Get-ToastLaunch $warmId
+        if ($toast) {
+          # Windows opens the launch URI on a click only for protocol activation.
+          $activationType, $launch = $toast -split ' ', 2
+          if ($activationType -ne 'protocol') { throw "The toast's activationType is '$activationType', not protocol: a click would not open $launch" }
+          $warmUri = $launch
+          Write-Output "Toast launch URI from the notification history: $launch"
+        } else {
+          Write-Output "::warning::The toast is not in the notification history ($historyOutput); opening the URI it would carry"
+        }
+      }
+
+      # Open it through the shell, as a click does. A second Macro must hand it
+      # to this one and exit, and this page must receive it.
+      Start-Process -FilePath $warmUri
+      $received = Wait-ForCondition 60 {
+        $navigations = Invoke-PageExpression $socket 'JSON.stringify(window.__smokeNavigations ?? [])' $timeout.Token
+        if ($null -eq $navigations) { return $false }
+        $opened = @($navigations | ConvertFrom-Json | Where-Object { $_.path -eq '/notification' -and $_.query -like "*notificationId=$warmId*" })
+        $opened.Count -gt 0 -and (Test-OpenedNotification $warmId)
+      }
+      if (-not $received) { throw "The running Macro did not open notification $warmId from $warmUri" }
+      $null = Wait-ForCondition 30 { @(Get-Process | Where-Object { $_.Path -eq $app }).Count -eq 1 }
+      $running = @(Get-Process | Where-Object { $_.Path -eq $app })
+      if ($running.Count -ne 1 -or $running[0].Id -ne $process.Id) { throw "Expected only the first Macro running, found processes $(($running | ForEach-Object { $_.Id }) -join ', ')" }
+      Write-Output "Warm launch opened notification $warmId in the running Macro"
+    } catch {
+      if ($timeout.IsCancellationRequested) { throw "Macro's page stopped answering DevTools: $_" }
+      throw
     } finally {
       $socket.Dispose()
+      $loadTimeout.Dispose()
       $timeout.Dispose()
     }
   }

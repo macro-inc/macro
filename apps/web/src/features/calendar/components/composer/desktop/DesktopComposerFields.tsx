@@ -14,7 +14,11 @@ import { match } from 'ts-pattern';
 import { useCalendarComposer } from '../../../context/calendar-composer-context';
 import { composerGuestName } from '../../../core/composer-guests';
 import { whenSummary } from '../../../core/when-summary';
-import { withComposerTimeZone } from '../../../primitives/composer-time-zone';
+import { useCalendarTimeZoneSettingFlag } from '../../../hooks/use-calendar-ui-flag';
+import {
+  namedTimeZoneLabel,
+  withComposerTimeZone,
+} from '../../../primitives/composer-time-zone';
 import { DEFAULT_CALENDAR_SOURCE } from '../../../types';
 import { formatReminderOffset } from '../../../utils/event-reminders';
 import { CalendarSwatch } from '../../CalendarSwatch';
@@ -74,6 +78,7 @@ export function DesktopComposerFields(props: {
   children?: JSX.Element;
 }) {
   const model = useCalendarComposer();
+  const namesPlace = useCalendarTimeZoneSettingFlag();
   const controller = model.controller;
   const [openGroups, setOpenGroups] = createStore<
     Record<ComposerGroup, boolean>
@@ -96,15 +101,16 @@ export function DesktopComposerFields(props: {
         : undefined;
     const instant =
       zonedTime?.kind === 'timed' ? new Date(zonedTime.startsAt) : undefined;
+    const short = instant
+      ? new Intl.DateTimeFormat(formatLocale(), {
+          timeZone: model.timeZone(),
+          timeZoneName: 'short',
+        })
+          .formatToParts(instant)
+          .find((part) => part.type === 'timeZoneName')?.value
+      : undefined;
     return desktopSummaryDetails(
-      instant
-        ? new Intl.DateTimeFormat(formatLocale(), {
-            timeZone: model.timeZone(),
-            timeZoneName: 'short',
-          })
-            .formatToParts(instant)
-            .find((part) => part.type === 'timeZoneName')?.value
-        : undefined,
+      short && namedTimeZoneLabel(short, model.timeZone(), namesPlace()),
       controller.selectedRecurrenceOption().label.toLowerCase()
     );
   };
@@ -224,6 +230,7 @@ export function DesktopComposerFields(props: {
                 canKeepExisting={
                   controller.initialConferenceChoice() === 'existing'
                 }
+                keepOrRemoveOnly={model.conferenceLocked()}
                 onChange={(value) => controller.setField('conference', value)}
                 disabled={model.fieldIsDisabled('conference')}
               />
@@ -262,27 +269,37 @@ export function DesktopComposerFields(props: {
               <Summary
                 group="calendar"
                 title={
-                  <span class="flex min-h-6 items-center gap-2">
-                    <CalendarSwatch
-                      color={
-                        controller.selectedCalendarOption()?.color ??
-                        DEFAULT_CALENDAR_SOURCE.color
-                      }
-                      class="rounded-sm"
-                    />
-                    {controller.selectedCalendarOption()?.label ??
-                      t('calendar.chooseCalendar')}
-                  </span>
+                  <Show
+                    when={!model.calendarFirstSync()}
+                    fallback={calendarDetail()}
+                  >
+                    <span class="flex min-h-6 items-center gap-2">
+                      <CalendarSwatch
+                        color={
+                          controller.selectedCalendarOption()?.color ??
+                          DEFAULT_CALENDAR_SOURCE.color
+                        }
+                        class="rounded-sm"
+                      />
+                      {controller.selectedCalendarOption()?.label ??
+                        t('calendar.chooseCalendar')}
+                    </span>
+                  </Show>
                 }
-                detail={calendarDetail()}
+                detail={model.calendarFirstSync() ? '' : calendarDetail()}
                 onOpen={openGroup}
               />
             </ComposerFieldRow>
           }
         >
-          <ComposerFieldRow size="md" icon={<CalendarIcon class="size-4.5" />}>
-            <ComposerCalendar size="md" />
-          </ComposerFieldRow>
+          <Show when={!model.calendarFirstSync()}>
+            <ComposerFieldRow
+              size="md"
+              icon={<CalendarIcon class="size-4.5" />}
+            >
+              <ComposerCalendar size="md" />
+            </ComposerFieldRow>
+          </Show>
           <ComposerFieldRow size="md" icon={<BellIcon class="size-4.5" />}>
             <ComposerReminderSelect />
           </ComposerFieldRow>

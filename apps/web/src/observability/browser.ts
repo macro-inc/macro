@@ -14,6 +14,7 @@ import {
   createDesktopMemoryRecording,
   type DesktopSnapshot,
   desktopResourceAttributes,
+  nativeMemoryReader,
   readDesktopDiagnostics,
   readNativeBuildAttribute,
 } from './desktop';
@@ -196,7 +197,7 @@ export async function initializeBrowserObservability(
     const disposeTyping = startTypingBurstTelemetry();
     import.meta.hot?.dispose(disposeTyping);
     const disposeResources = startRuntimeResourceSampling(
-      recording?.attributes
+      nativeMemoryReader(desktop, recording)
     );
     import.meta.hot?.dispose(disposeResources);
   }

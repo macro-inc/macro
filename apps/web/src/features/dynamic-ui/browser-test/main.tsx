@@ -1,4 +1,5 @@
 import '../../../index.css';
+import { applyTheme } from '@app/features/theme/utils/themeUtils';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { createSignal, For } from 'solid-js';
 import { render } from 'solid-js/web';
@@ -6,6 +7,10 @@ import { CollectionCard } from '../../agent-cards/components/collection';
 import { Col, Row, View } from '../core/Layout';
 import { TaskResultRow } from '../widgets/TaskResultRow';
 
+const params = new URLSearchParams(location.search);
+// `?theme=dark|light` for screenshots; unset keeps the fixture's default.
+const theme = params.get('theme');
+if (theme) applyTheme(theme === 'dark' ? 'Macro Dark' : 'Macro Light');
 document.documentElement.dataset.touchDevice = String(isTouchDevice());
 const root = document.getElementById('root');
 if (!root) throw new Error('Fixture root missing');
@@ -69,4 +74,18 @@ function Fixture() {
     </main>
   );
 }
-render(() => <Fixture />, root);
+// The charts page renders through the real renderer, whose widgets import
+// much of the app; the results page loads without them.
+if (params.has('charts')) {
+  const { Charts } = await import('./charts');
+  render(
+    () => (
+      <main class="h-screen overflow-auto bg-panel p-4 text-ink">
+        <Charts />
+      </main>
+    ),
+    root
+  );
+} else {
+  render(() => <Fixture />, root);
+}

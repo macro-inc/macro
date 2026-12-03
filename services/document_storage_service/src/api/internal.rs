@@ -77,6 +77,16 @@ pub fn router(state: ApiContext) -> Router<ApiContext> {
             ),
         )
         .route(
+            "/documents/{document_id}/upload-ready",
+            post(
+                documents_hex::inbound::axum_router::upload_ready::upload_ready_handler::<
+                    DocumentService,
+                    EntityAccessService,
+                    AuthorizationService,
+                >,
+            ),
+        )
+        .route(
             "/documents/{document_id}/export",
             get(export_document::handler).layer(ensure_document_exists_middleware.clone()),
         )

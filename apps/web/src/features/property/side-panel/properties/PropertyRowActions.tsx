@@ -32,6 +32,11 @@ type PropertyRowActionsContextValue = {
 type PropertyRowActionsProps = {
   canRemoveFromEntity: boolean;
   canPinPendingProperty?: boolean;
+  /**
+   * An emptied row that stands in for a placeholder that can't be pinned: it
+   * offers to unpin while pinned, and no pin otherwise.
+   */
+  unpinnablePlaceholder?: boolean;
   onRemovePendingProperty: (property: Property) => void;
   onPropertyPinned?: (propertyId: string) => void;
   property: Property;
@@ -76,13 +81,15 @@ function PropertyRowActionsProvider(props: PropertyRowActionsProps) {
     ctx.canEdit &&
     !props.property.isMetadata &&
     (isPendingProperty(props.property) || Boolean(ctx.removeProperty));
+  const isPinned = () =>
+    ctx.pinnedPropertyIds?.().includes(props.property.propertyId) ?? false;
   const canPin = () =>
     panelCanPin() &&
     !props.property.isMetadata &&
-    (!isPendingProperty(props.property) ||
-      props.canPinPendingProperty === true);
-  const isPinned = () =>
-    ctx.pinnedPropertyIds?.().includes(props.property.propertyId) ?? false;
+    (props.unpinnablePlaceholder
+      ? isPinned()
+      : !isPendingProperty(props.property) ||
+        props.canPinPendingProperty === true);
   const pinLabel = () => (isPinned() ? 'Unpin from title' : 'Pin below title');
 
   const stopRowInteraction = (event: MouseEvent) => {

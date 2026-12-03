@@ -1,6 +1,6 @@
 //! The HTTP surface: CapSolver's task API and `/_emulator/`.
 
-use axum::extract::{Path, State};
+use axum::extract::{DefaultBodyLimit, Path, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post, put};
@@ -9,11 +9,14 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-use crate::{CapsolverEmulator, CreatedTask, KEPT_TASKS, Outcome, Task};
+use crate::{
+    CapsolverEmulator, CreatedTask, KEPT_IMAGE_CHARS, KEPT_TASKS, Outcome, RecognitionScript,
+    RecognitionType, Task,
+};
 
 const TURNSTILE: &str = "AntiTurnstileTaskProxyLess";
-/// The token task types the emulator answers; any other is
-/// `ERROR_TASK_NOT_SUPPORTED`.
+/// The token task types the emulator answers; any other that is not a
+/// [`RecognitionType`] is `ERROR_TASK_NOT_SUPPORTED`.
 const SUPPORTED_TASK_TYPES: &[&str] = &[
     "ReCaptchaV2TaskProxyLess",
     "ReCaptchaV2EnterpriseTaskProxyLess",
@@ -22,13 +25,17 @@ const SUPPORTED_TASK_TYPES: &[&str] = &[
     TURNSTILE,
 ];
 const USER_AGENT: &str = "Mozilla/5.0 (X11; Linux x86_64) CapsolverEmulator/1.0";
+/// Largest request: a recognition carries base64 images.
+const MAX_REQUEST_BYTES: usize = 8 * 1024 * 1024;
 
 pub(crate) fn router() -> Router<CapsolverEmulator> {
     Router::new()
         .route("/createTask", post(create_task))
         .route("/getTaskResult", post(get_task_result))
         .route("/_emulator/outcomes/{site_key}", put(set_outcome))
+        .route("/_emulator/recognitions/{task_type}", put(set_recognition))
         .route("/_emulator/tasks", get(created_tasks))
+        .layer(DefaultBodyLimit::max(MAX_REQUEST_BYTES))
 }
 
 #[derive(Deserialize)]
@@ -59,30 +66,61 @@ fn error(code: &str) -> Response {
     (status, Json(body)).into_response()
 }
 
-/// `POST /createTask`: a task id, or the error scripted for the site key.
+/// `POST /createTask`: a task id, or the error scripted for the site key or
+/// recognition type. A recognition its script makes ready answers its
+/// solution at once, as CapSolver does.
 async fn create_task(
     State(emulator): State<CapsolverEmulator>,
     Json(request): Json<CreateTask>,
 ) -> Response {
     let task_type = request.task["type"].as_str().unwrap_or_default().to_owned();
-    let site_key = request.task["websiteKey"]
-        .as_str()
-        .unwrap_or_default()
-        .to_owned();
-    let url = request.task["websiteURL"].as_str().unwrap_or_default();
+    let recognition = RecognitionType::from_task_type(&task_type);
+    let field = |name: &str| request.task[name].as_str().unwrap_or_default();
 
     let mut state = emulator.state();
-    let outcome = state.outcomes.get(&site_key).copied().unwrap_or_default();
+    let (outcome, solution) = match recognition {
+        Some(recognition) => {
+            let script = state
+                .recognitions
+                .get(&recognition)
+                .cloned()
+                .unwrap_or_default();
+            let solution = script
+                .solution
+                .unwrap_or_else(|| default_recognition(recognition, field("module")));
+            (script.outcome, Some(solution))
+        }
+        None => (
+            state
+                .outcomes
+                .get(field("websiteKey"))
+                .copied()
+                .unwrap_or_default(),
+            None,
+        ),
+    };
+    let invalid = match recognition {
+        Some(RecognitionType::RecaptchaClassification) => {
+            field("image").is_empty() || field("question").is_empty()
+        }
+        Some(RecognitionType::VisionEngine) => {
+            field("module").is_empty() || field("image").is_empty()
+        }
+        Some(RecognitionType::ImageToText) => field("body").is_empty(),
+        None => field("websiteKey").is_empty() || field("websiteURL").is_empty(),
+    };
     let refusal = if request.client_key.is_empty() {
         Some("ERROR_KEY_DENIED_ACCESS")
-    } else if !SUPPORTED_TASK_TYPES.contains(&task_type.as_str()) {
+    } else if recognition.is_none() && !SUPPORTED_TASK_TYPES.contains(&task_type.as_str()) {
         Some("ERROR_TASK_NOT_SUPPORTED")
-    } else if site_key.is_empty() || url.is_empty() {
+    } else if invalid {
         Some("ERROR_INVALID_TASK_DATA")
     } else if outcome == Outcome::RateLimited {
         Some("ERROR_RATE_LIMIT")
     } else if outcome == Outcome::ZeroBalance {
         Some("ERROR_ZERO_BALANCE")
+    } else if recognition.is_some() && outcome == Outcome::Unsolvable {
+        Some("ERROR_CAPTCHA_UNSOLVABLE")
     } else {
         None
     };
@@ -91,37 +129,73 @@ async fn create_task(
     if state.created.len() == KEPT_TASKS {
         state.created.remove(0);
     }
+    let mut kept = request.task;
+    for image in ["image", "imageBackground", "body"] {
+        let chars = kept[image].as_str().map(str::len).unwrap_or_default();
+        if chars > KEPT_IMAGE_CHARS {
+            kept[image] = Value::String(format!("<{chars} base64 chars>"));
+        }
+    }
     state.created.push(CreatedTask {
         client_key_sent: !request.client_key.is_empty(),
-        task: request.task,
+        task: kept,
         task_id: task_id.clone(),
     });
     let (Some(task_id), None) = (task_id, refusal) else {
         return error(refusal.unwrap_or("ERROR_BAD_REQUEST"));
     };
 
-    let token = format!("emulated-token-{task_id}");
-    let solution = if task_type == TURNSTILE {
-        json!({ "token": token, "type": "turnstile", "userAgent": USER_AGENT })
-    } else {
-        json!({ "gRecaptchaResponse": token, "userAgent": USER_AGENT })
-    };
+    let solution = solution.unwrap_or_else(|| {
+        let token = format!("emulated-token-{task_id}");
+        if task_type == TURNSTILE {
+            json!({ "token": token, "type": "turnstile", "userAgent": USER_AGENT })
+        } else {
+            json!({ "gRecaptchaResponse": token, "userAgent": USER_AGENT })
+        }
+    });
+    let ready_now = recognition.is_some() && outcome == Outcome::Ready;
     state.tasks.insert(
         task_id.clone(),
         Task {
-            solution,
+            solution: solution.clone(),
             outcome,
             polls: 0,
         },
     );
+    if ready_now {
+        return Json(json!({
+            "errorId": 0,
+            "status": "ready",
+            "solution": solution,
+            "taskId": task_id,
+        }))
+        .into_response();
+    }
+    let status = if recognition.is_some() {
+        "processing"
+    } else {
+        "idle"
+    };
     Json(json!({
         "errorId": 0,
         "errorCode": "",
         "errorDescription": "",
-        "status": "idle",
+        "status": status,
         "taskId": task_id,
     }))
     .into_response()
+}
+
+/// The answer of a recognition nothing was scripted for.
+fn default_recognition(recognition: RecognitionType, module: &str) -> Value {
+    match recognition {
+        RecognitionType::RecaptchaClassification => {
+            json!({ "type": "multi", "objects": [0, 4, 8], "size": 3 })
+        }
+        RecognitionType::VisionEngine if module.starts_with("rotate") => json!({ "angle": 90 }),
+        RecognitionType::VisionEngine => json!({ "distance": 100 }),
+        RecognitionType::ImageToText => json!({ "text": "emulated" }),
+    }
 }
 
 /// `POST /getTaskResult`: the task's state after one more poll.
@@ -176,6 +250,18 @@ async fn set_outcome(
     Json(outcome): Json<Outcome>,
 ) -> StatusCode {
     emulator.set_outcome(&site_key, outcome);
+    StatusCode::NO_CONTENT
+}
+
+/// `PUT /_emulator/recognitions/{taskType}` with a [`RecognitionScript`]
+/// body; `taskType` is CapSolver's name (`ReCaptchaV2Classification`,
+/// `VisionEngine`, `ImageToTextTask`).
+async fn set_recognition(
+    State(emulator): State<CapsolverEmulator>,
+    Path(recognition): Path<RecognitionType>,
+    Json(script): Json<RecognitionScript>,
+) -> StatusCode {
+    emulator.set_recognition(recognition, script);
     StatusCode::NO_CONTENT
 }
 

@@ -313,10 +313,10 @@ pager/dock owner so they preserve navigation history and suppress scroll intent.
 
 ## Unavailable review capabilities
 
-Stack chains, timeline pushes, merge-when-ready, re-running checks, commenting,
-replying, pending review comments, submitting reviews, resolving threads,
-committing suggestions, viewed-file state, commit statuses, required checks, and
-linking tasks from this page require additional backend support. Their typed
+Timeline pushes, re-running checks, commenting, replying, pending review
+comments, submitting reviews, resolving threads, committing suggestions,
+viewed-file state, commit statuses, required checks, and linking tasks from
+this page require additional backend support. Their typed
 sources return no data and their actions are hidden or unavailable; the page
 does not claim to persist local substitutes.
 
@@ -348,14 +348,51 @@ Description screenshots hosted on GitHub (including `blob/…?raw=true` links)
 render in the body, in the browser and the desktop app; they must not show
 "This image could not be found."
 
-PR metadata changes should update an already loaded Reviews list row and the
-linked agent session's PR status without reloading the page. To verify, keep
-both rows visible and change the PR in GitHub; check the status after the
-webhook arrives. Include a team-owned PR and a PR also stored for your personal
-account. In the network panel, confirm the update arrives on the Soup GraphQL
-subscription without triggering a refetch of every Soup list. Replaying an
-unchanged webhook should not produce another Soup update. The PR detail's
-separate diff and discussion requests are outside this subscription behavior.
+The PR page and Reviews list read the same normalized GraphQL Soup records.
+The page uses an exact internal-record-ID Soup query, so subscription updates
+reach its title, checks, timeline, and status without a separate REST record cache.
+The `github_pull_request_updated` gateway message updates mention/chip caches
+and calls `recordExternalWrite` to fence older in-flight Soup responses,
+including empty flat or grouped pages. The shared exchange owns recovery; the
+client never overlays or optimistically writes PR metadata.
+Mention/chip freshness is compared per stored record, so a newer personal copy
+does not suppress an update to a team copy of the same GitHub pull request.
+
+PR actions remain REST calls. Buttons and cards stay pending while a call runs
+and show errors on failure. A successful merge, close, or draft change does not
+move a board card or rewrite page metadata: the resulting state arrives through
+`soupUpdates`. Live GitHub mergeability and merge options remain separate
+TanStack queries, cancelled and revalidated after an action. Inactive live
+queries become stale without refetching. No client PR-record refetch loop remains.
+Auto-merge enabled/disabled deliveries use the same PR update path. The PR-page
+integration reads repository merge options and native auto-merge/queue state as a
+separate viewer-authenticated snapshot, never a Macro preference or a new poll.
+Its action layer enables/disables GitHub auto-merge, or enqueues/dequeues when the
+base branch reports a merge queue. The redesign's adapter owns those controls;
+the legacy detail does not gain a second merge settings UI.
+The same push refreshes the linked PR title and additions/deletions in an agent
+session's Changes header, across mounted captures of that PR only. Those statistics
+have no timer: a 30-second stale time, window focus, and connection recovery cover
+missed updates. Existing mergeability and agent-review polling are unchanged.
+
+Reviews items include the latest review per reviewer, the aggregate review
+decision, and requested reviewers' stable GitHub IDs (compare with the linked
+viewer's GitHub ID). Unknown review collections remain unknown rather than
+implying no reviews or review requests. Visible list rows share the board's
+batched live mergeability lookup. A known conflict appears as a **Conflicts**
+pill on the list row. `hasConflicts` stays unknown until GitHub answers and has no
+conflicting-file list. Merge/close actors and times live in existing PR metadata;
+older PRs have no actor name until one is received. Only a confirmed reopen
+clears the four closing fields; sparse comment updates retain the last known
+status and attribution. There is no historical backfill.
+
+To verify, keep a list row, board card, and PR detail open and change the PR in
+GitHub. Include a team-owned PR and a PR also stored for your personal account.
+In the network panel, confirm a Soup subscription update and no blanket list
+refetch. Check a failing check run, review submission, new head commit, merge,
+close, and reopen. Replaying unchanged metadata should not produce another Soup
+update. Diff and discussion requests remain separate. Commit-status (`status`)
+events are not handled by this sync path.
 
 Browser, device, GPU, touch, and connected-trace verification remain user-owned and unverified for this documentation update.
 
@@ -365,3 +402,24 @@ Keyboard browsing marks the row when its debounced preview actually opens;
 marking a row done also marks the next PR read when it opens. A failed read
 write restores the unread dot; opening the row again retries it. The detail
 view also marks the whole pull request read on mount, without an extra delay.
+
+The detail data layer projects stored opening time, author GitHub ID, assignees,
+requested reviewers, the combined state-sorted reviewers list, and base/default
+branches from the normalized record. Missing review collections remain unknown,
+not empty. Requested reviewer IDs determine which requests remain outstanding;
+submitted reviews override requests from those IDs. Older rows fill missing
+stored fields on their next sync. Read-time linked Macro users are not stored in
+Soup metadata and are not fetched through a second PR-record cache.
+
+Native stack metadata remains a provider-authorized service read, not client-written
+Soup metadata. Source-scoped Macro IDs and provider identities remain available in
+the service contract. Native stack updates revalidate live GitHub reads in the same
+repository. Derived branch-chain discovery remains absent because stored head/base
+fields have no traversal indexes.
+
+The redesigned page composes those sources through the shared `usePrDetail`
+model. Its optional source-context query projects only provider-authorized
+`stack` and `linkedMacroUsers` before caching; no REST title, status, review,
+comment, or count enters that cache. A source-context failure never replaces
+Soup's record or blocks the page. Context queries are account/session scoped,
+refresh independently for relevant repository pushes, and do not poll.

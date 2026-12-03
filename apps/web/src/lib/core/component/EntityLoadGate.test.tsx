@@ -3,6 +3,7 @@
  */
 
 import { ThrownResultError } from '@core/util/result';
+import { onlineManager } from '@tanstack/solid-query';
 import { createSignal, type JSX } from 'solid-js';
 import { render } from 'solid-js/web';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -67,6 +68,7 @@ afterEach(() => {
   dispose?.();
   dispose = undefined;
   network.set('unknown');
+  onlineManager.setOnline(true);
   vi.useRealTimers();
 });
 
@@ -176,6 +178,41 @@ describe('EntityLoadGate', () => {
     });
 
     expect(container.textContent).toContain('Unable to load this view');
+  });
+
+  it('does not blame the connection for a failure while online', () => {
+    network.set('online');
+    const container = renderGate({
+      data: () => undefined,
+      error: () => 'LOAD_FAILED',
+      isPending: () => false,
+    });
+
+    expect(container.textContent).toContain('Something went wrong');
+    expect(container.textContent).not.toContain('internet connection');
+  });
+
+  it('asks to check the connection when the browser is offline', () => {
+    onlineManager.setOnline(false);
+    const container = renderGate({
+      data: () => undefined,
+      error: () => 'LOAD_FAILED',
+      isPending: () => false,
+    });
+
+    expect(container.textContent).toContain(
+      'Check your internet connection and try again.'
+    );
+  });
+
+  it('asks to check the connection for a failure while offline', () => {
+    network.set('offline');
+    const container = renderGate({
+      data: () => undefined,
+      error: () => 'LOAD_FAILED',
+      isPending: () => false,
+    });
+
     expect(container.textContent).toContain(
       'Check your internet connection and try again.'
     );

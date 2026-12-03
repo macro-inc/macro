@@ -48,6 +48,12 @@ Use PickerSheet.Search for the tall filled search in phone picker bodies and imm
 
 Keep PR lifecycle actions and Ask Macro in separate title-drawer sections with 16px gaps and no dividers. The PR Details drawer retains only its guarded state-appropriate primary action.
 
+## Inline phone fields
+
+Compose inline phone fields from existing sheet parts, row buttons, wheel pickers,
+and feature-owned menu components; do not add generic presentation wrappers.
+Keep selection, permissions, and active-field state in the consuming view.
+
 ## Checks
 
 From `apps/web`:

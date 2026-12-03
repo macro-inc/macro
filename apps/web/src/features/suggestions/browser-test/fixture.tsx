@@ -1,3 +1,4 @@
+import type { AppearanceColor } from '../../entity-appearance/core/appearance';
 import '@fontsource-variable/inter';
 import '../../../index.css';
 import {
@@ -17,7 +18,6 @@ import type {
   SuggestionItemParts,
   SuggestionsSource,
 } from '../context/suggestions-source';
-import { layoutDay } from '../core/day';
 import type { Generation } from '../core/generation';
 import { FOR_YOU_LISTS, type ForYouList } from '../core/lists';
 import type { Suggestion, SuggestionFeed, Topic } from '../core/suggestion';
@@ -36,7 +36,6 @@ import {
   runningSuggestion,
 } from '../tests/fixtures';
 import { ForYouView } from '../views/for-you-view';
-import { HomePrioritiesView } from '../views/home-priorities-view';
 
 const PARAMS = new URLSearchParams(location.search);
 const IS_LIGHT = PARAMS.get('theme') === 'light';
@@ -57,10 +56,20 @@ const waitingTwoDays = (suggestion: Suggestion): Suggestion =>
     ? { ...suggestion, waitingSince: TWO_DAYS_AGO }
     : suggestion;
 
+/** `suggestion` with the icon and colour a generation picked for it. */
+const pictured = (
+  suggestion: Suggestion,
+  name: string,
+  color: AppearanceColor
+): Suggestion => ({
+  ...suggestion,
+  appearance: { icon: { kind: 'macro', name }, color },
+});
+
 const ALL: Suggestion[] = [
-  waitingTwoDays(draftedReplySuggestion),
-  backgroundSuggestion,
-  composerSuggestion,
+  waitingTwoDays(pictured(draftedReplySuggestion, 'currency-dollar', 'green')),
+  pictured(backgroundSuggestion, 'chart-bar', 'blue'),
+  pictured(composerSuggestion, 'calendar-blank', 'purple'),
   // Proposed since the last visit: the sidebar marks Ideas.
   { ...routineSuggestion, isNew: true },
   waitingTwoDays(replySuggestion),
@@ -72,23 +81,19 @@ const ALL: Suggestion[] = [
 ];
 
 const TOPICS: Topic[] = [
-  { key: 'event:offsite', name: 'Spring offsite' },
-  {
-    key: 'customer:acme',
-    name: 'Acme renewal',
-    reason: 'Renews December 1',
-  },
-  { key: 'project:launch', name: 'Launch page', reason: 'Due November 20' },
+  { key: 'area:events', name: 'Events' },
+  { key: 'area:customers', name: 'Customers' },
+  { key: 'area:marketing', name: 'Marketing' },
 ];
 const TOPIC_OF: Record<string, string> = {
-  'suggestion-drafted-reply': 'customer:acme',
-  'suggestion-composer': 'event:offsite',
-  'suggestion-reply': 'customer:acme',
-  'suggestion-review': 'project:launch',
-  'suggestion-quiet': 'event:offsite',
-  'suggestion-running': 'customer:acme',
+  'suggestion-drafted-reply': 'area:customers',
+  'suggestion-composer': 'area:events',
+  'suggestion-reply': 'area:customers',
+  'suggestion-review': 'area:marketing',
+  'suggestion-quiet': 'area:events',
+  'suggestion-running': 'area:customers',
 };
-/** `ALL`, some of it in topics: two with several rows, one with a single row. */
+/** `ALL`, some of it in sections: two with several rows, one with a single row. */
 const IN_TOPICS: Suggestion[] = ALL.map((suggestion) => {
   const topic = TOPICS.find(({ key }) => key === TOPIC_OF[suggestion.id]);
 
@@ -97,14 +102,44 @@ const IN_TOPICS: Suggestion[] = ALL.map((suggestion) => {
     : suggestion;
 });
 
+/** A saved draft with no text to show, whose suggestion cites one message in its thread. */
+const BARE_DRAFT: Suggestion = match(draftedReplySuggestion)
+  .returnType<Suggestion>()
+  .with({ kind: 'entity' }, (reply) => ({
+    ...reply,
+    draft: {
+      entityType: 'email_thread',
+      entityId: 'thread-1',
+      partId: 'draft-1',
+    },
+    about: [
+      { entityType: 'email_thread', entityId: 'thread-1' },
+      { entityType: 'email_thread', entityId: 'thread-1', partId: 'message-2' },
+    ],
+  }))
+  .otherwise((other) => other);
+
 /** Items by their ids, where the app would read their names and text. */
 const PARTS: SuggestionItemParts = {
-  Source: (props) => (
-    <span class="truncate" data-suggestion-source>
-      {props.target.entityType} {props.target.entityId}
-      {props.from ? ` · ${props.from}` : ''}
-    </span>
-  ),
+  Source: (props) => {
+    const label = () =>
+      `${props.target.entityType} ${props.target.entityId}${props.from ? ` · ${props.from}` : ''}`;
+    // A quiet link when it opens, as the app's is.
+    return props.onOpen ? (
+      <button
+        type="button"
+        class="truncate text-left"
+        onClick={() => props.onOpen?.()}
+        data-suggestion-source
+      >
+        {label()}
+      </button>
+    ) : (
+      <span class="truncate" data-suggestion-source>
+        {label()}
+      </span>
+    );
+  },
 };
 
 /** The feed a server would send for `list`: what waits or runs, then what is done, and the counts. */
@@ -139,6 +174,7 @@ function Fixture() {
       .with('empty', () => [])
       .with('done', () => [doneSuggestion])
       .with('topics', () => IN_TOPICS)
+      .with('bare-draft', () => [BARE_DRAFT])
       .otherwise(() => ALL)
   );
   const [failed, setFailed] = createSignal(scenario === 'error');
@@ -150,6 +186,27 @@ function Fixture() {
         suggestion.id === id ? next(suggestion) : suggestion
       )
     );
+
+  // A generation rewrites the background run: it now posts elsewhere.
+  const rewriteRun = () =>
+    change('suggestion-background', (suggestion) =>
+      match(suggestion)
+        .returnType<Suggestion>()
+        .with({ kind: 'prompt' }, (prompt) => ({
+          ...prompt,
+          sends: 'Posts the weekly status summary in #leadership',
+          updatedAt: REWRITTEN_AT,
+        }))
+        .otherwise((other) => other)
+    );
+
+  // A generation rewrites the review into a different one.
+  const rewriteReview = () =>
+    change('suggestion-review', (suggestion) => ({
+      ...suggestion,
+      title: 'Review a different, newly assigned decision',
+      updatedAt: REWRITTEN_AT,
+    }));
 
   // Dismissed here, to put back when the dismissal is undone.
   let dismissedHere: Suggestion[] = [];
@@ -168,6 +225,12 @@ function Fixture() {
     refresh: async () => {},
     accept: async ({ id, updatedAt }) => {
       record(`accept ${id}`);
+      // As the server: a version older than the one listed is refused.
+      const listed = suggestions()?.find((suggestion) => suggestion.id === id);
+      if (scenario !== 'changed' && listed && listed.updatedAt !== updatedAt) {
+        record(`refused ${id}`);
+        return 'changed';
+      }
       if (scenario === 'accept-refused') throw new Error('refused');
       if (scenario === 'slow-accept') {
         await new Promise((done) => setTimeout(done, 800));
@@ -424,6 +487,12 @@ function Fixture() {
           <button type="button" onClick={sendReplies}>
             Send replies
           </button>
+          <button type="button" onClick={rewriteRun}>
+            Rewrite run
+          </button>
+          <button type="button" onClick={rewriteReview}>
+            Rewrite review
+          </button>
           <button type="button" onClick={finishGeneration}>
             Finish generation
           </button>
@@ -439,86 +508,7 @@ function Fixture() {
   );
 }
 
-const NOON = new Date('2026-11-09T12:00:00');
-const at = (time: string) => new Date(`2026-11-09T${time}:00`).toISOString();
-const EVENTS = [
-  { id: 'sync', title: 'Morning sync', start: at('08:00'), end: at('08:30') },
-  {
-    id: 'review',
-    title: 'Design review',
-    start: at('11:30'),
-    end: at('12:30'),
-  },
-  {
-    id: 'plan',
-    title: 'Project planning',
-    start: at('14:00'),
-    end: at('15:00'),
-  },
-  {
-    id: 'walk',
-    title: 'Prototype walkthrough',
-    start: at('14:30'),
-    end: at('15:30'),
-  },
-];
-
-// `?day=evening`: a day seen at 18:15, with an event just before now and one
-// that starts too close to 20:00 for a chip's full width.
-const EVENING = new Date('2026-11-09T18:15:00');
-const EVENING_EVENTS = [
-  {
-    id: 'walkthrough',
-    title: 'Routines walkthrough',
-    start: at('10:00'),
-    end: at('13:00'),
-  },
-  { id: 'standup', title: 'Standup', start: at('10:15'), end: at('10:45') },
-  { id: 'crm', title: 'CRM sync', start: at('10:30'), end: at('11:00') },
-  { id: 'one-on-one', title: '1:1', start: at('13:30'), end: at('14:00') },
-  { id: 'deploy', title: 'Prod deploy', start: at('18:00'), end: at('18:30') },
-  {
-    id: 'release',
-    title: 'Release check',
-    start: at('19:30'),
-    end: at('20:00'),
-  },
-];
-
-function homeToday() {
-  if (PARAMS.get('calendar') === 'none') return undefined;
-  if (PARAMS.get('day') === 'evening') {
-    return { date: EVENING, strip: layoutDay(EVENING_EVENTS, EVENING) };
-  }
-  return { date: NOON, strip: layoutDay(EVENTS, NOON) };
-}
-
-/** Home's section over fixed events and the same suggestions. */
-function HomeFixture() {
-  const [opened, setOpened] = createSignal('');
-
-  return (
-    <main class="h-dvh overflow-y-auto bg-panel p-8 font-sans text-ink">
-      <div class="mx-auto max-w-180">
-        <HomePrioritiesView
-          today={homeToday()}
-          priorities={served(ALL).suggestions.slice(0, 5)}
-          onOpenEvent={(event) => setOpened(`event ${event.id}`)}
-          onOpenSuggestion={(suggestion) =>
-            setOpened(`suggestion ${suggestion.id}`)
-          }
-          onOpenAll={() => setOpened('all')}
-        />
-        <output aria-label="Opened">{opened()}</output>
-      </div>
-    </main>
-  );
-}
-
 const ROOT = document.getElementById('root');
 if (ROOT) {
-  render(
-    () => (PARAMS.get('view') === 'home' ? <HomeFixture /> : <Fixture />),
-    ROOT
-  );
+  render(() => <Fixture />, ROOT);
 }

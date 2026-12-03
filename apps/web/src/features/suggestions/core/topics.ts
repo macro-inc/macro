@@ -1,8 +1,12 @@
 import type { FeedEntry } from './lists';
 import type { Topic } from './suggestion';
 
-/** A topic groups rows only from this many: a heading over one row says nothing the row doesn't. */
-const MIN_ROWS = 2;
+/**
+ * The keys a section has: an area of the person's work (`area:security`).
+ * Earlier generations sorted by sender or event (`customer:acme`); their
+ * topics stay in the feed until it is generated again, and group nothing.
+ */
+const AREA = 'area:';
 
 /** A topic's colour on the page, told apart from the topics it is shown with. */
 export type TopicHue =
@@ -23,12 +27,10 @@ const HUES: readonly TopicHue[] = [
   'yellow',
 ];
 
-/** A topic that groups rows on the page. */
+/** A section that groups rows on the page. */
 export type ShownTopic = {
   key: string;
   name: string;
-  /** Why it matters now; absent when nothing it says still holds. */
-  reason?: string;
   /** How many of its rows wait on the person, or run. */
   waiting: number;
   hue: TopicHue;
@@ -65,9 +67,10 @@ function huesOf(keys: readonly string[]): Map<string, TopicHue> {
 }
 
 /**
- * The topics that group `entries`, in the order of their first rows. A row
- * that settled during the visit still counts towards its topic's two, so a
- * topic doesn't come apart while the person works through it.
+ * The topics that group `entries`, in the order of their first rows: every
+ * topic with a row, since a topic is an area of the person's work that keeps
+ * its place night to night. Only areas group rows. A row that settled during the visit still
+ * counts, so a topic doesn't come apart while the person works through it.
  */
 export function shownTopics(
   entries: readonly FeedEntry[],
@@ -76,9 +79,10 @@ export function shownTopics(
   const byKey = new Map<string, FeedEntry[]>();
   for (const entry of entries) {
     const key = entry.suggestion.topic?.key;
-    if (key) byKey.set(key, [...(byKey.get(key) ?? []), entry]);
+    if (key?.startsWith(AREA))
+      byKey.set(key, [...(byKey.get(key) ?? []), entry]);
   }
-  const shown = [...byKey].filter(([, rows]) => rows.length >= MIN_ROWS);
+  const shown = [...byKey];
   const hues = huesOf(shown.map(([key]) => key));
 
   return shown.map(([key, rows]) => {
@@ -87,7 +91,6 @@ export function shownTopics(
       key,
       // A topic whose rows all settled is no longer in the feed's topics.
       name: topic?.name ?? rows[0].suggestion.topic?.name ?? key,
-      ...(topic?.reason ? { reason: topic.reason } : {}),
       waiting: rows.filter(waits).length,
       hue: hues.get(key) ?? HUES[0],
     };
@@ -98,21 +101,24 @@ export function shownTopics(
 export const inTopic = (key: string) => (entry: FeedEntry) =>
   entry.suggestion.topic?.key === key;
 
-/** `entries` under their topics, then those with none, each in their own order. */
+/**
+ * `entries` in no section first, with no heading, then under their sections,
+ * each in their own order.
+ */
 export function groupByTopic(
   entries: readonly FeedEntry[],
   topics: readonly ShownTopic[]
 ): TopicGroup[] {
   const groups: TopicGroup[] = [
-    ...topics.map((topic) => ({
-      topic,
-      entries: entries.filter(inTopic(topic.key)),
-    })),
     {
       entries: entries.filter(
         (entry) => !topics.some((topic) => inTopic(topic.key)(entry))
       ),
     },
+    ...topics.map((topic) => ({
+      topic,
+      entries: entries.filter(inTopic(topic.key)),
+    })),
   ];
 
   return groups.filter((group) => group.entries.length > 0);

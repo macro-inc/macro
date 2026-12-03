@@ -19,10 +19,12 @@ vi.mock('@queries/agent-session/warm', () => ({
   replenishWarmAgentSession: replenishWarm,
 }));
 
-const refetchSoupEntity = vi.hoisted(() => vi.fn(async () => {}));
+const refreshCreatedAgentSession = vi.hoisted(() => vi.fn(async () => {}));
 // Session creation refreshes Soup in the background. Keep this unit test at
 // the query boundary so real auth/network work cannot outlive its environment.
-vi.mock('@queries/soup/normalized-cache', () => ({ refetchSoupEntity }));
+vi.mock('@queries/agent-session/list-sync', () => ({
+  refreshCreatedAgentSession,
+}));
 
 const create = vi.hoisted(() => ({
   resolve: undefined as ((id?: string) => void) | undefined,
@@ -148,7 +150,7 @@ beforeEach(() => {
   takeWarm.mockReset();
   takeWarm.mockReturnValue({ claim: 'miss_none_ready' });
   replenishWarm.mockReset();
-  refetchSoupEntity.mockClear();
+  refreshCreatedAgentSession.mockClear();
   create.control.mockReset();
   create.release.mockReset();
   create.autoConfirm = true;
@@ -226,10 +228,8 @@ describe('an id whose create is in flight', () => {
 
       expect(resolved.sessionId()).toBe(placeholder);
       expect(resolved.pending()).toBe(false);
-      expect(refetchSoupEntity).toHaveBeenCalledExactlyOnceWith(
-        placeholder,
-        'agentSession',
-        { created: true, refreshGraphql: true }
+      expect(refreshCreatedAgentSession).toHaveBeenCalledExactlyOnceWith(
+        placeholder
       );
       dispose();
     });
@@ -245,10 +245,8 @@ describe('an id whose create is in flight', () => {
       await flush();
       expect(resolved.sessionId()).toBe('server-minted');
       expect(resolved.pending()).toBe(false);
-      expect(refetchSoupEntity).toHaveBeenCalledExactlyOnceWith(
-        'server-minted',
-        'agentSession',
-        { created: true, refreshGraphql: true }
+      expect(refreshCreatedAgentSession).toHaveBeenCalledExactlyOnceWith(
+        'server-minted'
       );
       dispose();
     });
@@ -265,7 +263,7 @@ describe('an id whose create is in flight', () => {
       expect(resolved.pending()).toBe(false);
       expect(resolved.error()).toBe('Connect GitHub to use this repository.');
       expect(resolved.sessionId()).toBeUndefined();
-      expect(refetchSoupEntity).not.toHaveBeenCalled();
+      expect(refreshCreatedAgentSession).not.toHaveBeenCalled();
       dispose();
     });
   });

@@ -1,4 +1,5 @@
 import { useViewControlHotkeys } from '@app/components/view-shell';
+import { useConnectCalendar } from '@app/features/calendar/hooks/use-connect-calendar';
 import { openChatWithInput } from '@app/features/chat/ChatWithAgentButton';
 import { createSearchParams, useBeforeLeave } from '@app/lib/split-router';
 import {
@@ -10,6 +11,7 @@ import { useSettingsState } from '@core/constant/SettingsState';
 import { useUserContext } from '@core/context/user';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { getDisplayName, macroIdToEmail, tryMacroId } from '@core/user';
+import { fireAndForget } from '@core/util/fireAndForget';
 import { useCurrentTeamQuery } from '@queries/team/teams';
 import { useNavigate } from '@solidjs/router';
 import { type ParentProps, Suspense } from 'solid-js';
@@ -22,16 +24,19 @@ import { useBookingAccounts } from './queries/booking-accounts';
 import {
   createSchedulingSource,
   useManageBookingMutation,
+  usePersonalBookingProfile,
 } from './queries/source';
 import { BookingWorkspaceView } from './views/booking-workspace-view';
 
-function SchedulingHost(props: ParentProps) {
+export function SchedulingHost(props: ParentProps) {
   const navigate = useNavigate();
   const manageBooking = useManageBookingMutation();
   const user = useUserContext();
   const team = useCurrentTeamQuery();
   const settings = useSettingsState();
   const bookingAccounts = useBookingAccounts();
+  const personal = usePersonalBookingProfile(() => user.userId() ?? '');
+  const connectCalendar = useConnectCalendar();
   const currentTeam = () => (team.isSuccess ? team.data : undefined);
   const members = () => {
     const result = (currentTeam()?.members ?? []).map((member) => {
@@ -86,6 +91,8 @@ function SchedulingHost(props: ParentProps) {
         scopes,
         members,
         bookingAccounts,
+        canTakeBookings: personal.canTakeBookings,
+        connectCalendar: () => fireAndForget(connectCalendar(), 'scheduling'),
         userId: () => user.userId() ?? '',
         createBookingLinkWithAgent: async (scope) => {
           const seed = bookingLinkAgentSeed(scope);

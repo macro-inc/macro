@@ -49,13 +49,11 @@ describe('createInboxFilters', () => {
     createRoot((dispose) => {
       const filters = createInboxFilters(memoryStorage());
       expect(filters.isSelected('mentions')).toBe(false);
-      expect(filters.isShown('mentions')).toBe(true);
       expect(filters.rowTypes()).toEqual(ALL_INBOX_ROW_TYPES);
       expect(filters.activeCount()).toBe(0);
 
       filters.setSelected('mentions', true);
       expect(filters.isSelected('mentions')).toBe(true);
-      expect(filters.isShown('email')).toBe(false);
       expect(filters.rowTypes()).toEqual([
         'channel_mention',
         'discussion_mention',
@@ -68,15 +66,15 @@ describe('createInboxFilters', () => {
         'email',
         'channel_mention',
         'discussion_mention',
+        'email_sharing_changed',
       ]);
       expect(filters.activeCount()).toBe(2);
 
       filters.setSelected('mentions', false);
-      expect(filters.rowTypes()).toEqual(['email']);
+      expect(filters.rowTypes()).toEqual(['email', 'email_sharing_changed']);
       filters.setSelected('email', false);
       expect(filters.rowTypes()).toEqual(ALL_INBOX_ROW_TYPES);
       expect(filters.isSelected('email')).toBe(false);
-      expect(filters.isShown('email')).toBe(true);
       expect(filters.activeCount()).toBe(0);
       dispose();
     });
@@ -92,7 +90,6 @@ describe('createInboxFilters', () => {
 
       filters.reset();
       expect(filters.isSelected('email')).toBe(false);
-      expect(filters.isShown('email')).toBe(true);
       expect(filters.scope()).toEqual({
         rowTypes: ALL_INBOX_ROW_TYPES,
         allKinds: true,
@@ -128,7 +125,6 @@ describe('createInboxFilters', () => {
       );
       const filters = createInboxFilters(storage);
       expect(filters.isSelected('mentions')).toBe(true);
-      expect(filters.isShown('email')).toBe(false);
       expect(filters.activeCount()).toBe(9);
       expect(JSON.parse(storage.read()!)).toEqual({
         status: 'unread',

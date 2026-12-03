@@ -37,7 +37,6 @@ import { toast } from '@core/component/Toast/Toast';
 import { TOKENS } from '@core/hotkey/tokens';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { createScrollTopFade } from '@core/util/createScrollTopFade';
-import { debounce } from '@core/util/debounce';
 import { fireAndForget } from '@core/util/fireAndForget';
 import {
   type EntityData,
@@ -74,6 +73,7 @@ import type { VirtualizerHandle } from 'virtua/solid';
 import { canMarkNotDone } from '../../next-soup/actions/can-mark-not-done';
 import { openEntityInSplitFromUnifiedList } from '../../next-soup/utils';
 import { canSearchEmailTab, isExcludedEmailFolder } from '../constants';
+import { emailListHandlesKeyEvent } from '../email-list-activation';
 import {
   type EmailListActivationMetadata,
   useEmailView,
@@ -83,6 +83,7 @@ import {
   DEFAULT_EMAIL_LIST_STATE,
   type EmailListStateSnapshot,
 } from '../persistence';
+import { createEmailOpenThread } from '../primitives/create-email-open-thread';
 import { createEmailRowLabels } from '../primitives/create-email-row-labels';
 import { createSearchScrollReset } from '../primitives/create-search-scroll-reset';
 import { emailRowStyle } from '../primitives/email-row-style';
@@ -144,8 +145,10 @@ export function EmailList(props: EmailListProps) {
     source,
     list,
     registerListActivationHandler,
+    registerListFocus,
     openThread,
     recordListOpen,
+    requestThreadFocus,
     selectedThread,
     filterByTag,
     searchHasText,
@@ -225,6 +228,8 @@ export function EmailList(props: EmailListProps) {
 
     if (sourceRow?.kind !== 'entity') return;
 
+    // The row opens now, not the one a keyboard move left the pane to follow.
+    paneThread.cancelFollow();
     trackFocusThreadOpen(sourceRow);
 
     const newSplit =
@@ -235,12 +240,11 @@ export function EmailList(props: EmailListProps) {
       inPlace &&
       openThread(
         { id: sourceRow.entity.id, fallbackName: sourceRow.entity.name },
-        { event: metadata?.event }
+        // Opening a row in the pane hands it the keyboard, so r, e and the
+        // message arrows act on the thread just opened.
+        { event: metadata?.event, takeKeyboard: props.pane !== undefined }
       )
     ) {
-      // Opening a row in the pane hands it the keyboard, so r, e and the
-      // message arrows act on the thread just opened.
-      props.pane?.focusReader(sourceRow.entity.id);
       return;
     }
 
@@ -345,12 +349,20 @@ export function EmailList(props: EmailListProps) {
 
   // With a reading pane, the open thread follows the keyboard cursor. Held
   // keys settle first; following replaces history rather than adding to it.
-  const followInPane = debounce((entity: EntityData | undefined) => {
-    if (!props.pane || entity?.type !== 'email') return;
-    props.pane.focusReader(undefined);
-    openThread({ id: entity.id, fallbackName: entity.name }, { replace: true });
-  }, 60);
-  onCleanup(() => followInPane.clear());
+  const paneThread = createEmailOpenThread({
+    shownThreadId: () => (props.pane ? selectedThread()?.id : undefined),
+    rowIdOf: (threadId) => swipeRowsByEntityId().get(threadId)?.rowId,
+    list,
+    focusList: () => grid()?.focus({ preventScroll: true }),
+    openInPane: (entity) => {
+      if (!props.pane || entity.type !== 'email') return;
+      requestThreadFocus(undefined);
+      openThread(
+        { id: entity.id, fallbackName: entity.name },
+        { replace: true, keepActive: true }
+      );
+    },
+  });
   // The row the cursor was on before its latest move, read when an action
   // moves the cursor: the pane follows only if it showed that row.
   let previousCursorId: string | undefined;
@@ -372,6 +384,8 @@ export function EmailList(props: EmailListProps) {
   const [collapseEntity, setCollapseEntity] =
     createSignal<(entityId: string) => Promise<void>>();
 
+  const restoreListFocus = () => grid()?.focus();
+  registerListFocus(restoreListFocus);
   const actionState = toEntityActionListState({
     controller: list,
     getEntity: (row) => (row.kind === 'entity' ? row.entity : undefined),
@@ -385,17 +399,17 @@ export function EmailList(props: EmailListProps) {
       },
     },
     onFocus: (target) => {
+      // Mark done moved past the open thread: the pane follows. An action
+      // on another row (under the pointer) leaves the pane where it is.
+      paneThread.actionMovedCursor(target?.entity, previousCursorId);
       if (target) {
         virtualizer()?.scrollToIndex(target.index, { align: 'nearest' });
-        // Mark done moved past the open thread: the pane follows. An action
-        // on another row (under the pointer) leaves the pane where it is.
-        if (previousCursorId === selectedThread()?.id) {
-          followInPane(target.entity);
-        }
       }
 
       grid()?.focus();
     },
+    openEntity: paneThread.openEntity,
+    restoreFocus: restoreListFocus,
   });
 
   const listInteractions = useListInteractions({
@@ -406,7 +420,7 @@ export function EmailList(props: EmailListProps) {
     navigation: {
       onNavigate: (event) => {
         const row = event.result?.item;
-        if (row?.kind === 'entity') followInPane(row.entity);
+        if (row?.kind === 'entity') paneThread.followInPane(row.entity);
         if (event.kind !== 'move' || event.direction !== 1) return;
         if (source.isLoadingMore() || source.error() || !source.hasMore())
           return;
@@ -421,11 +435,7 @@ export function EmailList(props: EmailListProps) {
       },
     },
     activation: {
-      shouldHandleKeyEvent: (event) =>
-        !(
-          event?.target instanceof Element &&
-          event.target.closest('button[data-reminder-action]')
-        ),
+      shouldHandleKeyEvent: emailListHandlesKeyEvent,
       createMetadata: (intent) => ({ newSplit: intent === 'alternate' }),
       alternateDescription: 'Open in new split',
     },
@@ -436,7 +446,7 @@ export function EmailList(props: EmailListProps) {
     list: actionState,
     selectedEntities,
     focusedEntity,
-    restoreFocus: () => grid()?.focus(),
+    restoreFocus: restoreListFocus,
     viewContext: entityActionViewContext,
     splitHandle: panel.handle,
     condition: listHasKeyboard,

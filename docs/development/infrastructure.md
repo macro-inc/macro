@@ -164,10 +164,13 @@ local resources.
 
 | Trigger | What runs |
 | --- | --- |
-| Push to `main` | `deploy_on_push.yml`: builds nix binaries and Lambdas, runs migrations on the in-VPC runner, then `pulumi up` on dev for every service in `.github/services-config.json` |
-| Published GitHub release | `release-production.yml`: the same flow against prod, then workers, website, and web app; once the web app is deployed, `ios-app-store-publish.yml` releases the held iOS App Store version |
-| Pull request touching a mapped stack | `pulumi_preview_pr.yml` previews against dev and comments; `code_check_infra.yml` runs Biome and `tsc` |
-| Manual | `deploy-pulumi-stack.yml`, `deploy-service-generic.yml`, `migrate-macro-db.yml` |
+| Push to `main` | `deploy_on_push.yml`: builds nix binaries and Lambdas, runs migrations on the in-VPC [`db-migrator` runner](../runbooks/db-migrator-runner.md), then `pulumi up` on dev for every service in `.github/services-config.json` |
+| A `Deploy on Push` run ends, and every quarter of an hour | `dev-deploy-alert.yml`: tells Macro Alerts when Dev stops deploying ([below](#when-a-dev-deploy-alert-fires)) |
+| Push to `main` changing `services/transcription_service/**` | `deploy_transcription_agent.yml`: `lk agent deploy` of the call transcription agent to the dev LiveKit Cloud project, which builds and rolls it out ([its AGENTS.md](../../services/transcription_service/AGENTS.md)) |
+| Published GitHub release | `release-production.yml`: the same flow against prod, then workers, the call transcription agent, website, and web app; once the web app is deployed, `ios-app-store-publish.yml` releases the held iOS App Store version |
+| `pulumi-preview` label on a pull request | `pulumi_preview_pr.yml` previews the stacks the PR changes against dev, at most 8 at once, comments, and removes the label; add it again to preview again. `PR CI` runs `code_check_infra.yml` (Biome and `tsc`) on every infra change |
+| Manual | `deploy-pulumi-stack.yml`, `deploy-service-generic.yml`, `migrate-macro-db.yml`, `deploy_transcription_agent.yml` (dev or prod) |
+| Manual, OpenBao only | `deploy-openbao.yml`: `pulumi preview` of `openbao/<env>` through read-only OIDC roles, then on `up` from `main` the `openbao-<env>` environment's approval and `pulumi up`. No long-lived key; the roles live in `infra/stacks/openbao-ci` (its AGENTS.md), and `deploy-pulumi-stack.yml` refuses both stacks |
 | Manual, observability host only | `deploy-observability.yml`: builds the NixOS image, publishes and smoke-boots the AMI, then replaces the prod observability host (a few minutes of GoAlert downtime). `dry_run`, the default, stops before `pulumi up`. See `infra/stacks/observability/README.md`, "Deploying" |
 | Merge to `main` changing `infra/k8s/observability/cluster/manifests/prod` | Argo CD on the observability EKS cluster syncs it (automatically: `macro.cluster.autoSync` is on; cluster README "Bootstrap"); PRs run `observability_cluster.yml`, which fails on a stale render or invalid manifests |
 
@@ -184,15 +187,20 @@ Namespace [versions repeated uploads](https://namespace.so/docs/architecture/sto
 so a lost finalization response can leave duplicate, identical expiring versions;
 this is content-safe repetition, not exactly-once publication. Each path has one
 build-job producer and the archive must remain immutable while it uploads.
-Both deploy-all and single-service workflows use this helper. Download paths and
-build/deployment failure gates remain attempt-scoped.
+Both deploy-all and single-service workflows use this helper. A deploy job
+downloads the newest attempt's upload, from its own attempt back to the first:
+"Re-run failed jobs" keeps the builds that passed earlier, and their uploads
+stay under the attempt that built them. Only a "not found" answer moves to an
+older attempt; any other download error fails the job.
 
 - Only stacks listed in `services-config.json` deploy automatically. `gateway`,
-  `macrodb`, `doppler-projects`, `monitoring`, `observability`, `openbao` and a
-  few others are manual.
+  `macrodb`, `doppler-projects`, `monitoring`, `observability`, `openbao`,
+  `openbao-ci` and a few others are manual.
 - `openbao` (dev only) is a deliberate exception to the gateway pattern: the
   vault API must never be gateway-reachable, so it has its own internal ALB.
-  Don't copy it for ordinary services.
+  Its replacement runs in the separate `macro-openbao` account behind an NLB
+  that DSS reaches through PrivateLink. Don't copy either for ordinary
+  services.
 - Dev MacroDB's primary and replica are both configured as `db.t4g.large`
   (8 GiB). Replica resizing requires a separate `macrodb` deployment; dev's
   `applyImmediately` setting makes that resize interrupt replica connections.
@@ -213,6 +221,48 @@ build/deployment failure gates remain attempt-scoped.
 - `continueBeforeSteadyState` means a green deploy job does not prove old tasks
   stopped. The circuit breaker rolls back failed deployments; otherwise roll
   forward or redeploy an older ref.
+
+### When a Dev deploy alert fires
+
+`dev-deploy-alert.yml` (`xtask_workflows`' `dev_deploy_alert.rs`) posts to the
+Macro Alerts channel when Dev stops deploying, and `✅ Resolved` when it
+deploys again. It runs when a `Deploy on Push` run ends and every quarter of an
+hour, and posts only when Dev's state differs from what the channel was last
+told, so a failure posts once however many runs fail after it. Dev is failing
+when:
+
+- the newest deploy run that ended failed, ran out of time, failed to start,
+  or was cancelled after its jobs started: by hand, by the deploy's own
+  migration runner watchdog (20 minutes without a `db-migrator` runner), or
+  by `cancel_stuck_cloud_storage_deploys.yml` (90 minutes after the push);
+- a job of a run still going waited an hour for a runner (until that run
+  ends);
+- or the oldest commit on `main` Dev does not run was pushed three hours ago,
+  which also catches runs that never start or end and a disabled workflow.
+
+A push replaced by a newer one while it waited ends cancelled before any job
+started; it is read past and posts nothing. `✅ Resolved` waits for a run that
+deploys after the alert, so a failed run re-run clears nothing while it goes.
+The job runs on GitHub's own runner, apart from the deploys' Namespace and
+`db-migrator` runners, and its summary says why it posted or did not.
+
+What to do:
+
+- **Failed jobs**: open the run and fix forward on `main`, or, when the
+  failure was flaky or outside the code (a full database, an outage), re-run
+  the failed jobs once it is fixed. The deploys reuse the builds that passed;
+  after 24 hours those uploads have expired, so re-run all jobs instead.
+- **Stuck waiting for a runner** or **cancelled while waiting**: the alert
+  names the runner label. `db-migrator` is the self-hosted in-VPC runner the
+  migrations run on, since they must reach the databases: follow the
+  [`db-migrator` runner runbook](../runbooks/db-migrator-runner.md). A
+  `namespace-profile-*` label means Namespace has no runner to give. Deploy
+  jobs carry `;job.priority=` (production `10`, dev `50`), so at the
+  workspace's concurrency limit they start before any queued PR CI job, which
+  has none. Priority orders only waiting jobs: a deploy still waits for a
+  running job to free a slot.
+- **Not deployed for hours**: check that `Deploy on Push` is enabled and
+  whether a run is stuck in its queue.
 
 ## Legacy patterns not to copy
 

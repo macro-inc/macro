@@ -7,349 +7,6 @@ import { parse } from 'graphql';
 import { err, ok } from 'neverthrow';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { make, pipe, toPromise } from 'wonka';
-import type {
-  ChannelListItemFieldsFragment,
-  ChannelListNotificationFieldsFragment,
-  GraphqlSoupEntityType,
-  SoupItemFieldsFragment,
-} from './graphql/generated/graphql';
-
-it.each(['view', 'comment', 'edit'] as const)(
-  'preserves %s access on request and grant notifications',
-  async (level) => {
-    const { mapGraphqlNotification } = await import('./graphql-soup');
-    const base = {
-      __typename: 'GraphqlNotification' as const,
-      id: 'access-notification',
-      entityId: 'document',
-      entityType: 'DOCUMENT' as const,
-      targetEntityType: 'DOCUMENT' as const,
-      state: 'UNSEEN' as const,
-      sent: true,
-      senderId: 'owner',
-      viewedAt: null,
-      createdAt: '2026-10-15T10:00:00Z',
-      updatedAt: '2026-10-15T10:00:00Z',
-    };
-    const requested = mapGraphqlNotification({
-      ...base,
-      eventType: 'entity_access_requested',
-      metadata: {
-        __typename: 'GraphqlEntityAccessRequestedMetadata',
-        entityAccessRequestedRequestId: 'request',
-        entityAccessRequestedRevision: 1,
-        entityAccessRequestedEntityName: 'Private document',
-        entityAccessRequestedFileType: 'md',
-        entityAccessRequestedAccessLevel: level,
-      },
-    });
-    const granted = mapGraphqlNotification({
-      ...base,
-      eventType: 'entity_access_granted',
-      metadata: {
-        __typename: 'GraphqlEntityAccessGrantedMetadata',
-        entityAccessGrantedRequestId: 'request',
-        entityAccessGrantedRevision: 2,
-        entityAccessGrantedEntityName: 'Private document',
-        entityAccessGrantedFileType: 'md',
-        entityAccessGrantedAccessLevel: level,
-      },
-    });
-    expect(requested.notification_metadata).toMatchObject({
-      tag: 'entity_access_requested',
-      content: { accessLevel: level },
-    });
-    expect(granted.notification_metadata).toMatchObject({
-      tag: 'entity_access_granted',
-      content: { accessLevel: level },
-    });
-  }
-);
-
-describe('email thread sort keys', () => {
-  const thread = {
-    __typename: 'GraphqlSoupEmailThread',
-    id: 'thread',
-    entityType: 'EMAIL_THREAD',
-    displayName: 'Invite',
-    isFavorited: false,
-    frecencyScore: null,
-    cacheProjection: null,
-    ownerId: 'owner',
-    linkId: 'link',
-    inboxVisible: true,
-    isRead: false,
-    isDraft: false,
-    isImportant: false,
-    isSignal: true,
-    projectId: null,
-    createdAt: '2026-09-28T19:32:00+00:00',
-    updatedAt: '2026-10-07T00:00:00+00:00',
-    viewedAt: null,
-    latestInboundMessageTs: '2026-09-28T19:32:00+00:00',
-    reminderReturnedAt: '2026-10-06T21:14:00+00:00',
-    latestOutboundMessageTs: '2026-09-29T08:00:00+00:00',
-    latestNonSpamMessageTs: '2026-09-29T08:00:00+00:00',
-    participants: [],
-    attachments: [],
-    labels: [],
-    properties: [],
-    notifications: [],
-  } as unknown as SoupItemFieldsFragment;
-  const sortTs = (item: ReturnType<typeof mapGraphqlSoupItem>) =>
-    item?.tag === 'emailThread' ? item.data.sortTs : undefined;
-  let mapGraphqlSoupItem: typeof import('./graphql-soup').mapGraphqlSoupItem;
-  beforeEach(async () => {
-    ({ mapGraphqlSoupItem } = await import('./graphql-soup'));
-  });
-
-  it.each([
-    ['INBOX', '2026-10-06T21:14:00+00:00'],
-    [undefined, '2026-10-06T21:14:00+00:00'],
-    ['SENT', '2026-09-29T08:00:00+00:00'],
-    ['ALL', '2026-09-29T08:00:00+00:00'],
-    ['DRAFTS', '2026-09-29T08:00:00+00:00'],
-  ] as const)('dates a thread by the %s view key', (view, expected) => {
-    expect(sortTs(mapGraphqlSoupItem(thread, { emailView: view }))).toBe(
-      expected
-    );
-  });
-
-  it.each([false, true])(
-    'keeps whether an archived row has received mail (%s)',
-    (hasReceivedMail) => {
-      const item = mapGraphqlSoupItem({
-        ...thread,
-        inboxVisible: false,
-        hasReceivedMail,
-      } as SoupItemFieldsFragment);
-      expect(item?.data).toMatchObject({
-        inboxVisible: false,
-        hasReceivedMail,
-      });
-    }
-  );
-
-  it('falls back to the thread update time when the view has no key', () => {
-    const bare = {
-      ...thread,
-      latestInboundMessageTs: null,
-      reminderReturnedAt: null,
-      latestOutboundMessageTs: null,
-      latestNonSpamMessageTs: null,
-    } as SoupItemFieldsFragment;
-    expect(sortTs(mapGraphqlSoupItem(bare, { emailView: 'INBOX' }))).toBe(
-      '2026-10-07T00:00:00+00:00'
-    );
-    expect(sortTs(mapGraphqlSoupItem(bare, { emailView: 'SENT' }))).toBe(
-      '2026-10-07T00:00:00+00:00'
-    );
-  });
-});
-
-it('preserves initiative identity, properties, and metadata separately from folders', async () => {
-  const { mapGraphqlSoupItem } = await import('./graphql-soup');
-  expect(
-    mapGraphqlSoupItem({
-      __typename: 'GraphqlSoupInitiative',
-      appearance: null,
-      id: 'initiative',
-      entityType: 'INITIATIVE',
-      displayName: 'Launch',
-      metadata: {
-        ownerId: 'owner',
-        createdAt: '2026-09-01',
-        updatedAt: '2026-09-26',
-        viewedAt: null,
-      },
-      viewerPermission: {
-        __typename: 'GraphqlAccessLevelPermission',
-        accessLevel: 'EDIT',
-      },
-      properties: [],
-      notifications: [],
-      isFavorited: false,
-      frecencyScore: null,
-      cacheProjection: null,
-    })
-  ).toMatchObject({
-    tag: 'initiative',
-    data: {
-      id: 'initiative',
-      name: 'Launch',
-      ownerId: 'owner',
-      properties: [],
-      updatedAt: '2026-09-26',
-    },
-  });
-});
-
-it('keeps whether a date property has its time of day set', async () => {
-  const { mapGraphqlSoupItem } = await import('./graphql-soup');
-  const property = (id: string, dateValue: string, dateHasTime: boolean) => ({
-    id,
-    propertyDefinitionId: id,
-    displayName: id,
-    dataType: 'DATE' as const,
-    isMultiSelect: false,
-    specificEntityType: null,
-    isSystem: true,
-    isMetadata: false,
-    value: {
-      __typename: 'GraphqlDatePropertyValue' as const,
-      dateValue,
-      dateHasTime,
-    },
-  });
-  const mapped = mapGraphqlSoupItem({
-    __typename: 'GraphqlSoupInitiative',
-    appearance: null,
-    id: 'initiative',
-    entityType: 'INITIATIVE',
-    displayName: 'Launch',
-    metadata: {
-      ownerId: 'owner',
-      createdAt: '2026-09-01',
-      updatedAt: '2026-09-26',
-      viewedAt: null,
-    },
-    viewerPermission: {
-      __typename: 'GraphqlAccessLevelPermission',
-      accessLevel: 'EDIT',
-    },
-    properties: [
-      property('start', '2026-09-28T14:30:00Z', true),
-      property('due', '2026-09-30T00:00:00Z', false),
-    ],
-    notifications: [],
-    isFavorited: false,
-    frecencyScore: null,
-    cacheProjection: null,
-  });
-
-  expect(mapped).toMatchObject({
-    data: {
-      properties: [
-        {
-          value: {
-            type: 'Date',
-            value: '2026-09-28T14:30:00Z',
-            has_time: true,
-          },
-        },
-        { value: { type: 'Date', value: '2026-09-30T00:00:00Z' } },
-      ],
-    },
-  });
-  if (mapped?.tag !== 'initiative') throw new Error('expected an initiative');
-  expect(mapped.data.properties[1]?.value).not.toHaveProperty('has_time');
-});
-
-it('skips a Soup item type from a newer server', async () => {
-  const { mapGraphqlSoupItem } = await import('./graphql-soup');
-  const fromNewerServer = JSON.parse(
-    '{"__typename":"GraphqlSoupNewKind","id":"new-1","frecencyScore":null}'
-  );
-  expect(mapGraphqlSoupItem(fromNewerServer)).toBeNull();
-});
-
-it('preserves the scheduled occurrence identity on reminder notifications', async () => {
-  const { mapGraphqlNotification } = await import('./graphql-soup');
-  const mapped = mapGraphqlNotification({
-    __typename: 'GraphqlNotification',
-    id: 'notification-1',
-    entityId: 'thread-1',
-    entityType: 'EMAIL_THREAD',
-    targetEntityType: 'EMAIL_THREAD',
-    eventType: 'reminder',
-    state: 'UNSEEN',
-    sent: true,
-    senderId: null,
-    viewedAt: null,
-    createdAt: '2026-09-21T10:00:00Z',
-    updatedAt: '2026-09-21T10:00:00Z',
-    metadata: {
-      __typename: 'GraphqlReminderMetadata',
-      reminderReminderId: 'reminder-1',
-      reminderDescription: 'Follow up',
-      reminderScheduledFor: '2026-09-21T10:00:00Z',
-    },
-  });
-  expect(mapped.entity_type).toBe('email_thread');
-  expect(mapped.entity_id).toBe('thread-1');
-  expect(mapped.notification_metadata).toEqual({
-    tag: 'reminder',
-    content: {
-      reminderId: 'reminder-1',
-      description: 'Follow up',
-      scheduledFor: '2026-09-21T10:00:00Z',
-    },
-  });
-});
-
-it('maps agent sessions without discarding persona, favorites or notifications', async () => {
-  const { mapGraphqlSoupItem } = await import('./graphql-soup');
-  const mapped = mapGraphqlSoupItem({
-    __typename: 'GraphqlSoupAgentSession',
-    id: 'session',
-    entityType: 'AGENT_SESSION',
-    displayName: 'Fix mentions',
-    sessionName: 'Fix mentions',
-    archivedBy: 'PULL_REQUEST_MERGED',
-    archivedAt: '2026-01-03T00:00:00Z',
-    ownerId: 'macro|owner@example.com',
-    botId: 'bot',
-    harness: 'cursor',
-    repoUrl: 'https://github.com/macro/macro',
-    repoBranch: 'main',
-    pullRequestUrl: 'https://github.com/macro/macro/pull/6712',
-    workingBranch: 'fix-icons',
-    pullRequestState: 'MERGED',
-    pullRequestId: 'linked-pr',
-    turnState: 'idle',
-    bot: {
-      id: 'bot',
-      name: 'Ada',
-      avatarUrl: null,
-    },
-    threadId: null,
-    source: 'ROUTINE',
-    visibility: 'UNLISTED',
-    status: 'acp_ready',
-    createdAt: '2026-01-01',
-    updatedAt: '2026-01-02',
-    viewedAt: null,
-    cacheProjection: null,
-    isFavorited: true,
-    notifications: [],
-    properties: [],
-    frecencyScore: 5,
-  });
-  expect(mapped).toMatchObject({
-    tag: 'agentSession',
-    is_favorited: true,
-    frecency_score: 5,
-    data: {
-      id: 'session',
-      name: 'Fix mentions',
-      archivedBy: 'pull_request_merged',
-      archivedAt: '2026-01-03T00:00:00Z',
-      bot: { name: 'Ada' },
-      harness: 'cursor',
-      repoUrl: 'https://github.com/macro/macro',
-      repoBranch: 'main',
-      pullRequestUrl: 'https://github.com/macro/macro/pull/6712',
-      workingBranch: 'fix-icons',
-      pullRequestState: 'merged',
-      pullRequestId: 'linked-pr',
-      turnState: 'idle',
-      source: 'routine',
-      visibility: 'unlisted',
-      status: 'acp_ready',
-      notifications: [],
-    },
-  });
-});
 
 const mocks = vi.hoisted(() => {
   let enabled = true;
@@ -377,7 +34,7 @@ const mocks = vi.hoisted(() => {
     dispose: vi.fn(() => cleanupOrder.push('host')),
     enqueueOptimisticMutation: vi.fn(async () => {
       queuedMutationCount += 1;
-      return { transactionId: 'tx-1' };
+      return { transactionId: 'tx-1', initialClaim: { kind: 'not-runnable' } };
     }),
     commitOptimisticWrite: vi.fn(async () => {
       queuedMutationCount -= 1;
@@ -400,6 +57,15 @@ const mocks = vi.hoisted(() => {
   const realtimeClient = { kind: 'realtime' };
   const replaceSubscriptions = vi.fn();
   const subscriptionsConnected = vi.fn();
+  const socketConnected = vi.fn();
+  const socketClosed = vi.fn();
+  const updatesLiveSince = vi.fn((): number | undefined => undefined);
+  const soupSubscription = vi.fn((): object | undefined => undefined);
+  // The `on` handlers of each graphql-ws client the page created.
+  const websocketHandlers: Array<{
+    connected?: (socket: unknown) => void;
+    closed?: (event: unknown) => void;
+  }> = [];
   const platformFetch = vi.fn();
   const toastFailure = vi.fn();
   return {
@@ -426,6 +92,7 @@ const mocks = vi.hoisted(() => {
     apiStarted,
     releaseApi: () => releaseApi?.(),
     resetQueue: () => {
+      websocketHandlers.length = 0;
       queuedMutationCount = 0;
       cleanupOrder.length = 0;
       initializationErrorHandler = undefined;
@@ -447,6 +114,11 @@ const mocks = vi.hoisted(() => {
     realtimeClient,
     replaceSubscriptions,
     subscriptionsConnected,
+    socketConnected,
+    socketClosed,
+    updatesLiveSince,
+    soupSubscription,
+    websocketHandlers,
     initializeCrmCacheOwner: vi.fn(async () => {}),
     cachedQuery: vi.fn(),
     platformFetch,
@@ -527,7 +199,6 @@ vi.mock('@queries/email/local-drafts', () => ({
 vi.mock('@core/util/platformFetch', () => ({
   platformFetch: mocks.platformFetch,
 }));
-// Permission-owner binding and HTTP proofs use their real adapters in crm-access-cache.test.ts.
 vi.mock('./crm-access-cache', () => ({
   installCrmCacheHost: vi.fn(),
   initializeCrmCacheOwner: mocks.initializeCrmCacheOwner,
@@ -619,12 +290,18 @@ vi.mock('@macro-inc/observability', async (importOriginal) => {
 });
 vi.mock('@service-auth/fetch', () => ({ getMacroApiToken: vi.fn() }));
 vi.mock('graphql-ws', () => ({
-  createClient: () => ({ subscribe: vi.fn(), dispose: vi.fn() }),
+  createClient: (options: {
+    on?: (typeof mocks.websocketHandlers)[number];
+  }) => {
+    mocks.websocketHandlers.push(options.on ?? {});
+    return { subscribe: vi.fn(), dispose: vi.fn() };
+  },
 }));
 vi.mock('../../queries/optimistic-resolvers', () => ({
   soupOptimisticResolvers: [],
 }));
-vi.mock('./graphql/generated/graphql', () => ({
+vi.mock('./graphql/generated/graphql', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./graphql/generated/graphql')>()),
   GroupSoupDocument: {},
   SoupDocument: {},
 }));
@@ -648,10 +325,15 @@ vi.mock('./graphql-soup-websocket', () => ({
   createGraphqlSoupSubscriptionsLifecycle: () => ({
     replace: mocks.replaceSubscriptions,
     connected: mocks.subscriptionsConnected,
+    socketConnected: mocks.socketConnected,
+    socketClosed: mocks.socketClosed,
+    updatesLiveSince: mocks.updatesLiveSince,
+    soupSubscription: mocks.soupSubscription,
     dispose: vi.fn(() => mocks.recordSubscriptionDisposal()),
   }),
 }));
-vi.mock('@urql/core', () => ({
+vi.mock('@urql/core', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@urql/core')>()),
   fetchExchange: { kind: 'fetch' },
   subscriptionExchange: () => ({ kind: 'subscription' }),
   createClient: (options: {
@@ -697,289 +379,6 @@ vi.mock('@urql/core', () => ({
     };
   },
 }));
-
-it('maps the unread and mention aliases without pretending either is the full notification edge', async () => {
-  const { mapGraphqlSoupItem } = await import('./graphql-soup');
-  const item = {
-    __typename: 'GraphqlSoupChannel',
-    id: 'channel',
-    entityType: 'CHANNEL',
-    displayName: 'Channel',
-    channelName: 'Channel',
-    channelType: 'private',
-    ownerId: 'owner',
-    organizationId: null,
-    channelTeamId: null,
-    autoJoinTeam: false,
-    createdAt: '2026-01-01',
-    updatedAt: '2026-01-01',
-    viewedAt: null,
-    interactedAt: null,
-    isParticipant: true,
-    participants: [],
-    botParticipants: [],
-    agentDm: null,
-    latestMessage: null,
-    latestNonThreadMessage: null,
-    cacheProjection: null,
-    frecencyScore: null,
-    isFavorited: false,
-    unreadNotifications: [
-      { id: 'one', state: 'UNSEEN', createdAt: '2026-01-01' },
-    ],
-    unreadMentions: [{ id: 'mention', state: 'UNSEEN' }],
-  } satisfies ChannelListItemFieldsFragment;
-  expect(mapGraphqlSoupItem(item)).toMatchObject({
-    tag: 'channel',
-    data: {
-      notifications: undefined,
-      unreadNotifications: [
-        { id: 'one', state: 'unseen', createdAt: '2026-01-01' },
-      ],
-      unreadMentions: [{ id: 'mention', state: 'unseen' }],
-    },
-  });
-});
-
-describe('legacy channel list notifications', () => {
-  const notification = (
-    metadata: ChannelListNotificationFieldsFragment['metadata']
-  ): ChannelListNotificationFieldsFragment => ({
-    __typename: 'GraphqlNotification',
-    id: 'notification',
-    eventType: 'channel_message_send',
-    entityId: 'channel',
-    entityType: 'CHANNEL',
-    targetEntityType: 'CHANNEL',
-    state: 'UNSEEN',
-    sent: true,
-    senderId: 'sender',
-    createdAt: '2026-01-01T00:00:00Z',
-    updatedAt: '2026-01-01T00:00:00Z',
-    viewedAt: null,
-    metadata,
-  });
-
-  it('maps unread sends without inventing missing presentation content', async () => {
-    const { mapGraphqlNotification } = await import('./graphql-soup');
-    const mapped = mapGraphqlNotification(
-      notification({
-        __typename: 'GraphqlChannelMessageSendMetadata',
-        channelMessageSendSender: 'sender',
-        channelMessageSendMessageId: 'message',
-        channelMessageSendChannelType: 'PRIVATE',
-      })
-    );
-    expect(mapped).toMatchObject({
-      id: 'notification',
-      entity_id: 'channel',
-      entity_type: 'channel',
-      state: 'unseen',
-      sender_id: 'sender',
-      notification_metadata: {
-        tag: 'channel_message_send',
-        content: {
-          messageId: 'message',
-          channelType: 'private',
-          sender: 'sender',
-        },
-      },
-    });
-    expect(mapped.notification_metadata.content).not.toHaveProperty(
-      'messageContent',
-      ''
-    );
-    expect(mapped.notification_metadata.content).toHaveProperty(
-      'messageContent',
-      undefined
-    );
-    expect(
-      mapGraphqlNotification({
-        ...notification({
-          __typename: 'GraphqlChannelMessageSendMetadata',
-          channelMessageSendSender: 'sender',
-          channelMessageSendMessageId: 'message',
-          channelMessageSendChannelType: 'PRIVATE',
-        }),
-        state: 'SEEN',
-        viewedAt: '2026-01-02T00:00:00Z',
-      })
-    ).toMatchObject({ state: 'seen', viewed_at: '2026-01-02T00:00:00Z' });
-  });
-
-  it('spells a direct message the way notification checks read it', async () => {
-    const { mapGraphqlNotification } = await import('./graphql-soup');
-    const mapped = mapGraphqlNotification(
-      notification({
-        __typename: 'GraphqlChannelMessageReactionMetadata',
-        channelMessageReactionMessageId: 'message',
-        channelMessageReactionThreadId: null,
-        channelMessageReactionMessageContent: 'Ship it',
-        channelMessageReactionEmoji: '❤️',
-        channelMessageReactionChannelType: 'DIRECT_MESSAGE',
-        channelMessageReactionChannelName: 'Ada',
-        channelMessageReactionSenderProfilePictureUrl: null,
-      })
-    );
-    expect(mapped.notification_metadata).toMatchObject({
-      tag: 'channel_message_reaction',
-      content: { channelType: 'directMessage' },
-    });
-  });
-
-  it('reads a channel kind it does not know as a named channel', async () => {
-    const { mapGraphqlNotification } = await import('./graphql-soup');
-    const mapped = mapGraphqlNotification(
-      notification({
-        __typename: 'GraphqlChannelMessageSendMetadata',
-        channelMessageSendSender: 'sender',
-        channelMessageSendMessageId: 'message',
-        channelMessageSendChannelType: 'FUTURE_KIND' as never,
-      })
-    );
-    expect(mapped.notification_metadata).toMatchObject({
-      tag: 'channel_message_send',
-      content: { channelType: 'public' },
-    });
-  });
-
-  it('preserves mention and reply thread membership and message targets', async () => {
-    const { mapGraphqlNotification } = await import('./graphql-soup');
-    const { scopeChannelNotificationsForEntity } = await import(
-      '../../../features/soup/entity-notifications'
-    );
-    const mapped = [
-      notification({
-        __typename: 'GraphqlChannelMessageSendMetadata',
-        channelMessageSendSender: 'sender',
-        channelMessageSendMessageId: 'top-level',
-        channelMessageSendChannelType: 'PRIVATE',
-      }),
-      {
-        ...notification({
-          __typename: 'GraphqlChannelMentionMetadata',
-          channelMentionMessageId: 'mention',
-          channelMentionThreadId: 'thread',
-          channelMentionMessageContent: 'Mention',
-          channelMentionChannelType: 'PRIVATE',
-        }),
-        id: 'mention-notification',
-        eventType: 'channel_mention',
-      },
-      {
-        ...notification({
-          __typename: 'GraphqlChannelReplyMetadata',
-          channelReplyMessageId: 'reply',
-          channelReplyThreadId: 'thread',
-          channelReplyMessageContent: 'Reply',
-          channelReplyChannelType: 'PRIVATE',
-          channelReplyUserId: 'sender',
-          channelReplyThreadParentSenderId: 'parent-sender',
-        }),
-        id: 'reply-notification',
-        eventType: 'channel_message_reply',
-      },
-    ].map(mapGraphqlNotification);
-    expect(
-      scopeChannelNotificationsForEntity({ type: 'channel' }, mapped).map(
-        (n) => n.id
-      )
-    ).toEqual(['notification']);
-    expect(
-      scopeChannelNotificationsForEntity(
-        { type: 'channel_thread', messageId: 'thread' },
-        mapped
-      ).map((n) => n.id)
-    ).toEqual(['mention-notification', 'reply-notification']);
-    expect(mapped[1].notification_metadata).toMatchObject({
-      tag: 'channel_mention',
-      content: { messageId: 'mention', threadId: 'thread' },
-    });
-    expect(mapped[2].notification_metadata).toMatchObject({
-      tag: 'channel_message_reply',
-      content: { messageId: 'reply', threadId: 'thread' },
-    });
-  });
-});
-
-describe('GraphQL Soup chat models', () => {
-  it.each(['openai/gpt-5.6', 'anthropic/claude-sonnet-5', null])(
-    'preserves the saved model (%s) in the shared soup shape',
-    async (model) => {
-      const { mapGraphqlSoupItem } = await import('./graphql-soup');
-      const item = {
-        __typename: 'GraphqlSoupChat',
-        id: 'chat-model',
-        chatName: 'Chat',
-        model,
-        ownerId: 'macro|owner@example.com',
-        entityType: 'CHAT' as GraphqlSoupEntityType,
-        displayName: 'Chat',
-        projectId: null,
-        viewedAt: null,
-        deletedAt: null,
-        cacheProjection: null,
-        frecencyScore: null,
-        isPersistent: true,
-        isFavorited: false,
-        createdAt: '2026-09-11T00:00:00Z',
-        updatedAt: '2026-09-11T00:00:00Z',
-        properties: [],
-        notifications: [],
-      } satisfies SoupItemFieldsFragment;
-
-      expect(mapGraphqlSoupItem(item)).toMatchObject({
-        tag: 'chat',
-        data: { id: item.id, model },
-      });
-    }
-  );
-});
-
-describe('GraphQL Soup document sub types', () => {
-  it.each([
-    [
-      { __typename: 'GraphqlTaskSubType', isCompleted: true },
-      { type: 'task', is_completed: true },
-    ],
-    [{ __typename: 'GraphqlSkillSubType' }, { type: 'skill' }],
-    [
-      { __typename: 'GraphqlInitiativeDescriptionSubType' },
-      { type: 'initiative_description' },
-    ],
-  ] as const)(
-    'maps %j to the shared soup sub type %j',
-    async (subType, expected) => {
-      const { mapGraphqlSoupItem } = await import('./graphql-soup');
-      const item = {
-        __typename: 'GraphqlSoupDocument',
-        appearance: null,
-        id: 'doc-sub-type',
-        entityType: 'DOCUMENT' as GraphqlSoupEntityType,
-        displayName: 'Plan',
-        documentName: 'Plan',
-        ownerId: 'macro|owner@example.com',
-        fileType: 'md',
-        projectId: null,
-        viewedAt: null,
-        deletedAt: null,
-        cacheProjection: null,
-        frecencyScore: null,
-        isFavorited: false,
-        createdAt: '2026-09-11T00:00:00Z',
-        updatedAt: '2026-09-11T00:00:00Z',
-        subType,
-        properties: [],
-        notifications: [],
-      } satisfies SoupItemFieldsFragment;
-
-      expect(mapGraphqlSoupItem(item)).toMatchObject({
-        tag: 'document',
-        data: { id: item.id, subType: expected },
-      });
-    }
-  );
-});
 
 describe('GraphQL Soup browser cache session gate', () => {
   beforeEach(() => {
@@ -1116,6 +515,56 @@ describe('GraphQL Soup browser cache session gate', () => {
     expect(soup.getGraphqlSoupClient()).toBe(mocks.realtimeClient);
     expect(soup.graphqlDraftQueueBlocked()).toBe(true);
     expect(mocks.platformFetch).not.toHaveBeenCalled();
+  });
+
+  it.each([false, true])(
+    'reports nothing when sign-out retires the host its owner read waited on (signed in again=%s)',
+    async (signedInAgain) => {
+      const owner = Promise.withResolvers<void>();
+      mocks.initializeCrmCacheOwner
+        .mockReturnValueOnce(owner.promise)
+        .mockReturnValue(new Promise(() => {}));
+      const soup = await import('./graphql-soup');
+      const { CacheHostDisposedError } = await import(
+        '@graphql-cache/host/errors'
+      );
+      soup.getGraphqlSoupClient();
+      expect(mocks.initializeCrmCacheOwner).toHaveBeenCalledOnce();
+
+      // A stale login cookie built the cache; the session check then ended it.
+      soup.setGraphqlSoupSessionActive(false);
+      await vi.waitFor(() => expect(mocks.host.dispose).toHaveBeenCalled());
+      if (signedInAgain) {
+        soup.setGraphqlSoupSessionActive(true);
+        soup.getGraphqlSoupClient();
+        expect(mocks.initializeCrmCacheOwner).toHaveBeenCalledTimes(2);
+      }
+      owner.reject(new CacheHostDisposedError());
+      await new Promise((resolve) => setTimeout(resolve, 0));
+
+      expect(mocks.telemetryError).not.toHaveBeenCalled();
+      expect(mocks.replaceSubscriptions).not.toHaveBeenCalled();
+    }
+  );
+
+  it('reports a disposed owner read while its host still serves', async () => {
+    const owner = Promise.withResolvers<void>();
+    mocks.initializeCrmCacheOwner.mockReturnValue(owner.promise);
+    const soup = await import('./graphql-soup');
+    const { CacheHostDisposedError } = await import(
+      '@graphql-cache/host/errors'
+    );
+    soup.getGraphqlSoupClient();
+
+    const error = new CacheHostDisposedError();
+    owner.reject(error);
+
+    await vi.waitFor(() =>
+      expect(mocks.telemetryError).toHaveBeenCalledExactlyOnceWith(error, {
+        surface: 'graphql-cache-subscriptions',
+      })
+    );
+    expect(mocks.replaceSubscriptions).not.toHaveBeenCalled();
   });
 
   it.each([false, true])(
@@ -1274,6 +723,7 @@ describe('GraphQL Soup browser cache session gate', () => {
       )
     );
     const soup = await import('./graphql-soup');
+    const transport = await import('./graphql-soup-transport');
     const response = await soup.dssGraphqlFetch('http://dss.test/graphql', {
       method: 'POST',
       body: JSON.stringify({
@@ -1283,7 +733,7 @@ describe('GraphQL Soup browser cache session gate', () => {
 
     expect(response.status).toBe(200);
     expect(mocks.platformFetch).toHaveBeenCalledOnce();
-    expect(soup.graphqlSoupProjectionSupported()).toBe(true);
+    expect(transport.graphqlSoupProjectionSupported()).toBe(true);
   });
 
   it('ends the transport span at the headers once urql has read the body', async () => {
@@ -1515,6 +965,7 @@ describe('GraphQL Soup browser cache session gate', () => {
           )
         );
       const soup = await import('./graphql-soup');
+      const transport = await import('./graphql-soup-transport');
       const query = `query Soup {
         user { soup { items { __typename id cacheProjection @cacheOnly } } }
       }`;
@@ -1529,7 +980,7 @@ describe('GraphQL Soup browser cache session gate', () => {
       expect(JSON.parse(retry.body as string).query).not.toContain(
         'cacheProjection'
       );
-      expect(soup.graphqlSoupProjectionSupported()).toBe(false);
+      expect(transport.graphqlSoupProjectionSupported()).toBe(false);
     }
   );
 
@@ -1549,6 +1000,7 @@ describe('GraphQL Soup browser cache session gate', () => {
     );
     const json = vi.spyOn(Response.prototype, 'json');
     const soup = await import('./graphql-soup');
+    const transport = await import('./graphql-soup-transport');
     const response = await soup.dssGraphqlFetch('http://dss.test/graphql', {
       method: 'POST',
       body: JSON.stringify({
@@ -1559,7 +1011,7 @@ describe('GraphQL Soup browser cache session gate', () => {
     expect(json).not.toHaveBeenCalled();
     expect(mocks.platformFetch).toHaveBeenCalledOnce();
     expect(await response.text()).toBe(body);
-    expect(soup.graphqlSoupProjectionSupported()).toBe(true);
+    expect(transport.graphqlSoupProjectionSupported()).toBe(true);
     json.mockRestore();
   });
 
@@ -1656,10 +1108,10 @@ describe('GraphQL Soup browser cache session gate', () => {
     mocks.cachedQuery.mockReturnValue(
       Object.assign(held, { toPromise: () => pipe(held, toPromise) })
     );
-    const soup = await import('./graphql-soup');
+    const { hydrateGraphqlSoup } = await import('./graphql-soup-fetch');
     const controller = new AbortController();
 
-    const hydrated = soup.hydrateGraphqlSoup(
+    const hydrated = hydrateGraphqlSoup(
       parse('query Page { user { id } }'),
       {},
       { signal: controller.signal }
@@ -2489,6 +1941,51 @@ describe('GraphQL Soup browser cache session gate', () => {
     }
   });
 
+  it('says since when updates reached the cache, as its subscriptions hear the socket', async () => {
+    const soup = await import('./graphql-soup');
+    expect(soup.graphqlSoupCacheUpdatesLiveSince()).toBeUndefined();
+    soup.getGraphqlSoupClient();
+    const socket = mocks.websocketHandlers.at(-1);
+    socket?.connected?.({});
+    expect(mocks.socketConnected).toHaveBeenCalledOnce();
+    socket?.closed?.({});
+    expect(mocks.socketClosed).toHaveBeenCalledOnce();
+
+    mocks.updatesLiveSince.mockReturnValue(1_000);
+    expect(soup.graphqlSoupCacheUpdatesLiveSince()).toBe(1_000);
+    mocks.updatesLiveSince.mockReset();
+  });
+
+  it('trusts a write to the Soup push only while updates reach the cache throughout', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(10_000);
+    mocks.soupSubscription.mockReturnValue({});
+    try {
+      const soup = await import('./graphql-soup');
+      soup.getGraphqlSoupClient();
+      mocks.websocketHandlers.at(-1)?.connected?.({});
+
+      // Not live, or the server may not have registered the subscription.
+      mocks.updatesLiveSince.mockReturnValue(undefined);
+      expect(soup.captureGraphqlSoupUpdateConnection()).toBeUndefined();
+      mocks.updatesLiveSince.mockReturnValue(12_000);
+      expect(soup.captureGraphqlSoupUpdateConnection()).toBeUndefined();
+
+      mocks.updatesLiveSince.mockReturnValue(9_000);
+      const steady = soup.captureGraphqlSoupUpdateConnection();
+      expect(steady?.()).toBe(true);
+
+      // The cache failed to take an update during the write.
+      const missed = soup.captureGraphqlSoupUpdateConnection();
+      mocks.updatesLiveSince.mockReturnValue(15_000);
+      expect(missed?.()).toBe(false);
+    } finally {
+      mocks.soupSubscription.mockReset();
+      mocks.updatesLiveSince.mockReset();
+      vi.useRealTimers();
+    }
+  });
+
   it('records a cache that stays off, once, and goes on trying', async () => {
     vi.useFakeTimers();
     vi.spyOn(console, 'info').mockImplementation(() => {});
@@ -2556,41 +2053,5 @@ describe('GraphQL Soup browser cache session gate', () => {
     expect(mocks.createTauriCacheHost).toHaveBeenCalledOnce();
     expect(mocks.createWorkerCacheHost).not.toHaveBeenCalled();
     expect(WorkerConstructor).not.toHaveBeenCalled();
-  });
-});
-
-it('preserves canonical external chat identity and notification metadata through GraphQL', async () => {
-  const { mapGraphqlNotification } = await import('./graphql-soup');
-  const mapped = mapGraphqlNotification({
-    __typename: 'GraphqlNotification',
-    id: 'notification',
-    eventType: 'external_chat_message',
-    entityId: 'chat-1',
-    entityType: 'DOCUMENT',
-    targetEntityType: 'EXTERNAL_CHAT',
-    state: 'UNSEEN',
-    sent: true,
-    senderId: null,
-    createdAt: '2026-10-21T10:00:00Z',
-    updatedAt: '2026-10-21T10:00:00Z',
-    viewedAt: null,
-    metadata: {
-      __typename: 'GraphqlExternalChatMessageMetadata',
-      externalChatProvider: 'whatsapp',
-      externalChatName: 'Design Crit',
-      externalChatMessageId: 'message-1',
-    },
-  });
-  expect(mapped).toMatchObject({
-    entity_type: 'external_chat',
-    entity_id: 'chat-1',
-    notification_metadata: {
-      tag: 'external_chat_message',
-      content: {
-        provider: 'whatsapp',
-        chatName: 'Design Crit',
-        messageId: 'message-1',
-      },
-    },
   });
 });

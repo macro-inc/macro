@@ -335,6 +335,9 @@ pub struct ChannelSideEffectClients {
     pub environment: macro_env::Environment,
     /// Reads `contacts-list-writes` elsewhere; `None` keeps those changes off.
     pub feature_flags: Option<feature_flags::outbound::posthog::PostHogFeatureFlags>,
+    /// Reads the size of images and videos an agent attaches without one.
+    /// Build it with a timeout: it runs while a message is being sent.
+    pub static_files: static_file_service_client::StaticFileServiceClient,
 }
 
 /// Build the channel AI tool context dispatching the same side effects as the
@@ -454,7 +457,13 @@ fn message_service_with_side_effects(
             )),
         ),
     );
-    Arc::new(shared_message_service(pool, effects, lexical_client))
+    Arc::new(
+        shared_message_service(pool, effects, lexical_client).with_media_sizes(
+            messages::outbound::static_media_sizes::StaticFileMediaSizes::new(
+                clients.static_files.clone(),
+            ),
+        ),
+    )
 }
 
 /// Build the channel AI tool context wired to `dispatcher`, so messages sent by
@@ -1162,6 +1171,14 @@ impl CallRtcClient for NoOpCallRtcClient {
     async fn dispatch_transcription_agent(&self, _room_name: &str) -> anyhow::Result<()> {
         Ok(())
     }
+
+    async fn stop_transcription(&self, _room_name: &str) -> anyhow::Result<()> {
+        Ok(())
+    }
+
+    async fn announce_recording_stopped(&self, _room_name: &str) -> anyhow::Result<()> {
+        Ok(())
+    }
 }
 
 /// No-op notification ingress used by the call tool context — reads never
@@ -1849,7 +1866,8 @@ impl ToolEntityCreator {
         let team_id = match self.entity_access_service.get_user_team(user).await {
             Ok(team) => team.map(|team| team.team_id),
             Err(e) => {
-                tracing::warn!(%user, error = ?e, "failed to get user's team");
+                // The user id is an email: never logged.
+                tracing::warn!(error = ?e, "failed to get user's team");
                 None
             }
         };
@@ -1865,7 +1883,7 @@ impl ToolEntityCreator {
                     .collect(),
             ),
             Err(e) => {
-                tracing::warn!(%user, %team_id, error = ?e, "failed to list team members");
+                tracing::warn!(%team_id, error = ?e, "failed to list team members");
                 (Some(team_id), Vec::new())
             }
         }
@@ -2120,16 +2138,18 @@ impl ToolEntityCreator {
     }
 }
 
-/// The entity-access type an import from `source` is recorded as. Linear
-/// and Jira issues become tasks, which are documents.
+/// The entity-access type an import from `source` is recorded as. Linear,
+/// Jira and Asana issues become tasks, which are documents.
 fn imported_entity_type(source: import::domain::models::ImportSource) -> model_entity::EntityType {
     use import::domain::models::ImportSource;
     match source {
-        ImportSource::Linear | ImportSource::Jira | ImportSource::Notion => {
-            model_entity::EntityType::Document
-        }
+        ImportSource::Linear
+        | ImportSource::Jira
+        | ImportSource::Asana
+        | ImportSource::Clickup
+        | ImportSource::Notion => model_entity::EntityType::Document,
         ImportSource::Slack => model_entity::EntityType::Channel,
-        ImportSource::Hubspot => model_entity::EntityType::CrmCompany,
+        ImportSource::Hubspot | ImportSource::Attio => model_entity::EntityType::CrmCompany,
     }
 }
 

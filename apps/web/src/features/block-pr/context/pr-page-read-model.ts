@@ -1,5 +1,6 @@
 import type { ChangesSource } from '@app/features/changes/context/changes-context';
 import type { GithubPullRequestWithDetails } from '@queries/storage/github-pull-requests';
+import type { GithubPullRequestMergeOptions } from '@service-auth/generated/schemas';
 import type {
   GithubPullRequestComment,
   GithubPullRequestReview,
@@ -18,16 +19,15 @@ export type PrPageLineAnchor = {
   startSide?: 'additions' | 'deletions';
 };
 
-/** Backend-in-progress review state, layered on the generated comment contract. */
+/** Stored review state plus local draft anchors unavailable in legacy comments. */
 export type PrPageComment = GithubPullRequestComment & {
-  reviewState?: GithubPullRequestReview['state'];
   /** Stub: captured legacy comments omit the diff side; sample drafts retain it. */
   diffSide?: PrPageLineAnchor['diffSide'];
   startLine?: number;
   startSide?: PrPageLineAnchor['startSide'];
 };
 
-/** Backend-in-progress merged reviewer list; requested is not a submitted review. */
+/** Combined requested and submitted reviewers projected from Soup metadata. */
 export type PrPageReviewer = {
   githubUserId: string;
   login?: string | null;
@@ -35,7 +35,7 @@ export type PrPageReviewer = {
   submittedAt?: string | null;
 };
 
-/** One read snapshot. Absent in-progress fields never imply a negative answer. */
+/** One read snapshot; absent provider context never implies a negative answer. */
 export type PrPageReadModel = {
   /** Live: stored PR identity and enrichment. */
   id: string;
@@ -43,7 +43,7 @@ export type PrPageReadModel = {
   pullRequest: GithubPullRequestWithDetails;
   /** Live: head branch when stored. */
   headBranch?: string;
-  /** Backend-in-progress: absent on old stored records. */
+  /** Live: stored opening, branch, author and review metadata. */
   githubCreatedAt?: string | null;
   baseBranch?: string;
   defaultBranch?: string;
@@ -54,17 +54,19 @@ export type PrPageReadModel = {
   assignees?: GithubPullRequestUser[];
   linkedMacroUsers?: Record<string, string>;
   mergeState?: 'mergeable' | 'conflicting' | 'unknown';
+  /** Live: viewer-authenticated repository methods, auto-merge and queue state. */
+  mergeOptions?: GithubPullRequestMergeOptions;
   /** Live when a linked identity identifies the PR author. */
   viewerIsAuthor?: boolean;
   /** Live when linked identities identify the signed-in GitHub user. */
   viewerGithubUserId?: string;
-  /** Known requested-reviewer association; completed reviewer roles are sample-only. */
+  /** Known requested-reviewer association under the linked viewer identity. */
   viewerIsReviewer?: boolean;
   /** Stub: branch-protection approval requirements are not stored. */
   requiredApprovals?: number;
   /** Stub: GitHub mergeability does not include the conflicting paths. */
   conflictingFiles?: readonly string[];
-  /** Stub: automatic merge preferences are local to sample mode. */
+  /** Live: derived from GitHub auto-merge or merge-queue membership. */
   mergeWhenReady?: boolean;
   /** Live: checks and conversation, including comments' optional review state. */
   checks: ChecksSummary;
@@ -72,12 +74,17 @@ export type PrPageReadModel = {
   timeline: TimelineEntry[];
   /** Live: sessions, tasks, companies and priority. Absent while links load. */
   links?: PrLinks;
-  /** Stub: no stack, pushes, commit statuses, or required-check API. */
+  /** Live provider-authorized stack; absent when unavailable or standalone. */
   stack?: {
+    id?: string;
+    source?: 'provider_native' | 'derived';
     position: number;
     total: number;
     items: readonly {
       id: string;
+      providerId?: string;
+      macroPrId?: string | null;
+      url?: string;
       title: string;
       status: 'open' | 'draft' | 'merged' | 'closed';
       number?: number;

@@ -1,5 +1,8 @@
 import { DEV_MODE_ENV } from '@core/constant/featureFlags';
-import type { GithubPullRequestCheckRun } from '@service-storage/generated/schemas';
+import type {
+  GithubPullRequestCheckRun,
+  GithubPullRequestReviewDecision,
+} from '@service-storage/generated/schemas';
 import type {
   PrPageComment,
   PrPageReviewer,
@@ -28,10 +31,12 @@ export function prStatusBand(input: {
   draft?: boolean | null;
   checks?: GithubPullRequestCheckRun[] | null;
   reviewers?: readonly PrPageReviewer[];
+  reviewDecision?: GithubPullRequestReviewDecision | null;
 }): PrStatusBand {
   const lifecycle = prLifecycleStatus(input);
   if (lifecycle !== 'open') return lifecycle;
   if (
+    input.reviewDecision === 'changes_requested' ||
     input.reviewers?.some((reviewer) => reviewer.state === 'changes_requested')
   ) {
     return 'changes-requested';
@@ -59,9 +64,15 @@ export function prPageReadyToMerge(input: {
   checks?: GithubPullRequestCheckRun[] | null;
   reviewers?: readonly PrPageReviewer[];
   requiredApprovals?: number;
+  reviewDecision?: GithubPullRequestReviewDecision | null;
 }): boolean {
   if (input.status !== 'open' || input.draft !== false) return false;
   if (input.mergeState === 'conflicting') return false;
+  if (
+    input.reviewDecision === 'changes_requested' ||
+    input.reviewDecision === 'review_required'
+  )
+    return false;
   if (
     input.reviewers?.some(
       (reviewer) =>

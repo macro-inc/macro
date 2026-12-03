@@ -5,7 +5,12 @@ import {
   directoryParticipant,
 } from '@queries/channel/tests/directory-channel';
 import { cleanup, render } from '@solidjs/testing-library';
-import { type Accessor, createComputed, type JSX } from 'solid-js';
+import {
+  type Accessor,
+  createComputed,
+  createSignal,
+  type JSX,
+} from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ChannelTargetRequest } from '../ChannelSurface';
 import { useChannelTab } from '../ChannelTabContext';
@@ -16,11 +21,31 @@ const mocks = vi.hoisted(() => ({
   pass: (props: { children?: JSX.Element }) => props.children,
   requests: [] as (ChannelTargetRequest | undefined)[],
   joinRequested: false,
+  native: false,
   channel: undefined as DirectoryChannel | undefined,
   dmWork: [] as { direct: boolean; members: readonly string[] }[],
+  restoredMessages: [] as unknown[],
+  entryState: undefined as Record<string, unknown> | undefined,
+  navigationCause: 'fresh',
+  captors: new Map<string, () => unknown>(),
+  surfaceSnapshot: undefined as unknown,
+  callTabIds: [] as (string | undefined)[],
 }));
 
 const analytics = vi.hoisted(() => ({ pageView: vi.fn(), track: vi.fn() }));
+// None of these conversations is a DM with an agent teammate.
+vi.mock('@app/features/teammate-sidebar/context/teammate-sidebar', () => ({
+  useTeammateSidebar: () => undefined,
+}));
+vi.mock('@app/features/teammate-sidebar/views/teammate-header-face', () => ({
+  TeammateHeaderFace: (props: { children: unknown }) => props.children,
+}));
+vi.mock('@app/features/teammate-sidebar/views/teammate-sidebar', () => ({
+  TeammateSidebarProvider: (props: { children: unknown }) => props.children,
+  TeammateSidebarFrame: (props: { children: unknown }) => props.children,
+  TeammateSidebarToggle: () => null,
+  useDmTeammate: () => () => undefined,
+}));
 vi.mock('@app/features/agent-work/views/dm-work', () => ({
   DmWorkProvider: (props: {
     isDirectMessage: boolean;
@@ -45,10 +70,14 @@ vi.mock('@app/lib/analytics/analytics-context', () => ({
 vi.mock('@channel/Channel/ChannelSurface', () => ({
   ChannelSurface: (props: {
     targetRequest?: ChannelTargetRequest;
+    initialMessagesState?: unknown;
+    ref?: (api: { getMessagesStateSnapshot: () => unknown }) => void;
     children?: JSX.Element;
   }) => {
     // The real surface navigates on each fresh request object; record them all.
     createComputed(() => mocks.requests.push(props.targetRequest));
+    mocks.restoredMessages.push(props.initialMessagesState);
+    props.ref?.({ getMessagesStateSnapshot: () => mocks.surfaceSnapshot });
     return props.children;
   },
   ChannelMessages: () => null,
@@ -86,7 +115,12 @@ vi.mock('@channel/Call/ChannelCallAutoJoin', () => ({
 vi.mock('@channel/Call/ChannelCallButton', () => ({
   ChannelCallButton: () => null,
 }));
-vi.mock('@channel/Call/ChannelCallTab', () => ({ ChannelCallTab: () => null }));
+vi.mock('@channel/Call/ChannelCallTab', () => ({
+  ChannelCallTab: (props: { callId?: string }) => {
+    createComputed(() => mocks.callTabIds.push(props.callId));
+    return null;
+  },
+}));
 vi.mock('@channel/Call/use-call', () => ({
   useCall: () => ({ isInThisChannel: () => false }),
 }));
@@ -104,7 +138,17 @@ vi.mock('@components/app/GlobalAppState', () => ({
 }));
 vi.mock('@components/app/split-layout/layoutUtils', () => ({
   useSplitDisplayName: () => {},
-  useSplitPanelOrThrow: () => ({ splitHotkeyScope: 'test-scope' }),
+  useSplitPanelOrThrow: () => ({
+    splitHotkeyScope: 'test-scope',
+    handle: {
+      currentEntryState: () => mocks.entryState,
+      lastNavigationCause: () => mocks.navigationCause,
+      registerEntryStateCaptor: (key: string, getter: () => unknown) => {
+        mocks.captors.set(key, getter);
+        return () => mocks.captors.delete(key);
+      },
+    },
+  }),
 }));
 vi.mock('@solid-primitives/resize-observer', () => ({
   createElementSize: () => ({ width: 0, height: 0 }),
@@ -130,9 +174,11 @@ vi.mock('@core/constant/allBlocks', () => ({
 vi.mock('../ChannelTopBarLiveIndicators', () => ({
   ChannelLiveIndicators: () => null,
 }));
-vi.mock('../use-channel-tab-items', () => ({
-  canUseInlineCallTab: () => false,
-  normalizeChannelTab: (tab: string) => tab,
+vi.mock('@channel/Call/use-callkit', () => ({
+  isNativeCallEnabled: () => mocks.native,
+}));
+vi.mock('../use-channel-tab-items', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../use-channel-tab-items')>()),
   useChannelTabItems: () => () => [],
 }));
 
@@ -155,8 +201,15 @@ beforeEach(() => {
   analytics.track.mockClear();
   mocks.requests.length = 0;
   mocks.joinRequested = false;
+  mocks.native = false;
   mocks.channel = undefined;
   mocks.dmWork.length = 0;
+  mocks.restoredMessages.length = 0;
+  mocks.entryState = undefined;
+  mocks.navigationCause = 'fresh';
+  mocks.captors.clear();
+  mocks.surfaceSnapshot = undefined;
+  mocks.callTabIds.length = 0;
 });
 afterEach(cleanup);
 
@@ -283,5 +336,148 @@ describe('channel detail navigation', () => {
       kind: 'message',
       messageId: 'message-2',
     });
+  });
+
+  it.each([false, true])(
+    'opens a session-bound waiting room without joining (native=%s)',
+    async (native) => {
+      mocks.native = native;
+      render(() => (
+        <ChannelDetail channelId={CHANNEL_ID}>{() => null}</ChannelDetail>
+      ));
+      const callId = '01991b2a-f4e0-7000-a000-111111111111';
+      await navigate({ open_call_tab: callId });
+      expect(mocks.callTabIds.at(-1)).toBe(callId);
+      expect(mocks.joinRequested).toBe(false);
+
+      if (!native) {
+        await navigate({ open_call_tab: 'true' });
+        expect(mocks.callTabIds.at(-1)).toBeUndefined();
+        expect(mocks.joinRequested).toBe(false);
+      }
+    }
+  );
+});
+
+describe('channel detail history', () => {
+  const CAPTURED_MESSAGES = {
+    scroll: {
+      scrollOffset: 1200,
+      isNearBottom: false,
+      anchor: { key: 'read-message', offset: 40 },
+    },
+  };
+  const DEEP_LINK: ChannelTargetRequest = {
+    kind: 'message',
+    messageId: 'deep-link',
+  };
+  const captured = (channelId: string) => ({
+    'channel.detail': { channelId, messages: CAPTURED_MESSAGES },
+  });
+  const renderAt = (target?: ChannelTargetRequest) =>
+    render(() => (
+      <ChannelDetail channelId={CHANNEL_ID} target={target}>
+        {() => null}
+      </ChannelDetail>
+    ));
+
+  it.each(['history-back', 'history-forward'])(
+    'returns to the captured position on %s instead of the entry target',
+    (cause) => {
+      mocks.navigationCause = cause;
+      mocks.entryState = captured(CHANNEL_ID);
+      renderAt(DEEP_LINK);
+      expect(mocks.requests).toEqual([undefined]);
+      expect(mocks.restoredMessages).toEqual([CAPTURED_MESSAGES]);
+    }
+  );
+
+  it('jumps to the target of a fresh open even with captured state', () => {
+    mocks.entryState = captured(CHANNEL_ID);
+    renderAt(DEEP_LINK);
+    expect(messageRequests()).toEqual([DEEP_LINK]);
+    expect(mocks.restoredMessages).toEqual([undefined]);
+  });
+
+  it('ignores a position captured in another conversation', () => {
+    mocks.navigationCause = 'history-back';
+    mocks.entryState = captured('other-channel');
+    renderAt(DEEP_LINK);
+    expect(messageRequests()).toEqual([DEEP_LINK]);
+    expect(mocks.restoredMessages).toEqual([undefined]);
+  });
+
+  it('keeps the entry target on history-back when no position was captured', () => {
+    mocks.navigationCause = 'history-back';
+    mocks.entryState = {
+      'channel.detail': { channelId: CHANNEL_ID, messages: {} },
+    };
+    renderAt(DEEP_LINK);
+    expect(messageRequests()).toEqual([DEEP_LINK]);
+    expect(mocks.restoredMessages).toEqual([undefined]);
+  });
+
+  it('navigates to a target that changes after a restore', () => {
+    mocks.navigationCause = 'history-back';
+    mocks.entryState = captured(CHANNEL_ID);
+    const [target, setTarget] = createSignal<ChannelTargetRequest | undefined>(
+      DEEP_LINK
+    );
+    render(() => (
+      <ChannelDetail channelId={CHANNEL_ID} target={target()}>
+        {() => null}
+      </ChannelDetail>
+    ));
+    expect(messageRequests()).toEqual([]);
+
+    setTarget({ kind: 'message', messageId: 'next-link' });
+    expect(messageRequests()).toEqual([
+      { kind: 'message', messageId: 'next-link' },
+    ]);
+  });
+
+  it('keeps the reader in place on Back between two entries of the conversation', () => {
+    const [target, setTarget] = createSignal<ChannelTargetRequest | undefined>({
+      kind: 'latest',
+    });
+    render(() => (
+      <ChannelDetail channelId={CHANNEL_ID} target={target()}>
+        {() => null}
+      </ChannelDetail>
+    ));
+    const before = mocks.requests.length;
+
+    // Forward to an entry the reader left at a message: no jump to it.
+    mocks.navigationCause = 'history-forward';
+    mocks.entryState = {
+      'channel.detail': { channelId: CHANNEL_ID, targetKey: 'message-x::0' },
+    };
+    setTarget({ kind: 'message', messageId: 'message-x' });
+    // Back to the entry left at latest: no jump to the bottom either.
+    mocks.navigationCause = 'history-back';
+    mocks.entryState = {
+      'channel.detail': { channelId: CHANNEL_ID, targetKey: 'latest:0' },
+    };
+    setTarget({ kind: 'latest' });
+    expect(mocks.requests.length).toBe(before);
+
+    // A new target in a new entry (a search carried in after the Back).
+    mocks.entryState = undefined;
+    setTarget({ kind: 'message', messageId: 'message-y' });
+    expect(messageRequests()).toEqual([
+      { kind: 'message', messageId: 'message-y' },
+    ]);
+  });
+
+  it('captures the position with its conversation for the history entry', () => {
+    mocks.surfaceSnapshot = CAPTURED_MESSAGES;
+    const view = renderAt();
+    expect(mocks.captors.get('channel.detail')?.()).toEqual({
+      channelId: CHANNEL_ID,
+      messages: CAPTURED_MESSAGES,
+      targetKey: ':0',
+    });
+    view.unmount();
+    expect(mocks.captors.has('channel.detail')).toBe(false);
   });
 });

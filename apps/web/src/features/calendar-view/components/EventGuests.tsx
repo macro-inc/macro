@@ -22,6 +22,7 @@ import {
   eventEmailRecipients,
   guestEmails,
 } from '@app/features/calendar/utils/guest-emails';
+import { closeMenuWithoutCreatingEvent } from '@app/features/calendar/utils/open-event-outside-press';
 import { useOpenEventEmail } from '@app/features/calendar-view/components/use-open-event-email';
 import { copyGuestEmails } from '@app/features/calendar-view/copy-guest-emails';
 import { isMobile } from '@core/mobile/isMobile';
@@ -277,7 +278,10 @@ function GuestEditorAction(props: {
           </Popover.Trigger>
           <EventComposerPopoverPortal>
             <Layer depth={3}>
-              <Popover.Content class="menu-surface z-action-menu flex max-h-[min(30rem,var(--kb-popper-content-available-height,30rem))] w-80 max-w-[calc(100vw-1rem)] flex-col overflow-hidden text-sm menu-open-animation">
+              <Popover.Content
+                class="menu-surface z-action-menu flex max-h-[min(30rem,var(--kb-popper-content-available-height,30rem))] w-80 max-w-[calc(100vw-1rem)] flex-col overflow-hidden text-sm menu-open-animation"
+                onPointerDownOutside={closeMenuWithoutCreatingEvent}
+              >
                 <Popover.Title class="sr-only">{props.label}</Popover.Title>
                 {props.children}
               </Popover.Content>

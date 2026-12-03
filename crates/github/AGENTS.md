@@ -20,6 +20,14 @@ link flow, following the hexagonal architecture pattern.
 - `src/broker.rs` + `src/domain/models/webhook_delivery.rs`: every verified
   delivery, whatever its event, published to `macro.github_webhooks` for
   subscribers such as routines.
+- `src/domain/service/pull_request_records.rs`: storing a pull request's
+  record for each source of its installation and pushing it to their members,
+  shared by the webhook and `pull_request_tasks.rs`. A coding session's link
+  stores records a minute later, through the repository's installation, when
+  the session owner has a claim to it (`installation_tokens.rs`'s rule) and
+  neither they nor their teams have one yet, and only for the installation's
+  sources that have none. The wait keeps the webhook's "opened" notification,
+  which only fires on a pull request's first record.
 - `src/outbound/github_sync_client.rs`, `src/outbound/github_auth_client.rs`:
   GitHub's own REST/App API clients.
 - `src/outbound/pg_github_repo.rs`, `src/outbound/pg_github_sync_repo.rs`: the
@@ -50,8 +58,17 @@ link flow, following the hexagonal architecture pattern.
   apply the registration settings manually after approval. Ingestion already
   publishes any verified installation event; only new PR/installation sync
   behavior needs domain handlers or persistence changes.
+- `outbound/code_review_stack.rs` reads complete native stacks with repository-scoped App authorization; positions are one-based and incomplete snapshots remain unavailable.
+- Native stack writes require explicit scope, use asynchronous direct merge or queue submission, retain pending UUIDs, and distinguish queue admission from merged. Automatic enable/disable forwards `includeStack` through the linked viewer token.
 - Add a new GitHub API call: `src/outbound/github_sync_client.rs` or
   `github_auth_client.rs` → the domain service that needs it.
+- Merge options read GitHub repository methods, viewer default, native auto-merge and queue state through the linked viewer token; GraphQL writes use the selected method or the queue configuration and refetch confirmed state. Never disable an existing request before enabling another method.
+- PR `auto_merge_enabled` and `auto_merge_disabled` deliveries take the generic PR upsert and realtime publication path; `macro.github_webhooks` is the separate all-delivery topic.
+- PR enrichment reads GitHub opening time, requested reviewer users, and the base
+  repository's default branch without extra API calls. Webhook fallback uses the
+  payload repository's default branch only when the base repository omits it.
+- Submitted reviews remain timeline comments even with empty bodies and carry
+  their review state; pending reviews remain excluded. Comment author ids stay numeric.
 
 ## Checks
 
@@ -82,6 +99,8 @@ link flow, following the hexagonal architecture pattern.
 - Webhook signature verification uses `hmac`/`subtle` for constant-time
   comparison — don't swap in a plain `==` when touching
   `github_sync_router.rs`.
+- Preserve merge/close actors and timestamps in PR metadata; take `closedBy` only from the closing webhook sender, leave sparse event status unknown, and clear closing details only on confirmed reopen.
+- Keep webhook, PR-sync, and gateway-publish spans connected, with the PR record ID and outcome at publication.
 - A GitHub or sign-in outage is `GithubError::Upstream`, answered 502/503 by
   `inbound.rs`. Outbound adapters classify it (`github_oauth_client.rs`
   `throttling`/`unexpected_response`, `github_auth_client.rs`

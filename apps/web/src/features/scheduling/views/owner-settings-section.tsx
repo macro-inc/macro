@@ -1,3 +1,4 @@
+import { ListHeader } from '@app/components/view-shell/ListHeader';
 import { TutorialRow } from '@app/features/video-tutorials';
 import { fireAndForget } from '@core/util/fireAndForget';
 import Copy from '@icon/system/regular/copy.svg';
@@ -13,6 +14,7 @@ import {
 import { useCalendarPreferences } from '../../calendar/utils/preferences';
 import { AvailabilityPanel } from '../components/availability-panel';
 import { BookingPageEditor } from '../components/booking-page-editor';
+import { ConnectCalendarPrompt } from '../components/connect-calendar-prompt';
 import { EventTypesPanel } from '../components/event-types-panel';
 import { useScheduling } from '../context/scheduling-context';
 import { availabilityTimeFormat } from '../core/availability-month';
@@ -167,6 +169,13 @@ export function OwnerSettingsSection(props: {
                 )}
               </Show>
               <EventTypesPanel
+                empty={
+                  owner.awaitingCalendar() ? (
+                    <ConnectCalendarPrompt
+                      onConnect={capabilities.connectCalendar}
+                    />
+                  ) : undefined
+                }
                 listStart={
                   // Booking rows lead with their toggle; the inset puts the
                   // row's play icon and label over each link's icon and title,
@@ -217,6 +226,23 @@ export function OwnerSettingsSection(props: {
                   )
                 }
               />
+            </div>
+          </Match>
+          <Match
+            when={
+              owner.awaitingCalendar() &&
+              (props.kind === 'availability' || props.kind === 'page')
+            }
+          >
+            <div
+              class="flex min-h-0 min-w-0 flex-1 flex-col"
+              role="group"
+              aria-label={`${scope().name} ${props.kind === 'page' ? 'booking page' : props.kind}`}
+            >
+              <Show when={props.kind === 'page' && props.pageTitle}>
+                {(title) => <ListHeader title={title()} />}
+              </Show>
+              <ConnectCalendarPrompt onConnect={capabilities.connectCalendar} />
             </div>
           </Match>
           <Match when={props.kind === 'availability'}>

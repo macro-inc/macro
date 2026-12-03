@@ -207,20 +207,25 @@ where
         timezone: chrono_tz::Tz,
         suggestions: impl IntoIterator<Item = &mut Suggestion>,
     ) -> usize {
-        let routines: Vec<(Uuid, &mut Option<RoutineText>)> = suggestions
+        type Shown<'a> = (
+            Uuid,
+            &'a mut Option<RoutineText>,
+            &'a mut Option<model_entity::EntityAppearance>,
+        );
+        let routines: Vec<Shown<'_>> = suggestions
             .into_iter()
             .filter_map(|suggestion| match &mut suggestion.kind {
                 SuggestionKind::Routine {
                     routine_suggestion_id,
                     routine,
-                } => Some((*routine_suggestion_id, routine)),
+                } => Some((*routine_suggestion_id, routine, &mut suggestion.appearance)),
                 _ => None,
             })
             .collect();
         if routines.is_empty() {
             return 0;
         }
-        let ids: Vec<Uuid> = routines.iter().map(|(id, _)| *id).collect();
+        let ids: Vec<Uuid> = routines.iter().map(|(id, ..)| *id).collect();
         let mut texts: HashMap<Uuid, RoutineText> = self
             .routine_suggestions
             .texts(user, &ids, timezone)
@@ -232,8 +237,11 @@ where
             .into_iter()
             .collect();
         let mut without = 0;
-        for (id, routine) in routines {
+        for (id, routine, appearance) in routines {
             *routine = texts.remove(&id);
+            if let Some(text) = routine {
+                *appearance = text.appearance.clone();
+            }
             without += usize::from(routine.is_none());
         }
         without
@@ -1106,6 +1114,9 @@ where
         let reason = request.reason.as_deref().and_then(|reason| {
             check::text(reason, "`reason`", check::MAX_REASON_CHARS, &mut problems)
         });
+        let appearance = request
+            .appearance
+            .map(|appearance| check::appearance(appearance, &mut problems));
         let (
             Some(kind),
             (Some(dedup_key), Some(title), Some(summary), Some(importance), Some(about), prompt),
@@ -1145,6 +1156,12 @@ where
             importance,
             categories: check::categories(request.categories),
             topic,
+            appearance: match appearance {
+                Some(appearance) => appearance,
+                None => existing
+                    .as_ref()
+                    .and_then(|existing| existing.appearance.clone()),
+            },
             about,
             prompt,
             sends,
@@ -1349,6 +1366,9 @@ where
         content.topic = self
             .topic_after(&user, Some(&existing), request.topic, &mut problems)
             .await?;
+        if let Some(appearance) = request.appearance {
+            content.appearance = check::appearance(appearance, &mut problems);
+        }
         if let Some(about) = request.about {
             if about.is_empty() && existing.kind.name() == KindName::Entity {
                 problems

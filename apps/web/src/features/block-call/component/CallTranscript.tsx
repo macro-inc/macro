@@ -35,6 +35,10 @@ type TranscriptRootProps = {
   scrollElement?: HTMLElement;
   /** Share follow actions with the enclosing page's custom scrollbar. */
   follow?: TranscriptFollow;
+  /** Says why there is nothing to show, when the timeline is empty. */
+  emptyText?: string;
+  /** Says where the recording ended, after the timeline. */
+  endText?: string;
   children: JSX.Element;
 };
 type TranscriptContextValue = {
@@ -97,6 +101,9 @@ function TranscriptContent() {
         class="flex flex-col gap-1 pb-6"
         classList={{ 'px-3': !props.scrollElement }}
       >
+        <Show when={timeline().length === 0 && props.emptyText}>
+          {(text) => <p class="px-3 py-3 text-sm text-ink-muted">{text()}</p>}
+        </Show>
         <For each={timeline()}>
           {(item) => {
             if (item.kind === 'chat') {
@@ -227,6 +234,16 @@ function TranscriptContent() {
             );
           }}
         </For>
+        <Show when={props.endText}>
+          {(text) => (
+            <p
+              data-call-recording-stopped
+              class="px-3 py-3 text-sm text-ink-muted"
+            >
+              {text()}
+            </p>
+          )}
+        </Show>
       </div>
     </StaticMarkdownContext>
   );

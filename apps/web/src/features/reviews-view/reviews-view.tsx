@@ -554,6 +554,7 @@ function ReviewsRoot() {
               hasDetail={!!params.foreignEntityId}
               list={list()}
               onBack={() => openList({ replace: true })}
+              returnToList={() => openList({ replace: true })}
             >
               <Suspense
                 fallback={

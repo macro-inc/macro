@@ -32,6 +32,9 @@ function buildMark(Plot: PlotModule, mark: PlotMark) {
     .with({ mark: 'dot' }, ({ data, options }) => Plot.dot(data, options))
     .with({ mark: 'ruleX' }, ({ data, options }) => Plot.ruleX(data, options))
     .with({ mark: 'ruleY' }, ({ data, options }) => Plot.ruleY(data, options))
+    .with({ mark: 'tip' }, ({ data, options }) =>
+      Plot.tip(data, Plot.pointerX(options))
+    )
     .exhaustive();
 }
 

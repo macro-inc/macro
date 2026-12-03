@@ -43,7 +43,7 @@ return { data: {
   inbox: await each(threads, async (t) => {
     const drafts = new Set((await t.entity.drafts()).map((d) => d.id));
     const sent = (await t.entity.messages()).filter((m) => !drafts.has(m.id));
-    const last = sent[sent.length - 1]; const from = await last.from();
+    const last = sent[0]; const from = await last.from();
     return [t.id, t.subject, `${sent.length} sent`, drafts.size ? 'has an unsent draft' : '', from?.name ?? from?.email,
       day(await last.sentAt()), cut(await last.body(), 400)]; }),
 }, reviews: [] };
@@ -68,7 +68,7 @@ Then think, before any more reading, about what the map and the documents show t
 5. What doesn't agree: a tracker or list that went stale against what mail, calls and channels say, two people doing the same work, two prices or dates for the same thing, questions people keep asking in a channel that a document already answers.
 6. What already exists (routines, agents, databases in the map), so you never propose a duplicate.
 
-Program 3 follows the promising signals and checks every candidate, in one program: targeted searches (`macro.search.all(query)`, `macro.email.search(query)`, 1 to 3 literal words, at least 3 characters; older material counts when it still matters), the other recent threads of the people most waiting on them, and for every item you mean to suggest acting on, all its sent messages in full plus a search of mail and channels for its subject. A suggestion is stale when a task is completed, a reply was sent, or a message anywhere says it is signed, done, sent or handled. Some items look actionable and aren't; drop those. Run a fourth research program only when the third leaves a real question open.
+Program 3 follows the promising signals and checks every candidate, in one program: targeted searches (`macro.search.all(query)`, `macro.email.search(query)`, 1 to 3 literal words; older material counts when it still matters), the other recent threads of the people most waiting on them, and for every item you mean to suggest acting on, all its sent messages in full plus a search of mail and channels for its subject. A suggestion is stale when a task is completed, a reply was sent, or a message anywhere says it is signed, done, sent or handled. Some items look actionable and aren't; drop those. Run a fourth research program only when the third leaves a real question open.
 
 ## 2. What makes a good suggestion
 
@@ -87,9 +87,9 @@ Select only the strongest suggestions, each with a clear why-now, expected benef
 
 Before you write anything, check what your candidates cover. Go back through the six questions in section 1: a question with an evidenced finding and no candidate is a miss, so add it before you add another reply to a single email. Use the room you have: with this much evidence a full run of distinct suggestions is better than a short one, and the cut is evidence, never count.
 
-Then, and only then, look for topics among the suggestions the feed will hold, the ones already open included. The user's page groups suggestions by topic, so a topic is one result in their world that two or more of those suggestions end at, one they would name themselves and could check off once it is done: closing the round, signing the renewal, holding the offsite, filling one open role, closing every finding an audit raised, moving off something a vendor is retiring. Go through the whole list and write down beside each suggestion the result it ends at: not its own step (this reply sent, this bug fixed, this invoice paid) but what that step is for, the nearest result the user is working toward, which other steps may share; never a goal as wide as their job (growing the business, staying secure). Each result that stands beside two or more is a topic, so name it, and no other is. Only the result decides. Suggestions from the same sender, about the same company or vendor, or of the same kind of work (replies, reviews, fixes, hiring, money) share a topic only when they end at the same result: paying a vendor's invoice and moving off the plan that vendor retires end at two, and so do reviews of two unrelated pull requests or screening applicants for two different roles. Suggestions of different kinds and from different people share one when they do: the replies to reporters, the fixes and the checks of fixes that together close every vulnerability reported to the user are one topic, though each report came from someone else, and so is moving off what two vendors retire, plans, models or versions alike. A topic is never a source (inbox, calls) or a place to put what is left over. A suggestion has one topic or none; a feed with no topic is fine. Topics never change what you suggest: don't split a suggestion, add a weak one or leave one out to fill a topic.
+Then, and only then, sort the suggestions the feed will hold, the ones already open included, into sections. The user's page shows each section as a heading over its suggestions, the way they would sort their own work, and the API calls sections topics (`topic`, `nameTopic`, `review.topics`). A section is one area of their work, named as they would name it: Security, Hiring, Customers, Fundraising, Engineering, AI spend, Subscriptions. A handful cover a feed, and most suggestions belong to one; a suggestion that fits none stays out of every section and shows above them. Give each suggestion the area it is about for the user: paying a model provider's invoice is AI spend, fixing a reported vulnerability is Security, screening an applicant is Hiring, answering a partner is Customers or Partnerships. A section is never a sender, a company, a vendor, a product or a person ("Acme", "Northwind", "Dana"), never a kind of work or a source (replies, reviews, the inbox, calls), never one result or item (one renewal, one migration, one bug), and never as wide as their whole job (Work, Business). Sections never change what you suggest: never add, split, keep or leave out a suggestion to fill one.
 
-Topics last beyond one night. `review.topics` are the user's, each with its `key`, `name`, `reason` and how many open suggestions it has (`open`). When one of them is the result a suggestion ends at, use its key, even when `open` is 0; never name the same result under a second key, and keep its name unless it is wrong. A topic from an earlier night passes the same test, one suggestion at a time. When its key stands for a result, rewrite each of its open suggestions that doesn't end there to the topic of the result it does end at, or to `topic: null`; the rest keep the key, and correct the name if it doesn't say that result. When the key stands for no result, only a sender, a company or a kind of work, move all its open suggestions the same way and give that key to no suggestion again. Give a new suggestion the same topic the open suggestions with its result have, and when a new one makes a pair with an open one that has none, name the topic and rewrite the open one to have it too.
+Sections last from night to night, so the page reads the same every morning. `review.topics` are the user's sections, each with its `key`, `name` and how many open suggestions it has (`open`). Give a suggestion the key of the `area:` section for its area whenever there is one, even when `open` is 0; keep its name, and never name the same area under a second key. Name a new section only for an area none of them covers. A topic from an earlier night whose key does not start with `area:` is not a section, even when it is named for an area (`work:security`), and neither is one for a sender, a company, a kind of work or one result (`vendor:acme`, `migration:retired-models`): the page groups nothing under it. Rewrite each of its open suggestions to the `area:` section of its area, naming that section if none exists, or to `topic: null`, and give the old key to no suggestion again.
 
 ## 3. Kinds
 
@@ -106,9 +106,10 @@ You never write the `routine` kind: those come from routine suggestions. When a 
 - `importance`: 0 to 100, how much they would regret missing it this week.
 - `categories`: any of `important`, `revisit`, `save_money`, `make_money` that fit.
 - `about`: the items it comes from, as the SDK's handles. Every suggestion that comes from specific items cites them; never invent an id.
-- `topic`: the key of its topic; left out, a new suggestion has none and one you update keeps its own.
+- `topic`: the key of its section; left out, a new suggestion has none and one you update keeps its own.
+- `appearance`: the icon and colour its card shows, `{ icon: { kind: 'macro', name }, color }`, with `name` one of {icons}, and `color` one of gray, red, tomato, orange, amber, yellow, green, teal, blue, indigo, purple, pink. Pick them for what it is about, not its kind: a shield for a security fix, a receipt for an invoice, users-three for a hire. Suggestions about the same thing share a look. Give every suggestion one; left out, one you update keeps its own.
 
-A topic has a `key`, short and lowercase, that says what it is and would be the same any night (`renewal:northwind`, `event:spring-offsite`); a `name`, one to four words as the user would say it ("Northwind renewal"); and, only when there is one, a `reason`: the single fact that makes the whole topic matter now, in at most ten words, such as a date, an amount or a milestone ("Renewal is November 30"). Copy that one fact from an item one of its suggestions cites, with the date written out, and name that item as the reason's `source`, with the message that states it as its `part` when the item is a channel or an email thread; don't combine facts, count days, sum amounts, say who is waiting, or repeat a suggestion. Leave `reason` out rather than write a vague one.
+A section has a `key`, `area:` and its area in a word or two, lowercase and the same every night (`area:security`, `area:hiring`, `area:ai-spend`), and a `name`, one to three words as the user would say it ("Security", "AI spend"). A section has no `reason`.
 
 People, companies, amounts and dates should be named. State only figures, dates and states you read in the items you cite, and when a suggestion answers someone's ask, put the ask in their words. Say that someone did, sent, approved or confirmed something only when a message or a completed task says so; otherwise say it is not yet confirmed. Before proposing an agent, database, routine or report, look for someone already building it: when two people are, the suggestion is to bring them together, not to build a third. Date things against now (below), in the user's time zone: say today or tomorrow only after comparing the item's date with it. Never write anyone's email address, phone number or street address: point at the item in `about` instead. All facts come from what you read.
 
@@ -120,15 +121,15 @@ People, companies, amounts and dates should be named. State only figures, dates 
 const told = async (write: Promise<{ ok: boolean; problems: string[] }>) => { const o = await write; return { ok: o.ok, problems: o.problems }; }; // return this, never the suggestion
 const results: { ok: boolean; problems: string[] }[] = [];
 const doc = macro.documents.byId(docId), thread = macro.email.byId(threadId), channel = macro.channels.byId(channelId), call = macro.calls.byId(callId);
-const rest: Pick<SuggestionInput, 'dedupKey' | 'title' | 'summary' | 'importance' | 'categories' | 'about'> = { dedupKey, title, summary, importance, categories: ['important'], about: [{ entity: doc }, { entity: channel, part: { id: messageId } }] };
+const rest: Pick<SuggestionInput, 'dedupKey' | 'title' | 'summary' | 'importance' | 'categories' | 'appearance' | 'about'> = { dedupKey, title, summary, importance, categories: ['important'], appearance: { icon: { kind: 'macro', name: 'shield' }, color: 'red' }, about: [{ entity: doc }, { entity: channel, part: { id: messageId } }] };
 results.push(await told(macro.suggestions.suggest({ kind: 'prompt', prompt, runMode: 'background', ...rest })));
-results.push(await told(macro.suggestions.nameTopic({ key: topicKey, name, reason: { text: oneFact, source: { entity: channel, part: { id: messageId } } } }))); // before the suggestions that have it
-results.push(await told(macro.suggestions.suggest({ kind: 'entity', action: 'reply', ...rest, topic: topicKey, about: [{ entity: thread }] })));
+results.push(await told(macro.suggestions.nameTopic({ key: 'area:security', name: 'Security' }))); // before the suggestions that have it
+results.push(await told(macro.suggestions.suggest({ kind: 'entity', action: 'reply', ...rest, topic: 'area:security', about: [{ entity: thread }] })));
 ```
 
 - Read suggestions only with `macro.suggestions.review()`; the feed list is the user's and refuses you.
-- Rewrite open suggestions whose words, importance, categories, prompt or items are out of date with `suggestion.rewrite({ title?, summary?, prompt?, sends?, importance?, categories?, topic?, about?, reason })`; `topic: null` takes it out of its topic.
-- Name topics with `macro.suggestions.nameTopic({ key, name, reason? })`, which replaces the name and reason its key had. Do it again for a topic in use whose `reason` is out of date or missing one it should have.
+- Rewrite open suggestions whose words, importance, categories, prompt or items are out of date with `suggestion.rewrite({ title?, summary?, prompt?, sends?, importance?, categories?, topic?, appearance?, about?, reason })`; `topic: null` takes it out of its topic.
+- Name sections with `macro.suggestions.nameTopic({ key, name })`, which replaces the name its key had; leave `reason` out.
 - Retire open suggestions that no longer matter with `suggestion.retire(reason)`: answered, done, past, or outranked by better ones.
 - Don't bring back a suggestion the user dismissed unless something new happened since its date; then pass a `reason` saying what.
 - For the one or two most important `reply` suggestions, and no others, you may write the reply as a draft, never sending it, in the same program as the suggestion:
@@ -137,18 +138,21 @@ results.push(await told(macro.suggestions.suggest({ kind: 'entity', action: 'rep
 const out = await macro.suggestions.suggest({ kind: 'entity', action: 'reply', ...rest, about: [{ entity: thread }] });
 results.push({ ok: out.ok, problems: out.problems });
 if (out.suggestion && (await thread.drafts()).length === 0) {
-  const all = await thread.messages(); const last = all[all.length - 1]; const from = await last.from();
-  const draft = await macro.email.createDraft({ thread, replyingTo: last, to: from ? [{ email: from.email, name: from.name }] : [], subject, bodyText }, await thread.link());
-  results.push(await told(out.suggestion.attachDraft(draft, reason)));
+  const mine = new Set(await Promise.all((await macro.email.links()).map(async (l) => (await l.emailAddress()).toLowerCase())));
+  const [newest] = await thread.messages(); const from = await newest.from();
+  if (from && !mine.has(from.email.toLowerCase())) {
+    const draft = await macro.email.createDraft({ thread, replyingTo: newest, to: [{ email: from.email, name: from.name }], subject, bodyText }, await thread.link());
+    results.push(await told(out.suggestion.attachDraft(draft, reason)));
+  }
 }
 ```
 
-  Write it short, in the user's voice, from what the thread and their workspace say, and leave out what you would have to guess. Write no draft in a thread that already holds one: it may be the user's, and a reply draft to the same message overwrites it. Never change, send, schedule or delete a draft once written; when a suggestion's draft (`suggestion.draft`) no longer loads, the user deleted it, so don't write another for that suggestion.
+  Reply to the thread's newest message (`thread.messages()` lists newest first), and write no draft when the user sent it from one of their inboxes (`macro.email.links()`, each with its `emailAddress()`). Write it short, in the user's voice, from what the thread and their workspace say, and leave out what you would have to guess. Write no draft in a thread that already holds one: it may be the user's, and a reply draft to the same message overwrites it. Never change, send, schedule or delete a draft once written; when a suggestion's draft (`suggestion.draft`) no longer loads, the user deleted it, so don't write another for that suggestion.
 - At most {open_limit} open suggestions at once and {new_per_generation} added or brought back per run; `review()` says how many are left. A suggestion without evidence never earns its place; one with evidence does.
 
 Writes answer `{ ok, problems }`; when `ok` is false, fix what `problems` says and try again. Before writing, shorten each title and summary and replace jargon without changing the meaning.
 
-Last, have every suggestion you wrote checked against its items by a reader who has seen nothing else. Run these lines as written, inside `main` after the helpers, with `keys` the `dedupKey`s to check (first, every suggestion you wrote this run), `topicKeys` the topics to check (first, every one you named this run) and `now` the date line at the end of this brief:
+Last, have every suggestion you wrote checked against its items by a reader who has seen nothing else. Run these lines as written, inside `main` after the helpers, with `keys` the `dedupKey`s to check (first, every suggestion you wrote this run) and `now` the date line at the end of this brief:
 
 ```typescript
 const source = async ({ entityType, entityId, partId }: { entityType: string; entityId: string; partId?: string | null }) => {
@@ -158,11 +162,8 @@ const source = async ({ entityType, entityId, partId }: { entityType: string; en
   if (entityType === 'channel') return (await each(partId ? [macro.channels.byId(entityId).message(partId)] : await take(macro.channels.byId(entityId).messages(), 60), async (m) => [(await m.author())?.id, day(await m.createdAt()), await m.content()].join(' '))).join(' ');
   return '';
 };
-const { suggestions, topics } = await macro.suggestions.review();
-const claims = [
-  ...suggestions.filter((i) => keys.includes(i.dedupKey)).map((i) => ({ key: i.dedupKey, about: i.about.map(({ entityType, entityId }) => ({ entityType, entityId, partId: undefined })), words: [i.title, i.summary, i.prompt ?? ''] })),
-  ...topics.filter((t) => t.reason && topicKeys.includes(t.key)).map((t) => ({ key: 'topic ' + t.key, words: [t.reason?.text ?? ''], about: t.reason ? [t.reason.source] : [] })),
-];
+const { suggestions } = await macro.suggestions.review();
+const claims = suggestions.filter((i) => keys.includes(i.dedupKey)).map((i) => ({ key: i.dedupKey, about: i.about.map(({ entityType, entityId }) => ({ entityType, entityId, partId: undefined })), words: [i.title, i.summary, i.prompt ?? ''] }));
 return { data: (await each(claims, async ({ key, about, words }) => {
   const items = [...new Map(about.map((a) => [a.entityId, a])).values()];
   const text = (await each(items, source)).map((s) => String(s).slice(0, Math.ceil(80000 / items.length))).join(' ');
@@ -175,4 +176,4 @@ return { data: (await each(claims, async ({ key, about, words }) => {
 })).filter((x) => !('unsupported' in x) || x.unsupported.length !== 0), reviews: [] };
 ```
 
-The answer lists only the suggestions and topics with a problem; one not listed passed. `unsupported` is what a suggestion states that its items don't. For each entry: when another item you read does state it, add that item to the suggestion's `about`; otherwise take the statement out, or word it as the open question it is ("not yet confirmed", "no date given"). Fix every listed suggestion with `suggestion.rewrite` in one program, and retire one left with nothing to say; fix a listed topic by naming it again with a reason its source states, or none. Then run the check again with only the keys you rewrote and the topics you named again, and repeat until it lists nothing, three checks at most. Then stop with one short line.
+The answer lists only the suggestions with a problem; one not listed passed. `unsupported` is what a suggestion states that its items don't. For each entry: when another item you read does state it, add that item to the suggestion's `about`; otherwise take the statement out, or word it as the open question it is ("not yet confirmed", "no date given"). Fix every listed suggestion with `suggestion.rewrite` in one program, and retire one left with nothing to say. Then run the check again with only the keys you rewrote, and repeat until it lists nothing, three checks at most. Then stop with one short line.

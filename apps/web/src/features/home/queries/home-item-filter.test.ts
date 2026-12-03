@@ -1,56 +1,66 @@
-import type { SoupApiItem } from '@service-storage/generated/schemas';
+import type { EmailEntity, EntityData } from '@entity';
 import { describe, expect, it } from 'vitest';
-import { soupItemMatchesHomeTab } from './home-item-filter';
+import { entityMatchesHomeTab } from './home-item-filter';
 
-function emailItem(overrides: { isSignal?: boolean } = {}): SoupApiItem {
+function emailEntity(overrides: { isSignal?: boolean } = {}): EmailEntity {
   return {
-    tag: 'emailThread',
-    data: { id: 'thread-1', isSignal: overrides.isSignal },
-  } as unknown as SoupApiItem;
+    type: 'email',
+    id: 'thread-1',
+    name: 'Thread',
+    ownerId: 'owner',
+    isRead: false,
+    isDraft: false,
+    isImportant: false,
+    done: false,
+    isSignal: overrides.isSignal,
+  };
 }
 
-const taskItem = {
-  tag: 'document',
-  data: { id: 'task-1', subType: { type: 'task' } },
-} as unknown as SoupApiItem;
+const taskEntity = {
+  type: 'document',
+  id: 'task-1',
+  name: 'Task',
+  ownerId: 'owner',
+  subType: { type: 'task' },
+} as EntityData;
 
-// The macro-3272 shape: a noise email (server is_signal = false) restored
-// into the cache by a websocket notification must not enter the Signal feed.
-const noiseEmail = emailItem({ isSignal: false });
-const signalEmail = emailItem({ isSignal: true });
+// A noise email (server is_signal = false) restored into the cache by a
+// websocket notification must not enter the Signal feed.
+const noiseEmail = emailEntity({ isSignal: false });
+const signalEmail = emailEntity({ isSignal: true });
 
 describe('signal tab', () => {
   it('rejects noise emails', () => {
-    expect(soupItemMatchesHomeTab(noiseEmail, 'signal')).toBe(false);
+    expect(entityMatchesHomeTab(noiseEmail, 'signal')).toBe(false);
   });
 
   it('accepts signal emails', () => {
-    expect(soupItemMatchesHomeTab(signalEmail, 'signal')).toBe(true);
+    expect(entityMatchesHomeTab(signalEmail, 'signal')).toBe(true);
   });
 
   it('rejects emails cached before the isSignal field shipped', () => {
-    expect(soupItemMatchesHomeTab(emailItem(), 'signal')).toBe(false);
+    expect(entityMatchesHomeTab(emailEntity(), 'signal')).toBe(false);
   });
 
-  it('accepts non-email items', () => {
-    expect(soupItemMatchesHomeTab(taskItem, 'signal')).toBe(true);
+  it('accepts other entities', () => {
+    expect(entityMatchesHomeTab(taskEntity, 'signal')).toBe(true);
   });
 });
 
 describe('noise tab', () => {
   it('accepts noise emails', () => {
-    expect(soupItemMatchesHomeTab(noiseEmail, 'noise')).toBe(true);
+    expect(entityMatchesHomeTab(noiseEmail, 'noise')).toBe(true);
   });
 
   it('rejects signal emails', () => {
-    expect(soupItemMatchesHomeTab(signalEmail, 'noise')).toBe(false);
+    expect(entityMatchesHomeTab(signalEmail, 'noise')).toBe(false);
   });
 
   it('rejects emails cached before the isSignal field shipped', () => {
-    expect(soupItemMatchesHomeTab(emailItem(), 'noise')).toBe(false);
+    expect(entityMatchesHomeTab(emailEntity(), 'noise')).toBe(false);
   });
 
-  it('rejects non-email items', () => {
-    expect(soupItemMatchesHomeTab(taskItem, 'noise')).toBe(false);
+  it('rejects other entities', () => {
+    expect(entityMatchesHomeTab(taskEntity, 'noise')).toBe(false);
   });
 });

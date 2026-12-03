@@ -1554,6 +1554,16 @@
               }
             }
           },
+          "422": {
+            "description": "The routine's apps aren't all connected, or its agent can't use apps",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoutineAppsErrorBody"
+                }
+              }
+            }
+          },
           "500": {
             "description": "",
             "content": {
@@ -4658,6 +4668,8 @@
           "task.status_changed",
           "task.priority_changed",
           "task.property_changed",
+          "task.due",
+          "task.starting",
           "email.message_received",
           "email.labeled",
           "channel.created",
@@ -5076,6 +5088,17 @@
               }
             ]
           },
+          "appearance": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EntityAppearance",
+                "description": "Its icon and colour: a Macro icon (`{ kind: 'macro', name }`) and a\npalette colour. Left out, a suggestion that exists keeps the one it\nhas."
+              }
+            ]
+          },
           "categories": {
             "type": "array",
             "items": {
@@ -5346,6 +5369,17 @@
             },
             "description": "New items it is about."
           },
+          "appearance": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EntityAppearance",
+                "description": "A new icon and colour."
+              }
+            ]
+          },
           "categories": {
             "type": ["array", "null"],
             "items": {
@@ -5385,6 +5419,32 @@
           }
         },
         "additionalProperties": false
+      },
+      "RoutineAppsCode": {
+        "type": "string",
+        "description": "Stable code clients match on.",
+        "enum": ["apps_not_connected", "apps_unsupported"]
+      },
+      "RoutineAppsErrorBody": {
+        "type": "object",
+        "description": "A run refused over the apps its routine requires.",
+        "required": ["error", "code", "apps"],
+        "properties": {
+          "apps": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The routine's apps by name, each once."
+          },
+          "code": {
+            "$ref": "#/components/schemas/RoutineAppsCode"
+          },
+          "error": {
+            "type": "string",
+            "description": "Human-readable explanation naming the apps."
+          }
+        }
       },
       "RoutineCheck": {
         "type": "object",
@@ -6669,6 +6729,17 @@
                 },
                 "description": "The items it is about."
               },
+              "appearance": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/EntityAppearance",
+                    "description": "Its icon and colour: what its generation session picked, or in the\nfeed a routine suggestion's drafted routine's. Absent, the app shows\nits kind's."
+                  }
+                ]
+              },
               "categories": {
                 "type": "array",
                 "items": {
@@ -7184,7 +7255,7 @@
       },
       "Topic": {
         "type": "object",
-        "description": "One result in the person's work that several suggestions end at, such as\na renewal, an event or a filled role, as generation sessions named it.",
+        "description": "An area of the person's work that generation sessions sort suggestions\ninto, such as security or hiring, named the same every night.",
         "required": ["key", "name", "open"],
         "properties": {
           "key": {

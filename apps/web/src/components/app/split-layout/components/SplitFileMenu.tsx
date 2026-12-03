@@ -29,10 +29,7 @@ import { useItemOperations } from '@core/component/FileList/useItemOperations';
 import { Permissions } from '@core/component/SharePermissions';
 import { toast } from '@core/component/Toast/Toast';
 import { resolveBlockAlias } from '@core/constant/allBlocks';
-import {
-  enableEntityAppearance,
-  enableReminders,
-} from '@core/constant/featureFlags';
+import { enableEntityAppearance } from '@core/constant/featureFlags';
 import { useQuickAccess } from '@core/context/quickAccess';
 import { triggerFocusInput } from '@core/directive/focusInput';
 import { type HotkeyToken, TOKENS } from '@core/hotkey/tokens';
@@ -753,15 +750,8 @@ export function SplitFileMenu(props: SplitFileMenuProps) {
     };
   };
 
-  // Read reactively as well as through the action's imperative gate: `ops` below
-  // is a memo, so without a reactive dependency the item would stay missing for
-  // the life of this menu if PostHog answered after it was first computed. The
-  // other reminder surfaces re-evaluate per interaction and don't need this.
-  const remindersFlag = useFeatureFlag(enableReminders);
-
   // Offer the shared snooze command for email conversations.
   const reminderOp = (): SplitFileMenuAction | undefined => {
-    if (!remindersFlag().enabled) return undefined;
     const entity = menuEntity();
     if (!entity || !createReminderAction.canExecute(entity)) return undefined;
     return {

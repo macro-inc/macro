@@ -4,6 +4,7 @@
  * document_storage_service
  * OpenAPI spec version: 0.1.0
  */
+
 import type { SoupItemOneOf } from './soupItemOneOf';
 import type { SoupItemOneOfFive } from './soupItemOneOfFive';
 import type { SoupItemOneOfNine } from './soupItemOneOfNine';
@@ -14,7 +15,9 @@ import type { SoupItemOneOfOneseven } from './soupItemOneOfOneseven';
 import type { SoupItemOneOfOnethree } from './soupItemOneOfOnethree';
 import type { SoupItemOneOfSeven } from './soupItemOneOfSeven';
 import type { SoupItemOneOfThree } from './soupItemOneOfThree';
+import type { SoupItemOneOfThreefive } from './soupItemOneOfThreefive';
 import type { SoupItemOneOfThreeone } from './soupItemOneOfThreeone';
+import type { SoupItemOneOfThreethree } from './soupItemOneOfThreethree';
 import type { SoupItemOneOfTwofive } from './soupItemOneOfTwofive';
 import type { SoupItemOneOfTwonine } from './soupItemOneOfTwonine';
 import type { SoupItemOneOfTwoone } from './soupItemOneOfTwoone';
@@ -40,4 +43,6 @@ export type SoupItem =
   | SoupItemOneOfTwofive
   | SoupItemOneOfTwoseven
   | SoupItemOneOfTwonine
-  | SoupItemOneOfThreeone;
+  | SoupItemOneOfThreeone
+  | SoupItemOneOfThreethree
+  | SoupItemOneOfThreefive;

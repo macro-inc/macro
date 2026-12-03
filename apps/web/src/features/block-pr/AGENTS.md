@@ -11,6 +11,7 @@ for reference; the routed page uses the redesigned composition.
 - `route-views.tsx`: standalone route entry.
 - `context/pr-page-read-model.ts` and `pr-page-actions.ts`: typed read and write contracts.
 - `queries/pr-page-source.ts`: production adapter and development-sample boundary.
+- `data/pr-detail.ts`: common normalized Soup record, live mergeability/options, and opt-in provider context.
 - `pr-page.tsx`: production entry and the single desktop/mobile switch.
 - `views/shared/pr-page-content.tsx` and `views/shared/pr-status-tint.css`: shared page scroller, CSS-owned status tint, and sticky tabs.
 - `views/pr-page-top-bar.tsx`: always-visible desktop title/actions and anchored Details.
@@ -26,7 +27,7 @@ for reference; the routed page uses the redesigned composition.
 - `primitives/pr-merge-state.ts`: M2 blocker priority, viewer-role selection, and stored review metadata.
 - `primitives/create-pr-checks-view.ts`: shared checks filtering/expansion for overlays and in-drawer navigation.
 - `views/shared/pr-merge-box.tsx` and `pr-reviewers.tsx`: M2 and Trial D compositions.
-- `data/queries.ts`: stored PR detail adapter.
+- `data/queries.ts`: exact-ID GraphQL Soup projection; never restore the retired REST PR-record cache.
 - `data/pr-changes.ts`: storage changeset and patch adapter.
 - `primitives/create-pr-actions.ts`: existing merge, draft, and state writes.
 - `views/PrDetail.tsx`: retained legacy implementation and integration helpers.
@@ -44,6 +45,8 @@ for reference; the routed page uses the redesigned composition.
 - Keep one typed page read model and actions contract; expose missing backend
   capabilities as absent data and unavailable actions, never optimistic fiction.
 - Treat backend additions as optional until their data-layer change is present.
+- Keep Soup authoritative for the PR record and review metadata. Read provider-authorized stacks and linked identities through usePrDetail's opt-in sourceContext; cache only those fields, never a REST record or a client-written metadata overlay. Refresh source context independently on matching repository pushes, without polling or action-triggered PR-record refetches.
+- Keep lifecycle and native auto-merge/queue actions in the existing REST mutation layer, with pending controls, error toasts, account fences, accepted-work recovery and recordExternalWrite; soupUpdates alone supplies confirmed record changes. Keep mergeability and merge options as live TanStack reads.
 - Restrict synthetic samples to the existing local/hosted development check;
   sample actions must not call live mutations.
 - Reuse heading-free lists at compact (30px) and touch (44px) density; put section

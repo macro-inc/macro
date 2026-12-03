@@ -34,6 +34,29 @@ fn token_bucket_key(key: &RateLimitKey) -> String {
 static TOKEN_BUCKET_SCRIPT: LazyLock<redis::Script> =
     LazyLock::new(|| redis::Script::new(include_str!("redis/token_bucket.lua")));
 
+/// Adds a cost to a counter when the sum stays within its limit. A counter
+/// without an expiry starts a window; one that has an expiry keeps it, so the
+/// window is fixed from its first spend.
+static RATE_BUDGET_SCRIPT: LazyLock<redis::Script> = LazyLock::new(|| {
+    redis::Script::new(
+        r"
+        local key = KEYS[1]
+        local max_count = tonumber(ARGV[1])
+        local window = tonumber(ARGV[2])
+        local cost = tonumber(ARGV[3])
+        local current = tonumber(redis.call('GET', key) or '0')
+        if current + cost > max_count then
+            return {0, current, redis.call('TTL', key)}
+        end
+        local new_count = redis.call('INCRBY', key, cost)
+        if redis.call('TTL', key) < 0 then
+            redis.call('EXPIRE', key, window)
+        end
+        return {1, new_count, 0}
+        ",
+    )
+});
+
 /// Redis-based implementation of the rate limit port.
 ///
 /// This adapter uses Redis to store and check rate limit counters.
@@ -191,40 +214,45 @@ impl RedisRateBudgetOps for redis::Client {
         cost: u64,
     ) -> Result<(bool, u64, Option<u64>), Report> {
         let mut conn = self.get_multiplexed_async_connection().await?;
-
-        // A counter without an expiry starts a window; one that has an expiry
-        // keeps it, so the window is fixed from its first spend.
-        let script = redis::Script::new(
-            r"
-            local key = KEYS[1]
-            local max_count = tonumber(ARGV[1])
-            local window = tonumber(ARGV[2])
-            local cost = tonumber(ARGV[3])
-            local current = tonumber(redis.call('GET', key) or '0')
-            if current + cost > max_count then
-                return {0, current, redis.call('TTL', key)}
-            end
-            local new_count = redis.call('INCRBY', key, cost)
-            if redis.call('TTL', key) < 0 then
-                redis.call('EXPIRE', key, window)
-            end
-            return {1, new_count, 0}
-            ",
-        );
-
-        let (allowed, count, ttl): (i64, i64, i64) = script
-            .key(key)
-            .arg(max_count)
-            .arg(expiry_seconds)
-            .arg(cost)
-            .invoke_async(&mut conn)
-            .await?;
-
-        // `TTL` is 0 for a live key under a second from expiry, so that still
-        // waits a second; -1 (no expiry) and -2 (gone) fall back to the window.
-        let ttl = u64::try_from(ttl).ok().map(|ttl| ttl.max(1));
-        Ok((allowed == 1, count as u64, ttl))
+        check_and_add(&mut conn, key, max_count, expiry_seconds, cost).await
     }
+}
+
+/// Every spend goes over the manager's one multiplexed connection, as the
+/// token bucket's takes do: a caller that spends per action (the streamed
+/// sync charges every page) would otherwise open a connection per spend.
+impl RedisRateBudgetOps for redis::aio::ConnectionManager {
+    async fn check_and_add(
+        &self,
+        key: &str,
+        max_count: u64,
+        expiry_seconds: u64,
+        cost: u64,
+    ) -> Result<(bool, u64, Option<u64>), Report> {
+        check_and_add(&mut self.clone(), key, max_count, expiry_seconds, cost).await
+    }
+}
+
+/// [`RATE_BUDGET_SCRIPT`] over `conn`.
+async fn check_and_add(
+    conn: &mut impl redis::aio::ConnectionLike,
+    key: &str,
+    max_count: u64,
+    expiry_seconds: u64,
+    cost: u64,
+) -> Result<(bool, u64, Option<u64>), Report> {
+    let (allowed, count, ttl): (i64, i64, i64) = RATE_BUDGET_SCRIPT
+        .key(key)
+        .arg(max_count)
+        .arg(expiry_seconds)
+        .arg(cost)
+        .invoke_async(conn)
+        .await?;
+
+    // `TTL` is 0 for a live key under a second from expiry, so that still
+    // waits a second; -1 (no expiry) and -2 (gone) fall back to the window.
+    let ttl = u64::try_from(ttl).ok().map(|ttl| ttl.max(1));
+    Ok((allowed == 1, count as u64, ttl))
 }
 
 impl<R: RedisRateBudgetOps + Send + Sync + 'static> RateBudgetPort for RedisRateLimitAdapter<R> {

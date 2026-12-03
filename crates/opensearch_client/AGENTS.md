@@ -71,9 +71,21 @@ projects.
   shared threads a search reaches (`inbox_link_ids`, by inbox, never by
   owner), an address beside a word, hyphenated and punctuated words in email
   text and searches at the term cap inside the unified request; it needs the
-  emails index empty too.
+  emails index empty too. `tests/content_search/entity_kinds.rs` seeds one
+  item of every kind and checks one search of all of them returns each hit
+  as its own kind; it needs every search index empty.
+- On a cluster whose host disk is past the high watermark, a local node
+  refuses to create the indices (`index_create_block_exception`); on your
+  own test node, set `cluster.routing.allocation.disk.threshold_enabled` to
+  false and clear `cluster.blocks.create_index` before creating them.
 
 ## Gotchas
+
+- The unified search tells a hit's entity by the clause name it reports in
+  `matched_queries`. Name an entity only through `entity_name_clause`, a
+  filter on its own index: OpenSearch rewrites every named clause again in
+  the fetch phase, and naming the clause that holds the search reran each of
+  its `has_child` joins there, seconds per search of several words.
 
 - A top-level `range` on a date field fails the whole unified search
   (`unsupported_operation_exception` in the fetch phase) whenever the plain
@@ -106,14 +118,21 @@ projects.
   (`email_delete_task`, a raw request because the typed tasks API is behind
   the `opensearch` crate's `experimental-apis` feature). The task's throttle
   applies to that task alone; callers bound how many run at once.
-- A single-message email delete forces no refresh: it deletes the event
-  thread's document by id, then delete-by-queries the message's copies under
-  other threads with that thread left out, since the query sees only
-  refreshed documents and would count the one just deleted as a conflict. A forced
-  refresh per event refreshes every shard of the index, and a run of such
-  events stalls their partition. A delete-by-query that only met conflicts
-  deleted nothing and so forces no refresh either: refresh before failing on
-  them, or the caller's retry meets the same stale documents.
+- Email documents are written only by `write_email_documents`: one `_bulk`
+  of index and delete actions by id, each carrying the caller's version as
+  `external_gte`. Keep every email write versioned and by id: a partial
+  `_update` refuses version parameters, `_update_by_query` and
+  `_delete_by_query` cannot carry one, and an unversioned write bumps the
+  document's version by one, after which an older writer's write applies
+  again. `classify_versioned_bulk_response` counts a 409
+  `version_conflict_engine_exception` as `refused_stale` (a later writer got
+  there first), a delete that found nothing as deleted, and fails the call on
+  any other item failure. A message's copies under other threads are found
+  with `email_message_documents`, which sees only refreshed documents, then
+  deleted by id; nothing forces a refresh. A forced refresh per event
+  refreshes every shard of the index, and a run of such events stalls their
+  partition. The fence needs the index to remember deletes: `gc_deletes` 15m
+  on the emails index.
 - OpenSearch answers `_bulk` with 200 while failing items, for a full write
   queue (429) as for a mapping error. Classify every bulk answer item by item
   (`upsert::classify_bulk_response`): any failed item fails the call with
@@ -228,6 +247,21 @@ projects.
   channel message. Email turns it into Mail's excluded text condition over
   every part. Build a new index's terms so that the same query leaves a
   word out; `tests/content_search` checks it through `Case::left_out`.
+- Unified content search and find in a channel page with `search_after` over
+  `updated_at_sort`: time descending, then `entity_id`, then `message_id`
+  (missing `_first`), and the cursor carries the last hit's
+  `SearchHit::hit_id`, or `MISSING_HIT_ID` for a hit without one, which sorts
+  before it. Keep `_first`: `_last` returns that hit again on the next page,
+  and a custom missing value drops the term ordinal comparison. An index that
+  holds several documents per `entity_id` (a channel's messages, an email
+  thread's) ties on the first two keys within a millisecond, and without its
+  own id in the last key a page that ends inside the tie skips the rest. A new
+  index of that shape maps its per-hit id as `message_id` (keyword, doc
+  values) and returns it from `hit_id`; `tests/content_search/cursor_ties.rs`
+  pages through such ties. A hit's `updated_at` is the time that sort gives
+  it (an email's sent time, else its updated time), and a hit with neither
+  mints its cursor at 0, where the sort script puts it: a cursor at any other
+  time resumes somewhere else, and one at the current time starts over.
 - Document content has two matching shapes (`DocumentTermMatching`). `All`
   is one `has_child` per term: every term somewhere in the document, each a
   prefix. `Dynamic` is one `has_child` for queries of three or more terms:

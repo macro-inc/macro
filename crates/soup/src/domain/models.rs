@@ -204,6 +204,20 @@ pub enum SoupQuery<T> {
 }
 
 impl<T> SoupQuery<T> {
+    /// The timestamp sort and the filter of a [`SoupQuery::Simple`] query,
+    /// which its cursors carry; `None` for any other sort.
+    pub fn simple_sort(&self) -> Option<(SimpleSortMethod, &T)> {
+        match self {
+            SoupQuery::Simple(SimpleQueryInner(query)) => {
+                Some((*query.sort_method(), query.filter()))
+            }
+            SoupQuery::Frecency(_)
+            | SoupQuery::Touched(_)
+            | SoupQuery::Notified(_)
+            | SoupQuery::Property(_) => None,
+        }
+    }
+
     pub(crate) fn map<F, U>(self, f: F) -> SoupQuery<U>
     where
         F: FnOnce(T) -> U,
@@ -670,6 +684,68 @@ impl SoupRequest<Option<EntityFilterAst>> {
         })
     }
 
+    /// The order and position the CRM listings read for this request: a
+    /// timestamp sort, or a name sort on the selected-sort path. Follow-up
+    /// pages carry a keyset cursor (the previous page's last position and
+    /// id); the first page has none, and without it every page re-served the
+    /// same top records. `None` for every other sort, which CRM records
+    /// never join.
+    pub(crate) fn crm_list_order(
+        &self,
+    ) -> Option<(CrmCompanyListSort, Option<CrmCompanySoupCursor>)> {
+        match &self.cursor {
+            SoupQuery::Simple(SimpleQueryInner(Query::Sort(sort, _))) => {
+                Some((crm_timestamp_sort(*sort), None))
+            }
+            SoupQuery::Simple(SimpleQueryInner(Query::Cursor(CursorWithValAndFilter {
+                id,
+                val,
+                ..
+            }))) => Some((
+                crm_timestamp_sort(val.sort_type),
+                Some(CrmCompanySoupCursor {
+                    last_sort_ts: val.last_val,
+                    last_id: *id,
+                    last_name: None,
+                }),
+            )),
+            SoupQuery::Property(Query::Sort(sort, _)) => {
+                Some((crm_name_sort(sort.name_direction()?), None))
+            }
+            SoupQuery::Property(Query::Cursor(CursorWithValAndFilter { id, val, .. })) => {
+                let sort = crm_name_sort(val.sort_type.name_direction()?);
+                let DynamicSortValue::Name { key, timestamp, .. } = &val.last_val else {
+                    return None;
+                };
+                Some((
+                    sort,
+                    Some(CrmCompanySoupCursor {
+                        last_sort_ts: *timestamp,
+                        last_id: *id,
+                        last_name: key.clone(),
+                    }),
+                ))
+            }
+            SoupQuery::Frecency(_) => None,
+            // CRM has no mutation activity (deferred from touched-by-me)
+            SoupQuery::Touched(_) => None,
+            // CRM records receive no notifications
+            SoupQuery::Notified(_) => None,
+        }
+    }
+
+    /// Whether a name-sorted page may be read from a CRM listing: only when
+    /// it reads no arm of the dynamic query, since names keep ICU's order
+    /// within one SQL statement and no merge across statements can repeat
+    /// it. The CRM tabs pin every other source to the nil id.
+    pub(crate) fn name_sort_reads_crm(&self) -> bool {
+        let SoupQuery::Property(query) = &self.cursor else {
+            return false;
+        };
+        query.sort_method().name_direction().is_some()
+            && exclusions::dynamic_query(self.entity_ast())
+    }
+
     /// Returns `None` (skipping the CRM sub-request) for no-team users,
     /// Frecency cursors, a malformed team-receipt uuid, or a company filter
     /// pinned to the nil id.
@@ -692,43 +768,8 @@ impl SoupRequest<Option<EntityFilterAst>> {
             })
             .ok()?;
 
-        // Follow-up pages carry a keyset cursor (sort_ts + id of the
-        // previous page's last row); the first page has none. Without
-        // this the CRM sub-query always returned offset 0, so every
-        // page re-served the same top companies.
-        let (sort_method, filter_ast, cursor): (
-            SimpleSortMethod,
-            Option<&EntityFilterAst>,
-            Option<CrmCompanySoupCursor>,
-        ) = match &self.cursor {
-            SoupQuery::Property(_) => return None,
-            SoupQuery::Simple(SimpleQueryInner(Query::Sort(t, f))) => (*t, f.as_ref(), None),
-            SoupQuery::Simple(SimpleQueryInner(Query::Cursor(CursorWithValAndFilter {
-                id,
-                val,
-                filter,
-                ..
-            }))) => (
-                val.sort_type,
-                filter.as_ref(),
-                Some(CrmCompanySoupCursor {
-                    last_sort_ts: val.last_val,
-                    last_id: *id,
-                }),
-            ),
-            SoupQuery::Frecency(_) => return None,
-            // CRM has no mutation activity (deferred from touched-by-me)
-            SoupQuery::Touched(_) => return None,
-            // CRM companies receive no notifications
-            SoupQuery::Notified(_) => return None,
-        };
-
-        let sort = match sort_method {
-            SimpleSortMethod::CreatedAt => CrmCompanyListSort::CreatedAt,
-            SimpleSortMethod::UpdatedAt => CrmCompanyListSort::UpdatedAt,
-            SimpleSortMethod::ViewedAt => CrmCompanyListSort::ViewedAt,
-            SimpleSortMethod::ViewedUpdated => CrmCompanyListSort::ViewedUpdated,
-        };
+        let (sort, cursor) = self.crm_list_order()?;
+        let filter_ast = self.entity_ast();
 
         let mut extract = CrmCompanyFilterExtract::default();
         if let Some(tree) = filter_ast.and_then(|a| a.crm_company_filter.as_ref())
@@ -755,11 +796,12 @@ impl SoupRequest<Option<EntityFilterAst>> {
             user_id: self.user.clone(),
             company_ids: extract.ids,
             hidden: extract.hidden,
+            search: extract.search,
             sort,
             cursor,
-            // Match the soup paginator's bounds so the CRM layer doesn't
-            // overfetch on an oversized client limit.
-            limit: self.limit.clamp(20, 500) as i64,
+            // At least the paginator's smallest useful page; the inbound
+            // adapters already bound the page size.
+            limit: i64::from(self.limit.max(20)),
         })
     }
 
@@ -1259,6 +1301,9 @@ pub struct GetCrmCompaniesRequest {
     /// = hidden only. The admin/owner role check is enforced by the CRM
     /// service from `access` when this request is executed.
     pub hidden: Option<bool>,
+    /// Text the company's name or a domain must contain, applied by the
+    /// CRM listing in its own sort and paging.
+    pub search: Option<String>,
     /// Which timestamp column to sort by.
     pub sort: CrmCompanyListSort,
     /// Keyset cursor to seek past the previous page (`None` = first page).
@@ -1268,21 +1313,41 @@ pub struct GetCrmCompaniesRequest {
 }
 
 /// Outcome of walking a `CrmCompanyLiteral` AST: the ids and the
-/// optional `hidden` constraint pulled out of the tree.
+/// optional `hidden` and `search` constraints pulled out of the tree.
 #[cfg(feature = "ports")]
 #[derive(Debug, Default)]
 pub(crate) struct CrmCompanyFilterExtract {
     pub ids: Vec<Uuid>,
     pub hidden: Option<bool>,
+    pub search: Option<String>,
+}
+
+#[cfg(feature = "ports")]
+fn crm_timestamp_sort(sort: SimpleSortMethod) -> CrmCompanyListSort {
+    match sort {
+        SimpleSortMethod::CreatedAt => CrmCompanyListSort::CreatedAt,
+        SimpleSortMethod::UpdatedAt => CrmCompanyListSort::UpdatedAt,
+        SimpleSortMethod::ViewedAt => CrmCompanyListSort::ViewedAt,
+        SimpleSortMethod::ViewedUpdated => CrmCompanyListSort::ViewedUpdated,
+    }
+}
+
+#[cfg(feature = "ports")]
+fn crm_name_sort(direction: SoupSortDirection) -> CrmCompanyListSort {
+    CrmCompanyListSort::Name {
+        ascending: direction == SoupSortDirection::Asc,
+    }
 }
 
 /// Walks a `CrmCompanyLiteral` AST collecting `Id(uuid)` literals into
-/// `out.ids` and a single `Hidden(bool)` constraint into `out.hidden`.
+/// `out.ids`, a single `Hidden(bool)` constraint into `out.hidden` and a
+/// single `Search(text)` into `out.search`.
 /// Returns `false` (fail closed) when:
 ///   - `Not(_)` appears (would invert set semantics),
 ///   - two `Hidden(_)` literals conflict (e.g. `Hidden(true) AND Hidden(false)`),
-///   - an `Or(_, _)` branch mixes ids and a hidden literal (would change
-///     set semantics in ways the simple extractor can't represent).
+///   - two different `Search(_)` texts appear (the listing takes one),
+///   - an `Or(_, _)` branch mixes ids and a hidden or search literal (would
+///     change set semantics in ways the simple extractor can't represent).
 #[cfg(feature = "ports")]
 fn extract_crm_company_filter(
     expr: &Expr<CrmCompanyLiteral>,
@@ -1297,6 +1362,13 @@ fn extract_crm_company_filter(
             Some(prev) if prev != *b => false,
             _ => {
                 out.hidden = Some(*b);
+                true
+            }
+        },
+        Expr::Literal(CrmCompanyLiteral::Search(text)) => match &out.search {
+            Some(prev) if prev != text => false,
+            _ => {
+                out.search = Some(text.clone());
                 true
             }
         },

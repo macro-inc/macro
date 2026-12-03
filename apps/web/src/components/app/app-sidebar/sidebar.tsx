@@ -7,6 +7,8 @@ import {
 import { useActivityFeedFlag } from '@app/features/activity/use-activity-feed-flag';
 import { calendarPath } from '@app/features/calendar-view/calendar-url';
 import { CALENDAR_VIEW_ID } from '@app/features/calendar-view/types';
+import { useCustomersEntry } from '@app/features/crm/customers-entry';
+import { driveFacetsSearchUpdate } from '@app/features/drive-view/primitives/drive-search';
 import { DEFAULT_EMAIL_TAB } from '@app/features/email-view/constants';
 import { emailTabSearchUpdate } from '@app/features/email-view/email-route';
 import { requestSearchFocus } from '@app/features/next-soup/soup-view/search-controllers';
@@ -55,7 +57,6 @@ import PaperPlaneTiltIcon from '@icon/system/regular/paper-plane-tilt.svg';
 import PlugIcon from '@icon/system/regular/plug.svg';
 import ActivityIcon from '@icon/system/regular/pulse.svg';
 import { ContextMenu } from '@kobalte/core/context-menu';
-import { crmAccessAllowed } from '@service-storage/crm-access-authority';
 import { cn } from '@ui';
 import {
   type Component,
@@ -169,9 +170,9 @@ const SIDEBAR_LINKS = [
       return t('nav.documents');
     },
     href: LIST_VIEW_PATHS.documents,
-    params: {
-      initialFacets: { type: ['doc-markdown'] },
-    },
+    // Drive's filter lives in its URL, so a resumed or already-open Drive
+    // still lands filtered.
+    search: driveFacetsSearchUpdate({ type: ['doc-markdown'] }),
     icon: getIconConfig('md').icon,
     hotkey: 'd',
     hotkeyToken: TOKENS.sidebar.goTo.markdownDocuments,
@@ -284,6 +285,7 @@ export const GoToHotkeys = () => {
   const reviews = useFeatureFlag(enableTasksReviews);
   const notificationsEnabled = useUnifiedNotificationsFlag();
   const external = useFeatureFlag(enableWhatsappLinked);
+  const customers = useCustomersEntry();
   const links = createMemo((): SidebarItem[] =>
     buildSidebarLinks(
       activityFeedEnabled(),
@@ -291,7 +293,7 @@ export const GoToHotkeys = () => {
       reviews().enabled,
       notificationsEnabled(),
       external().enabled,
-      crmAccessAllowed()
+      customers()
     )
   );
 
@@ -461,7 +463,7 @@ export const buildSidebarLinks = (
   showReviews: boolean,
   showNotifications: boolean,
   showExternal: boolean,
-  canAccessCrm: boolean
+  showCustomers: boolean
 ): SidebarItem[] => {
   let links: SidebarItem[] = SIDEBAR_LINKS;
 
@@ -488,7 +490,7 @@ export const buildSidebarLinks = (
     links = [...links.slice(0, idx + 1), CALLS_LINK, ...links.slice(idx + 1)];
   }
 
-  if (canAccessCrm) {
+  if (showCustomers) {
     // Customers sits just after Channels (and Calls when present).
     const customersAnchorId = ENABLE_CALLS ? 'calls' : 'channels';
     const customersIdx = links.findIndex((l) => l.id === customersAnchorId);

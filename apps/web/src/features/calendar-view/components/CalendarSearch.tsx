@@ -14,6 +14,7 @@ import {
   calendarMacroCallUrl,
   macroCallUrl,
 } from '@app/features/calendar/utils/macro-call-link';
+import { closeMenuWithoutCreatingEvent } from '@app/features/calendar/utils/open-event-outside-press';
 import { t } from '@app/lib/i18n';
 import { usePending } from '@app/observability/flow';
 import { useSplitPanelOrThrow } from '@components/app/split-layout/layoutUtils';
@@ -31,7 +32,10 @@ import VideoCameraIcon from '@icon/system/regular/video-camera.svg';
 import { Popover } from '@kobalte/core/popover';
 import { useCalendarSearchPreviewsQuery } from '@queries/calendar/mention-preview';
 import { createCalendarOccurrenceQueryRange } from '@queries/calendar/occurrences';
-import { useSearchSoupQuery } from '@queries/soup/search';
+import {
+  useSearchSoupQuery,
+  validateSearchServiceText,
+} from '@queries/soup/search';
 import { Button, cn, EmptyStatePanel, Layer } from '@ui';
 import {
   createEffect,
@@ -125,8 +129,6 @@ function meetingLinkForEvent(
   };
 }
 
-const MIN_QUERY_LENGTH = 3;
-
 /**
  * Keyword search over the caller's calendar events, opened from the calendar
  * header. Selecting a result re-aims the singleton Calendar view at that
@@ -200,6 +202,7 @@ function CalendarSearchControl(props: {
     createSignal<CalendarSearchResult | null>(null);
 
   const query = createMemo(() => rawQuery().trim());
+  const searchable = () => validateSearchServiceText(query());
   onMount(() => {
     if (props.page) inputRef?.focus();
   });
@@ -237,7 +240,7 @@ function CalendarSearchControl(props: {
         },
       };
     },
-    () => ({ enabled: open() && query().length >= MIN_QUERY_LENGTH })
+    () => ({ enabled: open() && searchable() })
   );
 
   // Trust the results only once the debounce has caught up to what the user
@@ -246,7 +249,7 @@ function CalendarSearchControl(props: {
   // query's rows — which would show stale hits and let Enter open the old
   // first event. Mirrors the soup search's `isSearchServiceDebounceSettled`.
   const isCurrent = () =>
-    query().length >= MIN_QUERY_LENGTH &&
+    searchable() &&
     query() === debouncedQuery() &&
     !searchQuery.isPending &&
     !(searchQuery.isFetching && !searchQuery.isFetchingNextPage);
@@ -259,7 +262,7 @@ function CalendarSearchControl(props: {
     );
   });
 
-  const isLoading = () => query().length >= MIN_QUERY_LENGTH && !isCurrent();
+  const isLoading = () => searchable() && !isCurrent();
   usePending(
     'calendar.search.results',
     () => open() && isLoading() && !searchQuery.isError
@@ -538,7 +541,7 @@ function CalendarSearchControl(props: {
         when={previewTarget()}
         fallback={
           <>
-            <Show when={query().length < MIN_QUERY_LENGTH}>
+            <Show when={!searchable()}>
               <EmptyStatePanel
                 centered
                 graphic={EmptyStateCalendarSearchGraphic}
@@ -556,7 +559,7 @@ function CalendarSearchControl(props: {
                 }
               />
             </Show>
-            <Show when={query().length >= MIN_QUERY_LENGTH}>
+            <Show when={searchable()}>
               <div
                 ref={listRef}
                 class={cn(
@@ -829,6 +832,11 @@ function CalendarSearchControl(props: {
                 dismissSearch();
               }}
               onKeyDown={handleContentKeyDown}
+              onPointerDownOutside={(event) => {
+                // Hidden results stay open while the field has focus; a
+                // press then is meant for the grid.
+                if (popupVisible()) closeMenuWithoutCreatingEvent(event);
+              }}
               onInteractOutside={(event) => {
                 const target = event.detail.originalEvent.target;
                 if (

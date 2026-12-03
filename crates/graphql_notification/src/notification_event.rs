@@ -764,6 +764,10 @@ impl GraphqlInboxReauthRequiredMetadata {
 pub enum GraphqlCrmEmailSharingChangeReason {
     /// Companies their rules named were merged.
     CompaniesMerged,
+    /// People (contacts) their rules named were merged.
+    ContactsMerged,
+    /// A team admin stopped their mailbox sharing.
+    StoppedByAdmin,
 }
 
 /// GraphQL wrapper for CRM email sharing change metadata.
@@ -783,6 +787,12 @@ impl GraphqlCrmEmailSharingChangedMetadata {
         match self.0.reason {
             CrmEmailSharingChangeReason::CompaniesMerged => {
                 GraphqlCrmEmailSharingChangeReason::CompaniesMerged
+            }
+            CrmEmailSharingChangeReason::ContactsMerged => {
+                GraphqlCrmEmailSharingChangeReason::ContactsMerged
+            }
+            CrmEmailSharingChangeReason::StoppedByAdmin => {
+                GraphqlCrmEmailSharingChangeReason::StoppedByAdmin
             }
         }
     }

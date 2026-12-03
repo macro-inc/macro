@@ -164,3 +164,106 @@ it('settles once the name text does, when operators leave it empty', () => {
   expect(state.isLocalSearchSettling()).toBe(false);
   dispose();
 });
+
+it('keeps the last results while the next search waits and loads, only where asked', () => {
+  for (const keep of [false, true]) {
+    setQuery({ isSuccess: false, isFetching: false, data: [] });
+    const [text, setText] = createSignal('');
+    let state: ReturnType<typeof createSearchState> | undefined;
+    const dispose = createRoot((dispose) => {
+      state = createSearchState({
+        surface: () => 'search',
+        text,
+        disableLocalSearch: () => true,
+        keepRowsWhileSearching: () => keep,
+        buildRequest: ({ query, matchType }) => ({
+          params: {},
+          body: { query, match_type: matchType },
+        }),
+      });
+      return dispose;
+    });
+    const shown = () => state?.data().map((entity) => entity.id) ?? [];
+
+    setText('birds');
+    vi.advanceTimersByTime(300);
+    land(3);
+    expect(shown()).toEqual(['0', '1', '2']);
+
+    // Typed on: the next search waits out its debounce, then loads.
+    setText('birds folder');
+    vi.advanceTimersByTime(50);
+    expect(shown()).toEqual(keep ? ['0', '1', '2'] : []);
+    vi.advanceTimersByTime(250);
+    setQuery({ isFetching: true, isPlaceholderData: true });
+    expect(shown()).toEqual(keep ? ['0', '1', '2'] : []);
+
+    setQuery({ isPlaceholderData: false });
+    land(2);
+    expect(shown()).toEqual(['0', '1']);
+    dispose();
+  }
+});
+
+it('keeps the rows a search has through its refetch, and one that fails, only where asked', () => {
+  for (const keep of [false, true]) {
+    setQuery({ isSuccess: false, isFetching: false, data: [] });
+    const [text, setText] = createSignal('');
+    let state: ReturnType<typeof createSearchState> | undefined;
+    const dispose = createRoot((dispose) => {
+      state = createSearchState({
+        surface: () => 'search',
+        text,
+        disableLocalSearch: () => true,
+        keepRowsWhileSearching: () => keep,
+        buildRequest: ({ query, matchType }) => ({
+          params: {},
+          body: { query, match_type: matchType },
+        }),
+      });
+      return dispose;
+    });
+    const shown = () => state?.data().map((entity) => entity.id) ?? [];
+
+    setText('birds');
+    vi.advanceTimersByTime(300);
+    land(2);
+    setQuery({ isFetching: true });
+    expect(shown()).toEqual(keep ? ['0', '1'] : []);
+    setQuery({ isFetching: false, isSuccess: false });
+    expect(shown()).toEqual(keep ? ['0', '1'] : []);
+    dispose();
+  }
+});
+
+it('drops the kept rows once the field is cleared, though the next query is typed within the debounce', () => {
+  setQuery({ isSuccess: false, isFetching: false, data: [] });
+  const [text, setText] = createSignal('');
+  let state: ReturnType<typeof createSearchState> | undefined;
+  const dispose = createRoot((dispose) => {
+    state = createSearchState({
+      surface: () => 'search',
+      text,
+      disableLocalSearch: () => true,
+      keepRowsWhileSearching: () => true,
+      buildRequest: ({ query, matchType }) => ({
+        params: {},
+        body: { query, match_type: matchType },
+      }),
+    });
+    return dispose;
+  });
+  const shown = () => state?.data().map((entity) => entity.id) ?? [];
+
+  setText('birds');
+  vi.advanceTimersByTime(300);
+  land(3);
+  expect(shown()).toEqual(['0', '1', '2']);
+
+  setText('');
+  vi.advanceTimersByTime(100);
+  setText('invoices');
+  vi.advanceTimersByTime(50);
+  expect(shown()).toEqual([]);
+  dispose();
+});

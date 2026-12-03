@@ -246,22 +246,71 @@ describe('desktop notification delivery', () => {
     await expect(adapter.requestPermission()).rejects.toBe(failure);
   });
 
-  it.each(['windows', 'ios', 'android'])(
-    'preserves plugin delivery on %s',
-    async (os) => {
-      mocks.osType.mockReturnValue(os);
+  describe('Windows activation', () => {
+    beforeEach(() => {
+      mocks.osType.mockReturnValue('windows');
+      mocks.invoke.mockResolvedValue(undefined);
+    });
+
+    it('shows a native toast that names the notification to open', async () => {
+      const adapter = createTauriNotificationInterface(vi.fn());
+      await adapter.showNotification({
+        ...notification,
+        options: { ...notification.options, silent: true },
+      });
+
+      expect(mocks.invoke).toHaveBeenCalledExactlyOnceWith(
+        'send_windows_notification',
+        {
+          title: notification.title,
+          body: notification.options.body,
+          notificationId: notification.notificationId,
+          silent: true,
+        }
+      );
+      expect(mocks.sendNotification).not.toHaveBeenCalled();
+    });
+
+    it('falls back to the plugin toast on an older native build', async () => {
+      mocks.invoke.mockRejectedValue(
+        'Command send_windows_notification not found'
+      );
       const adapter = createTauriNotificationInterface(vi.fn());
       await adapter.showNotification(notification);
 
-      expect(mocks.invoke).not.toHaveBeenCalled();
       expect(mocks.sendNotification).toHaveBeenCalledExactlyOnceWith({
         title: notification.title,
         body: notification.options.body,
         icon: notification.options.icon,
         extra: {},
       });
-    }
-  );
+    });
+
+    it('propagates native delivery failures', async () => {
+      const failure = 'Windows notification failed: Element not found.';
+      mocks.invoke.mockRejectedValue(failure);
+      const adapter = createTauriNotificationInterface(vi.fn());
+
+      await expect(adapter.showNotification(notification)).rejects.toBe(
+        failure
+      );
+      expect(mocks.sendNotification).not.toHaveBeenCalled();
+    });
+  });
+
+  it.each(['ios', 'android'])('preserves plugin delivery on %s', async (os) => {
+    mocks.osType.mockReturnValue(os);
+    const adapter = createTauriNotificationInterface(vi.fn());
+    await adapter.showNotification(notification);
+
+    expect(mocks.invoke).not.toHaveBeenCalled();
+    expect(mocks.sendNotification).toHaveBeenCalledExactlyOnceWith({
+      title: notification.title,
+      body: notification.options.body,
+      icon: notification.options.icon,
+      extra: {},
+    });
+  });
 
   describe('Linux activation', () => {
     beforeEach(() => {
@@ -428,7 +477,7 @@ describe('desktop notification delivery', () => {
   });
 
   it('preserves the title-only plugin call on other platforms', async () => {
-    mocks.osType.mockReturnValue('windows');
+    mocks.osType.mockReturnValue('android');
     const adapter = createTauriNotificationInterface(vi.fn());
     await adapter.showNotification({ title: 'Reminder' });
     expect(mocks.sendNotification).toHaveBeenCalledExactlyOnceWith('Reminder');

@@ -14,7 +14,7 @@ use crate::{
     },
 };
 
-use chrono::Utc;
+use chrono::DateTime;
 use models_opensearch::{OpenSearchEntityType, SearchEntityType, SearchIndex};
 use models_search_cursor::{SearchCursorOption, SearchMethodCursor};
 use opensearch_query_builder::*;
@@ -54,14 +54,21 @@ impl SearchQueryConfig for ChannelMessageSearchConfig {
 #[derive(Default)]
 pub(crate) struct ChannelMessageQueryBuilder {
     inner: SearchQueryBuilder<ChannelMessageSearchConfig>,
+    /// No words to match: only the filters choose messages.
+    no_terms: bool,
+    /// Whether a search of senders alone, with no words, lists their messages
+    /// instead of being refused.
+    lists_senders_alone: bool,
     thread_ids: Vec<String>,
     mentions: Vec<String>,
     sender_ids: Vec<String>,
+    excluded_sender_ids: Vec<String>,
 }
 
 impl ChannelMessageQueryBuilder {
     pub fn new(terms: Vec<String>) -> Self {
         Self {
+            no_terms: terms.is_empty(),
             // Channel messages are single-doc-per-message, so every term
             // must match the same document.
             inner: SearchQueryBuilder::new(terms).term_combine(TermCombine::And),
@@ -84,6 +91,20 @@ impl ChannelMessageQueryBuilder {
         self
     }
 
+    /// Leaves out the messages these people sent.
+    pub fn excluded_sender_ids(mut self, excluded_sender_ids: Vec<String>) -> Self {
+        self.excluded_sender_ids = excluded_sender_ids;
+        self
+    }
+
+    /// Lists the senders' messages when there are no words, as find in a
+    /// channel does for `from:` alone, or every message but those of the
+    /// senders left out.
+    pub fn lists_senders_alone(mut self) -> Self {
+        self.lists_senders_alone = true;
+        self
+    }
+
     // Copy function signature from SearchQueryBuilder
     delegate_methods! {
         fn ids(ids: Vec<String>) -> Self;
@@ -98,7 +119,14 @@ impl ChannelMessageQueryBuilder {
 
     /// Builds the main bool query for the index
     pub fn build_bool_query<'a>(&'a self) -> Result<BoolQueryBuilder<'a>> {
-        let mut content_bool_query = self.inner.build_content_bool_query()?;
+        let senders_alone = self.lists_senders_alone
+            && self.no_terms
+            && !(self.sender_ids.is_empty() && self.excluded_sender_ids.is_empty());
+        let mut content_bool_query = if senders_alone {
+            self.inner.build_access_bool_query()?
+        } else {
+            self.inner.build_content_bool_query()?
+        };
 
         // CUSTOM ATTRIBUTES SECTION
         // Add thread_ids to must clause if provided
@@ -114,6 +142,12 @@ impl ChannelMessageQueryBuilder {
         // Add sender_ids to must clause if provided
         if !self.sender_ids.is_empty() {
             content_bool_query.filter(QueryType::terms("sender_id", self.sender_ids.clone()));
+        }
+        if !self.excluded_sender_ids.is_empty() {
+            content_bool_query.must_not(QueryType::terms(
+                "sender_id",
+                self.excluded_sender_ids.clone(),
+            ));
         }
 
         // A term a minus left out drops every message it would match.
@@ -137,6 +171,8 @@ pub struct ChannelMessageSearchArgs {
     pub thread_ids: Vec<String>,
     pub mentions: Vec<String>,
     pub sender_ids: Vec<String>,
+    /// Senders whose messages are left out.
+    pub excluded_sender_ids: Vec<String>,
     pub collapse: bool,
     pub ids_only: bool,
 }
@@ -154,6 +190,7 @@ impl From<ChannelMessageSearchArgs> for ChannelMessageQueryBuilder {
             .collapse(args.collapse)
             .ids_only(args.ids_only)
             .sender_ids(args.sender_ids)
+            .excluded_sender_ids(args.excluded_sender_ids)
     }
 }
 
@@ -187,9 +224,13 @@ fn build_channel_search_request(
         thread_ids: args.thread_ids.clone(),
         mentions: args.mentions.clone(),
         sender_ids: args.sender_ids.clone(),
+        excluded_sender_ids: Vec::new(),
     };
 
-    let query_builder: ChannelMessageQueryBuilder = channel_search_args.into();
+    // The channel's own search reads only the channels it is given
+    // (`ids_only`), so senders alone list their messages there and nowhere
+    // else.
+    let query_builder = ChannelMessageQueryBuilder::from(channel_search_args).lists_senders_alone();
     let bool_query = query_builder.build_bool_query()?;
     let query: QueryType = bool_query.build().into();
     let query = query.to_owned();
@@ -198,7 +239,17 @@ fn build_channel_search_request(
     request_builder.size(args.page_size + 1);
     request_builder.query(query);
 
-    if let SearchCursorOption::NotDone(Some(cursor)) = &args.cursor {
+    // A cursor from the other order has the wrong number of values for this
+    // sort, which OpenSearch refuses: the search starts over instead.
+    if let SearchCursorOption::NotDone(Some(cursor)) = &args.cursor
+        && matches!(
+            (cursor, args.sort_mode),
+            (
+                SearchMethodCursor::UpdatedAt { .. },
+                ChannelSortMode::Message
+            ) | (SearchMethodCursor::Thread { .. }, ChannelSortMode::Thread)
+        )
+    {
         request_builder.set_search_after(cursor.search_after());
     }
 
@@ -216,10 +267,19 @@ fn build_channel_search_request(
             .pre_tags(vec![MacroEm::Open.to_string()])
             .post_tags(vec![MacroEm::Close.to_string()])
     };
+    // Senders listed with no word matched no text, so each message's text
+    // comes back from its start, as the unified search's listing does.
+    let content_field = if args.terms.is_empty() && !args.sender_ids.is_empty() {
+        em_field()
+            .number_of_fragments(1)
+            .no_match_size(super::SENDERS_ALONE_CONTENT_CHARS)
+    } else {
+        em_field().number_of_fragments(1)
+    };
     let highlight = Highlight::new()
         .require_field_match(true)
         .max_analyzer_offset(super::HIGHLIGHT_MAX_ANALYZER_OFFSET)
-        .field("content", em_field().number_of_fragments(1))
+        .field("content", content_field)
         .field(LINKS_KEY, em_field().number_of_fragments(1));
     request_builder.highlight(highlight);
 
@@ -328,7 +388,9 @@ fn build_channel_cursor(last: &SearchHit, mode: ChannelSortMode) -> Option<Searc
     match mode {
         ChannelSortMode::Message => Some(SearchMethodCursor::UpdatedAt {
             entity_id: last.entity_id,
-            updated_at: last.updated_at.unwrap_or_else(Utc::now),
+            // A message without a time sorts at 0 (`updated_at_sort`).
+            updated_at: last.updated_at.unwrap_or(DateTime::UNIX_EPOCH),
+            hit_id: last.hit_id(),
         }),
         ChannelSortMode::Thread => match &last.goto {
             Some(SearchGotoContent::Channels(ch)) => Some(SearchMethodCursor::Thread {

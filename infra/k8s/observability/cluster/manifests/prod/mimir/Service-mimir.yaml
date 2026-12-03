@@ -14,3 +14,4 @@ spec:
   selector:
     app.kubernetes.io/instance: mimir
     app.kubernetes.io/name: mimir
+  trafficDistribution: PreferSameZone

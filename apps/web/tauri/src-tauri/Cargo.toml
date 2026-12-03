@@ -28,6 +28,8 @@ specta = { version = "=2.0.0-rc.25", features = ["derive", "uuid"] }
 specta-serde = "=0.0.12"
 specta-typescript = "=0.0.12"
 tempfile = "3"
+# Paused time for the update loop's timer tests.
+tokio = { version = "1.47.1", features = ["test-util"] }
 
 [features]
 # Automatic OTA bundle updates: check on launch/resume, apply cached bundles at
@@ -40,6 +42,7 @@ default = ["auto_apply_update"]
 cef = ["dep:minidump"]
 
 [dependencies]
+async-trait = { workspace = true }
 http = "1"
 log = "0.4"
 logger = { path = "../logger" }
@@ -51,11 +54,11 @@ serde_json = "1.0"
 staged_upload_constants = { path = "../staged_upload_constants" }
 
 nom = "8.0.0"
-reqwest = { workspace = true, features = ["cookies", "stream"] }
+reqwest = { workspace = true, features = ["cookies", "gzip", "stream"] }
 serde_qs = "0.15.0"
 tauri = { workspace = true, features = ["devtools", "protocol-asset"] }
 tauri-plugin-deep-link = "=2.4.5"
-tokio-util = { version = "0.7", features = ["io"] }
+tokio-util = { workspace = true, features = ["io"] }
 # sean/cookie-store-path includes ws-replay-buffer. Keep both plugin revs identical
 # and the TauriMessage/ReplayEnvelope types in
 # packages/collaboration/src/websocket/platform/tauri-websocket.ts in sync when bumping
@@ -108,6 +111,13 @@ webauthn-authenticator-rs = { workspace = true, features = ["cable"] }
 
 [target.'cfg(target_os = "windows")'.dependencies]
 webauthn-authenticator-rs = { workspace = true, features = ["win10"] }
+# Toasts that open their item when clicked (src/windows_notification.rs). The
+# version tauri-winrt-notification already builds.
+windows = { version = "0.61", features = [
+  "Data_Xml_Dom",
+  "UI_Notifications",
+  "Win32_UI_WindowsAndMessaging",
+] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 futures-util = "0.3"
@@ -185,6 +195,7 @@ tauri-plugin-network-status = { path = "../network_status_plugin" }
 tauri-plugin-auth = { git = "https://github.com/macro-inc/tauri-plugins", rev = "6ddd6600e20436388f169e936b610fe93944b7b0" }
 tauri-plugin-virtual-keyboard = { git = "https://github.com/voxelbee/tauri-plugin-virtual-keyboard", branch = "main" }
 tracing-oslog = { version = "0.3" }
+tauri-plugin-app-review = { path = "../app_review_plugin" }
 tauri-plugin-call-kit = { path = "../callkit_plugin" }
 tauri-plugin-edit-menu = { path = "../edit_menu_plugin" }
 tauri-plugin-file-export = { path = "../file_export_plugin" }

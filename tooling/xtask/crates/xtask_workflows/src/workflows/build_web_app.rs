@@ -71,7 +71,11 @@ pub fn build_web_app() -> Workflow {
 fn build_job() -> Job {
     Job::default()
         .name("Build")
-        .runs_on(runners::Runner::Mid.with_cache_tag(vars::WEB_CI_CACHE_TAG))
+        .runs_on(
+            runners::Runner::Mid
+                .with_cache_tag(vars::WEB_CI_CACHE_TAG)
+                .with_environment_priority(environment()),
+        )
         .add_env(("CI", "true"))
         .add_env(("WASM_PKG_CACHE_DIR", vars::DEPLOY_WASM_PKG_CACHE_DIR))
         .add_step(checkout().zizmor_ignore(

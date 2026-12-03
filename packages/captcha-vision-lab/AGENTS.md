@@ -19,7 +19,7 @@ in production imports it, and it solves nothing but its own fixture. Design:
 
 - Owns: the challenge families, the run capability, the runner, the mock and Kimi
   planners, the loopback provider stand-in, `lab:smoke`.
-- Not here: production CAPTCHA solving → `packages/starter-agent/behavior/capabilities/captcha`.
+- Not here: production CAPTCHA solving → `packages/teammate/behavior/capabilities/captcha`.
 
 ## Checks
 
@@ -27,8 +27,8 @@ in production imports it, and it solves nothing but its own fixture. Design:
   shell's Bun. The `CAPTCHA vision lab` workflow runs the same check nightly,
   on pushes to `main` that change the lab, and by hand on a branch (`gh
   workflow run captcha_vision_lab.yml --ref <branch>`). `PR CI` runs only
-  `check:gate` (no browser), in Browser Tests: run the workflow on a branch
-  that changes the lab before merging it.
+  `check:gate` (no browser), in Typecheck: run the workflow on a branch that
+  changes the lab before merging it.
 
 ## Gotchas
 
@@ -41,7 +41,7 @@ in production imports it, and it solves nothing but its own fixture. Design:
   a newer Bun writes a lockfile version CI's Bun can't read.
 - Outside the root workspace on purpose: its own `bun.lock`, and
   `test/isolation.test.ts` fails if any code outside it names it.
-- Never import starter-agent, muppet, harness or CapSolver code, and never add
+- Never import teammate, starter-agent, muppet, harness or CapSolver code, and never add
   `main`/`exports`/`bin`: the isolation tests enforce both.
 - The registered origin is fixed (`127.0.0.1:47831`); tests bind it, so they
   run one file at a time (Bun's default).

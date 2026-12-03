@@ -28,9 +28,20 @@ export type PasswordItem = {
    * separately from `canManage`, so a view-only grantee can reveal but not edit.
    */
   canEdit: boolean;
+  /** Where agents may send the value, pinned by an agent; null until pinned. */
+  credentialUse: PasswordCredentialUse | null;
   createdAt: string;
   updatedAt: string;
   lastUsedAt: string | null;
+};
+/**
+ * Hosts an agent may send the item's value to, and how it is sent. Mapped from
+ * the vault's `PasswordCredentialUse` in the source, which fails to compile if
+ * the two drift.
+ */
+export type PasswordCredentialUse = {
+  hosts: string[];
+  scheme: 'bearer' | { header: string };
 };
 export type PasswordValues = {
   username: string;
