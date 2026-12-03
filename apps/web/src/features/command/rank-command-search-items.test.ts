@@ -328,6 +328,14 @@ describe('command menu search ranking', () => {
     expect(ids(items, 'sett')).toEqual(['starts', 'tab', 'contains']);
   });
 
+  it('lifts a command whose last word starts with a partial query that an earlier word starts too', () => {
+    const items = [
+      command('command', 'Open note in notebook', 0),
+      note('starts', 'Notes review', NOW - DAY),
+    ];
+    expect(ids(items, 'note')).toEqual(['command', 'starts']);
+  });
+
   it('keeps an old exact entity name ahead of a command a partial query names', () => {
     const items = [
       note('starts', 'Settings page crashes'),
