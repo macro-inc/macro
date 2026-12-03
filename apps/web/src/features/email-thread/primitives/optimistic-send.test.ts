@@ -1,9 +1,13 @@
 import { createRoot, createSignal } from 'solid-js';
-import { expect, it, vi } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import type { OutgoingEmail } from '../../email-compose/context/compose-capabilities';
 import { createComposeContext } from '../../email-compose/tests/capabilities';
+import type { EmailMessage } from '../../email-message/core/email-message';
+import { selectThreadMessages } from '../core/thread-messages';
 import { createThreadContext, message, thread } from '../tests/fixtures';
 import { createOptimisticThreadSend } from './optimistic-send';
+
+afterEach(() => vi.useRealTimers());
 
 const outgoing: OutgoingEmail = {
   sendAttemptId: 'attempt',
@@ -205,6 +209,134 @@ it("keeps each send's ids together after the server's id arrives and it leaves t
     expect(state.source.sends?.()).toBe(grouped);
     state.setSends([]);
     expect(state.source.sends?.()).toBe(grouped);
+  } finally {
+    state.dispose();
+  }
+});
+
+const SEND = Date.parse('2026-12-01T12:00:00Z');
+/** The time `seconds` after the first reply's Send. */
+const at = (seconds: number) => new Date(SEND + seconds * 1000).toISOString();
+
+/** The server's copy of a reply it accepted, before delivery. */
+function inUndoWindow(id: string, acceptedAt: number, goesOutAt: number) {
+  return message(id, {
+    from: { email: 'me@example.com' },
+    internal_date_ts: undefined,
+    sent_at: at(acceptedAt),
+    scheduled_send_time: at(goesOutAt),
+  });
+}
+
+/** The server's copy of a delivered reply. */
+function delivered(id: string, deliveredAt: number) {
+  return message(id, {
+    from: { email: 'me@example.com' },
+    internal_date_ts: at(deliveredAt),
+    sent_at: at(deliveredAt),
+  });
+}
+
+function order(state: ReturnType<typeof setup>) {
+  const current = state.source.thread();
+  return current
+    ? selectThreadMessages(current).filtered.map((shown) => shown.db_id)
+    : [];
+}
+
+it('keeps two replies sent 5 s apart in send order through both deliveries', () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  const state = setup();
+  try {
+    const received = message('received');
+    const first = { ...outgoing, messageIds: ['draft', 'first'] };
+    const second: OutgoingEmail = {
+      ...outgoing,
+      sendAttemptId: 'second-attempt',
+      messageIds: ['second-draft'],
+    };
+    const read = (...messages: EmailMessage[]) =>
+      state.setSnapshot(thread([received, ...messages]));
+
+    vi.setSystemTime(SEND);
+    state.setSends([outgoing]);
+    state.setSends([{ ...first, sendTime: at(10.3) }]);
+    read(inUndoWindow('first', 0.3, 10.3));
+    expect(order(state)).toEqual(['received', 'first']);
+
+    vi.setSystemTime(SEND + 5000);
+    const accepted = { ...first, sendTime: at(10.3) };
+    state.setSends([accepted, second]);
+    expect(order(state)).toEqual(['received', 'first', 'second-draft']);
+
+    const secondAccepted = {
+      ...second,
+      messageIds: ['second-draft', 'second'],
+      sendTime: at(15.3),
+    };
+    state.setSends([accepted, secondAccepted]);
+    expect(order(state)).toEqual(['received', 'first', 'second-draft']);
+
+    // The first is delivered while the second is still in its undo window.
+    state.setSends([{ ...accepted, delivered: true }, secondAccepted]);
+    read(delivered('first', 11));
+    expect(order(state)).toEqual(['received', 'first', 'second-draft']);
+
+    read(delivered('first', 11), inUndoWindow('second', 5.3, 15.3));
+    expect(order(state)).toEqual(['received', 'first', 'second']);
+
+    read(delivered('first', 11), delivered('second', 16));
+    expect(order(state)).toEqual(['received', 'first', 'second']);
+  } finally {
+    state.dispose();
+  }
+});
+
+it("sorts mail that arrives during a reply's undo window before the reply, which stays there once delivered", () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  const state = setup();
+  try {
+    const received = message('received');
+    const incoming = message('incoming', { internal_date_ts: at(3) });
+    const accepted = {
+      ...outgoing,
+      messageIds: ['draft', 'reply'],
+      sendTime: at(10.3),
+    };
+
+    vi.setSystemTime(SEND);
+    state.setSends([outgoing]);
+    state.setSends([accepted]);
+    expect(order(state)).toEqual(['received', 'draft']);
+
+    // The read that brings the new mail still shows the reply's draft.
+    state.setSnapshot(
+      thread([received, incoming, message('draft', { is_draft: true })])
+    );
+    expect(order(state)).toEqual(['received', 'incoming', 'draft']);
+
+    state.setSnapshot(
+      thread([received, incoming, inUndoWindow('reply', 0.3, 10.3)])
+    );
+    expect(order(state)).toEqual(['received', 'incoming', 'reply']);
+
+    state.setSnapshot(thread([received, incoming, delivered('reply', 11)]));
+    expect(order(state)).toEqual(['received', 'incoming', 'reply']);
+  } finally {
+    state.dispose();
+  }
+});
+
+it('sorts a send the server has not accepted after everything the thread shows', () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  const state = setup();
+  try {
+    vi.setSystemTime(SEND);
+    state.setSnapshot(
+      thread([message('received'), inUndoWindow('earlier', -3, 7)])
+    );
+    state.setSends([outgoing]);
+    expect(order(state)).toEqual(['received', 'earlier', 'draft']);
   } finally {
     state.dispose();
   }
