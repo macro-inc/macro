@@ -499,10 +499,10 @@ impl TurnEngine for RigTurnEngine {
                     docs: &session_docs,
                     entities: entities_routed,
                     gemini_4_client: gemini_4_client.as_ref(),
+                    team_instructions: team_instructions.as_ref(),
                 };
                 let turn = Box::pin(drive_turn(
                     &memory,
-                    team_instructions.as_ref(),
                     &native_tools,
                     routing,
                     tool_context,
@@ -582,8 +582,10 @@ async fn routes_entities(policy: &dyn EntityRoutingPolicy, request: &TurnRequest
 }
 
 /// What a turn loads on its own: the user's skills (and what its session has
-/// loaded already), and the SDK areas its request needs.
+/// loaded already), the SDK areas its request needs, and, on Macro's turns,
+/// the defaults the owner's team gave Macro.
 struct TurnRouting<'a> {
+    team_instructions: &'a dyn TeamMacroInstructions,
     gemini_4_client: Option<&'a Gemini4Client>,
     routes: bool,
     sessions: &'a SessionSkills,
@@ -631,7 +633,6 @@ fn code_tools_listed(request: &TurnRequest) -> Result<(), AgentError> {
 
 async fn drive_turn(
     memory: &MemoryServiceImpl<PgMemoryRepo>,
-    team_instructions: &dyn TeamMacroInstructions,
     native_tools: &NativeTools,
     routing: TurnRouting<'_>,
     base_context: ToolServiceContext,
@@ -808,7 +809,7 @@ async fn drive_turn(
         };
         let (user_memory, team_instructions, sdk_docs, loaded_skills) = tokio::join!(
             fetch_user_memory(memory, &owner),
-            fetch_team_instructions(team_instructions, identity.as_ref(), &owner),
+            fetch_team_instructions(routing.team_instructions, identity.as_ref(), &owner),
             docs,
             loaded_skills
         );
