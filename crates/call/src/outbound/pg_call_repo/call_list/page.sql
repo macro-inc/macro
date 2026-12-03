@@ -36,8 +36,8 @@ named AS (
     WHERE NOT $5::bool AND $3::bool AND ce.channel_id = ANY($4) AND ce.created_via <> 'native'
 ),
 -- Calls the viewer holds a grant on, and whether one of those grants is the
--- viewer's own: standalone calls need it, so a team or channel grant can't
--- add them. One arm runs. With a filter, read the named calls' grants and
+-- viewer's own: standalone Macro calls need it, so a team or channel grant
+-- can't add them (imported calls, which their owner may share, don't). One arm runs. With a filter, read the named calls' grants and
 -- keep those from the viewer's sources; the sources are a jsonb object so
 -- each check is a key lookup that no join order can turn into a scan of
 -- every source per grant. Without one, read the grants the viewer's sources
@@ -126,7 +126,7 @@ sorted AS (
     SELECT candidates.*,
            CASE WHEN $14 THEN started_at ELSE COALESCE(ended_at, started_at) END AS sort_at
     FROM candidates
-    WHERE (channel_id IS NOT NULL OR own_grant)
+    WHERE (channel_id IS NOT NULL OR is_imported OR own_grant)
       AND ($3::bool IS FALSE OR channel_id = ANY($4))
       -- Soup's keyset: calls sort by start, or by last activity.
       AND (

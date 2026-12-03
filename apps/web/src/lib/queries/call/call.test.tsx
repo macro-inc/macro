@@ -38,6 +38,7 @@ import {
   buildCallTeamSharePayload,
   fetchCallSharePermission,
   isCallSharedWithTeam,
+  isCallTeamShareable,
   refetchLeftCallRecord,
   setActiveCallEndedCache,
   setActiveCallStartedCache,
@@ -162,6 +163,29 @@ describe('call team sharing helpers', () => {
       shareWithTeam: false,
       teamShareAccessLevel: null,
     });
+  });
+
+  it('shares imported calls with the team though they have no channel', () => {
+    const imported = record({
+      callId: 'call-imported',
+      channelId: null,
+      source: { provider: 'granola', externalUrl: null },
+    });
+    expect(isCallTeamShareable(imported)).toBe(true);
+    expect(isCallTeamShareable(record({ channelId: null }))).toBe(false);
+
+    const key = callKeys.record(imported.callId).queryKey;
+    queryClient.setQueryData(key, imported);
+    setCallRecordTeamShareCache(imported.callId, true);
+    expect(queryClient.getQueryData<CallRecord>(key)).toMatchObject({
+      shareWithTeam: true,
+      teamShareAccessLevel: 'view',
+    });
+    const shared = { ...imported, shareWithTeam: true };
+    expect(isCallSharedWithTeam(shared)).toBe(true);
+    expect(sharePermissionFromCallRecord(shared).teamShareAccessLevel).toBe(
+      'view'
+    );
   });
 
   it('buildCallTeamSharePayload maps the checkbox to view or an explicit clear', () => {

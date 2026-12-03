@@ -42,12 +42,12 @@ const T2: Uuid = Uuid::from_u128(0xca0e);
 
 const ALL_CALLS: [Uuid; 14] = [A1, L1, A2, S1, S2, I1, I2, X1, A3, U1, W1, W2, T1, T2];
 /// Calls the viewer must never see, whichever filter names them.
-const HIDDEN: [Uuid; 6] = [S1, I2, X1, A3, W1, W2];
+const HIDDEN: [Uuid; 5] = [S1, X1, A3, W1, W2];
 /// The viewer's calls by last activity, newest first. T1 and T2 tie, so the
 /// larger id comes first.
-const BY_ACTIVITY: [Uuid; 8] = [A2, L1, A1, I1, S2, U1, T2, T1];
+const BY_ACTIVITY: [Uuid; 9] = [I2, A2, L1, A1, I1, S2, U1, T2, T1];
 /// The viewer's calls by start, newest first.
-const BY_START: [Uuid; 8] = [L1, A1, I1, A2, S2, U1, T2, T1];
+const BY_START: [Uuid; 9] = [I2, L1, A1, I1, A2, S2, U1, T2, T1];
 
 fn user(id: &str) -> MacroUserIdStr<'static> {
     MacroUserIdStr::parse_from_str(id).unwrap().into_owned()
@@ -131,8 +131,8 @@ async fn lists_the_calls_the_viewer_can_see_in_both_orders(
     migrator = "MACRO_DB_MIGRATIONS"
 )]
 async fn call_id_filter_keeps_the_visibility_rules(pool: Pool<Postgres>) -> anyhow::Result<()> {
-    // Naming a call doesn't grant it: a standalone call still needs the
-    // viewer's own grant, and a channel the viewer left grants nothing.
+    // Naming a call doesn't grant it: a standalone Macro call still needs
+    // the viewer's own grant, and a channel the viewer left grants nothing.
     let records = list(&pool, &call_ids(&ALL_CALLS), 50, page(false)).await?;
     assert_eq!(ids(&records), BY_ACTIVITY);
     let records = list(&pool, &call_ids(&ALL_CALLS), 50, page(true)).await?;
@@ -192,8 +192,8 @@ async fn channel_filter_lists_the_channels_visible_calls(
     migrator = "MACRO_DB_MIGRATIONS"
 )]
 async fn hidden_calls_stay_hidden_under_every_filter(pool: Pool<Postgres>) -> anyhow::Result<()> {
-    // S1 and I2 carry their owner's grant and one from the viewer's team (S1
-    // also one from the viewer's channel). X1 is granted to its owner and to
+    // S1 carries its owner's grant and ones from the viewer's team and
+    // channel, which never list a standalone Macro call. X1 is granted to its owner and to
     // a channel the viewer isn't in, A3 to a channel the viewer left. W1's
     // viewer grant is on a document, and W2's names the viewer as a team.
     // The combined filters name calls in their own channel, so only the
@@ -380,10 +380,20 @@ async fn reads_each_kind_of_call(pool: Pool<Postgres>) -> anyhow::Result<()> {
     assert_eq!(imported.status, Some(CallStatus::Attended));
     assert_eq!(imported.channel_id, None);
     assert_eq!(imported.channel_name, None);
+    assert!(imported.imported);
+
+    // Another user's import, listed through the team grant its owner gave.
+    let team_import = record(&records, I2);
+    assert!(team_import.imported);
+    assert_eq!(team_import.created_by, OTHER);
+    assert!(team_import.team_shareable());
+    assert_eq!(team_import.status, Some(CallStatus::Unattended));
 
     let standalone = record(&records, S2);
     assert_eq!(standalone.channel_id, None);
     assert_eq!(standalone.status, Some(CallStatus::Unattended));
+    assert!(!standalone.imported);
+    assert!(!standalone.team_shareable());
     Ok(())
 }
 

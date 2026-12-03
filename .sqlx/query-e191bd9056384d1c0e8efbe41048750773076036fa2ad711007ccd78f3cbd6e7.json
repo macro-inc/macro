@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT share_permission_id as \"share_permission_id!\"\n        FROM (\n            SELECT share_permission_id FROM calls WHERE id = $1\n            UNION ALL\n            SELECT share_permission_id FROM call_records WHERE id = $1\n            UNION ALL\n            SELECT share_permission_id FROM call_entities\n            WHERE id = $1 AND created_via <> 'native'\n        ) t\n        LIMIT 1\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "share_permission_id!",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "e191bd9056384d1c0e8efbe41048750773076036fa2ad711007ccd78f3cbd6e7"
+}
