@@ -3,7 +3,7 @@ export default {
   templateDiscardBody: 'Your unsaved template changes will be lost.',
   templateRelativeToStart: 'Relative to start',
   templateRelativeToUseDay: 'When used',
-  templateSameDay: 'Same day',
+  templateSameDay: 'Immediately',
   templateSameDayAsUse: 'Same day the template is used',
   templateDayAfter: 'Day after',
   templateDayBefore: 'Day before',
