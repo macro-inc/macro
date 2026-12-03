@@ -69,6 +69,7 @@ const served = () => {
     speech: 'http://127.0.0.1:1',
     apiKey: 'not-used',
     local: (name) => (name === routeName ? handler : undefined),
+    gate: async () => undefined,
   });
   const script = credentialsClient({
     relay: async () => ({ url: relay.url, token: relay.token }),

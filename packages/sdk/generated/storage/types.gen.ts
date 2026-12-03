@@ -22316,6 +22316,52 @@ export type SoupDatabaseRowSoupPropertiesField = {
 };
 
 /**
+ * A Macro database in the Soup feed: a collection of tables, shared and
+ * filed into folders like a document. Databases have no view history.
+ */
+export type SoupDatabaseSoupPropertiesField = {
+    /**
+     * Properties attached to the entity.
+     */
+    properties: Array<SoupProperty>;
+} & {
+    appearance?: null | EntityAppearance;
+    /**
+     * Creation timestamp.
+     */
+    createdAt: string;
+    /**
+     * Database identifier.
+     */
+    id: string;
+    /**
+     * Whether a form kept out of Drive, such as a channel poll, writes to
+     * this database, which then stays out of Drive with it.
+     */
+    isHiddenInDrive: boolean;
+    /**
+     * Display name.
+     */
+    name: string;
+    /**
+     * The database's owner.
+     */
+    ownerId: string;
+    /**
+     * The folder the database is filed in.
+     */
+    projectId?: string | null;
+    /**
+     * When the database was moved to the trash.
+     */
+    trashedAt?: string | null;
+    /**
+     * Last modification timestamp.
+     */
+    updatedAt: string;
+};
+
+/**
  * Sub type of a document with associated properties encoded in each variant.
  * This ensures type-safety: task properties only exist when the document is a task.
  */
@@ -22550,6 +22596,72 @@ export type SoupForeignEntity = {
 };
 
 /**
+ * A Macro form in the Soup feed: a questionnaire whose answers land as rows
+ * of one database table. Forms have no view history.
+ */
+export type SoupFormSoupPropertiesField = {
+    /**
+     * Properties attached to the entity.
+     */
+    properties: Array<SoupProperty>;
+} & {
+    appearance?: null | EntityAppearance;
+    /**
+     * Who may respond.
+     */
+    audience: Audience;
+    /**
+     * Creation timestamp.
+     */
+    createdAt: string;
+    /**
+     * The database its responses are written to.
+     */
+    databaseId: string;
+    /**
+     * The form's introduction, shown above its questions.
+     */
+    description: string;
+    /**
+     * Form identifier.
+     */
+    id: string;
+    /**
+     * Whether the form was made in passing, such as a channel poll, and
+     * stays out of Drive.
+     */
+    isHiddenInDrive: boolean;
+    /**
+     * Display name.
+     */
+    name: string;
+    /**
+     * The form's owner.
+     */
+    ownerId: string;
+    /**
+     * The folder the form is filed in.
+     */
+    projectId?: string | null;
+    /**
+     * Whether the form takes responses, as its owner set it.
+     */
+    status: FormStatus;
+    /**
+     * The table its responses are written to.
+     */
+    tableId: string;
+    /**
+     * When the form was moved to the trash.
+     */
+    trashedAt?: string | null;
+    /**
+     * Last modification timestamp.
+     */
+    updatedAt: string;
+};
+
+/**
  * A paired runtime (a macrod machine), listed only by attention feeds: its
  * access requests and removals are notifications filed under it, and it has
  * no page of its own, so Settings → Machines opens it.
@@ -22700,6 +22812,18 @@ export type SoupItem = {
      */
     data: SoupDatabaseRowSoupPropertiesField;
     tag: 'databaseRow';
+} | {
+    /**
+     * Macro database item.
+     */
+    data: SoupDatabaseSoupPropertiesField;
+    tag: 'database';
+} | {
+    /**
+     * Macro form item.
+     */
+    data: SoupFormSoupPropertiesField;
+    tag: 'form';
 } | {
     /**
      * Paired runtime, listed only by attention feeds.

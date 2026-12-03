@@ -13,12 +13,15 @@ port. Design: `docs/design/agent-mailboxes.md`.
 - `src/domain/service.rs`: creating the mailbox on first use, the agent's reads
   and sends, release, and the one walk of each mailbox's provider listing
   into the index (`walk_next`, for mail the webhook never recorded).
+  `src/domain/service/queued.rs`: queued sends (mail past the caps), the
+  relay's `send_due`, cancel and the caps.
 - `src/domain/ports.rs`: `MailProvider` (one server-side key),
   `AgentMailboxRepository`, `AgentDirectory`, `TeammatesRollout` (the
   agent's creator's `enable-agent-teammates`, `outbound/rollout.rs`; off
   answers `not_an_agent`, release is never gated).
-- `src/inbound/axum_router.rs`: agent routes (`/email/agent-mailbox`) and the
-  internal routes (`/internal/agent-mailboxes/user/{agent}`: `DELETE`
+- `src/inbound/axum_router.rs`: agent routes (`/email/agent-mailbox`; a send
+  answers `200 sent` or `202 queued`, `DELETE /queued/{id}`, `GET /caps`) and
+  the internal routes (`/internal/agent-mailboxes/user/{agent}`: `DELETE`
   release, and the read-only `GET`s team_agents serves to team admins).
 - `src/wire.rs`: route bodies and error codes.
 - `src/domain/arrivals.rs`: mail arriving: the screen, the outbox and the relay
@@ -33,7 +36,7 @@ port. Design: `docs/design/agent-mailboxes.md`.
 
 ## Scope
 
-- Owns: `agent_mailboxes`, `agent_mailbox_sends`, `agent_mailbox_messages` (the mailbox index and the wake outbox),
+- Owns: `agent_mailboxes`, `agent_mailbox_sends`, `agent_mailbox_messages` (the mailbox index, the wake outbox and queued sends),
   the provider adapter.
 - Not here: when an agent is removed → `crates/team_agents` (calls release
   through authentication_service's `outbound/agent_mailboxes.rs`); the fake
@@ -74,6 +77,13 @@ port. Design: `docs/design/agent-mailboxes.md`.
   it made. Keep both halves.
 - Provider idempotency keys come from `provider_key(mailbox, operation)`;
   never send the agent's key raw.
+- A send past a cap is never refused: it queues (`send_state 'queued'`, id
+  `queued-<send_key>`); the relay claims it as `'sending'` under a lease
+  (cancel answers `409 send_in_progress` then; an expired lease is claimed
+  again) and sends it under the same `send_key`. A
+  send that goes out stores its `send_key` too, so a retry finds it; check
+  `send_by_key` before counting or sending. The queue is capped
+  (`MAX_QUEUED_SENDS`, `send_queue_full`).
 - Provider content (headers, injection scores, webhooks) never authorizes anything.
 - A `401`/`402`/`403` from the provider is `KeyRefused` (a deployment fault, answered 500); the adapter never pays. A `409`
   on create is `AddressTaken` only for a code in `ADDRESS_TAKEN_CODES`

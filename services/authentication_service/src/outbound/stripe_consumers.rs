@@ -18,7 +18,7 @@ use macro_user_id::user_id::MacroUserIdStr;
 use roles_and_permissions::domain::model::SubscriptionStatus as RoleStatus;
 use roles_and_permissions::domain::port::UserRolesAndPermissionsService;
 use serde::Serialize;
-use stripe::{CustomerId, EventId, SubscriptionStatus};
+use stripe::{CustomerId, EventId};
 use stripe_inbox::domain::customers::StripeCustomers;
 use stripe_inbox::domain::model::{
     ApplyError, BillingInboxEvent, CheckoutFacts, Consumer, Delivery, InvoiceFacts,
@@ -28,7 +28,6 @@ use stripe_inbox::domain::ports::{EventConsumers, InboxRepo, StripeReader};
 use teams::domain::model::{SeatPrices, TeamError};
 use teams::domain::team_repo::TeamService;
 
-use crate::domain::computer_billing::ComputerBillingObserver;
 use crate::domain::stripe_consumers::{
     Conversion, PersonalAccess, PersonalDecision, PersonalUpdate, TeamBinding, TeamState,
     TeamUpdate, UnknownPrice, analytics_conversion, decide_personal_invoice,
@@ -48,7 +47,6 @@ pub struct StripeConsumers<Roles, Teams, Billing, Gtm, Repo, Reader> {
     pub roles: Arc<Roles>,
     pub teams: Arc<Teams>,
     pub billing: Arc<Billing>,
-    pub computers: Arc<dyn ComputerBillingObserver>,
     pub gtm: Arc<Gtm>,
     pub analytics: Arc<AnalyticsClient>,
     pub stripe: Arc<stripe::Client>,
@@ -104,7 +102,6 @@ where
                 match consumer {
                     Consumer::PersonalPlan => self.personal_subscription(delivery, change).await,
                     Consumer::TeamSubscription => self.team_subscription(delivery, change).await,
-                    Consumer::Computers => self.computers(delivery, change).await,
                     Consumer::Analytics => self.analytics(delivery, change).await,
                     Consumer::Gtm => self.gtm(change).await,
                     Consumer::AiCredits => Ok(()),
@@ -135,10 +132,7 @@ where
                             None => Ok(()),
                         }
                     }
-                    Consumer::Computers
-                    | Consumer::Analytics
-                    | Consumer::Gtm
-                    | Consumer::AiCredits => Ok(()),
+                    Consumer::Analytics | Consumer::Gtm | Consumer::AiCredits => Ok(()),
                 }
             }
         }
@@ -503,61 +497,6 @@ where
         policy.inspect_err(|error| {
             tracing::warn!(error = %error, "usage policy sync failed; base team work is done");
         })
-    }
-
-    /// Reports the team subscription to the computer billing owner, which
-    /// decides per computer. `observed_at` is the snapshot's time, so a
-    /// computer billed after it is left alone.
-    #[tracing::instrument(skip_all, fields(subscription_id = %change.subscription.id), err)]
-    async fn computers(
-        &self,
-        delivery: &Delivery,
-        change: &SubscriptionChange,
-    ) -> Result<(), ApplyError> {
-        let subscription = &change.subscription;
-        let Some(team_id) = subscription.team_id else {
-            return Ok(());
-        };
-        if subscription.status == SubscriptionStatus::Incomplete {
-            return Ok(());
-        }
-        let Some(period) = subscription.items.iter().find_map(|item| item.period) else {
-            return Err(ApplyError::Reject(
-                rootcause::report!("team subscription has no current period").into_dynamic(),
-            ));
-        };
-        use hosted_runtimes::domain::service::{
-            ObservedItem, SubscriptionObserved, SubscriptionStatus as Observed,
-        };
-        let status = match subscription.status {
-            SubscriptionStatus::Active => Observed::Active,
-            SubscriptionStatus::Trialing => Observed::Trialing,
-            SubscriptionStatus::PastDue => Observed::PastDue,
-            SubscriptionStatus::Unpaid => Observed::Unpaid,
-            SubscriptionStatus::Paused => Observed::Paused,
-            SubscriptionStatus::Incomplete => Observed::Incomplete,
-            SubscriptionStatus::IncompleteExpired => Observed::IncompleteExpired,
-            SubscriptionStatus::Canceled => Observed::Canceled,
-        };
-        let observed = SubscriptionObserved {
-            status,
-            items: subscription
-                .items
-                .iter()
-                .map(|item| ObservedItem {
-                    subscription_item: item.id.clone(),
-                    computer_id: item
-                        .computer_id
-                        .map(hosted_runtimes::domain::ids::ComputerId::new_from_uuid),
-                })
-                .collect(),
-            current_period_end: period.end,
-            observed_at: delivery.created_at,
-        };
-        self.computers
-            .subscription_observed(team_id, observed)
-            .await
-            .map_err(ApplyError::Retry)
     }
 
     #[tracing::instrument(skip_all, fields(subscription_id = %change.subscription.id, conversion), err)]

@@ -371,14 +371,6 @@ async fn no_room_is_a_coded_conflict() {
 }
 
 #[tokio::test]
-async fn a_declined_card_is_a_coded_payment_required() {
-    let (status, body) = error_body(TeamAgentError::PaymentDeclined).await;
-    assert_eq!(status, StatusCode::PAYMENT_REQUIRED);
-    assert_eq!(body["code"], "payment_declined");
-    assert!(body.get("size").is_none());
-}
-
-#[tokio::test]
 async fn a_repeat_of_an_invite_in_flight_is_coded() {
     let (status, body) = error_body(TeamAgentError::InviteInProgress).await;
     assert_eq!(status, StatusCode::CONFLICT);

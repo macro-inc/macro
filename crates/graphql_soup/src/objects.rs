@@ -20,6 +20,7 @@ use models_soup::{
         SoupChannel, SoupChannelThread,
     },
     crm_company::SoupCrmCompany,
+    database::SoupDatabase,
     database_row::SoupDatabaseRow,
     document::{SoupDocument, SoupDocumentSubType},
     email_thread::{
@@ -27,6 +28,7 @@ use models_soup::{
         SoupLabelType, SoupMessageListVisibility,
     },
     foreign_entity::SoupForeignEntity,
+    form::{Audience, FormStatus, SoupForm},
     harness::SoupHarness,
     initiative::SoupInitiative,
     item::SoupItem,
@@ -384,6 +386,8 @@ impl<E: SoupEntityEdges> GraphqlSoupEntity<E> {
             Self::CalendarEvent(_) => {}
             Self::AgentSession(entity) => entity.2 = score,
             Self::DatabaseRow(entity) => entity.2 = score,
+            Self::Database(entity) => entity.2 = score,
+            Self::Form(entity) => entity.2 = score,
             Self::Harness(entity) => entity.2 = score,
             Self::Team(entity) => entity.2 = score,
             Self::Reminder(entity) => match entity.0 {},
@@ -408,6 +412,8 @@ impl<E: SoupEntityEdges> GraphqlSoupEntity<E> {
             | Self::ForeignEntity(_)
             | Self::AgentSession(_)
             | Self::DatabaseRow(_)
+            | Self::Database(_)
+            | Self::Form(_)
             | Self::Harness(_)
             | Self::Team(_) => {}
             Self::Reminder(entity) => match entity.0 {},
@@ -546,6 +552,10 @@ pub enum GraphqlSoupEntity<E: SoupEntityEdges> {
     AgentSession(GraphqlSoupAgentSession<E>),
     /// Database row entity.
     DatabaseRow(GraphqlSoupDatabaseRow<E>),
+    /// Macro database entity.
+    Database(GraphqlSoupDatabase<E>),
+    /// Form entity.
+    Form(GraphqlSoupForm<E>),
     /// Paired runtime, listed only by attention feeds.
     Harness(GraphqlSoupHarness<E>),
     /// Team, listed only by attention feeds.
@@ -575,6 +585,8 @@ where
             Self::ForeignEntity(entity) => &entity.1,
             Self::AgentSession(entity) => &entity.1,
             Self::DatabaseRow(entity) => &entity.1,
+            Self::Database(entity) => &entity.1,
+            Self::Form(entity) => &entity.1,
             Self::Harness(entity) => &entity.1,
             Self::Team(entity) => &entity.1,
             Self::Reminder(entity) => &entity.1,
@@ -602,6 +614,8 @@ where
                 GraphqlSoupEntityType::CalendarEvent => GraphqlSoupCalendarEvent::<E>::type_name(),
                 GraphqlSoupEntityType::AgentSession => GraphqlSoupAgentSession::<E>::type_name(),
                 GraphqlSoupEntityType::DatabaseRow => GraphqlSoupDatabaseRow::<E>::type_name(),
+                GraphqlSoupEntityType::Database => GraphqlSoupDatabase::<E>::type_name(),
+                GraphqlSoupEntityType::Form => GraphqlSoupForm::<E>::type_name(),
                 GraphqlSoupEntityType::Harness => GraphqlSoupHarness::<E>::type_name(),
                 GraphqlSoupEntityType::Team => GraphqlSoupTeam::<E>::type_name(),
                 GraphqlSoupEntityType::OutsideSoup => return None,
@@ -727,6 +741,18 @@ where
                     model_entity::EntityType::DatabaseRow.with_entity_string(item.id.to_string()),
                 );
                 Self::DatabaseRow(GraphqlSoupDatabaseRow(item, edges, None))
+            }
+            SoupItem::Database(item) => {
+                let edges = E::from_entity(
+                    model_entity::EntityType::Database.with_entity_string(item.id.to_string()),
+                );
+                Self::Database(GraphqlSoupDatabase(item, edges, None))
+            }
+            SoupItem::Form(item) => {
+                let edges = E::from_entity(
+                    model_entity::EntityType::Form.with_entity_string(item.id.to_string()),
+                );
+                Self::Form(GraphqlSoupForm(item, edges, None))
             }
             SoupItem::Harness(item) => {
                 let edges = E::from_entity(
@@ -1293,6 +1319,273 @@ impl<E: SoupEntityEdges> GraphqlSoupDatabaseRow<E> {
     /// The updated timestamp in RFC 3339 format.
     async fn updated_at(&self) -> String {
         self.0.updated_at.to_rfc3339()
+    }
+
+    /// Common entity edges, including properties and viewer permissions.
+    #[graphql(flatten)]
+    async fn edges(&self) -> E {
+        self.1.clone()
+    }
+
+    /// The viewer's frecency score for this entity, when loaded.
+    async fn frecency_score(&self) -> Option<f64> {
+        self.2
+    }
+}
+
+/// GraphQL Macro database entity.
+pub struct GraphqlSoupDatabase<E: SoupEntityEdges>(SoupDatabase<()>, E, Option<f64>);
+
+/// A Macro database: the tables, columns and rows a user builds. Listed
+/// for the viewers who hold a grant on it, or reach it through a form over
+/// it; a poll's backing database is listed only when the filter asks for
+/// databases kept out of Drive.
+#[Object(name = "GraphqlSoupDatabase")]
+impl<E: SoupEntityEdges> GraphqlSoupDatabase<E> {
+    /// The database identifier.
+    async fn id(&self) -> ID {
+        ID(self.0.id.to_string())
+    }
+
+    /// Canonical entity kind.
+    async fn entity_type(&self) -> GraphqlSoupEntityType {
+        GraphqlSoupEntityType::Database
+    }
+
+    /// Server-only projection facts are unavailable for databases.
+    async fn cache_projection(&self) -> Option<SoupCacheProjection> {
+        None
+    }
+
+    /// User-visible display name.
+    async fn display_name(&self) -> Option<String> {
+        Some(self.0.name.clone())
+    }
+
+    /// Common database metadata.
+    async fn metadata(&self) -> GraphqlEntityMetadata {
+        GraphqlEntityMetadata {
+            owner_id: Some(self.0.owner_id.principal_id()),
+            owner_type: Some(self.0.owner_id.owner_type().into()),
+            parent: self
+                .0
+                .project_id
+                .map(|id| graphql_entity(model_entity::EntityType::Project, id)),
+            created_at: Some(self.0.created_at.to_rfc3339()),
+            updated_at: Some(self.0.updated_at.to_rfc3339()),
+            viewed_at: None,
+            deleted_at: self.0.trashed_at.map(|ts| ts.to_rfc3339()),
+        }
+    }
+
+    /// The database's name.
+    async fn name(&self) -> &str {
+        &self.0.name
+    }
+
+    /// The icon and color the owner chose, when set.
+    async fn appearance(&self) -> Option<Json<model_entity::EntityAppearance>> {
+        self.0.appearance.clone().map(Json)
+    }
+
+    /// The principal identifier of the owner.
+    async fn owner_id(&self) -> String {
+        self.0.owner_id.principal_id()
+    }
+
+    /// The kind of principal `ownerId` names.
+    async fn owner_type(&self) -> GraphqlOwnerType {
+        self.0.owner_id.owner_type().into()
+    }
+
+    /// The folder the database is filed in, when any.
+    async fn project_id(&self) -> Option<ID> {
+        self.0.project_id.map(|id| ID(id.to_string()))
+    }
+
+    /// Whether a form kept out of Drive, such as a channel poll, writes to
+    /// this database.
+    async fn is_hidden_in_drive(&self) -> bool {
+        self.0.is_hidden_in_drive
+    }
+
+    /// The created timestamp in RFC 3339 format.
+    async fn created_at(&self) -> String {
+        self.0.created_at.to_rfc3339()
+    }
+
+    /// The updated timestamp in RFC 3339 format.
+    async fn updated_at(&self) -> String {
+        self.0.updated_at.to_rfc3339()
+    }
+
+    /// The trashed timestamp in RFC 3339 format, when trashed.
+    async fn deleted_at(&self) -> Option<String> {
+        self.0.trashed_at.map(|ts| ts.to_rfc3339())
+    }
+
+    /// Common entity edges, including properties and viewer permissions.
+    #[graphql(flatten)]
+    async fn edges(&self) -> E {
+        self.1.clone()
+    }
+
+    /// The viewer's frecency score for this entity, when loaded.
+    async fn frecency_score(&self) -> Option<f64> {
+        self.2
+    }
+}
+
+/// Whether a form takes responses, as its owner set it.
+#[derive(async_graphql::Enum, Clone, Copy, PartialEq, Eq, Debug)]
+#[graphql(name = "GraphqlFormStatus")]
+pub enum GraphqlFormStatus {
+    /// Taking responses.
+    Open,
+    /// Closed by its owner.
+    Closed,
+}
+
+impl From<FormStatus> for GraphqlFormStatus {
+    fn from(value: FormStatus) -> Self {
+        match value {
+            FormStatus::Open => Self::Open,
+            FormStatus::Closed => Self::Closed,
+        }
+    }
+}
+
+/// Who may respond to a form.
+#[derive(async_graphql::Enum, Clone, Copy, PartialEq, Eq, Debug)]
+#[graphql(name = "GraphqlFormAudience")]
+pub enum GraphqlFormAudience {
+    /// Signed-in Macro users the form is shared with.
+    Members,
+    /// Anyone with the link.
+    Public,
+}
+
+impl From<Audience> for GraphqlFormAudience {
+    fn from(value: Audience) -> Self {
+        match value {
+            Audience::Members => Self::Members,
+            Audience::Public => Self::Public,
+        }
+    }
+}
+
+/// GraphQL form entity.
+pub struct GraphqlSoupForm<E: SoupEntityEdges>(SoupForm<()>, E, Option<f64>);
+
+/// A form over a Macro database table: each response becomes a row.
+/// Listed for the viewers who hold a grant on it; a form kept out of Drive,
+/// such as a channel poll, is listed only when the filter asks for it.
+#[Object(name = "GraphqlSoupForm")]
+impl<E: SoupEntityEdges> GraphqlSoupForm<E> {
+    /// The form identifier.
+    async fn id(&self) -> ID {
+        ID(self.0.id.to_string())
+    }
+
+    /// Canonical entity kind.
+    async fn entity_type(&self) -> GraphqlSoupEntityType {
+        GraphqlSoupEntityType::Form
+    }
+
+    /// Server-only projection facts are unavailable for forms.
+    async fn cache_projection(&self) -> Option<SoupCacheProjection> {
+        None
+    }
+
+    /// User-visible display name.
+    async fn display_name(&self) -> Option<String> {
+        Some(self.0.name.clone())
+    }
+
+    /// Common form metadata.
+    async fn metadata(&self) -> GraphqlEntityMetadata {
+        GraphqlEntityMetadata {
+            owner_id: Some(self.0.owner_id.principal_id()),
+            owner_type: Some(self.0.owner_id.owner_type().into()),
+            parent: self
+                .0
+                .project_id
+                .map(|id| graphql_entity(model_entity::EntityType::Project, id)),
+            created_at: Some(self.0.created_at.to_rfc3339()),
+            updated_at: Some(self.0.updated_at.to_rfc3339()),
+            viewed_at: None,
+            deleted_at: self.0.trashed_at.map(|ts| ts.to_rfc3339()),
+        }
+    }
+
+    /// The form's title.
+    async fn name(&self) -> &str {
+        &self.0.name
+    }
+
+    /// The text shown under the title; empty when unset.
+    async fn description(&self) -> &str {
+        &self.0.description
+    }
+
+    /// The icon and color the owner chose, when set.
+    async fn appearance(&self) -> Option<Json<model_entity::EntityAppearance>> {
+        self.0.appearance.clone().map(Json)
+    }
+
+    /// The principal identifier of the owner.
+    async fn owner_id(&self) -> String {
+        self.0.owner_id.principal_id()
+    }
+
+    /// The kind of principal `ownerId` names.
+    async fn owner_type(&self) -> GraphqlOwnerType {
+        self.0.owner_id.owner_type().into()
+    }
+
+    /// The database the form writes responses to.
+    async fn database_id(&self) -> ID {
+        ID(self.0.database_id.to_string())
+    }
+
+    /// The table the form writes responses to.
+    async fn table_id(&self) -> ID {
+        ID(self.0.table_id.to_string())
+    }
+
+    /// Whether the form takes responses, as its owner set it.
+    async fn status(&self) -> GraphqlFormStatus {
+        self.0.status.into()
+    }
+
+    /// Who may respond.
+    async fn audience(&self) -> GraphqlFormAudience {
+        self.0.audience.into()
+    }
+
+    /// The folder the form is filed in, when any.
+    async fn project_id(&self) -> Option<ID> {
+        self.0.project_id.map(|id| ID(id.to_string()))
+    }
+
+    /// Whether the form is kept out of Drive, as a channel poll is.
+    async fn is_hidden_in_drive(&self) -> bool {
+        self.0.is_hidden_in_drive
+    }
+
+    /// The created timestamp in RFC 3339 format.
+    async fn created_at(&self) -> String {
+        self.0.created_at.to_rfc3339()
+    }
+
+    /// The updated timestamp in RFC 3339 format.
+    async fn updated_at(&self) -> String {
+        self.0.updated_at.to_rfc3339()
+    }
+
+    /// The trashed timestamp in RFC 3339 format, when trashed.
+    async fn deleted_at(&self) -> Option<String> {
+        self.0.trashed_at.map(|ts| ts.to_rfc3339())
     }
 
     /// Common entity edges, including properties and viewer permissions.
@@ -3085,6 +3378,8 @@ impl_common_interface_edges!(
     GraphqlSoupForeignEntity,
     GraphqlSoupAgentSession,
     GraphqlSoupDatabaseRow,
+    GraphqlSoupDatabase,
+    GraphqlSoupForm,
     GraphqlSoupHarness,
     GraphqlSoupTeam,
     GraphqlSoupReminder,
@@ -3125,7 +3420,7 @@ impl<E: SoupEntityEdges> SoupPatch<E> {
     /// Hydrate an updated entity through the existing viewer-scoped Soup service.
     /// Missing items are logged and omitted; service failures remain errors.
     /// Neither outcome is interpreted as a deletion. Entity kinds Soup does not
-    /// represent, such as databases, have no record to patch and are omitted.
+    /// represent, such as users, have no record to patch and are omitted.
     pub async fn hydrate_updated(
         user_id: MacroUserIdStr<'static>,
         entity: Entity<'static>,

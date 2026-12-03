@@ -22,7 +22,7 @@ export const fakeMailbox = (address = 'agent@example.com'): FakeMailbox => {
   let next = 0;
   const made = (): Sent => {
     next += 1;
-    return { id: `sent-${next}` };
+    return { status: 'sent', id: `sent-${next}` };
   };
   return {
     sent,
@@ -59,6 +59,10 @@ export const fakeMailbox = (address = 'agent@example.com'): FakeMailbox => {
         text,
       });
       return made();
+    },
+    // Nothing is ever queued: every send is sent at once.
+    cancelQueued: async (queuedId) => {
+      throw new Error(`no queued send ${queuedId}`);
     },
   };
 };
