@@ -3,9 +3,8 @@
 ## Notifications view — `/app/notifications`
 
 The bell on the outer rail (`g i`), and the bell on the mobile
-dock, open one list of everything that needs you, newest first. GraphQL Soup
-has no dev default, so a local stack shows the view only with
-`VITE_ENABLE_GRAPHQL_SOUP=true` (or the flag from PostHog). Home keeps `g h`.
+dock, open one list of everything that needs you, newest first. An authenticated
+visit to the app root on a touch device opens here. Home keeps `g h`.
 The retired New Home view's `/app/new-home` and its saved `new-home` splits
 open this view.
 

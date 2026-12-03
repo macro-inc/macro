@@ -311,11 +311,13 @@ opening its details should show the expected occurrence. A newer reminder or you
 own later activity can move the row forward, but a calendar sync alone should not.
 
 On mobile, the dock uses the bell icon and **Notifications**
-label; Home is desktop-only. Notifications has no merged own-activity feed or
+label and has no Home button. Notifications has no merged own-activity feed or
 chat starting pane. Opening a row navigates to its entity. On iOS, rows fade
 underneath the filters and status bar using the shared top edge gradient.
 The bell opens the Notifications view (see
-[notifications.md](notifications.md)).
+[notifications.md](notifications.md)). An authenticated visit to the app root
+on a touch device opens Notifications too; an explicit `/app/home` link still
+renders Home's Signal and Noise lists.
 
 Notifications have three lifecycle states: `unseen`, `seen`, and `done`. Active means
 unseen or seen. Viewing must not reopen a done notification; undoing done (`Ctrl+Z`
