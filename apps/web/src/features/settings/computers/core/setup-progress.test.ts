@@ -1,5 +1,6 @@
 import type { ComputerStatus } from '@service-auth/computers';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { boughtComputerProgress } from './purchase-wait';
 import {
   forgetSetupTiming,
   formatElapsed,
@@ -17,12 +18,9 @@ const computer: ComputerStatus = {
   diskGib: 100,
   catalogEntry: 'standard@2026-11',
   status: 'setting_up',
-  billing: 'active',
   setup: { step: 'booting', position: 2, total: 4 },
   poweredOn: false,
   agentCount: 0,
-  canUndoCancel: false,
-  canRestore: false,
   purchasedBy: 'viewer',
   createdAt: '2026-11-01T00:00:00Z',
 };
@@ -50,39 +48,25 @@ describe('setupStages', () => {
       signedIn: false,
     });
     expect(stages.map((stage) => [stage.id, stage.state])).toEqual([
-      ['billing', 'done'],
       ['creating', 'done'],
       ['booting', 'current'],
       ['connecting', 'upcoming'],
       ['sign_in', 'upcoming'],
     ]);
-    expect(stages[2].detail).toBeUndefined();
+    expect(stages[1].detail).toBeUndefined();
   });
 
-  it('starts with Updating billing while the purchase is being confirmed, or when the API reports the billing step', () => {
-    const confirming = setupStages(
-      { ...computer, status: 'purchasing', billing: 'purchasing' },
+  it('starts at Creating while a reservation is still converting', () => {
+    const converting = setupStages(
+      {
+        ...computer,
+        status: 'purchasing',
+        setup: { step: 'creating', position: 1, total: 4 },
+      },
       { signIn: 'undecided', connected: false, signedIn: false }
     );
-    expect(confirming[0]).toMatchObject({
-      id: 'billing',
-      label: 'Updating billing…',
-      state: 'current',
-    });
-    expect(confirming[1].state).toBe('upcoming');
-
-    const reported = {
-      ...computer,
-      setup: { step: 'booting' as const, position: 2, total: 4 },
-    };
-    Reflect.set(reported.setup, 'step', 'billing');
-    expect(
-      setupStages(reported, {
-        signIn: 'undecided',
-        connected: false,
-        signedIn: false,
-      })[0].state
-    ).toBe('current');
+    expect(converting[0]).toMatchObject({ id: 'creating', state: 'current' });
+    expect(converting[1].state).toBe('upcoming');
   });
 
   it('keeps the sign-in in the list for an agent on Macro credits, marked skipped', () => {
@@ -92,13 +76,12 @@ describe('setupStages', () => {
       signedIn: false,
     });
     expect(stages.map((stage) => stage.id)).toEqual([
-      'billing',
       'creating',
       'booting',
       'connecting',
       'sign_in',
     ]);
-    expect(stages[4]).toMatchObject({
+    expect(stages[3]).toMatchObject({
       state: 'skipped',
       label: 'Sign in to Claude · skipped',
       detail: 'Not needed: the agent runs on Macro credits.',
@@ -111,7 +94,6 @@ describe('setupStages', () => {
       { signIn: 'needed', connected: true, signedIn: true }
     );
     expect(stages.map((stage) => [stage.label, stage.state])).toEqual([
-      ['Billing updated', 'done'],
       ['Computer created', 'done'],
       ['Started up', 'done'],
       ['Connected to Macro', 'done'],
@@ -127,7 +109,7 @@ describe('setupStages', () => {
         signIn: 'undecided',
         connected: false,
         signedIn: false,
-      })[2].detail
+      })[1].detail
     ).toMatch(/^The host ran out of disk\. The computer could not be set up/);
   });
 
@@ -142,7 +124,7 @@ describe('setupStages', () => {
       connected: false,
       signedIn: false,
     });
-    expect(waiting[4]).toMatchObject({
+    expect(waiting[3]).toMatchObject({
       id: 'sign_in',
       state: 'current',
       detail: expect.stringContaining('unlocks by itself'),
@@ -152,7 +134,7 @@ describe('setupStages', () => {
       connected: true,
       signedIn: false,
     });
-    expect(connected[4].detail).toBeUndefined();
+    expect(connected[3].detail).toBeUndefined();
     const done = setupStages(up, {
       signIn: 'needed',
       connected: true,
@@ -166,7 +148,7 @@ describe('setupStages', () => {
       { ...computer, status: 'failed' },
       { signIn: 'undecided', connected: false, signedIn: false }
     );
-    expect(failed[2]).toMatchObject({
+    expect(failed[1]).toMatchObject({
       state: 'failed',
       detail: expect.stringContaining('Retry'),
     });
@@ -174,7 +156,7 @@ describe('setupStages', () => {
       { ...computer, status: 'waiting_for_capacity', setup: undefined },
       { signIn: 'undecided', connected: false, signedIn: false }
     );
-    expect(waiting[1]).toMatchObject({
+    expect(waiting[0]).toMatchObject({
       state: 'current',
       detail: 'Turn off or release another computer on this host to make room',
     });
@@ -189,10 +171,14 @@ describe('setupProgressLine', () => {
     expect(
       setupProgressLine(computer, stagesOf(computer, 'needed'), '0:24')
     ).toBe('Starting up · 0:24');
-    const billing = { ...computer, status: 'purchasing' as const };
+    const converting = {
+      ...computer,
+      status: 'purchasing' as const,
+      setup: { step: 'creating' as const, position: 1, total: 4 },
+    };
     expect(
-      setupProgressLine(billing, stagesOf(billing, 'needed'), '1:05')
-    ).toBe('Updating billing… · 1:05');
+      setupProgressLine(converting, stagesOf(converting, 'needed'), '1:05')
+    ).toBe('Creating the computer · 1:05');
   });
 
   it('says a capacity wait is a wait for space, not a stage at work', () => {
@@ -237,8 +223,7 @@ describe('setupFailure', () => {
     Reflect.set(failed, 'failureReason', 'The host ran out of disk.');
     expect(failureOf(failed)).toEqual({
       message: "Couldn't create the computer: the host ran out of disk",
-      details:
-        'Retry sets it up again at no extra charge. Contact support if it fails again.',
+      details: 'Retry sets it up again. Contact support if it fails again.',
       retryable: true,
     });
   });
@@ -280,7 +265,7 @@ describe('setupStepStartedAt', () => {
     );
   });
 
-  it('counts the billing wait from the purchase and later steps from when they were first seen', () => {
+  it('counts the first step from the purchase and later steps from when they were first seen', () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-11-01T00:05:00Z'));
     const confirming: ComputerStatus = {
@@ -298,5 +283,29 @@ describe('setupStepStartedAt', () => {
 
     vi.setSystemTime(new Date('2026-11-01T00:07:00Z'));
     expect(setupStepStartedAt(computer)).toBe(bootingSeenAt);
+  });
+});
+
+describe('boughtComputerProgress', () => {
+  const bought = { id: 'computer-1', status: 'purchasing' as const };
+
+  it('waits while it is bought, set up and started, and before it is listed', () => {
+    expect(boughtComputerProgress([bought], 'computer-1')).toBe('waiting');
+    expect(
+      boughtComputerProgress([{ ...bought, status: 'starting' }], 'computer-1')
+    ).toBe('waiting');
+    expect(boughtComputerProgress([], 'computer-1')).toBe('waiting');
+  });
+
+  it('is ready once it runs, and failed or gone otherwise', () => {
+    expect(
+      boughtComputerProgress([{ ...bought, status: 'ready' }], 'computer-1')
+    ).toBe('ready');
+    expect(
+      boughtComputerProgress([{ ...bought, status: 'failed' }], 'computer-1')
+    ).toBe('failed');
+    expect(
+      boughtComputerProgress([{ ...bought, status: 'released' }], 'computer-1')
+    ).toBe('gone');
   });
 });

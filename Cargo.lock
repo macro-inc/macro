@@ -364,6 +364,7 @@ dependencies = [
  "macro_db_migrator",
  "macro_user_id",
  "macro_uuid",
+ "model-error-response",
  "nom 8.0.0",
  "nutype",
  "rootcause",
@@ -430,6 +431,7 @@ dependencies = [
  "tokio",
  "tracing",
  "user_api_key",
+ "uuid",
  "workspace-hack",
  "zeroize",
 ]
@@ -1177,6 +1179,7 @@ name = "agent_trigger"
 version = "0.1.0"
 dependencies = [
  "agent",
+ "agent_correlation",
  "agent_session",
  "ai_billing",
  "ai_usage",
@@ -1224,6 +1227,7 @@ dependencies = [
 name = "agent_trigger_service"
 version = "0.1.0"
 dependencies = [
+ "agent_correlation",
  "agent_session",
  "agent_trigger",
  "ai_billing",
@@ -2411,6 +2415,7 @@ dependencies = [
  "agent_correlation",
  "agent_credentials",
  "agent_git",
+ "agent_mailbox",
  "ai_billing",
  "ai_usage",
  "analytics_client",
@@ -11017,7 +11022,6 @@ dependencies = [
 name = "hosted_runtimes"
 version = "0.1.0"
 dependencies = [
- "async-stripe",
  "aws-sdk-s3",
  "axum",
  "bot_id",
@@ -21781,7 +21785,6 @@ dependencies = [
  "bot_id",
  "channels",
  "chrono",
- "computer_id",
  "contacts",
  "database_env_vars",
  "entity_access",
