@@ -8,7 +8,7 @@ import { GithubLabelPills } from '@entity/components/GithubLabelPill';
 import ArrowsClockwise from '@icon/system/regular/arrows-clockwise.svg';
 import CaretRight from '@icon/system/regular/caret-right.svg';
 import Chat from '@icon/system/regular/chat.svg';
-import { fetchPullRequestByGithubKey } from '@queries/storage/pr-mention';
+import { getCachedPullRequestByGithubKey } from '@queries/storage/pr-mention';
 import { Button, cn } from '@ui';
 import { createMemo, createSignal, For, type JSX, Show } from 'solid-js';
 import { createStore } from 'solid-js/store';
@@ -160,13 +160,15 @@ export function PrStackList(props: {
   const open = useOpenFromSidePanel();
   const context = usePrPage();
   const flow = useFlow();
+  // The by-source endpoint authorizes every matching mapping. Use only known or
+  // already-cached IDs here; source-context refresh supplies newly synced IDs.
   const navigation = createPrStackNavigation({
     page: () => props.page,
     account: () => context.account?.(),
     resolve: (ref) =>
       flow.task(
         'pr.stack.resolve',
-        async () => (await fetchPullRequestByGithubKey(toGithubKey(ref)))?.id
+        async () => getCachedPullRequestByGithubKey(toGithubKey(ref))?.id
       ),
     open: (id, newSplit) => {
       props.onOpen?.();

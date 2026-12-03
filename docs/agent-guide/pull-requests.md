@@ -110,8 +110,9 @@ tooltip stays on the title checks icon and a small ring remains in the checks-on
 sheet. Stack shows x/n, Labels has no count,
 and Files keeps +/- totals. Stack rows share balanced horizontal/vertical padding; selection adds
 background only. Clicking opens the PR in the app, with Shift-click opening a new
-split. Provider-only rows resolve the existing mapping on demand, never by
-preloading every row; unavailable unsynced records report a failure.
+split. Provider-only rows use an already-cached record identity when available, never a
+by-source service lookup or row preloading. Unavailable unsynced records report a
+failure until source-context refresh supplies their record IDs.
 Phone Details uses MobileDrawer labels/sections, 16px group gaps and a roomy
 handle, without hairlines. It contains only the guarded, state-appropriate primary
 Merge, Ready for review, or Reopen control; blocked Merge stays disabled, while
