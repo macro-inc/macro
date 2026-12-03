@@ -7,7 +7,14 @@ import {
   createCommandListController,
   TextField,
 } from '@ui';
-import { createSignal, createUniqueId, type JSX, Show } from 'solid-js';
+import {
+  createSignal,
+  createUniqueId,
+  type JSX,
+  onCleanup,
+  onMount,
+  Show,
+} from 'solid-js';
 import { ComposerFieldRow } from '../../components/composer/parts/ComposerFieldRow';
 import { ComposerKind } from '../../components/composer/parts/ComposerKind';
 import { ComposerTaskResults } from '../../components/composer/task-tab/ComposerTaskResults';
@@ -20,13 +27,15 @@ import {
 } from '../../hooks/use-composer-task-search';
 import { withComposerTimeZone } from '../../primitives/composer-time-zone';
 
-export type PlannedSlot = { start: Date; end: Date };
+type PlannedSlot = { start: Date; end: Date };
 
-/** Plans a slot of time on a task; resolves to why it failed, if it did. */
-export type PlanTaskSlot = (
-  taskId: string,
-  slot: PlannedSlot
-) => Promise<string | undefined>;
+/** Plans a slot of time on a task, and says why a slot can't be planned. */
+export type PlanTaskSlot = {
+  /** Resolves to why the plan failed, if it did. */
+  plan: (taskId: string, slot: PlannedSlot) => Promise<string | undefined>;
+  /** Why the slot can't be planned before it is sent, if it can't. */
+  refusal: (slot: PlannedSlot) => string | undefined;
+};
 
 /**
  * The slot popover's Task tab: a search where the title was, my open tasks
@@ -45,6 +54,14 @@ export function ComposerTaskTab(props: {
   const search = useComposerTaskSearch(() => props.query);
   const [pending, setPending] = createSignal(false);
   const [error, setError] = createSignal<string>();
+  let field: HTMLTextAreaElement | undefined;
+  // The tab mounts in place of the event fields, after the page handled its
+  // autofocus, so the search takes focus itself.
+  onMount(() => field?.focus({ preventScroll: true }));
+  let disposed = false;
+  onCleanup(() => {
+    disposed = true;
+  });
   const slot = (): PlannedSlot | undefined => {
     const time = model.controller.eventTime();
     if (!time || time.kind !== 'timed') return undefined;
@@ -52,15 +69,22 @@ export function ComposerTaskTab(props: {
     if (!zoned || zoned.kind !== 'timed') return undefined;
     return { start: new Date(zoned.startsAt), end: new Date(zoned.endsAt) };
   };
+  const refusal = () => {
+    const planned = slot();
+    return planned ? props.plan.refusal(planned) : undefined;
+  };
   const plan = async (task: ComposerTask) => {
     const planned = slot();
-    if (!planned || pending()) return;
+    if (!planned || pending() || refusal()) return;
     setPending(true);
     setError(undefined);
-    const failure = await props.plan(task.id, planned);
+    const failure = await props.plan.plan(task.id, planned);
+    // Closed while the plan was out: the popover has moved on.
+    if (disposed) return;
     setPending(false);
     if (failure) {
       setError(failure);
+      field?.focus({ preventScroll: true });
       return;
     }
     props.onPlanned();
@@ -96,11 +120,11 @@ export function ComposerTaskTab(props: {
               disabled={pending()}
             >
               <TextField.TextArea
+                ref={field}
                 variant="title"
                 class="rounded-md"
                 rows={1}
                 autoResize
-                autofocus
                 role="combobox"
                 aria-expanded="true"
                 aria-controls={`${id}-tasks`}
@@ -127,7 +151,7 @@ export function ComposerTaskTab(props: {
             </TextField>
           </div>
           <div class="pl-8 pt-1">
-            <ComposerKind f3 />
+            <ComposerKind f3 disabled={pending()} />
           </div>
         </div>
         <div
@@ -157,6 +181,9 @@ export function ComposerTaskTab(props: {
             {slotLabel()}
           </span>
         </ComposerFieldRow>
+        <Show when={refusal()}>
+          {(reason) => <p class="pl-8 text-sm text-ink-muted">{reason()}</p>}
+        </Show>
         <Show when={error()}>
           {(message) => (
             <p role="alert" class="pl-8 text-sm text-failure">
@@ -179,7 +206,7 @@ export function ComposerTaskTab(props: {
           <Button
             variant="primary"
             size="field"
-            disabled={pending() || !selected() || !slot()}
+            disabled={pending() || !selected() || !slot() || !!refusal()}
             onClick={() => {
               const task = selected();
               if (task) fireAndForget(plan(task), 'calendar.task.plan');

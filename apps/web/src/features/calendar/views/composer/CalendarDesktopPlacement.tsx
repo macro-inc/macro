@@ -1,4 +1,5 @@
 import {
+  createMemo,
   createSignal,
   type JSX,
   Match,
@@ -49,9 +50,13 @@ export function CalendarDesktopPlacement(props: CalendarDesktopPlacementProps) {
   const [query, setQuery] = createSignal('');
   // The popover keeps its size across the tabs; the Task list scrolls in it.
   const [heldHeight, setHeldHeight] = createSignal<number>();
+  // A memo, so a keystroke in the title doesn't rebuild the kind choices.
+  const available = createMemo(
+    () =>
+      props.planTask !== undefined && !model.isEdit() && !model.state().allDay
+  );
   const taskTab: ComposerTaskTab = {
-    available: () =>
-      props.planTask !== undefined && !model.isEdit() && !model.state().allDay,
+    available,
     active: planning,
     // The typed title becomes the search and comes back as the title, so the
     // draft stays untouched while the slot is planned instead.
@@ -66,6 +71,12 @@ export function CalendarDesktopPlacement(props: CalendarDesktopPlacementProps) {
         setHeldHeight(undefined);
       }
       setPlanning(active);
+      // The event fields mount again in place of the tab: the title takes
+      // focus back, as it has when the popover opens.
+      if (!active)
+        root
+          ?.querySelector<HTMLTextAreaElement>('textarea')
+          ?.focus({ preventScroll: true });
     },
   };
   return (

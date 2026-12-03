@@ -3,7 +3,7 @@ import { matchesTokenSubsequences } from '@core/util/string';
 type ResultTask = { id: string; title: string; closed: boolean };
 
 /** How many tasks the composer's Task tab lists at once. */
-export const COMPOSER_TASK_LIMIT = 8;
+const COMPOSER_TASK_LIMIT = 8;
 
 /**
  * The tasks the composer's Task tab offers for typed text: my open tasks whose

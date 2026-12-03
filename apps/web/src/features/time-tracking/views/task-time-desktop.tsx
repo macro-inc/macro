@@ -4,7 +4,14 @@ import DotsThreeIcon from '@icon/system/regular/dots-three.svg';
 import { Popover } from '@kobalte/core/popover';
 import type { TimeEntryFieldsFragment } from '@service-storage/graphql/generated/graphql';
 import { Dropdown } from '@ui';
-import { createSignal, type JSX, Match, Show, Switch } from 'solid-js';
+import {
+  createMemo,
+  createSignal,
+  type JSX,
+  Match,
+  Show,
+  Switch,
+} from 'solid-js';
 import { EntryForm } from '../components/entry-form';
 import { LogTimeInput, QuickLengths } from '../components/log-time-input';
 import { PlannedList } from '../components/planned-list';
@@ -32,20 +39,23 @@ function PanelLogInput(props: {
   onCustom: (minutes: number) => void;
   onPlan: (option: PlanOption) => void;
 }): JSX.Element {
-  const naturalTime = props.planning ? createNaturalTime() : undefined;
+  const naturalTime = createMemo(() =>
+    props.planning ? createNaturalTime() : undefined
+  );
+  const plan = () => {
+    const reader = naturalTime();
+    if (!reader) return undefined;
+    return {
+      choices: (text: string) => planChoicesFor(text, reader()),
+      onPlan: props.onPlan,
+    };
+  };
   return (
     <LogTimeInput
       today={props.today}
       onLog={props.onLog}
       onCustom={props.onCustom}
-      plan={
-        naturalTime
-          ? {
-              choices: (text) => planChoicesFor(text, naturalTime()),
-              onPlan: props.onPlan,
-            }
-          : undefined
-      }
+      plan={plan()}
     />
   );
 }

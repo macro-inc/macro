@@ -1,5 +1,11 @@
 import { err } from 'neverthrow';
-import { type Accessor, createMemo } from 'solid-js';
+import {
+  type Accessor,
+  createEffect,
+  createMemo,
+  createSignal,
+  onCleanup,
+} from 'solid-js';
 import { useTimeTracking } from '../context/time-tracking-context';
 import { nextPlanned } from '../core/planned-days';
 import type { PlannedSession } from '../queries/planned-sessions';
@@ -8,6 +14,9 @@ import {
   createPlannedSessionWrites,
   createTaskPlannedSessions,
 } from './create-planned-sessions';
+
+// A timer waits at most a day: a longer delay overflows and fires at once.
+const LONGEST_WAIT_MS = 24 * 60 * 60 * 1000;
 
 const NO_TASK: TimeWriteResult = err({
   kind: 'failed',
@@ -25,8 +34,24 @@ export function createTaskPlanning(taskId: Accessor<string | undefined>) {
   const writes = createPlannedSessionWrites(useTimeTracking());
   const sessions = (): readonly PlannedSession[] =>
     read.failed() ? [] : read.sessions();
+  // Read again as the next session ends, so the pill moves on to the one after.
+  const [tick, setTick] = createSignal(0);
+  const nextSession = createMemo(() => {
+    tick();
+    return nextPlanned(sessions(), new Date());
+  });
+  createEffect(() => {
+    const session = nextSession();
+    if (!session) return;
+    const wait = Date.parse(session.endsAt) - Date.now();
+    const timer = setTimeout(
+      () => setTick((count) => count + 1),
+      Math.min(Math.max(wait, 0), LONGEST_WAIT_MS)
+    );
+    onCleanup(() => clearTimeout(timer));
+  });
   const next = createMemo(() => {
-    const session = nextPlanned(sessions(), new Date());
+    const session = nextSession();
     return session ? new Date(session.startsAt) : undefined;
   });
   return {

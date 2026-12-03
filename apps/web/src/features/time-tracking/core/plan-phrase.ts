@@ -128,8 +128,11 @@ type Span =
     }
   | { kind: 'refused'; reason: PlanUnreadReason };
 
-/** Why a span can't be planned, by the server's rules; nothing when it can. */
-function spanRefusal(
+/**
+ * Why a span can't be planned: the server's limits, and a span already over;
+ * nothing when it can.
+ */
+export function planSpanRefusal(
   start: Date,
   end: Date,
   now: Date
@@ -160,7 +163,7 @@ export function pickedPlanSpan(
   const start = instantAtWallClock(`${day}T${time}:00`);
   if (!start) return { kind: 'refused', reason: 'skipped' };
   const end = new Date(start.getTime() + minutes * 60_000);
-  const refusal = spanRefusal(start, end, now);
+  const refusal = planSpanRefusal(start, end, now);
   return refusal
     ? { kind: 'refused', reason: refusal }
     : { kind: 'span', start, end };
@@ -184,7 +187,7 @@ function spanOf(
       : new Date(start.getTime() + DEFAULT_PLAN_MINUTES * 60_000);
   if (!end) return { kind: 'refused', reason: 'skipped' };
   const minutes = Math.round((end.getTime() - start.getTime()) / 60_000);
-  const refusal = spanRefusal(start, end, now);
+  const refusal = planSpanRefusal(start, end, now);
   if (refusal) return { kind: 'refused', reason: refusal };
   return {
     kind: 'span',

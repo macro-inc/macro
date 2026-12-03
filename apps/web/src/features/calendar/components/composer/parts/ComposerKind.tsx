@@ -7,7 +7,7 @@ import { useComposerTaskTab } from '../../../context/composer-task-tab-context';
 type ComposerKindValue = 'default' | 'task' | 'out_of_office';
 
 /** Creation choices stay beneath the title, never in the draggable header. */
-export function ComposerKind(props: { f3?: boolean } = {}) {
+export function ComposerKind(props: { f3?: boolean; disabled?: boolean } = {}) {
   const model = useCalendarComposer();
   const taskTab = useComposerTaskTab();
   const options = () => [
@@ -37,7 +37,9 @@ export function ComposerKind(props: { f3?: boolean } = {}) {
         options={options()}
         value={value()}
         onChange={choose}
-        disabled={model.formIsDisabled() || model.detailsLocked()}
+        disabled={
+          props.disabled || model.formIsDisabled() || model.detailsLocked()
+        }
         variant={props.f3 ? 'choices-filled' : 'choices'}
         wrap
         touch="pills"
