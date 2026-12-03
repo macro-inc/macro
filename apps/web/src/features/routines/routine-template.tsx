@@ -1,6 +1,7 @@
 import { openAgentsPage } from '@app/features/agents-view/primitives/open-page';
 import { useDefaultTimeZone } from '@app/features/calendar-time-zone/calendar-time-zone';
 import { useFeatureFlag } from '@app/lib/analytics/posthog';
+import { TraceFlow, usePending } from '@app/observability/flow';
 import { useSplitLayout } from '@components/app/split-layout/layout';
 import { ForwardToChannel } from '@core/component/ForwardToChannel';
 import { toast } from '@core/component/Toast/Toast';
@@ -90,7 +91,13 @@ export function RoutineFromTemplate(props: {
         </div>
       }
     >
-      <EnabledRoutineFromTemplate {...props} />
+      <TraceFlow
+        name="routine.template.draft"
+        attributes={{ 'routine.template_id': props.scheduleId }}
+        key={() => props.scheduleId}
+      >
+        <EnabledRoutineFromTemplate {...props} />
+      </TraceFlow>
     </Show>
   );
 }
@@ -107,6 +114,11 @@ function EnabledRoutineFromTemplate(props: {
     return current ? templateItems(current) : [];
   });
   const viewer = useViewer();
+  usePending('routine.template.load', () => query.isPending);
+  usePending(
+    'routine.template.access',
+    () => Boolean(template()) && access() === undefined
+  );
   // Built once everything it depends on has answered, then left to the page.
   const draft = createMemo(() => {
     const current = template();
