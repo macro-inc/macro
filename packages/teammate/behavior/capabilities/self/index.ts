@@ -347,6 +347,7 @@ export const actOnReverts = async (
     const wakeLater = (name: string, text: string) =>
       schedules.set(name, {
         at: now.add(wakeAfterRevert).toString(),
+        internal: true,
         why: "tell the agent how its owner's revert went",
         data: { wake: text },
       });

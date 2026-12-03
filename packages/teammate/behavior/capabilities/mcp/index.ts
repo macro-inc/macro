@@ -189,7 +189,7 @@ const ownServers = async (
 };
 
 /** A failure in a sentence, for a result that carries it beside what worked. */
-const failureText = (failure: Failure): string =>
+export const failureText = (failure: Failure): string =>
   match(failure)
     .with({ kind: 'not_found' }, () => 'not found')
     .with(

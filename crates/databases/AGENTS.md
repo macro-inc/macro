@@ -54,9 +54,9 @@ service with Axum, agent-tool and Postgres adapters.
   `connection_gateway_client` (liveness), `entity_mutation`
   (rename/move/duplicate/trash/restore).
 - Used by: `databases_sql` (agent SQL), `crm` and `forms` (own storage via
-  `DatabaseStorage`, no `database_entities` row), `database_webhooks` and
-  `database_syncs` (write as their creator, re-checked through the
-  `CreatorAccess` port and its `outbound::entity_access_creators` adapter), `ai_tools`, `complete_graph`,
+  `DatabaseStorage`, no `database_entities` row), `database_webhooks` (writes
+  as its creator, re-checked through the `CreatorAccess` port and its
+  `outbound::entity_access_creators` adapter), `ai_tools`, `complete_graph`,
   `graphql_crm`. The document storage service mounts `src/inbound/axum_router.rs`.
 
 ## Recipes
@@ -76,17 +76,9 @@ service with Axum, agent-tool and Postgres adapters.
 
 ## Gotchas
 
-- `DatabasesSyncWrites::apply_sync_ops` is the synced tables' write path: it
-  does not log its errors (a refusal quotes source values), and with a
-  `SyncWriteFence` its transaction also runs `database_sync_fenced_write`
-  (a run's lease) or `database_sync_claim_fenced_write` (a create's claim),
-  both owned by `crates/database_syncs`'s migrations, after the database
-  lock; `WritesOutcome::SyncLeaseLost` / `DatabaseError::SyncLeaseLost` mean
-  nothing was written.
 - A batch that deletes a table, and `delete_database`, retry a transaction
   Postgres aborts to break a deadlock (`pg_conflict_retry`): their cascades
   can cross another delete's. Other batches run once.
-
 - `DatabaseStorageTransactions::apply_storage_ops_in` plans a storage batch
   from committed state and writes it in a consumer's own transaction, with the
   usual locks, versions and journal (the CRM merge moves pipeline cells this

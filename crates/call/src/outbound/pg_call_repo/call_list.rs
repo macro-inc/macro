@@ -137,6 +137,7 @@ pub(super) async fn list_call_records(
                     .and_then(|id| channel_names.get(&id).cloned()),
                 custom_name: row.custom_name,
                 summary: row.summary,
+                recording_enabled: row.recording_enabled,
                 share_with_team: row.share_with_team,
                 team_share_access_level: row.team_share_access_level,
                 is_active: row.is_active,
