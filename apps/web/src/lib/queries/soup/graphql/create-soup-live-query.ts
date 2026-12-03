@@ -1350,14 +1350,16 @@ export function createSoupLiveQuery(
     const keys = serverRecordKeys();
     // A server page read before a restore must not take its thread away.
     const restored = local.mail ? restoredEmailKeys() : undefined;
-    for (const key of local.baselineKeys) {
-      if (
-        !keys.has(key) &&
-        !(restored?.has(key) && local.displayedKeys.has(key))
-      )
-        return undefined;
-    }
-    return local;
+    const outdated = [...local.baselineKeys].some(
+      (key) =>
+        !keys.has(key) && !(restored?.has(key) && local.displayedKeys.has(key))
+    );
+    if (!outdated) return local;
+    // Nor when it also leaves out another thread: the evaluation stands
+    // until the cache evaluates the list against that page.
+    for (const key of restored ?? [])
+      if (local.displayedKeys.has(key) && !keys.has(key)) return local;
+    return undefined;
   };
   // While a restore brings threads back, a server page that leaves one out
   // the cache's evaluation shows was read before the restore: keep the

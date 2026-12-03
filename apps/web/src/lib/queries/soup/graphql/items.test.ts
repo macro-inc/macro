@@ -8100,6 +8100,34 @@ describe('email restore holds', () => {
     ]);
   });
 
+  it('keeps a restored thread when a server page read before the restore also leaves out another thread', async () => {
+    const f = fixture();
+    const restore = hold('restored thread');
+    try {
+      f.serve(['one', 'two', 'three']);
+      await f.cache('2', 'one', 'two', 'three');
+      expect(f.ids()).toEqual(['one', 'two', 'three']);
+      // 'three' left the inbox elsewhere; the page was read before the
+      // restore of 'one' was sent.
+      const write = deferred<string | undefined>();
+      f.read();
+      f.serve(['two'], write.promise);
+      const pending = f.ids();
+      write.resolve('3');
+      await Promise.resolve();
+      const written = f.ids();
+      await f.cache('4', 'one', 'two');
+      expect([pending, written, f.ids()]).toEqual([
+        ['one', 'two', 'three'],
+        ['one', 'two', 'three'],
+        ['one', 'two'],
+      ]);
+    } finally {
+      restore.release();
+      f.dispose();
+    }
+  });
+
   it("keeps the cache's evaluation when an older server page still lists a restored thread", async () => {
     const f = fixture();
     try {
