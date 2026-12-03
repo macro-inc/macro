@@ -1177,7 +1177,9 @@ fn elapsed_ms(since: tokio::time::Instant) -> u64 {
 /// An unseen turn splits after its identity and instructions instead: its
 /// opener gives every session of its kind the same ones (every routine
 /// draft's), so they are read back from the cache across those sessions.
-/// The team's defaults differ by team, so there they follow the shared block.
+/// The team's defaults differ by team, so there they follow the shared block,
+/// which puts them after the opener's instructions; their lead says the
+/// session's own instructions still win.
 fn system_prompt(
     tools_prompt: &impl std::fmt::Display,
     session_id: agent_session::domain::model::AgentSessionId,

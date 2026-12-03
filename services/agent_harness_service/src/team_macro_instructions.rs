@@ -27,13 +27,11 @@ impl TeamMacroInstructions for PgTeamMacroInstructions {
         Box<dyn Future<Output = Result<Option<String>, TeamInstructionsUnavailable>> + Send + 'a>,
     > {
         Box::pin(async move {
+            // The turn logs the failure once, with its kind.
             self.repo
                 .team_instructions(owner.clone())
                 .await
-                .map_err(|error| {
-                    tracing::warn!(error = ?error, "team Macro instructions query failed");
-                    TeamInstructionsUnavailable
-                })
+                .map_err(|_| TeamInstructionsUnavailable)
         })
     }
 }
