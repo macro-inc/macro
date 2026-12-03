@@ -50,9 +50,10 @@ pub enum TaskStatusLifecycle {
     Retired,
 }
 
-/// Existing system status options. Backlog has a category but no selectable option yet.
+/// Stable system task-status identities, independent of rollout availability.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BuiltinTaskStatus {
+    Backlog,
     NotStarted,
     InProgress,
     InReview,
@@ -63,6 +64,8 @@ pub enum BuiltinTaskStatus {
 impl BuiltinTaskStatus {
     /// ID of the system Status property definition.
     pub const DEFINITION_UUID: Uuid = Uuid::from_u128(0x00000001_0000_0000_0000_000000000002);
+    /// System Backlog option ID.
+    pub const BACKLOG_UUID: Uuid = Uuid::from_u128(0x00000001_0000_0000_0002_000000000006);
     /// System Not Started option ID.
     pub const NOT_STARTED_UUID: Uuid = Uuid::from_u128(0x00000001_0000_0000_0002_000000000001);
     /// System In Progress option ID.
@@ -77,6 +80,7 @@ impl BuiltinTaskStatus {
     /// Return the existing option ID.
     pub const fn uuid(self) -> Uuid {
         match self {
+            Self::Backlog => Self::BACKLOG_UUID,
             Self::NotStarted => Self::NOT_STARTED_UUID,
             Self::InProgress => Self::IN_PROGRESS_UUID,
             Self::InReview => Self::IN_REVIEW_UUID,
@@ -88,6 +92,7 @@ impl BuiltinTaskStatus {
     /// Return the canonical system label.
     pub const fn display_value(self) -> &'static str {
         match self {
+            Self::Backlog => "Backlog",
             Self::NotStarted => "Not Started",
             Self::InProgress => "In Progress",
             Self::InReview => "In Review",
@@ -99,6 +104,7 @@ impl BuiltinTaskStatus {
     /// Return the semantic category without relying on the label.
     pub const fn category(self) -> TaskStatusCategory {
         match self {
+            Self::Backlog => TaskStatusCategory::Backlog,
             Self::NotStarted => TaskStatusCategory::Unstarted,
             Self::InProgress => TaskStatusCategory::Started,
             Self::InReview => TaskStatusCategory::InReview,
@@ -110,6 +116,7 @@ impl BuiltinTaskStatus {
     /// Resolve only existing system option IDs.
     pub const fn from_uuid(id: Uuid) -> Option<Self> {
         match id.as_u128() {
+            x if x == Self::BACKLOG_UUID.as_u128() => Some(Self::Backlog),
             x if x == Self::NOT_STARTED_UUID.as_u128() => Some(Self::NotStarted),
             x if x == Self::IN_PROGRESS_UUID.as_u128() => Some(Self::InProgress),
             x if x == Self::IN_REVIEW_UUID.as_u128() => Some(Self::InReview),

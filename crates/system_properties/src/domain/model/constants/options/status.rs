@@ -8,6 +8,7 @@ use uuid::Uuid;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum StatusOption {
+    Backlog,
     NotStarted,
     InProgress,
     InReview,
@@ -20,6 +21,7 @@ impl TryFrom<&str> for StatusOption {
 
     fn try_from(s: &str) -> Result<Self, Self::Error> {
         match s {
+            "Backlog" | "backlog" => Ok(Self::Backlog),
             "Not Started" | "not_started" => Ok(Self::NotStarted),
             "In Progress" | "in_progress" => Ok(Self::InProgress),
             "In Review" | "in_review" => Ok(Self::InReview),
@@ -33,12 +35,14 @@ impl TryFrom<&str> for StatusOption {
 impl StatusOption {
     /// Every selectable system status, in the canonical workflow order.
     pub const ALL: &'static [Self] = &[
+        Self::Backlog,
         Self::NotStarted,
         Self::InProgress,
         Self::InReview,
         Self::Completed,
         Self::Canceled,
     ];
+    pub const BACKLOG_UUID: Uuid = BuiltinTaskStatus::BACKLOG_UUID;
     pub const NOT_STARTED_UUID: Uuid = BuiltinTaskStatus::NOT_STARTED_UUID;
     pub const IN_PROGRESS_UUID: Uuid = BuiltinTaskStatus::IN_PROGRESS_UUID;
     pub const IN_REVIEW_UUID: Uuid = BuiltinTaskStatus::IN_REVIEW_UUID;
@@ -58,6 +62,7 @@ impl StatusOption {
     /// Try to get a StatusOption from an option UUID.
     pub fn from_uuid(uuid: Uuid) -> Option<Self> {
         match BuiltinTaskStatus::from_uuid(uuid)? {
+            BuiltinTaskStatus::Backlog => Some(Self::Backlog),
             BuiltinTaskStatus::NotStarted => Some(Self::NotStarted),
             BuiltinTaskStatus::InProgress => Some(Self::InProgress),
             BuiltinTaskStatus::InReview => Some(Self::InReview),
@@ -73,6 +78,7 @@ impl StatusOption {
 
     const fn builtin(self) -> BuiltinTaskStatus {
         match self {
+            Self::Backlog => BuiltinTaskStatus::Backlog,
             Self::NotStarted => BuiltinTaskStatus::NotStarted,
             Self::InProgress => BuiltinTaskStatus::InProgress,
             Self::InReview => BuiltinTaskStatus::InReview,

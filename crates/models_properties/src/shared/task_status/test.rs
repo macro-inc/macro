@@ -117,8 +117,9 @@ fn only_known_builtin_options_get_metadata_and_unknown_ids_remain_unchanged() {
 }
 
 #[test]
-fn builtin_ids_and_categories_are_stable_without_a_backlog_option() {
+fn builtin_ids_and_categories_remain_stable_with_backlog() {
     let expected = [
+        (BuiltinTaskStatus::Backlog, 6, TaskStatusCategory::Backlog),
         (
             BuiltinTaskStatus::NotStarted,
             1,

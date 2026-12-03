@@ -14,7 +14,7 @@ for their fixed property catalogs.
   setting/reading system property values.
 - `src/domain/port.rs`: the repository port.
 - `src/domain/model/constants/options/status.rs`: public `StatusOption` enum
-  backed by the five builtin IDs and categories in
+  backed by the six builtin IDs and categories in
   `models_properties::shared::task_status`.
 - `src/outbound/pgpool.rs`: the Postgres adapter.
 

@@ -1,6 +1,22 @@
 use super::*;
 
 #[test]
+fn backlog_is_an_unfinished_builtin_without_changing_existing_aliases() {
+    let backlog = StatusOption::try_from("Backlog").unwrap();
+    assert_eq!(backlog, StatusOption::Backlog);
+    assert_eq!(StatusOption::try_from("backlog").unwrap(), backlog);
+    assert_eq!(StatusOption::from_uuid(backlog.uuid()), Some(backlog));
+    assert_eq!(backlog.display_value(), "Backlog");
+    assert!(!backlog.category().is_closed());
+    assert!(!backlog.category().is_active_work());
+    assert_eq!(StatusOption::ALL[0], backlog);
+    assert_eq!(
+        StatusOption::try_from("not_started").unwrap(),
+        StatusOption::NotStarted
+    );
+}
+
+#[test]
 fn initiatives_share_task_property_definitions_and_null_defaults() {
     let task_rows = collect_task_property_rows("task");
     let initiative_rows = collect_required_property_rows("initiative", EntityType::Initiative);
