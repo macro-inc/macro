@@ -2,8 +2,8 @@ import { t } from '@app/lib/i18n';
 import { LoadingSpinner } from '@core/component/LoadingSpinner';
 import CaretDownIcon from '@icon/system/regular/caret-down.svg';
 import CheckIcon from '@icon/system/regular/check.svg';
-import CopyIcon from '@icon/system/regular/copy.svg';
 import FileIcon from '@icon/system/regular/file.svg';
+import LayoutIcon from '@icon/system/regular/layout.svg';
 import PencilIcon from '@icon/system/regular/pencil-simple.svg';
 import PlusIcon from '@icon/system/regular/plus.svg';
 import { DropdownSearchInput } from '@property/editors/selectors/PropertyOptionSelector';
@@ -27,12 +27,32 @@ import {
   useContext,
 } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
-import type { TemplatePickerItem } from '../../task-composer/core/template-selection';
+import type { TemplatePickerItem } from '../core/template-picker';
+
+export type TemplatePickerLabels = {
+  pickerTitle: string;
+  selected: (name: string) => string;
+  search: string;
+  none: string;
+  loadError: string;
+  retry: string;
+  empty: string;
+  noMatches: string;
+  personal: string;
+  editNamed: (name: string) => string;
+  new: string;
+  reset: string;
+  update: string;
+};
 
 type TemplateChoicesProps = {
+  labels?: Partial<TemplatePickerLabels>;
   items: readonly TemplatePickerItem[];
   loading: boolean;
   error: boolean;
+  loadMore?: () => void;
+  hasMore?: boolean;
+  loadingMore?: boolean;
   selectedKey: string;
   selectedLabel: string;
   teamName: string;
@@ -41,7 +61,7 @@ type TemplateChoicesProps = {
   onReset?: () => void;
   onUpdate?: () => void;
   onSelectNone(): void;
-  onNew(): void;
+  onNew?: () => void;
   onRetry(): void;
 };
 
@@ -135,7 +155,11 @@ function TemplateCommand(props: {
   );
 }
 
-function TemplateEdit(props: { label: string; onSelect(): void }) {
+function TemplateEdit(props: {
+  label: string;
+  disabled: boolean;
+  onSelect(): void;
+}) {
   const surface = useTemplateSurface();
   return (
     <Show
@@ -146,6 +170,7 @@ function TemplateEdit(props: { label: string; onSelect(): void }) {
           size="icon-xs"
           class="shrink-0"
           aria-label={props.label}
+          disabled={props.disabled}
           onClick={props.onSelect}
         >
           <PencilIcon class="size-4" />
@@ -160,6 +185,8 @@ function TemplateEdit(props: { label: string; onSelect(): void }) {
         })}
         aria-label={props.label}
         textValue={props.label}
+        disabled={props.disabled}
+        closeOnSelect={false}
         onSelect={props.onSelect}
       >
         <PencilIcon class="size-4" />
@@ -184,6 +211,24 @@ function TemplateChoices(
     props.onClose();
     action();
   };
+  const openEditor = (action: () => void) => {
+    props.onClose();
+    // Mount the dialog after the closing menu's pointer/focus event has finished.
+    queueMicrotask(action);
+  };
+  const nearEnd: JSX.EventHandler<HTMLDivElement, Event> = (event) => {
+    if (
+      !props.loadMore ||
+      !props.hasMore ||
+      props.loading ||
+      props.loadingMore ||
+      props.error
+    )
+      return;
+    const list = event.currentTarget;
+    if (list.scrollHeight - list.scrollTop - list.clientHeight <= 80)
+      props.loadMore();
+  };
   return (
     <TemplateSurfaceContext.Provider
       value={{
@@ -202,7 +247,7 @@ function TemplateChoices(
             }}
             value={search()}
             onInput={setSearch}
-            placeholder={t('create.taskTemplateSearch')}
+            placeholder={props.labels?.search ?? t('create.taskTemplateSearch')}
             onKeyDown={(event) => {
               if (event.key === 'Escape' || event.key === 'Tab') return;
               event.stopPropagation();
@@ -219,6 +264,7 @@ function TemplateChoices(
         </div>
         <div
           ref={choices}
+          onScroll={nearEnd}
           class="flex max-h-80 min-h-0 flex-col overflow-y-auto overscroll-contain p-1.5"
           onKeyDown={(event) => {
             if (props.menu && event.key === 'ArrowUp') {
@@ -239,7 +285,9 @@ function TemplateChoices(
             onSelect={() => run(props.onSelectNone)}
           >
             <FileIcon class="size-4 shrink-0" />
-            <span class="min-w-0 flex-1">{t('create.taskTemplateNone')}</span>
+            <span class="min-w-0 flex-1">
+              {props.labels?.none ?? t('create.taskTemplateNone')}
+            </span>
             <Show when={props.selectedKey === 'none'}>
               <CheckIcon class="size-3.5 shrink-0 text-accent" />
             </Show>
@@ -248,10 +296,10 @@ function TemplateChoices(
             <Match when={props.error}>
               <div class="flex flex-col items-start gap-2 px-2 py-3 text-sm">
                 <p role="alert" class="text-failure-ink">
-                  {t('create.taskTemplateLoadError')}
+                  {props.labels?.loadError ?? t('create.taskTemplateLoadError')}
                 </p>
                 <TemplateCommand closeOnSelect={false} onSelect={props.onRetry}>
-                  {t('create.taskTemplateRetry')}
+                  {props.labels?.retry ?? t('create.taskTemplateRetry')}
                 </TemplateCommand>
               </div>
             </Match>
@@ -269,11 +317,12 @@ function TemplateChoices(
                 role="status"
                 class="flex flex-col items-center gap-2 px-5 py-6 text-center"
               >
-                <CopyIcon class="size-6 text-ink-muted" />
+                <LayoutIcon class="size-6 text-ink-muted" />
                 <p class="text-sm font-medium">
                   {props.items.length === 0
-                    ? t('create.taskTemplateEmpty')
-                    : t('create.taskTemplateNoMatches')}
+                    ? (props.labels?.empty ?? t('create.taskTemplateEmpty'))
+                    : (props.labels?.noMatches ??
+                      t('create.taskTemplateNoMatches'))}
                 </p>
               </div>
             </Match>
@@ -293,7 +342,10 @@ function TemplateChoices(
                         : 'px-2 h-7 flex items-center text-xs text-ink-extra-muted'
                     }
                   >
-                    {shared ? props.teamName : t('create.taskTemplatePersonal')}
+                    {shared
+                      ? props.teamName
+                      : (props.labels?.personal ??
+                        t('create.taskTemplatePersonal'))}
                   </Dynamic>
                   <For
                     each={filtered().filter((item) => item.shared === shared)}
@@ -312,7 +364,7 @@ function TemplateChoices(
                               item.edit && 'pr-7'
                             )}
                           >
-                            <CopyIcon class="size-4 shrink-0" />
+                            <LayoutIcon class="size-4 shrink-0" />
                             <span class="min-w-0 flex-1 truncate">
                               {item.label}
                             </span>
@@ -332,10 +384,14 @@ function TemplateChoices(
                           {(edit) => (
                             <div class="absolute right-1 top-1/2 -translate-y-1/2 opacity-0 group-hover/template:opacity-100 group-focus-within/template:opacity-100 touch:opacity-100">
                               <TemplateEdit
-                                label={t('create.taskTemplateEditNamed', {
-                                  name: item.label,
-                                })}
-                                onSelect={() => run(edit())}
+                                label={
+                                  props.labels?.editNamed?.(item.label) ??
+                                  t('create.taskTemplateEditNamed', {
+                                    name: item.label,
+                                  })
+                                }
+                                disabled={props.pending || props.loading}
+                                onSelect={() => openEditor(edit())}
                               />
                             </div>
                           )}
@@ -347,11 +403,32 @@ function TemplateChoices(
               </Show>
             )}
           </For>
-          <Dropdown.Separator class="my-1 border-edge-muted" />
-          <TemplateCommand onSelect={() => run(props.onNew)}>
-            <PlusIcon class="size-4 shrink-0" />
-            <span class="min-w-0 flex-1">{t('create.taskTemplateNew')}</span>
-          </TemplateCommand>
+          <Show when={props.hasMore && props.loadMore && !props.error}>
+            <TemplateCommand
+              closeOnSelect={false}
+              disabled={props.loading || props.loadingMore}
+              onSelect={() => props.loadMore?.()}
+            >
+              {t('common.showMore')}
+            </TemplateCommand>
+          </Show>
+          <Show when={props.onNew}>
+            {(create) => (
+              <>
+                <Dropdown.Separator class="my-1 border-edge-muted" />
+                <TemplateCommand
+                  closeOnSelect={false}
+                  disabled={props.pending || props.loading}
+                  onSelect={() => openEditor(create())}
+                >
+                  <PlusIcon class="size-4 shrink-0" />
+                  <span class="min-w-0 flex-1">
+                    {props.labels?.new ?? t('create.taskTemplateNew')}
+                  </span>
+                </TemplateCommand>
+              </>
+            )}
+          </Show>
           <Show when={props.dirty && props.onReset && props.onUpdate}>
             <Dropdown.Separator class="my-1 border-edge-muted" />
             <div class="flex items-center justify-between gap-2 p-1.5">
@@ -360,15 +437,20 @@ function TemplateChoices(
                 disabled={props.pending}
                 onSelect={() => props.onReset && run(props.onReset)}
               >
-                {t('create.taskTemplateReset')}
+                {props.labels?.reset ?? t('create.taskTemplateReset')}
               </TemplateCommand>
               <TemplateCommand
                 variant="primary"
                 disabled={props.pending}
                 onSelect={() => props.onUpdate && run(props.onUpdate)}
               >
-                {t('create.taskTemplateUpdate')}
+                {props.labels?.update ?? t('create.taskTemplateUpdate')}
               </TemplateCommand>
+            </div>
+          </Show>
+          <Show when={props.loadingMore}>
+            <div role="status" class="flex justify-center p-2">
+              <LoadingSpinner class="size-5 p-0" />
             </div>
           </Show>
         </div>
@@ -392,13 +474,16 @@ export function TemplateDropdown(
         size="sm"
         disabled={props.disabled}
         class="max-w-full min-w-0"
-        tooltip={t('create.taskTemplateSelected', {
-          name: props.selectedLabel,
-        })}
+        tooltip={
+          props.labels?.selected?.(props.selectedLabel) ??
+          t('create.taskTemplateSelected', {
+            name: props.selectedLabel,
+          })
+        }
       >
         <Show
           when={props.selectedKey === 'none'}
-          fallback={<CopyIcon class="size-4 shrink-0" />}
+          fallback={<LayoutIcon class="size-4 shrink-0" />}
         >
           <FileIcon class="size-4 shrink-0" />
         </Show>
@@ -410,7 +495,9 @@ export function TemplateDropdown(
       </Dropdown.Trigger>
       <Dropdown.Content
         class="min-w-[min(22rem,calc(100vw-2rem))] max-w-[calc(100vw-2rem)] p-0"
-        aria-label={t('create.taskTemplatePickerTitle')}
+        aria-label={
+          props.labels?.pickerTitle ?? t('create.taskTemplatePickerTitle')
+        }
         onOpenAutoFocus={(event) => event.preventDefault()}
       >
         <Dropdown.RadioGroup value={props.selectedKey}>
@@ -439,7 +526,7 @@ export function TemplatePicker(
       <div class="flex min-h-0 flex-col gap-3 p-3">
         <div class="flex flex-col gap-1 px-2 pt-2">
           <Dialog.Title class="text-base font-medium">
-            {t('create.taskTemplatePickerTitle')}
+            {props.labels?.pickerTitle ?? t('create.taskTemplatePickerTitle')}
           </Dialog.Title>
         </div>
         <TemplateChoices
