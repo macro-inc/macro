@@ -1058,7 +1058,7 @@ export function DocumentCardLayout(props: InboxCardLayoutProps) {
     if (metadata?.tag === 'document_mention') {
       return {
         action: buildActionLabel({ sender: senderName(), action: 'shared' }),
-        content: metadata.content.messageContent,
+        content: withoutReplyQuotes(metadata.content.messageContent),
       };
     }
 

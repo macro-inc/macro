@@ -1154,7 +1154,8 @@ A channel message's preview is its own words (`channelMessagePreview` in
 out the `<m-reply-target>` quotes a reply opens with, which `StaticMarkdown` otherwise
 draws as a raw chip once a sender name or "Reacted to:" precedes it, and a
 message of only attachments (`hasAttachments`) says "Sent an attachment", as
-pushes and the digest do. The same suite's `message-previews.browser.e2e.ts`
+pushes and the digest do. A DM invite's message and a message that names a
+document (Home cards and Notifications rows) leave the quotes out too. The same suite's `message-previews.browser.e2e.ts`
 (`?previews`) checks a quoting reply in a direct message, a group chat and a
 reaction, and an image-only message, on desktop and phone.
 

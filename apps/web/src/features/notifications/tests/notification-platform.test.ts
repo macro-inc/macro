@@ -9,12 +9,6 @@ vi.mock('@app/util/favicon', () => ({
   getFaviconUrl: () => 'favicon.ico',
 }));
 
-vi.mock('@macro-inc/lexical-core', () => ({
-  markdownToPlainText: (content: string) => content,
-  stripLeadingReplyTargetMarkdown: (content: string) =>
-    content.replace(/^\s*<m-reply-target>.*?<\/m-reply-target>\s*/s, ''),
-}));
-
 vi.mock('../../theme/signals/themeSignals', () => ({
   committedThemeAccent: () => 'oklch(0.8 0.1 100deg)',
 }));

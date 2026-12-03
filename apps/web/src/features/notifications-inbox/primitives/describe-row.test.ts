@@ -342,6 +342,24 @@ describe('describeInboxCard', () => {
     });
   });
 
+  it("shows a DM invite's message without the quote it opens with", () => {
+    const quote =
+      '<m-reply-target>{"parent":{"type":"channel","id":"c"},"targetMessageId":"m","targetThreadId":"m","displayText":"Ship Friday?","senderId":"Ana"}</m-reply-target>\n\n';
+    const invite = (messageContent: string) =>
+      describeInboxCard(
+        stack('channel_messages', [
+          sent('1', 'channel_invite', 'Ben', {
+            channelName: 'partner-beta',
+            isDirectMessage: true,
+            messageContent,
+          }),
+        ]),
+        people
+      );
+    expect(invite(`${quote}On it`).body).toBe('On it');
+    expect(invite(quote).body).toBeUndefined();
+  });
+
   it('shows a thread stack its top-level message and who said the newest line', () => {
     const row = stack(
       'channel_thread',

@@ -107,8 +107,9 @@ export function itemContent(
 ): string | undefined {
   const meta = notification?.notification_metadata;
 
+  // A message that names a document, which may quote others first.
   if (meta?.tag === 'document_mention') {
-    return meta.content.messageContent;
+    return withoutReplyQuotes(meta.content.messageContent);
   }
 
   // The action line says who asked to join; the channel's latest message

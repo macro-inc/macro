@@ -104,3 +104,33 @@ it('claims no attachment for a reply of only quotes', () => {
     });
   }
 });
+
+it('shows a message naming a document without the quote it opens with', () => {
+  const entity: EntityData = {
+    type: 'document',
+    id: 'document',
+    name: 'Launch plan',
+    ownerId: 'owner',
+  };
+  const notification: Notification = {
+    id: 'notification',
+    entity_id: entity.id,
+    entity_type: 'document',
+    created_at: '2026-12-03T00:00:00Z',
+    updated_at: '2026-12-03T00:00:00Z',
+    sent: true,
+    state: 'unseen',
+    notification_event_type: 'document_mention',
+    notification_metadata: {
+      tag: 'document_mention',
+      content: {
+        channelType: 'public',
+        documentName: entity.name,
+        owner: 'owner',
+        messageId: 'message',
+        messageContent: `${QUOTE}Here is the plan`,
+      },
+    },
+  };
+  expect(itemContent(entity, notification)).toBe('Here is the plan');
+});
