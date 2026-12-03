@@ -295,10 +295,21 @@ fn open_names_the_statuses_still_worked_on() {
     assert_eq!(
         filter_values(&conditions, SystemPropertyKey::STATUS_UUID),
         [vec![
+            StatusOption::Backlog.uuid().to_string(),
             StatusOption::NotStarted.uuid().to_string(),
             StatusOption::InProgress.uuid().to_string(),
             StatusOption::InReview.uuid().to_string(),
         ]]
+    );
+}
+
+#[test]
+fn backlog_names_the_exact_builtin_status() {
+    let (_, read, conditions) = apply("status:backlog launch");
+    assert_eq!(read.operators, 1);
+    assert_eq!(
+        filter_values(&conditions, SystemPropertyKey::STATUS_UUID),
+        [vec![StatusOption::Backlog.uuid().to_string()]]
     );
 }
 

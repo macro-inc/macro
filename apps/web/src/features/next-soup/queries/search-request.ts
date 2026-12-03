@@ -179,7 +179,11 @@ function filterDataToQueryFilters(
   const categories = data.taskStatusCategories?.include ?? [];
   if (categories.length > 0) {
     const ids = new Set(
-      categories.flatMap((category) => taskStatusIdsForCategory(category))
+      categories
+        .flatMap((category) =>
+          taskStatusIdsForCategory(category, statusCategories)
+        )
+        .filter((id) => builtinTaskStatusCategory(id) !== undefined)
     );
     const existing = propertyFilters.find(
       (filter) => filter.property_definition_id === SYSTEM_PROPERTY_IDS.STATUS

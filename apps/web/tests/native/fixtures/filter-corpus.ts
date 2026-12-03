@@ -11,6 +11,7 @@ export const TAG_DEFINITION = id(7000);
 export const TAGS = [id(7001), id(7002)];
 export const LINKS = [id(1000), id(1001)];
 export const STATUS = [
+  'backlog',
   'not-started',
   'in-progress',
   'in-review',
@@ -116,13 +117,13 @@ export function filterCorpus(
   capsules: Readonly<Record<string, string>> = {}
 ): FixtureRow[] {
   const result: FixtureRow[] = [];
-  for (let n = 0; n < 40; n++) {
+  for (let n = 0; n < 48; n++) {
     const index = 201 + n;
-    const status = Math.floor((n % 20) / 4);
+    const status = Math.floor((n % 24) / 4);
     const priority = n % 4;
-    const owner = PEOPLE[Math.floor(n / 20)];
+    const owner = PEOPLE[Math.floor(n / 24)];
     const assignees = PEOPLE.filter(
-      (_, bit) => ((n + Math.floor(n / 20)) & (1 << bit)) !== 0
+      (_, bit) => ((n + Math.floor(n / 24)) & (1 << bit)) !== 0
     );
     const tags = tagsFor(n + Math.floor(n / 4));
     result.push({
@@ -147,7 +148,10 @@ export function filterCorpus(
         updatedAt: TIMESTAMP,
         viewedAt: null,
         deletedAt: null,
-        subType: { __typename: 'GraphqlTaskSubType', isCompleted: status >= 3 },
+        subType: {
+          __typename: 'GraphqlTaskSubType',
+          isCompleted: STATUS[status] === 'completed',
+        },
         notifications: [],
         isFavorited: false,
         properties: [

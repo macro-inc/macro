@@ -1,5 +1,8 @@
 import { createHash } from 'node:crypto';
-import { SYSTEM_PROPERTY_IDS } from '@property/identifiers';
+import {
+  PROPERTY_OPTION_IDS,
+  SYSTEM_PROPERTY_IDS,
+} from '@property/identifiers';
 import { jsonDepth } from '@queries/soup/graphql/filter-ast';
 import {
   type CorpusEntry,
@@ -661,8 +664,11 @@ it('keeps an empty positive category expansion as a match-nothing condition', ()
   const state = queryStateFrom({
     taskStatusCategories: { include: ['backlog'] },
   });
-  expect(compileGraphqlFilterTrees(state, new Map()).propf).toBeDefined();
+  const categories = new Map([
+    [PROPERTY_OPTION_IDS.STATUS.BACKLOG, 'unstarted' as const],
+  ]);
+  expect(compileGraphqlFilterTrees(state, categories).propf).toBeDefined();
   expect(
-    JSON.stringify(compileGraphqlFilterTrees(state, new Map()).propf)
+    JSON.stringify(compileGraphqlFilterTrees(state, categories).propf)
   ).toContain(NIL_UUID);
 });

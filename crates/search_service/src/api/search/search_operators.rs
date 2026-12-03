@@ -394,6 +394,7 @@ fn statuses(value: &str) -> Option<Vec<Value>> {
         "todo" | "to_do" => task(StatusOption::NotStarted),
         "cancelled" => task(StatusOption::Canceled),
         "open" => vec![
+            Value::TaskStatus(StatusOption::Backlog),
             Value::TaskStatus(StatusOption::NotStarted),
             Value::TaskStatus(StatusOption::InProgress),
             Value::TaskStatus(StatusOption::InReview),

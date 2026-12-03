@@ -144,6 +144,22 @@ it('keeps semantic status aliases category-aware while canonical tokens stay exa
   ).toContain(id);
 });
 
+it('keeps Backlog as an exact status filter without activating category full-text search', () => {
+  const filters = compile('status:backlog');
+  expect(filters.state.task.status).toEqual([
+    PROPERTY_OPTION_IDS.STATUS.BACKLOG,
+  ]);
+  const query = searchOperatorQuery(filters);
+  expect(query.taskStatusCategories).toBeUndefined();
+  expect(query.include?.properties).toEqual([
+    {
+      propertyId: SYSTEM_PROPERTY_IDS.STATUS,
+      type: 'select',
+      value: PROPERTY_OPTION_IDS.STATUS.BACKLOG,
+    },
+  ]);
+});
+
 it('intersects a semantic status operator with a saved exact status', () => {
   const status = {
     propertyId: SYSTEM_PROPERTY_IDS.STATUS,

@@ -124,6 +124,7 @@ const tagOption = (
   tagFacetOption<TaskEntityWithProperties>(id, context);
 
 export const TASK_STATUS_OPTIONS = [
+  statusOption('backlog', 'Backlog', PROPERTY_OPTION_IDS.STATUS.BACKLOG),
   statusOption(
     'not-started',
     'Not started',

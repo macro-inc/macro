@@ -62,6 +62,7 @@ per-entity-type search plus a unified search across them — mounted into
 
 ## Gotchas
 
+- Keep `status:backlog` an exact builtin-ID filter and include Backlog in `status:open`; category-index activation remains a separate rollout.
 - Search spans and logs never carry what the user typed: not the query, its
   terms, or the name term. Skip those arguments and record sizes and enums
   (`term_len`, `search.terms`, `search.search_on`). The unified

@@ -2,6 +2,10 @@ import { PROPERTY_OPTION_IDS } from '../../property/identifiers';
 
 export const TASK_STATUS_OPTIONS: { id: string; label: string }[] = [
   {
+    id: PROPERTY_OPTION_IDS.STATUS.BACKLOG,
+    label: 'Backlog',
+  },
+  {
     id: PROPERTY_OPTION_IDS.STATUS.NOT_STARTED,
     label: 'Not Started',
   },

@@ -342,13 +342,14 @@ it('intersects an exact custom status with its authoritative category', () => {
   ]);
 });
 
-it('never widens a category without current builtin options', () => {
+it('never widens a category after its only builtin has different stored metadata', () => {
   const request = buildSoupSearchRequest(
     queryStateFrom({
       include: { subType: ['task'] },
       taskStatusCategories: { include: ['backlog'] },
     }),
-    { query: 'release', matchType: 'partial' }
+    { query: 'release', matchType: 'partial' },
+    new Map([[PROPERTY_OPTION_IDS.STATUS.BACKLOG, 'unstarted' as const]])
   );
   expect(request.body.filters?.property_filters).toEqual([
     {

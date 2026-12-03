@@ -57,6 +57,7 @@ import {
  */
 
 const TASK_STATUS_IDS: Record<SearchOperatorTaskStatus, string> = {
+  backlog: PROPERTY_OPTION_IDS.STATUS.BACKLOG,
   not_started: PROPERTY_OPTION_IDS.STATUS.NOT_STARTED,
   in_progress: PROPERTY_OPTION_IDS.STATUS.IN_PROGRESS,
   in_review: PROPERTY_OPTION_IDS.STATUS.IN_REVIEW,
