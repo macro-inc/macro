@@ -13,12 +13,12 @@ use contacts::domain::ports::ContactsService;
 use database_sql::resolve::{CompileError, Query};
 use database_sql::run::{OutcomeKind, RunError, RunFailure};
 use databases::domain::models::{
-    DatabaseDetail, DatabaseError, DatabaseId, QueryDefinition, SavedQuery, SavedQueryError,
-    TableId, TableVersion, Viewer,
+    DatabaseError, DatabaseId, QueryDefinition, SavedQuery, SavedQueryError, TableId, TableVersion,
+    Viewer,
 };
 use databases::domain::ports::DatabasesService;
 use databases::domain::receipt::database_receipt;
-use entity_access::domain::models::{AccessError, EditAccessLevel};
+use entity_access::domain::models::{AccessError, EditAccessLevel, ViewAccessLevel};
 use entity_access::domain::ports::EntityAccessService;
 use models_databases::MAX_STATEMENT_LENGTH;
 use soup::domain::ports::SoupService;
@@ -391,34 +391,8 @@ where
         viewer: &Viewer,
         scope: Option<DatabaseId>,
     ) -> Result<ViewerCatalog, SqlError> {
-        let databases = self.visible_databases(viewer).await?;
-        let catalog = ViewerCatalog::new(databases, scope);
-        if let Some(database_id) = scope
-            && !catalog.has_database(database_id)
-        {
-            return Err(SqlError::NotFound);
-        }
-        Ok(catalog)
-    }
-
-    /// The catalog of `scope` alone, when the viewer can see it.
-    async fn scope_alone_catalog(
-        &self,
-        viewer: &Viewer,
-        scope: Option<DatabaseId>,
-    ) -> Result<ViewerCatalog, SqlError> {
-        let database_id = scope.ok_or(SqlError::NotFound)?;
-        let detail = self
-            .visible_databases(viewer)
-            .await?
-            .into_iter()
-            .find(|detail| detail.database.id == database_id)
-            .ok_or(SqlError::NotFound)?;
-        Ok(ViewerCatalog::of_database(detail))
-    }
-
-    async fn visible_databases(&self, viewer: &Viewer) -> Result<Vec<DatabaseDetail>, SqlError> {
-        self.databases
+        let databases = self
+            .databases
             .database_details(viewer.clone())
             .await
             .map_err(|error| match error {
@@ -435,7 +409,47 @@ where
                 | DatabaseError::InvalidOp(_)) => {
                     SqlError::Infrastructure(rootcause::Report::new(other).into_dynamic())
                 }
-            })
+            })?;
+        let catalog = ViewerCatalog::new(databases, scope);
+        if let Some(database_id) = scope
+            && !catalog.has_database(database_id)
+        {
+            return Err(SqlError::NotFound);
+        }
+        Ok(catalog)
+    }
+
+    /// The catalog of `scope` alone, when the viewer can view it: that one
+    /// database, read through a view receipt as a saved question's is,
+    /// without listing every database the viewer can see.
+    async fn scope_alone_catalog(
+        &self,
+        viewer: &Viewer,
+        scope: Option<DatabaseId>,
+    ) -> Result<ViewerCatalog, SqlError> {
+        let database_id = scope.ok_or(SqlError::NotFound)?;
+        let receipt = database_receipt::<ViewAccessLevel, _>(
+            self.entity_access.as_ref(),
+            viewer,
+            database_id,
+        )
+        .await
+        .map_err(|error| match error {
+            AccessError::Unauthorized
+            | AccessError::UnauthorizedWithMessage(_)
+            | AccessError::NotFound(_) => SqlError::NotFound,
+            other => SqlError::Infrastructure(rootcause::Report::new(other).into_dynamic()),
+        })?;
+        let detail = self
+            .databases
+            .get_database(receipt)
+            .await
+            .map_err(|error| match error {
+                DatabaseError::Repo(report) => SqlError::Infrastructure(report),
+                DatabaseError::NotFound | DatabaseError::Unauthorized => SqlError::NotFound,
+                other => SqlError::Infrastructure(rootcause::Report::new(other).into_dynamic()),
+            })?;
+        Ok(ViewerCatalog::of_database(detail))
     }
 }
 
