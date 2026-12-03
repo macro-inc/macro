@@ -178,10 +178,16 @@ let staleOnce = params.has('removal-stale');
 const answered = new Map<string, RemovalDone>();
 const [readsFail, setReadsFail] = createSignal(false);
 let finishRestore: () => void = () => {};
+let finishCount: () => void = () => {};
 
 /** Every later read of shared mailboxes and the Trash fails until Try again. */
 export function failReads() {
   setReadsFail(true);
+}
+
+/** Lets the count that `count-held` keeps waiting answer. */
+export function releaseCount() {
+  finishCount();
 }
 
 /** Lets the restore that `restore-held` keeps waiting answer. */
@@ -280,6 +286,12 @@ export const removalSource: MailboxRemovalSource = {
     }),
   preview: async (linkId) => {
     record(`preview ${linkId}`);
+    if (params.has('count-held')) {
+      await new Promise<void>((resolve) => {
+        finishCount = resolve;
+      });
+      record('count answered');
+    }
     return preview(linkId);
   },
   remove: async ({ preview: shown, requestKey }) => {

@@ -91,6 +91,40 @@ test('stopping asks about what only that mailbox added, and Keep removes nothing
   await expect(page.getByRole('heading', { name: 'Trash' })).toHaveCount(0);
 });
 
+test('the stopped page says it is checking until the question opens', async ({
+  page,
+}) => {
+  await openSettings(page, 'contributing&count-held');
+  await stopSharing(page);
+  const checking = page.getByRole('status').filter({
+    hasText: 'Checking what only your mailbox added…',
+  });
+  await expect(checking).toBeVisible();
+  await page.getByRole('button', { name: 'Finish count' }).click();
+  await expect(page.getByRole('dialog', { name: OWN_TITLE })).toBeVisible();
+  await expect(checking).toHaveCount(0);
+});
+
+test('leaving the stopped page while it checks drops the question', async ({
+  page,
+}) => {
+  await openSettings(page, 'contributing&count-held');
+  await stopSharing(page);
+  await page.getByRole('button', { name: 'Back to CRM', exact: true }).click();
+  await expect(
+    page.getByRole('heading', { name: 'Email sharing stopped' })
+  ).toHaveCount(0);
+  await page.getByRole('button', { name: 'Finish count' }).click();
+  await expect
+    .poll(() => calls(page))
+    .toEqual([
+      'preview 00000000-0000-4000-8000-000000000045',
+      'count answered',
+    ]);
+  await expect(page.getByRole('dialog', { name: OWN_TITLE })).toHaveCount(0);
+  await expect(page.getByTestId('toast')).toBeEmpty();
+});
+
 test('two removals of one mailbox have buttons that say which each acts on', async ({
   page,
 }) => {
