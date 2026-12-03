@@ -103,7 +103,10 @@ import { createAgentRosterSource } from '../queries/agent-roster-source';
 import { agentsTour } from '../tour';
 import { AgentDmPane } from './agent-dm-pane';
 import { DesktopAgentsSidebar } from './agents-sidebar/agents-sidebar';
-import { TeammateAgentsSection } from './agents-sidebar/teammate-agents-section';
+import {
+  TeammateAgentsSection,
+  useInvitesTeammates,
+} from './agents-sidebar/teammate-agents-section';
 import { ArchivedConversations } from './archived-conversations/archived-conversations';
 import {
   type AgentRequest,
@@ -157,6 +160,7 @@ function AgentsWorkspace(props: AgentsViewProps) {
   const orchestrator = useGlobalBlockOrchestrator();
   const userId = useUserId();
   const updatesFlag = useFeatureFlag(enableAgentUpdates);
+  const invitesTeammates = useInvitesTeammates();
   useWarmAgentSessionQuery(userId);
   const notifications = useGlobalNotificationSource();
   const mode = (): AgentsMode => props.route?.mode ?? 'chat';
@@ -1007,7 +1011,11 @@ function AgentsWorkspace(props: AgentsViewProps) {
                   onSelectAgent={(agent) =>
                     mobileAgentRequest.select(userId(), agent.id, agent.kind)
                   }
-                  onCreateAgent={() => openPage('agents', 'agent')}
+                  onCreateAgent={
+                    invitesTeammates()
+                      ? undefined
+                      : () => openPage('agents', 'agent')
+                  }
                   onFocusComposer={() => mobileAgentRequest.focus(userId())}
                   actions={actions}
                   scrollTop={phoneListScroll()[phoneListKey()]}

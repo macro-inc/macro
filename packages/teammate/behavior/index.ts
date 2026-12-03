@@ -43,7 +43,7 @@ import {
   nextWakeReporter,
   type ReportNextWake,
 } from './capabilities/heartbeat/next-wake.ts';
-import { tick } from './capabilities/heartbeat/schedules.ts';
+import { standing } from './capabilities/heartbeat/schedules.ts';
 import { identityCapabilities } from './capabilities/identity/index.ts';
 import { ownedByJobs } from './capabilities/jobs/names.ts';
 import {
@@ -147,7 +147,7 @@ const cleanStopFile = 'clean-stop.json';
 
 /** The agent's own schedules, which the status line never shows as what is next. */
 const internalSchedule = (name: string): boolean =>
-  name === tick ||
+  Object.hasOwn(standing, name) ||
   name === pollSchedule ||
   name === introduction ||
   ownedByJobs(name);
