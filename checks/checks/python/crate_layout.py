@@ -4,6 +4,10 @@
 Groups keep the tree navigable: no package sits loose under crates/, and there
 is one client group, `crates/clients`. The workspace member list in the root
 Cargo.toml is the truth. `crates/workspace-hack` is the only exemption.
+
+Every Cargo package under crates/ or services/ is a workspace member or sits
+under a path the root `exclude` lists (a standalone workspace such as a fuzz
+crate). A package that is neither is built and checked by nothing.
 """
 import sys
 import tomllib
@@ -75,8 +79,40 @@ def workspace_members(root: Path) -> list[str]:
                   if member.is_relative_to(root))
 
 
-def problems(root: Path) -> list[str]:
+def unlisted_packages(root: Path) -> list[str]:
+    """Cargo packages under crates/ or services/ that are neither workspace
+    members nor under a path the root workspace excludes."""
+    root = root.resolve()
+    workspace = tomllib.loads((root / "Cargo.toml").read_text())["workspace"]
+    excluded = [
+        path.resolve()
+        for pattern in workspace.get("exclude", [])
+        for path in root.glob(pattern)
+    ]
+    members = set(workspace_members(root))
     found = []
+    for top in ("crates", "services"):
+        if not (root / top).is_dir():
+            continue
+        for manifest in sorted((root / top).rglob("Cargo.toml")):
+            directory = manifest.parent.resolve()
+            relative = directory.relative_to(root)
+            if any(part in ("target", "node_modules") for part in relative.parts):
+                continue
+            if relative.as_posix() in members:
+                continue
+            if any(directory == path or path in directory.parents for path in excluded):
+                continue
+            found.append(relative.as_posix())
+    return found
+
+
+def problems(root: Path) -> list[str]:
+    found = [
+        f"{package}: add it to the root workspace members, or list it in the"
+        " workspace `exclude` if it is a standalone workspace"
+        for package in unlisted_packages(root)
+    ]
     for member in workspace_members(root):
         parts = member.split("/")
         if parts[0] != "crates" or member in EXEMPT:

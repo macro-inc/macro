@@ -1,8 +1,14 @@
 [workspace]
 resolver = "2"
-# Patched third-party crates ([patch.crates-io]) and nightly-only cargo-fuzz
-# crates, not workspace members.
-exclude = ["vendor", "crates/accounts/password_import/fuzz"]
+# Not workspace members: patched third-party crates ([patch.crates-io]), the
+# nightly-only cargo-fuzz crate, and the ACP sidecar, a standalone workspace
+# built into the agent containers.
+exclude = [
+  "vendor",
+  "crates/accounts/password_import/fuzz",
+  "crates/agents/agent_harness/container/sidecar",
+  "services/coding_agent_service/container/sidecar",
+]
 
 members = [
   "crates/accounts/account_manager",
@@ -17,6 +23,7 @@ members = [
   "crates/accounts/last_online_tracker/core",
   "crates/accounts/last_online_tracker/inbound",
   "crates/accounts/last_online_tracker/outbound",
+  "crates/accounts/microsoft_oauth_grant_db_utils",
   "crates/accounts/native_app_service",
   "crates/accounts/native_app_service/core",
   "crates/accounts/native_app_service/inbound",

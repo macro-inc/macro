@@ -18899,6 +18899,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "microsoft_oauth_grant_db_utils"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "chrono",
+ "macro_db_migrator",
+ "sqlx",
+ "tokio",
+ "workspace-hack",
+]
+
+[[package]]
 name = "miette"
 version = "7.6.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"

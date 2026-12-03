@@ -49,11 +49,36 @@ class CrateLayout(unittest.TestCase):
         self.assertTrue(any(problem.startswith("crates/things/widget/extra:")
                             for problem in self.layout()))
 
-    def test_nested_nonmembers_do_not_affect_layout(self) -> None:
+    def test_excluded_nested_workspaces_do_not_affect_layout(self) -> None:
+        write(self.root, "Cargo.toml", """\
+            [workspace]
+            members = ["crates/*/*"]
+            exclude = ["crates/things/widget/fuzz", "crates/things/widget/container/sidecar"]
+            """)
         package(self.root, "crates/things/widget", "widget")
         package(self.root, "crates/things/widget/fuzz", "widget_fuzz", "[workspace]")
-        package(self.root, "crates/things/widget/container/sidecar", "widget_sidecar")
+        package(self.root, "crates/things/widget/container/sidecar", "widget_sidecar",
+                "[workspace]")
         self.assertEqual(self.layout(), [])
+
+    def test_a_package_that_is_neither_member_nor_excluded_fails(self) -> None:
+        write(self.root, "Cargo.toml", '[workspace]\nmembers = ["crates/things/widget"]\n')
+        package(self.root, "crates/things/widget", "widget")
+        package(self.root, "crates/things/orphan", "orphan")
+        self.assertTrue(any(problem.startswith("crates/things/orphan:")
+                            for problem in self.layout()))
+
+    def test_an_unexcluded_nested_workspace_fails(self) -> None:
+        package(self.root, "crates/things/widget", "widget")
+        package(self.root, "crates/things/widget/fuzz", "widget_fuzz", "[workspace]")
+        self.assertTrue(any(problem.startswith("crates/things/widget/fuzz:")
+                            for problem in self.layout()))
+
+    def test_an_unlisted_service_package_fails(self) -> None:
+        package(self.root, "crates/things/widget", "widget")
+        package(self.root, "services/orphan_service", "orphan_service")
+        self.assertTrue(any(problem.startswith("services/orphan_service:")
+                            for problem in self.layout()))
 
     def test_excluded_path_dependencies_do_not_become_members(self) -> None:
         write(self.root, "Cargo.toml", """\

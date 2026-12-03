@@ -32157,6 +32157,10 @@
       "crates/service_urls/service_url",
       "crates/workspace-hack"
     ],
+    "microsoft_oauth_grant_db_utils": [
+      "crates/accounts/microsoft_oauth_grant_db_utils",
+      "crates/workspace-hack"
+    ],
     "mobile_welcome_email_db_client": [
       "crates/accounts/mobile_welcome_email_db_client",
       "crates/workspace-hack"
