@@ -361,6 +361,11 @@ pub enum AgentBrowserNetwork {
         /// Hosts the browser reaches directly: Macro's own, as the computer
         /// addresses them.
         bypass: Vec<String>,
+        /// Seconds the proxy may still be used, by its provider's expiry at
+        /// Macro's clock; absent when the provider gave none. The computer
+        /// stops using it then, whatever the network does.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        valid_for_seconds: Option<u32>,
     },
     /// No proxy: the computer's own address, time zone and `en-US`.
     Direct {
@@ -397,10 +402,28 @@ pub struct RenewLease {
     pub proxy_id: Option<Uuid>,
     /// The lease generation the browser runs on, or none.
     pub generation: Option<i64>,
-    /// Why the browser runs directly though residential was wanted, if it
-    /// does: its lease (if any) is still named above and kept.
+    /// The fallback the browser is in, if it runs directly though
+    /// residential was wanted: its lease (if any) is still named above and
+    /// kept.
     #[serde(default)]
-    pub fallback: Option<FallbackReason>,
+    pub fallback: Option<FallbackReport>,
+}
+
+/// A fallback to direct, as the computer reports it while it lasts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[serde(rename_all = "camelCase")]
+pub struct FallbackReport {
+    /// Why.
+    pub reason: FallbackReason,
+    /// Its id, made by the computer when it fell back: recorded once.
+    #[cfg_attr(feature = "inbound", schema(value_type = String))]
+    pub id: Uuid,
+    /// The proxy it fell back from, if it held one.
+    #[cfg_attr(feature = "inbound", schema(value_type = Option<String>))]
+    pub proxy_id: Option<Uuid>,
+    /// That lease's generation.
+    pub generation: Option<i64>,
 }
 
 /// The renewal's answer.
@@ -410,10 +433,10 @@ pub struct RenewLease {
 pub struct LeaseRenewed {
     /// What the renewal found.
     pub lease: LeaseRenewal,
-    /// For a kept lease, when its provider stops serving the proxy, if it
-    /// said: the computer must not use it past then.
+    /// For a kept lease, the seconds the proxy may still be used by its
+    /// provider's expiry at Macro's clock, if it gave one.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub valid_until: Option<chrono::DateTime<chrono::Utc>>,
+    pub valid_for_seconds: Option<u32>,
 }
 
 /// The computer's report that its proxy stopped working.
@@ -429,6 +452,9 @@ pub struct ProxyFailed {
     pub generation: i64,
     /// How it failed; the browser runs directly meanwhile.
     pub reason: FailureReason,
+    /// The id of the fallback it applied for it: recorded once.
+    #[cfg_attr(feature = "inbound", schema(value_type = String))]
+    pub fallback_id: Uuid,
 }
 
 /// How a proxy failed on the computer.

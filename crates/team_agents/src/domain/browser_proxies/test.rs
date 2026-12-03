@@ -9,7 +9,7 @@ use macro_user_id::cowlike::CowLike;
 
 use super::*;
 use crate::domain::browser_network::{
-    FailureReason, FallbackReason, ProxyCountry, ProxyScheme, ProxySecret,
+    FailureReason, FallbackReason, FallbackReport, ProxyCountry, ProxyScheme, ProxySecret,
 };
 use crate::domain::models::{
     ComputerDetails, ComputerId, ComputerPurchase, CreatedAccount, NewAgentAccount, PersonaSeed,
@@ -296,6 +296,16 @@ fn lease(network: &AgentBrowserNetwork) -> (Uuid, i64) {
     }
 }
 
+/// A fallback the computer applied, named `id`, from no lease.
+fn fallback(reason: FallbackReason, id: u128) -> Option<FallbackReport> {
+    Some(FallbackReport {
+        reason,
+        id: Uuid::from_u128(id),
+        proxy_id: None,
+        generation: None,
+    })
+}
+
 fn kinds(
     world: &World,
     agent: &str,
@@ -467,6 +477,7 @@ async fn a_proxy_failing_mid_use_moves_the_agent_to_another_never_direct_while_o
             proxy_id: first,
             generation,
             reason: FailureReason::ProbeFailed,
+            fallback_id: Uuid::from_u128(3841),
         },
     )
     .await
@@ -513,6 +524,7 @@ async fn a_proxy_failing_mid_use_moves_the_agent_to_another_never_direct_while_o
             proxy_id: second,
             generation: second_generation,
             reason: FailureReason::ProbeFailed,
+            fallback_id: Uuid::from_u128(3842),
         },
     )
     .await
@@ -557,15 +569,15 @@ async fn a_computer_browsing_directly_for_its_own_reason_keeps_its_lease_and_is_
         .await
         .unwrap();
     let (proxy_id, generation) = lease(&pool.own_network(agent_receipt(ADA)).await.unwrap());
-    let fallen_back = |fallback| RenewLease {
+    let fallen_back = |reason, id| RenewLease {
         proxy_id: Some(proxy_id),
         generation: Some(generation),
-        fallback: Some(fallback),
+        fallback: fallback(reason, id),
     };
 
     for _ in 0..2 {
         assert_eq!(
-            pool.renew(agent_receipt(ADA), fallen_back(FallbackReason::Unreachable))
+            pool.renew(agent_receipt(ADA), fallen_back(FallbackReason::Unreachable, 1))
                 .await
                 .unwrap()
                 .lease,
@@ -575,7 +587,7 @@ async fn a_computer_browsing_directly_for_its_own_reason_keeps_its_lease_and_is_
     assert_eq!(
         pool.renew(
             agent_receipt(ADA),
-            fallen_back(FallbackReason::ForwarderExited)
+            fallen_back(FallbackReason::ForwarderExited, 2)
         )
         .await
         .unwrap()
@@ -619,6 +631,7 @@ async fn an_agent_can_only_report_its_own_current_lease_and_only_macros_check_ma
             proxy_id: bobs,
             generation: bobs_generation,
             reason: FailureReason::ProbeFailed,
+            fallback_id: Uuid::from_u128(3843),
         },
     )
     .await
@@ -629,6 +642,7 @@ async fn an_agent_can_only_report_its_own_current_lease_and_only_macros_check_ma
             proxy_id: adas,
             generation: adas_generation - 1,
             reason: FailureReason::ProbeFailed,
+            fallback_id: Uuid::from_u128(3844),
         },
     )
     .await
@@ -640,6 +654,7 @@ async fn an_agent_can_only_report_its_own_current_lease_and_only_macros_check_ma
             proxy_id: adas,
             generation: adas_generation,
             reason: FailureReason::ProbeFailed,
+            fallback_id: Uuid::from_u128(3845),
         },
     )
     .await
@@ -1176,7 +1191,7 @@ fn one_endpoint_listed_twice_is_one_proxy_and_with_two_sign_ins_is_refused() {
 }
 
 #[tokio::test]
-async fn a_computer_back_on_residential_is_recorded_and_a_stale_fallback_is_not() {
+async fn a_computer_back_on_residential_is_recorded_and_a_fallback_once_by_its_id() {
     let (pool, world, _) = pool();
     pool.import(vec![
         imported("one.gate.example", ProxyCountry::US, "pw"),
@@ -1191,22 +1206,22 @@ async fn a_computer_back_on_residential_is_recorded_and_a_stale_fallback_is_not(
         fallback,
     };
 
-    pool.renew(agent_receipt(ADA), renew(Some(FallbackReason::Unreachable)))
+    pool.renew(agent_receipt(ADA), renew(fallback(FallbackReason::Unreachable, 1)))
         .await
         .unwrap();
     pool.renew(agent_receipt(ADA), renew(None)).await.unwrap();
     pool.renew(agent_receipt(ADA), renew(None)).await.unwrap();
-    // Back, then the same fallback again is news.
-    pool.renew(agent_receipt(ADA), renew(Some(FallbackReason::Unreachable)))
+    // Back, then a new fallback for the same reason is news.
+    pool.renew(agent_receipt(ADA), renew(fallback(FallbackReason::Unreachable, 2)))
         .await
         .unwrap();
-    // A report of an older lease says nothing.
+    // The same fallback reported again, even naming an older lease, is not.
     pool.renew(
         agent_receipt(ADA),
         RenewLease {
             proxy_id: Some(proxy_id),
             generation: Some(generation - 1),
-            fallback: Some(FallbackReason::ForwarderExited),
+            fallback: fallback(FallbackReason::Unreachable, 2),
         },
     )
     .await
@@ -1230,7 +1245,7 @@ async fn a_computer_back_on_residential_is_recorded_and_a_stale_fallback_is_not(
 }
 
 #[tokio::test]
-async fn a_kept_lease_says_until_when_its_provider_serves_it() {
+async fn a_kept_lease_says_how_long_its_provider_still_serves_it() {
     let (pool, _, _) = pool();
     let mut expiring = imported("one.gate.example", ProxyCountry::US, "pw");
     expiring.expires_at = Some(at(600));
@@ -1249,7 +1264,7 @@ async fn a_kept_lease_says_until_when_its_provider_serves_it() {
         .await
         .unwrap();
     assert_eq!(renewed.lease, LeaseRenewal::Kept);
-    assert_eq!(renewed.valid_until, Some(at(600)));
+    assert_eq!(renewed.valid_for_seconds, Some(600 * 60));
 }
 
 #[tokio::test]

@@ -42,7 +42,7 @@ pub use list::{ProxyListError, parse_proxy_list};
 pub use models::{
     BrowserNetworkEvent, BrowserNetworkEventKind, BrowserNetworkEventReason, BrowserNetworkEvents,
     CheckRecorded, EncryptedProxyCredentials, EventCursor, ExistingProxy, ImportReport,
-    ImportWrite, ImportedProxy, PoolCounts, ProxyAtGeneration, ProxyCredentials, ProxyStatus,
+    HeldLease, ImportWrite, ImportedProxy, PoolCounts, ProxyAtGeneration, ProxyCredentials, ProxyStatus,
     RoundReport, StoredProxy,
 };
 pub use ports::{BrowserProxyStore, ProbeVerdict, ProxyCredentialsCipher, ProxyProber};
@@ -221,6 +221,11 @@ fn telemetry_id(agent: &MacroUserIdStr<'_>) -> String {
     agent_credentials::telemetry_id(agent.as_ref())
 }
 
+/// Whole seconds of `duration`, for the wire.
+fn seconds(duration: Duration) -> u32 {
+    u32::try_from(duration.num_seconds().clamp(0, i64::from(u32::MAX))).unwrap_or(u32::MAX)
+}
+
 fn count(items: usize) -> u32 {
     u32::try_from(items).unwrap_or(u32::MAX)
 }
@@ -322,20 +327,54 @@ where
             .ok_or(TeamAgentError::NotFound)
     }
 
-    /// The calling agent, checked to be an agent of `team` with a computer:
-    /// its browser network is only for the browser on that computer, so an
-    /// agent without one gets nothing (the proxy's sign-in least of all).
+    /// The calling agent, checked to be an agent of `team` with a live
+    /// computer (bought, not failed or released): its browser network is
+    /// only for the browser on that computer, so an agent without one gets
+    /// nothing (the proxy's sign-in least of all). Whether that computer is
+    /// asleep or waking now.
     async fn agent_with_computer(
         &self,
         agent: &MacroUserIdStr<'_>,
         team: Uuid,
-    ) -> Result<(), TeamAgentError> {
+    ) -> Result<ComputerPause, TeamAgentError> {
         self.agent_of_team(agent, team).await?;
-        self.computers
+        let computer = self
+            .computers
             .computer_for_agent(team, agent)
             .await?
-            .map(|_| ())
-            .ok_or(TeamAgentError::NotFound)
+            .ok_or(TeamAgentError::NotFound)?;
+        match self.computers.state(team, computer).await? {
+            ComputerState::Purchasing | ComputerState::Failed | ComputerState::Released => {
+                Err(TeamAgentError::NotFound)
+            }
+            ComputerState::Paused => Ok(ComputerPause::Paused),
+            ComputerState::SettingUp
+            | ComputerState::Ready
+            | ComputerState::AwaitingAgent
+            | ComputerState::Unhealthy => Ok(ComputerPause::NotPaused),
+        }
+    }
+
+    /// The lease the calling agent holds after asking: renewed without the
+    /// pool's lock when nothing can change, else settled under it.
+    async fn hold(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        team: Uuid,
+    ) -> Result<Option<HeldLease>, TeamAgentError> {
+        let pause = self.agent_with_computer(agent, team).await?;
+        if let Some(kept) = self
+            .store
+            .renew_kept(agent)
+            .await
+            .map_err(TeamAgentError::internal)?
+        {
+            return Ok(Some(kept));
+        }
+        self.store
+            .settle(agent, pause)
+            .await
+            .map_err(TeamAgentError::internal)
     }
 
     async fn upstream(&self, proxy: &StoredProxy) -> Result<ProxyUpstream, TeamAgentError> {
@@ -403,7 +442,14 @@ where
         };
 
         Ok(match (import_action(listed), existing) {
-            (ImportAction::Unchanged, _) => (Imported::Unchanged, None),
+            (ImportAction::Unchanged, Some(ExistingProxy { current, status })) => (
+                Imported::Unchanged,
+                Some(ImportWrite::Unchanged {
+                    proxy_id: current.proxy.id,
+                    generation: current.generation,
+                    status,
+                }),
+            ),
             (ImportAction::Add, _) => {
                 let id = Uuid::now_v7();
                 let credentials = self
@@ -452,8 +498,8 @@ where
                     }),
                 )
             }
-            // Only a proxy found is revived or replaced.
-            (ImportAction::Revive | ImportAction::Replace, None) => {
+            // Only a proxy found is unchanged, revived or replaced.
+            (ImportAction::Unchanged | ImportAction::Revive | ImportAction::Replace, None) => {
                 return Err(TeamAgentError::internal(ImportContended));
             }
         })
@@ -511,12 +557,11 @@ where
     async fn observe(
         &self,
         agent: &MacroUserIdStr<'_>,
-        lease: Option<(Uuid, i64)>,
         observation: Observation,
     ) -> Result<(), TeamAgentError> {
         let written = self
             .store
-            .record_observation(agent, lease, observation)
+            .record_observation(agent, observation)
             .await
             .map_err(TeamAgentError::internal)?;
         match written {
@@ -536,18 +581,24 @@ where
         Ok(())
     }
 
-    /// Check one claimed proxy and record the result.
-    async fn check(&self, claimed: ProxyAtGeneration) -> Result<CheckRecorded, TeamAgentError> {
-        let passed = match self
+    /// Probe one claimed proxy.
+    async fn probe(
+        &self,
+        claimed: ProxyAtGeneration,
+    ) -> Result<(ProxyAtGeneration, ProbeVerdict), TeamAgentError> {
+        let verdict = self
             .prober
             .probe(&self.upstream(&claimed.proxy).await?)
-            .await
-        {
-            ProbeVerdict::Passed => true,
-            ProbeVerdict::Failed => false,
-            // The gateway is down for everyone: nothing is learned.
-            ProbeVerdict::Inconclusive => return Ok(CheckRecorded::Superseded),
-        };
+            .await;
+        Ok((claimed, verdict))
+    }
+
+    /// Record one routine check.
+    async fn record(
+        &self,
+        claimed: &ProxyAtGeneration,
+        passed: bool,
+    ) -> Result<CheckRecorded, TeamAgentError> {
         let recorded = self
             .store
             .record_check(
@@ -565,7 +616,10 @@ where
         Ok(recorded)
     }
 
-    /// Check the proxies due, a few at a time.
+    /// Check the proxies due, a few at a time, then record what was
+    /// learned: nothing from a probe that couldn't reach the gateway
+    /// directly either, and no failure from a batch that failed as a whole
+    /// ([`lease::shared_outage`]: Macro's own path to the pool is down).
     async fn run_checks(&self, report: &mut RoundReport) -> Result<(), TeamAgentError> {
         let claimed = self
             .store
@@ -573,14 +627,41 @@ where
             .await
             .map_err(TeamAgentError::internal)?;
 
-        let results: Vec<_> = futures::stream::iter(claimed)
-            .map(|proxy| self.check(proxy))
+        let probed: Vec<_> = futures::stream::iter(claimed)
+            .map(|proxy| self.probe(proxy))
             .buffer_unordered(CHECK_CONCURRENCY)
             .collect()
             .await;
-
-        for result in results {
+        let mut verdicts = Vec::new();
+        for result in probed {
             match result {
+                Ok(probed) => verdicts.push(probed),
+                Err(error) => round_failed(report, RoundStep::Check, &error),
+            }
+        }
+        let passed = verdicts
+            .iter()
+            .filter(|(_, verdict)| *verdict == ProbeVerdict::Passed)
+            .count();
+        let failed = verdicts
+            .iter()
+            .filter(|(_, verdict)| *verdict == ProbeVerdict::Failed)
+            .count();
+        let outage = lease::shared_outage(passed, failed);
+        if outage {
+            tracing::warn!(
+                failed,
+                "agent browser proxy checks all failed: not counted against the proxies"
+            );
+        }
+
+        for (claimed, verdict) in &verdicts {
+            let passed = match verdict {
+                ProbeVerdict::Passed => true,
+                ProbeVerdict::Failed if !outage => false,
+                ProbeVerdict::Failed | ProbeVerdict::Inconclusive => continue,
+            };
+            match self.record(claimed, passed).await {
                 Ok(CheckRecorded::Counted) => report.checked += 1,
                 Ok(CheckRecorded::MarkedBad { .. }) => {
                     report.checked += 1;
@@ -627,14 +708,11 @@ where
         let (agent, team) = caller(&receipt)?;
         let span = tracing::Span::current();
         span.record("agent_user_id", telemetry_id(&agent));
-        self.agent_with_computer(&agent, team).await?;
-
-        let lease = self
-            .store
-            .settle(&agent)
-            .await
-            .map_err(TeamAgentError::internal)?;
-        let Some(ProxyAtGeneration { proxy, generation }) = lease else {
+        let Some(HeldLease {
+            lease: ProxyAtGeneration { proxy, generation },
+            valid_for,
+        }) = self.hold(&agent, team).await?
+        else {
             span.record(
                 "browser_network",
                 tracing::field::display(NetworkMode::Direct),
@@ -663,6 +741,7 @@ where
             locale: proxy.country.locale().to_owned(),
             upstream: self.upstream(&proxy).await?,
             bypass: bypass_hosts(&addresses),
+            valid_for_seconds: valid_for.map(seconds),
         })
     }
 
@@ -686,35 +765,29 @@ where
         let (agent, team) = caller(&receipt)?;
         let span = tracing::Span::current();
         span.record("agent_user_id", telemetry_id(&agent));
-        self.agent_with_computer(&agent, team).await?;
-
         // Settling renews whatever lease the agent ends up with: a computer
         // still on an older lease, or direct while it waits for a quiet
         // moment to switch, is alive, so the wait never loses the new one.
-        let lease = self
-            .store
-            .settle(&agent)
-            .await
-            .map_err(TeamAgentError::internal)?;
+        let held = self.hold(&agent, team).await?;
 
         let renewed = lease::renewal(
             &renewal,
-            lease
-                .as_ref()
-                .map(|current| (current.proxy.id, current.generation)),
+            held.as_ref()
+                .map(|current| (current.lease.proxy.id, current.lease.generation)),
         );
         span.record("lease", tracing::field::display(renewed));
-        // What the computer says counts only for the lease it still holds.
-        if renewed == LeaseRenewal::Kept || renewal.proxy_id.is_none() {
-            let observation = match renewal.fallback {
-                Some(reason) => Some(Observation::Fallback(reason)),
-                None if renewed == LeaseRenewal::Kept => Some(Observation::Residential),
-                None => None,
-            };
-            if let Some(observation) = observation {
-                let named = renewal.proxy_id.zip(renewal.generation);
-                self.observe(&agent, named, observation).await?;
-            }
+        // A fallback is recorded once by its id, whatever lease it fell back
+        // from; a return to residential only on the lease the agent holds.
+        let observation = match renewal.fallback {
+            Some(fallback) => Some(Observation::Fallback {
+                reason: fallback.reason,
+                id: fallback.id,
+            }),
+            None if renewed == LeaseRenewal::Kept => Some(Observation::Residential),
+            None => None,
+        };
+        if let Some(observation) = observation {
+            self.observe(&agent, observation).await?;
         }
         if renewed != LeaseRenewal::Kept {
             tracing::info!(
@@ -723,13 +796,13 @@ where
                 "agent browser proxy lease changed"
             );
         }
-        let valid_until = match renewed {
-            LeaseRenewal::Kept => lease.and_then(|current| current.proxy.expires_at),
+        let valid_for_seconds = match renewed {
+            LeaseRenewal::Kept => held.and_then(|current| current.valid_for).map(seconds),
             LeaseRenewal::Changed | LeaseRenewal::None => None,
         };
         Ok(LeaseRenewed {
             lease: renewed,
-            valid_until,
+            valid_for_seconds,
         })
     }
 
@@ -756,8 +829,10 @@ where
         self.agent_with_computer(&agent, team).await?;
         self.observe(
             &agent,
-            Some((failed.proxy_id, failed.generation)),
-            Observation::Fallback(failed.reason.into()),
+            Observation::Fallback {
+                reason: failed.reason.into(),
+                id: failed.fallback_id,
+            },
         )
         .await?;
 

@@ -5,10 +5,10 @@ use std::future::Future;
 use macro_user_id::user_id::MacroUserIdStr;
 use uuid::Uuid;
 
-use super::lease::{Assignment, CheckWeight, NewestEvent, Observation, StaleLease};
+use super::lease::{Assignment, CheckWeight, ComputerPause, NewestEvent, Observation, StaleLease};
 use super::models::{
     BrowserNetworkEvent, BrowserNetworkEventReason, CheckRecorded, EncryptedProxyCredentials,
-    EventCursor, ExistingProxy, ImportWrite, PoolCounts, ProxyAtGeneration, ProxyCredentials,
+    EventCursor, ExistingProxy, HeldLease, ImportWrite, PoolCounts, ProxyAtGeneration, ProxyCredentials,
     StoredProxy,
 };
 use std::num::NonZeroU16;
@@ -39,26 +39,35 @@ pub trait BrowserProxyStore: Send + Sync + 'static {
     /// Storage failure.
     type Err: std::error::Error + Send + Sync + 'static;
 
+    /// Renew `agent`'s lease without the pool's lock when nothing else can
+    /// change: it is fresh ([`LeaseAge::Fresh`](super::lease::LeaseAge)),
+    /// usable and in its preferred country. `None` otherwise, for
+    /// [`settle`](Self::settle).
+    fn renew_kept(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+    ) -> impl Future<Output = Result<Option<HeldLease>, Self::Err>> + Send;
+
     /// `agent`'s computer asks for its network: lapse expired proxies, note
-    /// that it asked, put it in line if it has no lease, serve the line, then
-    /// move it to a free proxy in its preferred country if it leases one
-    /// elsewhere (the line was served first, so no waiter is owed that
-    /// proxy). Its lease afterwards, renewed, if any.
+    /// that it asked, end its lease if
+    /// [`renewal_verdict`](super::lease::renewal_verdict) says so for
+    /// `pause` (its computer's state now), put it in line if it has no
+    /// lease, serve the line, then move it to a free proxy in its preferred
+    /// country if it leases one elsewhere (the line was served first, so no
+    /// waiter is owed that proxy). Its lease afterwards, renewed, if any.
     fn settle(
         &self,
         agent: &MacroUserIdStr<'_>,
-    ) -> impl Future<Output = Result<Option<ProxyAtGeneration>, Self::Err>> + Send;
+        pause: ComputerPause,
+    ) -> impl Future<Output = Result<Option<HeldLease>, Self::Err>> + Send;
 
-    /// `agent`'s computer says how its browser runs, naming the lease it
-    /// holds (`None`: none): if that is the agent's current lease (or it has
-    /// none and names none), write the event
-    /// [`observation_event`](super::lease::observation_event) decides, in
-    /// one transaction with the agent's row locked. The event written, if
-    /// any.
+    /// `agent`'s computer says how its browser runs: write the event
+    /// [`observation_event`](super::lease::observation_event) decides (a
+    /// fallback once per id, with its id), in one transaction with the
+    /// agent's row locked. The event written, if any.
     fn record_observation(
         &self,
         agent: &MacroUserIdStr<'_>,
-        lease: Option<(Uuid, i64)>,
         observation: Observation,
     ) -> impl Future<Output = Result<Option<NewestEvent>, Self::Err>> + Send;
 

@@ -87,7 +87,9 @@ CREATE TABLE public.agent_browser_network_events (
         )
     ),
     -- The exit country, for a lease.
-    country TEXT
+    country TEXT,
+    -- For a computer's fallback: the id it gave it, recorded once.
+    fallback_id UUID
 );
 
 -- An agent's events, newest first, paged by (at, id); also its newest event.

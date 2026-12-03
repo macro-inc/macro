@@ -320,6 +320,7 @@ fn a_round_lapses_expired_proxies_and_finds_unrenewed_leases_oldest_first() {
         round(&[lapsing, fresh, stale, asleep, bad], now()),
         vec![
             RoundAction::Lapse(id(1)),
+            RoundAction::Lapse(id(5)),
             RoundAction::Stale(StaleLease {
                 agent: agent("asleep"),
                 proxy_id: id(4),
@@ -383,27 +384,27 @@ fn an_import_adds_revives_replaces_or_leaves_a_proxy() {
 }
 
 #[test]
-fn a_fallback_is_written_once_and_a_return_to_residential_once() {
+fn a_fallback_is_written_once_by_its_id_and_a_return_to_residential_once() {
     let event = |kind, reason| Some(NewestEvent { kind, reason });
     let direct = |reason| event(BrowserNetworkEventKind::Direct, Some(reason));
-    let fallback = Observation::Fallback(FallbackReason::Unreachable);
+    let fallback = Observation::Fallback {
+        reason: FallbackReason::Unreachable,
+        id: id(1),
+    };
 
-    assert_eq!(
-        observation_event(None, fallback),
-        direct(BrowserNetworkEventReason::Unreachable)
-    );
-    assert_eq!(
-        observation_event(direct(BrowserNetworkEventReason::Unreachable), fallback),
-        None
-    );
-    assert_eq!(
-        observation_event(direct(BrowserNetworkEventReason::ProbeFailed), fallback),
-        direct(BrowserNetworkEventReason::Unreachable)
-    );
-    assert_eq!(
-        observation_event(direct(BrowserNetworkEventReason::NoneFree), fallback),
-        direct(BrowserNetworkEventReason::Unreachable)
-    );
+    // Whatever the newest event, a fallback not yet recorded is written once.
+    for newest in [
+        None,
+        direct(BrowserNetworkEventReason::Unreachable),
+        direct(BrowserNetworkEventReason::NoneFree),
+        event(BrowserNetworkEventKind::Moved, Some(BrowserNetworkEventReason::Bad)),
+    ] {
+        assert_eq!(
+            observation_event(newest, false, fallback),
+            direct(BrowserNetworkEventReason::Unreachable)
+        );
+        assert_eq!(observation_event(newest, true, fallback), None);
+    }
 
     let resumed = event(BrowserNetworkEventKind::Resumed, None);
     for reason in [
@@ -412,7 +413,7 @@ fn a_fallback_is_written_once_and_a_return_to_residential_once() {
         BrowserNetworkEventReason::ForwarderExited,
     ] {
         assert_eq!(
-            observation_event(direct(reason), Observation::Residential),
+            observation_event(direct(reason), false, Observation::Residential),
             resumed
         );
     }
@@ -420,24 +421,61 @@ fn a_fallback_is_written_once_and_a_return_to_residential_once() {
     assert_eq!(
         observation_event(
             direct(BrowserNetworkEventReason::NoneFree),
+            false,
             Observation::Residential
         ),
         None
     );
-    assert_eq!(observation_event(resumed, Observation::Residential), None);
+    assert_eq!(observation_event(resumed, false, Observation::Residential), None);
     assert_eq!(
         observation_event(
             event(BrowserNetworkEventKind::Leased, None),
+            false,
             Observation::Residential
         ),
         None
     );
-    assert_eq!(observation_event(None, Observation::Residential), None);
-    // After a return, the same fallback again is news.
+    assert_eq!(observation_event(None, false, Observation::Residential), None);
+}
+
+#[test]
+fn a_renewal_keeps_what_the_sweep_would_keep() {
+    for pause in [ComputerPause::Paused, ComputerPause::NotPaused] {
+        assert_eq!(renewal_verdict(LeaseAge::Fresh, pause), RenewalVerdict::Keep);
+        assert_eq!(
+            renewal_verdict(LeaseAge::PastGrace, pause),
+            RenewalVerdict::End(BrowserNetworkEventReason::PausedGrace)
+        );
+    }
     assert_eq!(
-        observation_event(resumed, fallback),
-        direct(BrowserNetworkEventReason::Unreachable)
+        renewal_verdict(LeaseAge::Overdue, ComputerPause::Paused),
+        RenewalVerdict::Keep
     );
+    assert_eq!(
+        renewal_verdict(LeaseAge::Overdue, ComputerPause::NotPaused),
+        RenewalVerdict::End(BrowserNetworkEventReason::Stale)
+    );
+}
+
+#[test]
+fn a_lease_is_valid_until_its_provider_expiry_and_never_less_than_none() {
+    assert_eq!(valid_for(None, now()), None);
+    assert_eq!(
+        valid_for(Some(now() + Duration::minutes(5)), now()),
+        Some(Duration::minutes(5))
+    );
+    assert_eq!(
+        valid_for(Some(now() - Duration::minutes(5)), now()),
+        Some(Duration::zero())
+    );
+}
+
+#[test]
+fn a_batch_that_fails_as_a_whole_is_a_shared_outage() {
+    assert!(shared_outage(0, SHARED_OUTAGE_FAILURES));
+    assert!(!shared_outage(0, SHARED_OUTAGE_FAILURES - 1));
+    assert!(!shared_outage(1, SHARED_OUTAGE_FAILURES + 5));
+    assert!(!shared_outage(0, 0));
 }
 
 #[test]

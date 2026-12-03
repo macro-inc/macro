@@ -10,6 +10,7 @@ use crate::domain::activity::{Activity, ActivityKind, ActivityLine};
 use crate::domain::admission::AgentAccountFacts;
 use crate::domain::browser_network::ProxyCountry;
 use crate::domain::models::{CreatedAccount, NewAgentAccount, PersonaSeed, TeamAgentRecord};
+use crate::outbound::pg_browser_proxies::POOL_LOCK;
 use crate::domain::ports::{AgentAccounts, TeamAgentRepository};
 
 #[cfg(test)]
@@ -126,6 +127,12 @@ impl TeamAgentRepository for PgTeamAgentsRepo {
     async fn delete_account(&self, user_id: &MacroUserIdStr<'_>) -> Result<(), Self::Err> {
         // Deleting macro_user cascades to "User" and everything keyed on it,
         // including the team membership, the team_agents row and agent_repos.
+        // Under the proxy pool's lock: the cascade ends the agent's lease, and
+        // the pool's writers take a proxy's row before its teammate's.
+        let mut transaction = self.pool.begin().await?;
+        sqlx::query!("SELECT pg_advisory_xact_lock($1)", POOL_LOCK)
+            .execute(&mut *transaction)
+            .await?;
         sqlx::query!(
             r#"
             DELETE FROM macro_user
@@ -133,8 +140,9 @@ impl TeamAgentRepository for PgTeamAgentsRepo {
             "#,
             user_id.as_ref(),
         )
-        .execute(&self.pool)
+        .execute(&mut *transaction)
         .await?;
+        transaction.commit().await?;
 
         Ok(())
     }
@@ -142,7 +150,12 @@ impl TeamAgentRepository for PgTeamAgentsRepo {
     #[tracing::instrument(skip_all, err)]
     async fn remove_seat(&self, user_id: &MacroUserIdStr<'_>) -> Result<(), Self::Err> {
         // One statement: the seat goes and the account reads as deactivated
-        // together. A repeat keeps the first deactivation time.
+        // together. A repeat keeps the first deactivation time. Under the
+        // proxy pool's lock, as `delete_account`.
+        let mut transaction = self.pool.begin().await?;
+        sqlx::query!("SELECT pg_advisory_xact_lock($1)", POOL_LOCK)
+            .execute(&mut *transaction)
+            .await?;
         sqlx::query!(
             r#"
             WITH seat AS (DELETE FROM team_agents WHERE user_id = $1)
@@ -151,8 +164,9 @@ impl TeamAgentRepository for PgTeamAgentsRepo {
             "#,
             user_id.as_ref()
         )
-        .execute(&self.pool)
+        .execute(&mut *transaction)
         .await?;
+        transaction.commit().await?;
 
         Ok(())
     }

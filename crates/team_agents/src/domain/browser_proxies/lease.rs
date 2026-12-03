@@ -53,9 +53,11 @@ impl PoolProxy {
         self.lease.is_none() && self.usable(now)
     }
 
-    /// Healthy, but past its expiry at `now`: it lapses.
+    /// Healthy or bad, but past its expiry at `now`: it lapses (a bad one
+    /// too, so a recheck never revives it).
     pub fn lapses(&self, now: DateTime<Utc>) -> bool {
-        self.status == ProxyStatus::Healthy && self.expires_at.is_some_and(|expiry| expiry <= now)
+        matches!(self.status, ProxyStatus::Healthy | ProxyStatus::Bad)
+            && self.expires_at.is_some_and(|expiry| expiry <= now)
     }
 }
 
@@ -146,29 +148,32 @@ pub fn moved_for(newest: Option<NewestEvent>) -> Option<BrowserNetworkEventReaso
 /// What a computer says of its browser, about the lease it names.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Observation {
-    /// It runs directly for its own reason.
-    Fallback(FallbackReason),
+    /// It runs directly for its own reason, in the fallback the computer
+    /// named `id` when it applied it.
+    Fallback {
+        /// Why.
+        reason: FallbackReason,
+        /// The fallback's id, the same on every report while it lasts.
+        id: Uuid,
+    },
     /// It runs on its lease's residential IP.
     Residential,
 }
 
-/// The event a computer's observation writes, given the agent's newest
-/// event: a fallback once per fallback (not when the newest already says it,
-/// for the same reason), and `resumed` when the newest is a fallback it has
-/// left. `none` writes nothing. The store writes it only for the agent's
-/// current lease, so a stale observation writes nothing.
+/// The event a computer's observation writes: a fallback once per fallback
+/// id (`recorded`: an event with its id exists), whatever lease the agent
+/// holds now, and `resumed` when the agent's newest event is a fallback it
+/// has left.
 pub fn observation_event(
     newest: Option<NewestEvent>,
+    recorded: bool,
     observation: Observation,
 ) -> Option<NewestEvent> {
     match observation {
-        Observation::Fallback(reason) => {
-            let event = NewestEvent {
-                kind: BrowserNetworkEventKind::Direct,
-                reason: Some(reason.into()),
-            };
-            (newest != Some(event)).then_some(event)
-        }
+        Observation::Fallback { reason, .. } => (!recorded).then_some(NewestEvent {
+            kind: BrowserNetworkEventKind::Direct,
+            reason: Some(reason.into()),
+        }),
         Observation::Residential => {
             let fell_back = newest.is_some_and(|newest| {
                 newest.kind == BrowserNetworkEventKind::Direct
@@ -180,6 +185,17 @@ pub fn observation_event(
             })
         }
     }
+}
+
+/// Failed checks in one batch, with none passing, that read as Macro's own
+/// path to the pool being down rather than each proxy failing.
+pub const SHARED_OUTAGE_FAILURES: usize = 3;
+
+/// Whether a batch of checks failed as a whole: at least
+/// [`SHARED_OUTAGE_FAILURES`] failed and none passed. Its failures count
+/// against no proxy.
+pub fn shared_outage(passed: usize, failed: usize) -> bool {
+    passed == 0 && failed >= SHARED_OUTAGE_FAILURES
 }
 
 /// Whether `reason` is one a computer falls back for (not Macro's own).
@@ -202,13 +218,44 @@ fn is_fallback_reason(reason: BrowserNetworkEventReason) -> bool {
 pub enum LeaseAge {
     /// Renewed within [`LEASE_STALE_AFTER`]: a renewal keeps it.
     Fresh,
-    /// Older, but within [`PAUSED_GRACE`]: its computer was asleep or
-    /// briefly away and asks again, so a renewal keeps it (the sweep may
-    /// still end it first).
+    /// Older, but within [`PAUSED_GRACE`]: kept only while its computer is
+    /// asleep (or waking).
     Overdue,
     /// Past [`PAUSED_GRACE`]: no renewal keeps it; it ends and the agent
     /// gets in line.
     PastGrace,
+}
+
+/// What a renewal does to the lease the agent holds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RenewalVerdict {
+    /// The lease is renewed.
+    Keep,
+    /// The lease ends for this reason and the agent gets in line (it may
+    /// get the same proxy back at once, as a new lease).
+    End(BrowserNetworkEventReason),
+}
+
+/// Decide a renewal by the lease's age and whether its computer is asleep
+/// now: what the stale sweep would decide, so a renewal racing the sweep
+/// never keeps what the sweep would end.
+pub fn renewal_verdict(age: LeaseAge, pause: ComputerPause) -> RenewalVerdict {
+    match (age, pause) {
+        (LeaseAge::Fresh, _) | (LeaseAge::Overdue, ComputerPause::Paused) => RenewalVerdict::Keep,
+        (LeaseAge::Overdue, ComputerPause::NotPaused) => {
+            RenewalVerdict::End(BrowserNetworkEventReason::Stale)
+        }
+        (LeaseAge::PastGrace, _) => RenewalVerdict::End(BrowserNetworkEventReason::PausedGrace),
+    }
+}
+
+/// How long a lease may still be used, by its provider's expiry, at `now`:
+/// `None` when the provider gave none, zero when it has passed.
+pub fn valid_for(
+    expires_at: Option<DateTime<Utc>>,
+    now: DateTime<Utc>,
+) -> Option<chrono::Duration> {
+    expires_at.map(|expiry| (expiry - now).max(chrono::Duration::zero()))
 }
 
 /// The age of a lease last renewed at `renewed_at`, at `now`.

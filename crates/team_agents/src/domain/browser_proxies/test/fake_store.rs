@@ -10,8 +10,8 @@ use macro_user_id::user_id::MacroUserIdStr;
 use uuid::Uuid;
 
 use super::super::lease::{
-    self, Assignment, CheckOutcome, CheckWeight, LeaseAge, LeaseDecision, NewestEvent, Observation,
-    PoolLease, PoolProxy, RoundAction, StaleLease, Waiter,
+    self, Assignment, CheckOutcome, CheckWeight, ComputerPause, LeaseDecision, NewestEvent,
+    Observation, PoolLease, PoolProxy, RenewalVerdict, RoundAction, StaleLease, Waiter,
 };
 use super::super::*;
 use crate::domain::browser_network::{Host, ProxyCountry};
@@ -36,6 +36,8 @@ pub(super) struct PoolState {
     pub(super) last: Vec<(MacroUserIdStr<'static>, Uuid)>,
     pub(super) countries: Vec<(MacroUserIdStr<'static>, ProxyCountry)>,
     pub(super) events: Vec<(MacroUserIdStr<'static>, BrowserNetworkEvent)>,
+    /// Fallback ids recorded, by agent.
+    pub(super) fallback_ids: Vec<(MacroUserIdStr<'static>, Uuid)>,
 }
 
 #[derive(Clone, Default)]
@@ -252,10 +254,17 @@ impl PoolState {
 impl BrowserProxyStore for FakeStore {
     type Err = FakeError;
 
+    async fn renew_kept(&self, _: &MacroUserIdStr<'_>) -> Result<Option<HeldLease>, FakeError> {
+        // The fake always takes the locked path; the Postgres store's
+        // lockless renewal is tested against Postgres.
+        Ok(None)
+    }
+
     async fn settle(
         &self,
         agent: &MacroUserIdStr<'_>,
-    ) -> Result<Option<ProxyAtGeneration>, FakeError> {
+        pause: ComputerPause,
+    ) -> Result<Option<HeldLease>, FakeError> {
         let mut state = self.0.lock().unwrap();
         let agent = agent.clone().into_owned();
         let (_, mut entered) = state.lapse_due();
@@ -271,10 +280,12 @@ impl BrowserProxyStore for FakeStore {
             }
             Some(index) => {
                 let renewed_at = state.proxies[index].lease.as_ref().map(|(_, at)| *at);
-                if renewed_at.is_some_and(|at| lease::lease_age(at, now) == LeaseAge::PastGrace) {
+                let verdict =
+                    renewed_at.map(|at| lease::renewal_verdict(lease::lease_age(at, now), pause));
+                if let Some(RenewalVerdict::End(reason)) = verdict {
                     let proxy_id = state.proxies[index].proxy.id;
                     state.proxies[index].lease = None;
-                    state.release(&agent, proxy_id, BrowserNetworkEventReason::PausedGrace);
+                    state.release(&agent, proxy_id, reason);
                     if state.get_in_line(&agent) {
                         entered.push(agent.clone());
                     }
@@ -308,26 +319,30 @@ impl BrowserProxyStore for FakeStore {
             return Ok(None);
         };
         state.proxies[index].lease = Some((agent, now));
-        Ok(Some(state.current(index)))
+        let lease = state.current(index);
+        Ok(Some(HeldLease {
+            valid_for: lease::valid_for(lease.proxy.expires_at, now),
+            lease,
+        }))
     }
 
     async fn record_observation(
         &self,
         agent: &MacroUserIdStr<'_>,
-        lease: Option<(Uuid, i64)>,
         observation: Observation,
     ) -> Result<Option<NewestEvent>, FakeError> {
         let mut state = self.0.lock().unwrap();
         let agent = agent.clone().into_owned();
-        let current = state.leases(&agent).map(|index| {
-            (
-                state.proxies[index].proxy.id,
-                state.proxies[index].generation,
-            )
+        let fallback_id = match observation {
+            Observation::Fallback { id, .. } => Some(id),
+            Observation::Residential => None,
+        };
+        let recorded = fallback_id.is_some_and(|id| {
+            state
+                .fallback_ids
+                .iter()
+                .any(|(holder, recorded)| holder == &agent && *recorded == id)
         });
-        if current != lease {
-            return Ok(None);
-        }
         let newest = state
             .events
             .iter()
@@ -337,9 +352,12 @@ impl BrowserProxyStore for FakeStore {
                 kind: event.kind,
                 reason: event.reason,
             });
-        let written = lease::observation_event(newest, observation);
+        let written = lease::observation_event(newest, recorded, observation);
         if let Some(event) = written {
             state.event(&agent, event.kind, event.reason, None);
+            if let Some(id) = fallback_id {
+                state.fallback_ids.push((agent, id));
+            }
         }
         Ok(written)
     }
@@ -352,6 +370,15 @@ impl BrowserProxyStore for FakeStore {
         let before = state.proxies.clone();
         for write in writes {
             let applied = match write {
+                ImportWrite::Unchanged {
+                    proxy_id,
+                    generation,
+                    status,
+                } => state.proxies.iter().any(|row| {
+                    row.proxy.id == *proxy_id
+                        && row.generation == *generation
+                        && row.status == *status
+                }),
                 ImportWrite::Add(proxy) => {
                     if state
                         .proxies
@@ -602,6 +629,7 @@ impl BrowserProxyStore for FakeStore {
             CheckOutcome::Bad { failures } => row.failures = failures,
         }
         row.status = ProxyStatus::Bad;
+        row.generation += 1;
         let released = row.lease.take().map(|(agent, _)| agent);
         if let Some(agent) = &released {
             state.release(agent, proxy_id, BrowserNetworkEventReason::Bad);

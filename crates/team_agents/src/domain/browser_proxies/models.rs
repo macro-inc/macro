@@ -74,9 +74,30 @@ pub struct ProxyAtGeneration {
     pub generation: i64,
 }
 
+/// The lease an agent holds after asking, and how long its provider still
+/// serves it at the database's clock.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HeldLease {
+    /// The lease.
+    pub lease: ProxyAtGeneration,
+    /// How long it may still be used; `None` without a provider expiry.
+    pub valid_for: Option<chrono::Duration>,
+}
+
 /// One write of an import, conditional on what the import read.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ImportWrite {
+    /// A proxy listed as it is: nothing is written, but the import fails if
+    /// it moved past `generation` or out of `status`, so the report never
+    /// says unchanged of what changed.
+    Unchanged {
+        /// The proxy.
+        proxy_id: Uuid,
+        /// The generation the import read.
+        generation: i64,
+        /// The standing the import read.
+        status: ProxyStatus,
+    },
     /// A new proxy; loses if one appeared at its address.
     Add(StoredProxy),
     /// A changed sign-in, scheme, country or expiry; loses if the proxy
