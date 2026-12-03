@@ -42,7 +42,8 @@ pub(crate) type MailArrivalsSvc = MailArrivals<
 /// How often a webhook check startup could not finish is tried again.
 const WEBHOOK_RETRY_EVERY: Duration = Duration::from_secs(60);
 
-/// How often the relay looks for received mail to publish and wake for.
+/// How often the relay looks for received mail to publish and wake for,
+/// and for queued sends that are due.
 const RELAY_EVERY: Duration = Duration::from_secs(2);
 /// How often the walker looks for mailboxes never walked into the index.
 const WALK_EVERY: Duration = Duration::from_secs(30);
@@ -207,12 +208,14 @@ pub(crate) fn mail_arrivals(
     ))
 }
 
-/// Relay received mail every [`RELAY_EVERY`] until `cancel`. A round opens
-/// no span of its own (it runs every two seconds, mostly with nothing due);
-/// each relayed message joins the trace of the delivery that noticed it, and
-/// a failed round is logged.
+/// Relay received mail and send queued sends that are due, every
+/// [`RELAY_EVERY`] until `cancel`. A round opens no span of its own (it runs
+/// every two seconds, mostly with nothing due); each relayed message joins
+/// the trace of the delivery that noticed it, each queued send gets a span of
+/// its own, and a failed round is logged.
 pub(crate) fn spawn_relay(
     arrivals: Arc<MailArrivalsSvc>,
+    mailboxes: Arc<AgentMailboxSvc>,
     tracker: &TaskTracker,
     cancel: CancellationToken,
 ) {
@@ -225,6 +228,9 @@ pub(crate) fn spawn_relay(
                 _ = relay.tick() => {
                     if let Err(error) = arrivals.relay().await {
                         tracing::warn!(error = ?error, "agent mail relay round failed");
+                    }
+                    if let Err(error) = mailboxes.send_due().await {
+                        tracing::warn!(error = ?error, "agent mail queued send round failed");
                     }
                 }
             }

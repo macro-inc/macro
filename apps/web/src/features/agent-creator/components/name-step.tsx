@@ -1,8 +1,10 @@
 import { t } from '@app/lib/i18n';
-import { Avatar, TextField } from '@ui';
+import { TextField } from '@ui';
 import { Show } from 'solid-js';
 import { match } from 'ts-pattern';
 import { MAX_AGENT_NAME_CHARS } from '../core/agent-draft';
+import type { AgentFace } from '../core/character';
+import { AgentFaceAvatar } from './agent-face-avatar';
 
 /**
  * The Name step: the agent's name beside the initial its avatar shows. The
@@ -15,6 +17,7 @@ export function NameStep(props: {
   problem: 'name' | 'name_too_long' | undefined;
   /** Next was pressed: an empty name says so. */
   asked: boolean;
+  face: AgentFace;
   /** The letter the agent's avatar draws for a name. */
   initialOf: (name: string) => string;
   ref?: (input: HTMLInputElement) => void;
@@ -24,9 +27,9 @@ export function NameStep(props: {
       ? props.problem
       : undefined;
   // The same letter the avatar shows once the agent is added; while the field
-  // is empty, the letter of the example name it shows.
+  // is empty, the letter of "New agent", as the header and list show it.
   const initial = () =>
-    props.initialOf(props.name.trim() || t('agentCreator.namePlaceholder'));
+    props.initialOf(props.name.trim() || t('agentCreator.newAgent'));
 
   return (
     <TextField
@@ -37,12 +40,9 @@ export function NameStep(props: {
       <div class="flex flex-col gap-1.5">
         <TextField.Label>{t('agentCreator.name')}</TextField.Label>
         <div class="flex items-center gap-3">
-          <Avatar
-            size="lg"
-            class="shrink-0 bg-surface text-ink ring ring-edge-muted"
-          >
-            <Avatar.Fallback>{initial()}</Avatar.Fallback>
-          </Avatar>
+          <span class="size-10 shrink-0" data-agent-name-face>
+            <AgentFaceAvatar face={props.face} initial={initial()} />
+          </span>
           <TextField.Input
             ref={props.ref}
             class="min-w-0 flex-1"

@@ -15,6 +15,7 @@ import type {
 } from '../context/projects-context';
 import type { ProjectDetail } from '../core/project';
 import { createProjectComposer, failedProjectDraft } from './create-project';
+import { withProjectPropertyValue } from './property-draft';
 
 const templateApi = vi.hoisted(() => ({
   list: vi.fn(),
@@ -541,4 +542,21 @@ it('does not refetch over a pending deletion and restores only failed deletions'
       'second',
     ])
   );
+});
+
+it('keeps whether a drafted date has its time of day, and drops it for a whole day', () => {
+  const at = new Date(2026, 10, 26, 14);
+  const timed = withProjectPropertyValue(dueDate, {
+    valueType: 'DATE',
+    value: at,
+    hasTime: true,
+  });
+  expect(timed).toMatchObject({ value: at, hasTime: true });
+
+  const day = withProjectPropertyValue(timed, {
+    valueType: 'DATE',
+    value: new Date(2026, 10, 27),
+  });
+  expect(day).toMatchObject({ value: new Date(2026, 10, 27) });
+  expect('hasTime' in day).toBe(false);
 });

@@ -460,12 +460,19 @@ export class Macro<T extends MacroOpts = MacroOpts> {
 export {
   AgentMailMessage,
   type AgentMailReplyOptions,
+  type AgentMailSendResult,
 } from './entities/agent-mailbox/message';
 export type {
   AgentMailArrival,
+  AgentMailCapUse,
   AgentMailPage,
+  AgentMailSendCaps,
   AgentMailSendOptions,
 } from './entities/agent-mailbox/namespace';
+export {
+  AgentMailQueued,
+  QueuedSendInProgressError,
+} from './entities/agent-mailbox/queued';
 export {
   type AgentActivity,
   type AgentActivityOptions,

@@ -1,4 +1,4 @@
-import { RoutineKnobEntityType } from '@service-scheduled-action/generated/schemas';
+import { RoutineKnobEntityType } from '@service-scheduled-action/generated/schemas/routineKnobEntityType';
 import { describe, expect, it, vi } from 'vitest';
 
 // The selector's helpers import Quick Access, whose module pulls in the

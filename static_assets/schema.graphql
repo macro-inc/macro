@@ -386,6 +386,32 @@ input CommitCrmMergeInput {
 	What happens to teammates' email sharing rules on the source records.
 	"""
 	sharingRules: CrmMergeSharing!
+	"""
+	For a company merge whose review listed people merges: one per
+	group, whole, merged in the same commit.
+	"""
+	people: [CommitCrmPeopleMergeInput!]
+}
+
+"""
+One group of the review's people merges, whole, merged with the companies.
+Its people are linked by addresses they share; two of them need not share
+one.
+"""
+input CommitCrmPeopleMergeInput {
+	"""
+	The person kept.
+	"""
+	survivorId: ID!
+	"""
+	Everyone else in the group.
+	"""
+	sourceIds: [ID!]!
+	"""
+	What happens to teammates' email sharing rules on the people merged
+	away.
+	"""
+	sharingRules: CrmMergeSharing!
 }
 
 """
@@ -1096,7 +1122,12 @@ type CrmMergePayload {
 	"""
 	mergedIds: [ID!]!
 	"""
-	Source tombstones and the primary Soup row for the survivor.
+	The people merges a company merge ran in the same commit.
+	"""
+	peopleMerges: [CrmPeopleMergePayload!]!
+	"""
+	Source tombstones and the primary Soup row for the survivor, and for
+	each people merge, the person kept and the people removed.
 	"""
 	result: GraphqlEntityMutationResult
 }
@@ -1127,6 +1158,24 @@ enum CrmMergeSharing {
 	Remove sharing rules attached to source records.
 	"""
 	STOP
+}
+
+"""
+A people merge committed with a company merge.
+"""
+type CrmPeopleMergePayload {
+	"""
+	The people merge's merge log identifier.
+	"""
+	mergeId: ID!
+	"""
+	The person kept.
+	"""
+	survivorId: ID!
+	"""
+	The people removed by the merge.
+	"""
+	mergedIds: [ID!]!
 }
 
 """

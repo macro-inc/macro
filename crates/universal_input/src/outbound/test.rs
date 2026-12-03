@@ -15,6 +15,74 @@ fn live_extractor() -> impl FieldExtractor {
     ))
 }
 
+/// A draft, the authors it names and the queries a document search may read from it.
+type DocumentSearchCase = (
+    &'static str,
+    &'static [&'static str],
+    Option<&'static [&'static str]>,
+);
+
+/// Authors compare as the client reads them: any first-person word is the viewer.
+const DOCUMENT_SEARCH_CASES: [DocumentSearchCase; 14] = [
+    ("search documents from julia", &["julia"], None),
+    ("search documents from Person A", &["Person A"], None),
+    ("search for documents from Person B", &["Person B"], None),
+    ("find documents from Person C", &["Person C"], None),
+    ("find all the documents from Person A", &["Person A"], None),
+    (
+        "show me documents written by Person A last week",
+        &["Person A"],
+        None,
+    ),
+    (
+        "find all the budget documents from Person A",
+        &["Person A"],
+        Some(&["budget"]),
+    ),
+    // Close to a worked example that names an author: none may be borrowed.
+    (
+        "show me the hiring deck",
+        &[],
+        Some(&["hiring", "hiring deck"]),
+    ),
+    // Whoever shared or sent the documents is their author.
+    (
+        "files Person C shared with me about pricing",
+        &["Person C"],
+        Some(&["pricing"]),
+    ),
+    ("any files sam sent me last week", &["sam"], None),
+    (
+        "the contract Person B sent me",
+        &["Person B"],
+        Some(&["contract"]),
+    ),
+    (
+        "bring up everything Person B has written",
+        &["Person B"],
+        None,
+    ),
+    ("show docs written by me last week", &["me"], None),
+    // With no sharer named, the topic stays, with or without who received it.
+    (
+        "the onboarding docs shared with me",
+        &[],
+        Some(&[
+            "onboarding shared with me",
+            "shared with me onboarding",
+            "onboarding",
+        ]),
+    ),
+];
+
+/// The viewer, written as any first-person word, or a name as written.
+fn as_read(author: &str) -> String {
+    match author.trim().to_lowercase().as_str() {
+        "me" | "my" | "mine" | "myself" | "i" => "me".to_owned(),
+        name => name.to_owned(),
+    }
+}
+
 #[tokio::test]
 #[ignore = "requires configured model provider credentials"]
 async fn document_search_reads_its_author() {
@@ -30,12 +98,8 @@ async fn document_search_reads_its_author() {
     .unwrap()
     .map(WithSearchExtraction::new);
     let fallback = WithSearchExtraction::new(AgentFieldExtractor::new(recorder));
-    for (text, author) in [
-        ("search documents from julia", "julia"),
-        ("search documents from Person A", "Person A"),
-        ("search for documents from Person B", "Person B"),
-        ("find documents from Person C", "Person C"),
-    ] {
+    let mut misses = vec![];
+    for (text, author, query) in DOCUMENT_SEARCH_CASES {
         let input = ExtractInputRequest {
             text: text.into(),
             intent: InputIntent::Search,
@@ -67,9 +131,63 @@ async fn document_search_reads_its_author() {
             else {
                 panic!("{source}: expected document search");
             };
-            assert_eq!(fields.query, None, "{source} {text}: {fields:?}");
-            assert_eq!(fields.author, [author], "{source} {text}");
+            let query_read = match (fields.query.as_deref(), query) {
+                (None, None) => true,
+                (Some(read), Some(accepted)) => accepted.contains(&read),
+                _ => false,
+            };
+            let authors_read = fields.author.iter().map(|a| as_read(a)).collect::<Vec<_>>()
+                == author.iter().map(|a| as_read(a)).collect::<Vec<_>>();
+            if !query_read || !authors_read {
+                misses.push(format!("{source} {text}: {fields:?}"));
+            }
         }
+    }
+    assert!(misses.is_empty(), "{misses:#?}");
+}
+
+#[test]
+fn document_search_examples_are_answers_sent_only_to_document_searches() {
+    use crate::domain::search::{DocumentSearchSuggestions, SearchType};
+    let examples: Vec<_> = include_str!("../../prompts/search_document_examples.txt")
+        .lines()
+        .filter(|line| !line.trim().is_empty())
+        .collect();
+    assert!(!examples.is_empty());
+    // The live cases' authors never appear, so examples cannot teach them their answers.
+    let live_authors: Vec<String> = DOCUMENT_SEARCH_CASES
+        .iter()
+        .flat_map(|(_, authors, _)| authors.iter().map(|author| as_read(author)))
+        .filter(|author| author != "me")
+        .collect();
+    for line in &examples {
+        let (draft, answer) = line.split_once(" -> ").expect(line);
+        // Exactly the fields the model's strict schema requires.
+        let fields: Value = serde_json::from_str(answer).expect(line);
+        let mut keys: Vec<_> = fields.as_object().expect(line).keys().collect();
+        keys.sort();
+        assert_eq!(keys, ["author", "query"], "{line}");
+        serde_json::from_value::<DocumentSearchSuggestions>(fields).expect(line);
+        let words = format!(" {} ", draft.to_lowercase());
+        for author in &live_authors {
+            assert!(!words.contains(&format!(" {author} ")), "{line}");
+        }
+    }
+    assert_eq!(
+        search_turns(SearchType::DocumentOrFile).len(),
+        examples.len() * 2
+    );
+    for other in [
+        SearchType::All,
+        SearchType::Channels,
+        SearchType::Task,
+        SearchType::Email,
+        SearchType::Calls,
+        SearchType::Folders,
+        SearchType::Agent,
+        SearchType::Calendar,
+    ] {
+        assert!(search_turns(other).is_empty(), "{other:?}");
     }
 }
 

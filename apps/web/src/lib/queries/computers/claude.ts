@@ -24,10 +24,7 @@ export function useClaudeModeQuery(harnessId: () => string | undefined) {
 }
 
 /** Where a Claude sign-in was opened, so traces can tell the flows apart. */
-export type ClaudeSignInEntry =
-  | 'computer_setup'
-  | 'computer_row'
-  | 'team_agent_row';
+export type ClaudeSignInEntry = 'computer_setup' | 'computer_row';
 
 export function useClaudeSignInMutation() {
   return useMutation(() => ({

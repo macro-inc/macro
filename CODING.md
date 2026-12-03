@@ -54,6 +54,11 @@ files; the [style guide](docs/development/style-guide.md) indexes them.
   API contracts, or the reproduced bug path. It fails before the fix and
   doesn't assert UI copy or visibility, restate the implementation's mapping,
   or mock so heavily it can't catch the real failure.
+- For TypeScript/web unit tests (`.test.ts` and `.test.tsx`), follow
+  `.agents/rules/web/testing.md` and the `writing-typescript-unit-tests` skill:
+  default to `.test.ts` (Node, pure logic or explicit dependency injection),
+  ban `vi.mock()` in `.test.tsx`, never mock internal UI/contexts/hooks, and
+  cover views/layout/interactions in Playwright `browser-test/`.
 - Add no test for small UI changes (copy, labels, showing or hiding elements)
   unless asked.
 - Extend existing test files; do not create new test files.

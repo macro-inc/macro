@@ -18,10 +18,8 @@ import {
 } from '@queries/connectors';
 import { useUserTeamsQuery } from '@queries/team/teams';
 import type { Team as TeamSummary } from '@service-auth/generated/schemas/team';
-import {
-  type Link as EmailLink,
-  SyncStatus,
-} from '@service-email/generated/schemas';
+import type { Link as EmailLink } from '@service-email/generated/schemas/link';
+import { SyncStatus } from '@service-email/generated/schemas/syncStatus';
 import { type Accessor, Match, Show, Switch } from 'solid-js';
 import { match } from 'ts-pattern';
 import {
