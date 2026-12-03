@@ -654,7 +654,6 @@ export function CrmWorkspaceView(props: {
                     >
                       <Button
                         variant="ghost"
-                        data-owns-enter
                         onClick={() => navigate('active')}
                       >
                         Back to companies
@@ -731,7 +730,6 @@ export function CrmWorkspaceView(props: {
                             <Show when={listsEnabled() && activeList()}>
                               <ButtonGroup.Button
                                 variant="ghost"
-                                data-owns-enter
                                 onClick={editActiveList}
                               >
                                 Edit list
@@ -806,7 +804,6 @@ export function CrmWorkspaceView(props: {
                     tooltip="Close settings"
                     variant="ghost"
                     size="icon-sm"
-                    data-owns-enter
                     onClick={settings.close}
                   >
                     <ArrowLeftIcon class="size-4" />
