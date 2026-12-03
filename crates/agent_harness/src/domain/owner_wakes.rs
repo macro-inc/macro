@@ -1,0 +1,229 @@
+//! Whose authority a system wake caused by the owner's own click runs with.
+//!
+//! Some system events are the owner's own action: connecting an app from an
+//! agent's connect card (`app.connected`), deciding a draft review on its
+//! card (`review.decided`, and the `review.settled` of what it started), or
+//! a workspace import planned for a review of theirs (`import.planned`). A
+//! wake made only of such events acts for the owner, as a program does (their
+//! access, never their word), when each card, draft or plan it answers was
+//! raised by a turn that acted for the owner, with nothing but such turns
+//! since. A turn acted for the owner when the owner prompted it, or when it
+//! was itself such a wake that met this rule. Other owner-caused system turns
+//! are transparent: they neither raise anything nor break the chain. Anything
+//! else (another person's or a bot's turn, any other system turn) breaks it,
+//! and a wake whose subject was raised before the break acts for nobody, so
+//! the owner's click never vouches for what someone else asked.
+
+use std::collections::{HashMap, HashSet};
+use std::future::Future;
+use std::pin::Pin;
+
+use agent_runtime_protocol::domain::action::AgentActionId;
+use agent_runtime_protocol::domain::notification::{
+    Notification, NotificationEvent, ReviewSettlement,
+};
+use agent_session::domain::action_history::RecordedTurn;
+use agent_session::domain::error::AgentSessionError;
+use agent_session::domain::model::AgentSessionId;
+use macro_user_id::user_id::MacroUserIdStr;
+use macro_uuid::Uuid;
+
+#[cfg(test)]
+mod test;
+
+/// Where a review that system events describe came from, and who acted on it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReviewOrigin {
+    /// The turn whose program presented the review; `None` when it was
+    /// presented outside a program run, which traces to no turn.
+    pub raised_in: Option<AgentActionId>,
+    /// Who made the review's current decision, if anyone has.
+    pub decided_by: Option<String>,
+    /// The account whose apps the review's drafts or plan use.
+    pub acting_user: MacroUserIdStr<'static>,
+}
+
+/// A boxed [`ReviewOrigins`] read.
+pub type ReviewOriginFuture<'a> =
+    Pin<Box<dyn Future<Output = Result<Option<ReviewOrigin>, AgentSessionError>> + Send + 'a>>;
+
+/// Reads where a session's reviews came from. Object safe, so the harness
+/// can hold it without another type parameter.
+pub trait ReviewOrigins: Send + Sync + 'static {
+    /// The origin of `review` in `session`; `None` when there is no such
+    /// review in that session.
+    fn review_origin(&self, session: AgentSessionId, review: Uuid) -> ReviewOriginFuture<'_>;
+}
+
+/// Whether a wake's events are all of kinds the owner's own action can
+/// cause, so its turn may act for the owner once [`wake_authority`] agrees.
+/// Every kind is listed so a new one must decide.
+#[must_use]
+pub fn may_act_for_owner(notifications: &[Notification]) -> bool {
+    !notifications.is_empty()
+        && notifications
+            .iter()
+            .all(|notification| match notification.event {
+                NotificationEvent::AppConnected { .. }
+                | NotificationEvent::ReviewDecided(_)
+                | NotificationEvent::ReviewSettled(_)
+                | NotificationEvent::ImportPlanned(_) => true,
+            })
+}
+
+/// The reviews events describe, whose origins [`wake_authority`] reads.
+pub fn reviews_described(notifications: &[Notification]) -> impl Iterator<Item = Uuid> + '_ {
+    notifications
+        .iter()
+        .filter(|notification| {
+            !matches!(notification.event, NotificationEvent::AppConnected { .. })
+        })
+        .filter_map(|notification| Uuid::parse_str(&notification.subject_id).ok())
+}
+
+/// What an owner-caused event answers: the card or review that asked.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+enum Subject {
+    /// An agent's connect card, by app slug.
+    ConnectCard(String),
+    /// A draft or import review, by id.
+    Review(Uuid),
+}
+
+/// What `notification` answers, when the owner's own action caused it;
+/// `None` for anything else.
+fn owner_caused(
+    notification: &Notification,
+    owner: &MacroUserIdStr<'static>,
+    origins: &HashMap<Uuid, ReviewOrigin>,
+) -> Option<Subject> {
+    let review = || Uuid::parse_str(&notification.subject_id).ok();
+    match &notification.event {
+        // Produced only once the session's owner reported the connection.
+        NotificationEvent::AppConnected { .. } => {
+            Some(Subject::ConnectCard(notification.subject_id.clone()))
+        }
+        // The authenticated decider is in the event itself.
+        NotificationEvent::ReviewDecided(outcome)
+        | NotificationEvent::ReviewSettled(ReviewSettlement::Actions(outcome)) => (outcome.by
+            == owner.as_ref())
+        .then(review)
+        .flatten()
+        .map(Subject::Review),
+        // An import's settlement names nobody: its review's decision does.
+        NotificationEvent::ReviewSettled(ReviewSettlement::Import { .. }) => {
+            let id = review()?;
+            (origins.get(&id)?.decided_by.as_deref() == Some(owner.as_ref()))
+                .then_some(Subject::Review(id))
+        }
+        // A plan the owner's review asked for, of the owner's own workspace.
+        NotificationEvent::ImportPlanned(_) => {
+            let id = review()?;
+            (origins.get(&id)?.acting_user == *owner).then_some(Subject::Review(id))
+        }
+    }
+}
+
+/// Every event's subject when all of them are owner-caused; `None` if any
+/// is not, or there are none.
+fn owner_caused_all(
+    notifications: &[Notification],
+    owner: &MacroUserIdStr<'static>,
+    origins: &HashMap<Uuid, ReviewOrigin>,
+) -> Option<Vec<Subject>> {
+    if notifications.is_empty() {
+        return None;
+    }
+    notifications
+        .iter()
+        .map(|notification| owner_caused(notification, owner, origins))
+        .collect()
+}
+
+/// How [`wake_authority`] decided, for the log.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Authority {
+    /// The wake acts for the owner.
+    pub for_owner: bool,
+    /// Why, as a stable word for searching logs.
+    pub reason: &'static str,
+    /// System turns passed over as owner-caused but not acting for them.
+    pub passed_over: usize,
+}
+
+/// Whether a wake made of `wake`'s events acts for `owner`.
+///
+/// `turns` are the session's turns oldest first, ending with its latest;
+/// `latest_for_owner` says whether the latest turn's recorded prompter acted
+/// for the owner, which outranks the log's actor for a prompt. `origins`
+/// holds the reviews the events in `turns` and `wake` describe.
+#[must_use]
+pub fn wake_authority(
+    turns: &[RecordedTurn],
+    latest_for_owner: bool,
+    wake: &[Notification],
+    owner: &MacroUserIdStr<'static>,
+    origins: &HashMap<Uuid, ReviewOrigin>,
+) -> Authority {
+    let decided = |for_owner, reason, passed_over| Authority {
+        for_owner,
+        reason,
+        passed_over,
+    };
+    let Some(wanted) = owner_caused_all(wake, owner, origins) else {
+        return decided(false, "not_owner_caused", 0);
+    };
+    // What turns acting for the owner raised since the chain last broke.
+    let mut raised: HashSet<Subject> = HashSet::new();
+    let mut ever_raised: HashSet<Subject> = HashSet::new();
+    let mut broken_by = None;
+    let mut passed_over = 0;
+    for (index, turn) in turns.iter().enumerate() {
+        let acted_for_owner = if turn.system {
+            match owner_caused_all(&turn.notifications, owner, origins) {
+                Some(subjects) if subjects.iter().all(|subject| raised.contains(subject)) => true,
+                Some(_) => {
+                    passed_over += 1;
+                    continue;
+                }
+                None => false,
+            }
+        } else if index + 1 == turns.len() {
+            latest_for_owner
+        } else {
+            turn.actor.as_ref() == Some(owner)
+        };
+        if !acted_for_owner {
+            raised.clear();
+            broken_by = Some(if turn.system {
+                "system_turn"
+            } else {
+                "other_prompter"
+            });
+            continue;
+        }
+        let cards = turn
+            .last_text
+            .as_deref()
+            .map(crate::domain::app_connections::connect_buttons)
+            .unwrap_or_default()
+            .into_iter()
+            .map(Subject::ConnectCard);
+        let reviews = origins
+            .iter()
+            .filter(|(_, origin)| origin.raised_in == Some(turn.action))
+            .map(|(id, _)| Subject::Review(*id));
+        for subject in cards.chain(reviews) {
+            ever_raised.insert(subject.clone());
+            raised.insert(subject);
+        }
+    }
+    if wanted.iter().all(|subject| raised.contains(subject)) {
+        return decided(true, "raised_by_owner", passed_over);
+    }
+    let reason = match broken_by {
+        Some(reason) if wanted.iter().all(|subject| ever_raised.contains(subject)) => reason,
+        _ => "not_raised_by_owner",
+    };
+    decided(false, reason, passed_over)
+}

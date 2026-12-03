@@ -9,7 +9,7 @@ use std::future::Future;
 use std::sync::Arc;
 
 use agent_runtime_protocol::domain::action::AgentActionId;
-use agent_runtime_protocol::domain::notification::{Notification, NotificationEvent};
+use agent_runtime_protocol::domain::notification::NotificationEvent;
 use agent_session::domain::error::AgentSessionError;
 use agent_session::domain::model::AgentSessionId;
 use agent_session::domain::notifications::{NotificationService, ProduceNotification};
@@ -18,48 +18,6 @@ use macro_user_id::user_id::MacroUserIdStr;
 
 #[cfg(test)]
 mod test;
-
-/// Whether a waking batch of events only continues the owner's own work:
-/// every event in it is an `app.connected`, which
-/// [`AppConnectedContinuation`] produces only once it has checked that the
-/// session's owner reported the connection. Such a turn may act with the
-/// owner's access (never as their word) when the turn before it acted for
-/// them and those apps' connect buttons ([`connect_buttons`]) were offered
-/// by it or by an earlier turn with only the owner's turns since; system
-/// turns made only of the owner's own review decisions
-/// ([`owners_own_review_events`]) are passed over. A batch with any other
-/// event acts for nobody.
-#[must_use]
-pub fn continues_for_owner(notifications: &[Notification]) -> bool {
-    !notifications.is_empty()
-        && notifications.iter().all(|notification| {
-            matches!(notification.event, NotificationEvent::AppConnected { .. })
-        })
-}
-
-/// Whether a system turn's events are only the owner's own review
-/// decisions: every one is a `review.decided`, or a `review.settled` of
-/// decided actions, that `owner` made. Such a turn is only the owner acting
-/// on a card (or in chat), so it neither continues nor interrupts the work
-/// an `app.connected` picks up; any other event, a review someone else
-/// decided, or a settled import (which names nobody) makes it a turn
-/// nobody typed.
-#[must_use]
-pub fn owners_own_review_events(notifications: &[Notification], owner: &MacroUserIdStr) -> bool {
-    use agent_runtime_protocol::domain::notification::ReviewSettlement;
-    !notifications.is_empty()
-        && notifications
-            .iter()
-            .all(|notification| match &notification.event {
-                NotificationEvent::ReviewDecided(outcome)
-                | NotificationEvent::ReviewSettled(ReviewSettlement::Actions(outcome)) => {
-                    outcome.by == owner.as_ref()
-                }
-                NotificationEvent::ReviewSettled(ReviewSettlement::Import { .. })
-                | NotificationEvent::ImportPlanned(_)
-                | NotificationEvent::AppConnected { .. } => false,
-            })
-}
 
 /// The app slugs of the connect buttons in an agent's reply: each
 /// `<m-connect-app>{"appSlug": ..}</m-connect-app>` it includes.
