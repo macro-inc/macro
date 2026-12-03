@@ -305,6 +305,21 @@ where
         tracing::info!("OAuth flow completed successfully");
         Ok(record)
     }
+
+    #[tracing::instrument(skip_all, err)]
+    async fn abandon_authorization(
+        &self,
+        state: &str,
+    ) -> anyhow::Result<Option<(MacroUserIdStr<'static>, String)>> {
+        let Some(pending) = self.state_store.take(state).await? else {
+            return Ok(None);
+        };
+        let user_id = MacroUserIdStr::parse_from_str(&pending.user_id)
+            .map_err(|e| anyhow::anyhow!("invalid user_id in pending context: {e}"))?
+            .into_owned();
+
+        Ok(Some((user_id, pending.server_url)))
+    }
 }
 
 #[tracing::instrument(err)]

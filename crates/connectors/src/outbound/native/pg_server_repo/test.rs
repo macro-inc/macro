@@ -175,6 +175,13 @@ impl OAuthClient for NoOAuth {
     ) -> anyhow::Result<McpServerRecord> {
         anyhow::bail!("not used")
     }
+
+    async fn abandon_authorization(
+        &self,
+        _state: &str,
+    ) -> anyhow::Result<Option<(MacroUserIdStr<'static>, String)>> {
+        anyhow::bail!("not used")
+    }
 }
 
 /// The native source over the real table: each row is its normalized

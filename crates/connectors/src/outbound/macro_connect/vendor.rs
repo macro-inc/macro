@@ -54,12 +54,14 @@ pub(crate) trait ConnectVendor: RevokeGrant {
     async fn catalog(&self) -> Result<Arc<Vec<wire::CatalogEntry>>, Report>;
 
     /// Start a browser connect session for the user to `app_id`; Macro asks
-    /// for it as `app_slug`. Returns the page to open.
+    /// for it as `app_slug`, and the consent callback finds the connect by
+    /// the one-time `pending` id. Returns the page to open.
     async fn connect_url(
         &self,
         user: &MacroUserIdStr<'static>,
         app_id: &str,
         app_slug: &str,
+        pending: &str,
     ) -> Result<Url, Report>;
 
     /// Every connection Connect holds for the user, with its status.
@@ -144,17 +146,22 @@ impl ConnectVendor for ConnectVendorClient {
         Ok(apps)
     }
 
-    #[tracing::instrument(skip(self, user), err)]
+    #[tracing::instrument(skip(self, user, pending), err)]
     async fn connect_url(
         &self,
         user: &MacroUserIdStr<'static>,
         app_id: &str,
         app_slug: &str,
+        pending: &str,
     ) -> Result<Url, Report> {
-        // The callback page records nothing; the slug only lets it say
-        // which app finished.
+        // Connect appends its outcome to this URL. The consent callback
+        // takes `pending` back to learn whose connect to check; the slug
+        // only says which app it was.
         let mut redirect = self.callback_url.clone();
-        redirect.query_pairs_mut().append_pair("app_slug", app_slug);
+        redirect
+            .query_pairs_mut()
+            .append_pair("app_slug", app_slug)
+            .append_pair("pending", pending);
 
         let session = self
             .client

@@ -1,9 +1,9 @@
 use super::*;
 use crate::domain::models::{ConnectorId, ServerUrl};
 use crate::fake::{FakeConnection, FakeConnectors};
-use crate::inbound::ConnectorChange;
 use crate::inbound::dto::{ImportSurface, key_string};
 use crate::inbound::test_support::{INTERNAL_KEY, NameIsToken, authorization, services, user};
+use crate::inbound::{ConnectOutcome, ConnectResult, ConnectorChange};
 use axum::body::{Body, to_bytes};
 use axum::http::Request;
 use serde_json::{Value, json};
@@ -15,6 +15,7 @@ struct Harness {
     router: Router,
     connected: Arc<Mutex<Vec<ConnectorChange>>>,
     removed: Arc<Mutex<Vec<ConnectorChange>>>,
+    results: Arc<Mutex<Vec<ConnectResult>>>,
 }
 
 fn recorder(log: &Arc<Mutex<Vec<ConnectorChange>>>) -> ConnectorHook {
@@ -29,18 +30,26 @@ fn harness(fake: &FakeConnectors) -> Harness {
     let (connectors, catalog) = services(fake);
     let connected = Arc::new(Mutex::new(Vec::new()));
     let removed = Arc::new(Mutex::new(Vec::new()));
+    let results = Arc::new(Mutex::new(Vec::new()));
+    let log = results.clone();
+    let result_hook: ResultHook = Arc::new(move |result| {
+        log.lock().unwrap().push(result);
+        Box::pin(async {})
+    });
     let state: ConnectorsRouterState<_, _, NameIsToken> =
         ConnectorsRouterState::new(connectors, catalog, authorization())
             .with_importable(
                 Importable::new().with(ConnectorId::parse("linear").unwrap(), ImportSurface::Api),
             )
             .with_connected_hook(recorder(&connected))
-            .with_removed_hook(recorder(&removed));
+            .with_removed_hook(recorder(&removed))
+            .with_result_hook(result_hook);
 
     Harness {
         router: connectors_router(state),
         connected,
         removed,
+        results,
     }
 }
 
@@ -267,6 +276,69 @@ async fn completing_records_the_connection_and_tells_the_hook() {
 }
 
 #[tokio::test]
+async fn completing_an_app_reports_it_connected() {
+    let fake = FakeConnectors::new().with_catalog_app("linear");
+    let harness = harness(&fake);
+
+    let (status, _) = harness
+        .send("POST", "/connectors/app/linear/complete", "owner", None)
+        .await;
+
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        *harness.results.lock().unwrap(),
+        [ConnectResult {
+            user: user("owner"),
+            key: ConnectorKey::App(ConnectorId::parse("linear").unwrap()),
+            outcome: ConnectOutcome::Connected,
+            reason: None,
+        }]
+    );
+}
+
+#[tokio::test]
+async fn completing_an_app_that_is_not_usable_reports_it_failed() {
+    let owner = user("owner");
+    for (connection, status, reason) in [
+        (
+            FakeConnection::app("linear").disabled(),
+            "disabled",
+            "disabled",
+        ),
+        (
+            FakeConnection::app("linear").needs_reauth(),
+            "needsReauth",
+            "needs_reauth",
+        ),
+    ] {
+        // An overlaid app finishes on its server's OAuth callback, so
+        // completing it records nothing and answers it as it stands.
+        let fake = FakeConnectors::new()
+            .with_overlay("linear", "https://mcp.linear.app/mcp")
+            .with_connection(&owner, connection);
+        let harness = harness(&fake);
+
+        let (code, body) = harness
+            .send("POST", "/connectors/app/linear/complete", "owner", None)
+            .await;
+
+        assert_eq!(code, StatusCode::OK, "{status}");
+        assert_eq!(body["status"], status);
+        assert!(harness.connected.lock().unwrap().is_empty(), "{status}");
+        assert_eq!(
+            *harness.results.lock().unwrap(),
+            [ConnectResult {
+                user: owner.clone(),
+                key: ConnectorKey::App(ConnectorId::parse("linear").unwrap()),
+                outcome: ConnectOutcome::Failed,
+                reason: Some(reason.to_owned()),
+            }],
+            "{status}"
+        );
+    }
+}
+
+#[tokio::test]
 async fn completing_an_app_nobody_serves_is_not_found_and_tells_no_hook() {
     let harness = harness(&FakeConnectors::new());
 
@@ -276,6 +348,7 @@ async fn completing_an_app_nobody_serves_is_not_found_and_tells_no_hook() {
 
     assert_eq!(status, StatusCode::NOT_FOUND);
     assert!(harness.connected.lock().unwrap().is_empty());
+    assert!(harness.results.lock().unwrap().is_empty());
 }
 
 #[tokio::test]

@@ -759,6 +759,7 @@ dependencies = [
  "import_linear",
  "import_notion",
  "initiative",
+ "integration_events",
  "jev",
  "jsonwebtoken 10.3.0",
  "kafka_util",
@@ -5293,6 +5294,7 @@ dependencies = [
  "graphql_soup",
  "graphql_time_tracking",
  "graphql_work_feed",
+ "integration_realtime",
  "item_filters",
  "macro_authorization",
  "macro_db_migrator",
@@ -7319,6 +7321,7 @@ dependencies = [
  "import",
  "initiative",
  "initiative_description",
+ "integration_realtime",
  "jsonwebtoken 10.3.0",
  "lexical_client",
  "lexical_mention_extractor",
@@ -12219,6 +12222,37 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e0242819d153cba4b4b05a5a8f2a7e9bbf97b6055b2a002b395c96b5ff3c0222"
 dependencies = [
  "cfg-if",
+]
+
+[[package]]
+name = "integration_events"
+version = "0.1.0"
+dependencies = [
+ "macro_event_broker",
+ "macro_event_topics",
+ "macro_user_id",
+ "serde",
+ "serde_json",
+ "workspace-hack",
+]
+
+[[package]]
+name = "integration_realtime"
+version = "0.1.0"
+dependencies = [
+ "broadcast",
+ "futures",
+ "integration_events",
+ "kafka_util",
+ "macro_event_broker",
+ "macro_user_id",
+ "rootcause",
+ "serde_json",
+ "thiserror 2.0.18",
+ "tokio",
+ "tokio-retry",
+ "tracing",
+ "workspace-hack",
 ]
 
 [[package]]

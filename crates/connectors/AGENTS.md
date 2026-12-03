@@ -47,7 +47,15 @@ Pipedream, Macro Connect) or tell which one holds a connection.
   fixed-path routes vendors call: MCP OAuth callback and client metadata,
   Connect consent, Pipedream webhook), `toolset.rs` (`DiscoverConnectors`,
   `ConnectMcpServer`; `run` keeps refusals and outages apart for hosts that
-  are not an agent loop).
+  are not an agent loop). The OAuth callback and the Connect consent page
+  finish connects server-side: the consent page takes its one-time
+  `pending` id back from `domain/consent.rs`'s `PendingConsents` (port
+  `PendingConsentStore`, Redis `GETDEL` in
+  `outbound/macro_connect/consent_store.rs`) and records through
+  `complete_connect`, so Connect's API stays the proof. Hosts hear how each
+  connect ended through the `ResultHook` (`ConnectResult`: connected,
+  failed or rejected, with a `snake_case` reason code, never vendor text),
+  fired there and by `/complete` for an app.
 - `src/outbound/`: one module per source, each one `Source`
   (`domain/ports.rs`): `native/`, `github_link.rs`, `pipedream/`,
   `macro_connect/`; `hosted_connections.rs` is the table Pipedream and Connect
@@ -112,6 +120,11 @@ Pipedream, Macro Connect) or tell which one holds a connection.
   server until the user removes it, and never counts for the app or an import.
 - OAuth state lives in Redis apart from the server row: a row surviving does
   not mean its sign-in did.
+- A native sign-in whose code exchange fails reports no result: the exchange
+  consumes the state before it fails, so whose it was is lost. A provider
+  refusal is reported, since its state is still in flight.
+- The Connect consent id is a bearer secret for 10 minutes: never log it
+  (`ConsentId`'s `Debug` is redacted, `connect_url` skips it).
 - A server added by URL with no grant is connected (anonymous servers work);
   one whose row shows a dead grant (a sign-in that never finished, an expired
   token with no refresh token) needs reauth, as the proxy would refuse it.

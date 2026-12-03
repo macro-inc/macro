@@ -114,7 +114,9 @@ threads, pins, recents, notifications, folders, activity.
   `connection_gateway` (feature-gated: `connection_gateway`).
 - `src/server.rs` also runs `bots::inbound::profile_consumer`, which pushes a
   changed bot's current profile to the people who see it (see
-  `crates/bots/README.md`).
+  `crates/bots/README.md`), and `integration_realtime`'s ungrouped
+  `macro.integrations` consumer, whose fan-out feeds the
+  `integrationConnectResults` subscription through GraphQL request data.
 - `README.md`: local setup (`just run_dbs`, `.env` from `.env.sample`).
 
 ## Scope

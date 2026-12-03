@@ -1,0 +1,7 @@
+subscription IntegrationConnectResults {
+	integrationConnectResults {
+		connectorKey
+		outcome
+		reason
+	}
+}

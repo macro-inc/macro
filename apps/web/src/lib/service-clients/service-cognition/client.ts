@@ -205,8 +205,9 @@ export const cognitionApiServiceClient = {
   },
 
   /**
-   * Record the connection the user just made. Fails with `NOT_FOUND` until
-   * it exists, so callers poll it while the connect page is open.
+   * Record the connection the user just made, and publish its result to the
+   * user's tabs. Fails with `NOT_FOUND` until it exists; callers ask once
+   * when they may have missed the result, never on a timer.
    */
   async completeConnectorConnect(args: ConnectorArgs) {
     return (

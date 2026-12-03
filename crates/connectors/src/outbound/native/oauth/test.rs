@@ -237,3 +237,23 @@ async fn dcr_remains_the_fallback_when_cimd_is_not_supported() {
     assert_eq!(registrations.load(Ordering::SeqCst), 1);
     server_task.abort();
 }
+
+#[tokio::test]
+async fn a_flow_ended_without_a_code_names_its_user_once() {
+    let (base_url, _, server_task) = spawn_authorization_server(true).await;
+    let server_url = format!("{base_url}/mcp");
+    let service = oauth_service();
+    let authorization_url = service
+        .start_authorization(&test_user_id(), &server_url, "Test server")
+        .await
+        .expect("authorization starts");
+    let state = query_parameter(&authorization_url, "state").expect("a state parameter");
+
+    assert_eq!(
+        service.abandon_authorization(&state).await.unwrap(),
+        Some((test_user_id(), server_url))
+    );
+    assert_eq!(service.abandon_authorization(&state).await.unwrap(), None);
+    assert_eq!(service.abandon_authorization("forged").await.unwrap(), None);
+    server_task.abort();
+}

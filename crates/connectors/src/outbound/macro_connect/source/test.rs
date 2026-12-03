@@ -1,5 +1,7 @@
 use super::*;
+use crate::domain::consent::PendingConsent;
 use crate::domain::ports::GrantState;
+use crate::fake::pending_consents;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use macro_user_id::cowlike::CowLike;
 use sqlx::PgPool;
@@ -88,9 +90,10 @@ impl ConnectVendor for FakeConnect {
         _user: &MacroUserIdStr<'static>,
         app_id: &str,
         app_slug: &str,
+        pending: &str,
     ) -> Result<Url, Report> {
         Ok(Url::parse(&format!(
-            "https://connect.example/consent/{app_id}?as={app_slug}"
+            "https://connect.example/consent/{app_id}?as={app_slug}&pending={pending}"
         ))
         .unwrap())
     }
@@ -169,6 +172,7 @@ fn source(
         vendor,
         HostedRepo::new(pool, Provider::Connect),
         Some(pipedream),
+        pending_consents(),
     )
 }
 
@@ -339,19 +343,35 @@ async fn completing_without_an_active_connection_is_refused(pool: PgPool) {
     assert_eq!(rows, ["pipedream"]);
 }
 
-/// Connect's consent page opens on Connect's id for the app.
+/// Connect's consent page opens on Connect's id for the app, with a
+/// one-time id the consent callback takes back to learn whose connect it is.
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn start_connect_opens_connects_consent_page(pool: PgPool) {
-    let connect = source(pool, Arc::new(FakeConnect::new(Vec::new())), Arc::default());
+    let consents = pending_consents();
+    let connect = ConnectSource::new(
+        Arc::new(FakeConnect::new(Vec::new())),
+        HostedRepo::new(pool, Provider::Connect),
+        None,
+        consents.clone(),
+    );
 
     let step = connect
         .start_connect(&user(), &ConnectorKey::App(app("slack_v2")))
         .await
         .unwrap();
 
+    let ConnectStep::OpenUrl(url) = step else {
+        panic!("expected a page to open, got {step:?}");
+    };
+    let query: HashMap<String, String> = url.query_pairs().into_owned().collect();
+    assert_eq!(url.path(), "/consent/slack");
+    assert_eq!(query["as"], "slack");
     assert_eq!(
-        step,
-        ConnectStep::OpenUrl(Url::parse("https://connect.example/consent/slack?as=slack").unwrap())
+        consents.take(&query["pending"]).await.unwrap(),
+        Some(PendingConsent {
+            user: user(),
+            app: app("slack"),
+        })
     );
 }
 

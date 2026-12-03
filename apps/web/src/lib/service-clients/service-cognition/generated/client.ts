@@ -1642,9 +1642,10 @@ export const updateConnector = async (
 
 /**
  * @summary Record the connection the user just finished making, once the connect
-page or dialog is done. Answers 404 until it exists, so it can be polled.
-A server added by URL finishes on its OAuth callback; this answers it as
-it stands.
+page or dialog is done. Answers 404 until it exists. A recorded app is
+reported to the result hook as connected when it is usable, else as
+failed; a server added by URL finishes on its OAuth callback, and this
+answers it as it stands.
  */
 export type completeConnectorConnectResponse200 = {
   data: Connector;
@@ -3212,6 +3213,10 @@ export const cancelWorkspaceHandler = async (
 };
 
 /**
+ * A finished sign-in is reported connected, and a refusal whose state still
+names a sign-in in flight is reported rejected or failed for that user.
+A failed exchange is reported to no one: the exchange consumes the state
+before it fails, and its error does not say whose sign-in it was.
  * @summary Finish signing in to a server by URL: the authorization server redirects
 the browser here with a code or an error.
  */

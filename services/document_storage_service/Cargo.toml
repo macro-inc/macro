@@ -106,6 +106,7 @@ collab_surface = { path = "../../crates/collab_surface", features = [
 cloudfront_sign = { workspace = true }
 comms_db_client = { path = "../../crates/comms_db_client" }
 complete_graph = { path = "../../crates/complete_graph" }
+integration_realtime = { path = "../../crates/integration_realtime" }
 connection = { path = "../../crates/connection", default-features = false, features = [
   "outbound",
 ] }

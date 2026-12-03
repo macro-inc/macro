@@ -1,7 +1,8 @@
 //! The one place the crate's adapters are built: [`build`] turns a process's
 //! configuration into [`Connectors`] over every source, the overlay table and
 //! the rollout flag, and [`compose`] also into what the routes need beside
-//! them: the app catalog and the server sign-ins the OAuth callback finishes.
+//! them: the app catalog, the server sign-ins the OAuth callback finishes and
+//! the Connect consents the consent callback takes back.
 //!
 //! Call one of them once per process, at startup: the flag's cache, the
 //! overlay table's cache and Connect's catalog cache live in what it builds.
@@ -16,7 +17,7 @@ use crate::outbound::github_link::GithubLinkSource;
 use crate::outbound::github_link::auth_service::AuthServiceGithubLink;
 use crate::outbound::guarded_http::{AddressPolicy, McpHttp};
 use crate::outbound::hosted_connections::{HostedRepo, Provider, RevokeGrant};
-use crate::outbound::macro_connect::{ConnectSource, ConnectVendorClient};
+use crate::outbound::macro_connect::{ConnectSource, ConnectVendorClient, RedisConsentStore};
 use crate::outbound::native::oauth::OAuthService;
 use crate::outbound::native::pg_server_repo::PgServerRepo;
 use crate::outbound::native::redis_state_store::RedisOAuthStateStore;
@@ -101,6 +102,10 @@ pub type ConnectorCatalog = Catalog<Connectors>;
 /// route runs.
 pub use crate::domain::sign_in::ServerSignIns;
 
+/// The Connect consents in flight, which the consent callback takes back to
+/// learn whose connect finished.
+pub use crate::domain::consent::PendingConsents;
+
 /// The connection services and what the routes need beside them, over one
 /// set of adapters and caches.
 pub struct Composed {
@@ -110,6 +115,8 @@ pub struct Composed {
     pub catalog: ConnectorCatalog,
     /// Finishing sign-ins to servers by URL, for the OAuth callback route.
     pub sign_ins: ServerSignIns,
+    /// The Connect consents in flight, for the consent callback route.
+    pub consents: PendingConsents,
 }
 
 /// The connection services over every source this process is configured
@@ -142,6 +149,7 @@ pub fn compose(
     // Native servers, signed in to with Macro's own OAuth client. GitHub's
     // row only keeps the link's toggle and name; the link source owns it.
     let servers = PgServerRepo::new(pool.clone(), config.mcp_credentials_key);
+    let consents = PendingConsents::new(Arc::new(RedisConsentStore::new(redis.clone())));
     let oauth = Arc::new(OAuthService::new(
         servers.clone(),
         RedisOAuthStateStore::new(redis),
@@ -198,6 +206,7 @@ pub fn compose(
             vendor,
             HostedRepo::new(pool.clone(), Provider::Connect),
             pipedream_grants,
+            consents.clone(),
         )));
     }
 
@@ -229,6 +238,7 @@ pub fn compose(
     Ok(Composed {
         catalog: Catalog::new(directory, connectors.clone()),
         sign_ins: ServerSignIns::new(Arc::new(sign_in), overlays),
+        consents,
         connectors,
     })
 }

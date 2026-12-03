@@ -7,6 +7,7 @@ use crate::cognition::{
     service::{
         self,
         integration_analytics::{IntegrationAnalytics, IntegrationChange},
+        integration_results::IntegrationResults,
     },
 };
 use ai_tools::{NoOpCallRtcClient, NoOpConnectionService, NoOpNotificationIngress};
@@ -978,15 +979,11 @@ pub async fn build(
     tracing::info!("initialized onboarding service");
 
     // The `/connectors` routes and the public callbacks over the process's
-    // connectors, recording connects and disconnects for product analytics.
+    // connectors, recording connects and disconnects for product analytics
+    // and publishing how each connect finished for the user's open apps.
     let integration_analytics = IntegrationAnalytics::from_config(&config, &db);
-    let connectors_state = connectors::inbound::axum_router::ConnectorsRouterState::new(
-        composed.connectors.clone(),
-        composed.catalog.clone(),
-        authorization_state.clone(),
-    )
-    .with_importable(importable_apps()?)
-    .with_connected_hook(connectors::inbound::each_of(
+    let connect_results = IntegrationResults::new(macro_event_broker.clone()).hook();
+    let connected_hook = connectors::inbound::each_of(
         std::iter::once(integration_analytics.hook(IntegrationChange::Connected))
             .chain(
                 granola_sync
@@ -994,15 +991,27 @@ pub async fn build(
                     .map(granola_sync::inbound::connected_hook),
             )
             .collect(),
-    ))
+    );
+    let connectors_state = connectors::inbound::axum_router::ConnectorsRouterState::new(
+        composed.connectors.clone(),
+        composed.catalog.clone(),
+        authorization_state.clone(),
+    )
+    .with_importable(importable_apps()?)
+    .with_connected_hook(connected_hook.clone())
     .with_removed_hook(integration_analytics.hook(IntegrationChange::Disconnected))
+    .with_result_hook(connect_results.clone())
     // A teammate's connections are its owner's to change.
     .with_managed_accounts(Arc::new(super::teammate_owners::TeammateOwners(
         team_agents::outbound::pg_team_agents_repo::PgTeamAgentsRepo::new(db.clone()),
     )));
-    let callbacks_state =
-        connectors::inbound::callbacks::CallbacksState::new(composed.sign_ins.clone())
-            .with_connected_hook(integration_analytics.hook(IntegrationChange::Connected));
+    let callbacks_state = connectors::inbound::callbacks::CallbacksState::new(
+        composed.sign_ins.clone(),
+        composed.connectors.clone(),
+        composed.consents.clone(),
+    )
+    .with_connected_hook(connected_hook)
+    .with_result_hook(connect_results);
 
     let cancellation = tokio_util::sync::CancellationToken::new();
     if !matches!(config.environment, Environment::Local) {

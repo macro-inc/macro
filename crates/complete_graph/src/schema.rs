@@ -4,6 +4,7 @@ mod test;
 use std::{collections::HashMap, marker::PhantomData, sync::Arc};
 
 use crate::edges::GraphqlAgentSessionLogEntry;
+use crate::integration::IntegrationSubscriptionRoot;
 use crate::realtime::{AgentSessionActivitySubscriptions, AgentSessionLogSubscriptions};
 use crate::saved_view::{GraphqlSavedView, GraphqlSavedViewPage, SavedViewMutationRoot};
 use agent_session::domain::model::AgentSessionId;
@@ -164,7 +165,8 @@ impl<
 }
 
 /// Root subscription object combining realtime Soup, notification,
-/// activity, work feed and notification inbox adapters.
+/// activity, work feed, notification inbox, registered work and connect
+/// result adapters.
 #[derive(MergedSubscription)]
 pub struct CompleteSubscriptionRoot<R, NS, AS, EAS, Auth, St, NR, PR, ER, FR, AR, AcR>(
     SoupSubscriptionRoot<R, EAS, Auth, St, NR, PR, ER, FR, AR, AcR>,
@@ -173,6 +175,7 @@ pub struct CompleteSubscriptionRoot<R, NS, AS, EAS, Auth, St, NR, PR, ER, FR, AR
     WorkFeedSubscriptionRoot<SoupEdges<NR, PR, ER, FR, AR, AcR>>,
     NotificationInboxSubscriptionRoot<SoupEdges<NR, PR, ER, FR, AR, AcR>>,
     RegisteredWorkSubscriptionRoot<SoupEdges<NR, PR, ER, FR, AR, AcR>>,
+    IntegrationSubscriptionRoot,
 )
 where
     R: SoupRealtimeSubscriptionService,
@@ -507,6 +510,7 @@ where
             WorkFeedSubscriptionRoot::default(),
             NotificationInboxSubscriptionRoot::default(),
             RegisteredWorkSubscriptionRoot::default(),
+            IntegrationSubscriptionRoot,
         ),
     )
     .extension(graphql_soup::ShareProvenancePerOperation)

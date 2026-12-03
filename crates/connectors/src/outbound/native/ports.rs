@@ -134,4 +134,12 @@ pub trait OAuthClient: Send + Sync + 'static {
         code: &str,
         state: &str,
     ) -> impl Future<Output = anyhow::Result<McpServerRecord>> + Send;
+
+    /// Drop the flow `state` started, which the authorization server ended
+    /// without a code, and answer whose it was: the user and the server URL.
+    /// `None` for a state that is unknown, already used or expired.
+    fn abandon_authorization(
+        &self,
+        state: &str,
+    ) -> impl Future<Output = anyhow::Result<Option<(MacroUserIdStr<'static>, String)>>> + Send;
 }

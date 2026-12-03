@@ -42,6 +42,13 @@ impl OAuthClient for FakeOAuth {
             ..row(WIKI, true)
         })
     }
+
+    async fn abandon_authorization(
+        &self,
+        _state: &str,
+    ) -> anyhow::Result<Option<(MacroUserIdStr<'static>, String)>> {
+        Ok(None)
+    }
 }
 
 fn user() -> MacroUserIdStr<'static> {

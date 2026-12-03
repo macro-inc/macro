@@ -8,6 +8,7 @@
 //! one holds a connection.
 
 pub(crate) mod catalog;
+pub mod consent;
 pub mod discovery;
 pub mod models;
 pub(crate) mod policy;

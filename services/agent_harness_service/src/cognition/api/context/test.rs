@@ -831,6 +831,8 @@ pub async fn test_api_context(pool: sqlx::Pool<sqlx::Postgres>) -> std::sync::Ar
         ),
         callbacks_state: connectors::inbound::callbacks::CallbacksState::new(
             composed.sign_ins.clone(),
+            composed.connectors.clone(),
+            composed.consents.clone(),
         ),
         connectors: composed.connectors.clone(),
         import_service: import_service.clone(),

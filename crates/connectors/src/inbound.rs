@@ -20,7 +20,7 @@ mod test_support;
 #[cfg(test)]
 mod test;
 
-use crate::domain::models::ConnectorKey;
+use crate::domain::models::{Connector, ConnectorKey, Status};
 use macro_user_id::user_id::MacroUserIdStr;
 use std::pin::Pin;
 use std::sync::Arc;
@@ -52,6 +52,124 @@ pub fn each_of(hooks: Vec<ConnectorHook>) -> ConnectorHook {
             }
         })
     })
+}
+
+/// How a user's connect finished.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ConnectOutcome {
+    /// The connection is recorded and counts for the user.
+    Connected,
+    /// The flow ended without a usable connection: recording it or the
+    /// exchange failed, or the vendor reported an error.
+    Failed,
+    /// The user or the vendor declined the authorization.
+    Rejected,
+}
+
+/// How a user's connect of an app or server finished, as hosts' result
+/// hooks receive it (e.g. to tell the user's open apps). It never says which
+/// source holds the connection.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ConnectResult {
+    /// Whose connect it was.
+    pub user: MacroUserIdStr<'static>,
+    /// The app or server.
+    pub key: ConnectorKey,
+    /// How it finished.
+    pub outcome: ConnectOutcome,
+    /// A short machine code for a failure or rejection (`access_denied`),
+    /// never vendor text.
+    pub reason: Option<String>,
+}
+
+/// A host's reaction to a [`ConnectResult`]. It runs before the request
+/// answers, so it must be quick or spawn.
+pub type ResultHook =
+    Arc<dyn Fn(ConnectResult) -> Pin<Box<dyn Future<Output = ()> + Send>> + Send + Sync>;
+
+/// The reason code for a connect that did not finish.
+const REASON_ERROR: &str = "error";
+/// The reason code for a declined authorization.
+const REASON_ACCESS_DENIED: &str = "access_denied";
+/// The reason code for a connect the vendor reported done that Macro could
+/// not record.
+const REASON_NOT_RECORDED: &str = "not_recorded";
+/// The reason code for a connect that recorded a connection the user has
+/// turned off.
+const REASON_DISABLED: &str = "disabled";
+/// The reason code for a connect that recorded a connection whose grant
+/// does not work.
+const REASON_NEEDS_REAUTH: &str = "needs_reauth";
+/// The longest vendor error code passed on as a reason.
+const MAX_REASON_LEN: usize = 40;
+
+/// Run `hook`, if any, for each of `keys`, all with `outcome` and `reason`.
+async fn report(
+    hook: Option<&ResultHook>,
+    user: &MacroUserIdStr<'static>,
+    keys: &[ConnectorKey],
+    outcome: ConnectOutcome,
+    reason: Option<&str>,
+) {
+    let Some(hook) = hook else {
+        return;
+    };
+    for key in keys {
+        hook(ConnectResult {
+            user: user.clone(),
+            key: key.clone(),
+            outcome,
+            reason: reason.map(str::to_owned),
+        })
+        .await;
+    }
+}
+
+/// How a vendor's error code ends a connect: a declined authorization is
+/// rejected, anything else failed. The code is passed on only when it is a
+/// short `snake_case` word, so no vendor text reaches a hook.
+fn ended_with(code: Option<&str>) -> (ConnectOutcome, &str) {
+    match code {
+        Some("denied" | REASON_ACCESS_DENIED) => (ConnectOutcome::Rejected, REASON_ACCESS_DENIED),
+        Some(code)
+            if !code.is_empty()
+                && code.len() <= MAX_REASON_LEN
+                && code
+                    .bytes()
+                    .all(|byte| byte.is_ascii_lowercase() || byte == b'_') =>
+        {
+            (ConnectOutcome::Failed, code)
+        }
+        _ => (ConnectOutcome::Failed, REASON_ERROR),
+    }
+}
+
+/// How a connect that recorded `status` finished: connected only when the
+/// connection is usable, else failed, with the status as the reason.
+fn recorded(status: Status) -> (ConnectOutcome, Option<&'static str>) {
+    match status {
+        Status::Connected => (ConnectOutcome::Connected, None),
+        Status::Disabled => (ConnectOutcome::Failed, Some(REASON_DISABLED)),
+        Status::NeedsReauth => (ConnectOutcome::Failed, Some(REASON_NEEDS_REAUTH)),
+        Status::NotConnected => (ConnectOutcome::Failed, Some(REASON_NOT_RECORDED)),
+    }
+}
+
+/// Tell the hooks how a connect that recorded `connector` finished: the
+/// connected hook only when it is usable, the result hook either way.
+async fn finish_recorded(
+    on_connected: Option<&ConnectorHook>,
+    on_result: Option<&ResultHook>,
+    user: &MacroUserIdStr<'static>,
+    connector: &Connector,
+) -> ConnectOutcome {
+    let keys = std::slice::from_ref(connector.key());
+    let (outcome, reason) = recorded(connector.status());
+    if outcome == ConnectOutcome::Connected {
+        fire(on_connected, user, keys).await;
+    }
+    report(on_result, user, keys, outcome, reason).await;
+    outcome
 }
 
 /// Run `hook`, if any, for each of `keys`.

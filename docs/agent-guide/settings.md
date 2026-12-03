@@ -997,8 +997,11 @@ keeps loaded apps and offers Retry.
 Every row's status is the server's (`GET /connectors`); the page computes
 none and never says which provider holds a connection. Connect asks the server
 how (`POST /connectors/{key}/connect`) and follows its answer: a consent page
-in a new tab (system browser on native) or the embedded connect dialog, then
-`POST /connectors/{key}/complete` records it. A server added by URL is listed
+in a new tab (system browser on native) or the embedded connect dialog. A
+consent page ends on the server's callback, which records the connection and
+pushes the result to the user's tabs (`integrationConnectResults`); the
+embedded dialog, and a tab that may have missed the result, call
+`POST /connectors/{key}/complete`, which records it. A server added by URL is listed
 as a custom MCP server unless the server reports it as an app; existing native
 Linear and Notion connections therefore appear among the custom servers, and
 the Linear and Notion rows read Not connected. A server added by URL can count as

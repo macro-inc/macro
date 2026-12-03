@@ -5,9 +5,11 @@
 //! Connect's apps are addressed by the Pipedream slug they replace, or by
 //! Connect's own id where they replace none.
 
+mod consent_store;
 mod source;
 mod vendor;
 
+pub(crate) use consent_store::RedisConsentStore;
 pub(crate) use source::ConnectSource;
 pub use vendor::ConnectConfig;
 pub(crate) use vendor::ConnectVendorClient;
