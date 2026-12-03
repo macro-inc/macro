@@ -10,6 +10,7 @@ const VALUES: SearchOperatorValues = {
   people: [{ email: 'ana@example.com', name: 'Ana Lima' }],
   tags: ['Finance', 'Team offsite', 'Travel'],
   inboxes: ['me@example.com', 'team@example.com'],
+  ownInboxes: ['me@example.com'],
   channels: [
     { id: 'c1', name: 'launch' },
     { id: 'c2', name: 'Q3 launch' },
@@ -120,6 +121,25 @@ describe('searchOperatorCompletions', () => {
     expect(offered('assignee:me assignee:'), 'senders only').toEqual([
       'assignee:me@example.com',
       'assignee:ana@example.com',
+    ]);
+  });
+
+  // `from:me` reads only the inboxes the person owns, as the search service
+  // does: mail in an inbox shared with them is the sharer's.
+  it('offers a person whose inbox is shared with the caller after me', () => {
+    const shared: SearchOperatorValues = {
+      ...VALUES,
+      people: [{ email: 'team@example.com', name: 'Team' }, ...VALUES.people],
+    };
+    const offered = (text: string) =>
+      searchOperatorCompletions(text, shared).map((row) => row.insert);
+    expect(offered('from:me OR from:')).toEqual([
+      'from:team@example.com',
+      'from:ana@example.com',
+    ]);
+    expect(offered('from:team@example.com OR from:')).toEqual([
+      'from:me',
+      'from:ana@example.com',
     ]);
   });
 

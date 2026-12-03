@@ -21,6 +21,7 @@ import computers from './en/computers';
 import create from './en/create';
 import crm from './en/crm';
 import databaseAnswers from './en/database-answers';
+import databaseSyncs from './en/database-syncs';
 import dictation from './en/dictation';
 import drive from './en/drive';
 import emailThread from './en/email-thread';
@@ -29,6 +30,7 @@ import entityActions from './en/entity-actions';
 import entityIcons from './en/entity-icons';
 import githubConnect from './en/github-connect';
 import importJobs from './en/import-jobs';
+import localRuntime from './en/local-runtime';
 import markdownEditor from './en/markdown-editor';
 import messageActions from './en/message-actions';
 import mobile from './en/mobile';
@@ -94,6 +96,7 @@ export default {
   create,
   crm,
   databaseAnswers,
+  databaseSyncs,
   dictation,
   drive,
   emailThread,
@@ -102,6 +105,7 @@ export default {
   entityIcons,
   importJobs,
   suggestions,
+  localRuntime,
   markdownEditor,
   messageActions,
   mobile,

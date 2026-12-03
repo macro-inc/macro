@@ -35,8 +35,8 @@ On touch devices the split header is the title, the access badge, Share and Info
 Tap the title for its menu, a sheet that starts with the whole name and holds
 everything else the desktop header offers: **Ask Macro** (the desktop **AI**
 button), **Rename** (a dialog), Copy Link, Copy ID, Favorite, Change icon,
-Duplicate, Move to folder, Import CSV, Webhooks, **Download table as CSV** and
-Delete. A column's arrow opens a sheet too; **Change type** there shows the
+Duplicate, Move to folder, Import CSV, Webhooks, Sync from…, **Download table
+as CSV** and Delete. A column's arrow opens a sheet too; **Change type** there shows the
 column's current type and opens the list of types in the same sheet, with **Back**.
 
 On touch devices the page's first row holds the **New** button for records and
@@ -838,7 +838,7 @@ the row context menu offers the same Share action, plus Rename (edit or owner),
 Favorite, Copy Link, and Delete (owner).
 
 The toolbar's **Database actions** (`…`) menu, beside **AI**, contains **Rename**,
-**Import CSV**, **Webhooks**, **Download**, and owner-only **Delete**. Rename focuses the inline
+**Import CSV**, **Webhooks**, **Sync from…**, **Download**, and owner-only **Delete**. Rename focuses the inline
 title in the split header; Delete opens the standard confirmation dialog.
 **Download** offers **Current table as CSV**.
 Exports contain all records, regardless of the current filters. CSV uses column
@@ -902,6 +902,41 @@ nothing. Until then the sync reads
 Notion's user list does not place (a guest, no email, or no list access)
 keeps its value, and an older read of a row never overwrites a newer one. Verify by running a sync and reading the table, then changing
 the source and choosing run.
+
+In the web app, **Database actions → Sync from…** (editors only; on phones,
+the title menu's **Sync from…**) opens
+**Synced tables** (a drawer on phones). It lists the database's syncs with
+their source (Granola meetings or the Notion database's title), the table they
+write, their status (waiting for the first sync, up to date, some rows did not
+sync with how many, or last sync failed with the reason; a note says when the
+last run stopped before reading the whole source), when they last succeeded,
+and any columns that stopped syncing. **Sync now** asks for a run; **Stop syncing** removes the sync and keeps
+the table and rows. **Add a synced table** offers Granola meetings and each
+readable Notion database; a source that isn't connected links to
+**Settings → Integrations** (disabled, like closing, while a choice is
+pending), and a source the database already mirrors reads **Already
+synced**. The new sync's id is saved per user, database and source before
+the request, so reopening the dialog mid-add retries it; it is forgotten once
+the list shows that sync or it is stopped, and an id cognition refuses as
+taken (a stopped sync's) is replaced once with a new one. A database keeps one
+live sync per source (Granola per editor, since it is their meetings): adding
+or creating a source it already mirrors, under any id, answers that sync, and
+another editor still sees their own Granola offered. Choosing one adds the table and switches to it; the list
+polls until its first run finishes. **Create → Synced database** (in the
+launcher and command menu) opens the same source choice, creates a database
+named after the source, adds the sync to it, and opens it; the database keeps
+the empty "Table 1" it came with. The client chooses the database's and the
+sync's ids once per attempt (kept in session storage), and both creates answer
+a repeat with what the first one made, so a retry after a lost response or a
+failed step finishes the same database. The ids are saved per user before the
+first request and forgotten only once the create finishes in the picker
+(seeing the sync in the database's Synced tables does not end it; the retry
+replays both ids and finishes). If adding the sync
+fails, the dialog says the database was created and offers a retry, or
+**Start over with a new database** (the first one stays); nothing is deleted.
+If the earlier database was since trashed or filed, the dialog says so and the
+next choice creates a new one. A source that is rate limited shows how many
+seconds to wait.
 
 ## Side panel and activity
 

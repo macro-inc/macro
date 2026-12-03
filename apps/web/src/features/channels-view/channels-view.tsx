@@ -64,6 +64,7 @@ import { ChannelsRail } from './components/rail/ChannelsRail';
 import { createSectionSearchSource } from './components/rail/next/channel-discovery-source';
 import { MobileSectionsView } from './components/rail/next/mobile/MobileSectionsView';
 import { createChannelDetail } from './primitives/create-channel-detail';
+import { chatListSources, useListedInChat } from './primitives/teammate-dms';
 import {
   type ChannelsSources,
   deduplicateChannels,
@@ -193,6 +194,7 @@ function MobileChannelsList(props: {
 
 function DesktopChannelsRail(props: {
   sources: ChannelsSources;
+  listedInChat: (channel: ChannelEntity) => boolean;
   localChannels: Accessor<ChannelEntity[]>;
   searchOpen: boolean;
   onSearchOpenChange: (open: boolean) => void;
@@ -220,6 +222,7 @@ function DesktopChannelsRail(props: {
         search: sectionsEnabled() ? sectionSearch : searchSource,
       }}
       localChannels={listChannels}
+      listedInChat={props.listedInChat}
       searchQuery={searchQuery()}
       onSearchQueryChange={setSearchQuery}
       searchOpen={props.searchOpen}
@@ -310,6 +313,9 @@ function ChannelsViewRoot(props: {
     (group) => state.sortBy[group],
     localChannels
   );
+  // The lists leave agent teammates' DMs to the Agents view.
+  const listedInChat = useListedInChat();
+  const listSources = chatListSources(sources, listedInChat);
   onMount(() => {
     panel.handle.setDisplayName('Channels');
     panel.handle.updateMeta?.({ splitPanelLayout: 'composable' });
@@ -346,7 +352,8 @@ function ChannelsViewRoot(props: {
                   when={isTouchDevice()}
                   fallback={
                     <DesktopChannelsRail
-                      sources={sources}
+                      sources={listSources}
+                      listedInChat={listedInChat}
                       localChannels={localChannels}
                       searchOpen={railSearchOpen()}
                       onSearchOpenChange={setRailSearchOpen}
@@ -356,7 +363,7 @@ function ChannelsViewRoot(props: {
                   <ChannelsTouchSidebar>
                     <MaybeSoupEntityActionDrawerManager>
                       <MobileChannelsList
-                        sources={sources}
+                        sources={listSources}
                         localChannels={localChannels}
                       />
                     </MaybeSoupEntityActionDrawerManager>
@@ -380,7 +387,7 @@ function ChannelsViewRoot(props: {
                     fallback={<SpinnerIcon class="size-5 animate-spin" />}
                   >
                     <MobileChannelsList
-                      sources={sources}
+                      sources={listSources}
                       localChannels={localChannels}
                     />
                   </DebugSuspense>

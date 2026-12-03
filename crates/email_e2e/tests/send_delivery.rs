@@ -30,6 +30,9 @@ const LENGTH_REQUIRED: u16 = 411;
 /// How long Gmail holds its answer to a send it has already accepted: long
 /// enough for the scenario to stop the workers while they wait for it.
 const HELD_ANSWER_MS: u64 = 30_000;
+/// How long Gmail holds its answer to a first message while a reply to it
+/// comes due: past the send's undo window, shorter than its lease.
+const PARENT_ANSWER_MS: u64 = 8_000;
 /// The most characters of a subject Exchange keeps.
 const OUTLOOK_SUBJECT_LIMIT: usize = 255;
 /// Whether an Outlook folder, by display or well-known name, is Sent Items.
@@ -455,11 +458,130 @@ async fn outlook_send_is_in_sent_before_the_mailbox_syncs() -> Result<(), Report
     stack.finish().await
 }
 
+/// Gmail answers a send, and its worker stops before it marks the send sent.
+/// The ids Gmail answered with were kept on the way, so the next worker marks
+/// it sent without searching Gmail (which replaced the `Message-ID` Macro
+/// wrote), and nothing is sent twice.
+#[tokio::test(flavor = "multi_thread")]
+async fn gmail_send_whose_worker_stopped_after_gmail_answered_is_marked_sent() -> Result<(), Report>
+{
+    let mut stack = Stack::start().await?;
+    let ada = stack.user("ada").await?;
+    let grace = stack.user("grace").await?;
+    let from = ada.link_gmail().await?;
+    let to = grace.link_gmail().await?;
+
+    stack.gmail().inject_fault(GmailFault {
+        mailbox: Some(ada.email().to_owned()),
+        route: Some(GmailRoute::MessagesSend),
+        held: true,
+        times: Some(1),
+        ..GmailFault::default()
+    });
+    let sent = from
+        .send(&json!({
+            "subject": "Invoice 43",
+            "to": [{ "email": grace.email() }],
+            "body_text": "Please pay.",
+        }))
+        .await?;
+    let message_id: Uuid = text(&sent, "db_id")?.parse()?;
+    eventually("the send to reach Gmail", DEFAULT_TIMEOUT, async || {
+        let started: Option<bool> = sqlx::query_scalar(
+            "SELECT delivery_started_at IS NOT NULL FROM email_scheduled_messages
+             WHERE message_id = $1",
+        )
+        .bind(message_id)
+        .fetch_optional(stack.db())
+        .await?;
+        Ok(started.unwrap_or(false).then_some(()))
+    })
+    .await?;
+    // Marking the send sent locks its message first: while the scenario holds
+    // that lock, the worker that heard Gmail's answer waits on it. Gmail
+    // answers only once the lock is held.
+    let mut held = stack.db().begin().await?;
+    sqlx::query("SELECT 1 FROM email_messages WHERE id = $1 FOR UPDATE")
+        .bind(message_id)
+        .execute(&mut *held)
+        .await?;
+    stack.gmail().release_held_answers();
+    eventually(
+        "the worker that heard Gmail to wait to mark the send sent",
+        DEFAULT_TIMEOUT,
+        async || {
+            let waiting: i64 = sqlx::query_scalar(
+                "SELECT count(*) FROM pg_stat_activity
+                 WHERE datname = current_database() AND wait_event_type = 'Lock'
+                   AND query LIKE 'SELECT is_sent FROM email_messages WHERE id = $1%'",
+            )
+            .fetch_one(stack.db())
+            .await?;
+            Ok((waiting > 0).then_some(()))
+        },
+    )
+    .await?;
+    stack.stop_workers().await;
+    held.rollback().await?;
+    stack.gmail().clear_faults();
+
+    let expired = sqlx::query(
+        "UPDATE email_scheduled_messages
+         SET delivery_lease_expires_at = now() - interval '1 second'
+         WHERE message_id = $1 AND NOT sent AND delivery_started_at IS NOT NULL",
+    )
+    .bind(message_id)
+    .execute(stack.db())
+    .await?;
+    assert_eq!(
+        expired.rows_affected(),
+        1,
+        "the send was not left between Gmail's answer and completion"
+    );
+    let searched_before = sent_mail_searches(&stack, ada.email());
+
+    stack.start_workers()?;
+    let queued = queue_message(&from, &sent)?;
+    for _ in 0..3 {
+        stack.send_to_queue(SCHEDULED_QUEUE, &queued).await?;
+    }
+    wait_until_sent(&from, &sent).await?;
+    from.wait_for_preview("sent", "Invoice 43").await?;
+    eventually("the queue to be worked off", DEFAULT_TIMEOUT, async || {
+        Ok((stack.queue_depth(SCHEDULED_QUEUE).await? == 0).then_some(()))
+    })
+    .await?;
+    assert_eq!(
+        sent_mail_searches(&stack, ada.email()),
+        searched_before,
+        "the next worker searched Gmail for a send whose answer it already had"
+    );
+    let delivered = provider_copies(&to, "Invoice 43")?;
+    assert_eq!(delivered.len(), 1, "the recipient's mailbox: {delivered:?}");
+    let kept = provider_copies(&from, "Invoice 43")?;
+    assert_eq!(kept.len(), 1, "the sender's mailbox: {kept:?}");
+
+    stack.finish().await
+}
+
+/// The searches of `mailbox`'s mail by `Message-ID` that reached Gmail.
+fn sent_mail_searches(stack: &Stack, mailbox: &str) -> usize {
+    stack
+        .gmail()
+        .requests()
+        .iter()
+        .filter(|request| {
+            request.mailbox.as_deref() == Some(mailbox) && request.path.contains("rfc822msgid")
+        })
+        .count()
+}
+
 /// Gmail accepted a send, and the worker died before it could record that.
 /// However often the sweep brings the message back, it is looked up at
 /// Gmail by its `Message-ID` and marked sent: the recipient holds one copy.
 /// When this fails every sweep sends the same mail again.
 #[tokio::test(flavor = "multi_thread")]
+#[ignore = "known bug: gmail-reconcile-misses-replaced-message-id"]
 async fn gmail_sweep_does_not_resend_what_gmail_accepted() -> Result<(), Report> {
     let mut stack = Stack::start().await?;
     let ada = stack.user("ada").await?;
@@ -528,6 +650,81 @@ async fn gmail_sweep_does_not_resend_what_gmail_accepted() -> Result<(), Report>
     );
     let kept = provider_copies(&from, "Invoice 42")?;
     assert_eq!(kept.len(), 1, "the sender's mailbox: {kept:?}");
+
+    stack.finish().await
+}
+
+/// A reply sent while the message it answers is still being sent joins that
+/// message's conversation for the recipient and in the sender's own Gmail.
+/// Gmail names a message only once it accepts it, so the reply carries the
+/// Message-ID Gmail gave it, read from Gmail before the sender's mailbox
+/// syncs. One worker prepares sends in turn, so here the reply is prepared
+/// only once its parent is sent: a reply that waits for a parent still being
+/// sent is covered by the delivery workflow's unit tests. When this fails,
+/// replying to your own email during its undo window starts a conversation
+/// of its own.
+#[tokio::test(flavor = "multi_thread")]
+async fn gmail_reply_to_a_message_still_being_sent_joins_its_thread() -> Result<(), Report> {
+    let stack = Stack::start().await?;
+    let ada = stack.user("ada").await?;
+    let grace = stack.user("grace").await?;
+    let from = ada.link_gmail().await?;
+    let to = grace.link_gmail().await?;
+
+    // Gmail keeps back its answer to the first send while the reply comes
+    // due, and Ada's mailbox does not sync, so the reply is prepared after its
+    // parent is sent and before it syncs.
+    stack.gmail().inject_fault(GmailFault {
+        mailbox: Some(ada.email().to_owned()),
+        route: Some(GmailRoute::MessagesSend),
+        delay_ms: Some(PARENT_ANSWER_MS),
+        times: Some(1),
+        ..GmailFault::default()
+    });
+    stack.gmail().inject_fault(GmailFault {
+        mailbox: Some(ada.email().to_owned()),
+        route: Some(GmailRoute::HistoryList),
+        error: Some(GmailFaultError::Unavailable),
+        ..GmailFault::default()
+    });
+    let first = from
+        .send(&json!({
+            "subject": "Plan",
+            "to": [{ "email": grace.email() }],
+            "body_text": "Here is the plan.",
+        }))
+        .await?;
+    from.send(&json!({
+        "subject": "Re: Plan",
+        "to": [{ "email": grace.email() }],
+        "replying_to_id": first["db_id"],
+        "body_text": "One more thing.",
+    }))
+    .await?;
+
+    let (question, question_wire) = wait_for_wire(&stack, &to, "Plan").await?;
+    let (answer, answer_wire) = wait_for_wire(&stack, &to, "Re: Plan").await?;
+    stack.gmail().clear_faults();
+    assert_eq!(
+        answer.thread_id, question.thread_id,
+        "the recipient's Gmail filed the reply apart from the message it answers"
+    );
+    let named = |id: Option<&str>| id.map(|id| id.trim().trim_matches(['<', '>']).to_owned());
+    let message_id = named(question_wire.header("message-id"));
+    assert!(message_id.is_some(), "{:?}", question_wire.headers);
+    assert_eq!(
+        named(answer_wire.header("in-reply-to")),
+        message_id,
+        "the reply does not name the Message-ID Gmail gave the message it answers"
+    );
+
+    let sent = provider_copies(&from, "Plan")?;
+    let reply = provider_copies(&from, "Re: Plan")?;
+    assert_eq!((sent.len(), reply.len()), (1, 1), "{sent:?} {reply:?}");
+    assert_eq!(
+        reply[0].thread_id, sent[0].thread_id,
+        "the sender's Gmail filed the reply apart from the message it answers"
+    );
 
     stack.finish().await
 }

@@ -13,6 +13,7 @@ import { chromium, type Running } from '@macro-inc/muppet/utilities/browser';
 import { chromium as playwright } from 'playwright-core';
 import { passthrough, type Trace } from '../../../agent/trace.ts';
 import { fixedClock, memoryDisk } from '../../../context/test/fakes.ts';
+import { unmarked } from '../../browser/busy.ts';
 import { driverPorts } from '../../browser/driver.ts';
 import { claim, created } from '../../jobs/digest.ts';
 import { jobStore } from '../../jobs/store.ts';
@@ -181,6 +182,7 @@ const solveOn = async ({
         currentTab,
         withTab,
         driving,
+        busy: unmarked,
         fetch: (request) => fetch(request),
         workLog: {
           relay: () =>

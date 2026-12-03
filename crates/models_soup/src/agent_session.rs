@@ -99,6 +99,10 @@ pub struct SoupAgentSession<T = ()> {
     #[serde(default)]
     pub visibility: AgentSessionVisibility,
 
+    /// Whether the session's owner follows it: they prompted it from the
+    /// session itself, which lists a hidden session for them.
+    pub owner_follows: bool,
+
     /// The session's last known status.
     ///
     /// `no_messages` until the first system event arrives, `disconnected` if

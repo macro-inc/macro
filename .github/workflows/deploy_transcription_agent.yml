@@ -7,7 +7,7 @@ on:
       - main
     paths:
       - .github/workflows/deploy_transcription_agent.yml
-      - services/transcription/**
+      - services/transcription_service/**
   workflow_call:
     inputs:
       environment:
@@ -37,7 +37,7 @@ jobs:
     runs-on: namespace-profile-linux-small;job.priority=${{ (inputs.environment || 'dev') == 'prod' && '10' || '50' }}
     defaults:
       run:
-        working-directory: services/transcription
+        working-directory: services/transcription_service
     timeout-minutes: 30
     steps:
       - name: Checkout
@@ -65,7 +65,7 @@ jobs:
           echo "$RUNNER_TEMP/lk" >> "$GITHUB_PATH"
       - name: Deploy with lk agent deploy
         run: |
-          # Deploys services/transcription (the working directory) to the LiveKit Cloud
+          # Deploys services/transcription_service (the working directory) to the LiveKit Cloud
           # agent of $DEPLOY_ENVIRONMENT. LiveKit Cloud builds the image and rolls it out.
           set -euo pipefail
 

@@ -1,7 +1,7 @@
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use ai_billing::domain::admission::AdmissionFuture;
+use ai_billing::{AiAdmissionService, domain::admission::AdmissionFuture};
 use ai_usage::UsageEvent;
 use base64::{Engine, engine::general_purpose::STANDARD};
 use jsonwebtoken::{DecodingKey, Validation};
@@ -12,7 +12,7 @@ use uuid::Uuid;
 
 use super::protocol::{GenerationConfig, check_event, check_query};
 use super::*;
-use crate::anthropic_gateway::brain::BrainLookup;
+use crate::anthropic_gateway::brain::{BrainAuthenticator, BrainLookup, BrainRollout};
 use feature_flags::{FlagSnapshot, FlagValue, outbound::fake::FakeFeatureFlags};
 
 const AGENT: &str = "macro|sam-rivera-abc123@agents.macro.invalid";
@@ -97,9 +97,7 @@ fn gateway(
     upstream: &str,
 ) -> SpeechGateway {
     SpeechGateway::new(
-        Arc::new(OneAgent),
-        rollout_for_creator(true),
-        admission,
+        access(rollout_for_creator(true), admission),
         recorder,
         LiveKitKeys {
             api_key: "project-key",
@@ -139,6 +137,16 @@ fn stt_create() -> serde_json::Value {
     })
 }
 
+/// The brain check over [`OneAgent`].
+fn access(rollout: BrainRollout, admission: Arc<CountingAdmission>) -> BrainAccess {
+    BrainAccess {
+        brains: Arc::new(OneAgent),
+        rollout,
+        admission,
+        credit_pauses: Arc::new(crate::teammates::RecordedPauses::default()),
+    }
+}
+
 #[tokio::test]
 async fn only_agent_keys_are_admitted() {
     for (headers, status) in [
@@ -175,9 +183,7 @@ async fn only_agent_keys_are_admitted() {
 async fn an_agent_with_agent_teammates_off_for_its_creator_is_refused_before_admission() {
     let admission = Arc::new(CountingAdmission::default());
     let gateway = SpeechGateway::new(
-        Arc::new(OneAgent),
-        rollout_for_creator(false),
-        admission.clone(),
+        access(rollout_for_creator(false), admission.clone()),
         Arc::new(Recorder::default()),
         LiveKitKeys {
             api_key: "project-key",
@@ -204,9 +210,10 @@ fn both_credentials_are_required() {
     for (key, secret) in [("project-key", ""), ("", "project-secret"), ("", "")] {
         assert!(
             SpeechGateway::new(
-                Arc::new(OneAgent),
-                BrainRollout::default(),
-                Arc::new(CountingAdmission::default()),
+                access(
+                    BrainRollout::default(),
+                    Arc::new(CountingAdmission::default())
+                ),
                 Arc::new(Recorder::default()),
                 LiveKitKeys {
                     api_key: key,
@@ -564,4 +571,28 @@ async fn the_catalog_keeps_aura_two_voices_and_each_sample_is_billed_once() {
     ));
     drop(events);
     server.abort();
+}
+
+#[tokio::test]
+async fn a_payer_out_of_credits_is_refused_with_the_code() {
+    let response = brain_refused(
+        &tracing::Span::none(),
+        BrainRefusal::OutOfAiCredits(ai_billing::DenyReason::AllowanceExhausted),
+    );
+    assert_eq!(response.status(), StatusCode::FORBIDDEN);
+    assert_eq!(response.headers()["x-macro-refusal"], "out_of_ai_credits");
+    let body: serde_json::Value = serde_json::from_slice(
+        &axum::body::to_bytes(response.into_body(), usize::MAX)
+            .await
+            .unwrap(),
+    )
+    .unwrap();
+    assert!(
+        body["error"]
+            .as_str()
+            .unwrap()
+            .starts_with("out_of_ai_credits: "),
+        "{body}"
+    );
+    assert_eq!(body["code"], "out_of_ai_credits");
 }

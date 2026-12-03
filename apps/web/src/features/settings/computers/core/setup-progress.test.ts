@@ -2,9 +2,11 @@ import type { ComputerStatus } from '@service-auth/computers';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { boughtComputerProgress } from './purchase-wait';
 import {
+  failedSetupStage,
   forgetSetupTiming,
   formatElapsed,
   setupFailure,
+  setupProblem,
   setupProgressLine,
   setupStages,
   setupStepStartedAt,
@@ -111,6 +113,64 @@ describe('setupStages', () => {
         signedIn: false,
       })[1].detail
     ).toMatch(/^The host ran out of disk\. The computer could not be set up/);
+  });
+
+  it.each([
+    ['create', undefined, 'creating'],
+    ['power', 'harness-1', 'booting'],
+    ['kept_crashing', 'harness-1', 'booting'],
+    ['host_lost', undefined, 'creating'],
+    ['host_lost', 'harness-1', 'booting'],
+  ] as const)(
+    'marks the stage a %s failure stopped at (harness %s): %s',
+    (failure, harnessId, stage) => {
+      const failed: ComputerStatus = {
+        ...computer,
+        status: 'failed',
+        setup: undefined,
+        failure,
+        ...(harnessId ? { harnessId } : {}),
+      };
+      const stages = setupStages(failed, {
+        signIn: 'undecided',
+        connected: false,
+        signedIn: false,
+      });
+      expect(stages.find((each) => each.state === 'failed')?.id).toBe(stage);
+      expect(failedSetupStage(failed)).toBe(stage);
+    }
+  );
+
+  it("finishes the computer's stages when only its agent didn't start, with copy that says so", () => {
+    const failed: ComputerStatus = {
+      ...computer,
+      status: 'failed',
+      setup: undefined,
+      harnessId: 'harness-1',
+      failure: 'agent_not_started',
+      failureReason: "The agent teammate didn't start on its computer.",
+    };
+    const stages = setupStages(failed, {
+      signIn: 'skipped',
+      connected: false,
+      signedIn: false,
+    });
+    expect(stages.map((stage) => [stage.id, stage.state])).toEqual([
+      ['creating', 'done'],
+      ['booting', 'done'],
+      ['connecting', 'done'],
+      ['sign_in', 'skipped'],
+    ]);
+    expect(setupFailure(failed, stages)).toEqual({
+      message:
+        "The computer is up, but its agent didn't start: the agent teammate didn't start on its computer",
+      details:
+        'Retry starts the agent again on the same computer. Contact support if it fails again.',
+      retryable: true,
+    });
+    expect(setupProblem(failed)).toBe(
+      "The agent teammate didn't start on its computer. Its computer is set up and connected. Retry starts the agent again on it; contact support if it fails again."
+    );
   });
 
   it('makes the sign-in current once the computer is up, saying why it waits until connected', () => {

@@ -151,6 +151,53 @@ describe('thread message selection', () => {
     expect(input.messages[0]).toBe(newer);
     expect(output.messages).toContain(standalone);
   });
+  it('keeps messages from the same second in the order they were stored, whatever order they arrive in', () => {
+    const second = '2026-09-02T10:00:00Z';
+    const parent = message('01a23a17-0000-7000-8000-000000000001', {
+      internal_date_ts: second,
+    });
+    const reply = message('01a23a17-0000-7000-8000-000000000002', {
+      internal_date_ts: second,
+    });
+    const replyToReply = message('01a23a17-0000-7000-8000-000000000003', {
+      internal_date_ts: second,
+    });
+    const expected = [parent.db_id, reply.db_id, replyToReply.db_id];
+    for (const order of [
+      [replyToReply, reply, parent],
+      [reply, parent, replyToReply],
+      [parent, replyToReply, reply],
+    ]) {
+      expect(
+        selectThreadMessages(thread(order)).filtered.map((m) => m.db_id)
+      ).toEqual(expected);
+    }
+  });
+  it('orders drafts without a received time among received mail the same way for every input order', () => {
+    const first = message('a', {
+      internal_date_ts: '2026-09-02T10:00:00Z',
+      sent_at: '2026-09-02T10:00:05Z',
+    });
+    const draft = message('b', {
+      is_draft: true,
+      internal_date_ts: null,
+      sent_at: '2026-09-02T10:00:02Z',
+    });
+    const second = message('c', {
+      internal_date_ts: '2026-09-02T10:00:03Z',
+      sent_at: '2026-09-02T10:00:01Z',
+    });
+    for (const order of [
+      [first, draft, second],
+      [second, first, draft],
+      [draft, second, first],
+      [second, draft, first],
+    ]) {
+      expect(
+        selectThreadMessages(thread(order)).messages.map((m) => m.db_id)
+      ).toEqual(['a', 'b', 'c']);
+    }
+  });
   it('downloads the newest sent or received message, never a draft or pending send', () => {
     const received = message('received', {
       provider_id: 'p-received',

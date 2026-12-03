@@ -1,6 +1,7 @@
 //! Syncs in Postgres: `database_syncs`, and the rows each wrote in
 //! `database_sync_rows`.
 
+mod claims;
 #[cfg(test)]
 mod test;
 
@@ -15,12 +16,33 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::domain::models::{
-    ClaimedSync, DatabaseSync, FinishedRun, NewSyncRecord, SourceKind, SyncFailure, SyncId,
-    SyncScan, SyncSource, SyncStatus,
+    ClaimedSync, DatabaseSync, FinishedClaim, FinishedRun, NewSyncRecord, SourceClaim, SourceKind,
+    SyncFailure, SyncId, SyncScan, SyncSource, SyncStatus,
 };
 use crate::domain::plan::{Fingerprint, RowMapping};
 use crate::domain::ports::DatabaseSyncsRepo;
 use crate::trace_context;
+use claims::{ClaimError, claim_outcome, finish_outcome};
+
+/// A sync's status from its stored outcome columns.
+fn stored_status(
+    failure: Option<SyncFailure>,
+    last_synced_at: Option<DateTime<Utc>>,
+    last_skipped_rows: i32,
+    last_read_complete: bool,
+) -> Result<SyncStatus, rootcause::Report> {
+    let skipped_rows = u32::try_from(last_skipped_rows)
+        .map_err(|_| rootcause::report!("stored skipped rows are negative"))?;
+    Ok(match (failure, last_synced_at) {
+        (Some(failure), _) => SyncStatus::Failed { failure },
+        (None, Some(_)) if skipped_rows == 0 && last_read_complete => SyncStatus::Synced,
+        (None, Some(_)) => SyncStatus::Partial {
+            skipped_rows,
+            read_complete: last_read_complete,
+        },
+        (None, None) => SyncStatus::Pending,
+    })
+}
 
 /// [`DatabaseSyncsRepo`] over MacroDB.
 #[derive(Debug, Clone)]
@@ -97,17 +119,12 @@ impl TryFrom<SyncRow> for DatabaseSync {
             .as_deref()
             .map(SyncFailure::from_str)
             .transpose()?;
-        let skipped_rows = u32::try_from(row.last_skipped_rows)
-            .map_err(|_| rootcause::report!("stored skipped rows are negative"))?;
-        let status = match (failure, row.last_synced_at) {
-            (Some(failure), _) => SyncStatus::Failed { failure },
-            (None, Some(_)) if skipped_rows == 0 && row.last_read_complete => SyncStatus::Synced,
-            (None, Some(_)) => SyncStatus::Partial {
-                skipped_rows,
-                read_complete: row.last_read_complete,
-            },
-            (None, None) => SyncStatus::Pending,
-        };
+        let status = stored_status(
+            failure,
+            row.last_synced_at,
+            row.last_skipped_rows,
+            row.last_read_complete,
+        )?;
         Ok(Self {
             id: row.id,
             database_id: DatabaseId::from_uuid(row.database_id),
@@ -148,11 +165,13 @@ async fn lease_held(
     Ok(held.is_some())
 }
 
-/// Serialize a sync id's create and delete: both take this lock first.
+/// Serialize a sync id's claim, finish and delete: level 5 of the lock
+/// order in `claims`, after any user, database and table locks the path
+/// takes and before the sync or claim row.
 async fn lock_sync_id(
     transaction: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     sync_id: SyncId,
-) -> Result<(), rootcause::Report> {
+) -> Result<(), sqlx::Error> {
     sqlx::query_scalar!(
         "SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0))::text",
         sync_id.to_string(),
@@ -162,8 +181,9 @@ async fn lock_sync_id(
     Ok(())
 }
 
-/// Delete a sync of the database and tombstone its id, under the id's
-/// lock; whether there was one.
+/// Delete a sync of the database, or end a create's claim under its id,
+/// and tombstone the id, under the id's lock; whether there was either. A
+/// create still making the claim's table then writes nothing.
 async fn unlink(
     transaction: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     database_id: DatabaseId,
@@ -174,9 +194,14 @@ async fn unlink(
         r#"
         WITH deleted AS (
             DELETE FROM database_syncs WHERE id = $1 AND database_id = $2 RETURNING id
+        ), unclaimed AS (
+            DELETE FROM database_sync_claims WHERE sync_id = $1 AND database_id = $2
+            RETURNING sync_id
         )
         INSERT INTO database_sync_tombstones (sync_id)
         SELECT id FROM deleted
+        UNION
+        SELECT sync_id FROM unclaimed
         ON CONFLICT (sync_id) DO NOTHING
         "#,
         sync_id,
@@ -187,36 +212,124 @@ async fn unlink(
     Ok(deleted.rows_affected() > 0)
 }
 
-impl DatabaseSyncsRepo for PgSyncsRepo {
-    #[tracing::instrument(skip_all, fields(sync_id = %sync.id), err)]
-    async fn insert_sync(&self, sync: NewSyncRecord) -> Result<(), rootcause::Report> {
-        let (kind, config) = stored_source(&sync.source)?;
+/// Store a new sync under its id's lock, unless the id is stored or was
+/// deleted, with no claim: test fixtures only.
+#[cfg(test)]
+async fn store_sync(
+    transaction: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    sync: NewSyncRecord,
+) -> Result<(), rootcause::Report> {
+    let (kind, config) = stored_source(&sync.source)?;
+    // After the id's lock, so a delete of it has committed its tombstone or
+    // not begun: this statement's snapshot sees it either way.
+    lock_sync_id(transaction, sync.id).await?;
+    sqlx::query!(
+        r#"
+        INSERT INTO database_syncs
+            (id, database_id, table_id, created_by, source, source_config, columns,
+                due_traceparent)
+        SELECT $1, $2, $3, $4, $5, $6, $7, $8
+        WHERE NOT EXISTS (SELECT 1 FROM database_sync_tombstones WHERE sync_id = $1)
+        ON CONFLICT DO NOTHING
+        "#,
+        sync.id,
+        sync.database_id.as_uuid(),
+        sync.table_id.as_uuid(),
+        sync.created_by.as_ref(),
+        kind.as_ref(),
+        config,
+        serde_json::to_value(&sync.columns)?,
+        trace_context::current(),
+    )
+    .execute(&mut **transaction)
+    .await?;
+    Ok(())
+}
+
+/// The database's live sync of `source`; for Granola, `creator`'s.
+async fn live_source_sync(
+    connection: &mut sqlx::PgConnection,
+    database_id: DatabaseId,
+    source: &SyncSource,
+    creator: &MacroUserIdStr<'static>,
+) -> Result<Option<DatabaseSync>, rootcause::Report> {
+    let (kind, config) = stored_source(source)?;
+    let granola = matches!(source, SyncSource::GranolaMeetings);
+    sqlx::query_as!(
+        SyncRow,
+        r#"
+        SELECT id, database_id, table_id, created_by, source, source_config, columns,
+            detached_columns, last_synced_at, last_failure, last_skipped_rows,
+            last_read_complete, created_at
+        FROM database_syncs
+        WHERE database_id = $1 AND source = $2 AND source_config = $3
+            AND (NOT $4 OR created_by = $5)
+        ORDER BY created_at, id
+        LIMIT 1
+        "#,
+        database_id.as_uuid(),
+        kind.as_ref(),
+        config,
+        granola,
+        creator.as_ref(),
+    )
+    .fetch_optional(connection)
+    .await?
+    .map(DatabaseSync::try_from)
+    .transpose()
+}
+
+#[cfg(test)]
+impl PgSyncsRepo {
+    /// Store a sync with no claim, as a fixture.
+    pub(crate) async fn insert_sync(&self, sync: NewSyncRecord) -> Result<(), rootcause::Report> {
         let mut transaction = self.pool.begin().await?;
-        // After the id's lock, so a delete of it has committed its tombstone
-        // or not begun: this statement's snapshot sees it either way.
-        lock_sync_id(&mut transaction, sync.id).await?;
-        sqlx::query!(
-            r#"
-            INSERT INTO database_syncs
-                (id, database_id, table_id, created_by, source, source_config, columns,
-                    due_traceparent)
-            SELECT $1, $2, $3, $4, $5, $6, $7, $8
-            WHERE NOT EXISTS (SELECT 1 FROM database_sync_tombstones WHERE sync_id = $1)
-            ON CONFLICT (id) DO NOTHING
-            "#,
-            sync.id,
-            sync.database_id.as_uuid(),
-            sync.table_id.as_uuid(),
-            sync.created_by.as_ref(),
-            kind.as_ref(),
-            config,
-            serde_json::to_value(&sync.columns)?,
-            trace_context::current(),
-        )
-        .execute(&mut *transaction)
-        .await?;
+        store_sync(&mut transaction, sync).await?;
         transaction.commit().await?;
         Ok(())
+    }
+}
+
+impl DatabaseSyncsRepo for PgSyncsRepo {
+    #[tracing::instrument(skip(self, source, creator), fields(source = source.kind().as_ref(), outcome = tracing::field::Empty), err)]
+    async fn claim_source(
+        &self,
+        database_id: DatabaseId,
+        source: &SyncSource,
+        creator: &MacroUserIdStr<'static>,
+        sync_id: SyncId,
+    ) -> Result<SourceClaim, rootcause::Report> {
+        let claim = match self.claim_slot(database_id, source, creator, sync_id).await {
+            Ok(claim) => claim,
+            Err(ClaimError::Busy) => SourceClaim::Busy,
+            Err(ClaimError::Interrupted) => SourceClaim::Interrupted,
+            Err(ClaimError::Failed(report)) => return Err(report),
+        };
+        tracing::Span::current().record("outcome", claim_outcome(&claim));
+        Ok(claim)
+    }
+
+    #[tracing::instrument(skip_all, fields(sync_id = %sync.id, outcome = tracing::field::Empty), err)]
+    async fn finish_claim(&self, sync: NewSyncRecord) -> Result<FinishedClaim, rootcause::Report> {
+        let finished = match self.finish_slot(sync).await {
+            Ok(finished) => finished,
+            Err(ClaimError::Busy) => FinishedClaim::Busy,
+            Err(ClaimError::Interrupted) => FinishedClaim::Interrupted,
+            Err(ClaimError::Failed(report)) => return Err(report),
+        };
+        tracing::Span::current().record("outcome", finish_outcome(&finished));
+        Ok(finished)
+    }
+
+    #[tracing::instrument(skip(self, source, creator), fields(source = source.kind().as_ref()), err)]
+    async fn source_sync(
+        &self,
+        database_id: DatabaseId,
+        source: &SyncSource,
+        creator: &MacroUserIdStr<'static>,
+    ) -> Result<Option<DatabaseSync>, rootcause::Report> {
+        let mut connection = self.pool.acquire().await?;
+        live_source_sync(&mut connection, database_id, source, creator).await
     }
 
     #[tracing::instrument(skip(self), err)]
@@ -594,7 +707,7 @@ impl DatabaseSyncsRepo for PgSyncsRepo {
         sync_id: SyncId,
         lease: Uuid,
         run: FinishedRun,
-    ) -> Result<bool, rootcause::Report> {
+    ) -> Result<Option<SyncStatus>, rootcause::Report> {
         let finished = sqlx::query!(
             r#"
             UPDATE database_syncs
@@ -618,6 +731,7 @@ impl DatabaseSyncsRepo for PgSyncsRepo {
                 lease_id = NULL,
                 lease_expires_at = NULL
             WHERE id = $1 AND lease_id = $2 AND lease_expires_at > now()
+            RETURNING last_failure, last_synced_at, last_skipped_rows, last_read_complete
             "#,
             sync_id,
             lease,
@@ -630,8 +744,20 @@ impl DatabaseSyncsRepo for PgSyncsRepo {
             run.scan.generation,
             run.scan.clean,
         )
-        .execute(&self.pool)
+        .fetch_optional(&self.pool)
         .await?;
-        Ok(finished.rows_affected() > 0)
+        finished
+            .map(|row| {
+                stored_status(
+                    row.last_failure
+                        .as_deref()
+                        .map(SyncFailure::from_str)
+                        .transpose()?,
+                    row.last_synced_at,
+                    row.last_skipped_rows,
+                    row.last_read_complete,
+                )
+            })
+            .transpose()
     }
 }

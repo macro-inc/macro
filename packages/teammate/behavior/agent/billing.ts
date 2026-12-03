@@ -49,3 +49,24 @@ export const finishWake = (
     span.set(finishOutcome, finished.outcome);
     return finished;
   });
+
+/**
+ * The code the brain gateway puts in a model call's refusal when the payer
+ * is out of AI credits: the error message's leading token
+ * (`out_of_ai_credits: <text>`), the same for every provider. The runtime
+ * reads only this; Pi never shows it a response header. The prose after
+ * it is for people and may change.
+ */
+export const outOfCreditsCode = 'out_of_ai_credits';
+
+/** The code as a token: not the tail of a longer word. */
+const outOfCreditsToken = new RegExp(`(?:^|[^a-z_])${outOfCreditsCode}:`);
+
+/**
+ * Whether a wake ended on the gateway refusing a model call because its
+ * payer is out of AI credits. A Pi wake's error carries the provider's
+ * message after its own prefix (`provider_error: 403 {...}`), so the code is
+ * matched wherever it starts a message, never the prose.
+ */
+export const outOfCredits = (error: string): boolean =>
+  outOfCreditsToken.test(error);

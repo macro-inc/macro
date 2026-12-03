@@ -36,6 +36,9 @@ export interface EmailThreadSource {
   hasMore: Accessor<boolean>;
   fetchOlder(): Promise<void>;
   refresh(): Promise<void>;
+  /** Every send in this device's outbox while the view was mounted, each as
+   *  all the ids its message has had: the draft's handles, then the server's. */
+  sends?: Accessor<readonly (readonly string[])[]>;
 }
 
 export interface EmailThreadCommands {
@@ -47,6 +50,7 @@ export interface EmailThreadCommands {
   isThreadMarkedRead: Accessor<boolean>;
   markThreadUnread(): boolean;
   markThreadRead(): boolean;
+  markArrivalSeen(): boolean;
   canActOnSender: Accessor<boolean>;
   blockSender(): boolean;
   markSenderSignal(): boolean;

@@ -494,6 +494,31 @@ remain usable. Wait for named conversation buttons before selecting a session;
 the placeholders are decorative and cannot be focused. Reduced motion disables
 the shimmer.
 
+- On desktop the Agents sidebar lists the team's agent teammates in an
+  **Agents** section above the conversation lists (behind
+  `enable-agent-teammates`): each row shows the teammate's face with a status
+  badge (working, waiting on you, online, setting up, setup failed, offline,
+  no computer), its name, and its live status line while working or else the
+  newest DM line. The most recently active teammates lead; five show before
+  **N more**, and the sidebar search filters them by name. For owners and
+  admins a row's ⋯ (on hover or focus; always shown on touch) holds **Remove
+  agent**, with the Members confirmation; the row goes and an open DM stays,
+  read only. A row opens the
+  teammate's DM in the Agents main pane at `/app/agents/dm/<channelId>`, with
+  the teammate's right sidebar; in a narrow pane that link opens the channel
+  itself. **Invite agent** (`+`, for admins and owners) opens the agent
+  creator there, as a DM under a temporary `agent-draft-` id, with a row at
+  the top of the section showing the agent's face and its name as it is typed
+  (**New agent** until named) and "Not added yet". Add replaces the creator
+  with the agent's DM in the same pane, and the row then opens that DM until
+  the teammate's own row has it; a reload of the draft shows the Agents view
+  without it. The section's count leaves out agents not added yet. On a
+  phone the section heads the Agents list and its rows and `+` open the DM,
+  or the creator, as a page; for a viewer who can invite, that `+` is the
+  list's one create control (no **New agent** bubble beside it). Teammates' DMs are listed here,
+  not in Chat. Backend-free regression:
+  `bunx playwright test --config src/features/agents-view/browser-test/teammate-agents/playwright.config.ts`.
+
 - If session creation fails, the session view shows **Unable to start this agent**
   with the service's reason. Repository access requires a GitHub connection to
   Macro that covers that repository; connecting only Cursor does not grant Macro
@@ -2698,10 +2723,13 @@ SDK (`macro.channels.search`, a name search of `macro.search.page`,
 it can or else in its reply, when a name has no exact match or several; then
 `macro.routines.check` and `create` or `update`; then a one- or two-sentence
 reply with the routine's link. The routine is saved switched on. A code step
-takes each item from a knob holding its name, which it looks up when it runs,
-and never messages the routine's owner: an Ask AI step tells them, as in the
-routine drafter. Hosts without code get the skill in the form they can follow:
-each kind's lookup tool (`NameSearch`, `ListLabels`, `ListTeamMembers` and the
+takes each item from an entity knob holding the item, and never messages the
+routine's owner: an Ask AI step tells them, as in the routine drafter. The
+exception is a ping or reminder about an item ("ping me on the Q3 plan at 9am
+tomorrow"): a once routine whose code step calls `macro.notifications.send`
+with the item as its link, so the owner gets a notification on that item. A
+ping wanted now is sent at once, with no routine. Hosts without code get the
+skill in the form they can follow: each kind's lookup tool (`NameSearch`, `ListLabels`, `ListTeamMembers` and the
 like), then `CreateRoutine`, `ReadRoutine` and `UpdateRoutine`.
 GitHub triggers are set on the routine's page, not through these tools.
 **Compose with agent** (right of **Enabled** and **Owned by** under a routine's
