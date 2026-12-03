@@ -367,6 +367,15 @@ pub trait PropertiesRepo: Send + Sync + 'static {
         property_definition_id: Uuid,
     ) -> impl Future<Output = Result<Option<PropertyValue>, Self::Err>> + Send;
 
+    /// Get only set values for the requested definition IDs on one entity.
+    /// Empty IDs return an empty map.
+    fn get_entity_property_values(
+        &self,
+        entity_id: &str,
+        entity_type: EntityType,
+        property_ids: &[Uuid],
+    ) -> impl Future<Output = Result<HashMap<Uuid, PropertyValue>, Self::Err>> + Send;
+
     /// Get all properties attached to an entity, with definitions, values, and options.
     /// Tag properties are restricted to the viewer's own and their teams' definitions.
     /// Returns properties sorted by display name.

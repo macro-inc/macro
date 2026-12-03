@@ -11,8 +11,10 @@ import type {
   ChatEntity,
   CrmCompanyEntity,
   CrmContactEntity,
+  DatabaseEntity,
   DocumentEntity,
   EmailEntity,
+  FormEntity,
   GithubPullRequestEntity,
   HarnessEntity,
   InitiativeEntity,
@@ -73,10 +75,37 @@ const channelMessage = (message: ChannelMessage) =>
  * the server no longer returns reminders. A group lists the ids of these.
  */
 export function graphqlSoupRecordHasRow(record: GraphqlSoupItem): boolean {
-  return (
-    record.__typename !== 'GraphqlSoupDatabaseRow' &&
-    record.__typename !== 'GraphqlSoupReminder'
-  );
+  return !ROWLESS.has(record.__typename);
+}
+
+const ROWLESS: ReadonlySet<GraphqlSoupItem['__typename']> = new Set([
+  'GraphqlSoupDatabaseRow',
+  'GraphqlSoupReminder',
+]);
+
+type ViewerPermission = SoupRecord<'GraphqlSoupDatabase'>['viewerPermission'];
+
+/** The viewer's access level on a record, when the server resolved one. */
+function viewerAccessLevel(
+  permission: ViewerPermission
+): DatabaseEntity['grant'] | undefined {
+  if (permission?.__typename !== 'GraphqlAccessLevelPermission')
+    return undefined;
+  return match(permission.accessLevel)
+    .with('VIEW', () => 'view' as const)
+    .with('COMMENT', () => 'comment' as const)
+    .with('EDIT', () => 'edit' as const)
+    .with('OWNER', () => 'owner' as const)
+    .exhaustive(() => undefined);
+}
+
+/** A form's access as the forms service names it: comment access responds. */
+function formAccess(
+  level: DatabaseEntity['grant'] | undefined
+): FormEntity['access'] {
+  if (level === 'owner') return 'owner';
+  if (level === 'edit') return 'edit';
+  return 'view';
 }
 
 /**
@@ -102,6 +131,8 @@ export function graphqlSoupRecordProperties(
         __typename: P.union(
           'GraphqlSoupDatabaseRow',
           'GraphqlSoupReminder',
+          'GraphqlSoupDatabase',
+          'GraphqlSoupForm',
           // The REST row for an event has no properties.
           'GraphqlSoupCalendarEvent',
           'GraphqlSoupChannel',
@@ -146,7 +177,9 @@ export function graphqlSoupRecordListed(
 ): boolean {
   return match(record)
     .with(
-      { __typename: P.union('GraphqlSoupDatabaseRow', 'GraphqlSoupReminder') },
+      {
+        __typename: P.union('GraphqlSoupDatabaseRow', 'GraphqlSoupReminder'),
+      },
       () => false
     )
     .with(
@@ -175,7 +208,10 @@ export function graphqlSoupRecordListed(
           'GraphqlSoupCrmCompany',
           'GraphqlSoupHarness',
           'GraphqlSoupTeam',
-          'GraphqlSoupCalendarEvent'
+          'GraphqlSoupCalendarEvent',
+          // Opt-in kinds: only a list that asks for them gets them.
+          'GraphqlSoupDatabase',
+          'GraphqlSoupForm'
         ),
       },
       () => true
@@ -225,6 +261,40 @@ export function graphqlSoupEntity(
       { __typename: 'GraphqlSoupDatabaseRow' },
       { __typename: 'GraphqlSoupReminder' },
       () => undefined
+    )
+
+    .with({ __typename: 'GraphqlSoupDatabase' }, (record) =>
+      finish({
+        id: record.id,
+        type: 'database',
+        name: record.databaseName,
+        appearance: readEntityAppearance(record.appearance),
+        ownerId: record.ownerId,
+        createdAt: record.createdAt,
+        updatedAt: record.updatedAt,
+        deletedAt: record.deletedAt ?? undefined,
+        projectId: record.projectId ?? undefined,
+        notifications,
+        frecencyScore,
+        grant: viewerAccessLevel(record.viewerPermission) ?? 'view',
+      } as DatabaseEntity)
+    )
+
+    .with({ __typename: 'GraphqlSoupForm' }, (record) =>
+      finish({
+        id: record.id,
+        type: 'form',
+        name: record.formName,
+        appearance: readEntityAppearance(record.appearance),
+        ownerId: record.ownerId,
+        createdAt: record.createdAt,
+        updatedAt: record.updatedAt,
+        deletedAt: record.deletedAt ?? undefined,
+        projectId: record.projectId ?? undefined,
+        notifications,
+        frecencyScore,
+        access: formAccess(viewerAccessLevel(record.viewerPermission)),
+      } as FormEntity)
     )
 
     .with({ __typename: 'GraphqlSoupInitiative' }, (record) => {

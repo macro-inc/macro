@@ -21,6 +21,7 @@ import computers from './en/computers';
 import create from './en/create';
 import crm from './en/crm';
 import databaseAnswers from './en/database-answers';
+import databaseSyncs from './en/database-syncs';
 import dictation from './en/dictation';
 import emailThread from './en/email-thread';
 import emailViews from './en/email-views';
@@ -58,6 +59,7 @@ import taskDates from './en/task-dates';
 import teamAgents from './en/team-agents';
 import teamJoin from './en/team-join';
 import teamMembers from './en/team-members';
+import teammateSidebar from './en/teammate-sidebar';
 import timeTracking from './en/time-tracking';
 import tutorials from './en/tutorials';
 import video from './en/video';
@@ -92,6 +94,7 @@ export default {
   create,
   crm,
   databaseAnswers,
+  databaseSyncs,
   dictation,
   emailThread,
   emailViews,
@@ -128,6 +131,7 @@ export default {
   teamAgents,
   teamJoin,
   teamMembers,
+  teammateSidebar,
   timeTracking,
   tutorials,
   video,

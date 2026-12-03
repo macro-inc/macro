@@ -53,8 +53,10 @@ enforced by the ordinary backend APIs.
   Other processes (agent teammates, workers, npm users) set none.
 - `src/entities/agent-mailbox/`: `macro.agentMailbox`, an agent teammate's own
   mailbox over email `/email/agent-mailbox` (`docs/design/agent-mailboxes.md`).
-  No method names a mailbox; a send or reply goes out at once, and needs only
-  an idempotency key. New mail wakes the agent as `mail.received` on its own
+  No method names a mailbox; a send or reply needs only an idempotency key,
+  and goes out at once or, past a send cap, comes back `queued` with an
+  `AgentMailQueued` handle (`cancel()`) and its `sendAt`; `sendCaps()` reads
+  the caps and the queue. New mail wakes the agent as `mail.received` on its own
   event stream (`macro.events.on('mail.received', …)`, hydrated in
   `src/events/hydrate/agentMail.ts`): a `message` handle, `receivedAt`,
   `injectionRisk` and the delivery's `traceparent`; ids only, never content.
@@ -104,6 +106,8 @@ enforced by the ordinary backend APIs.
   creation keys, optional default task titles and task-sharing defaults, selected
   fields with optional defaults, and revision-guarded writes. Team membership and
   creator/admin management stay server-authorized.
+- `src/entities/project-templates/`: personal/team project templates, capture from initiative handles, and revision-guarded writes. Apply requires an explicit creationId and returns project/task handles and templateRevision, including on partial failure; retry on a fresh handle with the saved revision, creationId, and identical project fields to avoid fetching a deleted template. Preserve tagged date rules and starter task references. Shared task-template configuration maps property handles to wire IDs.
+- Task-template `dates` is an additive tagged union: fixed `YYYY-MM-DD` calendar labels or relative whole-day offsets; preserve absent legacy property dates and rules on unrelated edits.
 - `src/entities/time/`: `task.logTime`, `timeEntries`, `timeLogged` and
   `startTimer` (on `Task`), `TimeEntry` (`edit`, `remove`) and `Timer`
   (`macro.time.timer()`, `stop`, `discard`) over DSS `/time`. There is no
@@ -131,6 +135,9 @@ enforced by the ordinary backend APIs.
   flag, so stored lists can be incomplete until the list backfill has run.
 - `src/entities/sharing/`, `messages/`: scoped access requests and message threads.
 - `src/entities/databases/query.ts`: SQL statements, typed table/row references and version guards.
+- `src/entities/databases/sync.ts`: synced tables (`DatabaseSync`) over cognition
+  `/databases/syncs` (served by the agent harness); sources come from
+  `databases.syncSources()` as `NotionDataSource` handles, never raw ids.
 - `Contact.addEmail` / `removeEmail` / `setEmail` (choose the primary) edit a
   contact's addresses; `setCompany(company)` links or switches a contact with a
   personal-provider primary and `unlinkCompany()` removes the link. The server
@@ -301,8 +308,10 @@ the existing gateway prefixes.
   `@destructive`, plus `@openworld`/`@idempotent` when true) or
   `@mcp-exclude <reason>`; `../sdk-mcp` turns methods into ChatGPT MCP tools
   by them and fails on an untagged method. A new or changed public method
-  signature or hint tag updates that package's tool snapshots (`bunx vitest
-  run -u` there); doc text alone does not.
+  signature or hint tag updates that package's tool snapshots (`bun run
+  generate && bunx vitest run -u` there: the tests read the gitignored
+  `src/generated/catalog.ts`, which only `bun run generate`/`bun run test`
+  rebuild); doc text alone does not.
 - Give each code-mode documentation topic exactly one `@routing` sentence
   ("Use when …; not …") on a participating namespace class; tasks, task
   templates and time tracking share that sentence. An `@agent` block
@@ -373,6 +382,16 @@ the existing gateway prefixes.
   started), so `Task.create` spells them out when it sends any.
 - Omit `shareWithTeam` from task requests when unspecified so the backend applies session-aware defaults; preserve explicit true and false.
 - `crm.emailPrivacy` (`src/entities/crm-email-privacy/`, the `crmEmailPrivacy` code-mode category) wraps own-member policy and existing privacy endpoints; preserve exact observed tokens, caller-supplied idempotency keys, preview slot identities and explicit partial counts. Never refresh a token or retry a sharing decision after a conflict. Rule target handles do not fetch content on inspection. Validation and replacement share server admission limits; preserve their named errors and never treat validation as reserved capacity. Live growth may later fail a Team read; withdrawal stays available.
+- `crm.sharedMailboxes` and `crm.trash` (`src/entities/crm-mailbox-removal/`,
+  its own code-mode entity) remove what one mailbox added to CRM and restore
+  it from the 30-day Trash. A removal sends the `revision` its preview
+  returned and a request key: a caller that may retry passes its own key on
+  the first call and keeps it, since a call without one makes a new key that
+  can't find the first removal. Reuse a key only to retry the same removal,
+  so a second removal of the same preview is refused as stale rather than
+  repeated. Only an admin's removal stops a still-sharing mailbox; a member's
+  is refused with `mailbox_still_sharing`. Mailboxes are `Link` handles, the people `User` handles, and
+  restored records `Company` and `Contact` handles.
 - CRM records and initiatives share `messages/discussion.ts`: their comments are
   messages under a `crm_company`, `crm_contact` or `initiative` parent.
 - `Initiative` implements `Propertied` without extending `PropertiedEntity`,

@@ -18,8 +18,10 @@
  */
 import { isoText } from '@macro-inc/muppet/utilities/time';
 import type { Ran } from '../../context/shell.ts';
+import type { TestLine } from '../jobs/tests.ts';
 import { commitLocked, syncMain } from './commit.ts';
 import { branchRef, type Repository } from './repository.ts';
+import { changesOf, summaryOf, untestedProblems } from './test-gates.ts';
 
 export type CheckRun = {
   readonly name: string;
@@ -240,6 +242,8 @@ export const worktreeCheck =
     run,
     check,
     failed,
+    tested,
+    now,
   }: {
     readonly repository: Pick<Repository, 'git' | 'main'>;
     readonly checkouts: LandDeps['scratch'];
@@ -251,6 +255,10 @@ export const worktreeCheck =
     readonly check: readonly string[];
     /** Told the check's output when it fails. */
     readonly failed: (sha: string, output: string) => Promise<void>;
+    /** Told how the tests came out, for Activity: every check, and a branch refused for a missing test. */
+    readonly tested: (line: TestLine) => Promise<void>;
+    /** The time of a line. */
+    readonly now: () => string;
   }) =>
   async (sha: string): Promise<CiState> => {
     const checkout = await checkouts.make();
@@ -282,9 +290,44 @@ export const worktreeCheck =
         await failed(sha, needsImage);
         return 'dependencies';
       }
+      const tip = (await git(['log', '-1', '--format=%B', sha])).stdout;
+      const untested = untestedProblems(
+        changesOf((await git(['diff', '--name-status', main, sha])).stdout),
+        tip
+      );
+      if (untested.length > 0) {
+        await failed(sha, untested.join('\n'));
+        await tested({
+          sha,
+          outcome: 'untested',
+          pass: 0,
+          fail: 0,
+          skip: 0,
+          failing: [],
+          reason: untested.join(' '),
+          at: now(),
+        });
+        return 'red';
+      }
       const checked = await run(check, { cwd: checkout });
+      const output = `${checked.stdout}\n${checked.stderr}`;
+      const summary = summaryOf(output);
+      await tested({
+        sha,
+        outcome: checked.code === 0 ? 'passed' : 'failed',
+        ...(summary === undefined
+          ? {
+              pass: 0,
+              fail: 0,
+              skip: 0,
+              failing: [],
+              reason: `no test summary: ${output.trim().split('\n').slice(-3).join(' ')}`,
+            }
+          : { ...summary, failing: summary.failing.slice(0, 20) }),
+        at: now(),
+      });
       if (checked.code === 0) return 'green';
-      await failed(sha, `${checked.stdout}\n${checked.stderr}`);
+      await failed(sha, output);
       return 'red';
     } finally {
       await git(['worktree', 'remove', '--force', checkout]);

@@ -24,10 +24,16 @@ export type JobTasks = {
   readonly comment: (taskId: string, text: string) => Promise<void>;
 };
 
-/** The task's status for a job's state. A blocked job is still in progress: Macro has no Blocked. */
+/** The task's status for a job's state. A blocked or paused job is still in progress: Macro has neither. */
 export const taskStatusOf = (digest: Pick<Digest, 'status'>): TaskStatus =>
   match(digest.status)
-    .with('queued', 'running', 'blocked', () => 'in_progress' as const)
+    .with(
+      'queued',
+      'running',
+      'blocked',
+      'paused',
+      () => 'in_progress' as const
+    )
     .with('done', () => 'completed' as const)
     .with('failed', 'cancelled', () => 'canceled' as const)
     .exhaustive();

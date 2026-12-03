@@ -262,15 +262,24 @@ export function planTreeEntries(entries: ImportPlanEntry[]): ImportPlanEntry[] {
     .map((entry) => ({ ...entry, parentId: shownParent(entry.parentId) }));
 }
 
-/** Entries a teammate already imported and shared with the team. */
+/**
+ * Entries a teammate already imported and shared with the team. One whose
+ * own write then failed (its link to the copy was refused) is this review's
+ * failure, as the import report counts it, not a copy.
+ */
 export function alreadyInMacro(
   entries: ImportPlanEntry[]
 ): (ImportPlanEntry & { alreadyImported: ImportedCopy })[] {
   return entries.flatMap((entry) =>
-    entry.alreadyImported
+    entry.alreadyImported && !isFailed(entry)
       ? [{ ...entry, alreadyImported: entry.alreadyImported }]
       : []
   );
+}
+
+/** Whether the entry's write failed and left it staged for a new plan. */
+function isFailed(entry: ImportPlanEntry): boolean {
+  return entry.status === 'staged' && entry.error !== null;
 }
 
 /**

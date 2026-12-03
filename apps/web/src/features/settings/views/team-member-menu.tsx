@@ -1,11 +1,13 @@
 import { t } from '@app/lib/i18n';
 import CheckIcon from '@icon/system/regular/check.svg';
 import DotsThreeIcon from '@icon/system/regular/dots-three.svg';
+import PlugsIcon from '@icon/system/regular/plugs.svg';
 import TrashIcon from '@icon/system/regular/trash.svg';
 import WaveformIcon from '@icon/system/regular/waveform.svg';
 import { Dropdown } from '@ui';
 import { For, type JSX, Show } from 'solid-js';
 import { CloneBrainDropdownItem } from '../components/clone-brain-item';
+import { RemoveTeamAgentMenuItem } from './remove-team-agent';
 import {
   ASSIGNABLE_ROLES,
   crmAccessFixed,
@@ -184,20 +186,39 @@ export function TeamMemberMenu(props: TeamMemberMenuProps) {
   );
 }
 
-/** An agent teammate's Change voice, Clone brain and Remove, behind its ⋯. */
+/** An agent teammate's Change voice, Connections, Clone brain and Remove, behind its ⋯. */
 export function TeamAgentMenu(props: TeamAgentMenuProps): JSX.Element {
   return (
-    <Show when={props.onChangeVoice || props.cloneBrain || props.onRemove}>
+    <Show
+      when={
+        props.onChangeVoice ||
+        props.onConnections ||
+        props.cloneBrain ||
+        props.onRemove
+      }
+    >
       <Dropdown placement="bottom-end">
         <MenuTrigger name={props.name} />
         <Dropdown.Content class="min-w-48 max-w-80">
-          <Show when={props.onChangeVoice || props.cloneBrain}>
+          <Show
+            when={
+              props.onChangeVoice || props.onConnections || props.cloneBrain
+            }
+          >
             <Dropdown.Group>
               <Show when={props.onChangeVoice}>
                 {(changeVoice) => (
                   <Dropdown.Item onSelect={() => changeVoice()()}>
                     <WaveformIcon class="size-4" />
                     {t('teamAgents.changeVoice')}
+                  </Dropdown.Item>
+                )}
+              </Show>
+              <Show when={props.onConnections}>
+                {(connections) => (
+                  <Dropdown.Item onSelect={() => connections()()}>
+                    <PlugsIcon class="size-4" />
+                    {t('teamAgents.connections')}
                   </Dropdown.Item>
                 )}
               </Show>
@@ -209,13 +230,7 @@ export function TeamAgentMenu(props: TeamAgentMenuProps): JSX.Element {
           <Show when={props.onRemove}>
             {(remove) => (
               <Dropdown.Group>
-                <Dropdown.Item
-                  class="text-failure data-highlighted:bg-failure-bg"
-                  onSelect={() => remove()()}
-                >
-                  <TrashIcon class="size-4" />
-                  {t('teamAgents.remove')}
-                </Dropdown.Item>
+                <RemoveTeamAgentMenuItem onSelect={remove()} />
               </Dropdown.Group>
             )}
           </Show>

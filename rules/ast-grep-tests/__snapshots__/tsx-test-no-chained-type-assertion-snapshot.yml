@@ -1,0 +1,23 @@
+id: tsx-test-no-chained-type-assertion
+snapshots:
+  ? |
+    const ctx = {} as any as SplitPanelContextType;
+  : labels:
+    - source: '{} as any as SplitPanelContextType'
+      style: primary
+      start: 12
+      end: 46
+  ? |
+    render(() => <Panel data={({} as unknown) as PanelData} />);
+  : labels:
+    - source: ({} as unknown) as PanelData
+      style: primary
+      start: 26
+      end: 54
+  ? |
+    render(() => <Panel data={{} as unknown as PanelData} />);
+  : labels:
+    - source: '{} as unknown as PanelData'
+      style: primary
+      start: 26
+      end: 52

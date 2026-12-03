@@ -121,6 +121,7 @@ test('a wake on the shipped brain role runs on GPT-6.2 Sol at low effort through
     speech: 'ws://127.0.0.1:1/speech',
     brain: `${harness.url.origin}/brain`,
     apiKey,
+    gate: async () => undefined,
   });
   try {
     // The package's own roles, with no teammate override.
@@ -130,6 +131,11 @@ test('a wake on the shipped brain role runs on GPT-6.2 Sol at low effort through
     const agent = agentPi({
       roles: shipped,
       screenDriver: async () => 'agent',
+      status: {
+        started: () => undefined,
+        tool: () => undefined,
+        ended: () => undefined,
+      },
       openSession: piSessions({
         runtime: () => runtime,
         agentDirectory: join(root, 'pi'),
@@ -156,6 +162,9 @@ test('a wake on the shipped brain role runs on GPT-6.2 Sol at low effort through
       wakeId: () => wakeId,
       billing: { finish: async () => undefined },
       trace,
+      // One wake and no job: nothing to steer.
+      notes: async () => undefined,
+      running: { started: async () => {}, ended: async () => {} },
     });
 
     const woke = await agent.wake({

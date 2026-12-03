@@ -66,6 +66,9 @@ impl<T: WorkspaceImporter> AsyncTool<ImportToolContext<T>> for ImportFromAttio {
             },
         }
         .map_err(|error| match error {
+            ImportError::LedgerBusy if matches!(self.action, NotionImportAction::Cancel) => {
+                tool_error(crate::domain::models::CANCEL_BUSY.into(), error)
+            }
             ImportError::CrmAccessRequired => tool_error(
                 "Importing into the CRM needs a team whose CRM the user may use. Tell them to join a team or ask an admin for CRM access.".into(),
                 error,

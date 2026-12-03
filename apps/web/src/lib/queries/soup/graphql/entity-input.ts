@@ -136,7 +136,15 @@ export function soupTagEntityType(
       // These sources use server-owned feed updates, not client insertion.
       .with('agentSession', 'foreignEntity', () => undefined)
       // No by-id Soup input reads these.
-      .with('channelThread', 'crmContact', 'harness', 'team', () => undefined)
+      .with(
+        'channelThread',
+        'crmContact',
+        'harness',
+        'team',
+        'database',
+        'form',
+        () => undefined
+      )
       // A tag from a newer server than this client: read nothing.
       .exhaustive(() => undefined)
   );
@@ -338,7 +346,22 @@ export function buildGraphqlEntitySoupInput(
     .with('USER', 'CONTACT', () => undefined)
     .exhaustive(() => undefined);
   if (!targetFilter) return undefined;
+  return exactEntitySoupInput(targetFilter);
+}
 
+/**
+ * An exact one-contact Soup query. CRM contacts join Soup only through their
+ * opt-in filter, so the query selects nothing else.
+ */
+export function buildGraphqlCrmContactSoupInput(contactId: string): SoupInput {
+  return exactEntitySoupInput({
+    crmContactFilter: { literal: { id: contactId } },
+  });
+}
+
+function exactEntitySoupInput(
+  targetFilter: Partial<GraphqlEntityFilterAst>
+): SoupInput {
   const filters: GraphqlEntityFilterAst = {
     ...NO_DEFAULT_KINDS,
     ...targetFilter,

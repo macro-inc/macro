@@ -1,5 +1,3 @@
-use std::str::FromStr;
-
 use futures::{SinkExt, StreamExt};
 use macro_user_id::user_id::MacroUserIdStr;
 use serde_json::json;
@@ -45,9 +43,6 @@ fn computer(phase: crate::domain::lifecycle::Phase) -> Computer {
         },
         catalog_entry: crate::domain::spec::CatalogEntryId::try_new("standard@2026-10".to_owned())
             .unwrap(),
-        funding: crate::domain::models::Funding::Stripe {
-            price_id: stripe::PriceId::from_str("price_saved").unwrap(),
-        },
         host: crate::domain::ids::HostId::new(Uuid::nil()),
         state: crate::domain::fakes::state(phase),
         harness_id: None,
@@ -457,6 +452,54 @@ async fn resources_match_compares_the_sold_shape() {
 
     assert!(fleet.resources_match(&provisioning()).await.unwrap());
     assert!(!fleet.resources_match(&bigger).await.unwrap());
+}
+
+#[tokio::test]
+async fn goldens_are_asked_for_in_the_shape_new_computers_are_restored_in() {
+    use crate::domain::image_upgrade::{GoldenState, HostImages, new_computer_shapes};
+
+    let server = MockServer::start().await;
+    let key = json!({"image": "macro-box/2026-11-17", "vcpus": 4, "memoryMib": 8192});
+    Mock::given(method("POST"))
+        .and(path("/v1/goldens"))
+        .and(body_partial_json(key.clone()))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .set_body_json(json!({"key": key.clone(), "state": {"kind": "building"}})),
+        )
+        .expect(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/v1/goldens"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!([
+            {"key": {"image": "macro-box/2026-11-17", "vcpus": 8, "memoryMib": 16384}, "state": {"kind": "building"}},
+            {"key": key, "state": {"kind": "failed", "message": "the guest never settled"}},
+        ])))
+        .mount(&server)
+        .await;
+    let fleet = fleet(&server);
+    let image = GuestImage::try_new("macro-box/2026-11-17").unwrap();
+    let [shape] = new_computer_shapes();
+
+    assert_eq!(
+        fleet.build_golden(&image, shape).await.unwrap(),
+        GoldenState::Building
+    );
+    assert_eq!(
+        fleet.golden(&image, shape).await.unwrap(),
+        GoldenState::Failed("the guest never settled".to_owned())
+    );
+    assert_eq!(
+        fleet
+            .golden(
+                &GuestImage::try_new("macro-box-agent/2026-11-17").unwrap(),
+                shape
+            )
+            .await
+            .unwrap(),
+        GoldenState::Absent
+    );
 }
 
 /// A one-connection exec endpoint: checks the start frame, echoes stdin

@@ -489,10 +489,10 @@ jobs:
         with:
           filters: |
             analytics_proxy:
-              - 'services/analytics-proxy/**'
+              - 'services/analytics_proxy_service/**'
               - '.github/workflows/code_check_analytics_proxy.yml'
             transcription:
-              - 'services/transcription/**'
+              - 'services/transcription_service/**'
               - '.github/workflows/code_check_transcription.yml'
             infra:
               - 'infra/**'
@@ -508,6 +508,7 @@ jobs:
               - 'apps/web/**'
               - 'packages/**'
               - 'rules/**'
+              - 'checks/**'
               - 'sgconfig.yml'
               - '.github/actions/teardown-nix/**'
               - '.github/workflows/code_check_conventions.yml'
