@@ -68,14 +68,20 @@ const channelMessage = (message: ChannelMessage) =>
 
 /**
  * Whether `record` has a Soup row at all. Database rows are not Soup rows, and
- * the server no longer returns reminders. A group lists the ids of these.
+ * the server no longer returns reminders. Databases and forms are opt-in kinds
+ * no web query selects yet; Drive reads them from REST. A group lists the ids
+ * of these.
  */
 export function graphqlSoupRecordHasRow(record: GraphqlSoupItem): boolean {
-  return (
-    record.__typename !== 'GraphqlSoupDatabaseRow' &&
-    record.__typename !== 'GraphqlSoupReminder'
-  );
+  return !OPT_IN_OR_ROWLESS.has(record.__typename);
 }
+
+const OPT_IN_OR_ROWLESS: ReadonlySet<GraphqlSoupItem['__typename']> = new Set([
+  'GraphqlSoupDatabaseRow',
+  'GraphqlSoupReminder',
+  'GraphqlSoupDatabase',
+  'GraphqlSoupForm',
+]);
 
 /**
  * Whether a view may render `record`: a Soup row that is not an initiative's
@@ -100,6 +106,8 @@ export function graphqlSoupRecordProperties(
         __typename: P.union(
           'GraphqlSoupDatabaseRow',
           'GraphqlSoupReminder',
+          'GraphqlSoupDatabase',
+          'GraphqlSoupForm',
           // The REST row for an event has no properties.
           'GraphqlSoupCalendarEvent',
           'GraphqlSoupChannel',
@@ -144,7 +152,14 @@ export function graphqlSoupRecordListed(
 ): boolean {
   return match(record)
     .with(
-      { __typename: P.union('GraphqlSoupDatabaseRow', 'GraphqlSoupReminder') },
+      {
+        __typename: P.union(
+          'GraphqlSoupDatabaseRow',
+          'GraphqlSoupReminder',
+          'GraphqlSoupDatabase',
+          'GraphqlSoupForm'
+        ),
+      },
       () => false
     )
     .with(
@@ -222,6 +237,8 @@ export function graphqlSoupEntity(
     .with(
       { __typename: 'GraphqlSoupDatabaseRow' },
       { __typename: 'GraphqlSoupReminder' },
+      { __typename: 'GraphqlSoupDatabase' },
+      { __typename: 'GraphqlSoupForm' },
       () => undefined
     )
 

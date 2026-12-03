@@ -142,6 +142,8 @@ export function soupTagEntityType(
         'crmContact',
         'harness',
         'team',
+        'database',
+        'form',
         () => undefined
       )
       // A tag from a newer server than this client: read nothing.

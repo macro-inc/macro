@@ -67,7 +67,7 @@ viewer pattern), which apply to every type defined here.
   the page's ordering, and an entity field would be overwritten by every other
   page that reads the entity from the normalized cache.
 - External chats are intentionally excluded from Soup hydration; use the `/external-chats` API.
-- `SoupPatch::hydrate_updated` omits kinds without a `GraphqlSoupEntityType` (databases, forms, external chats), so a committed mutation on them returns empty effects, not a GraphQL error.
+- `SoupPatch::hydrate_updated` omits kinds without a `GraphqlSoupEntityType` (such as external chats), so a committed mutation on them returns empty effects, not a GraphQL error. Databases and forms hydrate like documents; their trash is a cache deletion.
 - `SoupLaneLists` (request data, one per sync stream) makes timestamp-sorted
   `soup` pages slices of the lane's ordered list, fetched many pages per
   statement (`lane_list.rs`). A list's first statement fetches one page; each
