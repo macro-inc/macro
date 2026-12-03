@@ -10,6 +10,7 @@
 //! provider only under its own mailbox's path, and the service checks the
 //! mailbox the provider reports for every message it returns.
 
+mod provisioning;
 mod queued;
 #[cfg(test)]
 mod test;
@@ -21,10 +22,11 @@ use uuid::Uuid;
 
 use crate::domain::models::{
     AgentMailbox, AgentMailboxError, CreateMailbox, IndexCursor, IndexPage, IndexedMessage,
-    InjectionRisk, LocalPart, MailMessage, MailboxWalk, MessageDirection, MessageList, MessagePage,
-    OutgoingMessage, ProviderMailboxId, ProviderMessageId, ProvisionedMailbox, QueueEntry,
-    ReplyMessage, SendCaps, SendLimits, SendOutcome, SendRecord, SendReservation, SendState,
-    SentMessage, VendorMode, WakeArrivals, WalkOutcome, WalkRound, preview,
+    InjectionRisk, LocalPart, MailMessage, MailboxSetup, MailboxWalk, MessageDirection,
+    MessageList, MessagePage, OutgoingMessage, ProviderMailboxId, ProviderMessageId,
+    ProvisionedMailbox, QueueEntry, ReplyMessage, SendCaps, SendLimits, SendOutcome, SendRecord,
+    SendReservation, SendState, SentMessage, VendorMode, WakeArrivals, WalkOutcome, WalkRound,
+    preview,
 };
 use crate::domain::ports::{
     AgentDirectory, AgentMailboxRepository, MailProvider, ProviderError, TeammatesRollout,
@@ -110,9 +112,8 @@ fn internal<Error: std::error::Error + Send + Sync + 'static>(error: Error) -> A
 fn provider_error(error: ProviderError) -> AgentMailboxError {
     match error {
         ProviderError::NotFound => AgentMailboxError::NotFound,
-        ProviderError::KeyRefused => {
-            AgentMailboxError::Internal(rootcause::report!("the mail provider refused Macro's key"))
-        }
+        ProviderError::KeyRefused => AgentMailboxError::KeyRefused,
+        ProviderError::MailboxLimit => AgentMailboxError::MailboxLimit,
         ProviderError::Rejected | ProviderError::AddressTaken => AgentMailboxError::Rejected,
         // Only a send meets the provider's cap, and a send queues on it
         // instead; anywhere else it is the provider throttling.
@@ -871,6 +872,11 @@ where
     /// provider mailbox goes first, so a failure leaves the row for a retry.
     #[tracing::instrument(name = "agent_mailbox.release", skip_all, fields(agent_mailbox.had_mailbox), err)]
     pub async fn release(&self, agent: &MacroUserIdStr<'_>) -> Result<(), AgentMailboxError> {
+        // Its failed attempts go with it, so a release never leaves a retry.
+        self.repository
+            .clear_provisioning(agent)
+            .await
+            .map_err(internal)?;
         // A row's provider mailbox is recorded at most once, so this settles
         // by the second round.
         for _ in 0..RELEASE_ROUNDS {
@@ -1052,6 +1058,16 @@ pub trait AgentMailboxUseCases: Send + Sync + 'static {
         &self,
         agent: &MacroUserIdStr<'_>,
     ) -> impl Future<Output = Result<SendCaps, AgentMailboxError>> + Send;
+    /// See [`AgentMailboxService::provision`].
+    fn provision(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+    ) -> impl Future<Output = Result<MailboxAddress, AgentMailboxError>> + Send;
+    /// See [`AgentMailboxService::setup`].
+    fn setup(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+    ) -> impl Future<Output = Result<MailboxSetup, AgentMailboxError>> + Send;
     /// See [`AgentMailboxService::release`].
     fn release(
         &self,
@@ -1163,6 +1179,20 @@ where
         agent: &MacroUserIdStr<'_>,
     ) -> impl Future<Output = Result<SendCaps, AgentMailboxError>> + Send {
         AgentMailboxService::send_caps(self, agent)
+    }
+
+    fn provision(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+    ) -> impl Future<Output = Result<MailboxAddress, AgentMailboxError>> + Send {
+        AgentMailboxService::provision(self, agent)
+    }
+
+    fn setup(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+    ) -> impl Future<Output = Result<MailboxSetup, AgentMailboxError>> + Send {
+        AgentMailboxService::setup(self, agent)
     }
 
     fn release(

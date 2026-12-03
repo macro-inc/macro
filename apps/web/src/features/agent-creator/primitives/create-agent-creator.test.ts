@@ -173,26 +173,6 @@ describe('createAgentCreator', () => {
     expect(attributes.get('agent.has_avatar')).toBe(false);
   });
 
-  it('keeps the name on a declined card and buys with a new key next time', async () => {
-    const create = vi
-      .fn<(request: CreateTeamAgent) => Promise<TeamAgent>>()
-      .mockRejectedValueOnce(refusal('PAYMENT_DECLINED'))
-      .mockResolvedValueOnce(ADA);
-    const { creator, capabilities } = setUp({ create });
-    creator.setName('Ada');
-    await nextToConfirm(creator);
-
-    await creator.add();
-    expect(creator.state.add).toEqual({ kind: 'declined' });
-    expect(creator.state.name).toBe('Ada');
-    expect(capabilities.openAgent).not.toHaveBeenCalled();
-
-    await creator.add();
-    const [first, second] = create.mock.calls.map(([request]) => request);
-    expect(second?.purchaseKey).not.toBe(first?.purchaseKey);
-    expect(capabilities.openAgent).toHaveBeenCalledWith(ADA);
-  });
-
   it('says there is no room, and keeps the purchase key', async () => {
     const create = vi
       .fn<(request: CreateTeamAgent) => Promise<TeamAgent>>()

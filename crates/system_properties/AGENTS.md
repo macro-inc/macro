@@ -47,6 +47,7 @@ for their fixed property catalogs.
 
 - Existing constructors deny new Backlog writes; supply `with_task_status_rollout` at composition roots. The shared `task-statuses` service context gates direct updates and exact copy snapshots, never decoding or existing assignments.
 
+- Validate the exact source Status snapshot against supported builtin IDs before copying any properties; preserve the source and destination when validation fails.
 - Time logged (`0x16`) is derived: the sum of a task's `time_entry` rows,
   written only by `crates/time_tracking` through `time_logged::write_task_time_logged`
   in its own transaction, under the task's advisory lock, with no property

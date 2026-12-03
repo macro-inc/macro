@@ -17,11 +17,8 @@ const waiting: ComputerStatus = {
   diskGib: 100,
   catalogEntry: 'standard@2026-11',
   status: 'waiting_for_capacity',
-  billing: 'active',
   poweredOn: true,
   agentCount: 0,
-  canUndoCancel: false,
-  canRestore: false,
   purchasedBy: 'viewer',
   createdAt: '2026-11-01T00:00:00Z',
 };
@@ -110,9 +107,6 @@ describe('computerFailureMessage', () => {
     const failure = (code: string) =>
       new ThrownResultError([{ code, message: 'server wording' }]);
 
-    expect(computerFailureMessage(failure('PAYMENT_FAILED'), 'Fallback')).toBe(
-      "Your team's payment method was declined."
-    );
     expect(computerFailureMessage(failure('NAME_MISMATCH'), 'Fallback')).toBe(
       "The name you typed doesn't match this computer."
     );
@@ -163,7 +157,7 @@ describe('offerFailure', () => {
       remedy: 'retry',
     });
     expect(offerFailure(failure('BILLING_PROVIDER_FAILED'))).toEqual({
-      message: "Macro's billing provider didn't answer. Try again in a moment.",
+      message: "Couldn't check your team's plan. Try again in a moment.",
       remedy: 'retry',
     });
     expect(offerFailure(failure('TIMED_OUT'))).toEqual({

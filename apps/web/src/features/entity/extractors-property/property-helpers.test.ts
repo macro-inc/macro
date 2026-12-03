@@ -203,4 +203,34 @@ describe('status selection metadata', () => {
     expect(property.value).toEqual(['hidden-status']);
     expect(options).toHaveLength(3);
   });
+
+  it('does not offer unsupported catalog statuses before their rollout', () => {
+    const property = { propertyDefinitionId: SYSTEM_PROPERTY_IDS.STATUS };
+    const options = [
+      PROPERTY_OPTION_IDS.STATUS.IN_PROGRESS,
+      '00000001-0000-0000-0002-000000000006',
+      '00000000-0000-0000-0000-000000000099',
+    ].map((id) => ({
+      id,
+      property_definition_id: SYSTEM_PROPERTY_IDS.STATUS,
+      display_order: 0,
+      color: null,
+      created_at: EPOCH_ZERO,
+      updated_at: EPOCH_ZERO,
+      value: { type: 'string' as const, value: 'Status' },
+      status_metadata: {
+        id,
+        category: 'backlog' as const,
+        lifecycle: 'active' as const,
+        statusVisible: true,
+        categoryVisible: true,
+        isSelectable: true,
+        isBuiltin: true,
+      },
+    }));
+    expect(
+      selectablePropertyOptions(property, options).map(({ id }) => id)
+    ).toEqual([PROPERTY_OPTION_IDS.STATUS.IN_PROGRESS]);
+    expect(options).toHaveLength(3);
+  });
 });

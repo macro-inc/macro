@@ -49,6 +49,71 @@ describe('parseServerMessage', () => {
     });
   });
 
+  it('keeps the agent status line, and drops only the line when it is malformed', () => {
+    expect(
+      parseServerMessage(
+        JSON.stringify({
+          type: 'state',
+          driver: null,
+          agentHeld: false,
+          waking: false,
+          transport: 'vnc',
+          viewers: 1,
+          activity: {
+            line: 'Solving the CAPTCHA…',
+            kind: 'working',
+            at: '2026-12-01T10:00:00Z',
+          },
+        })
+      )
+    ).toEqual({
+      type: 'state',
+      driver: null,
+      agentHeld: false,
+      waking: false,
+      transport: 'vnc',
+      viewers: 1,
+      activity: {
+        line: 'Solving the CAPTCHA…',
+        kind: 'working',
+        at: '2026-12-01T10:00:00Z',
+      },
+    });
+
+    // Nothing said yet.
+    expect(
+      parseServerMessage(
+        JSON.stringify({
+          type: 'state',
+          driver: null,
+          agentHeld: false,
+          transport: 'vnc',
+          viewers: 1,
+          activity: null,
+        })
+      )
+    ).toMatchObject({ type: 'state', activity: null });
+
+    // A kind this client doesn't know: no line, but who drives still counts.
+    const unknownKind = parseServerMessage(
+      JSON.stringify({
+        type: 'state',
+        driver: { name: 'Sam', isYou: false },
+        agentHeld: true,
+        transport: 'vnc',
+        viewers: 2,
+        activity: { line: 'Thinking', kind: 'pondering', at: 'now' },
+      })
+    );
+    expect(unknownKind).toMatchObject({
+      type: 'state',
+      driver: { name: 'Sam', isYou: false },
+    });
+    expect(
+      unknownKind?.type === 'state' ? unknownKind.activity : 'not a state'
+    ).toBeUndefined();
+  });
+
   it('parses the errors a running computer ends with when its screen is gone', () => {
     expect(
       parseServerMessage(

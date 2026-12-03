@@ -106,6 +106,8 @@ enforced by the ordinary backend APIs.
   creation keys, optional default task titles and task-sharing defaults, selected
   fields with optional defaults, and revision-guarded writes. Team membership and
   creator/admin management stay server-authorized.
+- `src/entities/project-templates/`: personal/team project templates, capture from initiative handles, and revision-guarded writes. Apply requires an explicit creationId and returns project/task handles and templateRevision, including on partial failure; retry on a fresh handle with the saved revision, creationId, and identical project fields to avoid fetching a deleted template. Preserve tagged date rules and starter task references. Shared task-template configuration maps property handles to wire IDs.
+- Task-template `dates` is an additive tagged union: fixed `YYYY-MM-DD` calendar labels or relative whole-day offsets; preserve absent legacy property dates and rules on unrelated edits.
 - `src/entities/time/`: `task.logTime`, `timeEntries`, `timeLogged` and
   `startTimer` (on `Task`), `TimeEntry` (`edit`, `remove`) and `Timer`
   (`macro.time.timer()`, `stop`, `discard`) over DSS `/time`. There is no

@@ -280,6 +280,15 @@ and distinct icons, keyboard focus staying on a status as the tabs switch, and
 list/board switches:
 `bunx playwright test --config src/features/reviews-view/browser-test/playwright.config.ts`.
 
+Drive's list Enter beside the pane's controls (the real tabs, folder tree,
+row checkbox, Filter, Sort, New and Search, and the tutorial row and a Try again
+inside the grid, over the hotkey engine, list controller and
+`driveListKeyboard`) has a backend-free regression: Enter and Shift+Enter on a
+control do what a click does, on a checkbox a click left focused they still
+open the file, and Down after clicking a tab moves into the list so Enter opens
+the file it lands on:
+`bunx playwright test --config src/features/drive-view/browser-test/playwright.config.ts`.
+
 The universal input's search (operators written into **Search for**, an
 extracted person the directory can't match holding the search, through edits
 that leave it as written, while a typed name searches by name and an address
@@ -453,6 +462,9 @@ frame like Mail's, over the real hotkey root and `registerEmailHotkeys`) from
 the moment it opens, while a focused button, a field and the reply composer
 keep their own Space; backend-free, desktop only:
 `bunx playwright test --config src/features/block-email/browser-test/playwright.config.ts`.
+The same suite delivers new mail into an open thread under a reply being
+written and checks that it lands below without moving or folding a card, and
+the reply keeps its text and focus. Both pages mount `thread-fixture.tsx`.
 
 The email reminder menu reads typed times through the real natural-time wasm
 package; its backend-free desktop/phone regression, at a fixed New York clock,
@@ -679,6 +691,10 @@ status. Connecting asks the server (`POST /connectors/{key}/connect`) and
 follows the step it answers, for GitHub too: when GitHub's connection is the
 account link, the server answers with `/app/connect/github`, the page that
 starts it.
+An agent teammate's connections, which its inviter manages from its ⋯ in
+Team → Members, go through the same code with an `account` (the agent's user
+id): `useConnectors({ account })`, the mutations' `account`, and
+`connectConnector({ account })` use `/teammates/{account}/connectors…`.
 
 Undo in a large collaborative Markdown document (Loro undo, mirror, reconcile,
 caret mapping) has a backend-free timing regression:
@@ -1232,6 +1248,7 @@ stays cut off.
 ### General
 
 - Reuse `InlineTitleEditor` for borderless entity renames; use a bare shared `Input` with focus styling for borderless draft names.
+- Reuse `EntityComposer.Expand` immediately before `EntityComposer.Close` in task/project composer headers; keep both in the shared header's action row.
 - Keep contact removal and restoration beside Copy contact link in both record
   headers; keep company actions on Overview. Reuse the hidden mutations and
   confirm company contact/email-sync effects.
@@ -1262,19 +1279,27 @@ stays cut off.
   write is pending and for 30 seconds after it commits: an inbox page read
   issued before the commit, or answered by a replica behind it, lands
   afterwards and would flash the rows back. A failed write, a thread the
-  server refused, Undo and Restore show the rows again at once. Undo also
+  server refused and Restore show the rows again at once, and so does Undo
+  for each thread it can predict back. Undo also
   predicts each thread back as it was: the Trash reads the fields its answer
   replaces (`EmailTrashRestoreFields`) from the cache before it is sent,
   and predicts them less what the Mail projection reads as a sort cleared (an
   empty inbox time, a capsule without an outbound time), which would leave the
   thread's Mail facts unknown so it lists only while a server page does
-  (giving up after 250 ms), and the restore sends them as its optimistic
+  (giving up after 250 ms; a later answer is not used, since the cache worker
+  runs queued writes ahead of reads, so it may already show the Trash's own
+  prediction), and the restore sends them as its optimistic
   answer. The restore waits only until the Trash is in the cache's queue
   (`onEnqueued`), never for its answer; without the queue it waits for the
   answer. A restore queued behind the Trash is reported done when admitted,
   and one the server refuses later still raises "Failed to restore from
-  Trash" (`onRestoreRefused`). A thread the cache did not hold yet comes
-  back when the restore is answered. A replayed
+  Trash" (`onRestoreRefused`). A thread with no prediction (the cache did
+  not hold it yet, as in the first catch-up after opening Mail, or the read
+  had not answered) keeps its Trash hold until the restore is answered,
+  refused, its queue reset, or a Trash hold's 30 seconds pass, so it comes
+  back once instead of showing from an older page and dropping out again;
+  only the holds that hid it at Undo let it go, so a newer Trash of it keeps
+  hiding it. A replayed
   Trash's settlement says only that it committed, so the mailbox effects
   exchange publishes which threads each Trash's or restore's answer accepted
   (`onEmailTrashAcknowledged`), live or replayed.
@@ -2426,6 +2451,7 @@ on mobile; retain power controls and polling while waiting.
 ## Interface icons
 - Task rows, property values, document mention pills, and @mention menu rows use `TaskStatusIcon` with the current status property; use the task subtype completion flag only when no status ID is supplied, and render an unresolved ID as Unavailable status instead of inventing a completed or unstarted state. Task lists edit status and priority through leading `TaskPropertyControl` icons before the title, not duplicate columns or trailing pills. Mention pills show status only in that leading icon, not again among the trailing task badges. Keep generic navigation and creation on the custom checked-square task icon, independent of task state.
 - Resolve task semantics and search compilation from the same provider-owned `TaskStatusCategories` snapshot of the authorized catalog, including retained hidden options; use `useSystemTaskStatusCategories` for system-only surfaces, preserve exact-ID choices when adding semantic category refinements, and never fetch metadata per row or keep a module-global catalog.
+- Offer only task statuses this build supports assigning, even when a newer catalog marks another option selectable; retain unsupported stored selections for display.
 - Keep pull-request link inputs cached independently of task-status categories; reproject closed-state ordering and priority on catalog changes without refetching linked entities.
 - Read [the icon system rules](src/components/icon/system/README.md) before adding or changing interface icons. Reuse the original Macro SVG family via individual `@icon/system/...` imports; do not introduce another icon set.
 - If a glyph is missing, author original SVG geometry on the 24-unit grid with round caps/joins, restrained detail, `currentColor`, and the documented theme-aware weight. Never trace or import proprietary symbol paths. Match active/bold variants and review 14/16/20/24 px in light and dark mode.

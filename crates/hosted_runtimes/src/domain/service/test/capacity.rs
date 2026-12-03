@@ -7,16 +7,15 @@ proptest::proptest! {
         runtime.block_on(async {
             let service = ComputerService::new(
                 FakeRepo { sold_units: 9, ..FakeRepo::default() },
-                FakeBilling::default(), FixedClock,
+                FakePlan::default(), FixedClock,
                 StaticFleetAttachment(FleetAttachment::Attached),
             );
             for index in 0..purchases {
                 let _ = service.purchase(PurchaseRequest {
-                    billing: PurchaseBilling::Comped { reason: "capacity test".to_owned() },
                     purchase_key: key(&format!("buy-dialog-{index}")),
                     team_id: TEAM,
                     created_by: MacroUserIdStr::try_from("macro|owner@example.com".to_owned()).unwrap(),
-                    name: None, extra_items: vec![],
+                    name: None
                 }).await;
                 let computers = service.repo.computers.lock().unwrap();
                 let reserved: u32 = computers.values()
@@ -45,7 +44,7 @@ async fn the_offer_is_sold_out_while_no_host_can_sell_a_computer() {
                 awake_units: Some(awake_units),
                 ..FakeRepo::default()
             },
-            FakeBilling::default(),
+            FakePlan::default(),
             FixedClock,
             StaticFleetAttachment(FleetAttachment::Attached),
         )
@@ -73,7 +72,7 @@ async fn a_host_that_cannot_run_a_computer_awake_sells_none() {
             awake_units: Some(0),
             ..FakeRepo::default()
         },
-        FakeBilling::default(),
+        FakePlan::default(),
         FixedClock,
         StaticFleetAttachment(FleetAttachment::Attached),
     )
@@ -82,5 +81,4 @@ async fn a_host_that_cannot_run_a_computer_awake_sells_none() {
     let bought = service.purchase(standard_purchase("buy-dialog-1")).await;
     assert!(matches!(bought, Err(ComputerError::SoldOut)));
     assert!(service.repo.reservations.lock().unwrap().is_empty());
-    assert!(service.billing.adds.lock().unwrap().is_empty());
 }

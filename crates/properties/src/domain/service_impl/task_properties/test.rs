@@ -524,3 +524,28 @@ async fn a_backlog_transition_noop_still_requires_the_rollout() {
         }
     }
 }
+
+#[tokio::test]
+async fn task_status_writes_reject_unsupported_catalog_options_before_persistence() {
+    for option_id in [
+        Uuid::from_u128(0x00000001_0000_0000_0002_000000000007),
+        Uuid::from_u128(99),
+    ] {
+        let service = PropertiesServiceImpl::new(
+            backlog_write_repo(false),
+            None::<MockPermissionService>,
+            None::<MockNotificationService>,
+        );
+        let user = MacroUserIdStr::parse_from_str("macro|writer@example.com").unwrap();
+        assert!(matches!(
+            service
+                .set_entity_property(
+                    &task_edit(&user),
+                    SystemPropertyKey::STATUS_UUID,
+                    Some(SetPropertyValue::SelectOption { option_id }),
+                )
+                .await,
+            Err(PropertiesErr::TaskStatusActionUnavailable)
+        ));
+    }
+}

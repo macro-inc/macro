@@ -48,6 +48,8 @@ import type { LaterContext } from './capabilities/later/index.ts';
 import { laterCapabilities } from './capabilities/later/index.ts';
 import { mailboxContext } from './capabilities/mailbox/context.ts';
 import { mailboxCapabilities } from './capabilities/mailbox/index.ts';
+import { mcpContext } from './capabilities/mcp/context.ts';
+import { mcpCapabilities } from './capabilities/mcp/index.ts';
 import { memoryCapabilities } from './capabilities/memory/index.ts';
 import { migrationsContext } from './capabilities/migrations/context.ts';
 import { migrationsCapabilities } from './capabilities/migrations/index.ts';
@@ -77,6 +79,15 @@ import {
 } from './capabilities/skills/index.ts';
 import { catalogEntries } from './capabilities/skills/library.ts';
 import { statusContext } from './capabilities/status/context.ts';
+import {
+  type SteerPorts,
+  steerContext,
+  steerPorts,
+} from './capabilities/steer/context.ts';
+import {
+  type SteerNeeds,
+  steerCapabilities,
+} from './capabilities/steer/index.ts';
 import { telemetryContext } from './capabilities/telemetry/context.ts';
 import {
   failuresAt,
@@ -108,6 +119,7 @@ import { screenHandlers } from './events/handlers/screen.ts';
 import { noteAccess, secretsHandlers } from './events/handlers/secrets.ts';
 import { selfHandlers } from './events/handlers/self.ts';
 import { statusHandlers } from './events/handlers/status.ts';
+import { showJobs } from './events/handlers/steer.ts';
 import { telemetryHandlers } from './events/handlers/telemetry.ts';
 import { callsSources } from './events/sources/calls.ts';
 import { chatSources } from './events/sources/chat.ts';
@@ -146,11 +158,15 @@ export const assistant = (
   /** Which wake ran for which event: the agent's process passes the one its agent reports to. */
   wakes: Wakes = wakeRegistry(),
   /** Tells the control plane the next scheduled wake, so a hibernated computer is woken for it. */
-  reportNextWake: ReportNextWake
+  reportNextWake: ReportNextWake,
+  /** Notes for running jobs, and which wakes run: the agent's process passes the ones its agent uses. */
+  steerOn: SteerPorts = steerPorts(base)
 ) => {
   // Outgoing chat checks the agent's own function names, known once the
   // catalog below is built.
   let functionNames: readonly string[] = [];
+  // Notes for running jobs, and which wakes run, on the agent's disk.
+  const steer = steerContext(steerOn);
   const chat = chatContext(base, () => functionNames);
   const chatEvents = chatSources(chat.decorations);
   const scheduled = scheduling({
@@ -246,6 +262,7 @@ export const assistant = (
   const credentials = credentialsContext(base);
   const credentialsEvents = credentialsSources(credentials.decorations);
   const mailbox = mailboxContext(base);
+  const mcp = mcpContext(base);
   // Answers to brain migrations are committed under the same git lock.
   const migrations = migrationsContext(base, repository);
   const workLog = workLogContext(base);
@@ -309,13 +326,14 @@ export const assistant = (
         commits,
       }),
     })
+    .use(steer)
     .use(scheduled)
     .use(status)
     .use(statusHandlers(booted))
     .use(chat)
     .use(chatEvents)
     .use(chatCapabilities)
-    .use(chatHandlers(chatEvents))
+    .use(chatHandlers(chatEvents, scheduled))
     .use(identityCapabilities)
     .use(memoryCapabilities)
     .use(later)
@@ -354,6 +372,8 @@ export const assistant = (
     .use(mailbox)
     .use(mailboxEvents)
     .use(mailboxCapabilities)
+    .use(mcp)
+    .use(mcpCapabilities)
     .use(migrations)
     .use(migrationsCapabilities)
     .use(
@@ -371,6 +391,7 @@ export const assistant = (
     .use(telemetryCapabilities)
     .use(telemetryHandlers(telemetry))
     .use(diagnosisHandlers(telemetry))
+    .use(steerCapabilities)
     .use(mailboxHandlers(mailboxEvents))
     // What every wake's system prompt ends with, after the charter, always in this order.
     .use(
@@ -380,8 +401,9 @@ export const assistant = (
           PeopleContext &
           ChatContext &
           SecretsNeeds &
-          SkillsContext
-      >([showIdentity, showTasks, showPeople, noteAccess, showSkills])
+          SkillsContext &
+          SteerNeeds
+      >([showIdentity, showTasks, showJobs, showPeople, noteAccess, showSkills])
     );
   // Each skill is in the catalog by its full name, for describe; the
   // always-shown list carries only the skills module's line.

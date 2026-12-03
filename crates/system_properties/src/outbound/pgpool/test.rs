@@ -885,3 +885,48 @@ async fn a_status_update_stamps_the_row_with_its_time(pool: Pool<Postgres>) -> a
     );
     Ok(())
 }
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../fixtures", scripts("system_properties"))
+)]
+async fn copy_refuses_unsupported_status_without_changing_either_task(
+    pool: Pool<Postgres>,
+) -> anyhow::Result<()> {
+    let repo = PgSystemPropertiesRepository::new(pool.clone());
+    for option_id in [
+        Uuid::from_u128(0x00000001_0000_0000_0002_000000000006),
+        Uuid::from_u128(99),
+    ] {
+        let value = serde_json::json!({"type": "SelectOption", "value": [option_id]});
+        sqlx::query!(
+            "UPDATE entity_properties SET values = $1 WHERE entity_id = $2 AND property_definition_id = $3",
+            value,
+            "source-task-with-props",
+            SystemPropertyKey::STATUS_UUID,
+        )
+        .execute(&pool)
+        .await?;
+        let source = get_task_property_values(&pool, "source-task-with-props").await;
+        let destination = get_task_property_values(&pool, "dest-task-new").await;
+
+        assert!(matches!(
+            repo.copy_task_properties(
+                "source-task-with-props",
+                "dest-task-new",
+                Default::default()
+            )
+            .await,
+            Err(SystemPropertyError::Validation(_))
+        ));
+        assert_eq!(
+            get_task_property_values(&pool, "source-task-with-props").await,
+            source
+        );
+        assert_eq!(
+            get_task_property_values(&pool, "dest-task-new").await,
+            destination
+        );
+    }
+    Ok(())
+}

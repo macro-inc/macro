@@ -704,6 +704,28 @@ where
             .map_err(anyhow::Error::from)?)
     }
 
+    #[tracing::instrument(skip(self, access, property_ids), fields(entity_id = %access.entity_id(), entity_type = ?access.entity_type(), property_count = property_ids.len()), err)]
+    async fn get_property_values(
+        &self,
+        access: &ViewReceipt,
+        property_ids: &[Uuid],
+    ) -> Result<HashMap<Uuid, PropertyValue>, PropertiesErr> {
+        if property_ids.is_empty() {
+            return Ok(HashMap::new());
+        }
+
+        let subject = self.resolve_subject(access).await?;
+        Ok(self
+            .repository
+            .get_entity_property_values(
+                access.entity_id(),
+                subject.storage_entity_type,
+                property_ids,
+            )
+            .await
+            .map_err(anyhow::Error::from)?)
+    }
+
     #[tracing::instrument(skip(self, access), fields(entity_id = %access.entity_id(), entity_type = ?access.entity_type(), property_key = ?property_key))]
     async fn get_system_property_value(
         &self,
@@ -817,9 +839,16 @@ where
         }
         if entity_type == EntityType::Task
             && property_definition_id == SystemPropertyKey::STATUS_UUID
-            && option_ids.contains(&StatusOption::BACKLOG_UUID)
         {
-            self.require_backlog_enabled().await?;
+            if option_ids
+                .iter()
+                .any(|option_id| StatusOption::from_uuid(*option_id).is_none())
+            {
+                return Err(PropertiesErr::TaskStatusActionUnavailable);
+            }
+            if option_ids.contains(&StatusOption::BACKLOG_UUID) {
+                self.require_backlog_enabled().await?;
+            }
         }
         if !option_ids.is_empty() {
             self.validate_property_options(property_definition_id, &option_ids)

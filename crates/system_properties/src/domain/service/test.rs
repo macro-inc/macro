@@ -154,7 +154,7 @@ async fn global_backlog_rollout_failure_is_not_a_development_override() {
 }
 
 #[test]
-fn copy_permit_rejects_backlog_even_in_a_malformed_selection() {
+fn copy_permit_rejects_malformed_status_regardless_of_backlog_rollout() {
     let value = serde_json::json!({"type": "SelectOption", "value": [
         StatusOption::NOT_STARTED_UUID, StatusOption::BACKLOG_UUID,
     ]});
@@ -172,6 +172,6 @@ fn copy_permit_rejects_backlog_even_in_a_malformed_selection() {
     assert!(
         TaskStatusWritePermit::new(true)
             .validate_copy_value(SystemPropertyKey::STATUS_UUID, &value)
-            .is_ok()
+            .is_err()
     );
 }

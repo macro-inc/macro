@@ -20,6 +20,7 @@ events to the `macro.properties` Kafka topic.
   `src/outbound/*_queries.rs`: the Postgres adapters, one file per concern
   (definitions, options, entity values, metadata, tag promotion).
 - `src/domain/service.rs`: property reads and mutations; Soup does not require a separate definition-reader collaborator.
+- `get_property_values`: bounded value-only reads for explicit definition IDs on one authorized entity; empty IDs return no values, not the full property catalog.
 
 ## Scope
 
@@ -39,7 +40,7 @@ events to the `macro.properties` Kafka topic.
 - Keep Soup sort/group SQL in Soup; property-definition authorization must be designed consistently across filters, grouping, and sorting, not added to one path.
 - Task status read metadata comes from the stored option category through `property_option_queries::attach_status_metadata`, capped at 100 Status IDs per request; keep legacy catalog SQL unchanged and preserve unresolved options without inferred categories.
 - Preserve raw task Status selections in single/bulk reads; never remove unknown IDs or duplicates before category validation.
-- Inject the shared task-status rollout into generic writers; reject disabled Backlog before persistence, including same-category transition no-ops.
+- Reject unsupported task Status IDs before persistence; inject the shared rollout and reject disabled Backlog, including same-category transition no-ops, while keeping stored selections readable.
 - Box status-enrichment futures at repository call boundaries so nested consumers stay below Rust's future-layout recursion limit.
 - `transition_task_status` resolves semantic automation intents in the domain: preserve same-category selections, fall back from hidden review to started, and reject unavailable actions; exact-ID writes remain separate.
 - Attach indexed task categories only to valid single Status selections on TASK entities; keep unknown, malformed, and non-task categories absent in single and batch index reads.

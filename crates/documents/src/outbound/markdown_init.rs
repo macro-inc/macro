@@ -181,17 +181,23 @@ where
         markdown: &str,
         options: MarkdownInitializationOptions,
     ) -> Result<Vec<u8>, DocumentError> {
-        let loro_snapshot: Vec<u8> =
-            if markdown.is_empty() && options == MarkdownInitializationOptions::default() {
-                MARKDOWN_GOLDEN_SNAPSHOT.into()
-            } else {
-                self.lexical_client
-                    .markdown_to_loro_snapshot(markdown, options)
-                    .await
-                    .map_err(DocumentError::Internal)?
-            };
+        let await_persistence = options.await_persistence;
+        let loro_snapshot: Vec<u8> = if markdown.is_empty() && options.initial_pins.is_none() {
+            MARKDOWN_GOLDEN_SNAPSHOT.into()
+        } else {
+            self.lexical_client
+                .markdown_to_loro_snapshot(markdown, options)
+                .await
+                .map_err(DocumentError::Internal)?
+        };
 
-        self.initialize_sync(document_id, &loro_snapshot).await?;
+        if await_persistence {
+            initialize_with_retry(&*self.sync_service_client, document_id, &loro_snapshot)
+                .await
+                .map_err(DocumentError::Internal)?;
+        } else {
+            self.initialize_sync(document_id, &loro_snapshot).await?;
+        }
         Ok(loro_snapshot)
     }
 
@@ -200,14 +206,21 @@ where
         &self,
         document_id: &str,
         notion: &NotionMarkdown,
+        options: MarkdownInitializationOptions,
     ) -> Result<MarkdownSnapshot, DocumentError> {
         let converted = self
             .lexical_client
             .notion_to_loro_snapshot(notion)
             .await
             .map_err(DocumentError::Internal)?;
-        self.initialize_sync(document_id, &converted.snapshot)
-            .await?;
+        if options.await_persistence {
+            initialize_with_retry(&*self.sync_service_client, document_id, &converted.snapshot)
+                .await
+                .map_err(DocumentError::Internal)?;
+        } else {
+            self.initialize_sync(document_id, &converted.snapshot)
+                .await?;
+        }
         Ok(converted)
     }
 }
@@ -332,7 +345,8 @@ mod tests {
                     "task",
                     "",
                     MarkdownInitializationOptions {
-                        initial_pins: Some(pins)
+                        initial_pins: Some(pins),
+                        ..Default::default()
                     }
                 )
                 .await
@@ -362,11 +376,94 @@ mod tests {
                 "",
                 MarkdownInitializationOptions {
                     initial_pins: Some(vec![]),
+                    ..Default::default()
                 },
             )
             .await
             .unwrap();
         assert_eq!(snapshot, [4, 3]);
+    }
+
+    #[tokio::test]
+    async fn durable_initialization_waits_even_with_a_detached_default() {
+        let mut lexical = MockLexicalSnapshotPort::new();
+        let mut sync = MockSyncInitializeSnapshotPort::new();
+        let (started, observed) = tokio::sync::oneshot::channel();
+        let (finish, finished) = tokio::sync::oneshot::channel();
+        lexical
+            .expect_markdown_to_loro_snapshot()
+            .returning(|_, _| Box::pin(async { Ok(vec![1]) }));
+        sync.expect_initialize_from_snapshot()
+            .times(1)
+            .return_once(|_, _| {
+                Box::pin(async move {
+                    started.send(()).unwrap();
+                    finished.await.unwrap();
+                    Ok(())
+                })
+            });
+        let initializer = LexicalSyncMarkdownInitializer::detached(lexical, sync);
+        let task = tokio::spawn(async move {
+            initializer
+                .initialize_existing_markdown(
+                    "task",
+                    "",
+                    MarkdownInitializationOptions {
+                        await_persistence: true,
+                        ..Default::default()
+                    },
+                )
+                .await
+        });
+        observed.await.unwrap();
+        assert!(
+            !task.is_finished(),
+            "creation acknowledged before snapshot persistence"
+        );
+        finish.send(()).unwrap();
+        task.await.unwrap().unwrap();
+    }
+
+    #[tokio::test]
+    async fn notion_task_initialization_waits_even_with_a_detached_default() {
+        let mut lexical = MockLexicalSnapshotPort::new();
+        let mut sync = MockSyncInitializeSnapshotPort::new();
+        let (started, observed) = tokio::sync::oneshot::channel();
+        let (finish, finished) = tokio::sync::oneshot::channel();
+        lexical.expect_notion_to_loro_snapshot().returning(|_| {
+            Box::pin(async {
+                Ok(MarkdownSnapshot {
+                    snapshot: vec![1],
+                    markdown: "Body".into(),
+                })
+            })
+        });
+        sync.expect_initialize_from_snapshot()
+            .times(1)
+            .return_once(|_, _| {
+                Box::pin(async move {
+                    started.send(()).unwrap();
+                    finished.await.unwrap();
+                    Ok(())
+                })
+            });
+        let initializer = LexicalSyncMarkdownInitializer::detached(lexical, sync);
+        let task = tokio::spawn(async move {
+            initializer
+                .initialize_existing_notion(
+                    "task",
+                    &NotionMarkdown::default(),
+                    MarkdownInitializationOptions {
+                        await_persistence: true,
+                        ..Default::default()
+                    },
+                )
+                .await
+        });
+        observed.await.unwrap();
+        assert!(!task.is_finished());
+        finish.send(()).unwrap();
+        task.await.unwrap().unwrap();
     }
 
     #[tokio::test]

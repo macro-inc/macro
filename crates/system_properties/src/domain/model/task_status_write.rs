@@ -26,26 +26,33 @@ impl TaskStatusWritePermit {
         Ok(())
     }
 
-    /// Check the exact stored value that a copy will persist, preserving legacy values.
+    /// Validate the exact copy snapshot against supported statuses and the rollout.
     pub fn validate_copy_value(
         self,
         definition_id: Uuid,
         value: &Value,
     ) -> Result<(), SystemPropertyError> {
-        if self.backlog_enabled || definition_id != SystemPropertyKey::STATUS_UUID {
+        if definition_id != SystemPropertyKey::STATUS_UUID || value.is_null() {
             return Ok(());
         }
-        let contains_backlog = value
-            .get("value")
-            .and_then(Value::as_array)
-            .is_some_and(|ids| {
-                ids.iter().any(|id| {
-                    id.as_str().and_then(|id| Uuid::parse_str(id).ok())
-                        == Some(StatusOption::BACKLOG_UUID)
-                })
-            });
-        if contains_backlog {
-            return self.validate_status(StatusOption::Backlog);
+        let Some(ids) = value.get("value").and_then(Value::as_array).filter(|ids| {
+            value.get("type").and_then(Value::as_str) == Some("SelectOption") && ids.len() <= 1
+        }) else {
+            return Err(SystemPropertyError::Validation(
+                "Task status is unavailable in this build".into(),
+            ));
+        };
+        for id in ids {
+            let status = id
+                .as_str()
+                .and_then(|id| Uuid::parse_str(id).ok())
+                .and_then(StatusOption::from_uuid)
+                .ok_or_else(|| {
+                    SystemPropertyError::Validation(
+                        "Task status is unavailable in this build".into(),
+                    )
+                })?;
+            self.validate_status(status)?;
         }
         Ok(())
     }

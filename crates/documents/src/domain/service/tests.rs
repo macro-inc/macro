@@ -2548,6 +2548,7 @@ impl crate::domain::ports::markdown::MarkdownInitializationPort for RejectUnexpe
         &self,
         _: &str,
         _: &crate::domain::notion_markdown::NotionMarkdown,
+        _: crate::domain::ports::markdown::MarkdownInitializationOptions,
     ) -> Result<crate::domain::ports::markdown::MarkdownSnapshot, DocumentError> {
         panic!("failed repository creation must not initialize markdown");
     }
@@ -2988,6 +2989,7 @@ type PropertyWrite = (CreationPrincipal, uuid::Uuid, Option<SetPropertyValue>);
 struct RecordingTaskPropertiesPort {
     writes: Arc<Mutex<Vec<PropertyWrite>>>,
     reject_property: Option<uuid::Uuid>,
+    fail_on: Option<uuid::Uuid>,
 }
 
 impl TaskPropertiesPort for RecordingTaskPropertiesPort {
@@ -3018,6 +3020,9 @@ impl TaskPropertiesPort for RecordingTaskPropertiesPort {
             .push((principal.clone(), property_definition_id, value));
         if self.reject_property == Some(property_definition_id) {
             return Err(DocumentError::BadRequest("task status unavailable".into()).into());
+        }
+        if self.fail_on == Some(property_definition_id) {
+            anyhow::bail!("property write failed");
         }
         Ok(())
     }
@@ -4433,4 +4438,80 @@ async fn appearance_records_team_and_channel_bot_attribution() {
             .await
             .unwrap();
     }
+}
+
+#[tokio::test]
+async fn strict_task_properties_report_failed_blank_pins_and_invalid_ids() {
+    let empty = uuid::Uuid::now_v7();
+    let properties = RecordingTaskPropertiesPort {
+        fail_on: Some(empty),
+        ..Default::default()
+    };
+    let service = DocumentServiceImpl::new(
+        make_mock_repo(),
+        test_cloudfront_config(),
+        sync_service_client::SyncServiceClient::new(
+            "test-sync-key".to_string(),
+            "http://sync-service.test".to_string(),
+        ),
+        TestUploadUrlPort,
+        properties.clone(),
+        TestConnectionService::default(),
+        TestEntityAccessManagementService::default(),
+        TestForeignEntityService::default(),
+        TestEventBroker::default(),
+    );
+    let principal = CreationPrincipal::User(test_user());
+    let mut request = CreateTaskRequest {
+        task_name: "Template task".to_string(),
+        markdown: None,
+        project_id: None,
+        team_id: None,
+        property_values: Some(vec![]),
+        pinned_property_definition_ids: Some(vec![empty.to_string()]),
+        share_with_team: false,
+    };
+    let result =
+        crate::domain::ports::create::DocumentCreationService::apply_task_properties_strict(
+            &service, &principal, "task-1", &request,
+        )
+        .await;
+    assert!(matches!(result, Err(DocumentError::Internal(_))));
+    let writes = properties.writes.lock().unwrap();
+    assert_eq!(writes.len(), 2);
+    assert_eq!(
+        writes[0].1,
+        uuid::Uuid::parse_str(STATUS_PROPERTY_ID).unwrap()
+    );
+    drop(writes);
+    request.pinned_property_definition_ids = Some(vec!["bad-id".to_string()]);
+    let result =
+        crate::domain::ports::create::DocumentCreationService::apply_task_properties_strict(
+            &service, &principal, "task-1", &request,
+        )
+        .await;
+    assert!(matches!(result, Err(DocumentError::BadRequest(_))));
+    request.property_values = Some(vec![PropertyInput {
+        property_id: STATUS_PROPERTY_ID.to_string(),
+        value: SetPropertyValue::SelectOption {
+            option_id: uuid::uuid!("00000001-0000-0000-0002-000000000004"),
+        },
+    }]);
+    request.pinned_property_definition_ids = Some(vec![STATUS_PROPERTY_ID.to_string()]);
+    crate::domain::ports::create::DocumentCreationService::apply_task_properties_strict(
+        &service, &principal, "task-1", &request,
+    )
+    .await
+    .unwrap();
+    let writes = properties.writes.lock().unwrap();
+    assert_eq!(
+        writes.last().unwrap().1,
+        uuid::Uuid::parse_str(STATUS_PROPERTY_ID).unwrap()
+    );
+    assert_eq!(
+        writes.last().unwrap().2,
+        Some(SetPropertyValue::SelectOption {
+            option_id: uuid::uuid!("00000001-0000-0000-0002-000000000004"),
+        })
+    );
 }

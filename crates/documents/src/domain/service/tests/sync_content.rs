@@ -143,3 +143,31 @@ async fn native_canvas_initialization_compensates_an_ambiguous_room_or_failed_re
         );
     }
 }
+
+#[cfg(feature = "document_create")]
+#[tokio::test]
+async fn failed_creation_removes_sync_content_before_metadata_even_when_sync_fails() {
+    for sync_fails in [false, true] {
+        let mut sequence = mockall::Sequence::new();
+        let mut repo = make_mock_repo();
+        let mut sync = crate::domain::ports::sync::MockDocumentSyncPort::new();
+        sync.expect_delete_document()
+            .withf(|id| id == "rejected-task")
+            .times(1)
+            .in_sequence(&mut sequence)
+            .returning(move |_| {
+                Box::pin(std::future::ready(if sync_fails {
+                    Err(anyhow!("sync unavailable"))
+                } else {
+                    Ok(())
+                }))
+            });
+        repo.expect_delete_document_by_id()
+            .withf(|id| id == "rejected-task")
+            .times(1)
+            .in_sequence(&mut sequence)
+            .returning(|_| Box::pin(std::future::ready(Ok(()))));
+        let service = spreadsheet_test_service(repo, sync);
+        DocumentCreationService::cleanup_created_document(&service, "rejected-task").await;
+    }
+}

@@ -7,7 +7,11 @@ import {
   uninvitedNote,
 } from '../../capabilities/calls/brain.ts';
 import { judgePrompt } from '../../capabilities/calls/judge.ts';
-import { replyPrompt, rescueTask } from '../../capabilities/chat/prompt.ts';
+import {
+  passedOnNote,
+  replyPrompt,
+  rescueTask,
+} from '../../capabilities/chat/prompt.ts';
 import {
   lateLine,
   lateRequest,
@@ -34,6 +38,12 @@ import {
   statusFacts,
   statusSystem,
 } from '../../capabilities/status/compose.ts';
+import { renderNotes } from '../../capabilities/steer/deliver.ts';
+import {
+  jobsSection,
+  orphanedWork,
+  steeredNote,
+} from '../../capabilities/steer/index.ts';
 import { diagnosisRequest } from '../../capabilities/telemetry/diagnosis.ts';
 import { ourMessage } from '../../capabilities/telemetry/failures.ts';
 import { charter } from '../charter.ts';
@@ -362,6 +372,49 @@ test('side models', () => {
 
 /** A new teammate's `AGENT.md`: no standing instructions yet. */
 const standing = '## Standing instructions\n\nNone yet.\n';
+
+test('notes for a running wake', () => {
+  expect(
+    renderNotes([
+      {
+        id: 'note-1',
+        kind: 'message',
+        at: '2026-11-30T12:00:00Z',
+        text: 'A message about this task: use the work email.',
+      },
+      {
+        id: 'note-2',
+        kind: 'computer',
+        at: '2026-11-30T12:01:00Z',
+        text: 'Your owner drove your screen.',
+      },
+    ])
+  ).toMatchSnapshot('notes');
+  expect(steeredNote('Owner: "use the work email instead"')).toMatchSnapshot(
+    'passed on'
+  );
+  expect(
+    jobsSection([
+      {
+        wakeId: 'wake-1',
+        event: 'schedules',
+        startedAt: '2026-11-30T12:00:00Z',
+        job: { taskId: 'later-1', label: 'sign up for Slack' },
+      },
+    ])
+  ).toMatchSnapshot('tasks running now');
+  expect(
+    orphanedWork({ taskId: 'later-1', label: 'sign up for Slack' }, [
+      {
+        id: 'note-1',
+        kind: 'message',
+        at: '2026-11-30T12:00:00Z',
+        text: steeredNote('Owner: "use the work email instead"'),
+      },
+    ])
+  ).toMatchSnapshot('messages its run never read');
+  expect(passedOnNote(message)).toMatchSnapshot('posted in the task thread');
+});
 
 test('charter', () => {
   const principles = starterPrinciples(undefined);

@@ -202,6 +202,7 @@ impl MarkdownInitializationPort for NoMarkdown {
         &self,
         _document_id: &str,
         _notion: &NotionMarkdown,
+        _options: MarkdownInitializationOptions,
     ) -> Result<MarkdownSnapshot, DocumentError> {
         Ok(MarkdownSnapshot {
             snapshot: Vec::new(),

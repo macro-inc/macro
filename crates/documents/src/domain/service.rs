@@ -1033,6 +1033,115 @@ impl<
             file_type: file_type.map(|f| f.to_string()),
         })
     }
+
+    #[tracing::instrument(skip_all, fields(document_id = %document_id, status_defaulted), err)]
+    async fn apply_task_properties(
+        &self,
+        principal: &CreationPrincipal,
+        document_id: &str,
+        request: &CreateTaskRequest,
+        strict: bool,
+    ) -> Result<(), DocumentError> {
+        let status_id = uuid::Uuid::parse_str(STATUS_PROPERTY_ID).map_err(anyhow::Error::from)?;
+        let mut properties = request.property_values.clone().unwrap_or_else(|| {
+            principal
+                .user()
+                .map(|user| PropertyInput {
+                    property_id: ASSIGNEES_PROPERTY_ID.to_string(),
+                    value: SetPropertyValue::MultiEntityReference {
+                        references: vec![EntityReference {
+                            entity_id: user.as_ref().to_string(),
+                            entity_type: models_properties::EntityType::User,
+                            specific_message_id: None,
+                        }],
+                    },
+                })
+                .into_iter()
+                .collect()
+        });
+        let status_positions: Vec<_> = properties
+            .iter()
+            .enumerate()
+            .filter_map(|(index, input)| {
+                (uuid::Uuid::parse_str(&input.property_id).ok() == Some(status_id)).then_some(index)
+            })
+            .collect();
+        if status_positions.len() > 1 {
+            return Err(DocumentError::BadRequest(
+                "Task Status must be supplied at most once".into(),
+            ));
+        }
+        tracing::Span::current().record("status_defaulted", status_positions.is_empty());
+        let status = if let Some(index) = status_positions.first() {
+            properties.remove(*index)
+        } else {
+            PropertyInput {
+                property_id: STATUS_PROPERTY_ID.to_string(),
+                value: SetPropertyValue::SelectOption {
+                    option_id: NOT_STARTED_STATUS_OPTION_ID,
+                },
+            }
+        };
+        // Validate and persist Status before assignments can publish work-starting events.
+        properties.insert(0, status);
+        let mut assigned = std::collections::HashSet::new();
+        for property_input in properties {
+            let property_uuid = match uuid::Uuid::parse_str(&property_input.property_id) {
+                Ok(id) => id,
+                Err(error) if strict => return Err(DocumentError::BadRequest(error.to_string())),
+                Err(_) => {
+                    tracing::warn!(property_id=?property_input.property_id, "invalid property_id UUID, skipping");
+                    continue;
+                }
+            };
+            assigned.insert(property_uuid);
+
+            let result = self
+                .task_properties_service
+                .set_entity_property(
+                    principal,
+                    document_id,
+                    property_uuid,
+                    Some(property_input.value.clone()),
+                )
+                .await;
+            if property_uuid == status_id {
+                result.map_err(|error| match error.downcast::<DocumentError>() {
+                    Ok(error) => error,
+                    Err(error) => DocumentError::Internal(error),
+                })?;
+            } else if strict {
+                result.map_err(DocumentError::Internal)?;
+            } else if let Err(error) = result {
+                tracing::warn!(?error, ?property_uuid, "unable to set entity property");
+            }
+        }
+
+        // An empty selected field still belongs to the task. Persist its assignment
+        // so every authorized viewer reads the definition through this entity,
+        // rather than depending on the creator's personal definition list.
+        for definition_id in request.pinned_property_definition_ids.iter().flatten() {
+            let property_uuid = match uuid::Uuid::parse_str(definition_id) {
+                Ok(id) => id,
+                Err(error) if strict => return Err(DocumentError::BadRequest(error.to_string())),
+                Err(_) => continue,
+            };
+            if !assigned.insert(property_uuid) {
+                continue;
+            }
+            let result = self
+                .task_properties_service
+                .set_entity_property(principal, document_id, property_uuid, None)
+                .await;
+            if strict {
+                result.map_err(DocumentError::Internal)?;
+            } else if let Err(error) = result {
+                tracing::warn!(?error, %property_uuid, "unable to assign empty task property");
+            }
+        }
+
+        Ok(())
+    }
 }
 
 #[cfg(feature = "document_create")]
@@ -1054,6 +1163,65 @@ impl<
         job_id: Option<String>,
     ) -> Result<CreateDocumentResponseData, DocumentError> {
         <Self as DocumentService>::create_document(self, principal, document, job_id).await
+    }
+
+    async fn existing_task(
+        &self,
+        principal: &CreationPrincipal,
+        document_id: &str,
+    ) -> Result<Option<CreateDocumentResponseData>, DocumentError> {
+        let metadata = match self.repo.get_document_metadata(document_id).await {
+            Ok(metadata) => metadata,
+            Err(error) => match map_basic_document_error(document_id, error.into()) {
+                DocumentError::NotFound(_) => return Ok(None),
+                other => return Err(other),
+            },
+        };
+        if metadata.owner != principal.owner()
+            || metadata.file_type.as_deref() != Some(FileType::Md.as_str())
+            || metadata.sub_type != Some(DocumentSubType::Task)
+            || metadata.deleted_at.is_some()
+        {
+            return Err(DocumentError::Conflict(
+                "document ID belongs to a different task or owner".to_string(),
+            ));
+        }
+        let content = self
+            .content_for_document(document_id, Some(FileType::Md))
+            .await?;
+        let response_metadata = DocumentResponseMetadata::from_document_metadata(&metadata)
+            .map_err(DocumentError::Internal)?;
+        Ok(Some(CreateDocumentResponseData {
+            document_response: DocumentResponse {
+                document_metadata: DocumentResponseMetadataWithContent::new(
+                    response_metadata,
+                    content,
+                )
+                .with_team_task_metadata(self.team_task_metadata_for_document(document_id).await?),
+                presigned_url: None,
+            },
+            content_type: ContentType::from(Some(FileType::Md))
+                .mime_type()
+                .to_string(),
+            file_type: Some(FileType::Md.to_string()),
+        }))
+    }
+
+    async fn task_content_exists(&self, document_id: &str) -> Result<bool, DocumentError> {
+        self.sync_service_client
+            .exists(document_id)
+            .await
+            .map_err(DocumentError::Internal)
+    }
+
+    async fn apply_task_properties_strict(
+        &self,
+        principal: &CreationPrincipal,
+        document_id: &str,
+        request: &CreateTaskRequest,
+    ) -> Result<(), DocumentError> {
+        self.apply_task_properties(principal, document_id, request, true)
+            .await
     }
 
     #[tracing::instrument(skip(self), err)]
@@ -1116,6 +1284,13 @@ impl<
 
     #[tracing::instrument(skip(self))]
     async fn cleanup_created_document(&self, document_id: &str) {
+        if let Err(error) = self.sync_service_client.delete_document(document_id).await {
+            tracing::error!(
+                ?error,
+                document_id,
+                "failed to clean up created document content"
+            );
+        }
         self.cleanup_document(document_id).await;
     }
 
@@ -2480,108 +2655,15 @@ impl<
     }
 
     /// Assigns the task properties to a document
-    #[tracing::instrument(skip_all, fields(document_id = %document_id, status_defaulted), err)]
+    #[tracing::instrument(skip_all, fields(document_id = %document_id), err)]
     async fn handle_task_properties(
         &self,
         principal: &CreationPrincipal,
         document_id: &str,
         request: &CreateTaskRequest,
     ) -> Result<(), DocumentError> {
-        let status_id = uuid::Uuid::parse_str(STATUS_PROPERTY_ID).map_err(anyhow::Error::from)?;
-        let mut properties = request.property_values.clone().unwrap_or_else(|| {
-            principal
-                .user()
-                .map(|user| PropertyInput {
-                    property_id: ASSIGNEES_PROPERTY_ID.to_string(),
-                    value: SetPropertyValue::MultiEntityReference {
-                        references: vec![EntityReference {
-                            entity_id: user.as_ref().to_string(),
-                            entity_type: models_properties::EntityType::User,
-                            specific_message_id: None,
-                        }],
-                    },
-                })
-                .into_iter()
-                .collect()
-        });
-        let status_positions: Vec<_> = properties
-            .iter()
-            .enumerate()
-            .filter_map(|(index, input)| {
-                (uuid::Uuid::parse_str(&input.property_id).ok() == Some(status_id)).then_some(index)
-            })
-            .collect();
-        if status_positions.len() > 1 {
-            return Err(DocumentError::BadRequest(
-                "Task Status must be supplied at most once".into(),
-            ));
-        }
-        tracing::Span::current().record("status_defaulted", status_positions.is_empty());
-        let status = if let Some(index) = status_positions.first() {
-            properties.remove(*index)
-        } else {
-            PropertyInput {
-                property_id: STATUS_PROPERTY_ID.to_string(),
-                value: SetPropertyValue::SelectOption {
-                    option_id: NOT_STARTED_STATUS_OPTION_ID,
-                },
-            }
-        };
-        // Validate and persist Status before assignments can publish work-starting events.
-        properties.insert(0, status);
-
-        let mut assigned = std::collections::HashSet::new();
-        for property_input in properties {
-            let Ok(property_uuid) = uuid::Uuid::parse_str(&property_input.property_id) else {
-                tracing::warn!(property_id=?property_input.property_id, "invalid property_id UUID, skipping");
-                continue;
-            };
-            assigned.insert(property_uuid);
-
-            if let Err(error) = self
-                .task_properties_service
-                .set_entity_property(
-                    principal,
-                    document_id,
-                    property_uuid,
-                    Some(property_input.value.clone()),
-                )
-                .await
-            {
-                if property_uuid == status_id {
-                    return Err(match error.downcast::<DocumentError>() {
-                        Ok(error) => error,
-                        Err(error) => DocumentError::Internal(error),
-                    });
-                }
-                tracing::warn!(?error, %property_uuid, "unable to set entity property");
-            }
-        }
-
-        // An empty selected field still belongs to the task. Persist its assignment
-        // so every authorized viewer reads the definition through this entity,
-        // rather than depending on the creator's personal definition list.
-        for definition_id in request.pinned_property_definition_ids.iter().flatten() {
-            let Ok(property_uuid) = uuid::Uuid::parse_str(definition_id) else {
-                continue;
-            };
-            if !assigned.insert(property_uuid) {
-                continue;
-            }
-            let _ = self
-                .task_properties_service
-                .set_entity_property(principal, document_id, property_uuid, None)
-                .await
-                .inspect_err(|error| {
-                    tracing::warn!(
-                        error = ?error,
-                        property_uuid = %property_uuid,
-                        "unable to assign empty task property"
-                    );
-                });
-        }
-
-        Ok(())
+        self.apply_task_properties(principal, document_id, request, false)
+            .await
     }
 
     #[tracing::instrument(err, skip(self, entity_access_receipt))]

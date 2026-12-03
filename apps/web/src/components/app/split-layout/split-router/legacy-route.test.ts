@@ -34,6 +34,7 @@ import { createAppSplitRouterMiddleware } from './app-middleware';
 import {
   resolveContentLocation,
   splitContentFromLocation,
+  splitLocationFromContent,
   upgradeLegacyPath,
 } from './legacy-route';
 import { createMacroMentionLinkResolver } from './mention-links';
@@ -360,6 +361,22 @@ describe('opening an app URL', () => {
       expect(solid.landed()).toBe(url);
     }
   );
+});
+
+describe('an agent direct message beside the Agents sidebar', () => {
+  it('round trips between its workspace content and its own route', () => {
+    const content = {
+      type: 'component' as const,
+      id: 'agents-session~agent-dms~channel-1',
+    };
+    const location = splitLocationFromContent(routes, content);
+
+    expect(location.route.matches.at(-1)).toMatchObject({
+      id: 'agent-dms',
+      params: { id: 'channel-1' },
+    });
+    expect(splitContentFromLocation(location)).toEqual(content);
+  });
 });
 
 describe('resolveContentLocation', () => {
