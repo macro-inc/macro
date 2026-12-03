@@ -15,7 +15,7 @@ use super::browser_network::{BrowserCountry, ProxyCountry};
 use super::models::{
     AgentApiKey, AgentReady, AgentRepo, ComputerDetails, ComputerId, ComputerPurchase,
     ComputerState, CreateTeamAgent, CreatedAccount, NewAgentAccount, PersonaSeed, TeamAgent,
-    TeamAgentError, TeamAgentRecord, TeamAgents, VoiceModel,
+    TeamAgentError, TeamAgentManager, TeamAgentRecord, TeamAgents, VoiceModel,
 };
 use super::voice::AgentVoice;
 
@@ -87,6 +87,20 @@ pub trait AgentAccounts: Send + Sync + 'static {
         &self,
         agent: &MacroUserIdStr<'_>,
     ) -> impl Future<Output = Result<Option<AgentAccountFacts>, Self::Err>> + Send;
+}
+
+/// Who manages an agent teammate: the person who invited it, while they
+/// are on its team. Services that let a teammate's owner change what it may
+/// use (its connections) ask here.
+pub trait TeamAgentManagers: Send + Sync + 'static {
+    /// Storage failure.
+    type Err: std::error::Error + Send + Sync + 'static;
+
+    /// Who manages `user`, if it is a teammate.
+    fn manager(
+        &self,
+        user: &MacroUserIdStr<'_>,
+    ) -> impl Future<Output = Result<TeamAgentManager, Self::Err>> + Send;
 }
 
 /// Team membership through the teams domain.
@@ -299,7 +313,7 @@ pub trait TeamAgentService: Send + Sync + 'static {
     /// (deactivated). Every step is idempotent; a failed one but the
     /// mailbox (best effort) fails the removal with the agent still listed,
     /// so removing it again finishes.
-    /// Not gated by the rollout, so an admin can always stop billing.
+    /// Not gated by the rollout, so an admin can always take an agent back.
     fn delete(
         &self,
         receipt: EntityAccessReceipt<AdminTeamRole>,

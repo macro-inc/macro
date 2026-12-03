@@ -66,8 +66,8 @@ From `infra/`:
 - `monitors/whatsapp-session.ts` reads log events by `telemetry_event`; its
   header is the field contract with `services/whatsapp_session_service`.
   Renaming a field there silently turns its monitor into missing data.
-- `monitors/computers.ts` reads the error logs `computer billing item removal
-  abandoned` (authentication-service) and `computer needs an operator`
+- `monitors/computers.ts` reads the error logs `agent invite undo abandoned`
+  (authentication-service) and `computer needs an operator`
   (agent-harness-service) that `crates/hosted_runtimes` writes; its header is
   the message and field contract. Renaming either message silences its monitor.
 - `monitors/agent-browser-proxies.ts` reads the logs `agent browser proxy

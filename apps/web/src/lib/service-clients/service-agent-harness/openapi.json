@@ -4516,6 +4516,289 @@
         }
       }
     },
+    "/teammates/me/connected-apps": {
+      "get": {
+        "tags": ["teammates"],
+        "summary": "The connected apps and custom MCP servers the calling teammate has.",
+        "operationId": "list_own_connected_apps",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ConnectedApp"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/teammates/me/connected-apps/tools": {
+      "get": {
+        "tags": ["teammates"],
+        "summary": "Find tools across the calling teammate's connected apps by keywords.",
+        "operationId": "search_own_connected_app_tools",
+        "parameters": [
+          {
+            "name": "query",
+            "in": "query",
+            "description": "Keywords matched against tool names and descriptions, e.g. `linear issue`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectedToolSearch"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/teammates/me/connected-apps/{kind}/{key}/calls": {
+      "post": {
+        "tags": ["teammates"],
+        "summary": "Call one tool of the calling teammate's connected app, as the teammate.",
+        "operationId": "call_own_connected_app_tool",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ConnectedAppKind"
+            }
+          },
+          {
+            "name": "key",
+            "in": "path",
+            "description": "The app's slug or custom server key",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CallConnectedTool"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectedToolResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/teammates/me/connected-apps/{kind}/{key}/tools": {
+      "get": {
+        "tags": ["teammates"],
+        "summary": "The tools one of the calling teammate's connected apps serves.",
+        "operationId": "list_own_connected_app_tools",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ConnectedAppKind"
+            }
+          },
+          {
+            "name": "key",
+            "in": "path",
+            "description": "The app's slug or custom server key",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ConnectedTool"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/universal_input/classify": {
       "post": {
         "tags": ["universal_input::inbound::axum_router"],
@@ -5029,6 +5312,12 @@
               "upstream": {
                 "$ref": "#/components/schemas/ProxyUpstream",
                 "description": "Where the forwarder connects."
+              },
+              "validForSeconds": {
+                "type": ["integer", "null"],
+                "format": "int32",
+                "description": "Seconds the proxy may still be used, by its provider's expiry at\nMacro's clock; absent when the provider gave none. The computer\nstops using it then, whatever the network does.",
+                "minimum": 0
               }
             }
           },
@@ -7682,6 +7971,30 @@
         "description": "Why a computer runs its agent's browser directly though residential was\nwanted, as it tells Macro.",
         "enum": ["unreachable", "probeFailed", "forwarderExited"]
       },
+      "FallbackReport": {
+        "type": "object",
+        "description": "A fallback to direct, as the computer reports it while it lasts.",
+        "required": ["reason", "id"],
+        "properties": {
+          "generation": {
+            "type": ["integer", "null"],
+            "format": "int64",
+            "description": "That lease's generation."
+          },
+          "id": {
+            "type": "string",
+            "description": "Its id, made by the computer when it fell back: recorded once."
+          },
+          "proxyId": {
+            "type": ["string", "null"],
+            "description": "The proxy it fell back from, if it held one."
+          },
+          "reason": {
+            "$ref": "#/components/schemas/FallbackReason",
+            "description": "Why."
+          }
+        }
+      },
       "FileChangeKindDto": {
         "type": "string",
         "description": "What happened to a file, on the wire.",
@@ -7883,10 +8196,11 @@
             "$ref": "#/components/schemas/LeaseRenewal",
             "description": "What the renewal found."
           },
-          "validUntil": {
-            "type": ["string", "null"],
-            "format": "date-time",
-            "description": "For a kept lease, when its provider stops serving the proxy, if it\nsaid: the computer must not use it past then."
+          "validForSeconds": {
+            "type": ["integer", "null"],
+            "format": "int32",
+            "description": "For a kept lease, the seconds the proxy may still be used by its\nprovider's expiry at Macro's clock, if it gave one.",
+            "minimum": 0
           }
         }
       },
@@ -8357,8 +8671,12 @@
       "ProxyFailed": {
         "type": "object",
         "description": "The computer's report that its proxy stopped working.",
-        "required": ["proxyId", "generation", "reason"],
+        "required": ["proxyId", "generation", "reason", "fallbackId"],
         "properties": {
+          "fallbackId": {
+            "type": "string",
+            "description": "The id of the fallback it applied for it: recorded once."
+          },
           "generation": {
             "type": "integer",
             "format": "int64",
@@ -8718,8 +9036,8 @@
                 "type": "null"
               },
               {
-                "$ref": "#/components/schemas/FallbackReason",
-                "description": "Why the browser runs directly though residential was wanted, if it\ndoes: its lease (if any) is still named above and kept."
+                "$ref": "#/components/schemas/FallbackReport",
+                "description": "The fallback the browser is in, if it runs directly though\nresidential was wanted: its lease (if any) is still named above and\nkept."
               }
             ]
           },
@@ -9955,6 +10273,10 @@
     {
       "name": "agent-sessions",
       "description": "Agent sessions"
+    },
+    {
+      "name": "teammates",
+      "description": "An agent teammate's own connected apps"
     },
     {
       "name": "agent-models",

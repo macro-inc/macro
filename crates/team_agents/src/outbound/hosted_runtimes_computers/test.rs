@@ -31,11 +31,21 @@ fn an_attached_computer_maps_to_the_agents_state() {
 #[test]
 fn without_a_fleet_a_live_computer_is_paused_but_terminal_ones_stay() {
     assert_eq!(
-        computer_state(ComputerStatusKind::Ready, FleetAttachment::Detached, true, false),
+        computer_state(
+            ComputerStatusKind::Ready,
+            FleetAttachment::Detached,
+            true,
+            false
+        ),
         ComputerState::Paused
     );
     assert_eq!(
-        computer_state(ComputerStatusKind::Failed, FleetAttachment::Detached, false, false),
+        computer_state(
+            ComputerStatusKind::Failed,
+            FleetAttachment::Detached,
+            false,
+            false
+        ),
         ComputerState::Failed
     );
     assert_eq!(
@@ -82,19 +92,24 @@ fn no_room_is_its_own_refusal() {
 }
 
 #[test]
-fn a_declined_card_is_its_own_refusal() {
+fn a_team_on_a_trial_is_told_why() {
     assert!(matches!(
-        purchase_error(ComputerError::Billing(
-            hosted_runtimes::domain::ports::BillingError::PaymentFailed
+        purchase_error(ComputerError::PaidPlan(
+            hosted_runtimes::domain::ports::PaidPlanError::TeamOnTrial
         )),
-        TeamAgentError::PaymentDeclined
+        TeamAgentError::ComputerUnavailable(message) if message.contains("trial")
     ));
 }
 
 #[test]
 fn an_up_computer_waiting_on_its_agent_says_so() {
     assert_eq!(
-        computer_state(ComputerStatusKind::Ready, FleetAttachment::Attached, true, false),
+        computer_state(
+            ComputerStatusKind::Ready,
+            FleetAttachment::Attached,
+            true,
+            false
+        ),
         ComputerState::AwaitingAgent
     );
 }

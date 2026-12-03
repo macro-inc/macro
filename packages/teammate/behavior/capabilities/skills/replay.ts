@@ -10,7 +10,9 @@ import type { Scope } from '../memory/config.ts';
 import type { Entry } from '../memory/entry.ts';
 import type { Line } from '../memory/index.ts';
 import type { SecretItem } from '../secrets/index.ts';
+import type { LayerChange } from '../self/gates.ts';
 import type {
+  Developed,
   Kit,
   MailQuery,
   MemoryPolicy,
@@ -107,6 +109,11 @@ export type Recorded =
       readonly call: 'self.propose';
       readonly proposal: Proposal;
       readonly result: Applied;
+    }
+  | {
+      readonly call: 'self.develop';
+      readonly change: LayerChange;
+      readonly result: Developed;
     }
   | {
       readonly call: 'memory.policy';
@@ -301,6 +308,12 @@ export const replay = async (
         take({
           call: 'self.propose',
           proposal,
+          result: { kind: 'refused', reason: '' },
+        }).result,
+      develop: async (change) =>
+        take({
+          call: 'self.develop',
+          change,
           result: { kind: 'refused', reason: '' },
         }).result,
       memory: {

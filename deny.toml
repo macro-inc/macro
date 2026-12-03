@@ -291,6 +291,7 @@ deny = [
     "tracing-tree",
     "tracing-web",               # External WASM tracing layer
     "turso_core",                # External Turso crate requires tracing-subscriber directly
+    "universal_input",           # Failover reason span tests only (dev-dependency)
     "webhook",                   # Stream deliver-span parenting tests only (dev-dependency)
     "whatsapp_session_service",  # Notification span propagation test only
     "whatsmeow",                 # Span hierarchy and JID-redaction tests only

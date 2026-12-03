@@ -577,10 +577,13 @@ async fn a_computer_browsing_directly_for_its_own_reason_keeps_its_lease_and_is_
 
     for _ in 0..2 {
         assert_eq!(
-            pool.renew(agent_receipt(ADA), fallen_back(FallbackReason::Unreachable, 1))
-                .await
-                .unwrap()
-                .lease,
+            pool.renew(
+                agent_receipt(ADA),
+                fallen_back(FallbackReason::Unreachable, 1)
+            )
+            .await
+            .unwrap()
+            .lease,
             LeaseRenewal::Kept
         );
     }
@@ -1206,15 +1209,21 @@ async fn a_computer_back_on_residential_is_recorded_and_a_fallback_once_by_its_i
         fallback,
     };
 
-    pool.renew(agent_receipt(ADA), renew(fallback(FallbackReason::Unreachable, 1)))
-        .await
-        .unwrap();
+    pool.renew(
+        agent_receipt(ADA),
+        renew(fallback(FallbackReason::Unreachable, 1)),
+    )
+    .await
+    .unwrap();
     pool.renew(agent_receipt(ADA), renew(None)).await.unwrap();
     pool.renew(agent_receipt(ADA), renew(None)).await.unwrap();
     // Back, then a new fallback for the same reason is news.
-    pool.renew(agent_receipt(ADA), renew(fallback(FallbackReason::Unreachable, 2)))
-        .await
-        .unwrap();
+    pool.renew(
+        agent_receipt(ADA),
+        renew(fallback(FallbackReason::Unreachable, 2)),
+    )
+    .await
+    .unwrap();
     // The same fallback reported again, even naming an older lease, is not.
     pool.renew(
         agent_receipt(ADA),

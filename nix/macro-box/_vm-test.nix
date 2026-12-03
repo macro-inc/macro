@@ -385,6 +385,8 @@ pkgs.testers.runNixOSTest {
           # One unit per call: with several, is-active succeeds when any is active.
           agent.succeed("systemctl is-active --quiet macro-agent.target")
           agent.succeed("systemctl is-active --quiet macro-agent-apply.path")
+          # Restarts and the runtime updater's switch share a lock only root reaches.
+          agent.succeed("stat -c '%U %G %a' /run/macro-agent-restart | grep -x 'root root 700'")
 
       with subtest("the agent does not run without an agent environment"):
           agent.succeed("systemctl is-active --quiet macro-agent.path")
@@ -417,6 +419,25 @@ pkgs.testers.runNixOSTest {
           # parec's default fragment is about 2 s; ask for small ones.
           sound = agent.succeed(f"{on_desktop} sh -c 'timeout 5 ${pkgs.pulseaudio}/bin/parec -d @DEFAULT_MONITOR@ --raw --latency-msec=50 | head -c 4096 | wc -c' || true").strip()
           assert int(sound) == 4096, sound
+
+      with subtest("while a person drives, the agent's input stops at its display's gate"):
+          agent.wait_for_unit("macro-agent-xgate.service")
+          xdotool = "${pkgs.lib.getExe pkgs.xdotool}"
+          where = lambda: agent.succeed(f"{on_desktop} {xdotool} getmouselocation --shell").split("\n")[:2]
+          agent.succeed(f"{on_desktop} {xdotool} mousemove 100 100")
+          assert where() == ["X=100", "Y=100"], where()
+          # The harness writes this before a take-over counts; the agent can't see it.
+          agent.succeed("su - macro -s /bin/sh -c 'touch /run/macro-agent-screen/driver'")
+          agent.fail(f"{on_desktop} test -e /run/macro-agent-screen/driver")
+          agent.succeed("sleep 0.5")
+          agent.succeed(f"{on_desktop} {xdotool} mousemove 300 300")
+          assert where() == ["X=100", "Y=100"], where()
+          # It still sees its screen.
+          agent.succeed(f"{on_desktop} sh -c '${pkgs.ffmpeg-full}/bin/ffmpeg -loglevel error -f x11grab -video_size 1920x1080 -i :1 -frames:v 1 -y /tmp/frame-driven.png && test -s /tmp/frame-driven.png'")
+          agent.succeed("rm /run/macro-agent-screen/driver")
+          agent.succeed("sleep 0.5")
+          agent.succeed(f"{on_desktop} {xdotool} mousemove 300 300")
+          assert where() == ["X=300", "Y=300"], where()
 
       with subtest("the agent's clipboard round-trips on its desktop"):
           xclip = "${pkgs.lib.getExe pkgs.xclip}"
@@ -522,9 +543,11 @@ pkgs.testers.runNixOSTest {
               for host in ("127.0.0.1", "::1"):
                   for port in (5900, 9222):
                       agent.fail(f"{inside} ${pkgs.bash}/bin/bash -c 'exec 3<>/dev/tcp/{host}/{port}'")
-              # Its own desktop and browser.
-              for port in (5901, 9223):
-                  agent.succeed(f"{inside} ${pkgs.bash}/bin/bash -c 'exec 3<>/dev/tcp/127.0.0.1/{port}'")
+              # Its own browser; its own display only through the gate on
+              # :1, never by its VNC or X port.
+              agent.succeed(f"{inside} ${pkgs.bash}/bin/bash -c 'exec 3<>/dev/tcp/127.0.0.1/9223'")
+              for port in (5901, 6011):
+                  agent.fail(f"{inside} ${pkgs.bash}/bin/bash -c 'exec 3<>/dev/tcp/127.0.0.1/{port}'")
           # Its browser can't open macro's files or DevTools either.
           browse = "${pkgs.bun}/bin/bun ${./files/test-browser-escape.ts}"
           assert "macrod-secret" not in agent.succeed(f"{browse} file:///home/macro/.macrod/escape-probe")

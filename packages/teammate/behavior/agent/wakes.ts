@@ -1,4 +1,15 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import type { EventContext } from '@macro-inc/muppet/core/agent';
+
+const activeWake = new AsyncLocalStorage<string | undefined>();
+
+/** Carries a wake's id through its in-process work, including side calls. */
+export const inWake = <Value>(
+  id: string | undefined,
+  run: () => Value
+): Value => activeWake.run(id, run);
+
+export const currentWake = (): string | undefined => activeWake.getStore();
 
 /**
  * Which wake ran for an event. A wake's scripts run in processes of their

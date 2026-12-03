@@ -126,7 +126,7 @@ not shared across `zfs send`.
   publish it before the harness that checks the capability deploys. #11336's
   macrod is the first to declare `apply-agent` in its dial header; an agent
   computer whose macrod doesn't declare it fails at connect with
-  `AgentUnsupported` and pages, and a second failure releases and refunds it.
+  `AgentUnsupported` and pages, and a second failure releases it.
 - **Goldens are built per host**, not copied between hosts: a snapshot is tied
   to the host's CPU model, kernel and Firecracker version. Every build re-runs
   the secret scan and the golden checks. A warm-Chromium golden is refused on a

@@ -46,6 +46,9 @@ depended-on crates in the backend.
   If its users are exactly its `entity_access` grants, also list it in
   `GRANT_AUDIENCE_KINDS` (`src/domain/service.rs`) so bulk lookups group it; otherwise
   it falls back to one lookup per entity.
+  Initiative patch audiences also include the owner's current team when the
+  initiative's link is `TEAM`, matching Soup's `initiative/by_ids.sql`.
+  Route single and batched initiative audiences through the same current read.
 - Debug a specific grant: `cargo run -p entity_access --bin explain_access
   --features explain_binary`.
 
@@ -95,6 +98,13 @@ the entity-access domain service.
   `get_entity_users`. Channel rosters there are cached for 10 s per process
   (`get_channel_users`); `get_current_channel_users` reads one now, for a
   caller reacting to a membership change (`soup_realtime`).
+  `get_current_entity_users` is the uncached single-entity read (grant kinds,
+  with an initiative's TEAM link, and channels) for a caller comparing an
+  audience around its own access change (document and initiative
+  `lost_access`, Soup former accessors); `tests/current_entity_users.rs`
+  proves it skips the cache and includes the TEAM link.
+  `users_left_out` diffs those reads and names at most `MAX_NAMED_LEFT_OUT`
+  users, so the event stays under the broker's size limit.
   Fresh rosters walk the active-membership index in 500-user pages inside
   one read-only snapshot so imports and membership changes reach every member.
   `tests/current_channel_users.rs` runs with that cache on.
@@ -133,3 +143,4 @@ the entity-access domain service.
   delegate both lookups: their defaults answer that nothing was merged.
 - Source and grant lookups used by live activity checks have a local 15-second statement timeout. Keep team-bot company/contact lookups fenced by record ID before filtering team ownership; stale statistics otherwise favor team-wide scans.
 - Keep fresh pipeline channel-source lookups parameterized through the fenced viewer row; stale statistics can otherwise choose a scan of all channel memberships.
+- `EntityShareProvenanceLookup::get_entities_share_provenance` (`queries/share_provenance.rs`) ranks how up to `MAX_SHARE_PROVENANCE_ENTITIES` (200) entities reached one viewer in one statement (`share_provenance/grants.sql`). It probes each requested entity's grants through `entity_access`'s entity index in a fenced lateral (joined plainly, stale statistics hash every grant the viewer holds), drops other sources with a hashed subplan (`= ANY($3)` makes a generic plan compare each grant with every source), resolves and ranks only the sources those grants came through, once each, into two `jsonb` lookups (not the viewer's every channel, and not once per grant), and keeps each entity's best rank. Read-only, 5 s `statement_timeout`. Precedence: `Direct > Dm > Channel > Team`, then named, then name (byte order), then lowest id.

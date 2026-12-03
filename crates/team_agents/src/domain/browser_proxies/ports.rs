@@ -8,8 +8,8 @@ use uuid::Uuid;
 use super::lease::{Assignment, CheckWeight, ComputerPause, NewestEvent, Observation, StaleLease};
 use super::models::{
     BrowserNetworkEvent, BrowserNetworkEventReason, CheckRecorded, EncryptedProxyCredentials,
-    EventCursor, ExistingProxy, HeldLease, ImportWrite, PoolCounts, ProxyAtGeneration, ProxyCredentials,
-    StoredProxy,
+    EventCursor, ExistingProxy, HeldLease, ImportWrite, PoolCounts, ProxyAtGeneration,
+    ProxyCredentials, StoredProxy,
 };
 use std::num::NonZeroU16;
 

@@ -4,6 +4,6 @@
  * agent_harness_service
  * OpenAPI spec version: 0.1.0
  */
-import type { FallbackReason } from './fallbackReason';
+import type { FallbackReport } from './fallbackReport';
 
-export type RenewLeaseFallback = null | FallbackReason;
+export type RenewLeaseFallback = null | FallbackReport;

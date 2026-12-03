@@ -397,7 +397,10 @@ fn a_fallback_is_written_once_by_its_id_and_a_return_to_residential_once() {
         None,
         direct(BrowserNetworkEventReason::Unreachable),
         direct(BrowserNetworkEventReason::NoneFree),
-        event(BrowserNetworkEventKind::Moved, Some(BrowserNetworkEventReason::Bad)),
+        event(
+            BrowserNetworkEventKind::Moved,
+            Some(BrowserNetworkEventReason::Bad),
+        ),
     ] {
         assert_eq!(
             observation_event(newest, false, fallback),
@@ -426,7 +429,10 @@ fn a_fallback_is_written_once_by_its_id_and_a_return_to_residential_once() {
         ),
         None
     );
-    assert_eq!(observation_event(resumed, false, Observation::Residential), None);
+    assert_eq!(
+        observation_event(resumed, false, Observation::Residential),
+        None
+    );
     assert_eq!(
         observation_event(
             event(BrowserNetworkEventKind::Leased, None),
@@ -435,13 +441,19 @@ fn a_fallback_is_written_once_by_its_id_and_a_return_to_residential_once() {
         ),
         None
     );
-    assert_eq!(observation_event(None, false, Observation::Residential), None);
+    assert_eq!(
+        observation_event(None, false, Observation::Residential),
+        None
+    );
 }
 
 #[test]
 fn a_renewal_keeps_what_the_sweep_would_keep() {
     for pause in [ComputerPause::Paused, ComputerPause::NotPaused] {
-        assert_eq!(renewal_verdict(LeaseAge::Fresh, pause), RenewalVerdict::Keep);
+        assert_eq!(
+            renewal_verdict(LeaseAge::Fresh, pause),
+            RenewalVerdict::Keep
+        );
         assert_eq!(
             renewal_verdict(LeaseAge::PastGrace, pause),
             RenewalVerdict::End(BrowserNetworkEventReason::PausedGrace)

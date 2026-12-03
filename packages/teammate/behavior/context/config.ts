@@ -1,5 +1,7 @@
 import { type Caps, capsOf } from '../agent/budget.ts';
 import type { Roles } from '../agent/roles.ts';
+import { defaultPoolSize } from '../capabilities/jobs/digest.ts';
+import { type McpCaps, mcpCapsOf } from '../capabilities/mcp/config.ts';
 import type { Settings } from './settings.ts';
 
 /**
@@ -29,6 +31,10 @@ export type Config = {
   readonly roles: Roles;
   /** What one run, and one day of the owner's, may spend. */
   readonly budget: Caps;
+  /** How many connected-app calls one wake, and one day of the owner's, may make. */
+  readonly mcpCalls: McpCaps;
+  /** How many jobs run at once. */
+  readonly jobPool: number;
   /** Who the agent is in Macro, and who its owner is: the one `agent.json` names while they are on the team, else the team's owner (`agent/authority.ts`). Only the owner's id gives orders. */
   readonly me: string;
   readonly owner: string;
@@ -88,6 +94,8 @@ export const config = ({
   home,
   roles,
   budget: capsOf(settings),
+  mcpCalls: mcpCapsOf(settings),
+  jobPool: settings.jobPool ?? defaultPoolSize,
   me: settings.me,
   get owner() {
     return owner();

@@ -5,11 +5,11 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { AgentBrowserNetworkOneOf } from './agentBrowserNetworkOneOf';
-import type { AgentBrowserNetworkOneOfThree } from './agentBrowserNetworkOneOfThree';
+import type { AgentBrowserNetworkOneOfFour } from './agentBrowserNetworkOneOfFour';
 
 /**
  * What an agent's computer starts its browser with.
  */
 export type AgentBrowserNetwork =
   | AgentBrowserNetworkOneOf
-  | AgentBrowserNetworkOneOfThree;
+  | AgentBrowserNetworkOneOfFour;

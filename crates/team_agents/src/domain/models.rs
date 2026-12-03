@@ -21,6 +21,19 @@ pub const MAX_NAME_CHARS: usize = 64;
 /// Longest job description or personality, in characters.
 pub const MAX_PROFILE_CHARS: usize = 4000;
 
+/// Who manages an account, as a teammate: the person who invited it, while
+/// they are on its team.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum TeamAgentManager {
+    /// The account is no agent teammate.
+    NotATeammate,
+    /// A teammate nobody manages now: its inviter left the team or was
+    /// deleted.
+    Unmanaged,
+    /// A teammate its inviter manages.
+    ManagedBy(MacroUserIdStr<'static>),
+}
+
 /// Domain of the placeholder address an agent account gets. Agents have no
 /// mailbox; `.invalid` never resolves, so nothing is ever delivered.
 pub const AGENT_EMAIL_DOMAIN: &str = "agents.macro.invalid";
@@ -279,7 +292,7 @@ pub struct ComputerPurchase {
 /// The coarse status of an agent's computer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ComputerState {
-    /// The charge is being confirmed.
+    /// Reserved, not yet a computer.
     Purchasing,
     /// Being created, booted or connected for the first time.
     SettingUp,
@@ -328,9 +341,9 @@ impl TeamAgentStatus {
 
 /// How long an invited agent may have no computer before its invite counts
 /// as dead. The invite reserves the computer in the request that made the
-/// account, and the slowest step it waits on, the charge, hands over to a
-/// worker after `hosted_runtimes::domain::lifecycle::CHARGE_TAKEOVER` (two
-/// minutes); this leaves ample room past that.
+/// account and converts the reservation at once; a reservation the request
+/// didn't convert is converted by the confirm worker within minutes, and this
+/// leaves ample room past that.
 pub const ORPHANED_INVITE_AFTER: chrono::Duration = chrono::Duration::minutes(10);
 
 /// Why an invite was refused or failed. Its snake_case variant name is the
@@ -365,19 +378,15 @@ pub enum TeamAgentError {
     /// The caller is not on a team that can have agent teammates.
     #[error("agent teammates aren't available for this account yet")]
     NotEnabled,
-    /// The computer can't be bought (sold out, no subscription, no fleet,
-    /// billing refused). The message is safe for clients.
+    /// The computer can't be had (no subscription, a trial, no fleet). The
+    /// message is safe for clients.
     #[error("the computer can't be bought: {0}")]
     ComputerUnavailable(String),
-    /// No host has room for a computer, checked before any charge; nothing
-    /// was created or charged.
+    /// No host has room for a computer; nothing was created.
     #[error("there's no room for a computer right now")]
     NoRoom,
-    /// The card was declined; nothing was created or charged.
-    #[error("the card was declined")]
-    PaymentDeclined,
-    /// The workspace repository could not be created; nothing was charged.
-    #[error("the workspace repository could not be created; nothing was charged")]
+    /// The workspace repository could not be created; nothing was bought.
+    #[error("the workspace repository could not be created; no computer was set up")]
     RepoUnavailable(rootcause::Report),
     /// The agent's computer purchase is still confirming; try again once it
     /// settles.
@@ -397,6 +406,18 @@ pub enum TeamAgentError {
     /// voice request.
     #[error("voices are unavailable right now")]
     VoiceUnavailable(rootcause::Report),
+    /// The month is not `YYYY-MM`.
+    #[error("the month must be YYYY-MM")]
+    InvalidMonth,
+    /// The mail page's limit or cursor was refused.
+    #[error("the limit must be 1 to 50, with a cursor from the previous page")]
+    InvalidMailPage,
+    /// The message is not in the agent's mailbox, or it has none.
+    #[error("no such message in the agent's mailbox")]
+    MessageNotFound,
+    /// The agent's mailbox could not be read.
+    #[error("the agent's mail is unavailable right now")]
+    MailUnavailable(rootcause::Report),
     /// Anything else.
     #[error("internal error: {0}")]
     Internal(rootcause::Report),

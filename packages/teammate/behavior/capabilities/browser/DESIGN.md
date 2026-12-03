@@ -89,7 +89,9 @@ what the agent signs in to. DevTools at `MUPPET_BROWSER_CDP_URL` (the image sets
   (`browser.secrets_masked`). Screenshots aren't masked: an image of a token is a known gap.
 - **A secret never passes through the agent:** `copySecret` puts it on the display's clipboard,
   `pasteInto` focuses the field and sends Chromium's `paste` editing command, which reads that
-  clipboard. Typing a password with `fill` is what the docs tell it never to do.
+  clipboard. Typing a password with `fill` is what the docs tell it never to do. While the secret
+  is on the clipboard it is marked (`$HOME/state/shared/clipboard-secrets`, with when its time is up), and the harness keeps
+  the clipboard from a person driving the screen meanwhile.
 - **Storing a token a page shows:** `saveToVault` sends only the element's ref; the agent's process
   reads the field (`session.read`, in turn with the steps and checked against who drives) and
   stores it through the secrets area (`storeSecret`), and the script gets back the item. Its

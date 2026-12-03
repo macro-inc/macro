@@ -5,7 +5,7 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { LeaseRenewal } from './leaseRenewal';
-import type { LeaseRenewedValidUntil } from './leaseRenewedValidUntil';
+import type { LeaseRenewedValidForSeconds } from './leaseRenewedValidForSeconds';
 
 /**
  * The renewal's answer.
@@ -13,7 +13,10 @@ import type { LeaseRenewedValidUntil } from './leaseRenewedValidUntil';
 export interface LeaseRenewed {
   /** What the renewal found. */
   lease: LeaseRenewal;
-  /** For a kept lease, when its provider stops serving the proxy, if it
-said: the computer must not use it past then. */
-  validUntil?: LeaseRenewedValidUntil;
+  /**
+   * For a kept lease, the seconds the proxy may still be used by its
+provider's expiry at Macro's clock, if it gave one.
+   * @minimum 0
+   */
+  validForSeconds?: LeaseRenewedValidForSeconds;
 }

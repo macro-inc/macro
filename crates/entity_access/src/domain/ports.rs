@@ -6,7 +6,8 @@ use super::models::EntityType;
 use crate::domain::models::{
     AccessError, AccessLevel, AgentSessionParent, BotAccessScope, BotId, CallChannelInfo,
     ChannelRoleResult, CrmEntityAccess, EmailThreadsAccess, EntityAccessReceipt, EntityAudience,
-    EntityPermission, RequiredPermission, TeamRole, UserTeamInfo, ViewAccessLevel,
+    EntityPermission, EntityShareProvenance, RequiredPermission, TeamRole, UserTeamInfo,
+    ViewAccessLevel,
 };
 #[cfg(feature = "explain_binary")]
 use crate::domain::models::{AccessExplanation, AccessGrant};
@@ -37,6 +38,14 @@ pub trait AccessRepository: Clone + Send + Sync + 'static {
         document_ids: &[String],
         user_id: &MacroUserId<Lowercase<'_>>,
     ) -> impl Future<Output = Result<HashMap<String, AccessLevel>, AccessError>> + Send;
+
+    /// Viewer-relative share provenance for each requested `(entity_id, entity_type)`
+    /// pair that the viewer holds a grant on. Entities with no viewer grant are omitted.
+    fn get_entities_share_provenance(
+        &self,
+        user_id: &MacroUserId<Lowercase<'_>>,
+        entities: &[(Uuid, EntityType)],
+    ) -> impl Future<Output = Result<Vec<EntityShareProvenance>, AccessError>> + Send;
 
     /// Get the highest access level a user has for a chat.
     fn get_chat_access(
@@ -1044,7 +1053,8 @@ pub trait EntityAudienceLookup: Clone + Send + Sync + 'static {
     /// entities whose users are the same.
     ///
     /// Each entity's users are those [`EntityAccessService::get_users_by_entity`]
-    /// returns for it. Entities without users may be left out, and so are ids of
+    /// returns for it, and for an initiative also the owner's team while its
+    /// link share is `TEAM`, as Soup lists it. Entities without users may be left out, and so are ids of
     /// grant-based kinds that are not UUIDs, which can hold no grant, instead of
     /// failing the rest. Returned ids are spelled as they were passed in, every
     /// spelling of one entity included.
@@ -1061,4 +1071,30 @@ pub trait EntityAudienceLookup: Clone + Send + Sync + 'static {
         &self,
         channel_id: &str,
     ) -> impl Future<Output = Result<Vec<MacroUserIdStr<'static>>, AccessError>> + Send;
+
+    /// Returns the users [`EntityAccessService::get_users_by_entity`] returns
+    /// for one entity, read now rather than from its cache: a caller comparing
+    /// the audience before and after its own write, or checking who can still
+    /// see an entity after an access change, must not see the earlier answer.
+    /// A channel answers with its active members, and an initiative adds its
+    /// `TEAM` link audience as above. Kinds outside the grant
+    /// audience (calls, email threads, ...) may still answer from a cache.
+    fn get_current_entity_users(
+        &self,
+        entity_type: EntityType,
+        entity_id: &str,
+    ) -> impl Future<Output = Result<Vec<MacroUserIdStr<'static>>, AccessError>> + Send;
+}
+
+/// Resolves viewer-relative share provenance for a bounded batch of entities.
+pub trait EntityShareProvenanceLookup: Clone + Send + Sync + 'static {
+    /// Resolve how each requested entity reached `user_id`: by name, in a direct
+    /// message, in a channel, or through a team, the most direct grant first.
+    /// Entities the viewer holds no grant on are omitted. Rejects batches exceeding
+    /// [`crate::domain::models::MAX_SHARE_PROVENANCE_ENTITIES`].
+    fn get_entities_share_provenance(
+        &self,
+        user_id: &MacroUserId<Lowercase<'_>>,
+        entities: &[(Uuid, EntityType)],
+    ) -> impl Future<Output = Result<Vec<EntityShareProvenance>, AccessError>> + Send;
 }

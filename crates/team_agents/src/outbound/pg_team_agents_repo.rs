@@ -9,9 +9,11 @@ use uuid::Uuid;
 use crate::domain::activity::{Activity, ActivityKind, ActivityLine};
 use crate::domain::admission::AgentAccountFacts;
 use crate::domain::browser_network::ProxyCountry;
-use crate::domain::models::{CreatedAccount, NewAgentAccount, PersonaSeed, TeamAgentRecord};
+use crate::domain::models::{
+    CreatedAccount, NewAgentAccount, PersonaSeed, TeamAgentManager, TeamAgentRecord,
+};
+use crate::domain::ports::{AgentAccounts, TeamAgentManagers, TeamAgentRepository};
 use crate::outbound::pg_browser_proxies::POOL_LOCK;
-use crate::domain::ports::{AgentAccounts, TeamAgentRepository};
 
 #[cfg(test)]
 mod test;
@@ -50,6 +52,35 @@ impl PgTeamAgentsRepo {
     /// Build the repository on a pool.
     pub fn new(pool: PgPool) -> Self {
         Self { pool }
+    }
+}
+
+impl TeamAgentManagers for PgTeamAgentsRepo {
+    type Err = PgTeamAgentsError;
+
+    #[tracing::instrument(skip_all, err)]
+    async fn manager(
+        &self,
+        user: &MacroUserIdStr<'_>,
+    ) -> Result<TeamAgentManager, PgTeamAgentsError> {
+        let row = sqlx::query!(
+            r#"SELECT member.user_id AS "manager?"
+               FROM team_agents agent
+               LEFT JOIN team_user member
+                 ON member.team_id = agent.team_id AND member.user_id = agent.created_by
+               WHERE agent.user_id = $1"#,
+            user.as_ref(),
+        )
+        .fetch_optional(&self.pool)
+        .await?;
+
+        Ok(match row {
+            None => TeamAgentManager::NotATeammate,
+            Some(row) => match row.manager {
+                None => TeamAgentManager::Unmanaged,
+                Some(manager) => TeamAgentManager::ManagedBy(user_id(manager)?),
+            },
+        })
     }
 }
 

@@ -169,6 +169,12 @@ export type AgentBrowserNetwork = {
      * Where the forwarder connects.
      */
     upstream: ProxyUpstream;
+    /**
+     * Seconds the proxy may still be used, by its provider's expiry at
+     * Macro's clock; absent when the provider gave none. The computer
+     * stops using it then, whatever the network does.
+     */
+    validForSeconds?: number | null;
 } | {
     mode: 'direct';
     /**
@@ -2185,6 +2191,28 @@ export type FailureReason = 'probeFailed' | 'forwarderExited';
 export type FallbackReason = 'unreachable' | 'probeFailed' | 'forwarderExited';
 
 /**
+ * A fallback to direct, as the computer reports it while it lasts.
+ */
+export type FallbackReport = {
+    /**
+     * That lease's generation.
+     */
+    generation?: number | null;
+    /**
+     * Its id, made by the computer when it fell back: recorded once.
+     */
+    id: string;
+    /**
+     * The proxy it fell back from, if it held one.
+     */
+    proxyId?: string | null;
+    /**
+     * Why.
+     */
+    reason: FallbackReason;
+};
+
+/**
  * What happened to a file, on the wire.
  */
 export type FileChangeKindDto = 'added' | 'modified' | 'deleted' | 'renamed';
@@ -2311,10 +2339,10 @@ export type LeaseRenewed = {
      */
     lease: LeaseRenewal;
     /**
-     * For a kept lease, when its provider stops serving the proxy, if it
-     * said: the computer must not use it past then.
+     * For a kept lease, the seconds the proxy may still be used by its
+     * provider's expiry at Macro's clock, if it gave one.
      */
-    validUntil?: string | null;
+    validForSeconds?: number | null;
 };
 
 /**
@@ -2656,6 +2684,10 @@ export type ProxyCountry = 'AU' | 'BR' | 'CA' | 'DE' | 'ES' | 'FR' | 'GB' | 'IE'
  */
 export type ProxyFailed = {
     /**
+     * The id of the fallback it applied for it: recorded once.
+     */
+    fallbackId: string;
+    /**
      * The lease generation it ran on; a report for an older one is
      * ignored.
      */
@@ -2930,7 +2962,7 @@ export type RenameAgentSessionRequest = {
  * while direct.
  */
 export type RenewLease = {
-    fallback?: null | FallbackReason;
+    fallback?: null | FallbackReport;
     /**
      * The lease generation the browser runs on, or none.
      */
@@ -5576,6 +5608,112 @@ export type ListTeamAgentBrowserNetworkEventsResponses = {
 };
 
 export type ListTeamAgentBrowserNetworkEventsResponse = ListTeamAgentBrowserNetworkEventsResponses[keyof ListTeamAgentBrowserNetworkEventsResponses];
+
+export type ListOwnConnectedAppsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/teammates/me/connected-apps';
+};
+
+export type ListOwnConnectedAppsErrors = {
+    401: unknown;
+    403: ErrorResponse;
+    503: ErrorResponse;
+};
+
+export type ListOwnConnectedAppsError = ListOwnConnectedAppsErrors[keyof ListOwnConnectedAppsErrors];
+
+export type ListOwnConnectedAppsResponses = {
+    200: Array<ConnectedApp>;
+};
+
+export type ListOwnConnectedAppsResponse = ListOwnConnectedAppsResponses[keyof ListOwnConnectedAppsResponses];
+
+export type SearchOwnConnectedAppToolsData = {
+    body?: never;
+    path?: never;
+    query: {
+        /**
+         * Keywords matched against tool names and descriptions, e.g. `linear issue`.
+         */
+        query: string;
+    };
+    url: '/teammates/me/connected-apps/tools';
+};
+
+export type SearchOwnConnectedAppToolsErrors = {
+    401: unknown;
+    403: ErrorResponse;
+    503: ErrorResponse;
+};
+
+export type SearchOwnConnectedAppToolsError = SearchOwnConnectedAppToolsErrors[keyof SearchOwnConnectedAppToolsErrors];
+
+export type SearchOwnConnectedAppToolsResponses = {
+    200: ConnectedToolSearch;
+};
+
+export type SearchOwnConnectedAppToolsResponse = SearchOwnConnectedAppToolsResponses[keyof SearchOwnConnectedAppToolsResponses];
+
+export type CallOwnConnectedAppToolData = {
+    body: CallConnectedTool;
+    path: {
+        kind: ConnectedAppKind;
+        /**
+         * The app's slug or custom server key
+         */
+        key: string;
+    };
+    query?: never;
+    url: '/teammates/me/connected-apps/{kind}/{key}/calls';
+};
+
+export type CallOwnConnectedAppToolErrors = {
+    400: ErrorResponse;
+    401: unknown;
+    403: ErrorResponse;
+    404: ErrorResponse;
+    429: ErrorResponse;
+    502: ErrorResponse;
+    503: ErrorResponse;
+};
+
+export type CallOwnConnectedAppToolError = CallOwnConnectedAppToolErrors[keyof CallOwnConnectedAppToolErrors];
+
+export type CallOwnConnectedAppToolResponses = {
+    200: ConnectedToolResult;
+};
+
+export type CallOwnConnectedAppToolResponse = CallOwnConnectedAppToolResponses[keyof CallOwnConnectedAppToolResponses];
+
+export type ListOwnConnectedAppToolsData = {
+    body?: never;
+    path: {
+        kind: ConnectedAppKind;
+        /**
+         * The app's slug or custom server key
+         */
+        key: string;
+    };
+    query?: never;
+    url: '/teammates/me/connected-apps/{kind}/{key}/tools';
+};
+
+export type ListOwnConnectedAppToolsErrors = {
+    401: unknown;
+    403: ErrorResponse;
+    404: ErrorResponse;
+    503: ErrorResponse;
+};
+
+export type ListOwnConnectedAppToolsError = ListOwnConnectedAppToolsErrors[keyof ListOwnConnectedAppToolsErrors];
+
+export type ListOwnConnectedAppToolsResponses = {
+    200: Array<ConnectedTool>;
+};
+
+export type ListOwnConnectedAppToolsResponse = ListOwnConnectedAppToolsResponses[keyof ListOwnConnectedAppToolsResponses];
 
 export type ClassifyData = {
     body: ClassifyInputRequest;

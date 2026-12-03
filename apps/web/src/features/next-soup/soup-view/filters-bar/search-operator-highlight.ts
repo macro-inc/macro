@@ -94,7 +94,12 @@ export const searchOperatorHighlights =
     known: () => SearchOperatorKnownNames | undefined = () => undefined
   ) =>
   (editor: LexicalEditor): (() => void) => {
+    // Lexical calls a root listener once more as it unregisters it. Drawing
+    // then reads the field's names, which can make Solid tear the field down
+    // again in the middle of this teardown.
+    let tornDown = false;
     const draw = () => {
+      if (tornDown) return;
       const root = editor.getRootElement();
       fieldRanges.set(
         editor,
@@ -111,6 +116,7 @@ export const searchOperatorHighlights =
     });
     draw();
     return () => {
+      tornDown = true;
       unregisterUpdate();
       unregisterRoot();
       stopKnown();

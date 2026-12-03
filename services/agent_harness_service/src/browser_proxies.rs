@@ -7,14 +7,9 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use axum::Router;
-use chrono::{DateTime, Utc};
 use entity_access::domain::ports::EntityAccessService;
-use hosted_runtimes::domain::ids::ComputerId;
-use hosted_runtimes::domain::lifecycle::{PurchaseRefund, SubscriptionItemId};
-use hosted_runtimes::domain::models::{PurchaseBilling, PurchaseTerms, Quote, SubscriptionItem};
-use hosted_runtimes::domain::ports::{Billing, BillingError, ChargeStatus, ItemCharge, NoComps};
+use hosted_runtimes::domain::ports::{PaidPlan, PaidPlanError};
 use hosted_runtimes::domain::service::{ComputerService, SystemClock};
-use hosted_runtimes::domain::size::ComputerSize;
 use hosted_runtimes::outbound::pg::PgComputerRepo;
 use macro_authorization::{MacroAuthorizationService, MacroAuthorizationState};
 use sqlx::PgPool;
@@ -53,7 +48,6 @@ type AgentComputers = HostedRuntimesComputers<
     NoComputerSales,
     SystemClock,
     PgComputerRepo,
-    NoComps,
     PgComputerRepo,
 >;
 
@@ -73,7 +67,7 @@ pub(crate) fn service(
     kms: aws_sdk_kms::Client,
     config: &Config,
 ) -> anyhow::Result<BrowserProxies> {
-    let computers = PgComputerRepo::new(pool.clone(), config.computer_billing_policy()?);
+    let computers = PgComputerRepo::new(pool.clone());
     Ok(BrowserProxyServiceImpl::new(
         PgBrowserProxyStore::new(pool.clone()),
         KmsProxyCredentials::new(AwsKmsCiphertexts::new(
@@ -144,95 +138,14 @@ pub(crate) fn spawn_rounds(
     });
 }
 
-/// Billing for a computer service that sells nothing: the pool only reads
-/// computers, and computers are bought and billed through
-/// authentication_service. Every billing call is refused as
-/// [`BillingError::NotAvailable`].
+/// The plan check of a computer service that sells nothing: the pool only
+/// reads computers, and computers are got through authentication_service.
+/// Every purchase is refused.
 #[derive(Clone, Copy)]
 pub(crate) struct NoComputerSales;
 
-impl Billing for NoComputerSales {
-    fn sales_available(&self) -> bool {
-        false
-    }
-
-    async fn quote(&self, _: Uuid, _: ComputerSize) -> Result<Quote, BillingError> {
-        Err(BillingError::NotAvailable)
-    }
-
-    async fn purchase_terms(
-        &self,
-        _: Uuid,
-        _: &[ComputerSize],
-        _: &PurchaseBilling,
-    ) -> Result<PurchaseTerms, BillingError> {
-        Err(BillingError::NotAvailable)
-    }
-
-    async fn purchase_price(
-        &self,
-        _: Uuid,
-        _: ComputerSize,
-    ) -> Result<stripe::PriceId, BillingError> {
-        Err(BillingError::NotAvailable)
-    }
-
-    async fn add_computer(
-        &self,
-        _: Uuid,
-        _: ComputerId,
-        _: &stripe::PriceId,
-        _: &[SubscriptionItem],
-        _: ItemCharge,
-        _: &str,
-    ) -> Result<SubscriptionItemId, BillingError> {
-        Err(BillingError::NotAvailable)
-    }
-
-    async fn settle_computer_add(
-        &self,
-        _: Uuid,
-        _: ComputerId,
-        _: &str,
-    ) -> Result<Option<SubscriptionItemId>, BillingError> {
-        Err(BillingError::NotAvailable)
-    }
-
-    async fn charge_status(&self, _: &str) -> Result<Option<ChargeStatus>, BillingError> {
-        Err(BillingError::NotAvailable)
-    }
-
-    async fn computer_item(
-        &self,
-        _: Uuid,
-        _: ComputerId,
-    ) -> Result<Option<SubscriptionItemId>, BillingError> {
-        Err(BillingError::NotAvailable)
-    }
-
-    async fn remove_computer(
-        &self,
-        _: Uuid,
-        _: &SubscriptionItemId,
-        _: &str,
-    ) -> Result<(), BillingError> {
-        Err(BillingError::NotAvailable)
-    }
-
-    async fn refund_computer_purchase(
-        &self,
-        _: Uuid,
-        _: ComputerId,
-        _: &str,
-    ) -> Result<Option<PurchaseRefund>, BillingError> {
-        Err(BillingError::NotAvailable)
-    }
-
-    async fn require_paid_plan(&self, _: Uuid) -> Result<(), BillingError> {
-        Err(BillingError::NotAvailable)
-    }
-
-    async fn period_end(&self, _: Uuid) -> Result<DateTime<Utc>, BillingError> {
-        Err(BillingError::NotAvailable)
+impl PaidPlan for NoComputerSales {
+    async fn require_paid_plan(&self, _: Uuid) -> Result<(), PaidPlanError> {
+        Err(PaidPlanError::NoSubscription)
     }
 }

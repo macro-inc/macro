@@ -190,6 +190,38 @@ pub struct EntityAudience {
     pub users: Vec<MacroUserIdStr<'static>>,
 }
 
+/// Most users [`users_left_out`] names: an event carrying them stays well under
+/// the broker's message size. Past it, the rest are left out of realtime
+/// removal and see the entity go on their next read.
+pub const MAX_NAMED_LEFT_OUT: usize = 1_000;
+
+/// Users of an audience read `before` an access change who are missing from
+/// the one read `after` it, in `before`'s order, at most
+/// [`MAX_NAMED_LEFT_OUT`].
+pub fn users_left_out(
+    before: Vec<MacroUserIdStr<'static>>,
+    after: &[MacroUserIdStr<'static>],
+) -> Vec<MacroUserIdStr<'static>> {
+    let after = after
+        .iter()
+        .map(|user| user.as_ref())
+        .collect::<std::collections::HashSet<_>>();
+    let mut seen = std::collections::HashSet::with_capacity(before.len());
+    let left_out = before
+        .into_iter()
+        .filter(|user| !after.contains(user.as_ref()))
+        .filter(|user| seen.insert(user.as_ref().to_string()))
+        .collect::<Vec<_>>();
+    if left_out.len() > MAX_NAMED_LEFT_OUT {
+        tracing::warn!(
+            left_out = left_out.len(),
+            named = MAX_NAMED_LEFT_OUT,
+            "naming only the first users an access change left out"
+        );
+    }
+    left_out.into_iter().take(MAX_NAMED_LEFT_OUT).collect()
+}
+
 /// The role a user has within a channel.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
@@ -720,6 +752,43 @@ pub struct CallChannelInfo {
     pub channel_id: Option<Uuid>,
     /// The share permission ID for this call.
     pub share_permission_id: String,
+}
+
+/// Maximum number of entities accepted by one batched share-provenance lookup.
+pub const MAX_SHARE_PROVENANCE_ENTITIES: usize = 200;
+
+/// How an entity was shared with a specific viewer, ranked from most direct
+/// (`Direct`) to broadest (`Team`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ShareProvenanceKind {
+    /// Shared directly with the viewer (explicit user grant or `@mention`).
+    Direct,
+    /// Shared inside a direct-message channel the viewer participates in.
+    Dm,
+    /// Shared inside a public, private, or team channel the viewer participates in.
+    Channel,
+    /// Shared with a team the viewer belongs to.
+    Team,
+}
+
+/// Viewer-relative share provenance for one entity.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EntityShareProvenance {
+    /// The entity's canonical UUID.
+    pub entity_id: Uuid,
+    /// The entity's canonical type.
+    pub entity_type: EntityType,
+    /// Highest-priority provenance category through which the viewer has access.
+    pub kind: ShareProvenanceKind,
+    /// Originating channel ID when `kind` is `Dm` or `Channel`.
+    pub channel_id: Option<Uuid>,
+    /// Originating channel display name when `kind` is `Channel` and named.
+    pub channel_name: Option<String>,
+    /// Originating team ID when `kind` is `Team`.
+    pub team_id: Option<Uuid>,
+    /// Originating team name when `kind` is `Team`.
+    pub team_name: Option<String>,
 }
 
 /// Errors that can occur during access checking.

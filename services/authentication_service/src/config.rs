@@ -100,14 +100,6 @@ maybe_env_vars! {
     /// Stripe price id of the annual Business seat ($80/month billed
     /// yearly). Until it is set, annual Business checkout answers 400.
     pub struct StripeBusinessYearlyPriceId;
-    /// Stripe price ids for Macro computers, one per size and billing
-    /// interval. Absent as a group means computers are not sold here.
-    pub struct StripeComputerStandardMonthlyPriceId;
-    pub struct StripeComputerLargeMonthlyPriceId;
-    pub struct StripeComputerXlMonthlyPriceId;
-    pub struct StripeComputerStandardYearlyPriceId;
-    pub struct StripeComputerLargeYearlyPriceId;
-    pub struct StripeComputerXlYearlyPriceId;
 }
 
 /// The configuration parameters for the application.
@@ -252,21 +244,6 @@ pub struct Config {
     /// Annual Business seat price (optional, see
     /// [`StripeBusinessYearlyPriceId`]).
     pub stripe_business_yearly_price_id: StripeBusinessYearlyPriceId,
-    /// Macro computer prices: all six or none, independent of fleet attachment.
-    pub stripe_computer_standard_monthly_price_id: StripeComputerStandardMonthlyPriceId,
-    pub stripe_computer_large_monthly_price_id: StripeComputerLargeMonthlyPriceId,
-    pub stripe_computer_xl_monthly_price_id: StripeComputerXlMonthlyPriceId,
-    pub stripe_computer_standard_yearly_price_id: StripeComputerStandardYearlyPriceId,
-    pub stripe_computer_large_yearly_price_id: StripeComputerLargeYearlyPriceId,
-    pub stripe_computer_xl_yearly_price_id: StripeComputerXlYearlyPriceId,
-    /// Days a Macro computer whose billing ended keeps its disk, restorable,
-    /// before it is destroyed.
-    #[macro_config_default(14)]
-    pub computer_retention_days: u32,
-    /// Days a Macro computer keeps running on a past-due subscription before
-    /// it is turned off.
-    #[macro_config_default(7)]
-    pub computer_past_due_grace_days: u32,
     /// The internal api key
     pub internal_api_key: InternalApiKey,
     /// Comma-separated Kafka bootstrap servers for the macro event broker.
@@ -316,45 +293,6 @@ impl Config {
         )
     }
 
-    /// Reject partial price groups independently of physical fleet attachment.
-    pub fn validate_computer_config(&self) -> anyhow::Result<()> {
-        let prices = [
-            (
-                "STRIPE_COMPUTER_STANDARD_MONTHLY_PRICE_ID",
-                self.stripe_computer_standard_monthly_price_id.value(),
-            ),
-            (
-                "STRIPE_COMPUTER_LARGE_MONTHLY_PRICE_ID",
-                self.stripe_computer_large_monthly_price_id.value(),
-            ),
-            (
-                "STRIPE_COMPUTER_XL_MONTHLY_PRICE_ID",
-                self.stripe_computer_xl_monthly_price_id.value(),
-            ),
-            (
-                "STRIPE_COMPUTER_STANDARD_YEARLY_PRICE_ID",
-                self.stripe_computer_standard_yearly_price_id.value(),
-            ),
-            (
-                "STRIPE_COMPUTER_LARGE_YEARLY_PRICE_ID",
-                self.stripe_computer_large_yearly_price_id.value(),
-            ),
-            (
-                "STRIPE_COMPUTER_XL_YEARLY_PRICE_ID",
-                self.stripe_computer_xl_yearly_price_id.value(),
-            ),
-        ];
-        if prices.iter().any(|(_, value)| value.is_some()) {
-            for (name, value) in prices {
-                anyhow::ensure!(
-                    nonblank_value(value).is_some(),
-                    "{name} is required when any computer price is set"
-                );
-            }
-        }
-        Ok(())
-    }
-
     /// The computers rollout allowlist; refused in production.
     pub fn computer_rollout_allowlist(
         &self,
@@ -363,18 +301,6 @@ impl Config {
             self.computers_rollout_allowlist.as_deref(),
             self.environment,
         )?)
-    }
-
-    /// Macro computers' retention and past-due grace.
-    pub fn computer_billing_policy(
-        &self,
-    ) -> anyhow::Result<hosted_runtimes::domain::lifecycle::BillingPolicy> {
-        Ok(
-            hosted_runtimes::domain::lifecycle::BillingPolicy::from_days(
-                self.computer_retention_days,
-                self.computer_past_due_grace_days,
-            )?,
-        )
     }
 
     /// Whether this deployment runs the computers agents worker: off unless
@@ -390,28 +316,6 @@ impl Config {
         }
     }
 
-    /// The Stripe price of each computer size per billing interval.
-    pub fn computer_prices(
-        &self,
-    ) -> anyhow::Result<crate::domain::computer_billing::ComputerPrices> {
-        self.validate_computer_config()?;
-        let price = |id: Option<&str>| id.map(configured_price_id).transpose();
-        Ok(crate::domain::computer_billing::ComputerPrices {
-            standard: crate::domain::computer_billing::IntervalPrices {
-                monthly: price(self.stripe_computer_standard_monthly_price_id.value())?,
-                yearly: price(self.stripe_computer_standard_yearly_price_id.value())?,
-            },
-            large: crate::domain::computer_billing::IntervalPrices {
-                monthly: price(self.stripe_computer_large_monthly_price_id.value())?,
-                yearly: price(self.stripe_computer_large_yearly_price_id.value())?,
-            },
-            xl: crate::domain::computer_billing::IntervalPrices {
-                monthly: price(self.stripe_computer_xl_monthly_price_id.value())?,
-                yearly: price(self.stripe_computer_xl_yearly_price_id.value())?,
-            },
-        })
-    }
-
     pub fn from_env() -> anyhow::Result<Self> {
         let enforcement = ai_usage::config::load_ai_usage_enforcement()
             .map_err(|error| anyhow::anyhow!("{error}"))?;
@@ -421,7 +325,6 @@ impl Config {
             .context("failed to load authentication service config")?;
         config.enable_ai_usage_enforcement = enforcement;
         config.enable_ai_usage_billing = billing;
-        config.computer_prices()?;
         Ok(config)
     }
 

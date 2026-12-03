@@ -29,8 +29,8 @@ use crate::domain::browser_proxies::lease::{
 use crate::domain::browser_proxies::{
     BrowserNetworkEvent, BrowserNetworkEventKind, BrowserNetworkEventReason, BrowserProxyStore,
     CHECK_EVERY, CheckRecorded, EncryptedProxyCredentials, EventCursor, ExistingProxy, HeldLease,
-    ImportWrite,
-    LEASE_STALE_AFTER, PoolCounts, ProxyAtGeneration, ProxyStatus, StoredProxy, runs_direct,
+    ImportWrite, LEASE_STALE_AFTER, PoolCounts, ProxyAtGeneration, ProxyStatus, StoredProxy,
+    runs_direct,
 };
 
 #[cfg(test)]

@@ -6,6 +6,7 @@
  */
 
 import type { AgentBrowserNetworkOneOfMode } from './agentBrowserNetworkOneOfMode';
+import type { AgentBrowserNetworkOneOfValidForSeconds } from './agentBrowserNetworkOneOfValidForSeconds';
 import type { ProxyCountry } from './proxyCountry';
 import type { ProxyUpstream } from './proxyUpstream';
 
@@ -31,4 +32,11 @@ reports it failing. */
   timeZone: string;
   /** Where the forwarder connects. */
   upstream: ProxyUpstream;
+  /**
+   * Seconds the proxy may still be used, by its provider's expiry at
+Macro's clock; absent when the provider gave none. The computer
+stops using it then, whatever the network does.
+   * @minimum 0
+   */
+  validForSeconds?: AgentBrowserNetworkOneOfValidForSeconds;
 };

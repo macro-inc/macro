@@ -10,6 +10,8 @@ import type { FailureReason } from './failureReason';
  * The computer's report that its proxy stopped working.
  */
 export interface ProxyFailed {
+  /** The id of the fallback it applied for it: recorded once. */
+  fallbackId: string;
   /** The lease generation it ran on; a report for an older one is
 ignored. */
   generation: number;
