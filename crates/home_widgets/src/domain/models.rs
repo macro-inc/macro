@@ -22,6 +22,17 @@ pub const MAX_STORED_HOME_WIDGETS: u8 = 32;
 /// lower cap; this only bounds what is stored.
 pub const MAX_WIDGET_HEIGHT: u32 = 4096;
 
+/// How many columns desktop Home's widget grid has; a widget spans 1 to this
+/// many.
+pub const HOME_GRID_COLUMNS: u8 = 4;
+
+/// The fewest grid rows a sized widget spans: enough for its header and a
+/// line of its item.
+pub const MIN_WIDGET_ROWS: u8 = 2;
+
+/// The most grid rows a sized widget spans.
+pub const MAX_WIDGET_ROWS: u8 = 12;
+
 /// The longest text property a widget passes an artifact's page, in
 /// characters.
 pub const MAX_WIDGET_PROP_CHARS: usize = 2000;
@@ -84,6 +95,41 @@ impl WidgetItem {
     }
 }
 
+/// The cells a widget spans on desktop Home's grid, as the person resized it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct WidgetSize {
+    columns: u8,
+    rows: u8,
+}
+
+impl WidgetSize {
+    /// A size of 1 to [`HOME_GRID_COLUMNS`] columns and
+    /// [`MIN_WIDGET_ROWS`] to [`MAX_WIDGET_ROWS`] rows.
+    pub fn new(columns: u8, rows: u8) -> Result<Self, HomeWidgetError> {
+        if !(1..=HOME_GRID_COLUMNS).contains(&columns) {
+            return Err(HomeWidgetError::InvalidRequest(format!(
+                "a widget spans 1 to {HOME_GRID_COLUMNS} columns"
+            )));
+        }
+        if !(MIN_WIDGET_ROWS..=MAX_WIDGET_ROWS).contains(&rows) {
+            return Err(HomeWidgetError::InvalidRequest(format!(
+                "a widget spans {MIN_WIDGET_ROWS} to {MAX_WIDGET_ROWS} rows"
+            )));
+        }
+        Ok(Self { columns, rows })
+    }
+
+    /// The columns it spans.
+    pub fn columns(&self) -> u8 {
+        self.columns
+    }
+
+    /// The rows it spans.
+    pub fn rows(&self) -> u8 {
+        self.rows
+    }
+}
+
 /// How a widget shows its item. An artifact's scene and props are the
 /// settings a document embed keeps (`block-artifact/core/embed-settings.ts`),
 /// checked for shape here; the app passes the page only those its version
@@ -93,6 +139,7 @@ pub struct WidgetSettings {
     scene: Option<String>,
     props: Map<String, Value>,
     height: Option<u32>,
+    size: Option<WidgetSize>,
 }
 
 impl WidgetSettings {
@@ -147,7 +194,15 @@ impl WidgetSettings {
             scene,
             props,
             height,
+            size: None,
         })
+    }
+
+    /// These settings with the grid cells the widget spans; `None` fits it
+    /// across the grid at its content's height.
+    #[must_use]
+    pub fn with_size(self, size: Option<WidgetSize>) -> Self {
+        Self { size, ..self }
     }
 
     /// The artifact scene it shows; `None` is the main page.
@@ -163,6 +218,11 @@ impl WidgetSettings {
     /// The widget's last measured height in pixels, if measured.
     pub fn height(&self) -> Option<u32> {
         self.height
+    }
+
+    /// The grid cells it spans, if the person resized it.
+    pub fn size(&self) -> Option<WidgetSize> {
+        self.size
     }
 }
 

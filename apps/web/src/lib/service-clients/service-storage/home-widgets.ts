@@ -9,13 +9,18 @@ import type { AddHomeWidgetRequest } from './generated/schemas/addHomeWidgetRequ
 import type { HomeWidgetOrderRequest } from './generated/schemas/homeWidgetOrderRequest';
 import type { HomeWidgetResponse } from './generated/schemas/homeWidgetResponse';
 import type { HomeWidgetSettings } from './generated/schemas/homeWidgetSettings';
+import type { HomeWidgetSize } from './generated/schemas/homeWidgetSize';
 import type { HomeWidgetsResponse } from './generated/schemas/homeWidgetsResponse';
 
 /** An item on the person's Home, with how it shows. */
 export type HomeWidget = HomeWidgetResponse;
 
-/** How a widget shows: an artifact's scene and props, and its last height. */
-export type { HomeWidgetSettings };
+/**
+ * How a widget shows: an artifact's scene and props, its last height, and
+ * the grid cells it spans.
+ */
+/** The cells a widget spans on desktop Home's grid. */
+export type { HomeWidgetSettings, HomeWidgetSize };
 
 /** The kind of item a widget shows. */
 export type HomeWidgetItemType = HomeWidget['itemType'];

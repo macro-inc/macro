@@ -56615,6 +56615,10 @@ export const deleteHistoryHandlerResponse = zod.object({
  */
 export const listHomeWidgetsResponseWidgetsItemSettingsHeightMin = 0;
 
+export const listHomeWidgetsResponseWidgetsItemSettingsSizeColumnsMin = 0;
+
+export const listHomeWidgetsResponseWidgetsItemSettingsSizeRowsMin = 0;
+
 export const listHomeWidgetsResponse = zod
   .object({
     widgets: zod
@@ -56655,6 +56659,29 @@ export const listHomeWidgetsResponse = zod
                   .describe(
                     "An artifact's scene id; `null` or absent is the main page. Other items\nignore it."
                   ),
+                size: zod
+                  .union([
+                    zod.null(),
+                    zod
+                      .object({
+                        columns: zod
+                          .number()
+                          .min(
+                            listHomeWidgetsResponseWidgetsItemSettingsSizeColumnsMin
+                          )
+                          .describe('Columns, 1 to 4.'),
+                        rows: zod
+                          .number()
+                          .min(
+                            listHomeWidgetsResponseWidgetsItemSettingsSizeRowsMin
+                          )
+                          .describe('Rows, 2 to 12.'),
+                      })
+                      .describe(
+                        "The cells a widget spans on desktop Home's grid."
+                      ),
+                  ])
+                  .optional(),
               })
               .describe('How a widget shows its item.'),
           })
@@ -56672,6 +56699,10 @@ open it can add it, only for themselves; adding it again keeps it as it
 is.
  */
 export const addHomeWidgetBodySettingsHeightMin = 0;
+
+export const addHomeWidgetBodySettingsSizeColumnsMin = 0;
+
+export const addHomeWidgetBodySettingsSizeRowsMin = 0;
 
 export const addHomeWidgetBody = zod
   .object({
@@ -56727,6 +56758,23 @@ export const addHomeWidgetBody = zod
           .describe(
             "An artifact's scene id; `null` or absent is the main page. Other items\nignore it."
           ),
+        size: zod
+          .union([
+            zod.null(),
+            zod
+              .object({
+                columns: zod
+                  .number()
+                  .min(addHomeWidgetBodySettingsSizeColumnsMin)
+                  .describe('Columns, 1 to 4.'),
+                rows: zod
+                  .number()
+                  .min(addHomeWidgetBodySettingsSizeRowsMin)
+                  .describe('Rows, 2 to 12.'),
+              })
+              .describe("The cells a widget spans on desktop Home's grid."),
+          ])
+          .optional(),
       })
       .optional()
       .describe('How a widget shows its item.'),
@@ -56763,6 +56811,10 @@ export const updateHomeWidgetParams = zod.object({
 
 export const updateHomeWidgetBodyHeightMin = 0;
 
+export const updateHomeWidgetBodySizeColumnsMin = 0;
+
+export const updateHomeWidgetBodySizeRowsMin = 0;
+
 export const updateHomeWidgetBody = zod
   .object({
     height: zod
@@ -56784,6 +56836,23 @@ export const updateHomeWidgetBody = zod
       .describe(
         "An artifact's scene id; `null` or absent is the main page. Other items\nignore it."
       ),
+    size: zod
+      .union([
+        zod.null(),
+        zod
+          .object({
+            columns: zod
+              .number()
+              .min(updateHomeWidgetBodySizeColumnsMin)
+              .describe('Columns, 1 to 4.'),
+            rows: zod
+              .number()
+              .min(updateHomeWidgetBodySizeRowsMin)
+              .describe('Rows, 2 to 12.'),
+          })
+          .describe("The cells a widget spans on desktop Home's grid."),
+      ])
+      .optional(),
   })
   .describe('How a widget shows its item.');
 

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            SELECT w.document_id, w.database_id,\n                   COALESCE(d.name, de.name) AS \"name!\",\n                   COALESCE(d.owner, de.user_id) AS \"owner!\",\n                   d.\"fileType\" AS file_type,\n                   w.scene, w.props AS \"props: Json<Map<String, Value>>\",\n                   w.height, w.added_at\n            FROM home_widgets w\n            LEFT JOIN \"Document\" d ON d.id = w.document_id\n            LEFT JOIN database_entities de ON de.database_id = w.database_id\n            WHERE w.user_id = $1\n              AND (\n                  (d.id IS NOT NULL AND d.\"deletedAt\" IS NULL)\n                  OR (de.database_id IS NOT NULL AND de.trashed_at IS NULL)\n              )\n            ORDER BY w.position, w.added_at, w.item_id\n            LIMIT $2\n            ",
+  "query": "\n            SELECT w.document_id, w.database_id,\n                   COALESCE(d.name, de.name) AS \"name!\",\n                   COALESCE(d.owner, de.user_id) AS \"owner!\",\n                   d.\"fileType\" AS file_type,\n                   w.scene, w.props AS \"props: Json<Map<String, Value>>\",\n                   w.height, w.grid_columns, w.grid_rows, w.added_at\n            FROM home_widgets w\n            LEFT JOIN \"Document\" d ON d.id = w.document_id\n            LEFT JOIN database_entities de ON de.database_id = w.database_id\n            WHERE w.user_id = $1\n              AND (\n                  (d.id IS NOT NULL AND d.\"deletedAt\" IS NULL)\n                  OR (de.database_id IS NOT NULL AND de.trashed_at IS NULL)\n              )\n            ORDER BY w.position, w.added_at, w.item_id\n            LIMIT $2\n            ",
   "describe": {
     "columns": [
       {
@@ -45,6 +45,16 @@
       },
       {
         "ordinal": 8,
+        "name": "grid_columns",
+        "type_info": "Int2"
+      },
+      {
+        "ordinal": 9,
+        "name": "grid_rows",
+        "type_info": "Int2"
+      },
+      {
+        "ordinal": 10,
         "name": "added_at",
         "type_info": "Timestamptz"
       }
@@ -64,8 +74,10 @@
       true,
       false,
       true,
+      true,
+      true,
       false
     ]
   },
-  "hash": "d8a1412ce904f79599e3fc0c195981b2f08dd709a8b800cb4536c60d10530559"
+  "hash": "2b1efe018f99c2b002598b9684cde3bb72872c7634b16e17a73b6bb4065e3770"
 }

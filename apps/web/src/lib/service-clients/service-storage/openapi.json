@@ -58302,6 +58302,36 @@
           "scene": {
             "type": ["string", "null"],
             "description": "An artifact's scene id; `null` or absent is the main page. Other items\nignore it."
+          },
+          "size": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/HomeWidgetSize",
+                "description": "The cells it spans on desktop Home's grid; `null` or absent until the\nperson resizes it, when it spans the grid at its content's height."
+              }
+            ]
+          }
+        }
+      },
+      "HomeWidgetSize": {
+        "type": "object",
+        "description": "The cells a widget spans on desktop Home's grid.",
+        "required": ["columns", "rows"],
+        "properties": {
+          "columns": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Columns, 1 to 4.",
+            "minimum": 0
+          },
+          "rows": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Rows, 2 to 12.",
+            "minimum": 0
           }
         }
       },

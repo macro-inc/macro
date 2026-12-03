@@ -228,7 +228,8 @@ async fn widgets_are_updated_reordered_and_removed_but_never_added_by_an_update(
             .await
             .unwrap();
     }
-    let tall = widget_settings(None, serde_json::json!({}), Some(480));
+    let tall = widget_settings(None, serde_json::json!({}), Some(480))
+        .with_size(Some(WidgetSize::new(2, 6).unwrap()));
     assert!(widgets.update(&ava(), NOTE, &tall).await.unwrap());
 
     // Named ones first, in the order given; the rest keep theirs after them.
@@ -242,6 +243,12 @@ async fn widgets_are_updated_reordered_and_removed_but_never_added_by_an_update(
         vec![database_id.as_str(), ARTIFACT, NOTE]
     );
     assert_eq!(listed[2].settings, tall);
+
+    // Clearing the size fits the widget to its content again.
+    let fitted = tall.clone().with_size(None);
+    assert!(widgets.update(&ava(), NOTE, &fitted).await.unwrap());
+    let listed = widgets.list(&ava()).await.unwrap();
+    assert_eq!(listed[2].settings, fitted);
 
     widgets.remove(&ava(), ARTIFACT).await.unwrap();
     widgets.remove(&ava(), ARTIFACT).await.unwrap();

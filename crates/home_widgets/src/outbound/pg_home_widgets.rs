@@ -10,7 +10,9 @@ use sqlx::PgPool;
 use sqlx::types::Json;
 
 use crate::domain::error::HomeWidgetError;
-use crate::domain::models::{HomeWidget, MAX_STORED_HOME_WIDGETS, WidgetItem, WidgetSettings};
+use crate::domain::models::{
+    HomeWidget, MAX_STORED_HOME_WIDGETS, WidgetItem, WidgetSettings, WidgetSize,
+};
 use crate::domain::ports::HomeWidgetStore;
 
 fn internal(error: impl std::error::Error + Send + Sync + 'static) -> HomeWidgetError {
@@ -39,6 +41,31 @@ fn height_column(settings: &WidgetSettings) -> Result<Option<i32>, HomeWidgetErr
         .map_err(internal)
 }
 
+/// A stored grid size as its two columns hold it: both or neither.
+fn size_columns(settings: &WidgetSettings) -> (Option<i16>, Option<i16>) {
+    settings.size().map_or((None, None), |size| {
+        (
+            Some(i16::from(size.columns())),
+            Some(i16::from(size.rows())),
+        )
+    })
+}
+
+/// The grid size two stored columns hold.
+fn stored_size(
+    columns: Option<i16>,
+    rows: Option<i16>,
+) -> Result<Option<WidgetSize>, HomeWidgetError> {
+    match (columns, rows) {
+        (Some(columns), Some(rows)) => {
+            let columns = u8::try_from(columns).map_err(internal)?;
+            let rows = u8::try_from(rows).map_err(internal)?;
+            WidgetSize::new(columns, rows).map(Some)
+        }
+        _ => Ok(None),
+    }
+}
+
 impl HomeWidgetStore for PgHomeWidgets {
     async fn list(
         &self,
@@ -53,7 +80,7 @@ impl HomeWidgetStore for PgHomeWidgets {
                    COALESCE(d.owner, de.user_id) AS "owner!",
                    d."fileType" AS file_type,
                    w.scene, w.props AS "props: Json<Map<String, Value>>",
-                   w.height, w.added_at
+                   w.height, w.grid_columns, w.grid_rows, w.added_at
             FROM home_widgets w
             LEFT JOIN "Document" d ON d.id = w.document_id
             LEFT JOIN database_entities de ON de.database_id = w.database_id
@@ -93,7 +120,8 @@ impl HomeWidgetStore for PgHomeWidgets {
                     name: row.name,
                     owner_id: row.owner,
                     file_type: row.file_type,
-                    settings: WidgetSettings::new(row.scene, row.props.0, height)?,
+                    settings: WidgetSettings::new(row.scene, row.props.0, height)?
+                        .with_size(stored_size(row.grid_columns, row.grid_rows)?),
                     added_at: row.added_at,
                 })
             })
@@ -111,6 +139,7 @@ impl HomeWidgetStore for PgHomeWidgets {
             WidgetItem::Document(id) => (Some(id.as_str()), None),
             WidgetItem::Database(id) => (None, Some(*id)),
         };
+        let (grid_columns, grid_rows) = size_columns(settings);
 
         // One person's adds take turns, so two at once can't both pass the
         // count below and keep a row the list never reads.
@@ -125,16 +154,17 @@ impl HomeWidgetStore for PgHomeWidgets {
         sqlx::query!(
             r#"
             INSERT INTO home_widgets
-                (user_id, document_id, database_id, position, scene, props, height, added_at)
+                (user_id, document_id, database_id, position, scene, props, height,
+                 grid_columns, grid_rows, added_at)
             SELECT $1, $2, $3,
                    COALESCE(
                        (SELECT max(position) + 1 FROM home_widgets WHERE user_id = $1),
                        0
                    ),
-                   $4, $5, $6, $7
+                   $4, $5, $6, $7, $8, $9
             -- The rows a person keeps, shown or not, stay within what the
             -- list reads, so every widget can be found to remove.
-            WHERE (SELECT count(*) FROM home_widgets WHERE user_id = $1) < $8
+            WHERE (SELECT count(*) FROM home_widgets WHERE user_id = $1) < $10
             ON CONFLICT (user_id, item_id) DO NOTHING
             "#,
             user.as_ref(),
@@ -143,6 +173,8 @@ impl HomeWidgetStore for PgHomeWidgets {
             settings.scene(),
             Json(settings.props()) as _,
             height_column(settings)?,
+            grid_columns,
+            grid_rows,
             now,
             i64::from(MAX_STORED_HOME_WIDGETS),
         )
@@ -159,10 +191,11 @@ impl HomeWidgetStore for PgHomeWidgets {
         item_id: &str,
         settings: &WidgetSettings,
     ) -> Result<bool, HomeWidgetError> {
+        let (grid_columns, grid_rows) = size_columns(settings);
         let result = sqlx::query!(
             r#"
             UPDATE home_widgets
-            SET scene = $3, props = $4, height = $5
+            SET scene = $3, props = $4, height = $5, grid_columns = $6, grid_rows = $7
             WHERE user_id = $1 AND item_id = $2
             "#,
             user.as_ref(),
@@ -170,6 +203,8 @@ impl HomeWidgetStore for PgHomeWidgets {
             settings.scene(),
             Json(settings.props()) as _,
             height_column(settings)?,
+            grid_columns,
+            grid_rows,
         )
         .execute(&self.pool)
         .await

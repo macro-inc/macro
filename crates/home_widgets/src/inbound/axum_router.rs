@@ -26,7 +26,7 @@ use utoipa::ToSchema;
 
 use crate::domain::api::HomeWidgetsApi;
 use crate::domain::error::HomeWidgetError;
-use crate::domain::models::{HomeWidget, WidgetItemKind, WidgetSettings};
+use crate::domain::models::{HomeWidget, WidgetItemKind, WidgetSettings, WidgetSize};
 
 /// State for the widget routes.
 pub struct HomeWidgetsRouterState<W, Svc, Auth> {
@@ -122,11 +122,29 @@ pub struct HomeWidgetSettings {
     /// The widget's last measured height in pixels; `null` until measured.
     #[serde(default)]
     pub height: Option<u32>,
+    /// The cells it spans on desktop Home's grid; `null` or absent until the
+    /// person resizes it, when it spans the grid at its content's height.
+    #[serde(default)]
+    pub size: Option<HomeWidgetSize>,
+}
+
+/// The cells a widget spans on desktop Home's grid.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct HomeWidgetSize {
+    /// Columns, 1 to 4.
+    pub columns: u8,
+    /// Rows, 2 to 12.
+    pub rows: u8,
 }
 
 impl HomeWidgetSettings {
     fn into_settings(self) -> Result<WidgetSettings, HomeWidgetError> {
-        WidgetSettings::new(self.scene, self.props, self.height)
+        let size = self
+            .size
+            .map(|size| WidgetSize::new(size.columns, size.rows))
+            .transpose()?;
+        Ok(WidgetSettings::new(self.scene, self.props, self.height)?.with_size(size))
     }
 }
 
@@ -175,6 +193,10 @@ impl From<HomeWidget> for HomeWidgetResponse {
                 scene: widget.settings.scene().map(str::to_owned),
                 props: widget.settings.props().clone(),
                 height: widget.settings.height(),
+                size: widget.settings.size().map(|size| HomeWidgetSize {
+                    columns: size.columns(),
+                    rows: size.rows(),
+                }),
             },
             name: widget.name,
             owner_id: widget.owner_id,
@@ -395,6 +417,7 @@ where
     components(schemas(
         AddHomeWidgetRequest,
         HomeWidgetSettings,
+        HomeWidgetSize,
         HomeWidgetResponse,
         HomeWidgetsResponse,
         HomeWidgetOrderRequest,
