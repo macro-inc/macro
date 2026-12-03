@@ -386,6 +386,32 @@ input CommitCrmMergeInput {
 	What happens to teammates' email sharing rules on the source records.
 	"""
 	sharingRules: CrmMergeSharing!
+	"""
+	For a company merge whose review listed people merges: one per
+	group, whole, merged in the same commit.
+	"""
+	people: [CommitCrmPeopleMergeInput!]
+}
+
+"""
+One group of the review's people merges, whole, merged with the companies.
+Its people are linked by addresses they share; two of them need not share
+one.
+"""
+input CommitCrmPeopleMergeInput {
+	"""
+	The person kept.
+	"""
+	survivorId: ID!
+	"""
+	Everyone else in the group.
+	"""
+	sourceIds: [ID!]!
+	"""
+	What happens to teammates' email sharing rules on the people merged
+	away.
+	"""
+	sharingRules: CrmMergeSharing!
 }
 
 """
@@ -650,6 +676,15 @@ type CompleteMutationRoot {
 	Commit a previously reviewed CRM merge.
 	"""
 	commitCrmMerge(input: CommitCrmMergeInput!): CrmMergePayload!
+	"""
+	Remove the companies and people only one mailbox added, as a preview
+	counted them, into the CRM Trash.
+	"""
+	removeCrmMailboxRecords(input: RemoveCrmMailboxRecordsInput!): CrmMailboxRemovalPayload!
+	"""
+	Put records from the CRM Trash back.
+	"""
+	restoreCrmTrashRecords(input: RestoreCrmTrashRecordsInput!): CrmTrashRestorePayload!
 	"""
 	Change a CRM company's name for its owning team.
 	"""
@@ -1080,6 +1115,32 @@ type CrmCompanyEditPayload {
 }
 
 """
+A removal's identity and cache effects.
+"""
+type CrmMailboxRemovalPayload {
+	"""
+	The removal in the Trash; null when nothing could go.
+	"""
+	removalId: ID
+	"""
+	Whether this request stopped the mailbox sharing first.
+	"""
+	stoppedSharing: Boolean!
+	"""
+	Removed companies.
+	"""
+	companyIds: [ID!]!
+	"""
+	Removed people.
+	"""
+	contactIds: [ID!]!
+	"""
+	Tombstones for every removed record.
+	"""
+	result: GraphqlEntityMutationResult!
+}
+
+"""
 The committed merge's identity and cache effects.
 """
 type CrmMergePayload {
@@ -1096,7 +1157,12 @@ type CrmMergePayload {
 	"""
 	mergedIds: [ID!]!
 	"""
-	Source tombstones and the primary Soup row for the survivor.
+	The people merges a company merge ran in the same commit.
+	"""
+	peopleMerges: [CrmPeopleMergePayload!]!
+	"""
+	Source tombstones and the primary Soup row for the survivor, and for
+	each people merge, the person kept and the people removed.
 	"""
 	result: GraphqlEntityMutationResult
 }
@@ -1127,6 +1193,24 @@ enum CrmMergeSharing {
 	Remove sharing rules attached to source records.
 	"""
 	STOP
+}
+
+"""
+A people merge committed with a company merge.
+"""
+type CrmPeopleMergePayload {
+	"""
+	The people merge's merge log identifier.
+	"""
+	mergeId: ID!
+	"""
+	The person kept.
+	"""
+	survivorId: ID!
+	"""
+	The people removed by the merge.
+	"""
+	mergedIds: [ID!]!
 }
 
 """
@@ -1296,6 +1380,69 @@ input CrmPipelineImportRowInput {
 	Initial cell values, by column identifier.
 	"""
 	cells: [CrmPipelineImportCellInput!]!
+}
+
+"""
+A record to restore from the CRM Trash.
+"""
+input CrmTrashRecordInput {
+	"""
+	Its kind.
+	"""
+	recordType: CrmTrashRecordType!
+	"""
+	Its id.
+	"""
+	id: ID!
+}
+
+"""
+The kind of a record in the CRM Trash.
+"""
+enum CrmTrashRecordType {
+	"""
+	A company.
+	"""
+	COMPANY
+	"""
+	A person.
+	"""
+	CONTACT
+}
+
+"""
+A restore's counts and cache effects.
+"""
+type CrmTrashRestorePayload {
+	"""
+	Companies back in CRM.
+	"""
+	restoredCompanyIds: [ID!]!
+	"""
+	People back in CRM.
+	"""
+	restoredContactIds: [ID!]!
+	"""
+	Companies left out because CRM holds their domain again.
+	"""
+	skippedCompanies: Int!
+	"""
+	People left out because CRM holds their address again, or their
+	company was left out.
+	"""
+	skippedContacts: Int!
+	"""
+	Companies still in the Trash.
+	"""
+	remainingCompanies: Int!
+	"""
+	People still in the Trash.
+	"""
+	remainingContacts: Int!
+	"""
+	Rows for every restored record.
+	"""
+	result: GraphqlEntityMutationResult!
 }
 
 """
@@ -5082,6 +5229,10 @@ enum GraphqlCrmEmailSharingChangeReason {
 	People (contacts) their rules named were merged.
 	"""
 	CONTACTS_MERGED
+	"""
+	A team admin stopped their mailbox sharing.
+	"""
+	STOPPED_BY_ADMIN
 }
 
 """
@@ -5296,6 +5447,76 @@ input GraphqlCrmScope @oneOf {
 	The addresses option.
 	"""
 	addresses: [String!]
+}
+
+"""
+The two operands of a recursive `DatabaseFilterExpr` binary expression.
+"""
+input GraphqlDatabaseBinaryExpr {
+	"""
+	Left expression.
+	"""
+	left: GraphqlDatabaseExpr!
+	"""
+	Right expression.
+	"""
+	right: GraphqlDatabaseExpr!
+}
+
+"""
+A recursive `DatabaseFilterExpr` filter expression.
+"""
+input GraphqlDatabaseExpr @oneOf {
+	"""
+	Both expressions must match.
+	"""
+	and: GraphqlDatabaseBinaryExpr
+	"""
+	Either expression may match.
+	"""
+	or: GraphqlDatabaseBinaryExpr
+	"""
+	Negate an expression.
+	"""
+	not: GraphqlDatabaseExpr
+	"""
+	Match a literal.
+	"""
+	literal: GraphqlDatabaseLiteral
+}
+
+"""
+GraphQL input for selecting Macro databases through Soup. Trashed
+databases, and those behind a form kept out of Drive, are left out
+unless the filter names `trashed` or `hiddenInDrive`.
+"""
+input GraphqlDatabaseLiteral @oneOf {
+	"""
+	Opt this query into every database the viewer can open. Must be
+	`true`; omitting the filter excludes databases.
+	"""
+	include: Boolean
+	"""
+	Match one database.
+	"""
+	id: ID
+	"""
+	Match databases owned by this principal.
+	"""
+	owner: String
+	"""
+	Match databases filed in this folder.
+	"""
+	projectId: ID
+	"""
+	Match databases in the trash (`true`) or out of it (`false`).
+	"""
+	trashed: Boolean
+	"""
+	Match databases behind a form kept out of Drive (`true`) or not
+	(`false`).
+	"""
+	hiddenInDrive: Boolean
 }
 
 """
@@ -6258,6 +6479,16 @@ input GraphqlEntityFilterAst {
 	"""
 	databaseRowFilter: GraphqlDatabaseRowExpr
 	"""
+	The database filter to apply. Databases are opt-in. Grouped requests
+	list them only when this filter names them by id or folder.
+	"""
+	databaseFilter: GraphqlDatabaseExpr
+	"""
+	The form filter to apply. Forms are opt-in. Grouped requests list
+	them only when this filter names them by id or folder.
+	"""
+	formFilter: GraphqlFormExpr
+	"""
 	The properties filter to apply.
 	"""
 	propertiesFilter: GraphqlFilterPropertiesExpr
@@ -6677,6 +6908,103 @@ input GraphqlForeignEntityLiteral @oneOf {
 	Exact notification state for the requester.
 	"""
 	notificationState: NotificationState
+}
+
+"""
+Who may respond to a form.
+"""
+enum GraphqlFormAudience {
+	"""
+	Signed-in Macro users the form is shared with.
+	"""
+	MEMBERS
+	"""
+	Anyone with the link.
+	"""
+	PUBLIC
+}
+
+"""
+The two operands of a recursive `FormFilterExpr` binary expression.
+"""
+input GraphqlFormBinaryExpr {
+	"""
+	Left expression.
+	"""
+	left: GraphqlFormExpr!
+	"""
+	Right expression.
+	"""
+	right: GraphqlFormExpr!
+}
+
+"""
+A recursive `FormFilterExpr` filter expression.
+"""
+input GraphqlFormExpr @oneOf {
+	"""
+	Both expressions must match.
+	"""
+	and: GraphqlFormBinaryExpr
+	"""
+	Either expression may match.
+	"""
+	or: GraphqlFormBinaryExpr
+	"""
+	Negate an expression.
+	"""
+	not: GraphqlFormExpr
+	"""
+	Match a literal.
+	"""
+	literal: GraphqlFormLiteral
+}
+
+"""
+GraphQL input for selecting Macro forms through Soup. Trashed forms, and
+forms kept out of Drive, are left out unless the filter names `trashed`
+or `hiddenInDrive`.
+"""
+input GraphqlFormLiteral @oneOf {
+	"""
+	Opt this query into every form the viewer can open. Must be `true`;
+	omitting the filter excludes forms.
+	"""
+	include: Boolean
+	"""
+	Match one form.
+	"""
+	id: ID
+	"""
+	Match forms owned by this principal.
+	"""
+	owner: String
+	"""
+	Match forms filed in this folder.
+	"""
+	projectId: ID
+	"""
+	Match forms in the trash (`true`) or out of it (`false`).
+	"""
+	trashed: Boolean
+	"""
+	Match forms kept out of Drive (`true`) or not (`false`).
+	"""
+	hiddenInDrive: Boolean
+}
+
+"""
+Whether a form takes responses, as its owner set it.
+"""
+enum GraphqlFormStatus {
+	"""
+	Taking responses.
+	"""
+	OPEN
+	"""
+	Closed by its owner.
+	"""
+	CLOSED
 }
 
 """
@@ -9257,6 +9585,56 @@ enum GraphqlSharePolicyOperation {
 }
 
 """
+The grant through which the viewer reaches an entity, the most direct
+first: by name, then a direct message, a channel, a team. An embedded
+value scoped to the viewer, with no `id` of its own.
+"""
+type GraphqlShareProvenance {
+	"""
+	How the entity was shared with the viewer.
+	"""
+	kind: GraphqlShareProvenanceKind!
+	"""
+	The channel it was shared in, for `DM` and `CHANNEL`.
+	"""
+	channelId: ID
+	"""
+	The channel's name, for a named `CHANNEL`.
+	"""
+	channelName: String
+	"""
+	The team it was shared with, for `TEAM`.
+	"""
+	teamId: ID
+	"""
+	The team's name, for `TEAM`.
+	"""
+	teamName: String
+}
+
+"""
+How an entity was shared with the authenticated viewer.
+"""
+enum GraphqlShareProvenanceKind {
+	"""
+	Shared with the viewer by name.
+	"""
+	DIRECT
+	"""
+	Shared in a direct-message conversation the viewer is in.
+	"""
+	DM
+	"""
+	Shared in a channel the viewer is in.
+	"""
+	CHANNEL
+	"""
+	Shared with a team the viewer belongs to.
+	"""
+	TEAM
+}
+
+"""
 GraphQL input representing the shared email filter.
 """
 enum GraphqlSharedEmailFilter {
@@ -9505,6 +9883,14 @@ type GraphqlSoupAgentSession implements GraphqlSoupEntity {
 	"""
 	activity(limit: Int): [GraphqlActivityEvent!]!
 	"""
+	How this entity reached the authenticated viewer: the most direct of
+	their grants on it, by name first (an owner's grant counts), then a
+	direct message, a channel, a team. `null` when no grant of the
+	viewer's own reaches it. Read only when selected, in one lookup per
+	batch of entities.
+	"""
+	shareProvenance: GraphqlShareProvenance
+	"""
 	The viewer's frecency score for this entity, when loaded.
 	"""
 	frecencyScore: Float
@@ -9636,6 +10022,14 @@ type GraphqlSoupCalendarEvent implements GraphqlSoupEntity {
 	timeline. Deeper history belongs to the viewer's activity feed.
 	"""
 	activity(limit: Int): [GraphqlActivityEvent!]!
+	"""
+	How this entity reached the authenticated viewer: the most direct of
+	their grants on it, by name first (an owner's grant counts), then a
+	direct message, a channel, a team. `null` when no grant of the
+	viewer's own reaches it. Read only when selected, in one lookup per
+	batch of entities.
+	"""
+	shareProvenance: GraphqlShareProvenance
 }
 
 """
@@ -9748,6 +10142,14 @@ type GraphqlSoupCall implements GraphqlSoupEntity {
 	timeline. Deeper history belongs to the viewer's activity feed.
 	"""
 	activity(limit: Int): [GraphqlActivityEvent!]!
+	"""
+	How this entity reached the authenticated viewer: the most direct of
+	their grants on it, by name first (an owner's grant counts), then a
+	direct message, a channel, a team. `null` when no grant of the
+	viewer's own reaches it. Read only when selected, in one lookup per
+	batch of entities.
+	"""
+	shareProvenance: GraphqlShareProvenance
 	"""
 	The viewer's frecency score for this entity, when loaded.
 	"""
@@ -9916,6 +10318,14 @@ type GraphqlSoupChannel implements GraphqlSoupEntity {
 	"""
 	activity(limit: Int): [GraphqlActivityEvent!]!
 	"""
+	How this entity reached the authenticated viewer: the most direct of
+	their grants on it, by name first (an owner's grant counts), then a
+	direct message, a channel, a team. `null` when no grant of the
+	viewer's own reaches it. Read only when selected, in one lookup per
+	batch of entities.
+	"""
+	shareProvenance: GraphqlShareProvenance
+	"""
 	The viewer's frecency score for this entity, when loaded.
 	"""
 	frecencyScore: Float
@@ -10041,6 +10451,14 @@ type GraphqlSoupChannelMessage implements GraphqlSoupEntity {
 	timeline. Deeper history belongs to the viewer's activity feed.
 	"""
 	activity(limit: Int): [GraphqlActivityEvent!]!
+	"""
+	How this entity reached the authenticated viewer: the most direct of
+	their grants on it, by name first (an owner's grant counts), then a
+	direct message, a channel, a team. `null` when no grant of the
+	viewer's own reaches it. Read only when selected, in one lookup per
+	batch of entities.
+	"""
+	shareProvenance: GraphqlShareProvenance
 	"""
 	The viewer's frecency score for this entity, when loaded.
 	"""
@@ -10202,6 +10620,14 @@ type GraphqlSoupChat implements GraphqlSoupEntity {
 	"""
 	activity(limit: Int): [GraphqlActivityEvent!]!
 	"""
+	How this entity reached the authenticated viewer: the most direct of
+	their grants on it, by name first (an owner's grant counts), then a
+	direct message, a channel, a team. `null` when no grant of the
+	viewer's own reaches it. Read only when selected, in one lookup per
+	batch of entities.
+	"""
+	shareProvenance: GraphqlShareProvenance
+	"""
 	The viewer's frecency score for this entity, when loaded.
 	"""
 	frecencyScore: Float
@@ -10289,6 +10715,14 @@ type GraphqlSoupCrmCompany implements GraphqlSoupEntity {
 	timeline. Deeper history belongs to the viewer's activity feed.
 	"""
 	activity(limit: Int): [GraphqlActivityEvent!]!
+	"""
+	How this entity reached the authenticated viewer: the most direct of
+	their grants on it, by name first (an owner's grant counts), then a
+	direct message, a channel, a team. `null` when no grant of the
+	viewer's own reaches it. Read only when selected, in one lookup per
+	batch of entities.
+	"""
+	shareProvenance: GraphqlShareProvenance
 	"""
 	Rows of the viewer's live pipelines that reference this record, grouped
 	by pipeline in each one's row order.
@@ -10403,12 +10837,120 @@ type GraphqlSoupCrmContact implements GraphqlSoupEntity {
 	"""
 	activity(limit: Int): [GraphqlActivityEvent!]!
 	"""
+	How this entity reached the authenticated viewer: the most direct of
+	their grants on it, by name first (an owner's grant counts), then a
+	direct message, a channel, a team. `null` when no grant of the
+	viewer's own reaches it. Read only when selected, in one lookup per
+	batch of entities.
+	"""
+	shareProvenance: GraphqlShareProvenance
+	"""
 	Rows of the viewer's live pipelines that reference this record, grouped
 	by pipeline in each one's row order.
 	"""
 	pipelineEntries: [GraphqlCrmPipelineEntry!]!
 	"""
 	Optional viewer frecency score.
+	"""
+	frecencyScore: Float
+}
+
+"""
+A Macro database: the tables, columns and rows a user builds. Listed
+for the viewers who hold a grant on it, or reach it through a form over
+it; a poll's backing database is listed only when the filter asks for
+databases kept out of Drive.
+"""
+type GraphqlSoupDatabase implements GraphqlSoupEntity {
+	"""
+	The database identifier.
+	"""
+	id: ID!
+	"""
+	Canonical entity kind.
+	"""
+	entityType: GraphqlSoupEntityType!
+	"""
+	Server-only projection facts are unavailable for databases.
+	"""
+	cacheProjection: SoupCacheProjection
+	"""
+	User-visible display name.
+	"""
+	displayName: String
+	"""
+	Common database metadata.
+	"""
+	metadata: GraphqlEntityMetadata!
+	"""
+	The database's name.
+	"""
+	name: String!
+	"""
+	The icon and color the owner chose, when set.
+	"""
+	appearance: JSON
+	"""
+	The principal identifier of the owner.
+	"""
+	ownerId: String!
+	"""
+	The kind of principal `ownerId` names.
+	"""
+	ownerType: GraphqlOwnerType!
+	"""
+	The folder the database is filed in, when any.
+	"""
+	projectId: ID
+	"""
+	Whether a form kept out of Drive, such as a channel poll, writes to
+	this database.
+	"""
+	isHiddenInDrive: Boolean!
+	"""
+	The created timestamp in RFC 3339 format.
+	"""
+	createdAt: String!
+	"""
+	The updated timestamp in RFC 3339 format.
+	"""
+	updatedAt: String!
+	"""
+	The trashed timestamp in RFC 3339 format, when trashed.
+	"""
+	deletedAt: String
+	"""
+	Properties assigned to this entity that the authenticated user may view.
+	"""
+	properties: [GraphqlProperty!]!
+	"""
+	Notifications associated with this entity for the authenticated user.
+	"""
+	notifications(filter: GraphqlNotificationFilter, limit: Int): [GraphqlNotification!]!
+	"""
+	Whether the authenticated viewer has favorited this entity.
+	"""
+	isFavorited: Boolean!
+	"""
+	The authenticated viewer's effective permission for this entity.
+	"""
+	viewerPermission: GraphqlEntityPermission
+	"""
+	The newest activity on this entity, newest first. Loaded lazily and
+	batched across entities; an activity outage degrades to an empty
+	timeline. Deeper history belongs to the viewer's activity feed.
+	"""
+	activity(limit: Int): [GraphqlActivityEvent!]!
+	"""
+	How this entity reached the authenticated viewer: the most direct of
+	their grants on it, by name first (an owner's grant counts), then a
+	direct message, a channel, a team. `null` when no grant of the
+	viewer's own reaches it. Read only when selected, in one lookup per
+	batch of entities.
+	"""
+	shareProvenance: GraphqlShareProvenance
+	"""
+	The viewer's frecency score for this entity, when loaded.
 	"""
 	frecencyScore: Float
 }
@@ -10489,6 +11031,14 @@ type GraphqlSoupDatabaseRow implements GraphqlSoupEntity {
 	timeline. Deeper history belongs to the viewer's activity feed.
 	"""
 	activity(limit: Int): [GraphqlActivityEvent!]!
+	"""
+	How this entity reached the authenticated viewer: the most direct of
+	their grants on it, by name first (an owner's grant counts), then a
+	direct message, a channel, a team. `null` when no grant of the
+	viewer's own reaches it. Read only when selected, in one lookup per
+	batch of entities.
+	"""
+	shareProvenance: GraphqlShareProvenance
 	"""
 	The viewer's frecency score for this entity, when loaded.
 	"""
@@ -10585,6 +11135,14 @@ type GraphqlSoupDocument implements GraphqlSoupEntity {
 	timeline. Deeper history belongs to the viewer's activity feed.
 	"""
 	activity(limit: Int): [GraphqlActivityEvent!]!
+	"""
+	How this entity reached the authenticated viewer: the most direct of
+	their grants on it, by name first (an owner's grant counts), then a
+	direct message, a channel, a team. `null` when no grant of the
+	viewer's own reaches it. Read only when selected, in one lookup per
+	batch of entities.
+	"""
+	shareProvenance: GraphqlShareProvenance
 	"""
 	A page of the time logged on this task, newest day first, `limit`
 	entries at a time (50 by default, at most 200), continuing `after` a
@@ -11219,6 +11777,14 @@ type GraphqlSoupEmailThread implements GraphqlSoupEntity {
 	"""
 	activity(limit: Int): [GraphqlActivityEvent!]!
 	"""
+	How this entity reached the authenticated viewer: the most direct of
+	their grants on it, by name first (an owner's grant counts), then a
+	direct message, a channel, a team. `null` when no grant of the
+	viewer's own reaches it. Read only when selected, in one lookup per
+	batch of entities.
+	"""
+	shareProvenance: GraphqlShareProvenance
+	"""
 	The viewer's frecency score for this entity, when loaded.
 	"""
 	frecencyScore: Float
@@ -11329,6 +11895,10 @@ interface GraphqlSoupEntity {
 	The newest activity on this entity, newest first.
 	"""
 	activity(limit: Int): [GraphqlActivityEvent!]!
+	"""
+	How this entity reached the current viewer: the most direct of their grants on it.
+	"""
+	shareProvenance: GraphqlShareProvenance
 }
 
 """
@@ -11391,6 +11961,14 @@ enum GraphqlSoupEntityType {
 	Row of a Macro database table.
 	"""
 	DATABASE_ROW
+	"""
+	Macro database: a collection of user-defined tables.
+	"""
+	DATABASE
+	"""
+	Macro form: a questionnaire answered into a database table.
+	"""
+	FORM
 	"""
 	A paired runtime, listed only by attention feeds.
 	"""
@@ -11482,6 +12060,132 @@ type GraphqlSoupForeignEntity implements GraphqlSoupEntity {
 	"""
 	activity(limit: Int): [GraphqlActivityEvent!]!
 	"""
+	How this entity reached the authenticated viewer: the most direct of
+	their grants on it, by name first (an owner's grant counts), then a
+	direct message, a channel, a team. `null` when no grant of the
+	viewer's own reaches it. Read only when selected, in one lookup per
+	batch of entities.
+	"""
+	shareProvenance: GraphqlShareProvenance
+	"""
+	The viewer's frecency score for this entity, when loaded.
+	"""
+	frecencyScore: Float
+}
+
+"""
+A form over a Macro database table: each response becomes a row.
+Listed for the viewers who hold a grant on it; a form kept out of Drive,
+such as a channel poll, is listed only when the filter asks for it.
+"""
+type GraphqlSoupForm implements GraphqlSoupEntity {
+	"""
+	The form identifier.
+	"""
+	id: ID!
+	"""
+	Canonical entity kind.
+	"""
+	entityType: GraphqlSoupEntityType!
+	"""
+	Server-only projection facts are unavailable for forms.
+	"""
+	cacheProjection: SoupCacheProjection
+	"""
+	User-visible display name.
+	"""
+	displayName: String
+	"""
+	Common form metadata.
+	"""
+	metadata: GraphqlEntityMetadata!
+	"""
+	The form's title.
+	"""
+	name: String!
+	"""
+	The text shown under the title; empty when unset.
+	"""
+	description: String!
+	"""
+	The icon and color the owner chose, when set.
+	"""
+	appearance: JSON
+	"""
+	The principal identifier of the owner.
+	"""
+	ownerId: String!
+	"""
+	The kind of principal `ownerId` names.
+	"""
+	ownerType: GraphqlOwnerType!
+	"""
+	The database the form writes responses to.
+	"""
+	databaseId: ID!
+	"""
+	The table the form writes responses to.
+	"""
+	tableId: ID!
+	"""
+	Whether the form takes responses, as its owner set it.
+	"""
+	status: GraphqlFormStatus!
+	"""
+	Who may respond.
+	"""
+	audience: GraphqlFormAudience!
+	"""
+	The folder the form is filed in, when any.
+	"""
+	projectId: ID
+	"""
+	Whether the form is kept out of Drive, as a channel poll is.
+	"""
+	isHiddenInDrive: Boolean!
+	"""
+	The created timestamp in RFC 3339 format.
+	"""
+	createdAt: String!
+	"""
+	The updated timestamp in RFC 3339 format.
+	"""
+	updatedAt: String!
+	"""
+	The trashed timestamp in RFC 3339 format, when trashed.
+	"""
+	deletedAt: String
+	"""
+	Properties assigned to this entity that the authenticated user may view.
+	"""
+	properties: [GraphqlProperty!]!
+	"""
+	Notifications associated with this entity for the authenticated user.
+	"""
+	notifications(filter: GraphqlNotificationFilter, limit: Int): [GraphqlNotification!]!
+	"""
+	Whether the authenticated viewer has favorited this entity.
+	"""
+	isFavorited: Boolean!
+	"""
+	The authenticated viewer's effective permission for this entity.
+	"""
+	viewerPermission: GraphqlEntityPermission
+	"""
+	The newest activity on this entity, newest first. Loaded lazily and
+	batched across entities; an activity outage degrades to an empty
+	timeline. Deeper history belongs to the viewer's activity feed.
+	"""
+	activity(limit: Int): [GraphqlActivityEvent!]!
+	"""
+	How this entity reached the authenticated viewer: the most direct of
+	their grants on it, by name first (an owner's grant counts), then a
+	direct message, a channel, a team. `null` when no grant of the
+	viewer's own reaches it. Read only when selected, in one lookup per
+	batch of entities.
+	"""
+	shareProvenance: GraphqlShareProvenance
+	"""
 	The viewer's frecency score for this entity, when loaded.
 	"""
 	frecencyScore: Float
@@ -11551,6 +12255,14 @@ type GraphqlSoupHarness implements GraphqlSoupEntity {
 	"""
 	activity(limit: Int): [GraphqlActivityEvent!]!
 	"""
+	How this entity reached the authenticated viewer: the most direct of
+	their grants on it, by name first (an owner's grant counts), then a
+	direct message, a channel, a team. `null` when no grant of the
+	viewer's own reaches it. Read only when selected, in one lookup per
+	batch of entities.
+	"""
+	shareProvenance: GraphqlShareProvenance
+	"""
 	The viewer's frecency score for this entity, when loaded.
 	"""
 	frecencyScore: Float
@@ -11611,6 +12323,14 @@ type GraphqlSoupInitiative implements GraphqlSoupEntity {
 	timeline. Deeper history belongs to the viewer's activity feed.
 	"""
 	activity(limit: Int): [GraphqlActivityEvent!]!
+	"""
+	How this entity reached the authenticated viewer: the most direct of
+	their grants on it, by name first (an owner's grant counts), then a
+	direct message, a channel, a team. `null` when no grant of the
+	viewer's own reaches it. Read only when selected, in one lookup per
+	batch of entities.
+	"""
+	shareProvenance: GraphqlShareProvenance
 	"""
 	Collaborators, independent of assignees.
 	"""
@@ -11726,6 +12446,14 @@ type GraphqlSoupProject implements GraphqlSoupEntity {
 	"""
 	activity(limit: Int): [GraphqlActivityEvent!]!
 	"""
+	How this entity reached the authenticated viewer: the most direct of
+	their grants on it, by name first (an owner's grant counts), then a
+	direct message, a channel, a team. `null` when no grant of the
+	viewer's own reaches it. Read only when selected, in one lookup per
+	batch of entities.
+	"""
+	shareProvenance: GraphqlShareProvenance
+	"""
 	The viewer's frecency score for this entity, when loaded.
 	"""
 	frecencyScore: Float
@@ -11824,6 +12552,14 @@ type GraphqlSoupReminder implements GraphqlSoupEntity {
 	"""
 	activity(limit: Int): [GraphqlActivityEvent!]!
 	"""
+	How this entity reached the authenticated viewer: the most direct of
+	their grants on it, by name first (an owner's grant counts), then a
+	direct message, a channel, a team. `null` when no grant of the
+	viewer's own reaches it. Read only when selected, in one lookup per
+	batch of entities.
+	"""
+	shareProvenance: GraphqlShareProvenance
+	"""
 	The viewer's frecency score for this entity.
 	"""
 	frecencyScore: Float
@@ -11906,6 +12642,14 @@ type GraphqlSoupTeam implements GraphqlSoupEntity {
 	timeline. Deeper history belongs to the viewer's activity feed.
 	"""
 	activity(limit: Int): [GraphqlActivityEvent!]!
+	"""
+	How this entity reached the authenticated viewer: the most direct of
+	their grants on it, by name first (an owner's grant counts), then a
+	direct message, a channel, a team. `null` when no grant of the
+	viewer's own reaches it. Read only when selected, in one lookup per
+	batch of entities.
+	"""
+	shareProvenance: GraphqlShareProvenance
 	"""
 	The viewer's frecency score for this entity, when loaded.
 	"""
@@ -13644,6 +14388,24 @@ input RecordChannelActivityInput {
 }
 
 """
+Remove the companies and people a preview counted for one mailbox.
+"""
+input RemoveCrmMailboxRecordsInput {
+	"""
+	The mailbox.
+	"""
+	linkId: ID!
+	"""
+	The preview's revision.
+	"""
+	revision: String!
+	"""
+	The same key for every delivery of this removal.
+	"""
+	requestKey: ID!
+}
+
+"""
 Rename a company's team-local display name.
 """
 input RenameCrmCompanyInput {
@@ -13754,6 +14516,20 @@ input RespondToCalendarEventInput {
 	answer as the inbox the addressed copy syncs through.
 	"""
 	respondingEmail: String
+}
+
+"""
+Restore records from one removal in the CRM Trash.
+"""
+input RestoreCrmTrashRecordsInput {
+	"""
+	The removal.
+	"""
+	removalId: ID!
+	"""
+	The records to restore; every record of the removal when omitted.
+	"""
+	records: [CrmTrashRecordInput!]
 }
 
 """

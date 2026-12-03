@@ -509,6 +509,7 @@ where
             RegisteredWorkSubscriptionRoot::default(),
         ),
     )
+    .extension(graphql_soup::ShareProvenancePerOperation)
     .extension(graphql_entity_mutation::FolderCopyRequestLimit)
     .finish()
 }

@@ -1,9 +1,19 @@
 import { createRoot, createSignal } from 'solid-js';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ArchiveThreadOptions } from '../context/email-thread-context';
 import type { EmailThread } from '../core/email-thread';
+import {
+  isTruncatedMiddleMessage,
+  isUnreadMessage,
+  truncatedMiddleCount,
+} from '../core/thread-window';
 import { createThreadContext, message, thread } from '../tests/fixtures';
-import { createEmailThreadState } from './email-thread-state';
+import {
+  createEmailThreadState,
+  type EmailThreadState,
+} from './email-thread-state';
+import { threadMessageIsExpanded } from './scroll-to-message';
+import { createThreadNavigation } from './thread-navigation';
 
 describe('thread state with an injected source', () => {
   it('adopts a canonical reply identity over a restored local handle despite client clock skew', () =>
@@ -328,4 +338,316 @@ describe('thread state with an injected source', () => {
         dispose();
       }
     }));
+});
+
+const disposers: (() => void)[] = [];
+afterEach(() => {
+  for (const dispose of disposers.splice(0)) dispose();
+});
+
+function openThread(
+  initial: EmailThread,
+  sends: () => readonly (readonly string[])[] = () => []
+) {
+  const [snapshot, setSnapshot] = createSignal<EmailThread | undefined>(
+    initial
+  );
+  const threadContext = createThreadContext({ thread: snapshot, sends });
+  return createRoot((dispose) => {
+    disposers.push(dispose);
+    const state = createEmailThreadState(threadContext);
+    const navigation = createThreadNavigation(
+      { threadId: () => 'thread' },
+      state,
+      threadContext
+    );
+    return {
+      state,
+      setSnapshot,
+      cards: () => shownCards(state, navigation.showMiddleMessages()),
+      hidden: () =>
+        navigation.showMiddleMessages()
+          ? 0
+          : truncatedMiddleCount(state.messages.openedLength()),
+    };
+  });
+}
+
+/** Each card the message list shows, as `id` (expanded) or `id…` (folded). */
+function shownCards(state: EmailThreadState, showMiddle: boolean) {
+  const opened = state.messages.openedLength();
+  return state.messages.list().flatMap((shown, index) => {
+    if (!showMiddle && isTruncatedMiddleMessage(index, opened)) return [];
+    const expanded = threadMessageIsExpanded({
+      shownExpanded: state.messages.shownExpanded(shown),
+      isUnread: isUnreadMessage(shown),
+      hasDraft: false,
+    });
+    return [expanded ? shown.db_id : `${shown.db_id}…`];
+  });
+}
+
+const READ = ['a', 'b', 'c', 'd', 'e', 'f'].map((id) => message(id));
+
+describe('what an open thread keeps as mail arrives', () => {
+  it('keeps the cards the reader sees when new mail arrives', () => {
+    const open = openThread(thread(READ));
+    expect(open.cards()).toEqual(['a…', 'e…', 'f']);
+    expect(open.hidden()).toBe(3);
+
+    const withG = [...READ, message('g', { is_read: false })];
+    open.setSnapshot(thread(withG));
+    expect(open.cards()).toEqual(['a…', 'e…', 'f', 'g']);
+    expect(open.hidden()).toBe(3);
+
+    // Mail the reader sent from another client, then more mail, keeps every
+    // arrival open too.
+    const sent = () =>
+      message('sent', { internal_date_ts: '2026-09-01T10:00:01Z' });
+    open.setSnapshot(thread([...withG, sent()]));
+    open.setSnapshot(
+      thread([
+        ...withG,
+        sent(),
+        message('h', {
+          is_read: false,
+          internal_date_ts: '2026-09-01T10:00:02Z',
+        }),
+      ])
+    );
+    expect(open.cards()).toEqual(['a…', 'e…', 'f', 'g', 'sent', 'h']);
+  });
+
+  it('keeps an out-of-date cached copy in place and opens the mail it was missing', () => {
+    const open = openThread(thread(READ));
+    // The network answer brings three messages that opening the thread has
+    // already marked read.
+    open.setSnapshot(
+      thread([...READ, message('g'), message('h'), message('i')])
+    );
+    expect(open.cards()).toEqual(['a…', 'e…', 'f', 'g', 'h', 'i']);
+    expect(open.hidden()).toBe(3);
+  });
+
+  it('keeps new mail out of the hidden run when a message the thread opened with is deleted', () => {
+    const open = openThread(thread(READ));
+    const arrived = [message('g', { is_read: false }), message('h')];
+    open.setSnapshot(thread([...READ, ...arrived]));
+    expect(open.cards()).toEqual(['a…', 'e…', 'f', 'g', 'h']);
+
+    open.setSnapshot(thread([...READ.slice(0, 5), ...arrived]));
+    expect(open.cards()).toEqual(['a…', 'd…', 'e…', 'g', 'h']);
+    expect(open.hidden()).toBe(2);
+  });
+
+  it('keeps mail that arrived while the thread was open in view after every message it opened with is deleted', () => {
+    const open = openThread(thread(READ));
+    const arrived = ['g', 'h', 'i', 'j'].map((id) => message(id));
+    open.setSnapshot(thread([...READ, ...arrived]));
+    open.setSnapshot(thread(arrived));
+    expect(open.cards()).toEqual(['g', 'h', 'i', 'j']);
+    expect(open.hidden()).toBe(0);
+
+    open.setSnapshot(thread([...arrived, message('k'), message('l')]));
+    expect(open.cards()).toEqual(['g', 'h', 'i', 'j', 'k', 'l']);
+  });
+
+  it('keeps a card open that became the newest when mail arrives after it', () => {
+    const open = openThread(thread(READ));
+    // The newest message is deleted, so the one above it opens.
+    open.setSnapshot(thread(READ.slice(0, 5)));
+    expect(open.cards()).toEqual(['a…', 'd…', 'e']);
+
+    open.setSnapshot(thread([...READ.slice(0, 5), message('g')]));
+    expect(open.cards()).toEqual(['a…', 'd…', 'e', 'g']);
+  });
+
+  it('opens a thread afresh after another thread started loading in its place', () => {
+    const open = openThread(thread(READ));
+    open.setSnapshot(thread([...READ, message('g')]));
+    expect(open.cards()).toEqual(['a…', 'e…', 'f', 'g']);
+
+    open.setSnapshot(undefined);
+    open.setSnapshot(thread([...READ, message('g'), message('h')]));
+    expect(open.cards()).toEqual(['a…', 'g…', 'h']);
+    expect(open.hidden()).toBe(5);
+  });
+
+  it('folds a thread opened afterwards from its own newest message', () => {
+    const open = openThread(thread(READ));
+    open.setSnapshot(thread([...READ, message('g')]));
+    expect(open.cards()).toEqual(['a…', 'e…', 'f', 'g']);
+
+    open.setSnapshot(
+      thread(
+        ['p', 'q', 'r', 's', 't'].map((id) => message(id)),
+        { db_id: 'other' }
+      )
+    );
+    expect(open.cards()).toEqual(['p…', 's…', 't']);
+    expect(open.hidden()).toBe(2);
+  });
+
+  it('folds the thread again after Mark unread and then Mark read', () => {
+    const open = openThread(thread(READ));
+    const unread = READ.map((shown) => ({ ...shown, is_read: false }));
+    open.setSnapshot(thread(unread, { is_read: false }));
+    expect(open.cards()).toEqual(['a', 'b', 'c', 'd', 'e', 'f']);
+
+    open.setSnapshot(thread(READ));
+    expect(open.cards()).toEqual(['a…', 'e…', 'f']);
+    expect(open.hidden()).toBe(3);
+  });
+
+  it('keeps new mail open when opening the thread marks it read', () => {
+    // Opening a row marks the thread read before its messages first show.
+    const ids = ['g', 'h', 'i'];
+    const unread = ids.map((id) => message(id, { is_read: false }));
+    const open = openThread(thread([...READ, ...unread]));
+    const opened = ['a…', 'b…', 'c…', 'd…', 'e…', 'f…', 'g', 'h', 'i'];
+    expect(open.cards()).toEqual(opened);
+
+    open.setSnapshot(thread([...READ, ...ids.map((id) => message(id))]));
+    expect(open.cards()).toEqual(opened);
+    expect(open.hidden()).toBe(0);
+  });
+});
+
+describe('what a reply the reader sends folds', () => {
+  it('folds the cards above a reply the reader sends, as before', () => {
+    const [sent, setSent] = createSignal<readonly (readonly string[])[]>([]);
+    const open = openThread(
+      thread([message('a'), message('b', { is_read: false })]),
+      sent
+    );
+    const read = [message('a'), message('b'), message('g')];
+    open.setSnapshot(thread(read));
+    expect(open.cards()).toEqual(['a…', 'b', 'g']);
+
+    // Sent from one of the reader's other addresses.
+    const reply = message('reply', {
+      from: { email: 'alias@example.com' },
+      internal_date_ts: '2026-09-01T10:00:01Z',
+    });
+    setSent([['reply']]);
+    open.setSnapshot(thread([...read, reply]));
+    expect(open.cards()).toEqual(['a…', 'b…', 'g…', 'reply']);
+
+    open.setSnapshot(
+      thread([
+        ...read,
+        reply,
+        message('h', { internal_date_ts: '2026-09-01T10:00:02Z' }),
+      ])
+    );
+    expect(open.cards()).toEqual(['a…', 'b…', 'g…', 'reply', 'h']);
+  });
+
+  it('keeps the cards open for mail the reader sent from somewhere else', () => {
+    const open = openThread(
+      thread([message('a'), message('b', { is_read: false })])
+    );
+    const read = [message('a'), message('b'), message('g')];
+    open.setSnapshot(thread(read));
+    const elsewhere = message('mine', {
+      from: { email: 'viewer@example.com' },
+    });
+    open.setSnapshot(thread([...read, elsewhere]));
+    expect(open.cards()).toEqual(['a…', 'b', 'g', 'mine']);
+  });
+
+  it('keeps unread mail above a reply in view, folded', () => {
+    const [sent, setSent] = createSignal<readonly (readonly string[])[]>([]);
+    const withUnread = READ.map((shown) =>
+      shown.db_id === 'c' ? { ...shown, is_read: false } : shown
+    );
+    const open = openThread(thread(withUnread), sent);
+    const opened = ['a…', 'b…', 'c', 'd…', 'e…', 'f'];
+    expect(open.cards()).toEqual(opened);
+
+    open.setSnapshot(thread(READ));
+    expect(open.cards()).toEqual(opened);
+
+    setSent([['reply']]);
+    open.setSnapshot(thread([...READ, message('reply')]));
+    expect(open.cards()).toEqual(['a…', 'b…', 'c…', 'd…', 'e…', 'f…', 'reply']);
+  });
+
+  it('keeps mail shown after the reply open, even when it sorts above it', () => {
+    const [sent, setSent] = createSignal<readonly (readonly string[])[]>([]);
+    const open = openThread(thread([message('a'), message('b')]), sent);
+    setSent([['reply']]);
+    const reply = message('reply');
+    open.setSnapshot(thread([message('a'), message('b'), reply]));
+    expect(open.cards()).toEqual(['a…', 'b…', 'reply']);
+
+    open.setSnapshot(
+      thread([message('a'), message('b'), message('late'), reply])
+    );
+    expect(open.cards()).toEqual(['a…', 'b…', 'late', 'reply']);
+  });
+
+  it('keeps mail shown while a reply was sent open when its copy has another id', () => {
+    const [sent, setSent] = createSignal<readonly (readonly string[])[]>([]);
+    const read = [message('a'), message('b')];
+    const open = openThread(thread(read), sent);
+    setSent([['local']]);
+    open.setSnapshot(thread([...read, message('local')]));
+    expect(open.cards()).toEqual(['a…', 'b…', 'local']);
+
+    // Mail arrives while the send is being confirmed, then the server's copy,
+    // under its own id, takes the place of the one shown.
+    open.setSnapshot(thread([...read, message('local'), message('late')]));
+    setSent([['local', 'server']]);
+    open.setSnapshot(thread([...read, message('late'), message('server')]));
+    expect(open.cards()).toEqual(['a…', 'b…', 'late', 'server']);
+  });
+
+  it('opens the newest message when a send still being confirmed gives way to its copy', () => {
+    const sent = message('sent');
+    const open = openThread(thread([...READ, sent, message('pending')]), () => [
+      ['pending', 'sent'],
+    ]);
+    open.setSnapshot(thread([...READ, sent]));
+    expect(open.cards().at(-1)).toBe('sent');
+  });
+});
+
+describe('a reply opened at the bottom of the thread', () => {
+  it('stays on the message it was opened on when new mail arrives, until closed', () => {
+    const read = [message('a'), message('b')];
+    const open = openThread(thread(read));
+    open.state.messages.setBottomReplyOpen(true);
+    expect(open.state.messages.bottomReplyOpenOn('b')).toBe(true);
+
+    open.setSnapshot(thread([...read, message('c', { is_read: false })]));
+    expect(open.state.messages.bottomReplyOpenOn('b')).toBe(true);
+    // The new last message has no reply open below it.
+    expect(open.state.messages.bottomReplyOpen()).toBe(false);
+
+    open.state.messages.closeBottomReplyOn('b');
+    expect(open.state.messages.bottomReplyOpenOn('b')).toBe(false);
+  });
+
+  it('keeps the older reply open when the reader also replies to the new mail', () => {
+    const read = [message('a'), message('b')];
+    const open = openThread(thread(read));
+    open.state.messages.setBottomReplyOpen(true);
+    open.setSnapshot(thread([...read, message('c', { is_read: false })]));
+    open.state.messages.setBottomReplyOpen(true);
+    expect(open.state.messages.bottomReplyOpenOn('b')).toBe(true);
+    expect(open.state.messages.bottomReplyOpenOn('c')).toBe(true);
+  });
+
+  it('forgets its replies when closed while another thread loads, so the thread reopens without them', () => {
+    const read = [message('a'), message('b')];
+    const open = openThread(thread(read));
+    open.state.messages.setBottomReplyOpen(true);
+
+    open.setSnapshot(undefined);
+    // The reply area closes it when the thread changes (thread-reply-area.test.ts).
+    open.state.messages.setBottomReplyOpen(false);
+    open.setSnapshot(thread(read));
+    expect(open.state.messages.bottomReplyOpenOn('b')).toBe(false);
+  });
 });

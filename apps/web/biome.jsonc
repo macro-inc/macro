@@ -6,7 +6,7 @@
     "root": "../.."
   },
   "files": {
-    // Orval's storage zod.ts includes calendar, database, Slack, credential, and PR metadata schemas.
+    // Orval storage schemas include calendar, database, Slack, credential, and PR metadata.
     "maxSize": 8388608,
     "includes": [
       "**/*.{ts,tsx,js,jsx}",

@@ -48,7 +48,8 @@ export function createProjectSources(
   soup: ProjectSoupTransport,
   cache: QueryClient,
   userId: Accessor<string | undefined>,
-  createReadGate: () => Accessor<boolean> = () => () => true
+  createReadGate: () => Accessor<boolean> = () => () => true,
+  createFromTemplate?: Parameters<typeof createProjectMutation>[4]
 ): ProjectsContext {
   const refresh = (projectIds: Iterable<string> | null) =>
     refreshProjectQueries(
@@ -146,7 +147,8 @@ export function createProjectSources(
         client,
         cache,
         userId,
-        soup.cacheHost
+        soup.cacheHost,
+        createFromTemplate
       );
       const update = useMutation(
         () => ({

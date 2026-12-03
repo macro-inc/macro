@@ -1,0 +1,11 @@
+id: tsx-test-no-chained-type-assertion
+valid:
+  - |
+    const mode = 'compact' as const;
+invalid:
+  - |
+    render(() => <Panel data={{} as unknown as PanelData} />);
+  - |
+    const ctx = {} as any as SplitPanelContextType;
+  - |
+    render(() => <Panel data={({} as unknown) as PanelData} />);

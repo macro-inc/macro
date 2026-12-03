@@ -44,6 +44,7 @@ import { gitCommand } from './behavior/capabilities/heartbeat/repository.ts';
 import { markHealthy } from './behavior/capabilities/heartbeat/restart.ts';
 import { ensureSchedules } from './behavior/capabilities/heartbeat/schedules.ts';
 import { readPrinciples } from './behavior/capabilities/identity/principles.ts';
+import { resetSteer } from './behavior/capabilities/steer/context.ts';
 import { macroKey } from './behavior/context/index.ts';
 import { reportRuntimeReady } from './behavior/context/runtime-maintenance.ts';
 import {
@@ -66,6 +67,7 @@ import {
   resultFlag,
   sandboxProgram,
   scripts,
+  steer,
   warmScripts,
   wiring,
 } from './index.ts';
@@ -113,7 +115,7 @@ const run = async (): Promise<void> => {
   // Everything the agent needs to run is checked before anything starts,
   // including the files it tells its launcher through (`launcherFiles`): a
   // healthy boot, or a restart onto code it landed.
-  const files = launcherFiles();
+  const files = await launcherFiles();
   // Wakes are traces of their own: the event loop starts in this context,
   // outside the start's span.
   const outsideStart = Telemetry.captureContext();
@@ -160,9 +162,12 @@ const run = async (): Promise<void> => {
           process.on('SIGTERM', () => {
             // An orderly stop is on record first, so the next boot is a
             // restart, not a crash, and work it cuts off is told apart.
-            void assistant.decorations.boot
-              .stopping()
-              .catch(() => undefined)
+            // The status line says idle too, a few seconds at most, so a
+            // "working" line doesn't outlive the process.
+            void Promise.all([
+              assistant.decorations.boot.stopping().catch(() => undefined),
+              assistant.decorations.status.stopping().catch(() => undefined),
+            ])
               .then(() => Telemetry.flush())
               .finally(() => process.exit(exitCodes.stopped));
           });
@@ -217,6 +222,8 @@ const run = async (): Promise<void> => {
           await phase('agent.start.introduction', () =>
             ensureIntroduction(base, assistant.decorations.schedules)
           );
+          // No wake of an earlier process runs any more: its records go (a job's notes stay for its next run), before any wake starts.
+          await phase('agent.start.steer', () => resetSteer(steer));
           const systemPrompt = await phase('agent.start.charter', async () =>
             charter({
               principles: await readPrinciples(base),
@@ -250,7 +257,11 @@ const run = async (): Promise<void> => {
         [
           { name: 'agent.start.load', end: loadedAt },
           { name: 'agent.start.telemetry', start: loadedAt, end: telemetryAt },
-        ]
+        ],
+        // Keys of agent.json this runtime ignores: a newer template's, or a typo.
+        base.config.unknownSettings.length === 0
+          ? {}
+          : { 'settings.unknown_keys': base.config.unknownSettings.join(',') }
       ),
     {
       flush: () => Telemetry.flush(),

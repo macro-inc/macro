@@ -95,6 +95,8 @@ export const JobHeader = z
         message_id: z.string().optional(),
       })
       .optional(),
+    /** When its run was refused for AI credits, while paused. */
+    paused_at: z.string().optional(),
     answers: z
       .array(z.object({ message_id: z.string(), at: z.string() }))
       .default([]),
@@ -209,6 +211,7 @@ export const toFile = (digest: Digest): string => {
             at: digest.blocker.at,
             message_id: digest.blocker.messageId,
           },
+    paused_at: digest.pausedAt,
     answers: digest.answers.map(({ messageId, at }) => ({
       message_id: messageId,
       at,
@@ -356,6 +359,7 @@ export const fromFile = (text: string, id: string): FromFile => {
             at: header.blocker.at,
             messageId: header.blocker.message_id,
           },
+    pausedAt: header.paused_at,
     answers: header.answers.map(({ message_id, at }) => ({
       messageId: message_id,
       at,

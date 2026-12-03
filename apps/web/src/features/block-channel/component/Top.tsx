@@ -1,4 +1,5 @@
 import { useViewTabHotkeys } from '@app/components/view-shell';
+import { TeammateHeaderFace } from '@app/features/teammate-sidebar/views/teammate-header-face';
 import { withChannelTabIcons } from '@channel/Channel/channel-tab-icons';
 import type { ChannelTabId } from '@channel/Channel/channel-tabs';
 import { ChannelTopIcon } from '@channel/components/ChannelTopIcon';
@@ -59,11 +60,13 @@ export function ChannelTopLeft(props: ChannelTopLeftProps) {
     <SplitHeaderLeft>
       <HeaderIsland class="shrink">
         <div class="ph-no-capture z-split-header-content relative flex items-center gap-2 max-w-full h-full shrink min-w-15">
-          <ChannelTopIcon
-            channelId={props.channelId}
-            channelType={props.channelType}
-            participants={props.participants}
-          />
+          <TeammateHeaderFace>
+            <ChannelTopIcon
+              channelId={props.channelId}
+              channelType={props.channelType}
+              participants={props.participants}
+            />
+          </TeammateHeaderFace>
           <SplitLabel
             label={channelName() ?? 'New Channel'}
             lockRename={props.lockRename}

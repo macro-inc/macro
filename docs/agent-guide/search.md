@@ -59,8 +59,16 @@ which wait while a name's answer is coming. In the universal input a name
 typed into **Search for** searches the same way, while a person the extraction
 names that the directory matches to no one or to several holds the search.
 `from:` names who sent it on every kind with a sender (channel messages, call
-segments, and mail from that address, or from a sender of that name;
-`from:me` is mail from any of the person's own inboxes), and `in:<name>`
+segments, the organizer of a calendar event, and mail from that address, or
+from a sender of that name; `from:me` is mail from any of the person's own
+inboxes, and events organized from any of them or that the person made on a
+Google group calendar (a team or other secondary calendar,
+`…@group.calendar.google.com`) one of them can edit; never an event a
+colleague made there, nor a colleague's own calendar shared with edit
+rights). Beside a calendar type
+(`type:meeting from:me`, `author:me type:event`) `author:` means the
+organizer too, so the field draws both as operators there; with no type
+`author:` still means a task's creator. `in:<name>`
 without a `#` the channel called that and the Mail label, each kind by its
 own filter; `-from:`, Mail's views and the Mail field's own search keep
 Mail's meaning. Find in a channel reads people by
@@ -77,11 +85,15 @@ while it holds a draft. Find in a channel and Command K's
 names, then their values (types, statuses, priorities, `me` and people, the
 person's tags, inboxes, and channels and DMs, a DM by the other person's name as `in:#"Ana Lima"`), under it as they are typed: arrow keys
 move the highlight and leave the cursor where it is, Enter, Tab or a click writes
-the highlighted row, and Escape hides them. The rows offer no value the search
+the highlighted row, and Escape hides them. As in Mail's field, the rows open
+with none highlighted after every edit, the same text typed again included,
+and when focus comes back to the field. The rows offer no value the search
 already names: no kind or file type for `type:`, by any of its names (beside
 `type:meeting`, no `type:calendar`), and no person or tag it already has, whatever
-its case or quotes (beside `from:me`, neither `from:me` nor the person's own
-inbox addresses), on desktop and phone alike. Inside a box that scrolls
+its case or quotes (beside `from:me`, neither `from:me` nor the addresses of
+the inboxes the person owns; someone who shared their inbox with the person
+is still offered, as `from:me` leaves that inbox out), on desktop and phone
+alike. Inside a box that scrolls
 (Command K's card) the rows take the room left below the field and scroll
 within it, keeping the highlighted row in view while the field stays put. With
 no row highlighted, Enter and
@@ -154,8 +166,9 @@ list doesn't have yet reads every joined channel's name from the server
 (`channelKeys.joinedNames`, which login resets) and per stretch of loading,
 and once that answers a name it lacks is missing. An `in:` name alone
 goes to the service, which searches the mail it reaches (`in:travel`), and
-so does a sender alone, which also lists their channel messages and the
-call segments they spoke, newest first (`from:me`, `type:channel from:me`,
+so does a sender alone, which also lists their channel messages, the
+call segments they spoke and the events they organized, newest first
+(`from:me`, `type:channel from:me`, `type:calendar from:me`,
 `in:#launch from:me`, with minus words or not); an `in:` name alone that is one of the person's
 channels lists through the feed as `in:#` alone does, without its Mail label
 (`searchServiceText`). A name that is one of Mail's views is that view first:
@@ -402,9 +415,12 @@ them.
 
 Contacts, agent sessions and commands list before the local cache answers a
 typed query. While it has not, Command-K and phone name search show
-**Searching…** under the listed rows, once the wait passes 300 ms. It is most
-visible right after returning to the tab, when the cache engine restarts; a
-search refused during that restart is repeated as soon as the engine is back.
+**Searching…** under the listed rows, once the wait passes 300 ms. The line
+fades in over 150 ms. A search that answers before it has faded in fades it
+back out from there; once it has faded in, it stays at least 500 ms from when
+it appeared. An answer that lands while the tab is hidden removes it at once.
+If the cache engine restarts after a return to the tab, a search
+refused during that restart is repeated as soon as the engine is back.
 
 Email Quick Access searches cached thread subjects, sender display names, and
 sender addresses, including the thread's earlier senders after someone else

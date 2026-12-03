@@ -6,7 +6,7 @@
  */
 
 /**
- * Accepted disclosure intent. Typing is a later additive value.
+ * Accepted disclosure intent: copy to the clipboard, or put in one request header the agent's own process sends. Typing is a later additive value.
  */
 export type PasswordAgentPurpose =
   (typeof PasswordAgentPurpose)[keyof typeof PasswordAgentPurpose];
@@ -14,4 +14,5 @@ export type PasswordAgentPurpose =
 // eslint-disable-next-line @typescript-eslint/no-redeclare
 export const PasswordAgentPurpose = {
   copy: 'copy',
+  request_header: 'request_header',
 } as const;

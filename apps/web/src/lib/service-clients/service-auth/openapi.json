@@ -4518,7 +4518,7 @@
       },
       "post": {
         "tags": ["hosted_runtimes::inbound::axum_router"],
-        "summary": "Buy a computer for the team, billed on the team subscription. An error\nmeans nothing was charged; 202 means the charge is still being confirmed.",
+        "summary": "Buy a computer for the team. Computers are free, for teams on a paid\nplan. 202 means it is reserved and being made.",
         "operationId": "purchase_team_computer",
         "requestBody": {
           "content": {
@@ -4551,7 +4551,7 @@
               }
             }
           },
-          "402": {
+          "403": {
             "description": "",
             "content": {
               "application/json": {
@@ -4572,7 +4572,7 @@
             }
           },
           "422": {
-            "description": "The team's subscription can't bill a computer",
+            "description": "The team has no subscription",
             "content": {
               "application/json": {
                 "schema": {
@@ -4597,7 +4597,7 @@
     "/team/computers/offer": {
       "get": {
         "tags": ["hosted_runtimes::inbound::axum_router"],
-        "summary": "The computer on sale, with its price and availability.",
+        "summary": "The computer on sale, with its specs and availability. Refused for a\nteam on a trial.",
         "operationId": "get_team_computer_offer",
         "responses": {
           "200": {
@@ -4606,75 +4606,6 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ComputerOffer"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "502": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/team/computers/purchase-offer": {
-      "get": {
-        "tags": ["hosted_runtimes::inbound::axum_router"],
-        "summary": "The computer with its price and availability, what buying it charges\ntoday, the renewal date and the card charged: what the buy dialog shows.\nFor the team's owner and admins, who may buy: it names the team's card.",
-        "operationId": "get_team_computer_purchase_offer",
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PurchaseOffer"
                 }
               }
             }
@@ -4793,68 +4724,10 @@
         }
       }
     },
-    "/team/computers/{computer_id}/cancel": {
-      "post": {
-        "tags": ["hosted_runtimes::inbound::axum_router"],
-        "summary": "Stop billing at the end of the current period.",
-        "operationId": "cancel_team_computer",
-        "parameters": [
-          {
-            "name": "computer_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ComputerStatus"
-                }
-              }
-            }
-          }
-        }
-      },
-      "delete": {
-        "tags": ["hosted_runtimes::inbound::axum_router"],
-        "summary": "Keep a computer that was canceled at period end.",
-        "operationId": "undo_cancel_team_computer",
-        "parameters": [
-          {
-            "name": "computer_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ComputerStatus"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/team/computers/{computer_id}/power": {
       "post": {
         "tags": ["hosted_runtimes::inbound::axum_router"],
-        "summary": "Turn a computer on or off. A computer that is off keeps its disk and stays billed.",
+        "summary": "Turn a computer on or off. A computer that is off keeps its disk.",
         "operationId": "set_team_computer_power",
         "parameters": [
           {
@@ -4894,7 +4767,7 @@
     "/team/computers/{computer_id}/release": {
       "post": {
         "tags": ["hosted_runtimes::inbound::axum_router"],
-        "summary": "Stop billing and destroy the computer now, without a refund.",
+        "summary": "Destroy the computer and its disks now.",
         "operationId": "release_team_computer",
         "parameters": [
           {
@@ -4941,60 +4814,10 @@
         }
       }
     },
-    "/team/computers/{computer_id}/restore": {
-      "post": {
-        "tags": ["hosted_runtimes::inbound::axum_router"],
-        "summary": "Keep a computer whose billing ended, during retention: re-adds its\nbilling item (the rest of the period is invoiced now) and keeps the\nstopped computer and its disk.",
-        "operationId": "restore_team_computer",
-        "parameters": [
-          {
-            "name": "computer_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ComputerStatus"
-                }
-              }
-            }
-          },
-          "402": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/team/computers/{computer_id}/retry": {
       "post": {
         "tags": ["hosted_runtimes::inbound::axum_router"],
-        "summary": "Retry a failed computer without changing billing.",
+        "summary": "Retry a failed computer on the same computer row.",
         "operationId": "retry_team_computer",
         "parameters": [
           {
@@ -6193,16 +6016,6 @@
               }
             }
           },
-          "402": {
-            "description": "The card was declined (`payment_declined`); nothing was created",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/TeamAgentErrorBody"
-                }
-              }
-            }
-          },
           "403": {
             "description": "",
             "content": {
@@ -6317,6 +6130,660 @@
         "responses": {
           "204": {
             "description": ""
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": ["team-agents"],
+        "summary": "Change an agent teammate's name, picture or job description, at least\none; each is checked as at invite. The name and picture show wherever\nMacro shows the agent; the name and job description are also committed to\nits workspace repository, where the agent reads them. Requires a team\nadmin or owner. Answers with the agent as the list shows it.",
+        "operationId": "update_team_agent",
+        "parameters": [
+          {
+            "name": "agent_user_id",
+            "in": "path",
+            "description": "The agent's Macro user id.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateTeamAgent"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TeamAgent"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Saved for Macro, but the agent's repository did not take it; saving again finishes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/team_agents/{agent_user_id}/browser_country": {
+      "get": {
+        "tags": ["team-agents"],
+        "summary": "The country the agent's browser exits the residential pool in. Requires\na team admin or owner.",
+        "operationId": "get_team_agent_browser_country",
+        "parameters": [
+          {
+            "name": "agent_user_id",
+            "in": "path",
+            "description": "The agent's Macro user id.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrowserCountry"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": ["team-agents"],
+        "summary": "Change the country the agent's browser exits the residential pool in;\nits computer reads it again when its agent environment changes, it boots,\nor its browser is restarted on purpose. Requires a team admin or owner.",
+        "operationId": "set_team_agent_browser_country",
+        "parameters": [
+          {
+            "name": "agent_user_id",
+            "in": "path",
+            "description": "The agent's Macro user id.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BrowserCountry"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrowserCountry"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/team_agents/{agent_user_id}/costs": {
+      "get": {
+        "tags": ["team-agents"],
+        "summary": "What the agent cost in a UTC month, per day: all its model usage at\nprovider cost, in cents, and the part counted against the AI allowance.\nRequires a team admin or owner.",
+        "operationId": "get_team_agent_costs",
+        "parameters": [
+          {
+            "name": "agent_user_id",
+            "in": "path",
+            "description": "The agent's Macro user id.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "month",
+            "in": "query",
+            "description": "`YYYY-MM`, UTC; the current month when absent.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TeamAgentCosts"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/team_agents/{agent_user_id}/mailbox": {
+      "get": {
+        "tags": ["team-agents"],
+        "summary": "The agent's email address, read only; `address` is `null` until the\nagent first uses email. Requires a team admin or owner.",
+        "operationId": "get_team_agent_mailbox",
+        "parameters": [
+          {
+            "name": "agent_user_id",
+            "in": "path",
+            "description": "The agent's Macro user id.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TeamAgentMailbox"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/team_agents/{agent_user_id}/mailbox/messages": {
+      "get": {
+        "tags": ["team-agents"],
+        "summary": "A page of the agent's mail, newest first, with one-line previews; empty\nuntil the agent first uses email. Requires a team admin or owner.",
+        "operationId": "list_team_agent_mail",
+        "parameters": [
+          {
+            "name": "agent_user_id",
+            "in": "path",
+            "description": "The agent's Macro user id.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "The previous page's `nextCursor`.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "1 to 50; 20 when absent.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TeamAgentMailPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/team_agents/{agent_user_id}/mailbox/messages/{message_id}": {
+      "get": {
+        "tags": ["team-agents"],
+        "summary": "One message of the agent's mailbox, read only. Requires a team admin or\nowner.",
+        "operationId": "get_team_agent_mail_message",
+        "parameters": [
+          {
+            "name": "agent_user_id",
+            "in": "path",
+            "description": "The agent's Macro user id.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "message_id",
+            "in": "path",
+            "description": "The message's id, from the list.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TeamAgentMail"
+                }
+              }
+            }
           },
           "400": {
             "description": "",
@@ -8129,35 +8596,19 @@
       },
       "BillingInterval": {
         "type": "string",
-        "description": "How often the team subscription bills.",
+        "description": "How often a subscription bills.",
         "enum": ["month", "year"]
       },
-      "BillingStatus": {
-        "type": "string",
-        "description": "Where a computer's billing stands, as its team sees it.",
-        "enum": [
-          "purchasing",
-          "active",
-          "past_due",
-          "ending",
-          "ended",
-          "comped"
-        ]
-      },
-      "CardBrand": {
-        "type": "string",
-        "description": "A card network.",
-        "enum": [
-          "amex",
-          "diners",
-          "discover",
-          "eftpos_au",
-          "jcb",
-          "mastercard",
-          "unionpay",
-          "visa",
-          "unknown"
-        ]
+      "BrowserCountry": {
+        "type": "object",
+        "description": "The country an agent's browser should exit in, as a team admin sets it:\na preference the pool meets when it has a free proxy there.",
+        "required": ["country"],
+        "properties": {
+          "country": {
+            "$ref": "#/components/schemas/ProxyCountry",
+            "description": "Where the exit IP should be."
+          }
+        }
       },
       "ChangePlanRequest": {
         "type": "object",
@@ -8347,8 +8798,8 @@
       },
       "ComputerOffer": {
         "type": "object",
-        "description": "The computer on sale: its resources, price and whether it can be bought now.",
-        "required": ["vcpus", "memoryGb", "diskGb", "quote", "soldOut"],
+        "description": "The computer on sale: its resources and whether it can be bought now.",
+        "required": ["vcpus", "memoryGb", "diskGb", "soldOut"],
         "properties": {
           "diskGb": {
             "type": "integer",
@@ -8361,10 +8812,6 @@
             "format": "int32",
             "description": "Memory in GiB.",
             "minimum": 0
-          },
-          "quote": {
-            "$ref": "#/components/schemas/Quote",
-            "description": "Price for one computer."
           },
           "soldOut": {
             "type": "boolean",
@@ -8401,8 +8848,6 @@
           "catalogEntry",
           "status",
           "poweredOn",
-          "canUndoCancel",
-          "canRestore",
           "createdAt",
           "purchasedBy",
           "agentCount"
@@ -8414,37 +8859,9 @@
             "description": "Agents bound to the computer's live harness, teammates' private ones\nincluded: the ones releasing it deletes.",
             "minimum": 0
           },
-          "billing": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/BillingStatus",
-                "description": "Where billing stands; unknown for quarantined records."
-              }
-            ]
-          },
-          "canRestore": {
-            "type": "boolean",
-            "description": "Whether the computer can be restored (`POST .../restore`): billing\nended and the disk is still retained."
-          },
-          "canUndoCancel": {
-            "type": "boolean",
-            "description": "Whether a cancel at period end can still be undone (until `cancelsAt`)."
-          },
-          "cancelsAt": {
-            "type": ["string", "null"],
-            "format": "date-time",
-            "description": "When billing stops, for a computer canceled at period end."
-          },
           "catalogEntry": {
             "type": "string",
             "description": "Versioned catalog entry saved at purchase."
-          },
-          "compReason": {
-            "type": ["string", "null"],
-            "description": "Present for a comped purchase, including after release."
           },
           "createdAt": {
             "type": "string",
@@ -8460,6 +8877,17 @@
             "type": "integer",
             "format": "int64",
             "description": "Root disk limit saved at purchase."
+          },
+          "failure": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Failure",
+                "description": "What gave up, beside [`Self::failure_reason`]: which setup step a\nfailed first start stopped at. Present exactly when it is."
+              }
+            ]
           },
           "failureReason": {
             "type": ["string", "null"],
@@ -8484,11 +8912,6 @@
             "type": "string",
             "description": "Display name."
           },
-          "pastDueSince": {
-            "type": ["string", "null"],
-            "format": "date-time",
-            "description": "Since when the team subscription is past due."
-          },
           "poweredOn": {
             "type": "boolean",
             "description": "Whether validated state requests power on; false for quarantined records."
@@ -8496,11 +8919,6 @@
           "purchasedBy": {
             "type": "string",
             "description": "The Macro user who bought it. The team's owner and admins, not the\nbuyer, finish its setup and manage its Claude account."
-          },
-          "retainedUntil": {
-            "type": ["string", "null"],
-            "format": "date-time",
-            "description": "When the disk is destroyed, for a computer whose billing ended."
           },
           "setup": {
             "oneOf": [
@@ -8581,6 +8999,11 @@
             "description": "The last 24 hours in 15-minute steps, oldest first: average CPU and\nhighest memory of each step, absent where the computer has no\nreading (it did not run)."
           }
         }
+      },
+      "CostCurrency": {
+        "type": "string",
+        "description": "The currency of every amount.",
+        "enum": ["usd"]
       },
       "CreateAccountMergeRequest": {
         "type": "object",
@@ -9194,6 +9617,19 @@
             "description": "Message to explain failure"
           }
         }
+      },
+      "Failure": {
+        "type": "string",
+        "description": "Why a computer gave up, in terms the team may see. The full error\nstays in the logs and the operator page.",
+        "enum": [
+          "create",
+          "power",
+          "kept_crashing",
+          "host_lost",
+          "setup_exhausted",
+          "agent_not_started",
+          "agent_unsupported"
+        ]
       },
       "GenerateEmailLinkRequest": {
         "type": "object",
@@ -10521,21 +10957,6 @@
           }
         }
       },
-      "PaymentCard": {
-        "type": "object",
-        "description": "A card as its owner recognizes it: \"Visa ending 4242\".",
-        "required": ["brand", "last4"],
-        "properties": {
-          "brand": {
-            "$ref": "#/components/schemas/CardBrand",
-            "description": "Card network."
-          },
-          "last4": {
-            "type": "string",
-            "description": "Last four digits."
-          }
-        }
-      },
       "Permission": {
         "type": "object",
         "required": ["id", "description"],
@@ -10702,6 +11123,27 @@
           }
         }
       },
+      "ProxyCountry": {
+        "type": "string",
+        "description": "A country a residential exit can be in: one of the ISO 3166-1 countries\nMacro buys exits in, as its alpha-2 code.",
+        "enum": [
+          "AU",
+          "BR",
+          "CA",
+          "DE",
+          "ES",
+          "FR",
+          "GB",
+          "IE",
+          "IN",
+          "IT",
+          "JP",
+          "MX",
+          "NL",
+          "SG",
+          "US"
+        ]
+      },
       "PublicGtmInviteLink": {
         "type": "object",
         "description": "What the public welcome page learns about a link.",
@@ -10734,56 +11176,15 @@
           },
           "purchaseKey": {
             "type": "string",
-            "description": "The client's key for this purchase: one per Buy dialog, sent again\nwhen the purchase is retried, so a retry never charges twice."
+            "description": "The client's key for this purchase: one per Buy dialog, sent again\nwhen the purchase is retried, so a retry never buys twice."
           }
         },
         "additionalProperties": false
       },
-      "PurchaseOffer": {
-        "allOf": [
-          {
-            "$ref": "#/components/schemas/ComputerOffer",
-            "description": "The computer, its price and availability, as `/team/computers/offer` gives it."
-          },
-          {
-            "type": "object",
-            "required": ["dueToday", "renewsAt"],
-            "properties": {
-              "card": {
-                "oneOf": [
-                  {
-                    "type": "null"
-                  },
-                  {
-                    "$ref": "#/components/schemas/PaymentCard",
-                    "description": "The card purchases are charged to; `None` when there is no card on\nfile, the team pays another way, or it is comped."
-                  }
-                ]
-              },
-              "dueToday": {
-                "type": "integer",
-                "format": "int64",
-                "description": "The prorated rest of the current period, invoiced at purchase, in the\ncurrency's smallest unit, less the team's credit balance; 0 when the\nteam is comped. The charge itself is prorated to the second it is\nbought."
-              },
-              "renewsAt": {
-                "type": "string",
-                "format": "date-time",
-                "description": "When the current billing period ends: the computer bills its full\n`quote.amount` every `quote.interval` from then."
-              }
-            }
-          }
-        ],
-        "description": "What the buy dialog shows before a purchase: the computer, what buying\nit charges today, when the full price bills from, and the card charged."
-      },
       "PurchaseRefusalCode": {
         "type": "string",
         "description": "Why a purchase was refused, as a stable code the buy and add-agent dialogs\nshow their own way. One vocabulary for `/team/computers` and\n`/team_agents`.",
-        "enum": [
-          "team_on_trial",
-          "payment_declined",
-          "no_room",
-          "invite_in_progress"
-        ]
+        "enum": ["team_on_trial", "no_room", "invite_in_progress"]
       },
       "PurchaseState": {
         "type": "string",
@@ -10862,30 +11263,6 @@
           "last_name": {
             "type": ["string", "null"],
             "description": "Last Name of user"
-          }
-        }
-      },
-      "Quote": {
-        "type": "object",
-        "description": "What one computer costs the team.",
-        "required": ["priceId", "amount", "currency", "interval"],
-        "properties": {
-          "amount": {
-            "type": "integer",
-            "format": "int64",
-            "description": "In the currency's smallest unit."
-          },
-          "currency": {
-            "type": "string",
-            "description": "Billing currency code."
-          },
-          "interval": {
-            "$ref": "#/components/schemas/BillingInterval",
-            "description": "Subscription billing interval."
-          },
-          "priceId": {
-            "type": "string",
-            "description": "Stripe price saved for billing replay."
           }
         }
       },
@@ -11193,7 +11570,7 @@
       "SetupStep": {
         "type": "string",
         "description": "Steps a new computer goes through, in order.",
-        "enum": ["billing", "creating", "booting", "connecting", "ready"]
+        "enum": ["creating", "booting", "connecting", "ready"]
       },
       "SsoRequiredResponse": {
         "type": "object",
@@ -11295,22 +11672,13 @@
       },
       "SubscriptionBillingLineItem": {
         "type": "object",
-        "description": "An allocated provider item or an explicitly included computer.",
-        "required": ["kind", "quantity", "amount", "name", "included"],
+        "description": "An allocated provider item.",
+        "required": ["kind", "quantity", "amount", "name"],
         "properties": {
           "amount": {
             "type": "integer",
             "format": "int64",
             "description": "Current recurring amount for this allocated quantity, in minor units."
-          },
-          "computerId": {
-            "type": ["string", "null"],
-            "format": "uuid",
-            "description": "Identified computer, absent for aggregate or unattributed items."
-          },
-          "included": {
-            "type": "boolean",
-            "description": "Included without a subscription charge."
           },
           "kind": {
             "$ref": "#/components/schemas/SubscriptionBillingLineKind",
@@ -11337,17 +11705,6 @@
             "description": "Actual subscription quantity allocated to this row.",
             "minimum": 0
           },
-          "status": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/ComputerStatusKind",
-                "description": "Computer status supplied by its owning service."
-              }
-            ]
-          },
           "unitAmount": {
             "type": ["integer", "null"],
             "format": "int64",
@@ -11358,24 +11715,7 @@
       "SubscriptionBillingLineKind": {
         "type": "string",
         "description": "What an actual subscription item pays for.",
-        "enum": ["human_seat", "computer", "other"]
-      },
-      "SubscriptionItem": {
-        "type": "object",
-        "description": "A Stripe price and how many of it to add to the team subscription.",
-        "required": ["priceId", "quantity"],
-        "properties": {
-          "priceId": {
-            "type": "string",
-            "description": "Stripe price saved for billing replay."
-          },
-          "quantity": {
-            "type": "integer",
-            "format": "int32",
-            "description": "Added to the item's current quantity.",
-            "minimum": 0
-          }
-        }
+        "enum": ["human_seat", "other"]
       },
       "SubscriptionNextInvoice": {
         "type": "object",
@@ -11677,6 +12017,67 @@
         "description": "Whether the agent is at work or waiting.",
         "enum": ["working", "idle"]
       },
+      "TeamAgentCostDay": {
+        "type": "object",
+        "description": "One UTC day of an agent's costs.",
+        "required": ["date", "modelCostCents"],
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date",
+            "description": "The UTC day."
+          },
+          "modelCostCents": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Model usage, in cents at provider cost: what the agent actually spent."
+          }
+        }
+      },
+      "TeamAgentCosts": {
+        "type": "object",
+        "description": "What an agent cost in one month.",
+        "required": [
+          "month",
+          "currency",
+          "totalCostCents",
+          "modelCostCents",
+          "countedCostCents",
+          "days"
+        ],
+        "properties": {
+          "countedCostCents": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The part of `model_cost_cents` counted against the AI allowance, as\nbilling counts it (`count_usage`); agent session usage, for one, is\nnot."
+          },
+          "currency": {
+            "$ref": "#/components/schemas/CostCurrency",
+            "description": "Always `usd`."
+          },
+          "days": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TeamAgentCostDay"
+            },
+            "description": "Every day of the month, oldest first; a day without usage is zero."
+          },
+          "modelCostCents": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Model usage over the month, in cents at provider cost: the sum of the\ndays'. Every model call the agent made, counted against an allowance\nor not."
+          },
+          "month": {
+            "type": "string",
+            "description": "`YYYY-MM`, UTC."
+          },
+          "totalCostCents": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Everything the agent spent, in cents: the sum of the costs below."
+          }
+        }
+      },
       "TeamAgentErrorBody": {
         "type": "object",
         "description": "[`ErrorResponse`] plus a stable code for refusals the invite dialog shows\nits own way rather than as a message.",
@@ -11698,6 +12099,213 @@
             "description": "Human-readable message."
           }
         }
+      },
+      "TeamAgentMail": {
+        "type": "object",
+        "description": "One message of the agent's mailbox. Its content is untrusted mail.",
+        "required": ["id", "direction", "from", "to", "cc", "subject"],
+        "properties": {
+          "cc": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Copied addresses."
+          },
+          "createdAt": {
+            "type": ["string", "null"],
+            "format": "date-time",
+            "description": "When the provider received or sent it."
+          },
+          "direction": {
+            "$ref": "#/components/schemas/TeamAgentMailDirection",
+            "description": "In or out."
+          },
+          "from": {
+            "type": "string",
+            "description": "Sender address."
+          },
+          "id": {
+            "type": "string",
+            "description": "The provider's id."
+          },
+          "subject": {
+            "type": "string",
+            "description": "Subject line."
+          },
+          "textBody": {
+            "type": ["string", "null"],
+            "description": "Plain-text body, when the provider has one."
+          },
+          "threadId": {
+            "type": ["string", "null"],
+            "description": "The conversation it belongs to."
+          },
+          "to": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Recipient addresses."
+          }
+        }
+      },
+      "TeamAgentMailDirection": {
+        "type": "string",
+        "description": "Whether a message came in or went out.",
+        "enum": ["inbound", "outbound"]
+      },
+      "TeamAgentMailPage": {
+        "type": "object",
+        "description": "A page of the agent's messages.",
+        "required": ["messages"],
+        "properties": {
+          "messages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TeamAgentMailSummary"
+            },
+            "description": "Newest first."
+          },
+          "nextCursor": {
+            "type": ["string", "null"],
+            "description": "Pass as `cursor` for the next page; `null` on the last."
+          }
+        }
+      },
+      "TeamAgentMailSummary": {
+        "type": "object",
+        "description": "A message in a list: [`TeamAgentMail`] with a short preview in place of\nthe body.",
+        "required": ["id", "direction", "from", "to", "cc", "subject"],
+        "properties": {
+          "cc": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Copied addresses."
+          },
+          "createdAt": {
+            "type": ["string", "null"],
+            "format": "date-time",
+            "description": "When the provider received or sent it."
+          },
+          "direction": {
+            "$ref": "#/components/schemas/TeamAgentMailDirection",
+            "description": "In or out."
+          },
+          "from": {
+            "type": "string",
+            "description": "Sender address."
+          },
+          "id": {
+            "type": "string",
+            "description": "The provider's id."
+          },
+          "preview": {
+            "type": ["string", "null"],
+            "description": "The body's start on one line, at most [`PREVIEW_CHARS`] characters."
+          },
+          "subject": {
+            "type": "string",
+            "description": "Subject line."
+          },
+          "threadId": {
+            "type": ["string", "null"],
+            "description": "The conversation it belongs to."
+          },
+          "to": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Recipient addresses."
+          }
+        }
+      },
+      "TeamAgentMailbox": {
+        "type": "object",
+        "description": "The agent's mailbox, made when the agent is.",
+        "required": ["setup"],
+        "properties": {
+          "address": {
+            "type": ["string", "null"],
+            "description": "Its email address; `null` while it is being made."
+          },
+          "notice": {
+            "type": ["string", "null"],
+            "description": "Set when a fake provider serves this deployment: no real mail moves."
+          },
+          "setup": {
+            "$ref": "#/components/schemas/TeamAgentMailboxSetup",
+            "description": "Where making it stands."
+          }
+        }
+      },
+      "TeamAgentMailboxFailure": {
+        "type": "string",
+        "description": "Why making an agent's mailbox failed.",
+        "enum": [
+          "mailbox_limit",
+          "provider_unavailable",
+          "rejected",
+          "key_refused",
+          "teammates_off",
+          "internal"
+        ]
+      },
+      "TeamAgentMailboxSetup": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "The mailbox exists.",
+            "required": ["state"],
+            "properties": {
+              "state": {
+                "type": "string",
+                "enum": ["ready"]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "It is being made; no attempt has failed yet.",
+            "required": ["state"],
+            "properties": {
+              "state": {
+                "type": "string",
+                "enum": ["pending"]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The last attempt failed; it is tried again at `retry_at`.",
+            "required": ["reason", "attempts", "retry_at", "state"],
+            "properties": {
+              "attempts": {
+                "type": "integer",
+                "format": "int32",
+                "description": "Attempts so far.",
+                "minimum": 0
+              },
+              "reason": {
+                "$ref": "#/components/schemas/TeamAgentMailboxFailure",
+                "description": "Why."
+              },
+              "retry_at": {
+                "type": "string",
+                "format": "date-time",
+                "description": "When it is tried again."
+              },
+              "state": {
+                "type": "string",
+                "enum": ["failed"]
+              }
+            }
+          }
+        ],
+        "description": "Where making the agent's mailbox stands."
       },
       "TeamAgentStatus": {
         "type": "string",
@@ -12004,6 +12612,25 @@
             "description": "Per-period cap on overage spend, cents. Required when enabling."
           }
         }
+      },
+      "UpdateTeamAgent": {
+        "type": "object",
+        "description": "A team admin's edit of an existing agent: any of its name, picture and\njob description, at least one.",
+        "properties": {
+          "avatarUrl": {
+            "type": ["string", "null"],
+            "description": "New profile picture URL (a static file the caller uploaded); `null`\nremoves the picture, leaving it out keeps it."
+          },
+          "jobDescription": {
+            "type": ["string", "null"],
+            "description": "What the agent is now responsible for; may be empty."
+          },
+          "name": {
+            "type": ["string", "null"],
+            "description": "New display name, checked as at invite."
+          }
+        },
+        "additionalProperties": false
       },
       "UpstreamErrorCode": {
         "type": "string",

@@ -1,74 +1,14 @@
-import { usePending } from '@app/observability/flow';
-import type {
-  GithubPullRequestEntity,
-  UnknownForeignEntity,
-} from '@entity/types/entity';
-import type {
-  SoupItemsData,
-  SoupItemsInput,
-  SoupItemsQuery,
-} from '@queries/soup/items';
-import { storageServiceClient } from '@service-storage/client';
-import { createRoot, createSignal } from 'solid-js';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { usePrDetail } from '../data/pr-detail';
-import { usePrForeignEntityQuery } from '../data/queries';
-
-const mocks = vi.hoisted(() => ({
-  soupQuery: undefined as SoupItemsQuery | undefined,
-  soupInput: undefined as (() => SoupItemsInput | undefined) | undefined,
-}));
-
-vi.mock('@queries/soup/items', () => ({
-  useSoupItemsQuery: (input: () => SoupItemsInput | undefined) => {
-    mocks.soupInput = input;
-    return mocks.soupQuery;
-  },
-}));
-vi.mock('@app/observability/flow', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@app/observability/flow')>()),
-  usePending: vi.fn(),
-}));
-vi.mock('../data/prDiscussionSource', () => ({
-  createPrDiscussionSource: () => ({}),
-}));
-vi.mock('@app/components/view-shell', () => ({ ViewShell: {} }));
-vi.mock('@components/app/GlobalAppState', () => ({
-  useGlobalNotificationSource: vi.fn(),
-}));
-vi.mock('@components/app/side-panel', () => ({ SidePanel: {} }));
-vi.mock('@components/app/split-panel', () => ({ SplitPanel: {} }));
-vi.mock(
-  '@core/component/LexicalMarkdown/component/core/StaticMarkdown',
-  () => ({ StaticMarkdown: () => null, StaticMarkdownContext: {} })
-);
-vi.mock('@entity/components/GithubLabelPill', () => ({
-  GithubLabelPills: () => null,
-}));
-vi.mock('@notifications', () => ({ NotificationReadMarker: () => null }));
-vi.mock('@service-storage/client', () => ({
-  storageServiceClient: { getGithubPullRequest: vi.fn() },
-}));
-vi.mock('../data/mergeability', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../data/mergeability')>()),
-  usePrMergeabilityQuery: () => ({ isPending: true, isLoading: false }),
-}));
-vi.mock('@app/features/changes/changes', () => ({
-  ChangesSplit: () => null,
-  ChangesToggle: () => null,
-}));
-vi.mock('../component/PrChanges', () => ({ PrChangesProvider: () => null }));
-vi.mock('../component/PrTimeline', () => ({ PrTimeline: () => null }));
-vi.mock('../component/sidepanel/PrSidePanelSections', () => ({
-  PrSidePanelSections: () => null,
-}));
-vi.mock('../hooks/usePrShare', () => ({
-  usePrShare: () => ({
-    openShare: () => undefined,
-    ShareModal: () => null,
-    isOpen: () => false,
-  }),
-}));
+import type { GithubPullRequestEntity } from '@entity/types/entity';
+import { currentQueryAccount } from '@queries/auth/account-scope';
+import { authKeys } from '@queries/auth/keys';
+import { queryClient } from '@queries/client';
+import {
+  claimAcceptedMergeResult,
+  rememberMergeOperation,
+  updateAcceptedMerge,
+} from '@queries/storage/pr-merge-progress';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { prForeignEntityDataFromSoup } from '../data/queries';
 
 const pr: GithubPullRequestEntity = {
   id: 'pr-id',
@@ -127,258 +67,131 @@ const pr: GithubPullRequestEntity = {
   },
 };
 
-function fakeSoupSource() {
-  const [state, setState] = createSignal<{
-    data: SoupItemsData | undefined;
-    error: Error | null;
-    isPending: boolean;
-    isLoading: boolean;
-  }>({ data: undefined, error: null, isPending: true, isLoading: true });
-  const refetch = vi.fn(async () => {});
-  mocks.soupQuery = {
-    get data() {
-      return state().data;
-    },
-    get error() {
-      return state().error;
-    },
-    get isPending() {
-      return state().isPending;
-    },
-    get isLoading() {
-      return state().isLoading;
-    },
-    isFetching: false,
-    isPlaceholderData: false,
-    isFetchingNextPage: false,
-    isFetchNextPageError: false,
-    isEnabled: true,
-    hasNextPage: false,
-    hasPageData: false,
-    fetchNextPage: async () => {},
-    refetch,
-    resetToInitialPage: () => {},
-    refresh: async () => {},
-  } satisfies SoupItemsQuery;
-  return { setState, refetch };
-}
+describe('Soup PR detail mapping', () => {
+  it('reconciles requested reviewers with submitted reviews and discards stale requests', () => {
+    const result = prForeignEntityDataFromSoup(pr);
+    expect(result.requestedReviewers).toEqual([
+      { githubUserId: '1', login: 'Zed' },
+      { githubUserId: '2', login: 'Alice' },
+      { githubUserId: '3', login: 'Bob' },
+      { githubUserId: '4', login: undefined },
+    ]);
+    expect(result.reviewers?.map(({ githubUserId }) => githubUserId)).toEqual([
+      '6',
+      '5',
+      '2',
+      '1',
+      '7',
+      '4',
+      '3',
+      '8',
+    ]);
+    expect(
+      result.reviewers?.find(({ githubUserId }) => githubUserId === '1')
+    ).toEqual({
+      githubUserId: '1',
+      login: 'Zed',
+      state: 'approved',
+      submittedAt: '2026-11-03T00:00:00Z',
+    });
+    expect(result.baseIsDefault).toBe(true);
+  });
 
-beforeEach(() => {
-  vi.mocked(storageServiceClient.getGithubPullRequest).mockClear();
+  it('keeps omitted reviewer and branch collections unknown instead of asserting empty state', () => {
+    const result = prForeignEntityDataFromSoup({
+      ...pr,
+      metadata: {
+        ...pr.metadata,
+        reviews: undefined,
+        requestedReviewerGithubUserIds: undefined,
+        defaultBranch: undefined,
+      },
+    });
+    expect(result.reviewers).toBeUndefined();
+    expect(result.requestedReviewers).toBeUndefined();
+    expect(result.pullRequest.reviews).toBeUndefined();
+    expect(result.baseIsDefault).toBeUndefined();
+  });
 });
 
-describe('PR detail Soup reader', () => {
-  it('projects metadata, branches, and reviewers from the shared source', () => {
-    createRoot((dispose) => {
-      const { setState } = fakeSoupSource();
-      setState({
-        data: { entities: [pr], groups: undefined },
-        error: null,
-        isPending: false,
-        isLoading: false,
-      });
-      const query = usePrForeignEntityQuery(() => 'pr-id');
-      expect(query.status).toBe('success');
-      expect(query.data?.prRef).toEqual({
-        owner: 'owner',
-        repo: 'repo',
-        number: 7,
-      });
-      expect(query.data?.githubCreatedAt).toBe('2026-11-01T12:00:00Z');
-      expect(query.data?.headBranch).toBe('feature');
-      expect(query.data?.baseIsDefault).toBe(true);
-      expect(query.data?.assignees).toEqual([
-        { githubUserId: '1', login: 'reviewer' },
-      ]);
-      expect(query.data?.requestedReviewers).toEqual([
-        { githubUserId: '1', login: 'Zed' },
-        { githubUserId: '2', login: 'Alice' },
-        { githubUserId: '3', login: 'Bob' },
-        { githubUserId: '4', login: undefined },
-      ]);
-      expect(
-        query.data?.reviewers?.map(({ githubUserId }) => githubUserId)
-      ).toEqual(['6', '5', '2', '1', '7', '4', '3', '8']);
-      expect(
-        query.data?.reviewers?.find(({ githubUserId }) => githubUserId === '1')
-      ).toEqual({
-        githubUserId: '1',
-        login: 'Zed',
-        state: 'approved',
-        submittedAt: '2026-11-03T00:00:00Z',
-      });
-      expect(query.data?.pullRequest).toMatchObject({
-        foreignEntityId: 'pr-id',
-        name: 'Update',
-        status: 'open',
-        displayName: 'owner/repo#7',
-        additions: 12,
-        deletions: 3,
-      });
-      expect(query.data?.linkedMacroUsers).toBeUndefined();
-      expect(storageServiceClient.getGithubPullRequest).not.toHaveBeenCalled();
-      dispose();
+describe('accepted native merge ownership', () => {
+  const target = { owner: 'owner', repo: 'repo', number: 12 };
+  const pending = {
+    status: 'pending' as const,
+    uuid: '00000000-0000-0000-0000-000000000005',
+    mergeMethod: 'squash',
+    mergeAction: 'direct_merge',
+    expectedHeadSha: 'head',
+    message: 'Accepted',
+  };
+  beforeEach(() => {
+    queryClient.clear();
+    queryClient.setQueryData(authKeys.userInfo.queryKey, {
+      id: 'viewer',
+      authenticated: true,
     });
   });
+  afterEach(() => queryClient.clear());
 
-  it('ignores unrelated and unknown foreign collections, and missing PRs', () => {
-    createRoot((dispose) => {
-      const { setState } = fakeSoupSource();
-      const unknown: UnknownForeignEntity = {
-        ...pr,
-        foreignSource: 'unknown',
-        rawForeignSource: 'other',
-        metadata: {},
-      };
-      setState({
-        data: {
-          entities: [unknown, { ...pr, id: 'other' }],
-          groups: undefined,
-        },
-        error: null,
-        isPending: false,
-        isLoading: false,
-      });
-      const query = usePrForeignEntityQuery(() => 'pr-id');
-      expect(query.status).toBe('error');
-      expect(query.data).toBeUndefined();
-      setState({
-        data: { entities: [], groups: undefined },
-        error: null,
-        isPending: false,
-        isLoading: false,
-      });
-      expect(query.data).toBeUndefined();
-      expect(query.status).toBe('error');
-      dispose();
+  it('retains an unobserved handle and rejects progress from a replaced UUID', () => {
+    const account = currentQueryAccount();
+    rememberMergeOperation(target, pending, 'direct', account);
+    const replacement = {
+      ...pending,
+      uuid: '00000000-0000-0000-0000-000000000006',
+    };
+    rememberMergeOperation(target, replacement, 'direct', account);
+    expect(
+      updateAcceptedMerge(
+        { ...target, uuid: pending.uuid },
+        { status: 'merged', sha: 'commit', message: 'Merged' },
+        account
+      )
+    ).toBeUndefined();
+    const stored = queryClient
+      .getQueryCache()
+      .find({ queryKey: ['pr-accepted-merge'], exact: false });
+    expect(stored?.options.gcTime).toBe(24 * 60 * 60 * 1000);
+    expect(stored?.state.data).toMatchObject({
+      uuid: replacement.uuid,
+      response: replacement,
     });
+    updateAcceptedMerge(
+      { ...target, uuid: replacement.uuid },
+      { status: 'merged', sha: 'commit', message: 'Merged' },
+      account
+    );
+    expect(
+      claimAcceptedMergeResult(target, replacement.uuid)?.response.status
+    ).toBe('merged');
+    expect(claimAcceptedMergeResult(target, replacement.uuid)).toBeUndefined();
   });
 
-  it('keeps missing reviewer collections unknown', () => {
-    createRoot((dispose) => {
-      const { setState } = fakeSoupSource();
-      setState({
-        data: {
-          entities: [
-            {
-              ...pr,
-              metadata: {
-                ...pr.metadata,
-                reviews: undefined,
-                requestedReviewerGithubUserIds: undefined,
-              },
-            },
-          ],
-          groups: undefined,
-        },
-        error: null,
-        isPending: false,
-        isLoading: false,
-      });
-      const query = usePrForeignEntityQuery(() => 'pr-id');
-      expect(query.data?.reviewers).toBeUndefined();
-      expect(query.data?.requestedReviewers).toBeUndefined();
-      expect(query.data?.pullRequest.reviews).toBeUndefined();
-      dispose();
+  it('rejects late acceptance and progress after the account changes', () => {
+    const account = currentQueryAccount();
+    rememberMergeOperation(target, pending, 'queue', account);
+    queryClient.setQueryData(authKeys.userInfo.queryKey, {
+      id: 'replacement',
+      authenticated: true,
     });
-  });
-
-  it('exposes pending, error, and success without stale data', () => {
-    createRoot((dispose) => {
-      const { setState } = fakeSoupSource();
-      const query = usePrForeignEntityQuery(() => 'pr-id');
-      expect(query.status).toBe('pending');
-      expect(query.isLoading).toBe(true);
-      expect(query.data).toBeUndefined();
-      setState({
-        data: undefined,
-        error: new Error('offline'),
-        isPending: false,
-        isLoading: false,
-      });
-      expect(query.status).toBe('error');
-      setState({
-        data: { entities: [pr], groups: undefined },
-        error: null,
-        isPending: false,
-        isLoading: false,
-      });
-      expect(query.status).toBe('success');
-      expect(query.data?.id).toBe('pr-id');
-      expect(query.refetch).toBeDefined();
-      dispose();
-    });
-  });
-
-  it('follows reactive IDs and source updates without fetching the stored PR', () => {
-    createRoot((dispose) => {
-      const { setState } = fakeSoupSource();
-      const [id, setId] = createSignal('pr-id');
-      setState({
-        data: {
-          entities: [
-            pr,
-            {
-              ...pr,
-              id: 'second',
-              metadata: { ...pr.metadata, name: 'Second', baseBranch: 'dev' },
-            },
-          ],
-          groups: undefined,
-        },
-        error: null,
-        isPending: false,
-        isLoading: false,
-      });
-      const query = usePrForeignEntityQuery(id);
-      expect(mocks.soupInput?.()?.limit).toBe(1);
-      expect(mocks.soupInput?.()?.filters?.foreignEntityFilter).toEqual({
-        literal: { id: 'pr-id' },
-      });
-      expect(query.data?.pullRequest.name).toBe('Update');
-      setId('second');
-      expect(mocks.soupInput?.()?.filters?.foreignEntityFilter).toEqual({
-        literal: { id: 'second' },
-      });
-      expect(query.data?.pullRequest.name).toBe('Second');
-      expect(query.data?.baseIsDefault).toBe(false);
-      setState({
-        data: {
-          entities: [
-            {
-              ...pr,
-              id: 'second',
-              metadata: { ...pr.metadata, name: 'Live update' },
-            },
-          ],
-          groups: undefined,
-        },
-        error: null,
-        isPending: false,
-        isLoading: false,
-      });
-      expect(query.data?.pullRequest.name).toBe('Live update');
-      expect(storageServiceClient.getGithubPullRequest).not.toHaveBeenCalled();
-      dispose();
-    });
-  });
-
-  it('holds the Soup detail phase while no live mergeability reference exists', () => {
-    vi.mocked(usePending).mockClear();
-    createRoot((dispose) => {
-      fakeSoupSource();
-      const detail = usePrDetail(() => 'pr-id');
-      const phase = vi
-        .mocked(usePending)
-        .mock.calls.find(([name]) => name === 'pr.detail');
-      expect(phase?.[1]()).toBe(true);
-      expect(
-        vi
-          .mocked(usePending)
-          .mock.calls.some(([name]) => name === 'pr.mergeability')
-      ).toBe(false);
-      expect(detail.data()).toBeUndefined();
-      dispose();
-    });
+    rememberMergeOperation(
+      target,
+      { ...pending, uuid: 'late' },
+      'direct',
+      account
+    );
+    expect(
+      updateAcceptedMerge(
+        { ...target, uuid: pending.uuid },
+        { status: 'merged', sha: 'commit', message: 'Merged' },
+        account
+      )
+    ).toBeUndefined();
+    expect(
+      queryClient.getQueriesData({ queryKey: ['pr-accepted-merge'] })
+    ).toHaveLength(1);
+    expect(
+      queryClient.getQueriesData({ queryKey: ['pr-accepted-merge'] })[0]?.[1]
+    ).toMatchObject({ uuid: pending.uuid, response: pending });
   });
 });

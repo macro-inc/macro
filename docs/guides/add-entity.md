@@ -17,7 +17,7 @@ follow-up fix; those misses are called out inline.
 | Building | Copy | Why |
 | --- | --- | --- |
 | The smallest correct registration | `CrmPipeline` (`crates/crm`, `crm_pipeline_entities`) | Newest kind; touches every core registration point with the least feature code |
-| A full-stack kind outside Soup | Forms (`crates/forms`, `apps/web/src/features/block-form`) | Newest end-to-end launch: access, public audience, entity mutation, mentions, Drive catalog, AI tools, SDK entity, agent guide |
+| A full-stack kind with a public audience | Forms (`crates/forms`, `apps/web/src/features/block-form`) | Newest end-to-end launch: access, public audience, entity mutation, mentions, Drive catalog, opt-in Soup arm, AI tools, SDK entity, agent guide |
 | A Soup kind with properties, discussions, activity, MCP | Initiatives (`crates/initiative`, `crates/graphql_initiative`) | Built in clean layers; the [design doc](../design/initiatives-projects.md) records the order |
 | A kind on reusable storage | Databases (`crates/databases`, `database_entities`) | Separates storage from the app entity; read the [database-core skill](../../.agents/skills/database-core/SKILL.md) |
 
@@ -38,7 +38,7 @@ into the PR description, because the optional steps fail silently when skipped.
 | Capability | Needed when | Section |
 | --- | --- | --- |
 | Soup kind (Home, Recent, inbox, GraphQL Soup lists) | It appears in unified lists | 8 |
-| Own catalog instead of Soup | It only appears in Drive or its own view (forms, databases) | 8 |
+| Opt-in Soup kind | It appears only in lists that ask for it, such as Drive (forms, databases) | 8 |
 | Properties | It has status, assignees, dates, or tags | 6 |
 | Discussions and notifications | People comment on it | 10 |
 | Channel sharing by mention | Posting it in a channel should grant access | 11 |
@@ -177,7 +177,7 @@ Postgres repo.
   purge in the service with raw SQL and queue messages, and lost the content
   cleanup when the purge failed after the row was deleted. Owned collab surfaces
   are retired through `OwnedSurfaceService`.
-- **Trash auto-purge:** `services/deleted_item_poller` purges trashed items after
+- **Trash auto-purge:** `services/deleted_item_poller_service` purges trashed items after
   30 days only for kinds it knows; its `AGENTS.md` has the recipe. Forms,
   databases, and pipelines are not there yet, so their trash is never emptied.
 - **Favorites (optional):** `crates/favorites/src/domain/mutation_service.rs`
@@ -281,10 +281,10 @@ an own write reads every mounted GraphQL list again.
   entity; never invalidate every Soup list, which once saturated the production
   replica. Delivery is at least once.
 
-**Own catalog** (forms, databases): no Soup kind. Return `None` from
-`GraphqlSoupEntityType::try_new`, error in the `graphql_soup` loader arm, and
-list the kind through its own query merged into Drive (section 15). It will not
-appear in Home or Recent; say so in the PR.
+**Opt-in Soup kind** (forms, databases): a Soup kind that lists only through
+its own filter (`formFilter`, `databaseFilter`), which needs a positive
+literal, so lists that don't name it never get it. Drive names it (section
+15). It will not appear in Home or Recent; say so in the PR.
 
 ## 9. GraphQL
 
@@ -320,7 +320,7 @@ appear in Home or Recent; say so in the PR.
   The discussion-parent authorization in `crates/messages/src/domain/service.rs`
   ends in a `Forbidden` arm.
 - **Not caught by the compiler:** the zod enum in
-  `services/lexical-service/src/endpoints/agent-context.ts` and
+  `services/lexical_service/src/endpoints/agent-context.ts` and
   `AgentContextParent` in `packages/lexical-core/utils/agent-context.ts`. CRM
   discussions missed both, and agents mentioned there got no context.
 - **Notifications:** a metadata module in `crates/model_notifications/src/metadata/`
@@ -356,7 +356,7 @@ Four vocabularies must agree:
 - **Deploy skew:** lexical-service and the web app deploy separately, so either
   can run against the other's previous release. New node data must parse in the
   old composer and vice versa; run
-  `bun run check` in `services/lexical-service`, and bump
+  `bun run check` in `services/lexical_service`, and bump
   `MARKDOWN_VERSION_COUNTER` per `.agents/rules/web/lexical-nodes.md`.
 - Record mentions on create as well as on edit, or References misses them.
 
@@ -456,9 +456,12 @@ so grep for the sibling kind.
   server's opt-in rule), and
   `features/next-soup/filters/{query-filters,inbox-filters}.ts`. A missing
   fragment, mapper, or filter branch shows an empty list, not an error.
-- **Own catalog:** a Drive source like `features/drive-view/queries/drive-forms.ts`,
-  merged in `drive-data-source.ts` and `drive-results.ts`, a facet in
-  `filters/drive-facets.ts`, and the create menu in `drive-create-menu.tsx`.
+- **Drive:** an opt-in Soup kind listed in Drive gets its filter in
+  `features/drive-view/queries/drive-query.ts` (`catalogTrees`, as databases
+  and forms do), a facet in `filters/drive-facets.ts`, and the create menu in
+  `drive-create-menu.tsx`. Its writes refresh the lists that name it
+  (`lib/queries/soup/graphql/catalog-refresh.ts`) until it has Soup
+  mutation keys.
 - **Actions:** the deny-lists in `features/next-soup/actions/make-{copy,delete,move-to-project,rename,share}-action.ts`.
 - **Preview:** `lib/queries/preview/fetchers.ts` (REST) and
   `lib/queries/preview/graphql.ts`, plus `components/app/previewTarget.ts` and

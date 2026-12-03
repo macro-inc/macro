@@ -70,6 +70,7 @@ check	code_check_cloud_storage.yml	check	check
 check	code_check_cloud_storage.yml	doppler-config	doppler-config
 check	code_check_cloud_storage.yml	graphql-schema-compat	graphql-schema-compat
 check	code_check_conventions.yml	ast-grep	ast-grep Conventions
+check	code_check_conventions.yml	checks	Repository checks
 check	code_check_infra.yml	biome-check	Biome Check
 check	code_check_infra.yml	check	check
 check	code_check_transcription.yml	test	Test
@@ -183,6 +184,7 @@ check	pr-ci.yml	transcription/test	Transcription agent / Test
 check	pr-ci.yml	infra/biome-check	Infra / Biome Check
 check	pr-ci.yml	infra/check	Infra / check
 check	pr-ci.yml	conventions/ast-grep	Conventions / ast-grep Conventions
+check	pr-ci.yml	conventions/checks	Conventions / Repository checks
 check	pr-ci.yml	cargo-deny/cargo-deny	cargo deny / cargo-deny
 check	pr-ci.yml	workspace-dependencies/dependency-check	Workspace dependencies / dependency-check
 check	pr-ci.yml	workspace-dependencies/hakari-and-dep-closures	Workspace dependencies / hakari-and-dep-closures
