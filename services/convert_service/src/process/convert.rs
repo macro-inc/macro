@@ -26,6 +26,12 @@ use crate::{
 /// The LibreOffice user profile of one conversion, inside its job folder.
 const LOK_PROFILE_DIR: &str = "lok-profile";
 
+/// LibreOfficeKit load options for every conversion. `Batch=true` cancels
+/// every dialog LibreOffice opens in the child from then on, which nothing
+/// there can answer: a damaged package otherwise waits on "repair this file?"
+/// until the conversion times out.
+const LOK_LOAD_OPTIONS: &str = "Batch=true";
+
 pub(super) fn is_docx_key(key: &str) -> bool {
     key.to_ascii_lowercase().ends_with(".docx")
 }
@@ -272,7 +278,7 @@ pub(crate) async fn run_lok_conversion(
 
                 let loading = Instant::now();
                 let document = office
-                    .load_document(in_file_path)
+                    .load_document_with_options(in_file_path, LOK_LOAD_OPTIONS)
                     .map_err(|e| anyhow::anyhow!(e))
                     .context("unable to load document")?;
                 tracing::info!(job_id=%job_id, load_ms=elapsed_ms(loading), "child process: document loaded");

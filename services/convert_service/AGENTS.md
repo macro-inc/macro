@@ -60,6 +60,12 @@ synchronously via HTTP or asynchronously via SQS.
   conversion child needs its own LibreOffice profile: children initializing
   one shared profile together crash while starting (`DeploymentException`,
   "Unspecified Application Error" on stderr).
+- Conversions load with `Batch=true` (`LOK_LOAD_OPTIONS`), which cancels
+  every dialog LibreOffice opens in the child; without it a damaged file (a
+  truncated package, or one missing `[Content_Types].xml` or `_rels/.rels`)
+  waits on "repair this file?" until the conversion times out. Such a file
+  now fails at once with `loadComponentFromURL returned an empty reference`,
+  the same message a full disk gives.
 - A conversion's steps are logged from the child (`lok initialized`,
   `document loaded`, `document saved`, with durations); a timeout logs
   `wait_sites`, the child's threads with their kernel wait channels and the

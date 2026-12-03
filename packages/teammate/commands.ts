@@ -20,6 +20,7 @@
 // Bun before 1.4.2 has no Temporal: drop the polyfill once the repo's Bun has it.
 import { Telemetry } from '@macro-inc/observability/core';
 import {
+  exitFlushLimitMs,
   startTelemetry,
   trace,
   traceStart,
@@ -31,7 +32,13 @@ import {
   moduleOf,
   summarize,
 } from '@macro-inc/muppet/core/capability';
-import { calling, execute, resultLine } from '@macro-inc/muppet/core/code';
+import {
+  calling,
+  type Executed,
+  execute,
+  resultLine,
+} from '@macro-inc/muppet/core/code';
+import { describeError } from '@macro-inc/muppet/core/error';
 import { parallel } from '@macro-inc/muppet/runtimes/parallel';
 import { sourceHash } from '@macro-inc/muppet/utilities/scripts';
 import { checkDesktop } from './behavior/agent/desktop-doctor.ts';
@@ -108,6 +115,37 @@ const fail = (message: string): never => {
   console.error(message);
   process.exit(1);
 };
+
+/**
+ * Exports this process's spans before it exits, waiting at most
+ * `exitFlushLimitMs`: within `stopGraceMs` of a SIGTERM, and an unreachable
+ * collector never holds a command up for long.
+ */
+const flushBeforeExit = (): Promise<void> =>
+  Promise.race([Telemetry.flush(), Bun.sleep(exitFlushLimitMs)]);
+
+/** Why a script's process is ending before its script returned. */
+type Interruption =
+  | { readonly kind: 'stopped' }
+  | {
+      readonly kind: 'unhandled_rejection' | 'uncaught_exception';
+      readonly error: unknown;
+    };
+
+/** What a script that was interrupted gave: a failure, saying why. */
+const interruptedScript = (interruption: Interruption): Executed =>
+  interruption.kind === 'stopped'
+    ? {
+        kind: 'failed',
+        error: 'the script was stopped at its time limit',
+        logs: '',
+      }
+    : {
+        kind: 'failed',
+        error: `an error nothing caught (often a promise not awaited) ended the script's process: ${describeError(interruption.error)}`,
+        logs: '',
+        reason: 'threw',
+      };
 
 const run = async (): Promise<void> => {
   // This process lives long: its script checks go on a thread of their own.
@@ -314,31 +352,66 @@ switch (command) {
       file === undefined || file === '-'
         ? await Bun.stdin.text()
         : await Bun.file(file).text();
+    // What ends this process before its script returns: its time limit (the
+    // agent's process sends SIGTERM, then SIGKILL after `stopGraceMs`), or a
+    // promise the script left rejected or an exception nothing caught (each
+    // ends a Bun process at once). Its span then ends with the reason and is
+    // flushed like any other, so the steps the agent's process ran for it
+    // (`browser.step`) keep their parents.
+    // Only while the script runs: a failure of this command's own after it
+    // ends the process as it always did.
+    let interrupt: (interruption: Interruption) => void = () => undefined;
+    const interrupted = new Promise<Interruption>((resolve) => {
+      interrupt = resolve;
+    });
+    const stopped = () => interrupt({ kind: 'stopped' });
+    const rejected = (error: unknown) =>
+      interrupt({ kind: 'unhandled_rejection', error });
+    const thrown = (error: unknown) =>
+      interrupt({ kind: 'uncaught_exception', error });
+    process.once('SIGTERM', stopped);
+    process.on('unhandledRejection', rejected);
+    process.on('uncaughtException', thrown);
+    const stopListening = () => {
+      process.off('unhandledRejection', rejected);
+      process.off('uncaughtException', thrown);
+    };
     // Under the agent process's script span, so the run is one trace.
     const executed = await underParent(process.env, () =>
       trace('agent.capability_script.exec', async (span) => {
-        // Building the context is the same work for every script: its own
-        // span, so a slow start shows apart from the script's own calls.
-        const { decorations } = await trace(
-          'agent.capability_script.context',
-          () => built()
-        );
-        // The agent's process checked this script already, if it says so
-        // and the hash is this text's: then it isn't checked again here.
-        const checked = process.env[checkedVariable];
-        span.set(
-          'agent.script_checked_before',
-          checked !== undefined && sourceHash(source) === checked
-        );
-        const ran = await execute(decorations, loadScript(checked))(source);
+        const run = async (): Promise<Executed> => {
+          // Building the context is the same work for every script: its own
+          // span, so a slow start shows apart from the script's own calls.
+          const { decorations } = await trace(
+            'agent.capability_script.context',
+            () => built()
+          );
+          // The agent's process checked this script already, if it says so
+          // and the hash is this text's: then it isn't checked again here.
+          const checked = process.env[checkedVariable];
+          span.set(
+            'agent.script_checked_before',
+            checked !== undefined && sourceHash(source) === checked
+          );
+          return execute(decorations, loadScript(checked))(source);
+        };
+        const ran = await Promise.race([
+          run(),
+          interrupted.then((interruption): Executed => {
+            span.set('agent.script_interrupted', interruption.kind);
+            return interruptedScript(interruption);
+          }),
+        ]);
         span.set('agent.script_outcome', ran.kind);
         // Why it failed, as a class: the error's text went to the agent.
         if (ran.kind === 'failed' && ran.reason !== undefined)
           span.set('agent.script_failure', ran.reason);
         return ran;
       })
-    );
-    await Telemetry.flush();
+    ).finally(() => {
+      stopListening();
+      return flushBeforeExit();
+    });
     if (marked) process.stdout.write(resultLine(executed));
     else printMasked(executed);
     process.exit(executed.kind === 'succeeded' ? 0 : 1);
@@ -367,6 +440,7 @@ switch (command) {
         text === '' ? undefined : JSON.parse(text)
       )
     );
+    await flushBeforeExit();
     if (executed.kind === 'failed')
       fail(`${command} failed: ${maskSecrets(executed.error).value}`);
     else printMasked(executed.output);
