@@ -21,9 +21,14 @@ legacy workspace intact when the flag is off.
   eligibility rule the list and provenance reads share (`drive-filters.ts`),
   optimistic folder state (`drive-optimistic-folders.ts`), and Shared with me
   provenance partitioning (`drive-share-provenance.ts`).
-- `primitives/`: reactive view preferences, inline edit coordination, undo
+- `primitives/`: reactive view preferences, inline edit coordination
+  (`drive-inline-edit.ts`, one idle / renaming / creating-folder union), undo
   manager, optimistic folder controller (`drive-optimistic-folders.ts`), Ask AI
-  pending state (`drive-ask-ai.ts`), and agent teammate lookup
+  pending state (`drive-ask-ai.ts`), the sidebar folder filter
+  (`drive-folder-search.ts`), list and grid focus, selection and expansion
+  (`drive-browse-state.ts`, kept per Drive state so it starts over without an
+  effect), the active-selection registry the redesign context reads through
+  (`createDriveActiveSelection`), and agent teammate lookup
   (`use-drive-agents.ts`).
 - `drive-redesign-host.ts`: the redesign's writes. Move, Trash, Duplicate,
   Undo (keyboard and toast), and Ask AI each run as one `drive.*`
@@ -63,6 +68,11 @@ legacy workspace intact when the flag is off.
 
 ## Gotchas
 
+- Model a redesign view's modes as one union in one signal (see
+  `drive-inline-edit.ts`, the touch item sheet, `drive-folder-search.ts`), not
+  booleans and nullables that an effect keeps consistent. The selection lives
+  in the view that shows it; the context reads it through `registerSelection`
+  and never holds a copy.
 - `SoupEntityContextMenu` sets `h-full` on its trigger by default; pass
   `as="div" class="h-auto"` when wrapping stacked list rows inside a scroller.
 - `<Tooltip>` renders an `inline-flex` trigger (`min-width: auto`); pass
