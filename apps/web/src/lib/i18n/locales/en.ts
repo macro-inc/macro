@@ -8,6 +8,7 @@ import agentScreen from './en/agent-screen';
 import agentSetup from './en/agent-setup';
 import agentWork from './en/agent-work';
 import appearance from './en/appearance';
+import bookingPage from './en/booking-page';
 import calendar from './en/calendar';
 import calendarPrompt from './en/calendar-prompt';
 import calls from './en/calls';
@@ -77,6 +78,7 @@ export default {
   agentAutoArchive,
   agentNotificationSettings,
   appearance,
+  bookingPage,
   agentControls,
   agentNavigation,
   agentScreen,
