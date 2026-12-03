@@ -1508,6 +1508,68 @@ export const getArtifactGalleryResponse = zod
   .describe('`GET \/artifacts\/gallery`.');
 
 /**
+ * @summary The artifacts on the caller's Home that they can still open, in order.
+ */
+export const listArtifactHomeWidgetsResponseWidgetsItemSettingsHeightMin = 0;
+
+export const listArtifactHomeWidgetsResponse = zod
+  .object({
+    widgets: zod
+      .array(
+        zod
+          .object({
+            addedAt: zod.iso.datetime({}).describe('When it was added.'),
+            documentId: zod.string().describe('The artifact document.'),
+            name: zod.string().describe('Its name.'),
+            ownerId: zod.string().describe('Its owner.'),
+            settings: zod
+              .object({
+                height: zod
+                  .number()
+                  .min(
+                    listArtifactHomeWidgetsResponseWidgetsItemSettingsHeightMin
+                  )
+                  .nullish()
+                  .describe(
+                    "The page's last measured height in pixels; `null` until measured."
+                  ),
+                props: zod
+                  .object({})
+                  .optional()
+                  .describe(
+                    "Name to string, number or boolean, for the page's `macro.props`. The\napp passes the page only those its version declares, of their type."
+                  ),
+                scene: zod
+                  .string()
+                  .nullish()
+                  .describe('A scene id; `null` or absent is the main page.'),
+              })
+              .describe(
+                'What a Home widget shows: the settings a document embed keeps.'
+              ),
+          })
+          .describe("An artifact on the caller's Home.")
+      )
+      .describe(
+        'In their order on Home; only artifacts the caller can still open.'
+      ),
+  })
+  .describe('`GET \/artifacts\/home-widgets`.');
+
+/**
+ * @summary Put the caller's Home widgets in a new order.
+ */
+export const reorderArtifactHomeWidgetsBody = zod
+  .object({
+    documentIds: zod
+      .array(zod.string())
+      .describe(
+        "The caller's widgets in their new order; any not named follow."
+      ),
+  })
+  .describe('`PUT \/artifacts\/home-widgets\/order`.');
+
+/**
  * @summary The artifacts on the caller's rail that they can still open.
  */
 export const listArtifactRailPinsResponse = zod
@@ -5388,6 +5450,77 @@ export const setArtifactGalleryListingResponse = zod
     listed: zod.boolean().describe('It is listed.'),
   })
   .describe("Whether an artifact is listed in its team's gallery.");
+
+/**
+ * @summary Add the artifact last on the caller's Home. Anyone who can open it can
+add it, only for themselves; adding it again keeps it as it is.
+ */
+export const addArtifactHomeWidgetParams = zod.object({
+  document_id: zod.string().describe('The artifact document'),
+});
+
+export const addArtifactHomeWidgetBodyHeightMin = 0;
+
+export const addArtifactHomeWidgetBody = zod
+  .object({
+    height: zod
+      .number()
+      .min(addArtifactHomeWidgetBodyHeightMin)
+      .nullish()
+      .describe(
+        "The page's last measured height in pixels; `null` until measured."
+      ),
+    props: zod
+      .object({})
+      .optional()
+      .describe(
+        "Name to string, number or boolean, for the page's `macro.props`. The\napp passes the page only those its version declares, of their type."
+      ),
+    scene: zod
+      .string()
+      .nullish()
+      .describe('A scene id; `null` or absent is the main page.'),
+  })
+  .describe('What a Home widget shows: the settings a document embed keeps.');
+
+/**
+ * @summary Remove the artifact from the caller's Home. Needs no access to it.
+ */
+export const removeArtifactHomeWidgetParams = zod.object({
+  document_id: zod.string().describe('The artifact document'),
+});
+
+/**
+ * @summary Replace the settings of the caller's widget of the artifact. Needs no
+access to it: it is their own widget. 404 when it is not on their Home.
+ */
+export const updateArtifactHomeWidgetParams = zod.object({
+  document_id: zod.string().describe('The artifact document'),
+});
+
+export const updateArtifactHomeWidgetBodyHeightMin = 0;
+
+export const updateArtifactHomeWidgetBody = zod
+  .object({
+    height: zod
+      .number()
+      .min(updateArtifactHomeWidgetBodyHeightMin)
+      .nullish()
+      .describe(
+        "The page's last measured height in pixels; `null` until measured."
+      ),
+    props: zod
+      .object({})
+      .optional()
+      .describe(
+        "Name to string, number or boolean, for the page's `macro.props`. The\napp passes the page only those its version declares, of their type."
+      ),
+    scene: zod
+      .string()
+      .nullish()
+      .describe('A scene id; `null` or absent is the main page.'),
+  })
+  .describe('What a Home widget shows: the settings a document embed keeps.');
 
 /**
  * @summary Pin the artifact to the caller's rail. Anyone who can open it can pin it;

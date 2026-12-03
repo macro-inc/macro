@@ -49,6 +49,15 @@ import {
  * presented, such as one that steps through slides, can fill the screen and
  * hide its editing controls. A page never enters full screen itself.
  *
+ * A person can show a page live on their Home as a widget, and a document can
+ * embed one; both pass the props the version declares, which the page reads
+ * as `macro.props` (with `macro.onPropsChange`), and may open one of its
+ * scenes. Home fits a widget to its content, at most 480px tall (240px on a
+ * phone), so a page or scene made to be a widget is compact: size it by its
+ * content, never by the viewport (no `vh` units, no `height: 100%` on the
+ * body), lead with what matters most, and read it without scrolling. Only the
+ * person adds a widget, from Macro; you never can.
+ *
  * A read declared in `shared` shows a saved question's rows to viewers who
  * cannot open its database, and to public visitors. Read it with
  * `await macro.shared(name)`, which resolves to

@@ -100,6 +100,11 @@ export function ArtifactGalleryView(props: { model: ArtifactsPageModel }) {
                     props.model.open(item().documentId, shiftKey)
                   }
                   onRemix={() => props.model.remix(item().documentId)}
+                  onAddToHome={
+                    props.model.addToHome
+                      ? () => props.model.addToHome?.(item())
+                      : undefined
+                  }
                 />
               )}
             </Key>

@@ -18,7 +18,16 @@ const HomePriorities = lazyNamed(
   'HomePriorities'
 );
 
-/** Desktop Home's idle pane: the agent composer, and the priorities when suggestions are on. */
+// The person's artifacts; loaded with the artifact runtime only once Home is up.
+const HomeWidgets = lazyNamed(
+  () => import('@app/features/block-artifact/views/home-widgets'),
+  'HomeWidgets'
+);
+
+/**
+ * Desktop Home's idle pane: the agent composer, the priorities when
+ * suggestions are on, and the person's artifact widgets.
+ */
 export function HomeChatStart() {
   const shell = useViewShell();
   const suggestions = useSuggestionsFlag();
@@ -63,13 +72,17 @@ export function HomeChatStart() {
                 <HomeAgentComposer autoFocus={false} />
               </DebugSuspense>
             </div>
-            <div class="min-h-0 min-w-0 pb-8">
+            <div class="flex min-h-0 min-w-0 flex-col gap-8 pb-8">
               {/* With suggestions on, today and the top priorities sit below the composer. */}
               <Show when={suggestions()}>
                 <HomeSectionBoundary title="priorities" fallback={null}>
                   <HomePriorities />
                 </HomeSectionBoundary>
               </Show>
+              {/* Each widget has its own boundary; this one covers loading the code. */}
+              <HomeSectionBoundary title="widgets" fallback={null}>
+                <HomeWidgets />
+              </HomeSectionBoundary>
             </div>
           </div>
         </div>

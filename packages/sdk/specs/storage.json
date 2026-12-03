@@ -1098,6 +1098,97 @@
         }
       }
     },
+    "/artifacts/home-widgets": {
+      "get": {
+        "tags": ["artifacts"],
+        "summary": "The artifacts on the caller's Home that they can still open, in order.",
+        "operationId": "list_artifact_home_widgets",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtifactHomeWidgetsResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/artifacts/home-widgets/order": {
+      "put": {
+        "tags": ["artifacts"],
+        "summary": "Put the caller's Home widgets in a new order.",
+        "operationId": "reorder_artifact_home_widgets",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ArtifactHomeWidgetOrderRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/artifacts/pins": {
       "get": {
         "tags": ["artifacts"],
@@ -1781,6 +1872,201 @@
           },
           "400": {
             "description": "The owner is not on a team",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/artifacts/{document_id}/home-widget": {
+      "put": {
+        "tags": ["artifacts"],
+        "summary": "Add the artifact last on the caller's Home. Anyone who can open it can\nadd it, only for themselves; adding it again keeps it as it is.",
+        "operationId": "add_artifact_home_widget",
+        "parameters": [
+          {
+            "name": "document_id",
+            "in": "path",
+            "description": "The artifact document",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ArtifactHomeWidgetSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Home shows as many artifacts as it holds",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": ["artifacts"],
+        "summary": "Remove the artifact from the caller's Home. Needs no access to it.",
+        "operationId": "remove_artifact_home_widget",
+        "parameters": [
+          {
+            "name": "document_id",
+            "in": "path",
+            "description": "The artifact document",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": ["artifacts"],
+        "summary": "Replace the settings of the caller's widget of the artifact. Needs no\naccess to it: it is their own widget. 404 when it is not on their Home.",
+        "operationId": "update_artifact_home_widget",
+        "parameters": [
+          {
+            "name": "document_id",
+            "in": "path",
+            "description": "The artifact document",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ArtifactHomeWidgetSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "400": {
+            "description": "",
             "content": {
               "application/json": {
                 "schema": {
@@ -38174,6 +38460,82 @@
               "$ref": "#/components/schemas/ArtifactGalleryEntryResponse"
             },
             "description": "Most recently saved first."
+          }
+        }
+      },
+      "ArtifactHomeWidgetOrderRequest": {
+        "type": "object",
+        "description": "`PUT /artifacts/home-widgets/order`.",
+        "required": ["documentIds"],
+        "properties": {
+          "documentIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The caller's widgets in their new order; any not named follow."
+          }
+        }
+      },
+      "ArtifactHomeWidgetResponse": {
+        "type": "object",
+        "description": "An artifact on the caller's Home.",
+        "required": ["documentId", "name", "ownerId", "settings", "addedAt"],
+        "properties": {
+          "addedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When it was added."
+          },
+          "documentId": {
+            "type": "string",
+            "description": "The artifact document."
+          },
+          "name": {
+            "type": "string",
+            "description": "Its name."
+          },
+          "ownerId": {
+            "type": "string",
+            "description": "Its owner."
+          },
+          "settings": {
+            "$ref": "#/components/schemas/ArtifactHomeWidgetSettings",
+            "description": "What it shows."
+          }
+        }
+      },
+      "ArtifactHomeWidgetSettings": {
+        "type": "object",
+        "description": "What a Home widget shows: the settings a document embed keeps.",
+        "properties": {
+          "height": {
+            "type": ["integer", "null"],
+            "format": "int32",
+            "description": "The page's last measured height in pixels; `null` until measured.",
+            "minimum": 0
+          },
+          "props": {
+            "type": "object",
+            "description": "Name to string, number or boolean, for the page's `macro.props`. The\napp passes the page only those its version declares, of their type."
+          },
+          "scene": {
+            "type": ["string", "null"],
+            "description": "A scene id; `null` or absent is the main page."
+          }
+        }
+      },
+      "ArtifactHomeWidgetsResponse": {
+        "type": "object",
+        "description": "`GET /artifacts/home-widgets`.",
+        "required": ["widgets"],
+        "properties": {
+          "widgets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ArtifactHomeWidgetResponse"
+            },
+            "description": "In their order on Home; only artifacts the caller can still open."
           }
         }
       },

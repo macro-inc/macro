@@ -21,6 +21,11 @@ Notifications title; the leading preview control restores the list. The Home
 composer remains desktop-only. Restored detail URLs stay inline when wide and
 redirect to standalone pages when folded.
 
+Artifact widgets: desktop Home shows the person's artifacts live under the
+composer, after Today and the priorities, with **Add widget** after them;
+touch Notifications shows them in a foldable **Widgets** section at the top
+of Signal. Web only. See [Artifacts on Home](artifacts.md#on-home).
+
 Drag existing email threads, documents, tasks, channels, Drive items or projects
 onto the Home composer to add mention context without moving the items. See
 [AI composer item drops](ai-chat.md#add-existing-items-by-dragging).

@@ -86,7 +86,8 @@ double-click. The node keeps the scene in `subpath` and the props in `props`.
 ## What the block shows
 
 - The standard document header: title menu (Versions, Scene, Pin to sidebar
-  or Unpin from sidebar, Remix, Rename, Move, Delete; no Copy or Download), the
+  or Unpin from sidebar, Add to Home or Remove from Home (web only), Remix,
+  Rename, Move, Delete; no Copy or Download), the
   permissions badge and Share. When the artifact has its own database,
   Delete's confirmation says the database is kept and access to it through
   the artifact ends.
@@ -133,6 +134,33 @@ on the rail under Macro's apps, below More, showing the artifact's first
 letter with its name in the tooltip; on touch they are rows of the dock's More
 drawer, after the hidden views. Either opens the artifact full screen. A pin
 to an artifact the person can no longer open is not shown.
+
+## On Home
+
+Anyone who can open an artifact can show it live on their own Home: **Add to
+Home** in its title menu (desktop and touch, with the scene the block
+shows), the house button on its chat card and on each card or row of the
+Artifacts page, and **Add widget** under desktop Home's widgets, which opens
+the same picker as `/artifact`. Each asks for the props the artifact declares
+before adding. Adding one from the Team gallery that someone else owns
+remixes it first ("Remixed into <name>") and adds the copy. "Added to Home"
+confirms; a seventh says "Home shows at most 6 artifacts. Remove one first."
+Widgets are per person and kept on the server; nobody else, and no agent,
+adds one for you. They are web only: the native apps show none and offer no
+Add to Home.
+
+- **Desktop Home**, under the composer (after Today and the priorities):
+  each widget has a header (name; "By <owner>" and **Remix to keep your own
+  copy** when it is someone else's; Open, the ↗↙ icon, full screen in the
+  focused split; a **…** menu with Move up, Move down and Remove from Home)
+  over the live page, as tall as its content up to 480px. **Add widget**
+  follows the widgets.
+- **Touch Home** (Notifications): a **Widgets** section with a caret at the
+  top of the Signal tab, only when the person has widgets; folding it is
+  remembered. Pages take no input, stop at 240px, and a tap opens the
+  artifact full screen.
+- Widgets start after Home has painted, at idle. A page that is refused or
+  not ready within 8 seconds collapses to "Couldn't load <name> · Remove".
 
 ## Driving it
 
@@ -209,7 +237,8 @@ conversation at the transcript's width and as tall as its content (up to
 when its routines last ran ("Artifact · Refreshed 4:12 PM"; without a
 refresh, when the page was updated), **Open beside the conversation** (the
 ↗↙ icon, which opens it in a new split) and a caret that hides or shows the
-page. A page that asks to act as the viewer shows the consent bar with
+page, and, when it is not on the viewer's Home yet, **Add to Home** (the
+house icon; web only). A page that asks to act as the viewer shows the consent bar with
 Review over itself. Scrolled far away, a page unmounts and keeps its height;
 scrolled back, it loads again. On phones and tablets the page takes no
 touch input and a tap opens the artifact full screen. A viewer without

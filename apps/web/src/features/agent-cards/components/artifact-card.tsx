@@ -5,6 +5,9 @@ import {
 } from '@app/features/block-artifact/core/embed-height';
 import type { ArtifactViewFetcher } from '@app/features/block-artifact/primitives/create-artifact-frame';
 import { fetchArtifactView } from '@app/features/block-artifact/queries/artifact';
+import { useHomeWidgets } from '@app/features/block-artifact/queries/home-widgets';
+import { useAddToHome } from '@app/features/block-artifact/views/shared/add-to-home';
+import { useHomeWidgetsAvailable } from '@app/features/block-artifact/views/shared/home-widgets-available';
 import { t } from '@app/lib/i18n';
 import { beginInteraction, TraceFlow, useFlow } from '@app/observability/flow';
 import { useSplitLayout } from '@components/app/split-layout/layout';
@@ -13,6 +16,7 @@ import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { createNearViewport } from '@core/util/nearViewport';
 import ArrowsOutSimple from '@icon/system/regular/arrows-out-simple.svg';
 import CaretDown from '@icon/system/regular/caret-down.svg';
+import House from '@icon/system/regular/house.svg';
 import { Button, cn } from '@ui';
 import { createSignal, Show } from 'solid-js';
 import { useArtifactCardMemory } from '../primitives/artifact-card-memory';
@@ -93,6 +97,14 @@ export function ArtifactCard(props: { id: string }) {
   );
   const [observe, near] = createNearViewport();
   let mounts = 0;
+  // The person adds it to their Home themselves; the agent never does.
+  const homeWidgetsAvailable = useHomeWidgetsAvailable();
+  const homeWidgets = useHomeWidgets(homeWidgetsAvailable);
+  const addToHome = useAddToHome();
+  const canAddToHome = () =>
+    homeWidgetsAvailable() &&
+    homeWidgets.isSuccess &&
+    !homeWidgets.data.some((widget) => widget.documentId === props.id);
 
   const remember = () =>
     memory?.set(props.id, {
@@ -143,6 +155,20 @@ export function ArtifactCard(props: { id: string }) {
         <span class="min-w-0 flex-1 truncate text-ink-extra-muted">
           {item.meta()}
         </span>
+        <Show when={canAddToHome()}>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            class="shrink-0 text-ink-muted"
+            aria-label={t('artifacts.homeAdd')}
+            tooltip={{ content: t('artifacts.homeAdd') }}
+            disabled={addToHome.pending()}
+            onClick={() => addToHome.add(props.id, { source: 'chat' })}
+          >
+            <House class="size-4" />
+          </Button>
+        </Show>
         <Button
           type="button"
           variant="ghost"

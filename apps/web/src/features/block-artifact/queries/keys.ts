@@ -8,6 +8,8 @@ export const artifactKeys = createQueryKeys('artifact', {
   /** The team's open reports of public pages. */
   reports: null,
   pins: null,
+  /** The caller's Home widgets, in order. */
+  homeWidgets: null,
   /** The caller's team's gallery. */
   gallery: null,
   galleryListing: (documentId: string) => [documentId],

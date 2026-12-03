@@ -1690,6 +1690,73 @@ export type ArtifactGalleryResponse = {
 };
 
 /**
+ * `PUT /artifacts/home-widgets/order`.
+ */
+export type ArtifactHomeWidgetOrderRequest = {
+    /**
+     * The caller's widgets in their new order; any not named follow.
+     */
+    documentIds: Array<string>;
+};
+
+/**
+ * An artifact on the caller's Home.
+ */
+export type ArtifactHomeWidgetResponse = {
+    /**
+     * When it was added.
+     */
+    addedAt: string;
+    /**
+     * The artifact document.
+     */
+    documentId: string;
+    /**
+     * Its name.
+     */
+    name: string;
+    /**
+     * Its owner.
+     */
+    ownerId: string;
+    /**
+     * What it shows.
+     */
+    settings: ArtifactHomeWidgetSettings;
+};
+
+/**
+ * What a Home widget shows: the settings a document embed keeps.
+ */
+export type ArtifactHomeWidgetSettings = {
+    /**
+     * The page's last measured height in pixels; `null` until measured.
+     */
+    height?: number | null;
+    /**
+     * Name to string, number or boolean, for the page's `macro.props`. The
+     * app passes the page only those its version declares, of their type.
+     */
+    props?: {
+        [key: string]: unknown;
+    };
+    /**
+     * A scene id; `null` or absent is the main page.
+     */
+    scene?: string | null;
+};
+
+/**
+ * `GET /artifacts/home-widgets`.
+ */
+export type ArtifactHomeWidgetsResponse = {
+    /**
+     * In their order on Home; only artifacts the caller can still open.
+     */
+    widgets: Array<ArtifactHomeWidgetResponse>;
+};
+
+/**
  * The page a save describes.
  */
 export type ArtifactPageRequest = {
@@ -27700,6 +27767,47 @@ export type GetArtifactGalleryResponses = {
 
 export type GetArtifactGalleryResponse = GetArtifactGalleryResponses[keyof GetArtifactGalleryResponses];
 
+export type ListArtifactHomeWidgetsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/artifacts/home-widgets';
+};
+
+export type ListArtifactHomeWidgetsErrors = {
+    401: ErrorResponse;
+    403: ErrorResponse;
+};
+
+export type ListArtifactHomeWidgetsError = ListArtifactHomeWidgetsErrors[keyof ListArtifactHomeWidgetsErrors];
+
+export type ListArtifactHomeWidgetsResponses = {
+    200: ArtifactHomeWidgetsResponse;
+};
+
+export type ListArtifactHomeWidgetsResponse = ListArtifactHomeWidgetsResponses[keyof ListArtifactHomeWidgetsResponses];
+
+export type ReorderArtifactHomeWidgetsData = {
+    body: ArtifactHomeWidgetOrderRequest;
+    path?: never;
+    query?: never;
+    url: '/artifacts/home-widgets/order';
+};
+
+export type ReorderArtifactHomeWidgetsErrors = {
+    400: ErrorResponse;
+    401: ErrorResponse;
+    403: ErrorResponse;
+};
+
+export type ReorderArtifactHomeWidgetsError = ReorderArtifactHomeWidgetsErrors[keyof ReorderArtifactHomeWidgetsErrors];
+
+export type ReorderArtifactHomeWidgetsResponses = {
+    204: void;
+};
+
+export type ReorderArtifactHomeWidgetsResponse = ReorderArtifactHomeWidgetsResponses[keyof ReorderArtifactHomeWidgetsResponses];
+
 export type ListArtifactRailPinsData = {
     body?: never;
     path?: never;
@@ -28032,6 +28140,89 @@ export type SetArtifactGalleryListingResponses = {
 };
 
 export type SetArtifactGalleryListingResponse = SetArtifactGalleryListingResponses[keyof SetArtifactGalleryListingResponses];
+
+export type RemoveArtifactHomeWidgetData = {
+    body?: never;
+    path: {
+        /**
+         * The artifact document
+         */
+        document_id: string;
+    };
+    query?: never;
+    url: '/artifacts/{document_id}/home-widget';
+};
+
+export type RemoveArtifactHomeWidgetErrors = {
+    401: ErrorResponse;
+    403: ErrorResponse;
+};
+
+export type RemoveArtifactHomeWidgetError = RemoveArtifactHomeWidgetErrors[keyof RemoveArtifactHomeWidgetErrors];
+
+export type RemoveArtifactHomeWidgetResponses = {
+    204: void;
+};
+
+export type RemoveArtifactHomeWidgetResponse = RemoveArtifactHomeWidgetResponses[keyof RemoveArtifactHomeWidgetResponses];
+
+export type UpdateArtifactHomeWidgetData = {
+    body: ArtifactHomeWidgetSettings;
+    path: {
+        /**
+         * The artifact document
+         */
+        document_id: string;
+    };
+    query?: never;
+    url: '/artifacts/{document_id}/home-widget';
+};
+
+export type UpdateArtifactHomeWidgetErrors = {
+    400: ErrorResponse;
+    401: ErrorResponse;
+    403: ErrorResponse;
+    404: ErrorResponse;
+};
+
+export type UpdateArtifactHomeWidgetError = UpdateArtifactHomeWidgetErrors[keyof UpdateArtifactHomeWidgetErrors];
+
+export type UpdateArtifactHomeWidgetResponses = {
+    204: void;
+};
+
+export type UpdateArtifactHomeWidgetResponse = UpdateArtifactHomeWidgetResponses[keyof UpdateArtifactHomeWidgetResponses];
+
+export type AddArtifactHomeWidgetData = {
+    body: ArtifactHomeWidgetSettings;
+    path: {
+        /**
+         * The artifact document
+         */
+        document_id: string;
+    };
+    query?: never;
+    url: '/artifacts/{document_id}/home-widget';
+};
+
+export type AddArtifactHomeWidgetErrors = {
+    400: ErrorResponse;
+    401: ErrorResponse;
+    403: ErrorResponse;
+    404: ErrorResponse;
+    /**
+     * Home shows as many artifacts as it holds
+     */
+    409: ErrorResponse;
+};
+
+export type AddArtifactHomeWidgetError = AddArtifactHomeWidgetErrors[keyof AddArtifactHomeWidgetErrors];
+
+export type AddArtifactHomeWidgetResponses = {
+    204: void;
+};
+
+export type AddArtifactHomeWidgetResponse = AddArtifactHomeWidgetResponses[keyof AddArtifactHomeWidgetResponses];
 
 export type UnpinArtifactFromRailData = {
     body?: never;

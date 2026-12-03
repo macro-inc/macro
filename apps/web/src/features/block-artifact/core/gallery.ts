@@ -45,6 +45,11 @@ export type ArtifactsPageModel = {
   remixingId: () => string | undefined;
   open: (documentId: string, shiftKey?: boolean) => void;
   remix: (documentId: string) => void;
+  /**
+   * Add it to the person's Home, remixing a team gallery listing they don't
+   * own first; absent where Home widgets are off.
+   */
+  addToHome?: (item: ArtifactItem) => void;
   /** Start an agent conversation, which is how an artifact is made. */
   askAgent: () => void;
 };
