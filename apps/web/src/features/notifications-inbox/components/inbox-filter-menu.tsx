@@ -6,6 +6,8 @@ import type { InboxCategory } from '../core/inbox-filters';
 import { INBOX_FILTER_GROUPS } from './inbox-filter-groups';
 
 export type InboxFilterProps = {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
   isSelected: (category: InboxCategory) => boolean;
   isOnly: (category: InboxCategory) => boolean;
   activeCount: number;
@@ -17,12 +19,7 @@ export type InboxFilterProps = {
 };
 
 /** Checkmarks describe the visible kinds; Only and All replace the selection. */
-export function InboxFilterMenu(
-  props: InboxFilterProps & {
-    open: boolean;
-    onOpenChange: (open: boolean) => void;
-  }
-) {
+export function InboxFilterMenu(props: InboxFilterProps) {
   return (
     <Dropdown
       placement="bottom-end"

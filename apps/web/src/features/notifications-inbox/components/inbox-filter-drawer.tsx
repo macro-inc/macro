@@ -1,17 +1,16 @@
 import { MobileFilterDrawer } from '@app/components/view-shell';
 import { t } from '@app/lib/i18n';
 import { Button } from '@ui';
-import { createSignal, For } from 'solid-js';
+import { For } from 'solid-js';
 import { INBOX_FILTER_GROUPS } from './inbox-filter-groups';
 import type { InboxFilterProps } from './inbox-filter-menu';
 
 /** Touch has the same actions as the menu, with permanently visible shortcuts. */
 export function InboxFilterDrawer(props: InboxFilterProps) {
-  const [open, setOpen] = createSignal(false);
   return (
     <MobileFilterDrawer
-      open={open()}
-      onOpenChange={setOpen}
+      open={props.open}
+      onOpenChange={props.onOpenChange}
       triggerLabel={t('notificationsInbox.filter')}
       label={t('notificationsInbox.filters')}
       activeCount={props.activeCount}
@@ -19,7 +18,11 @@ export function InboxFilterDrawer(props: InboxFilterProps) {
       onClear={props.onReset}
       clearLabel={t('notificationsInbox.resetFilters')}
       footerEnd={() => (
-        <Button variant="primary" size="sm" onClick={() => setOpen(false)}>
+        <Button
+          variant="primary"
+          size="sm"
+          onClick={() => props.onOpenChange(false)}
+        >
           {t('notificationsInbox.showNotifications')}
         </Button>
       )}

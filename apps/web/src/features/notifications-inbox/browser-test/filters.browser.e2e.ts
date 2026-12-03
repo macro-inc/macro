@@ -73,8 +73,15 @@ for (const viewport of [
       await stayLocal(page);
       await page.goto(PAGE, { waitUntil: 'commit' });
       await expect(page.locator('#dm-ana')).toBeVisible({ timeout: 180_000 });
-      await page.getByRole('button', { name: 'Filter notifications' }).tap();
+      if (viewport.width === 1024) {
+        await page
+          .getByRole('button', { name: 'Filter notifications' })
+          .focus();
+        await page.keyboard.press('Enter');
+      } else
+        await page.getByRole('button', { name: 'Filter notifications' }).tap();
       const sheet = page.getByRole('dialog', { name: 'Notification filters' });
+      await expect(sheet).toBeVisible();
       await sheet
         .getByRole('button', { name: 'Select only Messages', exact: true })
         .tap();
