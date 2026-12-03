@@ -2704,7 +2704,8 @@ Discard unsent test drafts rather than sending them.
 Agents write CRM records as contact chips (`<m-contact-mention>`) instead.
 Clicking one, or pressing Enter on it, opens the company or the person by its
 CRM id, in a new split on desktop like other mentions. A company without a
-domain shows its name.
+domain shows its name. Pointing at one shows its hover card; on touch, a tap
+only opens the record.
 
 ## Project mentions
 

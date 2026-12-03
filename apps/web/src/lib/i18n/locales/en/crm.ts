@@ -565,4 +565,7 @@ export default {
   // A contact chip whose CRM lookup failed (offline, or the server refused).
   mentionContactLookupFailed: 'Couldn’t open this person.',
   mentionCompanyLookupFailed: 'Couldn’t open this company.',
+  // The foot of a contact chip's hover card, which only a pointer opens.
+  mentionContactCardHint: 'Click to view contact details',
+  mentionCompanyCardHint: 'Click to view company details',
 };
