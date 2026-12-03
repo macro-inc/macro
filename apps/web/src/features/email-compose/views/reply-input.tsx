@@ -643,6 +643,12 @@ function LoadedReplyInputView(
         <Show when={isMobileCompose()}>
           <MobileReplyToolbar
             onBack={requestClose}
+            discard={{
+              label: discardLabel(),
+              disabled: editingDisabled(),
+              onDiscard: () =>
+                fireAndForget(deleteDraftAndReset(), 'email-compose'),
+            }}
             attachRef={(element) =>
               fileSelector(element, () => ({
                 multiple: true,

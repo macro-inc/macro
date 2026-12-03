@@ -14,6 +14,7 @@ use tokio_util::{sync::CancellationToken, task::TaskTracker};
 
 mod api;
 mod config;
+mod docx_files;
 mod model;
 mod process;
 mod utils;

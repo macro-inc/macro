@@ -4,15 +4,18 @@ import { useSplitLayout } from '@components/app/split-layout/layout';
 import { useSplitPanel } from '@components/app/split-layout/layoutUtils';
 import type { UserCardAction } from '@core/component/userCardActions';
 import { enableAgentTeammates } from '@core/constant/featureFlags';
+import { isAgentAccount, isDeactivatedAccount, tryMacroId } from '@core/user';
 import DesktopIcon from '@icon/system/regular/desktop.svg';
 import { useHarnessesQuery } from '@queries/harnesses/harnesses';
 import type { Accessor } from 'solid-js';
 import { agentScreenContent } from './core/route';
+import { watchableHarnessId } from './core/watchable-harness';
 
 /**
  * The harness of the agent teammate `userId` names, when the viewer may watch
  * its screen (`View` on the computer: any access but none). `undefined` for
- * people, for agents without a computer, while the list or the
+ * people, for agents without a computer, for removed agents (their account
+ * deactivated), while the list or the
  * `enable-agent-teammates` flag loads, and with that flag off.
  */
 export function useAgentScreenHarnessId(
@@ -25,13 +28,12 @@ export function useAgentScreenHarnessId(
     if (flag().loading || !flag().enabled) return undefined;
     const id = userId();
     if (!id || !harnesses.isSuccess) return undefined;
-    const harness = harnesses.data.find(
-      (each) => each.team_agent_user_id === id
+    const account = tryMacroId(id);
+    return watchableHarnessId(
+      harnesses.data,
+      id,
+      isAgentAccount(account) && isDeactivatedAccount(account)
     );
-    if (!harness || !harness.access || harness.access === 'none') {
-      return undefined;
-    }
-    return harness.id;
   };
 }
 

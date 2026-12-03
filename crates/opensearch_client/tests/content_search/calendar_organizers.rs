@@ -4,7 +4,8 @@
 //! colleague's event on that calendar, an event the caller made on a calendar
 //! not named, and an event a colleague organizes stay out, with or without a
 //! word beside the organizer. A colleague's address joined by `OR` adds the
-//! events they organize to the caller's.
+//! events they organize to the caller's. A minus (`-from:me`) leaves out
+//! exactly what the organizer finds and keeps every other event.
 
 use std::collections::BTreeSet;
 
@@ -101,25 +102,64 @@ const EVENTS: [Event; 7] = [
 struct Case {
     /// The organizer addresses: the caller's own, and anyone `OR` joins to them.
     organizers: &'static [&'static str],
+    /// A minus stood before them: their events are left out, not required.
+    left_out: bool,
     terms: &'static [&'static str],
     expected: &'static [u128],
 }
 
-const CASES: [Case; 4] = [
+const CASES: [Case; 7] = [
     Case {
         organizers: &[VIEWER_ADDRESS],
+        left_out: false,
         terms: &[],
         expected: &[OWN_ADDRESS, MADE_ON_TEAM_CALENDAR, OWN_ADDRESS_OTHER_TITLE],
     },
     Case {
         organizers: &[VIEWER_ADDRESS],
+        left_out: false,
         terms: &["quarterly"],
         expected: &[OWN_ADDRESS, MADE_ON_TEAM_CALENDAR],
+    },
+    // `-from:me`: every event `from:me` does not find.
+    Case {
+        organizers: &[VIEWER_ADDRESS],
+        left_out: true,
+        terms: &[],
+        expected: &[
+            COLLEAGUE_MADE_ON_TEAM_CALENDAR,
+            MADE_ON_OTHER_CALENDAR,
+            COLLEAGUE_ORGANIZES,
+            TEAM_CALENDAR_NO_CREATOR,
+        ],
+    },
+    Case {
+        organizers: &[VIEWER_ADDRESS],
+        left_out: true,
+        terms: &["quarterly"],
+        expected: &[
+            COLLEAGUE_MADE_ON_TEAM_CALENDAR,
+            MADE_ON_OTHER_CALENDAR,
+            COLLEAGUE_ORGANIZES,
+            TEAM_CALENDAR_NO_CREATOR,
+        ],
+    },
+    // `-from:me -from:<colleague>`: neither's events.
+    Case {
+        organizers: &[VIEWER_ADDRESS, COLLEAGUE_ADDRESS],
+        left_out: true,
+        terms: &["quarterly"],
+        expected: &[
+            COLLEAGUE_MADE_ON_TEAM_CALENDAR,
+            MADE_ON_OTHER_CALENDAR,
+            TEAM_CALENDAR_NO_CREATOR,
+        ],
     },
     // `from:me OR from:<colleague>`: everything `from:me` finds, and what the
     // colleague organizes.
     Case {
         organizers: &[VIEWER_ADDRESS, COLLEAGUE_ADDRESS],
+        left_out: false,
         terms: &[],
         expected: &[
             OWN_ADDRESS,
@@ -130,6 +170,7 @@ const CASES: [Case; 4] = [
     },
     Case {
         organizers: &[VIEWER_ADDRESS, COLLEAGUE_ADDRESS],
+        left_out: false,
         terms: &["quarterly"],
         expected: &[OWN_ADDRESS, MADE_ON_TEAM_CALENDAR, COLLEAGUE_ORGANIZES],
     },
@@ -181,6 +222,28 @@ async fn seed_and_search(
 
     let mut failures = Vec::new();
     for case in &CASES {
+        let organizers: Vec<String> = case
+            .organizers
+            .iter()
+            .map(|organizer| organizer.to_string())
+            .collect();
+        let made_on = OrganizerCalendars {
+            calendars: vec![TEAM_CALENDAR.to_string()],
+            creators: vec![VIEWER_ADDRESS.to_string()],
+        };
+        let calendar_event_search_args = if case.left_out {
+            UnifiedCalendarEventSearchArgs {
+                excluded_organizer_emails: organizers,
+                excluded_organizer_calendars: made_on,
+                ..Default::default()
+            }
+        } else {
+            UnifiedCalendarEventSearchArgs {
+                organizer_emails: organizers,
+                organizer_calendars: made_on,
+                ..Default::default()
+            }
+        };
         let (hits, cursor) = client
             .search_unified(UnifiedSearchArgs {
                 user_id: VIEWER.to_string(),
@@ -190,16 +253,7 @@ async fn seed_and_search(
                 search_indices: [OpenSearchEntityType::CalendarEvents].into_iter().collect(),
                 calendar_event_search_args: UnifiedCalendarEventSearchArgs {
                     terms: case.terms.iter().map(|term| term.to_string()).collect(),
-                    organizer_emails: case
-                        .organizers
-                        .iter()
-                        .map(|organizer| organizer.to_string())
-                        .collect(),
-                    organizer_calendars: OrganizerCalendars {
-                        calendars: vec![TEAM_CALENDAR.to_string()],
-                        creators: vec![VIEWER_ADDRESS.to_string()],
-                    },
-                    ..Default::default()
+                    ..calendar_event_search_args
                 },
                 ..Default::default()
             })
@@ -215,8 +269,9 @@ async fn seed_and_search(
         let expected: BTreeSet<Uuid> = case.expected.iter().map(|n| event(*n)).collect();
         if found != expected || hits.len() != found.len() {
             failures.push(format!(
-                "organizers {:?}, terms {:?}: expected {expected:?}, found {:?}",
+                "organizers {:?} (left out: {}), terms {:?}: expected {expected:?}, found {:?}",
                 case.organizers,
+                case.left_out,
                 case.terms,
                 hits.iter()
                     .map(|hit| (hit.entity_type.clone(), hit.entity_id))

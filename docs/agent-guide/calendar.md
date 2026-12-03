@@ -624,17 +624,30 @@ Scheduling from the overflow footer, or from
 the section when there is no overflow. Phone booking links stay in the navigation drawer.
 The first sidebar, drawer, or Scheduling mount after a
 primary writable calendar connects sets up the default personal booking link
-(`usePersonalBookingProfile`). Until then the dropdown and drawer offer
-`Connect calendar` instead of links, the workspace's personal Booking links tab
-shows `Connect your calendar` with no New or Create with agent, and the scheduling
+(`usePersonalBookingProfile`). Until then the sidebar section and drawer offer
+`Connect calendar` instead of links, the workspace's personal Booking links,
+Availability and Booking page tabs show `Connect your calendar`
+(`ConnectCalendarPrompt`) with no New or Create with agent, and the scheduling
 service refuses to save a first personal profile. A profile saved earlier keeps
-its links and keeps saving. Public
+its links and keeps saving. Each of those `Connect calendar` actions
+(`useConnectCalendar`) first asks the viewer's own inbox that lacks working
+calendar access for it, primary first, at its provider with its address
+preselected, as the Enable calendar prompt's Grant access (or Reconnect) does;
+a calendar the viewer turned off comes last, and only with no such inbox does
+it connect a new account. It waits for the inbox list when it hasn't loaded,
+and connects a new account if the list can't be read. Public
 `/app/book/:profile/:slug?` pages accept bookings without Macro sign-in. Guests
 choose an event on the profile landing page, then choose their timezone, date,
 and time before entering attendee details. Date & time and Your details steps
 show progress; the event summary and selected time stay visible. Choose another
 time preserves attendee input. Event booking pages do not show an All meetings
 link back to the profile chooser.
+A booking page whose profile read fails on the network or with a 5xx reads it
+again up to three times (after 1, 2 and 4 seconds) while showing `Loading booking
+page…`, then says `We could not load this booking page.` with **Try again**. A link
+the server refuses (no such page, or not an id) says `This booking page is
+unavailable.` at once, without Try again; a rate limit offers Try again without
+retrying by itself. The private receipt reads the same way.
 The private confirmation shows the meeting, date, timezone, location, and guest.
 In the native desktop, iOS and Android apps, standalone booking and receipt pages keep a
 sticky **Back to Macro** button below the device's top safe-area inset. It returns to
@@ -808,7 +821,11 @@ restoring labels whenever they fit. It collapses Search to its expanding icon,
 view tabs to a menu, and New to + before shortening the month title and dropping
 the year. Today keeps its label until the narrowest fallback, where it shows the
 date number. These decisions follow content fit, not fixed pane breakpoints.
-The loading header uses the same month-title shortening before its last fallback.
+The title keeps the width of the year's longest month at each length, so paging
+between months never changes which labels fit or moves the grid. When even the
+shortest labels don't fit, the view menu, New and Search wrap to a second row
+that ends at the right edge. The loading header collapses the same labels,
+Search included, so it shows the same title and rows.
 Booking links remain in the sidebar. Search adds no lane while its feature flag
 is off. When its inline field fits, Search stays expanded in the same row.
 Click Search or press Cmd/Ctrl+F to expand and focus the wider inline search field.
@@ -922,8 +939,15 @@ section listing each connected account with a per-account `Enable` (grant calend
 `Reconnect` (expired Google authorization, with or without calendar access, as
 the calendar view says), or `Turn off` action, plus
 `Connect another account` to connect a new Google account
-(email + calendar; the item and the `Connect email` dialog both say the email
-and calendar connect together). A Google consent that leaves the email
+(email + calendar; the item and the account chooser both say the email
+and calendar connect together). Calendar's entry points (this item, the setup
+banner's `Connect calendar`, Settings → Calendar's `Connect account`, the
+sidebar card, the phone sidebar's Calendars `+`, Booking links, an invitation
+card and an agent's event draft) title the chooser `Connect calendar` when
+they open it; Booking links opens it only to connect a new account, and goes
+straight to the consent of an inbox without calendar access. Every other
+entry point, the universal composer's Connect Google included, titles it
+`Connect email`. A Google consent that leaves the email
 permissions unchecked connects nothing: the callback returns to the calendar
 with a persistent `Email access required` prompt whose `Try again` reopens
 `Connect email` asking for the same permissions. The auth service also tries
@@ -1050,6 +1074,13 @@ event, and a click on empty time with either editor open closes only the editor,
 the details, and the third starts an event. CI runs it (`just test-calendar-details-browser`
 in `apps/web`) when calendar details or the calendar queries change; its `preview-adapters.tsx`
 stands in for those queries, so give it every export and callback argument the components use.
+
+The same command runs the desktop header's case (`browser-test/header/`, its own
+Vite server, whose `stubs/` stand in for app state): in 1100–1920px windows,
+sidebar open or closed, the whole month and year sit on one row; paging through a
+year at narrow pane widths never changes the header's rows or height or moves the
+grid; and the loading skeleton shows the header's title and takes as many rows,
+except within 8px of where the header changes either.
 
 The `New event` composer (also opened by dragging a range on the grid) has an `Event kind`
 pill choosing between `Event` and `Out of office`. Picking `Out of office` hides the guests,

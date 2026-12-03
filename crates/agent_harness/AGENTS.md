@@ -71,6 +71,20 @@ are not held as a bot's. Any other wake, one after someone else's turn, or one
 whose button came before someone else's or a system turn, acts for nobody.
 Use `external_mcp_servers` to preserve the host-reachable egress URL override.
 
+A bind of an external session first asks the runtime for the token its
+running agent holds
+(`RuntimeConnections::session_credential`, ACP `_session/credential`, only
+when its `initialize` advertised `macro.dev/sessionCredential`, 5 s bound) and
+restores it with `egress.restore` when `SessionToken::matches_hash` (constant
+time) matches the stored hash; otherwise it provisions and stores a new one and
+clears `agent_session.runtime_credential_stale`
+(`service/deliver.rs` `external_egress`). Never record the token: the
+`external_egress` span carries only `credential_presented`/`_matched` and
+`restored|provisioned`. A runtime's `_session/credential_stale` reaches
+`SessionTurnObserver::runtime_credential` and runs as
+`HarnessCommand::RuntimeCredential` on the session's worker, which sets that
+column (shown in the session and macrod's Sessions tab).
+
 External chat replies use `domain/service/external_replies.rs` and the
 `agent_external_replies` journal. Macrod sends the triggering message ID as the
 control action ID; the harness joins that completion to its authorized reply

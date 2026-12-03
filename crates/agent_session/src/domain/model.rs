@@ -535,6 +535,10 @@ pub struct AgentSession {
     /// whose agent has not been minted yet.
     pub external: Option<ExternalSession>,
     pub status: SessionStatus,
+    /// The runtime reported that the agent it runs for this session still
+    /// holds a Macro credential the session has since replaced, so the agent's
+    /// Macro calls are rejected until the runtime relaunches it.
+    pub runtime_credential_stale: bool,
     pub created_at: DateTime<Utc>,
     pub modified_at: DateTime<Utc>,
 }

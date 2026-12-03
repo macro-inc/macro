@@ -121,6 +121,13 @@ on both paths: refused from runtimes, dropped for programs. Every
 `set_turn_prompter` overwrites it, a system turn never stores one, and it only
 addresses that person's own tab (`agent_code_mode`'s `ui_commands`).
 
+`agent_session.runtime_credential_stale` is what the runtime last said with
+`_session/credential_stale` (the session actor's `Effect::RuntimeCredential`,
+through `SessionTurnObserver::runtime_credential`): its running agent holds a
+Macro credential the session has replaced. `set_runtime_credential_stale`
+writes only a change and then publishes `publish_updated`; the session
+response and `HarnessSession` expose it.
+
 Archive state lives on `agent_session`: `archived_by`
 (`agent_session_archive_cause`: `user`, `pull_request_merged`,
 `runtime_closed`; NULL is active) and `archived_at`. A person archiving sets
@@ -271,9 +278,17 @@ skips the turn before any model call; unset or unreadable, summaries run.
 - `ReadAgentSession` bounds its response, not storage work: it folds the full
   effective history like the app. Raw log limits break replay and turn numbering;
   bounded reads need a persisted conversation projection or a fold-aware port.
-- The row's fenced log writer and the Cursor projection both lock the
-  session row `FOR UPDATE`; never add a second `NOWAIT` locker without
-  checking both paths (see git history on `src/domain/control.rs`).
+- `agent_session.turn_state` is the fold's turn projected with each frame
+  that changes it. A writer with no claim (`record_frame` for held tool
+  calls, `mark_disconnected`) folds the log it read, so it appends through
+  `create_projected_if_current`, which refuses once another writer stored a
+  frame after that read; it then folds again. Otherwise a call settled as its
+  turn fails writes back `running` over the actor's `failed`, and the session
+  lists as working until its next turn.
+- The row's fenced log writer, the Cursor projection and the checked
+  unclaimed append (`create_projected_if_current`) all lock the session row
+  `FOR UPDATE`; never add a second `NOWAIT` locker without
+  checking them (see git history on `src/domain/control.rs`).
 - The search indexing lease (`SearchIndexingRepo::lock`) returns
   `GrantedLease::granted_at`, read from the database clock in the locking
   statement itself. search-processing sends it as the version of every write

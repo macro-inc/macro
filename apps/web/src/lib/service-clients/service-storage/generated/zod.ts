@@ -4203,11 +4203,26 @@ export const meetingGuestJoinBody = zod
 export const meetingGuestJoinResponse = zod
   .object({
     callId: zod.uuid().describe('The call identifier.'),
+    canStopRecording: zod
+      .boolean()
+      .describe(
+        "Whether this participant may stop the recording: the call's owner,\nwhile the call is recorded."
+      ),
     channelId: zod
       .uuid()
       .nullish()
       .describe('The channel this call is associated with.'),
+    consentRequired: zod
+      .boolean()
+      .describe(
+        'Whether this participant must agree to be recorded before their\nmicrophone, camera or screen is published. Only on a recorded call\nwhose owner asked for it, and never for the owner.'
+      ),
     participantId: zod.string().describe('RTC participant identity.'),
+    recordingEnabled: zod
+      .boolean()
+      .describe(
+        'Whether the call is recorded and transcribed, so the client can say so\nfor as long as the participant is in it.'
+      ),
     roomName: zod.string().describe('The RTC room name.'),
     serverUrl: zod
       .string()
@@ -4500,11 +4515,26 @@ export const meetingJoinBody = zod
 export const meetingJoinResponse = zod
   .object({
     callId: zod.uuid().describe('The call identifier.'),
+    canStopRecording: zod
+      .boolean()
+      .describe(
+        "Whether this participant may stop the recording: the call's owner,\nwhile the call is recorded."
+      ),
     channelId: zod
       .uuid()
       .nullish()
       .describe('The channel this call is associated with.'),
+    consentRequired: zod
+      .boolean()
+      .describe(
+        'Whether this participant must agree to be recorded before their\nmicrophone, camera or screen is published. Only on a recorded call\nwhose owner asked for it, and never for the owner.'
+      ),
     participantId: zod.string().describe('RTC participant identity.'),
+    recordingEnabled: zod
+      .boolean()
+      .describe(
+        'Whether the call is recorded and transcribed, so the client can say so\nfor as long as the participant is in it.'
+      ),
     roomName: zod.string().describe('The RTC room name.'),
     serverUrl: zod
       .string()
@@ -4829,6 +4859,11 @@ export const getCallRecordResponse = zod
           )
       )
       .describe('Macro-account participants (both active and historic).'),
+    recordingEnabled: zod
+      .boolean()
+      .describe(
+        "Whether the call's owner recorded it. When false, no recording,\ntranscript or AI summary was made. Imported calls are always true."
+      ),
     recordingPreviewUrl: zod
       .string()
       .nullish()
@@ -4840,6 +4875,12 @@ export const getCallRecordResponse = zod
       .nullish()
       .describe(
         'When the egress recording actually began. `None` until the\n`egress_started` webhook arrives (typically a few seconds after\n`started_at`). Frontend should anchor transcript-to-audio sync to\nthis value when present, falling back to `started_at` otherwise.'
+      ),
+    recordingStoppedAt: zod.iso
+      .datetime({})
+      .nullish()
+      .describe(
+        "When the call's owner stopped its recording partway through, if they\ndid. The recording and transcript end there."
       ),
     recordingUrl: zod
       .string()
@@ -5085,11 +5126,26 @@ export const joinCallBody = zod
 export const joinCallResponse = zod
   .object({
     callId: zod.uuid().describe('The call identifier.'),
+    canStopRecording: zod
+      .boolean()
+      .describe(
+        "Whether this participant may stop the recording: the call's owner,\nwhile the call is recorded."
+      ),
     channelId: zod
       .uuid()
       .nullish()
       .describe('The channel this call is associated with.'),
+    consentRequired: zod
+      .boolean()
+      .describe(
+        'Whether this participant must agree to be recorded before their\nmicrophone, camera or screen is published. Only on a recorded call\nwhose owner asked for it, and never for the owner.'
+      ),
     participantId: zod.string().describe('RTC participant identity.'),
+    recordingEnabled: zod
+      .boolean()
+      .describe(
+        'Whether the call is recorded and transcribed, so the client can say so\nfor as long as the participant is in it.'
+      ),
     roomName: zod.string().describe('The RTC room name.'),
     serverUrl: zod
       .string()
@@ -5223,6 +5279,26 @@ export const getCallRecordingParams = zod.object({
 });
 
 /**
+ * @summary Handler for `POST /call/record/{call_id}/recording/stop`. Stops recording
+and transcribing the rest of a live call; what was recorded so far is kept.
+Only the call's owner may; stopping again answers with the first stop.
+ */
+export const stopCallRecordingParams = zod.object({
+  call_id: zod.uuid().describe('The live call'),
+});
+
+export const stopCallRecordingResponse = zod
+  .object({
+    callId: zod.uuid().describe('The call whose recording stopped.'),
+    stoppedAt: zod.iso
+      .datetime({})
+      .describe(
+        'When it stopped. The recording, transcript and AI summary cover only\nthe call before this.'
+      ),
+  })
+  .describe("The answer to stopping a call's recording.");
+
+/**
  * @summary Read this account's ring state for a call.
  */
 export const getCallRingStateParams = zod.object({
@@ -5326,6 +5402,64 @@ export const declineRingParams = zod.object({
 });
 
 /**
+ * @summary Handler for `GET /call/settings`.
+ */
+export const getCallRecordingSettingsResponse = zod
+  .object({
+    recordingEnabled: zod
+      .boolean()
+      .describe(
+        'Record and transcribe calls. Off starts no recording, transcript or\nAI summary.'
+      ),
+    requireConsent: zod
+      .boolean()
+      .describe(
+        'Ask everyone else who joins to agree to be recorded before their\nmicrophone, camera or screen is published. Has no effect while\nrecording is off.'
+      ),
+  })
+  .describe(
+    "A person's recording choices for the calls they own: channel calls they\nstart and meetings they organize. Each call keeps the choices its owner\nhad when it started."
+  );
+
+/**
+ * @summary Handler for `PUT /call/settings`. Calls already running keep the choices
+they started with.
+ */
+export const setCallRecordingSettingsBody = zod
+  .object({
+    recordingEnabled: zod
+      .boolean()
+      .describe(
+        'Record and transcribe calls. Off starts no recording, transcript or\nAI summary.'
+      ),
+    requireConsent: zod
+      .boolean()
+      .describe(
+        'Ask everyone else who joins to agree to be recorded before their\nmicrophone, camera or screen is published. Has no effect while\nrecording is off.'
+      ),
+  })
+  .describe(
+    "A person's recording choices for the calls they own: channel calls they\nstart and meetings they organize. Each call keeps the choices its owner\nhad when it started."
+  );
+
+export const setCallRecordingSettingsResponse = zod
+  .object({
+    recordingEnabled: zod
+      .boolean()
+      .describe(
+        'Record and transcribe calls. Off starts no recording, transcript or\nAI summary.'
+      ),
+    requireConsent: zod
+      .boolean()
+      .describe(
+        'Ask everyone else who joins to agree to be recorded before their\nmicrophone, camera or screen is published. Has no effect while\nrecording is off.'
+      ),
+  })
+  .describe(
+    "A person's recording choices for the calls they own: channel calls they\nstart and meetings they organize. Each call keeps the choices its owner\nhad when it started."
+  );
+
+/**
  * Gets or creates a call for the channel. If a call already exists, joins it;
 otherwise creates a new one. Always returns a join token.
  * @summary Handler for `GET /call/{channel_id}`.
@@ -5337,11 +5471,26 @@ export const getOrCreateCallParams = zod.object({
 export const getOrCreateCallResponse = zod
   .object({
     callId: zod.uuid().describe('The call identifier.'),
+    canStopRecording: zod
+      .boolean()
+      .describe(
+        "Whether this participant may stop the recording: the call's owner,\nwhile the call is recorded."
+      ),
     channelId: zod
       .uuid()
       .nullish()
       .describe('The channel this call is associated with.'),
+    consentRequired: zod
+      .boolean()
+      .describe(
+        'Whether this participant must agree to be recorded before their\nmicrophone, camera or screen is published. Only on a recorded call\nwhose owner asked for it, and never for the owner.'
+      ),
     participantId: zod.string().describe('RTC participant identity.'),
+    recordingEnabled: zod
+      .boolean()
+      .describe(
+        'Whether the call is recorded and transcribed, so the client can say so\nfor as long as the participant is in it.'
+      ),
     roomName: zod.string().describe('The RTC room name.'),
     serverUrl: zod
       .string()
@@ -5382,11 +5531,26 @@ export const startCallBody = zod
 export const startCallResponse = zod
   .object({
     callId: zod.uuid().describe('The call identifier.'),
+    canStopRecording: zod
+      .boolean()
+      .describe(
+        "Whether this participant may stop the recording: the call's owner,\nwhile the call is recorded."
+      ),
     channelId: zod
       .uuid()
       .nullish()
       .describe('The channel this call is associated with.'),
+    consentRequired: zod
+      .boolean()
+      .describe(
+        'Whether this participant must agree to be recorded before their\nmicrophone, camera or screen is published. Only on a recorded call\nwhose owner asked for it, and never for the owner.'
+      ),
     participantId: zod.string().describe('RTC participant identity.'),
+    recordingEnabled: zod
+      .boolean()
+      .describe(
+        'Whether the call is recorded and transcribed, so the client can say so\nfor as long as the participant is in it.'
+      ),
     roomName: zod.string().describe('The RTC room name.'),
     serverUrl: zod
       .string()
@@ -51260,6 +51424,12 @@ export const listHarnessSessionsResponseItem = zod
     modified_at: zod.iso.datetime({}).describe('Last-activity timestamp.'),
     name: zod.string().describe("The session's display name."),
     owner_id: zod.string().describe('The user the session belongs to.'),
+    runtime_credential_stale: zod
+      .boolean()
+      .optional()
+      .describe(
+        'The agent the daemon runs for the session still holds a Macro\ncredential the session has since replaced, so its Macro calls fail\nuntil the daemon relaunches it. Absent from older services.'
+      ),
     session_id: zod.uuid().describe('The session id.'),
     status: zod
       .string()
@@ -56882,6 +57052,11 @@ export const getItemsSoupResponse = zod
                     name: zod
                       .string()
                       .describe('The user-facing name of the session'),
+                    ownerFollows: zod
+                      .boolean()
+                      .describe(
+                        "Whether the session's owner follows it: they prompted it from the\nsession itself, which lists a hidden session for them."
+                      ),
                     ownerId: zod
                       .string()
                       .describe('Who the session belongs to'),
@@ -63031,6 +63206,11 @@ export const postItemsSoupResponse = zod
                     name: zod
                       .string()
                       .describe('The user-facing name of the session'),
+                    ownerFollows: zod
+                      .boolean()
+                      .describe(
+                        "Whether the session's owner follows it: they prompted it from the\nsession itself, which lists a hidden session for them."
+                      ),
                     ownerId: zod
                       .string()
                       .describe('Who the session belongs to'),
@@ -68508,6 +68688,11 @@ export const postItemsSoupAstResponse = zod
                     name: zod
                       .string()
                       .describe('The user-facing name of the session'),
+                    ownerFollows: zod
+                      .boolean()
+                      .describe(
+                        "Whether the session's owner follows it: they prompted it from the\nsession itself, which lists a hidden session for them."
+                      ),
                     ownerId: zod
                       .string()
                       .describe('Who the session belongs to'),
@@ -74573,6 +74758,11 @@ export const postItemsSoupAstGroupedResponse = zod
                           name: zod
                             .string()
                             .describe('The user-facing name of the session'),
+                          ownerFollows: zod
+                            .boolean()
+                            .describe(
+                              "Whether the session's owner follows it: they prompted it from the\nsession itself, which lists a hidden session for them."
+                            ),
                           ownerId: zod
                             .string()
                             .describe('Who the session belongs to'),
@@ -80036,6 +80226,11 @@ export const postItemsSoupAstGroupedResponse = zod
                           name: zod
                             .string()
                             .describe('The user-facing name of the session'),
+                          ownerFollows: zod
+                            .boolean()
+                            .describe(
+                              "Whether the session's owner follows it: they prompted it from the\nsession itself, which lists a hidden session for them."
+                            ),
                           ownerId: zod
                             .string()
                             .describe('Who the session belongs to'),

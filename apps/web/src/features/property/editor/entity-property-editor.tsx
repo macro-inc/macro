@@ -23,6 +23,7 @@ import {
   Show,
   Switch,
 } from 'solid-js';
+import { match } from 'ts-pattern';
 import { SYSTEM_PROPERTY_IDS } from '../constants';
 import { useMaybePropertiesContext } from '../context/PropertiesContext';
 import {
@@ -186,11 +187,12 @@ export function EntityPropertyEditor(props: {
       (user) => user.id
     );
   });
-  const { entities } = useEntitiesForProperty(
+  const { entities, typedAddress } = useEntitiesForProperty(
     () => props.property,
     props.searchValue,
     {
       users,
+      addressLookup: isAssignees,
       selectedUserIds: localSelectedIds,
       selectedIds: () => {
         if (!isAssignees()) return undefined;
@@ -213,6 +215,22 @@ export function EntityPropertyEditor(props: {
 
     return [...selected, ...remaining];
   });
+
+  // What an empty list says about a whole typed address nobody listed.
+  const addressStatus = () => {
+    const typed = typedAddress();
+    if (!typed) return undefined;
+    return match(typed)
+      .with({ t: 'pending' }, () => t('common.loadingOptions'))
+      .with({ t: 'no-account' }, ({ address }) =>
+        t('viewMenus.addressWithoutAccountDescription', { email: address })
+      )
+      .with({ t: 'failed' }, ({ address }) =>
+        t('viewMenus.addressLookupFailed', { email: address })
+      )
+      .with({ t: 'account' }, () => undefined)
+      .exhaustive();
+  };
 
   const searchQuery = () => props.searchValue().trim();
   const showClearAllRow = () =>
@@ -346,6 +364,7 @@ export function EntityPropertyEditor(props: {
                   <Match when={isAssignees() && team.isError()}>
                     {t('viewMenus.teamMembersUnavailable')}
                   </Match>
+                  <Match when={addressStatus()}>{addressStatus()}</Match>
                 </Switch>
               </CommandMenuEmptyState>
             }
@@ -365,6 +384,14 @@ export function EntityPropertyEditor(props: {
               ? t('viewMenus.loadingTeamMembers')
               : t('viewMenus.teamMembersUnavailable')}
           </div>
+        </Show>
+        {/* Only Clear all is left, so the typed address needs its answer. */}
+        <Show when={orderedEntities().length === 0 && addressStatus()}>
+          {(status) => (
+            <div role="status" class="px-3 py-2 text-sm text-ink-muted">
+              {status()}
+            </div>
+          )}
         </Show>
         <CommandMenuList
           items={rows()}

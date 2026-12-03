@@ -78,6 +78,7 @@ function TemplateOption(props: {
   value: string;
   selected: boolean;
   label?: string;
+  disabled?: boolean;
   children: JSX.Element;
   onSelect(): void;
 }) {
@@ -93,6 +94,7 @@ function TemplateOption(props: {
           class="min-w-0 justify-start"
           aria-label={props.label}
           aria-pressed={props.selected}
+          disabled={props.disabled}
           onClick={props.onSelect}
         >
           {props.children}
@@ -104,6 +106,7 @@ function TemplateOption(props: {
         class="min-w-0 flex-1 group-hover/template:bg-ink/5 group-focus-within/template:bg-ink/5"
         aria-label={props.label}
         textValue={props.label}
+        disabled={props.disabled}
         onSelect={props.onSelect}
       >
         {props.children}
@@ -295,6 +298,7 @@ function TemplateChoices(
           <TemplateOption
             value="none"
             selected={props.selectedKey === 'none'}
+            disabled={props.pending}
             onSelect={() => run(props.onSelectNone)}
           >
             <FileIcon class="size-4 shrink-0" />
@@ -363,6 +367,7 @@ function TemplateChoices(
                           value={item.key}
                           selected={props.selectedKey === item.key}
                           label={item.label}
+                          disabled={props.pending || props.loading}
                           onSelect={() => run(item.select)}
                         >
                           <div
@@ -441,14 +446,14 @@ function TemplateChoices(
             <div class="flex items-center justify-between gap-2 p-1.5">
               <TemplateCommand
                 variant="ghost"
-                disabled={props.pending}
+                disabled={props.pending || props.loading}
                 onSelect={() => props.onReset && run(props.onReset)}
               >
                 {props.labels?.reset ?? t('create.taskTemplateReset')}
               </TemplateCommand>
               <TemplateCommand
                 variant="primary"
-                disabled={props.pending}
+                disabled={props.pending || props.loading}
                 onSelect={() => props.onUpdate && run(props.onUpdate)}
               >
                 {props.labels?.update ?? t('create.taskTemplateUpdate')}

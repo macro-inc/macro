@@ -65,7 +65,9 @@ inboxes, and events organized from any of them or that the person made on a
 Google group calendar (a team or other secondary calendar,
 `…@group.calendar.google.com`) one of them can edit; never an event a
 colleague made there, nor a colleague's own calendar shared with edit
-rights). Beside a calendar type
+rights). `me` and addresses joined by `OR` reach mail from any of them,
+beside `type:email` too (`from:bo@example.com OR from:me`); with a name
+among them mail drops out. Beside a calendar type
 (`type:meeting from:me`, `author:me type:event`) `author:` means the
 organizer too, so the field draws both as operators there; with no type
 `author:` still means a task's creator. `in:<name>`
@@ -85,9 +87,11 @@ while it holds a draft. Find in a channel and Command K's
 names, then their values (types, statuses, priorities, `me` and people, the
 person's tags, inboxes, and channels and DMs, a DM by the other person's name as `in:#"Ana Lima"`), under it as they are typed: arrow keys
 move the highlight and leave the cursor where it is, Enter, Tab or a click writes
-the highlighted row, and Escape hides them. As in Mail's field, the rows open
-with none highlighted after every edit, the same text typed again included,
-and when focus comes back to the field. The rows offer no value the search
+the highlighted row, and Escape hides them until the next edit. As in Mail's
+field, every edit counts, the same text typed again included: the rows come
+back after Escape and open with none highlighted. Focus coming back to the
+field also opens them unhighlighted, but leaves rows hidden with Escape
+hidden. The rows offer no value the search
 already names: no kind or file type for `type:`, by any of its names (beside
 `type:meeting`, no `type:calendar`), and no person or tag it already has, whatever
 its case or quotes (beside `from:me`, neither `from:me` nor the addresses of

@@ -20,6 +20,7 @@ use uuid::Uuid;
 
 use crate::api::{
     context::SearchHandlerState,
+    search::search_operators::MailFrom,
     search::simple::{
         SearchError, simple_calendar_event::filter_calendar_events,
         simple_call_record::filter_calls, simple_channel::filter_channels,
@@ -231,8 +232,49 @@ enum MailSenders {
 }
 
 /// What `from:me` (true) or `-from:me` (false) asks of the mail searched,
-/// given the addresses of the caller's own inboxes.
-fn mail_senders(from_me: Option<bool>, addresses: Vec<String>) -> MailSenders {
+/// given the addresses of the caller's own inboxes, and beside it each
+/// `from:` joined by `OR` (`joined`): mail from one of each one's senders,
+/// the caller's own inboxes standing in for `me`, from one of the caller's
+/// own inboxes too after `from:me`, and from none of them after `-from:me`.
+fn mail_senders(from_me: Option<bool>, addresses: Vec<String>, joined: &[MailFrom]) -> MailSenders {
+    if !joined.is_empty() {
+        let names = |senders: &[String], sender: &str| {
+            senders
+                .iter()
+                .any(|known| known.eq_ignore_ascii_case(sender))
+        };
+        let mut kept: Option<Vec<String>> = None;
+        for from in joined {
+            let mine = if from.me { addresses.as_slice() } else { &[] };
+            let mut named: Vec<String> = Vec::new();
+            for sender in mine.iter().chain(&from.addresses) {
+                if !names(&named, sender) {
+                    named.push(sender.clone());
+                }
+            }
+            kept = Some(match kept {
+                None => named,
+                Some(kept) => kept
+                    .into_iter()
+                    .filter(|sender| names(&named, sender))
+                    .collect(),
+            });
+        }
+        let mut senders = kept.unwrap_or_default();
+        match from_me {
+            Some(true) => senders.retain(|sender| names(&addresses, sender)),
+            Some(false) => senders.retain(|sender| !names(&addresses, sender)),
+            None => {}
+        }
+        return if senders.is_empty() {
+            MailSenders::Nobody
+        } else {
+            MailSenders::Only(EmailSenderCondition {
+                addresses: senders,
+                exclude: false,
+            })
+        };
+    }
     match from_me {
         None => MailSenders::Anyone,
         Some(true) if addresses.is_empty() => MailSenders::Nobody,
@@ -246,13 +288,15 @@ fn mail_senders(from_me: Option<bool>, addresses: Vec<String>) -> MailSenders {
 
 /// Resolves the email threads `filters` reach for the caller, or `None` when
 /// emails are left out or no thread can match. `from_me` asks for mail from
-/// one of the caller's own inboxes (true) or from none of them (false).
+/// one of the caller's own inboxes (true) or from none of them (false), and
+/// `joined` for mail from one of the senders of each `from:` joined by `OR`.
 pub(super) async fn email_search(
     ctx: &SearchHandlerState,
     user_id: &MacroUserId<Lowercase<'_>>,
     filters: &item_filters::EmailFilters,
     should_include: bool,
     from_me: Option<bool>,
+    joined: &[MailFrom],
 ) -> Result<Option<EmailSearch>, SearchError> {
     reject_unsupported_email_filters(filters)?;
     if !should_include {
@@ -269,13 +313,14 @@ pub(super) async fn email_search(
             .map_err(SearchError::InternalError)
         },
         async {
-            match from_me {
-                Some(_) => own_inbox_addresses(ctx, user_id).await,
-                None => Ok(Vec::new()),
+            if from_me.is_some() || joined.iter().any(|from| from.me) {
+                own_inbox_addresses(ctx, user_id).await
+            } else {
+                Ok(Vec::new())
             }
         },
     )?;
-    let sender_condition = match mail_senders(from_me, own_addresses) {
+    let sender_condition = match mail_senders(from_me, own_addresses, joined) {
         MailSenders::Nobody => return Ok(None),
         MailSenders::Anyone => None,
         MailSenders::Only(condition) => Some(condition),

@@ -49,7 +49,10 @@ export function MessageContainer(props: MessageContainerProps) {
 
   const showReply = () =>
     showReplyInternal() ||
-    context.messages.replyingToMessageId() === props.message.db_id ||
+    context.messages.sameMessage(
+      context.messages.replyingToMessageId(),
+      props.message.db_id
+    ) ||
     context.messages.bottomReplyOpenOn(props.message.db_id);
 
   const showInlineReplyInput = createMemo(() => {
@@ -84,7 +87,10 @@ export function MessageContainer(props: MessageContainerProps) {
     setShowReplyInternal(newValue);
     if (
       !newValue &&
-      context.messages.replyingToMessageId() === props.message.db_id
+      context.messages.sameMessage(
+        context.messages.replyingToMessageId(),
+        props.message.db_id
+      )
     ) {
       context.messages.setReplyingToMessageId(undefined);
     }

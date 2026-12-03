@@ -7,6 +7,7 @@ import type {
 import type { EmailMessage } from '../../email-message/core/email-message';
 import type { EmailThreadSource } from '../context/email-thread-context';
 import type { EmailThread } from '../core/email-thread';
+import { messageTime } from '../core/thread-messages';
 
 type PendingSend = { send: OutgoingEmail; shownAt: string };
 type SentMessage = { sendAttemptId: string; messageIds: readonly string[] };
@@ -80,7 +81,11 @@ export function createOptimisticThreadSend(
     })
   );
 
-  function sentMessage(current: EmailThread, entry: PendingSend): EmailMessage {
+  function sentMessage(
+    current: EmailThread,
+    entry: PendingSend,
+    goesOut: string
+  ): EmailMessage {
     const { send, shownAt } = entry;
     const existing = current.messages.find((message) =>
       send.messageIds.includes(message.db_id)
@@ -104,7 +109,7 @@ export function createOptimisticThreadSend(
       body_replyless: null,
       is_draft: false,
       is_read: existing?.is_read ?? true,
-      scheduled_send_time: null,
+      scheduled_send_time: goesOut,
       scheduled_send_status: null,
       created_at: existing?.created_at ?? shownAt,
       updated_at: shownAt,
@@ -132,13 +137,27 @@ export function createOptimisticThreadSend(
     );
     if (!sends.length) return current;
     const ids = new Set(sends.flatMap(({ send }) => send.messageIds));
-    return {
-      ...current,
-      messages: [
-        ...current.messages.filter((message) => !ids.has(message.db_id)),
-        ...sends.map((entry) => sentMessage(current, entry)),
-      ],
-    };
+    const shown = current.messages.filter((message) => !ids.has(message.db_id));
+    // A send sorts at the time it goes out. Until the server accepts it and
+    // says when, it goes out after everything the thread shows and every
+    // send accepted before it.
+    let latest = Math.max(
+      ...[
+        ...shown
+          .filter((message) => !message.is_draft)
+          .map((message) => messageTime(message)),
+        ...sends.map(({ send }) => Date.parse(send.sendTime ?? '')),
+      ].filter((time) => Number.isFinite(time))
+    );
+    const sent = sends.map((entry) => {
+      const goesOut =
+        entry.send.sendTime ??
+        new Date(Math.max(Date.parse(entry.shownAt), latest + 1)).toISOString();
+      const at = Date.parse(goesOut);
+      if (Number.isFinite(at)) latest = Math.max(latest, at);
+      return sentMessage(current, entry, goesOut);
+    });
+    return { ...current, messages: [...shown, ...sent] };
   };
 
   // A delivered send leaves the outbox, but its message is still the reader's.

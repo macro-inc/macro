@@ -493,6 +493,7 @@ where
             | HarnessCommand::ToolApproval(_)
             | HarnessCommand::PresentTool { .. }
             | HarnessCommand::SessionStopped { .. }
+            | HarnessCommand::RuntimeCredential { .. }
             | HarnessCommand::Reattach
             | HarnessCommand::Delete => {}
             HarnessCommand::SetSandboxSize(_) => {
@@ -975,6 +976,12 @@ where
             }
             HarnessCommand::SetSandboxSize(size) => {
                 self.apply_sandbox_size(session_id, size).await?;
+                Ok(CommandOutcome::Completed)
+            }
+            HarnessCommand::RuntimeCredential { stale } => {
+                self.sessions
+                    .set_runtime_credential_stale(session_id, stale)
+                    .await?;
                 Ok(CommandOutcome::Completed)
             }
             HarnessCommand::Reattach => {
