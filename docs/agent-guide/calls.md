@@ -280,9 +280,7 @@ dated by its calendar event, else by when its note was created. Imported calls a
 in `All` and `Attended`, never in a channel's `Calls` tab, and open in the
 normal call detail with title, summary, attendees
 (shown as guests), and transcript but no recording. Rename and delete do not
-apply to imported calls yet. A database table can mirror these meetings (see
-Synced tables in `databases.md`); each import marks it to run within seconds.
-Webhooks require a public HTTPS cognition callback origin (`CognitionPublicUrl`);
+apply to imported calls yet. Webhooks require a public HTTPS cognition callback origin (`CognitionPublicUrl`);
 on a laptop stack, expose the webhook path with a tunnel such as Tailscale Funnel.
 
 A channel's `Calls` tab lists that channel's recordings with the same rows, filtered
