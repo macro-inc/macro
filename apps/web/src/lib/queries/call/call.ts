@@ -53,8 +53,9 @@ export function declineCall(callId: string) {
 
 /**
  * All active calls in channels the user is a member of, newest first. One
- * request app-wide; the websocket
- * call_started/call_ended handlers keep it live.
+ * request app-wide; the websocket call_started/call_ended handlers keep it
+ * live and a gateway reconnect reads it again
+ * (`useRefreshActiveCallsOnReconnect`), so nothing polls it.
  */
 export function useActiveCallsQuery() {
   return useQuery(activeCallsQueryOptions);
@@ -69,7 +70,6 @@ function activeCallsQueryOptions() {
     queryKey: callKeys.allActive.queryKey,
     queryFn: fetchActiveCalls,
     placeholderData: [] as ActiveCallSummary[],
-    refetchInterval: 30_000,
     enabled: ENABLE_CALLS,
   });
 }

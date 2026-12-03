@@ -88,7 +88,8 @@ test('identity sections', () => {
   expect(known('# Ada\n\nI keep the launch on track.')).toMatchSnapshot(
     'known'
   );
-  expect(introduce).toMatchSnapshot('introduce');
+  expect(introduce(false)).toMatchSnapshot('introduce');
+  expect(introduce(true)).toMatchSnapshot('introduce, described');
 });
 
 test('wake requests', () => {

@@ -1316,8 +1316,11 @@ impl<R: AccessRepository> EntityAudienceLookup for EntityAccessServiceImpl<R> {
                 .collect()
         };
 
-        // A single entity keeps its cached per-entity lookup.
-        if let [id] = ids.as_slice() {
+        // A single entity usually keeps its cached per-entity lookup.
+        // Initiative patches also need the current TEAM link audience.
+        if let [id] = ids.as_slice()
+            && entity_type != EntityType::Initiative
+        {
             let canonical_id = id.to_string();
             let users = self.get_users_by_entity(&canonical_id, entity_type).await?;
             return Ok(vec![EntityAudience {
@@ -1351,6 +1354,32 @@ impl<R: AccessRepository> EntityAudienceLookup for EntityAccessServiceImpl<R> {
             AccessError::BadRequest("invalid channel_id for get_current_channel_users")
         })?;
         self.repo.get_current_channel_users(&channel_id).await
+    }
+
+    #[tracing::instrument(err(level = Level::DEBUG), skip(self))]
+    async fn get_current_entity_users(
+        &self,
+        entity_type: EntityType,
+        entity_id: &str,
+    ) -> Result<Vec<MacroUserIdStr<'static>>, AccessError> {
+        if entity_type == EntityType::Channel {
+            return self.get_current_channel_users(entity_id).await;
+        }
+        if !GRANT_AUDIENCE_KINDS.contains(&entity_type) {
+            return self.get_users_by_entity(entity_id, entity_type).await;
+        }
+        // An id that is not a UUID can hold no grant.
+        let Ok(id) = Uuid::parse_str(entity_id) else {
+            return Ok(Vec::new());
+        };
+        // The grouped lookup has no cache, unlike the per-entity one.
+        Ok(self
+            .repo
+            .get_entity_grant_audiences(&[id], entity_type)
+            .await?
+            .into_iter()
+            .flat_map(|audience| audience.users)
+            .collect())
     }
 }
 
