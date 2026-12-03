@@ -21,7 +21,7 @@ export function hydrateEmailEvent(client: MacroClient, event: EmailEvent) {
         ? EmailThread.byId(client, metadata.thread_id)
         : undefined,
     message:
-      'message_id' in metadata
+      'message_id' in metadata && metadata.message_id
         ? EmailMessage.byId(client, metadata.message_id)
         : undefined,
   };

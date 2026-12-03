@@ -8,6 +8,7 @@
 import type { EmailEventOrigin } from './emailEventOrigin';
 import type { EmailLabel } from './emailLabel';
 import type { EmailThreadLabelsUpdatedActor } from './emailThreadLabelsUpdatedActor';
+import type { EmailThreadLabelsUpdatedMessageId } from './emailThreadLabelsUpdatedMessageId';
 
 /**
  * Public body of `email.thread_labels_updated`.
@@ -16,8 +17,17 @@ export interface EmailThreadLabelsUpdated {
   actor?: EmailThreadLabelsUpdatedActor;
   /** User labels added. */
   added: EmailLabel[];
+  /** Whether an agent or a routine made the change for `actor`. Omitted
+when false. */
+  automated?: boolean;
+  /** Macro's ids of the user labels the thread gained: labels none of its
+other messages carried. Omitted when none. */
+  labels_gained?: string[];
   /** The inbox holding the thread. */
   link_id: string;
+  /** The message the labels were seen on; omitted when the whole thread
+was labeled in Macro. */
+  message_id?: EmailThreadLabelsUpdatedMessageId;
   /** Where the change originated. */
   origin: EmailEventOrigin;
   /** User labels removed. */

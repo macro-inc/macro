@@ -19,6 +19,9 @@ export interface EmailMessageReceived {
   is_new_thread: boolean;
   /** Whether it arrived as spam or trash. */
   is_spam_or_trash: boolean;
+  /** Macro's ids of the user labels the message brought to its thread:
+labels none of the thread's other messages carried. Omitted when none. */
+  labels_gained?: string[];
   /** The inbox that received the message. */
   link_id: string;
   /** The message. */

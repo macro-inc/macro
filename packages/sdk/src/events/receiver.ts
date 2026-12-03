@@ -450,8 +450,8 @@ export class MacroEvents {
     if (!hydrated) return;
     // The stream sends the publisher's trace beside the envelope.
     const payload =
-      'traceparent' in event && typeof event.traceparent === 'string'
-        ? { ...hydrated, traceparent: event.traceparent }
+      'traceparent' in typed && typeof typed.traceparent === 'string'
+        ? { ...hydrated, traceparent: typed.traceparent }
         : hydrated;
     await Promise.all([...handlers].map((handler) => handler(payload)));
   }
