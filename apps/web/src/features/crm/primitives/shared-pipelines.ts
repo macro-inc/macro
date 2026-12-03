@@ -58,17 +58,18 @@ export function createSharedPipelineNavigation(
       : { denied, read, stale: false };
   });
   const [settled, setSettled] = createSignal(0);
+  async function reread(read: number) {
+    try {
+      await input.source.refresh();
+    } finally {
+      setSettled((before) => Math.max(before, read));
+    }
+  }
   createEffect(
     on(
       () => (denial().stale ? denial().read : undefined),
       (read) => {
-        if (read === undefined) return;
-        fireAndForget(
-          input.source.refresh().finally(() => {
-            setSettled((before) => Math.max(before, read));
-          }),
-          'crm.pipelines'
-        );
+        if (read !== undefined) fireAndForget(reread(read), 'crm.pipelines');
       }
     )
   );
