@@ -85,7 +85,9 @@ dev and production have dropped that value and their `COMPUTERS_INCUS_*` keys
 
 ## 3. Production hosts
 
-Same steps as dev, with production approval for each:
+Same steps as dev, with production approval for each. The step-by-step
+procedure for the first production host, through a staff-only smoke test, is
+[agent teammates on production](agent-teammates-prod.md).
 
 - **Shape**: bare metal when available (nested virtualization adds a
   first-touch cost to every restore and an idle CPU cost per VM). A durable
