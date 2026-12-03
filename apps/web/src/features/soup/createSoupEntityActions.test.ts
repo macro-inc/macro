@@ -9,7 +9,7 @@ import {
   disarmOpenInNewTabIntent,
 } from '@components/app/tab-layout/open-in-tab-intent';
 import { waitForFrames } from '@core/util/sleep';
-import type { EntityData } from '@entity';
+import type { EmailEntity, EntityData } from '@entity';
 import { SYSTEM_PROPERTY_IDS } from '@property/constants';
 import type { DialogCloseReason, DialogHandle } from '@ui';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -31,6 +31,7 @@ const mocks = vi.hoisted(() => ({
   settingsMenu: vi.fn<() => object | undefined>(() => undefined),
   snooze: vi.fn(),
   remind: vi.fn(),
+  discardDraft: vi.fn(),
   share: vi.fn(),
   canShare: false,
   properties: [] as { id: string }[],
@@ -51,6 +52,11 @@ vi.mock('@app/features/next-soup/actions', () => ({
     executeWithSoup: mocks.remind,
   }),
   makeDeleteAction: mocks.action,
+  makeDiscardDraftAction: () => ({
+    canExecute: (entity: EntityData) =>
+      entity.type === 'email' && entity.isDraft,
+    executeWithSoup: mocks.discardDraft,
+  }),
   makeDownloadAction: mocks.action,
   makeFavoriteAction: mocks.action,
   makeGithubLinkAction: mocks.action,
@@ -153,6 +159,7 @@ beforeEach(() => {
   mocks.settingsMenu.mockReset();
   mocks.snooze.mockReset();
   mocks.remind.mockReset();
+  mocks.discardDraft.mockReset();
   mocks.share.mockReset();
   mocks.canShare = false;
   mocks.properties = [];
@@ -437,5 +444,45 @@ describe('dialogs a row menu opens', () => {
     await waitForFrames(3);
 
     expect(restoreFocus).not.toHaveBeenCalled();
+  });
+});
+
+describe('Discard draft in a row menu', () => {
+  const thread = {
+    type: 'email',
+    id: 'thread',
+    name: 'Lunch?',
+    ownerId: 'user',
+    isRead: true,
+    isDraft: false,
+    isImportant: false,
+    done: false,
+  } satisfies EmailEntity;
+  const groupsFor = (entity: EmailEntity, list: EntityActionListState) =>
+    createSoupEntityActions().buildActionGroups(list, [entity], {
+      viewContext: CHANNEL_ACTION_VIEW_CONTEXT,
+    });
+
+  it('offers Discard draft with Delete on a thread with a draft, acting on that row', async () => {
+    const list = {} as EntityActionListState;
+    const draft = { ...thread, isDraft: true };
+    const deleteGroup = groupsFor(draft, list).find(
+      (group) => group.id === 'delete'
+    );
+    const discard = deleteGroup?.items.find(
+      (item) => item.id === 'discard-draft'
+    );
+
+    expect(discard?.destructive).toBe(true);
+    await discard?.onClick();
+    expect(mocks.discardDraft).toHaveBeenCalledExactlyOnceWith([draft], list);
+  });
+
+  it('leaves it out for a thread without a draft', () => {
+    const items = groupsFor(thread, {} as EntityActionListState).flatMap(
+      (group) => group.items
+    );
+
+    expect(items.map((item) => item.id)).not.toContain('discard-draft');
   });
 });
