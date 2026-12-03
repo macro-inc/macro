@@ -20,12 +20,12 @@ export type InlineRenameTarget = {
   name: string;
   isFolder: boolean;
   /** Which surface initiated the rename so only that instance mounts an input. */
-  surface: 'sidebar' | 'list' | 'grid' | 'columns';
+  surface: 'sidebar' | 'list' | 'grid';
 };
 
 export type InlineFolderCreateTarget = {
   parentId: string | null;
-  surface: 'sidebar' | 'list' | 'grid' | 'columns';
+  surface: 'sidebar' | 'list' | 'grid';
 };
 
 /** An open field: a rename, or a new folder's name. */

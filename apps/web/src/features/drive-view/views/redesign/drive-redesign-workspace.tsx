@@ -7,11 +7,9 @@ import { DriveFileDropzone } from '../../components/drive-file-dropzone';
 import { useDriveView } from '../../context/drive-context';
 import { useDriveRedesign } from '../../context/drive-redesign-context';
 import { driveLocationBreadcrumbs } from '../../core/breadcrumbs';
-import { effectiveDesktopViewMode } from '../../core/drive-view-mode';
 import { useDriveDetailNavigation } from '../../drive-detail-navigation';
 import { DriveBreadcrumbs } from '../drive-breadcrumbs';
 import { DriveLoading } from '../drive-workspace';
-import { DriveRedesignColumns } from './drive-redesign-columns';
 import { DriveRedesignGrid } from './drive-redesign-grid';
 import { DriveRedesignHeader } from './drive-redesign-header';
 import { DriveRedesignList } from './drive-redesign-list';
@@ -21,7 +19,7 @@ import { DriveRedesignTrash } from './drive-redesign-trash';
 
 /**
  * Desktop Drive Redesign workspace: pairs the redesigned navigation sidebar,
- * single-row drop-target breadcrumb header, and List/Grid/Columns/Starred/Trash
+ * single-row drop-target breadcrumb header, and List/Grid/Starred/Trash
  * views.
  */
 export function DriveRedesignWorkspace(props: { tour?: JSX.Element }) {
@@ -47,29 +45,13 @@ export function DriveRedesignWorkspace(props: { tour?: JSX.Element }) {
     return loc.kind === 'tab' && loc.tab === 'starred';
   };
 
-  const effectiveViewMode = () => {
-    const current = state.value();
-    const hasFilters =
-      current.scope !== 'default' ||
-      Object.values(current.facets).some((values) => (values?.length ?? 0) > 0);
-    return effectiveDesktopViewMode(preferences.viewMode(), {
-      location: current.location,
-      rootMode: preferences.rootMode(),
-      isSearching: current.search.trim().length > 0,
-      hasFilters,
-    });
-  };
-
   const startInlineFolder = () => {
     if (isTrash() || isStarred()) {
       state.selectTab('owned');
     }
-    const mode = effectiveViewMode();
-    const surface =
-      mode === 'grid' ? 'grid' : mode === 'columns' ? 'columns' : 'list';
     inlineEdit.startCreateFolder({
       parentId: state.projectId() ?? null,
-      surface,
+      surface: preferences.viewMode(),
     });
   };
 
@@ -114,10 +96,7 @@ export function DriveRedesignWorkspace(props: { tour?: JSX.Element }) {
                                 <Match when={isStarred()}>
                                   <DriveRedesignStarred />
                                 </Match>
-                                <Match when={effectiveViewMode() === 'columns'}>
-                                  <DriveRedesignColumns />
-                                </Match>
-                                <Match when={effectiveViewMode() === 'grid'}>
+                                <Match when={preferences.viewMode() === 'grid'}>
                                   <DriveRedesignGrid
                                     onStartInlineFolder={startInlineFolder}
                                   />
