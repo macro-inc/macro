@@ -121,6 +121,13 @@ on both paths: refused from runtimes, dropped for programs. Every
 `set_turn_prompter` overwrites it, a system turn never stores one, and it only
 addresses that person's own tab (`agent_code_mode`'s `ui_commands`).
 
+`agent_session.runtime_credential_stale` is what the runtime last said with
+`_session/credential_stale` (the session actor's `Effect::RuntimeCredential`,
+through `SessionTurnObserver::runtime_credential`): its running agent holds a
+Macro credential the session has replaced. `set_runtime_credential_stale`
+writes only a change and then publishes `publish_updated`; the session
+response and `HarnessSession` expose it.
+
 Archive state lives on `agent_session`: `archived_by`
 (`agent_session_archive_cause`: `user`, `pull_request_merged`,
 `runtime_closed`; NULL is active) and `archived_at`. A person archiving sets

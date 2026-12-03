@@ -502,6 +502,21 @@ pub trait AgentSessionRepo: Send + Sync + 'static {
         hash: &str,
     ) -> impl Future<Output = Result<()>> + Send;
 
+    /// SHA-256 hex of the session's current egress token, or `None` when it
+    /// has none.
+    fn egress_token_hash(
+        &self,
+        id: AgentSessionId,
+    ) -> impl Future<Output = Result<Option<String>>> + Send;
+
+    /// Record whether the agent the session's runtime runs holds a replaced
+    /// credential. Answers whether the stored value changed.
+    fn set_runtime_credential_stale(
+        &self,
+        id: AgentSessionId,
+        stale: bool,
+    ) -> impl Future<Output = Result<bool>> + Send;
+
     /// Record who prompted the turn `id` is about to run.
     fn set_turn_prompter(
         &self,
@@ -1174,6 +1189,11 @@ pub trait SessionTurnObserver: Send + Sync + 'static {
     /// deliberately ended the runtime session backing this session. Never
     /// told for a disconnect or crash; may be told again after a reconnect.
     fn runtime_closed(&self, id: AgentSessionId);
+
+    /// The runtime reported, with `_session/credential_stale`, whether the
+    /// agent backing this session still holds a Macro credential the session
+    /// has since replaced. Told after each load and again when it changes.
+    fn runtime_credential(&self, id: AgentSessionId, stale: bool);
 }
 
 impl<T: SessionTurnObserver + ?Sized> SessionTurnObserver for std::sync::Arc<T> {
@@ -1187,6 +1207,10 @@ impl<T: SessionTurnObserver + ?Sized> SessionTurnObserver for std::sync::Arc<T> 
 
     fn runtime_closed(&self, id: AgentSessionId) {
         (**self).runtime_closed(id);
+    }
+
+    fn runtime_credential(&self, id: AgentSessionId, stale: bool) {
+        (**self).runtime_credential(id, stale);
     }
 }
 
@@ -1208,6 +1232,11 @@ impl<A: SessionTurnObserver, B: SessionTurnObserver> SessionTurnObserver for (A,
         self.0.runtime_closed(id);
         self.1.runtime_closed(id);
     }
+
+    fn runtime_credential(&self, id: AgentSessionId, stale: bool) {
+        self.0.runtime_credential(id, stale);
+        self.1.runtime_credential(id, stale);
+    }
 }
 
 /// A [`SessionTurnObserver`] for services with no queue above them: tests,
@@ -1221,6 +1250,8 @@ impl SessionTurnObserver for NoOpTurnObserver {
     fn session_stopped(&self, _id: AgentSessionId, _reason: StopReason) {}
 
     fn runtime_closed(&self, _id: AgentSessionId) {}
+
+    fn runtime_credential(&self, _id: AgentSessionId, _stale: bool) {}
 }
 
 /// A [`SessionTurnObserver`] bound after construction, for the composition
@@ -1264,6 +1295,12 @@ impl SessionTurnObserver for LateBoundTurnObserver {
     fn runtime_closed(&self, id: AgentSessionId) {
         if let Some(observer) = self.observer.get() {
             observer.runtime_closed(id);
+        }
+    }
+
+    fn runtime_credential(&self, id: AgentSessionId, stale: bool) {
+        if let Some(observer) = self.observer.get() {
+            observer.runtime_credential(id, stale);
         }
     }
 }

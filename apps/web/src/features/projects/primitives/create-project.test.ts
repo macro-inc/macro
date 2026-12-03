@@ -4,7 +4,14 @@ import type { Property } from '@property/types';
 import { cleanup, render } from '@solidjs/testing-library';
 import { QueryClient, QueryClientProvider } from '@tanstack/solid-query';
 import { ok, type Result } from 'neverthrow';
-import { createComponent, createRoot, createSignal } from 'solid-js';
+import {
+  createComponent,
+  createMemo,
+  createRoot,
+  createSignal,
+  Suspense,
+} from 'solid-js';
+import { Dynamic } from 'solid-js/web';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { validStarterTasks } from '../../project-templates/core/template';
 import { projectTemplateApplyInput } from '../../project-templates/queries/application';
@@ -388,6 +395,53 @@ it('retains a transport-captured request in the failed submission draft', async 
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
+});
+
+it('keeps pending template pages from suspending their consumer', async () => {
+  const response = Promise.withResolvers<Result<[], never>>();
+  const started = Promise.withResolvers<void>();
+  templateApi.list.mockReset().mockImplementation(() => {
+    started.resolve();
+    return response.promise;
+  });
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  const [open, setOpen] = createSignal(false);
+  let suspended = false;
+  let source!: ReturnType<ReturnType<typeof useProjectTemplates>['source']>;
+  const view = render(() =>
+    createComponent(QueryClientProvider, {
+      client,
+      get children() {
+        source = useProjectTemplates().source(open);
+        return createComponent(Suspense, {
+          get fallback() {
+            suspended = true;
+            return null;
+          },
+          get children() {
+            const count = createMemo(() => source.templates().length);
+            return createComponent(Dynamic, {
+              component: 'span',
+              get children() {
+                return count().toString();
+              },
+            });
+          },
+        });
+      },
+    })
+  );
+
+  const beforeOpen = view.container.textContent;
+  setOpen(true);
+  await started.promise;
+  expect(source.loading()).toBe(true);
+  expect(suspended).toBe(false);
+  expect(view.container.textContent).toBe('0');
+  expect(beforeOpen).toBe('0');
+  response.resolve(ok([]));
 });
 
 it('loads one page on opening, then follows the last ID and resolves a selected template by ID', async () => {
