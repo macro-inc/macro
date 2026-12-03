@@ -1,7 +1,7 @@
 /**
  * How code gets into the agent's repository: local main fast-forwards to a
  * local branch that is green, main is pulled and pushed like any commit, and
- * the agent restarts onto the new code.
+ * the agent restarts onto the new code once nothing is running.
  *
  * Green is the repository's own check (`bun run check`) passing in a fresh
  * worktree of exactly that SHA, under `.worktrees/` so it resolves the
@@ -139,11 +139,17 @@ export type LandDeps = {
   };
   readonly appendMerge: (row: string) => Promise<void>;
   /**
-   * Restarts the agent onto what landed, after it is pushed: the supervisor's
-   * restart marker, then the restart exit. Undefined where nothing supervises
-   * the agent; its new code then takes effect when it is next started.
+   * Records that the agent restarts onto what landed, after it is pushed
+   * (`restartPending`): the agent's process restarts once nothing is
+   * running. Undefined where nothing supervises the agent; its new code then
+   * takes effect when it is next started.
    */
-  readonly restart: (() => Promise<void>) | undefined;
+  readonly restartPending:
+    | ((landed: {
+        readonly sha: string;
+        readonly branch: string;
+      }) => Promise<void>)
+    | undefined;
   readonly pollMs: number;
   readonly ciTimeoutMs: number;
   readonly lockWaitMs: number;
@@ -159,7 +165,7 @@ export type Landed =
       readonly pr: number | undefined;
       /** Whether GitHub marked the PR merged. */
       readonly merged: boolean;
-      /** Whether the agent is restarting onto it. */
+      /** Whether the agent restarts onto it, once nothing is running. */
       readonly restarting: boolean;
     }
   | { readonly status: 'refused'; readonly reason: string };
@@ -346,7 +352,7 @@ export const worktreeCheck =
     }
   };
 
-/** Lands the branch, then restarts the agent onto it once the git lock is free again. */
+/** Lands the branch, then, once the git lock is free again, records the restart onto it as pending. */
 export const land = async (
   repository: Repository,
   branch: string,
@@ -354,7 +360,8 @@ export const land = async (
   deps: LandDeps
 ): Promise<Landed> => {
   const landed = await landHeld(repository, branch, what, deps);
-  if (landed.status === 'landed') await deps.restart?.();
+  if (landed.status === 'landed')
+    await deps.restartPending?.({ sha: landed.sha, branch });
   return landed;
 };
 
@@ -452,7 +459,7 @@ const landHeld = async (
       }
 
       const at = isoText(repository.clock.now());
-      const restarting = deps.restart !== undefined;
+      const restarting = deps.restartPending !== undefined;
       if (github === undefined || pr === undefined) {
         await deps.appendMerge(
           localRow(branch, sha, at, what || `landed ${short(sha)}`)

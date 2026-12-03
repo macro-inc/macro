@@ -9,6 +9,7 @@ import {
   actionOf,
   ensureSchedules,
   reflection,
+  restartCheck,
   revertsSchedule,
   standing,
   tick,
@@ -38,6 +39,9 @@ test('the standing schedules are added when missing, and the tick is every half 
   expect(
     (await clock.list()).find(({ name }) => name === revertsSchedule)?.when
   ).toBe('every 10m');
+  expect(
+    (await clock.list()).find(({ name }) => name === restartCheck)?.when
+  ).toBe('every 1m');
 });
 
 test('a schedule the agent changed, or paused, keeps its timing and pause, only marked internal', async () => {

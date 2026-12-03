@@ -17,6 +17,8 @@ import { fill } from '../../prompt/fill.ts';
 
 /** The heartbeat: every 30 minutes. */
 export const tick = 'tick';
+/** The check for a restart onto code that landed: every minute, until nothing is running. */
+export const restartCheck = 'restart-check';
 /** The weekly reflection: Friday afternoon, in the agent's time zone. */
 export const reflection = 'reflect-week';
 /** How often the agent asks whether its owner wants a self change reverted. */
@@ -33,6 +35,11 @@ export const standing: Readonly<Record<string, Schedule>> = {
     internal: true,
     why: 'the weekly reflection: look back on the week with the reflect-week skill, and propose what to change',
     data: { wake: fill(reflectWake) },
+  },
+  [restartCheck]: {
+    every: '1m',
+    internal: true,
+    why: 'restart onto code that landed once no wake, job or call is running',
   },
   [tick]: {
     rule: 'FREQ=HOURLY;BYMINUTE=1,31',

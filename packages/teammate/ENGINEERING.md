@@ -39,8 +39,12 @@ does; `ARCHITECTURE.md` is how the code is laid out and the rules it keeps;
 - Every commit on `main` pulls the remote's `main` with `--rebase`, then
   pushes. A pull that conflicts is aborted: the commits stay local, the owner
   is told once, and the next commit tries again.
-- New code takes effect when the agent restarts. A supervised agent restarts
-  itself after a landing (exit 75); a boot that comes up healthy (chat's
+- New code takes effect when the agent restarts. A landing leaves a restart
+  pending (`state/run/heartbeat/restart.json`, so a crash doesn't forget it),
+  and a supervised agent restarts itself onto it (the restart marker) once no
+  wake, job or call is running: checked every minute, never within 10 minutes
+  of the last restart, and after 30 minutes even if something still runs,
+  logging what it cut off (`heartbeat/idle-restart.ts`). A boot that comes up healthy (chat's
   stream open and Macro answering, within 3 minutes) records its HEAD as the
   last good one, which the supervisor rolls back to when boots keep failing.
   A boot that can't hear Macro in time exits as a failed one, so a Macro

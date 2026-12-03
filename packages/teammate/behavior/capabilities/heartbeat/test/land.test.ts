@@ -397,14 +397,14 @@ const ownCheck = (
     now: () => '2026-12-01T10:00:00.000Z',
   });
 
-test('without GitHub: the check runs in a worktree under .worktrees; red refuses with main untouched, green lands, pushes and restarts', async () => {
+test('without GitHub: the check runs in a worktree under .worktrees; red refuses with main untouched, green lands, pushes and leaves a restart pending', async () => {
   const { box, worktree } = await setup();
   const restarts: string[] = [];
   const deps = box.landDeps({
     github: undefined,
     ci: ownCheck(box),
-    restart: async () => {
-      restarts.push(await box.remoteSha());
+    restartPending: async ({ branch }) => {
+      restarts.push(`${branch} ${await box.remoteSha()}`);
     },
   });
   const before = await box.git(box.live, 'rev-parse', 'main');
@@ -425,10 +425,10 @@ test('without GitHub: the check runs in a worktree under .worktrees; red refuses
   const green = await land(box.repository(), 'feat', 'did it', deps);
   expect(green).toMatchObject({ status: 'landed', restarting: true });
   expect(await box.read(`${box.live}/code.ts`)).toContain('FIVE GOOD');
-  // Pushed before the restart: what the agent restarts onto is on the remote.
+  // Pushed before the restart is pending: what the agent restarts onto is on the remote.
   const pushed = (await box.git(box.live, 'rev-parse', 'main')).trim();
   expect(await box.remoteSha()).toBe(pushed);
-  expect(restarts).toEqual([pushed]);
+  expect(restarts).toEqual([`feat ${pushed}`]);
   expect(await box.subjects(box.remote)).toStartWith(
     'merge log: feat\nfeat: good\nfeat: change\ninit'
   );
