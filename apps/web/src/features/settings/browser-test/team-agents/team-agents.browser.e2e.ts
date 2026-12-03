@@ -141,6 +141,8 @@ async function scriptAuthService(
     failedCreates: options.failedCreates ?? 0,
     portraits: 0,
     failedPortraits: options.failedPortraits ?? 0,
+    /** While set, a portrait upload waits for it before the server answers. */
+    portraitGate: undefined as Promise<void> | undefined,
     samples: [] as string[],
     computerConnected: options.computerConnected ?? false,
     // Claude calls on an agent's computer, which no screen should make.
@@ -365,6 +367,7 @@ async function scriptAuthService(
         backend.failedPortraits -= 1;
         return json(500, { message: 'storage down' });
       }
+      await backend.portraitGate;
       backend.portraits += 1;
       return json(200, {
         id: `portrait-${backend.portraits}`,
@@ -632,7 +635,7 @@ test('Invite Agent: a name, the character steps, then Confirm, and Add agent lan
 
   // The character steps are marked work in progress; each one is optional.
   await expectStep(page, 'Face', 2);
-  await expect(creator.locator('[data-work-in-progress]')).toHaveText(
+  await expect(creator.locator('[data-work-in-progress]:visible')).toHaveText(
     'Work in progress'
   );
   // The portrait's colour and background, as the New agent dialog picks them.
@@ -772,6 +775,84 @@ test('a portrait that cannot be stored stays on Face, with Try again or going on
   expect(backend.created).toEqual([
     expect.objectContaining({ name: 'Ada', avatarUrl: null }),
   ]);
+});
+
+/**
+ * Where the creator's footer starts, in the scrolled content of its pane: it
+ * moves only if the step card above it changes height.
+ */
+async function footerTop(page: Page) {
+  return page.evaluate(() => {
+    const footer = document.querySelector('[data-agent-creator-footer]');
+    const pane = document.querySelector('[data-agent-creator]');
+    const scroller = pane?.firstElementChild;
+    if (!footer || !pane || !scroller) return undefined;
+    return Math.round(
+      footer.getBoundingClientRect().top -
+        pane.getBoundingClientRect().top +
+        scroller.scrollTop
+    );
+  });
+}
+
+test('the step card keeps one height: the footer stays put on every step and while the picture saves', async ({
+  page,
+}, testInfo) => {
+  const backend = await scriptAuthService(page, 1);
+  let storePortrait = () => {};
+  backend.portraitGate = new Promise((resolve) => {
+    storePortrait = resolve;
+  });
+  await page.goto('/');
+  const creator = await openCreator(page);
+  const tops: Record<string, number | undefined> = {};
+
+  tops.name = await footerTop(page);
+  await screenshot(page, testInfo, 'steady-name');
+  await creator.getByRole('textbox', { name: 'Name' }).fill('Ada');
+  await creator.getByRole('button', { name: 'Next' }).click();
+
+  await expectStep(page, 'Face', 2);
+  tops.face = await footerTop(page);
+  await screenshot(page, testInfo, 'steady-face');
+  await creator.getByRole('button', { name: 'Next' }).click();
+  // Saving the picture says so on the action, without adding a line.
+  await expect(
+    creator.locator('button[type="submit"][aria-busy="true"]')
+  ).toContainText('Saving…');
+  await expectStep(page, 'Face', 2);
+  tops.faceSaving = await footerTop(page);
+  await screenshot(page, testInfo, 'steady-face-saving');
+  storePortrait();
+
+  await expectStep(page, 'Role', 3);
+  tops.role = await footerTop(page);
+  await screenshot(page, testInfo, 'steady-role');
+  await creator.getByRole('button', { name: 'Next' }).click();
+
+  await expectStep(page, 'Personality', 4);
+  tops.personality = await footerTop(page);
+  await screenshot(page, testInfo, 'steady-personality');
+  await creator.getByRole('button', { name: 'Next' }).click();
+
+  await expectStep(page, 'Confirm', 5);
+  await expect(creator).toContainText('4 vCPU · 8 GB · 100 GB');
+  tops.confirm = await footerTop(page);
+  await screenshot(page, testInfo, 'steady-confirm');
+
+  testInfo.annotations.push({
+    type: 'footer-top',
+    description: JSON.stringify(tops),
+  });
+  expect(tops.name).toEqual(expect.any(Number));
+  expect(tops).toEqual({
+    name: tops.name,
+    face: tops.name,
+    faceSaving: tops.name,
+    role: tops.name,
+    personality: tops.name,
+    confirm: tops.name,
+  });
 });
 
 test('a setup that fails shows in the DM, and Retry sets the same computer up again', async ({

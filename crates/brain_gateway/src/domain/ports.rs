@@ -16,8 +16,14 @@ use super::request::Operation;
 pub enum CallerRefusal {
     /// No key, or not a live agent's.
     Unauthenticated,
-    /// Agent teammates are off for it, or admission refused.
+    /// Agent teammates are off for it.
     Forbidden,
+    /// Its payer is out of AI credits: `message` says why, as
+    /// `ai_billing` puts it.
+    OutOfAiCredits {
+        /// The payer's refusal, for a person to read.
+        message: &'static str,
+    },
     /// A lookup failed.
     Unavailable,
     /// A person drives the agent's computer past the hold's bound: retry

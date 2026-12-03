@@ -365,6 +365,7 @@ export type ComputerStatus = {
      * Root disk limit saved at purchase.
      */
     diskGib: number;
+    failure?: null | Failure;
     /**
      * Why the computer failed, as a short sentence safe to show; present
      * when it failed and the cause is known. The full error is only in the logs.
@@ -886,6 +887,12 @@ export type ErrorResponse = {
      */
     message: string;
 };
+
+/**
+ * Why a computer gave up, in terms the team may see. The full error
+ * stays in the logs and the operator page.
+ */
+export type Failure = 'create' | 'power' | 'kept_crashing' | 'host_lost' | 'setup_exhausted' | 'agent_not_started' | 'agent_unsupported';
 
 export type GenerateEmailLinkRequest = {
     /**

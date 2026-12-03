@@ -71,7 +71,7 @@ test('a row opens the teammate DM and reads as selected', async ({ page }) => {
 
   // Invite agent opens the agent creator.
   await page.getByRole('button', { name: 'Invite agent' }).click();
-  await expect(page.getByTestId('selected')).toHaveText('creator');
+  await expect(page.getByTestId('selected')).toHaveText(/^agent-draft-/);
 });
 
 test('the sidebar search filters teammates by name', async ({ page }) => {
@@ -79,4 +79,39 @@ test('the sidebar search filters teammates by name', async ({ page }) => {
 
   await expect(list.locator('[data-teammate-agent]')).toHaveCount(1);
   await expect(list.getByRole('button', { name: 'Flo' })).toBeVisible();
+});
+
+test('+ opens an agent being invited as a row above the teammates', async ({
+  page,
+}) => {
+  const { errors, list } = await open(page);
+  await page.getByRole('button', { name: 'Invite agent' }).click();
+
+  const draft = list.locator('[data-agent-draft]');
+  await expect(draft).toHaveCount(1);
+  await expect(draft).toContainText('New agent');
+  await expect(draft).toContainText('Not added yet');
+  await expect(
+    draft.getByRole('button', { name: 'New agent' })
+  ).toHaveAttribute('aria-current', 'page');
+  expect(
+    await list
+      .locator('[data-agent-draft], [data-teammate-agent]')
+      .first()
+      .getAttribute('data-agent-draft')
+  ).toMatch(/^agent-draft-/);
+
+  // Named as it is typed, and + again reopens the same one.
+  await page.evaluate(() => window.agentDraft.name('Juno'));
+  await expect(draft).toContainText('Juno');
+  const shots = process.env.TEAMMATE_AGENTS_SCREENSHOT_DIR;
+  if (shots) await page.screenshot({ path: `${shots}/agent-draft-row.png` });
+  await page.getByRole('button', { name: 'Invite agent' }).click();
+  await expect(draft).toHaveCount(1);
+
+  // Added, it opens the agent's DM until a teammate's row has that DM.
+  await page.evaluate(() => window.agentDraft.add('dm-juno'));
+  await draft.getByRole('button', { name: 'Juno' }).click();
+  await expect(page.getByTestId('selected')).toHaveText('dm-juno');
+  expect(errors).toEqual([]);
 });

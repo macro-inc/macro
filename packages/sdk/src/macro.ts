@@ -149,6 +149,15 @@ export {
   type OpResultOf,
 } from './entities/databases/database';
 export type { DatabaseRow } from './entities/databases/row';
+export {
+  DatabaseSync,
+  type DatabaseSyncColumn,
+  type DatabaseSyncDetachedColumn,
+  type DatabaseSyncJSON,
+  type DatabaseSyncSource,
+  type DatabaseSyncSources,
+  NotionDataSource,
+} from './entities/databases/sync';
 export type { DatabaseTable } from './entities/databases/table';
 export type { DatabaseView } from './entities/databases/view';
 export type { DatabaseWebhook } from './entities/databases/webhook';
@@ -227,6 +236,7 @@ export {
   wrapXml,
 } from './mentions';
 export type { RequestActivity } from './utils/activity';
+export { MacroRateLimitedError } from './utils/unwrap';
 /**
  * The authenticated SDK client; every namespace hangs off it.
  *

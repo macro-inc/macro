@@ -114,6 +114,8 @@ import type { GetAttachmentReferencesResponse } from './generated/schemas/getAtt
 import type { GetBatchChannelPreviewRequest } from './generated/schemas/getBatchChannelPreviewRequest';
 import type { GetBatchChannelPreviewResponse } from './generated/schemas/getBatchChannelPreviewResponse';
 import type { GetBatchProjectPreviewResponse } from './generated/schemas/getBatchProjectPreviewResponse';
+import type { GetCompanyByDomainParams } from './generated/schemas/getCompanyByDomainParams';
+import type { GetCompanyByDomainResponse } from './generated/schemas/getCompanyByDomainResponse';
 import type { GetContactByEmailParams } from './generated/schemas/getContactByEmailParams';
 import type { GetContactByEmailResponse } from './generated/schemas/getContactByEmailResponse';
 import type { GetDocumentPermissionsResponseDataV2 } from './generated/schemas/getDocumentPermissionsResponseDataV2';
@@ -2712,6 +2714,13 @@ export const storageServiceClient = {
     const query = includeContacts ? '' : '?includeContacts=false';
     return await dssFetch<CrmCompanyResponse>(
       `/crm/companies/${companyId}${query}`,
+      { method: 'GET' }
+    );
+  },
+  async getCompanyByDomain({ domain }: GetCompanyByDomainParams) {
+    const query = new URLSearchParams({ domain });
+    return await dssFetch<GetCompanyByDomainResponse>(
+      `/crm/companies/by-domain?${query.toString()}`,
       { method: 'GET' }
     );
   },

@@ -439,7 +439,7 @@ export const base = (
   const settings = (() => {
     try {
       return configured({
-        settings: parseSettings(readSettings(file), file, reportLegacySettings),
+        ...parseSettings(readSettings(file), file, reportLegacySettings),
         roles: roles(readSettings(rolesFile), rolesFile),
       });
     } catch (error) {
@@ -460,6 +460,7 @@ export const base = (
     join,
     settings: settings.value.settings,
     roles: settings.value.roles,
+    unknownSettings: settings.value.unknownKeys,
     owner: () => owners?.owner() ?? settings.value.settings.owner,
   });
   const found = source(startup);

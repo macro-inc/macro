@@ -548,7 +548,7 @@ and restores every computer from that snapshot. Contract with the host:
   so the golden boot.
 - `firecracker-guest-agent.service` (root, from boot, also in the golden
   boot) runs the host's programs over vsock port 1024
-  (`services/firecracker_guest_agent`). The host snapshots the golden boot once
+  (`services/firecracker_guest_agent_service`). The host snapshots the golden boot once
   `systemctl is-system-running --wait` answers through it: `macro-prewarm`
   is a oneshot of `multi-user.target`, so that waits for it too.
 - Only root reaches MMDS, which holds the enrollment until it is claimed:

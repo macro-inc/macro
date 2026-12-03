@@ -8,7 +8,6 @@ import { usePreference } from '@app/lib/preferences/use-preference';
 import { HeaderActionButton } from '@components/app/HeaderActionButton';
 import { Resize } from '@core/component/Resize';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
-import { lazy } from '@core/util/lazy';
 import SidebarIcon from '@icon/system/regular/sidebar-simple.svg';
 import { useIsTeamAdmin } from '@queries/team/teams';
 import { prefetchTeammateOversight } from '@queries/team-agents/oversight';
@@ -23,7 +22,6 @@ import {
   on,
   type ParentProps,
   Show,
-  Suspense,
 } from 'solid-js';
 import {
   type TeammateDraft,
@@ -34,10 +32,7 @@ import {
 import { currentCostMonth } from '../core/costs';
 import { CONVERSATION_MIN_PX, DOCK_MIN_PANE_PX } from '../core/layout';
 import { parseTeammatePane, type TeammatePane } from '../core/panes';
-
-const TeammateSidebarPanel = lazy(async () => ({
-  default: (await import('../teammate-sidebar-panel')).TeammateSidebarPanel,
-}));
+import { TeammateSidebarPanel } from '../teammate-sidebar-panel';
 
 /**
  * The agent teammate a conversation is a 1:1 DM with, from the team's
@@ -171,14 +166,12 @@ export function TeammateSidebarFrame(props: { children: JSX.Element }) {
         </Resize.Panel>
         <Show when={teammateSubject(sidebar)}>
           {(subject) => (
-            <Suspense>
-              <TeammateSidebarPanel
-                subject={subject()}
-                zoneId={zoneId}
-                docked={docked()}
-                paneWidth={size.width ?? 0}
-              />
-            </Suspense>
+            <TeammateSidebarPanel
+              subject={subject()}
+              zoneId={zoneId}
+              docked={docked()}
+              paneWidth={size.width ?? 0}
+            />
           )}
         </Show>
       </Resize.Zone>

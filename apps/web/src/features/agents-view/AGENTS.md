@@ -14,7 +14,7 @@ The Agents workspace owns conversation navigation, the agent roster, and new-cha
 - `core/phone-list.ts`: phone waiting/favorite partition (over the shared `partitionPinnedConversations`) and startable agent selection.
 - `primitives/mobile-agent-request.ts`: selection handoff to the mounted accessory composer.
 - `views/agents-sidebar/agents-sidebar.tsx`: redesigned desktop list composition.
-- `views/agents-sidebar/teammate-agents-section.tsx` and `core/teammate-agents.ts`: the team's agent teammates above the desktop lists (layout from #12978); a row opens the DM beside the sidebar (`primitives/open-teammate-dm.ts`, `views/agent-dm-pane.tsx`, route `/agents/dm/<channelId>`).
+- `views/agents-sidebar/teammate-agents-section.tsx` and `core/teammate-agents.ts`: the team's agent teammates above the desktop lists (layout from #12978); a row opens the DM beside the sidebar (`primitives/open-teammate-dm.ts`, `views/agent-dm-pane.tsx`, route `/agents/dm/<channelId>`). + opens the agent creator there under an `agent-draft-` id, whose row (face, name as typed) heads the section until the added teammate's row has its DM.
 - `views/archived-conversations/archived-conversations.tsx`: archived conversations in the main pane.
 - `archive-navigation.ts`: durable `/agents/archive` route identity and migration from legacy in-place Archived state.
 - `core/conversation-list.ts` and `primitives/conversation-list-view.ts`: sorting, waiting/favorite partition, and user-scoped preferences.

@@ -1,5 +1,10 @@
 import '@fontsource-variable/inter';
 import '../../../../index.css';
+import {
+  openAgentDraftId,
+  settleAgentDraft,
+  updateAgentDraft,
+} from '@app/features/agent-creator/primitives/agent-drafts';
 import { analytics } from '@app/lib/analytics/analytics';
 import { AnalyticsContextProvider } from '@app/lib/analytics/analytics-context';
 import { PosthogProvider } from '@app/lib/analytics/posthog';
@@ -21,6 +26,8 @@ import { agentId, ago, ME, params, TEAM_ID } from './stubs/data';
 /**
  * The real Agents section of the Agents sidebar over the team's agent teammates
  * held in memory: nothing reaches a backend. `?search=<text>` filters it.
+ * + opens an agent being invited, as the Agents view does; the page's
+ * `window.agentDraft` names it as the creator would, and adds it.
  */
 for (const [key, token] of Object.entries(themeCssVars(macroLightTheme)))
   document.documentElement.style.setProperty(key, token);
@@ -84,6 +91,23 @@ queryClient.setQueryData(computerKeys.rollout.queryKey, { enabled: true });
 // What the section asked to show: a channel, or a teammate without a DM.
 const [shown, setShown] = createSignal('none');
 
+declare global {
+  interface Window {
+    agentDraft: {
+      name: (name: string) => void;
+      add: (channelId: string) => void;
+    };
+  }
+}
+window.agentDraft = {
+  name: (name) => updateAgentDraft(openAgentDraftId(), { name }),
+  add: (channelId) => {
+    const id = openAgentDraftId();
+    settleAgentDraft(id, channelId);
+    setShown(channelId);
+  },
+};
+
 render(
   () => (
     <QueryClientProvider client={queryClient}>
@@ -97,7 +121,7 @@ render(
                   activeChannelId={shown()}
                   onOpenChannel={setShown}
                   onOpenTeammate={(userId) => setShown(`teammate:${userId}`)}
-                  onInvite={() => setShown('creator')}
+                  onInvite={() => setShown(openAgentDraftId())}
                 />
               </aside>
               <output data-testid="selected">{shown()}</output>
