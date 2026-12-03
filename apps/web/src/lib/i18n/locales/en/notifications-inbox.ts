@@ -100,8 +100,23 @@ export default {
   noneSelectedTitle: 'No notification selected',
   noneSelectedDescription: 'Pick a notification to see it here.',
   settingsItem: 'Notification settings…',
+  settings: 'Notification settings',
   displayOptions: 'Display options',
   condensed: 'Condensed',
+
+  // The desktop feed of cards
+  feedLabel: 'Notification details',
+  feedKindCount: {
+    one: '{{kind}} · {{count}} notification',
+    other: '{{kind}} · {{count}} notifications',
+  },
+  feedEarlier: {
+    one: '{{count}} earlier notification',
+    other: '{{count}} earlier notifications',
+  },
+  feedReply: 'Reply',
+  feedReplyTo: 'Reply to {{name}}',
+  moreActions: 'More actions',
 
   // Date dividers, in Home's sections
   dateLastFewMinutes: 'Last few minutes',
