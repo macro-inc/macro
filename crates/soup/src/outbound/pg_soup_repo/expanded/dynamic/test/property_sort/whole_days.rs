@@ -339,3 +339,53 @@ fn without_a_zone_the_date_expression_is_unchanged() {
         "CASE WHEN ep.values->>'type' = 'Date' THEN (ep.values->>'value')::timestamptz END"
     );
 }
+
+#[sqlx::test(
+    fixtures(
+        path = "../../../../../../../../macro_db_client/fixtures",
+        scripts("mixed_items_expanded")
+    ),
+    migrator = "MACRO_DB_MIGRATIONS"
+)]
+async fn a_zone_reads_open_and_inverted_ranges_like_the_plain_filter(
+    pool: PgPool,
+) -> anyhow::Result<()> {
+    let property_id = seed_dates(
+        &pool,
+        &[
+            (A, whole_day("2026-11-23")),
+            (B, whole_day("2026-11-24")),
+            (C, whole_day("2026-11-25")),
+            (D, json!({"type": "String", "value": "2026-11-24"})),
+        ],
+    )
+    .await?;
+    let nov_24 = midnight(LOS_ANGELES, day("2026-11-24"));
+    let nov_25 = midnight(LOS_ANGELES, day("2026-11-25"));
+    for (range, expected) in [
+        // Overdue: before the viewer's today.
+        ((None, Some(nov_24)), vec![A]),
+        // From today on.
+        ((Some(nov_24), None), vec![B, C]),
+        // Any date at all.
+        ((None, None), vec![A, B, C]),
+        // An empty day and an inverted range match nothing.
+        ((Some(nov_24), Some(nov_24)), vec![]),
+        ((Some(nov_25), Some(nov_24)), vec![]),
+    ] {
+        let (start, end) = range;
+        let mut expected = expected;
+        expected.sort();
+        let range = DateRange {
+            start,
+            end,
+            whole_days_in: None,
+        };
+        assert_eq!(
+            matching(&pool, property_id, range, Some(LOS_ANGELES)).await?,
+            expected,
+            "{start:?}..{end:?}"
+        );
+    }
+    Ok(())
+}

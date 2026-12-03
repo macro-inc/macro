@@ -2018,6 +2018,31 @@ fn build_probed_properties_filter(
     }
 }
 
+/// `date_value` within `[start, end)`, either bound open when absent; a missing
+/// date matches no range, and neither does a range that ends before it starts.
+fn date_in_range(
+    date_value: &str,
+    start: Option<DateTime<Utc>>,
+    end: Option<DateTime<Utc>>,
+) -> String {
+    if let (Some(start), Some(end)) = (start, end)
+        && start > end
+    {
+        return "FALSE".to_owned();
+    }
+    let bound = |at: Option<DateTime<Utc>>| {
+        at.map_or_else(
+            || "NULL".to_owned(),
+            |at| format!("'{}'::timestamptz", at.to_rfc3339()),
+        )
+    };
+    format!(
+        "{date_value} <@ tstzrange({}, {}, '[)')",
+        bound(start),
+        bound(end)
+    )
+}
+
 /// An EXISTS check that the entity identified by `entity_id_sql` has a
 /// property value matching `literal`.
 fn property_literal_predicate(
@@ -2040,22 +2065,28 @@ fn property_literal_predicate(
             )
         }
         PropertyMatchValue::DateRange(range) => {
-            let date_value =
-                property_date_expression("ep_prop", zone_of(range.whole_days_in.as_ref()));
-            let mut predicates = vec![format!("{date_value} IS NOT NULL")];
-            if let Some(start) = range.start {
-                predicates.push(format!(
-                    "{date_value} >= '{}'::timestamptz",
-                    start.to_rfc3339()
-                ));
+            let whole_days_in = zone_of(range.whole_days_in.as_ref());
+            let date_value = property_date_expression("ep_prop", whole_days_in);
+            if whole_days_in.is_some() {
+                // Reading whole days in a zone costs several casts per row, so
+                // the value is read once, against one range.
+                date_in_range(&date_value, range.start, range.end)
+            } else {
+                let mut predicates = vec![format!("{date_value} IS NOT NULL")];
+                if let Some(start) = range.start {
+                    predicates.push(format!(
+                        "{date_value} >= '{}'::timestamptz",
+                        start.to_rfc3339()
+                    ));
+                }
+                if let Some(end) = range.end {
+                    predicates.push(format!(
+                        "{date_value} < '{}'::timestamptz",
+                        end.to_rfc3339()
+                    ));
+                }
+                predicates.join(" AND ")
             }
-            if let Some(end) = range.end {
-                predicates.push(format!(
-                    "{date_value} < '{}'::timestamptz",
-                    end.to_rfc3339()
-                ));
-            }
-            predicates.join(" AND ")
         }
     };
     let entity_type_clause = match entity_type {
