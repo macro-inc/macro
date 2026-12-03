@@ -15,7 +15,7 @@ OpenBao on 2026-11-11. They contain schema descriptions, no credentials or value
 - Team engines: `passwords/` KV v2 (`cas_required=true`, `max_versions=100`),
   `totp/` TOTP. Namespace API is the root system backend.
 - Provisioning: `infra/local/openbao/bootstrap.py`, issuer `macro-local-passwords`,
-  fresh synthetic RSA public key, exact JWT subjects/audiences/team claims and
+  fresh synthetic P-256 (ES256) public key, exact JWT subjects/audiences/team claims and
   policies from that script; no runtime root token. Root declarative audit device
   `passwords` writes HMAC-protected events with `log_raw=false`.
 
