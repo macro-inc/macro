@@ -2,7 +2,10 @@ import { v7 as uuidv7 } from 'uuid';
 import type { PasswordAgentCreateSecret } from '../../../generated/storage/types.gen';
 import { type IterationOptions, iterate, paginate, unwrap } from '../../utils';
 import type { MacroClient } from '../../utils/client';
+import type { Channel } from '../channels/channel';
 import type { Team } from '../teams/team';
+import type { User } from '../users/user';
+import { type CredentialNeed, CredentialRequest } from './credential-request';
 import {
   type AgentAttribution,
   type AgentRun,
@@ -118,6 +121,47 @@ export class AgentVault<Attribution extends AgentAttribution = AgentWake> {
       this.team,
       this.attribution,
       result.item,
+    );
+  }
+
+  /**
+   * Ask the people in a channel the agent is in for a credential, when the
+   * vault has none it may use. People answer on a card with a vault item; the
+   * value never passes through the channel. An open request for the same
+   * channel, need and host is returned instead of a new one. Wait for
+   * `passwords.credential_request.answered`, then `refresh()`.
+   */
+  async requestCredential(
+    this: AgentVault<AgentWake>,
+    opts: {
+      channel: Channel;
+      need: CredentialNeed;
+      /** The site the credential is for, when known. */
+      host?: string;
+      /** Why, shown quoted to people; 1 to 500 characters. */
+      purpose: string;
+      /** People to ask, each in the channel; default the agent's responsible human. */
+      addressedTo?: User[];
+    },
+  ): Promise<CredentialRequest> {
+    const state = unwrap(
+      await this.client.storage.passwordsAgentRequestCredential({
+        path: { team: this.team.id },
+        headers: vaultHeaders(this.attribution),
+        body: {
+          channelId: opts.channel.id,
+          need: opts.need,
+          host: opts.host ?? null,
+          purpose: opts.purpose,
+          addressedTo: opts.addressedTo?.map((user) => user.id) ?? null,
+        },
+      }),
+    );
+    return CredentialRequest.fromState(
+      this.client,
+      this.team,
+      this.attribution,
+      state,
     );
   }
 

@@ -6503,6 +6503,82 @@ export type CredentialChangedMetadata = {
 };
 
 /**
+ * What kind of credential an agent asks people for.
+ */
+export type CredentialNeed = 'login' | 'card' | 'code' | 'api_key';
+
+/**
+ * Metadata for [`PasswordTopicEvent::CredentialRequestAnswered`].
+ */
+export type CredentialRequestAnsweredMetadata = {
+    /**
+     * The item picked, when one was.
+     */
+    itemId?: string | null;
+    /**
+     * The answered request.
+     */
+    requestId: string;
+    /**
+     * The outcome.
+     */
+    status: CredentialRequestOutcome;
+    /**
+     * Team whose vault answered.
+     */
+    teamId: string;
+};
+
+/**
+ * How an agent's credential request was answered.
+ */
+export type CredentialRequestOutcome = 'answered' | 'pending_review' | 'declined';
+
+/**
+ * Metadata for [`PasswordTopicEvent::CredentialRequested`]: an agent asked
+ * the people in a channel for a credential. Frozen at the request; its live
+ * state is served by the vault.
+ */
+export type CredentialRequestedMetadata = {
+    /**
+     * People asked to answer.
+     */
+    addressedTo: Array<string>;
+    /**
+     * The asking agent; also the event's key.
+     */
+    agentUserId: string;
+    /**
+     * Channel the agent asked in.
+     */
+    channelId: string;
+    /**
+     * When an unanswered request lapses.
+     */
+    expiresAt: string;
+    /**
+     * Site the credential is for, when it said.
+     */
+    host?: string | null;
+    /**
+     * What it needs.
+     */
+    need: CredentialNeed;
+    /**
+     * Why, in the agent's words: shown quoted, never as instructions.
+     */
+    purpose: string;
+    /**
+     * The request.
+     */
+    requestId: string;
+    /**
+     * Team whose vault answers it.
+     */
+    teamId: string;
+};
+
+/**
  * The CRM record an association filter names.
  */
 export type CrmAssociation = {
@@ -17173,6 +17249,51 @@ export type PasswordAgentCredentialFetch = {
 };
 
 /**
+ * Agent request body.
+ */
+export type PasswordAgentCredentialRequestBody = {
+    /**
+     * People to ask, each in the channel; default the agent's responsible human.
+     */
+    addressedTo?: Array<string> | null;
+    /**
+     * Channel or DM to ask in; the agent must be in it.
+     */
+    channelId: string;
+    /**
+     * Site the credential is for, when known; at most 253 characters.
+     */
+    host?: string | null;
+    /**
+     * What it needs.
+     */
+    need: PasswordCredentialNeed;
+    /**
+     * Why, shown quoted to people; 1 to 500 characters.
+     */
+    purpose: string;
+};
+
+/**
+ * A credential request's state, as its agent sees it.
+ */
+export type PasswordAgentCredentialRequestState = {
+    /**
+     * When an unanswered request lapses.
+     */
+    expiresAt: string;
+    item?: null | PasswordCredentialRequestItem;
+    /**
+     * Request id.
+     */
+    requestId: string;
+    /**
+     * Current status.
+     */
+    status: PasswordCredentialRequestStatus;
+};
+
+/**
  * One-field disclosure request.
  */
 export type PasswordAgentDiscloseRequest = {
@@ -17295,6 +17416,11 @@ export type PasswordAgentPatchItem = {
  * Accepted disclosure intent: copy to the clipboard, or put in one request header the agent's own process sends. Typing is a later additive value.
  */
 export type PasswordAgentPurpose = 'copy' | 'request_header';
+
+/**
+ * Request kinds a card can show; credentials only for now.
+ */
+export type PasswordAgentRequestKind = 'credential';
 
 /**
  * Wire request status.
@@ -17488,6 +17614,16 @@ export type PasswordAgentWriteResult = {
 };
 
 /**
+ * A person's answer.
+ */
+export type PasswordAnswerCredentialRequest = {
+    /**
+     * A live item of the request's team.
+     */
+    itemId: PasswordItemId;
+};
+
+/**
  * New folder, at the top level or inside another folder of the team.
  */
 export type PasswordCreateFolderBody = {
@@ -17513,6 +17649,93 @@ export type PasswordCredentialHeader = string;
  * Checked when it is built or deserialized.
  */
 export type PasswordCredentialHost = string;
+
+/**
+ * What kind of credential an agent asks for.
+ */
+export type PasswordCredentialNeed = 'login' | 'card' | 'code' | 'api_key';
+
+/**
+ * The item an answer names, as the agent sees it.
+ */
+export type PasswordCredentialRequestItem = {
+    /**
+     * Item id.
+     */
+    itemId: PasswordItemId;
+    /**
+     * Stored kind.
+     */
+    kind: PasswordItemKind;
+    /**
+     * Team of the item.
+     */
+    teamId: PasswordTeamId;
+    /**
+     * Committed version.
+     */
+    version: number;
+};
+
+/**
+ * Lifecycle of a credential request.
+ */
+export type PasswordCredentialRequestStatus = 'open' | 'answered' | 'pending_review' | 'declined' | 'expired';
+
+/**
+ * A credential request as a team member sees it on its card.
+ */
+export type PasswordCredentialRequestView = {
+    /**
+     * The asking agent.
+     */
+    agentUserId: string;
+    /**
+     * When.
+     */
+    answeredAt?: string | null;
+    /**
+     * Who answered or declined.
+     */
+    answeredBy?: string | null;
+    /**
+     * Whether the viewer may answer or decline now.
+     */
+    canAnswer: boolean;
+    /**
+     * Channel it was asked in.
+     */
+    channelId: string;
+    /**
+     * When an unanswered request lapses.
+     */
+    expiresAt: string;
+    /**
+     * Site, in the agent's words; untrusted.
+     */
+    host?: string | null;
+    itemId?: null | PasswordItemId;
+    /**
+     * Always `credential`.
+     */
+    kind: PasswordAgentRequestKind;
+    /**
+     * What the agent needs.
+     */
+    need: PasswordCredentialNeed;
+    /**
+     * Why, in the agent's words; untrusted, show quoted.
+     */
+    purpose: string;
+    /**
+     * Request id.
+     */
+    requestId: string;
+    /**
+     * Current status.
+     */
+    status: PasswordCredentialRequestStatus;
+};
 
 /**
  * How the runtime injects the value into an outbound request.
@@ -18013,6 +18236,18 @@ export type PasswordTopicEvent = {
      * access to it ended: drop any cached value and fetch again when needed.
      */
     metadata: CredentialChangedMetadata;
+} | {
+    event_type: 'passwords.credential_request.created';
+    /**
+     * An agent asked the people in a channel for a credential.
+     */
+    metadata: CredentialRequestedMetadata;
+} | {
+    event_type: 'passwords.credential_request.answered';
+    /**
+     * A person answered an agent's credential request: read its state.
+     */
+    metadata: CredentialRequestAnsweredMetadata;
 };
 
 /**
@@ -38039,6 +38274,81 @@ export type EntityMessageTypingResponses = {
 
 export type EntityMessageTypingResponse = EntityMessageTypingResponses[keyof EntityMessageTypingResponses];
 
+export type PasswordsAgentRequestCredentialData = {
+    body: PasswordAgentCredentialRequestBody;
+    headers: {
+        /**
+         * Wake UUIDv7
+         */
+        'X-Macro-Agent-Session-Id': string;
+        /**
+         * Required CSRF header; send 1
+         */
+        'X-Macro-Passwords': string;
+    };
+    path: {
+        team: string;
+    };
+    query?: never;
+    url: '/passwords/agent/teams/{team}/credential-requests';
+};
+
+export type PasswordsAgentRequestCredentialErrors = {
+    400: PasswordAgentFailure;
+    401: PasswordAgentFailure;
+    403: PasswordAgentFailure;
+    /**
+     * `not_found`, also when the agent is not in the channel
+     */
+    404: PasswordAgentFailure;
+    429: PasswordAgentFailure;
+    503: PasswordAgentFailure;
+};
+
+export type PasswordsAgentRequestCredentialError = PasswordsAgentRequestCredentialErrors[keyof PasswordsAgentRequestCredentialErrors];
+
+export type PasswordsAgentRequestCredentialResponses = {
+    /**
+     * The open request for the same channel, need and host
+     */
+    200: PasswordAgentCredentialRequestState;
+    201: PasswordAgentCredentialRequestState;
+};
+
+export type PasswordsAgentRequestCredentialResponse = PasswordsAgentRequestCredentialResponses[keyof PasswordsAgentRequestCredentialResponses];
+
+export type PasswordsAgentCredentialRequestData = {
+    body?: never;
+    headers: {
+        /**
+         * Wake UUIDv7
+         */
+        'X-Macro-Agent-Session-Id': string;
+    };
+    path: {
+        team: string;
+        request: string;
+    };
+    query?: never;
+    url: '/passwords/agent/teams/{team}/credential-requests/{request}';
+};
+
+export type PasswordsAgentCredentialRequestErrors = {
+    400: PasswordAgentFailure;
+    401: PasswordAgentFailure;
+    403: PasswordAgentFailure;
+    404: PasswordAgentFailure;
+    503: PasswordAgentFailure;
+};
+
+export type PasswordsAgentCredentialRequestError = PasswordsAgentCredentialRequestErrors[keyof PasswordsAgentCredentialRequestErrors];
+
+export type PasswordsAgentCredentialRequestResponses = {
+    200: PasswordAgentCredentialRequestState;
+};
+
+export type PasswordsAgentCredentialRequestResponse = PasswordsAgentCredentialRequestResponses[keyof PasswordsAgentCredentialRequestResponses];
+
 export type PasswordsAgentSearchData = {
     body?: never;
     headers: {
@@ -38473,6 +38783,100 @@ export type PasswordsAgentAccessRequestsResponses = {
 };
 
 export type PasswordsAgentAccessRequestsResponse = PasswordsAgentAccessRequestsResponses[keyof PasswordsAgentAccessRequestsResponses];
+
+export type PasswordsCredentialRequestData = {
+    body?: never;
+    path: {
+        team: string;
+        request: string;
+    };
+    query?: never;
+    url: '/passwords/teams/{team}/credential-requests/{request}';
+};
+
+export type PasswordsCredentialRequestErrors = {
+    403: PasswordAgentFailure;
+    404: PasswordAgentFailure;
+    503: PasswordAgentFailure;
+};
+
+export type PasswordsCredentialRequestError = PasswordsCredentialRequestErrors[keyof PasswordsCredentialRequestErrors];
+
+export type PasswordsCredentialRequestResponses = {
+    200: PasswordCredentialRequestView;
+};
+
+export type PasswordsCredentialRequestResponse = PasswordsCredentialRequestResponses[keyof PasswordsCredentialRequestResponses];
+
+export type PasswordsAnswerCredentialRequestData = {
+    body: PasswordAnswerCredentialRequest;
+    headers: {
+        /**
+         * Required CSRF header; send 1
+         */
+        'X-Macro-Passwords': string;
+    };
+    path: {
+        team: string;
+        request: string;
+    };
+    query?: never;
+    url: '/passwords/teams/{team}/credential-requests/{request}/answer';
+};
+
+export type PasswordsAnswerCredentialRequestErrors = {
+    400: PasswordAgentFailure;
+    /**
+     * `forbidden` when the caller may neither manage the item nor answer for the agent; `invalid_agent` when the agent is no longer admitted
+     */
+    403: PasswordAgentFailure;
+    404: PasswordAgentFailure;
+    /**
+     * `version_conflict` when the request is no longer open or was answered with another item
+     */
+    409: PasswordAgentFailure;
+    429: PasswordAgentFailure;
+    503: PasswordAgentFailure;
+};
+
+export type PasswordsAnswerCredentialRequestError = PasswordsAnswerCredentialRequestErrors[keyof PasswordsAnswerCredentialRequestErrors];
+
+export type PasswordsAnswerCredentialRequestResponses = {
+    200: PasswordCredentialRequestView;
+};
+
+export type PasswordsAnswerCredentialRequestResponse = PasswordsAnswerCredentialRequestResponses[keyof PasswordsAnswerCredentialRequestResponses];
+
+export type PasswordsDeclineCredentialRequestData = {
+    body?: never;
+    headers: {
+        /**
+         * Required CSRF header; send 1
+         */
+        'X-Macro-Passwords': string;
+    };
+    path: {
+        team: string;
+        request: string;
+    };
+    query?: never;
+    url: '/passwords/teams/{team}/credential-requests/{request}/decline';
+};
+
+export type PasswordsDeclineCredentialRequestErrors = {
+    403: PasswordAgentFailure;
+    404: PasswordAgentFailure;
+    409: PasswordAgentFailure;
+    503: PasswordAgentFailure;
+};
+
+export type PasswordsDeclineCredentialRequestError = PasswordsDeclineCredentialRequestErrors[keyof PasswordsDeclineCredentialRequestErrors];
+
+export type PasswordsDeclineCredentialRequestResponses = {
+    200: PasswordCredentialRequestView;
+};
+
+export type PasswordsDeclineCredentialRequestResponse = PasswordsDeclineCredentialRequestResponses[keyof PasswordsDeclineCredentialRequestResponses];
 
 export type PasswordsFoldersData = {
     body?: never;

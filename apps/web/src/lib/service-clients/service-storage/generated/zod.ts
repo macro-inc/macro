@@ -86254,6 +86254,132 @@ export const entityMessageTypingBody = zod
   .describe('Transient typing update.');
 
 /**
+ * @summary Ask the people in a channel for a credential; they answer with a vault item.
+ */
+export const passwordsAgentRequestCredentialParams = zod.object({
+  team: zod.uuid(),
+});
+
+export const passwordsAgentRequestCredentialHeader = zod.object({
+  'X-Macro-Agent-Session-Id': zod.string().describe('Wake UUIDv7'),
+  'X-Macro-Passwords': zod.string().describe('Required CSRF header; send 1'),
+});
+
+export const passwordsAgentRequestCredentialBody = zod
+  .object({
+    addressedTo: zod
+      .array(zod.string())
+      .nullish()
+      .describe(
+        "People to ask, each in the channel; default the agent's responsible human."
+      ),
+    channelId: zod
+      .uuid()
+      .describe('Channel or DM to ask in; the agent must be in it.'),
+    host: zod
+      .string()
+      .nullish()
+      .describe(
+        'Site the credential is for, when known; at most 253 characters.'
+      ),
+    need: zod
+      .enum(['login', 'card', 'code', 'api_key'])
+      .describe('What kind of credential an agent asks for.'),
+    purpose: zod
+      .string()
+      .describe('Why, shown quoted to people; 1 to 500 characters.'),
+  })
+  .describe('Agent request body.');
+
+export const passwordsAgentRequestCredentialResponse = zod
+  .object({
+    expiresAt: zod.iso
+      .datetime({})
+      .describe('When an unanswered request lapses.'),
+    item: zod
+      .union([
+        zod.null(),
+        zod
+          .object({
+            itemId: zod
+              .uuid()
+              .describe('Vault item identity, UUIDv7 for new items.'),
+            kind: zod
+              .enum([
+                'login',
+                'card',
+                'note',
+                'identity',
+                'api',
+                'verification_code',
+              ])
+              .describe(
+                'Product template. Values use the same protected representation for every template.'
+              ),
+            teamId: zod.uuid().describe('Team isolation boundary.'),
+            version: zod.number().describe('Committed version.'),
+          })
+          .describe('The item an answer names, as the agent sees it.'),
+      ])
+      .optional(),
+    requestId: zod.uuid().describe('Request id.'),
+    status: zod
+      .enum(['open', 'answered', 'pending_review', 'declined', 'expired'])
+      .describe('Lifecycle of a credential request.'),
+  })
+  .describe("A credential request's state, as its agent sees it.");
+
+/**
+ * @summary This agent's own credential request.
+ */
+export const passwordsAgentCredentialRequestParams = zod.object({
+  team: zod.uuid(),
+  request: zod.uuid(),
+});
+
+export const passwordsAgentCredentialRequestHeader = zod.object({
+  'X-Macro-Agent-Session-Id': zod.string().describe('Wake UUIDv7'),
+});
+
+export const passwordsAgentCredentialRequestResponse = zod
+  .object({
+    expiresAt: zod.iso
+      .datetime({})
+      .describe('When an unanswered request lapses.'),
+    item: zod
+      .union([
+        zod.null(),
+        zod
+          .object({
+            itemId: zod
+              .uuid()
+              .describe('Vault item identity, UUIDv7 for new items.'),
+            kind: zod
+              .enum([
+                'login',
+                'card',
+                'note',
+                'identity',
+                'api',
+                'verification_code',
+              ])
+              .describe(
+                'Product template. Values use the same protected representation for every template.'
+              ),
+            teamId: zod.uuid().describe('Team isolation boundary.'),
+            version: zod.number().describe('Committed version.'),
+          })
+          .describe('The item an answer names, as the agent sees it.'),
+      ])
+      .optional(),
+    requestId: zod.uuid().describe('Request id.'),
+    status: zod
+      .enum(['open', 'answered', 'pending_review', 'declined', 'expired'])
+      .describe('Lifecycle of a credential request.'),
+  })
+  .describe("A credential request's state, as its agent sees it.");
+
+/**
  * @summary Search the agent's catalog: metadata and current access only.
  */
 export const passwordsAgentSearchParams = zod.object({
@@ -87443,6 +87569,158 @@ export const passwordsAgentAccessRequestsResponse = zod
       .describe('Pending requests on items the caller may manage.'),
   })
   .describe('A page of requests for human review.');
+
+/**
+ * @summary An agent's credential request, as a team member sees it on its card.
+ */
+export const passwordsCredentialRequestParams = zod.object({
+  team: zod.uuid(),
+  request: zod.uuid(),
+});
+
+export const passwordsCredentialRequestResponse = zod
+  .object({
+    agentUserId: zod.string().describe('The asking agent.'),
+    answeredAt: zod.iso.datetime({}).nullish().describe('When.'),
+    answeredBy: zod.string().nullish().describe('Who answered or declined.'),
+    canAnswer: zod
+      .boolean()
+      .describe('Whether the viewer may answer or decline now.'),
+    channelId: zod.uuid().describe('Channel it was asked in.'),
+    expiresAt: zod.iso
+      .datetime({})
+      .describe('When an unanswered request lapses.'),
+    host: zod
+      .string()
+      .nullish()
+      .describe("Site, in the agent's words; untrusted."),
+    itemId: zod
+      .union([
+        zod.null(),
+        zod.uuid().describe('Vault item identity, UUIDv7 for new items.'),
+      ])
+      .optional(),
+    kind: zod
+      .enum(['credential'])
+      .describe('Request kinds a card can show; credentials only for now.'),
+    need: zod
+      .enum(['login', 'card', 'code', 'api_key'])
+      .describe('What kind of credential an agent asks for.'),
+    purpose: zod
+      .string()
+      .describe("Why, in the agent's words; untrusted, show quoted."),
+    requestId: zod.uuid().describe('Request id.'),
+    status: zod
+      .enum(['open', 'answered', 'pending_review', 'declined', 'expired'])
+      .describe('Lifecycle of a credential request.'),
+  })
+  .describe('A credential request as a team member sees it on its card.');
+
+/**
+ * @summary Answer an agent's credential request with a vault item.
+ */
+export const passwordsAnswerCredentialRequestParams = zod.object({
+  team: zod.uuid(),
+  request: zod.uuid(),
+});
+
+export const passwordsAnswerCredentialRequestHeader = zod.object({
+  'X-Macro-Passwords': zod.string().describe('Required CSRF header; send 1'),
+});
+
+export const passwordsAnswerCredentialRequestBody = zod
+  .object({
+    itemId: zod.uuid().describe('Vault item identity, UUIDv7 for new items.'),
+  })
+  .describe("A person's answer.");
+
+export const passwordsAnswerCredentialRequestResponse = zod
+  .object({
+    agentUserId: zod.string().describe('The asking agent.'),
+    answeredAt: zod.iso.datetime({}).nullish().describe('When.'),
+    answeredBy: zod.string().nullish().describe('Who answered or declined.'),
+    canAnswer: zod
+      .boolean()
+      .describe('Whether the viewer may answer or decline now.'),
+    channelId: zod.uuid().describe('Channel it was asked in.'),
+    expiresAt: zod.iso
+      .datetime({})
+      .describe('When an unanswered request lapses.'),
+    host: zod
+      .string()
+      .nullish()
+      .describe("Site, in the agent's words; untrusted."),
+    itemId: zod
+      .union([
+        zod.null(),
+        zod.uuid().describe('Vault item identity, UUIDv7 for new items.'),
+      ])
+      .optional(),
+    kind: zod
+      .enum(['credential'])
+      .describe('Request kinds a card can show; credentials only for now.'),
+    need: zod
+      .enum(['login', 'card', 'code', 'api_key'])
+      .describe('What kind of credential an agent asks for.'),
+    purpose: zod
+      .string()
+      .describe("Why, in the agent's words; untrusted, show quoted."),
+    requestId: zod.uuid().describe('Request id.'),
+    status: zod
+      .enum(['open', 'answered', 'pending_review', 'declined', 'expired'])
+      .describe('Lifecycle of a credential request.'),
+  })
+  .describe('A credential request as a team member sees it on its card.');
+
+/**
+ * @summary Decline an agent's credential request.
+ */
+export const passwordsDeclineCredentialRequestParams = zod.object({
+  team: zod.uuid(),
+  request: zod.uuid(),
+});
+
+export const passwordsDeclineCredentialRequestHeader = zod.object({
+  'X-Macro-Passwords': zod.string().describe('Required CSRF header; send 1'),
+});
+
+export const passwordsDeclineCredentialRequestResponse = zod
+  .object({
+    agentUserId: zod.string().describe('The asking agent.'),
+    answeredAt: zod.iso.datetime({}).nullish().describe('When.'),
+    answeredBy: zod.string().nullish().describe('Who answered or declined.'),
+    canAnswer: zod
+      .boolean()
+      .describe('Whether the viewer may answer or decline now.'),
+    channelId: zod.uuid().describe('Channel it was asked in.'),
+    expiresAt: zod.iso
+      .datetime({})
+      .describe('When an unanswered request lapses.'),
+    host: zod
+      .string()
+      .nullish()
+      .describe("Site, in the agent's words; untrusted."),
+    itemId: zod
+      .union([
+        zod.null(),
+        zod.uuid().describe('Vault item identity, UUIDv7 for new items.'),
+      ])
+      .optional(),
+    kind: zod
+      .enum(['credential'])
+      .describe('Request kinds a card can show; credentials only for now.'),
+    need: zod
+      .enum(['login', 'card', 'code', 'api_key'])
+      .describe('What kind of credential an agent asks for.'),
+    purpose: zod
+      .string()
+      .describe("Why, in the agent's words; untrusted, show quoted."),
+    requestId: zod.uuid().describe('Request id.'),
+    status: zod
+      .enum(['open', 'answered', 'pending_review', 'declined', 'expired'])
+      .describe('Lifecycle of a credential request.'),
+  })
+  .describe('A credential request as a team member sees it on its card.');
 
 /**
  * @summary List the authenticated team’s folders.

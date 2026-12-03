@@ -303,6 +303,11 @@ those tags and a code-mode catalog entry.
   wait for `passwords.access_request.resolved` (`teamId`, `itemId`, `requestId`,
   `status` `approved | denied | revoked`), a hint that grants nothing, or read
   `item.accessRequest()` sparingly; its state is the truth.
+- **Ask people:** when nothing in the vault fits, `vault.requestCredential({channel,
+  need, host?, purpose})` asks a channel the agent is in; wait for
+  `passwords.credential_request.answered`, then `request.refresh()`: `answered` means
+  its `item` is usable, `pending_review` means wait for the item's access request.
+  Never ask for a value in a message.
 - **Denial:** on `denied` or `revoked`, tell the person and stop; never retry. A
   denial blocks new requests for an hour, and new requests are limited to 20 an hour
   per agent and team (`REQUEST_LIMITS`).
