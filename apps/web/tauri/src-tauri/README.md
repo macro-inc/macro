@@ -256,6 +256,15 @@ with the same timestamp. Native counters
 require a full app release, while the frontend remains compatible with older
 binaries.
 
+The reload reopens the same URL, so on iOS a pane that runs WebContent out of
+memory as it opens would reopen and kill it again, over and over, with no tap
+lasting long enough to leave it. Before the router reads the URL, the frontend
+reads this buffer (`lib/tauri/termination-recovery.ts`): when the document it
+replaces was killed in the foreground within a minute of its last navigation or
+start, it starts without the front pane, shows a notice, and records
+`native.webview.front_pane_closed`. Each kill closes one more pane, so the loop
+always ends; a single pane stays.
+
 Each native launch also records how the bundle updater chose its bundle, and
 every document in the launch reports it on `native_webview_started`:
 `native_bundle_startup_selection` (`saved_ota`, `completed_download`, or

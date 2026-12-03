@@ -45,6 +45,9 @@ import { createSignal } from 'solid-js';
 import { render } from 'solid-js/web';
 import { macroLightTheme } from '../../../../features/theme/themes/macro-light';
 import { createPushApi } from '../../../../lib/tauri/push-api';
+import { closeFrontPaneKilledWhileOpening } from '../../../../lib/tauri/termination-recovery';
+import type { DesktopSnapshot } from '../../../../observability/desktop';
+import type { Event } from '../../../../observability/generated/native-diagnostics';
 import { MobileCreateMenu } from '../MobileCreateMenu';
 import { MobileDrawer } from '../MobileDrawer';
 import { PickerSheet } from '../PickerSheet';
@@ -167,8 +170,75 @@ function ChannelPage() {
   );
 }
 
+/** An opened PDF; the real viewer is covered by `features/block-pdf`. */
+function PdfPage() {
+  return (
+    <div class="p-4 pt-16">
+      <h1 class="text-lg font-semibold">PDF</h1>
+    </div>
+  );
+}
+
 Reflect.set(blocks, 'md', { name: 'md', component: DocumentPage });
 Reflect.set(blocks, 'channel', { name: 'channel', component: ChannelPage });
+Reflect.set(blocks, 'pdf', { name: 'pdf', component: PdfPage });
+
+const PREVIOUS_DOCUMENT = '0193f0aa-0000-7000-8000-000000000001';
+
+/**
+ * What the iOS app reports after it reloaded a WebView whose content process
+ * it lost: `?killed` while the PDF had just opened in front, `?killed=background`
+ * after the app went to the background.
+ */
+function killedSnapshot(kind: string): DesktopSnapshot {
+  const killedAt = Date.now() - 1_000;
+  const background: [msBeforeKill: number, event: Event][] =
+    kind === 'background' ? [[5_000, { kind: 'background' }]] : [];
+  const events: [msBeforeKill: number, event: Event][] = [
+    [30_000, { kind: 'started', previous_instance_id: null }],
+    [
+      21_000,
+      {
+        kind: 'navigated',
+        cause: 'navigate',
+        route: 'legacy-content',
+        from_route: null,
+        entity_type: 'pdf',
+      },
+    ],
+    ...background,
+    [0, { kind: 'web_content_terminated' }],
+  ];
+  return {
+    identity: {
+      instanceId: 'native-instance',
+      recordingId: null,
+      tracesUrl: null,
+      nativeVersion: '2.0.22',
+      os: 'ios',
+      hostPid: 1,
+    },
+    samples: [],
+    droppedSamples: 0,
+    recentEvents: {
+      events: events.map(([msBeforeKill, event], index) => ({
+        sequence: index + 1,
+        timestampMs: killedAt - msBeforeKill,
+        frontendInstanceId: PREVIOUS_DOCUMENT,
+        event,
+      })),
+      currentFrontendInstanceId: PREVIOUS_DOCUMENT,
+      heartbeat: null,
+      dropped: 0,
+      memoryWarningReporting: true,
+    },
+  };
+}
+
+// The app's URL, as the iOS app's hash router reads it at startup.
+const killed = new URLSearchParams(location.search).get('killed');
+if (killed !== null) closeFrontPaneKilledWhileOpening(killedSnapshot(killed));
+const START = location.hash.slice(1) || '/md/doc-one';
 
 const routes: SplitRoutes = {
   definitions: [
@@ -192,7 +262,7 @@ function App() {
   let manager!: SplitManager;
   const router = createSplitRouter({
     routes,
-    history: createMemoryHistory('/md/doc-one'),
+    history: createMemoryHistory(START),
     paneStore: createMemoryPaneStore<Entry>(),
     policy: createAppPanePolicy({
       manager: () => manager,
@@ -238,6 +308,8 @@ function App() {
       ),
     /** What an agent or a mention does: open content from code. */
     openChannel: (id: string) => manager.openWithSplit({ type: 'channel', id }),
+    /** What a tap on an attachment or a document mention does. */
+    openPdf: (id: string) => manager.openWithSplit({ type: 'pdf', id }),
     /** A link from outside the app. */
     followLink: (path: string) => router.navigate(path),
     pressed,

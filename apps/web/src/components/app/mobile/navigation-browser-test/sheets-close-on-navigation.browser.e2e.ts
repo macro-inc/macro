@@ -1,20 +1,8 @@
 import { expect, type Locator, type Page, test } from '@playwright/test';
+import './fixture-api';
 
 const CHANNEL = '11111111-1111-4111-8111-111111111111';
 const OTHER_CHANNEL = '33333333-3333-4333-8333-333333333333';
-
-type NavigationFixture = {
-  tapNotification: (channelId: string) => boolean;
-  openChannel: (id: string) => unknown;
-  followLink: (path: string) => unknown;
-  pressed: () => string[];
-};
-
-declare global {
-  interface Window {
-    navigationFixture: NavigationFixture;
-  }
-}
 
 type BodyStyle = { pointerEvents: string; overflow: string };
 let pageBody: BodyStyle;

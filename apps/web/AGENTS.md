@@ -661,6 +661,13 @@ channel, as a stacked collection does, turns the phone over, and measures the
 pane while a swipe's transform still moves it: only the visible pane's fade
 continues, on the side the column moved to, where the pane rests.
 
+Back leaving a PDF opened as a phone or tablet's front pane (from a channel
+attachment or a document mention), by the pane's Back and by the edge swipe,
+and the iOS reload after a foreground WebContent kill starting without the pane
+that was opening (`lib/tauri/termination-recovery.ts`), but keeping it after a
+kill in the background, have a backend-free regression in the same suite:
+`bunx playwright test --config src/components/app/mobile/navigation-browser-test/playwright.config.ts pdf-back.browser.e2e.ts`.
+
 CRM creation has backend-free desktop/phone coverage for name-only companies,
 personal-email contacts, contacts added by name alone, explicit company selection,
 and Unicode contact names at the server's character limit:

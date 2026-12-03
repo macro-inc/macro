@@ -20,6 +20,10 @@ import { ErrorBoundary, render } from 'solid-js/web';
 import { FatalError } from './components/app/FatalError';
 import { interfaceLanguageReady } from './lib/i18n';
 import { prepareNotificationLaunch } from './lib/tauri/notification-launch';
+import {
+  announceClosedFrontPane,
+  closeFrontPaneKilledWhileOpening,
+} from './lib/tauri/termination-recovery';
 import { perfMark } from './observability/perf-marks';
 import { Root } from './routes/Root';
 
@@ -85,8 +89,9 @@ const renderApp = () => {
 };
 
 async function observabilityReady() {
-  await initializeBrowserObservability();
+  const snapshot = await initializeBrowserObservability();
   perfMark('boot.observability-ready');
+  return snapshot;
 }
 
 async function languageReady() {
@@ -98,7 +103,8 @@ async function main() {
   perfMark('boot.main');
   // A translated interface waits for its messages (already loading, cached
   // after the first visit) so the first screen isn't English for a moment.
-  await Promise.all([observabilityReady(), languageReady()]);
+  const [snapshot] = await Promise.all([observabilityReady(), languageReady()]);
+  const closedFrontPane = closeFrontPaneKilledWhileOpening(snapshot);
   // Install the shared host before login/request producers mount. Its local
   // handshake runs in the background; the first screen never waits for storage.
   fireAndForget(
@@ -127,6 +133,7 @@ async function main() {
   perfMark('boot.render-start');
   renderApp();
   perfMark('boot.render-returned');
+  if (closedFrontPane) announceClosedFrontPane();
 }
 
 main().catch((error) => Telemetry.error(error, { surface: 'app-startup' }));

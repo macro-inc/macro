@@ -80,10 +80,13 @@ function localDevelopmentTracesUrl(): string {
     : 'http://localhost:8098/i/otlp/v1/traces';
 }
 
-/** Initialize browser telemetry and its application-level lifecycle hooks. */
+/**
+ * Initialize browser telemetry and its application-level lifecycle hooks.
+ * Resolves with the native app's diagnostics, read once at startup.
+ */
 export async function initializeBrowserObservability(
   onProviderReady?: () => void
-): Promise<void> {
+): Promise<DesktopSnapshot | undefined> {
   const lifecycle = isTauri() ? startDocumentLifecycle() : undefined;
   import.meta.hot?.dispose(() => lifecycle?.dispose());
   let browserEnabled = false;
@@ -176,7 +179,7 @@ export async function initializeBrowserObservability(
   onProviderReady?.();
   await initialization;
   const { tracesUrl } = await startup;
-  if (disposed) return;
+  if (disposed) return desktop;
   await configureNativeCallTracing({
     enabled: browserEnabled,
     tracesUrl,
@@ -219,4 +222,5 @@ export async function initializeBrowserObservability(
       'error.source': 'unhandledrejection',
     });
   });
+  return desktop;
 }

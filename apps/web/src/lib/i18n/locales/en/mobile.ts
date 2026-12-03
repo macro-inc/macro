@@ -34,6 +34,11 @@ export default {
   // Picker sheet
   done: 'Done',
 
+  // After iOS restarts the app's web view, which ran out of memory
+  closedAfterRestart: 'Closed what you last opened',
+  closedAfterRestartDetail:
+    'Macro ran out of memory while it was opening and restarted.',
+
   // Adding existing tasks to a project
   addExistingTasks: 'Add existing tasks',
   addTasks: 'Add tasks',
