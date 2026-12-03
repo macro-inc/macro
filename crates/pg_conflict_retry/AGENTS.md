@@ -25,3 +25,6 @@ database deletion (`databases`).
 - Declare `conflict_retries = tracing::field::Empty` on the caller's span;
   the helper records it once, only when it retried.
 - Not for lock timeouts (`55P03`): those mean wait less, not try again.
+- Classify an adapter's own error type with `caused_by_conflict`, which
+  walks the `source()` chain: a `downcast_ref::<sqlx::Error>()` on a boxed
+  or transparently wrapped error misses it.

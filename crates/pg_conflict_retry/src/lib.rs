@@ -27,7 +27,27 @@ pub fn is_conflict(error: &sqlx::Error) -> bool {
     error
         .as_database_error()
         .and_then(|database| database.code())
-        .is_some_and(|code| code == "40P01" || code == "40001")
+        .is_some_and(|code| is_conflict_code(&code))
+}
+
+/// Whether `error`, or anything in its `source()` chain, is a Postgres
+/// abort [`is_conflict`] would retry. Adapters wrap the driver's error in
+/// their own types, some transparently (whose `source()` then skips the
+/// `sqlx::Error` and yields the boxed server error it holds), so both the
+/// driver's error and the server's are recognised wherever they sit.
+pub fn caused_by_conflict(error: &(dyn std::error::Error + 'static)) -> bool {
+    std::iter::successors(Some(error), |error| error.source()).any(|link| {
+        if let Some(error) = link.downcast_ref::<sqlx::Error>() {
+            return is_conflict(error);
+        }
+        link.downcast_ref::<Box<dyn sqlx::error::DatabaseError>>()
+            .and_then(|database| database.code())
+            .is_some_and(|code| is_conflict_code(&code))
+    })
+}
+
+fn is_conflict_code(code: &str) -> bool {
+    code == "40P01" || code == "40001"
 }
 
 /// Run `transaction` again, up to [`ATTEMPTS`] in all with a short

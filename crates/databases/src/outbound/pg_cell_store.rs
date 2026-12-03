@@ -84,18 +84,11 @@ pub enum PgCellStoreError {
 
 impl PgCellStoreError {
     /// Whether Postgres aborted the batch to break a deadlock or a
-    /// serialization conflict, so running it again may succeed.
+    /// serialization conflict, so running it again may succeed: found
+    /// anywhere in the error's cause chain, whichever adapter (properties,
+    /// repository, cells) wrapped it.
     fn is_conflict(&self) -> bool {
-        match self {
-            PgCellStoreError::Sqlx(error)
-            | PgCellStoreError::Repository(PgDatabasesRepoError::Sqlx(error)) => {
-                pg_conflict_retry::is_conflict(error)
-            }
-            PgCellStoreError::Cells(error) => error
-                .downcast_ref::<sqlx::Error>()
-                .is_some_and(pg_conflict_retry::is_conflict),
-            _ => false,
-        }
+        pg_conflict_retry::caused_by_conflict(self)
     }
 }
 
