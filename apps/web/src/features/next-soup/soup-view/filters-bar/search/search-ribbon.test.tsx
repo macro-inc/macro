@@ -5,13 +5,14 @@ import {
   screen,
   waitFor,
 } from '@solidjs/testing-library';
-import { createSignal, type ParentProps } from 'solid-js';
+import { createSignal, type JSX, type ParentProps } from 'solid-js';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 const soup = vi.hoisted(() => ({
   text: (() => '') as () => string,
   setText: (_text: string) => {},
   focusSearchField: () => {},
+  tabsCollapsed: false,
 }));
 
 vi.mock('../../soup-view-context', () => ({
@@ -24,6 +25,13 @@ vi.mock('../../soup-view-context', () => ({
 }));
 vi.mock('@components/app/split-layout/components/SplitToolbar', () => ({
   SplitToolbarLeft: (props: ParentProps) => <>{props.children}</>,
+  SplitToolbarRight: (props: ParentProps) => <>{props.children}</>,
+}));
+// The split toolbar's priority collapse, which the test sets per case.
+vi.mock('@components/app/split-layout/components/CollapsibleItem', () => ({
+  CollapsibleToolbarItem: (props: {
+    children: (collapsed: () => boolean) => JSX.Element;
+  }) => <>{props.children(() => soup.tabsCollapsed)}</>,
 }));
 
 import { SearchRibbon } from './search-ribbon';
@@ -64,7 +72,8 @@ afterEach(() => {
 });
 
 /** Renders the ribbon over a search field holding `initial`. */
-function renderRibbon(initial = '') {
+function renderRibbon(initial = '', { tabsCollapsed = false } = {}) {
+  soup.tabsCollapsed = tabsCollapsed;
   const [text, setText] = createSignal(initial);
   const focus = vi.fn();
   soup.text = text;
@@ -139,4 +148,16 @@ it('replaces a date that isn’t one of the menu’s spans with the span picked'
   span.focus();
   fireEvent.keyDown(span, { key: 'Enter' });
   await waitFor(() => expect(text()).toBe('type:email newer_than:7d '));
+});
+
+it('offers the kinds as a menu once the toolbar collapses its tabs', async () => {
+  const { text } = renderRibbon('launch', { tabsCollapsed: true });
+  expect(screen.queryByRole('radio', { name: 'Email' })).toBeNull();
+  const trigger = screen.getByRole('button', { name: 'All' });
+  trigger.focus();
+  fireEvent.keyDown(trigger, { key: 'Enter' });
+  const email = await screen.findByRole('menuitem', { name: /Email/ });
+  email.focus();
+  fireEvent.keyDown(email, { key: 'Enter' });
+  await waitFor(() => expect(text()).toBe('type:email launch '));
 });

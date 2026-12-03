@@ -18,21 +18,41 @@ import {
   startSearchOperator,
 } from '@app/features/next-soup/core/search-starters';
 import { t } from '@app/lib/i18n';
-import { SplitToolbarLeft } from '@components/app/split-layout/components/SplitToolbar';
+import { CollapsibleToolbarItem } from '@components/app/split-layout/components/CollapsibleItem';
+import {
+  SplitToolbarLeft,
+  SplitToolbarRight,
+} from '@components/app/split-layout/components/SplitToolbar';
 import CaretDownIcon from '@icon/system/regular/caret-down.svg';
 import { Button, cn, Dropdown, SingleSelectCheck, Tabs } from '@ui';
-import { createMemo, For, Match, Switch } from 'solid-js';
-import { useSoupView } from '../../soup-view-context';
+import { createMemo, For, Match, Show, Switch } from 'solid-js';
+import {
+  type SoupViewContextValues,
+  useSoupView,
+} from '../../soup-view-context';
+
+/** The search field the ribbon reads and writes. */
+export type SearchRibbonField = Pick<
+  SoupViewContextValues,
+  'searchText' | 'setSearchText' | 'searchBindings' | 'focusSearchField'
+>;
 
 /**
  * The desktop Search view's ribbon under typed search: a tab per kind of
- * item, and the filters that kind is searched by, each a press away. Every
- * control writes operators into the field (`core/search-ribbon.ts`), which
- * stays the search's only source, so the ribbon and the typed text never
- * disagree.
+ * item on the toolbar's left, and on its right the filters that kind is
+ * searched by, each a press away. Every control writes operators into the
+ * field (`core/search-ribbon.ts`), which stays the search's only source, so
+ * the ribbon and the typed text never disagree. The toolbar's left region
+ * sizes to its content, so the tabs collapse to a menu through the toolbar's
+ * priority collapse when the split is too narrow, never by a width query.
  */
 export function SearchRibbon() {
-  const soup = useSoupView();
+  return <SearchRibbonBar field={useSoupView()} />;
+}
+
+/** The ribbon over any search field, for the view and its browser fixture. */
+export function SearchRibbonBar(props: { field: SearchRibbonField }) {
+  const soup = props.field;
   const text = () => soup.searchText();
   const bindings = () => soup.searchBindings();
   const tab = createMemo(() => searchRibbonTab(text(), bindings()));
@@ -48,40 +68,48 @@ export function SearchRibbon() {
     soup.setSearchText(pickSearchRibbonTab(text(), value, bindings()));
 
   return (
-    <SplitToolbarLeft>
-      <div class="@container/search-ribbon flex w-full min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-        <Tabs
-          aria-label={t('searchOperators.ribbonKinds')}
-          class="shrink-0 @max-[720px]/search-ribbon:hidden"
-          size="sm"
-          options={tabOptions()}
-          value={tab()}
-          onChange={pickTab}
-        />
-        <CollapsedRibbonTabs
-          class="@min-[721px]/search-ribbon:hidden"
-          tab={tab()}
-          options={tabOptions()}
-          onPick={pickTab}
-        />
-        <div class="grow" />
+    <>
+      <SplitToolbarLeft>
+        <CollapsibleToolbarItem id="search-ribbon-tabs" priority={0}>
+          {(collapsed) => (
+            <Show
+              when={!collapsed()}
+              fallback={
+                <CollapsedRibbonTabs
+                  tab={tab()}
+                  options={tabOptions()}
+                  onPick={pickTab}
+                />
+              }
+            >
+              <Tabs
+                aria-label={t('searchOperators.ribbonKinds')}
+                size="sm"
+                options={tabOptions()}
+                value={tab()}
+                onChange={pickTab}
+              />
+            </Show>
+          )}
+        </CollapsibleToolbarItem>
+      </SplitToolbarLeft>
+      <SplitToolbarRight>
         <div
           role="group"
           aria-label={t('searchOperators.ribbonFilters')}
-          class="flex flex-wrap items-center gap-2"
+          class="flex items-center gap-2"
         >
           <For each={filters()}>
-            {(filter) => <RibbonFilter filter={filter} />}
+            {(filter) => <RibbonFilter field={soup} filter={filter} />}
           </For>
         </div>
-      </div>
-    </SplitToolbarLeft>
+      </SplitToolbarRight>
+    </>
   );
 }
 
 /** The kinds as a menu, for a split too narrow for every tab. */
 function CollapsedRibbonTabs(props: {
-  class: string;
   tab: SearchRibbonTab | undefined;
   options: { value: SearchRibbonTab; label: string }[];
   onPick: (tab: SearchRibbonTab) => void;
@@ -89,34 +117,29 @@ function CollapsedRibbonTabs(props: {
   const selected = () =>
     props.options.find((option) => option.value === props.tab);
   return (
-    <div class={props.class}>
-      <Dropdown placement="bottom-start">
-        <Dropdown.Trigger variant="secondary" size="sm">
-          {selected()?.label ?? t('searchOperators.starterType')}
-          <CaretDownIcon
-            aria-hidden="true"
-            class="size-3 text-ink-extra-muted"
-          />
-        </Dropdown.Trigger>
-        <Dropdown.Content>
-          <Dropdown.Group>
-            <For each={props.options}>
-              {(option) => (
-                <Dropdown.Item
-                  onSelect={() => {
-                    // As a tab: picking the kind already picked changes nothing.
-                    if (option.value !== props.tab) props.onPick(option.value);
-                  }}
-                >
-                  <span class="flex-1 truncate">{option.label}</span>
-                  <SingleSelectCheck active={props.tab === option.value} />
-                </Dropdown.Item>
-              )}
-            </For>
-          </Dropdown.Group>
-        </Dropdown.Content>
-      </Dropdown>
-    </div>
+    <Dropdown placement="bottom-start">
+      <Dropdown.Trigger variant="secondary" size="sm">
+        {selected()?.label ?? t('searchOperators.starterType')}
+        <CaretDownIcon aria-hidden="true" class="size-3 text-ink-extra-muted" />
+      </Dropdown.Trigger>
+      <Dropdown.Content>
+        <Dropdown.Group>
+          <For each={props.options}>
+            {(option) => (
+              <Dropdown.Item
+                onSelect={() => {
+                  // As a tab: picking the kind already picked changes nothing.
+                  if (option.value !== props.tab) props.onPick(option.value);
+                }}
+              >
+                <span class="flex-1 truncate">{option.label}</span>
+                <SingleSelectCheck active={props.tab === option.value} />
+              </Dropdown.Item>
+            )}
+          </For>
+        </Dropdown.Group>
+      </Dropdown.Content>
+    </Dropdown>
   );
 }
 
@@ -126,8 +149,11 @@ function CollapsedRibbonTabs(props: {
  * and give it the keyboard, where the field's suggestions list its values.
  * A filter the text sets shows its value.
  */
-function RibbonFilter(props: { filter: SearchRibbonFilter }) {
-  const soup = useSoupView();
+function RibbonFilter(props: {
+  field: SearchRibbonField;
+  filter: SearchRibbonFilter;
+}) {
+  const soup = props.field;
   const text = () => soup.searchText();
   const bindings = () => soup.searchBindings();
   const starter = () => searchRibbonStarter(props.filter);
@@ -163,7 +189,7 @@ function RibbonFilter(props: { filter: SearchRibbonFilter }) {
         </Button>
       </Match>
       <Match when={props.filter === 'date'}>
-        <DateFilter label={label()} set={values().length > 0} />
+        <DateFilter field={soup} label={label()} set={values().length > 0} />
       </Match>
       <Match when={true}>
         <Button
@@ -197,8 +223,12 @@ function FilterLabel(props: { label: string; set: boolean }) {
 }
 
 /** Date's spans, written as `newer_than:`; the span set picks it off. */
-function DateFilter(props: { label: string; set: boolean }) {
-  const soup = useSoupView();
+function DateFilter(props: {
+  field: SearchRibbonField;
+  label: string;
+  set: boolean;
+}) {
+  const soup = props.field;
   // Only a `newer_than:` is one of the menu's spans: `older_than:7d` isn't.
   const span = () => {
     const set = searchStarterValues(

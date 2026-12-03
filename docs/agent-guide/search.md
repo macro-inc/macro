@@ -35,10 +35,12 @@ cursor in it, and going Back to a search restores the field as it was, @mention
 pills included. In this field, find in a channel and Command K's **Search
 for**, `;` types a semicolon: the field offers people but no snippets menu.
 
-The field holds the whole search. On desktop a ribbon sits under the header
-(`filters-bar/search/search-ribbon.tsx`, rules in `core/search-ribbon.ts`):
-tabs for All, Email, Docs, Tasks, Channels, Calls and Folders (a menu in a
-split 720px or narrower), and the filters the picked kind is searched by: All
+The field holds the whole search. On desktop a ribbon fills the split's
+toolbar under the header (`filters-bar/search/search-ribbon.tsx`, rules in
+`core/search-ribbon.ts`), in one row: on the left tabs for All, Email, Docs,
+Tasks, Channels, Calls and Folders (folded into a menu by the toolbar's
+priority collapse when the row runs out of room), and on the right the filters
+the picked kind is searched by: All
 has From, Date and Unread; Email From, Date, Inbox and Unread; Docs Created by
 and Tag; Tasks Assigned to me, Assignee, Status and Priority; Channels In
 channel and From; Calls From and Status; Folders Tag. Date and Unread are Mail's
@@ -49,7 +51,9 @@ assignee, as an alternative), Date's menu writes `newer_than:`, and the other
 filters write their operator at the field's end and give it the keyboard,
 where the suggestions list its values. A filter the text sets shows its value
 in the accent ink, and one the tab doesn't offer is shown after the tab's own,
-so every operator narrowing the search has a control. The header shows no
+so every operator narrowing the search has a control. `ribbon.browser.e2e.ts`
+in `filters-bar/search/browser-test` mounts it in a real split toolbar and
+checks that the kinds and filters share one row, wide and narrow. The header shows no
 `Search` title. Filters are typed as operators, the search service's (`type:task`, `status:in_progress`,
 `priority:high`, `assignee:me`, `author:`, `tag:`, `inbox:`, `in:#channel`,
 `in:<name>`, `from:me`, an address or a name) and Mail's (`subject:`, `is:unread`,
