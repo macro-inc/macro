@@ -1,0 +1,12 @@
+mutation UpdateSoupEntityPropertyOptions($input: UpdateEntityPropertyOptionsInput!) {
+  updateSoupEntityPropertyOptions(input: $input) {
+    effect {
+      __typename
+      ... on SoupUpdated {
+        item {
+          ...SoupItemPreviewFields
+        }
+      }
+    }
+  }
+}

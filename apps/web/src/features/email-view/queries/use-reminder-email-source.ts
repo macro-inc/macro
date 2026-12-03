@@ -8,15 +8,13 @@ import {
   testFacets,
 } from '@app/features/soup';
 import { withEntityNotifications } from '@app/features/soup/entity-notifications';
-import { useFeatureFlag } from '@app/lib/analytics/posthog';
 import { useGlobalNotificationSource } from '@components/app/GlobalAppState';
-import { enableReminders } from '@core/constant/featureFlags';
 import { useUserId } from '@core/context/user';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { type EmailEntity, isEmailEntity } from '@entity';
 import { queryReadyGate } from '@queries/gate';
 import { useEmailReminderCollection } from '@queries/reminders/email-collection';
-import { useSoupAstItemsQuery } from '@queries/soup/items';
+import { useSoupItemsQuery } from '@queries/soup/items';
 import type { ListEmailRemindersParams } from '@service-storage/generated/schemas/listEmailRemindersParams';
 import {
   createComputed,
@@ -33,7 +31,7 @@ import {
   advanceEmptyPages,
   EMPTY_PAGES_LOAD_MORE_LABEL,
 } from './advance-empty-pages';
-import { buildEmailQuery } from './email-query';
+import { buildEmailSoupInput } from './email-query';
 import type {
   EmailDataSource,
   EmailDataSourceInput,
@@ -47,12 +45,10 @@ export function useReminderEmailSource(
   options: UseEmailDataSourceOptions
 ): EmailDataSource {
   const userId = useUserId();
-  const enabled = useFeatureFlag(enableReminders);
   const notificationSource = useGlobalNotificationSource();
   const tagContext = createMemo(() => createTagFacetContext(options.tagSets()));
   const ready = () => tagFacetReady(state.facets, options.tagSetsReady());
-  const active = () =>
-    state.tab === 'reminders' && enabled().enabled && ready();
+  const active = () => state.tab === 'reminders' && ready();
   const filters = createMemo(
     (): ListEmailRemindersParams => ({
       inboxIds: state.inboxIds,
@@ -87,9 +83,9 @@ export function useReminderEmailSource(
   );
   const hydration = indexArray(pages, (page) => {
     const ids = () => page().items.map((item) => item.threadId);
-    return useSoupAstItemsQuery(
+    return useSoupItemsQuery(
       () =>
-        buildEmailQuery(
+        buildEmailSoupInput(
           {
             tab: 'reminders',
             inboxIds: state.inboxIds,
@@ -107,7 +103,7 @@ export function useReminderEmailSource(
   );
   const [disposed, setDisposed] = createSignal(false);
   onCleanup(() => setDisposed(true));
-  const usable = (query: ReturnType<typeof useSoupAstItemsQuery>) =>
+  const usable = (query: ReturnType<typeof useSoupItemsQuery>) =>
     queryReadyGate(query) && !query.isPlaceholderData;
   const pending = () =>
     hydration().some(
@@ -312,7 +308,6 @@ export function useReminderEmailSource(
     reminderForThread: (threadId) => reminders().get(threadId),
     items,
     isLoading: () =>
-      (state.tab === 'reminders' && enabled().loading) ||
       !ready() ||
       collection.isLoading ||
       (entities().length === 0 && (pending() || aliasAdvance.isFetching())),

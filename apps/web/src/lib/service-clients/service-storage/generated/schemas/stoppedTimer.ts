@@ -7,7 +7,7 @@
 import type { StoppedTimerLogged } from './stoppedTimerLogged';
 
 /**
- * The entry a stop saved, or none when the timer was discarded.
+ * The entry a stop saved; none when the timer was discarded or ran under half a minute.
  */
 export interface StoppedTimer {
   logged?: StoppedTimerLogged;

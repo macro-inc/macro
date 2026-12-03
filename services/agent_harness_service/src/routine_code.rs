@@ -121,11 +121,13 @@ pub(crate) fn routine_claims(
 /// object-safe, so the adapter holds it as `Arc<dyn OwnerTimeZones>`.
 #[async_trait::async_trait]
 pub trait OwnerTimeZones: Send + Sync + 'static {
-    /// The IANA zone of `owner`'s primary calendar, when they have one.
+    /// `owner`'s IANA zone: their calendar settings' default, else their
+    /// primary calendar's, when either names one.
     async fn time_zone(&self, owner: &MacroUserIdStr<'static>) -> Option<String>;
 }
 
-/// Owners' zones from their primary calendars.
+/// Owners' zones from the calendar's resolver: their setting, else their
+/// primary calendar's.
 pub struct CalendarTimeZones<Calendars>(pub Arc<Calendars>);
 
 #[async_trait::async_trait]
@@ -135,11 +137,12 @@ where
 {
     async fn time_zone(&self, owner: &MacroUserIdStr<'static>) -> Option<String> {
         self.0
-            .primary_time_zone(owner.as_ref())
+            .time_zone(owner.as_ref())
             .await
             .inspect_err(|error| tracing::warn!(?error, "owner's calendar zone unavailable"))
             .ok()
             .flatten()
+            .map(|zone| zone.time_zone.name().to_owned())
     }
 }
 

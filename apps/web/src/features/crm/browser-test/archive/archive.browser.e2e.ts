@@ -1,10 +1,35 @@
 import { expect, type Locator, type Page, test } from '@playwright/test';
 
+/** Archive sits at the foot of Record details, in the details panel. */
+function archiveAction(page: Page) {
+  return page.getByRole('button', { name: /^Archive (person|company)$/ });
+}
+
 async function archive(page: Page) {
-  await page.getByRole('button', { name: 'Archive', exact: true }).click();
-  const dialog = page.getByRole('dialog');
+  const details = page.getByRole('button', {
+    name: 'Show details',
+    exact: true,
+  });
+  if (await details.isVisible()) await details.click();
+  await archiveAction(page).click();
+  // On phones the details are a sheet too; the confirmation is the other one.
+  const dialog = page.getByRole('dialog', {
+    name: /^(Archive|Restore) (person|company)\?$/,
+  });
   await expect(dialog).not.toHaveAttribute('data-transitioning');
   return dialog;
+}
+
+/** Closes the details so the record beneath them takes clicks again. */
+async function closeDetails(page: Page, isMobile: boolean) {
+  if (isMobile) await page.keyboard.press('Escape');
+  else
+    await page
+      .getByRole('button', { name: 'Hide details', exact: true })
+      .click();
+  await expect(
+    page.getByRole('region', { name: 'Record details' })
+  ).toHaveCount(0);
 }
 
 /** Waits for finite motion; a looping skeleton pulse never finishes. */
@@ -46,6 +71,7 @@ test.beforeEach(async ({ page }) => {
 
 test('archive, cancel, rejected save, retry and direct person restore', async ({
   page,
+  isMobile,
 }, info) => {
   await page.goto('/');
   await expect(page.getByRole('textbox', { name: 'Contact name' })).toHaveValue(
@@ -57,9 +83,7 @@ test('archive, cancel, rejected save, retry and direct person restore', async ({
   await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
   expect(await page.evaluate(() => window.archiveFixture.writes())).toBe(0);
   await expect(dialog).toHaveCount(0);
-  await expect(
-    page.getByRole('button', { name: 'Archive', exact: true })
-  ).toBeFocused();
+  await expect(archiveAction(page)).toBeFocused();
   await page.evaluate(() => window.archiveFixture.failNext());
   await archive(page);
   await dialog.getByRole('button', { name: 'Archive', exact: true }).click();
@@ -73,16 +97,17 @@ test('archive, cancel, rejected save, retry and direct person restore', async ({
   await expect(
     page.getByRole('button', { name: 'Archived — details' })
   ).toBeVisible();
-  await expect(
-    page.getByRole('button', { name: 'Archive', exact: true })
-  ).toHaveCount(0);
+  await expect(archiveAction(page)).toHaveCount(0);
+  await closeDetails(page, isMobile);
   const restore = page.getByRole('button', { name: 'Restore', exact: true });
   await expect(restore).toBeVisible();
   await page.screenshot({ path: info.outputPath('archived.png') });
   await restore.click();
   await expect(
-    page.getByRole('button', { name: 'Archive', exact: true })
-  ).toBeVisible();
+    page.getByRole('button', { name: 'Archived — details' })
+  ).toHaveCount(0);
+  await page.getByRole('button', { name: 'Show details', exact: true }).click();
+  await expect(archiveAction(page)).toBeVisible();
   expect(
     await page.evaluate(
       () => window.archiveFixture.snapshot().contacts[0].hidden
@@ -92,6 +117,7 @@ test('archive, cancel, rejected save, retry and direct person restore', async ({
 
 test('pending prevents duplicates and company restore confirms the full cascade', async ({
   page,
+  isMobile,
 }, info) => {
   await page.goto('/?kind=company');
   const dialog = await archive(page);
@@ -105,6 +131,8 @@ test('pending prevents duplicates and company restore confirms the full cascade'
   await expect(dialog).toBeVisible();
   expect(await page.evaluate(() => window.archiveFixture.writes())).toBe(1);
   await page.evaluate(() => window.archiveFixture.release());
+  await expect(dialog).toHaveCount(0);
+  await closeDetails(page, isMobile);
   await expect(
     page.getByRole('button', { name: 'Restore', exact: true })
   ).toBeVisible();
@@ -125,8 +153,10 @@ test('pending prevents duplicates and company restore confirms the full cascade'
   });
   await dialog.getByRole('button', { name: 'Restore', exact: true }).click();
   await expect(
-    page.getByRole('button', { name: 'Archive', exact: true })
-  ).toBeVisible();
+    page.getByRole('button', { name: 'Archived — details' })
+  ).toHaveCount(0);
+  await page.getByRole('button', { name: 'Show details', exact: true }).click();
+  await expect(archiveAction(page)).toBeVisible();
   const saved = await page.evaluate(() => window.archiveFixture.snapshot());
   expect(saved.company.emailSync).toBe(false);
   expect(saved.contacts.map((contact) => contact.hidden)).toEqual([
@@ -264,8 +294,8 @@ test('compact record controls keep separate full-height touch targets', async ({
         await expect(restore).toBeFocused();
       } else {
         await expect(
-          page.getByRole('button', { name: 'Archive', exact: true })
-        ).toBeVisible();
+          page.getByRole('button', { name: 'Archived — details' })
+        ).toHaveCount(0);
         const company = companyNavigation;
         const bounds = (await company.boundingBox())!;
         // The company pill's segments take its full 36px touch height, with

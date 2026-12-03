@@ -283,7 +283,8 @@ pub enum StopReason {
     /// is still running. A turn left with no stop reason reads as forever in
     /// flight, which is how a failed prompt used to wedge a session.
     Failed {
-        /// The runtime's error message, verbatim.
+        /// The runtime's error message, followed by the readable detail in
+        /// the error's `data` (`agent_runtime_protocol`'s `failure_message`).
         message: String,
         /// The failure in the person's terms, when the runtime classified it
         /// as one they can act on. Absent for an opaque failure, which a

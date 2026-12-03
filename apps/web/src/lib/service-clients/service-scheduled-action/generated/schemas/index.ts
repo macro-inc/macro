@@ -201,6 +201,8 @@ export * from './rewriteSuggestionSends';
 export * from './rewriteSuggestionSummary';
 export * from './rewriteSuggestionTitle';
 export * from './rewriteSuggestionTopic';
+export * from './routineAppsCode';
+export * from './routineAppsErrorBody';
 export * from './routineCatalogParams';
 export * from './routineCheck';
 export * from './routineKnob';

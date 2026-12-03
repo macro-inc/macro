@@ -79,21 +79,18 @@ pub(super) fn notification_url(identifier: &str) -> Option<Url> {
     let url = Url::parse(identifier).ok()?;
     (url.scheme() == crate::APP_SCHEME
         && url.host_str().is_none()
-        && url.path() == "/notification"
-        && url
-            .query_pairs()
-            .any(|(key, value)| key == "notificationId" && !value.is_empty()))
+        && crate::notification_activation::notification_id(&url).is_some())
     .then_some(url)
 }
 
 #[tracing::instrument(skip_all, fields(notification_id))]
 fn activate(app: &AppHandle, destination: Option<Url>) {
     let span = tracing::Span::current();
-    if let Some(url) = &destination
-        && let Some((_, notification_id)) =
-            url.query_pairs().find(|(key, _)| key == "notificationId")
+    if let Some(notification_id) = destination
+        .as_ref()
+        .and_then(crate::notification_activation::notification_id)
     {
-        span.record("notification_id", notification_id.as_ref());
+        span.record("notification_id", notification_id.as_str());
     }
     let handle = app.clone();
     if let Err(error) = app.run_on_main_thread(move || {

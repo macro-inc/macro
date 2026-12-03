@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE teammate_wake\n            SET finished_at = GREATEST($3, last_seen_at)\n            WHERE id = $1 AND agent_user_id = $2 AND finished_at IS NULL\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "109271f043fa815105d80b17fc67e5c97ac533979f3375adef5afafbcd6a5eeb"
+}

@@ -3,7 +3,10 @@ use std::time::Duration;
 use macro_env::Environment;
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 
-use super::{ProbeOutcome, connect_options, connection_wait, primary_limits, readonly_limits};
+use super::{
+    ProbeOutcome, connect_options, connection_wait, primary_limits, readonly_limits,
+    sync_stream_connect_options,
+};
 
 #[test]
 fn dev_primary_keeps_two_to_twenty_connections_per_task() {
@@ -87,4 +90,26 @@ async fn probe_leaves_an_idle_connection_in_the_pool(
     let (waited, outcome) = connection_wait(&pool).await;
 
     assert_eq!((waited, outcome), (Duration::ZERO, ProbeOutcome::Acquired));
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_sync_stream_statement_stops_at_the_page_timeout(
+    _pool_options: PgPoolOptions,
+    connect_options: PgConnectOptions,
+) {
+    let pool = PgPoolOptions::new()
+        .max_connections(1)
+        .connect_with(sync_stream_connect_options(&connect_options))
+        .await
+        .unwrap();
+
+    let settings = sqlx::query!(
+        r#"SELECT current_setting('statement_timeout') AS "statement!",
+                      current_setting('lock_timeout') AS "lock!""#
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+
+    assert_eq!(settings.statement, "45s");
 }

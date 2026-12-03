@@ -18,6 +18,12 @@ type FindBarSource<T> = {
   wrapNext?: Accessor<boolean>;
 };
 
+/** The find bar's text field: an input, or an editor that acts as one. */
+export type FindBarField = Pick<
+  HTMLInputElement,
+  'focus' | 'select' | 'contains'
+>;
+
 export type FindBarController = {
   isOpen: Accessor<boolean>;
   query: Accessor<string>;
@@ -34,7 +40,7 @@ export type FindBarController = {
   submit: () => void;
   next: () => void;
   previous: () => void;
-  setInputEl: (el: HTMLInputElement | undefined) => void;
+  setInputEl: (el: FindBarField | undefined) => void;
 };
 
 type FindBarControllerOptions = {
@@ -54,7 +60,7 @@ export function createFindBarController<T>(
   const [query, setQuery] = createSignal('');
   const [submittedQuery, setSubmittedQuery] = createSignal('');
   const [activeIndex, setActiveIndex] = createSignal(0);
-  const [inputEl, setInputEl] = createSignal<HTMLInputElement>();
+  const [inputEl, setInputEl] = createSignal<FindBarField>();
 
   const source = makeSource({ isOpen, submittedQuery, activeIndex });
   const validateText = source.validateText ?? ((text) => text.length > 0);
@@ -107,7 +113,7 @@ export function createFindBarController<T>(
       return;
     }
     const el = inputEl();
-    if (el && document.activeElement === el) {
+    if (el && el.contains(document.activeElement)) {
       setIsOpen(false);
       return;
     }

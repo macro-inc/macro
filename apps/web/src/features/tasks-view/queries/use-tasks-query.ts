@@ -25,11 +25,7 @@ import { SYSTEM_PROPERTY_IDS } from '@property/constants';
 import { toPropertyDefinitionDomain } from '@property/utils/transforms';
 import { useListPropertiesQuery } from '@queries/properties/definitions';
 import { createGroupedSoupQueries } from '@queries/soup/grouped/create-grouped-soup-queries';
-import {
-  type SoupApiItemFilter,
-  useSoupAstItemsQuery,
-} from '@queries/soup/items';
-import { mapApiSoupItemToEntity } from '@queries/soup/transform-utils';
+import { type SoupEntityFilter, useSoupItemsQuery } from '@queries/soup/items';
 import type { TagSetResponse } from '@service-properties/generated/schemas/tagSetResponse';
 import { type Accessor, createMemo } from 'solid-js';
 import { sortTasks } from '../constants';
@@ -53,7 +49,11 @@ import type {
   TasksViewState,
 } from '../types';
 import { createScopedTaskSearch } from './scoped-task-search';
-import { buildTaskQuery } from './task-query';
+import {
+  type BuildTaskQueryOptions,
+  buildFlatTaskSoupInput,
+  buildTaskSoupInput,
+} from './task-query';
 import { buildTaskSearchRequest } from './task-search';
 
 export type TasksDataSourceInput = Pick<
@@ -155,16 +155,12 @@ function taskInsertFilter(
   context: TaskViewContext,
   reference: TaskReferenceScope | undefined,
   crm: TaskCrmScope | undefined
-): SoupApiItemFilter {
-  return (item) => {
-    const entity = mapApiSoupItemToEntity(item);
-    return (
-      isTaskEntity(entity) &&
-      taskMatchesView(entity, context) &&
-      (!reference || referencesEntity(entity, reference)) &&
-      (!crm || namesCrmRecord(entity, crm))
-    );
-  };
+): SoupEntityFilter {
+  return (entity) =>
+    isTaskEntity(entity) &&
+    taskMatchesView(entity, context) &&
+    (!reference || referencesEntity(entity, reference)) &&
+    (!crm || namesCrmRecord(entity, crm));
 }
 
 function dateGroupLabel(
@@ -206,8 +202,8 @@ export function useTasksDataSource(
       ? Boolean(options.userId())
       : tagFacetReady(state.facets, options.tagSetsReady()));
 
-  const queryArgsFor = (nameContains?: string) =>
-    buildTaskQuery({
+  const queryOptionsFor = (nameContains?: string) =>
+    ({
       tab: state.tab,
       userId: options.userId(),
       facets: state.facets,
@@ -222,8 +218,8 @@ export function useTasksDataSource(
       startDate: startDate(),
       calendar: calendar(),
       searching: !!state.search.trim(),
-    });
-  const queryArgs = () => queryArgsFor();
+    }) satisfies BuildTaskQueryOptions;
+  const queryInput = () => buildTaskSoupInput(queryOptionsFor());
 
   const scoped = Boolean(options.reference || options.crm);
   const viewContext = (): TaskViewContext => ({
@@ -235,7 +231,7 @@ export function useTasksDataSource(
     startDate: startDate(),
   });
 
-  const query = useSoupAstItemsQuery(queryArgs, () => ({
+  const query = useSoupItemsQuery(queryInput, () => ({
     enabled: facetOptionsReady(),
     networkPaused: options.networkPaused?.(),
     keepPreviousData: scoped,
@@ -313,7 +309,8 @@ export function useTasksDataSource(
   const search = options.crm
     ? createScopedTaskSearch({
         text: () => state.search,
-        args: queryArgsFor,
+        input: (nameContains) =>
+          buildFlatTaskSoupInput(queryOptionsFor(nameContains)),
         enabled: facetOptionsReady,
       })
     : createSearchState({
@@ -343,14 +340,10 @@ export function useTasksDataSource(
       }
 
       const groups = query.data?.groups;
-      const items = query.data?.itemsById;
-      if (!groups || !items) return;
-      return { groups, items };
+      const entitiesById = query.data?.entitiesById;
+      if (!groups || !entitiesById) return;
+      return { groups, entitiesById };
     }),
-    groupByField: () => queryArgs().groupBy,
-    soupParams: () => queryArgs().params,
-    soupBody: () => queryArgs().body,
-    transport: () => query.transport,
     queryOptions: () => ({
       enabled: !search.isSearching() && facetOptionsReady(),
     }),
@@ -499,7 +492,6 @@ export function useTasksDataSource(
       await search.refetch();
       return;
     }
-    if (query.transport !== 'graphql') groupedQueries.resetToInitialPage();
     await query.refresh();
   };
 

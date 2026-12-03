@@ -1,9 +1,12 @@
+import { readFileSync } from 'node:fs';
 import {
   createGraphicsEditor,
   drawableIds,
   setShapeLabelCommand,
 } from '@macro-inc/graphics';
+import { LoroDoc } from 'loro-crdt';
 import { describe, expect, it, vi } from 'vitest';
+import { readSharedCanvas } from './collaboration';
 import { readCanvasFile } from './document-format';
 import { loadCanvasFile } from './load-document';
 import { migrateLegacyCanvas } from './migrate-legacy';
@@ -313,4 +316,18 @@ describe('versioned canvas migration', () => {
     expect(file.document.rootId).not.toBe('scene-root');
     expect(file.document.items['scene-root']?.type).toBe('rectangle');
   });
+});
+
+it('the backend creation seed uses the browser Canvas schema and an empty scene', () => {
+  const doc = new LoroDoc();
+  try {
+    doc.import(readFileSync('../../static_assets/canvas-golden.1.bin'));
+    const file = readSharedCanvas(doc);
+    expect(file.version).toBe(2);
+    expect(file.document.items).toEqual({
+      [file.document.rootId]: { id: file.document.rootId, type: 'surface' },
+    });
+  } finally {
+    doc.free();
+  }
 });

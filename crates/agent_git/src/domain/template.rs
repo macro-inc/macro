@@ -71,21 +71,26 @@ pub enum RenderError {
     /// The settings example is not a JSON object.
     #[error("the template's settings example is invalid: {0}")]
     InvalidSettingsExample(#[from] serde_json::Error),
+    /// The invite's description could not be written as JSON.
+    #[error("the persona could not be written: {0}")]
+    Persona(serde_json::Error),
 }
 
 /// The example settings the template ships; rendered into `agent.json`.
 const SETTINGS_EXAMPLE_PATH: &str = "agent.example.json";
 /// The agent's settings: who it is in Macro, its owner, its git identity.
-const SETTINGS_PATH: &str = "agent.json";
-/// Who the agent is, in its committed memory (`behavior/capabilities/identity`).
-const IDENTITY_PATH: &str = "state/memory/identity/identity.md";
+pub(crate) const SETTINGS_PATH: &str = "agent.json";
+/// What the invite said about the agent, as data: the teammate package's
+/// identity area words it, until the agent writes its own identity.
+pub(crate) const PERSONA_PATH: &str = "config/persona.json";
 /// The zone wall-clock times mean until the agent learns its owner's.
 const DEFAULT_TIME_ZONE: &str = "UTC";
 
 impl WorkspaceTemplate {
     /// The template's files for one agent: its settings in `agent.json` and,
-    /// when the invite described it, its identity. An invite with no job and
-    /// no personality leaves the identity empty, so the agent asks its owner.
+    /// when the invite described it, that description in
+    /// `config/persona.json`. An invite with no job and no personality writes
+    /// none, so the agent asks its owner.
     pub fn render(
         &self,
         agent: &MacroUserIdStr<'_>,
@@ -134,10 +139,13 @@ impl WorkspaceTemplate {
                 executable: false,
             });
         }
-        if let Some(identity) = identity(seed) {
+        if let Some(persona) = PersonaFile::of(seed) {
             files.push(RenderedFile {
-                path: IDENTITY_PATH,
-                contents: identity,
+                path: PERSONA_PATH,
+                contents: format!(
+                    "{}\n",
+                    serde_json::to_string_pretty(&persona).map_err(RenderError::Persona)?
+                ),
                 executable: false,
             });
         }
@@ -145,25 +153,26 @@ impl WorkspaceTemplate {
     }
 }
 
-/// The identity the invite gave, in the agent's own voice, or none when the
-/// invite only named it.
-fn identity(seed: &PersonaSeed) -> Option<String> {
-    let job = seed.job_description.trim();
-    let personality = seed.personality.trim();
-    if job.is_empty() && personality.is_empty() {
-        return None;
+/// `config/persona.json`: what the invite said about the agent, trimmed.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct PersonaFile<'seed> {
+    job_description: &'seed str,
+    personality: &'seed str,
+}
+
+impl<'seed> PersonaFile<'seed> {
+    /// The invite's description, or none when it only named the agent.
+    fn of(seed: &'seed PersonaSeed) -> Option<Self> {
+        let persona = Self {
+            job_description: seed.job_description.trim(),
+            personality: seed.personality.trim(),
+        };
+        if persona.job_description.is_empty() && persona.personality.is_empty() {
+            return None;
+        }
+        Some(persona)
     }
-    let mut text = format!(
-        "# {}\n\nMy owner described me when they invited me.\n",
-        seed.name.trim()
-    );
-    if !job.is_empty() {
-        text.push_str(&format!("\n## What I do\n\n{job}\n"));
-    }
-    if !personality.is_empty() {
-        text.push_str(&format!("\n## How I work and talk\n\n{personality}\n"));
-    }
-    Some(text)
 }
 
 #[cfg(test)]

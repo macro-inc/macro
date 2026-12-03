@@ -1,0 +1,49 @@
+{
+  "emailFilter": {
+    "crmScope": {
+      "addresses": [
+        "person@example.com"
+      ]
+    },
+    "tree": {
+      "or": {
+        "left": {
+          "or": {
+            "left": {
+              "literal": {
+                "sender": {
+                  "complete": "person@example.com"
+                }
+              }
+            },
+            "right": {
+              "literal": {
+                "cc": {
+                  "complete": "person@example.com"
+                }
+              }
+            }
+          }
+        },
+        "right": {
+          "or": {
+            "left": {
+              "literal": {
+                "bcc": {
+                  "complete": "person@example.com"
+                }
+              }
+            },
+            "right": {
+              "literal": {
+                "recipient": {
+                  "complete": "person@example.com"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

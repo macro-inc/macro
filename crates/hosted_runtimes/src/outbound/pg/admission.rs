@@ -7,6 +7,7 @@ use crate::domain::overcommit::{
     self, AwakeAllocation, HostCapacity, HostHardware, HostOvercommit, LiveMemoryLimits,
     MemoryReport, OvercommitPolicy, Percent, Refusal, WakeAdmission, Watermarks,
 };
+use crate::domain::spec::DiskGib;
 
 /// The overcommit columns of a host row.
 pub(super) struct PolicyColumns {
@@ -292,6 +293,25 @@ impl OvercommitRepo for PgComputerRepo {
         .transpose()
     }
 
+    #[tracing::instrument(name = "computer.overcommit.held_disk", skip_all, fields(sizes = tracing::field::Empty), err)]
+    async fn held_disk_gib(&self) -> Result<Vec<DiskGib>, PgComputerError> {
+        let sizes = sqlx::query_scalar!(
+            r#"
+            SELECT disk_gib AS "disk_gib!" FROM hosted_runtime
+            WHERE (state->'phase'->>'phase') <> 'destroying'
+            UNION
+            SELECT disk_gib FROM computer_reservation
+            "#,
+        )
+        .fetch_all(&self.pool)
+        .await?
+        .into_iter()
+        .map(|gib| u32::try_from(gib).map(DiskGib::new))
+        .collect::<Result<Vec<_>, _>>()?;
+        tracing::Span::current().record("sizes", sizes.len());
+        Ok(sizes)
+    }
+
     #[tracing::instrument(name = "computer.overcommit.record_report", skip_all, fields(host_id = %host, resident_memory_mib = report.resident_memory_mib), err)]
     async fn record_memory_report(
         &self,
@@ -386,6 +406,69 @@ impl OvercommitRepo for PgComputerRepo {
         )
         .fetch_all(&self.pool)
         .await?;
+        Ok(ids.into_iter().map(ComputerId::new_from_uuid).collect())
+    }
+
+    #[tracing::instrument(name = "computer.overcommit.set_next_wake", skip_all, fields(computer_id = %computer_id), err)]
+    async fn set_next_wake(
+        &self,
+        computer_id: ComputerId,
+        at: Option<DateTime<Utc>>,
+    ) -> Result<(), PgComputerError> {
+        sqlx::query!(
+            "UPDATE hosted_runtime SET next_wake_at = $2 WHERE id = $1",
+            computer_id.as_uuid(),
+            at,
+        )
+        .execute(&self.pool)
+        .await?;
+        Ok(())
+    }
+
+    #[tracing::instrument(name = "computer.overcommit.due_by", skip_all, fields(host_id = %host), err)]
+    async fn due_by(
+        &self,
+        host: HostId,
+        after: DateTime<Utc>,
+        before: DateTime<Utc>,
+    ) -> Result<std::collections::HashSet<ComputerId>, PgComputerError> {
+        let ids = sqlx::query_scalar!(
+            r#"
+            SELECT id FROM hosted_runtime
+            WHERE host_id = $1 AND next_wake_at BETWEEN $2 AND $3
+            "#,
+            host.into_inner(),
+            after,
+            before,
+        )
+        .fetch_all(&self.pool)
+        .await?;
+        Ok(ids.into_iter().map(ComputerId::new_from_uuid).collect())
+    }
+
+    #[tracing::instrument(name = "computer.overcommit.request_due_wakes", skip_all, fields(host_id = %host, requested = tracing::field::Empty), err)]
+    async fn request_due_wakes(
+        &self,
+        host: HostId,
+        after: DateTime<Utc>,
+        before: DateTime<Utc>,
+        now: DateTime<Utc>,
+    ) -> Result<std::collections::HashSet<ComputerId>, PgComputerError> {
+        let ids = sqlx::query_scalar!(
+            r#"
+            UPDATE hosted_runtime SET wake_requested_at = COALESCE(wake_requested_at, $4)
+            WHERE host_id = $1 AND hibernated_at IS NOT NULL
+              AND next_wake_at BETWEEN $2 AND $3
+            RETURNING id
+            "#,
+            host.into_inner(),
+            after,
+            before,
+            now,
+        )
+        .fetch_all(&self.pool)
+        .await?;
+        tracing::Span::current().record("requested", ids.len());
         Ok(ids.into_iter().map(ComputerId::new_from_uuid).collect())
     }
 

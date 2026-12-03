@@ -253,6 +253,11 @@ export class CacheCoordinatorPageAdapter {
   private readonly now = (): number =>
     globalThis.performance?.now() ?? Date.now();
 
+  /** This page runs the cache's engine, or is starting it. */
+  get hostsEngine(): boolean {
+    return this.ownerEpoch !== undefined;
+  }
+
   constructor(private readonly options: CacheCoordinatorPageAdapterOptions) {
     if (!options.scope) throw new Error('cache coordinator scope is required');
     if (

@@ -147,7 +147,8 @@ export function TaskGridLayout(props: TaskGridLayoutProps) {
       saveOne(property, { valueType: 'DATE', value: date }),
   };
 
-  // With start dates the due date cell reads as the range and edits both ends.
+  // With start dates the due date cell reads as the range and opens the Due
+  // date's own picker.
   const startDateEnabled = useStartDateEnabled();
   const startProperty = () => {
     const property =

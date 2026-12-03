@@ -1,23 +1,21 @@
-import type { SoupApiItem } from '@service-storage/generated/schemas/soupApiItem';
+import type { EntityData } from '@entity';
 import { NIL_UUID } from '../filters/filter-store';
 import type {
   DocumentFilterExpression,
   QueryState,
 } from '../filters/filter-store/types';
 
-type ItemFilter = (item: SoupApiItem) => boolean;
-
 /** Bind cache membership to the query's tab/viewer, not later active-tab state. */
-export function withDocumentTabItemScope(
+export function withDocumentTabEntityScope(
   tab: string | undefined,
   userId: string | undefined,
-  filter: ItemFilter
-): ItemFilter {
+  filter: (entity: EntityData) => boolean
+): (entity: EntityData) => boolean {
   if (tab !== 'shared') return filter;
-  return (item) => {
-    if (item.tag === 'document' && (!userId || item.data.ownerId === userId))
+  return (entity) => {
+    if (entity.type === 'document' && (!userId || entity.ownerId === userId))
       return false;
-    return filter(item);
+    return filter(entity);
   };
 }
 

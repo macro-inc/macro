@@ -22,11 +22,22 @@ const standup = () =>
     calendarIds: ['calendar-1', 'calendar-2'],
   });
 
-async function openGrid(page: Page, view: 'week' | 'month') {
+async function openGrid(
+  page: Page,
+  view: 'week' | 'month',
+  options: { surface?: 'page'; now?: string } = {}
+) {
   // The calendar only reads ranges near today.
-  await page.clock.setFixedTime(new Date('2030-01-02T15:00:00Z'));
+  await page.clock.setFixedTime(
+    new Date(options.now ?? '2030-01-02T15:00:00Z')
+  );
   await answerCalendar(page, { events: [offsite(), standup()] });
-  await openFixture(page, `/grid.html?view=${view}`);
+  await openFixture(
+    page,
+    options.surface
+      ? `/grid.html?view=${view}&surface=${options.surface}`
+      : `/grid.html?view=${view}`
+  );
 }
 
 async function edges(locator: Locator) {
@@ -86,5 +97,38 @@ test.describe('events on the calendar grid', () => {
     await expect(
       page.locator('.fc-daygrid-event', { hasText: 'Standup' })
     ).toHaveCount(1);
+  });
+
+  // Class web-cal-grid-rendering: when this fails, pointing at the current
+  // time on the calendar page's week, on a day that is the week's first,
+  // shows the time cut off at the grid's left edge.
+  test('the page shows the whole current time when today is the week’s first day', async ({
+    page,
+  }) => {
+    // Sunday 30 December 2029, 10:05 in New York.
+    await openGrid(page, 'week', {
+      surface: 'page',
+      now: '2029-12-30T15:05:00Z',
+    });
+    await expect(page.locator('.calendar-embed')).toHaveCount(0);
+    await expect(
+      page.locator('.fc-timegrid-axis + .fc-timegrid-col.fc-day-today')
+    ).toHaveAttribute('data-date', '2029-12-30');
+    await page.locator('.fc-timegrid-now-indicator-line').hover();
+    const pill = page.locator('.calendar-now-axis-indicator');
+    const time = page.locator('.calendar-now-time');
+    await expect(time).toHaveText('10:05am');
+    await expect(time).toBeVisible();
+    await pill.evaluate((element) =>
+      Promise.all(
+        element.getAnimations().map((animation) => animation.finished)
+      )
+    );
+    const grid = (await page.locator('.fc-timegrid-body').boundingBox())!;
+    const shown = (await pill.boundingBox())!;
+    expect(shown.width).toBeGreaterThanOrEqual(
+      (await time.boundingBox())!.width
+    );
+    expect(shown.x).toBeGreaterThanOrEqual(grid.x);
   });
 });
