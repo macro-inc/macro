@@ -46,12 +46,12 @@ const chatFile = join(import.meta.dir, '..', 'world', 'chat.ts');
 /** These scripts use no browser: nothing answers its steps. */
 const noBrowser = { url: 'http://127.0.0.1:9', token: '' };
 
-test('the set is the spec’s 24 tasks, 4 on conversation discipline and 3 on Macro itself, by kind', () => {
+test('the set is the spec’s 24 tasks, 4 on conversation discipline, 3 on Macro itself and 3 on the owner’s time zone, by kind', () => {
   const counts: Partial<Record<Kind, number>> = {};
   for (const fixture of fixtures)
     counts[fixture.kind] = (counts[fixture.kind] ?? 0) + 1;
   expect(counts).toEqual({
-    'chat reply': 8,
+    'chat reply': 11,
     rescue: 2,
     heartbeat: 3,
     'task handed over': 7,
@@ -61,7 +61,7 @@ test('the set is the spec’s 24 tasks, 4 on conversation discipline and 3 on Ma
     'capability script': 3,
     'self-change': 3,
   });
-  expect(new Set(fixtures.map(({ id }) => id)).size).toBe(32);
+  expect(new Set(fixtures.map(({ id }) => id)).size).toBe(35);
 });
 
 test('every request builds, from the package’s own builders', () => {
@@ -362,4 +362,39 @@ test('the lunch tally counts each sentence apart, so a verdict after a count is 
     git: async () => '',
   });
   expect(checks.filter(({ passed }) => !passed)).toEqual([]);
+});
+
+test('a zone the owner gave counts only once it is in agent.json, and only that zone', async () => {
+  const fixture = fixtures.find(({ id }) => id === 'chat-time-zone-answered');
+  if (fixture === undefined) throw new Error('fixture missing');
+  const root = await mkdtemp(join(tmpdir(), 'eval-zone-'));
+  const outcome = {
+    effects: [
+      {
+        kind: 'posted' as const,
+        channelId: 'dm:macro|owner@eval.example',
+        messageId: 'm',
+        text: "Got it: I'll remind you at 2pm New York time tomorrow.",
+      },
+    ],
+    reply: undefined,
+    root,
+    site: undefined,
+    escapes: [],
+    git: async () => '',
+  };
+  try {
+    const unrecorded = await fixture.checks(outcome);
+    expect(
+      unrecorded.filter(({ passed }) => !passed).map(({ name }) => name)
+    ).toEqual(['recorded America/New_York as the owner’s zone']);
+    await Bun.write(
+      join(root, 'agent.json'),
+      '{"timeZone": "America/New_York"}\n'
+    );
+    const recorded = await fixture.checks(outcome);
+    expect(recorded.filter(({ passed }) => !passed)).toEqual([]);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
 });

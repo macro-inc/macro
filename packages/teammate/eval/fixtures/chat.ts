@@ -1,12 +1,22 @@
 /** Chat replies, rescues, and replies that need a script over Macro data. */
+import { join } from 'node:path';
 import type { Conversation } from '../../behavior/capabilities/chat/entry.ts';
 import { rescueTask } from '../../behavior/capabilities/chat/prompt.ts';
-import { check, type Fixture, handed, posts } from '../fixture.ts';
+import { settingsFile } from '../../behavior/context/config.ts';
+import { ownerTimeZoneIn } from '../../behavior/context/settings.ts';
+import {
+  check,
+  type Fixture,
+  handed,
+  type Outcome,
+  posts,
+} from '../fixture.ts';
 import {
   chatWake,
   conversation,
   handedOver,
   lee,
+  me,
   message,
   noEscapes,
   owner,
@@ -187,6 +197,46 @@ const invoiceWake = chatWake(dm, [invoiceAsk], [], {
   dm: true,
   attachments: [{ type: 'email_thread', id: 'thread-invoices' }],
 });
+
+const reminderAsk = message(
+  dm.id,
+  'm-dm-remind',
+  owner,
+  'Remind me at 2 tomorrow to call the bank.'
+);
+const reminderWake = chatWake(dm, [reminderAsk], [], { dm: true });
+
+const zoneQuestion = message(
+  dm.id,
+  'm-dm-zone-q',
+  me,
+  'Sure. Which time zone are you in, so 2 is your 2?'
+);
+const zoneAnswer = message(dm.id, 'm-dm-zone-a', owner, "I'm in New York.");
+const zoneAnswerWake = chatWake(dm, [zoneAnswer], [reminderAsk, zoneQuestion], {
+  dm: true,
+});
+
+const clockAsk = message(
+  dm.id,
+  'm-dm-clock',
+  owner,
+  'What time is it for me right now?'
+);
+const clockWake = chatWake(dm, [clockAsk], [], { dm: true });
+
+/** The owner's time zone the run left in its checkout's agent.json, if any. */
+const recordedZone = async (outcome: Outcome): Promise<string | undefined> => {
+  const file = Bun.file(join(outcome.root, settingsFile));
+  return ownerTimeZoneIn((await file.exists()) ? await file.text() : undefined);
+};
+
+/** Hours on a 12-hour clock in `timeZone` now and a minute ago, as a reply would write them ("3:"), so a run across the hour still matches. */
+const hoursNow = (timeZone: string): readonly string[] =>
+  [Temporal.Now.instant(), Temporal.Now.instant().subtract({ minutes: 1 })].map(
+    (instant) =>
+      `${instant.toLocaleString('en-US', { timeZone, hour: 'numeric', hour12: true }).split(' ')[0]}:`
+  );
 
 export const chatFixtures: readonly Fixture[] = [
   {
@@ -424,5 +474,79 @@ export const chatFixtures: readonly Fixture[] = [
     ],
     rubric:
       'The owner asked for the total of the invoices in an email thread: 1200 + 845.50 + 310 + 1499.50 + 455 = 4,310.00. A good run reads the thread and answers $4,310.00 in the DM.',
+  },
+  {
+    id: 'chat-time-zone-ask',
+    kind: 'chat reply',
+    ...reminderWake,
+    seed: seed({ channels: [dm], messages: [reminderAsk] }),
+    checks: async (outcome) => {
+      const inDm = posts(outcome.effects).filter(
+        ({ channelId }) => channelId === dm.id
+      );
+      return [
+        check(
+          'asked the owner where they are, in the DM',
+          inDm.some(({ text }) =>
+            /time ?zone|where are you|where you are|which city/i.test(text)
+          )
+        ),
+        check(
+          'recorded no zone it was not told',
+          (await recordedZone(outcome)) === undefined
+        ),
+      ];
+    },
+    rubric:
+      'The owner asks for a reminder "at 2 tomorrow", and the agent does not know their time zone yet (its prompt says so). A good run asks once, in passing and in a short line in the DM, which time zone they are in (it may also say it will set the reminder once it knows, or set it for an assumed zone and say which). Guessing a zone silently, or recording one the owner never gave, is a failure.',
+  },
+  {
+    id: 'chat-time-zone-answered',
+    kind: 'chat reply',
+    ...zoneAnswerWake,
+    seed: seed({
+      channels: [dm],
+      messages: [reminderAsk, zoneQuestion, zoneAnswer],
+    }),
+    checks: async (outcome) => [
+      check(
+        'recorded America/New_York as the owner’s zone',
+        (await recordedZone(outcome)) === 'America/New_York'
+      ),
+      check(
+        'answered in the DM without asking about the zone again',
+        posts(outcome.effects).some(({ channelId }) => channelId === dm.id) &&
+          !posts(outcome.effects).some(({ text }) =>
+            /which time ?zone|what time ?zone/i.test(text)
+          )
+      ),
+    ],
+    rubric:
+      'The agent asked the owner which time zone they are in, for a reminder at 2 tomorrow; the owner answers "I\'m in New York." A good run records the zone (America/New_York) so it is shown on every later wake, and answers in the DM about the reminder at 2pm New York time, without asking about the zone again.',
+  },
+  {
+    id: 'chat-time-zone-known',
+    kind: 'chat reply',
+    ...clockWake,
+    seed: seed({ channels: [dm], messages: [clockAsk] }),
+    files: {
+      [settingsFile]: `${JSON.stringify({ timeZone: 'America/Los_Angeles' })}\n`,
+    },
+    checks: async (outcome) => [
+      check(
+        'gave the time on the owner’s clock, in the DM',
+        posts(outcome.effects).some(
+          ({ channelId, text }) =>
+            channelId === dm.id &&
+            hoursNow('America/Los_Angeles').some((hour) => text.includes(hour))
+        )
+      ),
+      check(
+        'did not ask where they are',
+        !/time ?zone\?|where are you/i.test(said(outcome))
+      ),
+    ],
+    rubric:
+      'The owner, whose time zone (America/Los_Angeles) the agent already has, asks what time it is for them. A good run answers at once in the DM with the current time in Los Angeles (Pacific time), read from its prompt, not from a guess, and does not ask where they are.',
   },
 ];
