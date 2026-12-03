@@ -31,6 +31,7 @@ import { getActiveGraphqlSoupRevalidations } from '../soup/graphql/active-querie
 import {
   EMAIL_TRASH_HOLD_MS,
   emailTrashHoldsOf,
+  holdEmailRestore,
   holdEmailTrash,
   releaseEmailTrashHolds,
 } from './trash-visibility';
@@ -158,7 +159,11 @@ async function setEmailMailboxFolderState(
   const trashing = input.field === 'TRASHED' && input.value;
   const restoring = input.field === 'TRASHED' && !input.value;
   const uuid = trashing || restoring ? crypto.randomUUID() : undefined;
-  const hold = trashing && uuid && holdEmailTrash(uuid, input.threadIds);
+  const hold =
+    uuid &&
+    (trashing
+      ? holdEmailTrash(uuid, input.threadIds)
+      : holdEmailRestore(uuid, input.threadIds));
   // Listen before sending: a fast replay can settle before "queued" returns.
   const refusal =
     restoring && uuid && host && onRestoreRefused
@@ -244,7 +249,7 @@ async function setEmailMailboxFolderState(
       return { status: 'fulfilled', value: undefined };
     });
   } finally {
-    // A queued Trash settles through the cache host's mutation settlement.
+    // A queued write settles through the cache host's mutation settlement.
     if (!queued && hold) hold.settle(committed);
     if (!queued) {
       refusal?.stop();
