@@ -310,7 +310,16 @@ fn a_link_term_matches_words_joined_by_underscores() {
             either(word_prefix("init"), word_prefix("__init__")),
         ),
         (QueryKey::MatchPhrasePrefix, "_", None),
-        (QueryKey::MatchPhrasePrefix, "www_com", None),
+        (
+            QueryKey::MatchPhrasePrefix,
+            "com_net",
+            Some(word_prefix("com_net")),
+        ),
+        (
+            QueryKey::MatchPhrasePrefix,
+            "www_com",
+            Some(word_prefix("www_com")),
+        ),
     ];
     for (query_key, term, expected) in cases {
         assert_eq!(
