@@ -178,7 +178,8 @@ not shared across `zfs send`.
 - **Rolling out to an environment**: dev and prod run the same jobs and
   scripts; the environment only picks the database secret
   (`macro-db-<environment>` in Secrets Manager, read by the migrator's own
-  role) and the GitHub environment the roll-out job binds. Every
+  role) and the GitHub environment the roll-out job binds,
+  `firecracker-image-rollout-<environment>`. Every
   environment shares the one image bucket (`NIX_CACHE_URL`), so roll a
   version out to dev first and then dispatch the same version and source
   commit for prod: the build job reuses the published manifest, and prod
@@ -186,10 +187,13 @@ not shared across `zfs send`.
   the image and build its goldens on every admitting host (a first rollout
   before any computer exists); the run then succeeds once every admitting
   host is ready. Before the first prod run:
-  - the GitHub environment `prod` requires a reviewer (repository settings;
-    the roll-out job waits for that approval before it touches prod). A
-    job creates an environment it names that does not exist yet, with no
-    protection, so set this up before dispatching;
+  - the GitHub environment `firecracker-image-rollout-prod` exists and
+    requires a reviewer, ideally with a `main`-only deployment branch
+    policy (repository settings; the roll-out job waits for that approval
+    before it touches prod). The same holds for
+    `firecracker-image-rollout-dev`, with whatever protection dev wants.
+    A job that names a missing environment creates it with no protection,
+    so the validate job fails when it does not exist;
   - the `db-migrator` runner reads `macro-db-prod` with its own role (it
     already runs prod releases' migrations); the bucket's presigned URLs
     come from the same repository `AWS_ACCESS_KEY` / `AWS_SECRET_ACCESS_KEY`

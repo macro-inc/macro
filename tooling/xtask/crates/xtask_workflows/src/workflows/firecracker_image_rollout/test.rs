@@ -582,7 +582,7 @@ fn with_no_computers_the_migrator_records_an_upgrade_that_only_stages() {
     assert!(cli.starts_with("start --environment prod "), "{cli}");
     assert!(!cli.contains("--computers"), "{cli}");
     // Idle wait plus staging, and no computer's reconnect window.
-    assert!(cli.contains("--timeout-minutes 90"), "{cli}");
+    assert!(cli.contains("--timeout-minutes 150"), "{cli}");
 }
 
 /// The validate script against a stand-in `git` that finds every commit on
@@ -593,6 +593,11 @@ fn run_validate(extra: &[(&str, &str)]) -> std::process::Output {
         temp.path(),
         "git",
         r#"[ "$1 $2" != "rev-parse --is-shallow-repository" ] || echo false"#,
+    );
+    stub(
+        temp.path(),
+        "gh",
+        r#"[ "$1 $2" = "api repos/macro-inc/macro/environments/$STUB_EXISTING" ]"#,
     );
     let mut command = std::process::Command::new("bash");
     command
@@ -608,6 +613,9 @@ fn run_validate(extra: &[(&str, &str)]) -> std::process::Output {
                 .join("src/workflows/scripts/firecracker_image_rollout_validate.sh"),
         )
         .env("ENVIRONMENT", "dev")
+        .env("GITHUB_REPOSITORY", "macro-inc/macro")
+        .env("ROLLOUT_ENVIRONMENT", "firecracker-image-rollout-dev")
+        .env("STUB_EXISTING", "firecracker-image-rollout-dev")
         .env("IMAGE_VERSION", VERSION)
         .env("SOURCE_SHA", SOURCE_SHA)
         .env("COMPUTERS", "00000000-0000-0000-0000-000000000001")
@@ -624,7 +632,13 @@ fn run_validate(extra: &[(&str, &str)]) -> std::process::Output {
 fn validate_takes_dev_and_prod_alike_and_no_computers() {
     for environment in ["dev", "prod"] {
         for computers in ["00000000-0000-0000-0000-000000000001", ""] {
-            let output = run_validate(&[("ENVIRONMENT", environment), ("COMPUTERS", computers)]);
+            let github = format!("firecracker-image-rollout-{environment}");
+            let output = run_validate(&[
+                ("ENVIRONMENT", environment),
+                ("ROLLOUT_ENVIRONMENT", &github),
+                ("STUB_EXISTING", &github),
+                ("COMPUTERS", computers),
+            ]);
             assert!(
                 output.status.success(),
                 "{environment} {computers:?}: {output:?}"
@@ -639,6 +653,20 @@ fn validate_takes_dev_and_prod_alike_and_no_computers() {
     );
     let output = run_validate(&[("COMPUTERS", "not-a-computer")]);
     assert!(!output.status.success(), "{output:?}");
+}
+
+#[test]
+fn validate_refuses_an_environment_whose_github_environment_is_missing() {
+    let output = run_validate(&[
+        ("ENVIRONMENT", "prod"),
+        ("ROLLOUT_ENVIRONMENT", "firecracker-image-rollout-prod"),
+    ]);
+    assert!(!output.status.success(), "{output:?}");
+    assert!(
+        String::from_utf8_lossy(&output.stdout)
+            .contains("firecracker-image-rollout-prod does not exist"),
+        "{output:?}"
+    );
 }
 
 #[test]
@@ -666,7 +694,10 @@ fn every_environment_runs_the_same_jobs_and_the_roll_out_binds_its_github_enviro
         assert!(job.get("if").is_none(), "{name:?} has a condition");
         let bound = job["environment"]["name"].as_str();
         if name.as_str() == Some("roll-out") {
-            assert_eq!(bound, Some("${{ inputs.environment }}"));
+            assert_eq!(
+                bound,
+                Some("firecracker-image-rollout-${{ inputs.environment }}")
+            );
         } else {
             assert_eq!(bound, None, "{name:?} binds an environment");
         }

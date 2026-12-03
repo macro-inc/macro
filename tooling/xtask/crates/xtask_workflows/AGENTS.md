@@ -31,9 +31,10 @@ to YAML, plus the files derived from them (`checks.lock`,
   computer request using the image rollout's bucket and database credentials.
 - `firecracker_image_rollout.rs` rolls an agent image out to `dev` or `prod`
   through the same jobs: the environment is data (the `macro-db-<env>`
-  secret and the GitHub environment the roll-out job binds, whose required
-  reviewers gate prod), and the image bucket is shared, so a version built
-  for dev is reused for prod. Before the first prod run the `prod` GitHub
+  secret and the GitHub environment `firecracker-image-rollout-<env>` the
+  roll-out job binds, whose required reviewers gate prod; validate fails
+  when it is missing), and the image bucket is shared, so a version built
+  for dev is reused for prod. Before the first prod run that GitHub
   environment needs a required reviewer, and prod needs a harness with the
   upgrade pass and an admitting host
   (`docs/runbooks/firecracker-computers-rollout.md`).

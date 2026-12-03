@@ -46,6 +46,7 @@ on:
         type: string
         default: '10'
 permissions:
+  actions: read
   contents: read
 jobs:
   validate:
@@ -73,8 +74,11 @@ jobs:
           }
 
           # Every environment runs the same way; its GitHub environment's protection
-          # rules gate the roll-out job.
+          # rules gate the roll-out job. A job naming a missing environment creates
+          # it with no protection, so it must exist already.
           [[ "$ENVIRONMENT" =~ ^(dev|prod)$ ]] || fail "environment must be dev or prod, not '$ENVIRONMENT'"
+          gh api "repos/$GITHUB_REPOSITORY/environments/$ROLLOUT_ENVIRONMENT" >/dev/null \
+            || fail "the GitHub environment $ROLLOUT_ENVIRONMENT does not exist; create it with its reviewers first"
 
           # Immutable versions only: a name, a date and a letter. Never a branch,
           # 'latest' or 'main'.
@@ -116,6 +120,8 @@ jobs:
           echo "rolling $IMAGE_VERSION (from $SOURCE_SHA) onto $count computer(s) in $ENVIRONMENT, $BATCH_SIZE at a time"
         shell: bash
         env:
+          GH_TOKEN: ${{ github.token }}
+          ROLLOUT_ENVIRONMENT: firecracker-image-rollout-${{ inputs.environment }}
           ENVIRONMENT: ${{ inputs.environment }}
           IMAGE_VERSION: ${{ inputs.image_version }}
           SOURCE_SHA: ${{ inputs.source_sha }}
@@ -424,7 +430,7 @@ jobs:
     name: Roll out (${{ inputs.environment }})
     runs-on: db-migrator
     environment:
-      name: ${{ inputs.environment }}
+      name: firecracker-image-rollout-${{ inputs.environment }}
     env:
       FILES_DIR: target/firecracker-image
       CLI_DIR: target/firecracker-image-cli
@@ -519,9 +525,10 @@ jobs:
             --created-by "$RUN_URL")
           echo "upgrade $upgrade_id recorded"
 
-          # Idle wait, plus per computer a replacement and a reconnect window, plus
-          # staging; the control plane carries on if this job stops waiting.
-          timeout=$((IDLE_WAIT_MINUTES + 60 + count * (RECONNECT_TIMEOUT_MINUTES + 5)))
+          # Idle wait, plus staging and goldens (the upgrade's two hours of grace),
+          # plus per computer a replacement and a reconnect window; the control plane
+          # carries on if this job stops waiting.
+          timeout=$((IDLE_WAIT_MINUTES + 120 + count * (RECONNECT_TIMEOUT_MINUTES + 5)))
           # Under the job's 360 minutes, so the cleanup above runs.
           if [ "$timeout" -gt 300 ]; then timeout=300; fi
           env -u AWS_ACCESS_KEY_ID -u AWS_SECRET_ACCESS_KEY \

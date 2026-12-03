@@ -8,8 +8,11 @@ fail() {
 }
 
 # Every environment runs the same way; its GitHub environment's protection
-# rules gate the roll-out job.
+# rules gate the roll-out job. A job naming a missing environment creates
+# it with no protection, so it must exist already.
 [[ "$ENVIRONMENT" =~ ^(dev|prod)$ ]] || fail "environment must be dev or prod, not '$ENVIRONMENT'"
+gh api "repos/$GITHUB_REPOSITORY/environments/$ROLLOUT_ENVIRONMENT" >/dev/null \
+  || fail "the GitHub environment $ROLLOUT_ENVIRONMENT does not exist; create it with its reviewers first"
 
 # Immutable versions only: a name, a date and a letter. Never a branch,
 # 'latest' or 'main'.

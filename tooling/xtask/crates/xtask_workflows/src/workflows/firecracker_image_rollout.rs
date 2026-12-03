@@ -2,9 +2,11 @@
 //! Firecracker computers (`hosted_runtimes::domain::image_upgrade`), by hand
 //! (`workflow_dispatch`). Dev and prod run the same jobs and scripts; the
 //! environment is data: the database secret `macro-db-<environment>` the
-//! migrator reads, and the GitHub environment `roll out` binds, whose
+//! migrator reads, and the GitHub environment
+//! `firecracker-image-rollout-<environment>` `roll out` binds, whose
 //! protection rules (required reviewers) gate a rollout before it touches
-//! that environment. The image files live in one bucket for every
+//! that environment. `validate` fails when that GitHub environment does not
+//! exist, since binding a missing one creates it unprotected. The image files live in one bucket for every
 //! environment, so a version tested on dev rolls out to prod unchanged.
 //!
 //! 1. `validate`: the inputs. The image version is immutable
@@ -76,6 +78,8 @@ pub fn firecracker_image_rollout() -> Workflow {
     Workflow::new("Firecracker image rollout")
         .permissions(Permissions {
             contents: Some(Level::Read),
+            // `validate` reads the GitHub environment the roll-out binds.
+            actions: Some(Level::Read),
             ..Default::default()
         })
         .on(Event::default().workflow_dispatch(
@@ -143,6 +147,12 @@ pub fn firecracker_image_rollout() -> Workflow {
         .add_job("roll-out", roll_out())
 }
 
+/// The GitHub environment the roll-out binds: named for this workflow, so
+/// no other workflow shares its reviewers or its secrets.
+fn github_environment() -> String {
+    format!("firecracker-image-rollout-{}", input::<Str>("environment"))
+}
+
 /// The inputs as the scripts read them.
 fn with_inputs(step: Step<Run>) -> Step<Run> {
     step.add_env(Env::new("ENVIRONMENT", input::<Str>("environment")))
@@ -183,7 +193,9 @@ fn validate() -> Job {
                 .run(include_str!(
                     "scripts/firecracker_image_rollout_validate.sh"
                 ))
-                .shell("bash"),
+                .shell("bash")
+                .add_env(("GH_TOKEN", github().token()))
+                .add_env(("ROLLOUT_ENVIRONMENT", github_environment())),
         ))
 }
 
@@ -282,7 +294,7 @@ fn roll_out() -> Job {
         .needs(vec![BUILD.to_string()])
         // The environment's protection rules hold the rollout until they pass.
         .environment(Environment {
-            name: input::<Str>("environment").to_string(),
+            name: github_environment(),
             url: None,
         })
         .runs_on(runners::DB_MIGRATOR)

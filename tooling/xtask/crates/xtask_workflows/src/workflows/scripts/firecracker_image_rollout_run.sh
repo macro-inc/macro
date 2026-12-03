@@ -74,9 +74,10 @@ upgrade_id=$(env -u AWS_ACCESS_KEY_ID -u AWS_SECRET_ACCESS_KEY \
   --created-by "$RUN_URL")
 echo "upgrade $upgrade_id recorded"
 
-# Idle wait, plus per computer a replacement and a reconnect window, plus
-# staging; the control plane carries on if this job stops waiting.
-timeout=$((IDLE_WAIT_MINUTES + 60 + count * (RECONNECT_TIMEOUT_MINUTES + 5)))
+# Idle wait, plus staging and goldens (the upgrade's two hours of grace),
+# plus per computer a replacement and a reconnect window; the control plane
+# carries on if this job stops waiting.
+timeout=$((IDLE_WAIT_MINUTES + 120 + count * (RECONNECT_TIMEOUT_MINUTES + 5)))
 # Under the job's 360 minutes, so the cleanup above runs.
 if [ "$timeout" -gt 300 ]; then timeout=300; fi
 env -u AWS_ACCESS_KEY_ID -u AWS_SECRET_ACCESS_KEY \
