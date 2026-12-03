@@ -1040,4 +1040,14 @@ export default {
     confirmNewTime: 'Bekræft nyt tidspunkt',
     keepCurrentTime: 'Behold nuværende tidspunkt',
   },
+  calendar: {
+    moreEvents: {
+      one: '+{{count}} mere',
+      other: '+{{count}} flere',
+    },
+    showMoreEvents: {
+      one: 'Vis {{count}} begivenhed mere',
+      other: 'Vis {{count}} flere begivenheder',
+    },
+  },
 } satisfies PartialDictionary;

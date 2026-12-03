@@ -1011,4 +1011,12 @@ export default {
     confirmNewTime: '新しい時間を確定',
     keepCurrentTime: '現在の時間を維持',
   },
+  calendar: {
+    moreEvents: {
+      other: '他 {{count}} 件',
+    },
+    showMoreEvents: {
+      other: 'さらに {{count}} 件の予定を表示',
+    },
+  },
 } satisfies PartialDictionary;

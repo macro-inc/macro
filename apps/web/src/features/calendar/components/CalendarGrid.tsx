@@ -3,7 +3,7 @@ import {
   type FullCalendarContextValue,
   useFullCalendar,
 } from '@app/lib/fullcalendar-solid';
-import { formatLocale, t } from '@app/lib/i18n';
+import { formatLocale, type PluralKey, t } from '@app/lib/i18n';
 import type {
   CalendarOptions,
   DateSelectArg,
@@ -71,6 +71,17 @@ function setCalendarEventColor(el: HTMLElement, event: CalendarEvent) {
     if (value === undefined) el.style.removeProperty(name);
     else el.style.setProperty(name, value);
   }
+}
+
+/**
+ * A count message FullCalendar can format while it renders, outside Solid.
+ * Reading the message here, in the memo that passes it on, makes a new
+ * function when the language or its loaded messages change, so the option
+ * resets and the links redraw.
+ */
+function countMessage(key: PluralKey): (count: number) => string {
+  t(key, { count: 0 });
+  return (count) => t(key, { count });
 }
 
 function CurrentTimeAxisIndicator(props: {
@@ -269,6 +280,10 @@ export function CalendarGrid(props: CalendarGridProps) {
       if (event) setCalendarEventColor(el, event);
     }
   });
+  const moreLinkText = createMemo(() => countMessage('calendar.moreEvents'));
+  const moreLinkHint = createMemo(() =>
+    countMessage('calendar.showMoreEvents')
+  );
   const views = createMemo(() => ({
     dayGridMonth: { dayMaxEvents: true },
     timeGrid: { dayMaxEventRows: ALL_DAY_ROW_MAX_LANES },
@@ -333,6 +348,9 @@ export function CalendarGrid(props: CalendarGridProps) {
       fixedWeekCount={false}
       views={views()}
       moreLinkClick="popover"
+      moreLinkText={moreLinkText()}
+      moreLinkHint={moreLinkHint()}
+      closeHint={t('common.close')}
       handleWindowResize={false}
       eventClassNames={({ view }) =>
         view.type === 'dayGridMonth' ? ['calendar-month-event'] : []

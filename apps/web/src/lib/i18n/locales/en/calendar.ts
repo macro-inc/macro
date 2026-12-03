@@ -158,6 +158,10 @@ export default {
   retry: 'Retry',
   allDay: 'All day',
   moreEvents: { one: '+{{count}} more', other: '+{{count}} more' },
+  showMoreEvents: {
+    one: 'Show {{count}} more event',
+    other: 'Show {{count}} more events',
+  },
   startTime: 'event start time',
   endTime: 'event end time',
   wheelHour: 'Hour',

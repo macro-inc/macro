@@ -1007,4 +1007,12 @@ export default {
     confirmNewTime: '새 시간 확정',
     keepCurrentTime: '현재 시간 유지',
   },
+  calendar: {
+    moreEvents: {
+      other: '{{count}}개 더보기',
+    },
+    showMoreEvents: {
+      other: '일정 {{count}}개 더보기',
+    },
+  },
 } satisfies PartialDictionary;
