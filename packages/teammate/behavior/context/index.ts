@@ -95,7 +95,7 @@ import { trace, type WatchedRing, watchedRing } from './telemetry.ts';
 /** The credential holding the key of the agent's own Macro account. */
 export const macroKey = 'MACRO_API_KEY';
 
-/** The most items one vault search lists (`SEARCH_MAX_LIMIT` in crates/passwords). */
+/** The most items one vault search lists (`SEARCH_MAX_LIMIT` in crates/accounts/passwords). */
 const vaultSearchMax = 100;
 
 type Environment = Readonly<Record<string, string | undefined>>;

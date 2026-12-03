@@ -3,7 +3,7 @@
 ## What it is
 
 Read-only ClickUp workspace inventory for the reviewed workspace importer in
-`crates/import` (`ImportFromClickup`). It reads ClickUp API v2 through the
+`crates/integrations/import` (`ImportFromClickup`). It reads ClickUp API v2 through the
 user's Pipedream ClickUp grant (`import_tracker`'s `Connections`, app slug
 `clickup`).
 

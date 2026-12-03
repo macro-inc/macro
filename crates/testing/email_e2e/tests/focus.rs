@@ -33,7 +33,8 @@ const THREAD_CLASSIFIED_AT: &str = "query($input: EmailThreadInput!) { \
 /// mail first, short enough to wait for.
 const ENDS_IN: TimeDelta = TimeDelta::seconds(90);
 /// Days the owner waits on an answer before a thread they wrote last on comes
-/// back to Focus (`FOLLOW_UP_AFTER_DAYS` in `crates/email`'s Focus service).
+/// back to Focus (`FOLLOW_UP_AFTER_DAYS` in
+/// `crates/email/email/core/src/focus/service.rs`).
 const FOLLOW_UP_AFTER: TimeDelta = TimeDelta::days(3);
 
 async fn focus_stack() -> Result<Stack, Report> {

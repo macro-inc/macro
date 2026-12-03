@@ -18,7 +18,7 @@ section below is one place, in order; past misses are called out inline.
 | Events on a topic | `crates/integrations/github_pull_requests/core/src/broker.rs` (one variant), `crates/comms/messages/core/src/events.rs` (several envelopes), `crates/comms/messages/outbound/src/broker.rs` (publication) | Topic enum, keyed envelope, broker-backed adapter for a domain port |
 | A durable consumer | `crates/databases/crm/inbound/src/call_archived.rs` | Smallest grouped consumer: poison commit, bounded retry, commit after work, cancel-safe |
 | An at-least-once consumer that must not skip | `crates/integrations/webhook/inbound/src/kafka_consumer.rs` | Transient vs permanent errors; exits uncommitted so a restart redelivers |
-| A per-process fan-out (GraphQL subscription, SSE) | `crates/agents/agent_session_realtime/src/outbound/log_topic_consumer.rs` | Ungrouped, starts at `Latest`, commits nothing |
+| A per-process fan-out (GraphQL subscription, SSE) | `crates/search/soup_realtime/outbound/src/soup_consumer.rs` | Ungrouped, starts at `Latest`, commits nothing |
 
 Background: `crates/platform/macro_event_broker/AGENTS.md` maps the broker crate;
 `crates/databases/properties/README.md` ("Delivery semantics and compatibility") states the

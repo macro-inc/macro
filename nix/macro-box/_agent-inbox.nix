@@ -69,7 +69,7 @@ in
       # This image installs the browser network's key apart from the agent's
       # environment (macro-agent-apply, below): macrod tells the harness so
       # when it dials (`IMAGE_KEEPS_BROWSER_NETWORK_KEY` in
-      # crates/coding_agent_worker/src/outbound/link.rs), and only then is
+      # crates/agents/macrod/src/outbound/link.rs), and only then is
       # the key sent. An image without this file never gets it.
       environment.etc."macro-box/keeps-browser-network-key".text = ''
         macro-agent-apply keeps MACRO_BROWSER_NETWORK_KEY out of agent.env.

@@ -233,7 +233,7 @@ kinds introduced by a newer backend.
   and `is_channel_event` / `is_comment_event` matches if it belongs to a
   conversation.
 - **Notifications inbox:** `place_event` in
-  `crates/notifications/notification_inbox/src/domain/rows.rs` matches every `NotifEvent`, so
+  `crates/notifications/notification_inbox/core/src/rows.rs` matches every `NotifEvent`, so
   the compiler asks where a new kind's row goes: an existing slot, a new slot
   (one row per request id), or none. Hide noise there rather than dropping it,
   so done still acknowledges it. Give the row its actor in `actor` and any

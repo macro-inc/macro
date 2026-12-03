@@ -43,7 +43,7 @@ through `crates/graphql/graphql_time_tracking`.
   `feature_flags` and `connection_gateway_client` (feature `outbound`),
   `ai_toolset` (feature `toolset`), `macro_event_broker`, `macro_event_topics`.
 - Used by: `services/document_storage_service` (the router, and the activity
-  consumer's `TimeEntryMacroEvent` arm), `crates/soup_realtime` (the events,
+  consumer's `TimeEntryMacroEvent` arm), `crates/search/soup_realtime` (the events,
   mapped to a patch on the task), `crates/graphql/graphql_time_tracking`, `ai_tools`
   (the tools).
 

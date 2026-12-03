@@ -83,4 +83,4 @@ the due-date notification after it.
 ## Related
 
 - Rules: `.agents/rules/rust/architecture.md`, `.agents/rules/observability.md`
-- Precedent: calendar reminder firings in `crates/calendar_events`.
+- Precedent: calendar reminder firings in `crates/calendar/calendar_events`.

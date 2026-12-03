@@ -116,11 +116,11 @@ def rewrite_rel(tok, base_old, base_new):
 def rootrel(text, f=""):
     def sub(m):
         rest = text[m.start(1):]
-        # `crates/email/**` in the layer config is the email group's glob,
-        # even when crates/email was also a crate that moved into it.
+        # Layer globs refer to groups even when a former crate shares the
+        # group's path.
         if f == ".config/layers.toml" and text[m.end(1):].startswith("/**"):
             return m.group(1)
-        # Already in the new layout (crates/email/email when crates/email moved there).
+        # Already in the new layout when the destination extends the old path.
         if rewrite_only and any(
             rest.startswith(n) and (len(rest) == len(n) or not re.match(r"[\w-]", rest[len(n)]))
             for n in NEW_PREFIXES
@@ -255,7 +255,7 @@ for f, text in tracked_text_files():
 
 if not rewrite_only:
     # Through a flat temporary directory, so a crate can move into a group
-    # directory that shares its name (crates/email -> crates/email/email)
+    # directory that shares its name
     # and crates nested in a moving directory move out of it first.
     tmp = ".crate_moves_tmp"
     os.makedirs(os.path.join(ROOT, tmp), exist_ok=True)

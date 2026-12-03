@@ -77,7 +77,7 @@ calls, gaps and failures, for finding out why a session was slow or wrong.
   user content: keep exports out of the repository.
 - Frame times come from each row's `id`, a UUIDv7 minted when the frame was
   appended, never `created_at`: frames are buffered up to 1.5 s
-  (`LOG_FLUSH_INTERVAL` in `crates/agents/agent_session/src/domain/service.rs`) and a
+  (`LOG_FLUSH_INTERVAL` in `crates/agents/agent_session/core/src/service.rs`) and a
   flush stamps a batch together. A tool's frames still bracket streamed output
   around it; `--datadog` gives its span's start and end.
 - `chat_streaming` and `select_documentation` spans carry no session id;

@@ -1,5 +1,5 @@
 ---
-source: crates/agent_fold/src/domain/test/fold.rs
+source: crates/agents/agent_fold/core/src/test/fold.rs
 expression: agent.parts
 ---
 NonEmpty {

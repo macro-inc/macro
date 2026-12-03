@@ -12,13 +12,15 @@ note: |-
   (`AgentModeChoice`, `AgentRepositoryChoice`), not session work. Tests are
   exempt.
 files:
-  - crates/agents/agent_harness/src/domain.rs
-  - crates/agents/agent_harness/src/domain/**
+  - crates/agents/agent_harness/core/src/**
+  - crates/agents/agent_inmem/core/src/**
+  - crates/agents/agent_inmem/inbound/src/**
+  - crates/agents/agent_inmem/outbound/src/**
   - crates/agents/agent_inmem/src/**
 ignores:
-  - crates/agents/agent_harness/src/domain/mode_choice.rs
-  - crates/agents/agent_harness/src/domain/repository_choice.rs
-  - crates/agents/agent_inmem/src/testing.rs
+  - crates/agents/agent_harness/core/src/mode_choice.rs
+  - crates/agents/agent_harness/core/src/repository_choice.rs
+  - crates/agents/agent_inmem/core/src/testing.rs
   - '**/test.rs'
   - '**/tests.rs'
   - '**/test/**'

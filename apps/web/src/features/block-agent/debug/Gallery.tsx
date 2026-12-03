@@ -283,7 +283,7 @@ function useCounter(intervalMs = 1200) {
 }
 
 const FIXTURE_DIFF = {
-  path: 'crates/agent_fold/src/domain/fold.rs',
+  path: 'crates/agents/agent_fold/core/src/fold.rs',
   oldText:
     'fn fold(log: &[Frame]) -> Vec<Message> {\n    let mut out = Vec::new();\n    for frame in log {\n        out.push(frame.into());\n    }\n    out\n}\n',
   newText:
@@ -613,7 +613,10 @@ const FIXTURE_MESSAGE: FoldedMessage = {
       id: 'demo-read',
       name: { kind: 'native', name: 'Read' },
       status: 'completed',
-      detail: { kind: 'read', paths: ['crates/agent_fold/src/domain/fold.rs'] },
+      detail: {
+        kind: 'read',
+        paths: ['crates/agents/agent_fold/core/src/fold.rs'],
+      },
     },
     {
       kind: 'tool_use',
@@ -622,7 +625,7 @@ const FIXTURE_MESSAGE: FoldedMessage = {
       status: 'completed',
       detail: {
         kind: 'search',
-        paths: ['crates/agent_fold/src'],
+        paths: ['crates/agents/agent_fold/core/src'],
         output: 'fold.rs:12: fn fold(log: &[Frame]) -> Vec<Message>',
       },
     },
@@ -859,7 +862,10 @@ const FIXTURE_IN_FLIGHT: FoldedMessage = {
       id: 'live-read',
       name: { kind: 'native', name: 'Read' },
       status: 'completed',
-      detail: { kind: 'read', paths: ['crates/agent_fold/src/domain/fold.rs'] },
+      detail: {
+        kind: 'read',
+        paths: ['crates/agents/agent_fold/core/src/fold.rs'],
+      },
     },
     {
       kind: 'tool_use',
@@ -868,7 +874,7 @@ const FIXTURE_IN_FLIGHT: FoldedMessage = {
       status: 'completed',
       detail: {
         kind: 'search',
-        paths: ['crates/agent_fold/src'],
+        paths: ['crates/agents/agent_fold/core/src'],
         output: 'fold.rs:12: fn fold(log: &[Frame]) -> Vec<Message>',
       },
     },
@@ -906,7 +912,10 @@ const FIXTURE_UNCLOSED: FoldedMessage = {
       id: 'unclosed-read',
       name: { kind: 'native', name: 'Read' },
       status: 'completed',
-      detail: { kind: 'read', paths: ['crates/agent_fold/src/domain/test.rs'] },
+      detail: {
+        kind: 'read',
+        paths: ['crates/agents/agent_fold/core/src/test.rs'],
+      },
     },
     {
       kind: 'tool_use',
@@ -1305,7 +1314,7 @@ export default function AgentUiGallery() {
             />
             <ToolCard
               title="Read"
-              subtitle="crates/agent_fold/src/domain/fold.rs"
+              subtitle="crates/agents/agent_fold/core/src/fold.rs"
               args={{ limit: '200' }}
               status="completed"
             />
@@ -1335,7 +1344,7 @@ export default function AgentUiGallery() {
             >
               <ToolCard
                 title="Read"
-                subtitle="crates/agent_fold/src/domain/fold.rs"
+                subtitle="crates/agents/agent_fold/core/src/fold.rs"
                 status="completed"
               />
               <ToolCard

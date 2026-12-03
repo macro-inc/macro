@@ -4,7 +4,7 @@
 
 Read-only Asana workspace inventory over Asana's REST API, through the user's
 Pipedream Asana connection. Used by the reviewed workspace importer in
-`crates/import` (`ImportFromAsana`).
+`crates/integrations/import` (`ImportFromAsana`).
 
 ## Start here
 

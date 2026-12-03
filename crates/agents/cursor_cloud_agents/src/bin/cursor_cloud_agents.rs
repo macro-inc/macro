@@ -31,7 +31,7 @@
 //!   `<agent>-<run>.sse` per run, for turning a real session into a test
 //!   fixture. Unset records nothing. Recordings carry whatever the run
 //!   saw — prompts, file contents, terminal output — so sanitize before
-//!   committing one (`crates/agents/cursor_cloud_agents/fixtures/real/README.md`).
+//!   committing one (`crates/agents/cursor_cloud_agents/core/fixtures/real/README.md`).
 //! - `RUST_LOG`: tracing filter (default `info`; `debug` logs every frame
 //!   and SSE event).
 
