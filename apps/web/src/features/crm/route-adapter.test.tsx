@@ -747,6 +747,7 @@ it.each([
     expect(canGo(1)).toBe(true);
     await go(1);
     await vi.waitFor(() => expect(route.item()?.name).toBe(entity.name));
+    expect(url()).toBe(itemUrl);
   }
 );
 
