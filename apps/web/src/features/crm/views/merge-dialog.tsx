@@ -25,11 +25,13 @@ import { ActionDialogShell } from '@ui/components/ActionDialogShell';
 import {
   type Accessor,
   type Component,
+  createEffect,
   createMemo,
   createSignal,
   For,
   type JSX,
   Match,
+  on,
   Show,
   Switch,
 } from 'solid-js';
@@ -280,6 +282,18 @@ export function MergeDialog(props: MergeDialogProps) {
   let closedWhileWaiting = false;
   let mergedInto: string | undefined;
   let reviewGeneration = 0;
+  // Each time the dialog opens or closes: a restore answered after the dialog
+  // closed belongs to a review no longer shown.
+  let opening = 0;
+  createEffect(
+    on(
+      () => props.open,
+      () => {
+        opening += 1;
+      },
+      { defer: true }
+    )
+  );
   let shell: HTMLDivElement | undefined;
   let confirmButton: HTMLButtonElement | undefined;
 
@@ -335,9 +349,10 @@ export function MergeDialog(props: MergeDialogProps) {
 
   /**
    * Review the merge. `inPlace` reviews a new choice of whom a group keeps
-   * while the review on screen stays.
+   * while the review on screen stays; `focusTarget` takes focus once the
+   * review shows.
    */
-  const load = async (inPlace = false) => {
+  const load = async (inPlace = false, focusTarget = stepControl) => {
     const kept = survivor();
     if (!kept) return;
     const merged = sources();
@@ -357,7 +372,7 @@ export function MergeDialog(props: MergeDialogProps) {
     const shown = step() === 'review' && !inPlace;
     if (!answer.ok) {
       setReview({ t: 'refused', refusal: answer.refusal });
-      if (step() === 'review') focusStep();
+      if (step() === 'review') focusSoon(focusTarget);
       return;
     }
     setAttempted(undefined);
@@ -382,7 +397,7 @@ export function MergeDialog(props: MergeDialogProps) {
       sources: merged,
       requestKey: crypto.randomUUID(),
     });
-    if (shown) focusStep();
+    if (shown) focusSoon(focusTarget);
   };
 
   const openReview = () => {
@@ -398,6 +413,7 @@ export function MergeDialog(props: MergeDialogProps) {
     button: HTMLElement
   ) => {
     if (restoring() || pending()) return;
+    const started = opening;
     setRestoring(true);
     setNotice(undefined);
     const results = await Promise.allSettled(
@@ -409,7 +425,7 @@ export function MergeDialog(props: MergeDialogProps) {
       )
     );
     setRestoring(false);
-    if (!props.open) return;
+    if (!props.open || started !== opening) return;
     const refused = people.filter(
       (_, index) => results[index]?.status === 'rejected'
     );
@@ -421,8 +437,21 @@ export function MergeDialog(props: MergeDialogProps) {
       );
       recoverFocus(() => (button.isConnected ? button : stepControl()));
     }
-    if (refused.length < people.length) await load();
+    if (refused.length === people.length) return;
+    // The review that follows still blocks on the people refused, with
+    // Restore for them; that Restore takes focus, as the one pressed would.
+    await load(false, refused.length > 0 ? restoreFor(refused) : stepControl);
   };
+  const restoreFor = (people: ArchivedPerson[]) => () =>
+    [
+      ...(shell?.querySelectorAll<HTMLElement>(
+        '[data-merge-restore]:not(:disabled)'
+      ) ?? []),
+    ].find((restore) =>
+      restore.dataset.mergeRestore
+        ?.split(' ')
+        .some((id) => people.some((person) => person.contactId === id))
+    ) ?? stepControl();
 
   const keepFor = (group: MergePeopleGroup) =>
     keepPeople()[peopleGroupKey(group)] ?? group.keep;
@@ -1606,6 +1635,9 @@ function SameAddress(props: {
                           variant="secondary"
                           size="sm"
                           disabled={action().restore.busy}
+                          data-merge-restore={action()
+                            .people.people.map((person) => person.contactId)
+                            .join(' ')}
                           aria-label={t('crm.mergeRestorePeopleLabel', {
                             names: action().people.names,
                           })}
