@@ -69,7 +69,10 @@ events to the `macro.properties` Kafka topic.
   CRM rules (current membership, `crm_access`, hidden records for admins and
   owners only) and skip the owner lookup. Stage, Owner and Revenue are
   company-only (`is_property_applicable_to`); custom definitions are team-wide
-  and apply to both.
+  and apply to both. Deals live on pipeline entries now: every value mutator
+  refuses Stage, Owner and Revenue and a team's "Deal Stage" definition
+  (`reject_company_deal_field`, for internal callers too), so the values
+  companies hold stay as copied until the cleanup release deletes them.
   `inbound/axum_router/test/crm_contact_access.rs` exercises the HTTP routes
   against real CRM access.
 
