@@ -407,6 +407,16 @@ pub trait TeamAgentService: Send + Sync + 'static {
         request: UpdateTeamAgent,
     ) -> impl Future<Output = Result<TeamAgent, TeamAgentError>> + Send;
 
+    /// The calling agent changes its own name, picture or job description,
+    /// as [`Self::update`] does for an admin, and gets itself back as the
+    /// list shows it. Only its own record: refused (not found) for an
+    /// account that isn't an agent of the receipt's team. Safe to repeat.
+    fn update_own(
+        &self,
+        receipt: EntityAccessReceipt<MemberTeamRole>,
+        request: UpdateTeamAgent,
+    ) -> impl Future<Output = Result<TeamAgent, TeamAgentError>> + Send;
+
     /// The calling agent reports that it is online. The first report makes
     /// it `running` and tells its inviter it is ready; later ones change
     /// nothing. Refused for an account that isn't an agent of the receipt's

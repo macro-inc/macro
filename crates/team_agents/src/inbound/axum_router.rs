@@ -11,7 +11,7 @@ use axum::{
     extract::{FromRef, Path, State},
     http::{StatusCode, header},
     response::{IntoResponse, Response},
-    routing::{delete, get, post},
+    routing::{delete, get, patch, post},
 };
 use entity_access::{
     domain::{
@@ -139,6 +139,8 @@ pub struct TeamAgentErrorBody {
 ///
 /// - `POST /` — a team admin invites an agent teammate and buys its computer.
 /// - `GET /` — a team member lists the team's agents.
+/// - `PATCH /me` — an agent changes its own name, picture or job
+///   description.
 /// - `POST /me/online` — an agent reports that it is online.
 /// - `PATCH /{agent_user_id}` — a team admin changes the agent's name,
 ///   picture or job description.
@@ -160,6 +162,7 @@ where
             post(create_team_agent_handler::<S, Eas, Auth>)
                 .get(list_team_agents_handler::<S, Eas, Auth>),
         )
+        .route("/me", patch(update_own_team_agent_handler::<S, Eas, Auth>))
         .route("/me/online", post(agent_online_handler::<S, Eas, Auth>))
         .route(
             "/{agent_user_id}",
@@ -287,6 +290,47 @@ where
         .agent_online(access.entity_access_receipt)
         .await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// The calling agent changes its own name, picture (a drawn portrait's look
+/// or an uploaded image) or job description, with its own credential; each
+/// is checked as at invite, and the change shows wherever Macro shows the
+/// agent, as an admin's edit does. Only its own record: 404 for an account
+/// that isn't an agent of its team. Answers with the agent as the list shows
+/// it.
+#[utoipa::path(
+    patch,
+    tag = "team-agents",
+    operation_id = "update_own_team_agent",
+    path = "/team_agents/me",
+    request_body = UpdateTeamAgent,
+    responses(
+        (status = 200, body = TeamAgent),
+        (status = 400, body = ErrorResponse),
+        (status = 401, body = ErrorResponse),
+        (status = 403, body = ErrorResponse),
+        (status = 404, body = ErrorResponse),
+        (status = 500, body = ErrorResponse),
+        (status = 502, body = ErrorResponse, description = "Saved for Macro, but the agent's repository did not take it; saving again finishes"),
+    )
+)]
+#[tracing::instrument(err, skip_all)]
+pub async fn update_own_team_agent_handler<S, Eas, Auth>(
+    access: MacroUserTeamExtractorV2<MemberTeamRole, Eas, Auth>,
+    State(state): State<TeamAgentsRouterState<S, Eas, Auth>>,
+    Json(body): Json<UpdateTeamAgent>,
+) -> Result<Json<TeamAgent>, TeamAgentError>
+where
+    S: TeamAgentService,
+    Eas: EntityAccessService,
+    Auth: MacroAuthorizationService,
+{
+    Ok(Json(
+        state
+            .service
+            .update_own(access.entity_access_receipt, body)
+            .await?,
+    ))
 }
 
 /// Path for one agent.
