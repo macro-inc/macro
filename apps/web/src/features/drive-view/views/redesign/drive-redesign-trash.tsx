@@ -36,7 +36,7 @@ export function DriveRedesignTrash() {
   const { state, sidebar } = useDriveView();
   const { trash } = useDriveRedesign();
 
-  const [selectedIds, setSelectedIds] = createSignal<Set<string>>(new Set());
+  const [selectedIds, setSelectedIds] = createSignal<readonly string[]>([]);
   const [busy, setBusy] = createSignal(false);
 
   // One Trash write at a time. A write claims the view only once it is
@@ -67,19 +67,17 @@ export function DriveRedesignTrash() {
 
   const selectedItems = createMemo(() => {
     const ids = selectedIds();
-    return visibleItems().filter((item) => ids.has(item.id));
+    return visibleItems().filter((item) => ids.includes(item.id));
   });
 
-  const clearSelection = () => setSelectedIds(new Set<string>());
+  const clearSelection = () => setSelectedIds([]);
 
-  const toggleSelect = (id: string) => {
-    setSelectedIds((current) => {
-      const next = new Set(current);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
-  };
+  const toggleSelect = (id: string) =>
+    setSelectedIds((current) =>
+      current.includes(id)
+        ? current.filter((entry) => entry !== id)
+        : [...current, id]
+    );
 
   const restore = async (targets: readonly DriveTrashItem[]) => {
     if (targets.length === 0 || busy()) return;
@@ -174,7 +172,8 @@ export function DriveRedesignTrash() {
   };
 
   const allSelected = () =>
-    visibleItems().length > 0 && selectedIds().size === visibleItems().length;
+    visibleItems().length > 0 &&
+    selectedItems().length === visibleItems().length;
 
   return (
     <div class="flex size-full min-h-0 min-w-0 flex-col overflow-hidden">
@@ -287,9 +286,7 @@ export function DriveRedesignTrash() {
                   checked={allSelected()}
                   onChecked={(checked) => {
                     if (checked) {
-                      setSelectedIds(
-                        new Set(visibleItems().map((item) => item.id))
-                      );
+                      setSelectedIds(visibleItems().map((item) => item.id));
                     } else {
                       clearSelection();
                     }
@@ -326,7 +323,7 @@ export function DriveRedesignTrash() {
                         ? { type: item.subType }
                         : undefined,
                     });
-                  const selected = () => selectedIds().has(item.id);
+                  const selected = () => selectedIds().includes(item.id);
 
                   return (
                     <div
