@@ -352,14 +352,14 @@ team." with **Try again**.
 An empty DM with an agent teammate that is not running yet shows its setup
 in the middle (`TeamAgentDmSetup`) instead of the banner above the composer:
 **Setting up <name>** with the computer's stages (**Creating the computer**, **Starting up**, **Connecting to Macro**) and
-**Says hello**; the header chip reads **Setting up**. When the agent reports
+**Load agent brain**; the header chip reads **Setting up**. When the agent reports
 itself running the panel and chip go and its hello is the DM's first message.
 A failed setup shows "<name> didn't
 start on its computer" with the stage that failed, from the server's failure
 kind (`ComputerStatus.failure`): the computer's own stage when it couldn't be
 created or started, or, when the computer came up and connected but the agent
 never reported online (`agent_not_started`), every computer stage done and
-**Says hello** failed with "Its computer is set up and connected." Then
+**Load agent brain** failed with "Its computer is set up and connected." Then
 **Retry** (the computer's own retry) and **Remove agent**. Actions are for owners and
 admins. Once the DM has messages the banner above the composer says the same.
 
