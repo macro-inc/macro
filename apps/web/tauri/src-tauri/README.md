@@ -260,10 +260,13 @@ The reload reopens the same URL, so on iOS a pane that runs WebContent out of
 memory as it opens would reopen and kill it again, over and over, with no tap
 lasting long enough to leave it. Before the router reads the URL, the frontend
 reads this buffer (`lib/tauri/termination-recovery.ts`): when the document it
-replaces was killed in the foreground within a minute of its last navigation or
-start, it starts without the front pane, shows a notice, and records
-`native.webview.front_pane_closed`. Each kill closes one more pane, so the loop
-always ends; a single pane stays.
+replaces was killed within a minute of its last navigation or start, the app
+in front throughout, and the kill is under a minute old, it starts without the
+front pane, shows a notice, and records `native.webview.front_pane_closed`. It
+closes the pane only if the killed document had navigated to it (a router
+middleware keeps those paths in session storage), never one the person had
+gone Back to. Each kill closes one more pane, and a last pane gives way to the
+default view, so the loop always ends.
 
 Each native launch also records how the bundle updater chose its bundle, and
 every document in the launch reports it on `native_webview_started`:

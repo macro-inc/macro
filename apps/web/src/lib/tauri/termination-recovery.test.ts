@@ -4,7 +4,11 @@ import type {
   EventSnapshot,
 } from '@app/observability/generated/native-diagnostics';
 import { describe, expect, it } from 'vitest';
-import { killedWhileOpening, withoutFrontPane } from './termination-recovery';
+import {
+  frontPanePath,
+  killedWhileOpening,
+  withoutFrontPane,
+} from './termination-recovery';
 
 const PREVIOUS = '0193f0aa-0000-7000-8000-000000000001';
 const OLDER = '0193f0aa-0000-7000-8000-000000000002';
@@ -38,89 +42,106 @@ const navigated = (route: string): Event => ({
 const started: Event = { kind: 'started', previous_instance_id: null };
 const killed: Event = { kind: 'web_content_terminated' };
 
+/** Read a second after the kill, as the reload that follows it does. */
+const afterKill = (events: [at: number, event: Event, frontend?: string][]) =>
+  killedWhileOpening(snapshot(events), (events.at(-1)?.[0] ?? 0) + 1_000);
+
 describe('killedWhileOpening', () => {
   it('blames a pane opened shortly before an in-front kill', () => {
     expect(
-      killedWhileOpening(
-        snapshot([
-          [0, started],
-          [3_000, navigated('channel')],
-          [4_000, navigated('pdf')],
-          [25_000, killed],
-        ])
-      )
+      afterKill([
+        [0, started],
+        [3_000, navigated('channel')],
+        [4_000, navigated('pdf')],
+        [25_000, killed],
+      ])
     ).toEqual({ route: 'pdf', msBeforeKill: 21_000 });
   });
 
   it('blames the URL a reloaded document died loading', () => {
     expect(
-      killedWhileOpening(
-        snapshot([
-          [0, killed, OLDER],
-          [1_000, started],
-          [3_400, killed],
-        ])
-      )
+      afterKill([
+        [0, killed, OLDER],
+        [1_000, started],
+        [3_400, killed],
+      ])
     ).toEqual({ route: null, msBeforeKill: 2_400 });
   });
 
-  it('leaves a kill in the background alone', () => {
+  it('leaves a kill after the app left the front alone', () => {
     expect(
-      killedWhileOpening(
-        snapshot([
-          [0, navigated('pdf')],
-          [1_000, { kind: 'background' }],
-          [5_000, killed],
-        ])
-      )
+      afterKill([
+        [0, navigated('pdf')],
+        [1_000, { kind: 'background' }],
+        [5_000, killed],
+      ])
     ).toBeUndefined();
     expect(
-      killedWhileOpening(
-        snapshot([
-          [0, navigated('pdf')],
-          [1_000, { kind: 'visibility', visible: false }],
-          [5_000, killed],
-        ])
-      )
+      afterKill([
+        [0, navigated('pdf')],
+        [1_000, { kind: 'visibility', visible: false }],
+        [5_000, killed],
+      ])
+    ).toBeUndefined();
+    // iOS tells the app of a kill while it was away only once it returns.
+    expect(
+      afterKill([
+        [0, navigated('pdf')],
+        [1_000, { kind: 'background' }],
+        [20_000, { kind: 'foreground' }],
+        [20_100, killed],
+      ])
     ).toBeUndefined();
   });
 
-  it('counts the app coming back to the front', () => {
+  it('leaves a document that started in the background alone', () => {
     expect(
-      killedWhileOpening(
-        snapshot([
-          [0, { kind: 'background' }],
-          [1_000, { kind: 'foreground' }],
-          [2_000, navigated('pdf')],
-          [5_000, killed],
-        ])
-      )
+      afterKill([
+        [0, { kind: 'background' }, OLDER],
+        [1_000, killed, OLDER],
+        [2_000, started],
+        [6_000, killed],
+      ])
+    ).toBeUndefined();
+  });
+
+  it('counts an opening after the app came back to the front', () => {
+    expect(
+      afterKill([
+        [0, { kind: 'background' }],
+        [1_000, { kind: 'foreground' }],
+        [2_000, navigated('pdf')],
+        [5_000, killed],
+      ])
     ).toEqual({ route: 'pdf', msBeforeKill: 3_000 });
   });
 
   it('leaves a kill long after the last opening alone', () => {
     expect(
-      killedWhileOpening(
-        snapshot([
-          [0, navigated('pdf')],
-          [61_000, killed],
-        ])
-      )
+      afterKill([
+        [0, navigated('pdf')],
+        [61_000, killed],
+      ])
     ).toBeUndefined();
   });
 
+  it('leaves a kill long before this document started alone', () => {
+    const events = snapshot([
+      [0, navigated('pdf')],
+      [5_000, killed],
+    ]);
+    expect(killedWhileOpening(events, 6_000)).toBeDefined();
+    expect(killedWhileOpening(events, 3_600_000)).toBeUndefined();
+  });
+
   it('needs a kill of the document this one replaces', () => {
+    expect(afterKill([[0, navigated('pdf')]])).toBeUndefined();
     expect(
-      killedWhileOpening(snapshot([[0, navigated('pdf')]]))
-    ).toBeUndefined();
-    expect(
-      killedWhileOpening(
-        snapshot([
-          [0, navigated('pdf'), OLDER],
-          [5_000, killed, OLDER],
-          [6_000, started],
-        ])
-      )
+      afterKill([
+        [0, navigated('pdf'), OLDER],
+        [5_000, killed, OLDER],
+        [6_000, started],
+      ])
     ).toBeUndefined();
   });
 });
@@ -136,10 +157,13 @@ describe('withoutFrontPane', () => {
 
   it('keeps encoded segments as they were', () => {
     expect(withoutFrontPane('/drive/a%7Eb/~/pdf/p1')).toBe('/drive/a%7Eb');
+    expect(frontPanePath('/drive/a%7Eb/~/pdf/p1?s1.pdf.page=2')).toBe(
+      '/pdf/p1'
+    );
   });
 
-  it('keeps the only pane', () => {
-    expect(withoutFrontPane('/pdf/p1')).toBeUndefined();
-    expect(withoutFrontPane('/')).toBeUndefined();
+  it('leaves the default view in place of the only pane', () => {
+    expect(withoutFrontPane('/pdf/p1?s0.pdf.page=3')).toBe('/');
+    expect(frontPanePath('/')).toBeUndefined();
   });
 });

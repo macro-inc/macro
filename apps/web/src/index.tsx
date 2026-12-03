@@ -104,7 +104,13 @@ async function main() {
   // A translated interface waits for its messages (already loading, cached
   // after the first visit) so the first screen isn't English for a moment.
   const [snapshot] = await Promise.all([observabilityReady(), languageReady()]);
-  const closedFrontPane = closeFrontPaneKilledWhileOpening(snapshot);
+  // Optional recovery: a failure here must never keep the app from starting.
+  let closedFrontPane = false;
+  try {
+    closedFrontPane = closeFrontPaneKilledWhileOpening(snapshot);
+  } catch (error) {
+    Telemetry.error(error, { surface: 'termination-recovery' });
+  }
   // Install the shared host before login/request producers mount. Its local
   // handshake runs in the background; the first screen never waits for storage.
   fireAndForget(

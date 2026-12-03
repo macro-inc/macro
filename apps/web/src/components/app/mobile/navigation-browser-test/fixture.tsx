@@ -187,7 +187,7 @@ const PREVIOUS_DOCUMENT = '0193f0aa-0000-7000-8000-000000000001';
 
 /**
  * What the iOS app reports after it reloaded a WebView whose content process
- * it lost: `?killed` while the PDF had just opened in front, `?killed=background`
+ * it lost: `?killed` while a PDF had just opened in front, `?killed=background`
  * after the app went to the background.
  */
 function killedSnapshot(kind: string): DesktopSnapshot {
@@ -235,9 +235,20 @@ function killedSnapshot(kind: string): DesktopSnapshot {
   };
 }
 
-// The app's URL, as the iOS app's hash router reads it at startup.
-const killed = new URLSearchParams(location.search).get('killed');
-if (killed !== null) closeFrontPaneKilledWhileOpening(killedSnapshot(killed));
+// The app's URL, as the iOS app's hash router reads it at startup, after the
+// killed document had opened `?opened` (session storage outlives the kill).
+const query = new URLSearchParams(location.search);
+const killed = query.get('killed');
+if (killed !== null) {
+  sessionStorage.setItem(
+    'macro-opened-panes',
+    JSON.stringify({
+      frontend: PREVIOUS_DOCUMENT,
+      paths: query.getAll('opened'),
+    })
+  );
+  closeFrontPaneKilledWhileOpening(killedSnapshot(killed));
+}
 const START = location.hash.slice(1) || '/md/doc-one';
 
 const routes: SplitRoutes = {

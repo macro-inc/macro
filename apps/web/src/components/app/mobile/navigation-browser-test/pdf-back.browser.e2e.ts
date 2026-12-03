@@ -4,6 +4,7 @@ import './fixture-api';
 const CHANNEL = '11111111-1111-4111-8111-111111111111';
 const PDF = '22222222-2222-4222-8222-222222222222';
 const STACK = `/home/~/channel/${CHANNEL}/~/pdf/${PDF}`;
+const OPENED_PDF = `opened=${encodeURIComponent(`/pdf/${PDF}`)}`;
 
 test.beforeEach(async ({ page }) => {
   // Backend-free: nothing may reach a real service.
@@ -65,7 +66,7 @@ for (const opener of OPENERS) {
 test('a reload after iOS killed the app opening a PDF starts without it', async ({
   page,
 }) => {
-  await page.goto(`/?killed#${STACK}`);
+  await page.goto(`/?killed&${OPENED_PDF}#${STACK}`);
 
   await expect(page.getByRole('heading', { name: 'Channel' })).toBeInViewport();
   await expect(pdfHeading(page)).toHaveCount(0);
@@ -77,9 +78,20 @@ test('a reload after iOS killed the app opening a PDF starts without it', async 
 test('a reload after a kill in the background keeps the PDF open', async ({
   page,
 }) => {
-  await page.goto(`/?killed=background#${STACK}`);
+  await page.goto(`/?killed=background&${OPENED_PDF}#${STACK}`);
 
   await expect(pdfHeading(page)).toBeInViewport();
   await page.getByRole('button', { name: 'Back' }).tap();
   await expect(page.getByRole('heading', { name: 'Channel' })).toBeInViewport();
+});
+
+test('a reload after a kill keeps a pane the person had gone back to', async ({
+  page,
+}) => {
+  // The PDF was opened, then closed with Back, before the kill.
+  await page.goto(`/?killed&${OPENED_PDF}#/home/~/channel/${CHANNEL}`);
+
+  await expect(page.getByRole('heading', { name: 'Channel' })).toBeInViewport();
+  await page.getByRole('button', { name: 'Back' }).tap();
+  await expect(page.getByText('List view')).toBeInViewport();
 });
