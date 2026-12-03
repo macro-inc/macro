@@ -72,6 +72,7 @@ const HEADER_COLLAPSE_ORDER = [
   'views',
   'new',
   'title',
+  'gaps',
   'year',
   'today',
 ];
@@ -367,7 +368,10 @@ export function Header(props: {
           )}
         >
           <div
-            class="relative flex min-w-0 flex-1 flex-wrap items-center justify-end gap-2 @max-[420px]/split-header:gap-1"
+            class={cn(
+              'relative flex min-w-0 flex-1 flex-wrap items-center justify-end gap-2',
+              collapsed('gaps') && 'gap-1'
+            )}
             data-calendar-period-controls=""
             ref={(element) => {
               setPeriodControls(element);
@@ -377,11 +381,11 @@ export function Header(props: {
           >
             <div
               ref={setLeadingControls}
-              class="flex min-w-0 shrink-0 items-center gap-2 @max-[420px]/split-header:gap-1"
-              classList={{
-                invisible: searchCoversControls(),
-                'pointer-events-none': searchCoversControls(),
-              }}
+              class={cn(
+                'flex min-w-0 shrink-0 items-center gap-2',
+                collapsed('gaps') && 'gap-1',
+                searchCoversControls() && 'pointer-events-none invisible'
+              )}
             >
               <ViewNavigationControls size="icon-md" />
               {props.leading}
@@ -421,11 +425,11 @@ export function Header(props: {
             </h1>
             <div class="min-w-0 flex-1" />
             <div
-              class="ml-auto flex shrink-0 items-center gap-2 @max-[420px]/split-header:gap-1"
-              classList={{
-                invisible: searchCoversControls(),
-                'pointer-events-none': searchCoversControls(),
-              }}
+              class={cn(
+                'ml-auto flex shrink-0 items-center gap-2',
+                collapsed('gaps') && 'gap-1',
+                searchCoversControls() && 'pointer-events-none invisible'
+              )}
             >
               <Show
                 when={!isCompactHeader()}
