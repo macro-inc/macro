@@ -178,6 +178,7 @@ export function draftFromTemplateDraft(
     template: {
       id: opened.template.id,
       author: opened.template.author,
+      updatedAt: opened.template.updated_at,
       references: withDraftIds(draft, opened.references),
     },
   };

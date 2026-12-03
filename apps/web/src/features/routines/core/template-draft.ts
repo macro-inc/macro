@@ -27,10 +27,10 @@ import {
 /**
  * How one of the author's references reads for the person opening their
  * template: it named the author and now names them (`yours`), it is the
- * author's and they can use it (`suggested`), they can't use it and must pick
- * their own (`needs_pick`), or it was removed (`left_out`).
+ * author's and they can use it (`suggested`), or they can't use it and must
+ * pick their own (`needs_pick`).
  */
-type TemplateReferenceState = 'yours' | 'suggested' | 'needs_pick' | 'left_out';
+type TemplateReferenceState = 'yours' | 'suggested' | 'needs_pick';
 
 /**
  * Where a reference sits: a code step's knob (by the step's id), a mention in
@@ -44,7 +44,8 @@ export type TemplateReferenceAt =
   // removing another trigger doesn't move it.
   | { part: 'trigger_scope'; filter: number; trigger?: string }
   | { part: 'trigger_property'; filter: number; trigger?: string }
-  | { part: 'once'; trigger: number }
+  // `trigger` counts the template's once triggers; `id` is the draft trigger.
+  | { part: 'once'; trigger: number; id?: string }
   // `stepId` is the draft step it became, once the draft is built.
   | { part: 'agent'; step: number; stepId?: string }
   | { part: 'time_zone' };
@@ -53,7 +54,7 @@ export type TemplateReference = {
   at: TemplateReferenceAt;
   /** What it names: a knob's item kind, `user`, `channel`, `time`… */
   kind: string;
-  /** The knob's or field's own label, or a mention's name. */
+  /** A knob's label, or a mention's name; the item's kind for one to pick. */
   label: string;
   state: TemplateReferenceState;
 };
@@ -88,9 +89,9 @@ export type TemplateViewer = {
 
 /**
  * The template as a routine for `viewer`: the author's mentions and person
- * knobs name the viewer, schedules run in their time zone, items they can't
- * open are emptied for them to pick (knobs, watched items) or left as plain
- * names (mentions), and everything else stays as the author had it.
+ * knobs name the viewer, schedules run in their time zone, items and agents
+ * they can't use are emptied for them to pick (mentions become placeholders
+ * named by kind), and everything else stays as the author had it.
  * `access` says whether they can open each item by id; an item missing from
  * it stays, and Create's own checks refuse it if it can't be used.
  */
@@ -170,7 +171,7 @@ export function templateDraftFor(args: {
     add({
       at: { part: 'agent', step },
       kind: 'agent',
-      label: 'Agent',
+      label: 'agent',
       state: usable ? 'suggested' : 'needs_pick',
     });
     return usable;
@@ -219,9 +220,12 @@ export function templateDraftFor(args: {
         return { ...rest, agent: { bot_id: '' } };
       })
       .with({ type: 'code' }, (code) => {
-        const stepId = code.id ?? String(index);
+        // A step saved without an id gets one, so its knobs can be found
+        // again on the draft (saving keeps a valid id).
+        const stepId = code.id ?? `step_${index + 1}`;
         return {
           ...code,
+          id: stepId,
           knobs: code.knobs?.map((knob) =>
             fillKnob(stepId, knobFromWire(knob))
           ),
@@ -254,7 +258,7 @@ export function templateDraftFor(args: {
     add({
       at: { part: 'trigger_property', filter },
       kind: 'property',
-      label: 'Task property',
+      label: 'property',
       state: values.length ? 'suggested' : 'needs_pick',
     });
     return values.length === property.values.length
@@ -263,12 +267,11 @@ export function templateDraftFor(args: {
   };
 
   let filters = 0;
-  let triggers = 0;
+  let onces = 0;
   const fillTrigger = (trigger: RoutineTrigger): RoutineTrigger =>
     match(trigger)
       .returnType<RoutineTrigger>()
       .with({ type: 'cron' }, (cron) => {
-        triggers += 1;
         add({
           at: { part: 'time_zone' },
           kind: 'time_zone',
@@ -278,18 +281,17 @@ export function templateDraftFor(args: {
         return { ...cron, timezone: viewer.timezone };
       })
       .with({ type: 'once' }, (once) => {
-        const index = triggers++;
+        const index = onces++;
         const past = new Date(once.at).getTime() <= args.now.getTime();
         add({
           at: { part: 'once', trigger: index },
           kind: 'time',
-          label: 'When it runs',
+          label: 'time',
           state: past ? 'needs_pick' : 'suggested',
         });
         return once;
       })
       .with({ type: 'events' }, (events) => {
-        triggers += 1;
         return {
           ...events,
           filters: events.filters.map((filter) => {
@@ -303,7 +305,7 @@ export function templateDraftFor(args: {
             add({
               at,
               kind,
-              label: watchedLabel(kind),
+              label: kind,
               state: ids.length ? 'suggested' : 'needs_pick',
             });
             return { ...filled, ids };
@@ -342,17 +344,6 @@ export function templateDraftFor(args: {
   };
 }
 
-/** What an event filter's items are called, by its events' kind. */
-function watchedLabel(kind: string) {
-  return match(kind)
-    .with('channel', () => 'Channels it watches')
-    .with('document', () => 'Documents it watches')
-    .with('task', () => 'Tasks it watches')
-    .with('email', () => 'Email threads it watches')
-    .with('call', () => 'Calls it watches')
-    .otherwise(() => 'Items it watches');
-}
-
 /** A knob of the draft by where a template reference put it. */
 function knobAt(
   draft: ScheduleDraft,
@@ -366,6 +357,13 @@ function knobAt(
 /** The draft's event triggers, in the order the template's filters had them. */
 function eventTriggers(draft: ScheduleDraft) {
   return (draft.triggers ?? []).filter((trigger) => trigger.kind === 'event');
+}
+
+/** The draft's one-time schedules, in the order the template had them. */
+function onceTriggers(draft: ScheduleDraft) {
+  return (draft.triggers ?? []).filter(
+    (trigger) => trigger.kind === 'schedule' && trigger.frequency === 'once'
+  );
 }
 
 /** The draft trigger an event filter became; none once the viewer removed it. */
@@ -388,11 +386,14 @@ export function withDraftIds(
   references: readonly TemplateReference[]
 ): TemplateReference[] {
   const events = eventTriggers(draft);
+  const onces = onceTriggers(draft);
   const steps = draftSteps(draft);
   return references.map((reference) => {
     const at = reference.at;
     if (at.part === 'trigger_scope' || at.part === 'trigger_property')
       return { ...reference, at: { ...at, trigger: events[at.filter]?.id } };
+    if (at.part === 'once')
+      return { ...reference, at: { ...at, id: onces[at.trigger]?.id } };
     if (at.part === 'agent')
       return { ...reference, at: { ...at, stepId: steps[at.step]?.id } };
     return reference;
@@ -452,15 +453,17 @@ function missingFields(
         ? [trigger.id]
         : [];
     })
-    .with({ part: 'once' }, () =>
-      (draft.triggers ?? []).flatMap((trigger) =>
-        trigger.kind === 'schedule' &&
+    .with({ part: 'once' }, (at) => {
+      const trigger =
+        at.id === undefined
+          ? onceTriggers(draft)[at.trigger]
+          : draft.triggers?.find((item) => item.id === at.id);
+      return trigger?.kind === 'schedule' &&
         trigger.frequency === 'once' &&
         !(new Date(trigger.onceAt).getTime() > now.getTime())
-          ? [trigger.id]
-          : []
-      )
-    )
+        ? [trigger.id]
+        : [];
+    })
     .with({ part: 'mention' }, (at) =>
       routineTexts(draft).some((text) =>
         missingMentionIds(text).includes(at.id)
@@ -528,4 +531,33 @@ export function templateReview(draft: ScheduleDraft, now: Date) {
     knobs: fields(['knob']),
     agents: fields(['agent']),
   };
+}
+
+/** Something opening a template waits for: unanswered, failed, or its answer. */
+export type TemplateLookup<T> = 'pending' | 'failed' | T;
+
+/** A lookup's answer for `templateDraftFor`; undefined when it failed. */
+export function lookupValue<T>(lookup: TemplateLookup<T>): T | undefined {
+  return lookup === 'pending' || lookup === 'failed' ? undefined : lookup;
+}
+
+/**
+ * Where opening a template stands: still loading until the template and
+ * every lookup the draft needs have answered, then ready, or unable to open
+ * it when no draft could be built from what came back.
+ */
+export function templateOpenState(inputs: {
+  template: unknown;
+  viewer: unknown;
+  access: unknown;
+  agents: TemplateLookup<unknown>;
+  draft: unknown;
+}): 'loading' | 'ready' | 'cannot_open' {
+  const answered =
+    inputs.template !== undefined &&
+    inputs.viewer !== undefined &&
+    inputs.access !== undefined &&
+    inputs.agents !== 'pending';
+  if (!answered) return 'loading';
+  return inputs.draft === undefined ? 'cannot_open' : 'ready';
 }

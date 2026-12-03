@@ -36,7 +36,13 @@ import { createAgentRosterSource } from '../agents-view/queries/agent-roster-sou
 import { TemplateCard } from './components/template-card';
 import type { ScheduleDraft } from './core/draft';
 import { describeTrigger } from './core/routine-triggers';
-import { type TemplateViewer, templateDraftFor } from './core/template-draft';
+import {
+  lookupValue,
+  type TemplateLookup,
+  type TemplateViewer,
+  templateDraftFor,
+  templateOpenState,
+} from './core/template-draft';
 import { draftFromTemplateDraft } from './queries/routine-draft';
 import { parseRoutineTriggers } from './queries/routine-trigger-mapping';
 import {
@@ -120,16 +126,11 @@ function EnabledRoutineFromTemplate(props: {
   const viewer = useViewer();
   // The agents the viewer's own agent picker offers.
   const roster = createAgentRosterSource();
-  const agents = () => {
-    if (roster.loading()) return undefined;
-    if (roster.error()) return 'unknown' as const;
+  const agents = (): TemplateLookup<ReadonlySet<string>> => {
+    if (roster.loading()) return 'pending';
+    if (roster.error()) return 'failed';
     return new Set(roster.roster().flatMap((agent) => agent.botId ?? []));
   };
-  usePending('routine.template.load', () => query.isPending);
-  usePending(
-    'routine.template.access',
-    () => Boolean(template()) && (access() === undefined || !agents())
-  );
   // Built once, when everything it depends on has answered: a later refetch
   // (activation's own, or an access check's) must not remount the page.
   const draft = createMemo<ScheduleDraft | undefined>((built) => {
@@ -138,19 +139,33 @@ function EnabledRoutineFromTemplate(props: {
     const known = access();
     const person = viewer();
     const usableAgents = agents();
-    if (!current || !known || !person || !usableAgents) return undefined;
+    if (!current || !known || !person || usableAgents === 'pending')
+      return undefined;
     return untrack(() =>
       draftFromTemplateDraft(
         templateDraftFor({
           template: current,
           viewer: person,
           access: known,
-          agents: usableAgents === 'unknown' ? undefined : usableAgents,
+          agents: lookupValue(usableAgents),
           now: new Date(),
         })
       )
     );
   });
+  const state = () =>
+    templateOpenState({
+      template: template(),
+      viewer: viewer(),
+      access: access(),
+      agents: agents(),
+      draft: draft(),
+    });
+  usePending('routine.template.load', () => query.isPending);
+  usePending(
+    'routine.template.access',
+    () => Boolean(template()) && state() === 'loading'
+  );
   return (
     <Switch
       fallback={
@@ -169,7 +184,7 @@ function EnabledRoutineFromTemplate(props: {
           This routine belongs to someone else and isn't shared as a template.
         </div>
       </Match>
-      <Match when={template() && draft() === undefined && access() && viewer()}>
+      <Match when={state() === 'cannot_open'}>
         <div class="flex size-full items-center justify-center p-3 text-center text-sm text-ink-muted">
           {t('routineTemplates.cannotOpen')}
         </div>
@@ -330,7 +345,8 @@ export function RoutineTemplateCard(props: { routineId: string }) {
           name={template().name}
           description={template().description}
           authorName={
-            getDisplayName(tryMacroId(template().author)) || 'Someone'
+            getDisplayName(tryMacroId(template().author)) ||
+            t('routineTemplates.someone')
           }
           triggers={triggerLines(template().trigger)}
           activeCount={template().active_count}

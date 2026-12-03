@@ -35,6 +35,8 @@ export type DraftTemplate = {
   id: string;
   /** Who shared it. */
   author: string;
+  /** When the template was last shared: a newer one replaces this draft. */
+  updatedAt: string;
   /** Each place the draft differs from the author's routine or holds theirs. */
   references: TemplateReference[];
 };

@@ -1805,8 +1805,9 @@ re-sharing keeps the fills an earlier template set.
 
 In a channel composer (including thread replies), the owner's routines appear
 under **Routines** in the `@` menu. Picking one publishes its template the same
-way, then inserts the mention, so everyone in the channel gets a card they can
-activate from. If publishing fails, the mention is not inserted.
+way, then inserts the mention, so everyone in the channel gets the template's
+card, whose **View template** opens it as their own new routine. If publishing
+fails, the mention is not inserted.
 
 Opening a shared routine someone else owns opens the new routine page
 (`/app/routines/<id>`, the same page as **New routine**) filled in from its

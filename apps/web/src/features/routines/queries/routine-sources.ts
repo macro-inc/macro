@@ -22,6 +22,7 @@ import type { UnusableItem } from '../core/knobs';
 import type { RoutineSnapshot } from '../core/routine';
 import { withDraftSteps } from '../core/routine-draft';
 import { picksItems, programSteps } from '../core/routine-steps';
+import { templateReview } from '../core/template-draft';
 import { isClaimActive, scheduleToEntity } from './entities';
 import {
   draftFromSchedule,
@@ -270,6 +271,11 @@ export function createRoutineCreatorSource(): RoutineCreatorSource {
     // Templates follow the sharing flag at every entry point.
     if (!isFeatureEnabled(enableRoutineSharing))
       return Promise.reject(new Error('Routine sharing is unavailable.'));
+    // Every value the template couldn't fill in must be filled in first.
+    if (templateReview(draft, new Date())?.missing.length)
+      return Promise.reject(
+        new Error('Fill in the values the template couldn’t.')
+      );
     return Telemetry.span('routine.template.activate', async (span) => {
       span.setAttr('routine.template_id', draft.template.id);
       span.setAttr(

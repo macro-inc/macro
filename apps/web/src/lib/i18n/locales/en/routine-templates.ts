@@ -33,13 +33,15 @@ export default {
   watchedItems: 'Items it watches',
   watchedProjects: 'Projects it watches',
   whenItRuns: 'When it runs',
-  // {{item}} is a kind of item: "document", "channel".
-  missingMention: 'Missing {{item}} in the instructions',
+  // {{item}} is a placeholder's text: "Missing document".
+  missingMention: '{{item}} in the instructions',
   // {{step}} is the Ask AI step's number on the page.
   missingAgent: 'Agent for step {{step}}',
   createRoutine: 'Create routine',
   creating: 'Creating…',
   viewTemplate: 'View template',
   openRoutine: 'Open routine',
+  // Who shared a template, when their name isn't known.
+  someone: 'Someone',
   cannotOpen: 'This template can’t be opened in this version of Macro.',
 };

@@ -1,3 +1,4 @@
+import { t } from '@app/lib/i18n';
 import { useHasPaidAccess } from '@core/auth/license';
 import { defaultModelForPlan } from '@core/component/AI/constant';
 import { getDisplayName } from '@core/user/displayName';
@@ -8,6 +9,7 @@ import type { ScheduleDraft } from './core/draft';
 import {
   clearRoutineComposerDraft,
   loadRoutineComposerDraft,
+  loadTemplateComposerDraft,
   saveRoutineComposerDraft,
 } from './draft-storage';
 import { createRoutineCreatorSource } from './queries/routine-sources';
@@ -41,7 +43,7 @@ export function RoutineNew(props: {
   const [start, setStart] = createSignal<{ draft?: ScheduleDraft }>(
     props.template
       ? {
-          draft: loadRoutineComposerDraft(templateId) ?? props.template,
+          draft: loadTemplateComposerDraft(props.template),
         }
       : {}
   );
@@ -69,7 +71,9 @@ export function RoutineNew(props: {
             defaultModel={defaultModelForPlan(hasPaidAccess())}
             decisionsEnabled
             CreatedItem={RoutineCreatedItem}
-            nameOf={(id) => getDisplayName(tryMacroId(id)) || 'Someone'}
+            nameOf={(id) =>
+              getDisplayName(tryMacroId(id)) || t('routineTemplates.someone')
+            }
             storage={storage}
             slots={{
               PromptEditor: RoutinePromptEditor,

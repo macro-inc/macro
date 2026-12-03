@@ -2,7 +2,7 @@ import type { RoutineTemplate } from '@service-scheduled-action/generated/schema
 import { describe, expect, it } from 'vitest';
 import { createEmptyDraft } from './routine-draft';
 import { extractTemplateVariables, templateShareBody } from './template';
-import { templateDraftFor } from './template-draft';
+import { templateDraftFor, templateOpenState } from './template-draft';
 
 const AUTHOR =
   '<m-user-mention>{"userId":"macro|eric@macro.com","email":"eric@macro.com","displayName":"Eric"}</m-user-mention>';
@@ -202,8 +202,8 @@ describe('templateDraftFor', () => {
       ['mention', 'Priya Shah', 'suggested'],
       ['mention', 'Eric', 'yours'],
       ['time_zone', 'America/New_York', 'yours'],
-      ['trigger_scope', 'Channels it watches', 'needs_pick'],
-      ['once', 'When it runs', 'needs_pick'],
+      ['trigger_scope', 'channel', 'needs_pick'],
+      ['once', 'time', 'needs_pick'],
     ]);
   });
 
@@ -280,6 +280,60 @@ describe('templateDraftFor', () => {
     expect(
       kept.references.find((reference) => reference.at.part === 'agent')?.state
     ).toBe('suggested');
+  });
+
+  it('gives a code step saved without an id one its knobs are found by', () => {
+    const opened = templateDraftFor({
+      template: {
+        ...TEMPLATE,
+        task: {
+          steps: [
+            {
+              type: 'code',
+              title: 'Post it',
+              source: 'export async function main() {}',
+              knobs: [
+                {
+                  type: 'entity',
+                  name: 'channel',
+                  label: 'Channel',
+                  entity_types: ['channel'],
+                  value: { type: 'channel', id: 'channel-private' },
+                },
+              ],
+            },
+          ],
+        },
+      },
+      viewer: ACTIVATOR,
+      access: new Map([['channel-private', false]]),
+      agents: new Set(),
+      now: new Date('2026-12-03T00:00:00Z'),
+    });
+    expect(opened.routine.task).toMatchObject({ steps: [{ id: 'step_1' }] });
+    expect(
+      opened.references.find((item) => item.at.part === 'knob')?.at
+    ).toEqual({ part: 'knob', step: 'step_1', knob: 'channel' });
+  });
+
+  it('opens only once the template and every lookup have answered', () => {
+    const answered = {
+      template: TEMPLATE,
+      viewer: ACTIVATOR,
+      access: new Map(),
+      agents: new Set<string>(),
+      draft: undefined,
+    };
+    expect(templateOpenState({ ...answered, agents: 'pending' })).toBe(
+      'loading'
+    );
+    expect(templateOpenState({ ...answered, access: undefined })).toBe(
+      'loading'
+    );
+    expect(templateOpenState(answered)).toBe('cannot_open');
+    expect(
+      templateOpenState({ ...answered, agents: 'failed', draft: {} })
+    ).toBe('ready');
   });
 
   it('needs a project filter picked again when the viewer can open none of its projects', () => {

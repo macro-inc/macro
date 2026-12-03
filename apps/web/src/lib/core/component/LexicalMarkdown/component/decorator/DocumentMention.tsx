@@ -84,6 +84,7 @@ import {
   Switch,
   useContext,
 } from 'solid-js';
+import { match } from 'ts-pattern';
 import { LexicalWrapperContext } from '../../context/LexicalWrapperContext';
 import { useMarkdownHost } from '../../context/MarkdownHostContext';
 import { autoRegister, UPDATE_DOCUMENT_NAME_COMMAND } from '../../plugins';
@@ -437,6 +438,24 @@ function InlinePreview(props: {
   );
 }
 
+/** A placeholder's text, by the kind of item to pick ("Missing document"). */
+export function missingItemText(kind: string): string {
+  return match(kind)
+    .with('document', 'md', () => t('markdownEditor.missingDocument'))
+    .with('channel', () => t('markdownEditor.missingChannel'))
+    .with('project', () => t('markdownEditor.missingFolder'))
+    .with('initiative', () => t('markdownEditor.missingProject'))
+    .with('task', () => t('markdownEditor.missingTask'))
+    .with('email', 'email_thread', () => t('markdownEditor.missingEmail'))
+    .with('chat', () => t('markdownEditor.missingChat'))
+    .with('agent', () => t('markdownEditor.missingConversation'))
+    .with('company', 'crm_company', () => t('markdownEditor.missingCompany'))
+    .with('contact', 'crm_contact', () => t('markdownEditor.missingContact'))
+    .with('database', () => t('markdownEditor.missingDatabase'))
+    .with('call', () => t('markdownEditor.missingCall'))
+    .otherwise(() => t('markdownEditor.missingItem'));
+}
+
 /**
  * A placeholder where an item has to be picked (`blockName: "missing"`,
  * its name the item's kind): a routine made from someone's template keeps one
@@ -454,7 +473,7 @@ function MissingMention(props: { id: string; kind: string }) {
         <WarningIcon />
       </span>
       <span class="underline decoration-dashed decoration-[max(1px,0.1em)] underline-offset-[0.125em]">
-        {t('markdownEditor.missingItem', { item: props.kind })}
+        {missingItemText(props.kind)}
       </span>
     </span>
   );

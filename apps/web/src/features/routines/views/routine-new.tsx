@@ -68,8 +68,23 @@ export function RoutineNewView(props: {
   // it can be created. Everything else it filled in is taken as it is.
   const review = () => templateReview(draft(), new Date());
   const missing = () => review()?.missing ?? [];
-  const createRoutine = () => fireAndForget(create(), 'routines');
   let page: HTMLDivElement | undefined;
+  /**
+   * Creates the routine; a refusal shows under the page, so a Create pressed
+   * from the card above brings it into view.
+   */
+  const createRoutine = () =>
+    fireAndForget(
+      (async () => {
+        await create();
+        const refusal = (attempted() && formError()) || submitError();
+        if (!refusal) return;
+        page
+          ?.querySelector<HTMLElement>('[data-create-refusal]')
+          ?.scrollIntoView({ block: 'center' });
+      })(),
+      'routines'
+    );
   /** Scrolls to a missing value's field and flashes it. */
   const showField = (field: string) => {
     const element = page?.querySelector<HTMLElement>(
@@ -186,7 +201,11 @@ export function RoutineNewView(props: {
               />
               <Show when={attempted() && formError()}>
                 {(message) => (
-                  <p role="alert" class="text-sm text-failure">
+                  <p
+                    role="alert"
+                    class="text-sm text-failure"
+                    data-create-refusal
+                  >
                     {message()}
                   </p>
                 )}
@@ -196,7 +215,11 @@ export function RoutineNewView(props: {
               </Show>
               <Show when={submitError()}>
                 {(message) => (
-                  <p role="alert" class="text-sm text-failure">
+                  <p
+                    role="alert"
+                    class="text-sm text-failure"
+                    data-create-refusal
+                  >
                     {message()}
                   </p>
                 )}

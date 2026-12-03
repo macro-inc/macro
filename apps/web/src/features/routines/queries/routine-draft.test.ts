@@ -10,7 +10,11 @@ import {
   withDraftSteps,
   withNewDraftSteps,
 } from '../core/routine-draft';
-import { type TemplateDraft, templateReview } from '../core/template-draft';
+import {
+  type TemplateDraft,
+  templateDraftFor,
+  templateReview,
+} from '../core/template-draft';
 import {
   draftFromSchedule,
   draftFromTemplateDraft,
@@ -859,7 +863,7 @@ describe('routines opened from a template', () => {
         state: 'needs_pick',
       },
       {
-        at: { part: 'once', trigger: 1 },
+        at: { part: 'once', trigger: 0 },
         kind: 'time',
         label: 'When it runs',
         state: 'needs_pick',
@@ -1046,6 +1050,49 @@ describe('routines opened from a template', () => {
 
   it('never posts a placeholder for an item to pick', () => {
     expect(() => draftToCreateBody(opened())).toThrow(MissingMentionError);
+  });
+});
+
+describe('templates with several one-off times', () => {
+  it('needs each past time once', () => {
+    const draft = draftFromTemplateDraft(
+      templateDraftFor({
+        template: {
+          id: 'template-1',
+          author: 'macro|eric@macro.com',
+          name: 'Kickoffs',
+          description: '',
+          active_count: 0,
+          created_at: '2026-10-20T00:00:00Z',
+          updated_at: '2026-10-20T00:00:00Z',
+          appearance: {},
+          trigger: {
+            type: 'multiple',
+            triggers: [
+              { type: 'once', at: '2026-11-01T09:00:00Z' },
+              { type: 'once', at: '2026-11-02T09:00:00Z' },
+            ],
+          },
+          task: { model: 'model', prompt: '', user_prompt: 'Kick off' },
+          variables: [],
+        },
+        viewer: {
+          userId: 'macro|jun@macro.com',
+          email: 'jun@macro.com',
+          timezone: 'UTC',
+        },
+        access: new Map(),
+        agents: new Set(),
+        now: new Date('2026-12-03T00:00:00Z'),
+      })
+    );
+    if (!draft) throw new Error('The template has no draft');
+    const missing = templateReview(
+      draft,
+      new Date('2026-12-03T00:00:00Z')
+    )?.missing;
+    expect(missing).toHaveLength(2);
+    expect(new Set(missing?.map((value) => value.field)).size).toBe(2);
   });
 });
 

@@ -3,6 +3,7 @@ import type { ScheduleDraft } from './core/draft';
 import {
   clearRoutineComposerDraft,
   loadRoutineComposerDraft,
+  loadTemplateComposerDraft,
   saveRoutineComposerDraft,
 } from './draft-storage';
 
@@ -50,6 +51,7 @@ describe('routine composer storage', () => {
     const template = {
       id: 'template-1',
       author: 'macro|eric@macro.com',
+      updatedAt: '2026-09-20T10:00:00Z',
       references: [
         {
           at: {
@@ -72,6 +74,17 @@ describe('routine composer storage', () => {
     });
     expect(loadRoutineComposerDraft()).toEqual({ ...draft, apps: [] });
     expect(loadRoutineComposerDraft('template-2')).toBeNull();
+
+    // The template shared again since: its draft starts over.
+    const reshared = {
+      ...draft,
+      name: 'Shared again',
+      template: { ...template, updatedAt: '2026-09-27T10:00:00Z' },
+    };
+    expect(loadTemplateComposerDraft(reshared)).toBe(reshared);
+    expect(loadTemplateComposerDraft({ ...reshared, template })).toMatchObject({
+      name: 'From a template',
+    });
   });
 
   it('keeps an agent still to pick in a routine from a template', () => {

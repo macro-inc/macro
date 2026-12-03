@@ -43,6 +43,7 @@ const draftFields = {
     .strictObject({
       id: z.string(),
       author: z.string(),
+      updatedAt: z.string(),
       references: z
         .array(
           z.strictObject({
@@ -67,7 +68,11 @@ const draftFields = {
                 filter: z.number(),
                 trigger: z.string().optional(),
               }),
-              z.strictObject({ part: z.literal('once'), trigger: z.number() }),
+              z.strictObject({
+                part: z.literal('once'),
+                trigger: z.number(),
+                id: z.string().optional(),
+              }),
               z.strictObject({
                 part: z.literal('agent'),
                 step: z.number(),
@@ -77,7 +82,7 @@ const draftFields = {
             ]),
             kind: z.string(),
             label: z.string(),
-            state: z.enum(['yours', 'suggested', 'needs_pick', 'left_out']),
+            state: z.enum(['yours', 'suggested', 'needs_pick']),
           })
         )
         .max(200),
@@ -174,4 +179,17 @@ export function clearRoutineComposerDraft(templateId?: string): void {
   } catch (error) {
     console.warn('Failed to clear routine composer draft:', error);
   }
+}
+
+/**
+ * Where a page opened from a template starts: the draft left there before,
+ * unless the template has been shared again since, else the template's own.
+ */
+export function loadTemplateComposerDraft(
+  template: ScheduleDraft
+): ScheduleDraft {
+  const saved = loadRoutineComposerDraft(template.template?.id);
+  return saved && saved.template?.updatedAt === template.template?.updatedAt
+    ? saved
+    : template;
 }

@@ -1,18 +1,9 @@
 import { t } from '@app/lib/i18n';
+import { missingItemText } from '@core/component/LexicalMarkdown/component/decorator/DocumentMention';
 import WarningIcon from '@icon/system/regular/warning.svg';
-import { RoutineKnobEntityType } from '@service-scheduled-action/generated/schemas/routineKnobEntityType';
 import { For } from 'solid-js';
 import { match } from 'ts-pattern';
-import { entityNoun } from '../core/knobs';
 import type { MissingValue } from '../core/template-draft';
-
-/** What an item kind is called: "document", "channel", or the kind itself. */
-export function kindNoun(kind: string) {
-  const knobType = Object.values(RoutineKnobEntityType).find(
-    (type) => type === kind
-  );
-  return knobType ? entityNoun(knobType) : kind;
-}
 
 /** What the items an event trigger watches are called, by their kind. */
 function watchedLabel(kind: string) {
@@ -36,7 +27,9 @@ function missingLabel(value: MissingValue) {
     )
     .with({ part: 'once' }, () => t('routineTemplates.whenItRuns'))
     .with({ part: 'mention' }, () =>
-      t('routineTemplates.missingMention', { item: kindNoun(reference.kind) })
+      t('routineTemplates.missingMention', {
+        item: missingItemText(reference.kind),
+      })
     )
     .with({ part: 'agent' }, () =>
       t('routineTemplates.missingAgent', { step: value.step ?? 1 })
