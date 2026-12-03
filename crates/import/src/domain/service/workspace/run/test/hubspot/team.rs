@@ -162,3 +162,102 @@ async fn a_superseded_write_never_refuses_its_successors_rows(pool: PgPool) {
     .unwrap();
     assert_eq!(refused, 0, "the adopter's rows are left alone");
 }
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_moved_members_row_held_past_its_bound_leaves_the_others_refused(pool: PgPool) {
+    let team = Uuid::now_v7();
+    let owner = teammate(&pool, "hubspot-moved-busy", team).await;
+    let elsewhere = Uuid::now_v7();
+    teammate(&pool, "hubspot-moved-busy-elsewhere", elsewhere).await;
+    let crm = crm_for(team, &[&owner]);
+    let planned = plan(
+        &pool,
+        portal("hubspot-moved-busy@example.com"),
+        crm.clone(),
+        &owner,
+    )
+    .await;
+    let repo = PgImportRepo::new(pool.clone()).for_source(ImportSource::Hubspot);
+    repo.transition_run(
+        &owner,
+        ImportSource::Hubspot,
+        &[RunStatus::Ready],
+        RunStatus::Importing,
+        None,
+    )
+    .await
+    .unwrap();
+    let lease = repo
+        .take_run(
+            &owner,
+            Uuid::now_v7(),
+            LEASE,
+            &NotionJob::Write {
+                review_id: planned.review,
+            },
+        )
+        .await
+        .unwrap()
+        .unwrap();
+    let rows: Vec<Uuid> = repo
+        .list(&owner, Some(ImportSource::Hubspot), None)
+        .await
+        .unwrap()
+        .into_iter()
+        .filter(|row| row.status == ImportStatus::Staged)
+        .map(|row| row.id)
+        .collect();
+    repo.claim_importing(&owner, &rows, &rows, None)
+        .await
+        .unwrap();
+    // The owner moves to another team between the review and the write...
+    sqlx::query!(
+        "UPDATE team_user SET team_id = $1 WHERE user_id = $2",
+        elsewhere,
+        owner.as_ref()
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    // ...and another statement holds the first row the write refuses (the
+    // ledger's own order) and does not let go.
+    let first = repo
+        .list(&owner, Some(ImportSource::Hubspot), None)
+        .await
+        .unwrap()
+        .into_iter()
+        .find(|row| row.status == ImportStatus::Importing)
+        .unwrap()
+        .id;
+    let mut blocker = pool.begin().await.unwrap();
+    sqlx::query!(
+        "SELECT id FROM import_entity WHERE id = $1 FOR UPDATE",
+        first
+    )
+    .fetch_one(&mut *blocker)
+    .await
+    .unwrap();
+
+    let written = planned
+        .service
+        .scoped(ImportSource::Hubspot)
+        .write_hubspot(
+            &owner,
+            planned.review,
+            &JobControl::new(CancellationToken::new(), lease),
+        )
+        .await;
+    blocker.rollback().await.unwrap();
+
+    assert!(written.is_ok(), "{written:?}");
+    let refused = ImportError::CrmTeamChanged.to_string();
+    for id in rows {
+        let row = repo.get(&owner, id).await.unwrap().unwrap();
+        if id == first {
+            assert_eq!(row.status, ImportStatus::Importing, "left for a retry");
+        } else {
+            assert_eq!(row.status, ImportStatus::Staged, "{row:?}");
+            assert_eq!(row.last_error.as_deref(), Some(refused.as_str()));
+        }
+    }
+}

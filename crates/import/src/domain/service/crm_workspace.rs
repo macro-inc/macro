@@ -339,7 +339,7 @@ where
                 // Fenced like any row failure: a job whose run was adopted
                 // meanwhile must not stage its successor's rows.
                 for row in &todo {
-                    let failed = self
+                    match self
                         .repo
                         .fail_held(
                             user,
@@ -347,10 +347,23 @@ where
                             &ImportError::CrmTeamChanged.to_string(),
                             control.lease(),
                         )
-                        .await?;
-                    if failed == HeldWrite::LeaseLost {
-                        control.lose_lease();
-                        return Ok(0);
+                        .await
+                    {
+                        Ok(HeldWrite::LeaseLost) => {
+                            control.lose_lease();
+                            return Ok(0);
+                        }
+                        Ok(_) => {}
+                        // As in the write itself: a row held past the bound
+                        // stays importing for a retry, and the rest are still
+                        // refused.
+                        Err(ImportError::LedgerBusy) => {
+                            tracing::warn!(
+                                import_id = %row.id,
+                                "a refused CRM object's ledger row stayed busy"
+                            );
+                        }
+                        Err(error) => return Err(error),
                     }
                 }
                 self.notify(user).await;
