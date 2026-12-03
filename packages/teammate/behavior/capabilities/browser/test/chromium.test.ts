@@ -516,3 +516,27 @@ test.skipIf(!available)(
     expect(value).toBe(`${'xoxb-'}1234567890-abcdefghijklmnopqrstuvwx`);
   }
 );
+
+test.skipIf(!available)(
+  'the tab the agent works in is brought to the screen, never left behind another',
+  async () => {
+    await run({ kind: 'open', url: at('/form') });
+    const browser = await playwright.connectOverCDP(endpoint);
+    const context = browser.contexts()[0];
+    const agentTab = context?.pages().find((each) => each.url() === at('/form'));
+    if (context === undefined || agentTab === undefined)
+      throw new Error('no page');
+    // Another tab in front of it, as Chrome's own first tab or a stray
+    // connection leaves one: not a tab the session opened or switched to.
+    const other = context.pages().find((each) => each !== agentTab);
+    const front = other ?? (await context.newPage());
+    if (other === undefined)
+      await run({ kind: 'switchTab', index: context.pages().indexOf(agentTab) });
+    await front.bringToFront();
+    expect(await agentTab.evaluate('document.visibilityState')).toBe('hidden');
+
+    await run({ kind: 'read' });
+    expect(await agentTab.evaluate('document.visibilityState')).toBe('visible');
+    await browser.close();
+  }
+);
