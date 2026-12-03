@@ -24,12 +24,15 @@ const INTERSECTION_THRESHOLD = 0.001;
 export function createMessageReadVisibility(options: {
   root: Accessor<Element | null | undefined>;
   insets: Accessor<{ start: number; end: number }>;
+  /** While true, nothing here counts as seen, however visible it is. */
+  held?: Accessor<boolean>;
 }) {
   const targets = new Map<Element, Target>();
   const [foreground, setForeground] = createSignal(!document.hidden);
   // A pane an agent opened reads like a background tab until it is touched.
   const heldByAgent = useReadsHeldByAgentArrival();
-  const reading = () => foreground() && !heldByAgent();
+  const reading = () =>
+    foreground() && !heldByAgent() && !(options.held?.() ?? false);
   const onVisibilityChange = () => setForeground(!document.hidden);
   document.addEventListener('visibilitychange', onVisibilityChange);
   onCleanup(() =>

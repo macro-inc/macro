@@ -15,6 +15,11 @@ export type EmailThreadLoadGateProps<Data> = ParentProps<{
   threadId: string;
   /** An account-owned working copy whose thread has never been confirmed. */
   isLocalDraft?: boolean;
+  /**
+   * The host shows the thread before the reader opened it (a card of the
+   * Notifications feed): nothing is marked read until this clears.
+   */
+  holdRead?: boolean;
   debounceTime?: number;
   onRetry: () => void;
 }>;
@@ -45,7 +50,10 @@ export function EmailThreadLoadGate<Data extends { is_read: boolean }>(
         loadErrorTitle="Unable to load this email"
         onRetry={props.onRetry}
       >
-        <Show when={!props.isLocalDraft && props.threadId} keyed>
+        <Show
+          when={!props.holdRead && !props.isLocalDraft && props.threadId}
+          keyed
+        >
           {(threadId) => (
             <EmailReadMarker
               notificationSource={props.notificationSource}

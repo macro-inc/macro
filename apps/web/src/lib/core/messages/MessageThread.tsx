@@ -73,6 +73,11 @@ type ThreadOptions = {
   /** Releases the highlight on `targetId`; called when the linked message is clicked. */
   onClearTarget?: () => void;
   expanded?: boolean;
+  /**
+   * The reply input starts open, without taking the keyboard: the host shows
+   * the thread to be answered in place (a card of the Notifications feed).
+   */
+  replying?: boolean;
   hideReplyInput?: boolean;
   /** Reply through a composer owned by the enclosing surface. */
   onReply?: MessageActionHandler;
@@ -94,7 +99,7 @@ export function MessageThread(
   const userId = useMessageViewerOverride() ?? accountUserId;
   const transport = useMessageTransport();
   const [expanded, setExpanded] = createSignal(props.expanded ?? false);
-  const [replying, setReplying] = createSignal(false);
+  const [replying, setReplying] = createSignal(props.replying ?? false);
   const [draft, setDraft] = createSignal<InputSnapshot>();
   const [handle, setHandle] = createSignal<InputHandle>();
   const [attachScope, scopeId] = useHotkeyDOMScope('message-thread');
