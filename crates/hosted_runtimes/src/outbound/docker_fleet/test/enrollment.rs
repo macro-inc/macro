@@ -108,9 +108,6 @@ async fn docker_create_replays_refresh_unclaimed_enrollment_without_rebooting() 
                 "standard@2026-11".to_owned(),
             )
             .unwrap(),
-            funding: crate::domain::models::Funding::Comped {
-                reason: "fixture".to_owned(),
-            },
             host: crate::domain::ids::HostId::new(Uuid::nil()),
             state: crate::domain::fakes::state(crate::domain::lifecycle::Phase::Provisioning {
                 start: true,
@@ -274,9 +271,6 @@ async fn an_agent_computer_is_created_and_recreated_from_the_agent_image() {
                 "standard@2026-11".to_owned(),
             )
             .unwrap(),
-            funding: crate::domain::models::Funding::Comped {
-                reason: "fixture".to_owned(),
-            },
             host: crate::domain::ids::HostId::new(Uuid::nil()),
             state: crate::domain::fakes::state(crate::domain::lifecycle::Phase::Provisioning {
                 start: true,

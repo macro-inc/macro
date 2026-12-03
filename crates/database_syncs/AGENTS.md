@@ -40,7 +40,7 @@ minutes and Notion every 30.
   `CreatorAccess`), `import_notion` (`NotionConnections`, `macro_cells`),
   `call` (`CallImportService`), `granola_sync` (`Accounts`), `teams`.
 - Used by: `services/agent_harness_service` (`cognition/server.rs` wiring and
-  worker, `cognition/api.rs` routes).
+  worker, `cognition/api.rs` routes); `packages/sdk` (`DatabaseSync`).
 
 ## Checks
 
@@ -81,19 +81,52 @@ minutes and Notion every 30.
   deletes, the rows no part of it read. A cursor Notion refuses starts a new
   scan.
 - A run's table writes go through `DatabasesSyncWrites::apply_sync_ops` with
-  a `SyncWriteFence`: inside the databases service's own transaction,
+  a `SyncWriteFence::Lease`: inside the databases service's own transaction,
   `database_sync_fenced_write` (a SQL function in this crate's migration)
   checks the lease (id and expiry) holding the sync row `FOR KEY SHARE` and
   records the written rows in `database_sync_rows`, revisions only moving
   forward. A delete waits, a takeover skips, cancellation rolls back. The
   creator's edit access is resolved again before every write. Row-ledger
   writes outside a table write (`reserve_rows`, `park_rows`, `forget_rows`,
-  `mark_seen`, `advance_revisions`) and `finish` check the lease the same way.
-- A deleted sync's id goes to `database_sync_tombstones`, so a create of it
-  still in flight cannot store it again; `insert_sync` and `delete_sync` both
-  take the id's advisory lock first, so the tombstone check never reads a
-  stale snapshot. A synced table whose sync could not
-  be stored stays; a retry under the same id takes it up.
+  `mark_seen`, `settle_rows`, `defer_rows`) and `finish` check the lease the same way.
+- A deleted sync's id, or a stopped claim's, goes to
+  `database_sync_tombstones`, so a create of it still in flight cannot store
+  it again; `claim_source`, `finish_claim`, `delete_sync` and the table
+  delete trigger take the id's advisory lock (level 5 of the lock order)
+  before they read or write its rows, so the tombstone check never reads a
+  stale snapshot.
+- A database keeps one live sync per source: a Notion data source by its
+  canonical id (`NotionId` normalizes case and dashes), Granola per creator
+  (it is their meetings). `create_sync` answers the live sync of the source
+  under any id. Otherwise it stores a claim in `database_sync_claims` under
+  its id before any table is made (`claim_source`), makes the table, then
+  stores the sync and ends the claim in one transaction (`finish_claim`).
+  The table's id derives from the sync id, so a create that finds another's
+  claim finishes it under that id: a create cut off between the table and
+  the sync leaves its claim and table to the next create, never a second
+  table. A Notion claim finished by another editor stores that editor as
+  creator. Both steps are short transactions under a transaction-scoped
+  advisory lock on the database and source key, with `lock_timeout` bounding
+  every wait (`CLAIM_LOCK_WAIT`): a wait past it is `SlotBusy`, a 429 with
+  `Retry-After`. No connection is held across the table write. The table
+  write is fenced on the claim (`apply_claimed`, a `SyncWriteFence::Claim`
+  running `database_sync_claim_fenced_write`, which holds the claim
+  `FOR SHARE`): a claim stopped (`delete_sync` by the proposed id ends it and
+  tombstones the id) or finished and since removed writes nothing, and the
+  create answers `ClaimEnded`. Deleting a synced or claimed table retires
+  its sync id in the delete's transaction (`database_sync_table_deleted`, a
+  `BEFORE DELETE` trigger on `database_tables` from the claims migration): the
+  claim ends and the id is tombstoned, since the table's history keeps its
+  id from being made again; the source's next create claims a fresh id.
+  Every path follows the lock order below. A
+  recovered table publishes mappings only for
+  the columns it has; fields the source gained meanwhile get columns on the
+  first run. `finish_claim` answers the slot's live sync, and drops the
+  claim, when another writer stored one. `IdTaken` means the id is live
+  anywhere, deleted, or another slot's claim, checked under the id's lock
+  before any table is made. No unique index on `database_syncs` backs the rule yet (it
+  would 500 the old writer during a rollout or rollback; a follow-up adds it
+  once this code is everywhere).
 - `claim_due` starts a scan (new `scan_generation`) whenever the sync has no
   `read_cursor`, so an interrupted scan never shares a generation.
 - People Notion's directory does not place (guests, no email, or a 403) leave
@@ -104,6 +137,35 @@ minutes and Notion every 30.
   at two thirds), so no second worker takes the sync while it still writes.
   Never extend a run past `LEASE`. A run links its span to the request that
   made the sync due (`due_traceparent`).
+
+## Lock order
+
+One hierarchy for everything that touches a synced table's sync; a path
+takes a prefix-ordered subset, never a lower level and then a higher one.
+The full per-path table is the module doc of
+`src/outbound/pg_syncs_repo/claims.rs`; change both together.
+
+0. the acting user's `"User"` row, 1. `database_entities` row,
+2. `databases` row, 3. `database_tables` row
+(its version), 4. the slot's advisory lock, 5. the sync id's advisory lock
+(`lock_sync_id`), 6. `database_syncs` / `database_sync_claims` row,
+7. tombstone and row ledger.
+
+- Fenced writes (a run's lease, a create's claim) check the fence after the
+  batch's table locks, inside `PgCellStore`.
+- A finish answers an already promoted claim with two plain reads and no
+  lock; only a finish that may insert takes 0, 1, 3, 4, 5, 6 (it reads the
+  tombstone without locking it).
+- Fenced writes take the writer's `"User"` row before the database.
+- A profile delete holds 0 exclusively first, a permanent database delete 1;
+  each cascade below runs in Postgres' order, safe because every other
+  holder of a lower level holds that one first. Claims reach a profile
+  delete only through their database (`owner` has no foreign key).
+- The order covers the locks our paths take. Cascades of unrelated deletes
+  can still cross; profile, table and permanent database deletes retry a
+  deadlock victim through `pg_conflict_retry`.
+- A deadlock victim on a claim or finish is `CreateInterrupted` (409); only
+  a lock wait past `CLAIM_LOCK_WAIT` is `SlotBusy` (429).
 
 ## Related
 

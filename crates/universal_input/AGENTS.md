@@ -67,6 +67,11 @@ the due date read from an email thread for Focus.
   Task-creation properties and task-search options use supplied catalogs. Search
   type selection receives no task catalog; only Task field extraction receives
   task options, so unrelated metadata cannot influence another type.
+- The fallback model follows answered examples, not examples written into its
+  instructions. Worked document searches in `prompts/search_document_examples.txt`
+  reach it as earlier turns (`search_turns`). Their names, other than
+  first-person words, stay out of the live document cases
+  (`DOCUMENT_SEARCH_CASES`), which the examples test enforces.
 - Keep all public API documented; the crate denies missing documentation.
 
 ## Observability
@@ -92,9 +97,10 @@ See `eval/README.md` for read-only local quality and latency evaluation.
 - `just check`.
 - With model credentials configured, run the opt-in prompt regressions with
   `cargo test -p universal_input search_query_excludes_consumed_filters -- --ignored`
-  `cargo test -p universal_input document_search_reads_its_author -- --ignored`
+  `cargo test -p universal_input document_search_reads_its_author -- --ignored`,
+  `cargo test -p universal_input message_search_reads_who_posted_said_or_messaged -- --ignored`
   and `cargo test -p universal_input search_type_reads_documents_written_by_a_person -- --ignored`
-  (the last two check the composed extractor and each adapter on its own).
+  (the last three check the composed extractor and each adapter on its own).
 - `python3 -m unittest discover -s crates/universal_input/eval -p 'test_*.py'`
   checks the baseline comparison logic without calling providers.
 - With model credentials configured, measure the thread due date's quality with

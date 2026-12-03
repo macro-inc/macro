@@ -1,13 +1,21 @@
 import { t } from '@app/lib/i18n';
 import { fireAndForget } from '@core/util/fireAndForget';
-import { type JSX, Match, Switch } from 'solid-js';
+import { cn } from '@ui';
+import { For, type JSX } from 'solid-js';
+import { match } from 'ts-pattern';
 import { AddNotice } from '../../components/add-notice';
+import {
+  FaceStep,
+  PersonalityStep,
+  RoleStep,
+} from '../../components/character-steps';
 import {
   type ConfirmComputer,
   ConfirmStep,
 } from '../../components/confirm-step';
 import { CreatorFooter } from '../../components/creator-footer';
 import { NameStep } from '../../components/name-step';
+import { CREATOR_STEPS, type CreatorStep } from '../../core/steps';
 import type { AgentCreator } from '../../primitives/create-agent-creator';
 
 /** What both creator views render from. */
@@ -42,11 +50,12 @@ export function CreatorForm(props: {
     if (!current.next()) nameInput?.focus();
   };
 
-  const body = (
-    <Switch>
-      <Match when={creator().state.step === 'name'}>
+  const stepBody = (step: CreatorStep): JSX.Element =>
+    match(step)
+      .with('name', () => (
         <NameStep
           name={creator().state.name}
+          face={creator().state.face}
           onName={creator().setName}
           problem={creator().nameProblem()}
           asked={creator().state.nameAsked}
@@ -55,16 +64,62 @@ export function CreatorForm(props: {
             nameInput = input;
           }}
         />
-      </Match>
-      <Match when={creator().state.step === 'confirm'}>
+      ))
+      .with('face', () => (
+        <FaceStep
+          face={creator().state.face}
+          onFace={creator().setFace}
+          initial={props.model.initialOf(creator().state.name.trim())}
+          store={creator().state.faceStore}
+          onRetry={() => creator().next()}
+          onSkip={creator().continueWithoutPicture}
+        />
+      ))
+      .with('role', () => (
+        <RoleStep role={creator().state.role} onRole={creator().setRole} />
+      ))
+      .with('personality', () => (
+        <PersonalityStep
+          personality={creator().state.personality}
+          onPersonality={creator().setPersonality}
+        />
+      ))
+      .with('confirm', () => (
         <ConfirmStep
           name={creator().state.name}
+          face={creator().state.face}
+          role={creator().state.role}
           initial={props.model.initialOf(creator().state.name.trim())}
           computer={props.model.computer()}
           notice={<AddNotice state={creator().state.add} />}
         />
-      </Match>
-    </Switch>
+      ))
+      .exhaustive();
+
+  // Every step sits in the same grid cell and only the current one shows, so
+  // the card is as tall as its tallest step on each of them and the footer
+  // never moves between steps.
+  const body = (
+    <div class="grid">
+      <For each={CREATOR_STEPS}>
+        {(step) => {
+          const current = () => creator().state.step === step;
+          return (
+            <div
+              data-agent-creator-step={step}
+              class={cn(
+                'col-start-1 row-start-1 min-w-0 self-start',
+                !current() && 'invisible'
+              )}
+              aria-hidden={!current() || undefined}
+              inert={!current()}
+            >
+              {stepBody(step)}
+            </div>
+          );
+        }}
+      </For>
+    </div>
   );
 
   const footer = (
@@ -79,7 +134,7 @@ export function CreatorForm(props: {
 
   return (
     <form
-      class="flex h-full min-h-0 flex-col"
+      class="flex min-h-0 flex-col"
       aria-label={t('agentCreator.title')}
       noValidate
       onSubmit={(event) => {

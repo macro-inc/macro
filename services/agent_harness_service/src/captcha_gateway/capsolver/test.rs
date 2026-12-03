@@ -259,6 +259,9 @@ async fn a_pending_task_is_polled_every_second() {
             .unwrap()
             .into_owned(),
         team_id: Uuid::now_v7(),
+        payer: MacroUserIdStr::parse_from_str("macro|owner@example.com")
+            .unwrap()
+            .into_owned(),
     };
     let started = tokio::time::Instant::now();
 
@@ -325,6 +328,9 @@ async fn capsolver_live_contract() {
             .unwrap()
             .into_owned(),
         team_id: Uuid::now_v7(),
+        payer: MacroUserIdStr::parse_from_str("macro|owner@example.com")
+            .unwrap()
+            .into_owned(),
     };
 
     let challenges = [

@@ -8,6 +8,7 @@ import { module } from '@macro-inc/muppet/core/capability';
 import type { TraceSpan } from '../../agent/trace.ts';
 import { fill } from '../../prompt/fill.ts';
 import { type LaterContext, tellRunningTask } from '../later/index.ts';
+import type { StatusContext, StatusPorts } from '../status/context.ts';
 import { logSeen } from '../work-log/index.ts';
 import { endRun, type Observed, startRun } from './brain.ts';
 import type { CaptchaContext } from './context.ts';
@@ -26,6 +27,8 @@ import whyUnsupported from './why-unsupported.md' with { type: 'text' };
 type Needs = Pick<CaptchaContext, 'captcha' | 'relay' | 'macro' | 'trace'> &
   Pick<LaterContext, 'jobs' | 'post' | 'clock' | 'agentBoot'> & {
     readonly config: Pick<CaptchaContext['config'], 'me'>;
+    /** The status line, told when a solve starts and ends. */
+    readonly status: Pick<StatusPorts, 'signal'>;
   };
 
 /**
@@ -268,6 +271,7 @@ export const plainSolver =
           trace: needs.trace,
           ownerDriving: async () =>
             (await captcha.driving.driver()).kind === 'owner',
+          watchSubmit: captcha.watchSubmit,
         },
         { solveId: crypto.randomUUID(), runId }
       );
@@ -478,23 +482,31 @@ export const solveCaptcha = (
       // milestone so soon after would be held back as too frequent.
       await tell(needs, span, 'captcha.start_line', startLine(place));
       span.set('captcha.run_id', run.runId);
+      const host = new URL(url).hostname;
+      needs.status.signal({
+        kind: 'captcha',
+        phase: 'start',
+        ...(host === '' ? {} : { host }),
+      });
       let observed: Observed = { outcome: 'solverFailed' };
       const ended = new Set<string>();
       try {
         const deadline = AbortSignal.timeout(needs.captcha.config.deadlineMs);
         let result: RunOutcome;
         try {
-          result = await withDeadline(
-            withFallback(
-              needs,
-              span,
-              deadline,
-              targetId,
-              ended,
-              plainSolver(needs, span, deadline, onTab)
-            ),
-            deadline
-          )(run.runId);
+          result = await needs.captcha.busy.hold(() =>
+            withDeadline(
+              withFallback(
+                needs,
+                span,
+                deadline,
+                targetId,
+                ended,
+                plainSolver(needs, span, deadline, onTab)
+              ),
+              deadline
+            )(run.runId)
+          );
         } catch {
           // A solver that throws ends as a failure, unless the owner took
           // the screen meanwhile: then it is theirs.
@@ -510,6 +522,7 @@ export const solveCaptcha = (
         else await tell(needs, span, 'captcha.outcome_line', line);
         return await answered(result);
       } finally {
+        needs.status.signal({ kind: 'captcha', phase: 'end' });
         // A failure to end it only delays the next run until the run expires.
         if (!ended.has(run.runId))
           await needs.trace('captcha.end_run', async () =>
@@ -541,5 +554,7 @@ Outcomes: solved (carry on); injected (submit the form); noChallenge; unsupporte
 });
 
 export const captchaCapabilities = behavior<
-  CaptchaContext & Pick<LaterContext, 'jobs' | 'post' | 'clock' | 'agentBoot'>
+  CaptchaContext &
+    Pick<LaterContext, 'jobs' | 'post' | 'clock' | 'agentBoot'> &
+    Pick<StatusContext, 'status'>
 >().capability(captchaModule);

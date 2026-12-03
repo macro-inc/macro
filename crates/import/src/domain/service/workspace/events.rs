@@ -23,12 +23,12 @@ use super::super::notion_workspace::{
     add_plan_warnings, confirmed_import_ids, notice_import_ids, report,
 };
 use crate::domain::models::{
-    ImportSource, ImportStatus, NotionImportReport, NotionReportItem, ReviewedRun, RunErrorKind,
-    RunStatus, WrittenKind, explain_failure,
+    CancelledRun, ImportSource, ImportStatus, NotionImportReport, NotionReportItem, ReviewedRun,
+    RunErrorKind, RunStatus, WrittenKind, explain_failure,
 };
 use crate::domain::ports::{
     CanonicalImportRepo, EntityCreator, ImportRepo, NotionPlanRepo, NotionRunRepo, Result,
-    SlackWorkspaceSource, WorkspaceWriter, WrittenObjects,
+    RunLease, SlackWorkspaceSource, WorkspaceWriter, WrittenObjects,
 };
 
 /// Longest title, error or reason a settlement carries, in characters.
@@ -51,6 +51,56 @@ where
         to: RunStatus,
         error: Option<&str>,
         error_kind: Option<RunErrorKind>,
+        held: Option<RunLease>,
+    ) -> Result<bool> {
+        self.settle_write(
+            user,
+            &[RunStatus::Importing, RunStatus::Dismissed],
+            to,
+            error,
+            error_kind,
+            held,
+        )
+        .await
+    }
+
+    /// Cancel the user's plan or write. A write settles here, in the
+    /// cancel's own transaction: its rows go back to staged and the session
+    /// presenting its review hears that it was cancelled, so the settlement
+    /// never waits for a job that may be gone. Returns the cancelled run.
+    pub(in crate::domain::service) async fn cancel_write(
+        &self,
+        user: &MacroUserIdStr<'static>,
+    ) -> Result<Option<CancelledRun>> {
+        // Read before the run moves, as a write's end reads it.
+        let report = self.report_with_write_counts(user, true).await?;
+        let root_folder = self.repo.root_folder(user).await?;
+        let source = self.workspace_source;
+        self.repo
+            .cancel_reviewed_run(user, |run| {
+                let review = run.review?;
+                let settlement = settlement(source, &report, root_folder, run, None)?;
+                produce(ProduceNotification {
+                    session_id: review.session_id,
+                    subject_id: review.review_id.to_string(),
+                    event: NotificationEvent::ReviewSettled(ReviewSettlement::Import {
+                        import: settlement,
+                    }),
+                    dedupe_key: None,
+                    wake: true,
+                })
+            })
+            .await
+    }
+
+    async fn settle_write(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        from: &[RunStatus],
+        to: RunStatus,
+        error: Option<&str>,
+        error_kind: Option<RunErrorKind>,
+        held: Option<RunLease>,
     ) -> Result<bool> {
         // Read before the run moves: once it has, the rows still claimed go
         // back to staged and no longer say they were part of this write.
@@ -59,26 +109,19 @@ where
         let source = self.workspace_source;
         let moved = self
             .repo
-            .transition_reviewed_run(
-                user,
-                &[RunStatus::Importing, RunStatus::Dismissed],
-                to,
-                error,
-                error_kind,
-                |run| {
-                    let review = run.review?;
-                    let settlement = settlement(source, &report, root_folder, run, error_kind)?;
-                    produce(ProduceNotification {
-                        session_id: review.session_id,
-                        subject_id: review.review_id.to_string(),
-                        event: NotificationEvent::ReviewSettled(ReviewSettlement::Import {
-                            import: settlement,
-                        }),
-                        dedupe_key: None,
-                        wake: true,
-                    })
-                },
-            )
+            .transition_reviewed_run(user, from, to, error, error_kind, held, |run| {
+                let review = run.review?;
+                let settlement = settlement(source, &report, root_folder, run, error_kind)?;
+                produce(ProduceNotification {
+                    session_id: review.session_id,
+                    subject_id: review.review_id.to_string(),
+                    event: NotificationEvent::ReviewSettled(ReviewSettlement::Import {
+                        import: settlement,
+                    }),
+                    dedupe_key: None,
+                    wake: true,
+                })
+            })
             .await?;
         Ok(moved.is_some())
     }
@@ -97,19 +140,27 @@ where
         let source = self.workspace_source;
         let moved = self
             .repo
-            .transition_reviewed_run(user, &[RunStatus::Running], to, error, error_kind, |run| {
-                let review = run.review?;
-                if run.status != RunStatus::Ready {
-                    return None;
-                }
-                produce(ProduceNotification {
-                    session_id: review.session_id,
-                    subject_id: review.review_id.to_string(),
-                    event: NotificationEvent::ImportPlanned(plan(source, &report)?),
-                    dedupe_key: None,
-                    wake: true,
-                })
-            })
+            .transition_reviewed_run(
+                user,
+                &[RunStatus::Running],
+                to,
+                error,
+                error_kind,
+                None,
+                |run| {
+                    let review = run.review?;
+                    if run.status != RunStatus::Ready {
+                        return None;
+                    }
+                    produce(ProduceNotification {
+                        session_id: review.session_id,
+                        subject_id: review.review_id.to_string(),
+                        event: NotificationEvent::ImportPlanned(plan(source, &report)?),
+                        dedupe_key: None,
+                        wake: true,
+                    })
+                },
+            )
             .await?;
         Ok(moved.is_some())
     }

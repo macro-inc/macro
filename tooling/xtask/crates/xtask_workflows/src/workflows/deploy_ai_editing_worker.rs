@@ -1,5 +1,5 @@
 //! `Deploy AI Editing Worker` — deploys the `ai-editing-worker` Cloudflare
-//! Worker (`services/ai-editing-worker`) via wrangler. Generated into
+//! Worker (`services/ai_editing_service`) via wrangler. Generated into
 //! `deploy_ai_editing_worker.yml`.
 //!
 //! Push to `main` (path-gated) auto-deploys `dev`; prod deploys come through
@@ -40,7 +40,7 @@ pub fn deploy_ai_editing_worker() -> Workflow {
                     ))
                     .add_path(xtask_paths::repo_glob!("bun.lock"))
                     .add_path(xtask_paths::repo_glob!("package.json"))
-                    .add_path(xtask_paths::repo_glob!("services/ai-editing-worker/**"))
+                    .add_path(xtask_paths::repo_glob!("services/ai_editing_service/**"))
                     .add_path(xtask_paths::repo_glob!("packages/collaboration/**"))
                     .add_path(xtask_paths::repo_glob!("packages/lexical-core/**"))
                     .add_path(xtask_paths::repo_glob!("packages/spreadsheet/**"))
@@ -104,10 +104,10 @@ fn deploy_step() -> Step<Run> {
     // On push, `inputs.environment` is empty, so this deploys `dev`. Dispatch and
     // `release-production` pass it explicitly. `deploy-<env>` regenerates the
     // sandbox before `wrangler deploy` (see
-    // services/ai-editing-worker/package.json).
+    // services/ai_editing_service/package.json).
     Step::new("Deploy with wrangler")
         .run("bun run \"deploy-$DEPLOY_ENVIRONMENT\"")
-        .working_directory(xtask_paths::repo_dir!("services/ai-editing-worker"))
+        .working_directory(xtask_paths::repo_dir!("services/ai_editing_service"))
         .add_env(("DEPLOY_ENVIRONMENT", environment()))
         .add_env(("CLOUDFLARE_API_TOKEN", vars::CLOUDFLARE_API_TOKEN))
         .add_env(("CLOUDFLARE_ACCOUNT_ID", vars::CLOUDFLARE_ACCOUNT_ID))
