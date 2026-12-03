@@ -3,6 +3,7 @@ import { DEFAULT_THREAD_MESSAGES_LIMIT } from '@core/constant/pagination';
 import {
   executeOptimisticMutation,
   type OptimisticResponse,
+  optimisticMutationContext,
   optimisticMutationDispositionOf,
   prependUnique,
   remove,
@@ -456,62 +457,63 @@ export async function executeGraphqlDeleteEmailDraft(
     },
   };
 
-  const result = await executeOptimisticMutation(
-    client,
-    DeleteEmailDraftDocument,
-    variables,
-    optimisticData,
-    {
-      // Same coalescing key as the draft's saves: a discard supersedes any
-      // still-queued save of this draft — the replaced entry never replays,
-      // and the delete itself is an idempotent no-op if nothing was created.
-      uuid: args.mutationUuid ?? args.draftId,
-      clientMetadata: args.clientMetadata,
-      authorizationEpoch: args.authorizationEpoch,
-      identityBindings: [
-        {
-          localKey: `GraphqlSoupEmailMessage:${args.draftId}`,
-          responsePath: [],
-          deleteRecord: true,
-          referenceFields: [
-            'GraphqlMailPreviewMessage.id',
-            'GraphqlMailDraftEntry.id',
-          ],
-        },
-        {
-          localKey: `GraphqlSoupEmailThread:${args.threadDbId}`,
-          responsePath: [],
-          referenceFields: ['GraphqlSoupEmailMessage.threadId'],
-          revalidationVariables: ['threadId'],
-        },
-      ],
-      // Drop the draft from the thread page's message list so draftMap
-      // stops seeing it. Idempotent; reapplied at commit; a non-resolving
-      // path is skipped and recovered by the revalidation below.
-      updates: [
-        update(
-          select<EmailThreadPageQuery, EmailThreadPageQueryVariables>(
-            EmailThreadPageDocument,
-            threadPageVariables
-          )
-            .field('user')
-            .field('emailThread')
-            .field('messages'),
-          remove({
-            __typename: 'GraphqlSoupEmailMessage',
-            id: args.draftId,
-          })
-        ),
-      ],
-      revalidations: [
-        ...getUnmaintainedGraphqlSoupRevalidations(),
-        {
-          document: EmailThreadPageDocument,
-          variables: threadPageVariables,
-        },
-      ],
-    }
-  ).toPromise();
+  const result = await client
+    .mutation(DeleteEmailDraftDocument, variables, {
+      // A delete the cache cannot queue is sent straight on; keepalive lets
+      // it reach the server after the tab closes.
+      fetchOptions: { keepalive: true },
+      ...optimisticMutationContext(optimisticData, {
+        // Same coalescing key as the draft's saves: a discard supersedes any
+        // still-queued save of this draft — the replaced entry never replays,
+        // and the delete itself is an idempotent no-op if nothing was created.
+        uuid: args.mutationUuid ?? args.draftId,
+        clientMetadata: args.clientMetadata,
+        authorizationEpoch: args.authorizationEpoch,
+        identityBindings: [
+          {
+            localKey: `GraphqlSoupEmailMessage:${args.draftId}`,
+            responsePath: [],
+            deleteRecord: true,
+            referenceFields: [
+              'GraphqlMailPreviewMessage.id',
+              'GraphqlMailDraftEntry.id',
+            ],
+          },
+          {
+            localKey: `GraphqlSoupEmailThread:${args.threadDbId}`,
+            responsePath: [],
+            referenceFields: ['GraphqlSoupEmailMessage.threadId'],
+            revalidationVariables: ['threadId'],
+          },
+        ],
+        // Drop the draft from the thread page's message list so draftMap
+        // stops seeing it. Idempotent; reapplied at commit; a non-resolving
+        // path is skipped and recovered by the revalidation below.
+        updates: [
+          update(
+            select<EmailThreadPageQuery, EmailThreadPageQueryVariables>(
+              EmailThreadPageDocument,
+              threadPageVariables
+            )
+              .field('user')
+              .field('emailThread')
+              .field('messages'),
+            remove({
+              __typename: 'GraphqlSoupEmailMessage',
+              id: args.draftId,
+            })
+          ),
+        ],
+        revalidations: [
+          ...getUnmaintainedGraphqlSoupRevalidations(),
+          {
+            document: EmailThreadPageDocument,
+            variables: threadPageVariables,
+          },
+        ],
+      }),
+    })
+    .toPromise();
 
   const settled = settleDraftMutation(
     result,

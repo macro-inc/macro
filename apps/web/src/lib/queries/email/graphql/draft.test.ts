@@ -412,6 +412,7 @@ it('discards a standalone draft with the original coalescing key and bindings fo
   });
   const context = optimisticContextOf(operations[1]);
   expect(context?.uuid).toBe('01991e2a-3111-7000-8000-000000000099');
+  expect(operations[1]?.context.fetchOptions).toEqual({ keepalive: true });
   expect(context?.optimisticResponse).toMatchObject({
     deleteEmailDraft: {
       threadDeleted: true,
