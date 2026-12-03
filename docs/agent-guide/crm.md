@@ -96,7 +96,7 @@ Notes has creator/tag filters and Sales Calls has audience/tag filters. Sales No
 uses bounded contact pages in the desktop submenu and mobile drawer; Me and
 persisted/unknown selections are independent of the suggestion pages. Further
 pages list below the earlier ones as the end scrolls into view, and Only affects creators without clearing other
-facets or the fixed CRM association. Company owner/team selectors are unchanged.
+facets or the fixed CRM association.
 Desktop/phone regression: `src/lib/core/internal/browser-test/list-filters.browser.e2e.ts`
 with stand-in data. Sales Email, Sales Notes and Sales Calls support
 last-updated/created/viewed sorting, newest/oldest direction, and date/none grouping.
@@ -130,7 +130,7 @@ or keyboard focus. Enter on a header reached by keyboard sorts like Space
 instead of opening the list's highlighted row; after a mouse click focus
 returns to the list. The same holds for every other button reached by
 keyboard beside the rows: a sidebar view or section, the sidebar toggle, New,
-the header search, Filter, Sort, Group, the Views, Display and Visibility
+the header search, Sort, the Views, Display and Visibility
 menus, the connector import card, Close settings, and the selection toolbar's
 Actions, Clear and Merge. Enter presses them as Space does, and a sidebar view
 picked with the mouse focuses the list again. After a click on any other of
@@ -143,11 +143,11 @@ are ordered on the server (case-insensitive, accents with their letter): a
 company's name, else its primary domain; one with neither comes last both
 ways. Reversing Last Interaction reorders only the rows already loaded. On
 touch the filter drawer's **Sort** section offers Last interaction, A to Z and
-Z to A. Its single-row desktop header matches Tasks: title, filter group,
-view-options group (group, display options, and saved views), then the shared
+Z to A. Its single-row desktop header: title, view-options group (sort and saved
+views), then the shared
 **New** menu and expandable Search. New has the same options as the sidebar. A pane too narrow for those
 actions hides the view options, then shows **Visibility** as its icon alone,
-then hides Visibility, then the filters and last the title, before New or
+then hides Visibility, and last the title, before New or
 Search would leave the pane (People hides only Visibility's label, Visibility
 and the title); each comes back once there is room.
 
