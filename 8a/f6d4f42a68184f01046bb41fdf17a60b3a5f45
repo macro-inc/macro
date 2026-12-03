@@ -1,0 +1,29 @@
+.github/workflows/pr-privacy-check.yml
+  s_5765fc8bb40a85::t_c464d3f3e38f9e 81-86
+tooling/xtask/crates/xtask_workflows/src/workflows/scripts/pr_privacy_check.sh
+  s_e7c146f8110fa4::t_e674e94ed4f9d5 53-58
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "8af6d4f42a68184f01046bb41fdf17a60b3a5f45",
+  "prompts": {},
+  "sessions": {
+    "s_5765fc8bb40a85": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "103fe21d-ae58-4638-8e3d-3a02cd5163ea",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_e7c146f8110fa4": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "dd52abe7-479d-4345-b21a-2435a4a73ba4",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

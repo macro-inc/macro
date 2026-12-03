@@ -1,0 +1,125 @@
+apps/web/src/macrocn/families/view-shell.tsx
+  s_4363a1d35ee6a3::t_41ca589c90130b 6-65,75-79
+  s_4363a1d35ee6a3::t_c3a5e3becb66f4 70-73
+  s_4363a1d35ee6a3::t_3759a71e02dd28 1-3,66-69,74
+  s_4363a1d35ee6a3::t_d5867dabc0c09b 4-5
+apps/web/src/macrocn/families/list-layout.tsx
+  s_4363a1d35ee6a3::t_7e10ed33a1329d 1-35
+apps/web/src/macrocn/families/viewport.tsx
+  s_4363a1d35ee6a3::t_7ceeef944a2cc6 1-18
+apps/web/src/macrocn/families/soup-view.tsx
+  s_4363a1d35ee6a3::t_2217ceff876864 1-63
+apps/web/src/macrocn/families/properties.tsx
+  s_4363a1d35ee6a3::t_0b71adcdf5ab8e 1,5-14
+  s_4363a1d35ee6a3::t_c3a5e3becb66f4 2-4
+apps/web/src/macrocn/families/dnd.tsx
+  s_4363a1d35ee6a3::t_7ceeef944a2cc6 1-17
+apps/web/src/macrocn/fixtures/call-records.ts
+  s_4363a1d35ee6a3::t_3ab739bc69665f 1-49,55-68
+  s_4363a1d35ee6a3::t_c3a5e3becb66f4 50-54
+apps/web/src/macrocn/families/view-breadcrumbs.tsx
+  s_4363a1d35ee6a3::t_3759a71e02dd28 2-39
+  s_4363a1d35ee6a3::t_d5867dabc0c09b 1
+apps/web/src/macrocn/families/collab-session.tsx
+  s_4363a1d35ee6a3::t_c3a5e3becb66f4 2
+  s_4363a1d35ee6a3::t_7e0447c8871fa6 1,3-65
+apps/web/src/macrocn/stories/curated/block-ai/AiHeader.story.tsx
+  s_4363a1d35ee6a3::t_3ab739bc69665f 1-24,31-61
+  s_4363a1d35ee6a3::t_c3a5e3becb66f4 25-30
+apps/web/src/macrocn/families/soup.tsx
+  s_4363a1d35ee6a3::t_c3a5e3becb66f4 6-7
+  s_4363a1d35ee6a3::t_2217ceff876864 1-5,8-9
+apps/web/src/macrocn/families/changes.tsx
+  s_4363a1d35ee6a3::t_c3a5e3becb66f4 40
+  s_4363a1d35ee6a3::t_c46da626eb553d 1-30,32-39,41-44
+  s_4363a1d35ee6a3::t_5ef9b8e0dcad90 31
+apps/web/src/macrocn/families/pdf-doc.tsx
+  s_4363a1d35ee6a3::t_0ea59b87861b74 1-3,5-30,34-58,63-66
+  s_4363a1d35ee6a3::t_c3a5e3becb66f4 4,31-33,59-62
+apps/web/src/macrocn/families/discussion.tsx
+  s_4363a1d35ee6a3::t_2217ceff876864 1-102
+apps/web/src/macrocn/families/activity.tsx
+  s_4363a1d35ee6a3::t_c46da626eb553d 1-4,6-55
+  s_4363a1d35ee6a3::t_c3a5e3becb66f4 5
+apps/web/src/macrocn/fixtures/tags.ts
+  s_4363a1d35ee6a3::t_621bdabe9e0b56 1-44
+apps/web/src/macrocn/families/split-layout.tsx
+  s_4363a1d35ee6a3::t_56865465bfe1d7 1-3,8-31,36-54,56-69
+  s_4363a1d35ee6a3::t_03dabc7f67381e 32-35,55
+  s_4363a1d35ee6a3::t_c3a5e3becb66f4 4-7
+apps/web/src/macrocn/fixtures/discussion.ts
+  s_4363a1d35ee6a3::t_83b656d7711fdc 1-74
+apps/web/src/macrocn/families/in-memory.tsx
+  s_4363a1d35ee6a3::t_7ceeef944a2cc6 1-13
+apps/web/src/macrocn/families/split-router.tsx
+  s_4363a1d35ee6a3::t_7ceeef944a2cc6 1-18,22-25
+  s_4363a1d35ee6a3::t_c3a5e3becb66f4 19-21
+apps/web/src/macrocn/families/history.tsx
+  s_4363a1d35ee6a3::t_c4a6feb7916329 1-4,6-118
+  s_4363a1d35ee6a3::t_c3a5e3becb66f4 5
+apps/web/src/macrocn/families/float-region.tsx
+  s_4363a1d35ee6a3::t_7e10ed33a1329d 1-25
+apps/web/src/macrocn/families/splitdrawercontext.tsx
+  s_4363a1d35ee6a3::t_7ceeef944a2cc6 1-16
+apps/web/src/macrocn/families/tab-layout.tsx
+  s_4363a1d35ee6a3::t_56865465bfe1d7 1-17,19,21-33
+  s_4363a1d35ee6a3::t_03dabc7f67381e 18,20
+apps/web/src/macrocn/families/properties-tags.tsx
+  s_4363a1d35ee6a3::t_621bdabe9e0b56 1-24
+apps/web/src/macrocn/families/notification.tsx
+  s_4363a1d35ee6a3::t_c38aab8fd50ebc 1-29
+apps/web/src/macrocn/fixtures/timeline.ts
+  s_4363a1d35ee6a3::t_3a50717baadef8 1-18,22-25
+  s_4363a1d35ee6a3::t_c3a5e3becb66f4 19-21
+apps/web/src/macrocn/families/markdown-doc.tsx
+  s_4363a1d35ee6a3::t_f64679f9fa4e12 5,7-34,36-99
+  s_4363a1d35ee6a3::t_6459fed891e882 35
+  s_4363a1d35ee6a3::t_c3a5e3becb66f4 1-4,6
+apps/web/src/macrocn/families/properties-panel.tsx
+  s_4363a1d35ee6a3::t_d5867dabc0c09b 35,39
+  s_4363a1d35ee6a3::t_c46da626eb553d 59
+  s_4363a1d35ee6a3::t_0b71adcdf5ab8e 1-34,36-38,40-58,60-73
+apps/web/src/macrocn/fixtures/notifications.ts
+  s_4363a1d35ee6a3::t_c3a5e3becb66f4 20-22
+  s_4363a1d35ee6a3::t_d5867dabc0c09b 54
+  s_4363a1d35ee6a3::t_c38aab8fd50ebc 1-19,23-34,39-48,55
+  s_4363a1d35ee6a3::t_2ed3d873a1af72 35-38,49-53
+apps/web/src/macrocn/families/block-header.tsx
+  s_fcd3718ad5ee36::t_a7b1d3c6935125 1-27
+apps/web/src/macrocn/families/lexical.tsx
+  s_38e8ed7528fd23::t_4ebcbfca51fc8d 1-97
+apps/web/src/macrocn/families/side-panel.tsx
+  s_fcd3718ad5ee36::t_1c087e0bea5fe8 1-54
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "2ec45cd0cda537756ea1fa2922dceeff20023bba",
+  "prompts": {},
+  "sessions": {
+    "s_38e8ed7528fd23": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7fa7051c-cb21-412c-90fe-b0cba69bd8ff",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_4363a1d35ee6a3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "58b1bd62-279f-4278-93e5-0111c6073660",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_fcd3718ad5ee36": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4d626217-2d27-4a36-931d-b66844fb620d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

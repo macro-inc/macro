@@ -1,0 +1,141 @@
+crates/macro_db_client/migrations/20261203174750_call_recording_parts.sql
+  s_78fe551b88c731::t_862ab916770c34 1-43
+apps/web/src/features/block-call/core/recording-parts.test.ts
+  s_78fe551b88c731::t_e039bf8e800454 1-128
+.sqlx/query-008df7c79e6f69075ab54ce6c87b8fc62be2997b4e812b88dedeaff2a2722562.json
+  s_0c2cb91f29de78::t_a598e1bdc2a084 1-15
+.sqlx/query-0e719e886d751bfe1dfc6d495813e5c18cf2a13a567ab3e4c1c4ebbaa74d5cf9.json
+  s_0c2cb91f29de78::t_d018121ec55d68 1-22
+.sqlx/query-0ed544f4a49bd8c822627d6cd3a101f6e14b09fe16dc80f991fa3dab2544c923.json
+  s_0c2cb91f29de78::t_0426bf3938632b 1-22
+.sqlx/query-0ef8e3a248e07d3763f79d36d2285339d4406308ddef3e64a978769411308db2.json
+  s_0c2cb91f29de78::t_dc50a75b7e934a 1-15
+.sqlx/query-27c85b8cfa5dd4c41c307f20410b6832dc956077f05e2a36eae04b8ea45f97d0.json
+  s_0c2cb91f29de78::t_d4be29dac5e52c 1-28
+.sqlx/query-3912ab0553b1d2607a907c4f5e6495f141941f18a97a23a06906109a1eddfac8.json
+  s_0c2cb91f29de78::t_a97b4bfe181648 1-15
+.sqlx/query-66f141dad39358090637a605e436718aabf2ec32356891cb81506a6a26c2c13f.json
+  s_0c2cb91f29de78::t_909cecdf3cc57c 1-23
+.sqlx/query-709b1720f2fd5f0b337e5d97b8bb739f0d2b4a3e3f8a9fd3e63b2e34ab9bb16d.json
+  s_0c2cb91f29de78::t_7bb420725689c0 1-19
+.sqlx/query-74f85a2b6bd0cc2ebca770f4c4871194daddb3b05c6d1bb8b20cb055d844e5dc.json
+  s_0c2cb91f29de78::t_a3c842e7fa4576 1-34
+.sqlx/query-75ea747e566b80892ad1b63631baa5f8811e506bff8999f59f4d256a5ffb5563.json
+  s_0c2cb91f29de78::t_1006ee66eab659 1-16
+.sqlx/query-79c1985b2afd26640cd97b64b375ed2dfd95bd045cfd379c0e015e846d44da47.json
+  s_36fd91c34e1916::t_734b8f1d180f73 3,8,14
+.sqlx/query-826fdf3e57ccb10cd0dbd3891d24e4507bd481eb2eaa90ce9a3811f783494a94.json
+  s_0c2cb91f29de78::t_8a4a3a0a76ea79 1-23
+.sqlx/query-9aaae94450ac1806a80b972e61302f4baab89e09ba54f52d8cccb109c86b70c5.json
+  s_0c2cb91f29de78::t_cda26202511319 1-22
+.sqlx/query-9b812d8027a3a182ad1fc22f0bff4640af7301c045087c9451754059c3d8cd5e.json
+  s_0c2cb91f29de78::t_90b28c9ce8134c 1-52
+.sqlx/query-a4b60641ad5a07595d43bb14f0d96086571a0eaf3a09ad25e49eefae0e39eb7c.json
+  s_0c2cb91f29de78::t_05775207f03bb0 3,14
+.sqlx/query-b8fd3df8252857dc4bcfb117ce565e3c059c69e6198c8cd02482054a88603743.json
+  s_0c2cb91f29de78::t_d754b12ff95267 3,21
+.sqlx/query-bd39b3644625855df4cee43824e918c2bd2c008357d6a00acf4eeca073a4013d.json
+  s_0c2cb91f29de78::t_50c7c765c81ec9 1-23
+.sqlx/query-bea4d8f8f9678ef581fc3955fcdc0e978b41635060511b6094189efc19028065.json
+  s_0c2cb91f29de78::t_ac706f60336d2a 3,9-10,15
+.sqlx/query-bf6e79db1cafe7b830c03b50270d4fa68c4361189683efbf9687f2bbb9edef9c.json
+  s_0c2cb91f29de78::t_6bd0190dcc3db7 3,14
+.sqlx/query-cbe5736fca48807c211c04164fab53d1913dfabb8b20906e845615567b3ad72b.json
+  s_0c2cb91f29de78::t_cda5bc0feaff9c 1-15
+.sqlx/query-d497da3dcc042ece41e4255928045816052e964871430a09cd370f8624c7cf55.json
+  s_0c2cb91f29de78::t_03787374c39dc6 1-15
+.sqlx/query-e1cfb53136e7cfa98681050b89e97e00194aabbf9c456db59b67c53efede7344.json
+  s_0c2cb91f29de78::t_26d8edbcca2637 1-15
+.sqlx/query-e3f1dfcfc43f6ec78365708c12d6705a8324d0ce3b28687e8e0e97bcb126ee0d.json
+  s_0c2cb91f29de78::t_4bcdc953bf7beb 1-46
+.sqlx/query-e413f505174b829a106110515b1b12e1a9798990d0b2dd55bc546c6ffe40e9ca.json
+  s_0c2cb91f29de78::t_a403235389827b 1-19
+.sqlx/query-ef87bd712037ed4f6744504d82fd2150adf89fb6bd23d193a109371d4479cc73.json
+  s_0c2cb91f29de78::t_d1670091c6e7f1 1-22
+apps/web/AGENTS.md
+  s_cedfcd8d35bb6e::t_e9acd3ff4ff906 564-567
+apps/web/src/features/block-call/AGENTS.md
+  s_3811e91e267060::t_6ac632422c31ae 19,27
+apps/web/src/features/block-call/browser-test/fixture.tsx
+  s_5cd5a58373a419::t_d20e174c1c5e39 1-183
+apps/web/src/features/block-call/browser-test/index.html
+  s_5cd5a58373a419::t_186b0b7e0b3114 1-15
+apps/web/src/features/block-call/browser-test/playwright.config.ts
+  s_5cd5a58373a419::t_f774faaf152039 1-46
+apps/web/src/features/block-call/browser-test/recording-parts.browser.e2e.ts
+  s_5cd5a58373a419::t_d8e9773983c8a4 1-71
+apps/web/src/features/block-call/browser-test/vite.config.ts
+  s_5cd5a58373a419::t_631cf4ce8ce171 1-26
+apps/web/src/features/block-call/component/CallRecording/CallRecordingBody.tsx
+  s_5cd5a58373a419::t_7240bb5fc7544c 26
+apps/web/src/features/block-call/component/CallTranscript.tsx
+  s_5cd5a58373a419::t_ebe3a61d8ee2ba 17
+apps/web/src/features/block-call/core/recording-parts.ts
+  s_5cd5a58373a419::t_ca0029e43058f1 40
+apps/web/src/features/block-call/primitives/recording-timeline.ts
+  s_5cd5a58373a419::t_efc673854953d9 9-13
+apps/web/src/features/channel/Call/components/CallMoreMenu.tsx
+  s_5cd5a58373a419::t_1defd336d9ec4e 9
+apps/web/src/features/channel/Call/primitives/create-call-recording.ts
+  s_5cd5a58373a419::t_cb7205948176a3 153
+crates/call/AGENTS.md
+  s_5cd5a58373a419::t_2b32ff02962e21 38-43,122-142
+docs/agent-guide/calls.md
+  s_cedfcd8d35bb6e::t_d5944888d59ded 871,873-875,881-941
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "5d82040061fe06b7bbfd57753741241288c00bf2",
+  "prompts": {},
+  "sessions": {
+    "s_0c2cb91f29de78": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3187ac5d-ff08-457d-a390-6f01e861f906",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_36fd91c34e1916": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "edb7fdbd-079c-4406-9030-14c7e5d1fc32",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_3811e91e267060": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3f3edd28-8093-4407-9bf4-a84288e23494",
+        "model": "unknown"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_5cd5a58373a419": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7c7e2bfc-67a8-4397-acab-d193afdaa4f3",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_78fe551b88c731": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "cb771976-e070-4cfa-b8c3-58ce39c4016a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_cedfcd8d35bb6e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "18ccdb8a-34ff-49f2-86ea-eef5a67eabc1",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

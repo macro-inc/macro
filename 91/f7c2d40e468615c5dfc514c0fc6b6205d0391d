@@ -1,0 +1,23 @@
+apps/web/src/macrocn/stories/curated/agent-cards/AgentCards.story.tsx
+  s_4173ff91ac3cbc::t_1bc0280a8f82cf 1-135
+  s_4173ff91ac3cbc::t_815cc14065c024 136-138
+  s_4173ff91ac3cbc::t_76ca620f864545 139-198
+apps/web/src/macrocn/stories/curated/paywall/AiUsageLimitDialog.story.tsx
+  s_4173ff91ac3cbc::t_20aaf2fb4618d9 1-31
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "91f7c2d40e468615c5dfc514c0fc6b6205d0391d",
+  "prompts": {},
+  "sessions": {
+    "s_4173ff91ac3cbc": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5b02e460-3733-4868-9c3e-2a94244a1324",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

@@ -1,0 +1,25 @@
+docs/agent-guide/settings.md
+  s_b39196145a0ce8::t_b5bdf759219639 1028
+apps/web/src/features/local-runtime/primitives/local-runtime-setup.ts
+  s_b39196145a0ce8::t_b5bdf759219639 1,119-123,148
+apps/web/src/features/local-runtime/primitives/local-runtime-setup.test.ts
+  s_b39196145a0ce8::t_b5bdf759219639 1,223-224,228-242
+  s_b39196145a0ce8::t_024afc72467bf8 225-227
+  s_b39196145a0ce8::t_357041fe8e09e2 243-245
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "d6e2551b9beaf99a7b847f01f1a988399059817a",
+  "prompts": {},
+  "sessions": {
+    "s_b39196145a0ce8": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c826fd1a-12d7-4a3f-97f7-eeab0c3783c7",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

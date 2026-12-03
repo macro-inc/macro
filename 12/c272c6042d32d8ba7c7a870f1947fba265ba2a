@@ -1,0 +1,77 @@
+crates/agent_inmem/src/rig_engine.rs
+  s_121c9dceb020da::t_6c052a360e1c05 137-139
+  s_a63d7b7f6fb5f3::t_9b4b53371cade1 333-334,336,340-341,343,363-364,372,754,870
+crates/prompt/src/code_mode.rs
+  s_121c9dceb020da::t_f6ea2c2b8c44f2 8
+crates/agent_inmem/src/outbound/rig_engine/test.rs
+  s_121c9dceb020da::t_62d0ed86f4325d 53,55-59,61,63
+packages/lexical-core/tests/agent-context.test.ts
+  s_121c9dceb020da::t_c3227d03caa279 382
+crates/prompt/src/user_tools.rs
+  s_121c9dceb020da::t_f6ea2c2b8c44f2 59,70,78,107
+  s_121c9dceb020da::t_65c13a540bfb20 60-62
+crates/system_skills/src/compose_routines/instructions.md
+  s_121c9dceb020da::t_f6ea2c2b8c44f2 12
+packages/lexical-core/utils/agent-context.ts
+  s_121c9dceb020da::t_c3227d03caa279 1307
+crates/coding_agent_worker/src/self_knowledge.rs
+  s_121c9dceb020da::t_e76fdf1dc719b6 118-124,156
+crates/prompt/src/user_tools/test.rs
+  s_121c9dceb020da::t_1dc46aca04e155 6
+  s_121c9dceb020da::t_f6ea2c2b8c44f2 2,4-5
+crates/coding_agent_worker/src/self_knowledge/test.rs
+  s_121c9dceb020da::t_e76fdf1dc719b6 24-25,44
+crates/agent_inmem/src/domain/agent/test.rs
+  s_121c9dceb020da::t_92938cb9cdafc3 2516-2517
+  s_121c9dceb020da::t_ae5e4a9a251a11 2518-2554
+crates/prompt/src/user_tools/code_mode.md
+  s_121c9dceb020da::t_f6ea2c2b8c44f2 42-43
+crates/agent_inmem/src/outbound/rig_engine/measure_prompt_cache.rs
+  s_121c9dceb020da::t_259c8e315a77ce 121
+crates/prompt/src/lib.rs
+  s_121c9dceb020da::t_f6ea2c2b8c44f2 223
+crates/coding_agent_worker/AGENTS.md
+  s_121c9dceb020da::t_6945fbb440cfe8 62-63
+crates/agent_inmem/src/domain/agent.rs
+  s_a63d7b7f6fb5f3::t_06eabc0ea1e4bb 60,112-113,449-450,644-645
+crates/agent_inmem/src/domain/engine.rs
+  s_121c9dceb020da::t_f5d897885792a0 78-80
+crates/agent_inmem/src/domain/user_input.rs
+  s_a63d7b7f6fb5f3::t_2988101286825a 1-2
+docs/agent-guide/ai-chat.md
+  s_07164a0275c968::t_e67bf7b53eadf4 1396,1759-1762,2673-2674,2840
+docs/design/acp-elicitation.md
+  s_07164a0275c968::t_59922d881c1465 269,309-312,315-318,482-483
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "12c272c6042d32d8ba7c7a870f1947fba265ba2a",
+  "prompts": {},
+  "sessions": {
+    "s_07164a0275c968": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c0e39f79-847c-4608-a02f-29d0187bc68b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_121c9dceb020da": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "75bf7602-ce24-4880-92c2-f7859172a314",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_a63d7b7f6fb5f3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "76bf7da1-6863-4f5b-bb26-74498b1dc267",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

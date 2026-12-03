@@ -1,0 +1,21 @@
+packages/agent-language/GRAMMAR.md
+  s_0f6b55f3050857::t_0dbc2039c8a144 295-297,332-333,352-361
+packages/agent-language/config/sdk-slice.json
+  s_0f6b55f3050857::t_d241b33b42bb26 1-102
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "06ccd7a77dbecd48a6d3d509e8b9c2114976fbb6",
+  "prompts": {},
+  "sessions": {
+    "s_0f6b55f3050857": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7db8d260-b3b7-4024-936c-2e2b5e3b17a2",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

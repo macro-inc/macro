@@ -1,0 +1,29 @@
+apps/web/src/features/home/work-feed/home-work-feed.test.ts
+  s_ac83f31cf4e98b::t_028a504a7c41dc 1-94
+apps/web/src/features/home/work-feed/home-work-feed.ts
+  s_f3105cd459fe89::t_0d495c41dc1a9e 138-141,155,159
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "684d77f774f266b6261418e2ab9d2c057d517213",
+  "prompts": {},
+  "sessions": {
+    "s_ac83f31cf4e98b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5d72735c-9130-451b-a741-466a03cdf48f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_f3105cd459fe89": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d8f52097-ebe9-4b28-b1d5-f14093fe3912",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

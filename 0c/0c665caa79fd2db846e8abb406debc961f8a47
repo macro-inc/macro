@@ -1,0 +1,21 @@
+packages/teammate/capabilities/git/index.ts
+  s_b3c1afad65206b::t_bcbc7af5103f94 1-2
+packages/teammate/capabilities/telemetry/index.ts
+  s_b3c1afad65206b::t_bcbc7af5103f94 1-2
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "0c0c665caa79fd2db846e8abb406debc961f8a47",
+  "prompts": {},
+  "sessions": {
+    "s_b3c1afad65206b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4ca0ad44-80d2-47f8-af36-c9be2f8a513d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
