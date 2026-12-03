@@ -138,7 +138,7 @@ pub struct Actions<S, L, H> {
 #[async_trait]
 impl<S, L, H> ReviewActions for Actions<S, L, H>
 where
-    S: AgentSessionRepo,
+    S: AgentSessionRepo + agent_session::domain::ports::ActiveSessionTurn,
     L: AgentSessionService + Send + Sync + 'static,
     H: AgentSessionNotificationRecipient,
 {
@@ -157,6 +157,11 @@ where
             prompter: self
                 .sessions
                 .turn_prompter(session)
+                .await
+                .map_err(|error| CodeModeError::Storage(rootcause::report!(error).into()))?,
+            active_turn: self
+                .sessions
+                .active_turn(session)
                 .await
                 .map_err(|error| CodeModeError::Storage(rootcause::report!(error).into()))?,
         })

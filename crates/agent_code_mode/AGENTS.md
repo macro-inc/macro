@@ -52,6 +52,10 @@ stacks. Process isolation belongs to
   prompted it, or rewrote the queued prompt, or a routine step ran it; per
   `ReviewSession::prompter`), and a Submit only once the action is
   `approvable`.
+  A new review records the turn running when it was created
+  (`ReviewRecord::turn_id`, from `ReviewSession::active_turn`, never from the
+  caller; kept out of the API schema), which the harness reads to let a
+  decision on a draft the owner's own turn asked for act for them.
   An import review only starts its write: its `review.decided` is quiet, and
   its `review.settled` comes from the import when the write ends; only an
   import that could not start settles here.

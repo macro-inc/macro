@@ -505,8 +505,16 @@ where
         let mut origins = std::collections::HashMap::new();
         if let Some(port) = &self.review_origins {
             for review in reviews.iter().copied() {
-                if let Some(origin) = port.review_origin(session_id, review).await? {
-                    origins.insert(review, origin);
+                // A review that cannot be read grants nothing, and must not
+                // hold back the session's wakes, so it counts as untraced.
+                match port.review_origin(session_id, review).await {
+                    Ok(Some(origin)) => {
+                        origins.insert(review, origin);
+                    }
+                    Ok(None) => {}
+                    Err(error) => {
+                        tracing::warn!(%session_id, %review, error = ?error, "could not read a review's origin");
+                    }
                 }
             }
         }

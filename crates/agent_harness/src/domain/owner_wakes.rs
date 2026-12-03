@@ -1,18 +1,20 @@
-//! Whose authority a system wake caused by the owner's own click runs with.
+//! Whose authority a system wake the owner's own action caused runs with.
 //!
-//! Some system events are the owner's own action: connecting an app from an
-//! agent's connect card (`app.connected`), deciding a draft review on its
-//! card (`review.decided`, and the `review.settled` of what it started), or
-//! a workspace import planned for a review of theirs (`import.planned`). A
-//! wake made only of such events acts for the owner, as a program does (their
-//! access, never their word), when each card, draft or plan it answers was
-//! raised by a turn that acted for the owner, with nothing but such turns
-//! since. A turn acted for the owner when the owner prompted it, or when it
+//! Some system events follow from the owner's own action: connecting an app
+//! from an agent's connect card (`app.connected`), deciding a draft review on
+//! its card (`review.decided`, and the `review.settled` of what it started),
+//! or an import plan of the owner's workspace finishing for a review of
+//! theirs (`import.planned`, which planning produces, not a click; it cannot
+//! approve anything). A wake made only of such events acts for the owner, as
+//! a program does (their access, never their word), when each card, draft or
+//! plan it answers was raised by a turn that acted for the owner, with
+//! nothing but such turns since. A turn acted for the owner when it was
+//! prompted for them (by them, or by a program running for them), or when it
 //! was itself such a wake that met this rule. Other owner-caused system turns
 //! are transparent: they neither raise anything nor break the chain. Anything
 //! else (another person's or a bot's turn, any other system turn) breaks it,
 //! and a wake whose subject was raised before the break acts for nobody, so
-//! the owner's click never vouches for what someone else asked.
+//! the owner's action never vouches for what someone else asked.
 
 use std::collections::{HashMap, HashSet};
 use std::future::Future;
@@ -34,8 +36,9 @@ mod test;
 /// Where a review that system events describe came from, and who acted on it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ReviewOrigin {
-    /// The turn whose program presented the review; `None` when it was
-    /// presented outside a program run, which traces to no turn.
+    /// The turn that was running when the review was created; `None` when
+    /// none was (or the review predates recording it), which traces to no
+    /// turn.
     pub raised_in: Option<AgentActionId>,
     /// Who made the review's current decision, if anyone has.
     pub decided_by: Option<String>,

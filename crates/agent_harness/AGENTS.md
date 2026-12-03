@@ -62,24 +62,25 @@ advertised by its app slug. The `app.connected` resume check
 (`outbound/connected_apps.rs`) reads the same service's `status`. Never
 filter connections by source, flag or `enabled` here.
 
-A wake caused by the owner's own click acts for the owner, as a `Program`
+A wake the owner's own action caused acts for the owner, as a `Program`
 turn (their access, never their word), so its calls are not held for their
 approval (`domain/owner_wakes.rs` `wake_authority`, called from
-`stage_notifications`' `continuing_owner`). The clicks: connecting an app
+`stage_notifications`' `continuing_owner`). Those events: connecting an app
 (`app.connected`), deciding a review (`review.decided`, `review.settled`, with
-`by` the owner; an import's settlement uses its review's decision), and an
-import plan for the owner's workspace (`import.planned`). Each must answer a
-connect card (`<m-connect-app>` in a turn's last prose) or review raised by a
-turn that acted for the owner (one they prompted, or a wake that met this rule),
-with only such turns since. A review traces to the turn whose program presented
-it through the `ReviewOrigins` port (`with_review_origins`;
-`agent_harness_service` reads the review's execution and its `turn_id`); an
-untraceable review grants nothing. Other owner-caused wakes are passed over:
-they neither raise anything nor break the chain. Anything else (another
-person's or a bot's turn, any other system turn, a mixed batch) breaks it, and a
-wake answering something raised before the break acts for nobody. Every
-decision logs its `reason`. `recorded_turns` supplies the turns, with each
-prompt's attached `notifications`.
+`by` the owner; an import's settlement uses its review's decision), and a plan
+of the owner's workspace finishing for their review (`import.planned`). Each
+must answer a connect card (`<m-connect-app>` in a turn's last prose) or review
+raised by a turn that acted for the owner (prompted for them, by them or by a
+program running for them, or a wake that met this rule), with only such turns
+since. A review traces to the turn that was running when it was created
+(`ReviewRecord::turn_id`, read from the session) through the `ReviewOrigins`
+port (`with_review_origins`, implemented in `agent_harness_service`); an
+untraceable or unreadable review grants nothing. Other owner-caused wakes are
+passed over: they neither raise anything nor break the chain. Anything else
+(another person's or a bot's turn, any other system turn, a mixed batch) breaks
+it, and a wake answering something raised before the break acts for nobody.
+Every decision logs its `reason`. `recorded_turns` supplies the turns, with
+each prompt's attached `notifications`.
 Use `external_mcp_servers` to preserve the host-reachable egress URL override.
 
 A bind of an external session first asks the runtime for the token its
