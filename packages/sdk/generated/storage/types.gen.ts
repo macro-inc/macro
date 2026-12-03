@@ -14936,6 +14936,30 @@ export type LoggedTime = {
     totalMinutes: number;
 };
 
+/**
+ * The built-in Macro agent as the caller's team configured it. Macro is the
+ * registry's system bot, not a persisted agent: only its default
+ * instructions are the team's to set.
+ */
+export type MacroAgentSettings = {
+    /**
+     * Whether the caller may change them: any member of a team may.
+     */
+    editable: boolean;
+    /**
+     * The team's default instructions for Macro, or `None` when it set none.
+     */
+    instructions?: string | null;
+    /**
+     * The caller's team, or `None` when they are on no team.
+     */
+    team_id?: string | null;
+    /**
+     * When the instructions were last saved.
+     */
+    updated_at?: string | null;
+};
+
 export type MacroUserIdStr = string;
 
 /**
@@ -25813,6 +25837,16 @@ export type UpdateInitiativeRequest = {
 };
 
 /**
+ * Request to replace the team's default instructions for the Macro agent.
+ */
+export type UpdateMacroAgentRequest = {
+    /**
+     * The new instructions. Empty (or only whitespace) clears them.
+     */
+    instructions: string;
+};
+
+/**
  * Changes to a meeting's title or scheduled time; omitted values stay unchanged.
  */
 export type UpdateMeetingRequest = {
@@ -27315,6 +27349,48 @@ export type CreateAgentResponses = {
 };
 
 export type CreateAgentResponse = CreateAgentResponses[keyof CreateAgentResponses];
+
+export type GetMacroAgentData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/agents/macro';
+};
+
+export type GetMacroAgentErrors = {
+    401: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type GetMacroAgentError = GetMacroAgentErrors[keyof GetMacroAgentErrors];
+
+export type GetMacroAgentResponses = {
+    200: MacroAgentSettings;
+};
+
+export type GetMacroAgentResponse = GetMacroAgentResponses[keyof GetMacroAgentResponses];
+
+export type UpdateMacroAgentData = {
+    body: UpdateMacroAgentRequest;
+    path?: never;
+    query?: never;
+    url: '/agents/macro';
+};
+
+export type UpdateMacroAgentErrors = {
+    400: ErrorResponse;
+    401: ErrorResponse;
+    403: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type UpdateMacroAgentError = UpdateMacroAgentErrors[keyof UpdateMacroAgentErrors];
+
+export type UpdateMacroAgentResponses = {
+    200: MacroAgentSettings;
+};
+
+export type UpdateMacroAgentResponse = UpdateMacroAgentResponses[keyof UpdateMacroAgentResponses];
 
 export type PatchAgentData = {
     body: PatchAgentRequest;
