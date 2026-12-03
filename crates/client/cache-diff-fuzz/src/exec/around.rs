@@ -1,11 +1,11 @@
-//! Work around a hydrate: staging it ahead of the op before it (as the
-//! browser host does), and reads from other threads while it runs.
+//! Work around a hydrate or a query write: staging it ahead of the op before
+//! it (as the browser host does), and reads from other threads while a hydrate runs.
 
 use super::Exec;
 #[cfg(staged_hydrate)]
 use super::HydrateRequest;
 use crate::host::engine::EngineHandle;
-#[cfg(staged_hydrate)]
+#[cfg(any(staged_hydrate, staged_write))]
 use crate::sequence::Op;
 use serde_json::{Value, json};
 use std::time::Instant;
@@ -46,6 +46,44 @@ impl Exec<'_> {
             // snapshot shows apart from an authority or fence the op ahead
             // had not set up yet. The hydrate runs whole at its turn either way.
             Err(step) => self.count(step),
+        }
+    }
+
+    /// Stages the query write at `index` before the op ahead of it runs, as
+    /// the browser host's `prepareWrite` and `stageWrite` would while the
+    /// reads queued ahead of the write run between them. The commit must then
+    /// answer as the write would have, issued after that op.
+    #[cfg(staged_write)]
+    pub(super) async fn stage_write_ahead(&mut self, index: usize, op: &Op) {
+        let Op::Write {
+            doc,
+            variables,
+            data,
+            identity,
+            register,
+            ..
+        } = op
+        else {
+            return;
+        };
+        let current = std::mem::replace(&mut self.identity, identity.clone());
+        let request = self.write_request(doc, variables, data, register.clone());
+        self.identity = current;
+        let Ok(request) = request else {
+            return self.count("stage-write.refused.document");
+        };
+        // Unstamped: reading the authority ahead of the op before would
+        // store it there, which the browser's prepare never does.
+        match self.handle().fuzz_stage_write(request).await {
+            Ok(staged) => {
+                self.count(match (staged.error.is_some(), staged.staged()) {
+                    (true, _) => "stage-write.failed",
+                    (false, true) => "stage-write.staged",
+                    (false, false) => "stage-write.whole",
+                });
+                self.staged_writes.push((index, staged));
+            }
+            Err(_) => self.count("stage-write.refused.snapshot"),
         }
     }
 

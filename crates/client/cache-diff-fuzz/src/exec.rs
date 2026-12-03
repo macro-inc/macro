@@ -66,6 +66,11 @@ pub struct Exec<'a> {
     /// Hydrates staged ahead, by op index.
     #[cfg(staged_hydrate)]
     staged: Vec<(usize, crate::host::engine::fuzz_hooks::FuzzStagedHydrate)>,
+    /// Whether each query write is staged ahead of the op before it (see `stage_write_ahead`).
+    pub stage_writes: bool,
+    /// Query writes staged ahead, by op index.
+    #[cfg(staged_write)]
+    staged_writes: Vec<(usize, crate::host::engine::fuzz_hooks::FuzzStagedWrite)>,
     /// Stop the first open's migration after this many steps (see `interrupt_open`).
     interrupt_migration: Option<u32>,
     /// The share of reads sent with a request id (see `abandon`).
@@ -177,6 +182,9 @@ impl<'a> Exec<'a> {
             concurrent_reads: 0.0,
             #[cfg(staged_hydrate)]
             staged: Vec::new(),
+            stage_writes: false,
+            #[cfg(staged_write)]
+            staged_writes: Vec::new(),
             interrupt_migration,
             abandon_reads: 0.0,
             broad: BTreeSet::new(),
@@ -200,6 +208,8 @@ impl<'a> Exec<'a> {
         // browser host's prepared hydrate belongs to its engine.
         #[cfg(staged_hydrate)]
         self.staged.clear();
+        #[cfg(staged_write)]
+        self.staged_writes.clear();
         let opened = self.interrupt_open()?;
         let database =
             cache_turso::TursoFileDatabase::new(&self.path).map_err(|error| error.to_string())?;
@@ -358,6 +368,12 @@ impl<'a> Exec<'a> {
         if self.stage_hydrates && cfg!(not(staged_hydrate)) {
             return Err("this build was made without STAGED_HYDRATE=1".into());
         }
+        if self.stage_writes && cfg!(not(staged_write)) {
+            return Err(
+                "this build was made without STAGED_HYDRATE=1 or its cache core stages no query writes"
+                    .into(),
+            );
+        }
         if (self.fail_writes > 0.0 || self.fail_reads > 0.0) && cfg!(not(storage_faults)) {
             return Err("this build was made without STORAGE_FAULTS=1".into());
         }
@@ -367,6 +383,12 @@ impl<'a> Exec<'a> {
                 && let Some(next) = ops.get(index + 1)
             {
                 self.stage_ahead(index + 1, next).await;
+            }
+            #[cfg(staged_write)]
+            if self.stage_writes
+                && let Some(next) = ops.get(index + 1)
+            {
+                self.stage_write_ahead(index + 1, next).await;
             }
             self.attachment_facts(!self.attachment_batches_per_op)
                 .await?;
@@ -496,7 +518,9 @@ impl<'a> Exec<'a> {
                 self.identity.clone_from(identity);
                 self.count(format!("write.{lane}"));
                 self.note_registration(register.as_ref(), doc, variables);
-                let outcome = self.write(doc, variables, data, register.clone()).await;
+                let outcome = self
+                    .write(index, doc, variables, data, register.clone())
+                    .await;
                 // Its own affectedOps come before it registers the operation
                 // again, as a read's does: on both sides alike from then on.
                 let registered = outcome.is_ok();
@@ -965,27 +989,60 @@ impl<'a> Exec<'a> {
 
     async fn write(
         &mut self,
+        index: usize,
         doc: &str,
         variables: &serde_json::Map<String, Value>,
         data: &Value,
         register: Option<String>,
     ) -> Outcome {
         let handle = self.stamped().await?;
+        #[cfg(staged_write)]
+        let staged = self
+            .staged_writes
+            .iter()
+            .position(|(at, _)| *at == index)
+            .map(|at| self.staged_writes.remove(at).1);
+        #[cfg(staged_write)]
+        if let Some(staged) = staged {
+            match handle.fuzz_commit_staged_write(staged).await {
+                Some(result) => {
+                    self.count(match result.is_ok() {
+                        true => "stage-write.committed",
+                        false => "stage-write.commit-error",
+                    });
+                    return serde_json::to_value(result?).map_err(|error| error.to_string());
+                }
+                None => self.count("stage-write.whole-at-commit"),
+            }
+        }
+        #[cfg(not(staged_write))]
+        let _ = index;
         let result = handle
-            .write(WriteRequest {
-                origin_op_id: None,
-                registration: register.map(|op_id| WriteRegistration {
-                    op_id,
-                    entity_resolvers: vec![],
-                }),
-                query: self.doc(doc)?,
-                operation_name: Some(doc.to_owned()),
-                variables: variables.clone(),
-                data: data.clone(),
-                identity: Some(self.identity.clone()),
-            })
+            .write(self.write_request(doc, variables, data, register)?)
             .await?;
         serde_json::to_value(result).map_err(|error| error.to_string())
+    }
+
+    /// The request a query write op sends.
+    pub(super) fn write_request(
+        &self,
+        doc: &str,
+        variables: &serde_json::Map<String, Value>,
+        data: &Value,
+        register: Option<String>,
+    ) -> Result<WriteRequest, String> {
+        Ok(WriteRequest {
+            origin_op_id: None,
+            registration: register.map(|op_id| WriteRegistration {
+                op_id,
+                entity_resolvers: vec![],
+            }),
+            query: self.doc(doc)?,
+            operation_name: Some(doc.to_owned()),
+            variables: variables.clone(),
+            data: data.clone(),
+            identity: Some(self.identity.clone()),
+        })
     }
 
     async fn read_keys(&mut self, fragment: &str, keys: Vec<String>) -> Outcome {

@@ -97,6 +97,15 @@ mutation's answers report and what a mode below masks on purpose (it says what).
   Staging reads the authority and the contact fence before the op ahead, which the
   browser never lets a write do; a difference that only that ordering explains is the
   harness's.
+- When the cache core also stages a query write (`Engine::stage_write`), a side built with
+  `STAGED_HYDRATE=1` takes `--stage-writes`: each query write is normalized, its projections
+  read and its write computed before the op ahead of it runs, as the browser's `prepareWrite`
+  and `stageWrite` do, then committed at its own turn, or run whole through the host's
+  `write` when that op made the stage stale (stats `stage-write.committed`,
+  `stage-write.whole-at-commit`). A stage that fails answers the write with its error unless
+  storage moved since. A committed stage settles the host's commit log as every record.
+  Unlike hydrate staging, it reads no authority ahead of the op before, as the browser's
+  prepare doesn't.
 - When reads may run while a hydrate writes, add `--concurrent-reads RATE` (0 to 1) to
   both sides: that share of hydrates runs with reads from other threads. A read issued
   before the hydrate returned must equal the state before it or after it, and one issued
