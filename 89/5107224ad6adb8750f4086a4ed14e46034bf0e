@@ -1,0 +1,25 @@
+tooling/genui-eval/results/3/views.json
+  s_6df09635250eff::t_2e66a899c8601f 1-11433
+tooling/genui-eval/results/3/summary.md
+  s_6df09635250eff::t_2e66a899c8601f 1-147
+tooling/genui-eval/results/3/run.json
+  s_6df09635250eff::t_f0dc575c5f6f65 1-5
+tooling/genui-eval/results/README.md
+  s_6df09635250eff::t_0ccbff076a63d7 121-175
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "895107224ad6adb8750f4086a4ed14e46034bf0e",
+  "prompts": {},
+  "sessions": {
+    "s_6df09635250eff": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "289704b7-bd15-4937-a948-9c350f25b18d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

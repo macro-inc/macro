@@ -1,0 +1,55 @@
+apps/web/src/lib/queries/agents/macro-agent.ts
+  s_f69d513643539a::t_7e8efc3d579bea 1-39
+apps/web/src/features/settings/Agents.tsx
+  s_f69d513643539a::t_8ccd1dcb90a6a3 113
+  s_f69d513643539a::t_7196bd886a63c4 359
+  s_f69d513643539a::t_7961321292c5b7 56,64,211,330-346,348,437-438,483,543-549
+apps/web/src/features/settings/MacroAgentEditor.tsx
+  s_f69d513643539a::t_8ccd1dcb90a6a3 77-80
+  s_f69d513643539a::t_2ba85514315a9f 1-76,81-135
+apps/web/src/features/settings/Agents.test.tsx
+  s_f69d513643539a::t_97ba017047297d 242-263,545-546,548,552-614
+  s_f69d513643539a::t_fdda84caa88dc0 615
+apps/web/src/lib/queries/agents/agents.test.tsx
+  s_f69d513643539a::t_97ba017047297d 31,46,293-320
+  s_f69d513643539a::t_32251722c5ec73 321-322
+docs/agent-guide/settings.md
+  s_f69d513643539a::t_97ba017047297d 946-955
+apps/web/src/lib/service-clients/service-storage/client.ts
+  s_f69d513643539a::t_97ba017047297d 148,187,791-802
+  s_f69d513643539a::t_5257d485124968 803
+apps/web/src/lib/queries/agents/keys.ts
+  s_f69d513643539a::t_97ba017047297d 8
+apps/web/src/lib/service-clients/service-storage/generated/schemas/macroAgentSettings.ts
+  s_f69d513643539a::t_d3b9795cb77265 1-25
+apps/web/src/lib/service-clients/service-storage/generated/schemas/macroAgentSettingsInstructions.ts
+  s_f69d513643539a::t_b3f34a48630fab 1-11
+apps/web/src/lib/service-clients/service-storage/generated/schemas/macroAgentSettingsTeamId.ts
+  s_f69d513643539a::t_1174e75d2ca18c 1-11
+apps/web/src/lib/service-clients/service-storage/generated/schemas/macroAgentSettingsUpdatedAt.ts
+  s_f69d513643539a::t_990a098cd7355b 1-11
+apps/web/src/lib/service-clients/service-storage/generated/schemas/updateMacroAgentRequest.ts
+  s_f69d513643539a::t_21de01484b1510 1-14
+apps/web/src/lib/service-clients/service-storage/generated/schemas/index.ts
+  s_f69d513643539a::t_1efaa62a1efcd5 2142-2145,3714
+apps/web/src/lib/service-clients/service-storage/generated/zod.ts
+  s_f69d513643539a::t_f457866f212135 551-623
+apps/web/src/lib/service-clients/service-storage/openapi.json
+  s_f69d513643539a::t_a58b6114cb4306 620-725,57009-57033,74099-74109
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "46c15720309618a6392a3939d5070c7552900a6c",
+  "prompts": {},
+  "sessions": {
+    "s_f69d513643539a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5da38d44-1c22-4b32-919d-c63e794bee9d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

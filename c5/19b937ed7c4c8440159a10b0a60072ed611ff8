@@ -1,0 +1,19 @@
+apps/web/src/features/agent-updates/views/AgentUpdatesStack.tsx
+  s_29547d1863ef34::t_8ae7d78c9814dc 4-7,26-49,63,65,69,75-76
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "c519b937ed7c4c8440159a10b0a60072ed611ff8",
+  "prompts": {},
+  "sessions": {
+    "s_29547d1863ef34": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "41e7b87b-fae7-4494-aaf2-ddee8514e156",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

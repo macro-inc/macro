@@ -1,0 +1,73 @@
+packages/teammate/behavior/capabilities/jobs/reports.ts
+  s_db833fdcd55c4b::t_caaf37a836e89f 108
+packages/teammate/behavior/capabilities/later/index.ts
+  s_db833fdcd55c4b::t_a335749d0a77ef 26
+  s_db833fdcd55c4b::t_7c6d565cace094 268,270,289,295,297-299,302,360,365,368
+  s_db833fdcd55c4b::t_22d8ce7c83ff6f 269,341-352
+  s_db833fdcd55c4b::t_c71215a444ba53 32
+  s_db833fdcd55c4b::t_43d485b302f332 290-294,296
+packages/teammate/behavior/capabilities/jobs/test/file.test.ts
+  s_db833fdcd55c4b::t_bcb0341ac53912 3,22-31
+  s_db833fdcd55c4b::t_3e49380e587004 32-33
+packages/teammate/behavior/prompt/charter/who.md
+  s_db833fdcd55c4b::t_66e28e41ac7adc 15-18,24-25
+packages/teammate/eval/world/self.ts
+  s_db833fdcd55c4b::t_e7331dd0b28375 102-104,116
+packages/teammate/skills/sign-up/skill.ts
+  s_db833fdcd55c4b::t_e6812e8f7783a3 20-29,35,42-46,51,70
+packages/teammate/behavior/capabilities/jobs/digest.ts
+  s_db833fdcd55c4b::t_7c6d565cace094 453-454,464
+  s_db833fdcd55c4b::t_43d485b302f332 143-147,547,551,557-592,595
+  s_db833fdcd55c4b::t_ee6cee172f8bce 593-594,596
+packages/teammate/behavior/capabilities/jobs/file.ts
+  s_db833fdcd55c4b::t_66d82a753dbe9c 98-105,222-229,378-385
+docs/design/agent-teammates.md
+  s_db833fdcd55c4b::t_491f1583bae4d3 299-305
+packages/teammate/behavior/capabilities/later/test/later.test.ts
+  s_db833fdcd55c4b::t_cc57bb25cf69ea 612-616,621,641,647,786-788,807,811-812,817,825,827
+  s_db833fdcd55c4b::t_f2f1f2405b207d 595-611,617-620,622-637,639-640,642-645,648-785
+  s_db833fdcd55c4b::t_19d5794bbc7104 638,646
+packages/teammate/PROMPTS.md
+  s_db833fdcd55c4b::t_ac1d89ca34bed1 37
+packages/teammate/skills/sign-up/guidance.md
+  s_db833fdcd55c4b::t_e9f2b068c6ecfb 7
+packages/teammate/behavior/prompt/charter/trust.md
+  s_db833fdcd55c4b::t_e9f2b068c6ecfb 7-8,20-37
+packages/teammate/behavior/prompt/charter/owner.md
+  s_db833fdcd55c4b::t_e9f2b068c6ecfb 7-9,13-15,19-22
+  s_db833fdcd55c4b::t_66e28e41ac7adc 6,23-27
+packages/starter-agent/test/__snapshots__/template.test.ts.snap
+  s_db833fdcd55c4b::t_ddf300ffa5ca86 37-40,46-47,61-62,74-91,494-497,501-503,507-515
+packages/teammate/behavior/prompt/test/__snapshots__/prompts.test.ts.snap
+  s_db833fdcd55c4b::t_3d36dbcf7d2c80 673-676,682-683,697-698,710-727,1130-1133,1137-1139,1143-1151
+packages/teammate/eval/fixtures/browser.ts
+  s_7177ab7478e6e1::t_7ec54d684e0cc8 21-31,33-35,39-50,128,138-149
+packages/teammate/skills/sign-up/test/sign-up.test.ts
+  s_db833fdcd55c4b::t_5b52cdfc27ca17 8,220-226
+packages/teammate/skills/versions.json
+  s_db833fdcd55c4b::t_dd7338d5f7336c 7-8
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "7b4ee8bd8282bbfdbedde80675eb1d26a4d7768a",
+  "prompts": {},
+  "sessions": {
+    "s_7177ab7478e6e1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "136cf516-b3fc-4bfe-9f5a-fe4f82f5f9c6",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_db833fdcd55c4b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "19d57117-7557-49c1-b28a-1ae78869adc1",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

@@ -1,0 +1,19 @@
+tooling/xtask/crates/xtask_nextest_filter/determinator.toml
+  s_e7c146f8110fa4::t_517ea9de6d038e 6,15
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "4d3aa56b041ccfa944c2efb8b3810878f7ee8e0f",
+  "prompts": {},
+  "sessions": {
+    "s_e7c146f8110fa4": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "dd52abe7-479d-4345-b21a-2435a4a73ba4",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

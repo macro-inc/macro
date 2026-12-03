@@ -1,0 +1,19 @@
+apps/web/src/features/settings/computers/browser-test/stubs/query-client.ts
+  s_0d22bad3818b04::t_c79a7d021d88f0 28-30
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "16ac3159a2ec611e340e659d07d368808af762bc",
+  "prompts": {},
+  "sessions": {
+    "s_0d22bad3818b04": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8e379f16-06e5-4b38-9411-a3163cf56fbd",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
