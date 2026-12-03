@@ -49,3 +49,12 @@ export function memberAddressMatch(
   }
   return matched;
 }
+
+/**
+ * Whether what is typed after an `@` can only be part of an address, such as
+ * `example.com` or `ana@example`: a dot or a second `@`, which no one's name
+ * holds.
+ */
+export function typesAnAddress(term: string): boolean {
+  return term.includes('.') || term.includes('@');
+}

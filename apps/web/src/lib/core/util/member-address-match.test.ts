@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   memberAddressMatch,
   otherMemberAddresses,
+  typesAnAddress,
 } from './member-address-match';
 
 const VIEWER = 'macro|viewer@example.com';
@@ -65,5 +66,14 @@ describe('memberAddressMatch', () => {
     expect(memberAddressMatch('Launch', addresses, 'example')).toBe(undefined);
     expect(memberAddressMatch('ops@ team', addresses, 'ops@')).toBe(undefined);
     expect(memberAddressMatch('Launch', [], 'ana@')).toBe(undefined);
+  });
+});
+
+describe('typesAnAddress', () => {
+  it('reads a domain or a second @ as an address, a name as a name', () => {
+    expect(typesAnAddress('example.com')).toBe(true);
+    expect(typesAnAddress('ana@example')).toBe(true);
+    expect(typesAnAddress('ana')).toBe(false);
+    expect(typesAnAddress('Ana Lima')).toBe(false);
   });
 });
