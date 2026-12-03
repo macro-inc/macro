@@ -1,11 +1,14 @@
 //! Duplicating a database: a new one, owned by whoever duplicates it, with
 //! the source's tables, columns, options, views, card places, rows and cells.
 //! Grants, the team share, forms, webhooks, saved queries and the change
-//! journal stay with the source.
+//! journal stay with the source; a caller copies the saved queries it names
+//! with [`DatabaseDuplicateService::duplicate_queries`].
 
 use entity_access::domain::models::{EntityAccessReceipt, ViewAccessLevel};
 
-use super::models::{Database, DatabaseError, Writes, WritesOutcome};
+use super::models::{
+    Database, DatabaseError, DatabaseId, QueryId, SavedQueryError, Writes, WritesOutcome,
+};
 
 /// Persistence for a duplicate: the new database and its contents commit
 /// together, or not at all.
@@ -48,4 +51,17 @@ pub trait DatabaseDuplicateService: Send + Sync + 'static {
         name: Option<String>,
         contents: DuplicateContents,
     ) -> impl Future<Output = Result<Database, DatabaseError>> + Send;
+
+    /// Copy each of `queries` that is scoped to the receipt's database into
+    /// `copy`, saved by `owner`, who must be able to see `copy`: the copy
+    /// asks the same SQL of `copy`'s tables. A query scoped elsewhere, or
+    /// gone, is left out. Returns each copied query with its copy, in the
+    /// order given.
+    fn duplicate_queries(
+        &self,
+        receipt: EntityAccessReceipt<ViewAccessLevel>,
+        copy: DatabaseId,
+        owner: macro_user_id::user_id::MacroUserIdStr<'static>,
+        queries: Vec<QueryId>,
+    ) -> impl Future<Output = Result<Vec<(QueryId, QueryId)>, SavedQueryError>> + Send;
 }

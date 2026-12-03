@@ -412,6 +412,8 @@ struct FakeDatabases {
     created: Mutex<Vec<uuid::Uuid>>,
     /// Structure copies: the source and the copy.
     duplicated: Mutex<Vec<(uuid::Uuid, uuid::Uuid)>>,
+    /// Saved queries: each one's id and the database it was saved against.
+    queries: Mutex<HashMap<uuid::Uuid, uuid::Uuid>>,
     discarded: Mutex<Vec<uuid::Uuid>>,
     writes: Mutex<Vec<(uuid::Uuid, String, usize)>>,
 }
@@ -446,6 +448,25 @@ impl ArtifactDatabases for FakeDatabases {
             .insert(id, owner.as_ref().to_owned());
         self.duplicated.lock().unwrap().push((source, id));
         Ok(id)
+    }
+
+    async fn duplicate_queries(
+        &self,
+        source: uuid::Uuid,
+        copy: uuid::Uuid,
+        _owner: &MacroUserIdStr<'static>,
+        queries: Vec<uuid::Uuid>,
+    ) -> Result<Vec<(uuid::Uuid, uuid::Uuid)>, ArtifactError> {
+        let mut saved = self.queries.lock().unwrap();
+        let mut copied = Vec::new();
+        for query in queries {
+            if saved.get(&query) == Some(&source) {
+                let duplicate = uuid::Uuid::now_v7();
+                saved.insert(duplicate, copy);
+                copied.push((query, duplicate));
+            }
+        }
+        Ok(copied)
     }
 
     async fn owner_of(&self, database_id: uuid::Uuid) -> Result<Option<String>, ArtifactError> {

@@ -1024,7 +1024,8 @@ will see it.
 The title menu gains Remix, which copies the artifact's code and what it
 declares into a new one owned by the person who remixed it. Approvals,
 data, consents and sharing do not carry over; its own database comes over as
-an empty copy of its structure.
+an empty copy of its structure, and its shared reads of that database read
+the copy.
 
 The team gallery (a tab of the Artifacts page, `/app/artifacts`, from the
 rail, which also lists the person's own artifacts and those shared with
