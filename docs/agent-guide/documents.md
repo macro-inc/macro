@@ -3050,7 +3050,9 @@ comment that is already in view where it is, and holds it in place for about a
 second while the content above it settles (an image loading in the body), since
 WebKit has no CSS scroll anchoring. Repeat the click after scrolling away. Wheel, touch,
 keyboard input, or dragging the scrollbar during navigation should take control
-immediately; later background refreshes must not pull the reader back. A
+immediately, from the moment the link opens, even before the page has found the
+comment (a document's Discussion, a project's, and an anchored comment alike);
+later background refreshes must not pull the reader back. A
 comment jump waits for the editor and its messages however long they take: if
 the reader has not scrolled, typed or pressed meanwhile, the page still lands on
 the comment when it renders.

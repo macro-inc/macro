@@ -7,12 +7,30 @@ import { getScrollParentElement } from '../util/scrollParent';
 
 const DEFAULT_TIMEOUT_MS = 10_000;
 
-export const USER_SCROLL_EVENTS = [
+const USER_SCROLL_EVENTS = [
   'wheel',
   'touchmove',
   'keydown',
   'pointerdown',
 ] as const;
+
+/**
+ * Calls `onTakeover` once, the first time the reader scrolls, types or
+ * presses anywhere. Returns a function that stops watching.
+ */
+export function watchReaderTakeover(onTakeover: () => void): () => void {
+  const stop = () => {
+    for (const type of USER_SCROLL_EVENTS)
+      window.removeEventListener(type, takeOver, true);
+  };
+  const takeOver = () => {
+    stop();
+    onTakeover();
+  };
+  for (const type of USER_SCROLL_EVENTS)
+    window.addEventListener(type, takeOver, { capture: true, passive: true });
+  return stop;
+}
 
 /** Whether all of `rect` is inside `view`, or it fills the view. */
 function fits(rect: DOMRect, view: { top: number; bottom: number }) {
@@ -96,15 +114,8 @@ export function holdLinkedElement(element: HTMLElement) {
   const captured = captureElementScrollAnchor(element);
   if (!captured) return;
   const release = holdScrollAnchor(captured.scroller, captured.anchor);
-  const stop = () => {
-    clearTimeout(timer);
-    release();
-    for (const type of USER_SCROLL_EVENTS)
-      window.removeEventListener(type, stop, true);
-  };
-  const timer = setTimeout(stop, SCROLL_HOLD_MS);
-  for (const type of USER_SCROLL_EVENTS)
-    window.addEventListener(type, stop, { capture: true, passive: true });
+  const stopWatching = watchReaderTakeover(release);
+  setTimeout(stopWatching, SCROLL_HOLD_MS);
 }
 
 /**
@@ -126,6 +137,7 @@ export function scrollToRenderedTarget(
   let scroller: HTMLElement | null = null;
   let target: HTMLElement | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let stopWatching: (() => void) | undefined;
 
   const cancel = () => {
     if (done) return;
@@ -134,8 +146,7 @@ export function scrollToRenderedTarget(
     resizeObserver?.disconnect();
     scroller?.removeEventListener('scroll', onScroll);
     if (timer !== undefined) clearTimeout(timer);
-    for (const type of USER_SCROLL_EVENTS)
-      window.removeEventListener(type, settle, true);
+    stopWatching?.();
   };
 
   // Effect cleanup can pause a request while the editor loads again. Only
@@ -199,8 +210,7 @@ export function scrollToRenderedTarget(
 
   observer = new MutationObserver(tryScroll);
   observer.observe(root, { childList: true, subtree: true });
-  for (const type of USER_SCROLL_EVENTS)
-    window.addEventListener(type, settle, { capture: true, passive: true });
+  stopWatching = watchReaderTakeover(settle);
 
   return cancel;
 }

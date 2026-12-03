@@ -1,5 +1,12 @@
 import { expect, type Page, test } from '@playwright/test';
 
+declare global {
+  interface Window {
+    openLink: () => void;
+    resolveLink: () => void;
+  }
+}
+
 /** The linked comment's top, measured from the viewport's top edge. */
 const commentTop = (page: Page) =>
   page.evaluate(() => {
@@ -117,4 +124,35 @@ test('leaves a comment that is already on screen where it is', async ({
     return seen;
   });
   expect(new Set(tops)).toEqual(new Set([before]));
+});
+
+test('leaves a reader who scrolls after a link opens, before its comment is found', async ({
+  page,
+}) => {
+  const viewport = page.locator('#viewport');
+  const target = page.locator('[data-message-id="target"]');
+  await page.evaluate(() => window.openLink());
+  await viewport.hover();
+  await page.mouse.wheel(0, 300);
+  await expect
+    .poll(() => viewport.evaluate((element) => element.scrollTop))
+    .toBeGreaterThan(0);
+  const scrolledTo = await viewport.evaluate((element) => element.scrollTop);
+
+  await page.evaluate(async () => {
+    window.resolveLink();
+    await new Promise(requestAnimationFrame);
+    await new Promise(requestAnimationFrame);
+  });
+  expect(await viewport.evaluate((element) => element.scrollTop)).toBe(
+    scrolledTo
+  );
+  await expect(target).not.toBeInViewport();
+
+  // The next link the reader follows lands again.
+  await page.evaluate(() => {
+    window.openLink();
+    window.resolveLink();
+  });
+  await expect(target).toBeInViewport({ ratio: 1 });
 });
